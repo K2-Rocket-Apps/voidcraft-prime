@@ -1,0 +1,319 @@
+package dev.voidcraft.adapter.fabric.client.hull;
+
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.lwjgl.glfw.GLFW;
+import org.lwjgl.opengl.GL11;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Temporary real-client Issue #134 visual and frame-time harness; never part of the shipped mod. */
+public final class HullPreview {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/hull-preview");
+    private static final String TAG = "HULLPREVIEW";
+    private static final AtomicInteger PENDING = new AtomicInteger();
+    private static final List<Long> FRAME_NANOS = new ArrayList<>();
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int warmupFrames;
+    private static String timingScene;
+    private static boolean denseChecked;
+
+    private enum Phase {
+        TITLE, JOIN, BASELINE, PLACE_DENSE, DENSE, CUTAWAY, SHOT_BEFORE,
+        DAMAGE, SHOT_AFTER, TAB, FLUSH, DONE
+    }
+
+    private HullPreview() {
+    }
+
+    public static void register() {
+        LOGGER.info("{} installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(HullPreview::tick);
+        WorldRenderEvents.END.register(context -> recordFrame(Minecraft.getInstance()));
+    }
+
+    private static void tick(Minecraft client) {
+        if (phase == Phase.DONE || waitTicks-- > 0) {
+            return;
+        }
+        try {
+            switch (phase) {
+                case TITLE -> createWorld(client);
+                case JOIN -> join(client);
+                case BASELINE -> {
+                    if (timingScene != null) {
+                        break;
+                    }
+                    phase = Phase.PLACE_DENSE;
+                }
+                case PLACE_DENSE -> placeDense(client);
+                case DENSE -> {
+                    if (!denseChecked && waitTicks <= 0) {
+                        String[] layers = {"ablative_plate", "hull_plate",
+                                "belt_armor", "spall_liner"};
+                        for (int depth = 0; depth < layers.length; depth++) {
+                            String id = "voidcraft:" + layers[depth];
+                            assertBlock(client, 0, -60, 10 + depth, id);
+                            assertBlock(client, 31, -30, 10 + depth, id);
+                            assertBlock(client, 63, 3, 10 + depth, id);
+                        }
+                        LOGGER.info("{} verified dense wall four 64x64 layers", TAG);
+                        denseChecked = true;
+                    }
+                    if (timingScene != null) {
+                        break;
+                    }
+                    phase = Phase.CUTAWAY;
+                }
+                case CUTAWAY -> cutaway(client);
+                case SHOT_BEFORE -> {
+                    assertBlock(client, 100, -60, 8, "voidcraft:ablative_plate");
+                    assertBlock(client, 100, -60, 9, "voidcraft:hull_plate");
+                    assertBlock(client, 100, -60, 10, "voidcraft:belt_armor");
+                    assertBlock(client, 100, -60, 11, "voidcraft:spall_liner");
+                    grab(client, "cutaway-before");
+                    phase = Phase.DAMAGE;
+                    waitTicks = 10;
+                }
+                case DAMAGE -> damage(client);
+                case SHOT_AFTER -> {
+                    assertBlock(client, 107, -58, 8, "voidcraft:slag");
+                    assertBlock(client, 107, -58, 9, "minecraft:air");
+                    assertBlock(client, 107, -58, 10, "voidcraft:belt_armor");
+                    grab(client, "cutaway-after");
+                    phase = Phase.TAB;
+                    waitTicks = 30;
+                }
+                case TAB -> creativeTab(client);
+                case FLUSH -> {
+                    if (PENDING.get() == 0) {
+                        LOGGER.info("{} DONE", TAG);
+                        phase = Phase.DONE;
+                    } else {
+                        waitTicks = 10;
+                    }
+                }
+                case DONE -> { }
+            }
+        } catch (Exception exception) {
+            LOGGER.error("{} FAILED phase={}", TAG, phase, exception);
+            phase = Phase.DONE;
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        client.options.bobView().set(false);
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LevelSettings settings = new LevelSettings(
+                "hull-preview", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                new GameRules(), WorldDataConfiguration.DEFAULT);
+        client.createWorldOpenFlows().createFreshLevel(
+                "hull-preview", settings, new WorldOptions(134L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            waitTicks = 10;
+            return;
+        }
+        client.options.hideGui = true;
+        command(client, "gamemode creative");
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "weather clear");
+        command(client, "time set noon");
+        command(client, "tp @s 31.5 -30 90 180 0");
+        phase = Phase.BASELINE;
+        waitTicks = 100;
+        startTiming("empty");
+    }
+
+    private static void placeDense(Minecraft client) {
+        String[] layers = {"ablative_plate", "hull_plate", "belt_armor", "spall_liner"};
+        for (int depth = 0; depth < layers.length; depth++) {
+            command(client, "fill 0 -60 " + (10 + depth) + " 63 3 " + (10 + depth)
+                    + " voidcraft:" + layers[depth]);
+        }
+        LOGGER.info("{} dense wall requested: 64x64x4=16384 blocks", TAG);
+        phase = Phase.DENSE;
+        waitTicks = 120;
+        // Timing starts after placement and chunk mesh rebuilds have had time to settle.
+        startTiming("dense");
+    }
+
+    private static void cutaway(Minecraft client) {
+        command(client, "tp @s 125 -55 40 151 3");
+        command(client, "fill 100 -60 8 115 -54 8 voidcraft:ablative_plate");
+        command(client, "fill 100 -60 9 112 -54 9 voidcraft:hull_plate");
+        command(client, "fill 100 -60 10 109 -54 10 voidcraft:belt_armor");
+        command(client, "fill 100 -60 11 106 -54 11 voidcraft:spall_liner");
+        phase = Phase.SHOT_BEFORE;
+        waitTicks = 90;
+    }
+
+    private static void damage(Minecraft client) {
+        command(client, "fill 107 -58 8 109 -56 8 voidcraft:slag");
+        command(client, "fill 107 -58 9 109 -56 9 air");
+        LOGGER.info("{} damage progression: ablative -> slag, hull -> air, belt survives", TAG);
+        phase = Phase.SHOT_AFTER;
+        waitTicks = 50;
+    }
+
+    private static void creativeTab(Minecraft client) throws ReflectiveOperationException {
+        Registry<CreativeModeTab> tabs = client.level.registryAccess()
+                .registryOrThrow(Registries.CREATIVE_MODE_TAB);
+        ResourceKey<CreativeModeTab> key = ResourceKey.create(Registries.CREATIVE_MODE_TAB,
+                new ResourceLocation("voidcraft", "main"));
+        Field selected = null;
+        for (Field field : CreativeModeInventoryScreen.class.getDeclaredFields()) {
+            if (field.getType() == CreativeModeTab.class && Modifier.isStatic(field.getModifiers())) {
+                selected = field;
+                break;
+            }
+        }
+        if (selected == null) {
+            throw new IllegalStateException("creative selected-tab field unavailable");
+        }
+        selected.setAccessible(true);
+        selected.set(null, tabs.getOrThrow(key));
+        CreativeModeInventoryScreen screen = new CreativeModeInventoryScreen(
+                client.player, client.level.enabledFeatures(), true);
+        client.setScreen(screen);
+        Set<ResourceLocation> expected = new HashSet<>();
+        BuiltInRegistries.ITEM.forEach(item -> {
+            ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
+            if (id != null && "voidcraft".equals(id.getNamespace())) {
+                expected.add(id);
+            }
+        });
+        Set<ResourceLocation> actual = new HashSet<>();
+        screen.getMenu().items.forEach(stack -> actual.add(
+                BuiltInRegistries.ITEM.getKey(stack.getItem())));
+        if (!actual.equals(expected)) {
+            Set<ResourceLocation> missing = new HashSet<>(expected);
+            missing.removeAll(actual);
+            throw new IllegalStateException("creative tab mismatch missing=" + missing
+                    + " expected=" + expected.size() + " actual=" + actual.size());
+        }
+        LOGGER.info("{} creative tab contains all {} Voidcraft items", TAG, expected.size());
+        phase = Phase.FLUSH;
+        waitTicks = 30;
+        grab(client, "creative-tab");
+    }
+
+    private static void startTiming(String scene) {
+        timingScene = scene;
+        warmupFrames = 0;
+        FRAME_NANOS.clear();
+    }
+
+    private static void recordFrame(Minecraft client) {
+        if (timingScene == null || client.level == null || waitTicks > 0) {
+            return;
+        }
+        if (++warmupFrames <= 120) {
+            return;
+        }
+        FRAME_NANOS.add(client.getFrameTimeNs());
+        if (FRAME_NANOS.size() == 300) {
+            try {
+                writeTiming(client, timingScene, FRAME_NANOS);
+                timingScene = null;
+            } catch (IOException exception) {
+                LOGGER.error("{} FAILED timing", TAG, exception);
+                timingScene = null;
+                phase = Phase.DONE;
+            }
+        }
+    }
+
+    private static void writeTiming(Minecraft client, String scene, List<Long> samples)
+            throws IOException {
+        List<Long> sorted = new ArrayList<>(samples);
+        sorted.sort(Long::compare);
+        double mean = samples.stream().mapToDouble(value -> value / 1_000_000.0)
+                .average().orElseThrow();
+        double p95 = sorted.get(284) / 1_000_000.0;
+        double p99 = sorted.get(296) / 1_000_000.0;
+        String renderer = String.valueOf(GL11.glGetString(GL11.GL_RENDERER)).replace(',', ';');
+        String row = String.format(Locale.ROOT, "%s,300,120,%.3f,%.3f,%.3f,%s,%dx%d,%s%n",
+                scene, mean, p95, p99, renderer, client.getWindow().getWidth(),
+                client.getWindow().getHeight(), System.getProperty("java.version"));
+        Path report = client.gameDirectory.toPath().resolve("hull-timings.csv");
+        if ("empty".equals(scene)) {
+            Files.writeString(report,
+                    "scene,samples,warmup_frames,mean_ms,p95_ms,p99_ms,renderer,resolution,java_version\n",
+                    StandardCharsets.UTF_8);
+        }
+        Files.writeString(report, row, StandardCharsets.UTF_8,
+                java.nio.file.StandardOpenOption.APPEND);
+        LOGGER.info("{} timing {}", TAG, row.strip());
+    }
+
+    private static void grab(Minecraft client, String name) {
+        PENDING.incrementAndGet();
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> {
+            LOGGER.info("{} shot {} {}", TAG, name, message.getString());
+            PENDING.decrementAndGet();
+        });
+    }
+
+    private static void command(Minecraft client, String command) {
+        client.player.connection.sendCommand(command);
+    }
+
+    private static void assertBlock(Minecraft client, int x, int y, int z, String expected) {
+        ResourceLocation actual = BuiltInRegistries.BLOCK.getKey(
+                client.level.getBlockState(new BlockPos(x, y, z)).getBlock());
+        if (!expected.equals(String.valueOf(actual))) {
+            throw new IllegalStateException("block at " + x + "," + y + "," + z
+                    + " expected=" + expected + " actual=" + actual);
+        }
+    }
+}

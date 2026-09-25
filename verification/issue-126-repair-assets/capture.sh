@@ -181,8 +181,7 @@ required=(
     name-coolant_patch
     name-fire_suppression
     name-cable_spool
-    creative-redstone
-    creative-tools
+    creative-voidcraft
 )
 
 missing=0

@@ -273,3 +273,60 @@ jobs:
         run: |
           set -euo pipefail
           rm -rf "${GITHUB_WORKSPACE}/run"
+
+  hull-client-evidence:
+    name: Issue 134 client smoke and hull evidence
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    needs: build
+    runs-on: [self-hosted, Linux, X64, voidcraft-prime]
+    timeout-minutes: 90
+
+    steps:
+      - name: Reset the workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "${GITHUB_WORKSPACE}/build" "${GITHUB_WORKSPACE}/run" \
+                 "${GITHUB_WORKSPACE}/.gradle"
+
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Boot the development client
+        shell: bash
+        run: ./scripts/client-smoke.sh
+
+      - name: Capture cutaway, creative tab, and dense-hull frame times
+        shell: bash
+        run: bash ./verification/issue-134-layered-hull/capture.sh
+
+      - name: Recheck the moved repair content in the new creative tab
+        shell: bash
+        run: bash ./verification/issue-126-repair-assets/capture.sh
+
+      - name: Retain client evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: issue-134-hull-client-evidence
+          path: |
+            build/reports/hull-preview/**
+            build/reports/repair-assets/**
+            build/reports/runtime/**
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Clean up the workspace
+        if: always()
+        shell: bash
+        run: rm -rf "${GITHUB_WORKSPACE}/run"

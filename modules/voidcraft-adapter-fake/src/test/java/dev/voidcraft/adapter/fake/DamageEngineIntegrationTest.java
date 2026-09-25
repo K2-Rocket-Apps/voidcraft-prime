@@ -393,6 +393,75 @@ class DamageEngineIntegrationTest {
     }
 
     @Test
+    void placedReactivePlateQueuesAnInternalBlastThatDestroysItsNeighbour() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        BlockCell neighbour = TARGET.offset(0, 0, 1);
+        fixture.world().authorBlockChange(fixture.ship(), new BlockMutation.SetBlock(
+                TARGET, new BlockTypeId("voidcraft", "reactive_plate")));
+        fixture.world().authorBlockChange(fixture.ship(), new BlockMutation.SetBlock(
+                neighbour, new BlockTypeId("voidcraft", "spall_liner")));
+
+        fixture.submit(80, DamageKind.RAY, 0, 1L).orElseThrow();
+        fixture.resolveAndCommit();
+        assertEquals(1, fixture.engine().state().queuedCount(fixture.ship()));
+        assertTrue(fixture.world().blocks().sample(fixture.handle(), neighbour).orElseThrow().solid());
+
+        fixture.nextTick();
+        fixture.resolveAndCommit();
+        assertFalse(fixture.world().blocks().sample(fixture.handle(), neighbour).orElseThrow().solid());
+        assertEquals(0, fixture.engine().state().queuedCount(fixture.ship()));
+        assertTrue(fixture.engine().traces(fixture.ship()).get(1).stages().stream().anyMatch(stage ->
+                stage.stage() == DamageStage.SHIELD_RESOLUTION
+                        && stage.status() == DamageStageStatus.SKIPPED));
+    }
+
+    @Test
+    void denseReactiveWallCommitsWithinTickAndSecondaryQueueCaps() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        for (int x = -3; x <= 3; x++) {
+            for (int z = -3; z <= 3; z++) {
+                fixture.world().authorBlockChange(fixture.ship(), new BlockMutation.SetBlock(
+                        TARGET.offset(x, 0, z), new BlockTypeId("voidcraft", "reactive_plate")));
+            }
+        }
+        fixture.submit(5000, DamageKind.BLAST, 3, 1L).orElseThrow();
+        fixture.resolveAndCommit();
+
+        assertEquals(8, fixture.engine().state().queuedCount(fixture.ship()));
+        var parent = fixture.engine().traces(fixture.ship()).get(0);
+        var secondary = parent.stages().stream()
+                .filter(stage -> stage.stage() == DamageStage.SECONDARY_EXPLOSION)
+                .findFirst().orElseThrow();
+        assertEquals(DamageStageStatus.REFUSED, secondary.status());
+        assertTrue(secondary.detail().contains("queued=8:refused="), secondary.detail());
+        assertTrue(committedUnits(parent) <= DamageConfig.defaults(DamageTier.S)
+                .budget().maxSinglePlan());
+
+        for (int tick = 0; tick < 8; tick++) {
+            fixture.nextTick();
+            fixture.resolveAndCommit();
+            assertTrue(fixture.engine().state().queuedCount(fixture.ship()) <= 8);
+            var latest = fixture.engine().traces(fixture.ship()).get(tick + 1);
+            assertTrue(committedUnits(latest) <= DamageConfig.defaults(DamageTier.S)
+                    .budget().maxSinglePlan());
+            assertTrue(committedUnits(latest) <= DamageConfig.defaults(DamageTier.S)
+                    .serverUnitsPerTick());
+            assertTrue(latest.stages().stream().anyMatch(stage ->
+                    stage.stage() == DamageStage.SECONDARY_EXPLOSION
+                            && stage.detail().equals("queued=0:refused=0:proposed=0")));
+        }
+        assertEquals(0, fixture.engine().state().queuedCount(fixture.ship()));
+    }
+
+    private static int committedUnits(dev.voidcraft.model.damage.DamageTrace trace) {
+        String detail = trace.stages().stream()
+                .filter(stage -> stage.stage() == DamageStage.MUTATION_COMMIT)
+                .findFirst().orElseThrow().detail();
+        assertTrue(detail.startsWith("units="), detail);
+        return Integer.parseInt(detail.substring("units=".length()));
+    }
+
+    @Test
     void secondaryQueueCapRefusalIsBoundedAndExplicitAfterTheParentCommit() {
         Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
         BlockCell adjacent = TARGET.offset(0, 0, 1);

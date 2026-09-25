@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.domain.power.PowerDiscoveryRules;
 import dev.voidcraft.domain.power.PowerLinkExtension;
 import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.repair.EmergencyCableTuning;
 import dev.voidcraft.model.atmosphere.DamageControlTask;
 import dev.voidcraft.model.block.BlockTypeId;
@@ -136,6 +137,11 @@ class RepairRestorationIntegrationTest {
                 ship.repairAt(RepairShip.BREACH_WALL, RepairKind.HULL_SEAL, 31L).status());
         assertEquals(RepairShip.PLATING, ship.blockAt(RepairShip.BREACH_WALL),
                 "the seal must be a real block again");
+        var repairedMaterial = ProductionMaterialCatalog.create().profileOf(
+                ship.blockAt(RepairShip.BREACH_WALL));
+        assertEquals("voidcraft:hull_plate", repairedMaterial.id().toString(),
+                "the repaired physical block must use the new hull profile");
+        assertEquals(72, repairedMaterial.destroyCost());
 
         ship.run(2_500);
         double restored = ship.pressureAt(RepairShip.ROOM_SAMPLE);

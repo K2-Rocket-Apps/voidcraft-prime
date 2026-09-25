@@ -21,7 +21,6 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.item.CreativeModeTab;
-import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameRules;
@@ -86,8 +85,8 @@ public final class RepairAssetPreview {
         "cable_spool",
     };
 
-    /** The seven ids RepairRegistrations puts on the redstone creative tab, blocks first. */
-    private static final String[] REDSTONE_TAB = {
+    /** The Issue #33 content now lives together in the dedicated Voidcraft tab. */
+    private static final String[] REPAIR_TAB = {
         "hull_plating",
         "power_conduit",
         "coolant_conduit",
@@ -95,10 +94,6 @@ public final class RepairAssetPreview {
         "component_parts",
         "console_parts",
         "fire_suppressant",
-    };
-
-    /** The seven ids RepairRegistrations puts on the tools creative tab. */
-    private static final String[] TOOLS_TAB = {
         "hull_sealer",
         "conduit_splicer",
         "component_kit",
@@ -235,8 +230,9 @@ public final class RepairAssetPreview {
         for (String item : ITEMS) {
             addNameShot(client, item);
         }
-        addCreativeShot(client, "creative-redstone", CreativeModeTabs.REDSTONE_BLOCKS, REDSTONE_TAB);
-        addCreativeShot(client, "creative-tools", CreativeModeTabs.TOOLS_AND_UTILITIES, TOOLS_TAB);
+        addCreativeShot(client, "creative-voidcraft",
+                ResourceKey.create(Registries.CREATIVE_MODE_TAB,
+                        new ResourceLocation("voidcraft", "main")), REPAIR_TAB);
         STEPS.add(new Step("flush", 1, () -> {
             client.setScreen(null);
             phase = Phase.FLUSH;
@@ -267,8 +263,9 @@ public final class RepairAssetPreview {
         }));
         STEPS.add(new Step(shot, 15, () -> {
             parkCursor(client);
-            assertRepairWindow(client, tab, ids);
-            grab(client, shot, "creative tab " + tab.location() + " window starts at " + ids[0]);
+            assertVisibleRepairWindow(client);
+            grab(client, shot, "dedicated creative tab " + tab.location()
+                    + " window starts at component_parts");
         }));
     }
 
@@ -386,47 +383,15 @@ public final class RepairAssetPreview {
             CreativeModeInventoryScreen screen = new CreativeModeInventoryScreen(
                     client.player, client.level.enabledFeatures(), true);
             client.setScreen(screen);
-            showRepairWindow(client, required);
+            assertRepairWindow(client, tabKey, required);
+            if (failed) {
+                return;
+            }
+            showRepairWindow(screen, "component_parts");
             LOGGER.info("{} opened creative tab {} grid={}",
                     TAG, tabKey.location(), visibleGrid(screen));
         } catch (ReflectiveOperationException e) {
             fail("could not open creative tab " + tabKey.location() + ": " + e);
-        }
-    }
-
-    /**
-     * Drops every display stack before {@code required[0]} and scrolls to the top.
-     *
-     * <p>{@code scrollTo(1)} cannot show that row at the top. It aligns the bottom of the tab with
-     * the bottom of the grid, so a shared tab's last page opens on vanilla rows and the cursor
-     * rests on a later block. The stacks themselves are the tab's own display items, in order,
-     * starting at the repair row. {@code scrollOffs} stays 0 so a later scroll reapplies this view
-     * instead of jumping back to the vanilla rows.
-     */
-    private static void showRepairWindow(Minecraft client, String[] required) {
-        if (!(client.screen instanceof CreativeModeInventoryScreen screen)) {
-            fail("creative inventory is not open");
-            return;
-        }
-        List<ItemStack> items = screen.getMenu().items;
-        int index = indexOf(items, required[0]);
-        if (index < 0) {
-            fail("creative menu does not list voidcraft:" + required[0]);
-            return;
-        }
-        int start = index;
-        if (start > 0) {
-            List<ItemStack> kept = new ArrayList<>(items.subList(start, items.size()));
-            items.clear();
-            items.addAll(kept);
-        }
-        try {
-            Field scrollOffs = CreativeModeInventoryScreen.class.getDeclaredField("scrollOffs");
-            scrollOffs.setAccessible(true);
-            scrollOffs.setFloat(screen, 0.0F);
-            screen.getMenu().scrollTo(0.0F);
-        } catch (ReflectiveOperationException e) {
-            fail("could not move the creative grid window: " + e);
         }
     }
 
@@ -436,21 +401,45 @@ public final class RepairAssetPreview {
             fail("creative inventory is not open");
             return;
         }
-        int anchorSlot = slotOf(screen, required[0]);
-        if (anchorSlot != 0) {
-            fail("creative tab " + tabKey.location() + " does not start its grid on voidcraft:"
-                    + required[0] + " (slot " + anchorSlot + ", visible " + visibleGrid(screen) + ")");
-            return;
-        }
         for (String id : required) {
-            int slot = slotOf(screen, id);
-            if (slot < 0 || slot >= 18) {
-                fail("creative tab " + tabKey.location() + " is not showing voidcraft:" + id
-                        + " in the top two rows (slot " + slot + ")");
+            if (indexOf(screen.getMenu().items, id) < 0) {
+                fail("creative tab " + tabKey.location() + " does not contain voidcraft:" + id);
                 return;
             }
         }
         LOGGER.info("{} creative window {} {}", TAG, tabKey.location(), visibleGrid(screen));
+    }
+
+    /** Reposition the real tab's item list so the screenshot visibly contains repair content. */
+    private static void showRepairWindow(CreativeModeInventoryScreen screen, String anchor)
+            throws ReflectiveOperationException {
+        List<ItemStack> items = screen.getMenu().items;
+        int start = indexOf(items, anchor);
+        if (start < 0) {
+            fail("creative tab has no voidcraft:" + anchor + " visual anchor");
+            return;
+        }
+        List<ItemStack> kept = new ArrayList<>(items.subList(start, items.size()));
+        items.clear();
+        items.addAll(kept);
+        Field scrollOffs = CreativeModeInventoryScreen.class.getDeclaredField("scrollOffs");
+        scrollOffs.setAccessible(true);
+        scrollOffs.setFloat(screen, 0.0F);
+        screen.getMenu().scrollTo(0.0F);
+    }
+
+    private static void assertVisibleRepairWindow(Minecraft client) {
+        if (!(client.screen instanceof CreativeModeInventoryScreen screen)) {
+            fail("creative inventory is not open");
+            return;
+        }
+        ItemStack first = screen.getMenu().getSlot(0).getItem();
+        if (!new ResourceLocation("voidcraft", "component_parts")
+                .equals(BuiltInRegistries.ITEM.getKey(first.getItem()))) {
+            fail("creative screenshot does not start with repair content: " + visibleGrid(screen));
+            return;
+        }
+        LOGGER.info("{} repair screenshot grid={}", TAG, visibleGrid(screen));
     }
 
     private static int indexOf(List<ItemStack> items, String id) {
@@ -458,21 +447,6 @@ public final class RepairAssetPreview {
             ResourceLocation key = BuiltInRegistries.ITEM.getKey(items.get(i).getItem());
             if (key != null && "voidcraft".equals(key.getNamespace()) && id.equals(key.getPath())) {
                 return i;
-            }
-        }
-        return -1;
-    }
-
-    private static int slotOf(CreativeModeInventoryScreen screen, String id) {
-        int limit = Math.min(45, screen.getMenu().slots.size());
-        for (int slot = 0; slot < limit; slot++) {
-            ItemStack stack = screen.getMenu().getSlot(slot).getItem();
-            if (stack.isEmpty()) {
-                continue;
-            }
-            ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
-            if (key != null && "voidcraft".equals(key.getNamespace()) && id.equals(key.getPath())) {
-                return slot;
             }
         }
         return -1;

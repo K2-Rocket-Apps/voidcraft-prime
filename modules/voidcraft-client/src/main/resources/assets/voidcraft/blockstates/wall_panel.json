@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "voidcraft:block/wall_panel"
+    }
+  }
+}

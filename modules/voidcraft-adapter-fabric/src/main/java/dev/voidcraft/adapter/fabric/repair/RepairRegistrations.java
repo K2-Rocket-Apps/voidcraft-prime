@@ -2,11 +2,9 @@ package dev.voidcraft.adapter.fabric.repair;
 
 import dev.voidcraft.model.repair.RepairTools;
 import net.fabricmc.fabric.api.item.v1.FabricItemSettings;
-import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
@@ -58,24 +56,6 @@ public final class RepairRegistrations {
         Registry.register(BuiltInRegistries.ITEM, RepairIds.COOLANT_PATCH, COOLANT_PATCH);
         Registry.register(BuiltInRegistries.ITEM, RepairIds.FIRE_SUPPRESSION, FIRE_SUPPRESSION);
         Registry.register(BuiltInRegistries.ITEM, RepairIds.CABLE_SPOOL, CABLE_SPOOL);
-        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
-            entries.accept(HULL_PLATING_BLOCK);
-            entries.accept(POWER_CONDUIT_BLOCK);
-            entries.accept(COOLANT_CONDUIT_BLOCK);
-            entries.accept(EMERGENCY_CABLE_BLOCK);
-            entries.accept(COMPONENT_PARTS);
-            entries.accept(CONSOLE_PARTS);
-            entries.accept(FIRE_SUPPRESSANT);
-        });
-        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(entries -> {
-            entries.accept(HULL_SEALER);
-            entries.accept(CONDUIT_SPLICER);
-            entries.accept(COMPONENT_KIT);
-            entries.accept(CONSOLE_KIT);
-            entries.accept(COOLANT_PATCH);
-            entries.accept(FIRE_SUPPRESSION);
-            entries.accept(CABLE_SPOOL);
-        });
     }
 
     private static void registerBlock(net.minecraft.resources.ResourceLocation id, Block block) {

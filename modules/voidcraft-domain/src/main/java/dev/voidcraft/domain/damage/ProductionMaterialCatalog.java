@@ -7,7 +7,7 @@ import dev.voidcraft.model.damage.MaterialProfile;
 import dev.voidcraft.model.damage.SecondaryBlast;
 import java.util.List;
 
-/** The small production material table chosen by Issue #24. Unknown blocks use structural steel. */
+/** Production damage materials. Unknown blocks use the bounded structural default. */
 public final class ProductionMaterialCatalog {
 
     private ProductionMaterialCatalog() {
@@ -39,8 +39,45 @@ public final class ProductionMaterialCatalog {
                         0,
                         BlockTypeId.AIR,
                         new SecondaryBlast(4, 64)));
+        registerVoidcraftHull(catalog);
         registerVoidcraftSystems(catalog);
         return catalog;
+    }
+
+    /**
+     * Issue #134's layered hull. Armour is paid once per cell; a surviving cell absorbs the rest.
+     * The outside-in warship stack is ablative_plate (4/6/24, cost 48), hull_plate (12/5/12,
+     * cost 72), belt_armor (40/12/40, cost 520), then spall_liner (6/2/0, cost 12).
+     *
+     * <p>At 204 energy the first two cells die, leaving 156 then 84; the belt removes 3 integrity
+     * and stops 8 energy. At the merged beam's real 250 energy, they leave 202 then 130; the belt
+     * removes 7 and stops 6. At 32 energy the skin loses one integrity and stops 2; at 22 it
+     * bounces with zero damage. A defeated ablative cell becomes slag (2/3/4, cost 10), so the
+     * next shot must still clear that cell. A reactive plate's 33-cost defeat proposes a bounded
+     * radius-1, energy-40 next-tick blast instead of silently amplifying the current plan.
+     */
+    private static void registerVoidcraftHull(MaterialCatalog catalog) {
+        BlockTypeId slag = new BlockTypeId("voidcraft", "slag");
+        registerVoidcraft(catalog, "ablative_plate", new MaterialProfile(
+                new MaterialId("voidcraft", "ablative_plate"), 4, 6, 24, slag));
+        registerVoidcraft(catalog, "slag", inert("slag", 2, 3, 4));
+        MaterialProfile hull = inert("hull_plate", 12, 5, 12);
+        registerVoidcraft(catalog, "hull_plate", hull);
+        registerVoidcraft(catalog, "hull_plating", hull);
+        registerVoidcraft(catalog, "belt_armor", inert("belt_armor", 40, 12, 40));
+        registerVoidcraft(catalog, "spall_liner", inert("spall_liner", 6, 2, 0));
+        registerVoidcraft(catalog, "structural_rib", inert("structural_rib", 20, 4, 8));
+        registerVoidcraft(catalog, "reactive_plate", new MaterialProfile(
+                new MaterialId("voidcraft", "reactive_plate"), 1, 1, 32,
+                BlockTypeId.AIR, new SecondaryBlast(1, 40)));
+        MaterialProfile trim = inert("interior_trim", 2, 1, 0);
+        for (String path : List.of("grate", "catwalk", "wall_panel", "light_strip")) {
+            registerVoidcraft(catalog, path, trim);
+        }
+    }
+
+    private static void registerVoidcraft(MaterialCatalog catalog, String path, MaterialProfile profile) {
+        catalog.register(new BlockTypeId("voidcraft", path), profile);
     }
 
     private static void registerVoidcraftSystems(MaterialCatalog catalog) {
