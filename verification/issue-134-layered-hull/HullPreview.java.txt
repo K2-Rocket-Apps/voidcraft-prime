@@ -1,9 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.hull;
 
 import java.io.IOException;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,6 +11,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import net.fabricmc.fabric.impl.client.itemgroup.CreativeGuiExtensions;
+import net.fabricmc.fabric.impl.itemgroup.FabricItemGroup;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.Minecraft;
@@ -189,7 +189,8 @@ public final class HullPreview {
     }
 
     private static void cutaway(Minecraft client) {
-        command(client, "tp @s 125 -55 40 151 3");
+        // View the exterior (z=8) face so the ablated patch is visible.
+        command(client, "tp @s 125 -55 -15 34 3");
         command(client, "fill 100 -60 8 115 -54 8 voidcraft:ablative_plate");
         command(client, "fill 100 -60 9 112 -54 9 voidcraft:hull_plate");
         command(client, "fill 100 -60 10 109 -54 10 voidcraft:belt_armor");
@@ -214,30 +215,33 @@ public final class HullPreview {
         CreativeModeTab tab = tabs.getOrThrow(key);
         LOGGER.info("{} opening tab type={} prebuilt={} infinite={}", TAG, tab.getType(),
                 tab.getDisplayItems().size(), client.gameMode.hasInfiniteItems());
-        Field selected = null;
-        for (Field field : CreativeModeInventoryScreen.class.getDeclaredFields()) {
-            if (field.getType() == CreativeModeTab.class && Modifier.isStatic(field.getModifiers())) {
-                selected = field;
-                break;
-            }
-        }
-        if (selected == null) {
-            throw new IllegalStateException("creative selected-tab field unavailable");
-        }
-        selected.setAccessible(true);
-        selected.set(null, tab);
         CreativeModeInventoryScreen screen = new CreativeModeInventoryScreen(
                 client.player, client.level.enabledFeatures(), true);
         client.setScreen(screen);
-        // Select the tab through the same method a click uses; setting the remembered tab
-        // before screen construction alone does not populate this menu on every client build.
+        // Fabric rejects selection of a tab on another page. Advance through the same
+        // page action as the GUI button before asking the screen to select this tab.
+        CreativeGuiExtensions pages = (CreativeGuiExtensions) screen;
+        int targetPage = ((FabricItemGroup) tab).getPage();
+        while (pages.fabric_currentPage() != targetPage) {
+            int before = pages.fabric_currentPage();
+            if (before < targetPage) {
+                pages.fabric_nextPage();
+            } else {
+                pages.fabric_previousPage();
+            }
+            if (pages.fabric_currentPage() == before) {
+                throw new IllegalStateException("creative tab page " + targetPage
+                        + " unreachable from " + before);
+            }
+        }
         Method selectTab = CreativeModeInventoryScreen.class.getDeclaredMethod(
                 "selectTab", CreativeModeTab.class);
         selectTab.setAccessible(true);
         selectTab.invoke(screen, tab);
-        LOGGER.info("{} opened screen={} built={} menu={}", TAG,
+        LOGGER.info("{} opened screen={} page={} target={} built={} menu={}", TAG,
                 client.screen == null ? "null" : client.screen.getClass().getSimpleName(),
-                tab.getDisplayItems().size(), screen.getMenu().items.size());
+                pages.fabric_currentPage(), targetPage, tab.getDisplayItems().size(),
+                screen.getMenu().items.size());
         Set<ResourceLocation> expected = new HashSet<>();
         BuiltInRegistries.ITEM.forEach(item -> {
             ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);

@@ -106,6 +106,10 @@ for name in cutaway-before cutaway-after creative-tab; do
     }
     cp "run/screenshots/${name}.png" "${output}/${name}.png"
 done
+if cmp -s "${output}/cutaway-before.png" "${output}/cutaway-after.png"; then
+    echo 'FAIL: damage cutaway screenshots are identical' >&2
+    exit 1
+fi
 test -s run/hull-timings.csv
 cp run/hull-timings.csv "${output}/timings.csv"
 grep 'HULLPREVIEW' "${log}" | sed 's/^.*HULLPREVIEW/HULLPREVIEW/' > "${output}/shots.txt"
