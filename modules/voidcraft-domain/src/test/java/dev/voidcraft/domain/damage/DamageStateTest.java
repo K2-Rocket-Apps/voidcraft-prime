@@ -156,6 +156,46 @@ class DamageStateTest {
         assertEquals(1, state.snapshotDirty().get(0).integrity().size());
     }
 
+    @Test
+    void aMintedSequenceSurvivesARestartThatResetEveryAttackersOwnCounter() {
+        // Issue #31's live restart run: one ship hit at sequence 500, saved, and restarted. Every
+        // attacker's own command counter starts again at 1 in the new process, which is below the
+        // durable watermark; a producer sequence would be refused and the hit silently lost.
+        DamageState before = new DamageState(DamageRuntimeConfig.defaults());
+        ShipHandle ship = handle(1L);
+        enqueue(before, ship, 500L).orElseThrow();
+        DamageState restarted = new DamageState(DamageRuntimeConfig.defaults());
+        restarted.install(before.snapshotDirty().get(0));
+
+        assertEquals(DamageFaultCode.STALE_SEQUENCE,
+                enqueue(restarted, ship, 1L).fault().orElseThrow().code(),
+                "the durable replay guard still refuses what it refused before");
+        long minted = restarted.mintRequestSequence(ship.ship());
+        assertTrue(minted > 500L, "a minted sequence clears the restored watermark, got " + minted);
+        enqueue(restarted, ship, minted).orElseThrow();
+        assertEquals(DamageFaultCode.STALE_SEQUENCE,
+                enqueue(restarted, ship, minted).fault().orElseThrow().code(),
+                "and a request already accepted is still refused when submitted again");
+    }
+
+    @Test
+    void twoProducersMintingInOneTickNeverCollide() {
+        DamageState state = new DamageState(DamageRuntimeConfig.defaults());
+        ShipHandle ship = handle(1L);
+        long first = state.mintRequestSequence(ship.ship());
+        long second = state.mintRequestSequence(ship.ship());
+        assertTrue(second > first);
+        // Accepted out of order: the later-minted request lands first, and the earlier one is a
+        // replay by the watermark's rule. That is the guard working, and why a producer mints at the
+        // moment it builds the request rather than holding a sequence across ticks.
+        enqueue(state, ship, second).orElseThrow();
+        assertEquals(DamageFaultCode.STALE_SEQUENCE,
+                enqueue(state, ship, first).fault().orElseThrow().code());
+        assertTrue(state.mintRequestSequence(ship.ship()) > second);
+        assertTrue(state.mintRequestSequence(handle(2L).ship()) >= 1L,
+                "each target ship has its own sequence space");
+    }
+
     private static dev.voidcraft.model.damage.DamageResult<
             dev.voidcraft.model.damage.QueuedDamage> enqueue(
             DamageState state, ShipHandle ship, long sequence) {

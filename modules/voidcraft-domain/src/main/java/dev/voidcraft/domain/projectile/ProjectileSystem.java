@@ -385,7 +385,10 @@ public final class ProjectileSystem implements ShipLifecycleListener {
                 warhead.blastRadiusCells(),
                 0,
                 "projectile:" + movedState.key(),
-                movedState.sequence(),
+                // Minted by the damage pipeline against the struck ship, not the launch command's
+                // own sequence: see DamageState.mintRequestSequence for the restart defect that
+                // made the difference matter.
+                damage.mintRequestSequence(handle),
                 movedState.provenance());
         results.add(damage.submit(DamageOrigin.SERVER, request));
         projectiles.remove(movedState.key());

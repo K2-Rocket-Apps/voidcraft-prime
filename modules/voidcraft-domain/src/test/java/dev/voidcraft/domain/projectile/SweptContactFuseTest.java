@@ -188,6 +188,58 @@ class SweptContactFuseTest {
         assertEquals(first, impacts.get(0).position());
     }
 
+    @Test
+    @DisplayName("a round fired after a restart is not refused by the struck ship's restored replay watermark")
+    void aRoundAfterARestartStillLands() {
+        // Issue #31's live restart run: the target was hit at a high sequence before the restart,
+        // and every launch command after it starts counting from 1 again. The round carries that 1.
+        DamageState before = new DamageState(DamageRuntimeConfig.defaults());
+        before.enqueue(
+                new dev.voidcraft.model.damage.DamageRequest(
+                        world.resolve(TARGET_SHIP).orElseThrow(), 1L, new WorldPoint(100.5, 0.5, 0.5),
+                        Optional.empty(), 1, 10, dev.voidcraft.model.damage.DamageKind.RAY,
+                        dev.voidcraft.model.damage.DamageIngress.EXTERNAL, 0, 1, "before-restart", 500L),
+                new dev.voidcraft.model.space.ModelPoint(0.5, 0.5, 0.5), Optional.empty(), new TickStamp(1L))
+                .orElseThrow();
+        DamageState restored = new DamageState(DamageRuntimeConfig.defaults());
+        restored.install(before.snapshotDirty().get(0));
+        rebuildWith(restored);
+
+        spawn(1L, 8, 0.0, 0);
+        List<dev.voidcraft.model.damage.DamageResult<dev.voidcraft.model.damage.QueuedDamage>> submitted =
+                new ArrayList<>();
+        for (long tick = 1; tick <= 40 && submitted.isEmpty(); tick++) {
+            shields.bindActiveFrames(world, world, new TickStamp(tick));
+            damage.beginTick(new TickStamp(tick));
+            submitted.addAll(system.tick(OVERWORLD, new TickStamp(tick)));
+        }
+
+        assertEquals(1, submitted.size(), "the round detonated");
+        assertTrue(submitted.get(0).isAvailable(),
+                "and the damage pipeline accepted it rather than refusing a launch sequence of 1: "
+                        + submitted.get(0).fault());
+        assertTrue(submitted.get(0).orElseThrow().request().sequence() > 500L);
+    }
+
+    private void rebuildWith(DamageState state) {
+        ComponentTypeCatalog catalog = new ComponentTypeCatalog();
+        PowerTypes.registerInto(catalog);
+        catalog.register(ShieldEmitterTypes.emitterDescriptor());
+        ComponentRegistry registry = new ComponentRegistry(catalog);
+        PowerNetworkSystem topology = new PowerNetworkSystem(
+                registry, new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
+        PowerAllocationSystem allocation = new PowerAllocationSystem(registry, topology, Optional.empty());
+        shields = new ShieldSystem(registry, Optional.empty());
+        ShieldPowerSystem shieldPower = new ShieldPowerSystem(
+                registry, shields, allocation, topology, ShieldTuning.defaults(),
+                ShieldFrequencyTuning.defaults(), Optional.empty(), Optional.empty());
+        damage = new DamageEngine(
+                world, world, world, registry, shields, shieldPower,
+                new MaterialCatalog(), DamageConfig.defaults(DamageTier.S), ProtectionPolicy.ALLOW_ALL,
+                state, new BoundedInvalidationQueue(64), Optional.empty());
+        system = new ProjectileSystem(projectiles, NO_GUIDANCE, world, world, world, damage, world);
+    }
+
     private void spawn(long keyValue, int speed, double startX, int armDelayTicks) {
         ProjectileTuning tuning = new ProjectileTuning(
                 new PropulsionSpec(speed, 1, 3000, 2000),
