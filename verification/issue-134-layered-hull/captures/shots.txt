@@ -1,0 +1,13 @@
+HULLPREVIEW installed
+HULLPREVIEW timing empty,300,120,76.567,102.196,119.761,llvmpipe (LLVM 20.1.2; 128 bits),1280x720,17.0.20
+HULLPREVIEW dense wall requested: 64x64x4=16384 blocks
+HULLPREVIEW verified dense wall four 64x64 layers
+HULLPREVIEW timing dense,300,120,77.696,95.312,108.567,llvmpipe (LLVM 20.1.2; 128 bits),1280x720,17.0.20
+HULLPREVIEW shot cutaway-before Saved screenshot as cutaway-before.png
+HULLPREVIEW damage progression: ablative -> slag, hull -> air, belt survives
+HULLPREVIEW shot cutaway-after Saved screenshot as cutaway-after.png
+HULLPREVIEW opening tab type=CATEGORY prebuilt=0 infinite=true
+HULLPREVIEW opened screen=CreativeModeInventoryScreen page=1 target=1 built=58 menu=58
+HULLPREVIEW creative tab contains all 58 Voidcraft items
+HULLPREVIEW shot creative-tab Saved screenshot as creative-tab.png
+HULLPREVIEW DONE

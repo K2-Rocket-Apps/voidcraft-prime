@@ -59,7 +59,24 @@ Ship API tests. The client also opens `voidcraft:main`, checks its menu contains
 registered `voidcraft:` item, and captures `creative-tab.png`. The capture fails on missing
 textures, missing blocks, missing tab content, or an incomplete screenshot callback.
 
+The inspected [cutaway before](captures/cutaway-before.png) and
+[cutaway after](captures/cutaway-after.png) show the four exposed material strips and the dark
+slag patch where the skin was consumed. The [creative inventory](captures/creative-tab.png)
+shows the Voidcraft tab in the same world; the client asserted that its menu held all **58**
+registered Voidcraft items after Issue #133 landed on main. The separate
+[repair-content view](captures/repair-content.png) is from the Issue #126 regression harness,
+which checked the moved repair items before repositioning the menu window for this screenshot.
+The client trace is in [shots.txt](captures/shots.txt).
+
+[CI run 36146497400](https://github.com/CrazyMan28/voidcraft-prime/actions/runs/36146497400)
+recorded [timings.csv](captures/timings.csv) on the Linux self-hosted runner: Java 17.0.20,
+1280×720, llvmpipe (LLVM 20.1.2, 128 bits), 120 warm-up and 300 measured frames per scene.
+The empty view measured mean/p95/p99 **76.567/102.196/119.761 ms**; the dense wall measured
+**77.696/95.312/108.567 ms**. The same-run mean difference was **+1.129 ms (1.5%)**.
+The lower dense-scene tail percentiles and substantial run-to-run variation on this shared
+software renderer preclude a production-GPU or ship-scale performance claim.
+
 Run `bash verification/issue-134-layered-hull/capture.sh` on the pinned JDK 17 Linux client
 runner. `scripts/client-smoke.sh` and `scripts/dedicated-server-smoke.sh` separately cover client
-startup and server-only classloading. CI runs the capture and retains the output; the PR includes
-the durable selected screenshots and measured CSV.
+startup and server-only classloading. CI runs the capture and retains the full output; the files
+above are the durable selected evidence.
