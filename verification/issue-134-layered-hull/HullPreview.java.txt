@@ -54,7 +54,7 @@ public final class HullPreview {
 
     private enum Phase {
         TITLE, JOIN, BASELINE, PLACE_DENSE, DENSE, CUTAWAY, SHOT_BEFORE,
-        DAMAGE, SHOT_AFTER, TAB, FLUSH, DONE
+        DAMAGE, SHOT_AFTER, TAB, SHOT_TAB, FLUSH, DONE
     }
 
     private HullPreview() {
@@ -111,14 +111,23 @@ public final class HullPreview {
                 }
                 case DAMAGE -> damage(client);
                 case SHOT_AFTER -> {
-                    assertBlock(client, 107, -58, 8, "voidcraft:slag");
-                    assertBlock(client, 107, -58, 9, "minecraft:air");
-                    assertBlock(client, 107, -58, 10, "voidcraft:belt_armor");
+                    assertBlock(client, 104, -58, 8, "voidcraft:slag");
+                    assertBlock(client, 104, -58, 9, "minecraft:air");
+                    assertBlock(client, 104, -58, 10, "voidcraft:belt_armor");
                     grab(client, "cutaway-after");
                     phase = Phase.TAB;
                     waitTicks = 30;
                 }
                 case TAB -> creativeTab(client);
+                case SHOT_TAB -> {
+                    if (!(client.screen instanceof CreativeModeInventoryScreen screen)
+                            || screen.getMenu().items.isEmpty()) {
+                        throw new IllegalStateException("creative tab closed before screenshot");
+                    }
+                    grab(client, "creative-tab");
+                    phase = Phase.FLUSH;
+                    waitTicks = 30;
+                }
                 case FLUSH -> {
                     if (PENDING.get() == 0) {
                         LOGGER.info("{} DONE", TAG);
@@ -189,25 +198,26 @@ public final class HullPreview {
     }
 
     private static void cutaway(Minecraft client) {
-        // View the exterior (z=8) face so the ablated patch is visible.
-        command(client, "tp @s 125 -55 -15 34 3");
-        command(client, "fill 100 -60 8 115 -54 8 voidcraft:ablative_plate");
-        command(client, "fill 100 -60 9 112 -54 9 voidcraft:hull_plate");
-        command(client, "fill 100 -60 10 109 -54 10 voidcraft:belt_armor");
-        command(client, "fill 100 -60 11 106 -54 11 voidcraft:spall_liner");
+        // View the exterior face; each deeper layer projects past the last one.
+        command(client, "tp @s 116 -55 -8 37 3");
+        command(client, "fill 100 -60 8 106 -54 8 voidcraft:ablative_plate");
+        command(client, "fill 100 -60 9 109 -54 9 voidcraft:hull_plate");
+        command(client, "fill 100 -60 10 112 -54 10 voidcraft:belt_armor");
+        command(client, "fill 100 -60 11 115 -54 11 voidcraft:spall_liner");
         phase = Phase.SHOT_BEFORE;
         waitTicks = 90;
     }
 
     private static void damage(Minecraft client) {
-        command(client, "fill 107 -58 8 109 -56 8 voidcraft:slag");
-        command(client, "fill 107 -58 9 109 -56 9 air");
+        command(client, "fill 103 -58 8 105 -56 8 voidcraft:slag");
+        command(client, "fill 103 -58 9 105 -56 9 air");
         LOGGER.info("{} damage progression: ablative -> slag, hull -> air, belt survives", TAG);
         phase = Phase.SHOT_AFTER;
         waitTicks = 50;
     }
 
     private static void creativeTab(Minecraft client) throws ReflectiveOperationException {
+        client.options.hideGui = false;
         Registry<CreativeModeTab> tabs = client.level.registryAccess()
                 .registryOrThrow(Registries.CREATIVE_MODE_TAB);
         ResourceKey<CreativeModeTab> key = ResourceKey.create(Registries.CREATIVE_MODE_TAB,
@@ -259,9 +269,9 @@ public final class HullPreview {
                     + " expected=" + expected.size() + " actual=" + actual.size());
         }
         LOGGER.info("{} creative tab contains all {} Voidcraft items", TAG, expected.size());
-        phase = Phase.FLUSH;
-        waitTicks = 30;
-        grab(client, "creative-tab");
+        // Screenshot.grab on this same tick would still capture the world frame.
+        phase = Phase.SHOT_TAB;
+        waitTicks = 20;
     }
 
     private static void startTiming(String scene) {
