@@ -42,7 +42,9 @@ import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.thread.TickPhase;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -115,6 +117,18 @@ public final class ProjectileSystem implements ShipLifecycleListener {
      * reporting on the same tick.
      */
     static final long SNAPSHOT_INTERVAL_TICKS = 4;
+
+    /**
+     * How often, in metres, a swept path is sampled for a ship that claims it (Issue #108).
+     *
+     * <p>Half a block, so every unit cell the path runs more than half a metre through is sampled
+     * at least once. A path that only clips the corner of a claimed volume by less than that can go
+     * unexamined: the walk inside a candidate ship is exact, the candidate search is not.
+     */
+    static final double CLAIM_SAMPLE_SPACING_METRES = 0.5;
+
+    /** How far past a solid cell's entry face a swept detonation is placed, in metres. */
+    private static final double ENTRY_NUDGE_METRES = 0.001;
 
     private final ProjectileRegistry projectiles;
     private final LockQualityProvider lockQuality;
@@ -272,7 +286,7 @@ public final class ProjectileSystem implements ShipLifecycleListener {
             return;
         }
 
-        if (tryDetonate(dimension, tick, movedState, proximityThreatPoint, results)) {
+        if (tryDetonate(dimension, tick, working.position(), movedState, proximityThreatPoint, results)) {
             return;
         }
         projectiles.update(dimension, movedState);
@@ -303,19 +317,16 @@ public final class ProjectileSystem implements ShipLifecycleListener {
     }
 
     /**
+     * @param previousPosition where the round was at the start of this tick, before integration
      * @return true when this projectile detonated (and was removed from the registry) this tick
      */
     private boolean tryDetonate(
             DimensionKey dimension,
             TickStamp tick,
+            WorldPoint previousPosition,
             ProjectileState movedState,
             Optional<WorldPoint> proximityThreatPoint,
             List<DamageResult<QueuedDamage>> results) {
-        Optional<ShipHandle> claimant = shipLocator.shipManagingChunkAt(dimension, movedState.position());
-        if (claimant.isEmpty()) {
-            return false;
-        }
-        ShipHandle handle = claimant.orElseThrow();
         WarheadSpec warhead = movedState.tuning().warhead();
         long elapsedTicks = tick.tick() - movedState.spawnedAt().tick();
         boolean armed = elapsedTicks >= warhead.armDelayTicks();
@@ -327,15 +338,29 @@ public final class ProjectileSystem implements ShipLifecycleListener {
             // anywhere). Both fuse kinds are therefore gated on the same arming check; only the
             // per-munition armDelayTicks value differs (a CONTACT torpedo arms slowly because it
             // starts touching its own hull, a PROXIMITY missile arms quickly because it starts
-            // clear of it).
+            // clear of it). Issue #108 keeps this exactly: an unarmed round's swept path is not
+            // tested at all, whatever cells it crosses.
             return false;
         }
-        boolean contactReady = sampleSolid(handle, movedState.position());
-        boolean proximityReady = warhead.fuseKind() == FuseKind.PROXIMITY
-                && proximityThreatPoint.isPresent()
-                && ProjectileMotionMath.shouldDetonateProximity(movedState, proximityThreatPoint.orElseThrow());
-        if (!contactReady && !proximityReady) {
-            return false;
+        ShipHandle handle;
+        WorldPoint impact;
+        Optional<SweptContact> contact = sweptContact(dimension, previousPosition, movedState.position());
+        if (contact.isPresent()) {
+            handle = contact.orElseThrow().ship();
+            impact = contact.orElseThrow().point();
+        } else {
+            Optional<ShipHandle> claimant =
+                    shipLocator.shipManagingChunkAt(dimension, movedState.position());
+            boolean proximityReady = claimant.isPresent()
+                    && warhead.fuseKind() == FuseKind.PROXIMITY
+                    && proximityThreatPoint.isPresent()
+                    && ProjectileMotionMath.shouldDetonateProximity(
+                            movedState, proximityThreatPoint.orElseThrow());
+            if (!proximityReady) {
+                return false;
+            }
+            handle = claimant.orElseThrow();
+            impact = movedState.position();
         }
         Optional<Long> frameVersion = damage.boundFrameVersion(handle);
         if (frameVersion.isEmpty()) {
@@ -346,7 +371,7 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         DamageRequest request = new DamageRequest(
                 handle,
                 frameVersion.orElseThrow(),
-                movedState.position(),
+                impact,
                 Optional.empty(),
                 // WarheadSpec's own javadoc anticipates this clamp is the call site's job:
                 // "bounded by MaterialProfile.MAX_ENERGY at the call site in ProjectileSystem, not
@@ -364,24 +389,87 @@ public final class ProjectileSystem implements ShipLifecycleListener {
                 movedState.provenance());
         results.add(damage.submit(DamageOrigin.SERVER, request));
         projectiles.remove(movedState.key());
-        notifyImpact(new ProjectileImpactEvent(movedState.key(), dimension, movedState.position(), tick));
+        notifyImpact(new ProjectileImpactEvent(movedState.key(), dimension, impact, tick));
         return true;
     }
 
-    private boolean sampleSolid(ShipHandle handle, WorldPoint worldPoint) {
-        ShipResult<ShipFrame> frame = shipState.frameOf(handle);
-        if (!frame.isAvailable()) {
-            return false;
+    /**
+     * Where this tick's flight path first met a solid cell of any ship, if it met one.
+     *
+     * <p>Issue #108. The contact fuse used to sample the end-of-tick position only, so a round
+     * whose per-tick travel exceeded a hull's thickness stepped over it. The path is now walked
+     * cell by cell from the tick's start position to its end.
+     *
+     * <p><b>Which ships are tested.</b> The segment is sampled with {@link
+     * ShipLocatorPort#shipManagingChunkAt} every {@link #CLAIM_SAMPLE_SPACING_METRES} along its
+     * length — the same world-to-ship lookup the point sample always used — so a ship is a
+     * candidate exactly when some sampled point of the path lies in its claimed volume. A claim is
+     * not occupancy (that port's own javadoc), so each candidate is then walked for real occupancy.
+     *
+     * <p><b>The multi-cell rule.</b> When the path crosses several solid cells — two layers of
+     * armour, or two ships — the detonation anchors at the <em>first</em> one in path order: the
+     * cell whose boundary the segment crosses earliest, across every candidate ship. That is the
+     * surface a physical round meets first; everything behind it is the warhead's blast radius's
+     * business rather than the fuse's. The anchor point sits a millimetre inside that cell's entry
+     * face, so the damage pipeline's own world-to-cell conversion lands on the cell the fuse chose
+     * rather than on the air cell in front of it.
+     *
+     * <p><b>Bounded.</b> The walk is capped by {@link SegmentCellWalk#cellCapFor} of the segment's
+     * length, which is one tick's travel and therefore bounded by the munition's own top speed.
+     */
+    private Optional<SweptContact> sweptContact(
+            DimensionKey dimension, WorldPoint from, WorldPoint to) {
+        double pathX = to.x() - from.x();
+        double pathY = to.y() - from.y();
+        double pathZ = to.z() - from.z();
+        double length = Math.sqrt(pathX * pathX + pathY * pathY + pathZ * pathZ);
+        int samples = Math.max(1, (int) Math.ceil(length / CLAIM_SAMPLE_SPACING_METRES));
+        Map<ShipKey, ShipHandle> candidates = new LinkedHashMap<>();
+        for (int index = 0; index <= samples; index++) {
+            double fraction = (double) index / samples;
+            WorldPoint point = new WorldPoint(
+                    from.x() + pathX * fraction, from.y() + pathY * fraction, from.z() + pathZ * fraction);
+            shipLocator.shipManagingChunkAt(dimension, point)
+                    .ifPresent(ship -> candidates.putIfAbsent(ship.ship(), ship));
         }
-        ModelPoint modelPoint = frame.orElseThrow().toModel(worldPoint);
-        BlockCell cell;
-        try {
-            cell = modelPoint.containingCell();
-        } catch (IllegalArgumentException outOfBlockIndexRange) {
-            return false;
+        int cap = SegmentCellWalk.cellCapFor(length);
+        SweptContact best = null;
+        for (ShipHandle handle : candidates.values()) {
+            ShipResult<ShipFrame> frame = shipState.frameOf(handle);
+            if (!frame.isAvailable()) {
+                continue;
+            }
+            ShipFrame liveFrame = frame.orElseThrow();
+            Optional<SegmentCellWalk.Hit> hit;
+            try {
+                hit = SegmentCellWalk.firstSolid(
+                        liveFrame.toModel(from),
+                        liveFrame.toModel(to),
+                        cell -> {
+                            ShipResult<BlockSample> sample = blocks.sample(handle, cell);
+                            return sample.isAvailable() && sample.orElseThrow().solid();
+                        },
+                        cap);
+            } catch (IllegalArgumentException outOfBlockIndexRange) {
+                continue;
+            }
+            if (hit.isEmpty()) {
+                continue;
+            }
+            double entry = hit.orElseThrow().entry();
+            if (best != null && best.entry() <= entry) {
+                continue;
+            }
+            double inside = length > 0.0 ? Math.min(1.0, entry + ENTRY_NUDGE_METRES / length) : 1.0;
+            WorldPoint point = new WorldPoint(
+                    from.x() + pathX * inside, from.y() + pathY * inside, from.z() + pathZ * inside);
+            best = new SweptContact(handle, point, entry);
         }
-        ShipResult<BlockSample> sample = blocks.sample(handle, cell);
-        return sample.isAvailable() && sample.orElseThrow().solid();
+        return Optional.ofNullable(best);
+    }
+
+    /** The ship a swept path met first, the world point it met it at, and how far along it was. */
+    private record SweptContact(ShipHandle ship, WorldPoint point, double entry) {
     }
 
     /**
