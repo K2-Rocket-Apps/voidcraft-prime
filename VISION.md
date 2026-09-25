@@ -289,6 +289,7 @@ The original Phase 3/4 order is intentionally reversed: the core component frame
 
 - [x] [#34 Define authoritative per-observer contacts, scan depth, confidence, and disclosure](https://github.com/CrazyMan28/voidcraft-prime/issues/34)
 - [ ] [#35 Implement scanning and physically discovered subsystem/frequency targeting](https://github.com/CrazyMan28/voidcraft-prime/issues/35)
+- [x] [#133 Place directional search and survey sensor arrays](https://github.com/CrazyMan28/voidcraft-prime/issues/133) — the two registered block/item pairs discover only their declared component kind through the existing incremental component and power-topology paths; their authoritative sensing, power degradation, and per-observer disclosure stay on Issue #35's server path rather than becoming client behaviour.
 - [x] [#36 Implement locks, guidance quality, EWAR degradation, and spoofing hooks](https://github.com/CrazyMan28/voidcraft-prime/issues/36)
 
 ### Phase 12 — Space environment

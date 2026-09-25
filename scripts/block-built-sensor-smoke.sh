@@ -107,7 +107,10 @@ PY
     echo "setblock ${ax} ${ay} ${az} voidcraft:reactor_core"
     echo "setblock ${ax} ${ay} $((az + 1)) voidcraft:power_conduit"
     echo "setblock ${ax} ${ay} $((az + 2)) voidcraft:search_array[facing=north]"
-    echo "setblock ${ax} ${ay} $((az + 3)) voidcraft:survey_array[facing=east]"
+    # Both arrays must touch a power node. Search touches the conduit's north face;
+    # survey touches its east face. Attached loads are not power nodes and therefore
+    # cannot relay power through a second sensor cell.
+    echo "setblock $((ax + 1)) ${ay} $((az + 1)) voidcraft:survey_array[facing=east]"
     sleep 8
     echo 'say SENSOR-PLACED-MARKER'
     echo "voidcraftdev inspect component ${ship_id}"
@@ -123,7 +126,7 @@ PY
 
     # A destroyed dish must have no remaining physical component.
     echo 'say SENSOR-BROKEN-MARKER'
-    echo "setblock ${ax} ${ay} $((az + 3)) air"
+    echo "setblock $((ax + 1)) ${ay} $((az + 1)) air"
     sleep 6
     echo "voidcraftdev inspect component ${ship_id}"
     sleep 3
@@ -151,6 +154,16 @@ require_line() {
     fi
 }
 
+reject_line() {
+    local description="$1" pattern="$2"
+    if grep -qE -- "${pattern}" "${log_file}"; then
+        echo "FAIL ${description}" >&2
+        grep -nE -- "${pattern}" "${log_file}" | head -20 >&2
+        fail "${description}"
+    fi
+    echo "ok   ${description}" | tee -a "${summary_file}"
+}
+
 {
     echo '# block-built sensor placement runtime smoke'
     echo "serverPort: ${server_port}"
@@ -165,11 +178,23 @@ require_line 'no fixture components contaminated the placement run' 'components:
 
 read -r _ ax ay az <<< "$(grep -E '^SHIPYARD_LAYER ' "${summary_file}" | tail -1)"
 [ -n "${az:-}" ] || fail 'the server did not report the shipyard layer'
+survey_x=$((ax + 1))
+survey_z=$((az + 1))
 require_line 'search block authored its physical sensor component' \
-    "voidcraft:sensor/search_array .*at=\(${ax},${ay},$((az + 2))\).*forward=\(0\.0,0\.0,-1\.0\).*from=voidcraft:search_array@\(${ax},${ay},$((az + 2))\).*SENSOR_TOPOLOGY.*POWER_TOPOLOGY"
+    "voidcraft:sensor/search_array .*at=\(${ax},${ay},$((az + 2))\).*forward=\(0\.0,0\.0,-1\.0\).*from=voidcraft:search_array@\(${ax},${ay},$((az + 2))\)"
 require_line 'survey block authored its physical sensor component' \
-    "voidcraft:sensor/survey_array .*at=\(${ax},${ay},$((az + 3))\).*forward=\(1\.0,0\.0,0\.0\).*from=voidcraft:survey_array@\(${ax},${ay},$((az + 3))\).*SENSOR_TOPOLOGY.*POWER_TOPOLOGY"
+    "voidcraft:sensor/survey_array .*at=\(${survey_x},${ay},${survey_z}\).*forward=\(1\.0,0\.0,0\.0\).*from=voidcraft:survey_array@\(${survey_x},${ay},${survey_z}\)"
+require_line 'search array invalidates the sensor topology' \
+    "voidcraft:sensor/search_array .*from=voidcraft:search_array@\(${ax},${ay},$((az + 2))\).*SENSOR_TOPOLOGY"
+require_line 'search array invalidates the power topology' \
+    "voidcraft:sensor/search_array .*from=voidcraft:search_array@\(${ax},${ay},$((az + 2))\).*POWER_TOPOLOGY"
+require_line 'survey array invalidates the sensor topology' \
+    "voidcraft:sensor/survey_array .*from=voidcraft:survey_array@\(${survey_x},${ay},${survey_z}\).*SENSOR_TOPOLOGY"
+require_line 'survey array invalidates the power topology' \
+    "voidcraft:sensor/survey_array .*from=voidcraft:survey_array@\(${survey_x},${ay},${survey_z}\).*POWER_TOPOLOGY"
 require_line 'placed core and conduit formed a real power topology' 'power: networks=1'
+require_line 'both placed arrays received their full continuous allocation' \
+    'power-net#[0-9]+:.*:alloc=g[0-9]+/c240/'
 
 python3 - "${log_file}" "${summary_file}" <<'PY'
 import re
@@ -207,6 +232,22 @@ if failures:
     raise SystemExit(1)
 summary.write("ok   real placed arrays were authored, rotated, powered, and removed\n")
 PY
+
+reject_line "no devcommand executor failed" \
+    "(unexpected error:|unexpected failure in a devcommand executor)"
+reject_line "no Voidcraft class failed to resolve" \
+    "dev[./]voidcraft.*(NoClassDefFoundError|ClassNotFoundException|NoSuchMethodError)"
+reject_line "no server initialisation or tick-loop failure" \
+    "(Failed to initialize server|Exception in server tick loop)"
+require_line "the server stopped on the console command" "Stopping server"
+require_line "the world saved during shutdown" "Saving worlds"
+reject_line "no crash report in the log" "Crash report saved|Preparing crash report"
+if [ -d "${run_dir}/crash-reports" ] \
+        && [ -n "$(ls -A "${run_dir}/crash-reports" 2>/dev/null)" ]; then
+    cp -r "${run_dir}/crash-reports" "${report_dir}/block-built-sensor-crash-reports" || true
+    fail "the run produced crash reports; copied to ${report_dir}/block-built-sensor-crash-reports"
+fi
+echo "ok   no crash report file was written" | tee -a "${summary_file}"
 
 echo '==> block-built sensor smoke test passed'
 echo "log: ${log_file}"

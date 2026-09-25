@@ -190,6 +190,31 @@ class SensorArrayPlacementIntegrationTest {
     }
 
     @Test
+    @DisplayName("two face-adjacent placed arrays both receive their continuous allocated load")
+    void adjacentPlacedArraysBothReceivePower() {
+        BlockCell surveyCell = new BlockCell(CONDUIT_CELL.x() + 1, CONDUIT_CELL.y(), CONDUIT_CELL.z());
+        commit(
+                new BlockMutation.SetBlock(GENERATOR_CELL, PowerTypes.REACTOR_CORE_BLOCK),
+                new BlockMutation.SetBlock(CONDUIT_CELL, PowerTypes.CONDUIT_BLOCK),
+                BlockMutation.SetBlock.oriented(ARRAY_CELL, SensorTypes.SEARCH_ARRAY_BLOCK, TOWARD_TARGET),
+                BlockMutation.SetBlock.oriented(surveyCell, SensorTypes.SURVEY_ARRAY_BLOCK, BlockFacing.EAST));
+        drainDiscovery();
+        solvePower();
+
+        ComponentRecord search = arrayAt(ARRAY_CELL);
+        ComponentRecord survey = arrayAt(surveyCell);
+        var allocated = allocation.last(observer).orElseThrow();
+        assertEquals(SensorTypes.SEARCH_TUNING.powerDrawWatts(),
+                allocated.attached().get(search.key()).served(),
+                "the search dish must be an attached load served by its touching conduit");
+        assertEquals(SensorTypes.SURVEY_TUNING.powerDrawWatts(),
+                allocated.attached().get(survey.key()).served(),
+                "the survey dish must be an attached load served by its touching conduit");
+        assertTrue(SensorPowerPort.ofAllocation(allocation).powered(observer, search.key()));
+        assertTrue(SensorPowerPort.ofAllocation(allocation).powered(observer, survey.key()));
+    }
+
+    @Test
     @DisplayName("a placed array only detects within its faced boresight, then returns nothing when unpowered")
     void facingAndPowerBothDecideWhetherThePlacedArraySenses() {
         placePowered(SensorTypes.SEARCH_ARRAY_BLOCK, TOWARD_TARGET);
