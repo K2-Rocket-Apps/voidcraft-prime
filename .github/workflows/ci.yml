@@ -89,9 +89,9 @@ jobs:
           issue_link_count="$({
             grep -rhoE 'issues/[0-9]+' VISION.md docs/GITHUB_PROJECT_PLAN.md || true
           } | sort -u | wc -l | tr -d ' ')"
-          # Issue #231 linked the existing live-combat blocker #107 from VISION.md.
-          test "${issue_link_count}" -eq 51 || {
-            echo "Expected links to 51 planned issues; found ${issue_link_count}." >&2
+          # Issue #233 linked the completed sensor-array work #133 from VISION.md.
+          test "${issue_link_count}" -eq 52 || {
+            echo "Expected links to 52 planned issues; found ${issue_link_count}." >&2
             exit 1
           }
 
