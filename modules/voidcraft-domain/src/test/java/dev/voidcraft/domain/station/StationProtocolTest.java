@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.station;
 
+import dev.voidcraft.model.station.CommandDomain;
 import static dev.voidcraft.domain.station.StationTestSupport.BRIDGE;
 import static dev.voidcraft.domain.station.StationTestSupport.ENGINE_ROOM;
 import static dev.voidcraft.domain.station.StationTestSupport.SHIP;
@@ -400,6 +401,31 @@ class StationProtocolTest {
                             PILOT_SESSION, PILOT, SHIP, remoteHelm.id(),
                             StationAccessMode.REMOTE, tick)
                     .isAvailable());
+        }
+
+        @Test
+        @DisplayName("a server-origin seat waives the proximity query and nothing else (Issue #107)")
+        void serverSeatWaivesOnlyProximity() {
+            // No body anywhere: the proximity port has never heard of this actor.
+            crew.remove(PILOT);
+            assertTrue(protocol.openSession(
+                            PILOT_SESSION, PILOT, SHIP, helmStation.id(), StationAccessMode.SERVER, tick)
+                    .isAvailable(),
+                    "there is nothing to measure, so the seat opens");
+            assertTrue(protocol.requireContext(PILOT_SESSION).isAvailable(),
+                    "and stage 7 stays satisfied for as long as the seat is open");
+            assertTrue(protocol.acquire(PILOT_SESSION, tick).isAvailable());
+
+            // The lease is still exclusive: a second server seat at the same console is refused.
+            SessionKey second = new SessionKey(PILOT_SESSION.session() + 1_000L, 1L);
+            assertTrue(protocol.openSession(
+                            second, RIVAL, SHIP, helmStation.id(), StationAccessMode.SERVER, tick)
+                    .isAvailable());
+            assertTrue(protocol.acquire(second, tick).fault().isPresent(),
+                    "a server seat does not take a lease somebody else holds");
+            // And the role table still decides which domains the seat may command.
+            assertTrue(protocol.permissions().allows(StationRoles.HELM, CommandDomain.FLIGHT));
+            assertFalse(protocol.permissions().allows(StationRoles.HELM, CommandDomain.WEAPONS));
         }
 
         @Test

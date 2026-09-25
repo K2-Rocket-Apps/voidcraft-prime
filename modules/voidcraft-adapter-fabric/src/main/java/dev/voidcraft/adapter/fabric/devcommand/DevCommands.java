@@ -25,6 +25,7 @@ import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.function.Supplier;
 import net.minecraft.commands.CommandSourceStack;
@@ -92,6 +93,7 @@ public final class DevCommands {
                 .then(shieldCommands())
                 .then(propulsionCommands())
                 .then(helmCommands())
+                .then(fireCommands())
                 .then(airlockCommands())
                 .then(smokeCommands());
     }
@@ -243,6 +245,40 @@ public final class DevCommands {
                                     StringArgumentType.getString(ctx, "maneuver"));
                         }));
         return Commands.literal("helm").then(shipArgument("ship", maneuverArg));
+    }
+
+    // -----------------------------------------------------------------
+    // fire
+    // -----------------------------------------------------------------
+
+    /**
+     * {@code fire <ship> <mount> [target]}: Issue #107's live-fire verb.
+     *
+     * <p>Unlike {@code helm} and {@code airlock}, this does not call the subsystem. It seats the
+     * invoking actor at the firing ship's own Tactical station with a server-origin seat, takes that
+     * station's lease, and submits the envelope a console submits, so the production command bus and
+     * handler decide it — see {@code DevCommandGateway#fire}.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> fireCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, String> targetArg =
+                Commands.argument("target", StringArgumentType.word())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            ShipHandle target = resolveShipArgument(ctx, gateway, "target");
+                            return gateway.fire(
+                                    handle, actorFor(ctx), componentArg(ctx, "mount"), Optional.of(target));
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, Long> mountArg =
+                Commands.argument("mount", LongArgumentType.longArg(1))
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.fire(
+                                    handle, actorFor(ctx), componentArg(ctx, "mount"), Optional.empty());
+                        }))
+                        .then(targetArg);
+        return Commands.literal("fire").then(shipArgument("ship", mountArg));
     }
 
     // -----------------------------------------------------------------

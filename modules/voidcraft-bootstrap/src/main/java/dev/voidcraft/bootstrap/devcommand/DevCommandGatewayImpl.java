@@ -14,6 +14,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalInt;
 
 /**
@@ -115,6 +116,11 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     @Override
     public String helmManeuver(ShipHandle ship, ActorKey actor, String maneuver) {
         return translating(() -> DevMutations.helmManeuver(ctx, ship, actor, maneuver));
+    }
+
+    @Override
+    public String fire(ShipHandle ship, ActorKey actor, ComponentKey mount, Optional<ShipHandle> target) {
+        return translating(() -> ctx.fireControl().fire(ctx, ship, actor, mount, target));
     }
 
     @Override

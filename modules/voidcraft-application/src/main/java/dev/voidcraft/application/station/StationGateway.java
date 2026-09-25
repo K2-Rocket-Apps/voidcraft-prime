@@ -213,7 +213,7 @@ public final class StationGateway {
      * @param actor the resolved actor
      * @param ship the incarnation the caller believes is live
      * @param station the seat
-     * @param access physical or remote
+     * @param access physical, remote, or a server-origin seat
      * @param tick the opening tick
      * @return the session, or the named refusal
      */

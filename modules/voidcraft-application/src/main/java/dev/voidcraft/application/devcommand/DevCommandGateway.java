@@ -8,6 +8,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalInt;
 
 /**
@@ -218,6 +219,24 @@ public interface DevCommandGateway {
      * @return what happened
      */
     String helmManeuver(ShipHandle ship, ActorKey actor, String maneuver);
+
+    /**
+     * Fires one installed launcher or weapon mount through the station command pipeline.
+     *
+     * <p>Issue #107. Seats the actor at a station on the firing ship whose role may issue weapon
+     * commands, with a server-origin seat that waives only the proximity check a headless server
+     * cannot answer, takes that station's control lease, and submits the same envelope a Tactical
+     * console submits. The command bus applies it on the next tick through the shipped handler, and
+     * the mount's own power, heat, ammunition, cooldown, arc, and state still decide whether it
+     * fires; the outcome is logged when the drain decides it.
+     *
+     * @param ship the firing ship
+     * @param actor the invoking operator
+     * @param mount the launcher or weapon mount
+     * @param target the ship a guided round is launched at, if any
+     * @return the submission-stage outcome
+     */
+    String fire(ShipHandle ship, ActorKey actor, ComponentKey mount, Optional<ShipHandle> target);
 
     /**
      * Cycles one airlock toward a side, with a server-origin grant.

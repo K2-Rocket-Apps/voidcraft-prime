@@ -15,5 +15,20 @@ public enum StationAccessMode {
     PHYSICAL,
 
     /** The operator is linked from elsewhere under an explicit server policy. */
-    REMOTE
+    REMOTE,
+
+    /**
+     * The server itself holds the seat, with no body standing anywhere.
+     *
+     * <p>Issue #107. A headless dedicated server has no player to stand at a console, and a
+     * server-origin caller — the developer command suite today, server-run automation crew in
+     * future — still has to reach a ship's capabilities through the one pipeline every operator
+     * uses. This mode waives exactly one check, stage 7's proximity query, because there is no body
+     * to measure; the seat, the lease, the role table, the rate budget, the replay watermark, and
+     * the handler's own refusal all still apply. No transport can ask for it: the only session a
+     * client packet ever opens is {@code PhysicalStationHost}'s, which is always {@link #PHYSICAL}.
+     * Declared last so the ordinal a readout already carries on the wire for the other two modes is
+     * unchanged.
+     */
+    SERVER
 }

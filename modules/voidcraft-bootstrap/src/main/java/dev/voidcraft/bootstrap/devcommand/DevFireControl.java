@@ -1,0 +1,286 @@
+package dev.voidcraft.bootstrap.devcommand;
+
+import dev.voidcraft.application.station.StationGateway;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.launcher.LauncherTypes;
+import dev.voidcraft.domain.station.StationRegistry;
+import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.component.ComponentResult;
+import dev.voidcraft.model.lock.TargetRef;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.station.CommandAcknowledgement;
+import dev.voidcraft.model.station.CommandEnvelope;
+import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.CommandStatus;
+import dev.voidcraft.model.station.CommandTarget;
+import dev.voidcraft.model.station.SessionKey;
+import dev.voidcraft.model.station.StationAccessMode;
+import dev.voidcraft.model.station.StationCommandKind;
+import dev.voidcraft.model.station.StationCommandKinds;
+import dev.voidcraft.model.station.StationDescriptor;
+import dev.voidcraft.model.station.StationPermissions;
+import dev.voidcraft.model.station.StationResult;
+import dev.voidcraft.model.station.StationSession;
+import dev.voidcraft.model.station.ControlLease;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Issue #107: fires an installed weapon on a live server through the pipeline a crew member uses.
+ *
+ * <p><b>What this is not.</b> It is not a call into {@code LauncherSystem} or {@code WeaponSystem}.
+ * A developer verb that reached the weapon system directly would prove the weapon system works and
+ * prove nothing about the path a crew member's press travels, which is the path a live combat run
+ * exists to exercise. So a {@code fire} does exactly what a Tactical console does, through the same
+ * {@link StationGateway}:
+ *
+ * <ol>
+ *   <li>seats the command's actor at a station bound on the firing ship whose role the shipped
+ *       {@code StationPermissions} table lets issue weapon commands — a placed Tactical console, in
+ *       practice — with {@link StationAccessMode#SERVER};
+ *   <li>acquires that station's control lease, which an operator already holding it keeps;
+ *   <li>submits a {@code launcher.request_launch} or {@code weapon.request_fire} envelope, which
+ *       {@code StationCommandBus} runs through stages 0 to 3 now and stages 5 to 10 plus the shipped
+ *       handler on the next tick's drain.
+ * </ol>
+ *
+ * <p>The one check {@link StationAccessMode#SERVER} waives is stage 7's proximity query, because a
+ * headless server has no body to measure. That is narrower than {@code helm}'s developer grant,
+ * which replaces the station lease itself. The mount's own power, heat, ammunition, cooldown, arc,
+ * and component state are the launcher's and weapon's to refuse, and they refuse here exactly as
+ * they refuse a console; the damage a round does is authorised by the server's configured claims
+ * against the station principal the handler mints, never by anything this class supplies.
+ *
+ * <p><b>Two differences from today's console, both on purpose.</b> The console aims every mount
+ * along ship-local {@code +Z} and launches guided rounds with no target, so it cannot launch a
+ * guided round at all and cannot fire a mount that faces any other way. This verb aims along the
+ * mount's own authored {@code forward} and names the target ship, which is what the payload has
+ * always carried; the console's gaps are its own defect rather than a property of the pipeline.
+ *
+ * <p><b>What a developer learns and when.</b> Submission answers now. Whether the command applied
+ * is decided a tick later, so {@link #report} is fed that tick's drain by the composition root and
+ * logs the outcome at {@code INFO} — including the handler's own refusal code — and then closes the
+ * seat, so a developer seat never lingers holding a lease a crew member might want.
+ */
+@CalledOn(ThreadRole.GAME)
+public final class DevFireControl {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft-dev-commands");
+
+    /**
+     * The transport session id every developer fire seat is opened under.
+     *
+     * <p>Not the actor's own value, which is what a physical console keys its session on (ADR-0019
+     * D9): opening a later incarnation of a player's own session id would close the seat they are
+     * sitting in. One reserved id means one developer seat at a time, and each {@code fire} opens
+     * the next incarnation of it, so a second fire in the same tick supersedes the first — whose
+     * queued command the bus then reports as invalidated rather than silently dropping.
+     */
+    static final long DEV_FIRE_SESSION_ID = Long.MAX_VALUE;
+
+    /** How many fired commands awaiting their drain outcome are remembered. */
+    static final int MAX_PENDING = 64;
+
+    private final Map<SessionKey, Pending> pending = new LinkedHashMap<>();
+    private final List<String> outcomes = new ArrayList<>();
+    private long nextIncarnation = 1L;
+    private long nextSequence = 1L;
+
+    /**
+     * One developer command whose drain outcome has not arrived yet.
+     *
+     * @param ship the firing ship
+     * @param mount the mount fired
+     * @param kind the command kind submitted
+     * @param station the station seated at
+     */
+    private record Pending(ShipHandle ship, ComponentKey mount, StationCommandKind kind, StationDescriptor station) {
+    }
+
+    /**
+     * Seats, leases, and submits one fire command.
+     *
+     * @param ctx the dev command context
+     * @param ship the firing ship
+     * @param actor the actor the seat is opened for
+     * @param mount the launcher or weapon mount to fire
+     * @param target the ship a guided round is launched at, if any
+     * @return the submission-stage outcome
+     * @throws DevCommandException with a named fault when the mount, station, seat, or lease is
+     *     refused before anything reaches the command bus
+     */
+    public String fire(
+            DevCommandContext ctx,
+            ShipHandle ship,
+            ActorKey actor,
+            ComponentKey mount,
+            Optional<ShipHandle> target) {
+        Objects.requireNonNull(ctx, "ctx");
+        return fire(ctx.stationGateway(), ctx.registry(), ctx.stations(),
+                ctx.stationProtocol().permissions(), ctx.tick(), ship, actor, mount, target);
+    }
+
+    /**
+     * {@link #fire(DevCommandContext, ShipHandle, ActorKey, ComponentKey, Optional)} against its
+     * collaborators directly, so a composition that is not the dev suite's — Issue #31's cascade —
+     * can fire through exactly the same seat, lease, and envelope.
+     *
+     * @param gateway the station boundary a console uses
+     * @param registry the component registry the mount is looked up in
+     * @param stations the station index the fire-control seat is chosen from
+     * @param permissions the role table that decides which seats may fire
+     * @param now the submitting tick
+     * @param ship the firing ship
+     * @param actor the actor the seat is opened for
+     * @param mount the launcher or weapon mount to fire
+     * @param target the ship a guided round is launched at, if any
+     * @return the submission-stage outcome
+     * @throws DevCommandException with a named fault when the mount or station is refused
+     */
+    public String fire(
+            StationGateway gateway,
+            ComponentRegistry registry,
+            StationRegistry stations,
+            StationPermissions permissions,
+            TickStamp now,
+            ShipHandle ship,
+            ActorKey actor,
+            ComponentKey mount,
+            Optional<ShipHandle> target) {
+        Objects.requireNonNull(gateway, "gateway");
+        Objects.requireNonNull(registry, "registry");
+        Objects.requireNonNull(stations, "stations");
+        Objects.requireNonNull(permissions, "permissions");
+        Objects.requireNonNull(now, "now");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(actor, "actor");
+        Objects.requireNonNull(mount, "mount");
+        Objects.requireNonNull(target, "target");
+        ComponentResult<ComponentRecord> found = registry.get(mount, ship.ship());
+        if (!found.isAvailable()) {
+            throw new DevCommandException("refused, MOUNT_NOT_FOUND: ship#" + ship.ship().value()
+                    + " has no component#" + mount.value());
+        }
+        ComponentRecord record = found.orElseThrow();
+        var capabilities = registry.capabilitiesOf(record);
+        StationCommandKind kind;
+        CommandPayload payload;
+        if (capabilities.contains(LauncherTypes.LAUNCHER_CAPABILITY)) {
+            kind = StationCommandKinds.LAUNCHER_REQUEST_LAUNCH;
+            payload = new CommandPayload.LauncherFireRequestPayload(
+                    target.map(handle -> new TargetRef(handle.ship())), record.placement().forward());
+        } else if (capabilities.contains(WeaponTypes.WEAPON_MOUNT)) {
+            kind = StationCommandKinds.WEAPON_REQUEST_FIRE;
+            payload = new CommandPayload.WeaponFireRequestPayload(record.placement().forward());
+        } else {
+            throw new DevCommandException("refused, NOT_A_WEAPON: component#" + mount.value()
+                    + " is " + record.typeId() + ", which is neither a launcher nor a weapon mount");
+        }
+        StationDescriptor station = stations.stationsOf(ship.ship()).stream()
+                .filter(candidate -> permissions.allows(candidate.role(), kind.domain()))
+                .min(Comparator.comparingLong(candidate -> candidate.id().value()))
+                .orElseThrow(() -> new DevCommandException(
+                        "refused, NO_FIRE_CONTROL_STATION: ship#" + ship.ship().value()
+                                + " has no bound station whose role may issue " + kind.domain()
+                                + " commands; place a voidcraft:tactical_console on it"));
+        // A seat whose command was invalidated rather than drained — its ship fenced, say — is
+        // closed by the protocol and never reported; forget it rather than let it hold a slot.
+        pending.keySet().removeIf(key -> gateway.stationOfSession(key).isEmpty());
+        if (pending.size() >= MAX_PENDING) {
+            throw new DevCommandException("refused, RATE_LIMITED: " + MAX_PENDING
+                    + " developer fire commands are still waiting for their drain");
+        }
+
+        SessionKey session = new SessionKey(DEV_FIRE_SESSION_ID, nextIncarnation++);
+        StationResult<StationSession> opened = gateway.openSession(
+                session, actor, ship, station.id(), StationAccessMode.SERVER, now);
+        if (!opened.isAvailable()) {
+            return "refused, " + opened.fault().orElseThrow().code()
+                    + " (opening a server seat at " + station.id() + ")";
+        }
+        StationResult<ControlLease> lease = gateway.acquire(session, now);
+        if (!lease.isAvailable()) {
+            gateway.closeSession(session, now);
+            return "refused, " + lease.fault().orElseThrow().code()
+                    + " (taking the control lease of " + station.id() + "; an operator holding it keeps it)";
+        }
+        CommandAcknowledgement submitted = gateway.submit(
+                new CommandEnvelope(session, nextSequence++, kind, ship, station.id(),
+                        new CommandTarget.OnComponent(mount), payload),
+                now);
+        if (submitted.status() != CommandStatus.ACCEPTED) {
+            gateway.closeSession(session, now);
+            return "refused, " + submitted.reason().map(Enum::name).orElse(submitted.status().name())
+                    + " (at submission)";
+        }
+        pending.put(session, new Pending(ship, mount, kind, station));
+        return "ACCEPTED " + kind.id() + " for component#" + mount.value() + " on ship#"
+                + ship.ship().value() + " at " + station.id() + " (" + station.role() + ")"
+                + target.map(handle -> " at ship#" + handle.ship().value()).orElse("")
+                + "; the command bus applies it on the next tick and logs the outcome";
+    }
+
+    /**
+     * Logs what the drain decided for every developer fire command in it, then closes their seats.
+     *
+     * <p>Fed by the composition root with the same list {@code StationCommandDiagnostics} reads.
+     *
+     * @param gateway the station boundary the seats were opened through
+     * @param acknowledgements this tick's drain answers
+     * @param tick the draining tick
+     */
+    public void report(
+            StationGateway gateway, List<CommandAcknowledgement> acknowledgements, TickStamp tick) {
+        Objects.requireNonNull(gateway, "gateway");
+        Objects.requireNonNull(acknowledgements, "acknowledgements");
+        Objects.requireNonNull(tick, "tick");
+        for (CommandAcknowledgement acknowledgement : acknowledgements) {
+            Pending fired = pending.remove(acknowledgement.session());
+            if (fired == null) {
+                continue;
+            }
+            String outcome = "voidcraftdev fire: " + fired.kind().id() + " for component#"
+                    + fired.mount().value() + " on ship#" + fired.ship().ship().value()
+                    + " was " + acknowledgement.status()
+                    + acknowledgement.reason().map(code -> ", " + code.name()).orElse("")
+                    + " by the station command pipeline on tick " + tick.tick();
+            outcomes.add(outcome);
+            if (outcomes.size() > MAX_PENDING) {
+                outcomes.remove(0);
+            }
+            LOGGER.info(outcome);
+            gateway.closeSession(acknowledgement.session(), tick);
+        }
+    }
+
+    /**
+     * The most recent drain outcomes, oldest first. Bounded.
+     *
+     * @return the outcome lines
+     */
+    public List<String> outcomes() {
+        return List.copyOf(outcomes);
+    }
+
+    /**
+     * How many fired commands are still waiting for their drain.
+     *
+     * @return the count
+     */
+    public int pendingCount() {
+        return pending.size();
+    }
+}
