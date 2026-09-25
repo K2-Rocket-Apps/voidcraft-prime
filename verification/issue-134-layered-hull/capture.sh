@@ -63,6 +63,15 @@ cleanup_process() {
         sleep 2
         kill -KILL "-${process_group}" 2>/dev/null || true
     fi
+    # Retain partial captures too, so a later GUI assertion cannot erase evidence already made.
+    for name in cutaway-before cutaway-after creative-tab; do
+        if [ -s "run/screenshots/${name}.png" ]; then
+            cp "run/screenshots/${name}.png" "${output}/${name}.png"
+        fi
+    done
+    if [ -s run/hull-timings.csv ]; then
+        cp run/hull-timings.csv "${output}/timings.csv"
+    fi
     restore
 }
 trap cleanup_process EXIT
