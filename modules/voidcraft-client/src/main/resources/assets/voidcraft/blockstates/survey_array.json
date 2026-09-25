@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "facing=north": { "model": "voidcraft:block/survey_array" },
+    "facing=east": { "model": "voidcraft:block/survey_array", "y": 90 },
+    "facing=south": { "model": "voidcraft:block/survey_array", "y": 180 },
+    "facing=west": { "model": "voidcraft:block/survey_array", "y": 270 },
+    "facing=up": { "model": "voidcraft:block/survey_array", "x": 270 },
+    "facing=down": { "model": "voidcraft:block/survey_array", "x": 90 }
+  }
+}

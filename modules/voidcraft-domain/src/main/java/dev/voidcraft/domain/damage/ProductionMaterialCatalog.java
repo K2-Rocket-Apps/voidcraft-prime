@@ -53,6 +53,8 @@ public final class ProductionMaterialCatalog {
                 "power_consumer",
                 "reactor_core",
                 "shield_emitter",
+                "search_array",
+                "survey_array",
                 "thruster",
                 "main_engine",
                 "reaction_wheel",

@@ -1,0 +1,30 @@
+SENSORARRAYASSET harness installed
+SENSORARRAYASSET step verify-placed
+SENSORARRAYASSET placed-check BlockPos{x=8, y=-60, z=8} state=Block{minecraft:air} id=minecraft:air
+SENSORARRAYASSET step verify-placed
+SENSORARRAYASSET placed-check BlockPos{x=8, y=-60, z=8} state=Block{voidcraft:search_array}[facing=north] id=voidcraft:search_array
+SENSORARRAYASSET resolved search_array label='Search Array' key=block.voidcraft.search_array missingModel=false sprite=voidcraft:block/jammer_array rawKey=false
+SENSORARRAYASSET placed-check BlockPos{x=16, y=-60, z=8} state=Block{voidcraft:survey_array}[facing=east] id=voidcraft:survey_array
+SENSORARRAYASSET resolved survey_array label='Survey Array' key=block.voidcraft.survey_array missingModel=false sprite=voidcraft:block/pointdefense_mount_front rawKey=false
+SENSORARRAYASSET step pose-search_array
+SENSORARRAYASSET step world-search_array
+SENSORARRAYASSET resolved search_array label='Search Array' key=block.voidcraft.search_array missingModel=false sprite=voidcraft:block/jammer_array rawKey=false
+SENSORARRAYASSET shot world-search_array - placed search_array facing north (Saved screenshot as world-search_array.png)
+SENSORARRAYASSET step pose-survey_array
+SENSORARRAYASSET step world-survey_array
+SENSORARRAYASSET resolved survey_array label='Survey Array' key=block.voidcraft.survey_array missingModel=false sprite=voidcraft:block/pointdefense_mount_front rawKey=false
+SENSORARRAYASSET shot world-survey_array - placed survey_array facing east (Saved screenshot as world-survey_array.png)
+SENSORARRAYASSET step pose-both
+SENSORARRAYASSET step world-both-arrays
+SENSORARRAYASSET shot world-both-arrays - both placed sensor arrays (Saved screenshot as world-both-arrays.png)
+SENSORARRAYASSET step hold-search_array
+SENSORARRAYASSET step name-search_array
+SENSORARRAYASSET resolved search_array label='Search Array' key=block.voidcraft.search_array missingModel=false sprite=voidcraft:block/jammer_array rawKey=false
+SENSORARRAYASSET shot name-search_array - selected-slot translated name for search_array (Saved screenshot as name-search_array.png)
+SENSORARRAYASSET step hold-survey_array
+SENSORARRAYASSET step name-survey_array
+SENSORARRAYASSET resolved survey_array label='Survey Array' key=block.voidcraft.survey_array missingModel=false sprite=voidcraft:block/pointdefense_mount_front rawKey=false
+SENSORARRAYASSET shot name-survey_array - selected-slot translated name for survey_array (Saved screenshot as name-survey_array.png)
+SENSORARRAYASSET step flush
+SENSORARRAYASSET DONE
+dependencyVerification: off

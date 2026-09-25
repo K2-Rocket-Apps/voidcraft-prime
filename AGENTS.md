@@ -132,6 +132,14 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   isolates the network exactly as a fixture-installed breaker does — closing the gap
   `block-built-flight-smoke.sh` named. See [`docs/dev-commands.md`](docs/dev-commands.md) and
   [ADR-0047](docs/decisions/0047-placed-power-blocks-and-the-reactor-core.md).
+- `scripts/block-built-sensor-smoke.sh` assembles a real Valkyrien Skies hull, places a reactor
+  core, conduit, `voidcraft:search_array`, and `voidcraft:survey_array`, and reads the server's
+  own `inspect component`/`inspect power` output to assert each array's block provenance,
+  facing-derived ship-local axis, sensor/power invalidations, rotation, and removal. A headless
+  console has no seated observer, so the same server-authoritative per-observer sweep and
+  disclosure checks live in `SensorArrayPlacementIntegrationTest`; see
+  [`docs/dev-commands.md`](docs/dev-commands.md) and
+  [ADR-0054](docs/decisions/0054-placed-sensor-arrays-and-directional-sensing.md).
 - `/voidcraftdev inspect atmosphere <ship>` prints one ship's compartment topology and its gas from
   retained authoritative state: every room's volume, boundary faces, pressure, and oxygen
   percentage, the life-support units serving it and whether they are starved, every aperture's kind,

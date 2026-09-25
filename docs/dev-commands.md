@@ -558,6 +558,31 @@ Breaking a thruster off removes its component and re-solves the feasible set, wh
 Issue #12's asymmetric-thrust behaviour something an attacker can cause: shoot one side's
 thrusters off and the surviving side torques the hull.
 
+## Fitting sensor arrays by hand
+
+Issue #133 makes `voidcraft:search_array` and `voidcraft:survey_array` placeable. Both are
+six-way directional blocks: a dish's `facing` is its ship-local `forward=` axis, not a cosmetic
+state. `inspect component <ship>` therefore reports a search component as
+`voidcraft:sensor/search_array` and a survey component as
+`voidcraft:sensor/survey_array`, each with the placed cell, its matching forward vector,
+`from=voidcraft:<block>@<cell>`, and `{SENSOR_TOPOLOGY, POWER_TOPOLOGY}` dependencies. If a line
+is absent, check `refusedSamples=` first: a directional sample with no readable facing refuses to
+author a fictitious omnidirectional sensor.
+
+Both arrays are normal continuous power loads. Place a `reactor_core` or `power_generator` and a
+connected `power_conduit` beside the dish, then use `inspect power <ship>` to confirm the trunk;
+a disconnected array is intentionally silent because the sweep reads served, not merely demanded,
+watts. Search is wide and short-ranged; survey is narrow and can earn analysis. Their cell centre
+and facing both enter the server's sweep geometry, so turn a dish toward its target and fit it where
+its range/arc can reach. See
+[ADR-0054](decisions/0054-placed-sensor-arrays-and-directional-sensing.md).
+
+`scripts/block-built-sensor-smoke.sh` drives the real dedicated-server placement path: a fresh
+fixture hull, placed core/conduit/search/survey blocks, inspector provenance/axis/dependencies,
+rotation, and removal. A headless server terminal has no seated Science or Tactical observer, so it
+does not fabricate a client contact; `SensorArrayPlacementIntegrationTest` covers the real
+authoritative sweep and its two-observer disclosure boundary.
+
 ## Building a shield array by hand
 
 **A shield array no longer has to come from `fixture install` either.** Issue #131 registered a

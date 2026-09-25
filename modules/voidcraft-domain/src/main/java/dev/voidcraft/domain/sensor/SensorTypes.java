@@ -2,6 +2,7 @@ package dev.voidcraft.domain.sensor;
 
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.ComponentTypeDescriptor;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.CapabilityId;
 import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.sensor.ScanTier;
@@ -39,6 +40,14 @@ public final class SensorTypes {
     /** A narrow, long-ranged array: the one that resolves them. */
     public static final ComponentTypeId SURVEY_ARRAY =
             new ComponentTypeId("voidcraft", "sensor/survey_array");
+
+    /** The placed block that authors {@link #SEARCH_ARRAY}. */
+    public static final BlockTypeId SEARCH_ARRAY_BLOCK =
+            new BlockTypeId("voidcraft", "search_array");
+
+    /** The placed block that authors {@link #SURVEY_ARRAY}. */
+    public static final BlockTypeId SURVEY_ARRAY_BLOCK =
+            new BlockTypeId("voidcraft", "survey_array");
 
     /** Declared by both array types; the sweep's capability query. */
     public static final CapabilityId SENSOR_ARRAY = new CapabilityId("voidcraft", "sensor/array");

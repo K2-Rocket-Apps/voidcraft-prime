@@ -25,6 +25,8 @@ import dev.voidcraft.adapter.fabric.repair.RepairIds;
 import dev.voidcraft.adapter.fabric.repair.RepairRegistrations;
 import dev.voidcraft.adapter.fabric.shield.ShieldIds;
 import dev.voidcraft.adapter.fabric.shield.ShieldRegistrations;
+import dev.voidcraft.adapter.fabric.sensor.SensorIds;
+import dev.voidcraft.adapter.fabric.sensor.SensorRegistrations;
 import dev.voidcraft.adapter.fabric.weapon.WeaponIds;
 import dev.voidcraft.adapter.fabric.weapon.WeaponRegistrations;
 import dev.voidcraft.client.audio.CombatCueProfile;
@@ -108,6 +110,7 @@ final class ClientAssetCompletenessTest {
         EwarIds.class,
         PropulsionIds.class,
         ShieldIds.class,
+        SensorIds.class,
         PowerIds.class,
         AtmosphereIds.class,
         WeaponIds.class,
@@ -120,6 +123,7 @@ final class ClientAssetCompletenessTest {
         EwarRegistrations.class,
         PropulsionRegistrations.class,
         ShieldRegistrations.class,
+        SensorRegistrations.class,
         PowerRegistrations.class,
         AtmosphereRegistrations.class,
         WeaponRegistrations.class,
