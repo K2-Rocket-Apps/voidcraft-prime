@@ -5,6 +5,7 @@ import dev.voidcraft.application.station.StationTickDriver;
 import dev.voidcraft.domain.launcher.LauncherSystem;
 import dev.voidcraft.domain.damage.ServerAutomationActors;
 import dev.voidcraft.domain.projectile.ProjectileRegistry;
+import dev.voidcraft.domain.station.AtmosphereDoorHandler;
 import dev.voidcraft.domain.station.LauncherFireHandler;
 import dev.voidcraft.domain.station.StationCommandBus;
 import dev.voidcraft.model.station.StationCommandKinds;
@@ -267,12 +268,13 @@ final class DevCommandFixtureHarness {
 
         // Issue #107: the station pipeline `fire` submits into, composed the way VoidcraftBootstrap
         // composes it — the same protocol, the shipped launcher handler, and the gateway a physical
-        // console uses — declaring only the kind this harness has a real handler for.
+        // console uses — declaring only the kinds this harness has real handlers for.
         launchers = new LauncherSystem(
                 registry, allocation, projectiles, ships.state(), new ServerAutomationActors(ships.directory()));
-        StationCommandBus stationBus =
-                new StationCommandBus(stationProtocol, List.of(StationCommandKinds.LAUNCHER_REQUEST_LAUNCH));
+        StationCommandBus stationBus = new StationCommandBus(stationProtocol, List.of(
+                StationCommandKinds.LAUNCHER_REQUEST_LAUNCH, StationCommandKinds.ATMOSPHERE_REQUEST_DOOR));
         stationBus.register(new LauncherFireHandler(registry, launchers));
+        stationBus.register(new AtmosphereDoorHandler(registry, decompression));
         stationBus.start();
         stationDriver = new StationTickDriver(stationProtocol, stationBus);
         ships.lifecycle().addLifecycleListener(stationDriver);

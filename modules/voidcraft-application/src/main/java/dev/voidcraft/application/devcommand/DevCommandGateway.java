@@ -111,6 +111,19 @@ public interface DevCommandGateway {
     String fixtureReset(ShipKey ship);
 
     /**
+     * Builds Issue #31's canonical multi-deck cascade hull, as real blocks, on a fresh test plate.
+     *
+     * <p>Issue #107's rig worth firing at. The blocks are committed through the Ship API's block
+     * commit and every component on the hull is then authored by production discovery; nothing is
+     * registered directly. Refused unless the ship is exactly the plate {@code ship spawnfixture}
+     * assembles.
+     *
+     * @param ship the fresh plate
+     * @return where the hull's origin and named cells landed, and the world aim point
+     */
+    String fixtureCascade(ShipHandle ship);
+
+    /**
      * One subsystem's bounded diagnostic view of a ship, as chat-sized lines.
      *
      * @param kind one of {@code ship}, {@code component}, {@code power}, {@code reactor},
@@ -237,6 +250,21 @@ public interface DevCommandGateway {
      * @return the submission-stage outcome
      */
     String fire(ShipHandle ship, ActorKey actor, ComponentKey mount, Optional<ShipHandle> target);
+
+    /**
+     * Commands one pressure or blast door through the Damage Control station pipeline.
+     *
+     * <p>The same server-origin seat {@link #fire} uses, at a station whose role may issue Damage
+     * Control commands; the shipped door handler and the door's own motor, power, and interlock
+     * decide the outcome on the next tick.
+     *
+     * @param ship the ship the door is on
+     * @param actor the invoking operator
+     * @param door the door component
+     * @param command {@code open}, {@code close}, or {@code automatic}
+     * @return the submission-stage outcome
+     */
+    String door(ShipHandle ship, ActorKey actor, ComponentKey door, String command);
 
     /**
      * Cycles one airlock toward a side, with a server-origin grant.

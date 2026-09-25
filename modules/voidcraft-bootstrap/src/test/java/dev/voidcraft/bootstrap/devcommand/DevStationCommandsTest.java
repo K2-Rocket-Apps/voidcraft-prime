@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.atmosphere.DoorControlCommand;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.damage.DamageProvenance;
@@ -35,7 +36,7 @@ import org.junit.jupiter.api.Test;
  * shipped {@code StationCommandBus} admitted a Tactical seat's envelope and the shipped {@code
  * LauncherFireHandler} applied it, and every refusal carries the name of the stage that made it.
  */
-class DevFireControlTest {
+class DevStationCommandsTest {
 
     private static final BlockCell TACTICAL_CELL = new BlockCell(3, 2, 3);
 
@@ -71,8 +72,8 @@ class DevFireControlTest {
         assertEquals(CommandStatus.APPLIED, drained.get(0).status(),
                 "the shipped handler, not this verb, applied it: " + drained.get(0));
         assertEquals(roundsBefore - 1, roundsLoaded(), "the launcher spent a real round from its magazine");
-        assertTrue(harness.context().fireControl().outcomes().get(0).contains("was APPLIED"),
-                harness.context().fireControl().outcomes().toString());
+        assertTrue(harness.context().stationCommands().outcomes().get(0).contains("was APPLIED"),
+                harness.context().stationCommands().outcomes().toString());
 
         harness.resolveLaunches();
         List<ProjectileState> rounds = harness.projectiles().allInDimension(FakeShipWorld.OVERWORLD);
@@ -80,10 +81,10 @@ class DevFireControlTest {
         DamageProvenance provenance = rounds.get(0).provenance().orElseThrow();
         assertEquals(harness.actor(), provenance.actor(),
                 "the round carries the station principal the handler minted for the seated actor");
-        assertEquals(Optional.of(new SessionKey(DevFireControl.DEV_FIRE_SESSION_ID, 1L)),
+        assertEquals(Optional.of(new SessionKey(DevStationCommands.DEV_FIRE_SESSION_ID, 1L)),
                 provenance.stationSession());
         assertTrue(harness.context().stationGateway()
-                        .stationOfSession(new SessionKey(DevFireControl.DEV_FIRE_SESSION_ID, 1L)).isEmpty(),
+                        .stationOfSession(new SessionKey(DevStationCommands.DEV_FIRE_SESSION_ID, 1L)).isEmpty(),
                 "the developer seat is closed once its command has drained");
     }
 
@@ -101,7 +102,7 @@ class DevFireControlTest {
         assertEquals(CommandStatus.REJECTED, drained.get(0).status());
         assertEquals(Optional.of(StationFaultCode.TARGET_UNAVAILABLE), drained.get(0).reason());
         assertEquals(roundsBefore, roundsLoaded());
-        assertTrue(harness.context().fireControl().outcomes().get(0).contains("REJECTED, TARGET_UNAVAILABLE"));
+        assertTrue(harness.context().stationCommands().outcomes().get(0).contains("REJECTED, TARGET_UNAVAILABLE"));
     }
 
     @Test
@@ -111,7 +112,7 @@ class DevFireControlTest {
         DevCommandException refused = assertThrows(DevCommandException.class,
                 () -> fire(new ComponentKey(987_654L), Optional.of(harness.handle())));
         assertTrue(refused.getMessage().startsWith("refused, MOUNT_NOT_FOUND"), refused.getMessage());
-        assertEquals(0, harness.context().fireControl().pendingCount());
+        assertEquals(0, harness.context().stationCommands().pendingCount());
     }
 
     @Test
@@ -148,7 +149,7 @@ class DevFireControlTest {
         assertTrue(refused.contains("an operator holding it keeps it"), refused);
         assertEquals(Optional.of(tactical.id()), gateway.stationOfSession(crew),
                 "the crew member's seat is untouched");
-        assertEquals(0, harness.context().fireControl().pendingCount());
+        assertEquals(0, harness.context().stationCommands().pendingCount());
     }
 
     @Test
@@ -162,6 +163,35 @@ class DevFireControlTest {
         assertTrue(refused.getMessage().contains("is not usable"), refused.getMessage());
     }
 
+    @Test
+    @DisplayName("door is refused by name on a ship with no Damage Control station")
+    void doorNeedsADamageControlStation() {
+        bindTactical();
+        DevCommandException refused = assertThrows(DevCommandException.class,
+                () -> harness.context().stationCommands().door(harness.context(), harness.handle(),
+                        harness.actor(), magazine, DoorControlCommand.OPEN));
+        assertTrue(refused.getMessage().startsWith("refused, NO_DAMAGE_CONTROL_STATION"), refused.getMessage());
+    }
+
+    @Test
+    @DisplayName("door reaches the door handler through a Damage Control seat, which refuses a non-door by name")
+    void doorTravelsTheDamageControlPipeline() {
+        harness.context().stations().bind(
+                harness.ship(), StationRoles.DAMAGE_CONTROL, new BlockCell(4, 2, 4), ControlSharing.SHARED,
+                harness.currentTick());
+        harness.drainStations();
+        String submitted = harness.context().stationCommands().door(
+                harness.context(), harness.handle(), harness.actor(), magazine, DoorControlCommand.OPEN);
+        assertTrue(submitted.startsWith("ACCEPTED voidcraft:atmosphere.request_door"), submitted);
+        assertTrue(submitted.contains("(voidcraft:damage_control) (OPEN)"), submitted);
+
+        harness.advanceTick();
+        List<CommandAcknowledgement> drained = drain();
+        assertEquals(CommandStatus.REJECTED, drained.get(0).status());
+        assertEquals(Optional.of(StationFaultCode.TARGET_UNAVAILABLE), drained.get(0).reason(),
+                "the shipped door handler, not the verb, decided that a magazine is not a door");
+    }
+
     private StationDescriptor bindTactical() {
         return harness.context().stations().bind(
                 harness.ship(), StationRoles.TACTICAL, TACTICAL_CELL, ControlSharing.EXCLUSIVE,
@@ -170,13 +200,13 @@ class DevFireControlTest {
 
     private String fire(ComponentKey mount, Optional<ShipHandle> target) {
         harness.drainStations();
-        return harness.context().fireControl().fire(
+        return harness.context().stationCommands().fire(
                 harness.context(), harness.handle(), harness.actor(), mount, target);
     }
 
     private List<CommandAcknowledgement> drain() {
         List<CommandAcknowledgement> drained = harness.drainStations();
-        harness.context().fireControl().report(
+        harness.context().stationCommands().report(
                 harness.context().stationGateway(), drained, harness.currentTick());
         return drained;
     }

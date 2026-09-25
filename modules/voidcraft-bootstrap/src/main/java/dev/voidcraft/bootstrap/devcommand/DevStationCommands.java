@@ -6,6 +6,7 @@ import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.atmosphere.DoorControlCommand;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
@@ -76,7 +77,7 @@ import org.slf4j.LoggerFactory;
  * seat, so a developer seat never lingers holding a lease a crew member might want.
  */
 @CalledOn(ThreadRole.GAME)
-public final class DevFireControl {
+public final class DevStationCommands {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft-dev-commands");
 
@@ -189,19 +190,72 @@ public final class DevFireControl {
             throw new DevCommandException("refused, NOT_A_WEAPON: component#" + mount.value()
                     + " is " + record.typeId() + ", which is neither a launcher nor a weapon mount");
         }
+        return submit(gateway, stations, permissions, now, ship, actor, kind, mount, payload,
+                "refused, NO_FIRE_CONTROL_STATION", "voidcraft:tactical_console",
+                target.map(handle -> " at ship#" + handle.ship().value()).orElse(""));
+    }
+
+    /**
+     * Commands one door through the Damage Control station path, from a server seat.
+     *
+     * <p>Issue #31's live run arms the Deck 6 blast door before the shot, exactly as its in-process
+     * gate does through {@code DecompressionSystem.requestDoor} — here through the whole pipeline a
+     * Damage Control console uses, so the shipped {@code AtmosphereDoorHandler} decides it.
+     *
+     * @param ctx the dev command context
+     * @param ship the ship the door is on
+     * @param actor the actor the seat is opened for
+     * @param door the door component
+     * @param command what to ask of it
+     * @return the submission-stage outcome
+     * @throws DevCommandException when no station on the ship may command doors
+     */
+    public String door(
+            DevCommandContext ctx, ShipHandle ship, ActorKey actor, ComponentKey door, DoorControlCommand command) {
+        Objects.requireNonNull(ctx, "ctx");
+        Objects.requireNonNull(command, "command");
+        return submit(ctx.stationGateway(), ctx.stations(), ctx.stationProtocol().permissions(), ctx.tick(),
+                ship, actor, StationCommandKinds.ATMOSPHERE_REQUEST_DOOR, door,
+                new CommandPayload.DoorControlPayload(command),
+                "refused, NO_DAMAGE_CONTROL_STATION", "voidcraft:damage_control_console", " (" + command + ")");
+    }
+
+    /**
+     * Seats, leases, and submits one envelope at the lowest-numbered station on the ship whose role
+     * the role table lets issue {@code kind}'s domain.
+     */
+    private String submit(
+            StationGateway gateway,
+            StationRegistry stations,
+            StationPermissions permissions,
+            TickStamp now,
+            ShipHandle ship,
+            ActorKey actor,
+            StationCommandKind kind,
+            ComponentKey component,
+            CommandPayload payload,
+            String noStationFault,
+            String stationBlock,
+            String detail) {
+        Objects.requireNonNull(gateway, "gateway");
+        Objects.requireNonNull(stations, "stations");
+        Objects.requireNonNull(permissions, "permissions");
+        Objects.requireNonNull(now, "now");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(actor, "actor");
         StationDescriptor station = stations.stationsOf(ship.ship()).stream()
                 .filter(candidate -> permissions.allows(candidate.role(), kind.domain()))
                 .min(Comparator.comparingLong(candidate -> candidate.id().value()))
                 .orElseThrow(() -> new DevCommandException(
-                        "refused, NO_FIRE_CONTROL_STATION: ship#" + ship.ship().value()
+                        noStationFault + ": ship#" + ship.ship().value()
                                 + " has no bound station whose role may issue " + kind.domain()
-                                + " commands; place a voidcraft:tactical_console on it"));
+                                + " commands; place a " + stationBlock + " on it"));
         // A seat whose command was invalidated rather than drained — its ship fenced, say — is
         // closed by the protocol and never reported; forget it rather than let it hold a slot.
         pending.keySet().removeIf(key -> gateway.stationOfSession(key).isEmpty());
         if (pending.size() >= MAX_PENDING) {
             throw new DevCommandException("refused, RATE_LIMITED: " + MAX_PENDING
-                    + " developer fire commands are still waiting for their drain");
+                    + " developer station commands are still waiting for their drain");
         }
 
         SessionKey session = new SessionKey(DEV_FIRE_SESSION_ID, nextIncarnation++);
@@ -219,17 +273,16 @@ public final class DevFireControl {
         }
         CommandAcknowledgement submitted = gateway.submit(
                 new CommandEnvelope(session, nextSequence++, kind, ship, station.id(),
-                        new CommandTarget.OnComponent(mount), payload),
+                        new CommandTarget.OnComponent(component), payload),
                 now);
         if (submitted.status() != CommandStatus.ACCEPTED) {
             gateway.closeSession(session, now);
             return "refused, " + submitted.reason().map(Enum::name).orElse(submitted.status().name())
                     + " (at submission)";
         }
-        pending.put(session, new Pending(ship, mount, kind, station));
-        return "ACCEPTED " + kind.id() + " for component#" + mount.value() + " on ship#"
-                + ship.ship().value() + " at " + station.id() + " (" + station.role() + ")"
-                + target.map(handle -> " at ship#" + handle.ship().value()).orElse("")
+        pending.put(session, new Pending(ship, component, kind, station));
+        return "ACCEPTED " + kind.id() + " for component#" + component.value() + " on ship#"
+                + ship.ship().value() + " at " + station.id() + " (" + station.role() + ")" + detail
                 + "; the command bus applies it on the next tick and logs the outcome";
     }
 
@@ -252,7 +305,7 @@ public final class DevFireControl {
             if (fired == null) {
                 continue;
             }
-            String outcome = "voidcraftdev fire: " + fired.kind().id() + " for component#"
+            String outcome = "voidcraftdev station command: " + fired.kind().id() + " for component#"
                     + fired.mount().value() + " on ship#" + fired.ship().ship().value()
                     + " was " + acknowledgement.status()
                     + acknowledgement.reason().map(code -> ", " + code.name()).orElse("")

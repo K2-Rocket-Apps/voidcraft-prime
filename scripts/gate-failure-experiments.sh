@@ -644,6 +644,48 @@ cp "${sounds}/explosion.ogg" "${sounds}/stray_unreferenced.ogg"
 run_gate "sound-orphan-file" fail "${copy}" "Unreferenced sound file assets/voidcraft/sounds/combat/stray_unreferenced.ogg" \
     test --tests "dev.voidcraft.bootstrap.assets.ClientAssetCompletenessTest"
 
+# Issue #107: the live torpedo cascade smoke fails when the cascade is broken, rather than passing
+# on any output. The seeded defect makes LauncherFireHandler report every launch as applied
+# without asking the launcher for one: the station pipeline then says APPLIED, the developer
+# command says ACCEPTED, and nothing is fired. A smoke that trusted those lines would pass; this one
+# reads the magazine, the hull, the power graph, and the compartments, and must fail. Opt-in,
+# because it boots four dedicated servers and takes about ten minutes.
+if [ "${VOIDCRAFT_LIVE_GATE_EXPERIMENTS:-0}" = "1" ]; then
+    echo "==> live: torpedo cascade smoke against a launcher handler that never launches"
+    copy="${workspace}/live-torpedo-cascade"; fresh_copy "${copy}"
+    python3 - "${copy}/modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/station/LauncherFireHandler.java" <<'PYTHON'
+import sys
+
+path = sys.argv[1]
+source = open(path, encoding="utf-8").read()
+signature = "    public Optional<StationFault> apply(AdmittedCommand command) {\n"
+if signature not in source:
+    raise SystemExit("seed site not found in LauncherFireHandler")
+source = source.replace(
+    signature,
+    signature + "        if (command != null) {\n            return Optional.empty();\n        }\n",
+    1)
+open(path, "w", encoding="utf-8").write(source)
+PYTHON
+    live_log="${report_dir}/live-torpedo-cascade.log"
+    set +e
+    ( cd "${copy}" && JAVA_HOME="${JAVA_HOME}" scripts/torpedo-cascade-smoke.sh ) > "${live_log}" 2>&1
+    live_status=$?
+    set -e
+    if [ "${live_status}" -eq 0 ]; then
+        record "FAIL live-torpedo-cascade: the smoke passed against a launcher that never launches"
+        failures=$((failures + 1))
+    elif ! grep -qF "FAIL a real round left the magazine" "${live_log}" \
+            || ! grep -qF "FAIL the critical conduit's block was destroyed" "${live_log}"; then
+        record "FAIL live-torpedo-cascade: the smoke failed, but not on the missing round and hull damage"
+        failures=$((failures + 1))
+    else
+        record "ok   live-torpedo-cascade: exited ${live_status} citing the unspent round and the intact hull"
+    fi
+else
+    record "skip live-torpedo-cascade: set VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1 to boot the dedicated servers"
+fi
+
 echo
 if [ "${failures}" -eq 0 ]; then
     record "PASS: every gate failed on its seeded defect, and the source-scan control passed."

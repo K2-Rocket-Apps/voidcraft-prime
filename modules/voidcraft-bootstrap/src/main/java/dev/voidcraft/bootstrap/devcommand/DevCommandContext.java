@@ -88,7 +88,7 @@ public final class DevCommandContext {
     private final DevFlightProbeSource flightProbes;
     private final StationGateway stationGateway;
     private final DevFixtureRegistry fixtures = new DevFixtureRegistry();
-    private final DevFireControl fireControl = new DevFireControl();
+    private final DevStationCommands stationCommands = new DevStationCommands();
 
     public DevCommandContext(
             ComponentRegistry registry,
@@ -175,8 +175,8 @@ public final class DevCommandContext {
     }
 
     /** The developer fire-control seats this suite holds, and what their commands came to. */
-    public DevFireControl fireControl() {
-        return fireControl;
+    public DevStationCommands stationCommands() {
+        return stationCommands;
     }
 
     public ComponentRegistry registry() {

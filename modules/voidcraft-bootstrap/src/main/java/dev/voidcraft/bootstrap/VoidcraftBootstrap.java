@@ -1224,7 +1224,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (dev != null) {
             // Issue #107: a developer fire command learns here what stages 5 to 10 and the handler
             // decided, which is the only place that answer exists.
-            dev.fireControl().report(active.stationGateway(), drained, active.ships().tick());
+            dev.stationCommands().report(active.stationGateway(), drained, active.ships().tick());
         }
         active.atmosphereDoorProjection().sync(active.ships().directory().activeShips());
         active.repairGateway().drain(active.ships().tick());
