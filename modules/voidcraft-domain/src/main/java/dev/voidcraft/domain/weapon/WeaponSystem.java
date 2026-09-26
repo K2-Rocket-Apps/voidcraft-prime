@@ -6,6 +6,8 @@ import dev.voidcraft.domain.damage.ServerAutomationActors;
 import dev.voidcraft.domain.station.StationAttackPrincipal;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.ship.ShipBlockPort;
+import dev.voidcraft.domain.ship.ShipLocatorPort;
+import dev.voidcraft.domain.ship.ShipSegmentSweep;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
@@ -28,6 +30,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.thread.CalledIn;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
@@ -71,31 +74,45 @@ public final class WeaponSystem {
     private final DamageEngine damage;
     private final ShipStatePort shipState;
     private final ShipBlockPort blocks;
+    private final ShipLocatorPort locator;
     private final Optional<WeaponFireEffectHook> hook;
     private final ServerAutomationActors automationActors;
     private final Map<ShipKey, List<PendingFire>> pendingFires = new LinkedHashMap<>();
     private long fireHookFailures;
 
+    /**
+     * @param components the mount registry
+     * @param allocation the power the mounts charge from
+     * @param damage the pipeline every hit is submitted to
+     * @param shipState each ship's live frame
+     * @param blocks each ship's cell reads
+     * @param locator the world-to-ship lookup a shot uses to find every other hull on its path
+     *     (Issue #226); a shot's own hull is walked ship-locally regardless
+     * @param hook the presentation hook, if any
+     */
     public WeaponSystem(
             ComponentRegistry components,
             PowerAllocationSystem allocation,
             DamageEngine damage,
             ShipStatePort shipState,
             ShipBlockPort blocks,
+            ShipLocatorPort locator,
             Optional<WeaponFireEffectHook> hook) {
-        this(components, allocation, damage, shipState, blocks, hook,
+        this(components, allocation, damage, shipState, blocks, locator, hook,
                 new ServerAutomationActors());
     }
 
     public WeaponSystem(
             ComponentRegistry components, PowerAllocationSystem allocation,
             DamageEngine damage, ShipStatePort shipState, ShipBlockPort blocks,
-            Optional<WeaponFireEffectHook> hook, ServerAutomationActors automationActors) {
+            ShipLocatorPort locator, Optional<WeaponFireEffectHook> hook,
+            ServerAutomationActors automationActors) {
         this.components = Objects.requireNonNull(components, "components");
         this.allocation = Objects.requireNonNull(allocation, "allocation");
         this.damage = Objects.requireNonNull(damage, "damage");
         this.shipState = Objects.requireNonNull(shipState, "shipState");
         this.blocks = Objects.requireNonNull(blocks, "blocks");
+        this.locator = Objects.requireNonNull(locator, "locator");
         this.hook = Objects.requireNonNull(hook, "hook");
         this.automationActors = Objects.requireNonNull(automationActors, "automationActors");
     }
@@ -239,7 +256,24 @@ public final class WeaponSystem {
 
     /**
      * Resolves this ship's fire requests queued by {@link #requestFire} earlier this tick: casts
-     * each ray against the current frame and, on a hit, submits a {@code DamageRequest}.
+     * each ray against the current frames and, on a hit, submits a {@code DamageRequest} against
+     * whichever ship the ray struck.
+     *
+     * <p><b>Issue #226: every hull on the path, not only the shooter's.</b> The ray is walked twice.
+     * First along the firing ship's own cells with {@link WeaponRaycast}, which starts outside the
+     * firing mount, so the shooter's own hull still occludes its own shot. Then the world segment
+     * from the mount to wherever that walk stopped — the first own-hull cell, or the shot's maximum
+     * range — is swept against every other ship whose claim it crosses, with the same {@link
+     * ShipSegmentSweep} the torpedo's contact fuse uses. A foreign cell met on that segment is
+     * nearer than anything the first walk found by construction, so it is the hit. The two walks
+     * never mix spaces: the first is ship-local to the shooter, the second crosses frames only
+     * through each ship's own {@link ShipFrame#toModel}/{@link ShipFrame#toWorld}.
+     *
+     * <p>A foreign hit is submitted against the struck ship, with that ship's bound frame version
+     * and a sequence minted against it, anchored at the struck cell's centre for the reason {@link
+     * ShipSegmentSweep} gives; its shields classify it exactly as they would a torpedo's. A struck
+     * ship with no frame bound this tick still stops the ray — it is physically there — but nothing
+     * is submitted, mirroring the projectile fuse's identical early exit.
      *
      * @param ship the ship to resolve
      * @param tick the resolving tick
@@ -253,10 +287,11 @@ public final class WeaponSystem {
         if (queued == null || queued.isEmpty()) {
             return List.of();
         }
-        ShipResult<ShipFrame> frame = shipState.frameOf(ship);
-        if (!frame.isAvailable()) {
+        ShipResult<ShipFrame> frameResult = shipState.frameOf(ship);
+        if (!frameResult.isAvailable()) {
             return List.of();
         }
+        ShipFrame frame = frameResult.orElseThrow();
         Optional<Long> frameVersion = damage.boundFrameVersion(ship);
         if (frameVersion.isEmpty()) {
             return List.of();
@@ -280,30 +315,57 @@ public final class WeaponSystem {
             }
             WeaponExtension extension = extensionOf(record);
             ModelPoint originModel = record.placement().cell().centreInModel();
-            Optional<WeaponRaycast.Hit> hit = WeaponRaycast.cast(
-                    blocks, ship, frame.orElseThrow(), originModel, fire.aimDirectionModel(),
+            Optional<WeaponRaycast.Hit> ownHit = WeaponRaycast.cast(
+                    blocks, ship, frame, originModel, fire.aimDirectionModel(),
                     fire.maxRangeCells());
-            ModelPoint endpointModel = hit.map(WeaponRaycast.Hit::localImpact)
+            ModelPoint ownEndpointModel = ownHit.map(WeaponRaycast.Hit::localImpact)
                     .orElseGet(() -> missEndpoint(originModel, fire.aimDirectionModel(), fire.maxRangeCells()));
+            Optional<ShipSegmentSweep.Contact> foreign = ShipSegmentSweep.firstContact(
+                    locator, shipState, blocks, frame.dimension(),
+                    frame.toWorld(originModel), frame.toWorld(ownEndpointModel),
+                    candidate -> !candidate.equals(ship.ship()));
+
+            Optional<Strike> strike;
+            ModelPoint endpointModel;
+            if (foreign.isPresent()) {
+                ShipSegmentSweep.Contact contact = foreign.orElseThrow();
+                strike = Optional.of(new Strike(
+                        contact.ship(), damage.boundFrameVersion(contact.ship()), contact.point()));
+                // The tracer, which is drawn in the shooter's own space, ends where the ray crossed
+                // the struck cell's face rather than at the centre the request is anchored to. The
+                // swept segment is the shooter's own segment carried rigidly into world space, so
+                // its parameter means the same thing here.
+                endpointModel = lerp(originModel, ownEndpointModel, contact.entry());
+            } else {
+                strike = ownHit.map(hit -> new Strike(ship, frameVersion, hit.worldImpact()));
+                endpointModel = ownEndpointModel;
+            }
             notifyFire(new WeaponFireEvent(
                     ship.ship(), fire.weapon(), extension.kind(), originModel, endpointModel,
-                    hit.isPresent(), tick, fire.sequence()));
-            if (hit.isEmpty()) {
+                    strike.isPresent(), tick, fire.sequence()));
+            if (strike.isEmpty() || strike.orElseThrow().frameVersion().isEmpty()) {
                 continue;
             }
-            WeaponRaycast.Hit resolved = hit.orElseThrow();
+            Strike resolved = strike.orElseThrow();
             DamageRequest request = new DamageRequest(
-                    ship, frameVersion.orElseThrow(), resolved.worldImpact(),
-                    Optional.of(frame.orElseThrow().toWorld(fire.aimDirectionModel())),
+                    resolved.ship(), resolved.frameVersion().orElseThrow(), resolved.worldImpact(),
+                    Optional.of(frame.toWorld(fire.aimDirectionModel())),
                     fire.shotEnergyCost(), fire.frequencyDeciGhz(), DamageKind.RAY, DamageIngress.EXTERNAL,
                     0, fire.maxRangeCells(), "weapon:" + fire.weapon(),
                     // Minted against the struck ship rather than the fire command's sequence; see
                     // DamageState.mintRequestSequence.
-                    damage.mintRequestSequence(ship),
+                    damage.mintRequestSequence(resolved.ship()),
                     fire.provenance());
             submitted.add(damage.submit(DamageOrigin.SERVER, request));
         }
         return submitted;
+    }
+
+    private static ModelPoint lerp(ModelPoint from, ModelPoint to, double fraction) {
+        return new ModelPoint(
+                from.x() + (to.x() - from.x()) * fraction,
+                from.y() + (to.y() - from.y()) * fraction,
+                from.z() + (to.z() - from.z()) * fraction);
     }
 
     private static ModelPoint missEndpoint(ModelPoint origin, ModelVector direction, int maxRangeCells) {
@@ -364,6 +426,10 @@ public final class WeaponSystem {
         double cos = a.dot(b) / (a.length() * b.length());
         double clamped = Math.max(-1.0, Math.min(1.0, cos));
         return Math.toDegrees(Math.acos(clamped)) * 1000.0;
+    }
+
+    /** The ship a shot struck, the frame version its request binds to, and the world impact. */
+    private record Strike(ShipHandle ship, Optional<Long> frameVersion, WorldPoint worldImpact) {
     }
 
     private record PendingFire(

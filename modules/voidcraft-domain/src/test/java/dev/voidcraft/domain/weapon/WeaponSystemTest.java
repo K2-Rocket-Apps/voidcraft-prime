@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.weapon;
 
+import dev.voidcraft.domain.ship.NoForeignShips;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -96,7 +97,8 @@ class WeaponSystemTest {
                 ports, ports, blocks, registry, shields, shieldPower,
                 new MaterialCatalog(), DamageConfig.defaults(DamageTier.S), ProtectionPolicy.ALLOW_ALL,
                 new DamageState(DamageRuntimeConfig.defaults()), new BoundedInvalidationQueue(64), Optional.empty());
-        weapons = new WeaponSystem(registry, allocation, damage, ports, blocks, Optional.empty());
+        weapons = new WeaponSystem(
+                registry, allocation, damage, ports, blocks, NoForeignShips.INSTANCE, Optional.empty());
         registry.addListener(topology);
         registry.addListener(allocation);
     }

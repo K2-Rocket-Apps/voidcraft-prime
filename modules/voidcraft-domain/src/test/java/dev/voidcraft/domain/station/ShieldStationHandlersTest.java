@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.station;
 
+import dev.voidcraft.domain.ship.NoForeignShips;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -169,7 +170,8 @@ class ShieldStationHandlersTest {
                 new DamageState(DamageRuntimeConfig.defaults()),
                 new BoundedInvalidationQueue(64), Optional.empty());
         WeaponSystem weapons = new WeaponSystem(
-                components, allocation, weaponDamage, weaponPorts, weaponPorts, Optional.empty());
+                components, allocation, weaponDamage, weaponPorts, weaponPorts, NoForeignShips.INSTANCE,
+                Optional.empty());
         bus.register(new WeaponFireHandler(components, weapons));
         bus.register(StationTestSupport.unexercised(
                 StationCommandKinds.ATMOSPHERE_REQUEST_DOOR));

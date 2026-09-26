@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.station;
 
+import dev.voidcraft.domain.ship.NoForeignShips;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.voidcraft.domain.component.BoundedInvalidationQueue;
@@ -130,7 +131,8 @@ class WeaponFireHandlerTest {
                 ports, ports, ports, components, shields, shieldPower,
                 new MaterialCatalog(), DamageConfig.defaults(DamageTier.S), ProtectionPolicy.ALLOW_ALL,
                 new DamageState(DamageRuntimeConfig.defaults()), new BoundedInvalidationQueue(64), Optional.empty());
-        weapons = new WeaponSystem(components, allocation, damage, ports, ports, Optional.empty());
+        weapons = new WeaponSystem(
+                components, allocation, damage, ports, ports, NoForeignShips.INSTANCE, Optional.empty());
 
         crew = new StationTestSupport.MovableCrew();
         stations = new StationRegistry();

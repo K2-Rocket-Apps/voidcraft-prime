@@ -106,7 +106,7 @@ class WeaponPlacementIntegrationTest {
                 new DamageState(new DamageRuntimeConfig(8, 16, 8, 7, 32, 1, 1_000_000)),
                 invalidations, Optional.of(journal));
         weapons = new WeaponSystem(
-                registry, allocation, engine, world.state(), world.blocks(),
+                registry, allocation, engine, world.state(), world.blocks(), world.locator(),
                 Optional.empty(), new ServerAutomationActors(world.directory()));
         registry.addListener(topology);
         registry.addListener(allocation);
