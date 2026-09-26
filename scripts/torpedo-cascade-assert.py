@@ -110,6 +110,24 @@ def power(lines):
     }
 
 
+def first_solved_atmosphere(lines):
+    """The first inspect report in `lines` that follows a gas solve.
+
+    A reloaded ship's topology is restored a tick or more before its first gas solve, and
+    `inspect atmosphere` answers in between with every room at 0 Pa and no solve line: that is
+    "not solved yet", not "the save dropped the gas". The boot-four driver polls until a solve
+    appears, and a server catching up after startup can answer two polls in one burst, so the
+    first report in the section may be the unsolved one. Issue #161's run caught exactly that.
+    """
+    starts = [i for i, line in enumerate(lines) if re.search(r"topology v\d+ of mirror v\d+", line)]
+    for index, start in enumerate(starts):
+        end = starts[index + 1] if index + 1 < len(starts) else len(lines)
+        report = atmosphere(lines[start:end])
+        if report is not None and report["vented"] >= 0.0:
+            return report
+    return atmosphere(lines)
+
+
 def atmosphere(lines):
     head = first(lines, r"topology v(\d+) of mirror v\d+")
     body = first(lines, r"(\d+) compartments, \d+ cells of volume, (\d+) breached, (\d+) durable breach cells")
@@ -316,7 +334,7 @@ interrupted = atmosphere(interrupted_lines)
 interrupted_power = power(interrupted_lines)
 components_interrupted = component_count(interrupted_lines)
 first_lines = section(boot_four, "FIRST", "RESUMED")
-first_resumed = atmosphere(first_lines)
+first_resumed = first_solved_atmosphere(first_lines)
 resumed_lines = section(boot_four, "RESUMED")
 resumed = atmosphere(resumed_lines)
 resumed_power = power(resumed_lines)
