@@ -98,7 +98,7 @@ fi
 # them mid-run hands the server a mix of old and new classes: a stale scenario catalog, then a
 # NoClassDefFoundError on the first start, which a player's command reports as nothing at all.
 if pgrep -f 'org.gradle.wrapper.GradleWrapperMain|GradleDaemon' > /dev/null; then
-    echo "another Gradle build is running; it would recompile classes under the live server. Wait for it." >&2
+    echo "a Gradle build or daemon is running; it could recompile classes under the live server. Wait for it, then ./gradlew --stop." >&2
     trap - EXIT
     exit 2
 fi
