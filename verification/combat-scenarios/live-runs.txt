@@ -1,0 +1,516 @@
+# Live runs recorded for ADR-0058 (scripts/combat-scenarios-live.sh) on the final code, 2026-09-26.
+# Beat lines and status from each dedicated server's log, verbatim apart from the timestamp prefix.
+# Step lines ('step ...') are omitted; they are in the full server log the script writes.
+
+================ dogfight
+22:11:29 starting scenario dogfight as run 1 for e0314eaa-f0cf-36b0-ad18-d19b22fa52c8
+22:11:29 [DOGFIGHT] Arena: x=100 y=-59 z=63 (231 x 115 blocks, pads at y=-60; 128 chunks kept loaded)
+22:11:31 [DOGFIGHT] Resolute assembled as Resolute=ship#1, plate centre cell(-28669952, 128, 12290047)
+22:11:32 [DOGFIGHT] Resolute: committed 1279 blocks at hull origin cell(-28669958, 129, 12290043)
+22:11:33 [DOGFIGHT] Resolute built: 1279 blocks, 137 components discovered
+22:11:33 [DOGFIGHT] Resolute: crew at helm, tactical, engineering, damage control
+22:11:33 [DOGFIGHT] Resolute alert: SHIELD_FAULT
+22:11:33 [DOGFIGHT] Resolute: engineer set 7 warp cores to 450 W so none overheats (#241)
+22:11:33 [DOGFIGHT] Crews at stations. Phase: RUNNING
+22:11:33 [DOGFIGHT] Resolute: pilot presses FORWARD
+22:11:37 [DOGFIGHT] Resolute: pilot presses ALL STOP (8.4 m travelled, 6.0 m/s)
+22:11:38 [DOGFIGHT] Resolute: at rest after the burn, 15.5 m from where it started (peak 6.2 m/s)
+22:11:39 [DOGFIGHT] Raider assembled as Raider=ship#2, plate centre cell(-28665856, 128, 12290047)
+22:11:40 [DOGFIGHT] Raider: committed 7237 blocks at hull origin cell(-28665856, 128, 12290047)
+22:11:40 [DOGFIGHT] Raider alert: SHIELD_FAULT
+22:11:41 [DOGFIGHT] Raider: crew at tactical, engineering
+22:11:41 [DOGFIGHT] Raider: engineer set 2 warp cores to 450 W so none overheats (#241)
+22:11:41 [DOGFIGHT] damage claims scoped to scenario-1-dogfight
+22:11:41 [DOGFIGHT] Raider arrived 190 m off the Resolute's port beam
+22:11:42 [DOGFIGHT] Sensors: Resolute has a contact on Raider (BASIC)
+22:11:53 [DOGFIGHT] Sensors: Resolute resolved Raider to DEEP
+22:11:53 [DOGFIGHT] Resolute: gunner designated Raider (Next Target x1)
+22:11:54 [DOGFIGHT] Resolute: target LOCKED on Raider
+22:11:57 [DOGFIGHT] Resolute: spinal mount FIRED at Raider
+22:11:57 [DOGFIGHT] Raider STARBOARD shield COLLAPSED
+22:11:57 [DOGFIGHT] Raider alert: HULL_BREACH
+22:11:57 [DOGFIGHT] Raider alert: SHIELDS_COLLAPSED
+22:11:57 [DOGFIGHT] Raider alert: SHIELDS_HIT
+22:11:57 [DOGFIGHT] Raider: STARBOARD shield hit (288 -> 0, COLLAPSED); hull damage: 12 blocks destroyed, 0 components struck
+22:11:57 [DOGFIGHT] Raider alert: TORPEDO_INCOMING
+22:11:57 [DOGFIGHT] Resolute: torpedo away at Raider, 191 m out
+22:11:58 [DOGFIGHT] Raider: STARBOARD shield hit (0 -> 0, already down); hull damage: 26 blocks destroyed, 0 components struck
+22:12:00 [DOGFIGHT] Sensors: Raider has a contact on Resolute (DEEP)
+22:12:00 [DOGFIGHT] Sensors: Raider resolved Resolute to DEEP
+22:12:00 [DOGFIGHT] Raider: gunner designated Resolute (Next Target x1)
+22:12:02 [DOGFIGHT] Raider: target LOCKED on Resolute
+22:12:04 [DOGFIGHT] Raider: spinal mount FIRED at Resolute
+22:12:04 [DOGFIGHT] Resolute PORT shield COLLAPSED
+22:12:04 [DOGFIGHT] Resolute alert: HULL_BREACH
+22:12:04 [DOGFIGHT] Resolute alert: SHIELDS_COLLAPSED
+22:12:04 [DOGFIGHT] Resolute alert: SHIELDS_HIT
+22:12:04 [DOGFIGHT] Resolute: 1 atmosphere door destroyed
+22:12:04 [DOGFIGHT] Resolute: 2 power conduit destroyed
+22:12:04 [DOGFIGHT] Resolute alert: DECOMPRESSION
+22:12:04 [DOGFIGHT] Resolute alert: PROPULSION_OFFLINE
+22:12:04 [DOGFIGHT] Resolute: PORT shield hit (192 -> 0, COLLAPSED); hull damage: 7 blocks destroyed, 3 components struck
+22:12:04 [DOGFIGHT] Resolute alert: TORPEDO_INCOMING
+22:12:04 [DOGFIGHT] Raider: torpedo away at Resolute, 193 m out
+22:12:05 [DOGFIGHT] Resolute: PORT shield hit (0 -> 0, already down); hull damage: 25 blocks destroyed, 0 components struck
+22:12:05 [DOGFIGHT] Resolute: 2 thruster(s) POWER_STARVED; 2 subsystem repair order(s) raised
+22:12:05 [DOGFIGHT] Resolute: damage control has 2 repair order(s)
+22:12:05 [DOGFIGHT] Resolute: damage control repairing conduit at cell(-28669956, 140, 12290047)
+22:12:05 [DOGFIGHT] Resolute: damage control repaired conduit at cell(-28669956, 140, 12290047)
+22:12:06 [DOGFIGHT] Resolute: damage control repaired conduit at cell(-28669948, 140, 12290047)
+22:12:06 [DOGFIGHT] Resolute: power restored - every thruster is fed again (2 repairs)
+22:12:06 [DOGFIGHT] Resolute alert cleared: PROPULSION_OFFLINE
+22:12:07 [DOGFIGHT] Raider STARBOARD shield back up (24)
+22:12:08 [DOGFIGHT] Resolute: volley 1
+22:12:08 [DOGFIGHT] Resolute: gunner designated Raider (Next Target x0)
+22:12:08 [DOGFIGHT] Resolute: spinal mount FIRED at Raider
+22:12:08 [DOGFIGHT] Raider: no shield contact; no hull damage committed - the shot touched nothing on its line (Resolute has turned 0.93 deg and moved 15.5 m since it was fitted; Raider has turned 0.00 deg and moved 0.0 m since it was fitted)
+22:12:08 [DOGFIGHT] Raider alert: TORPEDO_INCOMING
+22:12:08 [DOGFIGHT] Resolute: torpedo away at Raider, 191 m out
+22:12:09 [DOGFIGHT] Raider STARBOARD shield COLLAPSED
+22:12:09 [DOGFIGHT] Raider alert: HULL_BREACH
+22:12:09 [DOGFIGHT] Raider alert: SHIELDS_COLLAPSED
+22:12:09 [DOGFIGHT] Raider alert: SHIELDS_HIT
+22:12:09 [DOGFIGHT] Raider: STARBOARD shield hit (288 -> 0, COLLAPSED); hull damage: 23 blocks destroyed, 0 components struck
+22:12:11 [DOGFIGHT] Resolute: volley 2
+22:12:11 [DOGFIGHT] Resolute: gunner designated Raider (Next Target x0)
+22:12:13 [DOGFIGHT] Resolute: spinal mount FIRED at Raider
+22:12:13 [DOGFIGHT] Raider: no shield contact; no hull damage committed - the shot touched nothing on its line (Resolute has turned 0.93 deg and moved 15.5 m since it was fitted; Raider has turned 0.00 deg and moved 0.0 m since it was fitted)
+22:12:13 [DOGFIGHT] Resolute: torpedo away at Raider, 191 m out
+22:12:14 [DOGFIGHT] Resolute PORT shield back up (16)
+22:12:14 [DOGFIGHT] Raider VENTRAL shield COLLAPSED
+22:12:14 [DOGFIGHT] Raider alert: SHIELDS_HIT
+22:12:14 [DOGFIGHT] Raider: 2 power generator destroyed (0 left)
+22:12:14 [DOGFIGHT] Raider: 3 power conduit destroyed
+22:12:14 [DOGFIGHT] Raider: VENTRAL shield hit (0 -> 0, COLLAPSED); hull damage: 31 blocks destroyed, 5 components struck
+22:12:14 [DOGFIGHT] Raider: launcher and sensor array are served 0 W; generation lost (0 warp core(s) left)
+22:12:14 [DOGFIGHT] Raider: gunner fires the spinal mount's last stored charge
+22:12:14 [DOGFIGHT] Resolute PORT shield COLLAPSED
+22:12:14 [DOGFIGHT] Resolute alert: SHIELDS_COLLAPSED
+22:12:14 [DOGFIGHT] Resolute alert: SHIELDS_HIT
+22:12:14 [DOGFIGHT] Resolute alert: PROPULSION_OFFLINE
+22:12:18 [DOGFIGHT] Raider alert: TARGET_LOCK_LOST
+22:12:19 [DOGFIGHT] Raider: gunner presses Fire - Fire REJECTED INSUFFICIENT_RESOURCE; the capacitor is empty
+22:12:24 [DOGFIGHT] Resolute PORT shield back up (16)
+22:12:28 [DOGFIGHT] Raider: gunner presses Launch - refused at the console, NO_DESIGNATION
+22:12:28 [DOGFIGHT] COMPLETED: Raider DISABLED: launcher and array unpowered (0 warp core(s) left), Fire REJECTED INSUFFICIENT_RESOURCE, contact on Resolute lost, Launch refused NO_DESIGNATION
+22:12:28 [DOGFIGHT] The battlefield stays for inspection. /voidcraftdev scenario stop removes it.
+22:12:35 Scenario DOGFIGHT (dogfight, run 1): COMPLETED, 1276 ticks (63.8 s)
+22:12:35 Ships: Resolute=ship#1, Raider=ship#2
+22:12:35   crew Resolute engineer (voidcraft:engineering at station#3) seated, lease
+22:12:35   crew Resolute pilot (voidcraft:helm at station#1) seated, lease
+22:12:35   crew Resolute gunner (voidcraft:tactical at station#2) seated, lease
+22:12:35   crew Resolute damage controller (voidcraft:damage_control at station#4) seated
+22:12:35   crew Raider engineer (voidcraft:engineering at station#6) seated, lease
+22:12:35   crew Raider gunner (voidcraft:tactical at station#5) seated, lease
+22:12:35 Outcome: Raider DISABLED: launcher and array unpowered (0 warp core(s) left), Fire REJECTED INSUFFICIENT_RESOURCE, contact on Resolute lost, Launch refused NO_DESIGNATION
+22:12:35 Cost: controller n=1127 p50=0.223ms p95=1.499ms p99=6.445ms max=47.563ms; staging n=13 p50=6.831ms p95=802.630ms p99=802.630ms max=802.630ms; server tick n=1140 p50=12.462ms p95=41.494ms p99=154.973ms max=820.812ms
+22:12:40 [DOGFIGHT] Crew stood down: 6 seats closed; 2 scoped damage claims revoked
+22:12:40 [DOGFIGHT] Cleanup complete: ships, pads, force-loads and the camera were returned.
+22:12:40 Stopping scenario DOGFIGHT (COMPLETED)
+22:12:40 Crew stood down: 6 seats closed; 2 scoped damage claims revoked
+22:12:40 Cleanup complete: ships, pads, force-loads and the camera were returned.
+22:12:47 no active ships
+22:12:51 starting scenario dogfight as run 2 for e0314eaa-f0cf-36b0-ad18-d19b22fa52c8
+22:12:51 [DOGFIGHT] Arena: x=100 y=-59 z=63 (231 x 115 blocks, pads at y=-60; 128 chunks kept loaded)
+22:12:52 [DOGFIGHT] Resolute assembled as Resolute=ship#3, plate centre cell(-28661760, 128, 12290047)
+22:12:52 [DOGFIGHT] Resolute: committed 1279 blocks at hull origin cell(-28661766, 129, 12290043)
+22:12:52 [DOGFIGHT] Resolute alert: SHIELD_FAULT
+22:12:52 [DOGFIGHT] Resolute built: 1279 blocks, 137 components discovered
+22:12:52 [DOGFIGHT] Resolute: crew at helm, tactical, engineering, damage control
+22:12:52 [DOGFIGHT] Resolute: engineer set 7 warp cores to 450 W so none overheats (#241)
+22:12:52 [DOGFIGHT] Crews at stations. Phase: RUNNING
+22:12:52 [DOGFIGHT] Resolute: pilot presses FORWARD
+22:12:55 [DOGFIGHT] Resolute: pilot presses ALL STOP (8.0 m travelled, 5.8 m/s)
+22:12:57 [DOGFIGHT] Resolute: at rest after the burn, 14.5 m from where it started (peak 6.0 m/s)
+22:12:58 [DOGFIGHT] Raider assembled as Raider=ship#4, plate centre cell(-28657664, 128, 12290047)
+22:12:58 [DOGFIGHT] Raider: committed 7237 blocks at hull origin cell(-28657664, 128, 12290047)
+22:12:58 [DOGFIGHT] Raider alert: SHIELD_FAULT
+22:12:58 [DOGFIGHT] Raider: crew at tactical, engineering
+22:12:59 [DOGFIGHT] Raider: engineer set 2 warp cores to 450 W so none overheats (#241)
+22:12:59 [DOGFIGHT] damage claims scoped to scenario-2-dogfight
+22:12:59 [DOGFIGHT] Raider arrived 190 m off the Resolute's port beam
+22:13:00 [DOGFIGHT] Sensors: Resolute has a contact on Raider (BASIC)
+22:13:13 [DOGFIGHT] Sensors: Resolute resolved Raider to DEEP
+22:13:13 [DOGFIGHT] Resolute: gunner designated Raider (Next Target x1)
+22:13:14 [DOGFIGHT] Resolute: target LOCKED on Raider
+22:13:16 [DOGFIGHT] Resolute: spinal mount FIRED at Raider
+22:13:16 [DOGFIGHT] Raider STARBOARD shield COLLAPSED
+22:13:16 [DOGFIGHT] Raider alert: HULL_BREACH
+22:13:16 [DOGFIGHT] Raider alert: SHIELDS_COLLAPSED
+22:13:16 [DOGFIGHT] Raider alert: SHIELDS_HIT
+22:13:16 [DOGFIGHT] Raider: STARBOARD shield hit (288 -> 0, COLLAPSED); hull damage: 12 blocks destroyed, 0 components struck
+22:13:17 [DOGFIGHT] Raider alert: TORPEDO_INCOMING
+22:13:17 [DOGFIGHT] Resolute: torpedo away at Raider, 191 m out
+22:13:18 [DOGFIGHT] Raider: STARBOARD shield hit (0 -> 0, already down); hull damage: 26 blocks destroyed, 0 components struck
+22:13:20 [DOGFIGHT] Sensors: Raider has a contact on Resolute (DEEP)
+22:13:20 [DOGFIGHT] Sensors: Raider resolved Resolute to DEEP
+22:13:20 [DOGFIGHT] Raider: gunner designated Resolute (Next Target x1)
+22:13:21 [DOGFIGHT] Raider: target LOCKED on Resolute
+22:13:23 [DOGFIGHT] Raider: spinal mount FIRED at Resolute
+22:13:24 [DOGFIGHT] Resolute PORT shield COLLAPSED
+22:13:24 [DOGFIGHT] Resolute alert: HULL_BREACH
+22:13:24 [DOGFIGHT] Resolute alert: SHIELDS_COLLAPSED
+22:13:24 [DOGFIGHT] Resolute alert: SHIELDS_HIT
+22:13:24 [DOGFIGHT] Resolute: 1 atmosphere door destroyed
+22:13:24 [DOGFIGHT] Resolute: 2 power conduit destroyed
+22:13:24 [DOGFIGHT] Resolute: PORT shield hit (192 -> 0, COLLAPSED); hull damage: 7 blocks destroyed, 3 components struck
+22:13:24 [DOGFIGHT] Resolute alert: TORPEDO_INCOMING
+22:13:24 [DOGFIGHT] Resolute alert: DECOMPRESSION
+22:13:24 [DOGFIGHT] Resolute alert: PROPULSION_OFFLINE
+22:13:24 [DOGFIGHT] Raider: torpedo away at Resolute, 193 m out
+22:13:25 [DOGFIGHT] Resolute: PORT shield hit (0 -> 0, already down); hull damage: 25 blocks destroyed, 0 components struck
+22:13:25 [DOGFIGHT] Resolute: 2 thruster(s) POWER_STARVED; 2 subsystem repair order(s) raised
+22:13:25 [DOGFIGHT] Resolute: damage control has 2 repair order(s)
+22:13:25 [DOGFIGHT] Resolute: damage control repairing conduit at cell(-28661764, 140, 12290047)
+22:13:25 [DOGFIGHT] Resolute: damage control repaired conduit at cell(-28661764, 140, 12290047)
+22:13:25 [DOGFIGHT] Resolute: damage control repaired conduit at cell(-28661756, 140, 12290047)
+22:13:25 [DOGFIGHT] Resolute alert cleared: DECOMPRESSION
+22:13:25 [DOGFIGHT] Resolute alert cleared: PROPULSION_OFFLINE
+22:13:25 [DOGFIGHT] Resolute: power restored - every thruster is fed again (2 repairs)
+22:13:26 [DOGFIGHT] Resolute alert: DECOMPRESSION
+22:13:26 [DOGFIGHT] Raider STARBOARD shield back up (24)
+22:13:27 [DOGFIGHT] Resolute: volley 1
+22:13:27 [DOGFIGHT] Resolute: gunner designated Raider (Next Target x0)
+22:13:27 [DOGFIGHT] Resolute: spinal mount FIRED at Raider
+22:13:27 [DOGFIGHT] Raider STARBOARD shield COLLAPSED
+22:13:27 [DOGFIGHT] Raider alert: SHIELDS_COLLAPSED
+22:13:27 [DOGFIGHT] Raider alert: SHIELDS_HIT
+22:13:28 [DOGFIGHT] Raider: STARBOARD shield hit (288 -> 0, COLLAPSED); hull damage: 10 blocks destroyed, 0 components struck
+22:13:28 [DOGFIGHT] Raider alert: TORPEDO_INCOMING
+22:13:28 [DOGFIGHT] Resolute: torpedo away at Raider, 191 m out
+22:13:29 [DOGFIGHT] Raider: STARBOARD shield hit (0 -> 0, already down); hull damage: 27 blocks destroyed, 0 components struck
+22:13:31 [DOGFIGHT] Resolute: volley 2
+22:13:31 [DOGFIGHT] Resolute: gunner designated Raider (Next Target x0)
+22:13:32 [DOGFIGHT] Resolute: spinal mount FIRED at Raider
+22:13:33 [DOGFIGHT] Raider: no shield contact; no hull damage committed - the shot touched nothing on its line (Resolute has turned 0.85 deg and moved 14.5 m since it was fitted; Raider has turned 0.00 deg and moved 0.0 m since it was fitted)
+22:13:33 [DOGFIGHT] Resolute: torpedo away at Raider, 191 m out
+22:13:34 [DOGFIGHT] Resolute PORT shield back up (16)
+22:13:34 [DOGFIGHT] Raider VENTRAL shield COLLAPSED
+22:13:34 [DOGFIGHT] Raider alert: SHIELDS_HIT
+22:13:34 [DOGFIGHT] Raider: 2 power generator destroyed (0 left)
+22:13:34 [DOGFIGHT] Raider: 4 power conduit destroyed
+22:13:34 [DOGFIGHT] Raider: VENTRAL shield hit (0 -> 0, COLLAPSED); hull damage: 31 blocks destroyed, 6 components struck
+22:13:34 [DOGFIGHT] Raider: launcher and sensor array are served 0 W; generation lost (0 warp core(s) left)
+22:13:34 [DOGFIGHT] Raider: gunner fires the spinal mount's last stored charge
+22:13:34 [DOGFIGHT] Resolute PORT shield COLLAPSED
+22:13:34 [DOGFIGHT] Resolute alert: SHIELDS_COLLAPSED
+22:13:34 [DOGFIGHT] Resolute alert: SHIELDS_HIT
+22:13:34 [DOGFIGHT] Resolute alert: PROPULSION_OFFLINE
+22:13:39 [DOGFIGHT] Raider alert: TARGET_LOCK_LOST
+22:13:39 [DOGFIGHT] Raider: gunner presses Fire - Fire REJECTED INSUFFICIENT_RESOURCE; the capacitor is empty
+22:13:44 [DOGFIGHT] Resolute PORT shield back up (16)
+22:13:48 [DOGFIGHT] Raider: gunner presses Launch - refused at the console, NO_DESIGNATION
+22:13:48 [DOGFIGHT] COMPLETED: Raider DISABLED: launcher and array unpowered (0 warp core(s) left), Fire REJECTED INSUFFICIENT_RESOURCE, contact on Resolute lost, Launch refused NO_DESIGNATION
+22:13:48 [DOGFIGHT] The battlefield stays for inspection. /voidcraftdev scenario stop removes it.
+22:13:54 Scenario DOGFIGHT (dogfight, run 2): COMPLETED, 1269 ticks (63.5 s)
+22:13:54 Ships: Resolute=ship#3, Raider=ship#4
+22:13:54   crew Resolute engineer (voidcraft:engineering at station#9) seated, lease
+22:13:54   crew Resolute pilot (voidcraft:helm at station#7) seated, lease
+22:13:54   crew Resolute gunner (voidcraft:tactical at station#8) seated, lease
+22:13:54   crew Resolute damage controller (voidcraft:damage_control at station#10) seated
+22:13:54   crew Raider engineer (voidcraft:engineering at station#12) seated, lease
+22:13:54   crew Raider gunner (voidcraft:tactical at station#11) seated, lease
+22:13:54 Outcome: Raider DISABLED: launcher and array unpowered (0 warp core(s) left), Fire REJECTED INSUFFICIENT_RESOURCE, contact on Resolute lost, Launch refused NO_DESIGNATION
+22:13:54 Cost: controller n=1141 p50=0.152ms p95=0.597ms p99=2.169ms max=7.591ms; staging n=13 p50=2.226ms p95=232.270ms p99=232.270ms max=232.270ms; server tick n=1154 p50=9.795ms p95=24.020ms p99=60.911ms max=2177.252ms
+22:13:57 [DOGFIGHT] Crew stood down: 6 seats closed; 2 scoped damage claims revoked
+22:13:57 [DOGFIGHT] Cleanup complete: ships, pads, force-loads and the camera were returned.
+22:13:57 Stopping scenario DOGFIGHT (COMPLETED)
+22:13:57 Crew stood down: 6 seats closed; 2 scoped damage claims revoked
+22:13:57 Cleanup complete: ships, pads, force-loads and the camera were returned.
+22:14:03 no active ships
+22:14:03 No force loaded chunks were found in minecraft:overworld
+---- script checks
+==> checks
+  PASS the scenario COMPLETED from the player's one command
+  PASS the witness acknowledged every command it was given
+  PASS the second start from the same server COMPLETED
+  PASS exactly two starts, both from the player
+  PASS both stops reported a complete cleanup
+  PASS no stop reported a cleanup problem
+  PASS no ship left after either stop
+  PASS no chunk left force-loaded
+---- client witness
+22:11:28 WITNESS MARK START at=1790460688300 frames=96 p50ms=76.87 p95ms=180.51 p99ms=2472.12 maxms=2472.12 rawBytes=533 voidcraftBytes=0
+22:11:29 WITNESS 2 command voidcraftdev scenario dogfight -> sent /voidcraftdev scenario dogfight
+22:12:39 WITNESS MARK END at=1790460759171 frames=740 p50ms=82.25 p95ms=178.05 p99ms=283.73 maxms=443.77 rawBytes=682290 voidcraftBytes=2483
+22:12:39 WITNESS SUMMARY frames=836 p50ms=81.61 p95ms=178.37 p99ms=283.73 maxms=2472.12
+22:12:39 WITNESS SUMMARY rawBytesPerSecond seconds=81 mean=8429 p50=9328 p95=14716 p99=26331 max=26331
+22:12:39 WITNESS SUMMARY voidcraftBytesPerSecond seconds=11 mean=225 p50=249 p95=438 p99=438 max=438
+22:12:39 WITNESS SUMMARY voidcraftChannels bytes={hull_impact=245, projectile_event=272, projectile_snapshot=1100, shield_impact=576, weapon_fire=290} packets={hull_impact=7, projectile_event=8, projectile_snapshot=25, shield_impact=12, weapon_fire=5}
+22:12:51 WITNESS 6 command voidcraftdev scenario dogfight -> sent /voidcraftdev scenario dogfight
+
+================ ambush
+22:15:49 starting scenario ambush as run 1 for e0314eaa-f0cf-36b0-ad18-d19b22fa52c8
+22:15:49 [AMBUSH] Arena: x=101 y=-59 z=145 (231 x 161 blocks, pads at y=-60; 176 chunks kept loaded)
+22:15:51 [AMBUSH] Warden assembled as Warden=ship#1, plate centre cell(-28669952, 128, 12290047)
+22:15:51 [AMBUSH] Warden: committed 1279 blocks at hull origin cell(-28669958, 129, 12290043)
+22:15:53 [AMBUSH] Warden built: 1279 blocks, 137 components discovered
+22:15:55 [AMBUSH] Warden alert: SHIELD_FAULT
+22:15:55 [AMBUSH] Raider A assembled as Raider A=ship#2, plate centre cell(-28665856, 128, 12290047)
+22:15:55 [AMBUSH] Raider A: committed 7237 blocks at hull origin cell(-28665856, 128, 12290047)
+22:15:56 [AMBUSH] Raider A alert: SHIELD_FAULT
+22:15:58 [AMBUSH] Raider B assembled as Raider B=ship#3, plate centre cell(-28661760, 128, 12290047)
+22:15:58 [AMBUSH] Raider B: committed 7237 blocks at hull origin cell(-28661760, 128, 12290047)
+22:15:59 [AMBUSH] Warden alert: REACTOR_WARNING
+22:15:59 [AMBUSH] Raider B alert: SHIELD_FAULT
+22:15:59 [AMBUSH] Warden: crew at helm, tactical, engineering, damage control
+22:15:59 [AMBUSH] Raider A: crew at tactical, engineering
+22:15:59 [AMBUSH] Raider A alert: REACTOR_WARNING
+22:16:00 [AMBUSH] Raider A: engineer set 2 warp cores to 450 W so none overheats (#241)
+22:16:00 [AMBUSH] Raider B: crew at tactical, engineering
+22:16:00 [AMBUSH] Raider B: engineer set 2 warp cores to 450 W so none overheats (#241)
+22:16:00 [AMBUSH] Raider B alert: REACTOR_WARNING
+22:16:00 [AMBUSH] Warden: engineer set 7 warp cores to 450 W so none overheats (#241)
+22:16:00 [AMBUSH] damage claims scoped to scenario-1-ambush
+22:16:00 [AMBUSH] Crews at stations. Phase: RUNNING
+22:16:01 [AMBUSH] Raider B alert cleared: REACTOR_WARNING
+22:16:01 [AMBUSH] Raider A alert cleared: REACTOR_WARNING
+22:16:01 [AMBUSH] Warden alert cleared: REACTOR_WARNING
+22:16:02 [AMBUSH] Sensors: Warden has a contact on Raider A (BASIC)
+22:16:08 [AMBUSH] Sensors: Warden resolved Raider A to DEEP
+22:16:08 [AMBUSH] Sensors: Warden has a contact on Raider B (BETTER)
+22:16:08 [AMBUSH] Sensors: Warden resolved Raider B to BETTER
+22:16:08 [AMBUSH] Sensors: Raider A has a contact on Warden (DEEP)
+22:16:08 [AMBUSH] Sensors: Raider A resolved Warden to DEEP
+22:16:08 [AMBUSH] Raider A: gunner designated Warden (Next Target x1)
+22:16:09 [AMBUSH] Raider A: target LOCKED on Warden
+22:16:10 [AMBUSH] Sensors: Raider B has a contact on Warden (DEEP)
+22:16:10 [AMBUSH] Sensors: Raider B resolved Warden to DEEP
+22:16:10 [AMBUSH] Raider B: gunner designated Warden (Next Target x1)
+22:16:12 [AMBUSH] Raider B: target LOCKED on Warden
+22:16:14 [AMBUSH] AMBUSH: Raider A on the port beam and Raider B off the port bow open fire together
+22:16:14 [AMBUSH] Warden alert: TORPEDO_INCOMING
+22:16:14 [AMBUSH] Raider A: torpedo away at Warden, 193 m out
+22:16:14 [AMBUSH] Raider B: torpedo away at Warden, 193 m out
+22:16:14 [AMBUSH] Raider A: spinal mount FIRED at Warden
+22:16:14 [AMBUSH] Warden PORT shield COLLAPSED
+22:16:14 [AMBUSH] Warden PORT shield struck by weapon
+22:16:14 [AMBUSH] Warden alert: HULL_BREACH
+22:16:14 [AMBUSH] Warden alert: SHIELDS_COLLAPSED
+22:16:14 [AMBUSH] Warden alert: SHIELDS_HIT
+22:16:14 [AMBUSH] Warden: 1 atmosphere door destroyed
+22:16:14 [AMBUSH] Warden: 2 power conduit destroyed
+22:16:14 [AMBUSH] Warden: PORT shield hit (192 -> 0, COLLAPSED); hull damage: 7 blocks destroyed, 3 components struck
+22:16:14 [AMBUSH] 2 rounds in flight at once
+22:16:15 [AMBUSH] Warden alert: DECOMPRESSION
+22:16:15 [AMBUSH] Warden alert: PROPULSION_OFFLINE
+22:16:15 [AMBUSH] Warden PORT shield struck by projectile
+22:16:15 [AMBUSH] Warden PORT shield struck by projectile
+22:16:15 [AMBUSH] Warden: 1 power conduit destroyed
+22:16:15 [AMBUSH] Warden: PORT shield hit (192 -> 0, COLLAPSED); hull damage: 59 blocks destroyed, 4 components struck
+22:16:15 [AMBUSH] AMBUSH LANDED: Warden hit by Raider A ([PORT] shield, 2 shot(s) through to the hull) and Raider B ([PORT] shield, 1 shot(s) through to the hull), 2 rounds in flight at once
+22:16:17 [AMBUSH] Warden: gunner designated Raider A (Next Target x1)
+22:16:19 [AMBUSH] Warden: target LOCKED on Raider A
+22:16:21 [AMBUSH] Warden: spinal mount FIRED at Raider A
+22:16:21 [AMBUSH] Raider A STARBOARD shield COLLAPSED
+22:16:21 [AMBUSH] Raider A STARBOARD shield struck by weapon
+22:16:21 [AMBUSH] Raider A alert: HULL_BREACH
+22:16:21 [AMBUSH] Raider A alert: SHIELDS_COLLAPSED
+22:16:21 [AMBUSH] Raider A alert: SHIELDS_HIT
+22:16:21 [AMBUSH] Raider A: STARBOARD shield hit (288 -> 0, COLLAPSED); hull damage: 12 blocks destroyed, 0 components struck
+22:16:21 [AMBUSH] Raider A alert: TORPEDO_INCOMING
+22:16:21 [AMBUSH] Warden: torpedo away at Raider A, 191 m out
+22:16:23 [AMBUSH] Raider A STARBOARD shield struck by projectile
+22:16:23 [AMBUSH] Raider A: STARBOARD shield hit (0 -> 0, already down); hull damage: 26 blocks destroyed, 0 components struck
+22:16:23 [AMBUSH] Warden: damage control has 3 repair order(s)
+22:16:23 [AMBUSH] Warden: damage control repairing conduit at cell(-28669956, 140, 12290047)
+22:16:23 [AMBUSH] Warden: damage control repaired conduit at cell(-28669956, 140, 12290047)
+22:16:23 [AMBUSH] Warden: damage control repaired conduit at cell(-28669956, 136, 12290045)
+22:16:23 [AMBUSH] Warden: damage control repaired conduit at cell(-28669948, 140, 12290047)
+22:16:23 [AMBUSH] Warden alert cleared: DECOMPRESSION
+22:16:23 [AMBUSH] Warden alert cleared: PROPULSION_OFFLINE
+22:16:23 [AMBUSH] Warden: no thruster starved; 3 repair(s) done
+22:16:23 [AMBUSH] Warden alert: DECOMPRESSION
+22:16:24 [AMBUSH] Warden PORT shield back up (16)
+22:16:25 [AMBUSH] Warden: gunner designated Raider B (Next Target x1)
+22:16:25 [AMBUSH] Warden: TARGET CHANGE - Raider A to Raider B
+22:16:25 [AMBUSH] Warden alert: TARGET_LOCK_LOST
+22:16:27 [AMBUSH] Warden: target LOCKED on Raider B
+22:16:29 [AMBUSH] Warden: salvo 1 at Raider B
+22:16:29 [AMBUSH] Raider A gunner pressed Launch: ACCEPTED
+22:16:29 [AMBUSH] Raider B gunner pressed Launch: ACCEPTED
+22:16:29 [AMBUSH] Warden alert: TORPEDO_INCOMING
+22:16:29 [AMBUSH] Raider B alert: TORPEDO_INCOMING
+22:16:29 [AMBUSH] Warden: torpedo away at Raider B, 188 m out
+22:16:29 [AMBUSH] 3 rounds in flight at once
+22:16:29 [AMBUSH] Warden alert cleared: DECOMPRESSION
+22:16:30 [AMBUSH] Raider B STARBOARD shield COLLAPSED
+22:16:30 [AMBUSH] Raider B STARBOARD shield struck by projectile
+22:16:30 [AMBUSH] Raider B alert: HULL_BREACH
+22:16:30 [AMBUSH] Raider B alert: SHIELDS_COLLAPSED
+22:16:30 [AMBUSH] Raider B alert: SHIELDS_HIT
+22:16:30 [AMBUSH] Warden VENTRAL shield COLLAPSED
+22:16:30 [AMBUSH] Warden VENTRAL shield struck by projectile
+22:16:30 [AMBUSH] Warden alert: HULL_BREACH
+22:16:30 [AMBUSH] Warden alert: SHIELDS_COLLAPSED
+22:16:30 [AMBUSH] Warden alert: SHIELDS_HIT
+22:16:30 [AMBUSH] Raider B: STARBOARD shield hit (288 -> 0, COLLAPSED); hull damage: 22 blocks destroyed, 0 components struck
+22:16:30 [AMBUSH] Warden VENTRAL shield struck by projectile
+22:16:30 [AMBUSH] Warden: 2 thruster main_engine destroyed
+22:16:30 [AMBUSH] Warden: 1 shield emitter destroyed
+22:16:30 [AMBUSH] Warden: 8 power conduit destroyed
+22:16:30 [AMBUSH] Warden alert: DECOMPRESSION
+22:16:30 [AMBUSH] Warden alert: PROPULSION_OFFLINE
+22:16:31 [AMBUSH] Raider A STARBOARD shield back up (24)
+22:16:32 [AMBUSH] Warden: salvo 2 at Raider B
+22:16:32 [AMBUSH] Raider A gunner pressed Launch: ACCEPTED
+22:16:32 [AMBUSH] Raider B gunner pressed Launch: ACCEPTED
+22:16:34 [AMBUSH] Warden: torpedo away at Raider B, 188 m out
+22:16:35 [AMBUSH] Raider B STARBOARD shield struck by projectile
+22:16:35 [AMBUSH] Raider B alert: SHIELDS_HIT
+22:16:35 [AMBUSH] Raider B: STARBOARD shield hit (0 -> 0, already down); hull damage: 27 blocks destroyed, 0 components struck
+22:16:37 [AMBUSH] Warden: salvo 3 at Raider B
+22:16:37 [AMBUSH] Raider A gunner pressed Launch: ACCEPTED
+22:16:37 [AMBUSH] Raider B gunner pressed Launch: ACCEPTED
+22:16:38 [AMBUSH] Warden STARBOARD shield COLLAPSED
+22:16:38 [AMBUSH] Warden STARBOARD shield struck by projectile
+22:16:38 [AMBUSH] Warden alert: SHIELDS_HIT
+22:16:38 [AMBUSH] Warden: 1 thruster main_engine destroyed
+22:16:38 [AMBUSH] Warden: 2 power conduit destroyed
+22:16:39 [AMBUSH] Warden FORWARD shield COLLAPSED
+22:16:39 [AMBUSH] Warden FORWARD shield struck by projectile
+22:16:39 [AMBUSH] Warden: torpedo away at Raider B, 188 m out
+22:16:40 [AMBUSH] Raider B STARBOARD shield struck by projectile
+22:16:40 [AMBUSH] Raider B alert: SHIELDS_COLLAPSED
+22:16:40 [AMBUSH] Raider B alert: SHIELDS_HIT
+22:16:40 [AMBUSH] Raider B: 2 power generator destroyed (0 left)
+22:16:40 [AMBUSH] Raider B: STARBOARD shield hit (0 -> 0, already down); hull damage: 29 blocks destroyed, 2 components struck
+22:16:40 [AMBUSH] Raider B: launcher and sensor array are served 0 W; generation lost (0 warp core(s) left)
+22:16:40 [AMBUSH] Raider B: gunner fires the spinal mount's last stored charge
+22:16:45 [AMBUSH] Raider B alert: TARGET_LOCK_LOST
+22:16:45 [AMBUSH] Raider B: gunner presses Fire - Fire REJECTED INSUFFICIENT_RESOURCE; the capacitor is empty
+22:16:50 [AMBUSH] Warden alert cleared: DECOMPRESSION
+22:16:54 [AMBUSH] Raider B: gunner presses Launch - refused at the console, NO_DESIGNATION
+22:16:54 [AMBUSH] COMPLETED: Raider B DISABLED: launcher and array unpowered (0 warp core(s) left), Fire REJECTED INSUFFICIENT_RESOURCE, contact on Warden lost, Launch refused NO_DESIGNATION; Warden hit by Raider A ([PORT] shield, 2 shot(s) through to the hull) and Raider B ([PORT] shield, 1 shot(s) through to the hull), 2 rounds in flight at once
+22:16:54 [AMBUSH] The battlefield stays for inspection. /voidcraftdev scenario stop removes it.
+22:17:01 Scenario AMBUSH (ambush, run 1): COMPLETED, 1377 ticks (68.9 s)
+22:17:01 Ships: Warden=ship#1, Raider A=ship#2, Raider B=ship#3
+22:17:01   crew Warden engineer (voidcraft:engineering at station#3) seated, lease
+22:17:01   crew Warden pilot (voidcraft:helm at station#1) seated, lease
+22:17:01   crew Warden gunner (voidcraft:tactical at station#2) seated, lease
+22:17:01   crew Warden damage controller (voidcraft:damage_control at station#4) seated
+22:17:01   crew Raider A engineer (voidcraft:engineering at station#6) seated, lease
+22:17:01   crew Raider A gunner (voidcraft:tactical at station#5) seated, lease
+22:17:01   crew Raider B engineer (voidcraft:engineering at station#8) seated, lease
+22:17:01   crew Raider B gunner (voidcraft:tactical at station#7) seated, lease
+22:17:01 Outcome: Raider B DISABLED: launcher and array unpowered (0 warp core(s) left), Fire REJECTED INSUFFICIENT_RESOURCE, contact on Warden lost, Launch refused NO_DESIGNATION; Warden hit by Raider A ([PORT] shield, 2 shot(s) through to the hull) and Raider B ([PORT] shield, 1 shot(s) through to the hull), 2 rounds in flight at once
+22:17:01 Cost: controller n=1234 p50=0.211ms p95=1.770ms p99=7.318ms max=54.291ms; staging n=18 p50=3.079ms p95=877.988ms p99=877.988ms max=877.988ms; server tick n=1252 p50=16.704ms p95=47.186ms p99=158.156ms max=1045.226ms
+22:17:08 [AMBUSH] Crew stood down: 8 seats closed; 3 scoped damage claims revoked
+22:17:08 [AMBUSH] Cleanup complete: ships, pads, force-loads and the camera were returned.
+22:17:08 scenario shutdown: Crew stood down: 8 seats closed; 3 scoped damage claims revoked
+22:17:08 scenario shutdown: Cleanup complete: ships, pads, force-loads and the camera were returned.
+---- script checks
+==> checks
+  PASS the scenario COMPLETED from the player's one command
+  PASS the witness acknowledged every command it was given
+  PASS exactly one start, from the player
+---- client witness
+22:15:48 WITNESS MARK START at=1790460948241 frames=76 p50ms=75.78 p95ms=149.52 p99ms=1840.71 maxms=1840.71 rawBytes=99363 voidcraftBytes=0
+22:15:49 WITNESS 2 command voidcraftdev scenario ambush -> sent /voidcraftdev scenario ambush
+22:17:05 WITNESS MARK END at=1790461025233 frames=764 p50ms=87.43 p95ms=185.22 p99ms=288.39 maxms=323.21 rawBytes=898489 voidcraftBytes=5002
+22:17:05 WITNESS SUMMARY frames=840 p50ms=86.82 p95ms=182.06 p99ms=288.39 maxms=1840.71
+22:17:05 WITNESS SUMMARY rawBytesPerSecond seconds=87 mean=11469 p50=12600 p95=17315 p99=65536 max=65536
+22:17:05 WITNESS SUMMARY voidcraftBytesPerSecond seconds=17 mean=294 p50=220 p95=703 p99=703 max=703
+22:17:05 WITNESS SUMMARY voidcraftChannels bytes={hull_impact=420, projectile_event=680, projectile_snapshot=2816, shield_impact=912, weapon_fire=174} packets={hull_impact=12, projectile_event=20, projectile_snapshot=64, shield_impact=19, weapon_fire=3}
+
+================ damage-control
+22:18:51 starting scenario damage-control as run 1 for e0314eaa-f0cf-36b0-ad18-d19b22fa52c8
+22:18:51 [DAMAGE CONTROL] Arena: x=96 y=-59 z=57 (231 x 71 blocks, pads at y=-60; 90 chunks kept loaded)
+22:18:53 [DAMAGE CONTROL] Resolute assembled as Resolute=ship#1, plate centre cell(-28669952, 128, 12290047)
+22:18:53 [DAMAGE CONTROL] Resolute: committed 1279 blocks at hull origin cell(-28669958, 129, 12290043)
+22:18:55 [DAMAGE CONTROL] Resolute alert: SHIELD_FAULT
+22:18:55 [DAMAGE CONTROL] Resolute built: 1279 blocks, 137 components discovered
+22:18:57 [DAMAGE CONTROL] Raider assembled as Raider=ship#2, plate centre cell(-28665856, 128, 12290047)
+22:18:58 [DAMAGE CONTROL] Raider: committed 7237 blocks at hull origin cell(-28665856, 128, 12290047)
+22:18:58 [DAMAGE CONTROL] Raider alert: SHIELD_FAULT
+22:18:58 [DAMAGE CONTROL] Resolute: crew at helm, tactical, engineering, damage control
+22:18:58 [DAMAGE CONTROL] Raider: crew at tactical, engineering
+22:18:59 [DAMAGE CONTROL] Resolute alert: REACTOR_WARNING
+22:18:59 [DAMAGE CONTROL] Resolute: engineer set 7 warp cores to 450 W so none overheats (#241)
+22:18:59 [DAMAGE CONTROL] Raider alert: REACTOR_WARNING
+22:18:59 [DAMAGE CONTROL] Raider: engineer set 2 warp cores to 450 W so none overheats (#241)
+22:18:59 [DAMAGE CONTROL] damage claims scoped to scenario-1-damage-control
+22:18:59 [DAMAGE CONTROL] Crews at stations. Phase: RUNNING
+22:19:00 [DAMAGE CONTROL] Resolute alert cleared: REACTOR_WARNING
+22:19:01 [DAMAGE CONTROL] Raider alert cleared: REACTOR_WARNING
+22:19:01 [DAMAGE CONTROL] Sensors: Raider has a contact on Resolute (BASIC)
+22:19:08 [DAMAGE CONTROL] Sensors: Raider resolved Resolute to DEEP
+22:19:08 [DAMAGE CONTROL] Raider: gunner designated Resolute (Next Target x1)
+22:19:10 [DAMAGE CONTROL] Raider: target LOCKED on Resolute
+22:19:12 [DAMAGE CONTROL] Raider: OPENING FIRE on the Resolute (salvo 1)
+22:19:12 [DAMAGE CONTROL] Raider: spinal mount FIRED at Resolute
+22:19:12 [DAMAGE CONTROL] Resolute PORT shield COLLAPSED
+22:19:12 [DAMAGE CONTROL] Resolute alert: HULL_BREACH
+22:19:12 [DAMAGE CONTROL] Resolute alert: SHIELDS_COLLAPSED
+22:19:12 [DAMAGE CONTROL] Resolute alert: SHIELDS_HIT
+22:19:12 [DAMAGE CONTROL] Resolute: 1 atmosphere door destroyed
+22:19:12 [DAMAGE CONTROL] Resolute: 2 power conduit destroyed
+22:19:12 [DAMAGE CONTROL] Resolute: PORT shield hit (192 -> 0, COLLAPSED); hull damage: 7 blocks destroyed, 3 components struck
+22:19:12 [DAMAGE CONTROL] Resolute alert: DECOMPRESSION
+22:19:12 [DAMAGE CONTROL] Resolute alert: PROPULSION_OFFLINE
+22:19:12 [DAMAGE CONTROL] Resolute alert: TORPEDO_INCOMING
+22:19:12 [DAMAGE CONTROL] Raider: torpedo away at Resolute, 193 m out
+22:19:13 [DAMAGE CONTROL] Resolute: PORT shield hit (0 -> 0, already down); hull damage: 25 blocks destroyed, 0 components struck
+22:19:13 [DAMAGE CONTROL] Resolute: 2 thruster(s) POWER_STARVED; 2 subsystem repair order(s) raised
+22:19:13 [DAMAGE CONTROL] Resolute: damage control has 32 repair order(s)
+22:19:13 [DAMAGE CONTROL] Resolute: damage control repairing conduit at cell(-28669956, 140, 12290047)
+22:19:14 [DAMAGE CONTROL] Resolute: damage control repaired conduit at cell(-28669956, 140, 12290047)
+22:19:14 [DAMAGE CONTROL] Resolute: damage control repaired conduit at cell(-28669948, 140, 12290047)
+22:19:14 [DAMAGE CONTROL] Resolute: damage control repaired hull seal at cell(-28669957, 140, 12290047)
+22:19:14 [DAMAGE CONTROL] Resolute alert cleared: PROPULSION_OFFLINE
+22:19:14 [DAMAGE CONTROL] Resolute: damage control repaired hull seal at cell(-28669958, 140, 12290047)
+22:19:14 [DAMAGE CONTROL] Resolute: damage control repaired hull seal at cell(-28669958, 138, 12290046)
+22:19:14 [DAMAGE CONTROL] Resolute: damage control repaired hull seal at cell(-28669957, 137, 12290047)
+22:19:15 [DAMAGE CONTROL] Resolute: damage control repaired hull seal at cell(-28669957, 137, 12290046)
+22:19:15 [DAMAGE CONTROL] Resolute: damage control repaired hull seal at cell(-28669958, 137, 12290047)
+22:19:15 [DAMAGE CONTROL] Resolute: damage control repaired hull seal at cell(-28669958, 137, 12290046)
+22:19:15 [DAMAGE CONTROL] Resolute: damage control repaired hull seal at cell(-28669957, 137, 12290045)
+22:19:15 [DAMAGE CONTROL] Resolute: damage control repaired hull seal at cell(-28669952, 140, 12290047)
+22:19:15 [DAMAGE CONTROL] Resolute: damage control repaired hull seal at cell(-28669958, 137, 12290045)
+22:19:15 [DAMAGE CONTROL] Resolute: power restored - every thruster is fed again (12 repairs)
+22:19:15 [DAMAGE CONTROL] Resolute: pilot presses FORWARD to test the repaired thrusters
+22:19:15 [DAMAGE CONTROL] Resolute: 2 repaired thruster(s) firing again under the Helm
+22:19:17 [DAMAGE CONTROL] Sensors: Resolute has a contact on Raider (DEEP)
+22:19:17 [DAMAGE CONTROL] Sensors: Resolute resolved Raider to DEEP
+22:19:18 [DAMAGE CONTROL] Resolute: gunner designated Raider (Next Target x1)
+22:19:19 [DAMAGE CONTROL] Resolute: target LOCKED on Raider
+22:19:21 [DAMAGE CONTROL] Resolute: RETURNING FIRE
+22:19:21 [DAMAGE CONTROL] Resolute: spinal mount FIRED at Raider
+22:19:21 [DAMAGE CONTROL] Raider STARBOARD shield COLLAPSED
+22:19:21 [DAMAGE CONTROL] Raider alert: HULL_BREACH
+22:19:21 [DAMAGE CONTROL] Raider alert: SHIELDS_COLLAPSED
+22:19:21 [DAMAGE CONTROL] Raider alert: SHIELDS_HIT
+22:19:21 [DAMAGE CONTROL] Raider: STARBOARD shield hit (288 -> 0, COLLAPSED); hull damage: 12 blocks destroyed, 0 components struck
+22:19:21 [DAMAGE CONTROL] Raider alert: TORPEDO_INCOMING
+22:19:21 [DAMAGE CONTROL] Resolute: torpedo away at Raider, 191 m out
+22:19:22 [DAMAGE CONTROL] Resolute PORT shield back up (16)
+22:19:23 [DAMAGE CONTROL] Raider: STARBOARD shield hit (0 -> 0, already down); hull damage: 26 blocks destroyed, 0 components struck
+22:19:23 [DAMAGE CONTROL] COMPLETED: Resolute RECOVERED: power restored to every thruster, and her return fire destroyed 38 of the raider's blocks
+22:19:23 [DAMAGE CONTROL] The battlefield stays for inspection. /voidcraftdev scenario stop removes it.
+22:19:31 Scenario DAMAGE CONTROL (damage-control, run 1): COMPLETED, 738 ticks (36.9 s)
+22:19:31 Ships: Resolute=ship#1, Raider=ship#2
+22:19:31   crew Resolute engineer (voidcraft:engineering at station#3) seated, lease
+22:19:31   crew Resolute pilot (voidcraft:helm at station#1) seated, lease
+22:19:31   crew Resolute gunner (voidcraft:tactical at station#2) seated, lease
+22:19:31   crew Resolute damage controller (voidcraft:damage_control at station#4) seated
+22:19:31   crew Raider engineer (voidcraft:engineering at station#6) seated, lease
+22:19:31   crew Raider gunner (voidcraft:tactical at station#5) seated, lease
+22:19:31 Outcome: Resolute RECOVERED: power restored to every thruster, and her return fire destroyed 38 of the raider's blocks
+22:19:31 Cost: controller n=566 p50=0.155ms p95=3.427ms p99=9.131ms max=169.000ms; staging n=12 p50=4.166ms p95=979.201ms p99=979.201ms max=979.201ms; server tick n=578 p50=12.866ms p95=52.998ms p99=590.638ms max=1043.268ms
+22:19:38 [DAMAGE CONTROL] Crew stood down: 6 seats closed; 2 scoped damage claims revoked
+22:19:38 [DAMAGE CONTROL] Cleanup complete: ships, pads, force-loads and the camera were returned.
+22:19:38 scenario shutdown: Crew stood down: 6 seats closed; 2 scoped damage claims revoked
+22:19:38 scenario shutdown: Cleanup complete: ships, pads, force-loads and the camera were returned.
+---- script checks
+==> checks
+  PASS the scenario COMPLETED from the player's one command
+  PASS the witness acknowledged every command it was given
+  PASS exactly one start, from the player
+---- client witness
+22:18:50 WITNESS MARK START at=1790461130698 frames=75 p50ms=75.76 p95ms=170.05 p99ms=2077.61 maxms=2077.61 rawBytes=23870 voidcraftBytes=0
+22:18:51 WITNESS 2 command voidcraftdev scenario damage-control -> sent /voidcraftdev scenario damage-control
+22:19:35 WITNESS MARK END at=1790461175095 frames=424 p50ms=88.05 p95ms=211.17 p99ms=279.18 maxms=494.91 rawBytes=417786 voidcraftBytes=1208
+22:19:35 WITNESS SUMMARY frames=499 p50ms=85.76 p95ms=207.66 p99ms=286.30 maxms=2077.61
+22:19:35 WITNESS SUMMARY rawBytesPerSecond seconds=54 mean=8178 p50=9387 p95=14535 p99=22302 max=22302
+22:19:35 WITNESS SUMMARY voidcraftBytesPerSecond seconds=6 mean=201 p50=219 p95=293 p99=293 max=293
+22:19:35 WITNESS SUMMARY voidcraftChannels bytes={hull_impact=140, projectile_event=136, projectile_snapshot=528, shield_impact=288, weapon_fire=116} packets={hull_impact=4, projectile_event=4, projectile_snapshot=12, shield_impact=6, weapon_fire=2}

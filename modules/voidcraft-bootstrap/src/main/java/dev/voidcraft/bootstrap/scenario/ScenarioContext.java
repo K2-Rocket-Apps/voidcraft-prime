@@ -1,0 +1,140 @@
+package dev.voidcraft.bootstrap.scenario;
+
+import dev.voidcraft.application.scenario.ScenarioStage;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * What one run acts through: the production systems, the stage, its crews, the ships it built and
+ * everything it has taken from the world.
+ */
+public final class ScenarioContext {
+
+    private final int runNumber;
+    private final String scope;
+    private final ScenarioSystems systems;
+    private final ScenarioStage stage;
+    private final ScenarioStartRequest request;
+    private final ScenarioResources resources = new ScenarioResources();
+    private final ScriptedCrew crew;
+    private final Map<String, ScenarioShip> ships = new LinkedHashMap<>();
+    private ArenaSite site;
+    private boolean observed;
+
+    ScenarioContext(int runNumber, String scope, ScenarioSystems systems, ScenarioStage stage,
+            ScenarioStartRequest request) {
+        this.runNumber = runNumber;
+        this.scope = Objects.requireNonNull(scope, "scope");
+        this.systems = Objects.requireNonNull(systems, "systems");
+        this.stage = Objects.requireNonNull(stage, "stage");
+        this.request = Objects.requireNonNull(request, "request");
+        this.crew = new ScriptedCrew(systems, runNumber);
+    }
+
+    /** @return this server's run counter at the time the run started */
+    public int runNumber() {
+        return runNumber;
+    }
+
+    /** @return the name every claim and resource of this run is filed under */
+    public String scope() {
+        return scope;
+    }
+
+    public ScenarioSystems systems() {
+        return systems;
+    }
+
+    public ScenarioStage stage() {
+        return stage;
+    }
+
+    public ScenarioStartRequest request() {
+        return request;
+    }
+
+    /** @return the dimension the run is staged in */
+    public DimensionKey dimension() {
+        return request.dimension();
+    }
+
+    public ScenarioResources resources() {
+        return resources;
+    }
+
+    public ScriptedCrew crew() {
+        return crew;
+    }
+
+    /** @return the current server tick */
+    public TickStamp now() {
+        return systems.now();
+    }
+
+    /**
+     * Records a ship the run built.
+     *
+     * @param ship the ship
+     */
+    public void addShip(ScenarioShip ship) {
+        if (ships.putIfAbsent(ship.name(), ship) != null) {
+            throw new IllegalStateException("a run already has a ship named " + ship.name());
+        }
+    }
+
+    /**
+     * A ship by its scenario name.
+     *
+     * @param name the name
+     * @return the ship
+     * @throws ScenarioException when the run has not built it
+     */
+    public ScenarioShip ship(String name) {
+        ScenarioShip ship = ships.get(name);
+        if (ship == null) {
+            throw new ScenarioException("the run has not built " + name + " yet");
+        }
+        return ship;
+    }
+
+    /** @return every ship the run built, in build order */
+    public List<ScenarioShip> ships() {
+        return List.copyOf(ships.values());
+    }
+
+    /** @return where the arena went, once surveyed */
+    public Optional<ArenaSite> site() {
+        return Optional.ofNullable(site);
+    }
+
+    /**
+     * The surveyed arena.
+     *
+     * @return the site
+     * @throws ScenarioException before the survey
+     */
+    public ArenaSite requireSite() {
+        if (site == null) {
+            throw new ScenarioException("the arena has not been surveyed");
+        }
+        return site;
+    }
+
+    /** @return whether the observer's camera has been captured for restoring */
+    boolean observed() {
+        return observed;
+    }
+
+    void observed(boolean captured) {
+        this.observed = captured;
+    }
+
+    void site(ArenaSite surveyed) {
+        this.site = Objects.requireNonNull(surveyed, "surveyed");
+    }
+}

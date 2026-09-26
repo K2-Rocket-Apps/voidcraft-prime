@@ -1,0 +1,385 @@
+package dev.voidcraft.bootstrap.scenario;
+
+import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
+import dev.voidcraft.adapter.fabric.bridge.TacticalFirePresets;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.helm.HelmIntent;
+import dev.voidcraft.model.repair.RepairActionKey;
+import dev.voidcraft.model.repair.RepairRequest;
+import dev.voidcraft.model.repair.RepairResult;
+import dev.voidcraft.model.repair.RepairTask;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.station.CommandAcknowledgement;
+import dev.voidcraft.model.station.CommandStatus;
+import dev.voidcraft.model.station.CommandEnvelope;
+import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.CommandTarget;
+import dev.voidcraft.model.station.ControlLease;
+import dev.voidcraft.model.station.SessionKey;
+import dev.voidcraft.model.station.StationAccessMode;
+import dev.voidcraft.model.station.StationCommandKind;
+import dev.voidcraft.model.station.StationCommandKinds;
+import dev.voidcraft.model.station.StationDescriptor;
+import dev.voidcraft.model.station.StationResult;
+import dev.voidcraft.model.station.StationRole;
+import dev.voidcraft.model.station.StationSession;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalInt;
+
+/**
+ * The scripted crews of one scenario run: who sits where, and the keys they press.
+ *
+ * <p>Every action here is one a person at the same console could take, through the same code:
+ *
+ * <ul>
+ *   <li>Helm keys resolve through {@link HelmManeuvers#forButton}, which is what the Helm console
+ *       block calls, and are submitted as {@code helm.set_intent}.
+ *   <li>Next Target asks the server's bridge status for the seat's next designatable contact, as
+ *       the Tactical console block does, and submits {@code targeting.select_target}.
+ *   <li>Fire and Launch resolve through {@link TacticalFirePresets}, exactly as the console keys do,
+ *       including Launch's refusal when the seat has designated nothing it can still see.
+ *   <li>Engineering's reactor keys submit {@code reactor.set_target} and {@code reactor.restart}.
+ *   <li>Damage Control starts work through {@code RepairSystem.start}, the call the Fabric repair
+ *       gateway makes when a player uses a repair tool, against a work order the damage commit
+ *       minted.
+ * </ul>
+ *
+ * <p>Every envelope passes stages 0 to 3 now and stages 5 to 10 and the shipped handler on the next
+ * tick's drain; {@link #observe} records each drain answer, so a script can wait for "the Fire was
+ * APPLIED" rather than assume it.
+ *
+ * <p>Seats are kept alive the way a console keeps its operator's seat: touched every tick, which
+ * also renews the lease. When the run stands down, every lease is released, every session closed
+ * and every crew member discharged from the repair roster.
+ */
+@CalledOn(ThreadRole.GAME)
+public final class ScriptedCrew {
+
+    /**
+     * Where scenario session ids start. Physical consoles key their sessions on the actor's own id
+     * (ADR-0019 D9) and the developer fire seat on {@code Long.MAX_VALUE}; this band sits just below
+     * the latter, and each run opens its seats under its own incarnation.
+     */
+    static final long SESSION_BASE = Long.MAX_VALUE - 4_096L;
+
+    /** Where scenario actor ids start; each run takes a block of {@link #ACTORS_PER_RUN}. */
+    static final long ACTOR_BASE = 7_000_000_000_000_000_000L;
+
+    /** The most seats one run may hold. */
+    static final int ACTORS_PER_RUN = 64;
+
+    /**
+     * How many drain answers are remembered per seat, newest kept: a script only ever asks about
+     * the press it just made, so older answers are evicted rather than refusing new ones.
+     */
+    static final int MAX_REMEMBERED_DRAINS = 128;
+
+    private final ScenarioSystems systems;
+    private final int run;
+    private final List<CrewSeat> seats = new ArrayList<>();
+    private final Map<SessionKey, Map<Long, CommandAcknowledgement>> drains = new LinkedHashMap<>();
+    private final List<String> history = new ArrayList<>();
+
+    /**
+     * @param systems the production systems
+     * @param run this run's number, which makes its session incarnations and actors unique
+     */
+    public ScriptedCrew(ScenarioSystems systems, int run) {
+        this.systems = Objects.requireNonNull(systems, "systems");
+        if (run < 1) {
+            throw new IllegalArgumentException("run numbers start at 1");
+        }
+        this.run = run;
+    }
+
+    /**
+     * Seats a crew member at a ship's console of one role.
+     *
+     * @param name who they are, for status and announcements
+     * @param ship the ship
+     * @param role the console's role; the ship's lowest-numbered station of that role is taken
+     * @param takeLease whether to take the station's exclusive control lease
+     * @return the seat
+     * @throws ScenarioException with the protocol's own refusal
+     */
+    public CrewSeat seat(String name, ScenarioShip ship, StationRole role, boolean takeLease) {
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(role, "role");
+        if (seats.size() >= ACTORS_PER_RUN) {
+            throw new ScenarioException("a run may seat at most " + ACTORS_PER_RUN + " crew");
+        }
+        ShipHandle handle = ship.handle(systems.directory())
+                .orElseThrow(() -> new ScenarioException(ship + " is not active; nobody can board it"));
+        StationDescriptor station = systems.stations().stationsOf(ship.key(), role).stream()
+                .min(Comparator.comparingLong(candidate -> candidate.id().value()))
+                .orElseThrow(() -> new ScenarioException(ship + " has no bound " + role.path() + " console"));
+        int index = seats.size();
+        ActorKey actor = new ActorKey(ACTOR_BASE + (long) run * ACTORS_PER_RUN + index);
+        SessionKey session = new SessionKey(SESSION_BASE + index, run);
+        StationResult<StationSession> opened = systems.gateway().openSession(
+                session, actor, handle, station.id(), StationAccessMode.SERVER, systems.now());
+        if (!opened.isAvailable()) {
+            throw new ScenarioException(name + " could not sit at " + station.id() + ": "
+                    + opened.fault().orElseThrow().code());
+        }
+        if (takeLease) {
+            StationResult<ControlLease> lease = systems.gateway().acquire(session, systems.now());
+            if (!lease.isAvailable()) {
+                systems.gateway().closeSession(session, systems.now());
+                throw new ScenarioException(name + " could not take " + station.id() + "'s control lease: "
+                        + lease.fault().orElseThrow().code());
+            }
+        }
+        systems.roster().enlist(actor, ship.key());
+        CrewSeat seat = new CrewSeat(name, actor, ship.key(), role, station, session, takeLease);
+        seats.add(seat);
+        record(name + " took the " + role.path() + " console at " + station.id()
+                + (takeLease ? " and its control lease" : ""));
+        return seat;
+    }
+
+    /** @return every seat, in the order they were taken */
+    public List<CrewSeat> seats() {
+        return List.copyOf(seats);
+    }
+
+    /**
+     * Renews every seat, as a console renews its operator's seat each tick. A touch renews the
+     * seat's lease too.
+     *
+     * @param now the tick
+     */
+    public void maintain(dev.voidcraft.model.time.TickStamp now) {
+        for (CrewSeat seat : seats) {
+            if (systems.gateway().sessionInContext(seat.session())) {
+                systems.gateway().touch(seat.session(), now);
+            }
+        }
+    }
+
+    /**
+     * Whether a seat is still open.
+     *
+     * @param seat the seat
+     * @return true while its session is live
+     */
+    public boolean seated(CrewSeat seat) {
+        return systems.gateway().stationOfSession(seat.session()).isPresent();
+    }
+
+    /**
+     * Records this tick's drain answers for the run's own seats.
+     *
+     * @param drained the drain stage's acknowledgements
+     */
+    public void observe(List<CommandAcknowledgement> drained) {
+        for (CommandAcknowledgement ack : drained) {
+            Map<Long, CommandAcknowledgement> bySequence = drains.get(ack.session());
+            if (bySequence == null) {
+                continue;
+            }
+            bySequence.put(ack.sequence(), ack);
+        }
+    }
+
+    /**
+     * The drain's answer to an action, once the bus has decided it.
+     *
+     * @param action the action
+     * @return the answer, empty until the drain that decides it; a press refused when it was
+     *     submitted answers with that refusal at once
+     */
+    public Optional<CommandAcknowledgement> drainOf(CrewAction action) {
+        return action.submitted().flatMap(ack -> ack.status() == CommandStatus.ACCEPTED
+                // Refused at stages 0-3: that answer is final and no drain will ever decide it.
+                ? Optional.ofNullable(drains.getOrDefault(ack.session(), Map.of()).get(ack.sequence()))
+                : Optional.of(ack));
+    }
+
+    // -----------------------------------------------------------------
+    // Keys
+    // -----------------------------------------------------------------
+
+    /**
+     * A Helm console key.
+     *
+     * @param pilot the Helm seat
+     * @param key the key
+     * @return what the press came to
+     */
+    public CrewAction helm(CrewSeat pilot, HelmManeuvers.Key key) {
+        HelmIntent intent = HelmManeuvers.forButton(key.buttonId())
+                .orElseThrow(() -> new IllegalArgumentException("not a Helm key: " + key));
+        return submit(pilot, "pressed " + keyName(key), StationCommandKinds.HELM_SET_INTENT, CommandTarget.NONE,
+                new CommandPayload.HelmIntentPayload(intent));
+    }
+
+    /**
+     * Tactical's Next Target key: the server picks the seat's next designatable contact.
+     *
+     * @param gunner the Tactical seat
+     * @return what the press came to; refused locally when the seat can designate nothing
+     */
+    public CrewAction nextTarget(CrewSeat gunner) {
+        Optional<Long> token = systems.bridge().nextDesignationToken(gunner.session(), gunner.ship(), gunner.role());
+        if (token.isEmpty()) {
+            return refused(gunner, "pressed Next Target", "NO_CONTACT");
+        }
+        return submit(gunner, "pressed Next Target", StationCommandKinds.TARGETING_SELECT, CommandTarget.NONE,
+                new CommandPayload.TargetSelectionPayload(token.orElseThrow(), OptionalInt.empty()));
+    }
+
+    /**
+     * Tactical's Fire key, resolved exactly as the console resolves it.
+     *
+     * @param gunner the Tactical seat
+     * @return what the press came to
+     */
+    public CrewAction fire(CrewSeat gunner) {
+        return press(gunner, "pressed Fire", TacticalFirePresets.weaponFire(systems.bridge(), gunner.ship()));
+    }
+
+    /**
+     * Tactical's Launch key: the primary launcher, at the seat's own designation.
+     *
+     * @param gunner the Tactical seat
+     * @return what the press came to; refused locally with {@code NO_DESIGNATION} when the seat
+     *     can no longer see anything it designated
+     */
+    public CrewAction launch(CrewSeat gunner) {
+        return press(gunner, "pressed Launch", TacticalFirePresets.launch(
+                systems.bridge(), gunner.session(), gunner.ship(), gunner.role()));
+    }
+
+    /**
+     * Engineering's reactor output target.
+     *
+     * @param engineer the Engineering seat
+     * @param reactor the reactor
+     * @param watts the target
+     * @return what the press came to
+     */
+    public CrewAction reactorTarget(CrewSeat engineer, ComponentKey reactor, int watts) {
+        return submit(engineer, "set reactor component#" + reactor.value() + " to " + watts + " W",
+                StationCommandKinds.REACTOR_SET_TARGET, new CommandTarget.OnComponent(reactor),
+                new CommandPayload.ReactorSetTargetPayload(watts));
+    }
+
+    /**
+     * Engineering's reactor restart.
+     *
+     * @param engineer the Engineering seat
+     * @param reactor the reactor
+     * @return what the press came to
+     */
+    public CrewAction reactorRestart(CrewSeat engineer, ComponentKey reactor) {
+        return submit(engineer, "restarted reactor component#" + reactor.value(),
+                StationCommandKinds.REACTOR_RESTART, new CommandTarget.OnComponent(reactor),
+                new CommandPayload.ReactorRestartPayload());
+    }
+
+    /**
+     * Damage Control starts work on one of the server's repair work orders.
+     *
+     * @param controller the Damage Control crew member
+     * @param task the work order
+     * @return the repair system's own verdict
+     */
+    public RepairResult startRepair(CrewSeat controller, RepairTask task) {
+        RepairActionKey key = new RepairActionKey(controller.actor(), controller.takeRepairAction());
+        RepairResult result = systems.repairs().start(new RepairRequest(key, task.id(), task.target()), systems.now());
+        record(controller.name() + " started repair " + task.kind() + " (" + task.id() + "): " + result.status()
+                + result.fault().map(code -> " " + code).orElse(""));
+        return result;
+    }
+
+    // -----------------------------------------------------------------
+    // Standing down
+    // -----------------------------------------------------------------
+
+    /**
+     * Releases every lease, closes every seat and discharges every crew member.
+     *
+     * @param now the tick
+     * @return how many seats were closed
+     */
+    public int standDown(dev.voidcraft.model.time.TickStamp now) {
+        int closed = 0;
+        for (CrewSeat seat : seats) {
+            if (seat.leased()) {
+                systems.gateway().release(seat.session(), now);
+            }
+            if (systems.gateway().closeSession(seat.session(), now)) {
+                closed++;
+            }
+            systems.roster().discharge(seat.actor());
+        }
+        seats.clear();
+        drains.clear();
+        return closed;
+    }
+
+    /** @return the last actions, oldest first; bounded */
+    public List<String> history() {
+        return List.copyOf(history);
+    }
+
+    // -----------------------------------------------------------------
+
+    private CrewAction press(CrewSeat seat, String what, TacticalFirePresets.Press press) {
+        if (press instanceof TacticalFirePresets.Submit submit) {
+            return submit(seat, what, submit.kind(), submit.target(), submit.payload());
+        }
+        return refused(seat, what, ((TacticalFirePresets.Refused) press).reason());
+    }
+
+    private CrewAction submit(
+            CrewSeat seat, String what, StationCommandKind kind, CommandTarget target, CommandPayload payload) {
+        ShipHandle handle = systems.directory().resolve(seat.ship()).isAvailable()
+                ? systems.directory().resolve(seat.ship()).orElseThrow()
+                : null;
+        if (handle == null) {
+            return refused(seat, what, "SHIP_UNAVAILABLE");
+        }
+        CommandAcknowledgement ack = systems.gateway().submit(new CommandEnvelope(
+                seat.session(), seat.takeSequence(), kind, handle, seat.station().id(), target, payload),
+                        systems.now());
+        drains.computeIfAbsent(seat.session(), ignored -> new LinkedHashMap<>() {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<Long, CommandAcknowledgement> eldest) {
+                return size() > MAX_REMEMBERED_DRAINS;
+            }
+        });
+        CrewAction action = new CrewAction(seat, what, Optional.of(ack), Optional.empty());
+        record(action.describe());
+        return action;
+    }
+
+    private CrewAction refused(CrewSeat seat, String what, String reason) {
+        CrewAction action = new CrewAction(seat, what, Optional.empty(), Optional.of(reason));
+        record(action.describe());
+        return action;
+    }
+
+    private void record(String line) {
+        history.add(line);
+        if (history.size() > 64) {
+            history.remove(0);
+        }
+    }
+
+    private static String keyName(HelmManeuvers.Key key) {
+        String id = key.translationKey();
+        return id.substring(id.lastIndexOf('.') + 1).replace('_', ' ');
+    }
+}

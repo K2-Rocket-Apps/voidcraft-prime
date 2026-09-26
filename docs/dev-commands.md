@@ -176,6 +176,11 @@ each `component#N`.
 | `/voidcraftdev damage inject <ship> <x> <y> <z> <energy>` | Queues one server-origin internal-secondary impact at a named **world-space** point for the next P7/P8 resolve and commit. It is for reproducing a local component fault behind a live shield field — e.g. a powered viewscreen camera's real `DEGRADED` state — and intentionally accepts neither component identity nor health. It carries the fixed `actor:1` developer-automation provenance, so a server owner must explicitly authorize `actor:1` for the target ship in `voidcraft/damage-claims.txt`; a missing or denied claim still refuses the hit. A current P3 damage frame must be bound, so wait one tick after spawning or structural edits if it says none is available. |
 | `/voidcraftdev shield hit <ship> <x> <y> <z> [energy] [frequency]` | Classifies a synthetic world-space impact (`ShieldHitCause.FIXTURE`), then resolves the Issue #22 energy outcome against that region's real charge — draining it, possibly collapsing it, and emitting the committed impact the client renderer draws. |
 | `/voidcraftdev propulsion setpowerfraction <ship> <actuator> <fraction 0-1>` | Overrides committed actuator power availability — "the server-side override a test or admin uses to starve or restore an actuator". **The override lasts until the next P5 solve**, which is one tick: `PowerAllocationSystem` owns this field and rewrites it from the watts the actuator's network served. To starve a thruster for longer than a tick, cut its supply — `power breaker ... false` — rather than writing the field. |
+| `/voidcraftdev scenario list` | Lists the one-command combat scenarios. See [`docs/quick-combat-scenarios.md`](quick-combat-scenarios.md). |
+| `/voidcraftdev scenario <name>` | Starts one (`dogfight`, `ambush`, `damage-control`) beside the invoking player: surveys an empty arena, builds and fits the ships, seats scripted crews at their consoles through `StationGateway` (`StationAccessMode.SERVER`), makes the player a spectator observer, and fights the engagement to an outcome read from committed state. Refuses, with the reason, when no candidate arena is safe or another scenario holds the battlefield. [ADR-0058](decisions/0058-one-command-combat-scenarios.md). |
+| `/voidcraftdev scenario <name> <x> <y> <z>` | The same from the server console, staged beside the named position; nobody is moved. |
+| `/voidcraftdev scenario status` | The running scenario's name, run number, lifecycle, elapsed ticks, arena, ships, each crew seat and whether it holds its lease, the step it is waiting on with its watchdog, the outcome or failure, the last eight beats, and the controller's and server's tick cost. |
+| `/voidcraftdev scenario stop` | Cancels the scenario if it is still running and gives back everything it took, newest first: seats, scoped damage claims, damage watches, the observer's position and game mode, ships, pads and force-loads. Reports any release that failed. |
 | `/voidcraftdev smoke run <ship>` | Installs a fixture if one is not already present, then runs ~13 checks across every subsystem and reports `[PASS]`/`[FAIL]` per check plus a summary. Three of them read state the live tick loop produces — the served power fraction, the intact trunk, and the feasible actuator set — so run it a tick or two after the fixture exists, exactly as the `networks=1` check has always needed. The run scrams the reactor and then restarts it, so it leaves the rig recovering rather than dead; the restart countdown means the ship is unpowered for a couple of seconds afterwards. |
 
 ### How the test ship is actually created
@@ -767,6 +772,30 @@ By hand, on a flat world:
 9. **Finish the fight.** Fire and launch again until
    `inspect component <raider> voidcraft:power/generator` shows a core gone and `inspect power
    <raider>` shows every network at `load=0W`.
+
+## One-command combat scenarios
+
+`/voidcraftdev scenario dogfight` (or `ambush`, `damage-control`) does everything the Issue #171
+walkthrough above does by hand — arena, ships, fitting, reactor caps, claims, crews, camera — and
+then fights, from one command, with nothing edited on disk. The player guide is
+[`docs/quick-combat-scenarios.md`](quick-combat-scenarios.md), which also lists exactly what is
+production and what is substituted; the design is
+[ADR-0058](decisions/0058-one-command-combat-scenarios.md).
+
+`scripts/combat-scenarios-live.sh <dogfight|ambush|damage-control> [--stop-restart]` is its live
+check: a dedicated server and a development client under Xvfb, where the client types the one
+command and then only watches. It records `build/reports/combat-scenarios/<name>/<name>.mp4` beside
+the server and client logs. It then checks, from the server's own log, that exactly one start came
+from the player and that the scenario completed. With `--stop-restart` it also stops the scenario,
+starts it again from the same server and stops it again, and checks that both runs completed, both
+stops reported a complete cleanup with no problem, `ship list` found no ship after either stop, and
+`forceload query` found no forced chunk. It exits non-zero if any check fails. The client-side
+witness it copies in (`verification/combat-scenarios/ScenarioWitness.java.txt`) only types commands
+and counts frames and bytes; it is restored on exit. Do not run another Gradle build while it runs:
+the server loads classes lazily from `build/classes`, and a build that recompiles them under it hands
+the server a stale scenario catalog and then a `NoClassDefFoundError`, which a player's command
+reports as nothing at all. The script refuses to start while one is running, or while any other
+development server from this checkout is up.
 
 ## Manual test walkthrough
 

@@ -37,6 +37,17 @@ Launched projectiles retain the resolved principal through flight and detonation
 protection decision is never persisted as an
 approval; retries, restarts, and delayed effects check the current claim.
 
+## Scoped claims for ships the server created itself
+
+A developer scenario ([ADR-0058](decisions/0058-one-command-combat-scenarios.md)) creates its own
+ships and must say who may shoot at them without rewriting the operator's file.
+`ScopedDamageClaims` holds claims that trusted server state grants, in memory, for ships it
+created, under a scope (one scenario run) that revokes them all at once. The policy consults a
+scoped claim only for a ship the file does not name: a grant for a ship the file claims is refused,
+one scope cannot take another's ship, at most 64 ships hold scoped claims, and with no file and no
+scoped claim a hit is still `PROTECTION_UNCONFIGURED`. Nothing grants a scoped claim outside
+`/voidcraftdev scenario`, which needs `-Dvoidcraft.devCommands=true` and permission level 4.
+
 ## Live verification
 
 On a qualified Linux host with the repository's pinned JDK 17, run `./gradlew build`,

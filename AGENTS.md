@@ -168,6 +168,18 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   build. See [`docs/combat-scenario.md`](docs/combat-scenario.md),
   [`docs/dev-commands.md`](docs/dev-commands.md) ("Fighting the Issue #171 engagement"), and
   [ADR-0057](docs/decisions/0057-first-playable-combat-scenario-and-its-live-rig.md).
+- `/voidcraftdev scenario dogfight|ambush|damage-control` fights a whole engagement from **one
+  command**: it surveys an empty arena beside the player, builds and fits the ships, seats scripted
+  crews at their consoles through `StationGateway` server seats, makes the player a spectator, and
+  runs to an outcome read from committed state; `scenario status` and `scenario stop` report and
+  undo it. The crews are scripted demonstrations, not NPCs or enemy AI (#46, #47): the scenario
+  decides when a button is pressed, the production systems decide what happens. What is
+  substituted (ship creation, in-memory scoped damage claims, the repair roster, reactor caps) is
+  listed in [`docs/quick-combat-scenarios.md`](docs/quick-combat-scenarios.md) and
+  [ADR-0058](docs/decisions/0058-one-command-combat-scenarios.md).
+  `scripts/combat-scenarios-live.sh <name> [--stop-restart]` is its live check against a real
+  dedicated server and client; the in-process half is `DogfightScenarioIntegrationTest` and its two
+  siblings, which run on every build.
 - `/voidcraftdev inspect atmosphere <ship>` prints one ship's compartment topology and its gas from
   retained authoritative state: every room's volume, boundary faces, pressure, and oxygen
   percentage, the life-support units serving it and whether they are starved, every aperture's kind,

@@ -1,0 +1,35 @@
+package dev.voidcraft.bootstrap.scenario;
+
+import java.util.List;
+
+/**
+ * One scenario a developer can start by name: what it is, where it needs room, and the script a
+ * run of it follows.
+ *
+ * <p>A definition holds no state. {@link #script} is called once per run and returns steps that
+ * close over a fresh state object of the definition's own, so two runs never share anything and a
+ * stopped run leaves nothing behind for the next one to trip on.
+ */
+public interface ScenarioDefinition {
+
+    /** @return the command-line name, such as {@code dogfight} */
+    String id();
+
+    /** @return the title announced when it starts, such as {@code DOGFIGHT} */
+    String title();
+
+    /** @return one line saying what a watcher will see */
+    String summary();
+
+    /** @return the room the scenario needs, relative to its arena origin */
+    ArenaPlan arena();
+
+    /**
+     * The steps one run follows, in order.
+     *
+     * @param run the run, whose context the steps act through
+     * @return the steps; every {@link ScenarioLifecycle#SETUP} step must come before every
+     *     {@link ScenarioLifecycle#RUNNING} one
+     */
+    List<ScenarioStep> script(ScenarioRun run);
+}
