@@ -163,9 +163,9 @@ a copy of #171.
 
 ## Independent review
 
-Three reviewers in separate agent contexts (same model family; cross-model review was not asked for)
-read the change with different briefs: production architecture and correctness, scenario honesty
-and the live harness, and a player's world and the UX. Their findings, all fixed and re-run:
+Four reviewers in separate agent contexts (same model family; cross-model review was not asked for)
+read the change. Three had different briefs: production architecture and correctness, scenario
+honesty and the live harness, and a player's world and the UX. Their findings, all fixed and re-run:
 
 - the live ambush could not start: `Raider A` became a slug with a space, which the fixture
   rejects; the fake stage never checked, so the in-process test passed (the fake now enforces the
@@ -183,6 +183,13 @@ and the live harness, and a player's world and the UX. Their findings, all fixed
   their own side, and the narrator scanned every component every tick (now only after a commit);
 - the live script could kill an unrelated dev server, did not restore `server.properties`, and did
   not assert what a stop left behind.
+
+A fourth reviewer then checked the fixes against the list, confirmed all of them, and found what the
+fixes themselves got wrong, also fixed and re-run live: auto-cleanup announced "nothing left" even
+when a plate had survived `vs delete`; a Fire refused for any reason counted as an empty capacitor;
+a thruster already starved before the fight could count as a consequence; the rejoin restore ran
+inside Fabric's JOIN, before the player is added to their level; and the script counted each stop's
+cleanup line twice.
 
 ## Consequences
 
