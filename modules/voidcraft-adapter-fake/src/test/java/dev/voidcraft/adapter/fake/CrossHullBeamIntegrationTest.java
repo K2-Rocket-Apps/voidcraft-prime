@@ -199,6 +199,29 @@ class CrossHullBeamIntegrationTest {
     }
 
     @Test
+    @DisplayName("ships whose model spaces are far-off shipyards, as on Valkyrien Skies, still strike and are struck")
+    void shipyardScaleModelSpaces() {
+        // Issue #171's live run: on a real server each ship's model space is a shipyard tens of
+        // millions of metres out, and every fixture here keeps it at the origin.
+        Fixture fixture = fixture(Rotation.IDENTITY, Optional.empty(), List.of(),
+                new BlockCell(-28_669_958, 129, 12_290_043), new BlockCell(-28_665_856, 128, 12_290_047));
+        // And a live server's residency: only the shipyard a hull occupies can be read. The beam's
+        // own-hull walk leaves its hull within a cell, and the struck hull's damage ray walks its
+        // whole budget out the far side; both used to refuse on the first unreadable cell.
+        fixture.world().residentOnlyWithinHull(fixture.shooter());
+        fixture.world().residentOnlyWithinHull(fixture.target());
+        ComponentRecord beam = fixture.readyBeam();
+
+        fixture.fire(beam.key());
+        List<DamageRequest> requests = fixture.resolveAndCommit();
+
+        assertEquals(1, requests.size());
+        assertEquals(fixture.target(), requests.get(0).ship().ship());
+        assertEquals(new BlockCell(1, 2, 3), fixture.struckCell(requests.get(0)));
+        assertFalse(fixture.targetSolid(new BlockCell(1, 2, 3)), "and the hit commits against the struck cell");
+    }
+
+    @Test
     @DisplayName("the tracer ends at the struck face, in the shooter's own space")
     void theTracerEndsAtTheStruckFace() {
         Fixture fixture = fixture(Rotation.IDENTITY, Optional.empty());
@@ -289,29 +312,41 @@ class CrossHullBeamIntegrationTest {
 
     private static Fixture fixture(
             Rotation targetRotation, Optional<ShieldFailureEffectHook> shieldHook, List<BlockCell> extraShooterCells) {
+        return fixture(targetRotation, shieldHook, extraShooterCells, new BlockCell(0, 0, 0), new BlockCell(0, 0, 0));
+    }
+
+    /**
+     * The fixture with each ship's model space moved to a far-off yard, as a Valkyrien Skies ship's
+     * is: every cell, the model anchor, and the centre of mass are offset by {@code shooterYard} or
+     * {@code targetYard}, and nothing in world space moves.
+     */
+    private static Fixture fixture(
+            Rotation targetRotation, Optional<ShieldFailureEffectHook> shieldHook, List<BlockCell> extraShooterCells,
+            BlockCell shooterYard, BlockCell targetYard) {
         FakeShipWorld world = new FakeShipWorld();
         Map<BlockCell, BlockTypeId> deck = new LinkedHashMap<>();
         for (int x = 0; x < 4; x++) {
             for (int z = 0; z < 4; z++) {
-                deck.put(new BlockCell(x, -1, z), STONE);
+                deck.put(yard(shooterYard, new BlockCell(x, -1, z)), STONE);
             }
         }
-        extraShooterCells.forEach(cell -> deck.put(cell, STONE));
+        extraShooterCells.forEach(cell -> deck.put(yard(shooterYard, cell), STONE));
         ShipKey shooter = world.addShip(
-                new ShipFrame(FakeShipWorld.OVERWORLD, new ModelPoint(0, 0, 0),
+                new ShipFrame(FakeShipWorld.OVERWORLD, yard(shooterYard, new ModelPoint(0, 0, 0)),
                         new WorldPoint(1000, 70, 2000), Rotation.IDENTITY, 1.0),
-                new MassProperties(20_000.0, new ModelPoint(2, -0.5, 2)), deck);
+                new MassProperties(20_000.0, yard(shooterYard, new ModelPoint(2, -0.5, 2))), deck);
         Map<BlockCell, BlockTypeId> wall = new LinkedHashMap<>();
         for (int x = 0; x < 2; x++) {
             for (int y = 0; y < 5; y++) {
                 for (int z = 0; z < 5; z++) {
-                    wall.put(new BlockCell(x, y, z), STONE);
+                    wall.put(yard(targetYard, new BlockCell(x, y, z)), STONE);
                 }
             }
         }
         ShipKey target = world.addShip(
-                new ShipFrame(FakeShipWorld.OVERWORLD, TARGET_MODEL_ANCHOR, TARGET_ANCHOR, targetRotation, 1.0),
-                new MassProperties(40_000.0, new ModelPoint(1, 2.5, 2.5)), wall);
+                new ShipFrame(FakeShipWorld.OVERWORLD, yard(targetYard, TARGET_MODEL_ANCHOR), TARGET_ANCHOR,
+                        targetRotation, 1.0),
+                new MassProperties(40_000.0, yard(targetYard, new ModelPoint(1, 2.5, 2.5))), wall);
 
         ComponentTypeCatalog types = new ComponentTypeCatalog();
         PowerTypes.registerInto(types);
@@ -321,7 +356,9 @@ class CrossHullBeamIntegrationTest {
                 registry, new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
         PowerAllocationSystem allocation = new PowerAllocationSystem(registry, topology, Optional.empty());
         BoundedCausalJournal journal = new BoundedCausalJournal(CausalJournalLimits.patrol());
-        ShieldSystem shields = new ShieldSystem(registry, Optional.of(journal));
+        // With the block port, as VoidcraftBootstrap composes it: each bank's field box fits its own
+        // hull, which is what makes a hit on a hull far from its model origin classifiable at all.
+        ShieldSystem shields = new ShieldSystem(registry, Optional.of(journal), Optional.of(world.blocks()));
         ShieldPowerSystem shieldPower = new ShieldPowerSystem(
                 registry, shields, allocation, topology, ShieldTuning.defaults(),
                 ShieldFrequencyTuning.defaults(), Optional.of(journal), shieldHook);
@@ -353,7 +390,15 @@ class CrossHullBeamIntegrationTest {
             world.reload(ship);
         }
         return new Fixture(world, shooter, target, registry, topology, allocation, shields, engine,
-                weapons, automationActors, iff, submitted, fired);
+                weapons, automationActors, iff, submitted, fired, shooterYard, targetYard);
+    }
+
+    private static BlockCell yard(BlockCell yard, BlockCell cell) {
+        return cell.offset(yard.x(), yard.y(), yard.z());
+    }
+
+    private static ModelPoint yard(BlockCell yard, ModelPoint point) {
+        return new ModelPoint(point.x() + yard.x(), point.y() + yard.y(), point.z() + yard.z());
     }
 
     private record Fixture(
@@ -369,7 +414,9 @@ class CrossHullBeamIntegrationTest {
             ServerAutomationActors automationActors,
             IffAssessor iff,
             List<DamageRequest> submitted,
-            List<WeaponFireEvent> fired) {
+            List<WeaponFireEvent> fired,
+            BlockCell shooterYard,
+            BlockCell targetYard) {
 
         ShipHandle handle(ShipKey ship) {
             return world.handleOf(ship);
@@ -378,12 +425,12 @@ class CrossHullBeamIntegrationTest {
         /** A beam mount on the shooter's deck, facing ship-local -X, charged and ready. */
         ComponentRecord readyBeam() {
             registry.register(shooter, PowerTypes.GENERATOR,
-                    new ComponentPlacement(MOUNT.offset(1, 0, 0), new ModelVector(0, 1, 0)),
+                    new ComponentPlacement(yard(shooterYard, MOUNT.offset(1, 0, 0)), new ModelVector(0, 1, 0)),
                     new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL,
                     Optional.of(new PowerLinkExtension(PowerTypes.GENERATOR, 4000, 16, true)),
                     ComponentCause.FIXTURE, world.tick()).orElseThrow();
             ComponentRecord beam = registry.register(shooter, WeaponTypes.BEAM_MOUNT,
-                    new ComponentPlacement(MOUNT, WEST), new ComponentHealth(100, 100),
+                    new ComponentPlacement(yard(shooterYard, MOUNT), WEST), new ComponentHealth(100, 100),
                     ComponentOperatingState.OPERATIONAL,
                     Optional.of(new WeaponExtension(WeaponTypes.BEAM_MOUNT, WeaponKind.BEAM,
                             ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ, WeaponState.initial())),
@@ -436,15 +483,17 @@ class CrossHullBeamIntegrationTest {
 
         /** The cell a request is anchored in, read back through the struck ship's own frame. */
         BlockCell struckCell(DamageRequest request) {
-            return world.frameOf(request.ship().ship()).toModel(request.impact()).containingCell();
+            BlockCell cell = world.frameOf(request.ship().ship()).toModel(request.impact()).containingCell();
+            BlockCell yard = request.ship().ship().equals(target) ? targetYard : shooterYard;
+            return cell.offset(-yard.x(), -yard.y(), -yard.z());
         }
 
         boolean targetSolid(BlockCell cell) {
-            return world.blocks().sample(handle(target), cell).orElseThrow().solid();
+            return world.blocks().sample(handle(target), yard(targetYard, cell)).orElseThrow().solid();
         }
 
         boolean shooterSolid(BlockCell cell) {
-            return world.blocks().sample(handle(shooter), cell).orElseThrow().solid();
+            return world.blocks().sample(handle(shooter), yard(shooterYard, cell)).orElseThrow().solid();
         }
     }
 }

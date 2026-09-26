@@ -54,6 +54,7 @@ import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -112,6 +113,9 @@ public final class FakeShipWorld {
     private static final int CLAIM_MAX_Y = 320;
 
     private final Map<ShipKey, FakeShip> ships = new LinkedHashMap<>();
+
+    /** Ships whose block reads refuse every cell outside their own block extent. */
+    private final Set<ShipKey> residentOnlyWithinHull = new HashSet<>();
     private final List<ShipLifecycleListener> lifecycleListeners = new ArrayList<>();
     private final List<ShipStructureListener> structureListeners = new ArrayList<>();
 
@@ -460,6 +464,20 @@ public final class FakeShipWorld {
                 transition(ship, ShipLifecycleState.MISSING, LifecycleReason.FATAL_ERROR);
             }
         }
+    }
+
+    /**
+     * Makes a ship's single-cell block reads refuse every cell outside the ship's own block extent
+     * with {@code REGION_NOT_RESIDENT}. That is the far end of a spinal mount's 256-cell walk on a
+     * live server, beyond the 144 m the Valkyrien Skies adapter keeps resident around a hull
+     * (ADR-0030 D2, ADR-0057 D4). Every other read in this fake is resident, which is more
+     * permissive than live, and Issue #171's live run found two consumers — a weapon's own-hull walk
+     * and the damage pipeline's ray — that only worked because of it. Region reads are not affected.
+     *
+     * @param key the ship
+     */
+    public void residentOnlyWithinHull(ShipKey key) {
+        residentOnlyWithinHull.add(Objects.requireNonNull(key, "key"));
     }
 
     /** Takes a ship out of the loaded set and durably suspends it, as the quiesce protocol does. */
@@ -962,6 +980,10 @@ public final class FakeShipWorld {
             }
             FakeShip ship = ships.get(handle.ship());
             if (!ship.regionResident()) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
+            }
+            if (residentOnlyWithinHull.contains(handle.ship())
+                    && !blockExtentOf(ship).map(extent -> extent.contains(cell)).orElse(false)) {
                 return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
             }
             return ShipResult.of(sampleOf(ship, cell));

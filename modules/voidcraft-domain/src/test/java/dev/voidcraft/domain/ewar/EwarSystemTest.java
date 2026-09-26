@@ -149,6 +149,25 @@ class EwarSystemTest {
         }
 
         @Test
+        @DisplayName("a jammer on a hull whose model space is a far shipyard still reaches its neighbour")
+        void aJammerInAFarShipyardStillReachesItsNeighbour() {
+            // Issue #171: on Valkyrien Skies a hull's model space is its shipyard, so the model
+            // origin mapped to world space lies tens of millions of metres from the hull, and asking
+            // for hulls within reach of that point found none.
+            EwarFixtures.World fixture = new EwarFixtures.World().laidOut(400.0);
+            BlockCell shipyard = new BlockCell(-28_669_960, 144, 12_290_044);
+            fixture.world.at(EwarFixtures.JAMMER_SHIP, EwarFixtures.origin(), shipyard.centreInModel());
+            EwarFixtures.install(fixture.registry, EwarFixtures.JAMMER_SHIP, EwarTypes.JAMMER_ARRAY, shipyard,
+                    new ModelVector(0, 0, -1), new ComponentHealth(100, 100),
+                    Optional.of(new EwarExtension(EwarTypes.JAMMER_ARRAY, EwarMode.BARRAGE)));
+
+            EwarField field = solveAndBuild(fixture, TICK);
+
+            assertTrue(field.againstSuite(EwarFixtures.VICTIM_SHIP, TICK) > 0,
+                    "the victim 400 m ahead of the hull is inside the jammer's reach");
+        }
+
+        @Test
         @DisplayName("interference falls away with range and stops at the emitter's reach")
         void interferenceFallsOffWithRange() {
             EwarFixtures.World close = new EwarFixtures.World().laidOut(400.0);

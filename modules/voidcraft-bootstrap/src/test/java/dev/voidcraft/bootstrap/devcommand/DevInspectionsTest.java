@@ -52,6 +52,36 @@ class DevInspectionsTest {
     }
 
     @Test
+    @DisplayName("a type-filtered component listing shows every component of that type, and only that type")
+    void componentsOfTypeListsOneTypeUncapped() {
+        DevFixtureRig.install(harness.context(), harness.ship());
+        int conduits = DevFixtureRig.totalConduitCountFor(harness.context(), harness.ship());
+        List<String> lines = DevInspections.componentsOfType(
+                harness.context(), harness.ship(), "voidcraft:power/conduit");
+
+        // Every conduit, which the unfiltered listing's 64-line cap would cut on this rig.
+        assertTrue(conduits > 0);
+        assertEquals("components of voidcraft:power/conduit: live=" + conduits + " shown=" + conduits
+                + " truncated=false", lines.get(0));
+        assertEquals(conduits, lines.size() - 1, lines.toString());
+        assertTrue(lines.stream().skip(1).allMatch(line -> line.contains(" voidcraft:power/conduit ")),
+                lines.toString());
+    }
+
+    @Test
+    @DisplayName("a type the ship has none of names the types it does have, so a typo is not an empty ship")
+    void componentsOfAnAbsentTypeNamesThePresentOnes() {
+        DevFixtureRig.install(harness.context(), harness.ship());
+        List<String> lines = DevInspections.componentsOfType(
+                harness.context(), harness.ship(), "voidcraft:power/condiut");
+
+        assertEquals("components of voidcraft:power/condiut: live=0 shown=0 truncated=false", lines.get(0));
+        assertEquals(2, lines.size(), lines.toString());
+        assertTrue(lines.get(1).startsWith("types on this ship: "), lines.toString());
+        assertTrue(lines.get(1).contains("voidcraft:power/conduit"), lines.toString());
+    }
+
+    @Test
     @DisplayName("flight inspection walks the whole chain and names the link that has no answer")
     void flightInspectionWalksTheChain() {
         DevFixtureRig.install(harness.context(), harness.ship());

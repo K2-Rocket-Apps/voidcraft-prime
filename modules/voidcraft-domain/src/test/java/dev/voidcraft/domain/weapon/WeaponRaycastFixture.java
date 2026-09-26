@@ -69,7 +69,19 @@ final class WeaponRaycastFixture implements ShipBlockPort {
 
     @Override
     public ShipResult<BlockRegion> extentOf(ShipHandle ship) {
-        throw new UnsupportedOperationException("not needed by WeaponRaycast");
+        // Every cell the ship has, solid or unreadable: an unreadable cell is still part of it.
+        java.util.List<BlockCell> cells = new java.util.ArrayList<>(solidCells.keySet());
+        cells.addAll(unreadable);
+        if (cells.isEmpty()) {
+            return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, ship));
+        }
+        int minX = cells.stream().mapToInt(BlockCell::x).min().orElseThrow();
+        int minY = cells.stream().mapToInt(BlockCell::y).min().orElseThrow();
+        int minZ = cells.stream().mapToInt(BlockCell::z).min().orElseThrow();
+        int maxX = cells.stream().mapToInt(BlockCell::x).max().orElseThrow();
+        int maxY = cells.stream().mapToInt(BlockCell::y).max().orElseThrow();
+        int maxZ = cells.stream().mapToInt(BlockCell::z).max().orElseThrow();
+        return ShipResult.of(BlockRegion.between(new BlockCell(minX, minY, minZ), new BlockCell(maxX, maxY, maxZ)));
     }
 
     @Override

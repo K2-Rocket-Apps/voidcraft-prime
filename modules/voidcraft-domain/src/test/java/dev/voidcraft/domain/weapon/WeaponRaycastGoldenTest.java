@@ -63,6 +63,84 @@ class WeaponRaycastGoldenTest {
     }
 
     @Test
+    void anUnreadableCellBeyondTheShipsOwnBlocksIsOpenSpace() {
+        // What a live beam meets a few metres out of its own hull: shipyard that is not resident.
+        // Treating it as unknown ended every live shot as a miss before it could reach another ship.
+        WeaponRaycastFixture fixture = new WeaponRaycastFixture();
+        fixture.placeSolid(new BlockCell(0, 1, 0));
+        fixture.makeUnreadable(new BlockCell(5, 0, 0));
+        WeaponRaycastFixture beyond = new WeaponRaycastFixture();
+        beyond.placeSolid(new BlockCell(0, 1, 0));
+        ShipFrame frame = WeaponRaycastFixture.identityFrame();
+
+        // The extent is (0..0, 1..1, 0..0) plus the unreadable cell for `fixture`; `beyond` knows
+        // nothing of x = 5, which is exactly the live case: a cell outside the hull that will not read.
+        WeaponRaycast.Trace inside = WeaponRaycast.trace(
+                fixture, fixture.ship(), frame, new ModelPoint(0.5, 0.5, 0.5), PLUS_X, 20.0);
+        assertFalse(inside.readable(), "an unreadable cell within the ship's own extent is unknown");
+
+        OutsideExtent live = new OutsideExtent(beyond, new BlockCell(5, 0, 0));
+        WeaponRaycast.Trace outside = WeaponRaycast.trace(
+                live, beyond.ship(), frame, new ModelPoint(0.5, 0.5, 0.5), PLUS_X, 20.0);
+        assertTrue(outside.readable(), "one outside every block the ship has is open space");
+        assertTrue(outside.hit().isEmpty());
+    }
+
+    /** A block port that refuses one cell outside the ship's extent, as a live shipyard does. */
+    private static final class OutsideExtent implements dev.voidcraft.domain.ship.ShipBlockPort {
+        private final WeaponRaycastFixture ship;
+        private final BlockCell refused;
+
+        OutsideExtent(WeaponRaycastFixture ship, BlockCell refused) {
+            this.ship = ship;
+            this.refused = refused;
+        }
+
+        @Override
+        public dev.voidcraft.model.fault.ShipResult<dev.voidcraft.model.space.BlockRegion> extentOf(
+                dev.voidcraft.model.ship.ShipHandle handle) {
+            return ship.extentOf(handle);
+        }
+
+        @Override
+        public long maxSampleRegionCells() {
+            return ship.maxSampleRegionCells();
+        }
+
+        @Override
+        public dev.voidcraft.model.fault.ShipResult<dev.voidcraft.model.block.BlockSample> sample(
+                dev.voidcraft.model.ship.ShipHandle handle, BlockCell cell) {
+            return cell.equals(refused)
+                    ? dev.voidcraft.model.fault.ShipResult.unavailable(dev.voidcraft.model.fault.ShipFault.of(
+                            dev.voidcraft.model.fault.FaultCode.REGION_NOT_RESIDENT, handle))
+                    : ship.sample(handle, cell);
+        }
+
+        @Override
+        public dev.voidcraft.model.fault.ShipResult<java.util.List<dev.voidcraft.model.block.BlockSample>>
+                sampleRegion(dev.voidcraft.model.ship.ShipHandle handle, dev.voidcraft.model.space.BlockRegion region) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public dev.voidcraft.model.fault.ShipResult<dev.voidcraft.model.block.CommittedPlan> commit(
+                dev.voidcraft.model.block.BlockMutationPlan plan) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public dev.voidcraft.model.fault.ShipResult<dev.voidcraft.model.block.CommittedPlan>
+                commitWithoutStructureNotification(dev.voidcraft.model.block.BlockMutationPlan plan) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void addStructureListener(dev.voidcraft.domain.ship.ShipStructureListener listener) {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    @Test
     void missesWhenNothingIsInThePath() {
         WeaponRaycastFixture fixture = new WeaponRaycastFixture();
         ShipFrame frame = WeaponRaycastFixture.identityFrame();

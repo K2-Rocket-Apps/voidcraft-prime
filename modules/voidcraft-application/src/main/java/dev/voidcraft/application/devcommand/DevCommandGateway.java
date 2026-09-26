@@ -135,6 +135,22 @@ public interface DevCommandGateway {
     List<String> inspect(String kind, ShipHandle ship);
 
     /**
+     * Every live component of one type on a ship, one line each, in the format {@code inspect
+     * component} prints.
+     *
+     * <p>{@code inspect component} lists a ship's first 64 components in registration order, so on
+     * a hull the size of Issue #31's cascade rig anything placed afterwards — a weapons pod, a
+     * console — never appears. Filtering by type reaches it. The answer is still bounded, to a
+     * fixed number of lines, and says when it was cut. A type the ship has none of is answered with
+     * the types it does have, so a mistyped id is not mistaken for an empty ship.
+     *
+     * @param ship the ship to inspect
+     * @param typeId a component type id, such as {@code voidcraft:weapon/spinal_mount}
+     * @return a header line and one line per matching component
+     */
+    List<String> inspectComponentsOfType(ShipHandle ship, String typeId);
+
+    /**
      * Opens or closes a breaker, {@code SERVER}-origin.
      *
      * @param ship the ship

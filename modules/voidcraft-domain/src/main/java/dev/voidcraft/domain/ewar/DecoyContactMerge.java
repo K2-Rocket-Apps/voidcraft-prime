@@ -17,7 +17,6 @@ import dev.voidcraft.model.sensor.ScanThresholds;
 import dev.voidcraft.model.sensor.SensorCapability;
 import dev.voidcraft.model.sensor.SensorGeometry;
 import dev.voidcraft.model.ship.ShipKey;
-import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.thread.CalledIn;
@@ -152,7 +151,8 @@ public final class DecoyContactMerge {
                 // A hull with no working sensors reads nothing at all, decoy or otherwise.
                 continue;
             }
-            WorldPoint anchor = frame.orElseThrow().toWorld(ModelPoint.ORIGIN);
+            // The observing hull's world position; see SensorSweep for why not the model origin.
+            WorldPoint anchor = frame.orElseThrow().worldAnchor();
             for (SpoofProjection projection : projections) {
                 if (!projection.activeAt(now)) {
                     // Not removed, merely not renewed. See the class note on expiry.

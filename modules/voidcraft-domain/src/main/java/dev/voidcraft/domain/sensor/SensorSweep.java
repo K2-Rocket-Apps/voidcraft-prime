@@ -223,7 +223,11 @@ public final class SensorSweep {
         tally.shipsSwept++;
         tally.arraysSwept += ready.size();
         SuiteAssessment assessment = assessed.get();
-        WorldPoint anchor = frame.get().toWorld(ModelPoint.ORIGIN);
+        // The hull's own world position: its frame's world anchor, which is also where every candidate
+        // is measured from (ShipDirectorySensorWorldView). Not frame.toWorld(ModelPoint.ORIGIN): on a
+        // Valkyrien Skies ship the model origin is the shipyard's, tens of millions of metres from the
+        // hull, and searching from there found no ship at all on a live server (Issue #171).
+        WorldPoint anchor = frame.get().worldAnchor();
         List<SensorCandidate> candidates = world.candidatesNear(
                 ship, anchor, assessment.capability().rangeMetres(), budget.candidatesPerShip());
         List<ObserverKnowledge> crew = crewOf(ship);
@@ -442,7 +446,7 @@ public final class SensorSweep {
      */
     private boolean occluded(
             ShipFrame frame, SensorCandidate candidate, List<SensorCandidate> allCandidates) {
-        WorldPoint anchor = frame.toWorld(ModelPoint.ORIGIN);
+        WorldPoint anchor = frame.worldAnchor();
         int checked = 0;
         for (SensorCandidate blocker : allCandidates) {
             if (checked >= budget.occluderChecksPerCandidate()) {
