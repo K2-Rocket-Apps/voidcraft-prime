@@ -55,6 +55,8 @@ final class ProjectileTestWorld implements ShipDirectory, ShipStatePort, ShipLoc
     private final Map<ShipKey, WorldVector> velocities = new LinkedHashMap<>();
     private ShipKey solidShip;
     private int solidHalfExtentCells = 15;
+    private final Map<ShipKey, Integer> extraSolidShips = new LinkedHashMap<>();
+    private java.util.function.Function<WorldPoint, Optional<ShipKey>> claims;
 
     /** Registers an ACTIVE ship at a position with a (possibly zero) velocity. */
     void registerShip(ShipKey key, WorldPoint position, WorldVector velocity) {
@@ -92,6 +94,23 @@ final class ProjectileTestWorld implements ShipDirectory, ShipStatePort, ShipLoc
      */
     void setSolidHalfExtentCells(int cells) {
         solidHalfExtentCells = cells;
+    }
+
+    /**
+     * Makes a further registered ship solid, with its own half-extent. Issue #108's multi-ship
+     * cases need two hulls on one path; the single-ship tests never call this.
+     */
+    void addSolidShip(ShipKey key, int halfExtentCells) {
+        extraSolidShips.put(key, halfExtentCells);
+    }
+
+    /**
+     * Replaces "the solid ship claims every point" with an explicit claim map, so a test can make a
+     * ship's claim end short of where a round finishes its tick, or be found first while lying
+     * further along the path. A claim is still not occupancy: {@link #sample} decides that.
+     */
+    void setClaims(java.util.function.Function<WorldPoint, Optional<ShipKey>> claims) {
+        this.claims = claims;
     }
 
     private ShipFrame frameFor(ShipKey key) {
@@ -149,6 +168,9 @@ final class ProjectileTestWorld implements ShipDirectory, ShipStatePort, ShipLoc
 
     @Override
     public Optional<ShipHandle> shipManagingChunkAt(DimensionKey dimension, WorldPoint point) {
+        if (claims != null) {
+            return claims.apply(point).map(liveHandles::get);
+        }
         if (solidShip == null) {
             return Optional.empty();
         }
@@ -182,12 +204,15 @@ final class ProjectileTestWorld implements ShipDirectory, ShipStatePort, ShipLoc
 
     @Override
     public ShipResult<BlockSample> sample(ShipHandle ship, BlockCell cell) {
-        if (solidShip == null || !ship.ship().equals(solidShip)) {
+        Integer halfExtent = ship.ship().equals(solidShip)
+                ? Integer.valueOf(solidHalfExtentCells)
+                : extraSolidShips.get(ship.ship());
+        if (halfExtent == null) {
             return ShipResult.unavailable(ShipFault.of(FaultCode.SHIP_UNKNOWN, ship));
         }
-        boolean solid = Math.abs(cell.x()) <= solidHalfExtentCells
-                && Math.abs(cell.y()) <= solidHalfExtentCells
-                && Math.abs(cell.z()) <= solidHalfExtentCells;
+        boolean solid = Math.abs(cell.x()) <= halfExtent
+                && Math.abs(cell.y()) <= halfExtent
+                && Math.abs(cell.z()) <= halfExtent;
         return ShipResult.of(solid ? new BlockSample(cell, STONE, true) : BlockSample.empty(cell));
     }
 

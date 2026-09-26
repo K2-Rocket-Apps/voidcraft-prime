@@ -403,6 +403,34 @@ class StationProtocolTest {
         }
 
         @Test
+        @DisplayName("a server-origin seat waives the proximity query and nothing else (Issue #107)")
+        void serverSeatWaivesOnlyProximity() {
+            // No body anywhere: the proximity port has never heard of this actor.
+            crew.remove(PILOT);
+            assertTrue(protocol.openSession(
+                            PILOT_SESSION, PILOT, SHIP, helmStation.id(), StationAccessMode.SERVER, tick)
+                    .isAvailable(),
+                    "there is nothing to measure, so the seat opens");
+            assertTrue(protocol.requireContext(PILOT_SESSION).isAvailable(),
+                    "and stage 7 stays satisfied for as long as the seat is open");
+            assertTrue(protocol.acquire(PILOT_SESSION, tick).isAvailable());
+
+            // The lease is still exclusive: a second server seat at the same console is refused.
+            SessionKey second = new SessionKey(PILOT_SESSION.session() + 1_000L, 1L);
+            assertTrue(protocol.openSession(
+                            second, RIVAL, SHIP, helmStation.id(), StationAccessMode.SERVER, tick)
+                    .isAvailable());
+            assertEquals(StationFaultCode.NO_CONTROL_LEASE,
+                    protocol.acquire(second, tick).fault().orElseThrow().code(),
+                    "a server seat does not take a lease somebody else holds");
+            // The waiver is the context check only: close the seat and stage 7 refuses it like any
+            // other, because the session, not the access mode, is what it asks about.
+            protocol.closeSession(PILOT_SESSION, tick);
+            assertEquals(StationFaultCode.NOT_AUTHENTICATED,
+                    protocol.requireContext(PILOT_SESSION).fault().orElseThrow().code());
+        }
+
+        @Test
         @DisplayName("the crew admission bound is checked before a session is allocated")
         void crewBoundIsAdmissionControl() {
             StationPolicy tiny = new StationPolicy(100, 300, 8, 8, 16, 4, 1, Set.of());

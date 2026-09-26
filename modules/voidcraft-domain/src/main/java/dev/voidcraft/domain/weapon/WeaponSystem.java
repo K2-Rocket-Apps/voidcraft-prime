@@ -296,7 +296,10 @@ public final class WeaponSystem {
                     ship, frameVersion.orElseThrow(), resolved.worldImpact(),
                     Optional.of(frame.orElseThrow().toWorld(fire.aimDirectionModel())),
                     fire.shotEnergyCost(), fire.frequencyDeciGhz(), DamageKind.RAY, DamageIngress.EXTERNAL,
-                    0, fire.maxRangeCells(), "weapon:" + fire.weapon(), fire.sequence(),
+                    0, fire.maxRangeCells(), "weapon:" + fire.weapon(),
+                    // Minted against the struck ship rather than the fire command's sequence; see
+                    // DamageState.mintRequestSequence.
+                    damage.mintRequestSequence(ship),
                     fire.provenance());
             submitted.add(damage.submit(DamageOrigin.SERVER, request));
         }

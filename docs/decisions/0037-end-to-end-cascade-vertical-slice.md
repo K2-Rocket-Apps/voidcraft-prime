@@ -1,6 +1,12 @@
 # ADR-0037: The end-to-end cascade, and what a vertical slice is allowed to assume
 
-- **Status:** **Proposed** — Issue #31's scripted torpedo cascade, its seven variants, its
+- **Status:** **Accepted** (2026-09-25) — Issue #31's live half now runs too:
+  `scripts/torpedo-cascade-smoke.sh` fires a real torpedo through the Tactical station pipeline on
+  a real dedicated server at the same hull, restarts it twice, and restarts it again in the middle
+  of a second cascade ([ADR-0055](0055-live-fire-server-seats-and-the-cascade-rig.md)). The
+  repository owner approved the relative vertical-slice budgets D10 records; the absolute half is
+  [Issue #234](https://github.com/CrazyMan28/voidcraft-prime/issues/234). What follows is the
+  record as it stood before that, amended in place where it changed. Issue #31's scripted torpedo cascade, its seven variants, its
   determinism, disclosure, reload, and reconnect cases, its client-presentation capture, and its
   instrument-mode, per-phase, graph-work, atmosphere-active-set, physics-command, per-client byte,
   and allocation measurements all run in the normal Gradle test graph. Absolute ADR-0003 tick and
@@ -162,6 +168,11 @@ has to guess whether anyone acted on them:
    tuning travels before its fuse arms — derived from `ProjectileTuning`, so it moves with the
    tuning — rather than thickening the hull until the problem stops being visible. A swept
    segment test is the real fix. Filed as Issue #108.
+
+   **Fixed** by Issue #108 ([ADR-0055](0055-live-fire-server-seats-and-the-cascade-rig.md) D4): an
+   armed round's whole tick path is walked cell by cell and it detonates at the first solid cell in
+   path order. The derived stand-off stays, because it is still the shortest shot the shipped tuning
+   allows, but it no longer works around anything.
 2. **`ShieldFieldGeometry.standard()` misclassifies any ship not centred on model `(0, 0, 0)`.** The
    default box is about the model origin; a hull whose coordinates are entirely positive normalises
    against a box it is not centred in, and a port-flank hit classifies `DORSAL`.
@@ -223,6 +234,9 @@ this is what role-scoped turns out to mean, and the slice asserts it rather than
 Recorded as a decision rather than a caveat, so a later record cannot cite this one for more than it
 proved:
 
+- **The live dedicated-server run exists now** (Issue #107, ADR-0055). It drives the same hull
+  through a real server, from the Tactical pipeline to the vented room, and asserts it from
+  `inspect` output; it has no client process, so everything in the next item still holds for it.
 - **No live Minecraft client process.** Sessions, entitlement, encoding, decoding, and the client
   stores are the shipped ones, and late join, disconnect, reconnect, and an unauthorized observer are
   exercised through them — in one JVM, against the fake Ship API backend. What that leaves unproven
@@ -264,6 +278,12 @@ proved:
   power topology visits for the cascade, and the same gas active-set peak of three compartments and
   two connections, that D8 records. Those figures are instrument-mode observations on this host too,
   not absolute budget verdicts, for the same unregistered `ref-server` reason.
+- **Superseded for the live run:** `scripts/torpedo-cascade-smoke.sh` restarts a real server twice
+  after the cascade and once more in the middle of a second one, stopped while Deck 6 starboard is
+  still venting through the door the second round destroyed; the next boot finishes that venting,
+  keeps both breaches exactly once, and loses nothing. Doing it found a shipped defect — every hit
+  after a restart was refused as a replay — fixed in ADR-0055 D5. The paragraph below stays true of
+  the in-process case it describes.
 - **The reload case is a reload, not a restart.** `CascadeAuthorityTest` writes the gas records out
   after the 240-tick run has finished and reinstalls them into the same live fake world. That proves
   the persistence round trip is idempotent and that nothing is applied twice. It does not restart a
@@ -424,3 +444,30 @@ writes a second lookalike. These do not — and the lock question is put to the 
 it, because a draft read the harness's own field and review showed that reinstating the stand-in in
 the constructor left four of the five cases green. Seeded today: the constant-quality stand-in fails
 four of five, and an allow-all policy fails the protection case.
+
+## Decision D10 — The approved vertical-slice budgets are the relative ones the gate enforces
+
+Acceptance criterion 8 asks for measurements that "satisfy approved vertical-slice budgets", and
+ADR-0003 D6 reserves absolute budgets for a registered `ref-server` that does not exist. On
+2026-09-25 the repository owner approved, as Issue #31's vertical-slice budgets, the relative and
+structural budgets this gate already asserts on every build, and moved the absolute half to
+[Issue #234](https://github.com/CrazyMan28/voidcraft-prime/issues/234):
+
+| Budget | Asserted by |
+|---|---|
+| A settled ship does zero compartment and zero power graph work, and returns to zero after a breach | `CascadeProfileBenchmarkTest` (graph work) |
+| The cascade converges in under 64 ticks, and a settled ship's topology and power versions do not drift over 200 idle ticks | `CascadeBudgetBenchmarkTest` |
+| Peak power topology visits in any tick stay within the tier-S sync-visit budget | `CascadeBudgetBenchmarkTest` |
+| A Helm command reaches the physics bridge on the tick it was submitted: every frame carries the wrench committed for its own tick, and no frame is read older than its source tick | `CascadeProfileBenchmarkTest` (same-tick wrench), `CascadeBudgetBenchmarkTest` (frame age 0) |
+| No packet exceeds the ceiling its own contract declares; the channels go silent when the ship stops changing; bytes scale with entitlement and an observer gets one impact packet | `CascadeNetworkBudgetTest` |
+| All six bridge roles crewed at once stay inside ADR-0003's per-observer tick ceiling | `CascadeNetworkBudgetTest` |
+| A settled ship's allocation rate does not grow (ratio < 2.0 over 2 000 ticks); a vented ship stays within 2.0x an intact one; one client delivery allocates on the scale of its packet | `CascadeAllocationBenchmarkTest` |
+
+These are verdicts, not host figures: each one fails the build when it stops holding. The phase
+timings stay instrument-mode observations until Issue #234 has a host to judge them on.
+
+**Two records in this file had drifted before this issue touched it, corrected here rather than
+quietly.** Measured on the unmodified base commit `e0920af`, the canonical breach is 25 cells, 26
+topology versions and 1 power version, and 107 compartment and 54 power graph visits — not the 45 /
+46 / 3 and 188 / 52 D7 and D8 quote. Issues #134 (stronger plating) and #174 (rounding) moved the
+footprint after those figures were written. ADR-0055's changes leave all five unchanged.

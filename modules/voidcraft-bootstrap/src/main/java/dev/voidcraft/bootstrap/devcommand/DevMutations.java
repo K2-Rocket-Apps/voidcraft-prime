@@ -218,7 +218,7 @@ final class DevMutations {
                 1,
                 0,
                 "devcommand:damage-hit",
-                ctx.damageDriver().state().nextAttemptSequence(ship.ship()),
+                ctx.damageDriver().state().mintRequestSequence(ship.ship()),
                 Optional.of(DamageProvenance.automation(DEV_COMMAND_ACTOR, ship.ship())));
         var result = ctx.damageDriver().submit(DamageOrigin.SERVER, request);
         if (!result.isAvailable()) {

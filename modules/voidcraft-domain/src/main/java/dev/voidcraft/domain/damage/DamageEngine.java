@@ -124,6 +124,17 @@ public final class DamageEngine implements ShipLifecycleListener {
     }
 
     /**
+     * The sequence a fresh primary request against a ship must carry; see
+     * {@link DamageState#mintRequestSequence}.
+     *
+     * @param ship the target incarnation
+     * @return a sequence above every request already accepted against that ship
+     */
+    public long mintRequestSequence(ShipHandle ship) {
+        return state.mintRequestSequence(Objects.requireNonNull(ship, "ship").ship());
+    }
+
+    /**
      * Subscribe to committed damage plans.
      *
      * <p>Registration is a composition-root activity and belongs before the first tick. See

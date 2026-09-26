@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.bootstrap.devcommand.DevCascadeHull;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.model.atmosphere.CompartmentAtmosphereStatus;
 import dev.voidcraft.model.atmosphere.CompartmentId;
@@ -105,5 +106,27 @@ class CascadeFixtureTest {
         assertEquals(1, status.lifeSupportUnits(), "Deck 6 port must be served by exactly one unit");
         assertEquals(0, status.lifeSupportDemandWatts(),
                 "an intact room must not burn watts keeping air it has not lost");
+    }
+
+    @Test
+    @DisplayName("every cell this gate names is the same cell Issue #107's live rig reports")
+    void theNamedCellsAreTheLiveRigs() {
+        // CascadeShip.blocks() delegates to DevCascadeHull.blocks(), so the geometry cannot drift;
+        // the names this suite asserts against are kept beside it and could. The live smoke reads
+        // the rig's own names, so a drift here would have the two runs asserting about different
+        // cells. Each named cell must also hold the block its name promises.
+        assertEquals(dev.voidcraft.domain.power.PowerTypes.CONDUIT_BLOCK,
+                CascadeShip.blocks().get(CascadeShip.CRITICAL_CONDUIT_CELL));
+        assertEquals(AtmosphereTypes.BLAST_DOOR, CascadeShip.blocks().get(CascadeShip.BULKHEAD_CELL));
+        assertEquals(CascadeShip.ARMOUR, CascadeShip.blocks().get(CascadeShip.IMPACT_ARMOUR_CELL));
+        assertEquals(DevCascadeHull.IMPACT_ARMOUR_CELL, CascadeShip.IMPACT_ARMOUR_CELL);
+        assertEquals(DevCascadeHull.CRITICAL_CONDUIT_CELL, CascadeShip.CRITICAL_CONDUIT_CELL);
+        assertEquals(DevCascadeHull.DOWNSTREAM_CONDUIT_CELL, CascadeShip.DOWNSTREAM_CONDUIT_CELL);
+        assertEquals(DevCascadeHull.PORT_THRUSTER_CELL, CascadeShip.PORT_THRUSTER_CELL);
+        assertEquals(DevCascadeHull.STARBOARD_THRUSTER_CELL, CascadeShip.STARBOARD_THRUSTER_CELL);
+        assertEquals(DevCascadeHull.PORT_LIFE_SUPPORT_CELL, CascadeShip.PORT_LIFE_SUPPORT_CELL);
+        assertEquals(DevCascadeHull.BULKHEAD_CELL, CascadeShip.BULKHEAD_CELL);
+        assertEquals(DevCascadeHull.DECK_6_PORT_SAMPLE, CascadeShip.DECK_6_PORT_SAMPLE);
+        assertEquals(DevCascadeHull.DECK_6_STARBOARD_SAMPLE, CascadeShip.DECK_6_STARBOARD_SAMPLE);
     }
 }

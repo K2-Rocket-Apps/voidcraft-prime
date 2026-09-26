@@ -176,7 +176,7 @@ public final class StationProtocol implements StationBindingListener {
      * @param actor the resolved actor
      * @param ship the incarnation the caller believes is live
      * @param station the seat
-     * @param access physical or remote
+     * @param access physical, remote, or a server-origin seat
      * @param tick the opening tick
      * @return the session, or the named refusal
      */
@@ -876,6 +876,12 @@ public final class StationProtocol implements StationBindingListener {
      */
     private StationResult<StationDescriptor> requireContext(
             StationDescriptor station, ActorKey actor, StationAccessMode access, ShipHandle ship) {
+        if (access == StationAccessMode.SERVER) {
+            // A server-origin seat has no body for the proximity port to measure. Everything else
+            // that decides whether a command applies — the descriptor, the loaded ship, the lease,
+            // the role table, and the handler — is still checked by the caller of this method.
+            return StationResult.of(station);
+        }
         if (access == StationAccessMode.REMOTE) {
             return policy.allowsRemote(station.role())
                     ? StationResult.of(station)

@@ -1,0 +1,319 @@
+package dev.voidcraft.domain.projectile;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.domain.component.BoundedInvalidationQueue;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.damage.DamageEngine;
+import dev.voidcraft.domain.damage.DamageState;
+import dev.voidcraft.domain.lock.LockQualityProvider;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.power.PowerNetworkSystem;
+import dev.voidcraft.domain.power.PowerTopologyBudgets;
+import dev.voidcraft.domain.power.PowerTopologyScheduler;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.power.SpanningForestEngine;
+import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.shield.ShieldPowerSystem;
+import dev.voidcraft.domain.shield.ShieldSystem;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.damage.DamageConfig;
+import dev.voidcraft.model.damage.DamageRuntimeConfig;
+import dev.voidcraft.model.damage.DamageTier;
+import dev.voidcraft.model.damage.MaterialCatalog;
+import dev.voidcraft.model.damage.ProtectionPolicy;
+import dev.voidcraft.model.lock.LockQuality;
+import dev.voidcraft.model.lock.LockQualityView;
+import dev.voidcraft.model.projectile.FuseKind;
+import dev.voidcraft.model.projectile.GuidanceMode;
+import dev.voidcraft.model.projectile.ProjectileKey;
+import dev.voidcraft.model.projectile.ProjectilePhase;
+import dev.voidcraft.model.projectile.ProjectileState;
+import dev.voidcraft.model.projectile.ProjectileTuning;
+import dev.voidcraft.model.projectile.PropulsionSpec;
+import dev.voidcraft.model.projectile.WarheadSpec;
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.shield.ShieldTuning;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Issue #108: a round hits what its flight path passes through, not only what sits at an
+ * integration step boundary.
+ *
+ * <p>The target's hull here is a cube three cells on a side ({@code x = -1..1} in model space),
+ * centred on world {@code x = 100}, so its solid world extent is {@code [99, 102)} along the line
+ * of fire. A round leaving world {@code x = 0} at 8 m/tick samples {@code 96} and then {@code 104}
+ * and — with the end-of-tick point sample this issue replaced — never samples a solid cell at all.
+ */
+class SweptContactFuseTest {
+
+    private static final DimensionKey OVERWORLD = ProjectileTestWorld.OVERWORLD;
+    private static final ShipKey OWNER_SHIP = new ShipKey(1L);
+    private static final ShipKey TARGET_SHIP = new ShipKey(2L);
+    /** The centre of the hull's near cell ({@code x = -1} model), where a swept hit is anchored. */
+    private static final double HULL_NEAR_CELL_CENTRE_X = 99.5;
+    private static final double HULL_FAR_FACE_X = 102.0;
+    private static final LockQualityProvider NO_GUIDANCE =
+            (observer, target, tick) -> LockQualityView.of(target, LockQuality.NONE, tick);
+
+    private ShieldSystem shields;
+    private DamageEngine damage;
+    private ProjectileTestWorld world;
+    private ProjectileRegistry projectiles;
+    private ProjectileSystem system;
+    private final List<ProjectileImpactEvent> impacts = new ArrayList<>();
+
+    @BeforeEach
+    void setUp() {
+        ComponentTypeCatalog catalog = new ComponentTypeCatalog();
+        PowerTypes.registerInto(catalog);
+        catalog.register(ShieldEmitterTypes.emitterDescriptor());
+        ComponentRegistry registry = new ComponentRegistry(catalog);
+        PowerNetworkSystem topology = new PowerNetworkSystem(
+                registry, new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
+        PowerAllocationSystem allocation = new PowerAllocationSystem(registry, topology, Optional.empty());
+        shields = new ShieldSystem(registry, Optional.empty());
+        ShieldPowerSystem shieldPower = new ShieldPowerSystem(
+                registry, shields, allocation, topology, ShieldTuning.defaults(),
+                ShieldFrequencyTuning.defaults(), Optional.empty(), Optional.empty());
+
+        world = new ProjectileTestWorld();
+        world.registerShip(OWNER_SHIP, new WorldPoint(-1000, 0, 0), WorldVector.ZERO);
+        world.registerShip(TARGET_SHIP, new WorldPoint(100, 0, 0), WorldVector.ZERO);
+        world.makeSolid(TARGET_SHIP);
+        world.setSolidHalfExtentCells(1);
+
+        damage = new DamageEngine(
+                world, world, world, registry, shields, shieldPower,
+                new MaterialCatalog(), DamageConfig.defaults(DamageTier.S), ProtectionPolicy.ALLOW_ALL,
+                new DamageState(DamageRuntimeConfig.defaults()),
+                new BoundedInvalidationQueue(64), Optional.empty());
+        projectiles = new ProjectileRegistry();
+        system = new ProjectileSystem(projectiles, NO_GUIDANCE, world, world, world, damage, world);
+        system.addEffectHook(new ProjectileEffectHook() {
+            @Override
+            public void onImpact(ProjectileImpactEvent event) {
+                impacts.add(event);
+            }
+        });
+    }
+
+    @Test
+    @DisplayName("a torpedo at cruise speed detonates on a three-metre hull it used to step over")
+    void cruiseSpeedTorpedoDetonatesOnAThinHull() {
+        spawn(1L, 8, 0.0, 0);
+
+        long detonatedOn = flyUntilImpact(40);
+
+        assertEquals(13L, detonatedOn, "8 m/tick from x=0 reaches the hull on the tick from 96 to 104");
+        assertEquals(1, impacts.size(), "exactly one detonation");
+        WorldPoint impact = impacts.get(0).position();
+        assertEquals(HULL_NEAR_CELL_CENTRE_X, impact.x(), 1e-9,
+                "the multi-cell rule: the round anchors at the first solid cell in path order, the"
+                        + " near cell, not the middle or far layer of the hull");
+    }
+
+    @Test
+    @DisplayName("every speed and every phase of approach detonates on the same hull, at its near cell")
+    void aSpeedAndPhaseSweepAllDetonateAtTheNearFace() {
+        long key = 1L;
+        for (int speed = 1; speed <= 20; speed++) {
+            for (int phaseTenths = 0; phaseTenths < 10 * speed; phaseTenths += 7) {
+                setUp();
+                spawn(key++, speed, phaseTenths / 10.0, 0);
+                flyUntilImpact(400);
+                assertEquals(1, impacts.size(),
+                        "speed " + speed + " m/tick from x=" + phaseTenths / 10.0 + " must detonate");
+                assertEquals(HULL_NEAR_CELL_CENTRE_X, impacts.get(0).position().x(), 1e-9,
+                        "speed " + speed + " from x=" + phaseTenths / 10.0 + " must anchor at the near cell");
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("an unarmed round crossing the hull does not detonate, whichever cells its path crosses")
+    void anUnarmedRoundCrossesTheHullWithoutDetonating() {
+        // Arms after 20 ticks; at 8 m/tick from x=0 it crosses the hull on tick 13 and is past it by
+        // the time it arms, so a swept test that ignored the arming rule would fire here.
+        spawn(1L, 8, 0.0, 20);
+
+        List<ProjectileState> seen = new ArrayList<>();
+        for (long tick = 1; tick <= 30; tick++) {
+            tickAll(new TickStamp(tick));
+            var live = projectiles.get(new ProjectileKey(1L));
+            if (live.isAvailable()) {
+                seen.add(live.orElseThrow());
+            }
+        }
+
+        assertTrue(impacts.isEmpty(), "an unarmed fuse must not trigger on a hull its path crossed");
+        assertTrue(seen.get(seen.size() - 1).position().x() > HULL_FAR_FACE_X,
+                "and the round must have flown on past the hull");
+    }
+
+    @Test
+    @DisplayName("a round that lands exactly inside a cell still detonates there, as the point sample did")
+    void aRoundLandingOnACellStillDetonates() {
+        // From x=90 at 10 m/tick the first step ends at x=100, inside the hull, exactly where the
+        // old end-of-tick sample would also have found it.
+        spawn(1L, 10, 90.0, 0);
+        long detonatedOn = flyUntilImpact(10);
+
+        assertEquals(1L, detonatedOn);
+        assertEquals(HULL_NEAR_CELL_CENTRE_X, impacts.get(0).position().x(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("the same shot picks the same impact point twice")
+    void theSweptFuseIsDeterministic() {
+        spawn(1L, 13, 0.3, 0);
+        flyUntilImpact(40);
+        WorldPoint first = impacts.get(0).position();
+
+        setUp();
+        spawn(1L, 13, 0.3, 0);
+        flyUntilImpact(40);
+
+        assertEquals(first, impacts.get(0).position());
+    }
+
+    @Test
+    @DisplayName("a round fired after a restart is not refused by the struck ship's restored replay watermark")
+    void aRoundAfterARestartStillLands() {
+        // Issue #31's live restart run: the target was hit at a high sequence before the restart,
+        // and every launch command after it starts counting from 1 again. The round carries that 1.
+        DamageState before = new DamageState(DamageRuntimeConfig.defaults());
+        before.enqueue(
+                new dev.voidcraft.model.damage.DamageRequest(
+                        world.resolve(TARGET_SHIP).orElseThrow(), 1L, new WorldPoint(100.5, 0.5, 0.5),
+                        Optional.empty(), 1, 10, dev.voidcraft.model.damage.DamageKind.RAY,
+                        dev.voidcraft.model.damage.DamageIngress.EXTERNAL, 0, 1, "before-restart", 500L),
+                new dev.voidcraft.model.space.ModelPoint(0.5, 0.5, 0.5), Optional.empty(), new TickStamp(1L))
+                .orElseThrow();
+        DamageState restored = new DamageState(DamageRuntimeConfig.defaults());
+        restored.install(before.snapshotDirty().get(0));
+        rebuildWith(restored);
+
+        spawn(1L, 8, 0.0, 0);
+        List<dev.voidcraft.model.damage.DamageResult<dev.voidcraft.model.damage.QueuedDamage>> submitted =
+                new ArrayList<>();
+        for (long tick = 1; tick <= 40 && submitted.isEmpty(); tick++) {
+            shields.bindActiveFrames(world, world, new TickStamp(tick));
+            damage.beginTick(new TickStamp(tick));
+            submitted.addAll(system.tick(OVERWORLD, new TickStamp(tick)));
+        }
+
+        assertEquals(1, submitted.size(), "the round detonated");
+        assertTrue(submitted.get(0).isAvailable(),
+                "and the damage pipeline accepted it rather than refusing a launch sequence of 1: "
+                        + submitted.get(0).fault());
+        assertTrue(submitted.get(0).orElseThrow().request().sequence() > 500L);
+    }
+
+    @Test
+    @DisplayName("a round flying -X meets the hull's other face first")
+    void aRoundFlyingTheOtherWayMeetsTheOtherFace() {
+        spawn(1L, -8, 200.0, 0);
+        flyUntilImpact(40);
+
+        assertEquals(1, impacts.size());
+        assertEquals(101.5, impacts.get(0).position().x(), 1e-9,
+                "the first solid cell in path order is x=+1, whose centre is world 101.5");
+    }
+
+    @Test
+    @DisplayName("a hull is found when only the middle of the path lies in its claim")
+    void aClaimCrossedMidPathIsFound() {
+        // The tick from 96 to 104 starts and ends outside the target's claim ([98, 102]); only the
+        // samples between the endpoints see it. An endpoint-only lookup would fly on.
+        world.setClaims(point -> Math.abs(point.x() - 100.0) <= 2.0
+                ? Optional.of(TARGET_SHIP) : Optional.empty());
+        spawn(1L, 8, 0.0, 0);
+
+        assertEquals(13L, flyUntilImpact(40));
+        assertEquals(HULL_NEAR_CELL_CENTRE_X, impacts.get(0).position().x(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("of two hulls on one path, the nearer detonates the round even when the farther is found first")
+    void theNearerOfTwoHullsWins() {
+        ShipKey farther = new ShipKey(3L);
+        world.registerShip(farther, new WorldPoint(105, 0, 0), WorldVector.ZERO);
+        world.addSolidShip(farther, 1);
+        // Claim is not occupancy: the farther ship's claim covers the start of the path, so it is
+        // the first candidate the sampling meets, and the nearer hull is only claimed from x=99 on.
+        world.setClaims(point -> Optional.of(point.x() < 99.0 ? farther : TARGET_SHIP));
+        spawn(1L, 20, 90.0, 0);
+
+        List<dev.voidcraft.model.damage.DamageResult<dev.voidcraft.model.damage.QueuedDamage>> submitted =
+                new ArrayList<>();
+        for (long tick = 1; tick <= 5 && submitted.isEmpty(); tick++) {
+            shields.bindActiveFrames(world, world, new TickStamp(tick));
+            damage.beginTick(new TickStamp(tick));
+            submitted.addAll(system.tick(OVERWORLD, new TickStamp(tick)));
+        }
+
+        assertEquals(1, submitted.size());
+        assertEquals(TARGET_SHIP, submitted.get(0).orElseThrow().request().ship().ship(),
+                "the path enters the nearer hull at x=99 and the farther only at x=104");
+        assertEquals(HULL_NEAR_CELL_CENTRE_X, impacts.get(0).position().x(), 1e-9);
+    }
+
+    private void rebuildWith(DamageState state) {
+        ComponentTypeCatalog catalog = new ComponentTypeCatalog();
+        PowerTypes.registerInto(catalog);
+        catalog.register(ShieldEmitterTypes.emitterDescriptor());
+        ComponentRegistry registry = new ComponentRegistry(catalog);
+        PowerNetworkSystem topology = new PowerNetworkSystem(
+                registry, new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
+        PowerAllocationSystem allocation = new PowerAllocationSystem(registry, topology, Optional.empty());
+        shields = new ShieldSystem(registry, Optional.empty());
+        ShieldPowerSystem shieldPower = new ShieldPowerSystem(
+                registry, shields, allocation, topology, ShieldTuning.defaults(),
+                ShieldFrequencyTuning.defaults(), Optional.empty(), Optional.empty());
+        damage = new DamageEngine(
+                world, world, world, registry, shields, shieldPower,
+                new MaterialCatalog(), DamageConfig.defaults(DamageTier.S), ProtectionPolicy.ALLOW_ALL,
+                state, new BoundedInvalidationQueue(64), Optional.empty());
+        system = new ProjectileSystem(projectiles, NO_GUIDANCE, world, world, world, damage, world);
+    }
+
+    private void spawn(long keyValue, int speed, double startX, int armDelayTicks) {
+        ProjectileTuning tuning = new ProjectileTuning(
+                new PropulsionSpec(Math.abs(speed), 1, 3000, 2000),
+                new WarheadSpec(2000, 4, FuseKind.CONTACT, 0, armDelayTicks),
+                GuidanceMode.UNGUIDED);
+        projectiles.spawn(OVERWORLD, new ProjectileState(
+                new ProjectileKey(keyValue), OWNER_SHIP, new ComponentKey(1L), tuning, Optional.empty(),
+                new WorldPoint(startX, 0.5, 0.5), new WorldVector(speed, 0, 0), 0, LockQuality.NONE,
+                ProjectilePhase.IN_FLIGHT, new TickStamp(0L), 1L)).orElseThrow();
+    }
+
+    private long flyUntilImpact(int maxTicks) {
+        for (long tick = 1; tick <= maxTicks; tick++) {
+            tickAll(new TickStamp(tick));
+            if (!impacts.isEmpty()) {
+                return tick;
+            }
+        }
+        return -1L;
+    }
+
+    private void tickAll(TickStamp tick) {
+        shields.bindActiveFrames(world, world, tick);
+        damage.beginTick(tick);
+        system.tick(OVERWORLD, tick);
+    }
+}

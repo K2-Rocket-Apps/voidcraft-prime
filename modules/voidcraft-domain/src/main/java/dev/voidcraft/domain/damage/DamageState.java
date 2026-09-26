@@ -170,6 +170,33 @@ public final class DamageState {
         changed(ship, state);
     }
 
+    /**
+     * Mints the sequence a fresh server-authored primary request against one ship carries.
+     *
+     * <p>Issue #31's live restart run found why producers must not supply this themselves. The
+     * replay watermark {@link #enqueue} checks is per <em>target</em> ship and durable across a
+     * restart (ADR-0027 D1), while the sequences weapons and projectiles used to carry were their
+     * <em>attacker's</em> station command sequences — per session, and back at 1 in a new process. So
+     * after a restart every round fired at a ship that had already been hit was refused as
+     * {@code STALE_SEQUENCE} and silently lost, and even without one, two attackers with different
+     * counters refused each other. Minting here, strictly above both the durable watermark and every
+     * sequence already minted this process, keeps the guard ADR-0027 wants — a request already
+     * accepted is refused when submitted again — without letting a producer's own counter decide
+     * whether a new hit happens at all.
+     *
+     * @param ship the target ship
+     * @return a sequence no request against that ship has been accepted with
+     */
+    public long mintRequestSequence(ShipKey ship) {
+        ShipState state = state(ship);
+        long floor = Math.max(state.lastAcceptedSequence, state.lastMintedRequestSequence);
+        if (floor == Long.MAX_VALUE) {
+            throw new IllegalStateException("damage request sequence exhausted for " + ship);
+        }
+        state.lastMintedRequestSequence = floor + 1;
+        return floor + 1;
+    }
+
     /** Mints the strictly increasing sequence used for each fresh re-resolution. */
     public long nextAttemptSequence(ShipKey ship) {
         ShipState state = state(ship);
@@ -622,5 +649,10 @@ public final class DamageState {
         private long nextAttemptSequence = 1L;
         private long lastAcceptedSequence;
         private long lastCommittedQueueId;
+        /**
+         * The highest request sequence {@link #mintRequestSequence} handed out this process. Not
+         * persisted: a restart resumes above the durable {@code lastAcceptedSequence} instead.
+         */
+        private long lastMintedRequestSequence;
     }
 }
