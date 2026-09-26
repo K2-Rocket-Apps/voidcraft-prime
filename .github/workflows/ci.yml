@@ -259,6 +259,10 @@ jobs:
         shell: bash
         run: ./scripts/dedicated-server-smoke.sh
 
+      - name: Lint a real fixture ship and a broken hull
+        shell: bash
+        run: bash ./scripts/shipyard-lint-smoke.sh
+
       - name: Retain the dedicated-server log
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

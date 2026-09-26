@@ -14,6 +14,8 @@ import dev.voidcraft.application.devcommand.DevCommandGateway;
 import dev.voidcraft.application.devcommand.DevCommandGatewayException;
 import dev.voidcraft.application.devcommand.SmokeCheckLine;
 import dev.voidcraft.application.devcommand.SmokeReport;
+import dev.voidcraft.application.devcommand.ShipLintFinding;
+import dev.voidcraft.application.devcommand.ShipLintReport;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.component.ComponentKey;
@@ -25,6 +27,7 @@ import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.function.Supplier;
 import net.minecraft.commands.CommandSourceStack;
@@ -86,6 +89,7 @@ public final class DevCommands {
                 .then(shipCommands())
                 .then(fixtureCommands())
                 .then(inspectCommands())
+                .then(lintCommands())
                 .then(powerCommands())
                 .then(reactorCommands())
                 .then(damageCommands())
@@ -193,6 +197,42 @@ public final class DevCommands {
                 .then(inspectNode("flight"))
                 .then(inspectNode("station"))
                 .then(inspectNode("lock"));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> lintCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, String> fixtureClass =
+                Commands.argument("class", StringArgumentType.word())
+                        .executes(ctx -> lintReport(ctx,
+                                Optional.of(StringArgumentType.getString(ctx, "class"))));
+        return Commands.literal("lint")
+                .then(Commands.argument("ship", StringArgumentType.word())
+                        .executes(ctx -> lintReport(ctx, Optional.empty()))
+                        .then(fixtureClass));
+    }
+
+    private static int lintReport(
+            CommandContext<CommandSourceStack> command, Optional<String> fixtureClass) {
+        CommandSourceStack source = command.getSource();
+        try {
+            DevCommandGateway gateway = requireGateway();
+            ShipHandle handle = resolveShipArgument(command, gateway, "ship");
+            ShipLintReport report = gateway.lint(handle, fixtureClass);
+            for (ShipLintFinding finding : report.findings()) {
+                source.sendSuccess(() -> Component.literal(finding.humanLine()), false);
+            }
+            source.sendSuccess(() -> Component.literal("lint on " + handle + ": "
+                    + report.passedCount() + " PASS, " + report.warningCount() + " WARN, "
+                    + report.failedCount() + " FAIL, " + report.elapsedNanos() + " ns"), false);
+            source.sendSuccess(() -> Component.literal("LINT_JSON " + report.toJson()), false);
+            return report.noFailures() ? 1 : 0;
+        } catch (DevCommandGatewayException refused) {
+            source.sendFailure(Component.literal(refused.getMessage()));
+            return 0;
+        } catch (RuntimeException unexpected) {
+            LOGGER.error("unexpected failure in a devcommand lint executor", unexpected);
+            source.sendFailure(Component.literal("unexpected error: " + unexpected));
+            return 0;
+        }
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> inspectNode(String kind) {

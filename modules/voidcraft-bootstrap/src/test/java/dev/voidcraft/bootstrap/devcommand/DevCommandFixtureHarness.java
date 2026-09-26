@@ -295,7 +295,11 @@ final class DevCommandFixtureHarness {
                         64),
                 this::currentTick,
                 shipSpawner,
-                flightProbes);
+                flightProbes,
+                power,
+                atmosphere,
+                atmosphereGas,
+                propulsion);
     }
 
     DevCommandContext context() {

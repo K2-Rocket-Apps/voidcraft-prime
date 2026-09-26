@@ -9,6 +9,7 @@ import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
 import java.util.OptionalInt;
+import java.util.Optional;
 
 /**
  * The narrow surface {@code voidcraft-adapter-fabric}'s developer command tree is allowed to call.
@@ -119,6 +120,9 @@ public interface DevCommandGateway {
      * @throws DevCommandGatewayException when {@code kind} is not recognised
      */
     List<String> inspect(String kind, ShipHandle ship);
+
+    /** Runs the read-only shipyard lint against published ship state. */
+    ShipLintReport lint(ShipHandle ship, Optional<String> fixtureClass);
 
     /**
      * Opens or closes a breaker, {@code SERVER}-origin.

@@ -14,13 +14,17 @@ import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
 import dev.voidcraft.diagnostics.shield.ShieldInspector;
 import dev.voidcraft.diagnostics.station.StationInspector;
 import dev.voidcraft.domain.atmosphere.AirlockSystem;
+import dev.voidcraft.domain.atmosphere.CompartmentAtmosphereSystem;
+import dev.voidcraft.domain.atmosphere.CompartmentTopologySystem;
 import dev.voidcraft.domain.atmosphere.DoorOverridePort;
 import dev.voidcraft.domain.component.ComponentCommands;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.power.PowerAllocationCommands;
 import dev.voidcraft.domain.power.PowerCommands;
+import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.ReactorCommands;
 import dev.voidcraft.domain.propulsion.PropulsionCommands;
+import dev.voidcraft.domain.propulsion.PropulsionSystem;
 import dev.voidcraft.domain.shield.ShieldCommands;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
@@ -85,6 +89,10 @@ public final class DevCommandContext {
     private final Supplier<TickStamp> tickSupplier;
     private final DevShipSpawner shipSpawner;
     private final DevFlightProbeSource flightProbes;
+    private final PowerNetworkSystem powerTopology;
+    private final CompartmentTopologySystem compartmentTopology;
+    private final CompartmentAtmosphereSystem compartmentGas;
+    private final PropulsionSystem propulsion;
     private final DevFixtureRegistry fixtures = new DevFixtureRegistry();
 
     public DevCommandContext(
@@ -121,7 +129,11 @@ public final class DevCommandContext {
             PermissionedLockInspector lockInspector,
             Supplier<TickStamp> tickSupplier,
             DevShipSpawner shipSpawner,
-            DevFlightProbeSource flightProbes) {
+            DevFlightProbeSource flightProbes,
+            PowerNetworkSystem powerTopology,
+            CompartmentTopologySystem compartmentTopology,
+            CompartmentAtmosphereSystem compartmentGas,
+            PropulsionSystem propulsion) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.componentCommands = Objects.requireNonNull(componentCommands, "componentCommands");
         this.componentInspector = Objects.requireNonNull(componentInspector, "componentInspector");
@@ -157,6 +169,10 @@ public final class DevCommandContext {
         this.tickSupplier = Objects.requireNonNull(tickSupplier, "tickSupplier");
         this.shipSpawner = Objects.requireNonNull(shipSpawner, "shipSpawner");
         this.flightProbes = Objects.requireNonNull(flightProbes, "flightProbes");
+        this.powerTopology = Objects.requireNonNull(powerTopology, "powerTopology");
+        this.compartmentTopology = Objects.requireNonNull(compartmentTopology, "compartmentTopology");
+        this.compartmentGas = Objects.requireNonNull(compartmentGas, "compartmentGas");
+        this.propulsion = Objects.requireNonNull(propulsion, "propulsion");
     }
 
     public ComponentRegistry registry() {
@@ -345,6 +361,22 @@ public final class DevCommandContext {
      */
     public DevFlightProbeSource flightProbes() {
         return flightProbes;
+    }
+
+    public PowerNetworkSystem powerTopology() {
+        return powerTopology;
+    }
+
+    public CompartmentTopologySystem compartmentTopology() {
+        return compartmentTopology;
+    }
+
+    public CompartmentAtmosphereSystem compartmentGas() {
+        return compartmentGas;
+    }
+
+    public PropulsionSystem propulsion() {
+        return propulsion;
     }
 
     /**

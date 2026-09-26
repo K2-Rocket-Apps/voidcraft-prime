@@ -173,6 +173,41 @@ each `component#N`.
 | `/voidcraftdev shield hit <ship> <x> <y> <z> [energy] [frequency]` | Classifies a synthetic world-space impact (`ShieldHitCause.FIXTURE`), then resolves the Issue #22 energy outcome against that region's real charge — draining it, possibly collapsing it, and emitting the committed impact the client renderer draws. |
 | `/voidcraftdev propulsion setpowerfraction <ship> <actuator> <fraction 0-1>` | Overrides committed actuator power availability — "the server-side override a test or admin uses to starve or restore an actuator". **The override lasts until the next P5 solve**, which is one tick: `PowerAllocationSystem` owns this field and rewrites it from the watts the actuator's network served. To starve a thruster for longer than a tick, cut its supply — `power breaker ... false` — rather than writing the field. |
 | `/voidcraftdev smoke run <ship>` | Installs a fixture if one is not already present, then runs ~13 checks across every subsystem and reports `[PASS]`/`[FAIL]` per check plus a summary. Three of them read state the live tick loop produces — the served power fraction, the intact trunk, and the feasible actuator set — so run it a tick or two after the fixture exists, exactly as the `networks=1` check has always needed. The run scrams the reactor and then restarts it, so it leaves the rig recovering rather than dead; the restart countdown means the ship is unpowered for a couple of seconds afterwards. |
+| `/voidcraftdev lint <ship> [ship-class]` | Reads published ship state and reports shipyard function checks as `[PASS]`, `[WARN]`, or `[FAIL]`, followed by a `LINT_JSON` line. Optional class is `ship-patrol`, `ship-capital`, or `ship-mega` from ADR-0003. It does not change the ship. |
+
+### Shipyard lint
+
+Run `/voidcraftdev lint <ship>` after the relevant topology and one normal tick have published.
+The command uses the same `-Dvoidcraft.devCommands=true` and permission-level-4 gate as every
+other developer command. Its report exposes power layout and structural weak points, so it must
+never be sent through an ordinary player-facing inspection path. `here` or a numeric ship id works
+as with `inspect`. Pass an optional ADR-0003 class name to compare its measured counts with the
+canonical benchmark fixture. Lint does not install a fixture, issue a command, or mutate state.
+
+Each line has a stable code and, where a specific component or room is responsible, a ship-local
+block coordinate. `PASS` means that check held on the current published snapshot. `FAIL` names
+an observed functional defect. `WARN` marks a limitation or a concern requiring inspection:
+no furnished interior on the existing `fixture install` rig makes airlock and walking checks
+inapplicable; the ADR-0003 `ship-patrol` target has one reactor, so a reactor distribution rule
+cannot be proved on that class. Dirty or unavailable published state and an exceeded work budget
+also produce `WARN`; the JSON `complete` field is then `false`. A clean result requires zero
+failures and `complete=true`.
+
+| Check | What a failure means |
+|---|---|
+| Power | A consumer has no generator path or cannot receive its declared watts even at top priority; an isolated node or absent usable storage is also reported. Rated cut-link limits are queried through the production allocator. Simultaneous overcommit is a warning because priority shedding may be intentional. |
+| Propulsion | A translation or rotation probe cannot be allocated, or removing one actuator loses an otherwise available maneuver. A powered trunk must be adjacent to each nozzle. |
+| Atmosphere | A built room is breached, lacks life support, or has no door path to another room; a built interior also needs an airlock route to vacuum. |
+| Shields | Every face needs an associated, power-fed emitter, and no face should be starved relative to the others. |
+| Damage survivability | All critical units of one type sharing one room, or critical units all exposed near the hull, creates one-hit failure risk. A single reactor cannot prove room diversity and receives `WARN`. |
+| Station access | A console must have a walking path from a published airlock through the room-door graph. |
+| ADR-0003 class | Compares blocks, components, compartments, and each defined system kind. Missing exact runtime measurements are `WARN` rather than invented counts. |
+
+The final `LINT_JSON` line is a single JSON object with `schemaVersion`, `ship`, optional
+`fixtureClass`, `elapsedNanos`, `complete`, and ordered `findings`. Each finding has `severity`,
+`code`, `message`, and a nullable ship-local `cell` (`x`, `y`, `z`). Build scripts can parse that
+line without scraping the chat text. `elapsedNanos` reports the on-demand pass duration; a
+budget warning indicates that a bounded check was not completed during this pass.
 
 ### How the test ship is actually created
 

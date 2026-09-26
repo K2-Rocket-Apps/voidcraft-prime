@@ -1184,7 +1184,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     // The one link of the flight chain observed on the physics thread. A method
                     // reference rather than the adapter itself, so the dev suite keeps naming no
                     // Valkyrien Skies type.
-                    ships::lastFlightProbe);
+                    ships::lastFlightProbe,
+                    power,
+                    atmosphere,
+                    atmosphereGas,
+                    propulsion);
             DevCommandBridge.install(new DevCommandGatewayImpl(devContext));
         }
     }

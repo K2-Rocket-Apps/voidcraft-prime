@@ -893,6 +893,17 @@ public final class FakeShipWorld {
     private final class Blocks implements ShipBlockPort {
 
         @Override
+        public java.util.OptionalInt occupiedBlockCountOf(ShipHandle handle) {
+            if (blockReadRefusalFor(handle).isPresent()) {
+                return java.util.OptionalInt.empty();
+            }
+            FakeShip ship = ships.get(handle.ship());
+            return ship.regionResident()
+                    ? java.util.OptionalInt.of(ship.blocks().size())
+                    : java.util.OptionalInt.empty();
+        }
+
+        @Override
         public ShipResult<BlockRegion> extentOf(ShipHandle handle) {
             Optional<ShipFault> refusal = blockReadRefusalFor(handle);
             if (refusal.isPresent()) {

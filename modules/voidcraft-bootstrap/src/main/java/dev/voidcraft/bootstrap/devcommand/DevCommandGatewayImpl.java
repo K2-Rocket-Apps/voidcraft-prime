@@ -4,6 +4,7 @@ import dev.voidcraft.application.devcommand.DevCommandGateway;
 import dev.voidcraft.application.devcommand.DevCommandGatewayException;
 import dev.voidcraft.application.devcommand.SmokeCheckLine;
 import dev.voidcraft.application.devcommand.SmokeReport;
+import dev.voidcraft.application.devcommand.ShipLintReport;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.power.PowerPriority;
@@ -15,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.OptionalInt;
+import java.util.Optional;
 
 /**
  * Implements {@link DevCommandGateway} by delegating to the pure logic classes in this package,
@@ -110,6 +112,11 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "lock" -> DevInspections.lock(ctx, ship.ship());
             default -> throw new DevCommandException("unknown inspection kind '" + kind + "'");
         });
+    }
+
+    @Override
+    public ShipLintReport lint(ShipHandle ship, Optional<String> fixtureClass) {
+        return translating(() -> ShipLint.run(ctx, ship, fixtureClass));
     }
 
     @Override
