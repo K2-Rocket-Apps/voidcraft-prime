@@ -7,9 +7,13 @@ The player guide is [`docs/quick-combat-scenarios.md`](../../docs/quick-combat-s
 
 | Scenario | Live run | Result | Recording |
 |---|---|---|---|
-| `dogfight` | `scripts/combat-scenarios-live.sh dogfight --stop-restart` | **COMPLETED twice from one server**: first start → outcome in 64.7 s; stop; second start → outcome in 63.5 s; stop. All 8 script checks pass | [`dogfight.mp4`](dogfight.mp4) (first fight, 73 s) |
-| `ambush` | `scripts/combat-scenarios-live.sh ambush` | **COMPLETED** in 70.6 s. All 3 checks pass | [`ambush.mp4`](ambush.mp4) (79 s) |
-| `damage-control` | `scripts/combat-scenarios-live.sh damage-control` | **COMPLETED** in 36.7 s. All 3 checks pass | [`damage-control.mp4`](damage-control.mp4) (44 s) |
+| `dogfight` | `scripts/combat-scenarios-live.sh dogfight --stop-restart` | **COMPLETED twice from one server**: first start → outcome in 63.8 s; stop; second start → outcome in 63.5 s; stop. All 8 script checks pass | [`dogfight.mp4`](dogfight.mp4) (first fight, 72 s) |
+| `ambush` | `scripts/combat-scenarios-live.sh ambush` | **COMPLETED** in 68.9 s. All 3 checks pass | [`ambush.mp4`](ambush.mp4) (78 s) |
+| `damage-control` | `scripts/combat-scenarios-live.sh damage-control` | **COMPLETED** in 36.9 s. All 3 checks pass | [`damage-control.mp4`](damage-control.mp4) (45 s) |
+
+These are the runs on the final code (branch head). The same three had already passed once each on
+the code before the last review round, and the dogfight's stop-and-restart twice; the evidence here
+replaces those.
 
 Each run uses one dedicated server (flat world) and one development client (`Watcher`) under Xvfb.
 The client types exactly one chat command, `/voidcraftdev scenario <name>`, through the same call the
@@ -37,7 +41,7 @@ The in-process half runs on every `./gradlew build`:
 ## What the live runs showed
 
 - **Dogfight.**
-  1. The Resolute slides 14 m on the ice under a Helm burn.
+  1. The Resolute slides 15.5 m on the ice under a Helm burn.
   2. Its sensors take the raider from BASIC to DEEP in about 11 s. It locks, and its spinal mount
      collapses the raider's starboard shield (288 → 0).
   3. The raider locks back. Its spinal mount collapses the Resolute's port shield (192 → 0) and cuts
@@ -73,12 +77,15 @@ The host is a 4-vCPU cloud container, with the client on llvmpipe software rende
 
 | | Dogfight run 1 | Dogfight run 2 | Ambush |
 |---|---|---|---|
-| Scenario controller per tick (excludes staging): p50 / p95 / p99 / max | 0.22 / 1.28 / 6.66 / 34.9 ms | 0.15 / 0.69 / 2.94 / 14.2 ms | 0.19 / 1.96 / 6.18 / 79.4 ms |
-| Staging (survey, pads, assembly, fitting; 13–18 ticks in all): max | 581 ms | 519 ms | 1358 ms |
-| Whole server tick during the run: p50 / p95 / p99 / max | 11.6 / 36.3 / 103.9 / 937 ms | 9.0 / 24.8 / 55.3 / 996 ms | 12.6 / 40.5 / 135.5 / 1677 ms |
-| Observer bandwidth, all traffic: mean / p95 bytes per second | 8,659 / 13,637 | — | 11,165 / 16,026 |
-| Observer bandwidth, Voidcraft channels: mean / p95 B/s (seconds with traffic) | 191 / 394 (13 s) | — | 297 / 976 (17 s) |
-| Client frame time: p50 / p95 / p99 | 79 / 166 / 305 ms | — | 78 / 168 / 261 ms |
+| Scenario controller per tick (excludes staging): p50 / p95 / p99 / max | 0.22 / 1.50 / 6.45 / 47.6 ms | 0.15 / 0.60 / 2.17 / 7.6 ms | 0.21 / 1.77 / 7.32 / 54.3 ms |
+| Staging (survey, pads, assembly, fitting; 13–18 ticks in all): max | 803 ms | 232 ms | 878 ms |
+| Whole server tick during the run: p50 / p95 / p99 / max | 12.5 / 41.5 / 155.0 / 821 ms | 9.8 / 24.0 / 60.9 / 2177 ms | 16.7 / 47.2 / 158.2 / 1045 ms |
+| Observer bandwidth, all traffic: mean / p95 bytes per second (whole recording) | 8,429 / 14,716 | (same recording) | 11,469 / 17,315 |
+| Observer bandwidth, Voidcraft channels: mean / p95 B/s (seconds with traffic) | 225 / 438 (11 s) | (same recording) | 294 / 703 (17 s) |
+| Client frame time: p50 / p95 / p99 | 82 / 178 / 284 ms | (same recording) | 87 / 182 / 288 ms |
+
+Damage control: controller 0.16 / 3.43 / 9.13 / 169 ms, staging max 979 ms, server tick
+12.9 / 53.0 / 590.6 / 1043 ms, Voidcraft channels 201 B/s mean.
 
 The staging ticks are one-off hitches: the survey's force-load, the engine assembling a plate, and
 committing a 7,200-block raider in one plan. The worst whole-server ticks coincide with them.
