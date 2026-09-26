@@ -157,6 +157,18 @@ final class ShipLintSurvivability {
             Optional<BlockRegion> hullExtent,
             List<ComponentRecord> critical,
             List<ShipLintFinding> findings) {
+        if (hullExtent.isPresent()) {
+            for (ComponentRecord record : critical) {
+                BlockCell cell = record.placement().cell();
+                if (!hullExtent.get().contains(cell)) {
+                    findings.add(finding(ShipLintSeverity.FAIL,
+                            "survivability.outside_extent",
+                            "critical unit " + record.key()
+                                    + " lies outside the published hull extent", cell));
+                    return;
+                }
+            }
+        }
         if (critical.size() < 2 || hullExtent.isEmpty()) {
             findings.add(finding(ShipLintSeverity.WARN, "survivability.hull_unproven",
                     "outer-hull clustering needs at least two critical units and a hull extent",
@@ -177,9 +189,10 @@ final class ShipLintSurvivability {
                     "all critical units lie on a ship-local outer extent face",
                     critical.get(0).placement().cell()));
         } else {
-            findings.add(finding(ShipLintSeverity.PASS,
-                    "survivability.hull_depth",
-                    "at least one critical unit lies inside the ship's outer extent",
+            findings.add(finding(ShipLintSeverity.WARN,
+                    "survivability.hull_depth_unproven",
+                    "at least one critical unit is inside the ship's bounding extent, but"
+                            + " exposed hull recesses cannot be ruled out from that extent",
                     null));
         }
     }

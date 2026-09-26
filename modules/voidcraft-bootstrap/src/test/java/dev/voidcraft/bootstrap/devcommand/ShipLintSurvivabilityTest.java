@@ -113,6 +113,56 @@ class ShipLintSurvivabilityTest {
     }
 
     @Test
+    void interiorOfBoundingBoxDoesNotProveProtectionFromAnOuterRecess() {
+        ComponentRecord first = record(1, PowerTypes.GENERATOR, FIRST);
+        ComponentRecord second = record(2, AtmosphereTypes.LIFE_SUPPORT, SECOND);
+        CompartmentPublishedView view = view(Map.of(
+                FIRST.offset(1, 0, 0), ROOM,
+                SECOND.offset(1, 0, 0), SECOND_ROOM));
+
+        ShipLintFinding finding = ShipLintSurvivability.check(view,
+                List.of(first, second), Set.of(first.key()), Optional.of(EXTENT)).stream()
+                .filter(f -> f.code().equals("survivability.hull_depth_unproven"))
+                .findFirst().orElseThrow();
+
+        assertEquals(ShipLintSeverity.WARN, finding.severity());
+    }
+
+    @Test
+    void criticalUnitOutsideTheShipExtentFailsAtItsCell() {
+        BlockCell outside = new BlockCell(11, 2, 2);
+        ComponentRecord first = record(1, PowerTypes.GENERATOR, outside);
+        ComponentRecord second = record(2, AtmosphereTypes.LIFE_SUPPORT, SECOND);
+        CompartmentPublishedView view = view(Map.of(
+                outside.offset(-1, 0, 0), ROOM,
+                SECOND.offset(1, 0, 0), SECOND_ROOM));
+
+        ShipLintFinding finding = ShipLintSurvivability.check(view,
+                List.of(first, second), Set.of(first.key()), Optional.of(EXTENT)).stream()
+                .filter(f -> f.code().equals("survivability.outside_extent"))
+                .findFirst().orElseThrow();
+
+        assertEquals(ShipLintSeverity.FAIL, finding.severity());
+        assertEquals(outside, finding.cell().orElseThrow());
+    }
+
+    @Test
+    void singleCriticalUnitOutsideTheShipExtentStillFails() {
+        BlockCell outside = new BlockCell(11, 2, 2);
+        ComponentRecord only = record(1, PowerTypes.GENERATOR, outside);
+        CompartmentPublishedView view = view(Map.of(
+                outside.offset(-1, 0, 0), ROOM));
+
+        ShipLintFinding finding = ShipLintSurvivability.check(view,
+                List.of(only), Set.of(only.key()), Optional.of(EXTENT)).stream()
+                .filter(f -> f.code().equals("survivability.outside_extent"))
+                .findFirst().orElseThrow();
+
+        assertEquals(ShipLintSeverity.FAIL, finding.severity());
+        assertEquals(outside, finding.cell().orElseThrow());
+    }
+
+    @Test
     void fixtureWithoutInteriorWarnsInsteadOfFailingDistribution() {
         ComponentRecord reactor = record(1, PowerTypes.GENERATOR, FIRST);
 

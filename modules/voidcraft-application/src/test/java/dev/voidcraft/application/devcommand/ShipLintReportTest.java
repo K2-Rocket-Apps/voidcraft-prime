@@ -54,4 +54,31 @@ class ShipLintReportTest {
         assertFalse(report.complete());
         assertFalse(report.noFailures());
     }
+
+    @Test
+    void unprovenHullDepthCannotClaimCompleteLint() {
+        ShipLintReport report = new ShipLintReport(new ShipKey(7), Optional.empty(), 1,
+                List.of(new ShipLintFinding(ShipLintSeverity.WARN,
+                        "survivability.hull_depth_unproven",
+                        "outer recesses have no published geometry", Optional.empty())));
+
+        assertFalse(report.complete());
+    }
+
+    @Test
+    void absentSystemsWithSkippedSubchecksCannotClaimCompleteLint() {
+        for (String code : List.of("power.absent", "propulsion.absent",
+                "propulsion.power_inapplicable", "shield.absent", "atmosphere.absent",
+                "access.no_interior", "survivability.no_interior")) {
+            ShipLintSeverity severity = code.equals("propulsion.absent")
+                    || code.equals("shield.absent")
+                    ? ShipLintSeverity.FAIL : ShipLintSeverity.WARN;
+            ShipLintReport report = new ShipLintReport(new ShipKey(7), Optional.empty(), 1,
+                    List.of(new ShipLintFinding(severity, code,
+                            "subchecks unavailable", Optional.empty())));
+
+            assertFalse(report.complete(), code);
+            assertTrue(report.toJson().contains("\"complete\":false"), code);
+        }
+    }
 }

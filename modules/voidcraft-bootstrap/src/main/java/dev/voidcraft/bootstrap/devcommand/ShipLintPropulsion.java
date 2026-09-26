@@ -24,6 +24,7 @@ import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -86,10 +87,12 @@ final class ShipLintPropulsion {
                     ? new Wrench(ModelVector.ZERO, axis.vector().scaled(momentProbe))
                     : new Wrench(axis.vector().scaled(forceProbe), ModelVector.ZERO);
             ActuatorFeasibility feasible = ActuatorFeasibility.reduce(samples, demand.forceNewtons());
+            AllocationSettings settings = AllocationSettings.scaledTo(feasible.feasible(), centre);
             AllocationResult answer = ControlAllocator.allocate(demand, feasible, centre,
-                    AllocationSettings.scaledTo(feasible.feasible(), centre));
+                    settings);
             double support = support(answer, axis);
-            boolean unavailable = support <= (axis.rotation() ? momentProbe : forceProbe) * 0.01;
+            double requested = axis.rotation() ? momentProbe : forceProbe;
+            boolean unavailable = support <= requested * 0.01;
             if (unavailable) {
                 boolean fixturePitchGap = explicitDeveloperRig
                         && (axis.name().equals("pitch+") || axis.name().equals("pitch-"));
@@ -104,8 +107,17 @@ final class ShipLintPropulsion {
                                         : ""), anchor));
             } else if (answer.outcome() != AllocationOutcome.ACHIEVED) {
                 findings.add(finding(ShipLintSeverity.WARN, "propulsion.axis_limited",
-                        axis.name() + " maneuver has partial or coupled authority ("
-                                + answer.outcome() + ")", anchor));
+                        String.format(Locale.ROOT,
+                                "%s maneuver has partial or coupled authority (%s); requested=%.3g"
+                                        + " %s, achieved=%.3g %s along axis (%.1f%%),"
+                                        + " residualForce=%.3g N, residualTorque=%.3g N m,"
+                                        + " sweeps=%d/%d",
+                                axis.name(), answer.outcome(), requested,
+                                axis.rotation() ? "N m" : "N", support,
+                                axis.rotation() ? "N m" : "N", 100.0 * support / requested,
+                                answer.residual().forceNewtons().length(),
+                                answer.residual().torqueNewtonMetres().length(),
+                                answer.sweepsUsed(), settings.maxSweeps()), anchor));
             } else {
                 findings.add(finding(ShipLintSeverity.PASS, "propulsion.axis_ready",
                         axis.name() + " maneuver is feasible", null));

@@ -92,6 +92,23 @@ class ShipLintPropulsionTest {
     }
 
     @Test
+    void limitedAxisNamesItsDeliveredAuthorityAndSolverResidual() {
+        MassProperties mass = new MassProperties(100, new ModelPoint(0.5, 0.5, 0.5));
+        InertiaTensor inertia = new InertiaTensor(100, 0, 0, 0, 100, 0, 0, 0, 100);
+
+        List<ShipLintFinding> findings = ShipLintPropulsion.check(
+                List.of(sample(1, 2.5)), mass, inertia);
+
+        assertTrue(findings.stream().anyMatch(f ->
+                f.code().equals("propulsion.axis_limited")
+                        && f.message().contains("requested=")
+                        && f.message().contains("achieved=")
+                        && f.message().contains("residualForce=")
+                        && f.message().contains("residualTorque=")
+                        && f.message().contains("sweeps=")), findings.toString());
+    }
+
+    @Test
     void actuatorCountAboveSingleTickBudgetReportsIncompleteInsteadOfSolving() {
         List<ActuatorSample> many = LongStream.rangeClosed(1, 97)
                 .mapToObj(id -> sample(id, id + 0.5)).toList();

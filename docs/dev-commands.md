@@ -193,17 +193,16 @@ cannot be proved on that class. The installed developer rig is a translation har
 pitch torque on a plate whose centre of mass sits at a cell centre; its missing rotation is
 reported as `WARN` only while every actuator belongs to the fixture ledger. A physically built
 ship with the same gap receives `FAIL`. Dirty or unavailable published state and an exceeded work
-budget
-also produce `WARN`; the JSON `complete` field is then `false`. A clean result requires zero
+budget also produce `WARN`; the JSON `complete` field is then `false`. A clean result requires zero
 failures and `complete=true`.
 
 | Check | What a failure means |
 |---|---|
 | Power | A consumer has no generator path or cannot receive its declared watts even at top priority; an isolated node or absent usable storage is also reported. Rated cut-link limits are queried through the production allocator. Simultaneous overcommit is a warning because priority shedding may be intentional. |
-| Propulsion | A translation or rotation probe cannot be allocated, or removing one actuator loses an otherwise available maneuver. A powered trunk must be adjacent to each nozzle. |
+| Propulsion | A translation or rotation probe cannot be allocated, or removing one actuator loses an otherwise available maneuver. A powered trunk must be adjacent to each nozzle. Partial-authority warnings report requested and achieved axial force or torque, residual wrench magnitudes, and solver sweeps. |
 | Atmosphere | A built room is breached, lacks life support, or has no door path to another room; a built interior also needs an airlock route to vacuum. |
 | Shields | Every face needs an associated, power-fed emitter, and no face should be starved relative to the others. |
-| Damage survivability | All critical units of one type sharing one room, or critical units all exposed near the hull, creates one-hit failure risk. A single reactor cannot prove room diversity and receives `WARN`. |
+| Damage survivability | All critical units of one type sharing one room, or all critical units on a definite outer extent face, creates one-hit failure risk. A critical unit outside the published extent fails at its own cell. A single reactor cannot prove room diversity and receives `WARN`. A critical unit inside the extent may still be exposed in a recess, so that hull-depth result remains `WARN`/incomplete. |
 | Station access | A console must have a walking path from a published airlock through the room-door graph. |
 | ADR-0003 class | Compares blocks, components, compartments, and each defined system kind. Missing exact runtime measurements are `WARN` rather than invented counts. |
 
