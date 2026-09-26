@@ -8,6 +8,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Optional;
 
@@ -109,6 +110,19 @@ public interface DevCommandGateway {
      * @return a summary of the fresh install
      */
     String fixtureReset(ShipKey ship);
+
+    /**
+     * Builds Issue #31's canonical multi-deck cascade hull, as real blocks, on a fresh test plate.
+     *
+     * <p>Issue #107's rig worth firing at. The blocks are committed through the Ship API's block
+     * commit and every component on the hull is then authored by production discovery; nothing is
+     * registered directly. Refused unless the ship is exactly the plate {@code ship spawnfixture}
+     * assembles.
+     *
+     * @param ship the fresh plate
+     * @return where the hull's origin and named cells landed, and the world aim point
+     */
+    String fixtureCascade(ShipHandle ship);
 
     /**
      * One subsystem's bounded diagnostic view of a ship, as chat-sized lines.
@@ -222,6 +236,39 @@ public interface DevCommandGateway {
      * @return what happened
      */
     String helmManeuver(ShipHandle ship, ActorKey actor, String maneuver);
+
+    /**
+     * Fires one installed launcher or weapon mount through the station command pipeline.
+     *
+     * <p>Issue #107. Seats the actor at a station on the firing ship whose role may issue weapon
+     * commands, with a server-origin seat that waives only the proximity check a headless server
+     * cannot answer, takes that station's control lease, and submits the same envelope a Tactical
+     * console submits. The command bus applies it on the next tick through the shipped handler, and
+     * the mount's own power, heat, ammunition, cooldown, arc, and state still decide whether it
+     * fires; the outcome is logged when the drain decides it.
+     *
+     * @param ship the firing ship
+     * @param actor the invoking operator
+     * @param mount the launcher or weapon mount
+     * @param target the ship a guided round is launched at, if any
+     * @return the submission-stage outcome
+     */
+    String fire(ShipHandle ship, ActorKey actor, ComponentKey mount, Optional<ShipHandle> target);
+
+    /**
+     * Commands one pressure or blast door through the Damage Control station pipeline.
+     *
+     * <p>The same server-origin seat {@link #fire} uses, at a station whose role may issue Damage
+     * Control commands; the shipped door handler and the door's own motor, power, and interlock
+     * decide the outcome on the next tick.
+     *
+     * @param ship the ship the door is on
+     * @param actor the invoking operator
+     * @param door the door component
+     * @param command {@code open}, {@code close}, or {@code automatic}
+     * @return the submission-stage outcome
+     */
+    String door(ShipHandle ship, ActorKey actor, ComponentKey door, String command);
 
     /**
      * Cycles one airlock toward a side, with a server-origin grant.

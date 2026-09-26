@@ -566,7 +566,89 @@ so it is not a defect this issue can call a failure — but it is the kind of ra
 that would matter at fleet scale, and Issue #48's profiling campaign is where it
 should be looked at. Recorded here rather than left for someone to rediscover.
 
-## Live dedicated-server evidence
+## The live torpedo cascade (Issues #107 and #31)
+
+```
+JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 scripts/torpedo-cascade-smoke.sh
+  all 57 checks passed
+```
+
+Four boots of a real dedicated server, this four-vCPU container, JDK 17, the pinned Valkyrien Skies
+jar. The committed summary is [`live-torpedo-cascade-summary.txt`](live-torpedo-cascade-summary.txt);
+[ADR-0055](../../docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md) records the
+decisions. What the run does, and what it read back from the server's own `inspect` output:
+
+1. **The hull.** `fixture cascade` commits this gate's own hull — `CascadeShip.blocks()` is
+   `DevCascadeHull.blocks()` — onto a real plate through `ShipBlockPort.commit`: 1 204 blocks, and
+   production discovery authors 63 components from them, including Helm, Engineering, and Damage
+   Control stations from placed consoles.
+2. **The attacker** is a second real plate 200 m abeam of the Deck 6 port armour cell, with a
+   placed launcher, magazine, reactor core, and Tactical console.
+3. **Refusals, live:** an unknown ship (`SHIP_UNKNOWN`), no fire-control station, a missing mount,
+   a magazine that is not a weapon, and a guided launch with no target — accepted at submission and
+   refused `TARGET_UNAVAILABLE` by the shipped launcher a tick later, without spending a round.
+4. **Authority:** the world's own `damage-claims.txt` names the console actor as entitled to damage
+   the target, reloaded with the operator command production ships. The configured policy decides
+   the hit; there is no allow-all anywhere.
+5. **Before the shot:** one network, 4 096 W generation; the door open and `AUTOMATIC`, set through
+   the Damage Control pipeline; both Deck 6 rooms filled by their own life support to 66 kPa; Helm
+   4 feasible / 0 excluded.
+6. **The shot** goes through the Tactical station pipeline and is applied by `LauncherFireHandler`.
+   The magazine reads `rounds=3` a second later. The hit is classified `PORT` on the aimed-at armour
+   cell, caused by `projectile:projectile#1`.
+7. **After:** the critical conduit's block is gone and the conduit aft of it is intact; 63 → 62
+   components; power topology v117 → v121, 1 → 2 networks, and the aft run (3 conduits) at zero
+   generation; compartment topology v1255 → v1282, one room breached, 26 durable breach cells, open to
+   vacuum; Deck 6 port at 1 Pa while starboard holds 76 kPa; the armed door closed itself; Helm
+   3 feasible / 1 excluded, the excluded one the port thruster, `POWER_STARVED`.
+8. **Restart without the flag:** `/voidcraftdev` does not exist.
+9. **Restart with it:** 62 components, 26 breach cells, the vented room still vented, the sealed room
+   holding, the door shut, the aft run still dark, Helm still 3/1 — nothing lost, nothing repeated.
+10. **A restart in the middle of a cascade.** A second round down the same bearing flies through the
+    first breach into the blast door; the server is stopped on the first tick the hit is visible.
+    In the same breath it prints what the next boot is held to: the door gone, 58 breach cells, 58
+    components, two networks, and Deck 6 starboard at 16 158 Pa with 10.3 mol venting that tick. The
+    reloaded ship's very first atmosphere solve still holds 14 507 Pa and is still venting it — the
+    save kept the gas, and the reload neither refilled nor emptied it — and it finishes at 487 Pa.
+    Breach cells, components, and the power graph match the stopped boot exactly: 58 = 58, 58 = 58,
+    two networks with the same dark run.
+
+    What "in the middle" means, precisely: the damage commit, the compartment topology, and the
+    power graph converge within a tick of the hit — faster than a console `stop` can land — so for
+    those the check is exact equality across the restart. The gas is what is genuinely in flight.
+
+**Against seeded defects it fails, on the right checks.** Two opt-in experiments in
+`scripts/gate-failure-experiments.sh` (`VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1`):
+
+- `LauncherFireHandler.apply` reporting every launch applied without asking the launcher. The
+  pipeline still says `APPLIED` and the verb still says `ACCEPTED`, and the smoke fails 25 checks
+  on the unspent round, the intact hull, the unchanged graphs, and the missing breach.
+- The composition root no longer reinstalling persisted atmosphere on load. Every first-boot line
+  is unchanged, and the smoke fails five restart checks: the breach lost across the restart
+  (26 → 0 cells, and 32 → 0 for the mid-cascade one) and the gas the save held gone from the
+  reloaded ship's first solve.
+
+Independent review found that the first version of the restart checks could not have caught the
+second defect — a gas reload that dropped the air was indistinguishable from one that finished
+venting it, and the "exactly once" bounds let a doubled breach through. Those checks were rewritten
+to compare against what the stopped boot printed in the same breath as `stop`, and this experiment
+is the proof that they now fail when they should.
+
+**It found a shipped defect in the damage pipeline.** The first version of step 10 fired, detonated,
+and did nothing: every hit on a ship that had been hit before a restart was refused `STALE_SEQUENCE`,
+because the durable replay watermark is per target ship and the sequence it compared was the
+attacker's station command counter, back at 1 in the new process. Fixed in ADR-0055 D5, with
+`DamageStateTest` and `SweptContactFuseTest.aRoundAfterARestartStillLands` failing on the old code.
+
+**And building the hull for real changed it once.** Four auxiliary generators scrammed in turn
+under the hull's own ~80 W of load. The shared plant is four reactor cores now; every in-process
+cascade case is green on it, and the deterministic figures below are unchanged by it (they were
+measured on the base commit and on this branch; see ADR-0037 D10 for the two that had drifted).
+
+What it does not establish, and why, is ADR-0055 D6: no client process, no rendered frame or played
+sample, and an unguided round, because a headless server has no seated observer to hold a lock.
+
+## Live dedicated-server evidence (Issue #105)
 
 Two live runs against a real dedicated server on this host, booting the mod jar this branch builds:
 
@@ -588,6 +670,9 @@ not run it. Fixed here, because it reaches `main` through this branch and eviden
 is not evidence.
 
 ## What is *not* proven here
+
+*Written before the live run. Items 1 and 4 below are superseded by "The live torpedo cascade"
+above and by ADR-0037 D10; the rest still hold.*
 
 Stated plainly, because the issue's definition of done asks for material gaps to be
 named rather than absorbed:
@@ -869,10 +954,14 @@ left of this error as a side effect.
 
 ### What this does not close
 
-Nothing in Issue #31's own list. The live dedicated-server run is still blocked on #107; no client
-process takes part and no frame is rendered or sample played, so criterion 6's lighting and audio
-are still asserted at the shipped presentation code rather than at a renderer, and the two bridge
-surfaces with no wire at all are still #110; there is still no registered `ref-server` for an
-absolute budget verdict; and `CascadeAuthorityTest` still reloads inside a live fake world rather
-than restarting a process at a queued mutation boundary — now recorded in ADR-0037 D7 rather than
-left implied.
+Superseded — see "What is left" at the end of this record.
+
+## What is left
+
+Issue #31 closes with this change. The live run is done (above); the restart at a staged boundary is
+done live (step 10); #108 and #109 are fixed and #110 gave the alert list a wire. The acceptance
+criterion 8 budgets are the relative ones ADR-0037 D10 records, approved by the repository owner;
+the absolute half is [Issue #234](https://github.com/CrazyMan28/voidcraft-prime/issues/234), blocked
+on a registered `ref-server`. Still true, and named rather than claimed: no client process renders a
+frame or plays a sample in either run, and the Tactical console's own launch button cannot launch a
+guided round — [Issue #235](https://github.com/CrazyMan28/voidcraft-prime/issues/235).

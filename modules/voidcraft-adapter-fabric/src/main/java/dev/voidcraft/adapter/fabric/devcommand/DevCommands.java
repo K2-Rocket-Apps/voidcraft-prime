@@ -96,6 +96,8 @@ public final class DevCommands {
                 .then(shieldCommands())
                 .then(propulsionCommands())
                 .then(helmCommands())
+                .then(fireCommands())
+                .then(doorCommands())
                 .then(airlockCommands())
                 .then(smokeCommands());
     }
@@ -175,7 +177,10 @@ public final class DevCommands {
                 .then(Commands.literal("remove").then(shipTerminal((ctx, gateway, handle) ->
                         gateway.fixtureRemove(handle.ship()))))
                 .then(Commands.literal("reset").then(shipTerminal((ctx, gateway, handle) ->
-                        gateway.fixtureReset(handle.ship()))));
+                        gateway.fixtureReset(handle.ship()))))
+                // Issue #107: the multi-deck hull a live-fire run is aimed at, as placed blocks.
+                .then(Commands.literal("cascade").then(shipTerminal((ctx, gateway, handle) ->
+                        gateway.fixtureCascade(handle))));
     }
 
     // -----------------------------------------------------------------
@@ -283,6 +288,58 @@ public final class DevCommands {
                                     StringArgumentType.getString(ctx, "maneuver"));
                         }));
         return Commands.literal("helm").then(shipArgument("ship", maneuverArg));
+    }
+
+    // -----------------------------------------------------------------
+    // fire
+    // -----------------------------------------------------------------
+
+    /**
+     * {@code fire <ship> <mount> [target]}: Issue #107's live-fire verb.
+     *
+     * <p>Unlike {@code helm} and {@code airlock}, this does not call the subsystem. It seats the
+     * invoking actor at the firing ship's own Tactical station with a server-origin seat, takes that
+     * station's lease, and submits the envelope a console submits, so the production command bus and
+     * handler decide it — see {@code DevCommandGateway#fire}.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> fireCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, String> targetArg =
+                Commands.argument("target", StringArgumentType.word())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            ShipHandle target = resolveShipArgument(ctx, gateway, "target");
+                            return gateway.fire(
+                                    handle, actorFor(ctx), componentArg(ctx, "mount"), Optional.of(target));
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, Long> mountArg =
+                Commands.argument("mount", LongArgumentType.longArg(1))
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.fire(
+                                    handle, actorFor(ctx), componentArg(ctx, "mount"), Optional.empty());
+                        }))
+                        .then(targetArg);
+        return Commands.literal("fire").then(shipArgument("ship", mountArg));
+    }
+
+    /**
+     * {@code door <ship> <door> <open|close|automatic>}: the Damage Control counterpart of
+     * {@code fire}, through the same server-origin seat and the shipped door handler.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> doorCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, String> commandArg =
+                Commands.argument("command", StringArgumentType.word())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.door(handle, actorFor(ctx), componentArg(ctx, "door"),
+                                    StringArgumentType.getString(ctx, "command"));
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, Long> doorArg =
+                Commands.argument("door", LongArgumentType.longArg(1)).then(commandArg);
+        return Commands.literal("door").then(shipArgument("ship", doorArg));
     }
 
     // -----------------------------------------------------------------

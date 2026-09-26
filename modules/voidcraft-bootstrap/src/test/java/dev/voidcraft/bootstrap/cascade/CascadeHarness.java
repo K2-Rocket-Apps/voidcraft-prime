@@ -1565,14 +1565,15 @@ final class CascadeHarness {
     /**
      * How far a round of this tuning travels between leaving the tube and its fuse arming.
      *
-     * <p>This is the stand-off, and it is derived rather than picked. {@code ProjectileSystem}
-     * tests the contact fuse against the round's end-of-tick position only, so a round moving at
-     * its 8 m/tick cruise steps clean over a hull three metres thick and never samples a solid
-     * cell — a real limitation of the shipped collision check, recorded as a follow-up rather than
-     * worked around by thickening the hull until it stops mattering. Standing the boat off by
-     * exactly this distance instead makes the round's <em>first legally armed sample</em> land on
-     * the aimed-at cell's own centre, which is deterministic under the shipped tuning and moves
-     * with it if the tuning ever changes.
+     * <p>This is the stand-off, and it is derived rather than picked. It was first derived to work
+     * around a limitation of the shipped collision check: {@code ProjectileSystem} used to test the
+     * contact fuse against the round's end-of-tick position only, so a round at its 8 m/tick cruise
+     * stepped clean over a hull three metres thick. Issue #108 replaced that with a swept test over
+     * each armed tick's whole path, and the limitation is gone — a round now detonates on the first
+     * solid cell its path enters, from any stand-off beyond the arming run. The derivation is kept
+     * because it still says something true and useful: at this range the round's fuse becomes legal
+     * on the tick its path reaches the aimed-at cell, so the canonical run stays the shortest shot
+     * the shipped tuning allows, and it still moves with the tuning if the tuning ever changes.
      *
      * <p>The step count is {@code armDelayTicks + 1}, not {@code armDelayTicks}. The fuse compares
      * {@code tick - spawnedAt}, and the tick a round is spawned on is not one it moves on, so after

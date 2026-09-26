@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.devcommand;
 
 import dev.voidcraft.application.damage.DamageTickDriver;
+import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.diagnostics.atmosphere.AirlockInspector;
 import dev.voidcraft.diagnostics.atmosphere.CompartmentInspector;
 import dev.voidcraft.diagnostics.component.ComponentInspector;
@@ -93,7 +94,9 @@ public final class DevCommandContext {
     private final CompartmentTopologySystem compartmentTopology;
     private final CompartmentAtmosphereSystem compartmentGas;
     private final PropulsionSystem propulsion;
+    private final StationGateway stationGateway;
     private final DevFixtureRegistry fixtures = new DevFixtureRegistry();
+    private final DevStationCommands stationCommands = new DevStationCommands();
 
     public DevCommandContext(
             ComponentRegistry registry,
@@ -133,7 +136,8 @@ public final class DevCommandContext {
             PowerNetworkSystem powerTopology,
             CompartmentTopologySystem compartmentTopology,
             CompartmentAtmosphereSystem compartmentGas,
-            PropulsionSystem propulsion) {
+            PropulsionSystem propulsion,
+            StationGateway stationGateway) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.componentCommands = Objects.requireNonNull(componentCommands, "componentCommands");
         this.componentInspector = Objects.requireNonNull(componentInspector, "componentInspector");
@@ -173,6 +177,22 @@ public final class DevCommandContext {
         this.compartmentTopology = Objects.requireNonNull(compartmentTopology, "compartmentTopology");
         this.compartmentGas = Objects.requireNonNull(compartmentGas, "compartmentGas");
         this.propulsion = Objects.requireNonNull(propulsion, "propulsion");
+        this.stationGateway = Objects.requireNonNull(stationGateway, "stationGateway");
+    }
+
+    /**
+     * The same session, lease, and command-submission boundary a physical console uses.
+     *
+     * <p>Issue #107's {@code fire} verb goes through this and nothing narrower, so a round it fires
+     * is admitted by the production {@code StationCommandBus} and applied by the production handler.
+     */
+    public StationGateway stationGateway() {
+        return stationGateway;
+    }
+
+    /** The developer fire-control seats this suite holds, and what their commands came to. */
+    public DevStationCommands stationCommands() {
+        return stationCommands;
     }
 
     public ComponentRegistry registry() {

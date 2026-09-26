@@ -12,9 +12,11 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.atmosphere.DoorControlCommand;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Optional;
 
@@ -80,6 +82,11 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
+    public String fixtureCascade(ShipHandle ship) {
+        return translating(() -> DevCascadeRig.build(ctx, ship));
+    }
+
+    @Override
     public String fixtureRemove(ShipKey ship) {
         return translating(() -> DevFixtureRig.remove(ctx, ship));
     }
@@ -122,6 +129,25 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     @Override
     public String helmManeuver(ShipHandle ship, ActorKey actor, String maneuver) {
         return translating(() -> DevMutations.helmManeuver(ctx, ship, actor, maneuver));
+    }
+
+    @Override
+    public String fire(ShipHandle ship, ActorKey actor, ComponentKey mount, Optional<ShipHandle> target) {
+        return translating(() -> ctx.stationCommands().fire(ctx, ship, actor, mount, target));
+    }
+
+    @Override
+    public String door(ShipHandle ship, ActorKey actor, ComponentKey door, String command) {
+        return translating(() -> {
+            DoorControlCommand parsed;
+            try {
+                parsed = DoorControlCommand.valueOf(command.toUpperCase(java.util.Locale.ROOT));
+            } catch (IllegalArgumentException unknown) {
+                throw new DevCommandException("unknown door command '" + command
+                        + "'; expected open, close, or automatic");
+            }
+            return ctx.stationCommands().door(ctx, ship, actor, door, parsed);
+        });
     }
 
     @Override

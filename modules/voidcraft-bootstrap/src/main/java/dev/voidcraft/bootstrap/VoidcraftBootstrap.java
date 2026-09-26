@@ -1188,7 +1188,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     power,
                     atmosphere,
                     atmosphereGas,
-                    propulsion);
+                    propulsion,
+                    // Issue #107: `fire` seats, leases, and submits through the same gateway a
+                    // physical console uses, so the production bus and handler decide the shot.
+                    stationGateway);
             DevCommandBridge.install(new DevCommandGatewayImpl(devContext));
         }
     }
@@ -1219,8 +1222,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // The drain stage's own answers. Stages 5 to 10 — identity, lease, context, and the
         // subsystem's own refusal — decide here, a tick after a console reported its submit
         // acknowledgement, so this list is the only place those refusals exist at all.
-        active.stationCommandDiagnostics().report(
-                active.stationDriver().ingest(active.ships().tick()));
+        var drained = active.stationDriver().ingest(active.ships().tick());
+        active.stationCommandDiagnostics().report(drained);
+        DevCommandContext dev = devContext;
+        if (dev != null) {
+            // Issue #107: a developer fire command learns here what stages 5 to 10 and the handler
+            // decided, which is the only place that answer exists.
+            dev.stationCommands().report(active.stationGateway(), drained, active.ships().tick());
+        }
         active.atmosphereDoorProjection().sync(active.ships().directory().activeShips());
         active.repairGateway().drain(active.ships().tick());
         active.repairDriver().advance(active.ships().tick());

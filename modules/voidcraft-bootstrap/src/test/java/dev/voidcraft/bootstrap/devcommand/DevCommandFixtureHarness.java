@@ -1,5 +1,14 @@
 package dev.voidcraft.bootstrap.devcommand;
 
+import dev.voidcraft.application.station.StationGateway;
+import dev.voidcraft.application.station.StationTickDriver;
+import dev.voidcraft.domain.launcher.LauncherSystem;
+import dev.voidcraft.domain.damage.ServerAutomationActors;
+import dev.voidcraft.domain.projectile.ProjectileRegistry;
+import dev.voidcraft.domain.station.AtmosphereDoorHandler;
+import dev.voidcraft.domain.station.LauncherFireHandler;
+import dev.voidcraft.domain.station.StationCommandBus;
+import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.application.damage.DamageTickDriver;
 import dev.voidcraft.diagnostics.atmosphere.AirlockInspector;
@@ -118,6 +127,9 @@ final class DevCommandFixtureHarness {
     private final PhysicsResultIngestor ingest;
     private final CompartmentTopologySystem atmosphere;
     private final DevCommandContext context;
+    private final ProjectileRegistry projectiles = new ProjectileRegistry();
+    private final LauncherSystem launchers;
+    private final StationTickDriver stationDriver;
     private final RecordingShipSpawner shipSpawner = new RecordingShipSpawner();
     private long tick = 100L;
     private long intentSequence = 1L;
@@ -258,6 +270,21 @@ final class DevCommandFixtureHarness {
                 DecompressionTuning.defaults().pressureInterlockThresholdPascals());
         ships.lifecycle().addLifecycleListener(airlocks);
 
+        // Issue #107: the station pipeline `fire` submits into, composed the way VoidcraftBootstrap
+        // composes it — the same protocol, the shipped launcher handler, and the gateway a physical
+        // console uses — declaring only the kinds this harness has real handlers for.
+        launchers = new LauncherSystem(
+                registry, allocation, projectiles, ships.state(), new ServerAutomationActors(ships.directory()));
+        StationCommandBus stationBus = new StationCommandBus(stationProtocol, List.of(
+                StationCommandKinds.LAUNCHER_REQUEST_LAUNCH, StationCommandKinds.ATMOSPHERE_REQUEST_DOOR));
+        stationBus.register(new LauncherFireHandler(registry, launchers));
+        stationBus.register(new AtmosphereDoorHandler(registry, decompression));
+        stationBus.start();
+        stationDriver = new StationTickDriver(stationProtocol, stationBus);
+        ships.lifecycle().addLifecycleListener(stationDriver);
+        StationGateway stationGateway = new StationGateway(
+                stations, stationProtocol, stationBus, ships.locator(), ships.state());
+
         context = new DevCommandContext(
                 registry,
                 componentCommands,
@@ -303,7 +330,28 @@ final class DevCommandFixtureHarness {
                 power,
                 atmosphere,
                 atmosphereGas,
-                propulsion);
+                propulsion,
+                stationGateway);
+    }
+
+    /**
+     * P2 and P3 of the station pipeline: observes the live ship, then drains the bus.
+     *
+     * @return what the drain decided this tick
+     */
+    List<dev.voidcraft.model.station.CommandAcknowledgement> drainStations() {
+        stationDriver.bind(ships.directory());
+        return stationDriver.ingest(currentTick());
+    }
+
+    /** P7's launch resolution for this harness's one ship. */
+    List<?> resolveLaunches() {
+        return launchers.resolveLaunches(handle(), currentTick());
+    }
+
+    /** The world-space rounds every resolved launch spawned. */
+    ProjectileRegistry projectiles() {
+        return projectiles;
     }
 
     DevCommandContext context() {

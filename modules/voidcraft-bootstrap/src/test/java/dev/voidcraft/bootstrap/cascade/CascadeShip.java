@@ -1,12 +1,10 @@
 package dev.voidcraft.bootstrap.cascade;
 
+import dev.voidcraft.bootstrap.devcommand.DevCascadeHull;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
-import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -155,7 +153,8 @@ final class CascadeShip {
     static final BlockCell TRUNK_TOP_CELL = new BlockCell(2, DECK_6_Y, 2);
 
     /**
-     * One of Deck 1's four generators, and the far end of every powered run on this hull.
+     * One of Deck 1's four reactor cores — each authors a {@code power/generator} component — and
+     * the far end of every powered run on this hull.
      *
      * <p>Five decks below the flank the torpedo opens, so it names "the network that has
      * generation on it" without naming a cell any blast can reach.
@@ -228,121 +227,8 @@ final class CascadeShip {
      * @return an unmodifiable cell to block-type map; every cell not present is air
      */
     static Map<BlockCell, BlockTypeId> blocks() {
-        Map<BlockCell, BlockTypeId> blocks = new LinkedHashMap<>();
-        shell(blocks);
-        decks(blocks);
-        partition(blocks);
-        plant(blocks);
-        trunks(blocks);
-        deck6Distribution(blocks);
-        return Collections.unmodifiableMap(blocks);
-    }
-
-    /** The pressure hull: two layers on each flank, one everywhere else. */
-    private static void shell(Map<BlockCell, BlockTypeId> blocks) {
-        for (int x = 0; x <= MAX_X; x++) {
-            for (int y = 0; y <= MAX_Y; y++) {
-                for (int z = 0; z <= MAX_Z; z++) {
-                    boolean flank = x <= 1 || x >= MAX_X - 1;
-                    boolean cap = y == 0 || y == MAX_Y || z == 0 || z == MAX_Z;
-                    if (!flank && !cap) {
-                        continue;
-                    }
-                    boolean armour = x == 0 || x == MAX_X;
-                    blocks.put(new BlockCell(x, y, z), armour ? ARMOUR : PLATING);
-                }
-            }
-        }
-    }
-
-    /** Five floors, which is what makes the six decks separate compartments. */
-    private static void decks(Map<BlockCell, BlockTypeId> blocks) {
-        for (int y = 2; y < MAX_Y; y += 2) {
-            for (int x = 2; x < MAX_X - 1; x++) {
-                for (int z = 1; z < MAX_Z; z++) {
-                    blocks.put(new BlockCell(x, y, z), PLATING);
-                }
-            }
-        }
-    }
-
-    /** Deck 6's centreline partition, with the one blast door that joins its halves. */
-    private static void partition(Map<BlockCell, BlockTypeId> blocks) {
-        for (int z = 1; z < MAX_Z; z++) {
-            BlockCell cell = new BlockCell(PARTITION_X, DECK_6_Y, z);
-            blocks.put(cell, cell.equals(BULKHEAD_CELL)
-                    ? AtmosphereTypes.BLAST_DOOR
-                    : AtmosphereTypes.BULKHEAD_PLATING);
-        }
-    }
-
-    /**
-     * Deck 1's generation and storage, and the cross-run that feeds both trunks.
-     *
-     * <p>The cross-run hugs the forward bulkhead at {@code z = 1} rather than crossing the middle
-     * of the deck. A run at {@code z = 2} was the first draft, and it walled Deck 1 into two rooms:
-     * a solid line spanning the deck's whole width is a partition whether or not it was meant as
-     * one, and the compartment count is derived from geometry, not intent.
-     */
-    private static void plant(Map<BlockCell, BlockTypeId> blocks) {
-        for (int x = 2; x <= 10; x++) {
-            blocks.put(new BlockCell(x, 1, 1), PowerTypes.CONDUIT_BLOCK);
-        }
-        blocks.put(new BlockCell(3, 1, 2), PowerTypes.GENERATOR_BLOCK);
-        blocks.put(new BlockCell(5, 1, 2), PowerTypes.GENERATOR_BLOCK);
-        blocks.put(new BlockCell(7, 1, 2), PowerTypes.GENERATOR_BLOCK);
-        blocks.put(new BlockCell(9, 1, 2), PowerTypes.GENERATOR_BLOCK);
-        blocks.put(new BlockCell(4, 1, 2), PowerTypes.STORAGE_BLOCK);
-        blocks.put(new BlockCell(8, 1, 2), PowerTypes.STORAGE_BLOCK);
-        blocks.put(LOWER_PORT_THRUSTER_CELL, THRUSTER_BLOCK);
-        blocks.put(LOWER_STARBOARD_THRUSTER_CELL, THRUSTER_BLOCK);
-    }
-
-    /** Two vertical trunks, deliberately not cross-linked above Deck 1. */
-    private static void trunks(Map<BlockCell, BlockTypeId> blocks) {
-        // The two cells that join each trunk to the Deck 1 cross-run.
-        blocks.put(new BlockCell(2, 1, 2), PowerTypes.CONDUIT_BLOCK);
-        blocks.put(new BlockCell(10, 1, 2), PowerTypes.CONDUIT_BLOCK);
-        for (int y = 2; y <= DECK_6_Y; y++) {
-            blocks.put(new BlockCell(2, y, 2), PowerTypes.CONDUIT_BLOCK);
-            blocks.put(new BlockCell(10, y, 2), PowerTypes.CONDUIT_BLOCK);
-        }
-        // Deck 5's branch to the port shield emitter's mount.
-        blocks.put(new BlockCell(3, 9, 2), PowerTypes.CONDUIT_BLOCK);
-        // The bulkhead's own feed, deliberately routed up from Deck 5 rather than across Deck 6.
-        // A blast door fed from inside the compartment it exists to seal loses its motor to the
-        // same hit that breaches the room, and can never close — a real failure mode, but not the
-        // one this scenario is about. Running it off the trunk one deck down keeps the door powered
-        // when Deck 6 port is not, which is what makes "the bulkhead reacted" a fact about the door
-        // rather than an accident of where the blast stopped. The branch stops short of Deck 5's
-        // starboard half so it does not partition that deck the way an earlier draft's did.
-        for (int x = 2; x <= PARTITION_X; x++) {
-            blocks.put(new BlockCell(x, 9, 3), PowerTypes.CONDUIT_BLOCK);
-        }
-        blocks.put(new BlockCell(PARTITION_X, 9, APPROACH_Z), PowerTypes.CONDUIT_BLOCK);
-        blocks.put(new BlockCell(PARTITION_X, 10, APPROACH_Z), PowerTypes.CONDUIT_BLOCK);
-    }
-
-    /** Deck 6's two independent distribution runs. */
-    private static void deck6Distribution(Map<BlockCell, BlockTypeId> blocks) {
-        // Port: the single feed at CRITICAL_CONDUIT_CELL, then aft to the thruster.
-        for (int z = 2; z <= 6; z++) {
-            blocks.put(new BlockCell(2, DECK_6_Y, z), PowerTypes.CONDUIT_BLOCK);
-        }
-        blocks.put(new BlockCell(3, DECK_6_Y, 5), PowerTypes.CONDUIT_BLOCK);
-        blocks.put(new BlockCell(2, DECK_6_Y, 7), THRUSTER_BLOCK);
-        blocks.put(PORT_LIFE_SUPPORT_CELL, AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK);
-        blocks.put(PORT_EMITTER_CELL, EMITTER_BLOCK);
-        // Starboard: the mirror image of the port run, fed from the other trunk and unaffected by
-        // the port breach. Mirrored rather than merely equivalent, because a run that reaches one
-        // cell further inboard than its opposite number spans the deck's whole width and silently
-        // partitions the compartment it was meant to serve — which is exactly what an earlier
-        // draft of this rig did, and what CascadeFixtureTest's compartment count caught.
-        for (int z = 2; z <= 6; z++) {
-            blocks.put(new BlockCell(10, DECK_6_Y, z), PowerTypes.CONDUIT_BLOCK);
-        }
-        blocks.put(new BlockCell(9, DECK_6_Y, 5), PowerTypes.CONDUIT_BLOCK);
-        blocks.put(new BlockCell(10, DECK_6_Y, 7), THRUSTER_BLOCK);
-        blocks.put(STARBOARD_LIFE_SUPPORT_CELL, AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK);
+        // One definition shared with Issue #107's live rig, so the live run and this gate fire at
+        // the same hull by construction. CascadeFixtureTest pins every named cell here to it.
+        return DevCascadeHull.blocks();
     }
 }

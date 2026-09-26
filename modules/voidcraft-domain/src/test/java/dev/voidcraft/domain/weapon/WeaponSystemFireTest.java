@@ -214,6 +214,29 @@ class WeaponSystemFireTest {
     }
 
     @Test
+    @DisplayName("a shot whose fire command restarted at sequence 1 is not refused by the struck ship's watermark")
+    void aShotAfterARestartIsNotRefusedAsAReplay() {
+        // ADR-0055 D5: the struck ship's durable watermark already stands at 500, as it would after a
+        // restart; the fire command's own counter is back at 1. The request must carry a sequence the
+        // damage pipeline mints, not the command's.
+        damage.state().enqueue(
+                new DamageRequest(handle, 1L, new WorldPoint(0.5, 0.5, 0.5), Optional.empty(), 1, 10,
+                        dev.voidcraft.model.damage.DamageKind.RAY,
+                        dev.voidcraft.model.damage.DamageIngress.EXTERNAL, 0, 1, "before-restart", 500L),
+                new ModelPoint(0.5, 0.5, 0.5), Optional.empty(), stamp()).orElseThrow();
+        blocks.placeSolid(new BlockCell(5, 0, 0));
+        ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
+        weapons.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp()).orElseThrow();
+        shields.bindActiveFrames(ports, ports, stamp());
+        damage.beginTick(stamp());
+
+        List<DamageResult<QueuedDamage>> submitted = weapons.resolveFire(handle, stamp());
+
+        assertTrue(submitted.get(0).isAvailable(), "refused: " + submitted.get(0).fault());
+        assertTrue(submitted.get(0).orElseThrow().request().sequence() > 500L);
+    }
+
+    @Test
     @DisplayName("an accepted request is reported to submit observers, and a refused one is not (Issue #224)")
     void submitObserversHearOnlyAcceptedRequests() {
         List<DamageRequest> heard = new ArrayList<>();

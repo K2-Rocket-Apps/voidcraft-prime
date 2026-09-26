@@ -36,7 +36,10 @@
 #
 # WHAT IT DELIBERATELY DOES NOT ESTABLISH, and why — named here rather than silently dropped
 #
-# THIS RUN NEVER FIRES A SHOT. `/voidcraftdev` has no live-fire or live-intercept command today —
+# (Issue #107 has since added `/voidcraftdev fire`, and scripts/torpedo-cascade-smoke.sh fires a
+# placed launcher on a live server; the paragraph below is kept as the record of this issue's scope.)
+#
+# THIS RUN NEVER FIRES A SHOT. `/voidcraftdev` had no live-fire or live-intercept command then —
 # `docs/dev-commands.md`'s own "Issue #26's ordnance" note says so, predating this issue — so there
 # is no console command this script could drive to request a fire, a launch, or an engagement
 # against a live dedicated server. That gap is not this issue's to close: the acceptance criterion it

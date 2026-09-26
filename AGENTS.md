@@ -48,6 +48,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `./gradlew test` (`ClientAssetCompletenessTest`) | every registered `voidcraft:` block/item has a resolvable blockstate/model and lang key, and every `CombatCue` has a registered sound event, a `sounds.json` entry, a subtitle, and valid mono Ogg files ([`docs/combat-audio.md`](docs/combat-audio.md)) |
   | `scripts/dedicated-server-smoke.sh` | headless server boots, loads the mod, and shuts down cleanly |
   | `scripts/client-smoke.sh` | development client starts under Xvfb without errors |
+  | `scripts/torpedo-cascade-smoke.sh` | a real torpedo, fired through the Tactical station pipeline on four dedicated-server boots, breaches Issue #31's hull, isolates its aft power run, closes its blast door, and survives restarts — including one mid-cascade — with nothing lost or repeated ([ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md)) |
   | `scripts/gate-failure-experiments.sh` | every gate above still fails on a seeded defect |
 
   [`CONTRIBUTING.md`](CONTRIBUTING.md) documents each of these, the dependency-update flow, and troubleshooting. Never pass `--write-locks`, `--refresh-dependencies`, or `--write-verification-metadata` outside the deliberate update flow: those flags rewrite the state the gates exist to protect.
@@ -147,6 +148,17 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   disclosure checks live in `SensorArrayPlacementIntegrationTest`; see
   [`docs/dev-commands.md`](docs/dev-commands.md) and
   [ADR-0054](docs/decisions/0054-placed-sensor-arrays-and-directional-sensing.md).
+- `/voidcraftdev fire <ship> <mount> [target]` fires an installed or placed launcher or weapon on a
+  live server **through the station command pipeline a Tactical console uses**: a server-origin seat
+  (`StationAccessMode.SERVER`, which waives only proximity) at the ship's own fire-control station,
+  its real lease, and the shipped handler on the next drain, whose outcome is logged.
+  `/voidcraftdev door <ship> <door> <open|close|automatic>` is the Damage Control counterpart, and
+  `/voidcraftdev fixture cascade <ship>` commits Issue #31's canonical multi-deck hull onto a fresh
+  test plate as real blocks. `scripts/torpedo-cascade-smoke.sh` drives all three against four
+  dedicated-server boots and asserts the whole cascade from `inspect` output; set
+  `VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1` for `scripts/gate-failure-experiments.sh` to prove it fails on
+  a seeded defect. See [`docs/dev-commands.md`](docs/dev-commands.md) ("Firing at a hull on a live
+  server") and [ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md).
 - `/voidcraftdev inspect atmosphere <ship>` prints one ship's compartment topology and its gas from
   retained authoritative state: every room's volume, boundary faces, pressure, and oxygen
   percentage, the life-support units serving it and whether they are starved, every aperture's kind,
