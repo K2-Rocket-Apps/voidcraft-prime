@@ -119,6 +119,8 @@ class ShipLintShieldTest {
 
         assertTrue(findings.stream().noneMatch(f -> f.severity() == ShipLintSeverity.FAIL),
                 findings.toString());
+        assertTrue(findings.stream().allMatch(f -> f.severity() == ShipLintSeverity.PASS),
+                findings.toString());
         assertTrue(findings.stream().anyMatch(f -> f.code().equals("shield.regions_ready")));
     }
 

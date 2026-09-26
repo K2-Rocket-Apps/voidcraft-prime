@@ -44,6 +44,8 @@ class ShipLintPowerTest {
         assertFalse(findings.isEmpty());
         assertTrue(findings.stream().noneMatch(f -> f.severity() == ShipLintSeverity.FAIL),
                 findings.toString());
+        assertTrue(findings.stream().allMatch(f -> f.severity() == ShipLintSeverity.PASS),
+                findings.toString());
     }
 
     @Test

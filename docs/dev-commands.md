@@ -209,6 +209,14 @@ failures and `complete=true`.
 | Station access | A console must have a walking path from a published airlock through the room-door graph. |
 | ADR-0003 class | Compares blocks, components, compartments, and each defined system kind. Missing exact runtime measurements, or measurements from dirty or ownership-invalid topology, are `WARN` rather than invented or stale counts. |
 
+ADR-0003 names three kinds that the current runtime cannot count exactly:
+`thruster-group` has actuators but no canonical group identity, `coolant-loop` has reactor
+coolant quantities but no loop identity, and `bulkhead-controller` has door/airlock state
+but no controller identity. Lint emits a separate `WARN` for each unavailable count and
+keeps the report incomplete. [Issue #245](https://github.com/CrazyMan28/voidcraft-prime/issues/245)
+owns the runtime identity contracts and their eventual exact conformance comparisons;
+Issue #138's no-new-state rule forbids inferring these counts.
+
 The final `LINT_JSON` line is a single JSON object with `schemaVersion`, `ship`, optional
 `fixtureClass`, `elapsedNanos`, `complete`, and ordered `findings`. Each finding has `severity`,
 `code`, `message`, and a nullable ship-local `cell` (`x`, `y`, `z`). Build scripts can parse that

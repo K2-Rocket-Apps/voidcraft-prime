@@ -6,6 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.application.devcommand.ShipLintFinding;
 import dev.voidcraft.application.devcommand.ShipLintSeverity;
 import dev.voidcraft.model.atmosphere.AirlockShipView;
+import dev.voidcraft.model.atmosphere.AirlockPhase;
+import dev.voidcraft.model.atmosphere.AirlockSide;
+import dev.voidcraft.model.atmosphere.AirlockStall;
+import dev.voidcraft.model.atmosphere.AirlockStatus;
 import dev.voidcraft.model.atmosphere.CompartmentAggregates;
 import dev.voidcraft.model.atmosphere.CompartmentAtmosphereStatus;
 import dev.voidcraft.model.atmosphere.CompartmentConnection;
@@ -14,6 +18,8 @@ import dev.voidcraft.model.atmosphere.CompartmentLookup;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
 import dev.voidcraft.model.atmosphere.ConnectionId;
 import dev.voidcraft.model.atmosphere.ConnectionKind;
+import dev.voidcraft.model.atmosphere.PressureInterlock;
+import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import java.util.List;
@@ -119,6 +125,39 @@ class ShipLintAtmosphereTest {
 
         assertEquals(ShipLintSeverity.FAIL, finding.severity());
         assertEquals(ROOM_CELL, finding.cell().orElseThrow());
+    }
+
+    @Test
+    void sealedServedConnectedRoomsWithAirlockPassEveryAtmosphereCheck() {
+        ConnectionId interiorDoor = new ConnectionId(1);
+        ConnectionId exteriorDoor = new ConnectionId(2);
+        CompartmentPublishedView topology = view(Map.of(
+                ROOM, new CompartmentAggregates(20, 40, false, ROOM_CELL),
+                SECOND_ROOM, new CompartmentAggregates(20, 40, false, SECOND_CELL)),
+                Map.of(
+                        interiorDoor, new CompartmentConnection(interiorDoor,
+                                ConnectionKind.DOOR, false, 1,
+                                List.of(new BlockCell(25, 20, 30)), false,
+                                List.of(ROOM, SECOND_ROOM), false),
+                        exteriorDoor, new CompartmentConnection(exteriorDoor,
+                                ConnectionKind.DOOR, false, 1,
+                                List.of(new BlockCell(9, 20, 30)), false,
+                                List.of(ROOM), true)));
+        AirlockStatus controller = new AirlockStatus(new ComponentKey(1), ROOM_CELL,
+                AirlockPhase.IDLE, AirlockSide.INTERIOR, AirlockStall.NONE,
+                Optional.of(ROOM), Optional.of(SECOND_ROOM),
+                Optional.of(interiorDoor), Optional.of(exteriorDoor),
+                100_000, 100_000, 0, 0, 0, 0,
+                PressureInterlock.notEvaluated());
+
+        List<ShipLintFinding> findings = ShipLintAtmosphere.check(topology, Map.of(
+                ROOM, status(ROOM).get(ROOM),
+                SECOND_ROOM, status(SECOND_ROOM).get(SECOND_ROOM)),
+                Optional.of(new AirlockShipView(SHIP, 1, List.of(controller), 0, false)));
+
+        assertEquals(4, findings.size(), findings.toString());
+        assertTrue(findings.stream().allMatch(f ->
+                f.severity() == ShipLintSeverity.PASS), findings.toString());
     }
 
     private static CompartmentPublishedView view(

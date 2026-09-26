@@ -140,6 +140,49 @@ class ShipLintPropulsionTest {
                 findings.toString());
     }
 
+    @Test
+    void balancedBuiltShipHasAllTwelveManeuversAndRedundancy() {
+        ModelPoint centre = new ModelPoint(0.5, 0.5, 0.5);
+        List<ActuatorSample> actuators = List.of(
+                sample(1, new ModelPoint(0.5, -9.5, 0.5),
+                        new ModelVector(1, 0, 0), 100),
+                sample(2, new ModelPoint(0.5, 10.5, 0.5),
+                        new ModelVector(1, 0, 0), 100),
+                sample(3, new ModelPoint(0.5, -9.5, 0.5),
+                        new ModelVector(-1, 0, 0), 100),
+                sample(4, new ModelPoint(0.5, 10.5, 0.5),
+                        new ModelVector(-1, 0, 0), 100),
+                sample(5, new ModelPoint(0.5, 0.5, -9.5),
+                        new ModelVector(0, 1, 0), 100),
+                sample(6, new ModelPoint(0.5, 0.5, 10.5),
+                        new ModelVector(0, 1, 0), 100),
+                sample(7, new ModelPoint(0.5, 0.5, -9.5),
+                        new ModelVector(0, -1, 0), 100),
+                sample(8, new ModelPoint(0.5, 0.5, 10.5),
+                        new ModelVector(0, -1, 0), 100),
+                sample(9, new ModelPoint(-9.5, 0.5, 0.5),
+                        new ModelVector(0, 0, 1), 100),
+                sample(10, new ModelPoint(10.5, 0.5, 0.5),
+                        new ModelVector(0, 0, 1), 100),
+                sample(11, new ModelPoint(-9.5, 0.5, 0.5),
+                        new ModelVector(0, 0, -1), 100),
+                sample(12, new ModelPoint(10.5, 0.5, 0.5),
+                        new ModelVector(0, 0, -1), 100));
+        MassProperties mass = new MassProperties(100, centre);
+        InertiaTensor inertia = new InertiaTensor(100, 0, 0, 0, 100, 0, 0, 0, 100);
+
+        List<ShipLintFinding> findings = ShipLintPropulsion.check(
+                actuators, mass, inertia);
+
+        assertEquals(12, findings.stream().filter(f ->
+                f.code().equals("propulsion.axis_ready")
+                        && f.severity() == ShipLintSeverity.PASS).count(),
+                findings.toString());
+        assertTrue(findings.stream().noneMatch(f ->
+                f.severity() == ShipLintSeverity.FAIL
+                        || f.severity() == ShipLintSeverity.WARN), findings.toString());
+    }
+
     private static ActuatorSample sample(
             long id, ModelPoint point, ModelVector direction, double thrust) {
         return new ActuatorSample(ActuatorDescriptor.of(new ComponentKey(id),

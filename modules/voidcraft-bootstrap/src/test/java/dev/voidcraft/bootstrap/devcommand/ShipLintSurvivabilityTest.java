@@ -151,6 +151,31 @@ class ShipLintSurvivabilityTest {
     }
 
     @Test
+    void distributedProtectedCriticalUnitsPassEverySurvivabilityCheck() {
+        BlockCell thirdCell = FIRST.offset(0, 1, 0);
+        BlockCell fourthCell = SECOND.offset(0, 1, 0);
+        ComponentRecord first = record(1, PowerTypes.GENERATOR, FIRST);
+        ComponentRecord second = record(2, PowerTypes.GENERATOR, SECOND);
+        ComponentRecord third = record(3, AtmosphereTypes.LIFE_SUPPORT, thirdCell);
+        ComponentRecord fourth = record(4, AtmosphereTypes.LIFE_SUPPORT, fourthCell);
+        CompartmentPublishedView view = view(Map.of(
+                FIRST.offset(1, 0, 0), ROOM,
+                SECOND.offset(1, 0, 0), SECOND_ROOM,
+                thirdCell.offset(1, 0, 0), ROOM,
+                fourthCell.offset(1, 0, 0), SECOND_ROOM));
+
+        List<ShipLintFinding> findings = ShipLintSurvivability.check(view,
+                List.of(first, second, third, fourth),
+                Set.of(first.key(), second.key()), Optional.of(EXTENT),
+                cell -> Optional.of(new BlockSample(cell,
+                        new BlockTypeId("minecraft", "stone"), true)));
+
+        assertEquals(4, findings.size(), findings.toString());
+        assertTrue(findings.stream().allMatch(f ->
+                f.severity() == ShipLintSeverity.PASS), findings.toString());
+    }
+
+    @Test
     void unclassifiedAirBesideEveryCriticalUnitCannotProveHullProtection() {
         ComponentRecord first = record(1, PowerTypes.GENERATOR, FIRST);
         ComponentRecord second = record(2, AtmosphereTypes.LIFE_SUPPORT, SECOND);

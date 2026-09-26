@@ -64,8 +64,7 @@ public record ShipLintReport(
                 || f.code().endsWith(".kinematics_unavailable")
                 || f.code().equals("class.unknown")
                 || (f.code().startsWith("class.")
-                        && f.severity() == ShipLintSeverity.WARN
-                        && f.message().contains("not published")));
+                        && f.severity() == ShipLintSeverity.WARN));
     }
 
     /** JSON v1; fields and findings keep their declared order for build-loop consumers. */

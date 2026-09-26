@@ -17,6 +17,15 @@ final class ShipLintConformance {
             "power-network", "shield-quadrant", "thruster-group", "weapon-mount",
             "life-support-unit", "sensor-array", "reactor", "coolant-loop",
             "bulkhead-controller");
+    private static final Map<String, String> MISSING_IDENTITIES = Map.of(
+            "class.system.thruster-group",
+            "propulsion publishes actuators but no canonical runtime identity for a"
+                    + " thruster group",
+            "class.system.coolant-loop",
+            "reactor thermal state publishes coolant quantities but no coolant-loop"
+                    + " runtime identity",
+            "class.system.bulkhead-controller",
+            "door and airlock state publish no bulkhead-controller runtime identity");
 
     /*
      * The runtime dev command cannot read files in the repository when installed on a server.
@@ -90,6 +99,12 @@ final class ShipLintConformance {
             String code, String name, int expected, Optional<Integer> actual) {
         String target = format(expected);
         if (actual.isEmpty()) {
+            String identityGap = MISSING_IDENTITIES.get(code);
+            if (identityGap != null) {
+                return finding(ShipLintSeverity.WARN, code,
+                        name + " unavailable: " + identityGap + "; ADR-0003 target "
+                                + target + " cannot be checked (follow-up #245)");
+            }
             return finding(ShipLintSeverity.WARN, code,
                     name + " not published; ADR-0003 target " + target + " cannot be checked");
         }

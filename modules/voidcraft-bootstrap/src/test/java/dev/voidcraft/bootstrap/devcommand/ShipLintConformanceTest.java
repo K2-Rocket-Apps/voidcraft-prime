@@ -4,8 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.application.devcommand.ShipLintFinding;
+import dev.voidcraft.application.devcommand.ShipLintReport;
 import dev.voidcraft.application.devcommand.ShipLintSeverity;
 import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.model.ship.ShipKey;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -87,5 +89,27 @@ class ShipLintConformanceTest {
                 "ship-fantasy", OptionalInt.empty(), 0, 0, Map.of()).get(0);
         assertEquals(ShipLintSeverity.WARN, finding.severity());
         assertEquals("class.unknown", finding.code());
+    }
+
+    @Test
+    void unavailableSystemKindsNameTheMissingRuntimeIdentities() {
+        var findings = ShipLintConformance.check("ship-patrol",
+                OptionalInt.of(25_000), 150, 30, Map.of(
+                        "power-network", 2, "shield-quadrant", 6,
+                        "weapon-mount", 4, "life-support-unit", 2,
+                        "sensor-array", 2, "reactor", 1));
+
+        for (String kind : new String[] {
+                "thruster-group", "coolant-loop", "bulkhead-controller"
+        }) {
+            ShipLintFinding finding = findings.stream()
+                    .filter(item -> item.code().equals("class.system." + kind))
+                    .findFirst().orElseThrow();
+            assertEquals(ShipLintSeverity.WARN, finding.severity());
+            assertTrue(finding.message().contains("runtime identity"), finding.message());
+            assertTrue(finding.message().contains("#245"), finding.message());
+        }
+        assertTrue(!new ShipLintReport(new ShipKey(1), Optional.of("ship-patrol"),
+                0L, findings).complete(), "unavailable counts must keep the report incomplete");
     }
 }
