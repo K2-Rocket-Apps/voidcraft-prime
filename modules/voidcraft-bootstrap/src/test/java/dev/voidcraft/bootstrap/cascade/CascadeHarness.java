@@ -119,6 +119,19 @@ import dev.voidcraft.model.damage.DamageConfig;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
 import dev.voidcraft.model.damage.DamageTier;
 import dev.voidcraft.domain.damage.ServerAutomationActors;
+import dev.voidcraft.domain.hazard.CompartmentHazardEnvironment;
+import dev.voidcraft.domain.hazard.HazardFuelCatalog;
+import dev.voidcraft.domain.hazard.HazardSystem;
+import dev.voidcraft.domain.hazard.ShipBlockHazardBlockDamagePort;
+import dev.voidcraft.domain.hazard.ShipBlockHazardSpreadPort;
+import dev.voidcraft.domain.iff.IffAssessor;
+import dev.voidcraft.domain.iff.IffTuning;
+import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
+import dev.voidcraft.domain.sensor.RelationSource;
+import dev.voidcraft.domain.weapon.WeaponFireEvent;
+import dev.voidcraft.domain.weapon.WeaponSystem;
+import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.hazard.HazardTuning;
 import dev.voidcraft.application.damage.DamageProtectionRuntime;
 import dev.voidcraft.model.helm.AssistFlags;
 import dev.voidcraft.model.helm.AssistGains;
@@ -318,6 +331,35 @@ final class CascadeHarness {
     final DamageProtectionRuntime protection;
 
     /**
+     * Every resolved shot, off the same {@code WeaponFireEffectHook} production hands its broadcast
+     * hook: the tracer a client draws is built from exactly these.
+     */
+    final List<WeaponFireEvent> weaponFireEvents = new ArrayList<>();
+
+    /**
+     * Issue #25's beam and spinal mounts, composed exactly as {@code VoidcraftBootstrap} composes
+     * them. Issue #31's cascade fits no mount, so every call below is a no-op there; Issue #171's
+     * engagement fits one on each ship, and since Issue #226 a shot walks every hull on its path.
+     */
+    final WeaponSystem weapons;
+
+    /**
+     * Whether this harness runs Issue #171's two-ship engagement: a crewed station pipeline, both
+     * ships' shields and weapons, fires, repair, and typed ship alerts. Issue #31's cascade runs
+     * without it, exactly as before.
+     */
+    final boolean engagement;
+
+    /** Issue #224's IFF, fed by the damage engine and read by the sweep. Engagement only. */
+    final IffAssessor iff;
+
+    /** Issue #32's fires and secondary hazards. Engagement only. */
+    final HazardSystem hazards;
+
+    /** Everything else Issue #171's engagement composes; null outside it. */
+    final CascadeCombat combat;
+
+    /**
      * Issue #35 and #36's sensor, solution, and lock chain, composed exactly as {@code
      * VoidcraftBootstrap} composes it.
      *
@@ -426,6 +468,8 @@ final class CascadeHarness {
 
     private Consumer<TickStamp> tickObserver;
 
+    private Consumer<CascadeTickProfile> everyTickProfile;
+
     private long compartmentPumps;
     private long compartmentSyncVisits;
     private long compartmentPublished;
@@ -471,6 +515,25 @@ final class CascadeHarness {
      * @param shieldTuning the shield tuning this ship's emitters are built to
      */
     CascadeHarness(ModelPoint frameAnchor, ShieldTuning shieldTuning) {
+        this(frameAnchor, shieldTuning, false);
+    }
+
+    /**
+     * Issue #171's engagement: the same hull, the same composition, and a crewed second ship.
+     *
+     * @return a harness in engagement mode, before either crew has boarded
+     */
+    static CascadeHarness engagement() {
+        return new CascadeHarness(CascadeShip.FRAME_ANCHOR, ShieldTuning.defaults(), true);
+    }
+
+    /**
+     * @param frameAnchor the model point the ship's frame is anchored at
+     * @param shieldTuning the shield tuning this ship's emitters are built to
+     * @param engagement whether to compose Issue #171's engagement
+     */
+    CascadeHarness(ModelPoint frameAnchor, ShieldTuning shieldTuning, boolean engagement) {
+        this.engagement = engagement;
         ship = world.addShip(
                 new ShipFrame(FakeShipWorld.OVERWORLD, frameAnchor,
                         new WorldPoint(2000, 80, 2000), Rotation.IDENTITY, 1.0),
@@ -483,6 +546,8 @@ final class CascadeHarness {
         ThrusterTypes.registerInto(types);
         LauncherTypes.registerInto(types);
         SensorTypes.registerInto(types);
+        WeaponTypes.registerInto(types);
+        PointDefenseTypes.registerInto(types);
         types.register(ShieldEmitterTypes.emitterDescriptor());
         registry = new ComponentRegistry(types);
 
@@ -533,18 +598,49 @@ final class CascadeHarness {
         helm = new HelmSystem(propulsion, new PropulsionCommands(propulsion, registry));
         helmCommands = new HelmCommands(helm);
         flight = new FlightTickDriver(helm, propulsion, new PhysicsResultIngestor(propulsion));
-        alerts = new BridgeAlertSystem(reactors, Optional.of(shieldPower), Optional.of(decompression));
+        if (engagement) {
+            // VoidcraftBootstrap's own composition: the environment reads the compartments and
+            // their gas, spread and burn go through the Ship API block port, and a fire's block
+            // damage is minted as an ordinary damage plan.
+            hazards = new HazardSystem(
+                    HazardTuning.defaults(),
+                    new CompartmentHazardEnvironment(atmosphere, gas),
+                    new ShipBlockHazardSpreadPort(world.blocks(), HazardFuelCatalog.defaults()),
+                    Optional.of(registry),
+                    Optional.of(new ShipBlockHazardBlockDamagePort(
+                            world.blocks(), HazardFuelCatalog.defaults(), damage::nextBlockPlanId)));
+            world.lifecycle().addLifecycleListener(hazards);
+            damage.addCommitObserver(hazards);
+            registry.addListener(hazards);
+            alerts = new BridgeAlertSystem(
+                    reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
+        } else {
+            hazards = null;
+            alerts = new BridgeAlertSystem(reactors, Optional.of(shieldPower), Optional.of(decompression));
+        }
         projectiles = new ProjectileRegistry();
         automationActors = new ServerAutomationActors(world.directory());
         world.lifecycle().addLifecycleListener(automationActors);
         launchers = new LauncherSystem(
                 registry, allocation, projectiles, world.state(), automationActors);
+        weapons = new WeaponSystem(
+                registry, allocation, damage, world.state(), world.blocks(), world.locator(),
+                Optional.of(weaponFireEvents::add), automationActors);
         // Issue #35 and #36's chain, in VoidcraftBootstrap's own order and with its own tunings.
         // Nothing here is a fixture value: the budget, the decay policy, the sweep budget, the
         // scan thresholds, the emission tuning, and the lock tuning are the ones the dedicated
         // server composes.
         ShieldSnapshotSource shieldSnapshots = ShieldSnapshotSource.of(shields);
         knowledge = new KnowledgeLedger(SENSOR_BUDGET, DecayPolicy.DEFAULT);
+        // Issue #224's IFF, built before the sweep because the sweep asks it per observation. Nobody
+        // in the engagement is on a scoreboard team, so allegiance is empty and every relation is
+        // earned by conduct: a hit, a lock, a designation.
+        iff = engagement
+                ? new IffAssessor(knowledge, lockRegistry, targetDesignations, Map::of, IffTuning.DEFAULTS)
+                : null;
+        if (iff != null) {
+            damage.addSubmitObserver(iff);
+        }
         discoveredSubsystems =
                 new DiscoveredSubsystems(SensorSweepBudget.DEFAULT.analysedTargetsPerObserver());
         ComponentTruthContributor componentTruth =
@@ -566,7 +662,8 @@ final class CascadeHarness {
                 SensorEnvironment.CLEAR,
                 SensorSweepBudget.DEFAULT,
                 ScanThresholds.DEFAULT,
-                EmissionTuning.DEFAULT);
+                EmissionTuning.DEFAULT,
+                iff == null ? RelationSource.NONE : iff);
         targetSolutions = new TargetSolutionService(
                 knowledge, discoveredSubsystems, TargetSolutionTuning.DEFAULT);
         locks = new LockSystem(
@@ -614,6 +711,7 @@ final class CascadeHarness {
         // back, so nothing is admitted by a test reaching past the lifecycle.
         world.suspend(ship);
         world.reload(ship);
+        combat = engagement ? new CascadeCombat(this) : null;
     }
 
     ShipHandle handle() {
@@ -1008,7 +1106,27 @@ final class CascadeHarness {
      * @param tick the stamp this tick runs under
      */
     void step(TickStamp tick) {
-        step(tick, false);
+        if (everyTickProfile != null) {
+            everyTickProfile.accept(step(tick, true));
+        } else {
+            step(tick, false);
+        }
+    }
+
+    /**
+     * Profiles every tick from now on, whichever caller steps it, or stops when {@code sink} is null.
+     *
+     * <p>Issue #171's engagement is stepped from a dozen places — the crews' waits, the settle loops,
+     * the flights — and its tick-time budget is a statement about all of them. Routing every
+     * {@link #step} through {@link #profileStep} while a sink is attached measures the whole fight
+     * rather than whichever loops a case remembered to instrument. Profiled ticks run the production
+     * path {@code VoidcraftBootstrap} runs — P0 reconciliation, P1 physics ingest, and the flight
+     * driver's solve — which the unprofiled path shortcuts.
+     *
+     * @param sink receives each tick's profile, or null to stop
+     */
+    void profileEveryTick(Consumer<CascadeTickProfile> sink) {
+        this.everyTickProfile = sink;
     }
 
     /**
@@ -1066,13 +1184,23 @@ final class CascadeHarness {
             helm.bindActiveShips(world.directory(), world.state());
             propulsion.bindActiveShips(world.directory(), world.state());
         }
+        if (combat != null) {
+            // P3, first: the station bus drains what the crews pressed last tick, through stages 5
+            // to 10 and the shipped handler, exactly where VoidcraftBootstrap drains it.
+            combat.ingestCommands(tick);
+        }
         submitFlightIntent(tick);
         shieldDriver.declareDemand(handle(), tick);
+        weapons.declareDemand(handle(), tick);
         driver.declareLifeSupportDemand(handle(), tick);
         decompression.declareBulkheadDemand(handle(), tick);
         launchers.declareDemand(handle(), tick);
         if (attacker != null) {
             launchers.declareDemand(attackerHandle(), tick);
+            weapons.declareDemand(attackerHandle(), tick);
+        }
+        if (combat != null) {
+            combat.declareDemand(tick);
         }
         recordPhase(phaseNanos, TickPhase.P3_INGEST_COMMANDS, phaseStart);
 
@@ -1099,6 +1227,9 @@ final class CascadeHarness {
             reactors.step(attackerHandle(), tick);
         }
         shieldDriver.step(handle(), tick);
+        if (combat != null && attacker != null) {
+            shieldDriver.step(attackerHandle(), tick);
+        }
         recordPhase(phaseNanos, TickPhase.P5_SOLVE_POWER, phaseStart);
 
         phaseStart = phaseStart(profiled);
@@ -1107,9 +1238,14 @@ final class CascadeHarness {
         shields.bindActiveFrames(world.directory(), world.state(), tick);
         lastAtmosphereView = driver.solveAtmosphere(handle(), tick).orElse(null);
         decompression.solve(handle(), tick);
+        weapons.solve(handle(), tick);
         launchers.solve(handle(), tick);
         if (attacker != null) {
+            weapons.solve(attackerHandle(), tick);
             launchers.solve(attackerHandle(), tick);
+        }
+        if (combat != null) {
+            combat.solveSystems(tick);
         }
         if (profiled) {
             flight.solve(world.directory(), tick);
@@ -1130,16 +1266,29 @@ final class CascadeHarness {
         // Issue #36's and are absent from this ship, so their effect on the sweep is the identity;
         // SpoofOverlay is still expired on the real schedule so that absence is a fact about the
         // fixture rather than about the order.
+        if (combat != null) {
+            // P7, before the sweep, in VoidcraftBootstrap's order: IFF is rebuilt from this tick's
+            // locks, designations and crews, and the observer set is reconciled against the open
+            // station sessions (SensorTickDriver's first step), so a seat that sat down this tick
+            // is swept this tick.
+            iff.refresh(tick);
+            combat.syncObservers(tick);
+        }
         spoofOverlay.expire(tick);
         sensorSweep.tick(tick);
         knowledge.share(tick, SensorTickDriver.DEFAULT_SHARE_BUDGET);
         knowledge.tick(tick);
         locks.tick(tick);
+        weapons.resolveFire(handle(), tick);
         launchers.resolveLaunches(handle(), tick);
         if (attacker != null) {
+            weapons.resolveFire(attackerHandle(), tick);
             launchers.resolveLaunches(attackerHandle(), tick);
         }
         projectileSystem.tick(FakeShipWorld.OVERWORLD, tick);
+        if (combat != null) {
+            combat.engagePointDefense(tick);
+        }
         damage.resolveQueued();
         recordPhase(phaseNanos, TickPhase.P7_RESOLVE_INTERACTIONS, phaseStart);
 
@@ -1148,7 +1297,13 @@ final class CascadeHarness {
         enterPhase(CascadePhase.P8_COMMIT);
         damage.commitResolved();
         decompression.commit(handle(), tick);
+        if (combat != null) {
+            combat.commit(tick);
+        }
         shieldDriver.commit(handle(), tick);
+        if (combat != null && attacker != null) {
+            shieldDriver.commit(attackerHandle(), tick);
+        }
         reactors.commitQueued(handle(), tick);
         // Production's P8 loop commits thermal for every active ship, and the boat is one. Without
         // this its queued trips and overload damage were cleared unexecuted at the top of the next
@@ -1170,6 +1325,9 @@ final class CascadeHarness {
         phaseStart = phaseStart(profiled);
         // P9: replicate the committed frame to whoever is entitled to it this tick.
         enterPhase(CascadePhase.P9_REPLICATE);
+        if (combat != null) {
+            combat.publishAlerts(tick);
+        }
         for (Consumer<TickStamp> hook : replicationHooks) {
             hook.accept(tick);
         }
@@ -1195,7 +1353,7 @@ final class CascadeHarness {
         }
         // This is the fake adapter's deterministic counterpart of the independently-running VS
         // physics step. It reads the P10 mailbox now and leaves a result for the next tick's P1.
-        if (profiled) {
+        if (profiled || (combat != null && combat.integratingMotion())) {
             for (ShipHandle active : world.directory().activeShips()) {
                 world.simulatePhysicsTick(active.ship());
             }
@@ -1761,20 +1919,45 @@ final class CascadeHarness {
         return CascadeHarness::fullLock;
     }
 
-    /** Impacts and misses as the production effect hook sees them. */
+    /**
+     * Subscribes to what the round itself did, at the hook production registers its broadcast on.
+     *
+     * <p>{@code ProjectileSystem} holds one hook, which the harness already uses to count impacts
+     * and misses, so a further subscriber rides that one rather than replacing it.
+     *
+     * @param hook called with every snapshot, impact, miss, and interception, in order
+     */
+    void addProjectileEffectHook(ProjectileEffectHook hook) {
+        projectileEvents.forwardTo.add(hook);
+    }
+
+    /** Impacts and misses as the production effect hook sees them, forwarded to any subscribers. */
     static final class ProjectileEventRecorder implements ProjectileEffectHook {
 
+        private final List<ProjectileEffectHook> forwardTo = new ArrayList<>();
         private int impacts;
         private int misses;
 
         @Override
         public void onImpact(ProjectileImpactEvent event) {
             impacts++;
+            forwardTo.forEach(hook -> hook.onImpact(event));
         }
 
         @Override
         public void onMiss(ProjectileMissEvent event) {
             misses++;
+            forwardTo.forEach(hook -> hook.onMiss(event));
+        }
+
+        @Override
+        public void onSnapshot(dev.voidcraft.domain.projectile.ProjectileSnapshotEvent event) {
+            forwardTo.forEach(hook -> hook.onSnapshot(event));
+        }
+
+        @Override
+        public void onIntercept(dev.voidcraft.domain.projectile.ProjectileInterceptEvent event) {
+            forwardTo.forEach(hook -> hook.onIntercept(event));
         }
 
         int impacts() {

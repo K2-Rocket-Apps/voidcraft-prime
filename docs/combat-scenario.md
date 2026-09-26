@@ -1,8 +1,11 @@
 # The first playable combat scenario (Issue #171)
 
-This is the scenario definition Issue #171 asks for, written before the scenario was built. It names
-the two ships, what each carries, who crews them, where they start, and the sixteen beats in the
-order a player meets them. The evidence that each beat happens — or exactly why it does not — is in
+This is the scenario definition Issue #171 asks for. It names the two ships, what each carries, who
+crews them, where they start, and the sixteen beats in the order a player meets them. It was written
+before the scenario was built and then revised to match what was built. Each revision, and the
+reason for it, is listed under [Revisions while building](#revisions-while-building): every one was
+forced by a real system behaving as shipped. The evidence that each beat happens — or exactly why it
+does not — is in
 [`verification/issue-171-combat-scenario/README.md`](../verification/issue-171-combat-scenario/README.md).
 
 Nothing here is balance. The scenario proves the loop runs end to end on production systems. It does
@@ -19,44 +22,55 @@ two-layer port flank (armour at `x = 0`, plating at `x = 1`). It carries:
 - life support, and the armed Deck 6 blast door;
 - four maneuvering thrusters facing `+Z`.
 
-For this scenario it gains a **port weapons pod**, built outside the port armour so the ship's own
-hull does not stand in its line of fire (ADR-0028 D3, as amended by #226):
+For this scenario it gains a **port weapons pod**, a separate plant built outside the port armour. It
+sits there so the ship's own hull does not stand in its line of fire (ADR-0028 D3, as amended by #226).
+It is high on the flank, so the hit that opens Deck 6 is more than a torpedo's four-cell blast radius
+away from it:
 
 | Component | Cell (ship-local) | Faces |
 |---|---|---|
-| Pod generator | `(-1, 8, 1)` | — |
-| Pod conduits | `(-1, 9, 1)`, `(-1, 9, 2)`, `(-1, 8, 2)` | — |
-| Beam mount | `(-2, 9, 1)` | `-X` (port) |
-| Torpedo launcher | `(-2, 9, 2)` | `-X` |
-| Torpedo magazine | `(-2, 8, 2)` | holds 4 torpedoes |
-| Survey array | `(-2, 8, 1)` | `-X` |
+| Pod generators, 512 W each | `(-1, 16, 0)`, `(-1, 16, 1)` | — |
+| Pod conduits | the rest of the `x = -1` plate, `y` 15–21 by `z` -2–2: 33 conduits, 1056 W rated | — |
+| Spinal mount | `(-2, 17, 1)` | `-X` (port) |
+| Torpedo launcher | `(-2, 17, 2)` | `-X` |
+| Torpedo magazine | `(-2, 16, 2)` | holds 4 torpedoes |
+| Survey array | `(-2, 16, 1)` | `-X` |
 
-It also gains two **braking thrusters** facing `-Z`, so the pilot can stop the ship as well as start
-it. The existing port shield emitter at `(4, 9, 2)` covers the `PORT` region.
+It also gains two **braking thrusters** facing `-Z`, at `(2, 5, 1)` and `(10, 5, 1)`, so the pilot
+can stop the ship as well as start it. The existing port shield emitter at `(4, 9, 2)` covers the
+`PORT` region.
 
-Four consoles stand on Deck 1: Helm, Tactical, Engineering, and Damage Control.
+Four consoles stand on Deck 1: Helm `(4, 1, 6)`, Tactical `(5, 1, 6)`, Engineering `(6, 1, 6)`, and
+Damage Control `(7, 1, 6)`.
 
 ### *Raider* — the enemy
 
-The Issue #31 torpedo boat, grown into a warship. It has an armoured box hull, 9 cells tall by 9 deep
-by 4 thick:
+This is the Issue #31 torpedo boat, grown into a warship. It has an armoured box hull 15 by 15 cells
+across its face and six layers deep:
 
-- `x = -1` is armour and `x = -2` is plating;
-- behind those sit two further plating layers;
-- `y` runs from -4 to 4 and `z` from -4 to 4.
+- `x = -1` is armour;
+- `x = -2` to `x = -6` are plating;
+- `y` and `z` both run from -7 to 7.
 
 Its forward face (`+X`) looks at the *Resolute*. Its mounts stand proud of that face:
 
 | Component | Cell | Faces |
 |---|---|---|
-| Torpedo launcher | `(0, 0, 0)` — the frame anchor | `+X` |
-| Beam mount | `(0, 0, 2)` | `+X` |
-| Survey array | `(0, 0, -2)` | `+X` |
-| Shield emitter, `STARBOARD` region | `(0, 1, 0)` | `+X` |
-| Power spine | conduits along `y = -1` at `x = 0`, then aft through the hull to a generator at `(-5, -1, 0)` | — |
+| Torpedo launcher | `(0, 0, -2)` | `+X` |
+| Torpedo magazine | `(0, 0, -1)` | holds 4 torpedoes |
+| Survey array | `(0, 0, -3)` | `+X` |
+| Shield emitter, `STARBOARD` region | `(0, -2, -2)` | — |
+| Power spine | 25 conduits: under the mounts at `y = -1`, aft through the hull, then along the innermost layer | — |
+| Plant: two generators, 512 W each | `(-6, 0, 4)`, `(-6, 0, 3)` | — |
 
-The raider's plant, its spine, and its weapons are what a hit has to reach to disable it. It has one
-console: Tactical, inside the hull.
+The frame anchor is `(-5.5, 0.5, 4.5)`, the centre of the forward generator. A guided round steers at
+its target's frame anchor, so the anchor is where the *Resolute*'s torpedoes arrive. Putting it over
+the plant, with the mounts on the far side of the face, is a design decision. It means the first
+torpedo only strips armour, the raider can still answer, and later hits dig through to the plant.
+That order comes from where the guns and the reactor are, not from any tuning.
+
+The raider carries no beam of its own: see the revisions. It has one console, Tactical, inside the
+hull at `(-4, 2, -5)`.
 
 ## Crew
 
@@ -88,11 +102,13 @@ So each side is entitled to hit the other, and nobody else is.
 
 The *Resolute* floats with identity rotation. The raider is placed only after the *Resolute* has
 flown its maneuver and stopped. It then stands off the *Resolute*'s port beam at the torpedo's
-arming run (`CascadeHarness.armingRunMetres`), on the bearing of the Deck 6 port armour cell
-`(0, 11, 4)`, facing it. At that range:
+arming run (`CascadeHarness.armingRunMetres`, about 153 m), level with the Deck 6 port armour cell
+`(0, 11, 4)`, and facing it. It is the raider's launcher, not its anchor, that stands at the arming
+run: the raider's round has to be armed by the time it reaches the *Resolute*. At that range:
 
-- both ships' beams, which run along their mounts' own axes, cross the other's hull;
-- both ships' torpedoes arm on the tick their path reaches the other's face.
+- the *Resolute*'s spinal mount (256-cell reach), firing along its own axis, crosses the raider's
+  armour face;
+- both ships' torpedoes arm before their path reaches the other's face.
 
 ## The sixteen beats, in order
 
@@ -109,20 +125,22 @@ arming run (`CascadeHarness.armingRunMetres`), on the bearing of the Deck 6 port
    `SensorObserverSync` — plots a contact and deepens it to an analysis.
 5. **Acquire and hold a lock.** The gunner presses Next Target (`targeting.select_target`). The lock
    reaches `LOCKED` and holds.
-6. **Fire a beam and see it leave the ship.** Fire W1 (`weapon.request_fire`) aims along the beam
-   mount's own forward. A `WeaponFireEvent` records a tracer from the mount to the raider's face.
+6. **Fire a beam and see it leave the ship.** Fire W1 (`weapon.request_fire`) aims along the spinal
+   mount's own forward (#235). A `WeaponFireEvent` records a tracer from the mount to the raider's
+   face, and the ray is swept against the other ship's blocks (#226), so it strikes the raider.
 7. **Launch a torpedo and watch it fly.** Launch L1 (`launcher.request_launch`) names the gunner's
    designation (#235). A round enters the projectile registry and closes on the raider tick by tick.
 8. **See the enemy's shields react to both.** The raider's `STARBOARD` region records a
-   `ShieldImpactEvent` for the beam and one for the torpedo.
-9. **See a shield collapse or be bypassed.** The torpedo overflows what the region holds, and it
-   collapses. Energy reaches the hull.
+   `ShieldImpactEvent` on the tick of the beam and another when the torpedo arrives.
+9. **See a shield collapse or be bypassed.** The region collapses, and every impact bypasses part
+   of its energy onto the hull.
 10. **See hull damage on the enemy.** The raider's armour cells are gone.
 11. **Take return fire and see your own shields react.** The raider gunner designates the
     *Resolute*, locks, and launches. The *Resolute*'s `PORT` region records the impact.
-12. **Receive understandable alerts.** The *Resolute*'s bridge and ship alerts name each of these:
-    an incoming launch, a shield impact, a hull breach and decompression, and a starved thruster.
-    Each reaches only the seats the permission table entitles.
+12. **Receive understandable alerts.** The *Resolute*'s ship alerts (#161) name each of these:
+    `TORPEDO_INCOMING`, `SHIELDS_HIT`, `SHIELDS_COLLAPSED`, `HULL_BREACH`, `DECOMPRESSION`, and
+    `PROPULSION_OFFLINE`. Its bridge alert list carries the shield and atmosphere sources. Each
+    reaches only the seats the permission table entitles.
 13. **Experience a real subsystem consequence.** The return torpedo opens Deck 6 port to vacuum and
     destroys the critical conduit. The aft power run splits onto a network with no generation. The
     port thruster is `POWER_STARVED`, and Helm's feasible actuators fall. This is Issue #31's cascade,
@@ -130,10 +148,15 @@ arming run (`CascadeHarness.armingRunMetres`), on the bearing of the Deck 6 port
 14. **Repair or recover.** The damage controller takes the conduit task the damage commit minted
     and repairs it through `RepairSystem`. The conduit block is re-committed, discovery re-authors
     it, the power graph rejoins, and the port thruster is fed again.
-15. **Keep fighting.** The gunner fires the beam again once it has recharged and cooled, and
-    launches again.
-16. **Reach a meaningful outcome.** The raider is **disabled**: its weapons are served no power and
-    it can no longer fire. Read from its own allocation, not from a health bar.
+15. **Keep fighting.** The gunner fires the spinal mount again once it has recharged and cooled,
+    and launches again. The volley repeats, at most three times, until the raider is disabled.
+16. **Reach a meaningful outcome.** The raider is **disabled**. A torpedo destroys a generator,
+    and the plant is cut from the weapons. The raider's own allocation then serves its launcher,
+    its survey array, and its shield emitter nothing, and no generation serves the launcher's
+    network. With the array dark, the raider gunner's contact of the *Resolute* ages out of the
+    plot, and their lock breaks. The raider gunner's Launch press is then refused locally with
+    `NO_DESIGNATION`, and no round leaves. Every part of this is read from committed state, not
+    from a health bar.
 
 ## What "done" means for each beat
 
@@ -144,3 +167,18 @@ every beat on every `./gradlew build` (`CascadeEngagementTest`). The live run
 (`scripts/combat-scenario-smoke.sh`) asserts the beats a headless dedicated server can show, from
 its own `inspect` output. The verification record lists every beat against both runs, and names
 what each run cannot show.
+
+## Revisions while building
+
+The first draft of this document was written before any of it existed. These are the places the
+build departed from it, and why. None of them is tuning to make a beat pass. Each one is a real
+system, as shipped, refusing the draft.
+
+| Draft | As built | Why |
+|---|---|---|
+| A beam turret on the pod and on the raider | A spinal mount on the pod; no beam on the raider | A torpedo arms only after about 153 m, so two ships able to torpedo each other stand at least that far apart. A beam turret reaches 128 cells (`WeaponTuning.beamDefaults`), so it falls short. The spinal mount reaches 256 cells through the same ray pipeline. The shortfall is recorded as a finding. |
+| One pod generator and three conduits | Two 512 W generators and a plate of 33 conduits | A ready torpedo tube draws 400 W continuously (`LauncherPowerHeatMath.demand`), a survey array 180 W, and a charging spinal mount 400 W. One warp-core generator carrying that load scrams inside 200 ticks. A network's rating is 32 W per conduit. |
+| The pod at `y` 8–9 | The pod at `y` 15–21 | The Deck 6 impact's four-cell blast radius reached the draft pod, so the hit that should open Deck 6 also took the guns. |
+| The raider's launcher at its frame anchor; plant at `(-5, -1, 0)` | The anchor over the plant, the mounts on the far side of the face, and a six-layer hull | Guided rounds steer at the frame anchor. In the draft the first torpedo cut the spine and silenced the raider before it could return fire. Then later rounds flew through the crater and missed the plant. |
+| A 9 by 9 hull | 15 by 15 | The spinal mount fires six cells above the raider's launcher, and it has to meet armour rather than pass the edge. |
+| "Disabled: its weapons are served no power and it can no longer fire" | Served no power, *and* blind, *and* Launch is refused | A torpedo tube launches with no power delivered (`LauncherPowerHeatMath.launch` ignores the allocation). "Unpowered" therefore does not mean "cannot fire", so the outcome is defined by what does stop the next round: no contact, no lock, no designation. The defect is recorded as a finding and filed. |
