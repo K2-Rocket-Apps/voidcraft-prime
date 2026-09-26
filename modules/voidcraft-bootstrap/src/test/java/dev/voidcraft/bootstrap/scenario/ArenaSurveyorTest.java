@@ -36,7 +36,8 @@ class ArenaSurveyorTest {
     void aTallBuildingInTheWayIsBuiltAboveNotReplaced() {
         FakeScenarioStage stage = new FakeScenarioStage(new FakeShipWorld());
         int[] first = ArenaSurveyor.candidates(REQUEST, PLAN).get(0);
-        stage.obstruct(BlockRegion.between(new BlockCell(first[0], 60, first[1]), new BlockCell(first[0] + 4, 90, first[1] + 4)));
+        stage.obstruct(BlockRegion.between(new BlockCell(first[0], 60, first[1]), new BlockCell(first[0] + 4, 90,
+                first[1] + 4)));
         ArenaSite site = ArenaSurveyor.survey(stage, REQUEST, PLAN, new ArrayList<>()).orElseThrow();
         assertEquals(first[0], site.originX());
         assertEquals(91, site.padY(), "the pad goes one above the highest block in the footprint");
@@ -46,12 +47,47 @@ class ArenaSurveyorTest {
     void aCandidateTooNearTheBuildLimitIsRefusedAndTheNextOneTaken() {
         FakeScenarioStage stage = new FakeScenarioStage(new FakeShipWorld());
         int[] first = ArenaSurveyor.candidates(REQUEST, PLAN).get(0);
-        stage.obstruct(BlockRegion.between(new BlockCell(first[0], 60, first[1]), new BlockCell(first[0], 300, first[1])));
+        stage.obstruct(BlockRegion.between(new BlockCell(first[0], 60, first[1]), new BlockCell(first[0], 300,
+                first[1])));
         List<String> refusals = new ArrayList<>();
         ArenaSite site = ArenaSurveyor.survey(stage, REQUEST, PLAN, refusals).orElseThrow();
         assertEquals(1, refusals.size(), refusals.toString());
         assertTrue(refusals.get(0).contains("too close to the build limit"), refusals.get(0));
         assertTrue(site.originX() != first[0] || site.originZ() != first[1]);
+    }
+
+    @Test
+    void whatAHeightmapCannotSeeIsNamedAndSteeredAround() {
+        FakeScenarioStage stage = new FakeScenarioStage(new FakeShipWorld());
+        int[] first = ArenaSurveyor.candidates(REQUEST, PLAN).get(0);
+        stage.occupy(BlockRegion.between(new BlockCell(first[0], 70, first[1]), new BlockCell(first[0] + 2, 72,
+                first[1] + 2)),
+                "ship 7 (bobs-airship)");
+        List<String> refusals = new ArrayList<>();
+        ArenaSite site = ArenaSurveyor.survey(stage, REQUEST, PLAN, refusals).orElseThrow();
+        assertEquals(List.of("arena at x=" + first[0] + " z=" + first[1]
+                + " has something in it: ship 7 (bobs-airship)"),
+                refusals);
+        assertTrue(site.originX() != first[0] || site.originZ() != first[1]);
+    }
+
+    @Test
+    void aChunkThatIsNotLoadedIsNeverGuessedAt() {
+        FakeScenarioStage stage = new FakeScenarioStage(new FakeShipWorld());
+        int[] first = ArenaSurveyor.candidates(REQUEST, PLAN).get(0);
+        stage.unload(first[0] >> 4, first[1] >> 4);
+        List<String> refusals = new ArrayList<>();
+        assertTrue(ArenaSurveyor.evaluate(stage, REQUEST, PLAN, first, refusals).isEmpty());
+        assertTrue(refusals.get(0).endsWith("could not be read: its chunks are not loaded"), refusals.get(0));
+    }
+
+    @Test
+    void aDimensionWithARoofIsRefused() {
+        FakeScenarioStage stage = new FakeScenarioStage(new FakeShipWorld());
+        stage.roofed(true);
+        List<String> refusals = new ArrayList<>();
+        assertTrue(ArenaSurveyor.survey(stage, REQUEST, PLAN, refusals).isEmpty());
+        assertTrue(refusals.stream().allMatch(line -> line.contains("has a roof")), refusals.toString());
     }
 
     @Test

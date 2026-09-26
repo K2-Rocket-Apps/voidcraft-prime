@@ -43,29 +43,44 @@ public interface ScenarioStage {
     Optional<BuildLimits> buildLimits(DimensionKey dimension);
 
     /**
-     * The highest non-air block in every column of a rectangle, loading its chunks if necessary.
+     * Whether every chunk a block rectangle touches is loaded, so its heightmap and its entities
+     * can be read. Force-loading a rectangle loads it over the following ticks, not at once.
+     *
+     * @param dimension the dimension
+     * @param minX lowest block x
+     * @param minZ lowest block z
+     * @param maxX highest block x
+     * @param maxZ highest block z
+     * @return true when all of it is loaded
+     */
+    boolean areaLoaded(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ);
+
+    /**
+     * The highest non-air block in every column of a rectangle, which must be loaded.
      *
      * <p>Read from the world-surface heightmap, so everything above the answer is air in every
-     * column: a volume that starts above it cannot overlap anything anybody built.
+     * column: a volume that starts above it cannot overlap anything anybody built. A column in a
+     * chunk that is not loaded cannot be read, and is never guessed.
      *
      * @param dimension the dimension
      * @param minX lowest block x, inclusive
      * @param minZ lowest block z, inclusive
      * @param maxX highest block x, inclusive
      * @param maxZ highest block z, inclusive
-     * @return the highest surface y, or empty when the rectangle cannot be read
+     * @return the highest surface y, or empty when any of the rectangle is not loaded
      */
     OptionalInt highestSurface(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ);
 
     /**
-     * Whether any entity other than the named player stands inside a volume.
+     * The first thing standing inside a volume that a heightmap cannot see: an entity other than
+     * the named player, or a physics-engine ship whose world bounds reach into it.
      *
      * @param dimension the dimension
-     * @param region the block volume
+     * @param region the block volume, which must be loaded
      * @param except a player to ignore, when the one who asked is standing there
-     * @return true when anything is in the way
+     * @return what is in the way and where, or empty when nothing is
      */
-    boolean anyEntityIn(DimensionKey dimension, BlockRegion region, Optional<UUID> except);
+    Optional<String> obstruction(DimensionKey dimension, BlockRegion region, Optional<UUID> except);
 
     /**
      * Whether any chunk of a rectangle lies in the physics engine's shipyard, where nothing may be
@@ -149,12 +164,13 @@ public interface ScenarioStage {
     boolean nameShip(ShipKey ship, String name);
 
     /**
-     * Deletes a ship through the physics engine's own supported command.
+     * Deletes the ship a plate became, through the physics engine's own supported command, by its
+     * unique engine id — whether or not Voidcraft ever discovered it.
      *
-     * @param ship the ship
-     * @return whether the engine reported deleting it
+     * @param ticket the plate's ticket
+     * @return whether the engine no longer has the ship
      */
-    boolean deleteShip(ShipKey ship);
+    boolean deleteShip(PlateTicket ticket);
 
     /**
      * Records what a player's camera looks like now, so it can be put back.
@@ -171,15 +187,18 @@ public interface ScenarioStage {
      * @param dimension the dimension
      * @param eye where to stand
      * @param lookAt what to face
-     * @return whether the player was online and moved
+     * @return whether the player was moved; a player who is offline, has left the dimension, or
+     *     was already handed back is left alone
      */
     boolean placeObserver(UUID player, DimensionKey dimension, WorldPoint eye, WorldPoint lookAt);
 
     /**
-     * Puts a player's game mode and position back as a snapshot recorded them.
+     * Puts a player's game mode and position back as a snapshot recorded them, and stops moving
+     * them. A player who left while observing was already put back as they left; one who is
+     * offline now is put back when they rejoin.
      *
      * @param snapshot the snapshot
-     * @return whether the player was online to restore
+     * @return true when they are back (now or earlier), false when it waits on their rejoining
      */
     boolean restoreObserver(ObserverSnapshot snapshot);
 
@@ -203,8 +222,10 @@ public interface ScenarioStage {
      *
      * @param minY lowest buildable y, inclusive
      * @param maxY the height limit, exclusive
+     * @param ceiling whether the dimension has a roof, as the Nether's bedrock does, so its surface
+     *     heightmap reads the roof rather than the ground
      */
-    record BuildLimits(int minY, int maxY) {
+    record BuildLimits(int minY, int maxY, boolean ceiling) {
     }
 
     /**

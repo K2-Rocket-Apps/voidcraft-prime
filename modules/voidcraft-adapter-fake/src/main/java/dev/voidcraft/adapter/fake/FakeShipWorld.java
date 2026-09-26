@@ -131,6 +131,7 @@ public final class FakeShipWorld {
     private long nextShipKey = 1L;
     private long publishedFrameVersions;
     private boolean integratePublishedWrenches;
+    private double linearDampingPerSecond;
 
     // -----------------------------------------------------------------
     // Construction
@@ -215,7 +216,8 @@ public final class FakeShipWorld {
      * @param claim the chunk claim, which must contain every starting block
      * @return the new ship's key
      */
-    public ShipKey addShip(ShipFrame frame, MassProperties mass, Map<BlockCell, BlockTypeId> blocks, BlockRegion claim) {
+    public ShipKey addShip(ShipFrame frame, MassProperties mass, Map<BlockCell, BlockTypeId> blocks,
+            BlockRegion claim) {
         Objects.requireNonNull(frame, "frame");
         Objects.requireNonNull(mass, "mass");
         Objects.requireNonNull(blocks, "blocks");
@@ -433,6 +435,21 @@ public final class FakeShipWorld {
      * velocity change is the observable that proves a torque was real. This is Issue #12's
      * fake-adapter motion verification, not a physics engine.
      */
+    /**
+     * Opts this world's wrench integration into a linear damping, per second, standing in for the
+     * friction a hull resting on the ground feels live. Off (zero) by default: without it a hull
+     * with no reverse thrust never comes to rest after All Stop, which is true in vacuum and not on
+     * a pad. Only meaningful with {@link #integratePublishedWrenches}.
+     *
+     * @param perSecond the fraction of velocity lost per second, as {@code v *= exp(-perSecond * dt)}
+     */
+    public void linearDamping(double perSecond) {
+        if (!(perSecond >= 0.0) || !Double.isFinite(perSecond)) {
+            throw new IllegalArgumentException("damping must be finite and non-negative, got " + perSecond);
+        }
+        this.linearDampingPerSecond = perSecond;
+    }
+
     public void integratePublishedWrenches(boolean enabled) {
         this.integratePublishedWrenches = enabled;
     }
@@ -629,7 +646,8 @@ public final class FakeShipWorld {
         double mass = ship.mass().massKg();
         Rotation rotation = ship.frame().rotation();
         WorldVector forceInWorld = rotation.rotate(wrench.forceNewtons());
-        WorldVector linear = ship.linearVelocity().plus(forceInWorld.scaled(step / mass));
+        WorldVector linear = ship.linearVelocity().plus(forceInWorld.scaled(step / mass))
+                .scaled(Math.exp(-linearDampingPerSecond * step));
         ModelVector angularDeltaInModel =
                 inverseTimes(ship.momentOfInertia(), wrench.torqueNewtonMetres()).scaled(step);
         WorldVector angular = ship.angularVelocity().plus(rotation.rotate(angularDeltaInModel));

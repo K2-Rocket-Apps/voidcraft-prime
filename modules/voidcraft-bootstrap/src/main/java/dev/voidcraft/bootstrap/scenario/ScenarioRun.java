@@ -179,6 +179,11 @@ public final class ScenarioRun {
     void tick(long tick) {
         lastTick = tick;
         if (!lifecycle.advancing()) {
+            // An ended run keeps its battlefield for inspection, seats and locks included, so its
+            // crews stay seated until it is stopped.
+            if (lifecycle.ended()) {
+                context.crew().maintain(context.now());
+            }
             return;
         }
         long began = System.nanoTime();
@@ -290,11 +295,28 @@ public final class ScenarioRun {
     }
 
     private void fail(ScenarioStep step, String reason) {
+        failWith("step " + step.label() + ": " + reason);
+    }
+
+    private void failWith(String reason) {
         lifecycle = ScenarioLifecycle.FAILED;
-        failure = "step " + step.label() + ": " + reason;
+        failure = reason;
         LOGGER.warn("[{}] FAILED at {}", definition.title(), failure);
         beat("FAILED at " + failure);
-        beat("The battlefield stays for inspection. /voidcraftdev scenario stop removes it.");
+        if (!context.ships().isEmpty()) {
+            beat("The battlefield stays for inspection. /voidcraftdev scenario stop removes it.");
+        }
+    }
+
+    /**
+     * Fails the run for something that went wrong outside any step.
+     *
+     * @param reason what
+     */
+    void broke(String reason) {
+        if (lifecycle.advancing()) {
+            failWith(reason);
+        }
     }
 
     /**

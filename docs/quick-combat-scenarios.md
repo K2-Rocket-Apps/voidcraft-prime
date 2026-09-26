@@ -59,9 +59,13 @@ pre-empts them, and nothing here is a parallel ship simulation for them to reuse
    conduits and components first — through `RepairSystem`. Discovery re-authors what was rebuilt,
    the power graph rejoins and the thrusters are fed again.
 8. **The finish.** The Resolute fires volleys until the raider's plant is gone.
-9. **Outcome.** `Raider DISABLED`, once all three hold: its weapons and array are served 0 W, its
-   contact on the Resolute has aged out, and its gunner's Launch press is refused at the console
-   for want of a designation. Loss of power alone is not enough (#239).
+9. **Outcome.** `Raider DISABLED`, once all of these hold, each read from committed state or a real
+   console press: its launcher and array are served 0 W with no generation on the launcher's
+   network; its spinal mount cannot fire — whatever charge its capacitor still held has been fired
+   by its own gunner and a last Fire press is rejected `INSUFFICIENT_RESOURCE`; its contact on the
+   Resolute has aged out; and its gunner's Launch press is refused at the console for want of a
+   designation (`NO_DESIGNATION`). Loss of power alone is not enough: an unpowered tube still
+   launches (#239), and a capacitor keeps its charge.
 
 ## Ambush
 
@@ -74,11 +78,15 @@ fire together — two torpedoes and a beam in the air at once, from two bearings
 A with beam and torpedo, repairs whatever the ambush cut, then her gunner presses Next Target until
 the designation moves to Raider B (**TARGET CHANGE**), locks it, and fires salvo after salvo while
 both raiders keep launching as long as they have power. The outcome is `Raider B DISABLED`, read
-the same way as the dogfight's.
+the same way as the dogfight's, plus the ambush's own proof.
 
-What it proves beyond the dogfight: two contacts in one seat's knowledge, a designation cycled
-between them with the console's own Next Target, two attackers' hits committed against one hull on
-different shield regions, and several rounds in flight at once.
+What it proves beyond the dogfight, each checked rather than narrated: two contacts in one seat's
+knowledge; a designation cycled between them with the console's own Next Target; hits from **both**
+raiders committed against one hull — attributed by the damage pipeline's own cause references, so
+a shot is counted only if the plan it caused committed; and at least two rounds in flight at once.
+The run fails if either raider's hits never land. The outcome names the shield regions each
+raider struck; at 28 degrees both usually strike the Warden's PORT region, and the scenario reports
+that rather than claiming otherwise.
 
 ## Damage Control
 
@@ -103,20 +111,41 @@ distance and a beam is drawn from its mount on a ship the client must have. Prog
 chat lines tagged with the scenario, one per event that matters — a shield collapsing, a conduit
 destroyed, an alert raised or cleared, a repair finished — never one per tick.
 
-## If it will not start
+## Where it builds, and if it will not
 
-The command refuses, with the reason, rather than build anywhere unsafe:
+The arena is tried in front of you, then to your left, your right and behind you, each with its
+nearest edge about 24 m away. Each candidate is force-loaded and judged only once every chunk under
+it has loaded (on a fresh world that means generating them, which is the slow part of starting);
+a chunk that is not loaded is never guessed at. A candidate is refused, with the reason, when it
+touches Valkyrien Skies shipyard space, would reach the build limit, has no ground under it, or has
+something in it a heightmap cannot see — an entity, or anybody's ship — which the refusal names.
+Dimensions with a roof (the Nether) are refused outright. The pads go one block above the highest
+block anywhere in the footprint, so nothing you built is ever replaced, but the arena needs about
+231 × 115 blocks (231 × 161 for the ambush) of open sky.
 
-- **no safe arena near you** — it tries in front of you, to your left, to your right and behind
-  you, each about 24 m away, and refuses each one that touches Valkyrien Skies shipyard space,
-  would reach the build limit, or has an entity standing in it. The arena is built on top of the
-  highest surface in its footprint, so it never replaces anything you built, but it needs roughly
-  230 × 115 blocks (330 × 170 for the ambush) of open sky. Move somewhere flatter or higher.
+If no candidate is safe, the run reports `FAILED at step survey: no safe arena near you: ...` a few
+moments after it starts, with one reason per direction; nothing was built, so it frees itself and
+the next command can start at once. Other refusals are immediate:
+
 - **another scenario holds the battlefield** — `stop` it first.
 - **from the console** — the console has no position; give one: `scenario dogfight 0 -60 0`.
 
 If a step waits too long, the run fails with that step's own diagnosis (for example the array's
 served watts, or the lock's state and cause) and leaves the battlefield standing for inspection.
+
+Things worth knowing before you type it in a world you care about:
+
+- The pads are packed ice, which is opaque: while a battlefield stands, the ground under it is
+  dark. A pad can float well above a base when the footprint has something tall in it.
+- A dogfight holds about 130 chunks force-loaded for the arena and 49 for each ship's shipyard; an
+  ambush about 340 in all. They are released on `stop`. `forceload query` lists them.
+- Until you `stop`, every camera cut moves you again; you are a spectator for the whole run.
+- If you disconnect while watching, you are put back where you started, in your own game mode,
+  before the server saves you. If you were offline when someone else stopped the scenario, you are
+  put back when you rejoin.
+- A server crash mid-scenario cannot run the cleanup. Afterwards, the ships are the ones whose slug
+  starts `voidcraft-scenario-` (`/vs delete @v[slug=...]`), `forceload query` shows the forced
+  chunks, and the observer may need `/gamemode`.
 
 ## What is real, and what is substituted
 
@@ -126,9 +155,10 @@ served watts, or the lock's state and cause) and leaves the battlefield standing
 | Helm maneuvers through `HelmManeuvers`, `FlightController`, `ControlAllocator`, P10 thrust on the Valkyrien Skies body | — |
 | Contacts, deepening and aging from the sensor sweep and knowledge ledger; locks from the lock registry; designations from Next Target | — |
 | Beams, torpedoes, magazines, arming, guidance, shield absorption and collapse, damage commit, conduit and component loss, power topology, decompression, alerts | — |
-| Repairs through `RepairSystem`: its work orders, hazard gate, durations, revision-fenced commit and material consume/refund | The damage controller has no body, so `ScenarioCrewRoster` admits scenario crew without the tool-in-hand, reach and permission checks, only for the ship they crew, and supplies their material from a locker instead of an inventory |
+| Repairs through `RepairSystem`: its work orders, hazard gate, durations, revision-fenced commit and material consume/refund | The damage controller has no body, so `ScenarioCrewRoster` admits scenario crew without holding the recipe's tool (of any kind), without the reach check and without a player's permission level, only for the ship they crew. Their material comes from a locker the script restocks before every order, so material is never the constraint it is for a player |
 | Discovery authors every component from placed blocks | Hull blocks are committed with `ShipBlockPort.commit` (the path `fixture cascade` uses), not placed by a player |
 | The damage protection policy judges every hit | Scenario ships are claimed in memory (`ScopedDamageClaims`) for the run instead of in the operator's `damage-claims.txt`, which a scenario must not rewrite; the file still speaks first and a scoped claim never covers a ship the file names |
 | The warp cores' own thermal model | The engineer caps each core at 450 W through the Engineering station, because a placed core cannot shed its declared 1024 W (#241) |
 | — | Ships are created with the Valkyrien Skies assembler item on a stone plate and deleted with `vs delete` by slug, because 2.4.11 publishes no creation or deletion API. Ships are placed once when they are created and never moved by the scenario afterwards |
 | — | You are moved in spectator mode; nothing about you is used by the fight |
+| — | Damage claims let each side's gunners hit only the other side's ships, never their own side's |

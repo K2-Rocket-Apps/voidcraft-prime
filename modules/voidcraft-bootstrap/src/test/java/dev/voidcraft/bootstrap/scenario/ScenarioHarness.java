@@ -313,6 +313,11 @@ final class ScenarioHarness {
     private long lastAlertRefresh = Long.MIN_VALUE;
 
     ScenarioHarness() {
+        // Published thrust moves the hull, so a Helm burn is a maneuver here as it is live.
+        world.integratePublishedWrenches(true);
+        // Standing in for the packed-ice pad's friction: live, All Stop leaves a hull with no
+        // reverse thrust to friction, and it comes to rest within a couple of seconds.
+        world.linearDamping(1.5);
         ComponentTypeCatalog types = new ComponentTypeCatalog();
         types.register(ShieldEmitterTypes.emitterDescriptor());
         ThrusterTypes.registerInto(types);
@@ -355,7 +360,8 @@ final class ScenarioHarness {
                 registry, new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new),
                 Optional.of(journal));
         allocation = new PowerAllocationSystem(registry, power, Optional.of(journal));
-        reactors = new ReactorThermalSystem(registry, power, allocation, ReactorTuning.defaults(), Optional.of(journal));
+        reactors = new ReactorThermalSystem(registry, power, allocation, ReactorTuning.defaults(),
+                Optional.of(journal));
         allocation.governGeneration(reactors);
 
         alertFeed = new ShipAlertFeed(
@@ -675,7 +681,8 @@ final class ScenarioHarness {
                 StationRole role = CONSOLES.get(sample.type());
                 if (role != null) {
                     stationGateway.bindPlacedStation(
-                            world.frameOf(ship.ship()).dimension(), sample.cell(), role, SHARING.get(role), world.tick());
+                            world.frameOf(ship.ship()).dimension(), sample.cell(), role, SHARING.get(role),
+                                    world.tick());
                 }
             }
         }

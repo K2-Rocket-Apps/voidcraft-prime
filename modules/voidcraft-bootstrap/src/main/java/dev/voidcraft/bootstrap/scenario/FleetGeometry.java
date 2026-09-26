@@ -104,7 +104,8 @@ public final class FleetGeometry {
      * @param aim the warship's aim point
      * @return the launcher's plate-relative height and z
      */
-    public static ScenarioHulls.RaiderLayout raiderLayout(ShipFrame raiderFrame, BlockCell plateCentre, WorldPoint aim) {
+    public static ScenarioHulls.RaiderLayout raiderLayout(ShipFrame raiderFrame, BlockCell plateCentre,
+            WorldPoint aim) {
         ModelPoint local = raiderFrame.toModel(aim);
         return new ScenarioHulls.RaiderLayout(
                 (int) Math.floor(local.y()) - plateCentre.y(), (int) Math.floor(local.z()) - plateCentre.z());
@@ -149,7 +150,8 @@ public final class FleetGeometry {
      * @param toward the ship whose side of the subject the camera stands on
      * @return the eye point, or empty when no point satisfies the reach
      */
-    public static java.util.Optional<WorldPoint> shot(WorldPoint subject, java.util.List<WorldPoint> others, WorldPoint toward) {
+    public static java.util.Optional<WorldPoint> shot(WorldPoint subject, java.util.List<WorldPoint> others,
+            WorldPoint toward) {
         double dx = toward.x() - subject.x();
         double dz = toward.z() - subject.z();
         double length = Math.sqrt(dx * dx + dz * dz);

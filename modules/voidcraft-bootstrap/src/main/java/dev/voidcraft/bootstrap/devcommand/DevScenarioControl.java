@@ -28,7 +28,8 @@ public interface DevScenarioControl {
         }
 
         @Override
-        public List<String> start(String id, DimensionKey dimension, WorldPoint origin, float yaw, Optional<UUID> player) {
+        public List<String> start(String id, DimensionKey dimension, WorldPoint origin, float yaw,
+                Optional<UUID> player) {
             throw new DevCommandException("no scenarios are available on this server");
         }
 

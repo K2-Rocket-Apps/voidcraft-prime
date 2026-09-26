@@ -36,7 +36,11 @@ public final class ScenarioDamageLedger implements DamageCommitObserver {
         static final Tally NONE = new Tally(0, 0, 0, "", -1L);
     }
 
+    /** The most distinct hit causes remembered per watched ship. */
+    static final int MAX_CAUSES = 256;
+
     private final Map<ShipKey, Tally> watched = new LinkedHashMap<>();
+    private final Map<ShipKey, java.util.Set<String>> causes = new LinkedHashMap<>();
 
     /**
      * Starts watching a ship.
@@ -58,6 +62,7 @@ public final class ScenarioDamageLedger implements DamageCommitObserver {
      */
     public void forget(ShipKey ship) {
         watched.remove(Objects.requireNonNull(ship, "ship"));
+        causes.remove(ship);
     }
 
     /**
@@ -66,6 +71,17 @@ public final class ScenarioDamageLedger implements DamageCommitObserver {
      */
     public Optional<Tally> tally(ShipKey ship) {
         return Optional.ofNullable(watched.get(ship));
+    }
+
+    /**
+     * The cause references of every plan committed against a watched ship, so a hit can be
+     * attributed to the shot that caused it.
+     *
+     * @param ship a watched ship
+     * @return the causes, bounded, oldest first
+     */
+    public java.util.Set<String> causesOn(ShipKey ship) {
+        return java.util.Set.copyOf(causes.getOrDefault(ship, java.util.Set.of()));
     }
 
     /** @return how many ships are watched */
@@ -84,6 +100,11 @@ public final class ScenarioDamageLedger implements DamageCommitObserver {
             if (mutation instanceof BlockMutation.RemoveBlock) {
                 removed++;
             }
+        }
+        java.util.Set<String> seen = causes.computeIfAbsent(plan.ship().ship(),
+                ignored -> new java.util.LinkedHashSet<>());
+        if (seen.size() < MAX_CAUSES) {
+            seen.add(plan.causeRef());
         }
         watched.put(plan.ship().ship(), new Tally(before.plans() + 1, before.blocksRemoved() + removed,
                 before.componentStrikes() + plan.componentStrikes().size(), plan.causeRef(), tick.tick()));

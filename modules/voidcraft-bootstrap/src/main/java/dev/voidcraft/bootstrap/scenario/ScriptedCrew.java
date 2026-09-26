@@ -11,6 +11,7 @@ import dev.voidcraft.model.repair.RepairResult;
 import dev.voidcraft.model.repair.RepairTask;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.station.CommandAcknowledgement;
+import dev.voidcraft.model.station.CommandStatus;
 import dev.voidcraft.model.station.CommandEnvelope;
 import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.station.CommandTarget;
@@ -76,15 +77,17 @@ public final class ScriptedCrew {
     /** The most seats one run may hold. */
     static final int ACTORS_PER_RUN = 64;
 
-    /** How many drain answers are remembered per run. */
-    static final int MAX_REMEMBERED_DRAINS = 512;
+    /**
+     * How many drain answers are remembered per seat, newest kept: a script only ever asks about
+     * the press it just made, so older answers are evicted rather than refusing new ones.
+     */
+    static final int MAX_REMEMBERED_DRAINS = 128;
 
     private final ScenarioSystems systems;
     private final int run;
     private final List<CrewSeat> seats = new ArrayList<>();
     private final Map<SessionKey, Map<Long, CommandAcknowledgement>> drains = new LinkedHashMap<>();
     private final List<String> history = new ArrayList<>();
-    private int remembered;
 
     /**
      * @param systems the production systems
@@ -182,11 +185,10 @@ public final class ScriptedCrew {
     public void observe(List<CommandAcknowledgement> drained) {
         for (CommandAcknowledgement ack : drained) {
             Map<Long, CommandAcknowledgement> bySequence = drains.get(ack.session());
-            if (bySequence == null || remembered >= MAX_REMEMBERED_DRAINS) {
+            if (bySequence == null) {
                 continue;
             }
             bySequence.put(ack.sequence(), ack);
-            remembered++;
         }
     }
 
@@ -194,11 +196,14 @@ public final class ScriptedCrew {
      * The drain's answer to an action, once the bus has decided it.
      *
      * @param action the action
-     * @return the answer, empty until the drain that decides it
+     * @return the answer, empty until the drain that decides it; a press refused when it was
+     *     submitted answers with that refusal at once
      */
     public Optional<CommandAcknowledgement> drainOf(CrewAction action) {
-        return action.submitted().flatMap(ack -> Optional.ofNullable(
-                drains.getOrDefault(ack.session(), Map.of()).get(ack.sequence())));
+        return action.submitted().flatMap(ack -> ack.status() == CommandStatus.ACCEPTED
+                // Refused at stages 0-3: that answer is final and no drain will ever decide it.
+                ? Optional.ofNullable(drains.getOrDefault(ack.session(), Map.of()).get(ack.sequence()))
+                : Optional.of(ack));
     }
 
     // -----------------------------------------------------------------
@@ -347,8 +352,14 @@ public final class ScriptedCrew {
             return refused(seat, what, "SHIP_UNAVAILABLE");
         }
         CommandAcknowledgement ack = systems.gateway().submit(new CommandEnvelope(
-                seat.session(), seat.takeSequence(), kind, handle, seat.station().id(), target, payload), systems.now());
-        drains.computeIfAbsent(seat.session(), ignored -> new LinkedHashMap<>());
+                seat.session(), seat.takeSequence(), kind, handle, seat.station().id(), target, payload),
+                        systems.now());
+        drains.computeIfAbsent(seat.session(), ignored -> new LinkedHashMap<>() {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<Long, CommandAcknowledgement> eldest) {
+                return size() > MAX_REMEMBERED_DRAINS;
+            }
+        });
         CrewAction action = new CrewAction(seat, what, Optional.of(ack), Optional.empty());
         record(action.describe());
         return action;

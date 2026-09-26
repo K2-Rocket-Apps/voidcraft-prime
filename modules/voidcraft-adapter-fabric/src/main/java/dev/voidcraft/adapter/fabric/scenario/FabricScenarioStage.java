@@ -10,12 +10,15 @@ import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.UUID;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -55,19 +58,90 @@ public final class FabricScenarioStage implements ScenarioStage {
     /** The most chunks one force-load may touch. */
     static final int MAX_FORCED_CHUNKS = 512;
 
+    /** The stage of the running server, for the connection hooks; null between servers. */
+    private static volatile FabricScenarioStage current;
+
+    private static boolean hooksRegistered;
+
     private final MinecraftServer server;
     private final ScenarioShipFactory ships;
+
+    /** Observers being moved, by player: what to put back. */
+    private final Map<UUID, ObserverSnapshot> observing = new HashMap<>();
+
+    /** Observers who were offline when the run was stopped: put back when they rejoin. */
+    private final Map<UUID, ObserverSnapshot> pendingRejoin = new HashMap<>();
 
     public FabricScenarioStage(MinecraftServer server, ScenarioShipFactory ships) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
+        registerHooks();
+        current = this;
+    }
+
+    /**
+     * An observer who leaves is put back before the server saves them, so nobody ever logs back in
+     * as a spectator hanging over a battlefield; and one who was offline when the run was stopped is
+     * put back when they rejoin. Registered once per process; each hook acts on the current server's
+     * stage.
+     */
+    private static synchronized void registerHooks() {
+        if (hooksRegistered) {
+            return;
+        }
+        hooksRegistered = true;
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            FabricScenarioStage stage = current;
+            if (stage != null && stage.server == server) {
+                stage.leaving(handler.getPlayer());
+            }
+        });
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            FabricScenarioStage stage = current;
+            if (stage != null && stage.server == server) {
+                stage.joined(handler.getPlayer());
+            }
+        });
+    }
+
+    private void leaving(ServerPlayer player) {
+        ObserverSnapshot snapshot = observing.remove(player.getUUID());
+        if (snapshot != null && apply(player, snapshot)) {
+            LOGGER.info("scenario observer {} left; put back where they were before they are saved",
+                    player.getGameProfile().getName());
+        }
+    }
+
+    private void joined(ServerPlayer player) {
+        ObserverSnapshot snapshot = pendingRejoin.remove(player.getUUID());
+        if (snapshot != null && apply(player, snapshot)) {
+            player.sendSystemMessage(Component.literal("The scenario you were watching was stopped; you are back"
+                    + " where you were when it started."));
+        }
     }
 
     @Override
     public Optional<BuildLimits> buildLimits(DimensionKey dimension) {
         ServerLevel level = level(dimension);
         return level == null ? Optional.empty()
-                : Optional.of(new BuildLimits(level.getMinBuildHeight(), level.getMaxBuildHeight()));
+                : Optional.of(new BuildLimits(level.getMinBuildHeight(), level.getMaxBuildHeight(),
+                        level.dimensionType().hasCeiling()));
+    }
+
+    @Override
+    public boolean areaLoaded(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        ServerLevel level = level(dimension);
+        if (level == null) {
+            return false;
+        }
+        for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
+            for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
+                if (!level.hasChunk(cx, cz) || !level.areEntitiesLoaded(ChunkPos.asLong(cx, cz))) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     @Override
@@ -76,10 +150,14 @@ public final class FabricScenarioStage implements ScenarioStage {
         if (level == null) {
             return OptionalInt.empty();
         }
+        // getHeight answers the build floor for a chunk that is not loaded rather than loading
+        // it, which would read as empty sky over whatever is really there: refuse instead.
+        if (!areaLoaded(dimension, minX, minZ, maxX, maxZ)) {
+            return OptionalInt.empty();
+        }
         int highest = Integer.MIN_VALUE;
         for (int x = minX; x <= maxX; x++) {
             for (int z = minZ; z <= maxZ; z++) {
-                // The first free y above every block in the column, loading the chunk if need be.
                 highest = Math.max(highest, level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1);
             }
         }
@@ -87,15 +165,23 @@ public final class FabricScenarioStage implements ScenarioStage {
     }
 
     @Override
-    public boolean anyEntityIn(DimensionKey dimension, BlockRegion region, Optional<UUID> except) {
+    public Optional<String> obstruction(DimensionKey dimension, BlockRegion region, Optional<UUID> except) {
         ServerLevel level = level(dimension);
         if (level == null) {
-            return true;
+            return Optional.of("the dimension is not loaded");
         }
         AABB box = new AABB(region.min().x(), region.min().y(), region.min().z(),
                 region.max().x() + 1.0, region.max().y() + 1.0, region.max().z() + 1.0);
-        return !level.getEntities((net.minecraft.world.entity.Entity) null, box,
-                entity -> except.map(uuid -> !entity.getUUID().equals(uuid)).orElse(true)).isEmpty();
+        List<net.minecraft.world.entity.Entity> found = level.getEntities((net.minecraft.world.entity.Entity) null, box,
+                entity -> except.map(uuid -> !entity.getUUID().equals(uuid)).orElse(true));
+        if (!found.isEmpty()) {
+            net.minecraft.world.entity.Entity first = found.get(0);
+            return Optional.of(found.size() + " entit" + (found.size() == 1 ? "y" : "ies") + ", first "
+                    + BuiltInRegistries.ENTITY_TYPE.getKey(first.getType()) + " at "
+                    + first.blockPosition().toShortString());
+        }
+        return ships.shipIntersecting(dimension, region.min().x(), region.min().y(), region.min().z(),
+                region.max().x(), region.max().y(), region.max().z());
     }
 
     @Override
@@ -195,8 +281,8 @@ public final class FabricScenarioStage implements ScenarioStage {
     }
 
     @Override
-    public boolean deleteShip(ShipKey ship) {
-        return ships.deleteShip(ship);
+    public boolean deleteShip(PlateTicket ticket) {
+        return ships.deleteShip(ticket.engineShipId());
     }
 
     @Override
@@ -206,17 +292,20 @@ public final class FabricScenarioStage implements ScenarioStage {
             return Optional.empty();
         }
         ResourceLocation dimension = online.serverLevel().dimension().location();
-        return Optional.of(new ObserverSnapshot(player,
+        ObserverSnapshot snapshot = new ObserverSnapshot(player,
                 new DimensionKey(dimension.getNamespace(), dimension.getPath()),
                 new WorldPoint(online.getX(), online.getY(), online.getZ()),
-                online.getYRot(), online.getXRot(), online.gameMode.getGameModeForPlayer().getName()));
+                online.getYRot(), online.getXRot(), online.gameMode.getGameModeForPlayer().getName());
+        observing.put(player, snapshot);
+        return Optional.of(snapshot);
     }
 
     @Override
     public boolean placeObserver(UUID player, DimensionKey dimension, WorldPoint eye, WorldPoint lookAt) {
         ServerPlayer online = server.getPlayerList().getPlayer(player);
         ServerLevel level = level(dimension);
-        if (online == null || level == null) {
+        if (online == null || level == null || !observing.containsKey(player) || online.serverLevel() != level) {
+            // Offline, already handed back, or gone to another dimension: leave them be.
             return false;
         }
         // Spectator: the observer cannot be struck, suffocated or knocked off, and cannot touch the
@@ -233,15 +322,27 @@ public final class FabricScenarioStage implements ScenarioStage {
 
     @Override
     public boolean restoreObserver(ObserverSnapshot snapshot) {
+        if (observing.remove(snapshot.player()) == null) {
+            // Put back already, when they left.
+            return true;
+        }
         ServerPlayer online = server.getPlayerList().getPlayer(snapshot.player());
+        if (online == null) {
+            pendingRejoin.put(snapshot.player(), snapshot);
+            return false;
+        }
+        return apply(online, snapshot);
+    }
+
+    private boolean apply(ServerPlayer player, ObserverSnapshot snapshot) {
         ServerLevel level = level(snapshot.dimension());
-        if (online == null || level == null) {
+        if (level == null) {
             return false;
         }
         GameType mode = GameType.byName(snapshot.gameMode(), GameType.SURVIVAL);
-        online.teleportTo(level, snapshot.position().x(), snapshot.position().y(), snapshot.position().z(),
+        player.teleportTo(level, snapshot.position().x(), snapshot.position().y(), snapshot.position().z(),
                 snapshot.yaw(), snapshot.pitch());
-        online.setGameMode(mode);
+        player.setGameMode(mode);
         return true;
     }
 

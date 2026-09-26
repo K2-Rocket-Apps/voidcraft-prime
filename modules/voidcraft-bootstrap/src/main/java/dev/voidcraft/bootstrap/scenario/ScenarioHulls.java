@@ -121,8 +121,16 @@ public final class ScenarioHulls {
      */
     static final int WALL_BACK = -11;
 
-    /** The plant's depth: six layers behind the armour, as Issue #171's raider had it. */
-    static final int PLANT_X = -6;
+    /**
+     * The plant's cell, on the wall's centre of mass. A guided round steers at the centre of mass,
+     * so its craters dig along the line to it; a plant a block off that line is passed by, and the
+     * rounds after it tunnel out of the back. Measured live on a fitted raider (Valkyrien Skies'
+     * own masses): the centre of mass sits at ship-local x -4.25, y 9.5, z launcherZ + 5.0, that is
+     * in cell (-5, 9, launcherZ + 5). Both ships stand on pads at one height and the raider is laid
+     * out from the same offsets every run, so the cell does not move between runs.
+     */
+    static final int PLANT_X = -5;
+    static final int PLANT_Y = 9;
     static final int BACK_RUN_X = WALL_BACK - 1;
 
     /**
@@ -150,13 +158,13 @@ public final class ScenarioHulls {
 
         /** @return the cell of the plant's forward core */
         public BlockCell plant() {
-            return new BlockCell(PLANT_X, 10, launcherZ + 4);
+            return new BlockCell(PLANT_X, PLANT_Y, launcherZ + 4);
         }
     }
 
     /**
-     * Issue #171's raider: an armoured wall thirty columns wide on stone ballast, with its plant eight
-     * layers back on the wall's measured centre of mass, and its mounts, array and emitters standing
+     * Issue #171's raider: an armoured wall thirty columns wide on stone ballast, with its plant on the
+     * wall's measured centre of mass, and its mounts, array and emitters standing
      * proud of the armour, facing {@code +X}.
      *
      * <p>A guided round steers at its target's centre of mass, so where the mass is decides where the
@@ -196,7 +204,7 @@ public final class ScenarioHulls {
         ship.fill(new BlockCell(WALL_BACK, 1, zLow), new BlockCell(WALL_FRONT, 4, zHigh), STONE);
         ship.fill(new BlockCell(WALL_FRONT, 5, zLow), new BlockCell(WALL_FRONT, top, zHigh), ARMOUR);
         ship.fill(new BlockCell(WALL_BACK, 5, zLow), new BlockCell(WALL_FRONT - 1, top, zHigh), PLATING);
-        int plantY = 10;
+        int plantY = PLANT_Y;
         int plantZ = lz + 4;
         ship.set(new BlockCell(PLANT_X, plantY, plantZ), PowerTypes.REACTOR_CORE_BLOCK);
         ship.set(new BlockCell(PLANT_X, plantY, plantZ + 1), PowerTypes.REACTOR_CORE_BLOCK);

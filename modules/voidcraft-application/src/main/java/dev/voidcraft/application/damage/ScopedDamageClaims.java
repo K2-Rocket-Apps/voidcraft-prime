@@ -14,11 +14,12 @@ import java.util.Optional;
  * the only alternative to this is rewriting {@code damage-claims.txt} under the operator — which is
  * what Issue #171's live rig did, and what a one-command scenario must not do to a world a player
  * actually owns. So a scope (one scenario run) grants a claim per ship it made, the policy consults
- * those grants before the file, and revoking the scope removes every one of them at once.
+ * those grants only for a ship the file does not claim, and revoking the scope removes every one of
+ * them at once.
  *
- * <p>A grant is refused for a ship the file already claims. The two sources never both speak for
- * one ship, so there is no precedence rule to get wrong: a scoped ship is judged by its scope, and
- * every other ship exactly as before. Nothing here widens who may hit a ship the operator claimed.
+ * <p>A grant is refused for a ship the file already claims, so nothing here widens who may hit a
+ * ship the operator claimed. If the operator later reloads the file to claim a scoped ship, the file
+ * speaks for it from then on: it is always consulted first.
  *
  * <p>Bounded, and thread-safe for the one writer and many readers a server has: the policy reads an
  * immutable snapshot, so a hit resolved on a worker never sees half a grant.

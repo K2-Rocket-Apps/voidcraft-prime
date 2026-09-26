@@ -102,8 +102,22 @@ public final class ScenarioManager {
         if (run == null) {
             return;
         }
-        run.context().crew().observe(drained);
-        run.tick(systems.now().tick());
+        try {
+            run.context().crew().observe(drained);
+            run.tick(systems.now().tick());
+        } catch (RuntimeException broken) {
+            // A scenario is developer tooling: whatever it trips over fails the run, never the tick.
+            LOGGER.error("scenario {} threw outside a step", run.definition().id(), broken);
+            run.broke(broken.getClass().getSimpleName() + ": " + broken.getMessage());
+        }
+        if (run.lifecycle() == ScenarioLifecycle.FAILED && run.context().ships().isEmpty()) {
+            // Nothing was built, so there is no battlefield to inspect: give back what the survey
+            // held and free the slot, so the next attempt is not refused for this one.
+            List<String> lines = cleanUp(run);
+            run.context().stage().announce(run.context().request().player(), "[" + run.definition().title()
+                    + "] Nothing was built, so nothing is left standing; the next scenario can start now.");
+            lines.forEach(line -> LOGGER.info("scenario auto-cleanup: {}", line));
+        }
     }
 
     /**

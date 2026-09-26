@@ -57,6 +57,9 @@ client_bootstrap="modules/voidcraft-adapter-fabric-client/src/main/java/dev/void
 mkdir -p "${out_dir}" "${run_dir}" "${client_dir}"
 backup_dir="$(mktemp -d)"
 
+server_pattern="-Dfabric.dli.config=${repository_root}/.gradle/loom-cache/launch.cfg -Dfabric.dli.env=server"
+started_server=""
+
 restore() {
     set +e
     if [ -f "${state_file}" ]; then
@@ -68,10 +71,15 @@ restore() {
     [ -n "${client_group:-}" ] && kill -TERM "-${client_group}" 2>/dev/null && sleep 5 \
         && kill -KILL "-${client_group}" 2>/dev/null
     [ -n "${xvfb_pid:-}" ] && kill "${xvfb_pid}" 2>/dev/null
-    pkill -f -- "-Dfabric.dli.config=${repository_root}/.gradle/loom-cache/launch.cfg -Dfabric.dli.env=server" \
-        2>/dev/null
+    # Only the server this script started: the guard below refused to run beside any other.
+    [ -n "${started_server}" ] && pkill -f -- "${server_pattern}" 2>/dev/null
     rm -f "${harness_dst}"
     [ -f "${backup_dir}/client-bootstrap" ] && cp "${backup_dir}/client-bootstrap" "${client_bootstrap}"
+    if [ -f "${backup_dir}/server.properties" ]; then
+        cp "${backup_dir}/server.properties" "${run_dir}/server.properties"
+    elif [ -n "${wrote_properties:-}" ]; then
+        rm -f "${run_dir}/server.properties"
+    fi
     rm -rf "${backup_dir}"
 }
 trap restore EXIT
@@ -91,6 +99,11 @@ fi
 # NoClassDefFoundError on the first start, which a player's command reports as nothing at all.
 if pgrep -f 'org.gradle.wrapper.GradleWrapperMain|GradleDaemon' > /dev/null; then
     echo "another Gradle build is running; it would recompile classes under the live server. Wait for it." >&2
+    trap - EXIT
+    exit 2
+fi
+if pgrep -f -- "${server_pattern}" > /dev/null; then
+    echo "a development server from this checkout is already running (an IDE, or an earlier run); stop it first" >&2
     trap - EXIT
     exit 2
 fi
@@ -117,6 +130,8 @@ printf 'eula=true\n' > "${run_dir}/eula.txt"
 : > "${server_log}"
 : > "${client_log}"
 rm -f "${video}"
+[ -f "${run_dir}/server.properties" ] && cp "${run_dir}/server.properties" "${backup_dir}/server.properties"
+wrote_properties=1
 server_port="$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')"
 cat > "${run_dir}/server.properties" <<PROPERTIES
 level-name=${level_name}
@@ -168,12 +183,14 @@ witness() {
         grep -qE "WITNESS ${seq_no} " "${client_log}" && return 0
         sleep 1; waited=$((waited + 1))
     done
-    return 0
+    remember WITNESS_LOST "${seq_no} $*"
+    return 1
 }
 
 start_client() {
     Xvfb "${display_number}" -screen 0 1280x720x24 -nolisten tcp > "${out_dir}/xvfb.log" 2>&1 &
     xvfb_pid=$!
+    remember XVFB_PID "${xvfb_pid}"
     sleep 2
     DISPLAY="${display_number}" setsid ./gradlew runClient --no-daemon --console=plain \
         --args="--gameDir ${client_dir} --width 1280 --height 720 --username ${player} --quickPlayMultiplayer 127.0.0.1:${server_port}" \
@@ -182,7 +199,6 @@ start_client() {
     sleep 1
     client_group="$(ps -o pgid= -p "${client_pid}" 2>/dev/null | tr -d ' ' || true)"
     remember CLIENT_GROUP "${client_group}"
-    remember XVFB_PID "${xvfb_pid}"
 }
 
 start_recording() {
@@ -217,9 +233,9 @@ drive() {
     echo "gamerule doDaylightCycle false"
     sleep 8
     start_recording
-    witness mark START
+    witness mark START || { echo stop; return 0; }
     # THE command. Everything after this line only reads.
-    witness command "voidcraftdev scenario ${scenario}"
+    witness command "voidcraftdev scenario ${scenario}" || { echo stop; return 0; }
     local outcome
     outcome="$(await_outcome 0 0)"
     remember OUTCOME_1 "${outcome}"
@@ -234,7 +250,7 @@ drive() {
         echo "voidcraftdev ship list"
         sleep 4
         witness report AFTER-STOP
-        witness command "voidcraftdev scenario ${scenario}"
+        witness command "voidcraftdev scenario ${scenario}" || { echo stop; return 0; }
         outcome="$(await_outcome "$(count_server "\[${title}\] COMPLETED")" "$(count_server "\[${title}\] FAILED")")"
         remember OUTCOME_2 "${outcome}"
         sleep 4
@@ -253,6 +269,7 @@ drive() {
 }
 
 echo "==> dedicated server + client: one command, then hands off"
+started_server=1
 set +e
 drive | ./gradlew runServer --no-daemon --console=plain -Dvoidcraft.devCommands=true \
     2>&1 | tee -a "${server_log}" > /dev/null &
@@ -269,10 +286,24 @@ fi
 echo "==> result"
 grep -E "^OUTCOME_" "${state_file}" || true
 grep -E "\[${title}\]" "${server_log}" | sed -E 's/^.*\[voidcraft-scenario\/]: //' | tail -80 || true
+verdict=0
+check() {
+    if eval "$2"; then echo "  PASS $1"; else echo "  FAIL $1"; verdict=1; fi
+}
+starts="$(count_server 'starting scenario .* for [0-9a-f-]{36}$')"
 first="$(grep -E '^OUTCOME_1=' "${state_file}" | cut -d= -f2)"
-[ "${first}" = "COMPLETED" ] || exit 1
+echo "==> checks"
+check "the scenario COMPLETED from the player's one command" '[ "${first}" = "COMPLETED" ]'
+check "the witness acknowledged every command it was given" '! grep -q "^WITNESS_LOST=" "${state_file}"'
 if [ "${stop_restart}" = "--stop-restart" ]; then
     second="$(grep -E '^OUTCOME_2=' "${state_file}" | cut -d= -f2)"
-    [ "${second}" = "COMPLETED" ] || exit 1
+    check "the second start from the same server COMPLETED" '[ "${second}" = "COMPLETED" ]'
+    check "exactly two starts, both from the player" '[ "${starts}" = "2" ]'
+    check "both stops reported a complete cleanup" '[ "$(count_server "Cleanup complete: ships, pads")" -ge 2 ]'
+    check "no stop reported a cleanup problem" '[ "$(count_server "Cleanup finished with")" = "0" ]'
+    check "no ship left after either stop" '[ "$(count_server "\(Minecraft\) no active ships$")" -ge 2 ]'
+    check "no chunk left force-loaded" '[ "$(count_server "No force loaded chunks were found")" -ge 1 ]'
+else
+    check "exactly one start, from the player" '[ "${starts}" = "1" ]'
 fi
-exit 0
+exit "${verdict}"

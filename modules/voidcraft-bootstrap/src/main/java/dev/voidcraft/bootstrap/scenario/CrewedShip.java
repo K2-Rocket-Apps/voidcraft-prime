@@ -28,6 +28,43 @@ public final class CrewedShip {
     /** The actuators the last subsystem consequence left without power, for proving them fed again. */
     final java.util.Set<ComponentKey> starved = new java.util.LinkedHashSet<>();
 
+    /**
+     * The cause references of every shot this ship's gunner fired — {@code weapon:<mount>} and
+     * {@code projectile:<round>}, exactly as the damage pipeline records them — so a committed hit
+     * can be attributed to the ship that fired it. Bounded by the rounds and volleys a script fires.
+     */
+    final java.util.Set<String> causes = new java.util.LinkedHashSet<>();
+
+    /** Which shield region each committed shield hit on this ship struck, by the hit's cause. */
+    private final java.util.Map<String, dev.voidcraft.model.shield.ShieldRegion> shieldHits =
+            new java.util.LinkedHashMap<>();
+
+    /** The most shield hits remembered per ship. */
+    static final int MAX_SHIELD_HITS = 256;
+
+    void shieldHitBy(String causeRef, dev.voidcraft.model.shield.ShieldRegion region) {
+        if (shieldHits.size() < MAX_SHIELD_HITS || shieldHits.containsKey(causeRef)) {
+            shieldHits.put(causeRef, region);
+        }
+    }
+
+    /**
+     * The shield regions shots from one attacker struck on this ship, read from committed hits.
+     *
+     * @param attacker the ship that fired
+     * @return the regions its shots struck
+     */
+    java.util.Set<dev.voidcraft.model.shield.ShieldRegion> regionsStruckBy(CrewedShip attacker) {
+        java.util.Set<dev.voidcraft.model.shield.ShieldRegion> regions =
+                java.util.EnumSet.noneOf(dev.voidcraft.model.shield.ShieldRegion.class);
+        shieldHits.forEach((cause, region) -> {
+            if (attacker.causes.contains(cause)) {
+                regions.add(region);
+            }
+        });
+        return regions;
+    }
+
     /** @param name the ship's scenario name */
     public CrewedShip(String name) {
         this.name = Objects.requireNonNull(name, "name");

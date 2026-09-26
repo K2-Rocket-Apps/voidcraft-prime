@@ -39,10 +39,27 @@ public interface ScenarioShipFactory {
     boolean nameShip(ShipKey ship, String name);
 
     /**
-     * @param ship a ship
-     * @return whether the engine reports it gone
+     * Deletes an engine ship by its unique engine id.
+     *
+     * @param engineShipId the engine's id for the ship
+     * @return whether the engine no longer has it
      */
-    boolean deleteShip(ShipKey ship);
+    boolean deleteShip(long engineShipId);
+
+    /**
+     * Describes the first engine ship whose world bounds reach into a volume, of any owner.
+     *
+     * @param dimension the dimension
+     * @param minX lowest block x
+     * @param minY lowest block y
+     * @param minZ lowest block z
+     * @param maxX highest block x, inclusive
+     * @param maxY highest block y, inclusive
+     * @param maxZ highest block z, inclusive
+     * @return the ship and where it is, or empty when none does
+     */
+    Optional<String> shipIntersecting(DimensionKey dimension, int minX, int minY, int minZ, int maxX, int maxY,
+            int maxZ);
 
     /**
      * @param dimension the dimension

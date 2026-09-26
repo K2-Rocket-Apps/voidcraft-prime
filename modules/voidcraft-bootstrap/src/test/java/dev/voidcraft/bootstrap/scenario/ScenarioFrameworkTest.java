@@ -1,7 +1,6 @@
 package dev.voidcraft.bootstrap.scenario;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -65,12 +64,33 @@ class ScenarioFrameworkTest {
         manager.start("stuck", request());
         ScenarioRun run = manager.active().orElseThrow();
 
-        harness.runUntil(manager, 20, () -> run.lifecycle().ended());
+        harness.runUntil(manager, 20, () -> !run.lifecycle().advancing());
 
-        assertEquals(ScenarioLifecycle.FAILED, run.lifecycle());
         assertEquals("step lock: timed out after 5 ticks waiting for a lock on the raider; the array was served 0 W",
                 run.failure());
-        assertTrue(manager.status().stream().anyMatch(line -> line.startsWith("Failure: step lock")));
+        assertTrue(stage.announcements().contains("[STUCK] FAILED at " + run.failure()));
+        // Nothing was built, so the failed run gave its slot back at once.
+        assertEquals(ScenarioLifecycle.CLEANED, run.lifecycle());
+        assertTrue(manager.active().isEmpty());
+        assertTrue(stage.announcements().stream().anyMatch(line -> line.contains("Nothing was built")));
+    }
+
+    @Test
+    void aFailedRunThatBuiltAShipKeepsItsBattlefieldUntilStopped() {
+        ScenarioManager manager = manager(script("kept", run -> List.of(
+                ScenarioStep.act(ScenarioLifecycle.SETUP, "build", "build", r -> r.context().addShip(
+                        new ScenarioShip("Hull", new dev.voidcraft.model.ship.ShipKey(9_999L),
+                                new dev.voidcraft.model.space.BlockCell(0, 0, 0)))),
+                ScenarioStep.of(ScenarioLifecycle.RUNNING, "s", "s", 10, r -> { },
+                        r -> StepOutcome.fail("the raider escaped"), r -> ""))));
+        manager.start("kept", request());
+        ScenarioRun run = manager.active().orElseThrow();
+        harness.runUntil(manager, 5, () -> !run.lifecycle().advancing());
+        assertEquals(ScenarioLifecycle.FAILED, run.lifecycle());
+        assertTrue(manager.active().isPresent());
+        assertTrue(manager.status().stream().anyMatch(line -> line.equals("Failure: step s: the raider escaped")));
+        assertTrue(stage.announcements().contains(
+                "[KEPT] The battlefield stays for inspection. /voidcraftdev scenario stop removes it."));
     }
 
     @Test
@@ -229,7 +249,8 @@ class ScenarioFrameworkTest {
         }
         List<String> status = manager.status();
         assertTrue(status.get(0).startsWith("Scenario WATCHED (watched, run 1): RUNNING"), status.get(0));
-        assertTrue(status.stream().anyMatch(line -> line.matches("Waiting on: wait - the heat death \\(\\d+/6000 ticks\\)")),
+        assertTrue(status.stream().anyMatch(line ->
+                line.matches("Waiting on: wait - the heat death \\(\\d+/6000 ticks\\)")),
                 status.toString());
         assertTrue(status.stream().anyMatch(line -> line.startsWith("Cost: ")), status.toString());
     }
@@ -246,7 +267,60 @@ class ScenarioFrameworkTest {
         manager.shutdown();
         assertTrue(released[0]);
         assertTrue(manager.active().isEmpty());
-        assertFalse(stage.observerMoved(PLAYER));
+    }
+
+    @Test
+    void theSurveyWaitsForItsChunksAndLeavesTheOperatorsForceLoadsAlone() {
+        int[] first = ArenaSurveyor.candidates(request(), new ArenaPlan(-8, 8, -8, 8, 16)).get(0);
+        int chunkX = first[0] >> 4;
+        int chunkZ = first[1] >> 4;
+        stage.unload(chunkX, chunkZ);
+        stage.operatorForces(chunkX + 1, chunkZ);
+        ScenarioManager manager = manager(script("survey", run -> List.of(ScenarioBuild.survey(),
+                ScenarioStep.await(ScenarioLifecycle.RUNNING, "wait", "forever", 100, r -> false, r -> ""))));
+        manager.start("survey", request());
+        ScenarioRun run = manager.active().orElseThrow();
+        harness.runUntil(manager, 20, () -> run.context().site().isPresent());
+
+        ArenaSite site = run.context().site().orElseThrow();
+        assertEquals(first[0], site.originX(), "the unloaded candidate was loaded and judged, not skipped");
+        assertTrue(stage.forcedChunks() > 0);
+        manager.stop();
+        assertEquals(0, stage.forcedChunks());
+        assertTrue(stage.operatorChunkStillForced(chunkX + 1, chunkZ), "a chunk the operator forced stays forced");
+    }
+
+    @Test
+    void stopSaysSoWhenAShipWouldNotDeleteOrTheObserverIsOffline() {
+        ScenarioManager manager = manager(script("stuck-ship", run -> {
+            List<ScenarioStep> steps = new ArrayList<>();
+            steps.add(ScenarioBuild.survey());
+            steps.add(ScenarioBuild.watch("watch", r -> new WorldPoint(0, 90, 0), r -> new WorldPoint(0, 64, 40)));
+            steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, "Raider A", r -> r.context().requireSite().cell(0,
+                    1, 0),
+                    (r, ship) -> ship.plateCentre(),
+                    (r, ship) -> new Blueprint().set(new dev.voidcraft.model.space.BlockCell(0, 1, 0),
+                            FakeScenarioStage.STONE),
+                    ScenarioBuild.fitted(List.of())));
+            steps.add(ScenarioStep.await(ScenarioLifecycle.RUNNING, "wait", "forever", 100, r -> false, r -> ""));
+            return steps;
+        }));
+        manager.start("stuck-ship", request());
+        ScenarioRun run = manager.active().orElseThrow();
+        harness.runUntil(manager, 200, () -> run.lifecycle() == ScenarioLifecycle.RUNNING);
+        ScenarioShip ship = run.context().ship("Raider A");
+        assertEquals("voidcraft-scenario-1-stuck-ship-raider-a", stage.nameOf(ship.key()), "a slug the engine accepts");
+        assertTrue(stage.observerMoved(PLAYER));
+
+        stage.refuseDeletion(ship.key());
+        stage.goOffline(PLAYER);
+        List<String> lines = manager.stop();
+
+        assertTrue(lines.stream().anyMatch(line -> line.contains("still present after /vs delete")), lines.toString());
+        assertTrue(lines.stream().anyMatch(line -> line.contains("the observer is offline")), lines.toString());
+        assertTrue(lines.stream().noneMatch(line -> line.startsWith("Cleanup complete")), lines.toString());
+        stage.comeOnline(PLAYER);
+        assertTrue(!stage.observerMoved(PLAYER), "put back when they rejoin");
     }
 
     private void assertFailure(Function<ScenarioRun, StepOutcome> poll, String expected) {
@@ -254,8 +328,8 @@ class ScenarioFrameworkTest {
                 ScenarioStep.of(ScenarioLifecycle.RUNNING, "s", "s", 10, r -> { }, poll, r -> ""))));
         manager.start("fails", request());
         ScenarioRun run = manager.active().orElseThrow();
-        harness.runUntil(manager, 5, () -> run.lifecycle().ended());
-        assertEquals(ScenarioLifecycle.FAILED, run.lifecycle());
+        harness.runUntil(manager, 5, () -> !run.lifecycle().advancing());
+        assertEquals(ScenarioLifecycle.CLEANED, run.lifecycle(), "nothing was built, so it cleaned itself up");
         assertEquals(expected, run.failure());
         assertTrue(stage.announcements().stream().anyMatch(line -> line.equals("[FAILS] FAILED at " + expected)));
     }

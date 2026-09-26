@@ -89,10 +89,11 @@ public final class DogfightScenario implements ScenarioDefinition {
         steps.add(CombatSteps.board(ScenarioLifecycle.RUNNING, "raider-board", raider,
                 EnumSet.of(CombatSteps.Station.TACTICAL, CombatSteps.Station.ENGINEERING)));
         steps.add(CombatSteps.capReactors(ScenarioLifecycle.RUNNING, "raider-cores", raider, CORE_CAP_WATTS));
-        steps.add(CombatSteps.claims(ScenarioLifecycle.RUNNING, "claims", List.of(resolute, raider)));
+        steps.add(CombatSteps.claims(ScenarioLifecycle.RUNNING, "claims", List.of(resolute), List.of(raider)));
         List<CrewedShip> fleet = List.of(resolute, raider);
         steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "raider-arrives", "announce the raider",
-                r -> r.beat("Raider arrived " + Math.round(FleetGeometry.STANDOFF) + " m off the Resolute's port beam")));
+                r -> r.beat("Raider arrived " + Math.round(FleetGeometry.STANDOFF)
+                        + " m off the Resolute's port beam")));
         steps.add(CombatSteps.cut("watch-raider", raider, resolute, fleet, CombatSteps.SHOT_HOLD_TICKS));
 
         // Beats 4 and 5: sensors, designation, lock.
@@ -145,10 +146,12 @@ public final class DogfightScenario implements ScenarioDefinition {
                         return StepOutcome.CONTINUE;
                     }
                     if (volleys[0] >= MAX_VOLLEYS
-                            || new ScenarioReadouts(r.context().systems()).roundsLoaded(resolute.ship(r.context()).key()) == 0) {
+                            || new ScenarioReadouts(r.context().systems()).roundsLoaded(resolute.ship(r.context())
+                                    .key()) == 0) {
                         return StepOutcome.fail("the raider still has power after " + volleys[0]
                                 + " volleys and the Resolute has "
-                                + new ScenarioReadouts(r.context().systems()).roundsLoaded(resolute.ship(r.context()).key())
+                                + new ScenarioReadouts(r.context().systems()).roundsLoaded(resolute.ship(r.context())
+                                        .key())
                                 + " torpedoes left");
                     }
                     return StepOutcome.goTo("volley");
@@ -170,9 +173,10 @@ public final class DogfightScenario implements ScenarioDefinition {
      * @return the steps
      */
     static List<ScenarioStep> warship(
-            ScenarioLifecycle phase, String name, java.util.function.Function<ScenarioRun, BlockCell> plate, int slide) {
+            ScenarioLifecycle phase, String name, java.util.function.Function<ScenarioRun, BlockCell> plate,
+                    int slide) {
         List<ScenarioStep> steps = new ArrayList<>();
-        String key = name.toLowerCase(java.util.Locale.ROOT);
+        String key = ScenarioShip.keyOf(name);
         steps.add(ScenarioBuild.pad(phase, key + "-pad", r -> {
             BlockCell at = plate.apply(r);
             return BlockRegion.between(new BlockCell(at.x() - 12, at.y() - 1, at.z() - 10),
@@ -182,7 +186,8 @@ public final class DogfightScenario implements ScenarioDefinition {
                 (r, ship) -> offset(ship.plateCentre(), ScenarioHulls.WARSHIP_FROM_PLATE),
                 (r, ship) -> ScenarioHulls.warship(),
                 ScenarioBuild.fitted(
-                        List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING, StationRoles.DAMAGE_CONTROL),
+                        List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING,
+                                StationRoles.DAMAGE_CONTROL),
                         WeaponTypes.SPINAL_MOUNT, 1, LauncherTypes.LAUNCHER_MOUNT, 1, LauncherTypes.MAGAZINE, 2,
                         SensorTypes.SURVEY_ARRAY, 1, PowerTypes.GENERATOR, 7, ThrusterTypes.MAIN_ENGINE, 4,
                         ShieldEmitterTypes.EMITTER, 2)));
@@ -204,7 +209,7 @@ public final class DogfightScenario implements ScenarioDefinition {
      */
     static List<ScenarioStep> raider(ScenarioLifecycle phase, String name, String warship, double bearingDegrees) {
         List<ScenarioStep> steps = new ArrayList<>();
-        String key = name.toLowerCase(java.util.Locale.ROOT);
+        String key = ScenarioShip.keyOf(name);
         BlockCell[] plate = new BlockCell[1];
         WorldPoint[] aim = new WorldPoint[1];
         steps.add(ScenarioStep.act(phase, key + "-place", "measure where " + name + " stands", r -> {

@@ -38,6 +38,9 @@ public final class ScenarioBuild {
     /** How far around a ship's own blocks its shipyard is force-loaded while it is fitted. */
     static final int SHIPYARD_MARGIN = 48;
 
+    /** How long the survey may wait for candidates' chunks to load or generate. */
+    static final int SURVEY_TIMEOUT = 2_400;
+
     /** The plan id every scenario hull commit carries, above the ranges damage and repair mint. */
     static final long PLAN_ID = Long.MAX_VALUE - 171_000L;
 
@@ -45,27 +48,76 @@ public final class ScenarioBuild {
     }
 
     /**
-     * Finds an empty arena beside whoever asked, and force-loads it.
+     * Finds an empty arena beside whoever asked, and keeps it loaded.
+     *
+     * <p>Each candidate is force-loaded and judged only once every chunk under it has loaded — a
+     * chunk that is not loaded cannot be read, and is never guessed at. A refused candidate's chunks
+     * are released before the next is tried; the chosen one's stay forced for the run.
      *
      * @return the step
      */
     public static ScenarioStep survey() {
-        return ScenarioStep.act(ScenarioLifecycle.SETUP, "survey", "find an empty arena and keep it loaded", run -> {
-            ScenarioContext ctx = run.context();
-            ArenaPlan plan = run.definition().arena();
-            List<String> refusals = new ArrayList<>();
-            ArenaSite site = ArenaSurveyor.survey(ctx.stage(), ctx.request(), plan, refusals)
-                    .orElseThrow(() -> new ScenarioException("no safe arena near you: " + String.join("; ", refusals)
-                            + ". Move somewhere with open sky and try again."));
-            ctx.site(site);
-            BlockRegion volume = site.volume();
-            ScenarioStage.ForcedChunks forced = ctx.stage().forceLoad(ctx.dimension(),
-                    volume.min().x(), volume.min().z(), volume.max().x(), volume.max().z());
-            ctx.resources().hold("arena force-load (" + forced.chunks().size() + " chunks)",
-                    () -> ctx.stage().release(forced));
-            run.beat("Arena: " + site + " (" + plan.spanX() + " x " + plan.spanZ() + " blocks, pads at y="
-                    + site.padY() + ")");
-        }).asStaging();
+        Holder<List<int[]>> candidates = new Holder<>();
+        Holder<Integer> index = new Holder<>();
+        Holder<ScenarioStage.ForcedChunks> loading = new Holder<>();
+        List<String> refusals = new ArrayList<>();
+        return ScenarioStep.of(ScenarioLifecycle.SETUP, "survey", "find an empty arena and keep it loaded",
+                SURVEY_TIMEOUT,
+                run -> {
+                    ScenarioContext ctx = run.context();
+                    candidates.value = ArenaSurveyor.candidates(ctx.request(), run.definition().arena());
+                    index.value = 0;
+                    refusals.clear();
+                    loading.value = null;
+                    // Whatever candidate is loading when the run stops is released with it.
+                    ctx.resources().hold("arena force-load", () -> {
+                        if (loading.value != null) {
+                            ctx.stage().release(loading.value);
+                        }
+                    });
+                },
+                run -> {
+                    ScenarioContext ctx = run.context();
+                    ArenaPlan plan = run.definition().arena();
+                    if (index.value >= candidates.value.size()) {
+                        return StepOutcome.fail("no safe arena near you: " + String.join("; ", refusals)
+                                + ". Move somewhere with open sky and try again.");
+                    }
+                    int[] origin = candidates.value.get(index.value);
+                    int minX = origin[0] + plan.minDx();
+                    int maxX = origin[0] + plan.maxDx();
+                    int minZ = origin[1] + plan.minDz();
+                    int maxZ = origin[1] + plan.maxDz();
+                    if (loading.value == null) {
+                        try {
+                            loading.value = ctx.stage().forceLoad(ctx.dimension(), minX, minZ, maxX, maxZ);
+                        } catch (ScenarioStageException refused) {
+                            return StepOutcome.fail(refused.getMessage());
+                        }
+                        return StepOutcome.CONTINUE;
+                    }
+                    if (!ctx.stage().areaLoaded(ctx.dimension(), minX, minZ, maxX, maxZ)) {
+                        return StepOutcome.CONTINUE;
+                    }
+                    Optional<ArenaSite> site = ArenaSurveyor.evaluate(ctx.stage(), ctx.request(), plan, origin,
+                            refusals);
+                    if (site.isEmpty()) {
+                        ctx.stage().release(loading.value);
+                        loading.value = null;
+                        index.value++;
+                        return StepOutcome.CONTINUE;
+                    }
+                    ctx.site(site.orElseThrow());
+                    run.beat("Arena: " + site.orElseThrow() + " (" + plan.spanX() + " x " + plan.spanZ()
+                            + " blocks, pads at y=" + site.orElseThrow().padY() + "; " + loading.value.chunks().size()
+                            + " chunks kept loaded)");
+                    return StepOutcome.DONE;
+                },
+                run -> "candidate " + (index.value == null ? 0 : index.value + 1) + " of "
+                        + (candidates.value == null ? "?" : candidates.value.size())
+                        + (loading.value == null ? "" : ", waiting for its chunks to load")
+                        + (refusals.isEmpty() ? "" : "; refused so far: " + String.join("; ", refusals)))
+                .asStaging();
     }
 
     /**
@@ -78,7 +130,8 @@ public final class ScenarioBuild {
      */
     public static ScenarioStep watch(
             String label, Function<ScenarioRun, WorldPoint> eye, Function<ScenarioRun, WorldPoint> lookAt) {
-        return ScenarioStep.act(ScenarioLifecycle.SETUP, label, "move the observer's camera", run -> place(run, eye, lookAt));
+        return ScenarioStep.act(ScenarioLifecycle.SETUP, label, "move the observer's camera", run -> place(run, eye,
+                lookAt));
     }
 
     /**
@@ -109,8 +162,12 @@ public final class ScenarioBuild {
             }
             ctx.observed(true);
             ScenarioStage.ObserverSnapshot before = snapshot.orElseThrow();
-            ctx.resources().hold("observer camera (" + before.gameMode() + ")",
-                    () -> ctx.stage().restoreObserver(before));
+            ctx.resources().hold("observer camera (" + before.gameMode() + ")", () -> {
+                if (!ctx.stage().restoreObserver(before)) {
+                    throw new ScenarioStageException("the observer is offline; they will be put back in "
+                            + before.gameMode() + " where they started when they rejoin");
+                }
+            });
         }
         ctx.stage().placeObserver(player, ctx.dimension(), eye.apply(run), lookAt.apply(run));
     }
@@ -169,7 +226,7 @@ public final class ScenarioBuild {
             BiFunction<ScenarioRun, ScenarioShip, BlockCell> origin,
             BiFunction<ScenarioRun, ScenarioShip, Blueprint> blueprint,
             Fitted fitted) {
-        String key = name.toLowerCase(Locale.ROOT);
+        String key = ScenarioShip.keyOf(name);
         Holder<ScenarioStage.PlateTicket> ticket = new Holder<>();
         Holder<Integer> commits = new Holder<>();
         List<ScenarioStep> steps = new ArrayList<>();
@@ -186,10 +243,13 @@ public final class ScenarioBuild {
                     ScenarioStage.PlateTicket held = ticket.value;
                     // Held from the moment the engine created it, so a stop before discovery still
                     // deletes it.
+                    // Deleted by the engine's own id, so a stop before discovery or naming still
+                    // deletes exactly this ship.
                     ctx.resources().hold(name + " (engine ship " + held.engineShipId() + ")", () -> {
-                        ctx.stage().shipOf(held).ifPresentOrElse(ctx.stage()::deleteShip,
-                                () -> run.note(name + " was never discovered; delete engine ship "
-                                        + held.engineShipId() + " with /vs delete if it remains"));
+                        if (!ctx.stage().deleteShip(held)) {
+                            throw new ScenarioStageException("still present after /vs delete @v[id="
+                                    + held.engineShipId() + "]");
+                        }
                     });
                 },
                 run -> {
@@ -208,8 +268,10 @@ public final class ScenarioBuild {
                         return StepOutcome.CONTINUE;
                     }
                     BlockRegion plateExtent = extent.orElseThrow();
-                    BlockCell centre = new BlockCell(plateExtent.min().x() + (plateExtent.max().x() - plateExtent.min().x()) / 2,
-                            plateExtent.min().y(), plateExtent.min().z() + (plateExtent.max().z() - plateExtent.min().z()) / 2);
+                    BlockCell centre = new BlockCell(plateExtent.min().x()
+                            + (plateExtent.max().x() - plateExtent.min().x()) / 2,
+                            plateExtent.min().y(),
+                                    plateExtent.min().z() + (plateExtent.max().z() - plateExtent.min().z()) / 2);
                     ScenarioShip built = new ScenarioShip(name, ship, centre);
                     ctx.addShip(built);
                     ctx.stage().nameShip(ship, "voidcraft-" + ctx.scope() + "-" + key);
@@ -247,7 +309,8 @@ public final class ScenarioBuild {
                             : StepOutcome.fail(name + "'s blocks were refused: " + code);
                 },
                 run -> "its shipyard region never became resident after " + commits.value + " attempts").asStaging());
-        steps.add(ScenarioStep.await(phase, key + "-discovered", "discovery to author " + name + "'s components and consoles",
+        steps.add(ScenarioStep.await(phase, key + "-discovered",
+                "discovery to author " + name + "'s components and consoles",
                 400, run -> {
                     if (!missing(run.context(), name, fitted).isEmpty()) {
                         return false;

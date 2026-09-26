@@ -123,6 +123,17 @@ public final class ScenarioShip {
         return resolved.isAvailable() ? Optional.of(resolved.orElseThrow()) : Optional.empty();
     }
 
+    /**
+     * A scenario name as a key: lower case, words joined by dashes — usable in step labels and in
+     * a Valkyrien Skies slug, which takes {@code [a-z0-9-]} only.
+     *
+     * @param name a ship's scenario name, such as {@code Raider A}
+     * @return the key, such as {@code raider-a}
+     */
+    public static String keyOf(String name) {
+        return name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
+    }
+
     @Override
     public String toString() {
         return name + "=ship#" + key.value();

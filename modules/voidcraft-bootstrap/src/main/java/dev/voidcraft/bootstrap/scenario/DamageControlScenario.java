@@ -72,7 +72,7 @@ public final class DamageControlScenario implements ScenarioDefinition {
                 DogfightScenario.CORE_CAP_WATTS));
         steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, "raider-cores", raider,
                 DogfightScenario.CORE_CAP_WATTS));
-        steps.add(CombatSteps.claims(ScenarioLifecycle.SETUP, "claims", fleet));
+        steps.add(CombatSteps.claims(ScenarioLifecycle.SETUP, "claims", List.of(resolute), List.of(raider)));
 
         // The attack.
         steps.add(CombatSteps.cut("watch-resolute", resolute, raider, fleet, CombatSteps.SHOT_HOLD_TICKS));
@@ -105,12 +105,14 @@ public final class DamageControlScenario implements ScenarioDefinition {
         steps.add(CombatSteps.awaitLock("resolute-lock", resolute, raider));
         long[] before = new long[1];
         steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "comeback", "record the raider's damage so far", r -> {
-            before[0] = new ScenarioReadouts(r.context().systems()).damage(raider.ship(r.context()).key()).blocksRemoved();
+            before[0] = new ScenarioReadouts(r.context().systems()).damage(raider.ship(r.context()).key())
+                    .blocksRemoved();
             r.beat("Resolute: RETURNING FIRE");
         }));
         steps.add(CombatSteps.fire("comeback-beam", resolute, raider));
         steps.add(CombatSteps.launch("comeback-torpedo", resolute, raider));
-        steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "outcome", "read the recovery from committed state", r -> {
+        steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "outcome", "read the recovery from committed state",
+                r -> {
             ScenarioContext ctx = r.context();
             ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
             int starved = read.starved(resolute.ship(ctx).key()).size();

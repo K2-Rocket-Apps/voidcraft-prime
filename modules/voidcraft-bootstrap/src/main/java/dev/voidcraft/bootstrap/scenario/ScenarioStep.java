@@ -54,7 +54,8 @@ public record ScenarioStep(
             throw new IllegalArgumentException("a step belongs to SETUP or RUNNING, not " + phase);
         }
         if (timeoutTicks < 1 || timeoutTicks > MAX_TIMEOUT_TICKS) {
-            throw new IllegalArgumentException("timeout must be 1.." + MAX_TIMEOUT_TICKS + " ticks, got " + timeoutTicks);
+            throw new IllegalArgumentException("timeout must be 1.." + MAX_TIMEOUT_TICKS + " ticks, got "
+                    + timeoutTicks);
         }
     }
 

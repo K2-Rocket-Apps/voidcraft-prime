@@ -31,19 +31,24 @@ class DogfightScenarioIntegrationTest {
         manager.start("dogfight", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
                 new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER)));
         ScenarioRun run = manager.active().orElseThrow();
-        int ticks = harness.runUntil(manager, 12_000, () -> run.lifecycle().ended());
+        harness.runUntil(manager, 12_000, () -> run.lifecycle().ended());
 
         String transcript = String.join("\n", stage.announcements());
         System.out.println(transcript);
         assertEquals(ScenarioLifecycle.COMPLETED, run.lifecycle(), run.failure() + "\n" + transcript);
         assertTrue(run.outcome().contains("Raider DISABLED"), run.outcome());
-        assertTrue(ticks < 12_000);
+        assertBeats(stage, "Resolute: at rest after the burn", "Sensors: Resolute resolved Raider to DEEP",
+                "Resolute: target LOCKED on Raider", "Raider STARBOARD shield COLLAPSED",
+                "Raider: target LOCKED on Resolute", "thruster(s) POWER_STARVED", "damage control repaired conduit",
+                "Resolute: power restored - every thruster is fed again", "power generator destroyed (0 left)",
+                "Fire REJECTED INSUFFICIENT_RESOURCE", "Launch - refused at the console, NO_DESIGNATION");
 
         // Stop gives back everything; a second start from the same server then works.
         List<CrewSeat> seats = run.context().crew().seats();
         manager.stop();
-        assertNothingLeft(harness, stage, seats);
-        harness.runUntil(manager, 400, () -> false);
+        assertNothingLeft(harness, stage, seats, PLAYER);
+        // Deleting a ship retires it, and retirement removes the rounds it had in flight.
+        harness.runUntil(manager, 2, () -> false);
         assertEquals(0, harness.projectileRegistry.size(), "no round outlives the stop");
 
         manager.start("dogfight", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
@@ -56,15 +61,24 @@ class DogfightScenarioIntegrationTest {
         assertTrue(second.context().crew().seats().stream().allMatch(seat -> second.context().crew().seated(seat)));
         List<CrewSeat> secondSeats = second.context().crew().seats();
         manager.stop();
-        assertNothingLeft(harness, stage, secondSeats);
+        assertNothingLeft(harness, stage, secondSeats, PLAYER);
     }
 
-    static void assertNothingLeft(ScenarioHarness harness, FakeScenarioStage stage, List<CrewSeat> seats) {
+    static void assertBeats(FakeScenarioStage stage, String... fragments) {
+        List<String> said = stage.announcements();
+        for (String fragment : fragments) {
+            assertTrue(said.stream().anyMatch(line -> line.contains(fragment)),
+                    "no beat says \"" + fragment + "\"\n" + String.join("\n", said));
+        }
+    }
+
+    static void assertNothingLeft(
+            ScenarioHarness harness, FakeScenarioStage stage, List<CrewSeat> seats, java.util.UUID player) {
         assertEquals(0, stage.forcedChunks(), "force-loads");
         assertEquals(0, stage.padsStanding(), "pads");
         assertEquals(0, stage.worldBlocks(), "pad blocks");
         assertEquals(0, stage.liveShips(), "ships");
-        assertFalse(stage.observerMoved(PLAYER), "the observer is back where they were");
+        assertFalse(stage.observerMoved(player), "the observer is back where they were");
         assertEquals(0, harness.roster.size(), "enlisted crew");
         assertEquals(0, harness.protection.scoped().size(), "scoped damage claims");
         assertEquals(0, harness.scenarioDamage.size(), "damage watches");

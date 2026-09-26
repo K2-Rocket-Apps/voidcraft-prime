@@ -1248,7 +1248,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         public ScenarioStage.PlateTicket spawnPlate(
                                 DimensionKey dimension, int centreX, int centreY, int centreZ) {
                             try {
-                                var spawned = scenarioShips.spawn(dimension, new VsTestShipPlan(centreX, centreY, centreZ));
+                                var spawned = scenarioShips.spawn(dimension, new VsTestShipPlan(centreX, centreY,
+                                        centreZ));
                                 return new ScenarioStage.PlateTicket(
                                         spawned.engineShipId(), centreX, centreY, centreZ);
                             } catch (VsTestShipSpawnException refused) {
@@ -1259,7 +1260,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         @Override
                         public Optional<ShipKey> shipOf(ScenarioStage.PlateTicket ticket) {
                             for (var active : ships.directory().activeShips()) {
-                                if (ships.engineIdFor(active.ship()).filter(id -> id == ticket.engineShipId()).isPresent()) {
+                                if (ships.engineIdFor(active.ship()).filter(id -> id == ticket.engineShipId())
+                                        .isPresent()) {
                                     return Optional.of(active.ship());
                                 }
                             }
@@ -1272,8 +1274,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         }
 
                         @Override
-                        public boolean deleteShip(ShipKey ship) {
-                            return ships.engineIdFor(ship).map(scenarioShips::delete).orElse(true);
+                        public boolean deleteShip(long engineShipId) {
+                            return scenarioShips.delete(engineShipId);
+                        }
+
+                        @Override
+                        public Optional<String> shipIntersecting(DimensionKey dimension, int minX, int minY, int minZ,
+                                int maxX, int maxY, int maxZ) {
+                            return scenarioShips.shipIntersecting(dimension, minX, minY, minZ, maxX, maxY, maxZ);
                         }
 
                         @Override

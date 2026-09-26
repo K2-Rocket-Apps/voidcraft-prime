@@ -95,6 +95,19 @@ class ScopedDamageClaimsTest {
         assertEquals(DamageProtectionPolicies.UNKNOWN_CLAIM_REASON, policy.evaluate(hit(RESOLUTE, GUNNER)).reason());
     }
 
+    @Test
+    void anOperatorReloadThatClaimsAScopedShipTakesItOver() {
+        ScopedDamageClaims scoped = new ScopedDamageClaims();
+        DamageClaimRegistry file = new DamageClaimRegistry();
+        var policy = DamageProtectionPolicies.configured(file, scoped);
+        scoped.grant("scenario-1-dogfight", RESOLUTE, new DamageClaim(GUNNER, Set.of()), file);
+
+        file.replace(Map.of(RESOLUTE, new DamageClaim(OUTSIDER, Set.of())));
+
+        assertEquals(DamageProtectionPolicies.CLAIM_DENIED_REASON, policy.evaluate(hit(RESOLUTE, GUNNER)).reason());
+        assertEquals("ALLOW", policy.evaluate(hit(RESOLUTE, OUTSIDER)).reason());
+    }
+
     private static DamageHit hit(ShipKey target, ActorKey actor) {
         return new DamageHit(
                 new ShipHandle(target, ShipEpoch.INITIAL), 1L,

@@ -66,6 +66,20 @@ public final class AmbushScenario implements ScenarioDefinition {
         run.monitor(CombatSteps.narrator(warden, true));
         run.monitor(CombatSteps.narrator(raiderA, true));
         run.monitor(CombatSteps.narrator(raiderB, true));
+        // The most rounds in the air at once, from any ship, read from the projectile registry.
+        int[] peakInFlight = {0};
+        run.monitor(r -> {
+            if (r.lifecycle() != ScenarioLifecycle.RUNNING) {
+                return;
+            }
+            ScenarioReadouts read = new ScenarioReadouts(r.context().systems());
+            int flying = 0;
+            for (ScenarioShip ship : r.context().ships()) {
+                flying += read.rounds(ship.key()).size();
+            }
+            peakInFlight[0] = Math.max(peakInFlight[0], flying);
+        });
+        String[] proof = {""};
         List<ScenarioStep> steps = new ArrayList<>();
         steps.add(ScenarioBuild.survey());
         steps.add(ScenarioBuild.watch("watch-build",
@@ -86,7 +100,7 @@ public final class AmbushScenario implements ScenarioDefinition {
         }
         steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, "warden-cores", warden,
                 DogfightScenario.CORE_CAP_WATTS));
-        steps.add(CombatSteps.claims(ScenarioLifecycle.SETUP, "claims", fleet));
+        steps.add(CombatSteps.claims(ScenarioLifecycle.SETUP, "claims", List.of(warden), List.of(raiderA, raiderB)));
 
         // Both raiders find the Warden, and she finds both of them.
         steps.add(CombatSteps.cut("watch-warden", warden, raiderB, fleet, CombatSteps.SHOT_HOLD_TICKS));
@@ -106,6 +120,23 @@ public final class AmbushScenario implements ScenarioDefinition {
         steps.add(CombatSteps.salvo("ambush-b-torpedo", raiderB, warden));
         steps.add(CombatSteps.fire("ambush-a-beam", raiderA, warden));
         steps.add(CombatSteps.awaitRounds("ambush-lands", warden, List.of(raiderA, raiderB)));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "ambush-proof",
+                "check both raiders' hits committed on the Warden, with rounds in the air together", r -> {
+                    ScenarioContext ctx = r.context();
+                    String a = struck(ctx, warden, raiderA);
+                    String b = struck(ctx, warden, raiderB);
+                    if (a.isEmpty() || b.isEmpty()) {
+                        throw new ScenarioException("the ambush did not land from both bearings: Raider A "
+                                + (a.isEmpty() ? "committed no hit" : a) + ", Raider B "
+                                + (b.isEmpty() ? "committed no hit" : b));
+                    }
+                    if (peakInFlight[0] < 2) {
+                        throw new ScenarioException("never more than " + peakInFlight[0] + " round in flight at once");
+                    }
+                    proof[0] = "Warden hit by Raider A (" + a + ") and Raider B (" + b + "), " + peakInFlight[0]
+                            + " rounds in flight at once";
+                    r.beat("AMBUSH LANDED: " + proof[0]);
+                }));
 
         // The Warden answers A first.
         steps.add(CombatSteps.cut("watch-a", raiderA, warden, fleet, CombatSteps.SHOT_HOLD_TICKS));
@@ -154,6 +185,25 @@ public final class AmbushScenario implements ScenarioDefinition {
                 },
                 r -> ""));
         steps.add(CombatSteps.awaitDisabled("outcome", raiderB, warden));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "outcome-proof", "add the ambush's proof to the outcome",
+                r -> r.outcome(r.outcome() + "; " + proof[0])));
         return steps;
+    }
+
+    /**
+     * What one attacker's shots did to a victim, read from committed state: the shield regions its
+     * hits struck, and how many of its shots committed hull damage.
+     *
+     * @return a description, empty when nothing of the attacker's committed
+     */
+    private static String struck(ScenarioContext ctx, CrewedShip victim, CrewedShip attacker) {
+        java.util.Set<dev.voidcraft.model.shield.ShieldRegion> regions = victim.regionsStruckBy(attacker);
+        long hull = ctx.systems().damage().causesOn(victim.ship(ctx).key()).stream()
+                .filter(attacker.causes::contains).count();
+        if (regions.isEmpty() && hull == 0) {
+            return "";
+        }
+        return (regions.isEmpty() ? "no shield region" : regions + " shield") + ", " + hull
+                + " shot(s) through to the hull";
     }
 }

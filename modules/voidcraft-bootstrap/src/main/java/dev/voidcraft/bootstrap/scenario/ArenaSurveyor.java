@@ -16,11 +16,15 @@ import java.util.OptionalInt;
  * For each, the pad layer goes one block above the highest surface block anywhere in its footprint,
  * read from the world-surface heightmap — so every cell of the arena's volume is air by
  * construction, over hills, trees and houses alike. A candidate is refused if that volume would
- * reach the build limit, touches shipyard space, or has an entity in it. The first survivor wins;
- * if none survives, the scenario refuses to start and says why each was refused.
+ * reach the build limit, touches shipyard space, or has an entity or a physics-engine ship in it —
+ * neither of which a heightmap can see. A dimension with a roof, or a footprint with no ground under
+ * it at all, is refused outright. The first survivor wins; if none survives, the scenario refuses to
+ * start and says why each was refused.
  *
- * <p>The survey loads the chunks it reads, which on a fresh world means generating them: it is the
- * one slow part of starting a scenario.
+ * <p>A candidate is only judged once every chunk under it is loaded: a heightmap of a chunk that is
+ * not loaded reads as the build floor, which would put a pad through whatever is really there. The
+ * survey step force-loads each candidate in turn and waits for it ({@link ScenarioBuild#survey}),
+ * which on a fresh world means generating it: the one slow part of starting a scenario.
  */
 final class ArenaSurveyor {
 
@@ -66,7 +70,63 @@ final class ArenaSurveyor {
     }
 
     /**
-     * Surveys the candidates and returns the first usable site.
+     * Judges one candidate, whose chunks must already be loaded.
+     *
+     * @param stage the world
+     * @param request who asked
+     * @param plan the room needed
+     * @param origin the candidate's origin column, {x, z}
+     * @param refusals receives the reason when it is refused
+     * @return the site, or empty when refused
+     */
+    static Optional<ArenaSite> evaluate(
+            ScenarioStage stage, ScenarioStartRequest request, ArenaPlan plan, int[] origin, List<String> refusals) {
+        Objects.requireNonNull(stage, "stage");
+        var limits = stage.buildLimits(request.dimension());
+        if (limits.isEmpty()) {
+            refusals.add("the dimension " + request.dimension() + " is not loaded");
+            return Optional.empty();
+        }
+        if (limits.orElseThrow().ceiling()) {
+            refusals.add("this dimension has a roof, so the ground cannot be read from above; stage it in one"
+                    + " with open sky");
+            return Optional.empty();
+        }
+        int minX = origin[0] + plan.minDx();
+        int maxX = origin[0] + plan.maxDx();
+        int minZ = origin[1] + plan.minDz();
+        int maxZ = origin[1] + plan.maxDz();
+        String where = "arena at x=" + origin[0] + " z=" + origin[1];
+        if (stage.touchesShipyard(request.dimension(), minX, minZ, maxX, maxZ)) {
+            refusals.add(where + " touches shipyard space");
+            return Optional.empty();
+        }
+        OptionalInt surface = stage.highestSurface(request.dimension(), minX, minZ, maxX, maxZ);
+        if (surface.isEmpty()) {
+            refusals.add(where + " could not be read: its chunks are not loaded");
+            return Optional.empty();
+        }
+        if (surface.getAsInt() < limits.orElseThrow().minY()) {
+            refusals.add(where + " has no ground under it");
+            return Optional.empty();
+        }
+        int padY = surface.getAsInt() + 1;
+        if (padY + plan.height() >= limits.orElseThrow().maxY()) {
+            refusals.add(where + " would need to start at y=" + padY + ", too close to the build limit");
+            return Optional.empty();
+        }
+        ArenaSite site = new ArenaSite(request.dimension(), origin[0], padY, origin[1], plan);
+        Optional<String> inTheWay = stage.obstruction(request.dimension(), site.volume(), request.player());
+        if (inTheWay.isPresent()) {
+            refusals.add(where + " has something in it: " + inTheWay.orElseThrow());
+            return Optional.empty();
+        }
+        return Optional.of(site);
+    }
+
+    /**
+     * Judges the candidates in order and returns the first usable site, for a stage whose chunks
+     * are all loaded (in-process tests; the live survey loads each candidate first).
      *
      * @param stage the world
      * @param request who asked
@@ -76,39 +136,11 @@ final class ArenaSurveyor {
      */
     static Optional<ArenaSite> survey(
             ScenarioStage stage, ScenarioStartRequest request, ArenaPlan plan, List<String> refusals) {
-        Objects.requireNonNull(stage, "stage");
-        var limits = stage.buildLimits(request.dimension());
-        if (limits.isEmpty()) {
-            refusals.add("the dimension " + request.dimension() + " is not loaded");
-            return Optional.empty();
-        }
         for (int[] origin : candidates(request, plan)) {
-            int minX = origin[0] + plan.minDx();
-            int maxX = origin[0] + plan.maxDx();
-            int minZ = origin[1] + plan.minDz();
-            int maxZ = origin[1] + plan.maxDz();
-            String where = "arena at x=" + origin[0] + " z=" + origin[1];
-            if (stage.touchesShipyard(request.dimension(), minX, minZ, maxX, maxZ)) {
-                refusals.add(where + " touches shipyard space");
-                continue;
+            Optional<ArenaSite> site = evaluate(stage, request, plan, origin, refusals);
+            if (site.isPresent()) {
+                return site;
             }
-            OptionalInt surface = stage.highestSurface(request.dimension(), minX, minZ, maxX, maxZ);
-            if (surface.isEmpty()) {
-                refusals.add(where + " could not be read");
-                continue;
-            }
-            int padY = Math.max(surface.getAsInt() + 1, limits.orElseThrow().minY());
-            if (padY + plan.height() >= limits.orElseThrow().maxY()) {
-                refusals.add(where + " would need to start at y=" + padY + ", too close to the build limit");
-                continue;
-            }
-            ArenaSite site = new ArenaSite(request.dimension(), origin[0], padY, origin[1], plan);
-            BlockRegion volume = site.volume();
-            if (stage.anyEntityIn(request.dimension(), volume, request.player())) {
-                refusals.add(where + " has something standing in it");
-                continue;
-            }
-            return Optional.of(site);
         }
         return Optional.empty();
     }

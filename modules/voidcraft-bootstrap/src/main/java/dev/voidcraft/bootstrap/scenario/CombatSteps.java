@@ -77,6 +77,9 @@ public final class CombatSteps {
     /** How often an unanswered key is pressed again. */
     static final int REPRESS_TICKS = 20;
 
+    /** The least a Helm burn must move the hull to count as a maneuver rather than a press. */
+    static final double MIN_BURN_METRES = 2.0;
+
     private CombatSteps() {
     }
 
@@ -124,38 +127,48 @@ public final class CombatSteps {
     }
 
     /**
-     * Grants each side the right to damage the other, and nobody else, for this run only.
+     * Scopes the damage claims the fight needs, in memory and for this run only: each ship may be
+     * damaged by the gunners of the other team, and nobody else — not its own side, not a player,
+     * not the file's principals. {@link dev.voidcraft.application.damage.ScopedDamageClaims}
+     * refuses a ship the operator's claim file already names.
      *
      * @param phase setup or running
      * @param label the step label
-     * @param sides who fights whom: each ship may be damaged by the gunners of every other side
+     * @param blue one team
+     * @param red the other team
      * @return the step
      */
-    public static ScenarioStep claims(ScenarioLifecycle phase, String label, List<CrewedShip> sides) {
+    public static ScenarioStep claims(ScenarioLifecycle phase, String label, List<CrewedShip> blue,
+            List<CrewedShip> red) {
         return ScenarioStep.act(phase, label, "scope damage claims so each side may hit the other", run -> {
             ScenarioContext ctx = run.context();
-            for (CrewedShip victim : sides) {
-                Set<dev.voidcraft.model.actor.ActorKey> attackers = new LinkedHashSet<>();
-                for (CrewedShip attacker : sides) {
-                    if (attacker != victim && attacker.gunner != null) {
-                        attackers.add(attacker.gunner.actor());
-                    }
-                }
-                if (attackers.isEmpty()) {
-                    continue;
-                }
-                var owner = attackers.iterator().next();
-                attackers.remove(owner);
-                try {
-                    ctx.systems().protection().scoped().grant(ctx.scope(), victim.ship(ctx).key(),
-                            new dev.voidcraft.application.damage.DamageClaim(owner, attackers),
-                            ctx.systems().protection().fileClaims());
-                } catch (IllegalStateException refused) {
-                    throw new ScenarioException(refused.getMessage());
-                }
-            }
+            grantAgainst(ctx, blue, red);
+            grantAgainst(ctx, red, blue);
             run.note("damage claims scoped to " + ctx.scope());
         });
+    }
+
+    private static void grantAgainst(ScenarioContext ctx, List<CrewedShip> victims, List<CrewedShip> attackers) {
+        Set<dev.voidcraft.model.actor.ActorKey> gunners = new LinkedHashSet<>();
+        for (CrewedShip attacker : attackers) {
+            if (attacker.gunner != null) {
+                gunners.add(attacker.gunner.actor());
+            }
+        }
+        if (gunners.isEmpty()) {
+            return;
+        }
+        var owner = gunners.iterator().next();
+        gunners.remove(owner);
+        for (CrewedShip victim : victims) {
+            try {
+                ctx.systems().protection().scoped().grant(ctx.scope(), victim.ship(ctx).key(),
+                        new dev.voidcraft.application.damage.DamageClaim(owner, Set.copyOf(gunners)),
+                        ctx.systems().protection().fileClaims());
+            } catch (IllegalStateException refused) {
+                throw new ScenarioException(refused.getMessage());
+            }
+        }
     }
 
     /**
@@ -173,10 +186,14 @@ public final class CombatSteps {
      * @return the step
      */
     public static ScenarioStep capReactors(ScenarioLifecycle phase, String label, CrewedShip side, int watts) {
-        Set<ComponentKey> targeted = new HashSet<>();
+        Map<ComponentKey, Long> targeted = new HashMap<>();
         Map<ComponentKey, Long> restarted = new HashMap<>();
-        return ScenarioStep.of(phase, label, side + "'s engineer to cap every warp core at " + watts + " W (#241)", 1_200,
-                run -> { },
+        return ScenarioStep.of(phase, label, side + "'s engineer to cap every warp core at " + watts + " W (#241)",
+                1_200,
+                run -> {
+                    targeted.clear();
+                    restarted.clear();
+                },
                 run -> {
                     ScenarioContext ctx = run.context();
                     ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
@@ -195,7 +212,10 @@ public final class CombatSteps {
                         }
                         if (status.state().targetWatts() != watts) {
                             settled = false;
-                            if (targeted.add(core.key())) {
+                            // Pressed again if the last press has had time to land and did not.
+                            long last = targeted.getOrDefault(core.key(), Long.MIN_VALUE / 2);
+                            if (run.elapsedTicks() - last >= 60) {
+                                targeted.put(core.key(), run.elapsedTicks());
                                 ctx.crew().reactorTarget(side.engineer(), core.key(), watts);
                                 return StepOutcome.CONTINUE;
                             }
@@ -259,6 +279,9 @@ public final class CombatSteps {
                     start.value = new ScenarioReadouts(ctx.systems()).frame(side.ship(ctx))
                             .map(frame -> frame.worldAnchor()).orElse(null);
                     forward.value = ctx.crew().helm(side.pilot(), HelmManeuvers.FORWARD);
+                    if (forward.value.refusedLocally().isPresent()) {
+                        throw new ScenarioException(forward.value.describe());
+                    }
                     pressedAt.value = run.elapsedTicks();
                     peak.value = 0.0;
                     stop.value = null;
@@ -281,14 +304,20 @@ public final class CombatSteps {
                         if (moved >= metres || run.elapsedTicks() - pressedAt.value >= maxHoldTicks) {
                             stop.value = ctx.crew().helm(side.pilot(), HelmManeuvers.ALL_STOP);
                             pressedAt.value = run.elapsedTicks();
-                            run.beat(String.format(Locale.ROOT, "%s: pilot presses ALL STOP (%.1f m travelled, %.1f m/s)",
+                            run.beat(String.format(Locale.ROOT,
+                                    "%s: pilot presses ALL STOP (%.1f m travelled, %.1f m/s)",
                                     side, moved, read.speed(side.ship(ctx))));
                         }
                         return StepOutcome.CONTINUE;
                     }
                     if (run.elapsedTicks() - pressedAt.value >= 20 && read.speed(side.ship(ctx)) < 0.3) {
+                        double travelled = displacement(read, side.ship(ctx), start.value);
+                        if (travelled < MIN_BURN_METRES) {
+                            return StepOutcome.fail(String.format(Locale.ROOT,
+                                    "%s's Helm burn was applied but the hull moved only %.1f m", side, travelled));
+                        }
                         run.beat(String.format(Locale.ROOT, "%s: at rest after the burn, %.1f m from where it started"
-                                + " (peak %.1f m/s)", side, displacement(read, side.ship(ctx), start.value), peak.value));
+                                + " (peak %.1f m/s)", side, travelled, peak.value));
                         return StepOutcome.DONE;
                     }
                     return StepOutcome.CONTINUE;
@@ -348,7 +377,8 @@ public final class CombatSteps {
                     ShipKey ship = side.ship(ctx).key();
                     return "contact=" + read.contact(side.gunner(), target.ship(ctx).key())
                             .map(held -> held.state() + "/" + held.tier()).orElse("none")
-                            + ", array served " + side.array(ctx).map(array -> read.served(ship, array)).orElse(0) + " W";
+                            + ", array served " + side.array(ctx).map(array -> read.served(ship,
+                                    array)).orElse(0) + " W";
                 });
     }
 
@@ -414,7 +444,8 @@ public final class CombatSteps {
                         lockedAt.value = run.elapsedTicks();
                         run.beat(side + ": target LOCKED on " + target);
                     }
-                    return run.elapsedTicks() - lockedAt.value >= LOCK_HOLD_TICKS ? StepOutcome.DONE : StepOutcome.CONTINUE;
+                    return run.elapsedTicks() - lockedAt.value >= LOCK_HOLD_TICKS ? StepOutcome.DONE
+                            : StepOutcome.CONTINUE;
                 },
                 run -> "lock is " + new ScenarioReadouts(run.context().systems())
                         .lock(side.gunner(), target.ship(run.context()).key()));
@@ -473,7 +504,8 @@ public final class CombatSteps {
     public static ScenarioStep awaitRounds(String label, CrewedShip target, List<CrewedShip> attackers) {
         Holder<Impact> before = new Holder<>();
         Holder<Integer> peak = new Holder<>();
-        return ScenarioStep.of(ScenarioLifecycle.RUNNING, label, "every round at " + target + " to land", FLIGHT_TIMEOUT,
+        return ScenarioStep.of(ScenarioLifecycle.RUNNING, label, "every round at " + target + " to land",
+                FLIGHT_TIMEOUT,
                 run -> {
                     ScenarioContext ctx = run.context();
                     before.value = target.impactBefore == null
@@ -541,6 +573,9 @@ public final class CombatSteps {
                         if (!follow && target.impactBefore == null) {
                             target.impactBefore = before.value;
                         }
+                        Set<ProjectileKey> earlier = new HashSet<>();
+                        read.rounds(ship).forEach(round -> earlier.add(round.key()));
+                        inFlight.value = earlier;
                         press.value = torpedo ? ctx.crew().launch(side.gunner()) : ctx.crew().fire(side.gunner());
                         if (press.value.refusedLocally().isPresent()) {
                             return StepOutcome.fail(press.value.describe());
@@ -553,24 +588,27 @@ public final class CombatSteps {
                             return StepOutcome.CONTINUE;
                         }
                         if (drained.orElseThrow().status() != CommandStatus.APPLIED) {
-                            return StepOutcome.fail(side + "'s " + weapon + " press was " + drained.orElseThrow().status()
+                            return StepOutcome.fail(side + "'s " + weapon + " press was "
+                                    + drained.orElseThrow().status()
                                     + drained.orElseThrow().reason().map(code -> " " + code).orElse(""));
                         }
                         if (torpedo) {
-                            Set<ProjectileKey> rounds = new HashSet<>();
-                            for (ProjectileState round : read.rounds(ship)) {
-                                rounds.add(round.key());
-                            }
-                            if (rounds.isEmpty()) {
+                            // Only the round this press launched: one still in flight from an
+                            // earlier press is not this launch.
+                            Optional<ProjectileState> launched = read.rounds(ship).stream()
+                                    .filter(round -> !inFlight.value.contains(round.key())).findFirst();
+                            if (launched.isEmpty()) {
                                 return StepOutcome.CONTINUE;
                             }
-                            inFlight.value = rounds;
+                            inFlight.value = Set.of(launched.orElseThrow().key());
+                            side.causes.add("projectile:" + launched.orElseThrow().key());
                             launchRange.value = read.frame(target.ship(ctx))
-                                    .map(frame -> distance(frame.worldAnchor(),
-                                            read.rounds(ship).get(0).position())).orElse(0.0);
+                                    .map(frame -> distance(frame.worldAnchor(), launched.orElseThrow().position()))
+                                    .orElse(0.0);
                             run.beat(String.format(Locale.ROOT, "%s: torpedo away at %s, %.0f m out",
                                     side, target, launchRange.value));
                         } else {
+                            side.weapon(ctx).ifPresent(mount -> side.causes.add("weapon:" + mount));
                             run.beat(side + ": spinal mount FIRED at " + target);
                         }
                         resolvedAt.value = run.elapsedTicks();
@@ -612,9 +650,11 @@ public final class CombatSteps {
                     ShipKey ship = side.ship(ctx).key();
                     if (press.value == null) {
                         return torpedo
-                                ? "tube " + side.launcher(ctx).map(tube -> read.launcherReady(ship, tube) ? "ready" : "not ready")
+                                ? "tube " + side.launcher(ctx).map(tube -> read.launcherReady(ship,
+                                        tube) ? "ready" : "not ready")
                                         .orElse("gone") + ", " + read.roundsLoaded(ship) + " rounds loaded"
-                                : "mount " + side.weapon(ctx).map(mount -> read.weaponState(ship, mount)).orElse("gone");
+                                : "mount " + side.weapon(ctx).map(mount -> read.weaponState(ship,
+                                        mount)).orElse("gone");
                     }
                     return "press " + press.value.describe() + ", drain "
                             + ctx.crew().drainOf(press.value).map(ack -> ack.status().name()).orElse("pending")
@@ -679,8 +719,8 @@ public final class CombatSteps {
     // ------------------------------------------------------------------ consequences and repair
 
     /**
-     * Waits for a real subsystem consequence on a ship: an actuator starved of power, or a power
-     * component destroyed.
+     * Waits for a real subsystem consequence on a ship: a thruster starved of power by destroyed
+     * conduit or components, with repair orders raised for them.
      *
      * @param label the step label
      * @param side the ship
@@ -689,7 +729,8 @@ public final class CombatSteps {
      * @return the step
      */
     public static ScenarioStep awaitConsequence(String label, CrewedShip side, int settleTicks, String otherwise) {
-        return ScenarioStep.of(ScenarioLifecycle.RUNNING, label, "a subsystem consequence aboard " + side, settleTicks + 1,
+        return ScenarioStep.of(ScenarioLifecycle.RUNNING, label, "a subsystem consequence aboard " + side,
+                settleTicks + 1,
                 run -> { },
                 run -> {
                     ScenarioContext ctx = run.context();
@@ -697,13 +738,14 @@ public final class CombatSteps {
                     ShipKey ship = side.ship(ctx).key();
                     Set<ComponentKey> starved = read.starved(ship);
                     List<RepairTask> conduits = tasks(ctx, side, EnumSet.of(RepairKind.CONDUIT, RepairKind.COMPONENT));
-                    // A subsystem consequence is committed state a crew has to act on: an actuator
-                    // the allocator can no longer feed, or a component the damage commit destroyed
-                    // and the repair system has minted a work order for. Hull loss alone is not one.
-                    if (!conduits.isEmpty() && (!starved.isEmpty() || run.stepElapsedTicks() >= 20)) {
+                    // A subsystem consequence is committed state a crew has to act on: a thruster
+                    // the allocator can no longer feed because the damage commit destroyed what fed
+                    // it, with the repair system's work orders for that damage. Hull loss, or a
+                    // broken component nothing depends on, is not one.
+                    if (!starved.isEmpty() && !conduits.isEmpty()) {
                         side.starved.clear();
                         side.starved.addAll(starved);
-                        run.beat(side + ": " + (starved.isEmpty() ? "" : starved.size() + " thruster(s) POWER_STARVED; ")
+                        run.beat(side + ": " + starved.size() + " thruster(s) POWER_STARVED; "
                                 + conduits.size() + " subsystem repair order(s) raised");
                         return StepOutcome.DONE;
                     }
@@ -784,9 +826,11 @@ public final class CombatSteps {
                         }
                         attempted.add(task.id());
                         var material = task.recipe().material();
-                        ctx.systems().roster().stock(controller.actor(), material.type(), Math.max(1, material.count()));
+                        ctx.systems().roster().stock(controller.actor(), material.type(), Math.max(1,
+                                material.count()));
                         RepairResult started = ctx.crew().startRepair(controller, task);
-                        if (started.status() == RepairStatus.STARTED || started.status() == RepairStatus.READY_TO_COMMIT) {
+                        if (started.status() == RepairStatus.STARTED
+                                || started.status() == RepairStatus.READY_TO_COMMIT) {
                             working.value = started;
                             workingTask.value = task;
                             if (done.value == 0) {
@@ -796,7 +840,9 @@ public final class CombatSteps {
                         }
                     }
                     if (powered) {
-                        run.beat(side + ": power restored - every thruster is fed again (" + done.value + " repairs)");
+                        run.beat(side + ": " + (side.starved.isEmpty() ? "no thruster starved; " + done.value
+                                + " repair(s) done" : "power restored - every thruster is fed again (" + done.value
+                                + " repairs)"));
                         return StepOutcome.DONE;
                     }
                     return StepOutcome.CONTINUE;
@@ -846,29 +892,41 @@ public final class CombatSteps {
     // ------------------------------------------------------------------ outcome
 
     /**
-     * Whether a ship can still fight, read from its own committed allocation: its launcher and its
-     * array are served nothing and no generation serves the launcher's network.
+     * Whether a ship's launcher and array are dark, read from its own committed allocation: each is
+     * destroyed or served nothing, no generation serves the launcher's network, and the allocation
+     * was actually read — a ship whose allocation cannot be read is not dark, it is unknown.
      *
-     * <p>"Unpowered" alone is not "cannot fire" while #239 lets an unpowered tube launch, so this is
-     * only the first half of disabled; {@link #awaitDisabled} adds the half that actually stops the
-     * next round.
+     * <p>"Unpowered" alone is not "cannot fire": #239 lets an unpowered tube launch, and a spinal
+     * mount keeps the charge it already holds. So this is only the first half of disabled;
+     * {@link #awaitDisabled} adds the halves that actually stop the next round and the next beam.
      *
      * @param ctx the context
      * @param side the ship
-     * @return true when its weapons and sensors are dark
+     * @return true when its launcher and sensors are dark
      */
     public static boolean dark(ScenarioContext ctx, CrewedShip side) {
         ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
         ShipKey ship = side.ship(ctx).key();
-        int launcher = side.launcher(ctx).map(tube -> read.served(ship, tube) + read.generationServing(ship, tube)).orElse(0);
+        if (!read.allocationReadable(ship)) {
+            return false;
+        }
+        int launcher = side.launcher(ctx).map(tube -> read.served(ship, tube) + read.generationServing(ship,
+                tube)).orElse(0);
         int array = side.array(ctx).map(dish -> read.served(ship, dish)).orElse(0);
         return launcher == 0 && array == 0;
     }
 
     /**
-     * The disabled outcome: a ship's weapons and array are dark, its gunner's contact on the enemy
-     * has aged out of the plot, and a Launch press is refused at the console for want of a
-     * designation, so no round leaves.
+     * The disabled outcome, every part read from committed state or a real console press:
+     *
+     * <ol>
+     *   <li>the ship's launcher and array are dark ({@link #dark});
+     *   <li>its spinal mount cannot fire: it is destroyed, or it is unpowered and whatever charge it
+     *       still held has been spent — by its own gunner pressing Fire, through the pipeline — and a
+     *       last Fire press is rejected;
+     *   <li>its gunner's contact on the enemy has aged out of the plot;
+     *   <li>its gunner's Launch press is refused at the console for want of a designation.
+     * </ol>
      *
      * @param label the step label
      * @param side the ship that should be disabled
@@ -877,11 +935,15 @@ public final class CombatSteps {
      */
     public static ScenarioStep awaitDisabled(String label, CrewedShip side, CrewedShip enemy) {
         Holder<Boolean> announcedDark = new Holder<>();
-        Holder<CrewAction> lastPress = new Holder<>();
+        Holder<CrewAction> firePress = new Holder<>();
+        Holder<String> beam = new Holder<>();
+        Holder<CrewAction> launchPress = new Holder<>();
         return ScenarioStep.of(ScenarioLifecycle.RUNNING, label, side + " to be unable to fight", 2_400,
                 run -> {
                     announcedDark.value = false;
-                    lastPress.value = null;
+                    firePress.value = null;
+                    beam.value = null;
+                    launchPress.value = null;
                 },
                 run -> {
                     ScenarioContext ctx = run.context();
@@ -895,30 +957,73 @@ public final class CombatSteps {
                         run.beat(side + ": launcher and sensor array are served 0 W; generation lost ("
                                 + read.generators(ship).size() + " warp core(s) left)");
                     }
+                    if (beam.value == null) {
+                        Optional<ComponentKey> mount = side.weapon(ctx);
+                        if (mount.isEmpty()) {
+                            beam.value = "spinal mount destroyed";
+                        } else if (firePress.value == null) {
+                            if (read.served(ship, mount.orElseThrow()) > 0) {
+                                return StepOutcome.CONTINUE;
+                            }
+                            // Unpowered, but a capacitor keeps what it holds: the gunner presses
+                            // Fire, and whatever is left goes where the mount points.
+                            if (read.weaponCooling(ship, mount.orElseThrow())) {
+                                return StepOutcome.CONTINUE;
+                            }
+                            boolean charged = read.weaponReady(ship, mount.orElseThrow());
+                            firePress.value = ctx.crew().fire(side.gunner());
+                            if (firePress.value.refusedLocally().isPresent()) {
+                                beam.value = "Fire refused " + firePress.value.refusedLocally().orElseThrow();
+                            } else if (charged) {
+                                run.beat(side + ": gunner fires the spinal mount's last stored charge");
+                            }
+                            return StepOutcome.CONTINUE;
+                        } else {
+                            Optional<CommandAcknowledgement> drained = ctx.crew().drainOf(firePress.value);
+                            if (drained.isEmpty()) {
+                                return StepOutcome.CONTINUE;
+                            }
+                            if (drained.orElseThrow().status() == CommandStatus.APPLIED) {
+                                // It fired. Press again once it has cooled, until the mount refuses.
+                                if (!read.weaponCooling(ship, mount.orElseThrow())) {
+                                    firePress.value = null;
+                                }
+                                return StepOutcome.CONTINUE;
+                            }
+                            beam.value = "Fire " + drained.orElseThrow().status()
+                                    + drained.orElseThrow().reason().map(code -> " " + code).orElse("");
+                            run.beat(side + ": gunner presses Fire - " + beam.value + "; the capacitor is empty");
+                        }
+                    }
                     if (read.plots(side.gunner(), enemy.ship(ctx).key())) {
                         return StepOutcome.CONTINUE;
                     }
-                    if (lastPress.value == null) {
-                        lastPress.value = ctx.crew().launch(side.gunner());
-                        run.beat(side + ": gunner presses Launch - " + lastPress.value.refusedLocally()
+                    if (launchPress.value == null) {
+                        launchPress.value = ctx.crew().launch(side.gunner());
+                        run.beat(side + ": gunner presses Launch - " + launchPress.value.refusedLocally()
                                 .map(reason -> "refused at the console, " + reason).orElse("submitted"));
                     }
-                    if (lastPress.value.refusedLocally().isPresent()) {
-                        run.outcome(side + " DISABLED: weapons and array unpowered, contact on " + enemy
-                                + " lost, Launch refused " + lastPress.value.refusedLocally().orElseThrow());
-                        return StepOutcome.DONE;
+                    String refusal = launchPress.value.refusedLocally().orElse("");
+                    if (!refusal.equals("NO_DESIGNATION")) {
+                        return StepOutcome.fail(side + " is dark but its gunner's Launch was not refused for want of a"
+                                + " designation: " + launchPress.value.describe());
                     }
-                    return StepOutcome.fail(side + " is dark but its gunner's Launch was still submitted: "
-                            + lastPress.value.describe());
+                    run.outcome(side + " DISABLED: launcher and array unpowered ("
+                            + read.generators(ship).size() + " warp core(s) left), " + beam.value
+                            + ", contact on " + enemy + " lost, Launch refused NO_DESIGNATION");
+                    return StepOutcome.DONE;
                 },
                 run -> {
                     ScenarioContext ctx = run.context();
                     ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
                     ShipKey ship = side.ship(ctx).key();
-                    return "launcher served " + side.launcher(ctx).map(t -> read.served(ship, t)).orElse(0)
+                    return "allocation " + (read.allocationReadable(ship) ? "read" : "UNREADABLE")
+                            + ", launcher served " + side.launcher(ctx).map(t -> read.served(ship, t)).orElse(0)
                             + " W, generation " + side.launcher(ctx).map(t -> read.generationServing(ship, t)).orElse(0)
                             + " W, array " + side.array(ctx).map(a -> read.served(ship, a)).orElse(0)
-                            + " W, still plots " + enemy + ": " + read.plots(side.gunner(), enemy.ship(ctx).key());
+                            + " W, spinal " + side.weapon(ctx).map(m -> read.weaponState(ship, m)).orElse("destroyed")
+                            + ", beam " + (beam.value == null ? "not yet refused" : beam.value)
+                            + ", still plots " + enemy + ": " + read.plots(side.gunner(), enemy.ship(ctx).key());
                 });
     }
 
@@ -935,32 +1040,59 @@ public final class CombatSteps {
      */
     public static ScenarioStep provenThrust(String label, CrewedShip side) {
         Holder<CrewAction> forward = new Holder<>();
-        Holder<Boolean> stopped = new Holder<>();
+        Holder<Long> appliedAt = new Holder<>();
+        Holder<CrewAction> stop = new Holder<>();
         return ScenarioStep.of(ScenarioLifecycle.RUNNING, label,
                 side + "'s repaired thrusters to fire on a Forward press", 400,
                 run -> {
-                    stopped.value = false;
+                    if (side.starved.isEmpty()) {
+                        throw new ScenarioException(side + " had no starved thruster to prove");
+                    }
+                    appliedAt.value = null;
+                    stop.value = null;
                     forward.value = run.context().crew().helm(side.pilot(), HelmManeuvers.FORWARD);
+                    if (forward.value.refusedLocally().isPresent()) {
+                        throw new ScenarioException(forward.value.describe());
+                    }
                     run.beat(side + ": pilot presses FORWARD to test the repaired thrusters");
                 },
                 run -> {
                     ScenarioContext ctx = run.context();
                     ShipKey ship = side.ship(ctx).key();
-                    if (stopped.value) {
-                        return run.stepElapsedTicks() >= 10 ? StepOutcome.DONE : StepOutcome.CONTINUE;
+                    if (stop.value != null) {
+                        Optional<CommandAcknowledgement> stopped = ctx.crew().drainOf(stop.value);
+                        if (stopped.isEmpty()) {
+                            return StepOutcome.CONTINUE;
+                        }
+                        return stopped.orElseThrow().status() == CommandStatus.APPLIED ? StepOutcome.DONE
+                                : StepOutcome.fail(side + "'s All Stop press was " + stopped.orElseThrow().status());
+                    }
+                    if (appliedAt.value == null) {
+                        Optional<CommandAcknowledgement> drained = ctx.crew().drainOf(forward.value);
+                        if (drained.isEmpty()) {
+                            return StepOutcome.CONTINUE;
+                        }
+                        if (drained.orElseThrow().status() != CommandStatus.APPLIED) {
+                            return StepOutcome.fail(side + "'s Forward press was " + drained.orElseThrow().status()
+                                    + drained.orElseThrow().reason().map(code -> " " + code).orElse(""));
+                        }
+                        appliedAt.value = run.elapsedTicks();
+                        return StepOutcome.CONTINUE;
+                    }
+                    // The scenario reads last tick's solution, so give the press a full solve first.
+                    if (run.elapsedTicks() - appliedAt.value < 2) {
+                        return StepOutcome.CONTINUE;
                     }
                     Map<ComponentKey, Double> throttles = new HashMap<>();
                     ctx.systems().propulsion().solutionOf(ship).ifPresent(solution -> solution.allocation().commands()
                             .forEach(command -> throttles.put(command.key(), command.throttle())));
-                    boolean firing = !throttles.isEmpty() && side.starved.stream()
+                    boolean firing = side.starved.stream()
                             .allMatch(actuator -> throttles.getOrDefault(actuator, 0.0) > 0.01);
                     if (!firing) {
                         return StepOutcome.CONTINUE;
                     }
-                    run.beat(side + ": " + (side.starved.isEmpty() ? "every thruster" : side.starved.size()
-                            + " repaired thruster(s)") + " firing again under the Helm");
-                    ctx.crew().helm(side.pilot(), HelmManeuvers.ALL_STOP);
-                    stopped.value = true;
+                    run.beat(side + ": " + side.starved.size() + " repaired thruster(s) firing again under the Helm");
+                    stop.value = ctx.crew().helm(side.pilot(), HelmManeuvers.ALL_STOP);
                     return StepOutcome.CONTINUE;
                 },
                 run -> {
@@ -1043,6 +1175,7 @@ public final class CombatSteps {
         Set<ShipAlertKind> alerted = EnumSet.noneOf(ShipAlertKind.class);
         Map<ComponentTypeId, Integer> alive = new HashMap<>();
         Holder<Optional<ShieldHitResult>> lastHit = new Holder<>();
+        Holder<Integer> scannedAtPlans = new Holder<>();
         return run -> {
             ScenarioContext ctx = run.context();
             if (!run.lifecycle().advancing()) {
@@ -1055,7 +1188,8 @@ public final class CombatSteps {
                 return;
             }
             ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
-            read.shields(ship.key()).map(ShieldBankSnapshot::regions).ifPresent(regions -> regions.forEach((region, state) -> {
+            read.shields(ship.key()).map(ShieldBankSnapshot::regions).ifPresent(regions -> regions.forEach((region,
+                    state) -> {
                 if (state.collapsed() && collapsed.add(region)) {
                     run.beat(side + " " + region + " shield COLLAPSED");
                 } else if (!state.collapsed() && state.charge() > 0.0 && collapsed.remove(region)) {
@@ -1063,9 +1197,12 @@ public final class CombatSteps {
                 }
             }));
             Optional<ShieldHitResult> hit = read.lastShieldHit(ship.key());
-            if (everyHit && lastHit.value != null && hit.isPresent() && !hit.equals(lastHit.value)) {
-                run.beat(side + " " + hit.orElseThrow().region() + " shield struck by "
-                        + hit.orElseThrow().causeRef().replaceAll(":.*", ""));
+            if (lastHit.value != null && hit.isPresent() && !hit.equals(lastHit.value)) {
+                side.shieldHitBy(hit.orElseThrow().causeRef(), hit.orElseThrow().region());
+                if (everyHit) {
+                    run.beat(side + " " + hit.orElseThrow().region() + " shield struck by "
+                            + hit.orElseThrow().causeRef().replaceAll(":.*", ""));
+                }
             }
             lastHit.value = hit;
             Set<ShipAlertKind> showing = read.alerts(ship.key());
@@ -1084,6 +1221,13 @@ public final class CombatSteps {
                     }
                 }
             }
+            // Components are only destroyed by committed damage, so the census is taken once and
+            // then again only after a damage plan commits against this ship, not every tick.
+            int plans = read.damage(ship.key()).plans();
+            if (scannedAtPlans.value != null && scannedAtPlans.value == plans) {
+                return;
+            }
+            scannedAtPlans.value = plans;
             Map<ComponentTypeId, Integer> now = new HashMap<>();
             for (ComponentRecord record : ctx.systems().registry().recordsOf(ship.key())) {
                 if (record.operatingState() != ComponentOperatingState.DESTROYED) {
@@ -1095,7 +1239,8 @@ public final class CombatSteps {
                     int left = now.getOrDefault(was.getKey(), 0);
                     if (left < was.getValue()) {
                         run.beat(side + ": " + (was.getValue() - left) + " " + was.getKey().path().replace('/', ' ')
-                                + " destroyed" + (was.getKey().equals(PowerTypes.GENERATOR) ? " (" + left + " left)" : ""));
+                                + " destroyed" + (was.getKey().equals(PowerTypes.GENERATOR) ? " (" + left + " left)"
+                                        : ""));
                     }
                 }
             }

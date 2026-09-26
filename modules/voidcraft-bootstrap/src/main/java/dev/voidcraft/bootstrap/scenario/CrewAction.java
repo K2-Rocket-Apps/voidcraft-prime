@@ -18,7 +18,8 @@ import java.util.Optional;
  * @param submitted the submission-stage acknowledgement, when an envelope was submitted
  * @param refusedLocally the console's named refusal, when nothing was submitted
  */
-public record CrewAction(CrewSeat seat, String what, Optional<CommandAcknowledgement> submitted, Optional<String> refusedLocally) {
+public record CrewAction(CrewSeat seat, String what, Optional<CommandAcknowledgement> submitted,
+        Optional<String> refusedLocally) {
 
     public CrewAction {
         Objects.requireNonNull(seat, "seat");

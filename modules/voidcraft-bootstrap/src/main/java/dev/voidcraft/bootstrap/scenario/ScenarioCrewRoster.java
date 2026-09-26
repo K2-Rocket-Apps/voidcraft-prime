@@ -168,8 +168,10 @@ public final class ScenarioCrewRoster {
         Objects.requireNonNull(players, "players");
         return new RepairInventoryPort() {
             @Override
-            public Optional<RepairReservation> reserve(RepairActionKey action, RepairToolId tool, RepairMaterial material) {
-                return isCrew(action.actor()) ? reserveFromLocker(action, material) : players.reserve(action, tool, material);
+            public Optional<RepairReservation> reserve(RepairActionKey action, RepairToolId tool,
+                    RepairMaterial material) {
+                return isCrew(action.actor()) ? reserveFromLocker(action, material) : players.reserve(action, tool,
+                        material);
             }
 
             @Override

@@ -635,7 +635,8 @@ public final class DevCommands {
                                 .then(Commands.argument("y", IntegerArgumentType.integer()).then(zArg)));
         return Commands.literal("scenario")
                 .then(Commands.literal("list").executes(ctx -> runLines(ctx, () -> requireGateway().scenarioList())))
-                .then(Commands.literal("status").executes(ctx -> runLines(ctx, () -> requireGateway().scenarioStatus())))
+                .then(Commands.literal("status").executes(ctx -> runLines(ctx,
+                        () -> requireGateway().scenarioStatus())))
                 .then(Commands.literal("stop").executes(ctx -> runLines(ctx, () -> requireGateway().scenarioStop())))
                 .then(name);
     }

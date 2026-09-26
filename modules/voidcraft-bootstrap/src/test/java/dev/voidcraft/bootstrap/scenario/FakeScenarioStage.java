@@ -43,12 +43,63 @@ final class FakeScenarioStage implements ScenarioStage {
     private final Map<BlockCell, BlockTypeId> worldBlocks = new LinkedHashMap<>();
     private final List<LaidPad> pads = new ArrayList<>();
     private final Set<ShipKey> ships = new HashSet<>();
+    private final Map<ShipKey, String> names = new HashMap<>();
     private final List<String> announcements = new ArrayList<>();
     private final Set<BlockRegion> obstructions = new HashSet<>();
     private final Map<UUID, ObserverSnapshot> observers = new HashMap<>();
     private final Map<UUID, WorldPoint> placed = new HashMap<>();
+    private final Set<Long> operatorForced = new HashSet<>();
+    private final Set<Long> unloaded = new HashSet<>();
+    private final Map<BlockRegion, String> occupants = new LinkedHashMap<>();
+    private final Set<UUID> offline = new HashSet<>();
+    private final Set<ShipKey> undeletable = new HashSet<>();
+    private boolean ceiling;
     private int nextPlate;
     int deleted;
+
+    /** Something a heightmap cannot see — an entity, a parked ship — standing in a region. */
+    void occupy(BlockRegion region, String what) {
+        occupants.put(region, what);
+    }
+
+    /** A chunk the operator force-loaded before the scenario; a release must leave it forced. */
+    void operatorForces(int chunkX, int chunkZ) {
+        long packed = pack(chunkX, chunkZ);
+        operatorForced.add(packed);
+        forced.put(packed, 1);
+    }
+
+    /** A chunk that is not loaded until something force-loads it. */
+    void unload(int chunkX, int chunkZ) {
+        unloaded.add(pack(chunkX, chunkZ));
+    }
+
+    void roofed(boolean roofed) {
+        this.ceiling = roofed;
+    }
+
+    void goOffline(UUID player) {
+        offline.add(player);
+    }
+
+    void comeOnline(UUID player) {
+        offline.remove(player);
+        ObserverSnapshot pending = pendingRejoin.remove(player);
+        if (pending != null) {
+            placed.remove(player);
+        }
+    }
+
+    /** The engine refuses to delete this ship, as a stuck /vs delete would. */
+    void refuseDeletion(ShipKey ship) {
+        undeletable.add(ship);
+    }
+
+    private final Map<UUID, ObserverSnapshot> pendingRejoin = new HashMap<>();
+
+    private static long pack(int cx, int cz) {
+        return (cx & 0xffffffffL) | ((long) cz << 32);
+    }
 
     FakeScenarioStage(FakeShipWorld world) {
         this.world = world;
@@ -61,11 +112,27 @@ final class FakeScenarioStage implements ScenarioStage {
 
     @Override
     public Optional<BuildLimits> buildLimits(DimensionKey dimension) {
-        return Optional.of(new BuildLimits(-64, 320));
+        return Optional.of(new BuildLimits(-64, 320, ceiling));
+    }
+
+    @Override
+    public boolean areaLoaded(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
+            for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
+                long packed = pack(cx, cz);
+                if (unloaded.contains(packed) && !forced.containsKey(packed)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     @Override
     public OptionalInt highestSurface(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        if (!areaLoaded(dimension, minX, minZ, maxX, maxZ)) {
+            return OptionalInt.empty();
+        }
         int highest = SURFACE_Y;
         for (BlockRegion region : obstructions) {
             if (region.max().x() >= minX && region.min().x() <= maxX && region.max().z() >= minZ
@@ -77,8 +144,16 @@ final class FakeScenarioStage implements ScenarioStage {
     }
 
     @Override
-    public boolean anyEntityIn(DimensionKey dimension, BlockRegion region, Optional<UUID> except) {
-        return false;
+    public Optional<String> obstruction(DimensionKey dimension, BlockRegion region, Optional<UUID> except) {
+        for (Map.Entry<BlockRegion, String> occupant : occupants.entrySet()) {
+            BlockRegion other = occupant.getKey();
+            if (other.max().x() >= region.min().x() && other.min().x() <= region.max().x()
+                    && other.max().y() >= region.min().y() && other.min().y() <= region.max().y()
+                    && other.max().z() >= region.min().z() && other.min().z() <= region.max().z()) {
+                return Optional.of(occupant.getValue());
+            }
+        }
+        return Optional.empty();
     }
 
     @Override
@@ -88,6 +163,11 @@ final class FakeScenarioStage implements ScenarioStage {
 
     @Override
     public ForcedChunks forceLoad(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        int count = ((maxX >> 4) - (minX >> 4) + 1) * ((maxZ >> 4) - (minZ >> 4) + 1);
+        if (count > 512) {
+            // The same cap FabricScenarioStage applies.
+            throw new ScenarioStageException("refusing to force-load " + count + " chunks at once");
+        }
         List<Long> chunks = new ArrayList<>();
         for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
             for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
@@ -103,7 +183,7 @@ final class FakeScenarioStage implements ScenarioStage {
 
     @Override
     public void release(ForcedChunks chunks) {
-        chunks.chunks().forEach(forced::remove);
+        chunks.chunks().stream().filter(chunk -> !operatorForced.contains(chunk)).forEach(forced::remove);
     }
 
     @Override
@@ -178,11 +258,20 @@ final class FakeScenarioStage implements ScenarioStage {
 
     @Override
     public boolean nameShip(ShipKey ship, String name) {
+        // The same rule VsTestShipFixture.name enforces on a live server.
+        if (!name.matches("[a-z0-9-]{1,64}")) {
+            throw new IllegalArgumentException("not a usable ship name: " + name);
+        }
+        names.put(ship, name);
         return ships.contains(ship);
     }
 
     @Override
-    public boolean deleteShip(ShipKey ship) {
+    public boolean deleteShip(PlateTicket ticket) {
+        ShipKey ship = new ShipKey(ticket.engineShipId());
+        if (undeletable.contains(ship)) {
+            return false;
+        }
         if (ships.remove(ship)) {
             world.retire(ship);
             deleted++;
@@ -200,14 +289,23 @@ final class FakeScenarioStage implements ScenarioStage {
 
     @Override
     public boolean placeObserver(UUID player, DimensionKey dimension, WorldPoint eye, WorldPoint lookAt) {
+        if (offline.contains(player) || !observers.containsKey(player)) {
+            return false;
+        }
         placed.put(player, eye);
         return true;
     }
 
     @Override
     public boolean restoreObserver(ObserverSnapshot snapshot) {
+        if (observers.remove(snapshot.player()) == null) {
+            return true;
+        }
+        if (offline.contains(snapshot.player())) {
+            pendingRejoin.put(snapshot.player(), snapshot);
+            return false;
+        }
         placed.remove(snapshot.player());
-        observers.remove(snapshot.player());
         return true;
     }
 
@@ -221,8 +319,17 @@ final class FakeScenarioStage implements ScenarioStage {
         return OptionalLong.empty();
     }
 
+    /** @return chunks forced by the scenario, not counting the operator's own */
     int forcedChunks() {
-        return forced.size();
+        return (int) forced.keySet().stream().filter(chunk -> !operatorForced.contains(chunk)).count();
+    }
+
+    boolean operatorChunkStillForced(int chunkX, int chunkZ) {
+        return forced.containsKey(pack(chunkX, chunkZ));
+    }
+
+    String nameOf(ShipKey ship) {
+        return names.get(ship);
     }
 
     int padsStanding() {

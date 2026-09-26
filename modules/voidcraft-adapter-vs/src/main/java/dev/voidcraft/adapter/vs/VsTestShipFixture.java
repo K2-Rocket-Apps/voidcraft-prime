@@ -533,6 +533,40 @@ public final class VsTestShipFixture {
     }
 
     /**
+     * Describes the first ship of any owner whose world bounds reach into a volume, through the
+     * public {@code QueryableShipData.getIntersecting}: a heightmap sees only world blocks, so a
+     * player's parked ship is invisible to it.
+     *
+     * @param dimension the dimension
+     * @param minX lowest block x
+     * @param minY lowest block y
+     * @param minZ lowest block z
+     * @param maxX highest block x, inclusive
+     * @param maxY highest block y, inclusive
+     * @param maxZ highest block z, inclusive
+     * @return the ship's id, slug and world bounds, or empty when none reaches in
+     */
+    public java.util.Optional<String> shipIntersecting(
+            DimensionKey dimension, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        ServerLevel level = levelOf(Objects.requireNonNull(dimension, "dimension"));
+        ServerShipWorld shipWorld = ValkyrienSkies.api().getServerShipWorld(server);
+        if (level == null || shipWorld == null) {
+            return java.util.Optional.empty();
+        }
+        org.joml.primitives.AABBd box = new org.joml.primitives.AABBd(
+                minX, minY, minZ, maxX + 1.0, maxY + 1.0, maxZ + 1.0);
+        for (ServerShip ship : shipWorld.getAllShips().getIntersecting(box,
+                ValkyrienSkies.api().getDimensionId(level))) {
+            var bounds = ship.getWorldAABB();
+            return java.util.Optional.of(String.format(java.util.Locale.ROOT,
+                    "ship %d (%s) spanning x %.0f..%.0f y %.0f..%.0f z %.0f..%.0f", ship.getId(),
+                    ship.getSlug() == null ? "unnamed" : ship.getSlug(), bounds.minX(), bounds.maxX(),
+                    bounds.minY(), bounds.maxY(), bounds.minZ(), bounds.maxZ()));
+        }
+        return java.util.Optional.empty();
+    }
+
+    /**
      * Names a ship this fixture created, so an operator can find it with the engine's own commands.
      *
      * <p>{@code setSlug} is on the public {@code ServerShip} API; nothing here reaches an
@@ -560,7 +594,7 @@ public final class VsTestShipFixture {
      *
      * <p>Valkyrien Skies 2.4.11 publishes no deletion API, exactly as it publishes no creation API;
      * its command is the supported way, and it is what an operator would type. The ship is named by
-     * its slug, which is why a scenario names every ship it creates. Deletion retires the ship in
+     * its engine id, which unlike a slug is unique. Deletion retires the ship in
      * Voidcraft on the next lifecycle reconciliation, which removes its projectiles, sessions, and
      * every per-ship store keyed by it.
      *
@@ -575,17 +609,13 @@ public final class VsTestShipFixture {
         if (ship == null) {
             return true;
         }
-        String slug = ship.getSlug();
-        if (slug == null || !slug.matches("[A-Za-z0-9_.+-]{1,128}")) {
-            // A slug the selector syntax cannot carry: rename it to one that can, first.
-            slug = "voidcraft-delete-" + engineShipId;
-            ship.setSlug(slug);
-        }
+        // By id, which is unique: a slug is not, and a scenario must never delete a ship it did not
+        // make because the two happened to share a name.
         server.getCommands().performPrefixedCommand(
                 server.createCommandSourceStack().withSuppressedOutput().withPermission(4),
-                "vs delete @v[slug=" + slug + "]");
+                "vs delete @v[id=" + engineShipId + "]");
         boolean gone = engineShip(engineShipId) == null;
-        LOGGER.info("Voidcraft developer test ship {} ({}) delete requested: {}", engineShipId, slug,
+        LOGGER.info("Voidcraft developer test ship {} delete requested: {}", engineShipId,
                 gone ? "deleted" : "STILL PRESENT");
         return gone;
     }

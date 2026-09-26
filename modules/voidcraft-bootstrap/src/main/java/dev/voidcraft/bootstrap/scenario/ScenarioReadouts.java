@@ -108,6 +108,18 @@ public final class ScenarioReadouts {
     // ------------------------------------------------------------------ power
 
     /**
+     * Whether a ship still resolves to an active incarnation and its last allocation can be read:
+     * the precondition for calling anything aboard it "served nothing". A ship deleted from under
+     * the scenario has no allocation, and that is not the same as a ship whose plant is gone.
+     *
+     * @param ship the ship
+     * @return true when the ship is active and has a committed allocation
+     */
+    public boolean allocationReadable(ShipKey ship) {
+        return systems.directory().resolve(ship).isAvailable() && systems.allocation().last(ship).isPresent();
+    }
+
+    /**
      * Watts the committed allocation served one component.
      *
      * @param ship the ship
@@ -294,6 +306,24 @@ public final class ScenarioReadouts {
                 .map(weapon -> weapon.state().capacitorCharge() >= WeaponTuning.forKind(weapon.kind()).shotEnergyCost()
                         && weapon.state().cooldownRemainingTicks() == 0
                         && weapon.state().alarmLevel() == ThermalAlarmLevel.NOMINAL)
+                .orElse(false);
+    }
+
+    /**
+     * Whether a mount is still cooling down or over temperature, so a Fire press now would be
+     * refused for that rather than for an empty capacitor.
+     *
+     * @param ship the ship
+     * @param mount the mount
+     * @return true while it cannot be asked yet
+     */
+    public boolean weaponCooling(ShipKey ship, ComponentKey mount) {
+        return component(ship, mount)
+                .flatMap(record -> record.extension())
+                .filter(WeaponExtension.class::isInstance)
+                .map(WeaponExtension.class::cast)
+                .map(weapon -> weapon.state().cooldownRemainingTicks() > 0
+                        || weapon.state().alarmLevel() != ThermalAlarmLevel.NOMINAL)
                 .orElse(false);
     }
 
