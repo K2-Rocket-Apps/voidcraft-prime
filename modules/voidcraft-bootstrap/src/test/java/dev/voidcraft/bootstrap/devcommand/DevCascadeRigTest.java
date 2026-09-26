@@ -33,7 +33,9 @@ class DevCascadeRigTest {
 
         String reply = DevCascadeRig.build(world.blocks(), world.state(), plate);
 
-        BlockCell origin = new BlockCell(PLATE_CENTRE.x() - 6, PLATE_CENTRE.y() + 1, PLATE_CENTRE.z() - 4);
+        // Written out rather than re-derived: the plate centre is (100, 64, 200), and the hull sits on
+        // it with Deck 6's approach bearing over the plate's centre row.
+        BlockCell origin = new BlockCell(94, 65, 196);
         for (Map.Entry<BlockCell, BlockTypeId> block : DevCascadeHull.blocks().entrySet()) {
             BlockCell cell = offset(origin, block.getKey());
             assertEquals(block.getValue(), world.blocks().sample(plate, cell).orElseThrow().type(),
@@ -51,7 +53,9 @@ class DevCascadeRigTest {
         BlockCell critical = offset(origin, DevCascadeHull.CRITICAL_CONDUIT_CELL);
         assertTrue(reply.contains("criticalConduit=(" + critical.x() + "," + critical.y() + "," + critical.z() + ")"),
                 reply);
-        assertTrue(reply.contains("aimWorld=("), "the reply names the world point a shooter aims at: " + reply);
+        // The aim cell (94, 76, 200) has its centre 6 m west, 12 m up, and on the bearing of the plate
+        // centre, whose world centre is (8.5, -59.5, 8.5).
+        assertTrue(reply.contains("aimWorld=(2.5,-47.5,8.5)"), "the world point a shooter aims at: " + reply);
     }
 
     @Test

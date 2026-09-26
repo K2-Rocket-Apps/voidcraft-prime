@@ -456,9 +456,9 @@ structural budgets this gate already asserts on every build, and moved the absol
 | Budget | Asserted by |
 |---|---|
 | A settled ship does zero compartment and zero power graph work, and returns to zero after a breach | `CascadeProfileBenchmarkTest` (graph work) |
-| The cascade converges in under 64 ticks and then publishes no further versions | `CascadeBudgetBenchmarkTest` |
-| A breach republishes a bounded number of versions, and peak power visits stay within the tier-S sync budget | `CascadeBudgetBenchmarkTest` |
-| A Helm command reaches the physics bridge on the tick it was submitted (frame age 0) | `CascadeProfileBenchmarkTest`, `CascadeBudgetBenchmarkTest` |
+| The cascade converges in under 64 ticks, and a settled ship's topology and power versions do not drift over 200 idle ticks | `CascadeBudgetBenchmarkTest` |
+| Peak power topology visits in any tick stay within the tier-S sync-visit budget | `CascadeBudgetBenchmarkTest` |
+| A Helm command reaches the physics bridge on the tick it was submitted: every frame carries the wrench committed for its own tick, and no frame is read older than its source tick | `CascadeProfileBenchmarkTest` (same-tick wrench), `CascadeBudgetBenchmarkTest` (frame age 0) |
 | No packet exceeds the ceiling its own contract declares; the channels go silent when the ship stops changing; bytes scale with entitlement and an observer gets one impact packet | `CascadeNetworkBudgetTest` |
 | All six bridge roles crewed at once stay inside ADR-0003's per-observer tick ceiling | `CascadeNetworkBudgetTest` |
 | A settled ship's allocation rate does not grow (ratio < 2.0 over 2 000 ticks); a vented ship stays within 2.0x an intact one; one client delivery allocates on the scale of its packet | `CascadeAllocationBenchmarkTest` |

@@ -437,16 +437,31 @@ drive_boot_three() {
             break
         fi
     done
+    # Everything the next boot is compared against, read in the same breath as the stop.
     marker INTERRUPTED
+    echo "voidcraftdev inspect component ${target}"
+    echo "voidcraftdev inspect power ${target}"
     echo "voidcraftdev inspect atmosphere ${target}"
     echo "stop"
 }
 
 drive_boot_four() {
     wait_for_line 'For help, type' 300 || { echo "stop"; return 0; }
-    sleep 12
     local target
     target="$(recall TARGET)"
+    # The first atmosphere the reloaded ship reports, as soon as it reports one: a reload that kept
+    # the gas is still venting it here; one that dropped it shows empty rooms and nothing moving.
+    marker FIRST
+    local polls=0
+    while [ "${polls}" -lt 120 ]; do
+        echo "voidcraftdev inspect atmosphere ${target}"
+        sleep 0.25
+        polls=$((polls + 1))
+        if [ "$(count_lines 'atmosphere solved, active')" -gt 0 ]; then
+            break
+        fi
+    done
+    sleep 10
     echo "voidcraftdev ship list"
     sleep 2
     marker RESUMED

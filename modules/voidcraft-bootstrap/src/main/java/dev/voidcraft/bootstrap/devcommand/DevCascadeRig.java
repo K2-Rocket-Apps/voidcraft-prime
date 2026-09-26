@@ -31,7 +31,7 @@ import java.util.Optional;
  * freshly spawned Valkyrien Skies plate through the Ship API's own {@code ShipBlockPort.commit},
  * the path damage and repair write blocks through. Nothing here registers a component: the placed
  * blocks raise the ordinary structure event, and production discovery authors every conduit,
- * generator, thruster, life-support unit, door, emitter, and console from them, exactly as it would
+ * reactor, thruster, life-support unit, door, emitter, and console from them, exactly as it would
  * for a hull a player built.
  *
  * <p><b>Where it goes.</b> On top of the 7x7 plate {@code ship spawnfixture} assembles, centred on

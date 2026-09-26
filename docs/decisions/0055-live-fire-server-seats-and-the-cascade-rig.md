@@ -34,9 +34,13 @@ the weapon system works and proves nothing about the path a crew member's press 
 `StationAccessMode` gains `SERVER`, declared last so the ordinal the bridge readout already carries
 for the other two modes is unchanged. `StationProtocol.requireContext` answers a `SERVER` seat
 without asking the Ship API proximity port, because a headless server has no body to measure.
-Everything else stage 0 to stage 10 checks still runs: the session and incarnation, the rate
-budget and replay watermark, the role table, the lease (an operator already holding an exclusive
-lease keeps it), the station's binding and the ship's liveness, and the handler's own refusal.
+Everything else stage 0 to stage 10 checks still runs: the session and incarnation, the role
+table, the lease (an operator already holding an exclusive lease keeps it), the station's binding
+and the ship's liveness, and the handler's own refusal. The rate budget and replay watermark run as
+well, but they are per session, and the developer verbs open a fresh session per command, so for
+that caller they bound nothing; its real bound is one developer seat at a time — a later command
+supersedes an undrained earlier one, which the drain then reports as invalidated — and at most 64
+commands awaiting their drain.
 
 No transport can ask for it. The only session a client packet opens is `PhysicalStationHost`'s,
 which hardcodes `PHYSICAL`. The mode is narrower than `helm`'s developer grant, which replaces the
@@ -101,9 +105,18 @@ Candidate ships are found with `shipManagingChunkAt` every half metre along the 
 lookup the point sample used — and each candidate is then walked for real occupancy.
 
 **The multi-cell rule:** a path that crosses several solid cells, or two ships, detonates at the
-first cell in path order across every candidate, and the detonation point sits a millimetre inside
-that cell's entry face so the damage pipeline's own world-to-cell conversion lands on it. The
-arming rule is untouched: an unarmed round's path is never tested.
+first cell in path order across every candidate, and the detonation is anchored at that cell's
+centre. Review found why not at its face: `DamageEngine` converts the impact with the frame it
+bound in P3, the fuse reads the live frame in P7, and a hull closing on the round by more than a
+millimetre in between would have put a face-anchored point in the air cell in front of it. The
+centre is half a block from every face. The arming rule is untouched — an unarmed round's path is
+never tested — and the range check now runs after the fuse, so a round whose last tick in range
+crosses a hull hits it.
+
+Two behaviours follow from sweeping that the point sample hid: an armed round whose path runs back
+through its own ship's hull now detonates on it, as a real one would; and a path that only clips
+the corner of a claimed volume by less than the half-metre candidate spacing is not examined. The
+walk inside a candidate ship is exact; the candidate search is not.
 
 **Cost,** measured with `ProjectileDensityBenchmarkTest` (256 live torpedoes, 30 ticks, this
 four-vCPU container, three runs each): per-tick p50 **1.67–3.03 ms** before, **3.04–3.30 ms**
@@ -124,16 +137,27 @@ sequence minted this process. `ProjectileSystem`, `WeaponSystem`, and the damage
 mint at the moment they build a request. ADR-0027 D1's guarantee is kept exactly: a request already
 accepted is refused if it is submitted again, including after a restart.
 
+What it gives up, stated: the watermark no longer recognises a *producer* resubmitting the same
+shot, because each build mints anew. Nothing re-submits a built request today — projectiles are
+removed from the registry in the same step that submits them and are not persisted, and a weapon
+shot is resolved once from its pending queue — so this protects nothing that was protected, but a
+future producer that retries must carry its own idempotence key.
+
 ## Decision D6 — What the live smoke proves, and what it does not
 
-`scripts/torpedo-cascade-smoke.sh` boots four dedicated servers and asserts 53 checks from the
+`scripts/torpedo-cascade-smoke.sh` boots four dedicated servers and asserts 57 checks from the
 server's own `inspect` output and the bus's drain outcome, never from the verb's own success line:
 the refusal paths; the launch through the Tactical station; block loss; compartment topology and
 power-graph change; the aft run isolated; the port thruster `POWER_STARVED` and Helm's feasible
 actuators falling from four to three; the armed door closing itself; Deck 6 port venting while
 starboard holds; `/voidcraftdev` absent without the flag; the outcome surviving two restarts
-unchanged; and a second hit, stopped mid-vent, finished exactly once by the next boot. Against a
-seeded launcher handler that reports every launch applied without launching, it fails 25 checks.
+unchanged; and a second hit, stopped mid-vent, finished by the next boot with the damage it had
+committed before the stop present exactly once. Against a seeded launcher handler that reports
+every launch applied without launching, it fails 25 checks; against a server that does not
+reinstall its persisted atmosphere on load, it fails five restart checks. Independent review found
+that the first version of those restart checks used bounds a doubled breach passed and could not
+tell dropped gas from finished venting; they now compare against what the stopped boot printed in
+the same breath as `stop`, and the second experiment is the proof.
 
 It does not observe a rendered frame or a played sound, and its torpedo is unguided — guidance
 quality comes from the firing crew's sensor knowledge, and a headless server has no seated observer
@@ -141,6 +165,14 @@ to hold a lock — so the attacker is placed exactly abeam of the aim point and 
 in-process gate's (`CascadeCompositionTest`). It does see Valkyrien Skies integrate gravity with no
 player connected: a plate assembled ten metres up falls, so both plates stand on the ground and the
 launcher is carried up on a column.
+
+**What "mid-cascade" means here, precisely.** The damage commit, the compartment topology, and the
+power graph converge within a tick of the hit, faster than a console command can stop a server; by
+the time `stop` runs they are settled, and the check is that the next boot holds exactly the
+components, breach cells, and door state the stopped one printed. What is genuinely still in flight
+at the stop is the gas: Deck 6 starboard is venting through the lost door, and the next boot's first
+atmosphere solve is asserted to still be venting it — neither refilled nor silently emptied by the
+reload.
 
 ## Consequences
 

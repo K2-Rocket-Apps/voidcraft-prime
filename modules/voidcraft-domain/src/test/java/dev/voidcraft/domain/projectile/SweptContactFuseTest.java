@@ -62,7 +62,8 @@ class SweptContactFuseTest {
     private static final DimensionKey OVERWORLD = ProjectileTestWorld.OVERWORLD;
     private static final ShipKey OWNER_SHIP = new ShipKey(1L);
     private static final ShipKey TARGET_SHIP = new ShipKey(2L);
-    private static final double HULL_NEAR_FACE_X = 99.0;
+    /** The centre of the hull's near cell ({@code x = -1} model), where a swept hit is anchored. */
+    private static final double HULL_NEAR_CELL_CENTRE_X = 99.5;
     private static final double HULL_FAR_FACE_X = 102.0;
     private static final LockQualityProvider NO_GUIDANCE =
             (observer, target, tick) -> LockQualityView.of(target, LockQuality.NONE, tick);
@@ -119,13 +120,13 @@ class SweptContactFuseTest {
         assertEquals(13L, detonatedOn, "8 m/tick from x=0 reaches the hull on the tick from 96 to 104");
         assertEquals(1, impacts.size(), "exactly one detonation");
         WorldPoint impact = impacts.get(0).position();
-        assertEquals(HULL_NEAR_FACE_X, impact.x(), 0.01,
+        assertEquals(HULL_NEAR_CELL_CENTRE_X, impact.x(), 1e-9,
                 "the multi-cell rule: the round anchors at the first solid cell in path order, the"
-                        + " near face, not the middle or far layer of the hull");
+                        + " near cell, not the middle or far layer of the hull");
     }
 
     @Test
-    @DisplayName("every speed and every phase of approach detonates on the same hull, at its near face")
+    @DisplayName("every speed and every phase of approach detonates on the same hull, at its near cell")
     void aSpeedAndPhaseSweepAllDetonateAtTheNearFace() {
         long key = 1L;
         for (int speed = 1; speed <= 20; speed++) {
@@ -135,8 +136,8 @@ class SweptContactFuseTest {
                 flyUntilImpact(400);
                 assertEquals(1, impacts.size(),
                         "speed " + speed + " m/tick from x=" + phaseTenths / 10.0 + " must detonate");
-                assertEquals(HULL_NEAR_FACE_X, impacts.get(0).position().x(), 0.01,
-                        "speed " + speed + " from x=" + phaseTenths / 10.0 + " must anchor at the near face");
+                assertEquals(HULL_NEAR_CELL_CENTRE_X, impacts.get(0).position().x(), 1e-9,
+                        "speed " + speed + " from x=" + phaseTenths / 10.0 + " must anchor at the near cell");
             }
         }
     }
@@ -171,7 +172,7 @@ class SweptContactFuseTest {
         long detonatedOn = flyUntilImpact(10);
 
         assertEquals(1L, detonatedOn);
-        assertEquals(HULL_NEAR_FACE_X, impacts.get(0).position().x(), 0.01);
+        assertEquals(HULL_NEAR_CELL_CENTRE_X, impacts.get(0).position().x(), 1e-9);
     }
 
     @Test
@@ -221,6 +222,55 @@ class SweptContactFuseTest {
         assertTrue(submitted.get(0).orElseThrow().request().sequence() > 500L);
     }
 
+    @Test
+    @DisplayName("a round flying -X meets the hull's other face first")
+    void aRoundFlyingTheOtherWayMeetsTheOtherFace() {
+        spawn(1L, -8, 200.0, 0);
+        flyUntilImpact(40);
+
+        assertEquals(1, impacts.size());
+        assertEquals(101.5, impacts.get(0).position().x(), 1e-9,
+                "the first solid cell in path order is x=+1, whose centre is world 101.5");
+    }
+
+    @Test
+    @DisplayName("a hull is found when only the middle of the path lies in its claim")
+    void aClaimCrossedMidPathIsFound() {
+        // The tick from 96 to 104 starts and ends outside the target's claim ([98, 102]); only the
+        // samples between the endpoints see it. An endpoint-only lookup would fly on.
+        world.setClaims(point -> Math.abs(point.x() - 100.0) <= 2.0
+                ? Optional.of(TARGET_SHIP) : Optional.empty());
+        spawn(1L, 8, 0.0, 0);
+
+        assertEquals(13L, flyUntilImpact(40));
+        assertEquals(HULL_NEAR_CELL_CENTRE_X, impacts.get(0).position().x(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("of two hulls on one path, the nearer detonates the round even when the farther is found first")
+    void theNearerOfTwoHullsWins() {
+        ShipKey farther = new ShipKey(3L);
+        world.registerShip(farther, new WorldPoint(105, 0, 0), WorldVector.ZERO);
+        world.addSolidShip(farther, 1);
+        // Claim is not occupancy: the farther ship's claim covers the start of the path, so it is
+        // the first candidate the sampling meets, and the nearer hull is only claimed from x=99 on.
+        world.setClaims(point -> Optional.of(point.x() < 99.0 ? farther : TARGET_SHIP));
+        spawn(1L, 20, 90.0, 0);
+
+        List<dev.voidcraft.model.damage.DamageResult<dev.voidcraft.model.damage.QueuedDamage>> submitted =
+                new ArrayList<>();
+        for (long tick = 1; tick <= 5 && submitted.isEmpty(); tick++) {
+            shields.bindActiveFrames(world, world, new TickStamp(tick));
+            damage.beginTick(new TickStamp(tick));
+            submitted.addAll(system.tick(OVERWORLD, new TickStamp(tick)));
+        }
+
+        assertEquals(1, submitted.size());
+        assertEquals(TARGET_SHIP, submitted.get(0).orElseThrow().request().ship().ship(),
+                "the path enters the nearer hull at x=99 and the farther only at x=104");
+        assertEquals(HULL_NEAR_CELL_CENTRE_X, impacts.get(0).position().x(), 1e-9);
+    }
+
     private void rebuildWith(DamageState state) {
         ComponentTypeCatalog catalog = new ComponentTypeCatalog();
         PowerTypes.registerInto(catalog);
@@ -242,7 +292,7 @@ class SweptContactFuseTest {
 
     private void spawn(long keyValue, int speed, double startX, int armDelayTicks) {
         ProjectileTuning tuning = new ProjectileTuning(
-                new PropulsionSpec(speed, 1, 3000, 2000),
+                new PropulsionSpec(Math.abs(speed), 1, 3000, 2000),
                 new WarheadSpec(2000, 4, FuseKind.CONTACT, 0, armDelayTicks),
                 GuidanceMode.UNGUIDED);
         projectiles.spawn(OVERWORLD, new ProjectileState(

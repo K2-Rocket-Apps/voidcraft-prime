@@ -649,7 +649,7 @@ run_gate "sound-orphan-file" fail "${copy}" "Unreferenced sound file assets/void
 # without asking the launcher for one: the station pipeline then says APPLIED, the developer
 # command says ACCEPTED, and nothing is fired. A smoke that trusted those lines would pass; this one
 # reads the magazine, the hull, the power graph, and the compartments, and must fail. Opt-in,
-# because it boots four dedicated servers and takes about ten minutes.
+# because each experiment boots four dedicated servers and takes about ten minutes.
 if [ "${VOIDCRAFT_LIVE_GATE_EXPERIMENTS:-0}" = "1" ]; then
     echo "==> live: torpedo cascade smoke against a launcher handler that never launches"
     copy="${workspace}/live-torpedo-cascade"; fresh_copy "${copy}"
@@ -681,6 +681,36 @@ PYTHON
         failures=$((failures + 1))
     else
         record "ok   live-torpedo-cascade: exited ${live_status} citing the unspent round and the intact hull"
+    fi
+
+    # The restart half: a server that does not reinstall its persisted atmosphere on load. Every
+    # log line of the first boot is unchanged; what the restart checks must notice is that the
+    # breach and the gas the save held are gone afterwards.
+    echo "==> live: torpedo cascade smoke against a server that forgets its atmosphere on reload"
+    copy="${workspace}/live-torpedo-cascade-reload"; fresh_copy "${copy}"
+    python3 - "${copy}/modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/VoidcraftBootstrap.java" <<'PYTHON'
+import sys
+
+path = sys.argv[1]
+source = open(path, encoding="utf-8").read()
+seed = "        active.atmospherePersister().installPending(active.atmosphere(), active.atmosphereGas());\n"
+if seed not in source:
+    raise SystemExit("seed site not found in VoidcraftBootstrap")
+open(path, "w", encoding="utf-8").write(source.replace(seed, "", 1))
+PYTHON
+    live_log="${report_dir}/live-torpedo-cascade-reload.log"
+    set +e
+    ( cd "${copy}" && JAVA_HOME="${JAVA_HOME}" scripts/torpedo-cascade-smoke.sh ) > "${live_log}" 2>&1
+    live_status=$?
+    set -e
+    if [ "${live_status}" -eq 0 ]; then
+        record "FAIL live-torpedo-cascade-reload: the smoke passed against a server that drops its atmosphere"
+        failures=$((failures + 1))
+    elif ! grep -qF "FAIL the breach was neither lost nor re-applied" "${live_log}"; then
+        record "FAIL live-torpedo-cascade-reload: the smoke failed, but not on the lost breach"
+        failures=$((failures + 1))
+    else
+        record "ok   live-torpedo-cascade-reload: exited ${live_status} citing the breach the reload lost"
     fi
 else
     record "skip live-torpedo-cascade: set VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1 to boot the dedicated servers"

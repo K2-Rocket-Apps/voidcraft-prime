@@ -26,7 +26,8 @@ import java.util.Optional;
  * @param lastQuality the most recent LockQualityView's quality; NONE before the first guidance tick
  * @param phase lifecycle phase
  * @param spawnedAt the tick this projectile was created
- * @param sequence the originating launch command's sequence, carried onto the eventual DamageRequest
+ * @param sequence the originating launch command's sequence; the eventual DamageRequest carries a
+ *     sequence the damage pipeline mints instead (ADR-0055 D5)
  */
 public record ProjectileState(
         ProjectileKey key,

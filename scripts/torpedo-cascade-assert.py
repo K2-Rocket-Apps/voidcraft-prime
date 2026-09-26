@@ -85,8 +85,15 @@ def component_at(lines, kind, cell):
 
 
 def component_count(lines):
-    found = first(lines, r"components: live=(\d+)")
-    return int(found.group(1)) if found else -1
+    """The live component count, or -1 when the listing is absent or truncated.
+
+    An absence check reads "no line at that cell" as "destroyed", which a capped listing would also
+    produce; every such check below therefore also requires a complete listing through this.
+    """
+    found = first(lines, r"components: live=(\d+) shown=\d+ truncated=(\w+)")
+    if not found or found.group(2) != "false":
+        return -1
+    return int(found.group(1))
 
 
 def power(lines):
@@ -121,7 +128,8 @@ def atmosphere(lines):
         room = re.search(r"compartment#(\d+) volume=\d+ boundary=\d+ (BREACHED )?(\d+) Pa.*life support x", line)
         if room:
             rooms.append({"id": room.group(1), "breached": bool(room.group(2)),
-                          "pa": int(room.group(3))})
+                          "pa": int(room.group(3)), "starved": line.rstrip().endswith("STARVED")})
+    solved = re.search(r"atmosphere solved, .*vented ([0-9.]+) mol", "\n".join(block))
     return {
         "version": int(head.group(1)),
         "breached": int(body.group(2)),
@@ -129,6 +137,7 @@ def atmosphere(lines):
         "rooms": rooms,
         "door": re.search(r"DOOR (open|closed)", "\n".join(block)),
         "vacuum": any("BREACH open" in line and "+vacuum" in line for line in block),
+        "vented": float(solved.group(1)) if solved else -1.0,
     }
 
 
@@ -193,6 +202,7 @@ check("the door's own committed state was open and AUTOMATIC",
 check("Helm's allocator had four feasible actuators and none excluded",
       propulsion_before == (4, 0), str(propulsion_before))
 check("no shield hit had been recorded", any_line(before, r"shield: revision=\d+ lastHit=none"))
+check("the magazine was full before the shot", any_line(before, r"magazine:kind=TORPEDO rounds=4 "))
 
 # ---- Boot 1: the launch -------------------------------------------------------------------------
 fire = section(boot_one, "FIRE", "LAUNCHED")
@@ -211,7 +221,8 @@ components_after = component_count(after)
 power_after = power(after)
 atmosphere_after = atmosphere(after)
 propulsion_after = propulsion(after)
-check("the critical conduit's block was destroyed", component_at(after, "voidcraft:power/conduit", crit) is None)
+check("the critical conduit's block was destroyed",
+      component_count(after) > 0 and component_at(after, "voidcraft:power/conduit", crit) is None)
 check("the conduit aft of it is physically intact", component_at(after, "voidcraft:power/conduit", downstream) is not None)
 check("the hull lost components", 0 <= components_after < components_before,
       f"{components_before} -> {components_after}")
@@ -229,8 +240,12 @@ check("compartment topology advanced and opened a durable breach to vacuum",
 rooms_after = atmosphere_after["rooms"] if atmosphere_after else []
 vented = [r for r in rooms_after if r["breached"]]
 holding = [r for r in rooms_after if not r["breached"]]
-check("Deck 6 port is breached and venting", len(vented) == 1 and vented[0]["pa"] < 20000, str(rooms_after))
-check("Deck 6 starboard holds its air", len(holding) == 1 and holding[0]["pa"] >= 60000, str(rooms_after))
+# Which room is which is tied to the rig rather than to "whichever one is breached": Deck 6 port's
+# life support hangs off the critical conduit, so after the hit it is the one reported STARVED.
+check("Deck 6 port is breached and venting",
+      len(vented) == 1 and vented[0]["pa"] < 20000 and vented[0]["starved"], str(rooms_after))
+check("Deck 6 starboard holds its air",
+      len(holding) == 1 and holding[0]["pa"] >= 60000 and not holding[0]["starved"], str(rooms_after))
 check("the armed blast door closed itself",
       atmosphere_after is not None and atmosphere_after["door"] is not None
       and atmosphere_after["door"].group(1) == "closed")
@@ -239,13 +254,14 @@ check("Helm's feasible actuators fell from four to three with one excluded",
 thruster_id = component_at(after, "voidcraft:thruster/maneuvering", port_thruster)
 check("the excluded actuator is the port thruster, for lack of power",
       thruster_id is not None and any_line(after, r"component#" + thruster_id.group(1) + r":excluded=POWER_STARVED"))
-hit = first(after, r"lastHit=ShieldHitResult\[.*region=(\w+), localImpact=ModelPoint\[x=(-?[0-9.E]+), y=(-?[0-9.E]+),.*causeRef=(projectile:\S+?),")
+hit = first(after, r"lastHit=ShieldHitResult\[.*region=(\w+), localImpact=ModelPoint\[x=(-?[0-9.E]+), y=(-?[0-9.E]+), z=(-?[0-9.E]+)\].*causeRef=(projectile:\S+?),")
 aim_cell = [int(v) for v in aim.strip("()").split(",")] if aim.startswith("(") else None
 check("the shield classified the hit on the PORT region, caused by the projectile",
       hit is not None and hit.group(1) == "PORT", hit.group(0)[:160] if hit else "no hit")
 check("and the hit landed on Deck 6's aimed-at armour cell",
       hit is not None and aim_cell is not None
-      and int(float(hit.group(2)) // 1) == aim_cell[0] and int(float(hit.group(3)) // 1) == aim_cell[1],
+      and int(float(hit.group(2)) // 1) == aim_cell[0] and int(float(hit.group(3)) // 1) == aim_cell[1]
+      and int(float(hit.group(4)) // 1) == aim_cell[2],
       f"aim={aim}")
 
 # ---- Boot 2: the flag is off --------------------------------------------------------------------
@@ -260,11 +276,13 @@ components_restored = component_count(restored)
 power_restored = power(restored)
 atmosphere_restored = atmosphere(restored)
 propulsion_restored = propulsion(restored)
-check("both ships came back", any_line(boot_three, r"active ships: .*ship#" + re.escape(target)))
+check("both ships came back",
+      any_line(boot_three, r"active ships: .*\bship#" + re.escape(target) + r"@")
+      and any_line(boot_three, r"active ships: .*\bship#" + re.escape(attacker) + r"@"))
 check("the same components survived two restarts, no more and no fewer",
       components_restored == components_after, f"{components_after} -> {components_restored}")
 check("the critical conduit is still gone",
-      component_at(restored, "voidcraft:power/conduit", crit) is None and components_restored > 0)
+      components_restored > 0 and component_at(restored, "voidcraft:power/conduit", crit) is None)
 check("the breach was neither lost nor re-applied",
       atmosphere_restored is not None and atmosphere_after is not None
       and atmosphere_restored["breached"] == 1
@@ -293,29 +311,56 @@ check("a second round was launched through the same pipeline after two restarts"
       any_line(second, r"station command: voidcraft:launcher.request_launch .* was APPLIED"))
 second_hit = last(second, r"lastHit=ShieldHitResult\[.*localImpact=ModelPoint\[x=(-?[0-9.E]+),.*sourceTick=TickStamp\[tick=(\d+)\]")
 check("the server saw the second hit before it was stopped", second_hit is not None)
-interrupted = atmosphere(section(boot_three, "INTERRUPTED"))
+interrupted_lines = section(boot_three, "INTERRUPTED")
+interrupted = atmosphere(interrupted_lines)
+interrupted_power = power(interrupted_lines)
+components_interrupted = component_count(interrupted_lines)
+first_lines = section(boot_four, "FIRST", "RESUMED")
+first_resumed = atmosphere(first_lines)
 resumed_lines = section(boot_four, "RESUMED")
 resumed = atmosphere(resumed_lines)
-restored_door = component_at(restored, "voidcraft:atmosphere/door", state.get("bulkhead", "?"))
-check("the second round destroyed the blast door the first one had shut",
-      restored_door is not None and component_at(resumed_lines, "voidcraft:atmosphere/door", state.get("bulkhead", "?")) is None)
-interrupted_rooms = interrupted["rooms"] if interrupted else []
-resumed_rooms = resumed["rooms"] if resumed else []
-interrupted_pa = max((r["pa"] for r in interrupted_rooms), default=-1)
-resumed_pa = max((r["pa"] for r in resumed_rooms), default=-1)
+resumed_power = power(resumed_lines)
+components_resumed = component_count(resumed_lines)
+bulkhead = state.get("bulkhead", "?")
+
+check("the second round destroyed the blast door, before the server was stopped",
+      component_at(restored, "voidcraft:atmosphere/door", bulkhead) is not None
+      and components_interrupted > 0
+      and component_at(interrupted_lines, "voidcraft:atmosphere/door", bulkhead) is None)
+check("and its damage had committed before the stop: more breach cells and fewer components",
+      interrupted is not None and atmosphere_restored is not None
+      and interrupted["breach_cells"] > atmosphere_restored["breach_cells"]
+      and 0 < components_interrupted < components_restored,
+      f"breach {(atmosphere_restored or {}).get('breach_cells')} -> {(interrupted or {}).get('breach_cells')},"
+      f" components {components_restored} -> {components_interrupted}")
+venting_at_stop = [r for r in (interrupted or {}).get("rooms", []) if r["breached"] and r["pa"] > 1000]
 check("the server was stopped while Deck 6 starboard was still venting through the lost door",
-      interrupted_pa > 1000, f"highest Deck 6 pressure at the stop: {interrupted_pa} Pa")
-check("the next boot finished the venting it inherited rather than losing or refilling it",
-      0 <= resumed_pa < interrupted_pa and all(r["breached"] for r in resumed_rooms),
-      f"{interrupted_pa} Pa at the stop -> {resumed_rooms}")
-check("the second hit's breach was kept, and the first one's was not counted twice",
-      resumed is not None and atmosphere_restored is not None
-      and resumed["breach_cells"] > atmosphere_restored["breach_cells"]
-      and resumed["breach_cells"] < 2 * atmosphere_restored["breach_cells"] + 64,
-      f"{(atmosphere_restored or {}).get('breach_cells')} -> {(resumed or {}).get('breach_cells')}")
-check("and the hull lost the second hit's components exactly once",
-      0 < component_count(resumed_lines) < components_restored,
-      f"{components_restored} -> {component_count(resumed_lines)}")
+      bool(venting_at_stop) and interrupted["vented"] > 0.0,
+      f"rooms at the stop: {(interrupted or {}).get('rooms')}, vented {(interrupted or {}).get('vented')} mol")
+first_rooms = (first_resumed or {}).get("rooms", [])
+stop_pa = max((r["pa"] for r in venting_at_stop), default=0)
+first_pa = max((r["pa"] for r in first_rooms), default=0)
+check("the next boot's first solve was still venting that gas: kept by the save, not dropped or refilled",
+      first_resumed is not None and bool(first_rooms) and all(r["breached"] for r in first_rooms)
+      and (first_resumed["vented"] > 0.0 or first_pa > 0) and first_pa <= stop_pa,
+      f"{stop_pa} Pa at the stop -> first reload solve {first_rooms},"
+      f" vented {(first_resumed or {}).get('vented')} mol")
+check("and finished venting it",
+      resumed is not None and bool(resumed.get("rooms"))
+      and all(r["breached"] and r["pa"] < 1000 for r in resumed.get("rooms", [])),
+      str((resumed or {}).get("rooms")))
+check("the breach the stopped boot committed is present exactly once after the restart",
+      resumed is not None and interrupted is not None
+      and resumed["breach_cells"] == interrupted["breach_cells"],
+      f"{(interrupted or {}).get('breach_cells')} at the stop -> {(resumed or {}).get('breach_cells')}")
+check("and so are the components it destroyed, no more and no fewer",
+      components_resumed > 0 and components_resumed == components_interrupted,
+      f"{components_interrupted} at the stop -> {components_resumed}")
+check("and the power graph the stopped boot published",
+      resumed_power is not None and interrupted_power is not None
+      and resumed_power["networks"] == interrupted_power["networks"]
+      and len(resumed_power["unpowered_runs"]) == len(interrupted_power["unpowered_runs"]),
+      f"{interrupted_power} -> {resumed_power}")
 
 with open(summary_path, "a", encoding="utf-8") as out:
     out.write("# torpedo cascade live smoke (Issues #107 and #31)\n")

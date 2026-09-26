@@ -116,4 +116,30 @@ class SegmentCellWalkTest {
             }
         }
     }
+
+    @Test
+    @DisplayName("a path leaving a cell boundary in the negative direction never tests the cell behind it")
+    void aBoundaryStartDoesNotTestTheCellThePathNeverEnters() {
+        List<BlockCell> visited = new ArrayList<>();
+        Optional<SegmentCellWalk.Hit> hit = SegmentCellWalk.firstSolid(
+                new ModelPoint(2.0, 0.5, 0.5), new ModelPoint(0.5, 0.5, 0.5),
+                cell -> {
+                    visited.add(cell);
+                    return cell.x() == 2;
+                },
+                16);
+        assertTrue(hit.isEmpty(), "cell 2 lies behind the path, which only moves toward 0: " + visited);
+        assertEquals(List.of(new BlockCell(1, 0, 0), new BlockCell(0, 0, 0)), visited);
+    }
+
+    @Test
+    @DisplayName("a path arriving at a cell boundary in the positive direction stops short of the cell beyond it")
+    void aBoundaryEndDoesNotTestTheCellThePathOnlyTouches() {
+        List<BlockCell> visited = new ArrayList<>();
+        SegmentCellWalk.firstSolid(new ModelPoint(0.5, 0.5, 0.5), new ModelPoint(3.0, 0.5, 0.5), cell -> {
+            visited.add(cell);
+            return false;
+        }, 16);
+        assertEquals(List.of(new BlockCell(0, 0, 0), new BlockCell(1, 0, 0), new BlockCell(2, 0, 0)), visited);
+    }
 }

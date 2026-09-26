@@ -5,7 +5,7 @@ LAUNCHER: 66
 DOOR: 37
 aim: (-28669958,140,12290047)
 criticalConduit: (-28669956,140,12290047)
-aimWorld: (2.500088704484548,-47.499993489006556,8.499898157654515)
+aimWorld: (2.500046622858158,-47.500009149063864,8.499964330803875)
 ok   the developer flag reached the game JVM
 ok   a fire at a ship that does not exist is refused by name
 ok   fixture cascade built Issue #31's hull on a real Valkyrien Skies plate
@@ -21,11 +21,12 @@ ok   the hull's components were discovered from its blocks (live=63)
 ok   the critical conduit exists before the shot
 ok   the whole hull is one powered network before the shot ({'networks': 1, 'isolated': 0, 'version': 117, 'unpowered_runs': []})
 ok   no compartment is breached before the shot
-ok   both Deck 6 rooms were pressurised by their own life support ([{'id': '7', 'breached': False, 'pa': 66571}, {'id': '6', 'breached': False, 'pa': 66571}])
+ok   both Deck 6 rooms were pressurised by their own life support ([{'id': '7', 'breached': False, 'pa': 66541, 'starved': False}, {'id': '6', 'breached': False, 'pa': 66541, 'starved': False}])
 ok   the armed blast door stood open before the shot
 ok   the door's own committed state was open and AUTOMATIC
 ok   Helm's allocator had four feasible actuators and none excluded ((4, 0))
 ok   no shield hit had been recorded
+ok   the magazine was full before the shot
 ok   fire was submitted through the Tactical station
 ok   the station command bus applied the launch
 ok   a real round left the magazine
@@ -33,13 +34,13 @@ ok   the critical conduit's block was destroyed
 ok   the conduit aft of it is physically intact
 ok   the hull lost components (63 -> 62)
 ok   the power graph advanced and split off an aft run with no generation ({'networks': 1, 'isolated': 0, 'version': 117, 'unpowered_runs': []} -> {'networks': 2, 'isolated': 0, 'version': 121, 'unpowered_runs': [('3', '3', '0')]})
-ok   compartment topology advanced and opened a durable breach to vacuum ({'version': 1282, 'breached': 1, 'breach_cells': 26, 'rooms': [{'id': '7', 'breached': False, 'pa': 76195}, {'id': '6', 'breached': True, 'pa': 1}], 'vacuum': True})
-ok   Deck 6 port is breached and venting ([{'id': '7', 'breached': False, 'pa': 76195}, {'id': '6', 'breached': True, 'pa': 1}])
-ok   Deck 6 starboard holds its air ([{'id': '7', 'breached': False, 'pa': 76195}, {'id': '6', 'breached': True, 'pa': 1}])
+ok   compartment topology advanced and opened a durable breach to vacuum ({'version': 1282, 'breached': 1, 'breach_cells': 26, 'rooms': [{'id': '7', 'breached': False, 'pa': 76195, 'starved': False}, {'id': '6', 'breached': True, 'pa': 1, 'starved': True}], 'vacuum': True, 'vented': 0.0})
+ok   Deck 6 port is breached and venting ([{'id': '7', 'breached': False, 'pa': 76195, 'starved': False}, {'id': '6', 'breached': True, 'pa': 1, 'starved': True}])
+ok   Deck 6 starboard holds its air ([{'id': '7', 'breached': False, 'pa': 76195, 'starved': False}, {'id': '6', 'breached': True, 'pa': 1, 'starved': True}])
 ok   the armed blast door closed itself
 ok   Helm's feasible actuators fell from four to three with one excluded ((3, 1))
 ok   the excluded actuator is the port thruster, for lack of power
-ok   the shield classified the hit on the PORT region, caused by the projectile (lastHit=ShieldHitResult[ship=ship#1@3, region=PORT, localImpact=ModelPoint[x=-2.8669957998979244E7, y=140.50009763764345, z=1.229004749684327E7], frameVersion=2)
+ok   the shield classified the hit on the PORT region, caused by the projectile (lastHit=ShieldHitResult[ship=ship#1@3, region=PORT, localImpact=ModelPoint[x=-2.86699575E7, y=140.5, z=1.22900475E7], frameVersion=2834, sourceTick=TickStamp[ti)
 ok   and the hit landed on Deck 6's aimed-at armour cell (aim=(-28669958,140,12290047))
 ok   without the flag, /voidcraftdev does not exist
 ok   and the flag's warning was never printed
@@ -47,15 +48,18 @@ ok   both ships came back
 ok   the same components survived two restarts, no more and no fewer (62 -> 62)
 ok   the critical conduit is still gone
 ok   the breach was neither lost nor re-applied (26 -> 26)
-ok   the vented room came back vented, not refilled ([{'id': '6', 'breached': True, 'pa': 1}] -> [{'id': '6', 'breached': True, 'pa': 1}])
-ok   and the sealed room came back holding its air ([{'id': '7', 'breached': False, 'pa': 96486}])
+ok   the vented room came back vented, not refilled ([{'id': '6', 'breached': True, 'pa': 1, 'starved': True}] -> [{'id': '6', 'breached': True, 'pa': 1, 'starved': True}])
+ok   and the sealed room came back holding its air ([{'id': '7', 'breached': False, 'pa': 95268, 'starved': False}])
 ok   the blast door is still shut
 ok   the aft run is still cut off from generation ({'networks': 2, 'isolated': 0, 'version': 114, 'unpowered_runs': [('3', '3', '0')]})
 ok   the port thruster is still starved and Helm still has three feasible actuators ((3, 1))
 ok   a second round was launched through the same pipeline after two restarts
 ok   the server saw the second hit before it was stopped
-ok   the second round destroyed the blast door the first one had shut
-ok   the server was stopped while Deck 6 starboard was still venting through the lost door (highest Deck 6 pressure at the stop: 17104 Pa)
-ok   the next boot finished the venting it inherited rather than losing or refilling it (17104 Pa at the stop -> [{'id': '6', 'breached': True, 'pa': 142}, {'id': '7', 'breached': True, 'pa': 492}])
-ok   the second hit's breach was kept, and the first one's was not counted twice (26 -> 58)
-ok   and the hull lost the second hit's components exactly once (62 -> 58)
+ok   the second round destroyed the blast door, before the server was stopped
+ok   and its damage had committed before the stop: more breach cells and fewer components (breach 26 -> 58, components 62 -> 58)
+ok   the server was stopped while Deck 6 starboard was still venting through the lost door (rooms at the stop: [{'id': '6', 'breached': True, 'pa': 6209, 'starved': True}, {'id': '7', 'breached': True, 'pa': 16158, 'starved': False}], vented 10.2643 mol)
+ok   the next boot's first solve was still venting that gas: kept by the save, not dropped or refilled (16158 Pa at the stop -> first reload solve [{'id': '6', 'breached': True, 'pa': 5763, 'starved': False}, {'id': '7', 'breached': True, 'pa': 14507, 'starved': False}], vented 9.5303 mol)
+ok   and finished venting it ([{'id': '6', 'breached': True, 'pa': 139, 'starved': True}, {'id': '7', 'breached': True, 'pa': 487, 'starved': False}])
+ok   the breach the stopped boot committed is present exactly once after the restart (58 at the stop -> 58)
+ok   and so are the components it destroyed, no more and no fewer (58 at the stop -> 58)
+ok   and the power graph the stopped boot published ({'networks': 2, 'isolated': 0, 'version': 123, 'unpowered_runs': [('3', '3', '0')]} -> {'networks': 2, 'isolated': 0, 'version': 108, 'unpowered_runs': [('3', '3', '0')]})

@@ -1,6 +1,5 @@
 package dev.voidcraft.domain.station;
 
-import dev.voidcraft.model.station.CommandDomain;
 import static dev.voidcraft.domain.station.StationTestSupport.BRIDGE;
 import static dev.voidcraft.domain.station.StationTestSupport.ENGINE_ROOM;
 import static dev.voidcraft.domain.station.StationTestSupport.SHIP;
@@ -421,11 +420,14 @@ class StationProtocolTest {
             assertTrue(protocol.openSession(
                             second, RIVAL, SHIP, helmStation.id(), StationAccessMode.SERVER, tick)
                     .isAvailable());
-            assertTrue(protocol.acquire(second, tick).fault().isPresent(),
+            assertEquals(StationFaultCode.NO_CONTROL_LEASE,
+                    protocol.acquire(second, tick).fault().orElseThrow().code(),
                     "a server seat does not take a lease somebody else holds");
-            // And the role table still decides which domains the seat may command.
-            assertTrue(protocol.permissions().allows(StationRoles.HELM, CommandDomain.FLIGHT));
-            assertFalse(protocol.permissions().allows(StationRoles.HELM, CommandDomain.WEAPONS));
+            // The waiver is the context check only: close the seat and stage 7 refuses it like any
+            // other, because the session, not the access mode, is what it asks about.
+            protocol.closeSession(PILOT_SESSION, tick);
+            assertEquals(StationFaultCode.NOT_AUTHENTICATED,
+                    protocol.requireContext(PILOT_SESSION).fault().orElseThrow().code());
         }
 
         @Test

@@ -111,10 +111,14 @@ class CascadeFixtureTest {
     @Test
     @DisplayName("every cell this gate names is the same cell Issue #107's live rig reports")
     void theNamedCellsAreTheLiveRigs() {
-        // CascadeShip.blocks() is DevCascadeHull.blocks(), so the geometry cannot drift; the names
-        // this suite asserts against are kept beside it and could. The live smoke reads the rig's
-        // own names, so a drift here would have the two runs asserting about different cells.
-        assertEquals(DevCascadeHull.blocks(), CascadeShip.blocks());
+        // CascadeShip.blocks() delegates to DevCascadeHull.blocks(), so the geometry cannot drift;
+        // the names this suite asserts against are kept beside it and could. The live smoke reads
+        // the rig's own names, so a drift here would have the two runs asserting about different
+        // cells. Each named cell must also hold the block its name promises.
+        assertEquals(dev.voidcraft.domain.power.PowerTypes.CONDUIT_BLOCK,
+                CascadeShip.blocks().get(CascadeShip.CRITICAL_CONDUIT_CELL));
+        assertEquals(AtmosphereTypes.BLAST_DOOR, CascadeShip.blocks().get(CascadeShip.BULKHEAD_CELL));
+        assertEquals(CascadeShip.ARMOUR, CascadeShip.blocks().get(CascadeShip.IMPACT_ARMOUR_CELL));
         assertEquals(DevCascadeHull.IMPACT_ARMOUR_CELL, CascadeShip.IMPACT_ARMOUR_CELL);
         assertEquals(DevCascadeHull.CRITICAL_CONDUIT_CELL, CascadeShip.CRITICAL_CONDUIT_CELL);
         assertEquals(DevCascadeHull.DOWNSTREAM_CONDUIT_CELL, CascadeShip.DOWNSTREAM_CONDUIT_CELL);

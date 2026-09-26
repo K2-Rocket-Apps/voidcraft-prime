@@ -192,7 +192,7 @@ class DamageStateTest {
         assertEquals(DamageFaultCode.STALE_SEQUENCE,
                 enqueue(state, ship, first).fault().orElseThrow().code());
         assertTrue(state.mintRequestSequence(ship.ship()) > second);
-        assertTrue(state.mintRequestSequence(handle(2L).ship()) >= 1L,
+        assertEquals(1L, state.mintRequestSequence(handle(2L).ship()),
                 "each target ship has its own sequence space");
     }
 

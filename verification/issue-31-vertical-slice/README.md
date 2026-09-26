@@ -570,7 +570,7 @@ should be looked at. Recorded here rather than left for someone to rediscover.
 
 ```
 JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 scripts/torpedo-cascade-smoke.sh
-  all 53 checks passed
+  all 57 checks passed
 ```
 
 Four boots of a real dedicated server, this four-vCPU container, JDK 17, the pinned Valkyrien Skies
@@ -605,16 +605,34 @@ decisions. What the run does, and what it read back from the server's own `inspe
 9. **Restart with it:** 62 components, 26 breach cells, the vented room still vented, the sealed room
    holding, the door shut, the aft run still dark, Helm still 3/1 — nothing lost, nothing repeated.
 10. **A restart in the middle of a cascade.** A second round down the same bearing flies through the
-    first breach into the blast door; the server is stopped on the first tick the hit is visible,
-    with Deck 6 starboard at 17 104 Pa and falling through the lost door. The next boot finishes the
-    venting (142 and 492 Pa), keeps the second breach once (26 → 58 cells, 62 → 58 components), and
-    counts the first one no further.
+    first breach into the blast door; the server is stopped on the first tick the hit is visible.
+    In the same breath it prints what the next boot is held to: the door gone, 58 breach cells, 58
+    components, two networks, and Deck 6 starboard at 16 158 Pa with 10.3 mol venting that tick. The
+    reloaded ship's very first atmosphere solve still holds 14 507 Pa and is still venting it — the
+    save kept the gas, and the reload neither refilled nor emptied it — and it finishes at 487 Pa.
+    Breach cells, components, and the power graph match the stopped boot exactly: 58 = 58, 58 = 58,
+    two networks with the same dark run.
 
-**Against a seeded defect it fails.** With `LauncherFireHandler.apply` reporting every launch applied
-without asking the launcher, the pipeline still says `APPLIED` and the verb still says `ACCEPTED` —
-and the smoke fails 25 checks, on the unspent round, the intact hull, the unchanged graphs, and the
-missing breach. That is the opt-in experiment in `scripts/gate-failure-experiments.sh`
-(`VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1`).
+    What "in the middle" means, precisely: the damage commit, the compartment topology, and the
+    power graph converge within a tick of the hit — faster than a console `stop` can land — so for
+    those the check is exact equality across the restart. The gas is what is genuinely in flight.
+
+**Against seeded defects it fails, on the right checks.** Two opt-in experiments in
+`scripts/gate-failure-experiments.sh` (`VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1`):
+
+- `LauncherFireHandler.apply` reporting every launch applied without asking the launcher. The
+  pipeline still says `APPLIED` and the verb still says `ACCEPTED`, and the smoke fails 25 checks
+  on the unspent round, the intact hull, the unchanged graphs, and the missing breach.
+- The composition root no longer reinstalling persisted atmosphere on load. Every first-boot line
+  is unchanged, and the smoke fails five restart checks: the breach lost across the restart
+  (26 → 0 cells, and 32 → 0 for the mid-cascade one) and the gas the save held gone from the
+  reloaded ship's first solve.
+
+Independent review found that the first version of the restart checks could not have caught the
+second defect — a gas reload that dropped the air was indistinguishable from one that finished
+venting it, and the "exactly once" bounds let a doubled breach through. Those checks were rewritten
+to compare against what the stopped boot printed in the same breath as `stop`, and this experiment
+is the proof that they now fail when they should.
 
 **It found a shipped defect in the damage pipeline.** The first version of step 10 fired, detonated,
 and did nothing: every hit on a ship that had been hit before a restart was refused `STALE_SEQUENCE`,

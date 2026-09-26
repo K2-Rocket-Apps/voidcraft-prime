@@ -127,8 +127,6 @@ public final class ProjectileSystem implements ShipLifecycleListener {
      */
     static final double CLAIM_SAMPLE_SPACING_METRES = 0.5;
 
-    /** How far past a solid cell's entry face a swept detonation is placed, in metres. */
-    private static final double ENTRY_NUDGE_METRES = 0.001;
 
     private final ProjectileRegistry projectiles;
     private final LockQualityProvider lockQuality;
@@ -280,13 +278,14 @@ public final class ProjectileSystem implements ShipLifecycleListener {
 
         ProjectileState movedState = ProjectileMotionMath.integrate(working, guidancePoint, 1);
 
-        if (ProjectileMotionMath.hasExceededRange(movedState)) {
-            projectiles.remove(movedState.key());
-            notifyMiss(new ProjectileMissEvent(movedState.key(), dimension, movedState.position(), tick));
+        // The fuse before the range check: a round whose last tick in range crosses a hull hits it.
+        if (tryDetonate(dimension, tick, working.position(), movedState, proximityThreatPoint, results)) {
             return;
         }
 
-        if (tryDetonate(dimension, tick, working.position(), movedState, proximityThreatPoint, results)) {
+        if (ProjectileMotionMath.hasExceededRange(movedState)) {
+            projectiles.remove(movedState.key());
+            notifyMiss(new ProjectileMissEvent(movedState.key(), dimension, movedState.position(), tick));
             return;
         }
         projectiles.update(dimension, movedState);
@@ -413,9 +412,9 @@ public final class ProjectileSystem implements ShipLifecycleListener {
      * armour, or two ships — the detonation anchors at the <em>first</em> one in path order: the
      * cell whose boundary the segment crosses earliest, across every candidate ship. That is the
      * surface a physical round meets first; everything behind it is the warhead's blast radius's
-     * business rather than the fuse's. The anchor point sits a millimetre inside that cell's entry
-     * face, so the damage pipeline's own world-to-cell conversion lands on the cell the fuse chose
-     * rather than on the air cell in front of it.
+     * business rather than the fuse's. The detonation is anchored at that cell's centre, so the
+     * damage pipeline's own world-to-cell conversion lands on the cell the fuse chose even when the
+     * ship moved between the frame it bound and this read.
      *
      * <p><b>Bounded.</b> The walk is capped by {@link SegmentCellWalk#cellCapFor} of the segment's
      * length, which is one tick's travel and therefore bounded by the munition's own top speed.
@@ -463,10 +462,15 @@ public final class ProjectileSystem implements ShipLifecycleListener {
             if (best != null && best.entry() <= entry) {
                 continue;
             }
-            double inside = length > 0.0 ? Math.min(1.0, entry + ENTRY_NUDGE_METRES / length) : 1.0;
-            WorldPoint point = new WorldPoint(
-                    from.x() + pathX * inside, from.y() + pathY * inside, from.z() + pathZ * inside);
-            best = new SweptContact(handle, point, entry);
+            // The detonation is anchored at the struck cell's centre, not at the point the path
+            // crossed its face. DamageEngine converts the impact with the frame it bound in P3, and
+            // a ship can move between that and this P7 read; a point a hair inside the face would
+            // then convert to the air cell in front of it whenever the hull closes on the round,
+            // and on an exact edge or corner tie it could land in a diagonal neighbour. The centre
+            // is half a block from every face, so the cell the fuse chose is the cell the pipeline
+            // resolves.
+            BlockCell cell = hit.orElseThrow().cell();
+            best = new SweptContact(handle, liveFrame.toWorld(cell.centreInModel()), entry);
         }
         return Optional.ofNullable(best);
     }

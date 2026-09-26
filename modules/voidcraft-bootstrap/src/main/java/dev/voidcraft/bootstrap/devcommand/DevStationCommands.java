@@ -22,6 +22,7 @@ import dev.voidcraft.model.station.StationAccessMode;
 import dev.voidcraft.model.station.StationCommandKind;
 import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationDescriptor;
+import dev.voidcraft.model.station.StationFaultCode;
 import dev.voidcraft.model.station.StationPermissions;
 import dev.voidcraft.model.station.StationResult;
 import dev.voidcraft.model.station.StationSession;
@@ -309,7 +310,12 @@ public final class DevStationCommands {
                     + fired.mount().value() + " on ship#" + fired.ship().ship().value()
                     + " was " + acknowledgement.status()
                     + acknowledgement.reason().map(code -> ", " + code.name()).orElse("")
-                    + " by the station command pipeline on tick " + tick.tick();
+                    + " by the station command pipeline on tick " + tick.tick()
+                    + (acknowledgement.reason().filter(code -> code == StationFaultCode.LIFECYCLE_INVALIDATED)
+                            .isPresent()
+                            ? " (the developer seat was reopened by a later developer command before this"
+                                    + " one drained, or the ship was fenced)"
+                            : "");
             outcomes.add(outcome);
             if (outcomes.size() > MAX_PENDING) {
                 outcomes.remove(0);

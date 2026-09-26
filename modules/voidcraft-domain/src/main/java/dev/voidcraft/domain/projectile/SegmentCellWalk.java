@@ -78,13 +78,19 @@ final class SegmentCellWalk {
         double dx = to.x() - from.x();
         double dy = to.y() - from.y();
         double dz = to.z() - from.z();
-
-        int x = start.x();
-        int y = start.y();
-        int z = start.z();
         int stepX = Integer.signum(Double.compare(dx, 0.0));
         int stepY = Integer.signum(Double.compare(dy, 0.0));
         int stepZ = Integer.signum(Double.compare(dz, 0.0));
+
+        // A point exactly on a cell boundary belongs, by flooring, to the cell on its positive
+        // side. A path leaving such a point in the negative direction never enters that cell, and
+        // a path arriving at one in the positive direction only touches it, so both ends are
+        // assigned to the cell the path actually occupies.
+        int x = startIndex(from.x(), start.x(), stepX);
+        int y = startIndex(from.y(), start.y(), stepY);
+        int z = startIndex(from.z(), start.z(), stepZ);
+        end = new BlockCell(endIndex(to.x(), end.x(), stepX, x), endIndex(to.y(), end.y(), stepY, y),
+                endIndex(to.z(), end.z(), stepZ, z));
         double deltaX = stepX == 0 ? Double.POSITIVE_INFINITY : Math.abs(1.0 / dx);
         double deltaY = stepY == 0 ? Double.POSITIVE_INFINITY : Math.abs(1.0 / dy);
         double deltaZ = stepZ == 0 ? Double.POSITIVE_INFINITY : Math.abs(1.0 / dz);
@@ -123,6 +129,17 @@ final class SegmentCellWalk {
             }
         }
         return Optional.empty();
+    }
+
+    private static int startIndex(double coordinate, int floored, int step) {
+        return step < 0 && coordinate == floored ? floored - 1 : floored;
+    }
+
+    private static int endIndex(double coordinate, int floored, int step, int startIndex) {
+        if (step > 0 && coordinate == floored && floored > startIndex) {
+            return floored - 1;
+        }
+        return step == 0 ? startIndex : floored;
     }
 
     private static double firstBoundary(double origin, int cell, int step, double delta) {
