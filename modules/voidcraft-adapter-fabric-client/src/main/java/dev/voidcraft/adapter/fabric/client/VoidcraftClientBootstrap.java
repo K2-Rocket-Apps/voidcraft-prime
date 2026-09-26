@@ -124,7 +124,6 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // own split between decoding and presentation.
         ScienceClientNetworking.registerAll();
         ScienceHud.registerAll();
-        dev.voidcraft.adapter.fabric.client.alert.AlertPreview.register();
         // Issue #164: the key that turns the tactical plot's legend to its next page.
         ContactPlotPaging.registerAll();
         // Issue #168's audio: the one-shot playback helper (rate limit and reset) and the engine
