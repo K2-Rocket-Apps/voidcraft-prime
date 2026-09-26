@@ -46,7 +46,7 @@ Every stage after "an occurrence was raised" is production code:
 4. A real client `ShipAlertBoard` accepts it and applies ordering, local expiry and the surface cap.
 5. A real `ShipAlertPresentation` makes the frame, and `ShipAlertDrawing.draw` draws it with the arguments the HUD and the strip pass:
    - **HUD:** `ShipAlertHud.WIDTH`, top right, 6 px margin.
-   - **Strips:** `ConsoleAlertStrip.place(...)`, then `placement.yFor(frame)` and `placement.width()`, with a board cap of `max(1, placement.rows())`. The strip is skipped when there are fewer than 2 lines of room, and shows only header and "+n more" when there is room for no rows. This is the same sequence as `ConsoleAlertStrip.draw`; the harness does not copy any of its arithmetic.
+   - **Strips:** `ConsoleAlertStrip.place(...)`, then `placement.yFor(frame)` and `placement.width()`, drawn at `placement.x()`, with a board cap of `max(1, placement.rows())`. The strip is skipped when there are fewer than 2 lines of room, and shows only header and "+n more" when there is room for no rows. This is the same sequence as `ConsoleAlertStrip.draw`; the harness does not copy any of its arithmetic.
 
 What is **not** real:
 
@@ -60,7 +60,7 @@ What is **not** real:
   - **Engineering (216×350) and Captain (216×90) are placeholder rectangles** at their screens' real sizes; their contents are not drawn.
   - The world-dimming `renderBackground` is replaced by a flat fill.
 - **Scope of the setup:** one GUI scale (2), English only, software rendering (Xvfb, Mesa llvmpipe) on 4 CPUs. No audio cue was exercised.
-- **Code version.** The captures ran against commit `7ceae88` (HEAD at the time), which contains the fixes described below.
+- **Code version.** The final captures ran against the side-strip fallback in `ConsoleAlertStrip.place`, committed as `774aca9` (see "Found in the second pass").
 
 ## Findings of this harness, and their fixes
 
@@ -70,7 +70,7 @@ main code (`7ceae88`), and every state was re-captured at both sizes. The number
 1. **The strip covered the console at a 640×360 GUI.**
    - *Before:* neither Tactical (266 tall) nor Engineering (350 tall) left room below the panel, so the strip was placed above and clamped to `y = 0`. It covered **12 px of Tactical** (its title row) and **54 px of Engineering**.
    - *Fix:* `ConsoleAlertStrip.place` puts the strip on whichever side has more room and shows only as many rows as fit. It never overlaps the panel.
-   - *Now:* **0 px of overlap in every state at both sizes.**
+   - *Now:* **0 px of overlap in every state at both sizes**. The harness measures the intersection of the strip's rectangle with the panel's in both axes.
      - Tactical at 640×360 hangs below the panel with 1 row: `HULL BREACH` and "+8 more", 37 px tall.
      - At 960×540, all three strips show 3 rows below their panels.
 2. **The HUD cut off point defense's count.**
@@ -82,7 +82,7 @@ main code (`7ceae88`), and every state was re-captured at both sizes. The number
    - *Fix:* strips are widened to 280 px where the screen allows.
    - *Now:* the row fits in 274 px of room (`engineering-strip-1920x1080`).
 
-**No row drawn in any re-captured state needed fitting.** The all-kinds audit uses the widest possible row, `[max level] KIND ×9999 — subject`, with a realistic subject. It still finds four rows that need fitting; each keeps its level tag and count, and loses only the tail of the subject:
+**Only one row drawn in the re-captured states needed fitting:** the Engineering side strip at 640×360, described below. The all-kinds audit uses the widest possible row, `[max level] KIND ×9999 — subject`, with a realistic subject. It still finds four rows that need fitting; each keeps its level tag and count, and loses only the tail of the subject:
 
 ```
 DamageControl strip 280: "[CRITICAL] HULL BREACH ×9999 — deck cell -286699…"
@@ -93,11 +93,18 @@ Helm / Engineering 280:  "[CRITICAL] PROPULSION OFFLINE ×9999 — component …
 
 `SHIELDS COLLAPSED ×9999` (188 px) and `POINT DEFENSE ENGAGING ×9999` (210 px) now fit the 214-px HUD. The header never clips; the widest is 126 px.
 
+### Found in the second pass
+
+- **At a 640×360 GUI the Engineering console showed no strip at all.**
+  - *Before:* the panel is 350 tall and centred at y=5, which leaves 3 px of room above and below. `place` returned `lines=0`, and the strip was skipped. A seated engineer got no alert strip at that size.
+  - *Fix:* when there is no room above or below, `place` falls back to a strip **beside** the panel. It goes on the wider side, aligned with the panel's top, and its width is the smaller of 280 px and the room there. It needs at least 150 px. `Placement` gained an `x`, and `draw()` draws at `placement.x()`.
+  - *Now:* `Placement[below=true, x=430, edge=5, width=208, lines=31, rows=3]`. The strip is drawn to the right of the panel at x=430 y=5, 208×59. It overlaps the panel by 0 px (the rectangles are 0 px apart in x) and runs 0 px off screen. It shows 3 rows and "+7 more" (`engineering-strip.png`).
+
 ### What remains, observed and not fixed
 
-- **At a 640×360 GUI the Engineering console shows no strip at all.** The panel is 350 tall and centred at y=5, so each side has 3 px of room. `place` returns `lines=0`, and the strip is skipped rather than drawn over the console. A seated engineer at that GUI size gets no alert strip; the ship condition on the panel itself is the only cue. At 960×540 the strip shows 3 rows below the panel.
-- **The strip is wider than a narrow panel, and only to the right.** A 216-wide panel gets a 280-wide strip that starts at the panel's left edge, so it sticks out 64 px to the right. The captain and engineering captures show this. It covers nothing of the console.
-- **At 640×360, Tactical shows 1 row and "+8 more".** It no longer hides anything behind the panel; the cost is that fewer alerts are listed.
+- **The side strip is too narrow for the reactor's number.** At 208 px wide it leaves 202 px of text room. `[CRITICAL] REACTOR WARNING — reactor #3` is 215 px, so the drawing sheds the subject first and draws `[CRITICAL] REACTOR WARNING — reacto…` (201 px). The level tag and alert name survive, as designed, but the reactor's number, the one thing Engineering needs, is the part that goes. This is finding 3 again, confined to the side placement at this GUI size. At 960×540 the strip sits below the panel, 280 px wide, and the row fits.
+- **Below or above the panel, the strip is wider than a narrow panel, and only to the right.** A 216-wide panel gets a 280-wide strip that starts at the panel's left edge, so it sticks out 64 px to the right. The Captain captures at both sizes, and the 960×540 Engineering capture, show this. It covers nothing of the console. It does not apply to the side strip.
+- **At 640×360, Tactical shows 1 row and "+8 more".** Nothing is hidden behind the panel any more; the cost is that fewer alerts are listed.
 
 ## What was proved
 

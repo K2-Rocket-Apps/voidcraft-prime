@@ -111,7 +111,7 @@ SHIPALERTPREVIEW   [Tactical strip]   wire JAMMING_DETECTED WARNING x1 subject=-
 SHIPALERTPREVIEW   [Tactical strip]   wire TARGET_LOCK_LOST WARNING x1 subject=- 90t left
 SHIPALERTPREVIEW   [Tactical strip]   wire SHIELDS_HIT CAUTION x40 subject=- 59t left
 SHIPALERTPREVIEW   [Tactical strip] client: arrived tick 1800, drawn tick 1818, cap 3, config AccessibilityConfig[motionReduced=false, flashReduced=false, shakeReduced=false, volumeScale=1.0, colorSafePalette=false, textAlternatives=true]
-SHIPALERTPREVIEW   panel 476x266 at (242,137); ConsoleAlertStrip.place -> Placement[below=true, edge=405, width=476, lines=11, rows=3]; strip BELOW at y=405 h=59 w=476; overlaps panel by 0 px; off screen by 0 px
+SHIPALERTPREVIEW   panel 476x266 at (242,137); ConsoleAlertStrip.place -> Placement[below=true, x=242, edge=405, width=476, lines=11, rows=3]; strip BELOW at x=242 y=405 w=476 h=59; overlaps panel by 476x0 px (area 0); off screen by 0 px
 SHIPALERTPREVIEW   [Tactical strip] box x=242 y=405 w=476 h=59 text room 470 px; scope STATION, ship level CRITICAL, 3 rows, hidden 6; header intensity 1.00
 SHIPALERTPREVIEW     header: "SHIP CONDITION: CRITICAL" 126 px of 470 -> fits
 SHIPALERTPREVIEW     row argb=FFFF3030 slide=0px: "[CRITICAL] HULL BREACH" 120 px of 470 -> fits
@@ -148,7 +148,7 @@ SHIPALERTPREVIEW   [Engineering strip]   wire POWER_OVERLOAD WARNING x1 subject=
 SHIPALERTPREVIEW   [Engineering strip]   wire SHIELD_FAULT WARNING x1 subject=Aft held
 SHIPALERTPREVIEW   [Engineering strip]   wire REACTOR_OFFLINE CAUTION x1 subject=reactor #4 held
 SHIPALERTPREVIEW   [Engineering strip] client: arrived tick 1800, drawn tick 1818, cap 3, config AccessibilityConfig[motionReduced=false, flashReduced=false, shakeReduced=false, volumeScale=1.0, colorSafePalette=false, textAlternatives=true]
-SHIPALERTPREVIEW   panel 216x350 at (372,95); ConsoleAlertStrip.place -> Placement[below=true, edge=447, width=280, lines=8, rows=3]; strip BELOW at y=447 h=59 w=280; overlaps panel by 0 px; off screen by 0 px
+SHIPALERTPREVIEW   panel 216x350 at (372,95); ConsoleAlertStrip.place -> Placement[below=true, x=372, edge=447, width=280, lines=8, rows=3]; strip BELOW at x=372 y=447 w=280 h=59; overlaps panel by 216x0 px (area 0); off screen by 0 px
 SHIPALERTPREVIEW   [Engineering strip] box x=372 y=447 w=280 h=59 text room 274 px; scope STATION, ship level CRITICAL, 3 rows, hidden 7; header intensity 1.00
 SHIPALERTPREVIEW     header: "SHIP CONDITION: CRITICAL" 126 px of 274 -> fits
 SHIPALERTPREVIEW     row argb=FFFF3030 slide=0px: "[CRITICAL] HULL BREACH" 120 px of 274 -> fits
@@ -185,7 +185,7 @@ SHIPALERTPREVIEW   [Captain strip]   wire COOLANT_LOW WARNING x1 subject=- held
 SHIPALERTPREVIEW   [Captain strip]   wire FIRE WARNING x5 subject=- held
 SHIPALERTPREVIEW   [Captain strip]   wire PROPULSION_OFFLINE WARNING x1 subject=- held
 SHIPALERTPREVIEW   [Captain strip] client: arrived tick 1800, drawn tick 1818, cap 3, config AccessibilityConfig[motionReduced=false, flashReduced=false, shakeReduced=false, volumeScale=1.0, colorSafePalette=false, textAlternatives=true]
-SHIPALERTPREVIEW   panel 216x90 at (372,225); ConsoleAlertStrip.place -> Placement[below=true, edge=317, width=280, lines=19, rows=3]; strip BELOW at y=317 h=59 w=280; overlaps panel by 0 px; off screen by 0 px
+SHIPALERTPREVIEW   panel 216x90 at (372,225); ConsoleAlertStrip.place -> Placement[below=true, x=372, edge=317, width=280, lines=19, rows=3]; strip BELOW at x=372 y=317 w=280 h=59; overlaps panel by 216x0 px (area 0); off screen by 0 px
 SHIPALERTPREVIEW   [Captain strip] box x=372 y=317 w=280 h=59 text room 274 px; scope OVERVIEW, ship level CRITICAL, 3 rows, hidden 13; header intensity 1.00
 SHIPALERTPREVIEW     header: "SHIP CONDITION: CRITICAL" 126 px of 274 -> fits
 SHIPALERTPREVIEW     row argb=FFFF3030 slide=0px: "[CRITICAL] HULL BREACH" 120 px of 274 -> fits
