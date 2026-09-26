@@ -64,6 +64,9 @@ class ShipLintIntegrationTest {
         var power = harness.power().published(harness.ship());
         var rooms = harness.context().compartmentTopology().published(harness.ship());
         var stations = harness.context().stations().stationsOf(harness.ship());
+        var componentPersistence = harness.context().registry().persistenceTarget(harness.ship());
+        boolean powerDirty = harness.context().powerTopology().dirty(harness.ship());
+        boolean atmosphereDirty = harness.context().compartmentTopology().dirty(harness.ship());
         var journalDetails = harness.journal().details(harness.ship());
         var journalAggregates = harness.journal().aggregates(harness.ship());
         var journalCurrentTick = harness.journal().currentTickEntries();
@@ -81,6 +84,11 @@ class ShipLintIntegrationTest {
         assertEquals(power, harness.power().published(harness.ship()));
         assertEquals(rooms, harness.context().compartmentTopology().published(harness.ship()));
         assertEquals(stations, harness.context().stations().stationsOf(harness.ship()));
+        assertEquals(componentPersistence,
+                harness.context().registry().persistenceTarget(harness.ship()));
+        assertEquals(powerDirty, harness.context().powerTopology().dirty(harness.ship()));
+        assertEquals(atmosphereDirty,
+                harness.context().compartmentTopology().dirty(harness.ship()));
         assertEquals(journalDetails, harness.journal().details(harness.ship()));
         assertEquals(journalAggregates, harness.journal().aggregates(harness.ship()));
         assertEquals(journalCurrentTick, harness.journal().currentTickEntries());
