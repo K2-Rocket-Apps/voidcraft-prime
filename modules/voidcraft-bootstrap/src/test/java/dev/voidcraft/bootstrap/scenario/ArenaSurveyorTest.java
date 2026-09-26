@@ -1,0 +1,68 @@
+package dev.voidcraft.bootstrap.scenario;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.WorldPoint;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/** ADR-0058 D5: the arena goes somewhere empty, above whatever is there, or nowhere. */
+class ArenaSurveyorTest {
+
+    private static final ArenaPlan PLAN = new DogfightScenario().arena();
+    private static final ScenarioStartRequest REQUEST = new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+            new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f,
+            Optional.of(UUID.fromString("00000000-0000-0000-0000-000000000058")));
+
+    @Test
+    void theArenaIsNeverBuiltOverTheAsker() {
+        FakeScenarioStage stage = new FakeScenarioStage(new FakeShipWorld());
+        ArenaSite site = ArenaSurveyor.survey(stage, REQUEST, PLAN, new ArrayList<>()).orElseThrow();
+        BlockRegion volume = site.volume();
+        boolean containsAsker = volume.min().x() <= 0 && volume.max().x() >= 0
+                && volume.min().z() <= 0 && volume.max().z() >= 0;
+        assertTrue(!containsAsker, "the arena " + volume + " must stand beside the player, not on them");
+        assertEquals(FakeScenarioStage.SURFACE_Y + 1, site.padY());
+    }
+
+    @Test
+    void aTallBuildingInTheWayIsBuiltAboveNotReplaced() {
+        FakeScenarioStage stage = new FakeScenarioStage(new FakeShipWorld());
+        int[] first = ArenaSurveyor.candidates(REQUEST, PLAN).get(0);
+        stage.obstruct(BlockRegion.between(new BlockCell(first[0], 60, first[1]), new BlockCell(first[0] + 4, 90, first[1] + 4)));
+        ArenaSite site = ArenaSurveyor.survey(stage, REQUEST, PLAN, new ArrayList<>()).orElseThrow();
+        assertEquals(first[0], site.originX());
+        assertEquals(91, site.padY(), "the pad goes one above the highest block in the footprint");
+    }
+
+    @Test
+    void aCandidateTooNearTheBuildLimitIsRefusedAndTheNextOneTaken() {
+        FakeScenarioStage stage = new FakeScenarioStage(new FakeShipWorld());
+        int[] first = ArenaSurveyor.candidates(REQUEST, PLAN).get(0);
+        stage.obstruct(BlockRegion.between(new BlockCell(first[0], 60, first[1]), new BlockCell(first[0], 300, first[1])));
+        List<String> refusals = new ArrayList<>();
+        ArenaSite site = ArenaSurveyor.survey(stage, REQUEST, PLAN, refusals).orElseThrow();
+        assertEquals(1, refusals.size(), refusals.toString());
+        assertTrue(refusals.get(0).contains("too close to the build limit"), refusals.get(0));
+        assertTrue(site.originX() != first[0] || site.originZ() != first[1]);
+    }
+
+    @Test
+    void withNowhereSafeTheSurveyRefusesAndSaysWhyForEachDirection() {
+        FakeScenarioStage stage = new FakeScenarioStage(new FakeShipWorld());
+        for (int[] origin : ArenaSurveyor.candidates(REQUEST, PLAN)) {
+            stage.obstruct(BlockRegion.between(new BlockCell(origin[0], 60, origin[1]),
+                    new BlockCell(origin[0], 300, origin[1])));
+        }
+        List<String> refusals = new ArrayList<>();
+        assertTrue(ArenaSurveyor.survey(stage, REQUEST, PLAN, refusals).isEmpty());
+        assertEquals(4, refusals.size(), refusals.toString());
+    }
+}

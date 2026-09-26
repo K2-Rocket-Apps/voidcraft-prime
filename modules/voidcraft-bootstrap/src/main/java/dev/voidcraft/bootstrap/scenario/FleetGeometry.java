@@ -161,9 +161,11 @@ public final class FleetGeometry {
         // Perpendicular, swung toward -Z-ish so the camera is not on the line of fire.
         double px = dz;
         double pz = -dx;
-        for (double back = 45.0; back <= length; back += 5.0) {
-            WorldPoint eye = new WorldPoint(subject.x() + dx * back + px * 22.0, subject.y() + 16.0,
-                    subject.z() + dz * back + pz * 22.0);
+        // The closest point that keeps every ship loaded: two ships STANDOFF apart put the eye at
+        // least STANDOFF - OBSERVER_REACH from the subject, so step out from there in small steps.
+        for (double back = 40.0; back <= length; back += 2.0) {
+            WorldPoint eye = new WorldPoint(subject.x() + dx * back + px * 14.0, subject.y() + 10.0,
+                    subject.z() + dz * back + pz * 14.0);
             boolean reach = CombatSteps.distance(eye, subject) <= OBSERVER_REACH
                     && others.stream().allMatch(other -> CombatSteps.distance(eye, other) <= OBSERVER_REACH);
             if (reach) {

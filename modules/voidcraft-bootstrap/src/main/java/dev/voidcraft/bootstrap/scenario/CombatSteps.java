@@ -590,7 +590,20 @@ public final class CombatSteps {
                         return StepOutcome.CONTINUE;
                     }
                     Impact after = Impact.read(read, victim);
-                    run.beat(before.value.describe(target.name(), after));
+                    String line = before.value.describe(target.name(), after);
+                    if (!after.touched(before.value)) {
+                        // Say what the frames can: a fixed mount's line leaves its target when
+                        // either hull has turned or slid since the geometry was laid out. With no
+                        // drift, a beam has usually gone down the tunnel an earlier shot cut.
+                        List<String> drift = new ArrayList<>();
+                        for (CrewedShip each : List.of(side, target)) {
+                            ScenarioShip built = each.ship(ctx);
+                            read.frame(built).flatMap(built::driftSinceFitted).ifPresent(drift::add);
+                        }
+                        line += " - the shot touched nothing on its line"
+                                + (drift.isEmpty() ? "" : " (" + String.join("; ", drift) + ")");
+                    }
+                    run.beat(line);
                     return StepOutcome.DONE;
                 },
                 run -> {
@@ -623,6 +636,16 @@ public final class CombatSteps {
             Map<ShieldRegion, ShieldRegionState> regions = new EnumMap<>(ShieldRegion.class);
             read.shields(ship).ifPresent(bank -> regions.putAll(bank.regions()));
             return new Impact(regions, read.lastShieldHit(ship), read.damage(ship));
+        }
+
+        /**
+         * @param before the reading before the shot
+         * @return whether anything changed between the two readings: a shield hit or hull damage
+         */
+        boolean touched(Impact before) {
+            return !lastHit.equals(before.lastHit)
+                    || tally.blocksRemoved() != before.tally.blocksRemoved()
+                    || tally.componentStrikes() != before.tally.componentStrikes();
         }
 
         String describe(String target, Impact after) {

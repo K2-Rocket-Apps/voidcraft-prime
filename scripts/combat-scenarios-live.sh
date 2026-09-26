@@ -24,8 +24,9 @@
 #
 # Usage: scripts/combat-scenarios-live.sh <dogfight|ambush|damage-control> [--stop-restart]
 # Needs: JDK 17, Xvfb, ffmpeg.
-# Exit:  0 when the scenario COMPLETED (and, with --stop-restart, the second run started and both
-#        cleanups left nothing behind); 1 otherwise.
+# Exit:  0 when the scenario COMPLETED (and, with --stop-restart, the second run from the same
+#        server COMPLETED too); 1 otherwise. What each stop left behind is in the server log: the
+#        cleanup lines, `ship list` and `forceload query`.
 
 set -euo pipefail
 
@@ -272,6 +273,6 @@ first="$(grep -E '^OUTCOME_1=' "${state_file}" | cut -d= -f2)"
 [ "${first}" = "COMPLETED" ] || exit 1
 if [ "${stop_restart}" = "--stop-restart" ]; then
     second="$(grep -E '^OUTCOME_2=' "${state_file}" | cut -d= -f2)"
-    [ -n "${second}" ] && [ "${second}" != "TIMEOUT" ] || exit 1
+    [ "${second}" = "COMPLETED" ] || exit 1
 fi
 exit 0

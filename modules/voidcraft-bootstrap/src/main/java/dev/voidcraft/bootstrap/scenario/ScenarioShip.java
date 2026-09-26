@@ -4,6 +4,10 @@ import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -21,6 +25,7 @@ public final class ScenarioShip {
     private final ShipKey key;
     private final BlockCell plateCentre;
     private BlockCell hullOrigin;
+    private ShipFrame fittedFrame;
 
     /**
      * @param name the ship's name in the scenario, such as {@code Resolute}
@@ -61,6 +66,40 @@ public final class ScenarioShip {
      */
     void hullOrigin(BlockCell origin) {
         this.hullOrigin = Objects.requireNonNull(origin, "origin");
+    }
+
+    /**
+     * Records the ship's frame the moment discovery finished authoring it, so a miss can later say
+     * how far the ship has turned or moved since.
+     *
+     * @param frame the frame
+     */
+    void fitted(ShipFrame frame) {
+        this.fittedFrame = Objects.requireNonNull(frame, "frame");
+    }
+
+    /**
+     * How far the ship has turned and moved since it was fitted, in words.
+     *
+     * @param now its current frame
+     * @return the drift, or empty before it was fitted
+     */
+    public Optional<String> driftSinceFitted(ShipFrame now) {
+        if (fittedFrame == null) {
+            return Optional.empty();
+        }
+        Rotation a = fittedFrame.rotation();
+        Rotation b = now.rotation();
+        double dot = Math.min(1.0, Math.abs(a.x() * b.x() + a.y() * b.y() + a.z() * b.z() + a.w() * b.w()));
+        double degrees = Math.toDegrees(2.0 * Math.acos(dot));
+        // The same ship-local point then and now: an anchor moves with the centre of mass when
+        // blocks are destroyed, which is not the ship moving.
+        WorldPoint was = fittedFrame.worldAnchor();
+        WorldPoint is = now.toWorld(fittedFrame.modelAnchor());
+        double metres = Math.sqrt(Math.pow(is.x() - was.x(), 2) + Math.pow(is.y() - was.y(), 2)
+                + Math.pow(is.z() - was.z(), 2));
+        return Optional.of(String.format(Locale.ROOT, "%s has turned %.2f deg and moved %.1f m since it was fitted",
+                name, degrees, metres));
     }
 
     /**

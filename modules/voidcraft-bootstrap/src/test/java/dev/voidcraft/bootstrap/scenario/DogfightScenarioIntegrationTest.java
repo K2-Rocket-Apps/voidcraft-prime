@@ -1,10 +1,12 @@
 package dev.voidcraft.bootstrap.scenario;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.model.space.WorldPoint;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -36,5 +38,39 @@ class DogfightScenarioIntegrationTest {
         assertEquals(ScenarioLifecycle.COMPLETED, run.lifecycle(), run.failure() + "\n" + transcript);
         assertTrue(run.outcome().contains("Raider DISABLED"), run.outcome());
         assertTrue(ticks < 12_000);
+
+        // Stop gives back everything; a second start from the same server then works.
+        List<CrewSeat> seats = run.context().crew().seats();
+        manager.stop();
+        assertNothingLeft(harness, stage, seats);
+        harness.runUntil(manager, 400, () -> false);
+        assertEquals(0, harness.projectileRegistry.size(), "no round outlives the stop");
+
+        manager.start("dogfight", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER)));
+        ScenarioRun second = manager.active().orElseThrow();
+        assertEquals(2, second.context().runNumber());
+        harness.runUntil(manager, 1_500, () -> second.lifecycle() == ScenarioLifecycle.RUNNING
+                && second.context().ships().size() == 2);
+        assertEquals(ScenarioLifecycle.RUNNING, second.lifecycle(), second.failure());
+        assertTrue(second.context().crew().seats().stream().allMatch(seat -> second.context().crew().seated(seat)));
+        List<CrewSeat> secondSeats = second.context().crew().seats();
+        manager.stop();
+        assertNothingLeft(harness, stage, secondSeats);
+    }
+
+    static void assertNothingLeft(ScenarioHarness harness, FakeScenarioStage stage, List<CrewSeat> seats) {
+        assertEquals(0, stage.forcedChunks(), "force-loads");
+        assertEquals(0, stage.padsStanding(), "pads");
+        assertEquals(0, stage.worldBlocks(), "pad blocks");
+        assertEquals(0, stage.liveShips(), "ships");
+        assertFalse(stage.observerMoved(PLAYER), "the observer is back where they were");
+        assertEquals(0, harness.roster.size(), "enlisted crew");
+        assertEquals(0, harness.protection.scoped().size(), "scoped damage claims");
+        assertEquals(0, harness.scenarioDamage.size(), "damage watches");
+        assertFalse(seats.isEmpty());
+        for (CrewSeat seat : seats) {
+            assertFalse(harness.stationGateway.sessionInContext(seat.session()), "seat " + seat + " still open");
+        }
     }
 }

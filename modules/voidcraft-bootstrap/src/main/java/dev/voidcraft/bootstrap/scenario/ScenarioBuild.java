@@ -248,7 +248,14 @@ public final class ScenarioBuild {
                 },
                 run -> "its shipyard region never became resident after " + commits.value + " attempts").asStaging());
         steps.add(ScenarioStep.await(phase, key + "-discovered", "discovery to author " + name + "'s components and consoles",
-                400, run -> missing(run.context(), name, fitted).isEmpty(),
+                400, run -> {
+                    if (!missing(run.context(), name, fitted).isEmpty()) {
+                        return false;
+                    }
+                    ScenarioShip ship = run.context().ship(name);
+                    new ScenarioReadouts(run.context().systems()).frame(ship).ifPresent(ship::fitted);
+                    return true;
+                },
                 run -> "still missing " + missing(run.context(), name, fitted)).asStaging());
         return steps;
     }

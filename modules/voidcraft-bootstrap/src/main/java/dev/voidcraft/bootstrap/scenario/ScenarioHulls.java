@@ -183,6 +183,16 @@ public final class ScenarioHulls {
         int zLow = lz - 10;
         int zHigh = lz + 19;
         Blueprint ship = new Blueprint();
+        // Four legs at the wall's corners, level with the assembler's plate. On the 7 x 7 plate
+        // alone the wall's centre of mass is behind its support, and a lean of a fraction of a
+        // degree walks a fixed mount's line metres off at the standoff. Legs rather than a full
+        // skid: a guided round steers at the centre of mass, the plant is laid on it, and a skid's
+        // hundreds of blocks at the bottom would pull that centre below the plant.
+        for (int x : new int[] {WALL_BACK, WALL_BACK + 1, WALL_FRONT - 1, WALL_FRONT}) {
+            for (int z : new int[] {zLow, zLow + 1, zHigh - 1, zHigh}) {
+                ship.set(new BlockCell(x, 0, z), STONE);
+            }
+        }
         ship.fill(new BlockCell(WALL_BACK, 1, zLow), new BlockCell(WALL_FRONT, 4, zHigh), STONE);
         ship.fill(new BlockCell(WALL_FRONT, 5, zLow), new BlockCell(WALL_FRONT, top, zHigh), ARMOUR);
         ship.fill(new BlockCell(WALL_BACK, 5, zLow), new BlockCell(WALL_FRONT - 1, top, zHigh), PLATING);
