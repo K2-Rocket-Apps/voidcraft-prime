@@ -38,6 +38,8 @@ import net.minecraft.world.entity.player.Inventory;
  */
 public final class EngineeringConsoleScreen extends AbstractContainerScreen<EngineeringConsoleMenu> {
 
+    private final ConsoleAlertStrip alertStrip = new ConsoleAlertStrip();
+
     private static final int PANEL_BORDER = 0xFFFF8C28;
     private static final int HEADING_COLOR = 0xFFFFD080;
     private static final int HEAT_WARNING_PERMILLE = 700;
@@ -246,5 +248,6 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
+        alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
     }
 }

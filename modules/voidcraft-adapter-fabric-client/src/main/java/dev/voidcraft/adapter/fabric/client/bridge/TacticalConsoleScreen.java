@@ -75,6 +75,8 @@ import net.minecraft.world.entity.player.Inventory;
  */
 public final class TacticalConsoleScreen extends AbstractContainerScreen<TacticalConsoleMenu> {
 
+    private final ConsoleAlertStrip alertStrip = new ConsoleAlertStrip();
+
     private Inputs lastInputs;
     private TacticalConsoleView lastView;
 
@@ -391,5 +393,6 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
             renderBackground(graphics);
         }
         super.render(graphics, mouseX, mouseY, partialTick);
+        alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
     }
 }
