@@ -435,6 +435,10 @@ public final class FakeShipWorld {
      * velocity change is the observable that proves a torque was real. This is Issue #12's
      * fake-adapter motion verification, not a physics engine.
      */
+    public void integratePublishedWrenches(boolean enabled) {
+        this.integratePublishedWrenches = enabled;
+    }
+
     /**
      * Opts this world's wrench integration into a linear damping, per second, standing in for the
      * friction a hull resting on the ground feels live. Off (zero) by default: without it a hull
@@ -448,10 +452,6 @@ public final class FakeShipWorld {
             throw new IllegalArgumentException("damping must be finite and non-negative, got " + perSecond);
         }
         this.linearDampingPerSecond = perSecond;
-    }
-
-    public void integratePublishedWrenches(boolean enabled) {
-        this.integratePublishedWrenches = enabled;
     }
 
     /**

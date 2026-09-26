@@ -92,7 +92,8 @@ public final class ScenarioBuild {
                         try {
                             loading.value = ctx.stage().forceLoad(ctx.dimension(), minX, minZ, maxX, maxZ);
                         } catch (ScenarioStageException refused) {
-                            return StepOutcome.fail(refused.getMessage());
+                            refusals.add("arena at x=" + origin[0] + " z=" + origin[1] + ": " + refused.getMessage());
+                            index.value++;
                         }
                         return StepOutcome.CONTINUE;
                     }

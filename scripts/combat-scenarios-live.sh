@@ -291,16 +291,20 @@ check() {
     if eval "$2"; then echo "  PASS $1"; else echo "  FAIL $1"; verdict=1; fi
 }
 starts="$(count_server 'starting scenario .* for [0-9a-f-]{36}$')"
-first="$(grep -E '^OUTCOME_1=' "${state_file}" | cut -d= -f2)"
+first="$(grep -E '^OUTCOME_1=' "${state_file}" | cut -d= -f2 || true)"
 echo "==> checks"
 check "the scenario COMPLETED from the player's one command" '[ "${first}" = "COMPLETED" ]'
 check "the witness acknowledged every command it was given" '! grep -q "^WITNESS_LOST=" "${state_file}"'
 if [ "${stop_restart}" = "--stop-restart" ]; then
-    second="$(grep -E '^OUTCOME_2=' "${state_file}" | cut -d= -f2)"
+    second="$(grep -E '^OUTCOME_2=' "${state_file}" | cut -d= -f2 || true)"
     check "the second start from the same server COMPLETED" '[ "${second}" = "COMPLETED" ]'
     check "exactly two starts, both from the player" '[ "${starts}" = "2" ]'
-    check "both stops reported a complete cleanup" '[ "$(count_server "Cleanup complete: ships, pads")" -ge 2 ]'
+    # The scenario's own log line, once per stop (the command's feedback repeats it untagged).
+    check "both stops reported a complete cleanup" \
+        '[ "$(count_server "\[${title}\] Cleanup complete: ships, pads")" -ge 2 ]'
     check "no stop reported a cleanup problem" '[ "$(count_server "Cleanup finished with")" = "0" ]'
+    # What these two can see: ships Voidcraft discovered, and the overworld's forced chunks. An
+    # engine ship that was never discovered would be named in the cleanup problems above instead.
     check "no ship left after either stop" '[ "$(count_server "\(Minecraft\) no active ships$")" -ge 2 ]'
     check "no chunk left force-loaded" '[ "$(count_server "No force loaded chunks were found")" -ge 1 ]'
 else

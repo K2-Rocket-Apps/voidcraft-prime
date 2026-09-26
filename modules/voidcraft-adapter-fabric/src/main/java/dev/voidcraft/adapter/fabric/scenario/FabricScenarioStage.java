@@ -58,7 +58,10 @@ public final class FabricScenarioStage implements ScenarioStage {
     /** The most chunks one force-load may touch. */
     static final int MAX_FORCED_CHUNKS = 512;
 
-    /** The stage of the running server, for the connection hooks; null between servers. */
+    /**
+     * The stage of the most recent server, for the connection hooks. It is replaced when the next
+     * server composes its own, never cleared; each hook checks it belongs to the server it fires on.
+     */
     private static volatile FabricScenarioStage current;
 
     private static boolean hooksRegistered;
@@ -114,10 +117,18 @@ public final class FabricScenarioStage implements ScenarioStage {
 
     private void joined(ServerPlayer player) {
         ObserverSnapshot snapshot = pendingRejoin.remove(player.getUUID());
-        if (snapshot != null && apply(player, snapshot)) {
-            player.sendSystemMessage(Component.literal("The scenario you were watching was stopped; you are back"
-                    + " where you were when it started."));
+        if (snapshot == null) {
+            return;
         }
+        // JOIN fires inside placeNewPlayer, before the player is added to their level; moving them
+        // across dimensions there would add them to two. Do it once the join has finished.
+        server.execute(() -> {
+            ServerPlayer online = server.getPlayerList().getPlayer(snapshot.player());
+            if (online != null && apply(online, snapshot)) {
+                online.sendSystemMessage(Component.literal("The scenario you were watching was stopped; you are"
+                        + " back where you were when it started."));
+            }
+        });
     }
 
     @Override

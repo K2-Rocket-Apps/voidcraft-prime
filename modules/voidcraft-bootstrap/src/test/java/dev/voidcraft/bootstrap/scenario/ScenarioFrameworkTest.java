@@ -72,7 +72,7 @@ class ScenarioFrameworkTest {
         // Nothing was built, so the failed run gave its slot back at once.
         assertEquals(ScenarioLifecycle.CLEANED, run.lifecycle());
         assertTrue(manager.active().isEmpty());
-        assertTrue(stage.announcements().stream().anyMatch(line -> line.contains("Nothing was built")));
+        assertTrue(stage.announcements().stream().anyMatch(line -> line.contains("Nothing was left standing")));
     }
 
     @Test

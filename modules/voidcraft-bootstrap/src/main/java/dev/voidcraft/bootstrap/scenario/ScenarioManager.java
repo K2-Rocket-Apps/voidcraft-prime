@@ -111,11 +111,22 @@ public final class ScenarioManager {
             run.broke(broken.getClass().getSimpleName() + ": " + broken.getMessage());
         }
         if (run.lifecycle() == ScenarioLifecycle.FAILED && run.context().ships().isEmpty()) {
-            // Nothing was built, so there is no battlefield to inspect: give back what the survey
-            // held and free the slot, so the next attempt is not refused for this one.
-            List<String> lines = cleanUp(run);
-            run.context().stage().announce(run.context().request().player(), "[" + run.definition().title()
-                    + "] Nothing was built, so nothing is left standing; the next scenario can start now.");
+            // No ship was discovered, so there is no battlefield to inspect: give back what the run
+            // held — the survey's chunks, a plate the engine assembled — and free the slot, so the
+            // next attempt is not refused for this one. Say what could not be given back.
+            List<String> lines;
+            try {
+                lines = cleanUp(run);
+            } catch (RuntimeException broken) {
+                LOGGER.error("scenario {} auto-cleanup threw", run.definition().id(), broken);
+                lines = List.of("Cleanup finished with 1 problem(s):", "  " + broken);
+                active = null;
+            }
+            boolean clean = lines.stream().noneMatch(line -> line.startsWith("Cleanup finished with"));
+            run.context().stage().announce(run.context().request().player(), "[" + run.definition().title() + "] "
+                    + (clean ? "Nothing was left standing; the next scenario can start now."
+                            : "The next scenario can start now, but cleanup left something behind: "
+                                    + String.join(" ", lines.subList(1, lines.size())).trim()));
             lines.forEach(line -> LOGGER.info("scenario auto-cleanup: {}", line));
         }
     }

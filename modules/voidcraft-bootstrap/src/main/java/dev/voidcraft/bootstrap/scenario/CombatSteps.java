@@ -29,6 +29,7 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.CommandStatus;
+import dev.voidcraft.model.station.StationFaultCode;
 import dev.voidcraft.model.station.StationRoles;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -234,6 +235,10 @@ public final class CombatSteps {
                         }
                     }
                     if (settled) {
+                        // What was already starved before any shot, so a consequence is only
+                        // what the fight did.
+                        side.starvedAtStart.clear();
+                        side.starvedAtStart.addAll(read.starved(ship));
                         run.beat(side + ": engineer set " + cores.size() + " warp cores to " + watts
                                 + " W so none overheats (#241)");
                         return StepOutcome.DONE;
@@ -736,7 +741,8 @@ public final class CombatSteps {
                     ScenarioContext ctx = run.context();
                     ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
                     ShipKey ship = side.ship(ctx).key();
-                    Set<ComponentKey> starved = read.starved(ship);
+                    Set<ComponentKey> starved = new LinkedHashSet<>(read.starved(ship));
+                    starved.removeAll(side.starvedAtStart);
                     List<RepairTask> conduits = tasks(ctx, side, EnumSet.of(RepairKind.CONDUIT, RepairKind.COMPONENT));
                     // A subsystem consequence is committed state a crew has to act on: a thruster
                     // the allocator can no longer feed because the damage commit destroyed what fed
@@ -812,7 +818,10 @@ public final class CombatSteps {
                         working.value = null;
                     }
                     ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
-                    boolean powered = read.starved(side.ship(ctx).key()).isEmpty();
+                    ShipKey fed = side.ship(ctx).key();
+                    // Only a solution the allocator actually published can say nothing is starved.
+                    boolean powered = ctx.systems().propulsion().solutionOf(fed).isPresent()
+                            && read.starved(fed).isEmpty();
                     BlockCell centre = side.ship(ctx).local(near);
                     List<RepairTask> open = tasks(ctx, side, kinds).stream()
                             .filter(task -> !attempted.contains(task.id()))
@@ -973,6 +982,10 @@ public final class CombatSteps {
                             boolean charged = read.weaponReady(ship, mount.orElseThrow());
                             firePress.value = ctx.crew().fire(side.gunner());
                             if (firePress.value.refusedLocally().isPresent()) {
+                                if (charged) {
+                                    return StepOutcome.fail(side + "'s spinal mount is charged but its Fire press was"
+                                            + " refused for another reason: " + firePress.value.describe());
+                                }
                                 beam.value = "Fire refused " + firePress.value.refusedLocally().orElseThrow();
                             } else if (charged) {
                                 run.beat(side + ": gunner fires the spinal mount's last stored charge");
@@ -989,6 +1002,16 @@ public final class CombatSteps {
                                     firePress.value = null;
                                 }
                                 return StepOutcome.CONTINUE;
+                            }
+                            // Only an empty capacitor counts: a Fire refused for any other reason
+                            // (a lost station, a lease) says nothing about whether the mount can fire.
+                            boolean empty = drained.orElseThrow().reason()
+                                    .filter(code -> code == StationFaultCode.INSUFFICIENT_RESOURCE).isPresent();
+                            if (!empty) {
+                                return StepOutcome.fail(side + "'s last Fire press was refused for a reason other than"
+                                        + " an empty capacitor: " + firePress.value.describe() + " -> "
+                                        + drained.orElseThrow().status()
+                                        + drained.orElseThrow().reason().map(code -> " " + code).orElse(""));
                             }
                             beam.value = "Fire " + drained.orElseThrow().status()
                                     + drained.orElseThrow().reason().map(code -> " " + code).orElse("");
@@ -1086,8 +1109,12 @@ public final class CombatSteps {
                     Map<ComponentKey, Double> throttles = new HashMap<>();
                     ctx.systems().propulsion().solutionOf(ship).ifPresent(solution -> solution.allocation().commands()
                             .forEach(command -> throttles.put(command.key(), command.throttle())));
-                    boolean firing = side.starved.stream()
-                            .allMatch(actuator -> throttles.getOrDefault(actuator, 0.0) > 0.01);
+                    // Every repaired thruster is fed again (no longer excluded POWER_STARVED), and the
+                    // ones Forward uses take throttle. A lateral thruster Forward never commands is
+                    // judged by the first half alone.
+                    Set<ComponentKey> stillStarved = new ScenarioReadouts(ctx.systems()).starved(ship);
+                    boolean firing = side.starved.stream().noneMatch(stillStarved::contains)
+                            && side.starved.stream().anyMatch(actuator -> throttles.getOrDefault(actuator, 0.0) > 0.01);
                     if (!firing) {
                         return StepOutcome.CONTINUE;
                     }

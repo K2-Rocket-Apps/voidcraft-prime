@@ -28,6 +28,9 @@ public final class CrewedShip {
     /** The actuators the last subsystem consequence left without power, for proving them fed again. */
     final java.util.Set<ComponentKey> starved = new java.util.LinkedHashSet<>();
 
+    /** Actuators already starved when the engineer finished capping the cores, before any shot. */
+    final java.util.Set<ComponentKey> starvedAtStart = new java.util.LinkedHashSet<>();
+
     /**
      * The cause references of every shot this ship's gunner fired — {@code weapon:<mount>} and
      * {@code projectile:<round>}, exactly as the damage pipeline records them — so a committed hit
