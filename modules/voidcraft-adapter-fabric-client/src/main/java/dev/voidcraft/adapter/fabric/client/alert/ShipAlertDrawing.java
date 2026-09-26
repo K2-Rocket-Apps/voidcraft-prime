@@ -55,7 +55,7 @@ public final class ShipAlertDrawing {
                 dim(frame.shipLevelArgb(), frame.headerIntensity()), true);
         line += ROW_HEIGHT;
         for (ShipAlertPresentation.Row row : frame.rows()) {
-            graphics.drawString(font, fit(font, rowText(row), textWidth - row.slidePixels()),
+            graphics.drawString(font, rowLine(font, row, textWidth - row.slidePixels()),
                     textX + row.slidePixels(), line, row.colorArgb() | 0xFF000000, true);
             line += ROW_HEIGHT;
         }
@@ -75,19 +75,68 @@ public final class ShipAlertDrawing {
      * @return the component
      */
     public static Component rowText(ShipAlertPresentation.Row row) {
+        return head(row).append(tail(row)).append(subject(row));
+    }
+
+    /**
+     * One row fitted to a width, shedding the least important part first.
+     *
+     * <p>The subject goes first, then the alert's own name is shortened; the severity word and the
+     * count never are. A plain right-hand ellipsis cut exactly the wrong thing — a narrow HUD read
+     * "POINT DEFENSE ENGAGING …" and lost the "×3" that is the whole point of aggregating — which the
+     * Issue #161 capture harness caught with the client's own font.
+     *
+     * @param font the font
+     * @param row the row
+     * @param width the room
+     * @return the fitted line
+     */
+    static FormattedCharSequence rowLine(Font font, ShipAlertPresentation.Row row, int width) {
+        Component full = rowText(row);
+        if (font.width(full) <= width) {
+            return full.getVisualOrderText();
+        }
+        MutableComponent head = head(row);
+        Component tail = tail(row);
+        int kept = font.width(head) + font.width(tail);
+        if (kept < width) {
+            return Language.getInstance().getVisualOrder(FormattedText.composite(
+                    head, tail, clip(font, subject(row), width - kept)));
+        }
+        return Language.getInstance().getVisualOrder(FormattedText.composite(
+                clip(font, head, width - font.width(tail)), tail));
+    }
+
+    private static MutableComponent head(ShipAlertPresentation.Row row) {
         MutableComponent text = Component.empty();
         if (row.spellLevel()) {
             text.append(Component.translatable("voidcraft.ship_alert.level_tag",
                     Component.translatable(row.levelKey())));
             text.append(" ");
         }
-        text.append(Component.translatable(row.kindKey()));
-        if (row.count() > 1) {
-            text.append(" ").append(Component.translatable("voidcraft.ship_alert.count", row.count()));
+        return text.append(Component.translatable(row.kindKey()));
+    }
+
+    private static Component tail(ShipAlertPresentation.Row row) {
+        return row.count() > 1
+                ? Component.literal(" ").append(Component.translatable("voidcraft.ship_alert.count", row.count()))
+                : Component.empty();
+    }
+
+    private static Component subject(ShipAlertPresentation.Row row) {
+        return row.subject()
+                .<Component>map(label -> Component.literal(" — ").append(
+                        Component.translatable(label.key(), label.args().toArray())))
+                .orElse(Component.empty());
+    }
+
+    private static FormattedText clip(Font font, Component text, int width) {
+        String ellipsis = "…";
+        if (width <= font.width(ellipsis)) {
+            return FormattedText.EMPTY;
         }
-        row.subject().ifPresent(label -> text.append(" — ").append(
-                Component.translatable(label.key(), label.args().toArray())));
-        return text;
+        return FormattedText.composite(
+                font.substrByWidth(text, width - font.width(ellipsis)), FormattedText.of(ellipsis));
     }
 
     private static FormattedCharSequence fit(Font font, Component text, int width) {

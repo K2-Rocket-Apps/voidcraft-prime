@@ -50,8 +50,11 @@ show only the conditions Issue #19 derives; a passenger's is exactly what the li
 
 - **Combat HUD** (top right, when the ship is not nominal): `SHIP CONDITION: <level>`, then up to
   four alerts worst first as `[LEVEL] ALERT ×count — subject`, then `+n more`.
-- **Console alert strip** (under every station console, or above it if there is no room below): the
-  same frame, three rows.
+- **Console alert strip** (under every station console, or above it when there is more room there;
+  never over it): the same frame, up to three rows — fewer on a small GUI, the rest in `+n more` — and
+  at least 280 px wide where the screen allows.
+- A row too long for its surface loses what it names first, then shortens the alert's name; the
+  severity word and the `×count` are never cut.
 - Repeated events are one row with a count. Event alerts expire a few seconds after the last
   occurrence (shield hit 3 s, point defense 2 s, lock lost and collapse 5 s, breach and torpedo 10 s);
   condition alerts stay exactly while the condition is true.

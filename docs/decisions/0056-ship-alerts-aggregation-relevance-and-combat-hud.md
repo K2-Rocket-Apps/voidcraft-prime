@@ -281,6 +281,19 @@ seeded back into the code to watch the new tests fail, and the seeds reverted.
    kinds may arrive and exactly when a subject is present; the client test's fixture no longer claims
    to test routing, which `ShipAlertProjectorTest` does.
 
+The capture harness in `verification/issue-161-ship-alerts/` then measured the drawing with the
+client's own font and found three more, all fixed and re-captured:
+
+9. **A console strip covered its console** on a 640×360 GUI (no room below, so it was clamped to the
+   top of the screen, 12 px over Tactical's title and 54 px over Engineering). `ConsoleAlertStrip.place`
+   now puts the strip on whichever side has more room and shows only the rows that fit there;
+   `ConsoleAlertStripTest` checks every station panel at four GUI sizes.
+10. **An ellipsis cut the count**: "POINT DEFENSE ENGAGING ×3" was 192 px in a 184 px HUD row, and the
+    `×3` — the whole point of aggregating — was what went. Rows now shed the subject first, then the
+    alert's name; the severity word and the count are never cut. The HUD is 220 px wide.
+11. **A 216 px station could not show which reactor.** The strip is at least 280 px wide where the
+    screen allows; it sits outside the panel, so widening it covers nothing.
+
 Declined: the review's note that each console screen builds its own presentation, so the row
 slide-in replays when a console opens — that is the intended entrance for a newly opened surface.
 

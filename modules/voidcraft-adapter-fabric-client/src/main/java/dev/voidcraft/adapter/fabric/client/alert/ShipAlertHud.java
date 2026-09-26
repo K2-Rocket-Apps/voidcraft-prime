@@ -21,7 +21,7 @@ import net.minecraft.client.gui.GuiGraphics;
 public final class ShipAlertHud {
 
     /** The HUD panel's width in GUI pixels. */
-    public static final int WIDTH = 190;
+    public static final int WIDTH = 220;
 
     private static final int MARGIN = 6;
 
