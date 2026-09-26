@@ -519,6 +519,90 @@ public final class VsTestShipFixture {
                                 + "with whatever assembly item this build does provide."));
     }
 
+    /**
+     * Whether a chunk is Valkyrien Skies shipyard space, where nothing may be built by hand.
+     *
+     * @param dimension the dimension
+     * @param chunkX the chunk x
+     * @param chunkZ the chunk z
+     * @return true for a shipyard chunk, and for a dimension that is not loaded
+     */
+    public boolean isShipyardChunk(DimensionKey dimension, int chunkX, int chunkZ) {
+        ServerLevel level = levelOf(Objects.requireNonNull(dimension, "dimension"));
+        return level == null || ValkyrienSkies.api().isChunkInShipyard(level, chunkX, chunkZ);
+    }
+
+    /**
+     * Names a ship this fixture created, so an operator can find it with the engine's own commands.
+     *
+     * <p>{@code setSlug} is on the public {@code ServerShip} API; nothing here reaches an
+     * implementation type.
+     *
+     * @param engineShipId the engine's ship id
+     * @param slug the name, lower case with dashes
+     * @return whether the engine still had that ship to name
+     */
+    public boolean name(long engineShipId, String slug) {
+        Objects.requireNonNull(slug, "slug");
+        if (!slug.matches("[a-z0-9-]{1,64}")) {
+            throw new IllegalArgumentException("not a usable ship name: " + slug);
+        }
+        ServerShip ship = engineShip(engineShipId);
+        if (ship == null) {
+            return false;
+        }
+        ship.setSlug(slug);
+        return true;
+    }
+
+    /**
+     * Deletes a ship through Valkyrien Skies' own {@code /vs delete} command.
+     *
+     * <p>Valkyrien Skies 2.4.11 publishes no deletion API, exactly as it publishes no creation API;
+     * its command is the supported way, and it is what an operator would type. The ship is named by
+     * its slug, which is why a scenario names every ship it creates. Deletion retires the ship in
+     * Voidcraft on the next lifecycle reconciliation, which removes its projectiles, sessions, and
+     * every per-ship store keyed by it.
+     *
+     * @param engineShipId the engine's ship id
+     * @return whether the ship is gone afterwards
+     */
+    public boolean delete(long engineShipId) {
+        if (!server.isSameThread()) {
+            throw new VsTestShipSpawnException("a test ship may only be deleted from the server thread");
+        }
+        ServerShip ship = engineShip(engineShipId);
+        if (ship == null) {
+            return true;
+        }
+        String slug = ship.getSlug();
+        if (slug == null || !slug.matches("[A-Za-z0-9_.+-]{1,128}")) {
+            // A slug the selector syntax cannot carry: rename it to one that can, first.
+            slug = "voidcraft-delete-" + engineShipId;
+            ship.setSlug(slug);
+        }
+        server.getCommands().performPrefixedCommand(
+                server.createCommandSourceStack().withSuppressedOutput().withPermission(4),
+                "vs delete @v[slug=" + slug + "]");
+        boolean gone = engineShip(engineShipId) == null;
+        LOGGER.info("Voidcraft developer test ship {} ({}) delete requested: {}", engineShipId, slug,
+                gone ? "deleted" : "STILL PRESENT");
+        return gone;
+    }
+
+    private ServerShip engineShip(long engineShipId) {
+        ServerShipWorld shipWorld = ValkyrienSkies.api().getServerShipWorld(server);
+        if (shipWorld == null) {
+            return null;
+        }
+        for (ServerShip ship : shipWorld.getAllShips()) {
+            if (ship.getId() == engineShipId) {
+                return ship;
+            }
+        }
+        return null;
+    }
+
     private Set<Long> engineShipIds() {
         ServerShipWorld shipWorld = ValkyrienSkies.api().getServerShipWorld(server);
         if (shipWorld == null) {

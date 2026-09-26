@@ -1,0 +1,268 @@
+package dev.voidcraft.application.scenario;
+
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.WorldPoint;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
+import java.util.UUID;
+
+/**
+ * The world a developer scenario is staged in: the few things it needs from Minecraft and the
+ * physics engine that no Voidcraft system owns.
+ *
+ * <p>A scenario is a scripted demonstration run on a real server. Everything that decides an
+ * outcome — sensors, locks, weapons, shields, damage, power, atmosphere, repair — is reached
+ * through the production systems themselves. What is left is staging: finding somewhere to build
+ * that is empty, keeping it loaded, laying a pad to build on, creating a ship the way the engine
+ * supports, pointing a camera, and telling the person who asked what is happening. This port is
+ * exactly that list, in plain model types, so the scenario framework in the composition root never
+ * names a Minecraft or Valkyrien Skies type and can run against an in-process stage in tests.
+ *
+ * <p>Every mutation here is paired with its undo, and every undo touches only what its mutation
+ * recorded doing: a force-load releases only the chunks it forced, and a pad is removed only where
+ * the pad block still stands. A scenario that is stopped therefore leaves the world as it found
+ * it, and one that is stopped twice does no harm.
+ *
+ * <p>All methods run on the server thread.
+ */
+public interface ScenarioStage {
+
+    /**
+     * The world's vertical build limits in a dimension.
+     *
+     * @param dimension the dimension
+     * @return the lowest buildable y and the height limit (exclusive), or empty when the dimension
+     *     is not loaded
+     */
+    Optional<BuildLimits> buildLimits(DimensionKey dimension);
+
+    /**
+     * The highest non-air block in every column of a rectangle, loading its chunks if necessary.
+     *
+     * <p>Read from the world-surface heightmap, so everything above the answer is air in every
+     * column: a volume that starts above it cannot overlap anything anybody built.
+     *
+     * @param dimension the dimension
+     * @param minX lowest block x, inclusive
+     * @param minZ lowest block z, inclusive
+     * @param maxX highest block x, inclusive
+     * @param maxZ highest block z, inclusive
+     * @return the highest surface y, or empty when the rectangle cannot be read
+     */
+    OptionalInt highestSurface(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ);
+
+    /**
+     * Whether any entity other than the named player stands inside a volume.
+     *
+     * @param dimension the dimension
+     * @param region the block volume
+     * @param except a player to ignore, when the one who asked is standing there
+     * @return true when anything is in the way
+     */
+    boolean anyEntityIn(DimensionKey dimension, BlockRegion region, Optional<UUID> except);
+
+    /**
+     * Whether any chunk of a rectangle lies in the physics engine's shipyard, where nothing may be
+     * built by hand.
+     *
+     * @param dimension the dimension
+     * @param minX lowest block x
+     * @param minZ lowest block z
+     * @param maxX highest block x
+     * @param maxZ highest block z
+     * @return true when the rectangle touches shipyard space
+     */
+    boolean touchesShipyard(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ);
+
+    /**
+     * Force-loads every chunk a block rectangle touches.
+     *
+     * @param dimension the dimension
+     * @param minX lowest block x
+     * @param minZ lowest block z
+     * @param maxX highest block x
+     * @param maxZ highest block z
+     * @return the chunks this call forced that were not already forced, which is exactly what
+     *     {@link #release} will un-force
+     */
+    ForcedChunks forceLoad(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ);
+
+    /**
+     * Un-forces what one {@link #forceLoad} forced.
+     *
+     * @param forced the record {@link #forceLoad} returned
+     */
+    void release(ForcedChunks forced);
+
+    /**
+     * Fills a volume of air with one block, to build ships on.
+     *
+     * @param dimension the dimension
+     * @param region the volume, every cell of which must be air
+     * @param block the block to lay
+     * @return what was laid, for {@link #removePad}
+     * @throws ScenarioStageException when any cell is not air; nothing is placed
+     */
+    LaidPad layPad(DimensionKey dimension, BlockRegion region, BlockTypeId block);
+
+    /**
+     * Puts air back wherever a pad's block still stands.
+     *
+     * @param pad the record {@link #layPad} returned
+     * @return how many cells were cleared
+     */
+    int removePad(LaidPad pad);
+
+    /**
+     * Creates a real physics-engine ship from a small plate resting on the block below a cell.
+     *
+     * @param dimension the dimension
+     * @param centreX the plate's centre block x
+     * @param centreY the plate's layer
+     * @param centreZ the plate's centre block z
+     * @return the engine's ticket for the new ship, which Voidcraft discovers on a later tick
+     * @throws ScenarioStageException when the engine created no ship
+     */
+    PlateTicket spawnPlate(DimensionKey dimension, int centreX, int centreY, int centreZ);
+
+    /**
+     * The Voidcraft ship an engine ticket became, once discovery has promoted it.
+     *
+     * @param ticket the ticket
+     * @return the ship, or empty while it is not yet active
+     */
+    Optional<ShipKey> shipOf(PlateTicket ticket);
+
+    /**
+     * Names a ship in the physics engine, so an operator can find it with the engine's own tools.
+     *
+     * @param ship the ship
+     * @param name a lower-case slug
+     * @return whether the engine accepted it
+     */
+    boolean nameShip(ShipKey ship, String name);
+
+    /**
+     * Deletes a ship through the physics engine's own supported command.
+     *
+     * @param ship the ship
+     * @return whether the engine reported deleting it
+     */
+    boolean deleteShip(ShipKey ship);
+
+    /**
+     * Records what a player's camera looks like now, so it can be put back.
+     *
+     * @param player the player
+     * @return the snapshot, or empty when the player is not online
+     */
+    Optional<ObserverSnapshot> captureObserver(UUID player);
+
+    /**
+     * Makes a player an observer: a spectator at a point, looking at another.
+     *
+     * @param player the player
+     * @param dimension the dimension
+     * @param eye where to stand
+     * @param lookAt what to face
+     * @return whether the player was online and moved
+     */
+    boolean placeObserver(UUID player, DimensionKey dimension, WorldPoint eye, WorldPoint lookAt);
+
+    /**
+     * Puts a player's game mode and position back as a snapshot recorded them.
+     *
+     * @param snapshot the snapshot
+     * @return whether the player was online to restore
+     */
+    boolean restoreObserver(ObserverSnapshot snapshot);
+
+    /**
+     * Tells a player one line, and logs it.
+     *
+     * @param player who asked, if anybody; the server log always gets the line
+     * @param line the text
+     */
+    void announce(Optional<UUID> player, String line);
+
+    /**
+     * How long the most recently completed server tick took, for the scenario's own measurements.
+     *
+     * @return nanoseconds, or empty when the server does not report it
+     */
+    OptionalLong lastServerTickNanos();
+
+    /**
+     * A dimension's vertical build range.
+     *
+     * @param minY lowest buildable y, inclusive
+     * @param maxY the height limit, exclusive
+     */
+    record BuildLimits(int minY, int maxY) {
+    }
+
+    /**
+     * Chunks one force-load newly forced.
+     *
+     * @param dimension the dimension
+     * @param chunks packed chunk positions, {@code (x & 0xffffffffL) | ((long) z << 32)}
+     */
+    record ForcedChunks(DimensionKey dimension, List<Long> chunks) {
+        public ForcedChunks {
+            Objects.requireNonNull(dimension, "dimension");
+            chunks = List.copyOf(chunks);
+        }
+    }
+
+    /**
+     * A pad one {@link #layPad} laid.
+     *
+     * @param dimension the dimension
+     * @param region the volume
+     * @param block the block laid
+     */
+    record LaidPad(DimensionKey dimension, BlockRegion region, BlockTypeId block) {
+        public LaidPad {
+            Objects.requireNonNull(dimension, "dimension");
+            Objects.requireNonNull(region, "region");
+            Objects.requireNonNull(block, "block");
+        }
+    }
+
+    /**
+     * The engine's identity for a ship a plate became.
+     *
+     * @param engineShipId the physics engine's ship id
+     * @param centreX the plate's centre x
+     * @param centreY the plate's layer
+     * @param centreZ the plate's centre z
+     */
+    record PlateTicket(long engineShipId, int centreX, int centreY, int centreZ) {
+    }
+
+    /**
+     * A player's camera before a scenario moved it.
+     *
+     * @param player the player
+     * @param dimension where they were
+     * @param position their feet
+     * @param yaw their yaw
+     * @param pitch their pitch
+     * @param gameMode their game mode's id, such as {@code survival}
+     */
+    record ObserverSnapshot(
+            UUID player, DimensionKey dimension, WorldPoint position, float yaw, float pitch, String gameMode) {
+        public ObserverSnapshot {
+            Objects.requireNonNull(player, "player");
+            Objects.requireNonNull(dimension, "dimension");
+            Objects.requireNonNull(position, "position");
+            Objects.requireNonNull(gameMode, "gameMode");
+        }
+    }
+}

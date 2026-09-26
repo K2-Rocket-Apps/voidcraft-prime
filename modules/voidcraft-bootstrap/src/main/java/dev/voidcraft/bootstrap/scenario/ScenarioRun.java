@@ -1,0 +1,324 @@
+package dev.voidcraft.bootstrap.scenario;
+
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * One run of one scenario: its script, where it is in it, and what has happened.
+ *
+ * <p>Tick-driven and non-blocking. {@link #tick} is called once per server tick; it renews the
+ * crews' seats, then enters and polls steps until one says {@link StepOutcome#CONTINUE}, a step
+ * fails, or {@link #MAX_TRANSITIONS_PER_TICK} steps have finished this tick, whichever is first. A
+ * step waiting past its watchdog fails the run with the step's own diagnosis. Nothing here sleeps
+ * and nothing here waits on another thread.
+ *
+ * <p>A failed or completed run keeps its battlefield: the ships, pads and seats stay where they are
+ * until the run is stopped, so a developer can inspect what happened with the rest of the suite.
+ */
+@CalledOn(ThreadRole.GAME)
+public final class ScenarioRun {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft-scenario");
+
+    /** How many steps may finish in one tick, so a script of instant steps cannot stall a tick. */
+    static final int MAX_TRANSITIONS_PER_TICK = 16;
+
+    /** How many beat lines are kept for status. */
+    static final int MAX_BEATS = 256;
+
+    private final ScenarioDefinition definition;
+    private final ScenarioContext context;
+    private final long startTick;
+    private final ScenarioMetrics metrics = new ScenarioMetrics();
+    private final List<String> beats = new ArrayList<>();
+    private final List<java.util.function.Consumer<ScenarioRun>> monitors = new ArrayList<>();
+    private List<ScenarioStep> steps = List.of();
+    private ScenarioLifecycle lifecycle = ScenarioLifecycle.SETUP;
+    private int index;
+    private boolean entered;
+    private long stepStartTick;
+    private long lastTick;
+    private String outcome = "";
+    private String failure = "";
+
+    ScenarioRun(ScenarioDefinition definition, ScenarioContext context, long startTick) {
+        this.definition = Objects.requireNonNull(definition, "definition");
+        this.context = Objects.requireNonNull(context, "context");
+        this.startTick = startTick;
+        this.lastTick = startTick;
+    }
+
+    /** Asks the definition for this run's script and checks its shape. */
+    void begin() {
+        List<ScenarioStep> script = List.copyOf(definition.script(this));
+        boolean running = false;
+        java.util.Set<String> labels = new java.util.HashSet<>();
+        for (ScenarioStep step : script) {
+            if (!labels.add(step.label())) {
+                throw new IllegalStateException(definition.id() + " has two steps labelled " + step.label());
+            }
+            if (step.phase() == ScenarioLifecycle.RUNNING) {
+                running = true;
+            } else if (running) {
+                throw new IllegalStateException(definition.id() + " has setup step " + step.label()
+                        + " after the engagement began");
+            }
+        }
+        if (script.isEmpty()) {
+            throw new IllegalStateException(definition.id() + " has no steps");
+        }
+        steps = script;
+    }
+
+    public ScenarioDefinition definition() {
+        return definition;
+    }
+
+    public ScenarioContext context() {
+        return context;
+    }
+
+    public ScenarioLifecycle lifecycle() {
+        return lifecycle;
+    }
+
+    /** @return the tick the run started on */
+    public long startTick() {
+        return startTick;
+    }
+
+    /** @return ticks since the run started, as of the last tick it saw */
+    public long elapsedTicks() {
+        return lastTick - startTick;
+    }
+
+    /** @return the step being waited on, while the run advances */
+    public Optional<ScenarioStep> currentStep() {
+        return lifecycle.advancing() && index < steps.size() ? Optional.of(steps.get(index)) : Optional.empty();
+    }
+
+    /** @return ticks the current step has waited */
+    public long stepElapsedTicks() {
+        return entered ? lastTick - stepStartTick : 0L;
+    }
+
+    /** @return the authoritative outcome once completed; empty before */
+    public String outcome() {
+        return outcome;
+    }
+
+    /** @return why the run failed or was cancelled; empty otherwise */
+    public String failure() {
+        return failure;
+    }
+
+    /** @return every beat announced, oldest first; bounded */
+    public List<String> beats() {
+        return List.copyOf(beats);
+    }
+
+    public ScenarioMetrics metrics() {
+        return metrics;
+    }
+
+    /**
+     * Announces a significant moment to whoever started the run, and records it.
+     *
+     * @param text the moment, in a watcher's words
+     */
+    public void beat(String text) {
+        String line = "[" + definition.title() + "] " + text;
+        beats.add(String.format(Locale.ROOT, "t+%.1fs %s", elapsedTicks() / 20.0, text));
+        if (beats.size() > MAX_BEATS) {
+            beats.remove(0);
+        }
+        context.stage().announce(context.request().player(), line);
+    }
+
+    /**
+     * Records a detail in the server log only.
+     *
+     * @param text the detail
+     */
+    public void note(String text) {
+        LOGGER.info("[{}] {}", definition.title(), text);
+    }
+
+    /**
+     * Adds something that watches committed state every tick the run advances, such as a narrator
+     * that announces a shield collapsing whichever step is running. A monitor only reads and
+     * announces; one that throws is logged and dropped rather than failing the run.
+     *
+     * @param monitor the monitor
+     */
+    public void monitor(java.util.function.Consumer<ScenarioRun> monitor) {
+        monitors.add(Objects.requireNonNull(monitor, "monitor"));
+    }
+
+    /**
+     * Sets the authoritative outcome the run completes with.
+     *
+     * @param text what committed state shows
+     */
+    public void outcome(String text) {
+        this.outcome = Objects.requireNonNull(text, "text");
+    }
+
+    /**
+     * Advances the run by one server tick.
+     *
+     * @param tick the server tick
+     */
+    void tick(long tick) {
+        lastTick = tick;
+        if (!lifecycle.advancing()) {
+            return;
+        }
+        long began = System.nanoTime();
+        boolean staging = currentStep().map(ScenarioStep::staging).orElse(false);
+        try {
+            context.crew().maintain(context.now());
+            for (var monitor : List.copyOf(monitors)) {
+                try {
+                    monitor.accept(this);
+                } catch (RuntimeException broken) {
+                    LOGGER.error("[{}] a monitor threw and was dropped", definition.title(), broken);
+                    monitors.remove(monitor);
+                }
+            }
+            advance(tick);
+        } finally {
+            long spent = System.nanoTime() - began;
+            if (staging || currentStep().map(ScenarioStep::staging).orElse(false)) {
+                metrics.staging(spent);
+            } else {
+                metrics.controller(spent);
+            }
+            context.stage().lastServerTickNanos().ifPresent(metrics::server);
+        }
+    }
+
+    private void advance(long tick) {
+        if (lifecycle == ScenarioLifecycle.READY) {
+            lifecycle = ScenarioLifecycle.RUNNING;
+        }
+        int transitions = 0;
+        while (lifecycle.advancing() && index < steps.size() && transitions < MAX_TRANSITIONS_PER_TICK) {
+            ScenarioStep step = steps.get(index);
+            if (step.phase() == ScenarioLifecycle.RUNNING && lifecycle == ScenarioLifecycle.SETUP) {
+                lifecycle = ScenarioLifecycle.READY;
+                beat("Crews at stations. Phase: RUNNING");
+                return;
+            }
+            if (!entered) {
+                entered = true;
+                stepStartTick = tick;
+                note("step " + step.label() + ": " + step.description());
+                try {
+                    step.enter().accept(this);
+                } catch (ScenarioException refused) {
+                    fail(step, refused.getMessage());
+                    return;
+                } catch (RuntimeException broken) {
+                    LOGGER.error("[{}] step {} threw", definition.title(), step.label(), broken);
+                    fail(step, broken.getClass().getSimpleName() + ": " + broken.getMessage());
+                    return;
+                }
+            }
+            StepOutcome outcomeOfPoll;
+            try {
+                outcomeOfPoll = step.poll().apply(this);
+            } catch (ScenarioException refused) {
+                fail(step, refused.getMessage());
+                return;
+            } catch (RuntimeException broken) {
+                LOGGER.error("[{}] step {} threw", definition.title(), step.label(), broken);
+                fail(step, broken.getClass().getSimpleName() + ": " + broken.getMessage());
+                return;
+            }
+            if (outcomeOfPoll instanceof StepOutcome.Continue) {
+                if (tick - stepStartTick >= step.timeoutTicks()) {
+                    String diagnosis;
+                    try {
+                        diagnosis = step.diagnose().apply(this);
+                    } catch (RuntimeException broken) {
+                        diagnosis = "(the diagnosis itself threw " + broken + ")";
+                    }
+                    fail(step, "timed out after " + step.timeoutTicks() + " ticks waiting for "
+                            + step.description() + (diagnosis.isEmpty() ? "" : "; " + diagnosis));
+                }
+                return;
+            }
+            if (outcomeOfPoll instanceof StepOutcome.Fail failed) {
+                fail(step, failed.reason());
+                return;
+            }
+            if (outcomeOfPoll instanceof StepOutcome.GoTo jump) {
+                int target = indexOf(jump.label());
+                if (target < 0) {
+                    fail(step, "no step labelled " + jump.label());
+                    return;
+                }
+                index = target;
+            } else {
+                index++;
+            }
+            entered = false;
+            transitions++;
+        }
+        if (lifecycle.advancing() && index >= steps.size()) {
+            lifecycle = ScenarioLifecycle.COMPLETED;
+            beat("COMPLETED" + (outcome.isEmpty() ? "" : ": " + outcome));
+            beat("The battlefield stays for inspection. /voidcraftdev scenario stop removes it.");
+        }
+    }
+
+    private int indexOf(String label) {
+        for (int i = 0; i < steps.size(); i++) {
+            if (steps.get(i).label().equals(label)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private void fail(ScenarioStep step, String reason) {
+        lifecycle = ScenarioLifecycle.FAILED;
+        failure = "step " + step.label() + ": " + reason;
+        LOGGER.warn("[{}] FAILED at {}", definition.title(), failure);
+        beat("FAILED at " + failure);
+        beat("The battlefield stays for inspection. /voidcraftdev scenario stop removes it.");
+    }
+
+    /**
+     * Stops advancing, whatever the run was doing.
+     *
+     * @param reason why
+     */
+    void cancel(String reason) {
+        if (lifecycle.advancing()) {
+            lifecycle = ScenarioLifecycle.CANCELLED;
+            failure = reason;
+        }
+    }
+
+    void cleaningUp() {
+        lifecycle = ScenarioLifecycle.CLEANUP;
+    }
+
+    void cleaned() {
+        lifecycle = ScenarioLifecycle.CLEANED;
+    }
+
+    /** @return the labels of every step, in order, for tests */
+    List<String> labels() {
+        return steps.stream().map(ScenarioStep::label).toList();
+    }
+}

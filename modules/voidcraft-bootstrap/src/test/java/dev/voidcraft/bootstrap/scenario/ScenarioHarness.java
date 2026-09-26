@@ -1,0 +1,738 @@
+package dev.voidcraft.bootstrap.scenario;
+
+import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.application.atmosphere.AtmosphereTickDriver;
+import dev.voidcraft.application.component.ComponentTickDriver;
+import dev.voidcraft.application.damage.DamageProtectionRuntime;
+import dev.voidcraft.application.damage.DamageTickDriver;
+import dev.voidcraft.application.helm.FlightTickDriver;
+import dev.voidcraft.application.power.PowerTickDriver;
+import dev.voidcraft.application.repair.RepairTickDriver;
+import dev.voidcraft.application.sensor.SensorTickDriver;
+import dev.voidcraft.application.shield.ShieldTickDriver;
+import dev.voidcraft.application.station.StationGateway;
+import dev.voidcraft.application.station.StationTickDriver;
+import dev.voidcraft.bootstrap.bridge.BridgeStatusSourceImpl;
+import dev.voidcraft.domain.alert.ShipAlertConditions;
+import dev.voidcraft.domain.alert.ShipAlertFeed;
+import dev.voidcraft.domain.alert.ShipAlertSystem;
+import dev.voidcraft.domain.atmosphere.AirlockSystem;
+import dev.voidcraft.domain.atmosphere.AirlockTuning;
+import dev.voidcraft.domain.atmosphere.AtmosphereDiscoveryRules;
+import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.atmosphere.CompartmentAtmosphereSystem;
+import dev.voidcraft.domain.atmosphere.CompartmentTopologyBudgets;
+import dev.voidcraft.domain.atmosphere.CompartmentTopologyScheduler;
+import dev.voidcraft.domain.atmosphere.CompartmentTopologySystem;
+import dev.voidcraft.domain.atmosphere.DecompressionSystem;
+import dev.voidcraft.domain.atmosphere.DecompressionTuning;
+import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
+import dev.voidcraft.domain.atmosphere.RegionGraphEngine;
+import dev.voidcraft.domain.bridge.BridgeAlertSystem;
+import dev.voidcraft.domain.component.BoundedCausalJournal;
+import dev.voidcraft.domain.component.CausalJournalLimits;
+import dev.voidcraft.domain.component.ComponentCommands;
+import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.component.IncrementalComponentDiscovery;
+import dev.voidcraft.domain.damage.DamageEngine;
+import dev.voidcraft.domain.damage.DamageState;
+import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
+import dev.voidcraft.domain.damage.ServerAutomationActors;
+import dev.voidcraft.domain.ewar.EwarTypes;
+import dev.voidcraft.domain.hazard.CompartmentHazardEnvironment;
+import dev.voidcraft.domain.hazard.HazardFuelCatalog;
+import dev.voidcraft.domain.hazard.HazardSystem;
+import dev.voidcraft.domain.hazard.ShipBlockHazardBlockDamagePort;
+import dev.voidcraft.domain.hazard.ShipBlockHazardSpreadPort;
+import dev.voidcraft.domain.helm.HelmCommands;
+import dev.voidcraft.domain.helm.HelmSystem;
+import dev.voidcraft.domain.helm.PhysicsResultIngestor;
+import dev.voidcraft.domain.iff.IffAssessor;
+import dev.voidcraft.domain.iff.IffTuning;
+import dev.voidcraft.domain.launcher.LauncherDiscoveryRules;
+import dev.voidcraft.domain.launcher.LauncherMagazineAssociationSystem;
+import dev.voidcraft.domain.launcher.LauncherSystem;
+import dev.voidcraft.domain.launcher.LauncherTypes;
+import dev.voidcraft.domain.lock.LockRegistry;
+import dev.voidcraft.domain.lock.LockSystem;
+import dev.voidcraft.domain.pointdefense.PointDefenseDiscoveryRules;
+import dev.voidcraft.domain.pointdefense.PointDefenseSystem;
+import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
+import dev.voidcraft.domain.power.PowerAllocationCommands;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.power.PowerCommands;
+import dev.voidcraft.domain.power.PowerDiscoveryRules;
+import dev.voidcraft.domain.power.PowerNetworkSystem;
+import dev.voidcraft.domain.power.PowerTopologyBudgets;
+import dev.voidcraft.domain.power.PowerTopologyScheduler;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.power.ReactorCommands;
+import dev.voidcraft.domain.power.ReactorThermalSystem;
+import dev.voidcraft.domain.power.SpanningForestEngine;
+import dev.voidcraft.domain.projectile.ProjectileRegistry;
+import dev.voidcraft.domain.projectile.ProjectileSystem;
+import dev.voidcraft.domain.propulsion.PropulsionCommands;
+import dev.voidcraft.domain.propulsion.PropulsionSystem;
+import dev.voidcraft.domain.propulsion.ThrusterDiscoveryRules;
+import dev.voidcraft.domain.propulsion.ThrusterTypes;
+import dev.voidcraft.domain.repair.RepairInventoryPort;
+import dev.voidcraft.domain.repair.RepairSystem;
+import dev.voidcraft.domain.repair.RepairTuning;
+import dev.voidcraft.domain.sensor.ComponentTruthContributor;
+import dev.voidcraft.domain.sensor.DiscoveredSubsystems;
+import dev.voidcraft.domain.sensor.HullExtentSource;
+import dev.voidcraft.domain.sensor.KnowledgeLedger;
+import dev.voidcraft.domain.sensor.ObserverDirectory;
+import dev.voidcraft.domain.sensor.PhysicalTruthAssembler;
+import dev.voidcraft.domain.sensor.SensorDiscoveryRules;
+import dev.voidcraft.domain.sensor.SensorEnvironment;
+import dev.voidcraft.domain.sensor.SensorObserverSync;
+import dev.voidcraft.domain.sensor.SensorPowerPort;
+import dev.voidcraft.domain.sensor.SensorSuiteIndex;
+import dev.voidcraft.domain.sensor.SensorSweep;
+import dev.voidcraft.domain.sensor.SensorSweepBudget;
+import dev.voidcraft.domain.sensor.SensorTypes;
+import dev.voidcraft.domain.sensor.ShieldSnapshotSource;
+import dev.voidcraft.domain.sensor.ShieldTruthContributor;
+import dev.voidcraft.domain.sensor.ShipDirectorySensorWorldView;
+import dev.voidcraft.domain.sensor.ShipEmissionSource;
+import dev.voidcraft.domain.sensor.SpoofOverlay;
+import dev.voidcraft.domain.sensor.SubsystemCatalog;
+import dev.voidcraft.domain.shield.ShieldDiscoveryRules;
+import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.shield.ShieldPowerSystem;
+import dev.voidcraft.domain.shield.ShieldSystem;
+import dev.voidcraft.domain.station.AirlockCycleHandler;
+import dev.voidcraft.domain.station.AirlockOverrideHandler;
+import dev.voidcraft.domain.station.AtmosphereDoorHandler;
+import dev.voidcraft.domain.station.EwarModeHandler;
+import dev.voidcraft.domain.station.HelmIntentHandler;
+import dev.voidcraft.domain.station.HelmLeaseBridge;
+import dev.voidcraft.domain.station.LauncherFireHandler;
+import dev.voidcraft.domain.station.PointDefenseModeHandler;
+import dev.voidcraft.domain.station.PowerBreakerHandler;
+import dev.voidcraft.domain.station.PowerPriorityHandler;
+import dev.voidcraft.domain.station.ReactorFlushCoolantHandler;
+import dev.voidcraft.domain.station.ReactorRestartHandler;
+import dev.voidcraft.domain.station.ReactorScramHandler;
+import dev.voidcraft.domain.station.ReactorSetTargetHandler;
+import dev.voidcraft.domain.station.ReactorShutdownHandler;
+import dev.voidcraft.domain.station.SensorModeHandler;
+import dev.voidcraft.domain.station.ShieldAllocationHandler;
+import dev.voidcraft.domain.station.ShieldFrequencyHandler;
+import dev.voidcraft.domain.station.ShieldOverchargeHandler;
+import dev.voidcraft.domain.station.ShieldReinforcementHandler;
+import dev.voidcraft.domain.station.StationCommandBus;
+import dev.voidcraft.domain.station.StationProtocol;
+import dev.voidcraft.domain.station.StationRegistry;
+import dev.voidcraft.domain.station.StationSwitchAuthority;
+import dev.voidcraft.domain.station.TargetReleaseHandler;
+import dev.voidcraft.domain.station.TargetSelectionHandler;
+import dev.voidcraft.domain.station.WeaponFireHandler;
+import dev.voidcraft.domain.targeting.KnowledgeLockQualityProvider;
+import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
+import dev.voidcraft.domain.targeting.TargetSolutionService;
+import dev.voidcraft.domain.targeting.TargetSolutionTuning;
+import dev.voidcraft.domain.viewscreen.HullCameraPowerPort;
+import dev.voidcraft.domain.viewscreen.HullCameraTypes;
+import dev.voidcraft.domain.weapon.WeaponDiscoveryRules;
+import dev.voidcraft.domain.weapon.WeaponSystem;
+import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.atmosphere.AtmosphereTuning;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.bridge.BridgeReadoutCadence;
+import dev.voidcraft.model.damage.DamageConfig;
+import dev.voidcraft.model.damage.DamageRuntimeConfig;
+import dev.voidcraft.model.damage.DamageTier;
+import dev.voidcraft.model.ewar.InterferenceBand;
+import dev.voidcraft.model.hazard.HazardTuning;
+import dev.voidcraft.model.lock.LockTuning;
+import dev.voidcraft.model.power.ReactorTuning;
+import dev.voidcraft.model.repair.RepairFaultCode;
+import dev.voidcraft.model.sensor.DecayPolicy;
+import dev.voidcraft.model.sensor.EmissionTuning;
+import dev.voidcraft.model.sensor.KnowledgeBudget;
+import dev.voidcraft.model.sensor.ScanThresholds;
+import dev.voidcraft.model.sensor.SharePolicy;
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.shield.ShieldTuning;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.station.CommandAcknowledgement;
+import dev.voidcraft.model.station.ControlSharing;
+import dev.voidcraft.model.station.StationCommandKinds;
+import dev.voidcraft.model.station.StationPermissions;
+import dev.voidcraft.model.station.StationPolicy;
+import dev.voidcraft.model.station.StationRole;
+import dev.voidcraft.model.station.StationRoles;
+import dev.voidcraft.model.time.TickStamp;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * The production systems a scenario acts through, composed in-process over the fake adapter in
+ * {@code VoidcraftBootstrap}'s order, and stepped in its phase order over every active ship.
+ *
+ * <p>Built for ADR-0058's in-process integration test, beside Issue #31's {@code CascadeHarness},
+ * which is fixed to its own two ships. This one composes every discovery rule the live server
+ * registers, so every component a scenario fights with is authored from a placed block exactly as
+ * on a live server, and loops every phase over every active ship exactly as
+ * {@code VoidcraftBootstrap.startTick}/{@code endTick} do.
+ *
+ * <p><b>What it substitutes, and nothing else.</b>
+ * <ul>
+ *   <li>The Valkyrien Skies ship is the fake adapter's: a plate becomes a fake ship on the next
+ *       tick, its frame is re-anchored at its blocks' centre of mass after every structural change
+ *       (as the engine keeps its transform at the centre of mass), and it does not move unless a
+ *       test asks the fake to integrate its wrench.
+ *   <li>A console block has no block entity here, so {@link #bindConsoles} does what
+ *       {@code BridgeStationBlockEntity} does each tick: it asks the same
+ *       {@link StationGateway#bindPlacedStation} to bind a station at each console block's cell.
+ *   <li>Players do not exist, so the player repair port refuses everyone and the player inventory
+ *       holds nothing; only the scenario's own enlisted crew can repair, through the roster.
+ *   <li>Persistence and replication to clients are not composed. Ship alerts are refreshed at the
+ *       replication hook's cadence from {@code ShipAlertConditions}, as production does.
+ * </ul>
+ */
+final class ScenarioHarness {
+
+    /** The blocks a console authors a station from, with the role and sharing the block declares. */
+    static final Map<BlockTypeId, StationRole> CONSOLES = Map.of(
+            ScenarioHulls.HELM_CONSOLE, StationRoles.HELM,
+            ScenarioHulls.TACTICAL_CONSOLE, StationRoles.TACTICAL,
+            ScenarioHulls.ENGINEERING_CONSOLE, StationRoles.ENGINEERING,
+            ScenarioHulls.DAMAGE_CONTROL_CONSOLE, StationRoles.DAMAGE_CONTROL);
+
+    static final Map<StationRole, ControlSharing> SHARING = Map.of(
+            StationRoles.HELM, ControlSharing.EXCLUSIVE,
+            StationRoles.TACTICAL, ControlSharing.EXCLUSIVE,
+            StationRoles.ENGINEERING, ControlSharing.SHARED,
+            StationRoles.DAMAGE_CONTROL, ControlSharing.SHARED);
+
+    /**
+     * Nobody stands in a scenario's ships: the crews hold server seats and have no bodies, so there
+     * is nothing for decompression to push. A live server's entity index would answer the same.
+     */
+    static final dev.voidcraft.domain.atmosphere.DecompressionEntityPort NO_ENTITIES =
+            new dev.voidcraft.domain.atmosphere.DecompressionEntityPort() {
+                @Override
+                public dev.voidcraft.domain.atmosphere.DecompressionCandidateBatch candidates(
+                        ShipHandle ship, dev.voidcraft.model.space.ShipFrame frame,
+                        dev.voidcraft.model.space.ModelPoint source, double radiusMetres, int limit) {
+                    return new dev.voidcraft.domain.atmosphere.DecompressionCandidateBatch(List.of(), false);
+                }
+
+                @Override
+                public boolean bulkheadObstructed(ShipHandle ship, dev.voidcraft.model.space.ShipFrame frame,
+                        BlockCell cell) {
+                    return false;
+                }
+
+                @Override
+                public boolean applyVelocityChange(ShipHandle ship, dev.voidcraft.model.space.ShipFrame frame,
+                        dev.voidcraft.model.atmosphere.DecompressionEntityKey entity,
+                        dev.voidcraft.model.space.ModelVector velocityChangeModel) {
+                    return false;
+                }
+            };
+
+    final FakeShipWorld world = new FakeShipWorld();
+    final BoundedCausalJournal journal = new BoundedCausalJournal(CausalJournalLimits.patrol());
+    final ComponentRegistry registry;
+    final IncrementalComponentDiscovery discovery;
+    final ComponentTickDriver components;
+    final PropulsionSystem propulsion;
+    final HelmSystem helm;
+    final HelmCommands helmCommands;
+    final FlightTickDriver flight;
+    final ShieldSystem shields;
+    final PowerNetworkSystem power;
+    final PowerAllocationSystem allocation;
+    final ReactorThermalSystem reactors;
+    final PowerTickDriver powerDriver;
+    final ProjectileRegistry projectileRegistry = new ProjectileRegistry();
+    final KnowledgeLedger knowledge = new KnowledgeLedger(KnowledgeBudget.PATROL, DecayPolicy.DEFAULT);
+    final ShipAlertSystem shipAlerts = new ShipAlertSystem();
+    final ShipAlertFeed alertFeed;
+    final ShieldPowerSystem shieldPower;
+    final ShieldTickDriver shieldDriver;
+    final DamageProtectionRuntime protection;
+    final DamageEngine damage;
+    final DamageTickDriver damageDriver;
+    final CompartmentTopologySystem atmosphere;
+    final CompartmentAtmosphereSystem gas;
+    final AtmosphereTickDriver atmosphereDriver;
+    final DecompressionSystem decompression;
+    final AirlockSystem airlocks;
+    final HazardSystem hazards;
+    final ScenarioCrewRoster roster = new ScenarioCrewRoster();
+    final RepairSystem repairs;
+    final RepairTickDriver repairDriver;
+    final ServerAutomationActors automationActors;
+    final WeaponSystem weapons;
+    final TargetDesignationRegistry targetDesignations = new TargetDesignationRegistry();
+    final LockRegistry lockRegistry = new LockRegistry(LockTuning.DEFAULT);
+    final IffAssessor iff;
+    final DiscoveredSubsystems discoveredSubsystems =
+            new DiscoveredSubsystems(SensorSweepBudget.DEFAULT.analysedTargetsPerObserver());
+    final SpoofOverlay spoofOverlay = new SpoofOverlay();
+    final SensorSweep sensorSweep;
+    final TargetSolutionService targetSolutions;
+    final LockSystem locks;
+    final LauncherSystem launchers;
+    final LauncherMagazineAssociationSystem magazineAssociation;
+    final ProjectileSystem projectiles;
+    final PointDefenseSystem pointDefense;
+    final StationRegistry stations = new StationRegistry();
+    final StationProtocol stationProtocol;
+    final StationCommandBus stationBus;
+    final StationTickDriver stationDriver;
+    final StationGateway stationGateway;
+    final SensorTickDriver sensorDriver;
+    final BridgeAlertSystem bridgeAlerts;
+    final BridgeStatusSourceImpl bridgeStatus;
+    final ShipAlertConditions alertConditions;
+    final ScenarioDamageLedger scenarioDamage = new ScenarioDamageLedger();
+    final ScenarioSystems systems;
+
+    /** Every drain answer, oldest first. */
+    final List<CommandAcknowledgement> drained = new ArrayList<>();
+
+    private final Map<ShipKey, Integer> blockCounts = new LinkedHashMap<>();
+    private long lastAlertRefresh = Long.MIN_VALUE;
+
+    ScenarioHarness() {
+        ComponentTypeCatalog types = new ComponentTypeCatalog();
+        types.register(ShieldEmitterTypes.emitterDescriptor());
+        ThrusterTypes.registerInto(types);
+        PowerTypes.registerInto(types);
+        WeaponTypes.registerInto(types);
+        AtmosphereTypes.registerInto(types);
+        LauncherTypes.registerInto(types);
+        PointDefenseTypes.registerInto(types);
+        SensorTypes.registerInto(types);
+        EwarTypes.registerInto(types);
+        HullCameraTypes.registerInto(types);
+        registry = new ComponentRegistry(types);
+        propulsion = new PropulsionSystem(registry, Optional.of(journal));
+        helm = new HelmSystem(propulsion, new PropulsionCommands(propulsion, registry));
+        flight = new FlightTickDriver(helm, propulsion, new PhysicsResultIngestor(propulsion));
+        registry.addListener(propulsion);
+        world.lifecycle().addLifecycleListener(propulsion);
+        world.lifecycle().addLifecycleListener(helm);
+        world.lifecycle().addLifecycleListener(flight);
+
+        ComponentDiscoveryCatalog rules = new ComponentDiscoveryCatalog();
+        PowerDiscoveryRules.registerInto(rules);
+        AtmosphereDiscoveryRules.registerInto(rules);
+        dev.voidcraft.domain.ewar.EwarDiscoveryRules.registerInto(rules);
+        dev.voidcraft.domain.viewscreen.HullCameraDiscoveryRules.registerInto(rules);
+        ThrusterDiscoveryRules.registerInto(rules);
+        ShieldDiscoveryRules.registerInto(rules);
+        SensorDiscoveryRules.registerInto(rules);
+        WeaponDiscoveryRules.registerInto(rules);
+        LauncherDiscoveryRules.registerInto(rules);
+        PointDefenseDiscoveryRules.registerInto(rules);
+        discovery = new IncrementalComponentDiscovery(registry, rules, world.blocks(), world.lifecycle());
+        components = new ComponentTickDriver(discovery, 8_192, 512);
+
+        shields = new ShieldSystem(registry, Optional.of(journal), Optional.of(world.blocks()));
+        registry.addListener(shields);
+        world.lifecycle().addLifecycleListener(shields);
+        world.blocks().addStructureListener(shields);
+        power = new PowerNetworkSystem(
+                registry, new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new),
+                Optional.of(journal));
+        allocation = new PowerAllocationSystem(registry, power, Optional.of(journal));
+        reactors = new ReactorThermalSystem(registry, power, allocation, ReactorTuning.defaults(), Optional.of(journal));
+        allocation.governGeneration(reactors);
+
+        alertFeed = new ShipAlertFeed(
+                shipAlerts,
+                ShipAlertFeed.detectedTargets(key -> projectileRegistry.get(key).value(), knowledge),
+                observer -> knowledge.knowledgeOf(observer).map(held -> held.context().ship()));
+        shieldPower = new ShieldPowerSystem(
+                registry, shields, allocation, power, ShieldTuning.defaults(),
+                ShieldFrequencyTuning.defaults(), Optional.of(journal), Optional.of(alertFeed));
+        world.lifecycle().addLifecycleListener(shieldPower);
+        shieldDriver = new ShieldTickDriver(shieldPower);
+        try {
+            Path claims = Files.createTempFile("voidcraft-scenario-claims-", ".txt");
+            Files.deleteIfExists(claims);
+            protection = new DamageProtectionRuntime(claims);
+            protection.reload();
+        } catch (IOException failed) {
+            throw new AssertionError("could not prepare the claim file location", failed);
+        }
+        damage = new DamageEngine(
+                world.directory(), world.state(), world.blocks(), registry, shields, shieldPower,
+                ProductionMaterialCatalog.create(), DamageConfig.defaults(DamageTier.S), protection.policy(),
+                new DamageState(DamageRuntimeConfig.defaults()),
+                new dev.voidcraft.domain.component.BoundedInvalidationQueue(256), Optional.of(journal));
+        damageDriver = new DamageTickDriver(damage);
+        world.lifecycle().addLifecycleListener(damage);
+        damage.addCommitObserver(scenarioDamage);
+
+        atmosphere = new CompartmentTopologySystem(
+                new CompartmentTopologyScheduler(CompartmentTopologyBudgets.tierS(), RegionGraphEngine::new),
+                ProductionSealCatalog.create(), world.blocks(), registry, Optional.of(journal),
+                CompartmentTopologySystem.DEFAULT_LOOSE_CELL_CAPACITY,
+                CompartmentTopologySystem.DEFAULT_PENDING_REGION_CAPACITY);
+        world.blocks().addStructureListener(atmosphere);
+        world.lifecycle().addLifecycleListener(atmosphere);
+        registry.addListener(atmosphere);
+        damage.addCommitObserver(atmosphere);
+        damage.addCommitObserver(alertFeed);
+        gas = new CompartmentAtmosphereSystem(atmosphere, registry, allocation, AtmosphereTuning.defaults(),
+                Optional.of(journal));
+        world.lifecycle().addLifecycleListener(gas);
+        atmosphereDriver = new AtmosphereTickDriver(atmosphere, gas, 4_096);
+        decompression = new DecompressionSystem(registry, atmosphere, atmosphere, gas, allocation, world.state(),
+                NO_ENTITIES, DecompressionTuning.defaults());
+        world.lifecycle().addLifecycleListener(decompression);
+        airlocks = new AirlockSystem(registry, atmosphere, gas, allocation, decompression, decompression,
+                AirlockTuning.defaults(), DecompressionTuning.defaults().pressureInterlockThresholdPascals());
+        world.lifecycle().addLifecycleListener(airlocks);
+        hazards = new HazardSystem(
+                HazardTuning.defaults(),
+                new CompartmentHazardEnvironment(atmosphere, gas),
+                new ShipBlockHazardSpreadPort(world.blocks(), HazardFuelCatalog.defaults()),
+                Optional.of(registry),
+                Optional.of(new ShipBlockHazardBlockDamagePort(
+                        world.blocks(), HazardFuelCatalog.defaults(), damage::nextBlockPlanId)));
+        world.lifecycle().addLifecycleListener(hazards);
+        damage.addCommitObserver(hazards);
+        registry.addListener(hazards);
+
+        // Nobody here is a player: the player port refuses everyone and holds nothing, so only the
+        // roster's enlisted crew can repair, exactly as on a live server with no player nearby.
+        RepairInventoryPort nobody = new RepairInventoryPort() {
+            @Override
+            public Optional<dev.voidcraft.model.repair.RepairReservation> reserve(
+                    dev.voidcraft.model.repair.RepairActionKey action,
+                    dev.voidcraft.model.repair.RepairToolId tool,
+                    dev.voidcraft.model.repair.RepairMaterial material) {
+                return Optional.empty();
+            }
+
+            @Override
+            public void consume(dev.voidcraft.model.repair.RepairReservation reservation) {
+            }
+
+            @Override
+            public void refund(dev.voidcraft.model.repair.RepairReservation reservation) {
+            }
+        };
+        repairs = new RepairSystem(
+                RepairTuning.defaults(), world.blocks(), registry,
+                roster.accessBefore((action, task) -> Optional.of(RepairFaultCode.INTERRUPTED)),
+                roster.inventoryBefore(nobody),
+                Optional.empty(), Optional.empty(), Optional.empty(), damage::nextBlockPlanId);
+        repairDriver = new RepairTickDriver(repairs);
+        damage.addCommitObserver(repairs);
+        world.lifecycle().addLifecycleListener(repairs);
+
+        automationActors = new ServerAutomationActors(world.directory());
+        world.lifecycle().addLifecycleListener(automationActors);
+        weapons = new WeaponSystem(registry, allocation, damage, world.state(), world.blocks(), world.locator(),
+                Optional.empty(), automationActors);
+
+        ShieldSnapshotSource shieldSnapshots = ShieldSnapshotSource.of(shields);
+        ComponentTruthContributor componentTruth = new ComponentTruthContributor(registry, SubsystemCatalog.builtIn());
+        SensorSuiteIndex sensorSuites = new SensorSuiteIndex(registry, SensorPowerPort.ofAllocation(allocation));
+        iff = new IffAssessor(knowledge, lockRegistry, targetDesignations, Map::of, IffTuning.DEFAULTS);
+        damage.addSubmitObserver(iff);
+        sensorSweep = new SensorSweep(
+                knowledge,
+                sensorSuites,
+                new ShipDirectorySensorWorldView(world.directory(), world.state(),
+                        new ShipEmissionSource(registry, shieldSnapshots),
+                        HullExtentSource.ofShields(shieldSnapshots, 32.0)),
+                PhysicalTruthAssembler.of(componentTruth, new ShieldTruthContributor(shieldSnapshots)),
+                componentTruth, discoveredSubsystems, spoofOverlay, SensorEnvironment.CLEAR,
+                SensorSweepBudget.DEFAULT, ScanThresholds.DEFAULT, EmissionTuning.DEFAULT, iff);
+        targetSolutions = new TargetSolutionService(knowledge, discoveredSubsystems, TargetSolutionTuning.DEFAULT);
+        locks = new LockSystem(knowledge, targetDesignations, targetSolutions, lockRegistry, LockTuning.DEFAULT);
+        locks.useEventHook(alertFeed);
+        KnowledgeLockQualityProvider lockQuality = new KnowledgeLockQualityProvider(
+                knowledge, targetSolutions, targetDesignations, lockRegistry, LockTuning.DEFAULT);
+        launchers = new LauncherSystem(registry, allocation, projectileRegistry, world.state(), automationActors);
+        launchers.addEffectHook(alertFeed);
+        magazineAssociation = new LauncherMagazineAssociationSystem(registry);
+        registry.addListener(magazineAssociation);
+        projectiles = new ProjectileSystem(projectileRegistry, lockQuality, world.state(), world.locator(),
+                world.blocks(), damage, world.directory());
+        world.lifecycle().addLifecycleListener(projectiles);
+        pointDefense = new PointDefenseSystem(registry, allocation, projectileRegistry, world.state());
+        pointDefense.addFireHook(alertFeed);
+        world.lifecycle().addLifecycleListener(transition -> {
+            if (transition.to() == dev.voidcraft.model.ship.ShipLifecycleState.RETIRED) {
+                locks.targetGone(transition.after().ship(), world.tick());
+            }
+        });
+        powerDriver = new PowerTickDriver(power, allocation, reactors);
+        registry.addListener(power);
+        registry.addListener(allocation);
+        registry.addListener(reactors);
+        world.lifecycle().addLifecycleListener(power);
+        world.lifecycle().addLifecycleListener(allocation);
+        world.lifecycle().addLifecycleListener(reactors);
+
+        stationProtocol = new StationProtocol(stations, StationPolicy.standard(), StationPermissions.standard(),
+                world.proximity());
+        helmCommands = new HelmCommands(helm);
+        stationProtocol.addLeaseListener(new HelmLeaseBridge(helmCommands, StationRoles.HELM));
+        PowerCommands powerCommands = new PowerCommands(power, new StationSwitchAuthority(stationProtocol));
+        PowerAllocationCommands allocationCommands =
+                new PowerAllocationCommands(allocation, new StationSwitchAuthority(stationProtocol));
+        ReactorCommands reactorCommands = new ReactorCommands(reactors, new StationSwitchAuthority(stationProtocol));
+        stationBus = new StationCommandBus(stationProtocol, StationCommandKinds.registered());
+        stationBus.register(new HelmIntentHandler(helmCommands));
+        stationBus.register(new PowerPriorityHandler(registry, allocationCommands));
+        stationBus.register(new PowerBreakerHandler(registry, powerCommands));
+        stationBus.register(new AtmosphereDoorHandler(registry, decompression));
+        stationBus.register(new AirlockCycleHandler(registry, airlocks));
+        stationBus.register(new AirlockOverrideHandler(registry, decompression));
+        stationBus.register(new ReactorScramHandler(registry, reactorCommands));
+        stationBus.register(new ReactorShutdownHandler(registry, reactorCommands));
+        stationBus.register(new ReactorRestartHandler(registry, reactorCommands));
+        stationBus.register(new ReactorFlushCoolantHandler(registry, reactorCommands));
+        stationBus.register(new ReactorSetTargetHandler(registry, reactorCommands));
+        stationBus.register(new ShieldAllocationHandler(shieldPower));
+        stationBus.register(new ShieldOverchargeHandler(stations, shieldPower));
+        stationBus.register(new ShieldFrequencyHandler(shieldPower));
+        stationBus.register(new ShieldReinforcementHandler(shieldPower));
+        stationBus.register(new WeaponFireHandler(registry, weapons));
+        stationBus.register(new LauncherFireHandler(registry, launchers));
+        stationBus.register(new PointDefenseModeHandler(registry, pointDefense));
+        stationBus.register(new SensorModeHandler(registry, new ComponentCommands(registry)));
+        stationBus.register(new TargetSelectionHandler(
+                ObserverDirectory.ofLedger(knowledge), targetSolutions, targetDesignations));
+        stationBus.register(new EwarModeHandler(registry, new ComponentCommands(registry)));
+        stationBus.register(new TargetReleaseHandler(ObserverDirectory.ofLedger(knowledge), targetDesignations));
+        stationBus.start();
+        SensorObserverSync observers = new SensorObserverSync(
+                knowledge, stationProtocol, world.directory(), SharePolicy.CREW);
+        observers.addRetirementHook(discoveredSubsystems::forgetObserver);
+        observers.addRetirementHook(targetDesignations::clear);
+        observers.addRetirementHook(observer -> locks.retire(observer, world.tick()));
+        sensorDriver = new SensorTickDriver(observers, spoofOverlay, sensorSweep, knowledge);
+        stationDriver = new StationTickDriver(stationProtocol, stationBus);
+        world.lifecycle().addLifecycleListener(stationDriver);
+        stationGateway = new StationGateway(stations, stationProtocol, stationBus, world.locator(), world.state());
+        bridgeAlerts = new BridgeAlertSystem(
+                reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
+        bridgeStatus = new BridgeStatusSourceImpl(reactors, helm, registry, bridgeAlerts,
+                HullCameraPowerPort.ofAllocation(allocation), knowledge, targetDesignations);
+        // No electronic-warfare emitter is fitted to any scenario ship, so the field is empty.
+        alertConditions = new ShipAlertConditions(
+                bridgeAlerts, propulsion::solutionOf, registry, ship -> InterferenceBand.NONE);
+
+        systems = new ScenarioSystems(
+                stationGateway, stations, bridgeStatus, registry, power, allocation, reactors, shields, propulsion,
+                projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts, world.directory(), world.state(),
+                world.blocks(), protection, roster, scenarioDamage, world::tick);
+    }
+
+    TickStamp tick() {
+        return world.tick();
+    }
+
+    /**
+     * One whole server tick in {@code VoidcraftBootstrap}'s order, with a scenario manager advanced
+     * where production advances it.
+     *
+     * @param scenarios the manager, or null
+     */
+    void step(ScenarioManager scenarios) {
+        TickStamp tick = world.tick();
+        // startTick
+        world.reconcileLifecycle();
+        flight.ingestPhysics(world.directory(), world.physics());
+        components.applyStructureEvents(tick);
+        atmosphereDriver.applyStructureEvents(tick);
+        bindConsoles();
+        stationDriver.bind(world.directory());
+        List<CommandAcknowledgement> answers = stationDriver.ingest(tick);
+        drained.addAll(answers);
+        if (scenarios != null) {
+            scenarios.tick(answers);
+        }
+        repairDriver.advance(tick);
+        shields.bindActiveFrames(world.directory(), world.state(), tick);
+        damageDriver.begin(tick);
+        for (ShipHandle ship : world.directory().activeShips()) {
+            shieldDriver.declareDemand(ship, tick);
+            weapons.declareDemand(ship, tick);
+            atmosphereDriver.declareLifeSupportDemand(ship, tick);
+            decompression.declareBulkheadDemand(ship, tick);
+            airlocks.declareDemand(ship, tick);
+            launchers.declareDemand(ship, tick);
+            pointDefense.declareDemand(ship, tick);
+        }
+        flight.bind(world.directory(), world.state());
+        // endTick
+        powerDriver.publishTopology();
+        atmosphereDriver.publishTopology();
+        for (ShipHandle ship : world.directory().activeShips()) {
+            powerDriver.solvePower(ship, tick).ifPresent(repairs::observePowerOverload);
+            powerDriver.solveThermal(ship, tick);
+            shieldDriver.step(ship, tick);
+            weapons.solve(ship, tick);
+            atmosphereDriver.solveAtmosphere(ship, tick);
+            decompression.solve(ship, tick);
+            airlocks.solve(ship, tick);
+            hazards.solve(ship.ship(), tick);
+            magazineAssociation.reconcile(ship, tick);
+            launchers.solve(ship, tick);
+            pointDefense.solve(ship, tick);
+        }
+        flight.solve(world.directory(), tick);
+        iff.refresh(tick);
+        sensorDriver.tick(tick);
+        locks.tick(tick);
+        for (ShipHandle ship : world.directory().activeShips()) {
+            weapons.resolveFire(ship, tick);
+            launchers.resolveLaunches(ship, tick);
+        }
+        projectiles.tick(FakeShipWorld.OVERWORLD, tick);
+        for (ShipHandle ship : world.directory().activeShips()) {
+            pointDefense.engage(ship, tick);
+        }
+        damageDriver.resolve();
+        damageDriver.commit();
+        for (ShipHandle ship : world.directory().activeShips()) {
+            decompression.commit(ship, tick);
+            airlocks.commit(ship, tick);
+            hazards.commitComponentDamage(ship.ship(), tick);
+            hazards.commitBlockDamage(ship.ship());
+        }
+        repairDriver.commit(tick);
+        atmosphereDriver.applyCommittedMutations(tick);
+        for (ShipHandle ship : world.directory().activeShips()) {
+            powerDriver.commitThermal(ship, tick);
+            shieldDriver.commit(ship, tick);
+        }
+        flight.commit(world.directory(), tick);
+        refreshAlerts(tick);
+        flight.publish(world.physics(), world.directory(), tick);
+        for (ShipHandle active : world.directory().activeShips()) {
+            world.simulatePhysicsTick(active.ship());
+        }
+        recentreChangedShips();
+        world.advanceTick();
+    }
+
+    /**
+     * Steps until a predicate holds or a bound is reached.
+     *
+     * @param scenarios the manager
+     * @param ticks the bound
+     * @param done the predicate
+     * @return ticks taken
+     */
+    int runUntil(ScenarioManager scenarios, int ticks, java.util.function.BooleanSupplier done) {
+        for (int i = 0; i < ticks; i++) {
+            if (done.getAsBoolean()) {
+                return i;
+            }
+            step(scenarios);
+        }
+        return ticks;
+    }
+
+    /**
+     * What each console block's block entity does every tick on a live server: bind a station at
+     * its cell, through the same gateway call.
+     */
+    private void bindConsoles() {
+        for (ShipHandle ship : world.directory().activeShips()) {
+            var extent = world.blocks().extentOf(ship);
+            if (!extent.isAvailable()) {
+                continue;
+            }
+            int count = blockCountOf(ship.ship());
+            if (Integer.valueOf(count).equals(boundAtCount.get(ship.ship()))) {
+                continue;
+            }
+            boundAtCount.put(ship.ship(), count);
+            var region = world.blocks().sampleRegion(ship, extent.orElseThrow());
+            if (!region.isAvailable()) {
+                continue;
+            }
+            for (var sample : region.orElseThrow()) {
+                StationRole role = CONSOLES.get(sample.type());
+                if (role != null) {
+                    stationGateway.bindPlacedStation(
+                            world.frameOf(ship.ship()).dimension(), sample.cell(), role, SHARING.get(role), world.tick());
+                }
+            }
+        }
+    }
+
+    private final Map<ShipKey, Integer> boundAtCount = new LinkedHashMap<>();
+
+    /** Re-anchors each ship whose blocks changed at their new centre of mass, as the engine does. */
+    private void recentreChangedShips() {
+        for (ShipHandle ship : world.directory().activeShips()) {
+            int count = blockCountOf(ship.ship());
+            Integer before = blockCounts.put(ship.ship(), count);
+            if (before == null || before != count) {
+                world.recentreOnBlocks(ship.ship(), 500.0);
+            }
+        }
+    }
+
+    private int blockCountOf(ShipKey ship) {
+        var extent = world.blocks().extentOf(world.handleOf(ship));
+        if (!extent.isAvailable()) {
+            return 0;
+        }
+        var region = world.blocks().sampleRegion(world.handleOf(ship), extent.orElseThrow());
+        if (!region.isAvailable()) {
+            return 0;
+        }
+        int solid = 0;
+        for (var sample : region.orElseThrow()) {
+            if (sample.solid()) {
+                solid++;
+            }
+        }
+        return solid;
+    }
+
+    /** Issue #161's condition refresh, at the replication hook's own cadence. */
+    private void refreshAlerts(TickStamp tick) {
+        Set<ShipKey> active = new HashSet<>();
+        world.directory().activeShips().forEach(handle -> active.add(handle.ship()));
+        shipAlerts.retainOnly(active);
+        if (lastAlertRefresh == Long.MIN_VALUE || BridgeReadoutCadence.pastInterval(lastAlertRefresh, tick.tick())) {
+            lastAlertRefresh = tick.tick();
+            for (ShipKey ship : active) {
+                shipAlerts.replaceConditions(ship, alertConditions.of(ship), tick);
+            }
+        }
+    }
+
+    /**
+     * @param ship a ship
+     * @param cell a ship-local cell
+     * @return the block there, if any
+     */
+    Optional<BlockTypeId> blockAt(ShipKey ship, BlockCell cell) {
+        var sample = world.blocks().sample(world.handleOf(ship), cell);
+        return sample.isAvailable() && sample.orElseThrow().solid()
+                ? Optional.of(sample.orElseThrow().type()) : Optional.empty();
+    }
+}

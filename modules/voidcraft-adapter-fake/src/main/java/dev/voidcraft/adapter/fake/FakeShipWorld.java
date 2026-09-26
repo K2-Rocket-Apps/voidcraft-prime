@@ -201,6 +201,68 @@ public final class FakeShipWorld {
     }
 
     /**
+     * Adds a ship with an explicit chunk claim, for a ship that will be built out beyond the blocks
+     * it starts with.
+     *
+     * <p>Valkyrien Skies reserves a ship's shipyard claim when it is created, far larger than a
+     * freshly assembled plate; a ship fitted out after assembly grows inside that claim. The derived
+     * claim of {@link #addShip(ShipFrame, MassProperties, Map)} is only as big as the starting
+     * blocks, which is right for a ship built whole and wrong for one built up from a plate.
+     *
+     * @param frame the ship's placement
+     * @param mass its mass
+     * @param blocks its starting blocks
+     * @param claim the chunk claim, which must contain every starting block
+     * @return the new ship's key
+     */
+    public ShipKey addShip(ShipFrame frame, MassProperties mass, Map<BlockCell, BlockTypeId> blocks, BlockRegion claim) {
+        Objects.requireNonNull(frame, "frame");
+        Objects.requireNonNull(mass, "mass");
+        Objects.requireNonNull(blocks, "blocks");
+        Objects.requireNonNull(claim, "claim");
+        for (BlockCell cell : blocks.keySet()) {
+            if (!claim.contains(cell)) {
+                throw new IllegalArgumentException("claim " + claim + " does not contain starting block " + cell);
+            }
+        }
+        ShipKey key = new ShipKey(nextShipKey++);
+        FakeShip ship = new FakeShip(key, frame, mass, claim, RESULT_RING_CAPACITY);
+        ship.blocks().putAll(blocks);
+        ships.put(key, ship);
+        return key;
+    }
+
+    /**
+     * Recomputes a ship's mass and centre of mass from its current blocks, and re-anchors its
+     * frame there without moving it, as Valkyrien Skies does when a ship's blocks change: the
+     * engine's transform is anchored at the centre of mass, which is the point a guided round
+     * steers at.
+     *
+     * @param key the ship
+     * @param kilogramsPerBlock the mass each block contributes
+     */
+    public void recentreOnBlocks(ShipKey key, double kilogramsPerBlock) {
+        FakeShip ship = require(key);
+        if (ship.blocks().isEmpty()) {
+            return;
+        }
+        double x = 0;
+        double y = 0;
+        double z = 0;
+        for (BlockCell cell : ship.blocks().keySet()) {
+            x += cell.x() + 0.5;
+            y += cell.y() + 0.5;
+            z += cell.z() + 0.5;
+        }
+        int count = ship.blocks().size();
+        ModelPoint centre = new ModelPoint(x / count, y / count, z / count);
+        ShipFrame current = ship.frame();
+        ship.frame(new ShipFrame(current.dimension(), centre, current.toWorld(centre), current.rotation(),
+                current.scale()));
+        ship.mass(new MassProperties(kilogramsPerBlock * count, centre));
+    }
+
+    /**
      * The chunk claim a ship's blocks would sit inside.
      *
      * <p>Rounded out to whole chunks in x and z and to the world's height in y, because that is what

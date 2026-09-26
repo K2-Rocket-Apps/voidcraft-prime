@@ -1,0 +1,251 @@
+package dev.voidcraft.bootstrap.scenario;
+
+import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.application.scenario.ScenarioStage;
+import dev.voidcraft.application.scenario.ScenarioStageException;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.ship.MassProperties;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * The in-process stage: a flat world at a fixed surface height, and ships made by the fake adapter.
+ *
+ * <p>It keeps the books a leak test needs — how many chunks are forced, which pads stand, which
+ * ships exist, whether the observer is moved — and refuses exactly what the live stage refuses: a
+ * pad over something that is not air.
+ */
+final class FakeScenarioStage implements ScenarioStage {
+
+    static final int SURFACE_Y = 62;
+    static final BlockTypeId STONE = new BlockTypeId("minecraft", "stone");
+
+    private final FakeShipWorld world;
+    private final Map<Long, Integer> forced = new HashMap<>();
+    private final Map<BlockCell, BlockTypeId> worldBlocks = new LinkedHashMap<>();
+    private final List<LaidPad> pads = new ArrayList<>();
+    private final Set<ShipKey> ships = new HashSet<>();
+    private final List<String> announcements = new ArrayList<>();
+    private final Set<BlockRegion> obstructions = new HashSet<>();
+    private final Map<UUID, ObserverSnapshot> observers = new HashMap<>();
+    private final Map<UUID, WorldPoint> placed = new HashMap<>();
+    private int nextPlate;
+    int deleted;
+
+    FakeScenarioStage(FakeShipWorld world) {
+        this.world = world;
+    }
+
+    /** Puts something in the way, which the survey must steer around. */
+    void obstruct(BlockRegion region) {
+        obstructions.add(region);
+    }
+
+    @Override
+    public Optional<BuildLimits> buildLimits(DimensionKey dimension) {
+        return Optional.of(new BuildLimits(-64, 320));
+    }
+
+    @Override
+    public OptionalInt highestSurface(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        int highest = SURFACE_Y;
+        for (BlockRegion region : obstructions) {
+            if (region.max().x() >= minX && region.min().x() <= maxX && region.max().z() >= minZ
+                    && region.min().z() <= maxZ) {
+                highest = Math.max(highest, region.max().y());
+            }
+        }
+        return OptionalInt.of(highest);
+    }
+
+    @Override
+    public boolean anyEntityIn(DimensionKey dimension, BlockRegion region, Optional<UUID> except) {
+        return false;
+    }
+
+    @Override
+    public boolean touchesShipyard(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        return false;
+    }
+
+    @Override
+    public ForcedChunks forceLoad(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        List<Long> chunks = new ArrayList<>();
+        for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
+            for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
+                long packed = (cx & 0xffffffffL) | ((long) cz << 32);
+                if (!forced.containsKey(packed)) {
+                    forced.put(packed, 1);
+                    chunks.add(packed);
+                }
+            }
+        }
+        return new ForcedChunks(dimension, chunks);
+    }
+
+    @Override
+    public void release(ForcedChunks chunks) {
+        chunks.chunks().forEach(forced::remove);
+    }
+
+    @Override
+    public LaidPad layPad(DimensionKey dimension, BlockRegion region, BlockTypeId block) {
+        for (int x = region.min().x(); x <= region.max().x(); x++) {
+            for (int y = region.min().y(); y <= region.max().y(); y++) {
+                for (int z = region.min().z(); z <= region.max().z(); z++) {
+                    BlockCell cell = new BlockCell(x, y, z);
+                    if (worldBlocks.containsKey(cell) || y <= SURFACE_Y) {
+                        throw new ScenarioStageException("the pad would replace a block at " + cell);
+                    }
+                }
+            }
+        }
+        for (int x = region.min().x(); x <= region.max().x(); x++) {
+            for (int y = region.min().y(); y <= region.max().y(); y++) {
+                for (int z = region.min().z(); z <= region.max().z(); z++) {
+                    worldBlocks.put(new BlockCell(x, y, z), block);
+                }
+            }
+        }
+        LaidPad pad = new LaidPad(dimension, region, block);
+        pads.add(pad);
+        return pad;
+    }
+
+    @Override
+    public int removePad(LaidPad pad) {
+        int cleared = 0;
+        for (int x = pad.region().min().x(); x <= pad.region().max().x(); x++) {
+            for (int y = pad.region().min().y(); y <= pad.region().max().y(); y++) {
+                for (int z = pad.region().min().z(); z <= pad.region().max().z(); z++) {
+                    if (worldBlocks.remove(new BlockCell(x, y, z), pad.block())) {
+                        cleared++;
+                    }
+                }
+            }
+        }
+        pads.remove(pad);
+        return cleared;
+    }
+
+    @Override
+    public PlateTicket spawnPlate(DimensionKey dimension, int centreX, int centreY, int centreZ) {
+        // Each plate gets its own far model region, as the engine gives each ship its own shipyard.
+        nextPlate++;
+        BlockCell centre = new BlockCell(4_096 * nextPlate, 128, 4_096 * nextPlate);
+        Map<BlockCell, BlockTypeId> plate = new LinkedHashMap<>();
+        for (int dx = -3; dx <= 3; dx++) {
+            for (int dz = -3; dz <= 3; dz++) {
+                plate.put(centre.offset(dx, 0, dz), STONE);
+            }
+        }
+        ShipFrame frame = new ShipFrame(FakeShipWorld.OVERWORLD, centre.centreInModel(),
+                new WorldPoint(centreX + 0.5, centreY + 0.5, centreZ + 0.5), Rotation.IDENTITY, 1.0);
+        BlockRegion claim = BlockRegion.between(centre.offset(-64, -128, -64), centre.offset(63, 191, 63));
+        ShipKey ship = world.addShip(frame, new MassProperties(49 * 500.0, new ModelPoint(
+                centre.x() + 0.5, centre.y() + 0.5, centre.z() + 0.5)), plate, claim);
+        world.suspend(ship);
+        world.reload(ship);
+        ships.add(ship);
+        return new PlateTicket(ship.value(), centreX, centreY, centreZ);
+    }
+
+    @Override
+    public Optional<ShipKey> shipOf(PlateTicket ticket) {
+        ShipKey ship = new ShipKey(ticket.engineShipId());
+        var state = world.directory().stateOf(ship);
+        return state.isAvailable() && state.orElseThrow() == ShipLifecycleState.ACTIVE
+                ? Optional.of(ship) : Optional.empty();
+    }
+
+    @Override
+    public boolean nameShip(ShipKey ship, String name) {
+        return ships.contains(ship);
+    }
+
+    @Override
+    public boolean deleteShip(ShipKey ship) {
+        if (ships.remove(ship)) {
+            world.retire(ship);
+            deleted++;
+        }
+        return true;
+    }
+
+    @Override
+    public Optional<ObserverSnapshot> captureObserver(UUID player) {
+        ObserverSnapshot snapshot = new ObserverSnapshot(player, FakeShipWorld.OVERWORLD,
+                new WorldPoint(0.5, SURFACE_Y + 1, 0.5), 0f, 0f, "survival");
+        observers.put(player, snapshot);
+        return Optional.of(snapshot);
+    }
+
+    @Override
+    public boolean placeObserver(UUID player, DimensionKey dimension, WorldPoint eye, WorldPoint lookAt) {
+        placed.put(player, eye);
+        return true;
+    }
+
+    @Override
+    public boolean restoreObserver(ObserverSnapshot snapshot) {
+        placed.remove(snapshot.player());
+        observers.remove(snapshot.player());
+        return true;
+    }
+
+    @Override
+    public void announce(Optional<UUID> player, String line) {
+        announcements.add(line);
+    }
+
+    @Override
+    public OptionalLong lastServerTickNanos() {
+        return OptionalLong.empty();
+    }
+
+    int forcedChunks() {
+        return forced.size();
+    }
+
+    int padsStanding() {
+        return pads.size();
+    }
+
+    int worldBlocks() {
+        return worldBlocks.size();
+    }
+
+    int liveShips() {
+        return ships.size();
+    }
+
+    boolean observerMoved(UUID player) {
+        return placed.containsKey(player);
+    }
+
+    Optional<WorldPoint> observerAt(UUID player) {
+        return Optional.ofNullable(placed.get(player));
+    }
+
+    List<String> announcements() {
+        return List.copyOf(announcements);
+    }
+}

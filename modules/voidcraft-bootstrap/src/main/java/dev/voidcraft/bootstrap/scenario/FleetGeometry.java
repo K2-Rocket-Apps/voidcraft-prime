@@ -1,0 +1,185 @@
+package dev.voidcraft.bootstrap.scenario;
+
+import dev.voidcraft.bootstrap.devcommand.DevCascadeHull;
+import dev.voidcraft.model.projectile.ProjectileTuning;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
+
+/**
+ * Where the scenarios' ships stand relative to each other, and why.
+ *
+ * <p>These are Issue #171's live measurements, kept in one place so every scenario inherits them:
+ *
+ * <ul>
+ *   <li>A torpedo arms only after its {@linkplain #armingRunMetres arming run} (about 153 m under the
+ *       shipped tuning), so ships that torpedo each other stand further apart than that.
+ *   <li>The spinal mount reaches 256 cells along its own fixed axis, so the enemy stands on the line
+ *       that axis runs down — level with the warship's Deck 6 aim cell.
+ *   <li>Valkyrien Skies sends a ship to a client only within its {@code shipLoadDistance}, 128 m by
+ *       default, and integrates nothing without a player near. So the observer's camera is placed
+ *       between the ships, never more than {@link #OBSERVER_REACH} from any of them.
+ * </ul>
+ */
+public final class FleetGeometry {
+
+    /** Metres between the warship's aim cell and an enemy launcher: past the arming run, with margin. */
+    public static final double STANDOFF = 190.0;
+
+    /** How far a raider's plate sits along {@code +Z} from the aim line, so its launcher is off its own mass. */
+    public static final int RAIDER_SHIFT = 6;
+
+    /** The furthest the observer's camera may be from any ship: inside the default 128 m load distance. */
+    public static final double OBSERVER_REACH = 120.0;
+
+    private FleetGeometry() {
+    }
+
+    /**
+     * How far a round travels before its fuse may trigger, from the shipped tuning; the same walk
+     * {@code CascadeHarness.armingRunMetres} takes.
+     *
+     * @param tuning the round's tuning
+     * @return metres
+     */
+    public static double armingRunMetres(ProjectileTuning tuning) {
+        double maxSpeed = tuning.propulsion().maxSpeedMetresPerTick();
+        double speed = maxSpeed / 4.0;
+        double travelled = 0.0;
+        for (int step = 0; step <= tuning.warhead().armDelayTicks(); step++) {
+            speed = Math.min(speed + tuning.propulsion().accelerationMetresPerTick2(), maxSpeed);
+            travelled += speed;
+        }
+        return travelled;
+    }
+
+    /**
+     * The warship's Deck 6 port armour cell, in the world, through its current frame: the point an
+     * enemy on its port beam fires at, and the line its own spinal mount fires along.
+     *
+     * @param read the readouts
+     * @param warship the warship
+     * @return the world point
+     */
+    public static WorldPoint aim(ScenarioReadouts read, ScenarioShip warship) {
+        return read.world(warship, warship.local(DevCascadeHull.IMPACT_ARMOUR_CELL))
+                .orElseThrow(() -> new ScenarioException(warship + " has no readable frame"));
+    }
+
+    /**
+     * Where a raider's plate goes to stand on a bearing from the warship's aim point.
+     *
+     * @param site the arena
+     * @param aim the warship's aim point
+     * @param bearingDegrees 0 is due west (the warship's port beam), positive swings toward {@code -Z}
+     * @return the world cell of the raider's plate centre
+     */
+    public static BlockCell raiderPlate(ArenaSite site, WorldPoint aim, double bearingDegrees) {
+        double radians = Math.toRadians(bearingDegrees);
+        double dx = -Math.cos(radians) * (STANDOFF + 1.0);
+        double dz = -Math.sin(radians) * (STANDOFF + 1.0);
+        return new BlockCell((int) Math.floor(aim.x() + dx), site.padY() + 1,
+                (int) Math.floor(aim.z() + dz) + RAIDER_SHIFT);
+    }
+
+    /**
+     * The pad a raider stands on, around its plate.
+     *
+     * @param plate the plate's centre cell
+     * @return the pad volume, one layer under the plate
+     */
+    public static BlockRegion raiderPad(BlockCell plate) {
+        return BlockRegion.between(new BlockCell(plate.x() - 15, plate.y() - 1, plate.z() - 18),
+                new BlockCell(plate.x() + 3, plate.y() - 1, plate.z() + 15));
+    }
+
+    /**
+     * Where a raider's launcher stands so it fires straight down the line to the warship's aim
+     * point, measured through the raider's own frame once it exists.
+     *
+     * @param raiderFrame the assembled raider's frame
+     * @param plateCentre the raider's plate centre, ship-local
+     * @param aim the warship's aim point
+     * @return the launcher's plate-relative height and z
+     */
+    public static ScenarioHulls.RaiderLayout raiderLayout(ShipFrame raiderFrame, BlockCell plateCentre, WorldPoint aim) {
+        ModelPoint local = raiderFrame.toModel(aim);
+        return new ScenarioHulls.RaiderLayout(
+                (int) Math.floor(local.y()) - plateCentre.y(), (int) Math.floor(local.z()) - plateCentre.z());
+    }
+
+    /**
+     * A camera point between some ships, offset to one side and raised, that stays within
+     * {@link #OBSERVER_REACH} of each; pulled toward the ships until it does.
+     *
+     * @param anchors the ships' world anchors
+     * @param sideZ how far along {@code -Z} to stand off the line between them
+     * @param up how far to rise
+     * @return the camera point
+     */
+    public static WorldPoint vantage(java.util.List<WorldPoint> anchors, double sideZ, double up) {
+        double x = 0;
+        double y = 0;
+        double z = 0;
+        for (WorldPoint anchor : anchors) {
+            x += anchor.x();
+            y += anchor.y();
+            z += anchor.z();
+        }
+        WorldPoint centre = new WorldPoint(x / anchors.size(), y / anchors.size(), z / anchors.size());
+        for (double scale = 1.0; scale > 0.0; scale -= 0.1) {
+            WorldPoint eye = new WorldPoint(centre.x(), centre.y() + up * scale, centre.z() - sideZ * scale);
+            boolean near = anchors.stream().allMatch(anchor -> CombatSteps.distance(anchor, eye) <= OBSERVER_REACH);
+            if (near) {
+                return eye;
+            }
+        }
+        return centre;
+    }
+
+    /**
+     * A camera shot of one ship, taken from the side another ship lies on: as close to the subject
+     * as the load distance allows while every other ship stays within {@link #OBSERVER_REACH}, raised
+     * and swung a little off the line so both the subject and what flies at it are in frame.
+     *
+     * @param subject the ship to film
+     * @param others every other ship, which must stay loaded on the observer's client
+     * @param toward the ship whose side of the subject the camera stands on
+     * @return the eye point, or empty when no point satisfies the reach
+     */
+    public static java.util.Optional<WorldPoint> shot(WorldPoint subject, java.util.List<WorldPoint> others, WorldPoint toward) {
+        double dx = toward.x() - subject.x();
+        double dz = toward.z() - subject.z();
+        double length = Math.sqrt(dx * dx + dz * dz);
+        if (length < 1.0) {
+            return java.util.Optional.empty();
+        }
+        dx /= length;
+        dz /= length;
+        // Perpendicular, swung toward -Z-ish so the camera is not on the line of fire.
+        double px = dz;
+        double pz = -dx;
+        for (double back = 45.0; back <= length; back += 5.0) {
+            WorldPoint eye = new WorldPoint(subject.x() + dx * back + px * 22.0, subject.y() + 16.0,
+                    subject.z() + dz * back + pz * 22.0);
+            boolean reach = CombatSteps.distance(eye, subject) <= OBSERVER_REACH
+                    && others.stream().allMatch(other -> CombatSteps.distance(eye, other) <= OBSERVER_REACH);
+            if (reach) {
+                return java.util.Optional.of(eye);
+            }
+        }
+        return java.util.Optional.empty();
+    }
+
+    /**
+     * The centre of some points.
+     *
+     * @param points the points
+     * @return their centroid
+     */
+    public static WorldPoint centre(java.util.List<WorldPoint> points) {
+        return vantage(points, 0.0, 0.0);
+    }
+}

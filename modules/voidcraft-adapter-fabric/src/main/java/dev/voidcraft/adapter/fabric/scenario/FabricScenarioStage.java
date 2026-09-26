@@ -1,0 +1,307 @@
+package dev.voidcraft.adapter.fabric.scenario;
+
+import dev.voidcraft.application.scenario.ScenarioShipFactory;
+import dev.voidcraft.application.scenario.ScenarioStage;
+import dev.voidcraft.application.scenario.ScenarioStageException;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.WorldPoint;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * The Minecraft half of a developer scenario's stage: surveying, force-loading, laying pads, moving
+ * the observer and talking to them.
+ *
+ * <p>Every mutation records exactly what it changed and its undo changes only that: a force-load
+ * releases only chunks it forced itself, so a chunk the operator had already force-loaded stays
+ * forced; a pad is laid only over air and removed only where its block still stands. The physics
+ * engine's part — creating, naming and deleting ships — is the {@link ScenarioShipFactory} the
+ * composition root hands in, so this class names no Valkyrien Skies type.
+ *
+ * <p>Server thread only.
+ */
+public final class FabricScenarioStage implements ScenarioStage {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft-scenario");
+
+    /** The most cells one pad may cover. */
+    static final long MAX_PAD_CELLS = 16_384L;
+
+    /** The most chunks one force-load may touch. */
+    static final int MAX_FORCED_CHUNKS = 512;
+
+    private final MinecraftServer server;
+    private final ScenarioShipFactory ships;
+
+    public FabricScenarioStage(MinecraftServer server, ScenarioShipFactory ships) {
+        this.server = Objects.requireNonNull(server, "server");
+        this.ships = Objects.requireNonNull(ships, "ships");
+    }
+
+    @Override
+    public Optional<BuildLimits> buildLimits(DimensionKey dimension) {
+        ServerLevel level = level(dimension);
+        return level == null ? Optional.empty()
+                : Optional.of(new BuildLimits(level.getMinBuildHeight(), level.getMaxBuildHeight()));
+    }
+
+    @Override
+    public OptionalInt highestSurface(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        ServerLevel level = level(dimension);
+        if (level == null) {
+            return OptionalInt.empty();
+        }
+        int highest = Integer.MIN_VALUE;
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                // The first free y above every block in the column, loading the chunk if need be.
+                highest = Math.max(highest, level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1);
+            }
+        }
+        return highest == Integer.MIN_VALUE ? OptionalInt.empty() : OptionalInt.of(highest);
+    }
+
+    @Override
+    public boolean anyEntityIn(DimensionKey dimension, BlockRegion region, Optional<UUID> except) {
+        ServerLevel level = level(dimension);
+        if (level == null) {
+            return true;
+        }
+        AABB box = new AABB(region.min().x(), region.min().y(), region.min().z(),
+                region.max().x() + 1.0, region.max().y() + 1.0, region.max().z() + 1.0);
+        return !level.getEntities((net.minecraft.world.entity.Entity) null, box,
+                entity -> except.map(uuid -> !entity.getUUID().equals(uuid)).orElse(true)).isEmpty();
+    }
+
+    @Override
+    public boolean touchesShipyard(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
+            for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
+                if (ships.isShipyardChunk(dimension, cx, cz)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public ForcedChunks forceLoad(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        ServerLevel level = requireLevel(dimension);
+        int chunks = ((maxX >> 4) - (minX >> 4) + 1) * ((maxZ >> 4) - (minZ >> 4) + 1);
+        if (chunks > MAX_FORCED_CHUNKS) {
+            throw new ScenarioStageException("refusing to force-load " + chunks + " chunks at once");
+        }
+        List<Long> forced = new ArrayList<>();
+        for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
+            for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
+                long packed = ChunkPos.asLong(cx, cz);
+                if (!level.getForcedChunks().contains(packed)) {
+                    level.setChunkForced(cx, cz, true);
+                    forced.add(packed);
+                }
+            }
+        }
+        return new ForcedChunks(dimension, forced);
+    }
+
+    @Override
+    public void release(ForcedChunks forced) {
+        ServerLevel level = level(forced.dimension());
+        if (level == null) {
+            return;
+        }
+        for (long packed : forced.chunks()) {
+            level.setChunkForced(ChunkPos.getX(packed), ChunkPos.getZ(packed), false);
+        }
+    }
+
+    @Override
+    public LaidPad layPad(DimensionKey dimension, BlockRegion region, BlockTypeId block) {
+        ServerLevel level = requireLevel(dimension);
+        if (region.cellCount() > MAX_PAD_CELLS) {
+            throw new ScenarioStageException("a pad may cover at most " + MAX_PAD_CELLS + " cells");
+        }
+        BlockState state = state(block);
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        forEach(region, (x, y, z) -> {
+            pos.set(x, y, z);
+            if (!level.getBlockState(pos).isAir()) {
+                throw new ScenarioStageException("the pad at " + region.min() + ".." + region.max()
+                        + " would replace " + BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock())
+                        + " at " + x + " " + y + " " + z + "; nothing was placed");
+            }
+        });
+        forEach(region, (x, y, z) -> level.setBlock(pos.set(x, y, z), state, Block.UPDATE_CLIENTS));
+        return new LaidPad(dimension, region, block);
+    }
+
+    @Override
+    public int removePad(LaidPad pad) {
+        ServerLevel level = level(pad.dimension());
+        if (level == null) {
+            return 0;
+        }
+        Block block = state(pad.block()).getBlock();
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        int[] cleared = new int[1];
+        forEach(pad.region(), (x, y, z) -> {
+            if (level.getBlockState(pos.set(x, y, z)).is(block)) {
+                level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                cleared[0]++;
+            }
+        });
+        return cleared[0];
+    }
+
+    @Override
+    public PlateTicket spawnPlate(DimensionKey dimension, int centreX, int centreY, int centreZ) {
+        return ships.spawnPlate(dimension, centreX, centreY, centreZ);
+    }
+
+    @Override
+    public Optional<ShipKey> shipOf(PlateTicket ticket) {
+        return ships.shipOf(ticket);
+    }
+
+    @Override
+    public boolean nameShip(ShipKey ship, String name) {
+        return ships.nameShip(ship, name);
+    }
+
+    @Override
+    public boolean deleteShip(ShipKey ship) {
+        return ships.deleteShip(ship);
+    }
+
+    @Override
+    public Optional<ObserverSnapshot> captureObserver(UUID player) {
+        ServerPlayer online = server.getPlayerList().getPlayer(player);
+        if (online == null) {
+            return Optional.empty();
+        }
+        ResourceLocation dimension = online.serverLevel().dimension().location();
+        return Optional.of(new ObserverSnapshot(player,
+                new DimensionKey(dimension.getNamespace(), dimension.getPath()),
+                new WorldPoint(online.getX(), online.getY(), online.getZ()),
+                online.getYRot(), online.getXRot(), online.gameMode.getGameModeForPlayer().getName()));
+    }
+
+    @Override
+    public boolean placeObserver(UUID player, DimensionKey dimension, WorldPoint eye, WorldPoint lookAt) {
+        ServerPlayer online = server.getPlayerList().getPlayer(player);
+        ServerLevel level = level(dimension);
+        if (online == null || level == null) {
+            return false;
+        }
+        // Spectator: the observer cannot be struck, suffocated or knocked off, and cannot touch the
+        // battlefield by accident. The previous mode comes back on stop.
+        online.setGameMode(GameType.SPECTATOR);
+        double dx = lookAt.x() - eye.x();
+        double dy = lookAt.y() - eye.y();
+        double dz = lookAt.z() - eye.z();
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        online.teleportTo(level, eye.x(), eye.y() - online.getEyeHeight(), eye.z(), yaw, pitch);
+        return true;
+    }
+
+    @Override
+    public boolean restoreObserver(ObserverSnapshot snapshot) {
+        ServerPlayer online = server.getPlayerList().getPlayer(snapshot.player());
+        ServerLevel level = level(snapshot.dimension());
+        if (online == null || level == null) {
+            return false;
+        }
+        GameType mode = GameType.byName(snapshot.gameMode(), GameType.SURVIVAL);
+        online.teleportTo(level, snapshot.position().x(), snapshot.position().y(), snapshot.position().z(),
+                snapshot.yaw(), snapshot.pitch());
+        online.setGameMode(mode);
+        return true;
+    }
+
+    @Override
+    public void announce(Optional<UUID> player, String line) {
+        LOGGER.info("{}", line);
+        player.map(uuid -> server.getPlayerList().getPlayer(uuid))
+                .ifPresent(online -> online.sendSystemMessage(Component.literal(line)));
+    }
+
+    @Override
+    public OptionalLong lastServerTickNanos() {
+        long[] times = server.tickTimes;
+        return times == null || times.length == 0
+                ? OptionalLong.empty()
+                : OptionalLong.of(times[Math.floorMod(server.getTickCount(), times.length)]);
+    }
+
+    // -----------------------------------------------------------------
+
+    private interface CellVisitor {
+        void visit(int x, int y, int z);
+    }
+
+    private static void forEach(BlockRegion region, CellVisitor visitor) {
+        BlockCell min = region.min();
+        BlockCell max = region.max();
+        for (int y = min.y(); y <= max.y(); y++) {
+            for (int x = min.x(); x <= max.x(); x++) {
+                for (int z = min.z(); z <= max.z(); z++) {
+                    visitor.visit(x, y, z);
+                }
+            }
+        }
+    }
+
+    private static BlockState state(BlockTypeId block) {
+        ResourceLocation id = new ResourceLocation(block.namespace(), block.path());
+        if (!BuiltInRegistries.BLOCK.containsKey(id)) {
+            throw new ScenarioStageException("no block " + id);
+        }
+        return BuiltInRegistries.BLOCK.get(id).defaultBlockState();
+    }
+
+    private ServerLevel requireLevel(DimensionKey dimension) {
+        ServerLevel level = level(dimension);
+        if (level == null) {
+            throw new ScenarioStageException("no loaded level for dimension " + dimension);
+        }
+        return level;
+    }
+
+    private ServerLevel level(DimensionKey dimension) {
+        for (ServerLevel level : server.getAllLevels()) {
+            ResourceLocation location = level.dimension().location();
+            if (location.getNamespace().equals(dimension.namespace())
+                    && location.getPath().equals(dimension.path())) {
+                return level;
+            }
+        }
+        return null;
+    }
+}

@@ -9,11 +9,11 @@ package dev.voidcraft.bootstrap.devcommand;
  * unchecked type to catch and turn into {@code sendFailure}, instead of every dev-command method
  * returning a formatted error string that a caller might forget to check.
  */
-final class DevCommandException extends RuntimeException {
+public final class DevCommandException extends RuntimeException {
 
     private static final long serialVersionUID = 1L;
 
-    DevCommandException(String message) {
+    public DevCommandException(String message) {
         super(message);
     }
 }

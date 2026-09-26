@@ -10,6 +10,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.UUID;
 
 /**
  * The narrow surface {@code voidcraft-adapter-fabric}'s developer command tree is allowed to call.
@@ -337,4 +338,47 @@ public interface DevCommandGateway {
      * @return every check performed and whether they all passed
      */
     SmokeReport smokeRun(ShipHandle ship, ActorKey actor);
+
+    /**
+     * Every developer scenario this server offers, one line each.
+     *
+     * @return the lines
+     */
+    List<String> scenarioList();
+
+    /**
+     * The names {@link #scenarioStart} accepts, for tab completion.
+     *
+     * @return the names
+     */
+    List<String> scenarioNames();
+
+    /**
+     * Starts a developer scenario: it surveys an empty arena nearby, builds and crews its ships,
+     * and fights its engagement through the production systems, announcing each beat.
+     *
+     * @param id the scenario's name, such as {@code dogfight}
+     * @param dimension the dimension to stage it in
+     * @param origin where the asker stands, or the position the console named
+     * @param yawDegrees which way the asker faces; the arena is tried there first
+     * @param player the player who asked, who becomes the observer; empty from the console
+     * @return the lines to show
+     * @throws DevCommandGatewayException when the name is unknown or another scenario is running
+     */
+    List<String> scenarioStart(
+            String id, DimensionKey dimension, WorldPoint origin, float yawDegrees, Optional<UUID> player);
+
+    /**
+     * Stops the running scenario and gives back everything it took from the world.
+     *
+     * @return the lines to show
+     */
+    List<String> scenarioStop();
+
+    /**
+     * The running scenario's phase, ships, crew, pending condition, outcome and cost.
+     *
+     * @return the lines to show
+     */
+    List<String> scenarioStatus();
 }
