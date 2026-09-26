@@ -1,0 +1,54 @@
+package dev.voidcraft.adapter.fabric.client.alert;
+
+import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
+import dev.voidcraft.client.alert.ShipAlertBoard;
+import dev.voidcraft.client.alert.ShipAlertPresentation;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+
+/**
+ * Issue #161's combat HUD: the ship-level alert state and the highest-priority alerts, for a player
+ * standing on a ship and not at a console.
+ *
+ * <p>Modelled on {@code ShieldImpactHud}: a HUD overlay for the ship the viewer is actually aboard,
+ * drawn from nothing but what the server sent. It draws only when the ship is not nominal or an
+ * alert is live, in the top-right corner clear of the hotbar, the crosshair and the shield impact
+ * status line, so the crew can still see the bridge they are meant to be reacting on.
+ */
+public final class ShipAlertHud {
+
+    /** The HUD panel's width in GUI pixels. */
+    public static final int WIDTH = 190;
+
+    private static final int MARGIN = 6;
+
+    private static final ShipAlertPresentation PRESENTATION = new ShipAlertPresentation();
+
+    private ShipAlertHud() {
+    }
+
+    /** Registers the overlay. Called once at client start. */
+    public static void registerAll() {
+        HudRenderCallback.EVENT.register(ShipAlertHud::render);
+    }
+
+    private static void render(GuiGraphics graphics, float tickDelta) {
+        Minecraft client = Minecraft.getInstance();
+        if (client.player == null || client.options.hideGui) {
+            return;
+        }
+        Optional<ShipAlertBoard.Display> display = ShieldImpactClientState.aboard(client.player)
+                .flatMap(ship -> ShipAlertClientState.display(ship, ShipAlertBoard.HUD_DISPLAY_CAP));
+        if (display.isEmpty() || display.get().quiet()) {
+            return;
+        }
+        ShipAlertPresentation.Frame frame =
+                PRESENTATION.frame(display.get(), AccessibilityHolder.get(), ShipAlertClientState.tick());
+        int width = Math.min(WIDTH, graphics.guiWidth() - 2 * MARGIN);
+        ShipAlertDrawing.draw(graphics, client.font, frame, graphics.guiWidth() - width - MARGIN, MARGIN, width,
+                true);
+    }
+}

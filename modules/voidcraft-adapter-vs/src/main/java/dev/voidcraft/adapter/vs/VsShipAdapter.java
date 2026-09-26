@@ -526,6 +526,39 @@ public final class VsShipAdapter {
     }
 
     /**
+     * The active ship a player is aboard: mounted on, standing on, or inside the world volume of.
+     *
+     * <p>Issue #161's HUD entitlement, and deliberately the same three questions, in the same order,
+     * that the client's {@code VsClientShipTransforms.shipCarrying} asks, so the server never sends a
+     * player alerts for a ship other than the one their own HUD would draw them for. It answers only
+     * for a ship this adapter has promoted to {@link ShipLifecycleState#ACTIVE}.
+     *
+     * @param player the player
+     * @return the ship's key, empty when the player is on no active ship
+     */
+    public Optional<ShipKey> shipCarrying(ServerPlayer player) {
+        Objects.requireNonNull(player, "player");
+        Ship mounted = ValkyrienSkies.api().getShipMountedTo(player);
+        if (mounted == null) {
+            mounted = ValkyrienSkies.getShipManagingEntity(player);
+        }
+        if (mounted == null) {
+            for (Ship intersecting : ValkyrienSkies.getShipsIntersecting(
+                    player.level(), player.getX(), player.getY(), player.getZ())) {
+                mounted = intersecting;
+                break;
+            }
+        }
+        if (mounted == null) {
+            return Optional.empty();
+        }
+        VsShipRecord record = byEngineId.get(mounted.getId());
+        return record == null || record.state() != ShipLifecycleState.ACTIVE
+                ? Optional.empty()
+                : Optional.of(record.handle().ship());
+    }
+
+    /**
      * Issue #8's diagnostic surface: why the given key's tracked record last moved.
      *
      * <p>Combined with {@link ShipDirectory#resolve} (the current runtime binding and epoch, i.e.

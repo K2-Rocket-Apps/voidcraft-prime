@@ -32,7 +32,10 @@ class PointDefenseFireWiringTest {
         List<String> lines = compositionRootSource().lines().map(String::strip).toList();
 
         // A whole statement on a line of its own, so a call that has been commented out does not count.
-        assertTrue(lines.contains("pointDefense.addFireHook(new PointDefenseFireBroadcastHook(server, ships));"),
+        // Issue #161 fans the single hook slot out to the alert feed as well; the broadcast hook is
+        // still the first consumer, so what it is handed is unchanged.
+        assertTrue(lines.contains("pointDefense.addFireHook(HookFanout.volleys("
+                        + "new PointDefenseFireBroadcastHook(server, ships), shipAlertFeed));"),
                 "VoidcraftBootstrap.startRuntime must call pointDefense.addFireHook with a "
                         + "PointDefenseFireBroadcastHook; without it a mount's fire is announced to nobody and "
                         + "the crew sees a torpedo vanish with no visible cause");
