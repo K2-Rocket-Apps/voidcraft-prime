@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.projectile;
 
+import dev.voidcraft.adapter.fabric.time.SimulationTimescalePacket;
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
 import dev.voidcraft.adapter.fabric.client.audio.ProjectileEventAudio;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
@@ -73,7 +74,17 @@ public final class ProjectileClientNetworking {
         // thread, and the store is documented as client-thread confined.
         ClientPlayConnectionEvents.JOIN.register(
                 (handler, sender, client) -> client.execute(ProjectileClientState::reset));
+        // ADR-0059: the developer timescale paces the clock the stores above are sampled against.
+        ClientPlayNetworking.registerGlobalReceiver(
+                SimulationTimescalePacket.CHANNEL,
+                (client, handler, buf, responseSender) -> {
+                    int thousandths = SimulationTimescalePacket.read(buf);
+                    client.execute(() -> ProjectileClientState.timescale(thousandths));
+                });
         ClientPlayConnectionEvents.DISCONNECT.register(
-                (handler, client) -> client.execute(ProjectileClientState::reset));
+                (handler, client) -> client.execute(() -> {
+                    ProjectileClientState.reset();
+                    ProjectileClientState.resetTimescale();
+                }));
     }
 }
