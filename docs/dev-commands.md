@@ -142,6 +142,7 @@ each `component#N`.
 | `/voidcraftdev ship here` | Reports the ship under the invoking player, or refuses if not standing on one. |
 | `/voidcraftdev ship spawnfixture` | Builds a deterministic 7×7 stone plate six blocks in front of the invoking player and assembles it into a real Valkyrien Skies ship. Player-only. See below. |
 | `/voidcraftdev ship spawnfixture <x> <y> <z>` | The same, with the plate's centre block given explicitly, so it works from the server console. |
+| `/voidcraftdev fixture cascade <ship>` | Builds Issue #31's canonical multi-deck cascade hull, as real blocks, on the untouched 7×7 plate `ship spawnfixture` made: six decks, a layered port flank, a Deck 6 centreline bulkhead with a powered blast door, two power trunks off a four-reactor plant, Deck 6 port fed through one critical conduit, and Helm, Engineering, and Damage Control consoles on Deck 1. Committed through `ShipBlockPort.commit`; **no component is registered** — discovery authors all of them. The reply names the shipyard cells of the aim point, critical conduit, thrusters, door, and Deck 6 samples, and the world point a shooter aims at. Refuses (`NOT_A_FRESH_PLATE`) anything but the bare plate, and (`REGION_NOT_RESIDENT`) a plate whose shipyard chunks are not loaded — `forceload` them. See "Firing at a hull on a live server" below. |
 | `/voidcraftdev fixture install <ship>` | Registers a deterministic 12-component, 2-station rig on the ship (see below). Refuses if one is already installed. |
 | `/voidcraftdev fixture remove <ship>` | Removes exactly the components and stations `fixture install` created. Refuses if none is installed. |
 | `/voidcraftdev fixture reset <ship>` | `remove` then `install`, minting fresh identities. |
@@ -158,6 +159,8 @@ each `component#N`.
 | `/voidcraftdev inspect flight <ship>` | **The whole flight chain on one screen**, in the order a Forward press travels it: the live Helm stick, the demanded acceleration, the allocation outcome, the achieved wrench, the actuator frame P10 published, what the physics thread consumed and applied, whether Valkyrien Skies has the body pinned static or asleep, the body's own speed either side of the step, and what `kinematicsOf` answers. Reach for this first when a ship will not move. |
 | `/voidcraftdev inspect station <ship>` | Bound stations, seats, sessions, and leases. |
 | `/voidcraftdev inspect lock <ship>` | Every target lock the crew of that hull hold: state, cause, delivered quality, acquisition progress, the grace and retention clocks, the interference against it, and the ship each one is on. |
+| `/voidcraftdev fire <ship> <mount> [<target>]` | Fires one launcher or weapon mount **through the station command pipeline a Tactical console uses**: opens a server-origin seat (`StationAccessMode.SERVER`, which waives only the proximity check a headless server cannot answer) at the lowest-numbered station on `<ship>` whose role may issue WEAPONS commands, takes its control lease, and submits the envelope. The bus drains it next tick through the shipped `LauncherFireHandler`/`WeaponFireHandler`, and the drain outcome is logged as `voidcraftdev station command: ... was APPLIED` or `... was REJECTED, <code>`. Aims along the mount's own `forward`; `<target>` is the ship a guided round is launched at (a guided launch without one is the launcher's `TARGET_UNAVAILABLE`). The mount's power, heat, ammunition, cooldown, and arc all still apply, and the hit is authorised by the server's damage claims — name the invoking actor (`actor:1` from the console) for the target in `<world>/voidcraft/damage-claims.txt` and run `/voidcraft protection reload`. Refuses by name: `MOUNT_NOT_FOUND`, `NOT_A_WEAPON`, `NO_FIRE_CONTROL_STATION` (place a `voidcraft:tactical_console`), and a lease another operator holds. [ADR-0055](decisions/0055-live-fire-server-seats-and-the-cascade-rig.md). |
+| `/voidcraftdev door <ship> <door> <open\|close\|automatic>` | Commands one pressure or blast door through the Damage Control pipeline from the same kind of server seat; the shipped `AtmosphereDoorHandler` decides it. Refuses `NO_DAMAGE_CONTROL_STATION` on a ship with no Damage Control console. |
 | `/voidcraftdev helm <ship> <maneuver>` | Takes the Helm stick with a server-origin grant and holds one full-deflection maneuver: `forward`, `back`, `up`, `down`, `port`, `starboard`, `yawleft`, `yawright`, `stop`, `estop`. The stick is held until another maneuver replaces it, exactly as a console key's is. **This bypasses the station lease a console would hold, and nothing else** — the token, sequence, and rate checks, `FlightController`, `ControlAllocator`, and P10 are all the production ones, and nothing here writes a velocity, a throttle, or a wrench. It exists because a dedicated server driven from its own terminal has no player to stand at a console, so without it there is no way to fly a ship headlessly; `scripts/helm-flight-smoke.sh` is its consumer. A grant takes the stick from whoever held it, which the reply says out loud. |
 | `/voidcraftdev airlock cycle <ship> <controller> <interior\|exterior>` | Asks one airlock controller to cycle toward one of its two sides. Unlike `helm`, which bypasses only the lease, this **calls the subsystem directly and so skips the whole station pipeline** — authentication, the submission budget, the replay watermark, payload shape, the lifecycle fence, the Damage Control domain, the control lease, the station context, the exterior-access entitlement, and the ADR-0018 audit. Everything below that boundary is the production path: the interlock, the pump's watts, the conserved gas transfer, and the revision-fenced commit. It exists because a headless server has no player to stand at a console block, and it is why the suite needs `-Dvoidcraft.devCommands=true` plus permission level 4. |
 | `/voidcraftdev airlock override <ship> <door>` | Hand-cranks one door past its pressure interlock, with the same direct call and the same list of things it skips. It needs no watts, which is the whole point of it — the ship it exists for is the one whose reactor is out. On a pressurised hull this really does vent the compartment behind the door; that is what an override is. |
@@ -384,8 +387,8 @@ reset` once the ship has settled puts the rig back on the mass:
   mean re-deriving the rig's carrying-rating and cooling-rate sizing (see "The rig is sized against
   the live balance constants" above) for a fourth and fifth kind of load, which is a rebalance of an
   already shipped rig, not what this fixture extension is for. So `inspect component` reports these
-  three at `power=0.00`, isolated, on purpose; there is no live-fire or live-intercept devcommand yet
-  either — see `verification/issue-26-guided-weapons-point-defense/README.md` for exactly what that
+  three at `power=0.00`, isolated, on purpose. `/voidcraftdev fire` (Issue #107) now fires a placed
+  or installed launcher through the station pipeline; there is still no live-intercept verb — see `verification/issue-26-guided-weapons-point-defense/README.md` for exactly what that
   leaves proven at this tier versus what the integration-test tier (`LauncherFireIntegrationTest`,
   `GuidedProjectileIntegrationTest`, `PointDefenseIntegrationTest`) already proves against the real
   domain systems;
@@ -684,6 +687,31 @@ To see the manual override, run `/voidcraftdev airlock override <ship> <outer-do
 lock. The door opens across the differential the interlock refused in step 4, and the lock vents. That
 is the documented cost; what it cannot bypass is in
 [ADR-0049](decisions/0049-pressure-interlock-airlock-cycle-and-exterior-access.md) D7.
+
+## Firing at a hull on a live server
+
+`scripts/torpedo-cascade-smoke.sh` is the automated version of this, and it is the run to read for
+the exact console lines; by hand, on a flat world with `-Dvoidcraft.devCommands=true`:
+
+1. `forceload` the area, `ship spawnfixture <x> <y> <z>` on the ground, `ship list` for its id,
+   `inspect ship <id>` for its `modelAnchor`, and `forceload` the shipyard chunks around it.
+2. `fixture cascade <id>`. Note `aimWorld=(...)` in the reply.
+3. Spawn a second plate **on the ground** 200 m west of `aimWorld` — a plate assembled in the air
+   falls — and `/setblock` a `voidcraft:launcher_mount[facing=east]` on a stone column at the aim
+   point's height, a `voidcraft:launcher_magazine` beside it, a `voidcraft:reactor_core`, and a
+   `voidcraft:tactical_console` on the plate.
+4. Write `ship.<target>=actor:1` to `<world>/voidcraft/damage-claims.txt` and
+   `/voidcraft protection reload`.
+5. `inspect component <target>` for the door's id; `door <target> <door> open`, then `automatic`.
+   Wait for `inspect atmosphere` to show both Deck 6 rooms pressurised — only Deck 6 has life
+   support, so the other decks of a hull built from blocks stay at vacuum.
+6. `fire <attacker> <launcher> <target>`, then `inspect component|power|atmosphere|propulsion|shield
+   <target>`. Expect the critical conduit gone, the aft run on a network with `gen=0`, one room
+   `BREACHED` and venting, the door `closed`, and the port thruster `excluded=POWER_STARVED`.
+
+Two things differ from Issue #31's in-process gate on purpose and are worth knowing: discovery puts
+the Deck 5 emitter on `DORSAL`, so the port hit meets an uncharged `PORT` region and is bypassed;
+and the round is unguided, because nobody holds a lock on a headless server.
 
 ## Manual test walkthrough
 
