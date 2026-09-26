@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.fabric.client;
 
+import dev.voidcraft.adapter.fabric.client.alert.ShipAlertClientNetworking;
+import dev.voidcraft.adapter.fabric.client.alert.ShipAlertClientState;
+import dev.voidcraft.adapter.fabric.client.alert.ShipAlertHud;
 import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionAtmosphereClientState;
 import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionClientNetworking;
 import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionHud;
@@ -35,6 +38,7 @@ import dev.voidcraft.adapter.fabric.client.weapon.WeaponBeamRenderer;
 import dev.voidcraft.adapter.fabric.client.weapon.WeaponFireClientNetworking;
 import dev.voidcraft.adapter.fabric.client.weapon.WeaponFireClientState;
 import dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenRenderer;
+import java.util.Optional;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import org.slf4j.Logger;
@@ -72,6 +76,10 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // entitled to now arrive as server-scoped bytes rather than being derived here; the
         // receiver stores them and decides nothing.
         BridgeReadoutClientNetworking.registerAll();
+        // Issue #161: the ship alert channel and the combat HUD drawn from it. Every console's alert
+        // strip reads the same client state.
+        ShipAlertClientNetworking.registerAll();
+        ShipAlertHud.registerAll();
         // Issue #162's tactical readiness channel: a Tactical seat's own armament report, stored
         // here and drawn by the Tactical console; the receiver decides nothing.
         TacticalReadinessClientNetworking.registerAll();
@@ -154,6 +162,14 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
             // nothing else. It cannot change a lock; only a received report does.
             ScienceClientState.advanceTick();
             CombatAudioClient.advanceTick();
+            // Issue #161: the alert board's clock stops while a singleplayer game is paused, because
+            // the server's does, and an event alert counted down on a client clock that kept running
+            // would expire while the server still held it.
+            if (!client.isPaused()) {
+                ShipAlertClientState.advanceTick(client.player == null
+                        ? Optional.empty()
+                        : ShieldImpactClientState.aboard(client.player));
+            }
             ThrusterLoopClient.tick(client);
             // Issue #160's venting presentation: advances the particle budget's own tick clock and
             // spawns this tick's directional venting particles for every ship with known

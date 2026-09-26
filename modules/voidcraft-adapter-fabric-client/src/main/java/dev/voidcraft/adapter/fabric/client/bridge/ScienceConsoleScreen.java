@@ -43,6 +43,8 @@ import net.minecraft.world.entity.player.Inventory;
  */
 public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceConsoleMenu> {
 
+    private final ConsoleAlertStrip alertStrip = new ConsoleAlertStrip();
+
     private static final int PANEL_BORDER = 0xFF40FFC0;
     private static final int HEADING_COLOR = 0xFFA0FFE0;
 
@@ -225,5 +227,6 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
+        alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
     }
 }

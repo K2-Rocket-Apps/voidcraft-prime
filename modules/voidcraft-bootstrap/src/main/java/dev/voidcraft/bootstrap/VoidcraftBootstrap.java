@@ -27,6 +27,11 @@ import dev.voidcraft.application.atmosphere.AtmosphereTickDriver;
 import dev.voidcraft.application.component.ComponentTickDriver;
 import dev.voidcraft.application.damage.DamageTickDriver;
 import dev.voidcraft.application.damage.DamageProtectionRuntime;
+import dev.voidcraft.bootstrap.alert.HookFanout;
+import dev.voidcraft.bootstrap.alert.ShipAlertReplicationHook;
+import dev.voidcraft.domain.alert.ShipAlertConditions;
+import dev.voidcraft.domain.alert.ShipAlertFeed;
+import dev.voidcraft.domain.alert.ShipAlertSystem;
 import dev.voidcraft.domain.damage.ServerAutomationActors;
 import dev.voidcraft.application.helm.FlightTickDriver;
 import dev.voidcraft.application.power.PowerTickDriver;
@@ -413,6 +418,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         ActorKeys.fromUuid(handler.getPlayer().getUUID()));
                 active.bridgeReadouts().disconnect(
                         ActorKeys.fromUuid(handler.getPlayer().getUUID()));
+                active.shipAlerts().disconnect(ActorKeys.fromUuid(handler.getPlayer().getUUID()));
             }
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
@@ -517,13 +523,24 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // Issue #22's presentation half: committed impacts and collapses become the one bounded
         // client effect packet here, at the composition root, so no domain system learns what a
         // client is or how to reach one.
+        // Issue #161: the ship alert system, built before the systems whose commit hooks feed it. The
+        // projectile registry and the knowledge ledger are constructed here rather than beside the
+        // guided-weapon and sensor systems below because the feed resolves a launch's committed
+        // target and a lock's owning ship through them; both constructors take nothing else.
+        ProjectileRegistry projectileRegistry = new ProjectileRegistry();
+        KnowledgeLedger knowledge = new KnowledgeLedger(SENSOR_BUDGET, DecayPolicy.DEFAULT);
+        ShipAlertSystem shipAlerts = new ShipAlertSystem();
+        ShipAlertFeed shipAlertFeed = new ShipAlertFeed(
+                shipAlerts,
+                ShipAlertFeed.detectedTargets(key -> projectileRegistry.get(key).value(), knowledge),
+                observer -> knowledge.knowledgeOf(observer).map(held -> held.context().ship()));
         ShieldFeedbackTuning shieldFeedback = ShieldFeedbackTuning.defaults();
         ShieldPowerSystem shieldPower = new ShieldPowerSystem(
                 registry, shields, allocation, power, ShieldTuning.defaults(),
                 ShieldFrequencyTuning.defaults(), shieldFeedback,
                 Optional.of(discovery.journal()),
-                Optional.of(new ShieldImpactBroadcastHook(
-                        server, ships, shields, shieldFeedback)));
+                Optional.of(HookFanout.shields(
+                        new ShieldImpactBroadcastHook(server, ships, shields, shieldFeedback), shipAlertFeed)));
         ships.lifecycle().addLifecycleListener(shieldPower);
         ShieldTickDriver shieldDriver = new ShieldTickDriver(shieldPower);
         DamageState damageState = new DamageState(DamageRuntimeConfig.defaults());
@@ -575,6 +592,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(atmosphereDoorProjection::onLifecycleTransition);
         registry.addCommitListener(atmosphereDoorProjection);
         damage.addCommitObserver(atmosphere);
+        // Issue #161: a committed plan that removed hull is a breach alert on the struck ship.
+        damage.addCommitObserver(shipAlertFeed);
         // Issue #29: gas rides on top of that published topology and never touches the mirror. It
         // is a lifecycle listener only — it learns about rooms from the published view and about
         // watts from the allocation solve, so there is nothing else for it to subscribe to.
@@ -682,12 +701,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // consumers of the same registry/allocation/damage collaborators WeaponSystem already uses;
         // see the constructors of LauncherSystem (Task 8), ProjectileSystem (Task 9), and
         // PointDefenseSystem (Task 11) for why each needs exactly these dependencies and no others.
-        ProjectileRegistry projectileRegistry = new ProjectileRegistry();
         // Issue #35 composes the sensor subsystem here, immediately before the guided-weapon
         // systems, because the lock-quality provider below is the seam it replaces: guidance now
         // steers by what the crew has earned rather than by how far away the target is.
         ShieldSnapshotSource shieldSnapshots = ShieldSnapshotSource.of(shields);
-        KnowledgeLedger knowledge = new KnowledgeLedger(SENSOR_BUDGET, DecayPolicy.DEFAULT);
         DiscoveredSubsystems discoveredSubsystems =
                 new DiscoveredSubsystems(SensorSweepBudget.DEFAULT.analysedTargetsPerObserver());
         SpoofOverlay spoofOverlay = new SpoofOverlay();
@@ -768,7 +785,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // The server's side of the causal record. A crew already sees why their own lock moved,
         // through the cause on their projection; this is the only place the target's identity
         // appears beside the reason, which is why it is a log and not a packet.
-        locks.useEventHook(new LockChangeDiagnostics());
+        locks.useEventHook(HookFanout.locks(new LockChangeDiagnostics(), shipAlertFeed));
         // Issue #26's DefaultLockQualityProvider said in its own javadoc that it was "deliberately
         // not real sensors" and named this issue as what replaces it. It is replaced rather than
         // wrapped: a range falloff underneath knowledge would let a ship lock a hull nobody has
@@ -823,13 +840,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // addEffectHook, added by this task — see ProjectileBroadcastHook's own javadoc for why no
         // ship-frame conversion (and therefore no VsShipAdapter dependency) is needed here.
         ProjectileBroadcastHook projectileBroadcast = new ProjectileBroadcastHook(server);
-        launchers.addEffectHook(projectileBroadcast);
+        // Issue #161: a launch is also an alert on the hull it was aimed at.
+        launchers.addEffectHook(HookFanout.projectiles(projectileBroadcast, shipAlertFeed));
         projectiles.addEffectHook(projectileBroadcast);
         pointDefense.addEffectHook(projectileBroadcast);
         // Firing is announced apart from interception: a miss is fired all the same, and until this
         // hook existed a mount's fire had no client-visible event at all. It needs the ship adapter
         // the intercept hook above does not, because a volley is ship-local geometry.
-        pointDefense.addFireHook(new PointDefenseFireBroadcastHook(server, ships));
+        pointDefense.addFireHook(HookFanout.volleys(new PointDefenseFireBroadcastHook(server, ships), shipAlertFeed));
         PowerTickDriver powerDriver = new PowerTickDriver(power, allocation, reactors);
         registry.addListener(power);
         registry.addListener(allocation);
@@ -927,6 +945,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         BridgeReadoutReplicationHook bridgeReadouts = new BridgeReadoutReplicationHook(
                 server, ships, stationProtocol, bridgeAlerts, helm, registry, reactors, stations,
                 shields, hazards, repairs, shieldPower, allocation);
+        // Issue #161: the typed ship alerts, aggregated before they are projected, routed by the
+        // station permission table, and delivered to seated crew and to crew standing aboard.
+        ShipAlertReplicationHook shipAlertReplication = new ShipAlertReplicationHook(
+                server, ships, stationProtocol, shipAlerts,
+                new ShipAlertConditions(bridgeAlerts, propulsion::solutionOf, registry,
+                        ship -> interference.field().bandAgainstSuite(ship, ships.tick())));
 
         // Issue #157: the committed propulsion solution reaches a client as exhaust, and as
         // nothing else. The hook supplies the frame and the addresses; what may be published is
@@ -1118,7 +1142,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 emergencyCables, emergencyCablePersister, repairTaskPersister,
                 sensorDriver, knowledge, scienceReplication, protection,
                 ewar, decoyLaunchers, decoyContacts, interference, spoofOverlay, spoofProjections,
-                locks, iff);
+                locks, iff, shipAlertReplication);
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
@@ -1371,6 +1395,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         Set<Long> sentScience = active.scienceReplication().publish(active.ships().tick());
         active.bridgeReadouts().publish(
                 active.ships().directory().activeShips(), active.ships().tick(), sentScience);
+        // Issue #161's alerts, after the commit and beside the readouts they complement.
+        active.shipAlerts().publish(active.ships().directory().activeShips(), active.ships().tick());
         active.flight().publish(
                 active.ships().physics(), active.ships().directory(), active.ships().tick());
         // P10, after the actuator frame: a client is told what the tick's committed solution is
@@ -1555,6 +1581,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             SpoofOverlay spoofOverlay,
             SpoofProjectionStore spoofProjections,
             LockSystem locks,
-            IffAssessor iff) {
+            IffAssessor iff,
+            ShipAlertReplicationHook shipAlerts) {
     }
 }

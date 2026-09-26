@@ -526,6 +526,63 @@ public final class VsShipAdapter {
     }
 
     /**
+     * The active ship a player is aboard, for Issue #161's HUD entitlement.
+     *
+     * <p>Candidates come from the same three questions, in the same order, that the client's
+     * {@code VsClientShipTransforms.shipCarrying} asks — mounted on, managed by, then any ship whose
+     * world volume contains the player — so the server never sends alerts for a ship other than the
+     * one that player's own HUD would draw. But the client may guess and the server may not: the
+     * third question is a loose world-space box, which a player in a small craft inside a larger
+     * hull's box, or in a shuttle in a carrier's bay, would satisfy for the wrong ship. So every
+     * candidate must also pass the membership rule the station proximity check already applies:
+     * the player, converted into that ship's own model space, lies within its voxel bound inflated
+     * by {@link #ABOARD_MARGIN_METRES}. A player the rule rejects for every candidate is aboard
+     * nothing.
+     *
+     * @param player the player
+     * @return the ship's key, empty when the player is aboard no active ship
+     */
+    public Optional<ShipKey> shipCarrying(ServerPlayer player) {
+        Objects.requireNonNull(player, "player");
+        List<Ship> candidates = new ArrayList<>(3);
+        Ship mounted = ValkyrienSkies.api().getShipMountedTo(player);
+        if (mounted != null) {
+            candidates.add(mounted);
+        }
+        Ship managing = ValkyrienSkies.getShipManagingEntity(player);
+        if (managing != null) {
+            candidates.add(managing);
+        }
+        for (Ship intersecting : ValkyrienSkies.getShipsIntersecting(
+                player.level(), player.getX(), player.getY(), player.getZ())) {
+            candidates.add(intersecting);
+        }
+        WorldPoint position = new WorldPoint(player.getX(), player.getY(), player.getZ());
+        for (Ship candidate : candidates) {
+            VsShipRecord record = byEngineId.get(candidate.getId());
+            if (record == null || record.state() != ShipLifecycleState.ACTIVE) {
+                continue;
+            }
+            AABBic voxels = candidate.getShipAABB();
+            ShipResult<ShipFrame> frame =
+                    VsConversions.frameOf(record.handle(), record.dimension(), candidate.getTransform());
+            if (voxels == null || !frame.isAvailable()) {
+                continue;
+            }
+            ModelPoint inModel = frame.orElseThrow().toModel(position);
+            if (inModel.x() >= voxels.minX() - ABOARD_MARGIN_METRES
+                    && inModel.x() <= voxels.maxX() + 1 + ABOARD_MARGIN_METRES
+                    && inModel.y() >= voxels.minY() - ABOARD_MARGIN_METRES
+                    && inModel.y() <= voxels.maxY() + 1 + ABOARD_MARGIN_METRES
+                    && inModel.z() >= voxels.minZ() - ABOARD_MARGIN_METRES
+                    && inModel.z() <= voxels.maxZ() + 1 + ABOARD_MARGIN_METRES) {
+                return Optional.of(record.handle().ship());
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
      * Issue #8's diagnostic surface: why the given key's tracked record last moved.
      *
      * <p>Combined with {@link ShipDirectory#resolve} (the current runtime binding and epoch, i.e.

@@ -223,6 +223,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   edge chevrons, lock rings, lead pips and stacked tags) from synthetic reports and a synthetic view in
   eight states, audits every frame's text for overlap, clipping and leaving the view with the client's
   own font, and times the overlay at its draw cap ([`docs/tactical-overlay.md`](docs/tactical-overlay.md)).
+  `verification/issue-161-ship-alerts/` draws the combat HUD and the console alert strips from
+  alerts pushed through the real `ShipAlertBook`, `ShipAlertProjector` and codec — a single alert, a
+  mixed burst, a saturating burst, three stations, colour-safe, text alternatives off and reduced
+  motion/flash — and audits every row's width with the client's own font
+  ([`docs/ship-alerts.md`](docs/ship-alerts.md)).
   Reach for one when an issue says its acceptance is judged from screenshots — and read what each one
   says it does *not* prove.
 - The main viewscreen capture matrix and 0/1/2-target timing record live in

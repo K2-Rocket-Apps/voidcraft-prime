@@ -84,7 +84,8 @@ class LockEwarBootstrapWiringTest {
                 "barrage jamming reaches the sweep only through the overlay");
         assertTrue(source.contains("active.locks().tick("),
                 "without this no lock ever acquires, degrades or breaks in production");
-        assertTrue(source.contains("locks.useEventHook(new LockChangeDiagnostics())"),
+        // Issue #161 fans the one hook slot out to the alert feed as well, diagnostics first.
+        assertTrue(source.contains("locks.useEventHook(HookFanout.locks(new LockChangeDiagnostics(), shipAlertFeed))"),
                 "without this the lock causal record has no consumer at all on the server");
         assertTrue(source.contains("active.decoyContacts().merge("),
                 "without this a decoy launcher spends power, heat and a cooldown to fill a store "

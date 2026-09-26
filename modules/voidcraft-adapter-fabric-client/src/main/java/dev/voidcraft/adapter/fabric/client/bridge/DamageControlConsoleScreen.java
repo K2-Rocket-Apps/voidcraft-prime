@@ -35,6 +35,8 @@ import net.minecraft.world.entity.player.Inventory;
  */
 public final class DamageControlConsoleScreen extends AbstractContainerScreen<DamageControlConsoleMenu> {
 
+    private final ConsoleAlertStrip alertStrip = new ConsoleAlertStrip();
+
     private static final int PANEL_BORDER = 0xFFFF8040;
     private static final int HEADING_COLOR = 0xFFFFCBA0;
 
@@ -223,5 +225,6 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
+        alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
     }
 }

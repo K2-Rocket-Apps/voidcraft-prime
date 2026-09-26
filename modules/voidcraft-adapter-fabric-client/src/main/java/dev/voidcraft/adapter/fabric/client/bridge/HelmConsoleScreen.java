@@ -44,6 +44,8 @@ import org.joml.Matrix4dc;
  */
 public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsoleMenu> {
 
+    private final ConsoleAlertStrip alertStrip = new ConsoleAlertStrip();
+
     private Inputs lastInputs;
     private HelmConsoleView lastView;
 
@@ -221,5 +223,6 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
+        alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
     }
 }
