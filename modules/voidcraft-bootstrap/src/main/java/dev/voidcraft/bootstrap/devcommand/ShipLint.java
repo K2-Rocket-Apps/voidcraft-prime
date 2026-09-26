@@ -73,7 +73,9 @@ final class ShipLint {
                     ctx.stations().stationsOf(ship.ship())));
             Optional<BlockRegion> hullExtent = ctx.shipBlocks().extentOf(ship).value();
             findings.addAll(ShipLintSurvivability.check(topology.get(), components,
-                    reactorKeys(ctx, components), hullExtent));
+                    reactorKeys(ctx, components), hullExtent,
+                    cell -> ctx.shipBlocks().sample(ship, cell).value(),
+                    ctx.compartmentTopology().dirty(ship.ship())));
         } else {
             findings.add(new ShipLintFinding(ShipLintSeverity.WARN,
                     "atmosphere.unpublished", "compartment topology is not published",
@@ -85,20 +87,28 @@ final class ShipLint {
                     "survivability.unpublished", "compartment topology is not published",
                     Optional.empty()));
         }
+        Optional<CompartmentPublishedView> cleanTopology = topology.filter(view ->
+                view.ownershipValid() && !view.dirty()
+                        && !ctx.compartmentTopology().dirty(ship.ship()));
+        Optional<PowerPublishedView> cleanPower = power.filter(view ->
+                view.ownershipValid() && !view.dirty()
+                        && !ctx.powerTopology().dirty(ship.ship()));
         fixtureClass.ifPresent(name -> findings.addAll(ShipLintConformance.check(
                 name, ctx.shipBlocks().occupiedBlockCountOf(ship),
                 ctx.registry().countOf(ship.ship()),
-                topology.isPresent() ? OptionalInt.of(topology.get().compartments().size())
+                cleanTopology.isPresent()
+                        ? OptionalInt.of(cleanTopology.get().compartments().size())
                         : OptionalInt.empty(),
-                observedSystemKinds(ctx, ship))));
+                observedSystemKinds(ctx, ship, cleanPower))));
         return new ShipLintReport(ship.ship(), fixtureClass,
                 Math.max(0L, System.nanoTime() - start), findings);
     }
 
     private static Map<String, Integer> observedSystemKinds(
-            DevCommandContext ctx, ShipHandle ship) {
+            DevCommandContext ctx, ShipHandle ship,
+            Optional<PowerPublishedView> cleanPower) {
         Map<String, Integer> counts = new HashMap<>();
-        ctx.powerTopology().published(ship.ship()).ifPresent(view ->
+        cleanPower.ifPresent(view ->
                 counts.put("power-network", view.members().size()));
         ctx.shields().snapshot(ship.ship()).value().ifPresent(bank ->
                 counts.put("shield-quadrant", (int) bank.regionList().stream()

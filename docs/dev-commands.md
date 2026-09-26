@@ -205,9 +205,9 @@ failures and `complete=true`.
 | Propulsion | A translation or rotation probe cannot be allocated, or removing one actuator loses an otherwise available maneuver. A powered trunk must be adjacent to each nozzle. Partial-authority warnings report requested and achieved axial force or torque, residual wrench magnitudes, and solver sweeps. |
 | Atmosphere | A built room is breached, lacks life support, or has no door path to another room; a built interior also needs an airlock route to vacuum. |
 | Shields | Every face needs an associated, power-fed emitter, and no face should be starved relative to the others. |
-| Damage survivability | All critical units of one type sharing one room, or all critical units on a definite outer extent face, creates one-hit failure risk. A critical unit outside the published extent fails at its own cell. A single reactor cannot prove room diversity and receives `WARN`. A critical unit inside the extent may still be exposed in a recess, so that hull-depth result remains `WARN`/incomplete. |
+| Damage survivability | All critical units of one type sharing one room, or all critical units on or beside a solid outer extent face, creates one-hit failure risk. A critical unit outside the published extent fails at its own cell. A single reactor cannot prove room diversity and receives `WARN`. At most 256 ship-local point samples, no farther than two cells from critical units, can prove that at least one unit is behind solid or published interior cells. Unclassified air, unavailable samples, and the probe cap return `WARN`/incomplete. |
 | Station access | A console must have a walking path from a published airlock through the room-door graph. |
-| ADR-0003 class | Compares blocks, components, compartments, and each defined system kind. Missing exact runtime measurements are `WARN` rather than invented counts. |
+| ADR-0003 class | Compares blocks, components, compartments, and each defined system kind. Missing exact runtime measurements, or measurements from dirty or ownership-invalid topology, are `WARN` rather than invented or stale counts. |
 
 The final `LINT_JSON` line is a single JSON object with `schemaVersion`, `ship`, optional
 `fixtureClass`, `elapsedNanos`, `complete`, and ordered `findings`. Each finding has `severity`,

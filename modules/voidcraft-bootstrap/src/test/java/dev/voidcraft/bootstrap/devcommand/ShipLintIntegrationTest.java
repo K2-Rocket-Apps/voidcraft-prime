@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.application.devcommand.ShipLintReport;
 import dev.voidcraft.application.devcommand.ShipLintSeverity;
+import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.component.ComponentCommandOrigin;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.helm.HelmIntent;
@@ -50,6 +51,34 @@ class ShipLintIntegrationTest {
                 f.code().equals("class.system.weapon-mount")
                         && f.severity() == ShipLintSeverity.FAIL
                         && f.message().contains("found 0")), report.findings().toString());
+    }
+
+    @Test
+    void classCountsFromDirtyTopologyCannotClaimAComparison() {
+        DevCommandFixtureHarness harness = new DevCommandFixtureHarness();
+        DevFixtureRig.install(harness.context(), harness.ship());
+        harness.drainPowerTopology();
+        var generator = harness.context().registry().recordsOf(harness.ship()).stream()
+                .filter(record -> record.typeId().equals(PowerTypes.GENERATOR))
+                .findFirst().orElseThrow();
+        assertTrue(harness.context().componentCommands().remove(
+                ComponentCommandOrigin.SERVER, generator.key(), harness.ship(),
+                generator.revision(), ComponentCause.FIXTURE,
+                harness.currentTick()).isAvailable());
+        assertTrue(harness.context().compartmentTopology().register(
+                harness.handle(), harness.currentTick()));
+        assertTrue(harness.context().powerTopology().dirty(harness.ship()));
+        assertTrue(harness.context().compartmentTopology().dirty(harness.ship()));
+
+        ShipLintReport report = new DevCommandGatewayImpl(harness.context())
+                .lint(harness.handle(), Optional.of("ship-patrol"));
+
+        assertTrue(report.findings().stream().anyMatch(f ->
+                f.code().equals("class.system.power-network")
+                        && f.severity() == ShipLintSeverity.WARN), report.findings().toString());
+        assertTrue(report.findings().stream().anyMatch(f ->
+                f.code().equals("class.compartments")
+                        && f.severity() == ShipLintSeverity.WARN), report.findings().toString());
     }
 
     @Test

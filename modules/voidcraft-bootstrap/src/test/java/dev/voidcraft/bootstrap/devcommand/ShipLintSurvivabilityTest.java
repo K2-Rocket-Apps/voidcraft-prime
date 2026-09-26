@@ -10,6 +10,8 @@ import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.model.atmosphere.CompartmentAggregates;
 import dev.voidcraft.model.atmosphere.CompartmentId;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
+import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
@@ -28,6 +30,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.ArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class ShipLintSurvivabilityTest {
@@ -126,6 +130,139 @@ class ShipLintSurvivabilityTest {
                 .findFirst().orElseThrow();
 
         assertEquals(ShipLintSeverity.WARN, finding.severity());
+    }
+
+    @Test
+    void boundedNeighbourSamplesProveAProtectedCriticalUnit() {
+        ComponentRecord first = record(1, PowerTypes.GENERATOR, FIRST);
+        ComponentRecord second = record(2, AtmosphereTypes.LIFE_SUPPORT, SECOND);
+        CompartmentPublishedView view = view(Map.of(
+                FIRST.offset(1, 0, 0), ROOM,
+                SECOND.offset(1, 0, 0), SECOND_ROOM));
+
+        List<ShipLintFinding> findings = ShipLintSurvivability.check(view,
+                List.of(first, second), Set.of(first.key()), Optional.of(EXTENT),
+                cell -> Optional.of(new BlockSample(cell,
+                        new BlockTypeId("minecraft", "stone"), true)));
+
+        assertTrue(findings.stream().anyMatch(f ->
+                f.code().equals("survivability.hull_protected")
+                        && f.severity() == ShipLintSeverity.PASS), findings.toString());
+    }
+
+    @Test
+    void unclassifiedAirBesideEveryCriticalUnitCannotProveHullProtection() {
+        ComponentRecord first = record(1, PowerTypes.GENERATOR, FIRST);
+        ComponentRecord second = record(2, AtmosphereTypes.LIFE_SUPPORT, SECOND);
+        CompartmentPublishedView view = view(Map.of(
+                FIRST.offset(1, 0, 0), ROOM,
+                SECOND.offset(1, 0, 0), SECOND_ROOM));
+
+        List<ShipLintFinding> findings = ShipLintSurvivability.check(view,
+                List.of(first, second), Set.of(first.key()), Optional.of(EXTENT),
+                cell -> Optional.of(BlockSample.empty(cell)));
+
+        assertTrue(findings.stream().anyMatch(f ->
+                f.code().equals("survivability.hull_depth_unproven")
+                        && f.severity() == ShipLintSeverity.WARN), findings.toString());
+    }
+
+    @Test
+    void recessedAirBeyondOneSolidSkinCannotProveHullProtection() {
+        ComponentRecord first = record(1, PowerTypes.GENERATOR, FIRST);
+        ComponentRecord second = record(2, AtmosphereTypes.LIFE_SUPPORT, SECOND);
+
+        List<ShipLintFinding> findings = ShipLintSurvivability.check(view(Map.of()),
+                List.of(first, second), Set.of(first.key()), Optional.of(EXTENT),
+                cell -> cell.equals(FIRST.offset(2, 0, 0))
+                        || cell.equals(SECOND.offset(2, 0, 0))
+                        ? Optional.of(BlockSample.empty(cell))
+                        : Optional.of(new BlockSample(cell,
+                                new BlockTypeId("minecraft", "stone"), true)));
+
+        assertTrue(findings.stream().anyMatch(f ->
+                f.code().equals("survivability.hull_depth_unproven")
+                        && f.severity() == ShipLintSeverity.WARN), findings.toString());
+    }
+
+    @Test
+    void outsideExtentSamplesCannotProveARecessIsProtected() {
+        ComponentRecord first = record(1, PowerTypes.GENERATOR,
+                new BlockCell(1, 2, 2));
+        ComponentRecord second = record(2, AtmosphereTypes.LIFE_SUPPORT,
+                new BlockCell(9, 2, 2));
+
+        List<ShipLintFinding> findings = ShipLintSurvivability.check(view(Map.of()),
+                List.of(first, second), Set.of(first.key()), Optional.of(EXTENT),
+                cell -> Optional.of(new BlockSample(cell,
+                        new BlockTypeId("minecraft", "stone"), true)));
+
+        assertTrue(findings.stream().noneMatch(f ->
+                f.code().equals("survivability.hull_protected")), findings.toString());
+    }
+
+    @Test
+    void everyCriticalUnitBesideASolidOuterExtentFaceFails() {
+        ComponentRecord first = record(1, PowerTypes.GENERATOR,
+                new BlockCell(1, 2, 2));
+        ComponentRecord second = record(2, AtmosphereTypes.LIFE_SUPPORT,
+                new BlockCell(9, 2, 2));
+
+        List<ShipLintFinding> findings = ShipLintSurvivability.check(view(Map.of()),
+                List.of(first, second), Set.of(first.key()), Optional.of(EXTENT),
+                cell -> Optional.of(new BlockSample(cell,
+                        new BlockTypeId("minecraft", "stone"), true)));
+
+        assertTrue(findings.stream().anyMatch(f ->
+                f.code().equals("survivability.outer_hull_cluster")
+                        && f.severity() == ShipLintSeverity.FAIL
+                        && f.cell().equals(Optional.of(first.placement().cell()))),
+                findings.toString());
+    }
+
+    @Test
+    void newerTopologyCannotProveHullDepthFromOlderRoomLookup() {
+        ComponentRecord first = record(1, PowerTypes.GENERATOR, FIRST);
+        ComponentRecord second = record(2, AtmosphereTypes.LIFE_SUPPORT, SECOND);
+
+        List<ShipLintFinding> findings = ShipLintSurvivability.check(view(Map.of()),
+                List.of(first, second), Set.of(first.key()), Optional.of(EXTENT),
+                cell -> Optional.of(new BlockSample(cell,
+                        new BlockTypeId("minecraft", "stone"), true)), true);
+
+        assertTrue(findings.stream().anyMatch(f ->
+                f.code().equals("survivability.unpublished")
+                        && f.severity() == ShipLintSeverity.WARN), findings.toString());
+        assertTrue(findings.stream().noneMatch(f ->
+                f.code().equals("survivability.hull_protected")), findings.toString());
+    }
+
+    @Test
+    void hullPointReadsStopAtTheirBudget() {
+        List<ComponentRecord> units = new ArrayList<>();
+        for (int index = 0; index < 9; index++) {
+            units.add(record(index + 1, PowerTypes.GENERATOR,
+                    new BlockCell(2 + index * 3, 20, 20)));
+        }
+        BlockRegion large = BlockRegion.between(new BlockCell(0, 0, 0),
+                new BlockCell(100, 100, 100));
+        AtomicInteger reads = new AtomicInteger();
+
+        List<ShipLintFinding> findings = ShipLintSurvivability.check(view(Map.of()),
+                units, Set.of(), Optional.of(large), cell -> {
+                    reads.incrementAndGet();
+                    if (cell.z() == 19 && cell.y() == 20
+                            && (cell.x() - 2) % 3 == 0) {
+                        return Optional.of(BlockSample.empty(cell));
+                    }
+                    return Optional.of(new BlockSample(cell,
+                            new BlockTypeId("minecraft", "stone"), true));
+                });
+
+        assertTrue(reads.get() <= 256, "point samples exceeded cap: " + reads.get());
+        assertTrue(findings.stream().anyMatch(f ->
+                f.code().equals("survivability.hull_budget")
+                        && f.severity() == ShipLintSeverity.WARN), findings.toString());
     }
 
     @Test
