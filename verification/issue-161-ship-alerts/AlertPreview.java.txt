@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.alert;
 
 import dev.voidcraft.adapter.fabric.alert.ShipAlertPacket;
+import dev.voidcraft.adapter.fabric.client.bridge.ConsoleAlertStrip;
 import dev.voidcraft.adapter.fabric.client.bridge.TacticalConsolePanel;
 import dev.voidcraft.adapter.fabric.client.bridge.TacticalConsoleSurface;
 import dev.voidcraft.client.alert.ShipAlertBoard;
@@ -245,19 +246,36 @@ public final class AlertPreview {
 
     /** ConsoleAlertStrip.draw's body after it has found the ship the player is aboard. */
     private static String strip(Font font, GuiGraphics graphics, Feed feed, int left, int top, int width, int height) {
-        ShipAlertBoard.Display display = feed.board().display(SHIP_ID, feed.drawTick(), ShipAlertBoard.CONSOLE_DISPLAY_CAP)
-                .orElseThrow();
+        // ConsoleAlertStrip.draw after it has found the ship: its own pure placement, not a copy.
+        ConsoleAlertStrip.Placement placement =
+                ConsoleAlertStrip.place(graphics.guiWidth(), graphics.guiHeight(), left, top, width, height);
+        String where = String.format("panel %dx%d at (%d,%d); ConsoleAlertStrip.place -> %s", width, height, left, top,
+                placement);
+        if (placement.lines() < 2) {
+            return where + "; strip NOT drawn (fewer than 2 lines of room)";
+        }
+        int rows = placement.rows();
+        ShipAlertBoard.Display display = feed.board().display(SHIP_ID, feed.drawTick(), Math.max(1, rows)).orElseThrow();
+        if (rows == 0) {
+            display = new ShipAlertBoard.Display(display.scope(), display.shipLevel(), List.of(),
+                    display.hidden() + display.rows().size());
+        }
         ShipAlertPresentation.Frame frame = feed.presentation().frame(display, feed.config(), feed.drawTick());
-        int lines = 1 + frame.rows().size() + (frame.hidden() > 0 ? 1 : 0);
-        int stripHeight = lines * ShipAlertDrawing.ROW_HEIGHT + 4;
-        int below = top + height + 2;
-        boolean fitsBelow = below + stripHeight <= graphics.guiHeight();
-        int y = fitsBelow ? below : Math.max(0, top - stripHeight - 2);
-        int drawn = ShipAlertDrawing.draw(graphics, font, frame, left, y, width, true);
-        int overlap = Math.max(0, Math.min(y + drawn, top + height) - Math.max(y, top));
-        String placement = String.format("panel %dx%d at (%d,%d); strip %s at y=%d h=%d; overlaps panel by %d px",
-                width, height, left, top, fitsBelow ? "BELOW" : "ABOVE (no room below)", y, drawn, overlap);
-        return placement + "\n" + describe(font, feed, display, frame, left, y, width, drawn);
+        int y = placement.yFor(frame);
+        int x = placement.x();
+        int drawn = ShipAlertDrawing.draw(graphics, font, frame, x, y, placement.width(), true);
+        // Rectangle intersection with the panel, in both axes.
+        int overlapX = Math.max(0, Math.min(x + placement.width(), left + width) - Math.max(x, left));
+        int overlapY = Math.max(0, Math.min(y + drawn, top + height) - Math.max(y, top));
+        int offScreen = Math.max(0, -y) + Math.max(0, y + drawn - graphics.guiHeight()) + Math.max(0, -x)
+                + Math.max(0, x + placement.width() - graphics.guiWidth());
+        boolean beside = x + placement.width() <= left || x >= left + width;
+        String side = beside ? (x >= left + width ? "BESIDE (right)" : "BESIDE (left)")
+                : placement.below() ? "BELOW" : "ABOVE";
+        return where + String.format("; strip %s at x=%d y=%d w=%d h=%d; overlaps panel by %dx%d px (area %d);"
+                        + " off screen by %d px", side, x, y, placement.width(), drawn, overlapX, overlapY,
+                overlapX * overlapY, offScreen)
+                + "\n" + describe(font, feed, display, frame, x, y, placement.width(), drawn);
     }
 
     /** What was drawn, and the client font's width of every string against the room it had. */
@@ -272,8 +290,8 @@ public final class AlertPreview {
                 Component.translatable(frame.shipLevelKey()));
         out.append("\n").append(fit("header", font, header, textWidth));
         for (ShipAlertPresentation.Row row : frame.rows()) {
-            out.append("\n").append(fit(String.format("row argb=%08X slide=%dpx", row.colorArgb(), row.slidePixels()),
-                    font, ShipAlertDrawing.rowText(row), textWidth - row.slidePixels()));
+            out.append("\n").append(fitRow(String.format("row argb=%08X slide=%dpx", row.colorArgb(), row.slidePixels()),
+                    font, row, textWidth - row.slidePixels()));
         }
         if (frame.hidden() > 0) {
             out.append("\n").append(fit("more", font, Component.translatable("voidcraft.ship_alert.more", frame.hidden()),
@@ -286,6 +304,27 @@ public final class AlertPreview {
         int w = font.width(text);
         return String.format("  %s: \"%s\" %d px of %d -> %s", what, ascii(text.getString()), w, room,
                 w <= room ? "fits" : "ELLIPSIZED");
+    }
+
+    /** A row: its full text's width, and what ShipAlertDrawing.rowLine actually drew in the room. */
+    private static String fitRow(String what, Font font, ShipAlertPresentation.Row row, int room) {
+        Component full = ShipAlertDrawing.rowText(row);
+        int w = font.width(full);
+        if (w <= room) {
+            return String.format("  %s: \"%s\" %d px of %d -> fits", what, ascii(full.getString()), w, room);
+        }
+        net.minecraft.util.FormattedCharSequence line = ShipAlertDrawing.rowLine(font, row, room);
+        return String.format("  %s: \"%s\" %d px of %d -> FITTED to \"%s\" %d px", what, ascii(full.getString()), w,
+                room, ascii(plain(line)), font.width(line));
+    }
+
+    private static String plain(net.minecraft.util.FormattedCharSequence sequence) {
+        StringBuilder text = new StringBuilder();
+        sequence.accept((index, style, codePoint) -> {
+            text.appendCodePoint(codePoint);
+            return true;
+        });
+        return text.toString();
     }
 
     /** The client log is not written as UTF-8 here; widths are always measured on the real string. */
@@ -305,10 +344,11 @@ public final class AlertPreview {
         StationPermissions permissions = StationPermissions.standard();
         List<Surface> surfaces = List.of(
                 new Surface("HUD (no subjects)", ShipAlertHud.WIDTH, Set.of()),
-                new Surface("Captain 216", 216, permissions.commandRoles().get(StationRoles.CAPTAIN)),
-                new Surface("Helm 216", 216, permissions.commandRoles().get(StationRoles.HELM)),
-                new Surface("Engineering 216", 216, permissions.commandRoles().get(StationRoles.ENGINEERING)),
-                new Surface("DamageControl 280", 280, permissions.commandRoles().get(StationRoles.DAMAGE_CONTROL)),
+                // Strips are widened to ConsoleAlertStrip.MIN_WIDTH (280) where the screen allows.
+                new Surface("Captain strip 280", 280, permissions.commandRoles().get(StationRoles.CAPTAIN)),
+                new Surface("Helm strip 280", 280, permissions.commandRoles().get(StationRoles.HELM)),
+                new Surface("Engineering strip 280", 280, permissions.commandRoles().get(StationRoles.ENGINEERING)),
+                new Surface("DamageControl strip 280", 280, permissions.commandRoles().get(StationRoles.DAMAGE_CONTROL)),
                 new Surface("Science 300", 300, permissions.commandRoles().get(StationRoles.SCIENCE)),
                 new Surface("Tactical 476", 476, permissions.commandRoles().get(StationRoles.TACTICAL)));
         LOGGER.info("SHIPALERTPREVIEW AUDIT text room = surface width - 6; worst row = [MAX LEVEL] KIND x9999 - subject;"
@@ -335,16 +375,21 @@ public final class AlertPreview {
                 if (!withSubject && !announced && !overview) {
                     continue;
                 }
-                int widest = withSubject ? realWidth : bareWidth;
+                ShipAlertPresentation.Row shown = withSubject ? withSubject(bare, realistic) : bare;
+                int widest = font.width(ShipAlertDrawing.rowText(shown));
                 if (widest > surface.width() - 6) {
-                    clipped.add(surface.name() + (withSubject ? " (with subject)" : ""));
+                    String fitted = plain(ShipAlertDrawing.rowLine(font, shown, surface.width() - 6));
+                    boolean kept = fitted.contains("[" + Component.translatable(level).getString() + "]")
+                            && fitted.contains("9999");
+                    clipped.add(surface.name() + " -> \"" + ascii(fitted) + "\" (level tag and count kept: "
+                            + kept + ")");
                 }
             }
             if (kind.visibility() == ShipAlertKind.Visibility.ANNOUNCED && typicalWidth > ShipAlertHud.WIDTH - 6) {
-                clipped.add("HUD even at x12 (" + typicalWidth + " px)");
+                clipped.add("HUD even at x12 (" + typicalWidth + " px of " + (ShipAlertHud.WIDTH - 6) + ")");
             }
             LOGGER.info("SHIPALERTPREVIEW AUDIT {} ({}) no-subject {} px, realistic-subject {} px ({}), worst-subject {} px;"
-                            + " ellipsized on: {}", kind, kind.visibility(), bareWidth, realWidth,
+                            + " fitted on: {}", kind, kind.visibility(), bareWidth, realWidth,
                     realistic.map(l -> ascii(Component.translatable(l.key(), l.args().toArray()).getString())).orElse("none"),
                     worstWidth, clipped.isEmpty() ? "nothing" : String.join(", ", clipped));
         }

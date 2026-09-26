@@ -161,8 +161,8 @@ for state in "${states[@]}"; do
     # where the strip lands relative to the panel is part of what they show. crop: w:h:x:y.
     case "${state}" in
         tactical-strip | engineering-strip | captain-strip) crop="crop=${width}:${height}:0:0" ;;
-        motion-flash) crop="crop=820:200:$(( width - 820 )):0" ;;
-        *) crop="crop=420:240:$(( width - 420 )):0" ;;
+        motion-flash) crop="crop=960:200:$(( width - 960 )):0" ;;
+        *) crop="crop=480:240:$(( width - 480 )):0" ;;
     esac
     ffmpeg -y -loglevel error -i "${raw}" -vf "${crop}" "${out}/${state}${suffix}.png" || exit 1
     rm -f "${raw}"

@@ -1,0 +1,296 @@
+SHIPALERTPREVIEW AUDIT text room = surface width - 6; worst row = [MAX LEVEL] KIND x9999 - subject; realistic subject = id 1234 or shipyard cell; worst subject = Long.MAX_VALUE id or Integer.MIN_VALUE cell
+SHIPALERTPREVIEW AUDIT HULL_BREACH (ANNOUNCED) no-subject 154 px, realistic-subject 352 px (deck cell -28669955, 128, 12290044), worst-subject 394 px; fitted on: DamageControl strip 280 -> "[CRITICAL] HULL BREACH x9999 - deck cell -286699~" (level tag and count kept: true)
+SHIPALERTPREVIEW AUDIT TORPEDO_INCOMING (SEATED) no-subject 180 px, realistic-subject 180 px (none), worst-subject 180 px; fitted on: nothing
+SHIPALERTPREVIEW AUDIT SHIELDS_COLLAPSED (ANNOUNCED) no-subject 188 px, realistic-subject 257 px (Starboard), worst-subject 257 px; fitted on: nothing
+SHIPALERTPREVIEW AUDIT DECOMPRESSION (LIGHTS) no-subject 166 px, realistic-subject 291 px (pressure path #1234), worst-subject 381 px; fitted on: DamageControl strip 280 -> "[CRITICAL] DECOMPRESSION x9999 - pressure path ~" (level tag and count kept: true)
+SHIPALERTPREVIEW AUDIT REACTOR_WARNING (LIGHTS) no-subject 176 px, realistic-subject 267 px (reactor #1234), worst-subject 357 px; fitted on: nothing
+SHIPALERTPREVIEW AUDIT COOLANT_LOW (LIGHTS) no-subject 154 px, realistic-subject 245 px (reactor #1234), worst-subject 335 px; fitted on: nothing
+SHIPALERTPREVIEW AUDIT FIRE (LIGHTS) no-subject 152 px, realistic-subject 350 px (deck cell -28669955, 128, 12290044), worst-subject 392 px; fitted on: DamageControl strip 280 -> "[CRITICAL] FIRE ABOARD x9999 - deck cell -2866995~" (level tag and count kept: true)
+SHIPALERTPREVIEW AUDIT PROPULSION_OFFLINE (SEATED) no-subject 192 px, realistic-subject 295 px (component #1234), worst-subject 385 px; fitted on: Helm strip 280 -> "[CRITICAL] PROPULSION OFFLINE x9999 - component ~" (level tag and count kept: true), Engineering strip 280 -> "[CRITICAL] PROPULSION OFFLINE x9999 - component ~" (level tag and count kept: true)
+SHIPALERTPREVIEW AUDIT POWER_OVERLOAD (LIGHTS) no-subject 168 px, realistic-subject 258 px (network #1234), worst-subject 348 px; fitted on: nothing
+SHIPALERTPREVIEW AUDIT SHIELD_FAULT (LIGHTS) no-subject 158 px, realistic-subject 227 px (Starboard), worst-subject 227 px; fitted on: nothing
+SHIPALERTPREVIEW AUDIT WEAPON_OVERHEATED (SEATED) no-subject 186 px, realistic-subject 289 px (component #1234), worst-subject 379 px; fitted on: nothing
+SHIPALERTPREVIEW AUDIT JAMMING_DETECTED (SEATED) no-subject 178 px, realistic-subject 178 px (none), worst-subject 178 px; fitted on: nothing
+SHIPALERTPREVIEW AUDIT TARGET_LOCK_LOST (SEATED) no-subject 178 px, realistic-subject 178 px (none), worst-subject 178 px; fitted on: nothing
+SHIPALERTPREVIEW AUDIT REACTOR_OFFLINE (LIGHTS) no-subject 172 px, realistic-subject 263 px (reactor #1234), worst-subject 353 px; fitted on: nothing
+SHIPALERTPREVIEW AUDIT SHIELDS_HIT (ANNOUNCED) no-subject 146 px, realistic-subject 215 px (Starboard), worst-subject 215 px; fitted on: nothing
+SHIPALERTPREVIEW AUDIT POINT_DEFENSE_ENGAGING (ANNOUNCED) no-subject 210 px, realistic-subject 210 px (none), worst-subject 210 px; fitted on: nothing
+SHIPALERTPREVIEW AUDIT header NOMINAL "SHIP CONDITION: NOMINAL" 122 px
+SHIPALERTPREVIEW AUDIT header CAUTION "SHIP CONDITION: CAUTION" 122 px
+SHIPALERTPREVIEW AUDIT header WARNING "SHIP CONDITION: WARNING" 122 px
+SHIPALERTPREVIEW AUDIT header CRITICAL "SHIP CONDITION: CRITICAL" 126 px
+SHIPALERTPREVIEW state hud-single gui 960x540 scale 2.0
+SHIPALERTPREVIEW   inputs: one shield hit on the FORWARD region, 30 ticks ago
+SHIPALERTPREVIEW   [HUD] server book: 1 occurrences raised, 1 live alerts, peak 1
+SHIPALERTPREVIEW   [HUD]   live SHIELDS_HIT CAUTION x1 subject=Forward expires in 30t
+SHIPALERTPREVIEW   [HUD] projected for Observer[id=7, seated=false, granted=[]]: scope HUD, 1 entries, rolledUp 0, 20 body bytes (+27 framing); round trip equal: true
+SHIPALERTPREVIEW   [HUD]   wire SHIELDS_HIT CAUTION x1 subject=- 30t left
+SHIPALERTPREVIEW   [HUD] client: arrived tick 1800, drawn tick 1818, cap 4, config AccessibilityConfig[motionReduced=false, flashReduced=false, shakeReduced=false, volumeScale=1.0, colorSafePalette=false, textAlternatives=true]
+SHIPALERTPREVIEW   [HUD] box x=734 y=6 w=220 h=26 text room 214 px; scope HUD, ship level CAUTION, 1 rows, hidden 0; header intensity 1.00
+SHIPALERTPREVIEW     header: "SHIP CONDITION: CAUTION" 122 px of 214 -> fits
+SHIPALERTPREVIEW     row argb=FFE0C040 slide=0px: "[CAUTION] SHIELDS HIT" 112 px of 214 -> fits
+SHIPALERTPREVIEW drew hud-single
+SHIPALERTPREVIEW state hud-mixed gui 960x540 scale 2.0
+SHIPALERTPREVIEW   inputs: 12 shield hits over the last 50 ticks across FORWARD/PORT/STARBOARD, a hull breach 10 ticks ago, 3 point-defense volleys, one torpedo launched at this hull 20 ticks ago; conditions: reactor #3 heat alarm (WARNING), light jamming (CAUTION)
+SHIPALERTPREVIEW   [HUD] server book: 17 occurrences raised, 6 live alerts, peak 6
+SHIPALERTPREVIEW   [HUD]   live HULL_BREACH CRITICAL x1 subject=deck cell -28669955, 128, 12290044 expires in 190t
+SHIPALERTPREVIEW   [HUD]   live TORPEDO_INCOMING CRITICAL x1 subject=- expires in 180t
+SHIPALERTPREVIEW   [HUD]   live REACTOR_WARNING WARNING x1 subject=reactor #3 held
+SHIPALERTPREVIEW   [HUD]   live JAMMING_DETECTED CAUTION x1 subject=- held
+SHIPALERTPREVIEW   [HUD]   live SHIELDS_HIT CAUTION x12 subject=- expires in 54t
+SHIPALERTPREVIEW   [HUD]   live POINT_DEFENSE_ENGAGING CAUTION x3 subject=- expires in 35t
+SHIPALERTPREVIEW   [HUD] projected for Observer[id=7, seated=false, granted=[]]: scope HUD, 3 entries, rolledUp 0, 33 body bytes (+27 framing); round trip equal: true
+SHIPALERTPREVIEW   [HUD]   wire HULL_BREACH CRITICAL x1 subject=- 190t left
+SHIPALERTPREVIEW   [HUD]   wire SHIELDS_HIT CAUTION x12 subject=- 54t left
+SHIPALERTPREVIEW   [HUD]   wire POINT_DEFENSE_ENGAGING CAUTION x3 subject=- 35t left
+SHIPALERTPREVIEW   [HUD] client: arrived tick 1800, drawn tick 1818, cap 4, config AccessibilityConfig[motionReduced=false, flashReduced=false, shakeReduced=false, volumeScale=1.0, colorSafePalette=false, textAlternatives=true]
+SHIPALERTPREVIEW   [HUD] box x=734 y=6 w=220 h=48 text room 214 px; scope HUD, ship level CRITICAL, 3 rows, hidden 0; header intensity 1.00
+SHIPALERTPREVIEW     header: "SHIP CONDITION: CRITICAL" 126 px of 214 -> fits
+SHIPALERTPREVIEW     row argb=FFFF3030 slide=0px: "[CRITICAL] HULL BREACH" 120 px of 214 -> fits
+SHIPALERTPREVIEW     row argb=FFE0C040 slide=0px: "[CAUTION] SHIELDS HIT x12" 134 px of 214 -> fits
+SHIPALERTPREVIEW     row argb=FFE0C040 slide=0px: "[CAUTION] POINT DEFENSE ENGAGING x3" 192 px of 214 -> fits
+SHIPALERTPREVIEW drew hud-mixed
+SHIPALERTPREVIEW state hud-saturating gui 960x540 scale 2.0
+SHIPALERTPREVIEW   inputs: every kind at once: breach at a shipyard cell, 3 torpedoes, AFT shields collapsed, 40 shield hits, 6 point-defense volleys, a lost lock; conditions: decompression on path #7 (CRITICAL), reactor #3 heat alarm (CRITICAL), reactor #3 coolant low, 5 fires, propulsion offline on thruster #88, overload on network #2, AFT shield fault, weapon #15 overheated, severe jamming, reactor #4 offline
+SHIPALERTPREVIEW   [HUD] server book: 52 occurrences raised, 16 live alerts, peak 16
+SHIPALERTPREVIEW   [HUD]   live HULL_BREACH CRITICAL x1 subject=deck cell -28669955, 128, 12290044 expires in 160t
+SHIPALERTPREVIEW   [HUD]   live TORPEDO_INCOMING CRITICAL x3 subject=- expires in 170t
+SHIPALERTPREVIEW   [HUD]   live SHIELDS_COLLAPSED CRITICAL x1 subject=Aft expires in 72t
+SHIPALERTPREVIEW   [HUD]   live DECOMPRESSION CRITICAL x1 subject=pressure path #7 held
+SHIPALERTPREVIEW   [HUD]   live REACTOR_WARNING CRITICAL x1 subject=reactor #3 held
+SHIPALERTPREVIEW   [HUD]   live COOLANT_LOW WARNING x1 subject=reactor #3 held
+SHIPALERTPREVIEW   [HUD]   live FIRE WARNING x5 subject=- held
+SHIPALERTPREVIEW   [HUD]   live PROPULSION_OFFLINE WARNING x1 subject=component #88 held
+SHIPALERTPREVIEW   [HUD]   live POWER_OVERLOAD WARNING x1 subject=network #2 held
+SHIPALERTPREVIEW   [HUD]   live SHIELD_FAULT WARNING x1 subject=Aft held
+SHIPALERTPREVIEW   [HUD]   live WEAPON_OVERHEATED WARNING x1 subject=component #15 held
+SHIPALERTPREVIEW   [HUD]   live JAMMING_DETECTED WARNING x1 subject=- held
+SHIPALERTPREVIEW   [HUD]   live TARGET_LOCK_LOST WARNING x1 subject=- expires in 90t
+SHIPALERTPREVIEW   [HUD]   live REACTOR_OFFLINE CAUTION x1 subject=reactor #4 held
+SHIPALERTPREVIEW   [HUD]   live SHIELDS_HIT CAUTION x40 subject=- expires in 59t
+SHIPALERTPREVIEW   [HUD]   live POINT_DEFENSE_ENGAGING CAUTION x6 subject=- expires in 35t
+SHIPALERTPREVIEW   [HUD] projected for Observer[id=7, seated=false, granted=[]]: scope HUD, 4 entries, rolledUp 0, 39 body bytes (+27 framing); round trip equal: true
+SHIPALERTPREVIEW   [HUD]   wire HULL_BREACH CRITICAL x1 subject=- 160t left
+SHIPALERTPREVIEW   [HUD]   wire SHIELDS_COLLAPSED CRITICAL x1 subject=- 72t left
+SHIPALERTPREVIEW   [HUD]   wire SHIELDS_HIT CAUTION x40 subject=- 59t left
+SHIPALERTPREVIEW   [HUD]   wire POINT_DEFENSE_ENGAGING CAUTION x6 subject=- 35t left
+SHIPALERTPREVIEW   [HUD] client: arrived tick 1800, drawn tick 1818, cap 4, config AccessibilityConfig[motionReduced=false, flashReduced=false, shakeReduced=false, volumeScale=1.0, colorSafePalette=false, textAlternatives=true]
+SHIPALERTPREVIEW   [HUD] box x=734 y=6 w=220 h=59 text room 214 px; scope HUD, ship level CRITICAL, 4 rows, hidden 0; header intensity 1.00
+SHIPALERTPREVIEW     header: "SHIP CONDITION: CRITICAL" 126 px of 214 -> fits
+SHIPALERTPREVIEW     row argb=FFFF3030 slide=0px: "[CRITICAL] HULL BREACH" 120 px of 214 -> fits
+SHIPALERTPREVIEW     row argb=FFFF3030 slide=0px: "[CRITICAL] SHIELDS COLLAPSED" 154 px of 214 -> fits
+SHIPALERTPREVIEW     row argb=FFE0C040 slide=0px: "[CAUTION] SHIELDS HIT x40" 134 px of 214 -> fits
+SHIPALERTPREVIEW     row argb=FFE0C040 slide=0px: "[CAUTION] POINT DEFENSE ENGAGING x6" 192 px of 214 -> fits
+SHIPALERTPREVIEW drew hud-saturating
+SHIPALERTPREVIEW state tactical-strip gui 960x540 scale 2.0
+SHIPALERTPREVIEW   inputs: every kind at once: breach at a shipyard cell, 3 torpedoes, AFT shields collapsed, 40 shield hits, 6 point-defense volleys, a lost lock; conditions: decompression on path #7 (CRITICAL), reactor #3 heat alarm (CRITICAL), reactor #3 coolant low, 5 fires, propulsion offline on thruster #88, overload on network #2, AFT shield fault, weapon #15 overheated, severe jamming, reactor #4 offline | observer: seated Tactical [WEAPONS, SHIELDS]
+SHIPALERTPREVIEW   [Tactical strip] server book: 52 occurrences raised, 16 live alerts, peak 16
+SHIPALERTPREVIEW   [Tactical strip]   live HULL_BREACH CRITICAL x1 subject=deck cell -28669955, 128, 12290044 expires in 160t
+SHIPALERTPREVIEW   [Tactical strip]   live TORPEDO_INCOMING CRITICAL x3 subject=- expires in 170t
+SHIPALERTPREVIEW   [Tactical strip]   live SHIELDS_COLLAPSED CRITICAL x1 subject=Aft expires in 72t
+SHIPALERTPREVIEW   [Tactical strip]   live DECOMPRESSION CRITICAL x1 subject=pressure path #7 held
+SHIPALERTPREVIEW   [Tactical strip]   live REACTOR_WARNING CRITICAL x1 subject=reactor #3 held
+SHIPALERTPREVIEW   [Tactical strip]   live COOLANT_LOW WARNING x1 subject=reactor #3 held
+SHIPALERTPREVIEW   [Tactical strip]   live FIRE WARNING x5 subject=- held
+SHIPALERTPREVIEW   [Tactical strip]   live PROPULSION_OFFLINE WARNING x1 subject=component #88 held
+SHIPALERTPREVIEW   [Tactical strip]   live POWER_OVERLOAD WARNING x1 subject=network #2 held
+SHIPALERTPREVIEW   [Tactical strip]   live SHIELD_FAULT WARNING x1 subject=Aft held
+SHIPALERTPREVIEW   [Tactical strip]   live WEAPON_OVERHEATED WARNING x1 subject=component #15 held
+SHIPALERTPREVIEW   [Tactical strip]   live JAMMING_DETECTED WARNING x1 subject=- held
+SHIPALERTPREVIEW   [Tactical strip]   live TARGET_LOCK_LOST WARNING x1 subject=- expires in 90t
+SHIPALERTPREVIEW   [Tactical strip]   live REACTOR_OFFLINE CAUTION x1 subject=reactor #4 held
+SHIPALERTPREVIEW   [Tactical strip]   live SHIELDS_HIT CAUTION x40 subject=- expires in 59t
+SHIPALERTPREVIEW   [Tactical strip]   live POINT_DEFENSE_ENGAGING CAUTION x6 subject=- expires in 35t
+SHIPALERTPREVIEW   [Tactical strip] projected for Observer[id=7, seated=true, granted=[WEAPONS, SHIELDS]]: scope STATION, 8 entries, rolledUp 1, 67 body bytes (+27 framing); round trip equal: true
+SHIPALERTPREVIEW   [Tactical strip]   wire HULL_BREACH CRITICAL x1 subject=- 160t left
+SHIPALERTPREVIEW   [Tactical strip]   wire TORPEDO_INCOMING CRITICAL x3 subject=- 170t left
+SHIPALERTPREVIEW   [Tactical strip]   wire SHIELDS_COLLAPSED CRITICAL x1 subject=Aft 72t left
+SHIPALERTPREVIEW   [Tactical strip]   wire SHIELD_FAULT WARNING x1 subject=Aft held
+SHIPALERTPREVIEW   [Tactical strip]   wire WEAPON_OVERHEATED WARNING x1 subject=component #15 held
+SHIPALERTPREVIEW   [Tactical strip]   wire JAMMING_DETECTED WARNING x1 subject=- held
+SHIPALERTPREVIEW   [Tactical strip]   wire TARGET_LOCK_LOST WARNING x1 subject=- 90t left
+SHIPALERTPREVIEW   [Tactical strip]   wire SHIELDS_HIT CAUTION x40 subject=- 59t left
+SHIPALERTPREVIEW   [Tactical strip] client: arrived tick 1800, drawn tick 1818, cap 3, config AccessibilityConfig[motionReduced=false, flashReduced=false, shakeReduced=false, volumeScale=1.0, colorSafePalette=false, textAlternatives=true]
+SHIPALERTPREVIEW   panel 476x266 at (242,137); ConsoleAlertStrip.place -> Placement[below=true, edge=405, width=476, lines=11, rows=3]; strip BELOW at y=405 h=59 w=476; overlaps panel by 0 px; off screen by 0 px
+SHIPALERTPREVIEW   [Tactical strip] box x=242 y=405 w=476 h=59 text room 470 px; scope STATION, ship level CRITICAL, 3 rows, hidden 6; header intensity 1.00
+SHIPALERTPREVIEW     header: "SHIP CONDITION: CRITICAL" 126 px of 470 -> fits
+SHIPALERTPREVIEW     row argb=FFFF3030 slide=0px: "[CRITICAL] HULL BREACH" 120 px of 470 -> fits
+SHIPALERTPREVIEW     row argb=FFFF3030 slide=0px: "[CRITICAL] TORPEDO INCOMING x3" 162 px of 470 -> fits
+SHIPALERTPREVIEW     row argb=FFFF3030 slide=0px: "[CRITICAL] SHIELDS COLLAPSED - Aft" 186 px of 470 -> fits
+SHIPALERTPREVIEW     more: "+6 more" 40 px of 470 -> fits
+SHIPALERTPREVIEW drew tactical-strip
+SHIPALERTPREVIEW state engineering-strip gui 960x540 scale 2.0
+SHIPALERTPREVIEW   inputs: every kind at once: breach at a shipyard cell, 3 torpedoes, AFT shields collapsed, 40 shield hits, 6 point-defense volleys, a lost lock; conditions: decompression on path #7 (CRITICAL), reactor #3 heat alarm (CRITICAL), reactor #3 coolant low, 5 fires, propulsion offline on thruster #88, overload on network #2, AFT shield fault, weapon #15 overheated, severe jamming, reactor #4 offline | observer: seated Engineering [POWER]
+SHIPALERTPREVIEW   [Engineering strip] server book: 52 occurrences raised, 16 live alerts, peak 16
+SHIPALERTPREVIEW   [Engineering strip]   live HULL_BREACH CRITICAL x1 subject=deck cell -28669955, 128, 12290044 expires in 160t
+SHIPALERTPREVIEW   [Engineering strip]   live TORPEDO_INCOMING CRITICAL x3 subject=- expires in 170t
+SHIPALERTPREVIEW   [Engineering strip]   live SHIELDS_COLLAPSED CRITICAL x1 subject=Aft expires in 72t
+SHIPALERTPREVIEW   [Engineering strip]   live DECOMPRESSION CRITICAL x1 subject=pressure path #7 held
+SHIPALERTPREVIEW   [Engineering strip]   live REACTOR_WARNING CRITICAL x1 subject=reactor #3 held
+SHIPALERTPREVIEW   [Engineering strip]   live COOLANT_LOW WARNING x1 subject=reactor #3 held
+SHIPALERTPREVIEW   [Engineering strip]   live FIRE WARNING x5 subject=- held
+SHIPALERTPREVIEW   [Engineering strip]   live PROPULSION_OFFLINE WARNING x1 subject=component #88 held
+SHIPALERTPREVIEW   [Engineering strip]   live POWER_OVERLOAD WARNING x1 subject=network #2 held
+SHIPALERTPREVIEW   [Engineering strip]   live SHIELD_FAULT WARNING x1 subject=Aft held
+SHIPALERTPREVIEW   [Engineering strip]   live WEAPON_OVERHEATED WARNING x1 subject=component #15 held
+SHIPALERTPREVIEW   [Engineering strip]   live JAMMING_DETECTED WARNING x1 subject=- held
+SHIPALERTPREVIEW   [Engineering strip]   live TARGET_LOCK_LOST WARNING x1 subject=- expires in 90t
+SHIPALERTPREVIEW   [Engineering strip]   live REACTOR_OFFLINE CAUTION x1 subject=reactor #4 held
+SHIPALERTPREVIEW   [Engineering strip]   live SHIELDS_HIT CAUTION x40 subject=- expires in 59t
+SHIPALERTPREVIEW   [Engineering strip]   live POINT_DEFENSE_ENGAGING CAUTION x6 subject=- expires in 35t
+SHIPALERTPREVIEW   [Engineering strip] projected for Observer[id=7, seated=true, granted=[POWER]]: scope STATION, 8 entries, rolledUp 2, 70 body bytes (+27 framing); round trip equal: true
+SHIPALERTPREVIEW   [Engineering strip]   wire HULL_BREACH CRITICAL x1 subject=- 160t left
+SHIPALERTPREVIEW   [Engineering strip]   wire SHIELDS_COLLAPSED CRITICAL x1 subject=Aft 72t left
+SHIPALERTPREVIEW   [Engineering strip]   wire REACTOR_WARNING CRITICAL x1 subject=reactor #3 held
+SHIPALERTPREVIEW   [Engineering strip]   wire COOLANT_LOW WARNING x1 subject=reactor #3 held
+SHIPALERTPREVIEW   [Engineering strip]   wire PROPULSION_OFFLINE WARNING x1 subject=component #88 held
+SHIPALERTPREVIEW   [Engineering strip]   wire POWER_OVERLOAD WARNING x1 subject=network #2 held
+SHIPALERTPREVIEW   [Engineering strip]   wire SHIELD_FAULT WARNING x1 subject=Aft held
+SHIPALERTPREVIEW   [Engineering strip]   wire REACTOR_OFFLINE CAUTION x1 subject=reactor #4 held
+SHIPALERTPREVIEW   [Engineering strip] client: arrived tick 1800, drawn tick 1818, cap 3, config AccessibilityConfig[motionReduced=false, flashReduced=false, shakeReduced=false, volumeScale=1.0, colorSafePalette=false, textAlternatives=true]
+SHIPALERTPREVIEW   panel 216x350 at (372,95); ConsoleAlertStrip.place -> Placement[below=true, edge=447, width=280, lines=8, rows=3]; strip BELOW at y=447 h=59 w=280; overlaps panel by 0 px; off screen by 0 px
+SHIPALERTPREVIEW   [Engineering strip] box x=372 y=447 w=280 h=59 text room 274 px; scope STATION, ship level CRITICAL, 3 rows, hidden 7; header intensity 1.00
+SHIPALERTPREVIEW     header: "SHIP CONDITION: CRITICAL" 126 px of 274 -> fits
+SHIPALERTPREVIEW     row argb=FFFF3030 slide=0px: "[CRITICAL] HULL BREACH" 120 px of 274 -> fits
+SHIPALERTPREVIEW     row argb=FFFF3030 slide=0px: "[CRITICAL] SHIELDS COLLAPSED - Aft" 186 px of 274 -> fits
+SHIPALERTPREVIEW     row argb=FFFF3030 slide=0px: "[CRITICAL] REACTOR WARNING - reactor #3" 215 px of 274 -> fits
+SHIPALERTPREVIEW     more: "+7 more" 40 px of 274 -> fits
+SHIPALERTPREVIEW drew engineering-strip
+SHIPALERTPREVIEW state captain-strip gui 960x540 scale 2.0
+SHIPALERTPREVIEW   inputs: every kind at once: breach at a shipyard cell, 3 torpedoes, AFT shields collapsed, 40 shield hits, 6 point-defense volleys, a lost lock; conditions: decompression on path #7 (CRITICAL), reactor #3 heat alarm (CRITICAL), reactor #3 coolant low, 5 fires, propulsion offline on thruster #88, overload on network #2, AFT shield fault, weapon #15 overheated, severe jamming, reactor #4 offline | observer: seated Captain [COMMAND] (OVERVIEW scope)
+SHIPALERTPREVIEW   [Captain strip] server book: 52 occurrences raised, 16 live alerts, peak 16
+SHIPALERTPREVIEW   [Captain strip]   live HULL_BREACH CRITICAL x1 subject=deck cell -28669955, 128, 12290044 expires in 160t
+SHIPALERTPREVIEW   [Captain strip]   live TORPEDO_INCOMING CRITICAL x3 subject=- expires in 170t
+SHIPALERTPREVIEW   [Captain strip]   live SHIELDS_COLLAPSED CRITICAL x1 subject=Aft expires in 72t
+SHIPALERTPREVIEW   [Captain strip]   live DECOMPRESSION CRITICAL x1 subject=pressure path #7 held
+SHIPALERTPREVIEW   [Captain strip]   live REACTOR_WARNING CRITICAL x1 subject=reactor #3 held
+SHIPALERTPREVIEW   [Captain strip]   live COOLANT_LOW WARNING x1 subject=reactor #3 held
+SHIPALERTPREVIEW   [Captain strip]   live FIRE WARNING x5 subject=- held
+SHIPALERTPREVIEW   [Captain strip]   live PROPULSION_OFFLINE WARNING x1 subject=component #88 held
+SHIPALERTPREVIEW   [Captain strip]   live POWER_OVERLOAD WARNING x1 subject=network #2 held
+SHIPALERTPREVIEW   [Captain strip]   live SHIELD_FAULT WARNING x1 subject=Aft held
+SHIPALERTPREVIEW   [Captain strip]   live WEAPON_OVERHEATED WARNING x1 subject=component #15 held
+SHIPALERTPREVIEW   [Captain strip]   live JAMMING_DETECTED WARNING x1 subject=- held
+SHIPALERTPREVIEW   [Captain strip]   live TARGET_LOCK_LOST WARNING x1 subject=- expires in 90t
+SHIPALERTPREVIEW   [Captain strip]   live REACTOR_OFFLINE CAUTION x1 subject=reactor #4 held
+SHIPALERTPREVIEW   [Captain strip]   live SHIELDS_HIT CAUTION x40 subject=- expires in 59t
+SHIPALERTPREVIEW   [Captain strip]   live POINT_DEFENSE_ENGAGING CAUTION x6 subject=- expires in 35t
+SHIPALERTPREVIEW   [Captain strip] projected for Observer[id=7, seated=true, granted=[COMMAND]]: scope OVERVIEW, 8 entries, rolledUp 8, 64 body bytes (+27 framing); round trip equal: true
+SHIPALERTPREVIEW   [Captain strip]   wire HULL_BREACH CRITICAL x1 subject=- 160t left
+SHIPALERTPREVIEW   [Captain strip]   wire TORPEDO_INCOMING CRITICAL x3 subject=- 170t left
+SHIPALERTPREVIEW   [Captain strip]   wire SHIELDS_COLLAPSED CRITICAL x1 subject=- 72t left
+SHIPALERTPREVIEW   [Captain strip]   wire DECOMPRESSION CRITICAL x1 subject=- held
+SHIPALERTPREVIEW   [Captain strip]   wire REACTOR_WARNING CRITICAL x1 subject=- held
+SHIPALERTPREVIEW   [Captain strip]   wire COOLANT_LOW WARNING x1 subject=- held
+SHIPALERTPREVIEW   [Captain strip]   wire FIRE WARNING x5 subject=- held
+SHIPALERTPREVIEW   [Captain strip]   wire PROPULSION_OFFLINE WARNING x1 subject=- held
+SHIPALERTPREVIEW   [Captain strip] client: arrived tick 1800, drawn tick 1818, cap 3, config AccessibilityConfig[motionReduced=false, flashReduced=false, shakeReduced=false, volumeScale=1.0, colorSafePalette=false, textAlternatives=true]
+SHIPALERTPREVIEW   panel 216x90 at (372,225); ConsoleAlertStrip.place -> Placement[below=true, edge=317, width=280, lines=19, rows=3]; strip BELOW at y=317 h=59 w=280; overlaps panel by 0 px; off screen by 0 px
+SHIPALERTPREVIEW   [Captain strip] box x=372 y=317 w=280 h=59 text room 274 px; scope OVERVIEW, ship level CRITICAL, 3 rows, hidden 13; header intensity 1.00
+SHIPALERTPREVIEW     header: "SHIP CONDITION: CRITICAL" 126 px of 274 -> fits
+SHIPALERTPREVIEW     row argb=FFFF3030 slide=0px: "[CRITICAL] HULL BREACH" 120 px of 274 -> fits
+SHIPALERTPREVIEW     row argb=FFFF3030 slide=0px: "[CRITICAL] TORPEDO INCOMING x3" 162 px of 274 -> fits
+SHIPALERTPREVIEW     row argb=FFFF3030 slide=0px: "[CRITICAL] SHIELDS COLLAPSED" 154 px of 274 -> fits
+SHIPALERTPREVIEW     more: "+13 more" 46 px of 274 -> fits
+SHIPALERTPREVIEW drew captain-strip
+SHIPALERTPREVIEW state colour-safe gui 960x540 scale 2.0
+SHIPALERTPREVIEW   inputs: every kind at once: breach at a shipyard cell, 3 torpedoes, AFT shields collapsed, 40 shield hits, 6 point-defense volleys, a lost lock; conditions: decompression on path #7 (CRITICAL), reactor #3 heat alarm (CRITICAL), reactor #3 coolant low, 5 fires, propulsion offline on thruster #88, overload on network #2, AFT shield fault, weapon #15 overheated, severe jamming, reactor #4 offline | colorSafePalette on
+SHIPALERTPREVIEW   [HUD] server book: 52 occurrences raised, 16 live alerts, peak 16
+SHIPALERTPREVIEW   [HUD]   live HULL_BREACH CRITICAL x1 subject=deck cell -28669955, 128, 12290044 expires in 160t
+SHIPALERTPREVIEW   [HUD]   live TORPEDO_INCOMING CRITICAL x3 subject=- expires in 170t
+SHIPALERTPREVIEW   [HUD]   live SHIELDS_COLLAPSED CRITICAL x1 subject=Aft expires in 72t
+SHIPALERTPREVIEW   [HUD]   live DECOMPRESSION CRITICAL x1 subject=pressure path #7 held
+SHIPALERTPREVIEW   [HUD]   live REACTOR_WARNING CRITICAL x1 subject=reactor #3 held
+SHIPALERTPREVIEW   [HUD]   live COOLANT_LOW WARNING x1 subject=reactor #3 held
+SHIPALERTPREVIEW   [HUD]   live FIRE WARNING x5 subject=- held
+SHIPALERTPREVIEW   [HUD]   live PROPULSION_OFFLINE WARNING x1 subject=component #88 held
+SHIPALERTPREVIEW   [HUD]   live POWER_OVERLOAD WARNING x1 subject=network #2 held
+SHIPALERTPREVIEW   [HUD]   live SHIELD_FAULT WARNING x1 subject=Aft held
+SHIPALERTPREVIEW   [HUD]   live WEAPON_OVERHEATED WARNING x1 subject=component #15 held
+SHIPALERTPREVIEW   [HUD]   live JAMMING_DETECTED WARNING x1 subject=- held
+SHIPALERTPREVIEW   [HUD]   live TARGET_LOCK_LOST WARNING x1 subject=- expires in 90t
+SHIPALERTPREVIEW   [HUD]   live REACTOR_OFFLINE CAUTION x1 subject=reactor #4 held
+SHIPALERTPREVIEW   [HUD]   live SHIELDS_HIT CAUTION x40 subject=- expires in 59t
+SHIPALERTPREVIEW   [HUD]   live POINT_DEFENSE_ENGAGING CAUTION x6 subject=- expires in 35t
+SHIPALERTPREVIEW   [HUD] projected for Observer[id=7, seated=false, granted=[]]: scope HUD, 4 entries, rolledUp 0, 39 body bytes (+27 framing); round trip equal: true
+SHIPALERTPREVIEW   [HUD]   wire HULL_BREACH CRITICAL x1 subject=- 160t left
+SHIPALERTPREVIEW   [HUD]   wire SHIELDS_COLLAPSED CRITICAL x1 subject=- 72t left
+SHIPALERTPREVIEW   [HUD]   wire SHIELDS_HIT CAUTION x40 subject=- 59t left
+SHIPALERTPREVIEW   [HUD]   wire POINT_DEFENSE_ENGAGING CAUTION x6 subject=- 35t left
+SHIPALERTPREVIEW   [HUD] client: arrived tick 1800, drawn tick 1818, cap 4, config AccessibilityConfig[motionReduced=false, flashReduced=false, shakeReduced=false, volumeScale=1.0, colorSafePalette=true, textAlternatives=true]
+SHIPALERTPREVIEW   [HUD] box x=734 y=6 w=220 h=59 text room 214 px; scope HUD, ship level CRITICAL, 4 rows, hidden 0; header intensity 1.00
+SHIPALERTPREVIEW     header: "SHIP CONDITION: CRITICAL" 126 px of 214 -> fits
+SHIPALERTPREVIEW     row argb=FFD55E00 slide=0px: "[CRITICAL] HULL BREACH" 120 px of 214 -> fits
+SHIPALERTPREVIEW     row argb=FFD55E00 slide=0px: "[CRITICAL] SHIELDS COLLAPSED" 154 px of 214 -> fits
+SHIPALERTPREVIEW     row argb=FFF0E442 slide=0px: "[CAUTION] SHIELDS HIT x40" 134 px of 214 -> fits
+SHIPALERTPREVIEW     row argb=FFF0E442 slide=0px: "[CAUTION] POINT DEFENSE ENGAGING x6" 192 px of 214 -> fits
+SHIPALERTPREVIEW drew colour-safe
+SHIPALERTPREVIEW state no-text-alternatives gui 960x540 scale 2.0
+SHIPALERTPREVIEW   inputs: every kind at once: breach at a shipyard cell, 3 torpedoes, AFT shields collapsed, 40 shield hits, 6 point-defense volleys, a lost lock; conditions: decompression on path #7 (CRITICAL), reactor #3 heat alarm (CRITICAL), reactor #3 coolant low, 5 fires, propulsion offline on thruster #88, overload on network #2, AFT shield fault, weapon #15 overheated, severe jamming, reactor #4 offline | textAlternatives off
+SHIPALERTPREVIEW   [HUD] server book: 52 occurrences raised, 16 live alerts, peak 16
+SHIPALERTPREVIEW   [HUD]   live HULL_BREACH CRITICAL x1 subject=deck cell -28669955, 128, 12290044 expires in 160t
+SHIPALERTPREVIEW   [HUD]   live TORPEDO_INCOMING CRITICAL x3 subject=- expires in 170t
+SHIPALERTPREVIEW   [HUD]   live SHIELDS_COLLAPSED CRITICAL x1 subject=Aft expires in 72t
+SHIPALERTPREVIEW   [HUD]   live DECOMPRESSION CRITICAL x1 subject=pressure path #7 held
+SHIPALERTPREVIEW   [HUD]   live REACTOR_WARNING CRITICAL x1 subject=reactor #3 held
+SHIPALERTPREVIEW   [HUD]   live COOLANT_LOW WARNING x1 subject=reactor #3 held
+SHIPALERTPREVIEW   [HUD]   live FIRE WARNING x5 subject=- held
+SHIPALERTPREVIEW   [HUD]   live PROPULSION_OFFLINE WARNING x1 subject=component #88 held
+SHIPALERTPREVIEW   [HUD]   live POWER_OVERLOAD WARNING x1 subject=network #2 held
+SHIPALERTPREVIEW   [HUD]   live SHIELD_FAULT WARNING x1 subject=Aft held
+SHIPALERTPREVIEW   [HUD]   live WEAPON_OVERHEATED WARNING x1 subject=component #15 held
+SHIPALERTPREVIEW   [HUD]   live JAMMING_DETECTED WARNING x1 subject=- held
+SHIPALERTPREVIEW   [HUD]   live TARGET_LOCK_LOST WARNING x1 subject=- expires in 90t
+SHIPALERTPREVIEW   [HUD]   live REACTOR_OFFLINE CAUTION x1 subject=reactor #4 held
+SHIPALERTPREVIEW   [HUD]   live SHIELDS_HIT CAUTION x40 subject=- expires in 59t
+SHIPALERTPREVIEW   [HUD]   live POINT_DEFENSE_ENGAGING CAUTION x6 subject=- expires in 35t
+SHIPALERTPREVIEW   [HUD] projected for Observer[id=7, seated=false, granted=[]]: scope HUD, 4 entries, rolledUp 0, 39 body bytes (+27 framing); round trip equal: true
+SHIPALERTPREVIEW   [HUD]   wire HULL_BREACH CRITICAL x1 subject=- 160t left
+SHIPALERTPREVIEW   [HUD]   wire SHIELDS_COLLAPSED CRITICAL x1 subject=- 72t left
+SHIPALERTPREVIEW   [HUD]   wire SHIELDS_HIT CAUTION x40 subject=- 59t left
+SHIPALERTPREVIEW   [HUD]   wire POINT_DEFENSE_ENGAGING CAUTION x6 subject=- 35t left
+SHIPALERTPREVIEW   [HUD] client: arrived tick 1800, drawn tick 1818, cap 4, config AccessibilityConfig[motionReduced=false, flashReduced=false, shakeReduced=false, volumeScale=1.0, colorSafePalette=false, textAlternatives=false]
+SHIPALERTPREVIEW   [HUD] box x=734 y=6 w=220 h=59 text room 214 px; scope HUD, ship level CRITICAL, 4 rows, hidden 0; header intensity 1.00
+SHIPALERTPREVIEW     header: "SHIP CONDITION: CRITICAL" 126 px of 214 -> fits
+SHIPALERTPREVIEW     row argb=FFFF3030 slide=0px: "HULL BREACH" 64 px of 214 -> fits
+SHIPALERTPREVIEW     row argb=FFFF3030 slide=0px: "SHIELDS COLLAPSED" 98 px of 214 -> fits
+SHIPALERTPREVIEW     row argb=FFE0C040 slide=0px: "SHIELDS HIT x40" 82 px of 214 -> fits
+SHIPALERTPREVIEW     row argb=FFE0C040 slide=0px: "POINT DEFENSE ENGAGING x6" 140 px of 214 -> fits
+SHIPALERTPREVIEW drew no-text-alternatives
+SHIPALERTPREVIEW state motion-flash gui 960x540 scale 2.0
+SHIPALERTPREVIEW   inputs: 12 shield hits over the last 50 ticks across FORWARD/PORT/STARBOARD, a hull breach 10 ticks ago, 3 point-defense volleys, one torpedo launched at this hull 20 ticks ago; conditions: reactor #3 heat alarm (WARNING), light jamming (CAUTION) | drawn 2 client ticks after the rows first appear, at the critical pulse's trough; left default settings, right motionReduced+flashReduced
+SHIPALERTPREVIEW   [HUD default] server book: 17 occurrences raised, 6 live alerts, peak 6
+SHIPALERTPREVIEW   [HUD default]   live HULL_BREACH CRITICAL x1 subject=deck cell -28669955, 128, 12290044 expires in 190t
+SHIPALERTPREVIEW   [HUD default]   live TORPEDO_INCOMING CRITICAL x1 subject=- expires in 180t
+SHIPALERTPREVIEW   [HUD default]   live REACTOR_WARNING WARNING x1 subject=reactor #3 held
+SHIPALERTPREVIEW   [HUD default]   live JAMMING_DETECTED CAUTION x1 subject=- held
+SHIPALERTPREVIEW   [HUD default]   live SHIELDS_HIT CAUTION x12 subject=- expires in 54t
+SHIPALERTPREVIEW   [HUD default]   live POINT_DEFENSE_ENGAGING CAUTION x3 subject=- expires in 35t
+SHIPALERTPREVIEW   [HUD default] projected for Observer[id=7, seated=false, granted=[]]: scope HUD, 3 entries, rolledUp 0, 33 body bytes (+27 framing); round trip equal: true
+SHIPALERTPREVIEW   [HUD default]   wire HULL_BREACH CRITICAL x1 subject=- 190t left
+SHIPALERTPREVIEW   [HUD default]   wire SHIELDS_HIT CAUTION x12 subject=- 54t left
+SHIPALERTPREVIEW   [HUD default]   wire POINT_DEFENSE_ENGAGING CAUTION x3 subject=- 35t left
+SHIPALERTPREVIEW   [HUD default] client: arrived tick 1807, drawn tick 1809, cap 4, config AccessibilityConfig[motionReduced=false, flashReduced=false, shakeReduced=false, volumeScale=1.0, colorSafePalette=false, textAlternatives=true]
+SHIPALERTPREVIEW   [HUD reduced] server book: 17 occurrences raised, 6 live alerts, peak 6
+SHIPALERTPREVIEW   [HUD reduced]   live HULL_BREACH CRITICAL x1 subject=deck cell -28669955, 128, 12290044 expires in 190t
+SHIPALERTPREVIEW   [HUD reduced]   live TORPEDO_INCOMING CRITICAL x1 subject=- expires in 180t
+SHIPALERTPREVIEW   [HUD reduced]   live REACTOR_WARNING WARNING x1 subject=reactor #3 held
+SHIPALERTPREVIEW   [HUD reduced]   live JAMMING_DETECTED CAUTION x1 subject=- held
+SHIPALERTPREVIEW   [HUD reduced]   live SHIELDS_HIT CAUTION x12 subject=- expires in 54t
+SHIPALERTPREVIEW   [HUD reduced]   live POINT_DEFENSE_ENGAGING CAUTION x3 subject=- expires in 35t
+SHIPALERTPREVIEW   [HUD reduced] projected for Observer[id=7, seated=false, granted=[]]: scope HUD, 3 entries, rolledUp 0, 33 body bytes (+27 framing); round trip equal: true
+SHIPALERTPREVIEW   [HUD reduced]   wire HULL_BREACH CRITICAL x1 subject=- 190t left
+SHIPALERTPREVIEW   [HUD reduced]   wire SHIELDS_HIT CAUTION x12 subject=- 54t left
+SHIPALERTPREVIEW   [HUD reduced]   wire POINT_DEFENSE_ENGAGING CAUTION x3 subject=- 35t left
+SHIPALERTPREVIEW   [HUD reduced] client: arrived tick 1807, drawn tick 1809, cap 4, config AccessibilityConfig[motionReduced=true, flashReduced=true, shakeReduced=false, volumeScale=1.0, colorSafePalette=false, textAlternatives=true]
+SHIPALERTPREVIEW   [HUD default] box x=502 y=18 w=220 h=48 text room 214 px; scope HUD, ship level CRITICAL, 3 rows, hidden 0; header intensity 0.45
+SHIPALERTPREVIEW     header: "SHIP CONDITION: CRITICAL" 126 px of 214 -> fits
+SHIPALERTPREVIEW     row argb=FFFF3030 slide=11px: "[CRITICAL] HULL BREACH" 120 px of 203 -> fits
+SHIPALERTPREVIEW     row argb=FFE0C040 slide=11px: "[CAUTION] SHIELDS HIT x12" 134 px of 203 -> fits
+SHIPALERTPREVIEW     row argb=FFE0C040 slide=11px: "[CAUTION] POINT DEFENSE ENGAGING x3" 192 px of 203 -> fits
+SHIPALERTPREVIEW   [HUD reduced] box x=734 y=18 w=220 h=48 text room 214 px; scope HUD, ship level CRITICAL, 3 rows, hidden 0; header intensity 1.00
+SHIPALERTPREVIEW     header: "SHIP CONDITION: CRITICAL" 126 px of 214 -> fits
+SHIPALERTPREVIEW     row argb=FFFF3030 slide=0px: "[CRITICAL] HULL BREACH" 120 px of 214 -> fits
+SHIPALERTPREVIEW     row argb=FFE0C040 slide=0px: "[CAUTION] SHIELDS HIT x12" 134 px of 214 -> fits
+SHIPALERTPREVIEW     row argb=FFE0C040 slide=0px: "[CAUTION] POINT DEFENSE ENGAGING x3" 192 px of 214 -> fits
+SHIPALERTPREVIEW drew motion-flash
