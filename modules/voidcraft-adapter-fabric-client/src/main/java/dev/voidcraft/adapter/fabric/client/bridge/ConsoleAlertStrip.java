@@ -27,6 +27,9 @@ public final class ConsoleAlertStrip {
     /** The narrowest the strip is drawn where the screen has room, in GUI pixels. */
     static final int MIN_WIDTH = 280;
 
+    /** The narrowest a strip beside a panel is drawn; below this it is not drawn at all. */
+    static final int MIN_SIDE_WIDTH = 150;
+
     private final ShipAlertPresentation presentation = new ShipAlertPresentation();
 
     /**
@@ -60,7 +63,8 @@ public final class ConsoleAlertStrip {
         }
         ShipAlertPresentation.Frame frame =
                 presentation.frame(shown, AccessibilityHolder.get(), ShipAlertClientState.tick());
-        ShipAlertDrawing.draw(graphics, minecraft.font, frame, left, placement.yFor(frame), placement.width(), true);
+        ShipAlertDrawing.draw(
+                graphics, minecraft.font, frame, placement.x(), placement.yFor(frame), placement.width(), true);
     }
 
     /**
@@ -72,6 +76,7 @@ public final class ConsoleAlertStrip {
      * the first draft clamping the strip to the top of the screen, over Tactical's title. It is at
      * least {@link #MIN_WIDTH} wide where the screen allows, so a 216-pixel station can still read
      * which reactor; the strip sits outside the panel, so widening it covers nothing of the console.
+     * With no room over or under a tall panel on a small GUI, it goes beside the panel instead.
      * Public and pure so the harness draws with this exact arithmetic rather than a copy.
      *
      * @param guiWidth the scaled screen width
@@ -87,22 +92,36 @@ public final class ConsoleAlertStrip {
         int above = top - 2;
         boolean under = below >= above;
         int lines = (Math.max(below, above) - 4) / ShipAlertDrawing.ROW_HEIGHT;
+        if (lines < 2) {
+            // No room over or under — a tall panel on a small GUI. Beside it, then, on the wider side,
+            // top-aligned with the panel, rather than leaving that seat with no strip at all.
+            int rightRoom = guiWidth - (left + width) - 4;
+            int leftRoom = left - 4;
+            int side = Math.min(MIN_WIDTH, Math.max(rightRoom, leftRoom));
+            if (side >= MIN_SIDE_WIDTH) {
+                int x = rightRoom >= leftRoom ? left + width + 2 : left - 2 - side;
+                int sideLines = (Math.min(height, guiHeight - top) - 4) / ShipAlertDrawing.ROW_HEIGHT;
+                int rows = Math.min(ShipAlertBoard.CONSOLE_DISPLAY_CAP, Math.max(0, sideLines - 2));
+                return new Placement(true, x, top, side, sideLines, rows);
+            }
+        }
         // Header, then rows, then possibly the "+n more" line.
         int rows = Math.min(ShipAlertBoard.CONSOLE_DISPLAY_CAP, Math.max(0, lines - 2));
         int stripWidth = Math.max(width, Math.min(MIN_WIDTH, guiWidth - left - 2));
-        return new Placement(under, under ? top + height + 2 : top - 2, stripWidth, lines, rows);
+        return new Placement(under, left, under ? top + height + 2 : top - 2, stripWidth, lines, rows);
     }
 
     /**
      * A strip's placement.
      *
-     * @param below whether it hangs under the panel rather than over it
+     * @param below whether it hangs down from {@code edge} (under or beside the panel) rather than up
+     * @param x its left edge
      * @param edge the panel-side edge it is anchored to: its top when below, its bottom when above
      * @param width its width
      * @param lines how many text lines fit
      * @param rows how many alert rows it may show
      */
-    public record Placement(boolean below, int edge, int width, int lines, int rows) {
+    public record Placement(boolean below, int x, int edge, int width, int lines, int rows) {
 
         /** @return the top edge for a frame of this many lines */
         public int yFor(ShipAlertPresentation.Frame frame) {

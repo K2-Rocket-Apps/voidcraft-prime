@@ -32,11 +32,23 @@ class ConsoleAlertStripTest {
                 int height = drawn * ShipAlertDrawing.ROW_HEIGHT + 4;
                 int y = placement.below() ? placement.edge() : placement.edge() - height;
                 String where = "screen " + screen[0] + "x" + screen[1] + " panel " + panel[0] + "x" + panel[1];
-                assertTrue(y + height <= top || y >= top + panel[1], "strip overlaps the panel at " + where);
+                int x = placement.x();
+                boolean clearVertically = y + height <= top || y >= top + panel[1];
+                boolean clearHorizontally = x + placement.width() <= left || x >= left + panel[0];
+                assertTrue(clearVertically || clearHorizontally, "strip overlaps the panel at " + where);
                 assertTrue(y >= 0 && y + height <= screen[1], "strip leaves the screen at " + where);
-                assertTrue(placement.width() >= panel[0], where);
+                assertTrue(x >= 0 && x + placement.width() <= screen[0], "strip leaves the screen at " + where);
             }
         }
+    }
+
+    @Test
+    @DisplayName("a tall console on a small GUI gets its strip beside it rather than none")
+    void tallPanelGetsASideStrip() {
+        ConsoleAlertStrip.Placement placement = ConsoleAlertStrip.place(640, 360, 212, 5, 216, 350);
+        assertEquals(212 + 216 + 2, placement.x());
+        assertEquals(ShipAlertBoard.CONSOLE_DISPLAY_CAP, placement.rows());
+        assertTrue(placement.width() >= ConsoleAlertStrip.MIN_SIDE_WIDTH);
     }
 
     @Test
