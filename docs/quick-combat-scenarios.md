@@ -95,8 +95,8 @@ that rather than claiming otherwise.
 The Resolute is at stations when a raider opens fire from her port beam. Its spinal mount collapses
 her port shield and walks through the Deck 6 armour toward the one conduit that feeds Deck 6 port
 (Issue #31's cascade, designed into this hull), and its torpedo follows. Deck 6 decompresses, the
-aft power run splits off with no generation, and the port thrusters and life support are starved;
-her alert strip says `HULL_BREACH`, `DECOMPRESSION`, `PROPULSION_OFFLINE`. Her damage controller
+aft power run splits off with no generation, and her thrusters on it are starved; her alert strip
+says `HULL_BREACH`, `DECOMPRESSION`, `PROPULSION_OFFLINE`. Her damage controller
 works the conduit, component and hull-seal orders through `RepairSystem`, the power graph rejoins,
 the pilot presses Forward to prove the repaired thrusters actually take throttle, and her gunner
 locks the raider and returns fire. The outcome is `Resolute RECOVERED`, which requires no actuator

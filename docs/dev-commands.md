@@ -785,13 +785,17 @@ production and what is substituted; the design is
 `scripts/combat-scenarios-live.sh <dogfight|ambush|damage-control> [--stop-restart]` is its live
 check: a dedicated server and a development client under Xvfb, where the client types the one
 command and then only watches. It records `build/reports/combat-scenarios/<name>/<name>.mp4` beside
-the server and client logs. With `--stop-restart` it then stops the scenario, starts it again from
-the same server, stops it again and records `ship list` and `forceload query`. The client-side
+the server and client logs. It then checks, from the server's own log, that exactly one start came
+from the player and that the scenario completed. With `--stop-restart` it also stops the scenario,
+starts it again from the same server and stops it again, and checks that both runs completed, both
+stops reported a complete cleanup with no problem, `ship list` found no ship after either stop, and
+`forceload query` found no forced chunk. It exits non-zero if any check fails. The client-side
 witness it copies in (`verification/combat-scenarios/ScenarioWitness.java.txt`) only types commands
 and counts frames and bytes; it is restored on exit. Do not run another Gradle build while it runs:
 the server loads classes lazily from `build/classes`, and a build that recompiles them under it hands
 the server a stale scenario catalog and then a `NoClassDefFoundError`, which a player's command
-reports as nothing at all. The script refuses to start while one is running.
+reports as nothing at all. The script refuses to start while one is running, or while any other
+development server from this checkout is up.
 
 ## Manual test walkthrough
 

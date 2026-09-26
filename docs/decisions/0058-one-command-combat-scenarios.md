@@ -47,9 +47,18 @@ The presses are exactly those a person at a console makes:
 | Damage Control | `RepairSystem.start` on the server's own work orders | `RepairSystem`'s validation, hazard gate, duration and revision-fenced commit; discovery re-authors |
 
 Outcomes are read back from the same registries the inspect commands read. `Raider DISABLED`
-requires its weapons and array to be served 0 W **and** its contact on the enemy to have aged out
-**and** its gunner's Launch press to be refused at the console (`NO_DESIGNATION`) — not "no power"
-alone, because an unpowered tube still launches (#239).
+requires all of: its launcher and array served 0 W with no generation on the launcher's network,
+read from an allocation that exists (a ship deleted from under the scenario is not "dark"); its
+spinal mount unable to fire — destroyed, or unpowered with whatever charge its capacitor held spent
+by its own gunner's Fire press and a last press rejected `INSUFFICIENT_RESOURCE`; its contact on
+the enemy aged out; and its gunner's Launch press refused at the console with `NO_DESIGNATION`.
+"No power" alone is not enough: an unpowered tube still launches (#239), and a capacitor keeps its
+charge — the in-process dogfight shows the raider firing that last charge after its plant is gone.
+A subsystem consequence means a thruster the allocator can no longer feed; a recovery means those
+same thrusters take throttle again on a Forward press that was actually drained. The ambush's
+two-attacker claim is checked, not narrated: each raider's hits are attributed through the damage
+pipeline's own cause references (`weapon:<mount>`, `projectile:<round>`), recorded as the gunner's
+press produces them.
 
 ## Decision D2 — Crew are server-origin station seats; the roster waives only what needs a body
 
@@ -64,9 +73,10 @@ Repair has no server-seat equivalent: `FabricRepairAccess` requires a live `Serv
 the tool within reach. `RepairAccessPort` documents itself as serving "players, automation, NPC
 crew, and future repair drones", so `ScenarioCrewRoster` is composed in front of the player ports,
 always, and is empty unless a scenario enlists someone. An enlisted crew member is admitted without
-a tool in hand, a reach check and a player's permission level, **only for the ship they crew**, and
-their material is escrowed, consumed or refunded from a locker exactly once. Every other check is
-`RepairSystem`'s own. Every other actor goes to the player ports unchanged
+holding the recipe's tool (of any kind), a reach check and a player's permission level, **only for
+the ship they crew**, and their material is escrowed, consumed or refunded from a locker exactly
+once. The script restocks that locker before each order, so material is not a constraint for scenario
+crew as it is for a player. Every other check is `RepairSystem`'s own. Every other actor goes to the player ports unchanged
 (`ScenarioCrewRosterTest`).
 
 These are scripted demonstrations, not NPC crew and not enemy AI (#46, #47): no crew member
@@ -93,7 +103,9 @@ grants something.
 tick in P3, after the station drain, so a script reads last tick's committed state and its presses
 drain next tick as a console's do. A run moves `SETUP → READY → RUNNING → COMPLETED | FAILED |
 CANCELLED`, then `CLEANUP → CLEANED` when stopped. At most 16 steps finish per tick; nothing sleeps,
-blocks, spawns a thread or a process. Every waiting step has a timeout (at most 6000 ticks) and a
+blocks, spawns a thread or a process. An exception outside a step fails the run, never the server
+tick. An ended run keeps its crews seated (and so its locks and sensor observers) until it is
+stopped; a run that fails before any ship exists cleans itself up and frees the slot at once. Every waiting step has a timeout (at most 6000 ticks) and a
 diagnosis, so a stall ends the run with a line such as "timed out after 1200 ticks waiting for
 Raider's lock on Resolute to settle and hold; lock ACQUIRING (cause ...)". A failed or completed run
 leaves its battlefield standing for inspection. One run at a time.
@@ -101,23 +113,30 @@ leaves its battlefield standing for inspection. One run at a time.
 Everything a run takes — force-loaded chunks, pads, ships, the observer's position and game mode,
 seats, damage watches, claims — is recorded at the moment it is taken in `ScenarioResources` and
 released newest first on `stop` (and on server shutdown), continuing past a failing release and
-reporting it. `DogfightScenarioIntegrationTest` stops a completed dogfight, asserts no force-load,
+reporting it — including a ship the engine still has after `vs delete`, and an observer who is
+offline. An observer who disconnects is put back before the server saves them; one who was offline
+at stop is put back when they rejoin. `DogfightScenarioIntegrationTest` stops a completed dogfight, asserts no force-load,
 pad, ship, claim, roster entry, damage watch, open seat or projectile is left, and starts it again.
 
 ## Decision D5 — Staging uses the same substitutions ADR-0055 and ADR-0057 did, and says so
 
 - **Ship creation and deletion.** Valkyrien Skies 2.4.11 publishes no create or delete API, so a
   plate is assembled with the assembler item (`VsTestShipFixture`, as `ship spawnfixture` does),
-  the ship is named with `ServerShip.setSlug`, and it is deleted with `vs delete @v[slug=...]`.
-  Ships are placed once, when created; nothing moves them afterwards.
+  the ship is named with `ServerShip.setSlug` (`voidcraft-<scope>-<ship>`, so an operator can find
+  it), and it is deleted with `vs delete @v[id=<engine id>]` — by id, which is unique, from the
+  plate's ticket, so a stop before discovery still deletes exactly that ship. Ships are placed once,
+  when created; nothing moves them afterwards.
 - **Hull blocks** are committed with `ShipBlockPort.commit`, the path `fixture cascade` uses; every
   component is then authored by discovery from those blocks.
 - **Reactor caps.** A placed warp core declares 1024 W and sheds heat for about 538 W (#241), so
   each ship's engineer caps its cores at 450 W through its Engineering station before combat.
-- **The arena.** The survey tries in front of, left of, right of and behind the player, and
-  refuses a candidate that touches shipyard space, would reach the build limit or has an entity
-  in it. Pads are laid on top of the highest surface in the footprint, so they never replace a
-  block, and removed on stop only where the pad block still stands.
+- **The arena.** The survey tries in front of, left of, right of and behind the player. Each
+  candidate is force-loaded and judged only once all of its chunks are loaded, because a heightmap
+  of a chunk that is not loaded reads as the build floor. A candidate is refused when it touches
+  shipyard space, would reach the build limit, has no ground, or has an entity or any ship in it
+  (Valkyrien Skies' `getIntersecting`), each with the reason; a roofed dimension is refused. Pads
+  are laid on top of the highest surface in the footprint, so they never replace a block, and
+  removed on stop only where the pad block still stands.
 - **Packed ice.** Pads are packed ice, as in ADR-0057 D3: on ordinary ground a hull this tall tips
   when its engines fire. This is the terrain, not a physics change.
 - **Geometry.** The raider stands 190 m off, beyond the torpedo's ~153 m arming run and inside the
@@ -142,6 +161,29 @@ lock, fire, launch, await consequence, repair, proven thrust, camera cut, narrat
 is written once and used by all three scenarios, so a fourth scenario is a list of those steps, not
 a copy of #171.
 
+## Independent review
+
+Three reviewers in separate agent contexts (same model family; cross-model review was not asked for)
+read the change with different briefs: production architecture and correctness, scenario honesty
+and the live harness, and a player's world and the UX. Their findings, all fixed and re-run:
+
+- the live ambush could not start: `Raider A` became a slug with a space, which the fixture
+  rejects; the fake stage never checked, so the in-process test passed (the fake now enforces the
+  same rule);
+- `DISABLED` ignored a charged capacitor, accepted any local refusal, and counted a vanished ship
+  as dark; `RECOVERED` could pass with nothing starved; a Helm burn could pass without moving (the
+  in-process harness now integrates published thrust, with damping standing in for pad friction);
+  the ambush's multi-attacker claim was narrated, not checked;
+- cleanup said "complete" when a ship survived `vs delete` or the observer was offline, and a stop
+  before discovery leaked the engine ship;
+- the survey read unloaded chunks as the build floor, could not see a player's parked ship, and a
+  "no safe arena" failure blocked the next attempt;
+- seats lapsed once a run ended, a drain record filled and stopped answering, a torpedo launch was
+  matched to an older round, reactor-cap presses were never retried, each side's gunners could hit
+  their own side, and the narrator scanned every component every tick (now only after a commit);
+- the live script could kill an unrelated dev server, did not restore `server.properties`, and did
+  not assert what a stop left behind.
+
 ## Consequences
 
 - One command replaces ADR-0057's manual walkthrough for watching a fight. ADR-0057's rig stays:
@@ -158,6 +200,16 @@ a copy of #171.
   first attacker's watermark; the ambush commits both raiders' hits against one hull.
 - **A camera cannot be closer than ~70 m to either ship** in a 190 m engagement while keeping both
   loaded at the default 128 m load distance; the cuts sit at that limit.
+- **A spinal mount tunnels.** After its first hit, a fixed mount's later shots go down the channel
+  the first one cut and touch nothing; each such shot is announced with how far both hulls have
+  turned and moved since they were fitted, which is how the two live geometry defects below were
+  found. The torpedoes do the finishing work.
+- **Two live-only geometry defects**, both invisible in-process: the raider stood on the 7 × 7
+  assembler plate with its centre of mass behind it, so a sub-degree lean sent its return beam past
+  the Resolute (fixed with corner legs); and its plant sat a block above and behind the centre of
+  mass its guided rounds' craters lead to, so on two of four live runs the rounds tunnelled past it
+  and the dogfight failed after seven volleys (fixed by laying the plant on the measured centre of
+  mass, x −4.25, y 9.5, z launcherZ + 5.0).
 
 ## What was not verified
 
