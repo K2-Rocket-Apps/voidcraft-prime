@@ -282,9 +282,12 @@ jobs:
   hull-client-evidence:
     name: Issue 134 client smoke and hull evidence
     if: >-
+      !cancelled() && needs.build.result == 'success' &&
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository
-    needs: build
+    # The two listeners share one VM. Run the client after the server's 50 ms
+    # shipyard-lint timing gate so screenshot capture cannot skew that sample.
+    needs: [build, dedicated-server-smoke]
     runs-on: [self-hosted, Linux, X64, voidcraft-prime]
     timeout-minutes: 90
 
