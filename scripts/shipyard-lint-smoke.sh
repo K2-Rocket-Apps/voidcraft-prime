@@ -107,10 +107,12 @@ clean, ship_class, broken = reports
 assert all(report["schemaVersion"] == 1 for report in reports)
 assert len({report["ship"] for report in reports}) == 1
 assert not any(f["severity"] == "FAIL" for f in clean["findings"]), clean
+assert clean["complete"] is False, "developer rig omits pitch and crew interior"
 assert any(f["code"] == "class.blocks" and f["severity"] == "FAIL"
            for f in ship_class["findings"]), ship_class
 assert any(f["code"] == "propulsion.absent" and f["severity"] == "FAIL"
            for f in broken["findings"]), broken
+assert broken["complete"] is False, "removed fixture skips multiple subsystem checks"
 assert clean["elapsedNanos"] < 50_000_000, clean["elapsedNanos"]
 with open(samples_path, "w", encoding="utf-8") as out:
     for report in reports:
