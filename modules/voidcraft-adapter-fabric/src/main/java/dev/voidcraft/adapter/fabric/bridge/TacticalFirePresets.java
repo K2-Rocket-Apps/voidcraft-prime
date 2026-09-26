@@ -1,0 +1,126 @@
+package dev.voidcraft.adapter.fabric.bridge;
+
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.lock.TargetRef;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.CommandTarget;
+import dev.voidcraft.model.station.SessionKey;
+import dev.voidcraft.model.station.StationCommandKind;
+import dev.voidcraft.model.station.StationCommandKinds;
+import dev.voidcraft.model.station.StationRole;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * What the Tactical console's fire and launch keys ask for (Issue #235).
+ *
+ * <p>Until this existed the console built both envelopes itself with one fixed aim, ship-local
+ * {@code +Z}, and launched with no target. Both shipped munitions steer by lock, so every console
+ * launch was refused as {@code NO_TARGET_FOR_GUIDED_ROUND}, and every mount facing any other way
+ * than {@code +Z} was refused as out of arc. The launch button could never succeed.
+ *
+ * <p>Now each key aims its mount along the axis the mount was built facing — the rule
+ * {@code /voidcraftdev fire} applies through the same pipeline (ADR-0055 D2) — and a launch names
+ * the seat's current designation as its target. A launch with nothing designated is refused here,
+ * by name, before anything is submitted: a round with no target is a round the launcher would
+ * refuse anyway, and saying "nothing designated" is the useful half of that refusal.
+ *
+ * <p>Nothing here decides an outcome. The target is a ship the seat's own knowledge resolved; the
+ * launcher, the guidance, the lock quality, and the damage are all still the server pipeline's.
+ */
+public final class TacticalFirePresets {
+
+    /** The ship has no weapon mount for the fire key to fire. */
+    public static final String NO_WEAPON_MOUNT = "NO_WEAPON_MOUNT";
+    /** The ship has no launcher mount for the launch key to launch from. */
+    public static final String NO_LAUNCHER_MOUNT = "NO_LAUNCHER_MOUNT";
+    /** The seat has designated nothing it can still see, so a guided round has nothing to follow. */
+    public static final String NO_DESIGNATION = "NO_DESIGNATION";
+
+    private TacticalFirePresets() {
+    }
+
+    /** What one key press resolved to: an envelope to submit, or a named refusal. */
+    public sealed interface Press permits Submit, Refused {
+    }
+
+    /**
+     * An envelope body the console submits through the station pipeline.
+     *
+     * @param kind the command kind
+     * @param target the mount the command names
+     * @param payload the aim, and for a launch the target
+     */
+    public record Submit(StationCommandKind kind, CommandTarget target, CommandPayload payload) implements Press {
+        public Submit {
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(target, "target");
+            Objects.requireNonNull(payload, "payload");
+        }
+    }
+
+    /**
+     * A press the console refuses before submitting anything.
+     *
+     * @param reason one of this class's named reasons
+     */
+    public record Refused(String reason) implements Press {
+        public Refused {
+            Objects.requireNonNull(reason, "reason");
+        }
+    }
+
+    /**
+     * The fire key: the ship's primary weapon mount, aimed along its own forward.
+     *
+     * @param source the server's bridge status
+     * @param ship the ship the console is on
+     * @return the envelope body, or a named refusal
+     */
+    public static Press weaponFire(BridgeStatusSource source, ShipKey ship) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(ship, "ship");
+        Optional<Long> mount = source.primaryWeaponMountComponentKey(ship);
+        Optional<ModelVector> forward = mount.flatMap(key -> source.mountForward(ship, key));
+        if (forward.isEmpty()) {
+            return new Refused(NO_WEAPON_MOUNT);
+        }
+        return new Submit(
+                StationCommandKinds.WEAPON_REQUEST_FIRE,
+                new CommandTarget.OnComponent(new ComponentKey(mount.orElseThrow())),
+                new CommandPayload.WeaponFireRequestPayload(forward.orElseThrow()));
+    }
+
+    /**
+     * The launch key: the ship's primary launcher, aimed along its own forward, at the seat's
+     * designation.
+     *
+     * @param source the server's bridge status
+     * @param session the seat's session
+     * @param ship the ship the console is on
+     * @param role the seat's role
+     * @return the envelope body, or a named refusal
+     */
+    public static Press launch(BridgeStatusSource source, SessionKey session, ShipKey ship, StationRole role) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(session, "session");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(role, "role");
+        Optional<Long> mount = source.primaryLauncherMountComponentKey(ship);
+        Optional<ModelVector> forward = mount.flatMap(key -> source.mountForward(ship, key));
+        if (forward.isEmpty()) {
+            return new Refused(NO_LAUNCHER_MOUNT);
+        }
+        Optional<ShipKey> designated = source.designatedTarget(session, ship, role);
+        if (designated.isEmpty()) {
+            return new Refused(NO_DESIGNATION);
+        }
+        return new Submit(
+                StationCommandKinds.LAUNCHER_REQUEST_LAUNCH,
+                new CommandTarget.OnComponent(new ComponentKey(mount.orElseThrow())),
+                new CommandPayload.LauncherFireRequestPayload(
+                        Optional.of(new TargetRef(designated.orElseThrow())), forward.orElseThrow()));
+    }
+}

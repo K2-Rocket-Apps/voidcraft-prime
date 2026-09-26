@@ -63,10 +63,16 @@ The attack principal is the one `StationAttackPrincipal.from(AdmittedCommand)` m
 actor, so whether the hit commits is decided by the server's configured damage claims
 (`DamageProtectionPolicies.configured`), never by the verb.
 
-`fire` differs from today's Tactical console in two ways, both deliberate: it aims each mount along
-its own authored `forward` and names the target ship for a guided launch. The console aims every
-mount along ship-local `+Z` and launches with no target, so it cannot launch a guided round at all
-— filed as [Issue #235](https://github.com/CrazyMan28/voidcraft-prime/issues/235).
+`fire` differs from the Tactical console as this record was first written in two ways, both
+deliberate: it aims each mount along its own authored `forward` and names the target ship for a
+guided launch. The console then aimed every mount along ship-local `+Z` and launched with no
+target, so it could not launch a guided round at all — filed as
+[Issue #235](https://github.com/CrazyMan28/voidcraft-prime/issues/235). **Since Issue #235 the
+console does both too:** `TacticalFirePresets` aims each mount along its `forward` and names the
+ship behind the seat's own designation, resolved through a contact the seat still has plotted, and
+refuses a launch with nothing designated by name (`NO_DESIGNATION`) before submitting anything. The
+remaining difference is where the target comes from — the developer names it, a crew member has to
+have designated it.
 
 Refusals are named: `MOUNT_NOT_FOUND`, `NOT_A_WEAPON`, `NO_FIRE_CONTROL_STATION`,
 `NO_DAMAGE_CONTROL_STATION`, a held lease, a submission-stage code, and afterwards the handler's own.

@@ -18,6 +18,7 @@ import dev.voidcraft.domain.sensor.ObserverKnowledge;
 import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
 import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.helm.AssistFlags;
 import dev.voidcraft.model.helm.ControlAuthoritySnapshot;
@@ -30,6 +31,7 @@ import dev.voidcraft.model.sensor.ObserverId;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.viewscreen.ViewscreenCameraStatus;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationRole;
@@ -303,6 +305,46 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     @Override
     public Optional<Long> primaryLauncherMountComponentKey(ShipKey ship) {
         return firstComponentKey(ship, LauncherTypes.LAUNCHER_CAPABILITY);
+    }
+
+    @Override
+    public Optional<ModelVector> mountForward(ShipKey ship, long component) {
+        Objects.requireNonNull(ship, "ship");
+        var record = components.get(new ComponentKey(component), ship);
+        return record.isAvailable()
+                ? Optional.of(record.orElseThrow().placement().forward())
+                : Optional.empty();
+    }
+
+    @Override
+    public Optional<ShipKey> designatedTarget(SessionKey session, ShipKey ship, StationRole role) {
+        return designatedShip(knowledge, designations, Objects.requireNonNull(session, "session"),
+                Objects.requireNonNull(ship, "ship"), Objects.requireNonNull(role, "role"));
+    }
+
+    /**
+     * The ship behind the seat's designation, while the seat still has its contact plotted.
+     *
+     * <p>Keyed exactly as {@link #nextDesignation} keys it, and filtered to the seat's own ship and
+     * role, so one player's two seats never launch at each other's designations. Package-visible
+     * so the rule is tested without a server.
+     */
+    static Optional<ShipKey> designatedShip(
+            KnowledgeLedger knowledge,
+            TargetDesignationRegistry designations,
+            SessionKey session,
+            ShipKey ship,
+            StationRole role) {
+        ObserverId observer = new ObserverId(session.session());
+        Optional<ObserverKnowledge> held = knowledge.knowledgeOf(observer)
+                .filter(seat -> seat.context().ship().equals(ship) && seat.context().role().equals(role));
+        if (held.isEmpty()) {
+            return Optional.empty();
+        }
+        return designations.of(observer)
+                .flatMap(designation -> held.get().byToken(designation.contact()))
+                .filter(contact -> contact.state().plotted())
+                .map(ContactRecord::target);
     }
 
     @Override

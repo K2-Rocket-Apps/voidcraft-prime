@@ -226,6 +226,23 @@ final class BridgeStationDiagnostics {
     }
 
     /**
+     * Reports a key press the console itself refused before submitting anything (Issue #235).
+     *
+     * @param role what the console is for
+     * @param level the console's level
+     * @param pos the console's stored position
+     * @param reason the named refusal
+     */
+    static void reportLocalRefusal(StationRole role, ServerLevel level, BlockPos pos, String reason) {
+        Objects.requireNonNull(reason, "reason");
+        if (!worthLogging(level, pos, "command", "local/" + reason)) {
+            return;
+        }
+        log("{} console at {} in {} refused a key press before submitting it: {}. Nothing was sent.",
+                describe(role), pos, dimensionOf(level), reason);
+    }
+
+    /**
      * Reports an interaction that arrived while no station gateway was installed.
      *
      * @param role what the console is for

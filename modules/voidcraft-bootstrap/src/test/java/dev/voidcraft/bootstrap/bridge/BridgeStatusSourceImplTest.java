@@ -183,6 +183,54 @@ class BridgeStatusSourceImplTest {
                 ledger, designations, SESSION, OWN_SHIP, StationRoles.SCIENCE).isEmpty());
     }
 
+    @Test
+    @DisplayName("Issue #235: a launch targets the ship behind the seat's designation")
+    void designationResolvesToTheDesignatedShip() {
+        register(OBSERVER);
+        acquire(new ShipKey(900L));
+        long chosen = acquire(new ShipKey(901L));
+
+        assertEquals(Optional.empty(), designatedShip(), "nothing designated, nothing to launch at");
+        designate(chosen);
+        assertEquals(Optional.of(new ShipKey(901L)), designatedShip());
+    }
+
+    @Test
+    @DisplayName("Issue #235: a designation whose contact the seat has lost aims at nothing")
+    void aLostDesignationAimsAtNothing() {
+        register(OBSERVER);
+        long chosen = acquire(new ShipKey(901L));
+        designate(chosen);
+        ledger.knowledgeOf(OBSERVER).orElseThrow().put(held(chosen).inState(ContactState.LOST), NOW);
+
+        assertEquals(Optional.empty(), designatedShip());
+    }
+
+    @Test
+    @DisplayName("Issue #235: another seat's designation, ship, or role is never this console's target")
+    void designationIsKeyedByTheSeat() {
+        ObserverId other = new ObserverId(77L);
+        register(OBSERVER);
+        register(other);
+        long mine = acquire(new ShipKey(900L));
+        ledger.observe(other, observation(new ShipKey(950L)));
+        long theirs = ledger.knowledgeOf(other).orElseThrow().of(new ShipKey(950L)).orElseThrow().token().value();
+        designations.designate(other, TargetDesignation.ofHull(new ContactToken(theirs), NOW));
+
+        assertEquals(Optional.empty(), designatedShip(), "the other seat's designation is not this seat's");
+        designate(mine);
+        assertEquals(Optional.of(new ShipKey(900L)), designatedShip());
+        assertTrue(BridgeStatusSourceImpl.designatedShip(
+                ledger, designations, SESSION, new ShipKey(4242L), StationRoles.TACTICAL).isEmpty());
+        assertTrue(BridgeStatusSourceImpl.designatedShip(
+                ledger, designations, SESSION, OWN_SHIP, StationRoles.SCIENCE).isEmpty());
+    }
+
+    private Optional<ShipKey> designatedShip() {
+        return BridgeStatusSourceImpl.designatedShip(
+                ledger, designations, SESSION, OWN_SHIP, StationRoles.TACTICAL);
+    }
+
     private Optional<Long> next() {
         return BridgeStatusSourceImpl.nextDesignation(
                 ledger, designations, SESSION, OWN_SHIP, StationRoles.TACTICAL);
