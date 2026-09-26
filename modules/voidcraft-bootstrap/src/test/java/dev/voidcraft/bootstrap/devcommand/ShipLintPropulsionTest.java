@@ -122,6 +122,32 @@ class ShipLintPropulsionTest {
         assertEquals(ShipLintSeverity.WARN, findings.get(0).severity());
     }
 
+    @Test
+    void torqueCoupledAxisStillProbesLossOfDominantActuator() {
+        List<ActuatorSample> coupled = List.of(
+                sample(1, new ModelPoint(0.5, 1.5, 0.5), new ModelVector(1, 0, 0), 100),
+                sample(2, new ModelPoint(0.5, -49.5, 0.5), new ModelVector(1, 0, 0), 2),
+                sample(3, new ModelPoint(0.5, 0.5, 0.5), new ModelVector(0, 1, 0), 100));
+        MassProperties mass = new MassProperties(100, new ModelPoint(0.5, 0.5, 0.5));
+        InertiaTensor inertia = new InertiaTensor(100, 0, 0, 0, 100, 0, 0, 0, 100);
+
+        List<ShipLintFinding> findings = ShipLintPropulsion.check(coupled, mass, inertia);
+
+        assertTrue(findings.stream().anyMatch(f ->
+                f.code().equals("propulsion.single_actuator")
+                        && f.message().contains("starboard")
+                        && f.cell().equals(Optional.of(new BlockCell(0, 1, 0)))),
+                findings.toString());
+    }
+
+    private static ActuatorSample sample(
+            long id, ModelPoint point, ModelVector direction, double thrust) {
+        return new ActuatorSample(ActuatorDescriptor.of(new ComponentKey(id),
+                ActuatorClass.MANEUVERING_THRUSTER, point, direction, thrust,
+                Optional.empty()), ComponentOperatingState.OPERATIONAL, 1,
+                ActuatorControlState.ENABLED, 1);
+    }
+
     private static ActuatorSample sample(long id, double x) {
         return new ActuatorSample(
                 ActuatorDescriptor.of(new ComponentKey(id), ActuatorClass.MANEUVERING_THRUSTER,

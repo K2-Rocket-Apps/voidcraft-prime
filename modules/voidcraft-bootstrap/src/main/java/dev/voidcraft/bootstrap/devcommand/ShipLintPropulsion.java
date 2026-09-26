@@ -10,6 +10,7 @@ import dev.voidcraft.model.propulsion.AllocationOutcome;
 import dev.voidcraft.model.propulsion.AllocationResult;
 import dev.voidcraft.model.propulsion.AllocationSettings;
 import dev.voidcraft.model.propulsion.ControlAllocator;
+import dev.voidcraft.model.propulsion.FeasibleActuator;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerAllocator;
 import dev.voidcraft.model.power.PowerAttachedLoad;
@@ -134,11 +135,14 @@ final class ShipLintPropulsion {
                     continue;
                 }
                 lossProbes++;
-                List<ActuatorSample> afterLoss = samples.stream()
+                // Feasibility reduction only depends on each sample and this fixed
+                // demand. Removing one key cannot change another actuator's health,
+                // alignment, power, or ordering, so reuse the already reduced set.
+                List<FeasibleActuator> afterLoss = feasible.feasible().stream()
                         .filter(sample -> !sample.descriptor().key().equals(command.key()))
                         .toList();
-                ActuatorFeasibility remaining = ActuatorFeasibility.reduce(
-                        afterLoss, demand.forceNewtons());
+                ActuatorFeasibility remaining = new ActuatorFeasibility(
+                        afterLoss, Map.of());
                 AllocationResult replacement = ControlAllocator.allocate(demand, remaining, centre,
                         AllocationSettings.scaledTo(remaining.feasible(), centre));
                 if (support(replacement, axis) > support * 0.01) {
