@@ -8,6 +8,11 @@ forced by a real system behaving as shipped. The evidence that each beat happens
 does not — is in
 [`verification/issue-171-combat-scenario/README.md`](../verification/issue-171-combat-scenario/README.md).
 
+The engagement is built twice, and the two rigs differ. "The two ships", "Crew" and "Starting
+geometry" below describe the **in-process** rig, `CascadeEngagement`, which runs on every build.
+[The live rig](#the-live-rig) describes what `scripts/combat-scenario-smoke.sh` builds on a real
+dedicated server, and how it differs.
+
 Nothing here is balance. The scenario proves the loop runs end to end on production systems. It does
 not claim the fight is fun, fair, or tuned.
 
@@ -164,14 +169,37 @@ run: the raider's round has to be armed by the time it reaches the *Resolute*. A
     `NO_DESIGNATION`, and no round leaves. Every part of this is read from committed state, not
     from a health bar.
 
+## The live rig
+
+`scripts/combat-scenario-layout.py` prints every block the live run places. The server then
+discovers every component in the fight from a placed block; nothing is registered by hand. The live
+rig differs from the in-process one where a real Valkyrien Skies world, a real client, or a real
+player's body forced it:
+
+| In-process | Live | Why |
+|---|---|---|
+| Pod: two 512 W generators and a 33-conduit plate at `y` 15–21 | Three placed `reactor_core` blocks at `(-1, 16, -1..1)` in a 60-conduit plate at `x = -1`, `y` 14–22, `z` -3–3; survey array at `(-2, 15, 1)`; a pod shield emitter at `(-2, 18, 0)` | A placed core declares 1024 W and sheds about 538 W ([#241](https://github.com/CrazyMan28/voidcraft-prime/issues/241)). Every core is capped at 450 W before the fight, so three carry what two uprated generators did. |
+| Four consoles on Deck 1 | Helm `(8, 13, 6)` and Tactical `(9, 13, 6)` on the roof; the Deck 1 Helm is removed | Deck 1 is one block tall, and a player standing at a console has to fit. The roof also keeps the player out of the Deck 6 region the return fire opens. |
+| Two braking thrusters; the pilot presses Forward, Back, All Stop | Four `main_engine` blocks at `(3, 5, 2)`, `(9, 5, 2)`, `(3, 7, 2)`, `(8, 7, 2)` facing north; the pilot presses Forward, then All Stop | A 2.4 kt landed hull needs main engines to move at all. They sit at the centre of mass's height, balanced about its `x`, and the hull stands on packed ice, because ground friction otherwise tips it over. It slides after All Stop, so the fight starts wherever it came to rest. |
+| A 15 × 15 raider box, six layers deep | A wall 30 columns wide (`z` from the launcher's line −10 to +19) and 8 layers deep (`x` -7–0: reinforced deepslate armour at `x = 0`, hull plating behind), on stone ballast, with two cores at `(-6, 9, lz+4..5)` on its measured centre of mass, four shield emitters, and its Tactical console behind the wall | The raider is assembled on the ground and has to stay upright. The Helm slide yaws the *Resolute* by up to about 1°, which moves the spinal mount's fixed axis about 3 m sideways by 200 m. |
+| Standoff at the arming run, about 153 m | 200 m west of the aim point, shifted 6 m along `+Z` | Valkyrien Skies only sends a ship to a client within its `shipLoadDistance`, which the run raises to 320 m. 200 m clears the arming run with margin. |
+| Five seated crew, every seat `PHYSICAL` | One real client, `Gunner`, `PHYSICAL` at Helm and then Tactical; the raider's crew is `/voidcraftdev fire` from a `SERVER` seat at the raider's own Tactical station | One client can be recorded. The raider has no AI (#46, #47), and ADR-0055's server seat is the station pipeline without proximity. |
+| The crew are placed at their consoles | `Gunner` is put aboard by `/tp`, made an operator (a repair needs permission level 2), put in creative, and given night vision | Walking aboard a moving hull is not what this issue proves. Creative keeps the only witness alive through the return fire. |
+| The damage controller repairs from a crew kit through `RepairSystem.start` | `Gunner` holds a Conduit Splicer and a Power Conduit and right-clicks each conduit the return fire destroyed | The production repair gateway, as a player uses it. Which conduit is destroyed varies by a cell between runs, so the script repairs what was actually lost. |
+| — | The server console caps every warp core on both ships at 450 W before the fight | #241. The caps are developer commands, not an Engineering station. |
+
+The live run's verdicts are decided only from committed state the server itself prints: `inspect`
+output, the bridge console diagnostics, the command-drain lines, and `execute if block` against the
+world. The client's own log supplies what the player was shown.
+
 ## What "done" means for each beat
 
 A beat is demonstrated only when committed authoritative state proves it: a registry, an
 allocation, a published topology, a projectile registry, a shield bank, a block sample, a lock
 registry, a ledger. An event the scenario raised itself does not count. The in-process run asserts
 every beat on every `./gradlew build` (`CascadeEngagementTest`). The live run
-(`scripts/combat-scenario-smoke.sh`) asserts the beats a headless dedicated server can show, from
-its own `inspect` output. The verification record lists every beat against both runs, and names
+(`scripts/combat-scenario-smoke.sh`) asserts every beat it can observe on a dedicated server with a
+real client connected, from the server's own output and the client's log. The verification record lists every beat against both runs, and names
 what each run cannot show.
 
 ## Revisions while building

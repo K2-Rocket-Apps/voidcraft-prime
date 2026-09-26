@@ -1,0 +1,89 @@
+ok   beat 1: the crew member's own client reports standing aboard a ship (put there by /tp)
+ok   beat 1: the server saw a real client join
+ok   beat 2: the Helm console seated the player and holds its control lease
+ok   beat 2: the seat is PHYSICAL, at Helm, holding a lease
+ok   beat 2: the client has the Helm console screen open
+ok   beat 2: the Helm token went to the player's lease
+ok   beat 3: the Forward key reached the pipeline
+ok   beat 3: the flight chain achieved a forward force
+ok   beat 3: the hull moved forward under Helm
+ok   beat 3: and stayed upright
+     the Resolute moved 34.26 m along +Z
+ok   beat 4: the gunner's own client was told of a contact
+ok   beat 4: and the scan deepened to an analysis (DEEP)
+ok   beat 4: the Tactical console seated the player
+ok   beat 5: Next Target went through the pipeline
+ok   beat 5: the gunner's lock on the raider reached LOCKED
+ok   beat 6: Fire went through the pipeline
+ok   beat 6: the spinal ray left the Resolute and struck the raider's shield (#226)
+ok   beat 7: Launch went through the pipeline
+ok   beat 7: a round left the magazine
+ok   beat 7: the round reached the raider
+ok   beat 8: the raider's shield reacted to the beam and to the torpedo
+ok   beat 9: a raider region that was charged collapsed or was drained to nothing
+     the raider's STARBOARD region went from charged to collapsed
+ok   beat 10: the torpedo struck a cell of the raider's built wall
+ok   beat 10: and that cell is now air, read from the world
+ok   beat 11: the raider's crew launched through its own Tactical station
+ok   beat 11: the Resolute's PORT shield reacted to the return round
+ok   beat 12: the crew member's client was shown TORPEDO_INCOMING
+ok   beat 12: the crew member's client was shown HULL_BREACH
+ok   beat 12: and a shield alert
+ok   beat 13: a Resolute power network was split off with no generation, where none was before
+ok   beat 13: and a thruster it fed is POWER_STARVED, where none was before
+     atmosphere: compartment#6 volume=20 boundary=64 BREACHED 5 Pa, O2 20.9%, life support x1 STARVED
+ok   beat 14: the player held the conduit splicer
+ok   beat 14: the server started the repair the player's tool asked for
+ok   beat 14: and every conduit the return fire destroyed is a live component again
+ok   beat 14: after the repair the starved thrusters are fed again
+     destroyed conduits repaired: -28669956,140,12290047
+ok   beat 15: the gunner fired again
+ok   beat 15: and launched again
+ok   beat 15: and the raider was struck again
+ok   beat 16: fire destroyed at least one of the raider's generators
+ok   beat 16: and nothing on the raider is served any power
+     the raider crew's last launch order: voidcraftdev station command: voidcraft:launcher.request_launch for component#198 on ship#2 was APPLIED by the station command pipeline on tick 10327
+ok   video: the whole engagement was recorded
+     video: 427 s, 2159846 bytes
+ok   measurement: the client's byte counters were installed
+     window=FITTING ticks=673 meanms=6.153 p50ms=3.326 p95ms=12.996 p99ms=61.478 maxms=348.393
+     window=FITTED ticks=364 meanms=4.739 p50ms=4.318 p95ms=5.881 p99ms=16.037 maxms=74.342
+     window=BEAT01-BOARD ticks=1078 meanms=8.128 p50ms=4.872 p95ms=23.999 p99ms=43.818 maxms=692.226
+     window=BEAT02-STATION ticks=100 meanms=12.130 p50ms=10.614 p95ms=31.001 p99ms=33.065 maxms=40.492
+     window=BEAT03-HELM ticks=121 meanms=13.486 p50ms=10.853 p95ms=24.402 p99ms=71.248 maxms=129.885
+     window=RAIDER-ARRIVES ticks=432 meanms=10.841 p50ms=9.654 p95ms=19.315 p99ms=37.267 maxms=58.355
+     window=BEAT04-SENSORS ticks=1169 meanms=12.282 p50ms=10.336 p95ms=22.180 p99ms=45.649 maxms=276.266
+     window=BEAT05-LOCK ticks=382 meanms=10.998 p50ms=10.334 p95ms=18.042 p99ms=28.760 maxms=44.098
+     window=BEAT06-BEAM ticks=121 meanms=11.205 p50ms=10.488 p95ms=18.036 p99ms=20.037 maxms=39.101
+     window=BEAT07-TORPEDO ticks=243 meanms=11.459 p50ms=11.011 p95ms=17.948 p99ms=23.167 maxms=77.926
+     window=BEAT08-10-ENEMY-DAMAGE ticks=282 meanms=11.820 p50ms=11.128 p95ms=18.514 p99ms=30.909 maxms=57.056
+     window=HULL-CHECK ticks=71 meanms=11.397 p50ms=11.281 p95ms=18.091 p99ms=33.988 maxms=33.988
+     window=BEAT11-RETURN-FIRE ticks=40 meanms=11.391 p50ms=10.205 p95ms=17.583 p99ms=21.591 maxms=21.591
+     window=BEAT12-13-CONSEQUENCE ticks=283 meanms=11.833 p50ms=10.482 p95ms=19.889 p99ms=27.839 maxms=71.566
+     window=BEAT14-REPAIR ticks=120 meanms=11.766 p50ms=10.680 p95ms=18.180 p99ms=28.378 maxms=29.537
+     window=BEAT15-KEEP-FIGHTING ticks=2783 meanms=10.761 p50ms=9.947 p95ms=17.810 p99ms=24.644 maxms=589.574
+     window=VOLLEY-1 ticks=596 meanms=9.842 p50ms=9.126 p95ms=16.388 p99ms=22.438 maxms=32.631
+     window=VOLLEY-2 ticks=602 meanms=9.037 p50ms=8.343 p95ms=14.313 p99ms=18.491 maxms=30.432
+     window=VOLLEY-3 ticks=604 meanms=9.090 p50ms=8.451 p95ms=14.884 p99ms=19.407 maxms=36.804
+     window=BEAT16-OUTCOME ticks=60 meanms=10.481 p50ms=10.088 p95ms=16.835 p99ms=19.569 maxms=19.569
+     window=END ticks=321 meanms=9.607 p50ms=9.056 p95ms=14.437 p99ms=19.154 maxms=30.111
+     whole-run ticks=10515 meanms=10.028 p50ms=8.868 p95ms=18.052 p99ms=30.566 maxms=692.226
+     MARK BEAT01-BOARD at=1790448573942 frames=16 p50ms=111.06 p95ms=2672.32 p99ms=2672.32 maxms=2672.32 rawBytes=116354 voidcraftBytes=0
+     MARK BEAT02-STATION at=1790448578996 frames=53 p50ms=82.93 p95ms=208.17 p99ms=319.90 maxms=319.90 rawBytes=39347 voidcraftBytes=14
+     MARK BEAT03-HELM at=1790448585079 frames=66 p50ms=79.65 p95ms=163.45 p99ms=207.53 maxms=207.53 rawBytes=39688 voidcraftBytes=331
+     MARK RAIDER-ARRIVES at=1790448606705 frames=303 p50ms=67.62 p95ms=99.57 p99ms=129.29 maxms=141.97 rawBytes=168356 voidcraftBytes=10737
+     MARK BEAT04-SENSORS at=1790448665130 frames=859 p50ms=64.22 p95ms=89.82 p99ms=133.81 maxms=589.90 rawBytes=574079 voidcraftBytes=0
+     MARK BEAT05-LOCK at=1790448684200 frames=254 p50ms=72.63 p95ms=93.17 p99ms=124.34 maxms=136.45 rawBytes=194525 voidcraftBytes=3991
+     MARK BEAT06-BEAM at=1790448690304 frames=79 p50ms=75.98 p95ms=95.22 p99ms=104.25 maxms=104.25 rawBytes=62929 voidcraftBytes=4620
+     MARK BEAT07-TORPEDO at=1790448702389 frames=183 p50ms=65.63 p95ms=87.23 p99ms=115.16 maxms=136.23 rawBytes=120284 voidcraftBytes=7906
+     MARK BEAT08-10-ENEMY-DAMAGE at=1790448716518 frames=276 p50ms=42.70 p95ms=87.26 p99ms=107.32 maxms=139.02 rawBytes=140578 voidcraftBytes=9871
+     MARK BEAT11-RETURN-FIRE at=1790448722024 frames=140 p50ms=37.30 p95ms=50.56 p99ms=69.61 maxms=71.94 rawBytes=53722 voidcraftBytes=3234
+     MARK BEAT12-13-CONSEQUENCE at=1790448736180 frames=262 p50ms=44.80 p95ms=97.52 p99ms=120.10 maxms=130.56 rawBytes=141213 voidcraftBytes=9674
+     MARK BEAT14-REPAIR at=1790448742227 frames=77 p50ms=77.66 p95ms=100.67 p99ms=112.98 maxms=112.98 rawBytes=60665 voidcraftBytes=5420
+     MARK BEAT15-KEEP-FIGHTING at=1790448881343 frames=4441 p50ms=30.02 p95ms=45.08 p99ms=68.15 maxms=100.53 rawBytes=1306887 voidcraftBytes=299
+     MARK BEAT16-OUTCOME at=1790448974469 frames=1884 p50ms=42.44 p95ms=79.66 p99ms=94.66 maxms=143.55 rawBytes=921619 voidcraftBytes=55765
+     MARK END at=1790448990519 frames=210 p50ms=74.66 p95ms=93.89 p99ms=102.96 maxms=103.25 rawBytes=164476 voidcraftBytes=11503
+     SUMMARY frames=9103 p50ms=37.25 p95ms=82.39 p99ms=107.32 maxms=2672.32
+     SUMMARY rawBytesPerSecond seconds=422 mean=9726 p50=9603 p95=10660 p99=17121 max=34485
+     SUMMARY voidcraftBytesPerSecond seconds=192 mean=642 p50=693 p95=1192 p99=1599 max=1985
+     SUMMARY voidcraftChannels bytes={bridge_readout=15486, hull_impact=70, projectile_event=204, projectile_snapshot=1540, science_report=98590, shield_impact=144, ship_alerts=502, tactical_readiness=6597, weapon_fire=232} packets={bridge_readout=52, hull_impact=2, projectile_event=6, projectile_snapshot=35, science_report=439, shield_impact=3, ship_alerts=17, tactical_readiness=123, weapon_fire=4}

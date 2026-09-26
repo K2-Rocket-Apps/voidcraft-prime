@@ -152,6 +152,22 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1` for `scripts/gate-failure-experiments.sh` to prove it fails on
   a seeded defect. See [`docs/dev-commands.md`](docs/dev-commands.md) ("Firing at a hull on a live
   server") and [ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md).
+- `scripts/combat-scenario-smoke.sh` fights Issue #171's whole two-ship engagement on one dedicated
+  server with one real development client under Xvfb, and records it to video. The player is put
+  aboard with `/tp`. The client then flies the Helm and locks, fires and launches from the Tactical
+  console by pressing its buttons. The raider shoots back through `/voidcraftdev fire`, and the
+  client repairs whichever conduits the hit destroyed with a Conduit Splicer.
+  `scripts/combat-scenario-assert.py` then decides each of the sixteen beats from the server's own
+  `inspect` output and the client's log. The client harness (`CombatCrew`) and the server tick probe
+  (`CombatTickProbe`) live in `verification/issue-171-combat-scenario/` as `.java.txt`. They are
+  copied in for the run and restored on exit, as the other evidence harnesses are.
+  `scripts/combat-scenario-layout.py` prints the `/fill` and `/setblock` lines for both hulls.
+  `/voidcraftdev inspect component <ship> <type>` lists one component type, because a fitted combat
+  hull exceeds the unfiltered listing's cap. The in-process half of the same engagement is
+  `CascadeEngagementTest` and its authority, disclosure and budget siblings, which run on every
+  build. See [`docs/combat-scenario.md`](docs/combat-scenario.md),
+  [`docs/dev-commands.md`](docs/dev-commands.md) ("Fighting the Issue #171 engagement"), and
+  [ADR-0057](docs/decisions/0057-first-playable-combat-scenario-and-its-live-rig.md).
 - `/voidcraftdev inspect atmosphere <ship>` prints one ship's compartment topology and its gas from
   retained authoritative state: every room's volume, boundary faces, pressure, and oxygen
   percentage, the life-support units serving it and whether they are starved, every aperture's kind,

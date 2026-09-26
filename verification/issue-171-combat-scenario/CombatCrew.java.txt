@@ -1,0 +1,437 @@
+package dev.voidcraft.adapter.fabric.client;
+
+import dev.voidcraft.adapter.fabric.client.alert.ShipAlertClientState;
+import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
+import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
+import dev.voidcraft.contract.sensor.ContactProjection;
+import dev.voidcraft.contract.sensor.ScienceProjection;
+import io.netty.buffer.ByteBuf;
+import io.netty.channel.Channel;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelInboundHandlerAdapter;
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.game.ClientboundCustomPayloadPacket;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness for Issue #171. It must never be committed into the mod source tree; it
+ * lives in {@code verification/issue-171-combat-scenario/} as a {@code .java.txt} so no build tool
+ * picks it up, exactly as Issue #149's {@code BeamPreview} and Issue #25's client probe do.
+ *
+ * <p><b>What it is.</b> The hands of one crew member on a real development client connected to a
+ * real dedicated server. {@code scripts/combat-scenario-smoke.sh} decides <em>when</em> the crew
+ * member does something and writes it to a control file; this class does it through the same client
+ * calls a person's mouse click makes — {@code MultiPlayerGameMode.useItemOn} to use a block,
+ * {@code handleInventoryButtonClick} to press a console key — so every packet the server receives is
+ * the packet a player's input would have sent, and the server decides everything that follows.
+ *
+ * <p><b>What it does that a person would not.</b> It addresses the block it uses by position
+ * instead of aiming a mouse ray at it, and it moves a camera for the recording: a camera entity that
+ * exists only on this client, and a console screen hidden on this client while the server keeps the
+ * seat open. Neither sends anything to the server.
+ *
+ * <p><b>What it measures.</b> Every frame's wall time, and every byte the server sends this client —
+ * the raw stream and each Voidcraft payload channel separately — so the live run reports frame time
+ * and per-observer bandwidth from a real connection.
+ *
+ * <p>Control file lines are {@code <sequence> <verb> [args...]}, executed once each in order:
+ * <pre>
+ *   use x y z face        right-click the block at (x,y,z) on that face with the held item
+ *   press id              press console key id on the open console menu
+ *   close                 close the open menu, which leaves the station
+ *   select slot           hold hotbar slot 0-8
+ *   look x y z            turn to face a world point
+ *   camera x y z tx ty tz film from a world point toward another; "camera player" restores
+ *   hide / show           hide the console screen on this client only / restore it
+ *   report tag            log what this client has been told: contacts, locks, alerts, readiness
+ *   mark tag              log a timestamped marker and frame/byte statistics since the last mark
+ * </pre>
+ */
+public final class CombatCrew {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/combat-crew");
+    private static final String TAG = "CREW";
+    private static final String CONTROL_FILE = "combat-control.txt";
+
+    private static Path controlFile;
+    private static long controlFingerprint = Long.MIN_VALUE;
+    private static long highestExecuted;
+    private static final Deque<String> pending = new ArrayDeque<>();
+    private static boolean joined;
+    private static boolean countersInstalled;
+    private static ArmorStand camera;
+    private static Screen hiddenScreen;
+
+    // Frames: every inter-frame interval since the last mark, and across the whole run.
+    private static long lastFrameNanos;
+    private static final List<Long> framesSinceMark = new ArrayList<>();
+    private static final List<Long> framesAll = new ArrayList<>();
+
+    // Bytes: the raw stream, and Voidcraft payloads by channel, bucketed by second.
+    private static final Map<Long, Long> rawBytesBySecond = new TreeMap<>();
+    private static final Map<Long, Long> voidcraftBytesBySecond = new TreeMap<>();
+    private static final Map<String, Long> voidcraftBytesByChannel = new TreeMap<>();
+    private static final Map<String, Long> voidcraftPacketsByChannel = new TreeMap<>();
+    private static long markRawBytes;
+    private static long markVoidcraftBytes;
+    private static long rawBytes;
+    private static long voidcraftBytes;
+
+    private CombatCrew() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(CombatCrew::tick);
+        WorldRenderEvents.END.register(context -> frame());
+        // What the server told this player on screen — repair feedback, a console's refusal — so the
+        // record carries the words the player saw, not only what the server logged.
+        ClientReceiveMessageEvents.GAME.register((message, overlay) ->
+                LOGGER.info("{} MESSAGE overlay={} {}", TAG, overlay, message.getString()));
+    }
+
+    private static void frame() {
+        long now = System.nanoTime();
+        if (lastFrameNanos != 0L) {
+            long interval = now - lastFrameNanos;
+            synchronized (framesAll) {
+                framesSinceMark.add(interval);
+                framesAll.add(interval);
+            }
+        }
+        lastFrameNanos = now;
+    }
+
+    private static void tick(Minecraft client) {
+        if (client.player == null || client.level == null || client.getConnection() == null) {
+            return;
+        }
+        if (!joined) {
+            joined = true;
+            controlFile = client.gameDirectory.toPath().toAbsolutePath().resolve(CONTROL_FILE);
+            LOGGER.info("{} JOINED as {} control={}", TAG, client.player.getGameProfile().getName(), controlFile);
+        }
+        if (!countersInstalled) {
+            countersInstalled = installCounters(client);
+        }
+        if (camera != null) {
+            client.setCameraEntity(camera);
+        }
+        readControlFile();
+        while (!pending.isEmpty()) {
+            String line = pending.peekFirst();
+            String[] parts = line.split("\\s+");
+            long sequence;
+            try {
+                sequence = Long.parseLong(parts[0]);
+            } catch (NumberFormatException malformed) {
+                pending.removeFirst();
+                continue;
+            }
+            if (sequence <= highestExecuted) {
+                pending.removeFirst();
+                continue;
+            }
+            String result;
+            try {
+                result = execute(client, parts);
+            } catch (RuntimeException failed) {
+                result = "FAILED " + failed;
+            }
+            LOGGER.info("{} {} {} -> {}", TAG, sequence, String.join(" ", Arrays.copyOfRange(parts, 1, parts.length)),
+                    result);
+            highestExecuted = sequence;
+            pending.removeFirst();
+        }
+    }
+
+    private static void readControlFile() {
+        try {
+            if (!Files.isRegularFile(controlFile)) {
+                return;
+            }
+            long fingerprint = Files.getLastModifiedTime(controlFile).toMillis() * 31 + Files.size(controlFile);
+            if (fingerprint == controlFingerprint) {
+                return;
+            }
+            controlFingerprint = fingerprint;
+            pending.clear();
+            for (String line : Files.readAllLines(controlFile, StandardCharsets.UTF_8)) {
+                if (!line.isBlank() && !line.startsWith("#")) {
+                    pending.addLast(line.trim());
+                }
+            }
+        } catch (IOException ignored) {
+            // A half-written file is read again on the next tick.
+        }
+    }
+
+    private static String execute(Minecraft client, String[] parts) {
+        switch (parts[1]) {
+            case "use": {
+                BlockPos pos = new BlockPos(Integer.parseInt(parts[2]), Integer.parseInt(parts[3]),
+                        Integer.parseInt(parts[4]));
+                Direction face = Direction.byName(parts.length > 5 ? parts[5] : "up");
+                Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5,
+                        face.getStepZ() * 0.5);
+                InteractionResult result = client.gameMode.useItemOn(
+                        client.player, InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, pos, false));
+                client.player.swing(InteractionHand.MAIN_HAND);
+                return "result=" + result + " held=" + client.player.getMainHandItem();
+            }
+            case "press": {
+                int id = Integer.parseInt(parts[2]);
+                int container = client.player.containerMenu.containerId;
+                client.gameMode.handleInventoryButtonClick(container, id);
+                return "container=" + container + " menu=" + client.player.containerMenu.getClass().getSimpleName();
+            }
+            case "close":
+                client.player.closeContainer();
+                hiddenScreen = null;
+                return "closed";
+            case "select":
+                client.player.getInventory().selected = Integer.parseInt(parts[2]);
+                return "held=" + client.player.getMainHandItem();
+            case "look": {
+                Vec3 target = new Vec3(Double.parseDouble(parts[2]), Double.parseDouble(parts[3]),
+                        Double.parseDouble(parts[4]));
+                client.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, target);
+                return "looking at " + target;
+            }
+            case "camera":
+                return camera(client, parts);
+            case "hide":
+                if (client.screen != null) {
+                    hiddenScreen = client.screen;
+                    client.screen = null;
+                }
+                return "hidden=" + (hiddenScreen == null ? "none" : hiddenScreen.getClass().getSimpleName());
+            case "show":
+                if (hiddenScreen != null) {
+                    client.screen = hiddenScreen;
+                    hiddenScreen = null;
+                }
+                return "screen=" + (client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+            case "report":
+                report(client, parts.length > 2 ? parts[2] : "");
+                return "reported";
+            case "mark":
+                mark(parts.length > 2 ? parts[2] : "");
+                return "marked";
+            default:
+                return "UNKNOWN";
+        }
+    }
+
+    private static String camera(Minecraft client, String[] parts) {
+        if (parts.length > 2 && "player".equals(parts[2])) {
+            camera = null;
+            client.setCameraEntity(client.player);
+            client.gameRenderer.setRenderHand(true);
+            return "camera=player";
+        }
+        double x = Double.parseDouble(parts[2]);
+        double y = Double.parseDouble(parts[3]);
+        double z = Double.parseDouble(parts[4]);
+        double tx = Double.parseDouble(parts[5]);
+        double ty = Double.parseDouble(parts[6]);
+        double tz = Double.parseDouble(parts[7]);
+        if (camera == null || camera.level() != client.level) {
+            camera = new ArmorStand(EntityType.ARMOR_STAND, client.level);
+            camera.setInvisible(true);
+            camera.setNoGravity(true);
+        }
+        double dx = tx - x;
+        double dy = ty - (y + camera.getEyeHeight());
+        double dz = tz - z;
+        float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+        float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        camera.moveTo(x, y, z, yaw, pitch);
+        camera.setYHeadRot(yaw);
+        camera.xo = x;
+        camera.yo = y;
+        camera.zo = z;
+        camera.yRotO = yaw;
+        camera.xRotO = pitch;
+        client.setCameraEntity(camera);
+        // A camera is not a crew member: no hand drawn in front of it.
+        client.gameRenderer.setRenderHand(false);
+        return String.format(Locale.ROOT, "camera at (%.1f,%.1f,%.1f) yaw=%.1f pitch=%.1f", x, y, z, yaw, pitch);
+    }
+
+    /** Everything this client has been told, so disclosure is judged from what a client actually holds. */
+    private static void report(Minecraft client, String tag) {
+        Optional<ScienceProjection> science = ScienceClientState.current();
+        LOGGER.info("{} REPORT {} science={}", TAG, tag, science.map(report -> report.knowledge().contacts().stream()
+                .map(CombatCrew::contact).collect(Collectors.joining("; ", "[", "]"))).orElse("none"));
+        science.ifPresent(report -> LOGGER.info("{} REPORT {} locks={} solution={}", TAG, tag,
+                report.locks().stream().map(lock -> lock.contact().value() + ":" + lock.state() + ":" + lock.cause()
+                        + ":q" + lock.deliveredQualityPermille()).collect(Collectors.toList()),
+                report.solution().map(Object::toString).orElse("none")));
+        Optional<Long> aboard = ShieldImpactClientState.aboard(client.player);
+        LOGGER.info("{} REPORT {} aboard={}", TAG, tag, aboard.map(String::valueOf).orElse("none"));
+        aboard.ifPresent(ship -> {
+            LOGGER.info("{} REPORT {} alerts={}", TAG, tag, ShipAlertClientState.display(ship, 16)
+                    .map(display -> display.shipLevel() + " " + display.rows()).orElse("none"));
+            LOGGER.info("{} REPORT {} readiness={}", TAG, tag,
+                    TacticalReadinessClientState.report(ship).map(Object::toString).orElse("none"));
+        });
+        LOGGER.info("{} REPORT {} screen={} camera={}", TAG, tag,
+                client.screen == null ? "none" : client.screen.getClass().getSimpleName(),
+                client.getCameraEntity() == client.player ? "player" : "free");
+    }
+
+    private static String contact(ContactProjection contact) {
+        return "token=" + contact.token().value() + " state=" + contact.state() + " tier=" + contact.tier()
+                + " fields=" + contact.fields().stream().map(field -> field.field().name()).sorted()
+                        .collect(Collectors.joining(","));
+    }
+
+    private static void mark(String tag) {
+        List<Long> frames;
+        synchronized (framesAll) {
+            frames = new ArrayList<>(framesSinceMark);
+            framesSinceMark.clear();
+        }
+        long raw;
+        long voidcraft;
+        synchronized (rawBytesBySecond) {
+            raw = rawBytes - markRawBytes;
+            voidcraft = voidcraftBytes - markVoidcraftBytes;
+            markRawBytes = rawBytes;
+            markVoidcraftBytes = voidcraftBytes;
+        }
+        LOGGER.info("{} MARK {} at={} frames={} {} rawBytes={} voidcraftBytes={}", TAG, tag,
+                System.currentTimeMillis(), frames.size(), percentiles(frames), raw, voidcraft);
+        if ("END".equals(tag)) {
+            summary();
+        }
+    }
+
+    /** The whole run: frame-time percentiles, and bytes per second with percentiles, per stream. */
+    private static void summary() {
+        List<Long> frames;
+        synchronized (framesAll) {
+            frames = new ArrayList<>(framesAll);
+        }
+        LOGGER.info("{} SUMMARY frames={} {}", TAG, frames.size(), percentiles(frames));
+        synchronized (rawBytesBySecond) {
+            LOGGER.info("{} SUMMARY rawBytesPerSecond {}", TAG, perSecond(rawBytesBySecond));
+            LOGGER.info("{} SUMMARY voidcraftBytesPerSecond {}", TAG, perSecond(voidcraftBytesBySecond));
+            LOGGER.info("{} SUMMARY voidcraftChannels bytes={} packets={}", TAG, voidcraftBytesByChannel,
+                    voidcraftPacketsByChannel);
+        }
+    }
+
+    private static String percentiles(List<Long> nanos) {
+        if (nanos.isEmpty()) {
+            return "p50ms=0 p95ms=0 p99ms=0 maxms=0";
+        }
+        List<Long> sorted = new ArrayList<>(nanos);
+        sorted.sort(null);
+        return String.format(Locale.ROOT, "p50ms=%.2f p95ms=%.2f p99ms=%.2f maxms=%.2f",
+                sorted.get(index(sorted.size(), 0.50)) / 1e6, sorted.get(index(sorted.size(), 0.95)) / 1e6,
+                sorted.get(index(sorted.size(), 0.99)) / 1e6, sorted.get(sorted.size() - 1) / 1e6);
+    }
+
+    private static String perSecond(Map<Long, Long> buckets) {
+        if (buckets.isEmpty()) {
+            return "seconds=0";
+        }
+        List<Long> values = new ArrayList<>(buckets.values());
+        long sum = values.stream().mapToLong(Long::longValue).sum();
+        values.sort(null);
+        return "seconds=" + values.size() + " mean=" + sum / values.size()
+                + " p50=" + values.get(index(values.size(), 0.50)) + " p95=" + values.get(index(values.size(), 0.95))
+                + " p99=" + values.get(index(values.size(), 0.99)) + " max=" + values.get(values.size() - 1);
+    }
+
+    private static int index(int size, double quantile) {
+        return Math.min(size - 1, Math.max(0, (int) Math.ceil(quantile * size) - 1));
+    }
+
+    /**
+     * Counts what the server sends this client: every raw byte ahead of the frame splitter, and every
+     * decoded Voidcraft payload by channel. Reads only; nothing on the connection changes.
+     */
+    private static boolean installCounters(Minecraft client) {
+        try {
+            Connection connection = client.getConnection().getConnection();
+            Field field = Connection.class.getDeclaredField("channel");
+            field.setAccessible(true);
+            Channel channel = (Channel) field.get(connection);
+            if (channel == null || channel.pipeline().get("splitter") == null) {
+                return false;
+            }
+            channel.pipeline().addBefore("splitter", "voidcraft_crew_raw", new ChannelInboundHandlerAdapter() {
+                @Override
+                public void channelRead(ChannelHandlerContext ctx, Object message) throws Exception {
+                    if (message instanceof ByteBuf buffer) {
+                        long second = System.currentTimeMillis() / 1000L;
+                        synchronized (rawBytesBySecond) {
+                            rawBytes += buffer.readableBytes();
+                            rawBytesBySecond.merge(second, (long) buffer.readableBytes(), Long::sum);
+                        }
+                    }
+                    super.channelRead(ctx, message);
+                }
+            });
+            channel.pipeline().addBefore("packet_handler", "voidcraft_crew_packets",
+                    new ChannelInboundHandlerAdapter() {
+                @Override
+                public void channelRead(ChannelHandlerContext ctx, Object message) throws Exception {
+                    if (message instanceof ClientboundCustomPayloadPacket payload
+                            && "voidcraft".equals(payload.getIdentifier().getNamespace())) {
+                        long size = payload.getData().readableBytes();
+                        long second = System.currentTimeMillis() / 1000L;
+                        String name = payload.getIdentifier().getPath();
+                        synchronized (rawBytesBySecond) {
+                            voidcraftBytes += size;
+                            voidcraftBytesBySecond.merge(second, size, Long::sum);
+                            voidcraftBytesByChannel.merge(name, size, Long::sum);
+                            voidcraftPacketsByChannel.merge(name, 1L, Long::sum);
+                        }
+                    }
+                    super.channelRead(ctx, message);
+                }
+            });
+            LOGGER.info("{} COUNTERS installed pipeline={}", TAG, channel.pipeline().names());
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException failed) {
+            LOGGER.info("{} COUNTERS not installed: {}", TAG, failed.toString());
+            return true;
+        }
+    }
+}
