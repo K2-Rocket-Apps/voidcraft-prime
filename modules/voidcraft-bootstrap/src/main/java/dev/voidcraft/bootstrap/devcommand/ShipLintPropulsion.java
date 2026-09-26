@@ -53,6 +53,12 @@ final class ShipLintPropulsion {
 
     static List<ShipLintFinding> check(
             List<ActuatorSample> samples, MassProperties mass, InertiaTensor inertia) {
+        return check(samples, mass, inertia, false);
+    }
+
+    static List<ShipLintFinding> check(
+            List<ActuatorSample> samples, MassProperties mass, InertiaTensor inertia,
+            boolean explicitDeveloperRig) {
         if (samples.isEmpty()) {
             return List.of(finding(ShipLintSeverity.FAIL, "propulsion.absent",
                     "ship has no propulsion actuators", null));
@@ -83,10 +89,19 @@ final class ShipLintPropulsion {
             AllocationResult answer = ControlAllocator.allocate(demand, feasible, centre,
                     AllocationSettings.scaledTo(feasible.feasible(), centre));
             double support = support(answer, axis);
-            if (support <= (axis.rotation() ? momentProbe : forceProbe) * 0.01) {
-                findings.add(finding(ShipLintSeverity.FAIL, "propulsion.axis_unavailable",
+            boolean unavailable = support <= (axis.rotation() ? momentProbe : forceProbe) * 0.01;
+            if (unavailable) {
+                boolean fixturePitchGap = explicitDeveloperRig
+                        && (axis.name().equals("pitch+") || axis.name().equals("pitch-"));
+                findings.add(finding(
+                        fixturePitchGap ? ShipLintSeverity.WARN : ShipLintSeverity.FAIL,
+                        fixturePitchGap ? "propulsion.fixture_axis_unavailable"
+                                : "propulsion.axis_unavailable",
                         axis.name() + " maneuver has no useful authority ("
-                                + answer.outcome() + ")", anchor));
+                                + answer.outcome() + ")"
+                                + (fixturePitchGap
+                                        ? "; explicit developer rig is not a complete built ship"
+                                        : ""), anchor));
             } else if (answer.outcome() != AllocationOutcome.ACHIEVED) {
                 findings.add(finding(ShipLintSeverity.WARN, "propulsion.axis_limited",
                         axis.name() + " maneuver has partial or coupled authority ("
@@ -94,6 +109,9 @@ final class ShipLintPropulsion {
             } else {
                 findings.add(finding(ShipLintSeverity.PASS, "propulsion.axis_ready",
                         axis.name() + " maneuver is feasible", null));
+            }
+            if (unavailable) {
+                continue;
             }
             for (ActuatorCommand command : answer.commands()) {
                 if (command.throttle() <= ACTIVE_THROTTLE) {
@@ -139,6 +157,10 @@ final class ShipLintPropulsion {
     /** Uses P5's own attached-load rule to check each nozzle's power adjacency. */
     static List<ShipLintFinding> checkPowerAdjacency(
             List<ActuatorSample> samples, PowerPublishedView power) {
+        if (samples.isEmpty()) {
+            return List.of(finding(ShipLintSeverity.WARN, "propulsion.power_inapplicable",
+                    "no actuators exist to check for power adjacency", null));
+        }
         if (power.dirty() || !power.ownershipValid()) {
             return List.of(finding(ShipLintSeverity.WARN, "propulsion.power_unpublished",
                     "power topology is dirty or ownership-invalid", null));

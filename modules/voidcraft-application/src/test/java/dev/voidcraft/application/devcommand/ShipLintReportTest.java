@@ -43,4 +43,15 @@ class ShipLintReportTest {
         assertFalse(report.noFailures());
         assertTrue(report.toJson().contains("\"complete\":false"));
     }
+
+    @Test
+    void fixtureOnlyMissingAxisCannotClaimACompleteShipLint() {
+        ShipLintReport report = new ShipLintReport(new ShipKey(7), Optional.empty(), 1,
+                List.of(new ShipLintFinding(ShipLintSeverity.WARN,
+                        "propulsion.fixture_axis_unavailable",
+                        "pitch unavailable on developer rig", Optional.empty())));
+
+        assertFalse(report.complete());
+        assertFalse(report.noFailures());
+    }
 }

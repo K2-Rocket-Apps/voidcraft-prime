@@ -49,6 +49,7 @@ public record ShipLintReport(
         return findings.stream().noneMatch(f -> f.code().contains("budget")
                 || f.code().contains("unpublished")
                 || f.code().contains("omitted")
+                || f.code().equals("propulsion.fixture_axis_unavailable")
                 || f.code().endsWith(".kinematics_unavailable")
                 || f.code().equals("class.unknown")
                 || (f.code().startsWith("class.")

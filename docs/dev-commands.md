@@ -189,7 +189,11 @@ block coordinate. `PASS` means that check held on the current published snapshot
 an observed functional defect. `WARN` marks a limitation or a concern requiring inspection:
 no furnished interior on the existing `fixture install` rig makes airlock and walking checks
 inapplicable; the ADR-0003 `ship-patrol` target has one reactor, so a reactor distribution rule
-cannot be proved on that class. Dirty or unavailable published state and an exceeded work budget
+cannot be proved on that class. The installed developer rig is a translation harness with no
+pitch torque on a plate whose centre of mass sits at a cell centre; its missing rotation is
+reported as `WARN` only while every actuator belongs to the fixture ledger. A physically built
+ship with the same gap receives `FAIL`. Dirty or unavailable published state and an exceeded work
+budget
 also produce `WARN`; the JSON `complete` field is then `false`. A clean result requires zero
 failures and `complete=true`.
 

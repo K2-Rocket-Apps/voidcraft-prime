@@ -56,6 +56,28 @@ class ShipLintPropulsionTest {
     }
 
     @Test
+    void developerRigWarnsOnlyForItsKnownMissingPitchManeuver() {
+        ActuatorSample forward = sample(1, 2.5);
+        MassProperties mass = new MassProperties(100, new ModelPoint(0.5, 0.5, 0.5));
+        InertiaTensor inertia = new InertiaTensor(100, 0, 0, 0, 100, 0, 0, 0, 100);
+
+        List<ShipLintFinding> findings = ShipLintPropulsion.check(
+                List.of(forward), mass, inertia, true);
+
+        assertTrue(findings.stream().anyMatch(f ->
+                f.code().equals("propulsion.fixture_axis_unavailable")
+                        && f.severity() == ShipLintSeverity.WARN
+                        && f.message().contains("pitch")));
+        assertTrue(findings.stream().anyMatch(f ->
+                f.code().equals("propulsion.axis_unavailable")
+                        && f.severity() == ShipLintSeverity.FAIL
+                        && f.message().contains("aft")));
+        assertTrue(findings.stream().noneMatch(f ->
+                f.code().equals("propulsion.single_actuator")
+                        && f.message().contains("pitch")));
+    }
+
+    @Test
     void allocatorChoosingOneOfTwoThrustersIsNotAOneHitMobilityKill() {
         ActuatorSample first = sample(1, 2.5);
         ActuatorSample second = sample(2, 3.5);
@@ -109,5 +131,17 @@ class ShipLintPropulsionTest {
                 .findFirst().orElseThrow();
 
         assertEquals(new BlockCell(2, 0, 0), failure.cell().orElseThrow());
+    }
+
+    @Test
+    void absentActuatorsDoNotClaimPowerAdjacencyPassed() {
+        List<ShipLintFinding> findings = ShipLintPropulsion.checkPowerAdjacency(
+                List.of(), powerWithoutNodes());
+        assertTrue(findings.stream().noneMatch(f -> f.severity() == ShipLintSeverity.PASS));
+    }
+
+    private static PowerPublishedView powerWithoutNodes() {
+        return new PowerPublishedView(new ShipKey(1), 1, true, false,
+                Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
     }
 }

@@ -42,12 +42,18 @@ final class ShipLint {
                         Optional.empty())));
         List<dev.voidcraft.model.propulsion.ActuatorSample> actuators =
                 ctx.propulsion().readOnlySamplesOf(ship.ship());
+        List<ComponentRecord> components = ctx.registry().recordsOf(ship.ship());
+        boolean explicitDeveloperRig = !actuators.isEmpty()
+                && ctx.fixtures().get(ship.ship()).map(fixture -> actuators.stream()
+                        .allMatch(sample -> fixture.components()
+                                .contains(sample.descriptor().key()))).orElse(false);
         power.ifPresent(view -> findings.addAll(
                 ShipLintPropulsion.checkPowerAdjacency(actuators, view)));
         Optional<ShipKinematics> kinematics = ctx.shipState().kinematicsOf(ship).value();
         if (kinematics.isPresent()) {
             findings.addAll(ShipLintPropulsion.check(actuators,
-                    kinematics.get().mass(), kinematics.get().momentOfInertia()));
+                    kinematics.get().mass(), kinematics.get().momentOfInertia(),
+                    explicitDeveloperRig));
         } else {
             findings.add(new ShipLintFinding(ShipLintSeverity.WARN,
                     "propulsion.kinematics_unavailable",
@@ -55,7 +61,6 @@ final class ShipLint {
         }
         Optional<CompartmentPublishedView> topology =
                 ctx.compartmentTopology().published(ship.ship());
-        List<ComponentRecord> components = ctx.registry().recordsOf(ship.ship());
         ctx.shields().snapshot(ship.ship()).value().ifPresentOrElse(
                 bank -> findings.addAll(ShipLintShield.check(bank, components, power)),
                 () -> findings.add(new ShipLintFinding(ShipLintSeverity.FAIL,
