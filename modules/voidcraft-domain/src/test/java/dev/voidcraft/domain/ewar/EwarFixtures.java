@@ -152,6 +152,15 @@ public final class EwarFixtures {
             return this;
         }
 
+        /**
+         * A ship whose model space is a Valkyrien Skies shipyard: {@code modelAnchor} is where its
+         * body origin sits in model space, tens of millions of metres from where it flies.
+         */
+        public ScriptedWorld at(ShipKey ship, WorldPoint anchor, ModelPoint modelAnchor) {
+            frames.put(ship, new ShipFrame(DIMENSION, modelAnchor, anchor, Rotation.IDENTITY, 1.0));
+            return this;
+        }
+
         public ScriptedWorld lose(ShipKey ship) {
             frames.remove(ship);
             return this;

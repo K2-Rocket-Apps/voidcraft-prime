@@ -1,0 +1,89 @@
+package dev.voidcraft.bootstrap;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import net.fabricmc.fabric.api.event.Event;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
+import net.minecraft.resources.ResourceLocation;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence probe for Issue #171. It must never be committed into the mod source tree; it
+ * lives in {@code verification/issue-171-combat-scenario/} as a {@code .java.txt}, and
+ * {@code scripts/combat-scenario-smoke.sh} copies it in for one run and removes it afterwards.
+ *
+ * <p>It measures one thing: how long each whole server tick takes, from the first {@code
+ * START_SERVER_TICK} listener to the last {@code END_SERVER_TICK} listener, so the interval
+ * brackets vanilla's level ticks, Valkyrien Skies' game-thread work, and every phase Voidcraft runs
+ * from both events. It is therefore an upper bound on Voidcraft's own cost, not a
+ * measurement of it alone; the in-process run reports Voidcraft's per-phase cost.
+ *
+ * <p>Every {@code say MARKER-<name>} the scenario script issues closes a window: the probe logs the
+ * tick-time percentiles since the previous marker, so each beat of the fight has its own line, and
+ * the server's stop logs the whole run.
+ */
+public final class CombatTickProbe {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/combat-tick-probe");
+    private static final List<Long> window = new ArrayList<>();
+    private static final List<Long> all = new ArrayList<>();
+    private static long tickStart;
+
+    private CombatTickProbe() {
+    }
+
+    private static final ResourceLocation FIRST = new ResourceLocation("voidcraft", "combat_tick_probe_first");
+    private static final ResourceLocation LAST = new ResourceLocation("voidcraft", "combat_tick_probe_last");
+
+    /**
+     * Called once from VoidcraftBootstrap.onInitialize while the probe is installed. Fabric event
+     * phases, not registration order, put the start stamp before every other START listener and the
+     * end stamp after every other END listener.
+     */
+    public static void register() {
+        ServerTickEvents.START_SERVER_TICK.addPhaseOrdering(FIRST, Event.DEFAULT_PHASE);
+        ServerTickEvents.START_SERVER_TICK.register(FIRST, server -> tickStart = System.nanoTime());
+        ServerTickEvents.END_SERVER_TICK.addPhaseOrdering(Event.DEFAULT_PHASE, LAST);
+        ServerTickEvents.END_SERVER_TICK.register(LAST, server -> {
+            if (tickStart != 0L) {
+                long nanos = System.nanoTime() - tickStart;
+                window.add(nanos);
+                all.add(nanos);
+            }
+        });
+        ServerMessageEvents.COMMAND_MESSAGE.register((message, source, parameters) -> {
+            String text = message.signedContent();
+            if (text.startsWith("MARKER-")) {
+                LOGGER.info("COMBATTICK window={} {}", text.substring(7), percentiles(window));
+                window.clear();
+            }
+        });
+        ServerLifecycleEvents.SERVER_STOPPING.register(server ->
+                LOGGER.info("COMBATTICK whole-run {}", percentiles(all)));
+        LOGGER.info("COMBATTICK probe installed");
+    }
+
+    private static String percentiles(List<Long> nanos) {
+        if (nanos.isEmpty()) {
+            return "ticks=0";
+        }
+        List<Long> sorted = new ArrayList<>(nanos);
+        sorted.sort(null);
+        long sum = 0L;
+        for (long value : sorted) {
+            sum += value;
+        }
+        return String.format(Locale.ROOT, "ticks=%d meanms=%.3f p50ms=%.3f p95ms=%.3f p99ms=%.3f maxms=%.3f",
+                sorted.size(), sum / 1e6 / sorted.size(), at(sorted, 0.50), at(sorted, 0.95), at(sorted, 0.99),
+                sorted.get(sorted.size() - 1) / 1e6);
+    }
+
+    private static double at(List<Long> sorted, double quantile) {
+        int index = Math.min(sorted.size() - 1, Math.max(0, (int) Math.ceil(quantile * sorted.size()) - 1));
+        return sorted.get(index) / 1e6;
+    }
+}

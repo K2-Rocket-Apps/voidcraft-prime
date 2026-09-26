@@ -1,0 +1,117 @@
+package dev.voidcraft.bootstrap.scenario;
+
+import dev.voidcraft.model.block.BlockMutation;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * A ship as ordinary blocks, relative to its own origin.
+ *
+ * <p>Nothing in a blueprint is a component. A scenario commits these blocks through the Ship API's
+ * block commit — the path damage and repair write blocks through — and production discovery authors
+ * every conduit, reactor, mount, array, emitter, engine and console from them, exactly as it would
+ * for a ship a player built. A later placement at a cell replaces an earlier one, as a second
+ * {@code /setblock} would.
+ */
+public final class Blueprint {
+
+    /** One block. */
+    public record Placement(BlockTypeId type, Optional<BlockFacing> facing) {
+        public Placement {
+            Objects.requireNonNull(type, "type");
+            Objects.requireNonNull(facing, "facing");
+        }
+    }
+
+    private final Map<BlockCell, Placement> blocks = new LinkedHashMap<>();
+
+    /**
+     * Places a block.
+     *
+     * @param cell the cell, relative to the origin
+     * @param type the block
+     * @return this blueprint
+     */
+    public Blueprint set(BlockCell cell, BlockTypeId type) {
+        blocks.put(Objects.requireNonNull(cell, "cell"), new Placement(type, Optional.empty()));
+        return this;
+    }
+
+    /**
+     * Places a block facing a direction.
+     *
+     * @param cell the cell
+     * @param type the block
+     * @param facing which way it faces
+     * @return this blueprint
+     */
+    public Blueprint set(BlockCell cell, BlockTypeId type, BlockFacing facing) {
+        blocks.put(Objects.requireNonNull(cell, "cell"), new Placement(type, Optional.of(facing)));
+        return this;
+    }
+
+    /**
+     * Fills a box, as {@code /fill} would.
+     *
+     * @param low one corner
+     * @param high the opposite corner
+     * @param type the block
+     * @return this blueprint
+     */
+    public Blueprint fill(BlockCell low, BlockCell high, BlockTypeId type) {
+        for (int x = Math.min(low.x(), high.x()); x <= Math.max(low.x(), high.x()); x++) {
+            for (int y = Math.min(low.y(), high.y()); y <= Math.max(low.y(), high.y()); y++) {
+                for (int z = Math.min(low.z(), high.z()); z <= Math.max(low.z(), high.z()); z++) {
+                    set(new BlockCell(x, y, z), type);
+                }
+            }
+        }
+        return this;
+    }
+
+    /**
+     * Clears a cell back to air, as a later {@code /setblock ... air} would.
+     *
+     * @param cell the cell
+     * @return this blueprint
+     */
+    public Blueprint clear(BlockCell cell) {
+        blocks.remove(cell);
+        return this;
+    }
+
+    /** @return every block, in placement order */
+    public Map<BlockCell, Placement> blocks() {
+        return Collections.unmodifiableMap(blocks);
+    }
+
+    /** @return how many blocks */
+    public int size() {
+        return blocks.size();
+    }
+
+    /**
+     * The blocks as mutations at an origin.
+     *
+     * @param origin where the blueprint's origin lands in ship-local space
+     * @return one mutation per block
+     */
+    public List<BlockMutation> mutationsAt(BlockCell origin) {
+        List<BlockMutation> mutations = new ArrayList<>(blocks.size());
+        for (Map.Entry<BlockCell, Placement> block : blocks.entrySet()) {
+            BlockCell local = block.getKey();
+            mutations.add(new BlockMutation.SetBlock(
+                    new BlockCell(origin.x() + local.x(), origin.y() + local.y(), origin.z() + local.z()),
+                    block.getValue().type(), block.getValue().facing()));
+        }
+        return mutations;
+    }
+}

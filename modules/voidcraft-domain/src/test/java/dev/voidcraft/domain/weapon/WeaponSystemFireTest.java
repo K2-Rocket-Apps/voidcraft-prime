@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.weapon;
 
+import dev.voidcraft.domain.ship.NoForeignShips;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -107,7 +108,8 @@ class WeaponSystemFireTest {
                 new DamageState(DamageRuntimeConfig.defaults()),
                 new BoundedInvalidationQueue(64), Optional.empty());
 
-        weapons = new WeaponSystem(registry, allocation, damage, ports, blocks, Optional.empty());
+        weapons = new WeaponSystem(
+                registry, allocation, damage, ports, blocks, NoForeignShips.INSTANCE, Optional.empty());
     }
 
     @Test
@@ -255,7 +257,8 @@ class WeaponSystemFireTest {
 
         assertTrue(submitted.get(0).isAvailable());
         // This fixture's beam strikes its own hull with no provenance, which IffAssessor ignores; the
-        // cross-hull case is ProjectileSystemTest's. What is proved here is the hook's contract.
+        // cross-hull cases are ProjectileSystemTest's and CrossHullBeamIntegrationTest's. What is
+        // proved here is the hook's contract.
         assertEquals(1, heard.size(), "an accepted request is reported, whatever a shield later does to it");
         assertEquals(stamp(), when.get(0));
         assertFalse(damage.submit(DamageOrigin.CLIENT, heard.get(0)).isAvailable());
@@ -318,7 +321,7 @@ class WeaponSystemFireTest {
         ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
         List<WeaponFireEvent> firedEvents = new ArrayList<>();
         WeaponSystem hooked = new WeaponSystem(
-                registry, allocation, damage, ports, blocks, Optional.of(firedEvents::add));
+                registry, allocation, damage, ports, blocks, NoForeignShips.INSTANCE, Optional.of(firedEvents::add));
         hooked.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp())
                 .orElseThrow();
         shields.bindActiveFrames(ports, ports, stamp());
@@ -347,7 +350,7 @@ class WeaponSystemFireTest {
         ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
         List<WeaponFireEvent> firedEvents = new ArrayList<>();
         WeaponSystem hooked = new WeaponSystem(
-                registry, allocation, damage, ports, blocks, Optional.of(firedEvents::add));
+                registry, allocation, damage, ports, blocks, NoForeignShips.INSTANCE, Optional.of(firedEvents::add));
         hooked.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp())
                 .orElseThrow();
         shields.bindActiveFrames(ports, ports, stamp());
@@ -370,7 +373,7 @@ class WeaponSystemFireTest {
         blocks.placeSolid(new BlockCell(5, 0, 0));
         ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
         WeaponSystem hooked = new WeaponSystem(
-                registry, allocation, damage, ports, blocks,
+                registry, allocation, damage, ports, blocks, NoForeignShips.INSTANCE,
                 Optional.of(event -> {
                     throw new IllegalStateException("boom");
                 }));

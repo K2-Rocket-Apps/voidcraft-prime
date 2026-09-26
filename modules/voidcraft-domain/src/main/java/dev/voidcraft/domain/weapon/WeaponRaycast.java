@@ -2,9 +2,11 @@ package dev.voidcraft.domain.weapon;
 
 import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.fault.FaultCode;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
@@ -57,6 +59,51 @@ public final class WeaponRaycast {
     }
 
     /**
+     * What a march bounded by distance found.
+     *
+     * @param hit the nearest solid cell within the distance, if any
+     * @param readable false when a cell on the path could not be read before a hit was found; the
+     *     path is then neither clear nor struck, and a caller must not treat it as clear
+     */
+    public record Trace(Optional<Hit> hit, boolean readable) {
+        public Trace {
+            Objects.requireNonNull(hit, "hit");
+        }
+    }
+
+    /**
+     * Marches like {@link #cast}, but bounded by distance along the ray rather than by boundary
+     * crossings, and saying whether it could read its whole path.
+     *
+     * <p>Issue #226's review. A beam's own-hull walk and its sweep of every other ship must end at
+     * the same point, or an oblique shot — which crosses up to √3 boundaries per metre — stops
+     * looking for its own hull well before it stops looking for anyone else's, and fires through
+     * itself. And an unreadable cell of the firing ship is not a clear path: {@link #cast} answers
+     * both with empty, which was harmless while a miss was the only other outcome and is not now
+     * that a clear path goes on to strike other ships. A non-resident cell outside the ship's own
+     * block extent is open space, not unknown: the Valkyrien Skies adapter keeps 144 m around a hull
+     * resident (ADR-0030 D2), and a spinal mount's 256-cell walk leaves that margin (ADR-0057 D4).
+     *
+     * @param maxTravelMetres the longest the ray may travel, in metres, positive
+     * @return the trace
+     */
+    public static Trace trace(
+            ShipBlockPort blocks,
+            ShipHandle ship,
+            ShipFrame frame,
+            ModelPoint originModel,
+            ModelVector directionModel,
+            double maxTravelMetres) {
+        if (!(maxTravelMetres > 0.0) || !Double.isFinite(maxTravelMetres)) {
+            throw new IllegalArgumentException("maxTravelMetres must be positive, got " + maxTravelMetres);
+        }
+        // A ray of length L crosses at most |dx| + |dy| + |dz| + 3 <= sqrt(3) L + 3 boundaries, so
+        // this cap never ends the walk before the distance does; it only keeps it bounded.
+        int crossings = (int) Math.min(Integer.MAX_VALUE, Math.ceil(Math.sqrt(3.0) * maxTravelMetres) + 3);
+        return march(blocks, ship, frame, originModel, directionModel, crossings, maxTravelMetres);
+    }
+
+    /**
      * Marches from {@code originModel} along {@code directionModel}, cell boundary by cell
      * boundary.
      *
@@ -75,6 +122,19 @@ public final class WeaponRaycast {
             ModelPoint originModel,
             ModelVector directionModel,
             int maxTravelCells) {
+        Trace trace = march(blocks, ship, frame, originModel, directionModel, maxTravelCells,
+                Double.POSITIVE_INFINITY);
+        return trace.readable() ? trace.hit() : Optional.empty();
+    }
+
+    private static Trace march(
+            ShipBlockPort blocks,
+            ShipHandle ship,
+            ShipFrame frame,
+            ModelPoint originModel,
+            ModelVector directionModel,
+            int maxTravelCells,
+            double maxTravelMetres) {
         Objects.requireNonNull(blocks, "blocks");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(frame, "frame");
@@ -105,6 +165,7 @@ public final class WeaponRaycast {
         double tDeltaY = stepY == 0 ? Double.POSITIVE_INFINITY : Math.abs(1.0 / direction.y());
         double tDeltaZ = stepZ == 0 ? Double.POSITIVE_INFINITY : Math.abs(1.0 / direction.z());
 
+        ShipResult<BlockRegion> extent = null;
         for (int travelled = 1; travelled <= maxTravelCells; travelled++) {
             double enteredAt;
             if (tMaxX <= tMaxY && tMaxX <= tMaxZ) {
@@ -120,10 +181,27 @@ public final class WeaponRaycast {
                 z += stepZ;
                 tMaxZ += tDeltaZ;
             }
+            if (enteredAt > maxTravelMetres) {
+                return new Trace(Optional.empty(), true);
+            }
             BlockCell cell = new BlockCell(x, y, z);
             ShipResult<BlockSample> sample = blocks.sample(ship, cell);
             if (!sample.isAvailable()) {
-                return Optional.empty();
+                // A cell beyond every block the ship has is open space even when its chunk is not
+                // loaded, which is where a spinal mount's 256-cell walk ends up: past the 144 m the
+                // adapter keeps resident (ADR-0030 D2). Only a cell inside the ship's own extent
+                // that cannot be read is unknown, and only residency is forgiven: a ship that is
+                // busy or quarantined is not open space. The extent is asked for lazily, on the
+                // first such cell, so a walk that reads every cell it crosses never asks at all.
+                if (sample.fault().orElseThrow().code() == FaultCode.REGION_NOT_RESIDENT) {
+                    if (extent == null) {
+                        extent = blocks.extentOf(ship);
+                    }
+                    if (extent.isAvailable() && !extent.orElseThrow().contains(cell)) {
+                        continue;
+                    }
+                }
+                return new Trace(Optional.empty(), false);
             }
             if (sample.orElseThrow().solid()) {
                 // tMaxX/Y/Z, at this point, are each axis's next crossing out of the cell just
@@ -137,10 +215,11 @@ public final class WeaponRaycast {
                 double exitAt = Math.min(tMaxX, Math.min(tMaxY, tMaxZ));
                 double margin = Math.min(BOUNDARY_MARGIN_METRES, (exitAt - enteredAt) / 2.0);
                 ModelPoint localImpact = originModel.plus(direction.scaled(enteredAt + margin));
-                return Optional.of(new Hit(frame.toWorld(localImpact), localImpact, cell, travelled));
+                return new Trace(
+                        Optional.of(new Hit(frame.toWorld(localImpact), localImpact, cell, travelled)), true);
             }
         }
-        return Optional.empty();
+        return new Trace(Optional.empty(), true);
     }
 
     /** The ray parameter at which the ray first crosses out of the starting cell on one axis. */

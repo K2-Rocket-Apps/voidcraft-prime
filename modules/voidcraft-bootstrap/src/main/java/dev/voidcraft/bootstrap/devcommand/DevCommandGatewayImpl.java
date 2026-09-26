@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Implements {@link DevCommandGateway} by delegating to the pure logic classes in this package,
@@ -32,9 +32,45 @@ import java.util.Optional;
 public final class DevCommandGatewayImpl implements DevCommandGateway {
 
     private final DevCommandContext ctx;
+    private final DevScenarioControl scenarios;
 
     public DevCommandGatewayImpl(DevCommandContext ctx) {
+        this(ctx, DevScenarioControl.NONE);
+    }
+
+    /**
+     * @param ctx the live systems
+     * @param scenarios the scenario manager, which lives outside this package
+     */
+    public DevCommandGatewayImpl(DevCommandContext ctx, DevScenarioControl scenarios) {
         this.ctx = Objects.requireNonNull(ctx, "ctx");
+        this.scenarios = Objects.requireNonNull(scenarios, "scenarios");
+    }
+
+    @Override
+    public List<String> scenarioList() {
+        return translating(scenarios::list);
+    }
+
+    @Override
+    public List<String> scenarioNames() {
+        return scenarios.names();
+    }
+
+    @Override
+    public List<String> scenarioStart(
+            String id, DimensionKey dimension, WorldPoint origin, float yawDegrees, Optional<UUID> player) {
+        return translating(() -> scenarios.start(id, dimension, origin, yawDegrees, player));
+    }
+
+    @Override
+    public List<String> scenarioStop() {
+        return translating(scenarios::stop);
+    }
+
+    @Override
+    public List<String> scenarioStatus() {
+        return translating(scenarios::status);
     }
 
     @Override
@@ -99,6 +135,11 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             }
             return DevFixtureRig.install(ctx, ship);
         });
+    }
+
+    @Override
+    public List<String> inspectComponentsOfType(ShipHandle ship, String typeId) {
+        return translating(() -> DevInspections.componentsOfType(ctx, ship.ship(), typeId));
     }
 
     @Override

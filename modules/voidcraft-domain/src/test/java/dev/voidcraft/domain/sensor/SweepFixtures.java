@@ -238,6 +238,12 @@ public final class SweepFixtures {
             return this;
         }
 
+        /** A frame whose model space is a far-off shipyard, as a Valkyrien Skies ship's is. */
+        public ScriptedWorld at(ShipKey ship, WorldPoint anchor, ModelPoint modelAnchor) {
+            frames.put(ship, new ShipFrame(DIMENSION, modelAnchor, anchor, Rotation.IDENTITY, 1.0));
+            return this;
+        }
+
         public ScriptedWorld hide(ShipKey ship) {
             hidden.add(ship);
             return this;

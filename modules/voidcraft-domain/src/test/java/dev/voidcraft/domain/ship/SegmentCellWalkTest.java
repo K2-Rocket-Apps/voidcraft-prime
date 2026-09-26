@@ -1,4 +1,4 @@
-package dev.voidcraft.domain.projectile;
+package dev.voidcraft.domain.ship;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;

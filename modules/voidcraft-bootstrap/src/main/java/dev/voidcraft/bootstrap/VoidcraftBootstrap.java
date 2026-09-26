@@ -60,6 +60,18 @@ import dev.voidcraft.adapter.fabric.devcommand.DevCommandBridge;
 import dev.voidcraft.adapter.fabric.devcommand.DevCommands;
 import dev.voidcraft.bootstrap.devcommand.DevCommandContext;
 import dev.voidcraft.bootstrap.devcommand.DevCommandGatewayImpl;
+import dev.voidcraft.bootstrap.scenario.ScenarioCatalog;
+import dev.voidcraft.bootstrap.scenario.ScenarioControl;
+import dev.voidcraft.bootstrap.scenario.ScenarioCrewRoster;
+import dev.voidcraft.bootstrap.scenario.ScenarioDamageLedger;
+import dev.voidcraft.bootstrap.scenario.ScenarioManager;
+import dev.voidcraft.bootstrap.scenario.ScenarioSystems;
+import dev.voidcraft.adapter.fabric.scenario.FabricScenarioStage;
+import dev.voidcraft.application.scenario.ScenarioShipFactory;
+import dev.voidcraft.application.scenario.ScenarioStage;
+import dev.voidcraft.application.scenario.ScenarioStageException;
+import dev.voidcraft.adapter.vs.VsTestShipPlan;
+import dev.voidcraft.adapter.vs.VsTestShipSpawnException;
 import dev.voidcraft.diagnostics.atmosphere.AirlockInspector;
 import dev.voidcraft.diagnostics.atmosphere.CompartmentInspector;
 import dev.voidcraft.diagnostics.component.ComponentInspector;
@@ -384,6 +396,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     private RuntimeState runtime;
     private volatile DevCommandContext devContext;
+    private volatile ScenarioManager scenarioManager;
 
     @Override
     public void onInitialize() {
@@ -648,12 +661,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
         FabricRepairAccess repairAccess = new FabricRepairAccess(server, repairLocations);
         FabricRepairInventory repairInventory = new FabricRepairInventory(server);
         damage.addCommitObserver(new ReactorCoolingDamageObserver(registry, reactors));
+        // Developer scenarios' scripted crew have no body to hold a tool or stand in reach, so
+        // their repairs are admitted by this roster and every other actor is forwarded to the
+        // player port unchanged. It stays empty unless a scenario enlists someone, which only
+        // happens behind -Dvoidcraft.devCommands=true; see ScenarioCrewRoster and ADR-0058.
+        ScenarioCrewRoster scenarioCrew = new ScenarioCrewRoster();
         RepairSystem repairs = new RepairSystem(
                 RepairTuning.defaults(),
                 ships.blocks(),
                 registry,
-                repairAccess::validate,
-                inventoryPort(repairInventory),
+                scenarioCrew.accessBefore(repairAccess::validate),
+                scenarioCrew.inventoryBefore(inventoryPort(repairInventory)),
                 Optional.of(new RepairHazardPort() {
                     @Override
                     public boolean activeAt(dev.voidcraft.model.ship.ShipKey ship,
@@ -695,7 +713,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ServerAutomationActors automationActors = new ServerAutomationActors(ships.directory());
         ships.lifecycle().addLifecycleListener(automationActors);
         WeaponSystem weapons = new WeaponSystem(
-                registry, allocation, damage, ships.state(), ships.blocks(),
+                registry, allocation, damage, ships.state(), ships.blocks(), ships.locator(),
                 Optional.of(new WeaponFireBroadcastHook(server, ships)), automationActors);
         // Issue #26 composes launchers, world-space projectiles, and point defense as three more
         // consumers of the same registry/allocation/damage collaborators WeaponSystem already uses;
@@ -919,15 +937,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 stations, stationProtocol, stationBus, ships.locator(), ships.state());
         BridgeAlertSystem bridgeAlerts = new BridgeAlertSystem(
                 reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
-        BridgeStationBridge.install(
-                stationGateway, new BridgeStatusSourceImpl(
-                        reactors,
-                        helm,
-                        registry,
-                        bridgeAlerts,
-                        HullCameraPowerPort.ofAllocation(allocation),
-                        knowledge,
-                        targetDesignations));
+        BridgeStatusSourceImpl bridgeStatus = new BridgeStatusSourceImpl(
+                reactors,
+                helm,
+                registry,
+                bridgeAlerts,
+                HullCameraPowerPort.ofAllocation(allocation),
+                knowledge,
+                targetDesignations);
+        BridgeStationBridge.install(stationGateway, bridgeStatus);
         // Issue #127: the breaker is the one placed power block whose presentation is not fixed
         // at placement, so its block entity needs the same kind of bootstrap-supplied read
         // callback a physical console does (ADR-0002 D1) — this is that seam for the registry.
@@ -1216,7 +1234,67 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     // Issue #107: `fire` seats, leases, and submits through the same gateway a
                     // physical console uses, so the production bus and handler decide the shot.
                     stationGateway);
-            DevCommandBridge.install(new DevCommandGatewayImpl(devContext));
+            // ADR-0058: one-command developer scenarios. The manager drives scripted crews through
+            // the same gateway and console keys a player uses; the stage is the few world
+            // operations no Voidcraft system owns.
+            ScenarioDamageLedger scenarioDamage = new ScenarioDamageLedger();
+            damage.addCommitObserver(scenarioDamage);
+            VsTestShipFixture scenarioShips = VsTestShipFixture.attachedTo(server);
+            ScenarioManager scenarios = new ScenarioManager(
+                    ScenarioCatalog.builtIn(),
+                    new ScenarioSystems(
+                            stationGateway, stations, bridgeStatus, registry, power, allocation, reactors,
+                            shields, propulsion, projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts,
+                            ships.directory(), ships.state(), ships.blocks(), protection, scenarioCrew,
+                            scenarioDamage, ships::tick),
+                    new FabricScenarioStage(server, new ScenarioShipFactory() {
+                        @Override
+                        public ScenarioStage.PlateTicket spawnPlate(
+                                DimensionKey dimension, int centreX, int centreY, int centreZ) {
+                            try {
+                                var spawned = scenarioShips.spawn(dimension, new VsTestShipPlan(centreX, centreY,
+                                        centreZ));
+                                return new ScenarioStage.PlateTicket(
+                                        spawned.engineShipId(), centreX, centreY, centreZ);
+                            } catch (VsTestShipSpawnException refused) {
+                                throw new ScenarioStageException(refused.getMessage(), refused);
+                            }
+                        }
+
+                        @Override
+                        public Optional<ShipKey> shipOf(ScenarioStage.PlateTicket ticket) {
+                            for (var active : ships.directory().activeShips()) {
+                                if (ships.engineIdFor(active.ship()).filter(id -> id == ticket.engineShipId())
+                                        .isPresent()) {
+                                    return Optional.of(active.ship());
+                                }
+                            }
+                            return Optional.empty();
+                        }
+
+                        @Override
+                        public boolean nameShip(ShipKey ship, String name) {
+                            return ships.engineIdFor(ship).map(id -> scenarioShips.name(id, name)).orElse(false);
+                        }
+
+                        @Override
+                        public boolean deleteShip(long engineShipId) {
+                            return scenarioShips.delete(engineShipId);
+                        }
+
+                        @Override
+                        public Optional<String> shipIntersecting(DimensionKey dimension, int minX, int minY, int minZ,
+                                int maxX, int maxY, int maxZ) {
+                            return scenarioShips.shipIntersecting(dimension, minX, minY, minZ, maxX, maxY, maxZ);
+                        }
+
+                        @Override
+                        public boolean isShipyardChunk(DimensionKey dimension, int chunkX, int chunkZ) {
+                            return scenarioShips.isShipyardChunk(dimension, chunkX, chunkZ);
+                        }
+                    }));
+            scenarioManager = scenarios;
+            DevCommandBridge.install(new DevCommandGatewayImpl(devContext, new ScenarioControl(scenarios)));
         }
     }
 
@@ -1253,6 +1331,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // Issue #107: a developer fire command learns here what stages 5 to 10 and the handler
             // decided, which is the only place that answer exists.
             dev.stationCommands().report(active.stationGateway(), drained, active.ships().tick());
+        }
+        ScenarioManager scenarios = scenarioManager;
+        if (scenarios != null) {
+            // ADR-0058: a scenario's crews renew their seats and press their keys here, in P3 after
+            // the drain, reading last tick's committed state; what they submit drains next tick,
+            // exactly as a console's presses do.
+            scenarios.tick(drained);
         }
         active.atmosphereDoorProjection().sync(active.ships().directory().activeShips());
         active.repairGateway().drain(active.ships().tick());
@@ -1426,6 +1511,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
             return;
         }
         try {
+            ScenarioManager scenarios = scenarioManager;
+            scenarioManager = null;
+            if (scenarios != null) {
+                try {
+                    scenarios.shutdown();
+                } catch (RuntimeException failed) {
+                    LOGGER.error("Voidcraft scenario cleanup failed during shutdown", failed);
+                }
+            }
             devContext = null;
             DevCommandBridge.uninstall();
             active.repairs().interruptAll(RepairFaultCode.INTERRUPTED);

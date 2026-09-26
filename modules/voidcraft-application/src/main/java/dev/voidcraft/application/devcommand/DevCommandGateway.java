@@ -10,7 +10,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.Optional;
+import java.util.UUID;
 
 /**
  * The narrow surface {@code voidcraft-adapter-fabric}'s developer command tree is allowed to call.
@@ -137,6 +137,22 @@ public interface DevCommandGateway {
 
     /** Runs the read-only shipyard lint against published ship state. */
     ShipLintReport lint(ShipHandle ship, Optional<String> fixtureClass);
+
+    /**
+     * Every live component of one type on a ship, one line each, in the format {@code inspect
+     * component} prints.
+     *
+     * <p>{@code inspect component} lists a ship's first 64 components in registration order, so on
+     * a hull the size of Issue #31's cascade rig anything placed afterwards — a weapons pod, a
+     * console — never appears. Filtering by type reaches it. The answer is still bounded, to a
+     * fixed number of lines, and says when it was cut. A type the ship has none of is answered with
+     * the types it does have, so a mistyped id is not mistaken for an empty ship.
+     *
+     * @param ship the ship to inspect
+     * @param typeId a component type id, such as {@code voidcraft:weapon/spinal_mount}
+     * @return a header line and one line per matching component
+     */
+    List<String> inspectComponentsOfType(ShipHandle ship, String typeId);
 
     /**
      * Opens or closes a breaker, {@code SERVER}-origin.
@@ -325,4 +341,47 @@ public interface DevCommandGateway {
      * @return every check performed and whether they all passed
      */
     SmokeReport smokeRun(ShipHandle ship, ActorKey actor);
+
+    /**
+     * Every developer scenario this server offers, one line each.
+     *
+     * @return the lines
+     */
+    List<String> scenarioList();
+
+    /**
+     * The names {@link #scenarioStart} accepts, for tab completion.
+     *
+     * @return the names
+     */
+    List<String> scenarioNames();
+
+    /**
+     * Starts a developer scenario: it surveys an empty arena nearby, builds and crews its ships,
+     * and fights its engagement through the production systems, announcing each beat.
+     *
+     * @param id the scenario's name, such as {@code dogfight}
+     * @param dimension the dimension to stage it in
+     * @param origin where the asker stands, or the position the console named
+     * @param yawDegrees which way the asker faces; the arena is tried there first
+     * @param player the player who asked, who becomes the observer; empty from the console
+     * @return the lines to show
+     * @throws DevCommandGatewayException when the name is unknown or another scenario is running
+     */
+    List<String> scenarioStart(
+            String id, DimensionKey dimension, WorldPoint origin, float yawDegrees, Optional<UUID> player);
+
+    /**
+     * Stops the running scenario and gives back everything it took from the world.
+     *
+     * @return the lines to show
+     */
+    List<String> scenarioStop();
+
+    /**
+     * The running scenario's phase, ships, crew, pending condition, outcome and cost.
+     *
+     * @return the lines to show
+     */
+    List<String> scenarioStatus();
 }

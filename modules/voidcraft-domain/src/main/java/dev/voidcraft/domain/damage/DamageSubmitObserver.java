@@ -20,9 +20,9 @@ import dev.voidcraft.model.time.TickStamp;
  * state here. One that throws is counted ({@link DamageEngine#submitObserverFailures}) and the
  * request stays queued.
  *
- * <p>An accepted request is not every shot. A beam or spinal raycast walks only the firing ship's
- * own blocks today (ADR-0028 D3), so it never produces a request against another hull, and a
- * request refused as a stale sequence or over the victim's queue limit is not reported either.
+ * <p>An accepted request is not every shot: a request refused as a stale sequence or over the
+ * victim's queue limit is not reported. Launched rounds and, since Issue #226, beam and spinal
+ * shots (ADR-0028 D3, amended) both submit against whichever hull they struck.
  */
 @FunctionalInterface
 @CalledOn(ThreadRole.GAME)

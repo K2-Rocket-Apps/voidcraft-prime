@@ -1,10 +1,17 @@
 package dev.voidcraft.adapter.fabric.cascade;
 
+import dev.voidcraft.adapter.fabric.alert.ShipAlertPacket;
 import dev.voidcraft.adapter.fabric.atmosphere.DecompressionStatePacket;
 import dev.voidcraft.adapter.fabric.bridge.BridgeReadoutPacket;
+import dev.voidcraft.adapter.fabric.projectile.ProjectileEventPacket;
+import dev.voidcraft.adapter.fabric.projectile.ProjectileSnapshotPacket;
+import dev.voidcraft.adapter.fabric.sensor.ScienceReportPacket;
 import dev.voidcraft.adapter.fabric.shield.ShieldImpactPacket;
+import dev.voidcraft.adapter.fabric.weapon.WeaponFirePacket;
+import dev.voidcraft.contract.alert.ShipAlertProjection;
 import dev.voidcraft.contract.atmosphere.DecompressionShipProjection;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
+import dev.voidcraft.contract.sensor.ScienceProjection;
 import io.netty.buffer.Unpooled;
 import java.util.Objects;
 import net.minecraft.network.FriendlyByteBuf;
@@ -120,6 +127,113 @@ public final class CascadeWire {
      */
     public static ShieldImpactPacket.Payload decodeImpact(byte[] wire) {
         return ShieldImpactPacket.read(wrap(wire));
+    }
+
+    /**
+     * Encodes one ship's alert projection for one observer (Issue #161's channel).
+     *
+     * @param shipId the id the receiving client holds for the ship
+     * @param projection what that observer is entitled to see
+     * @return the bytes a dedicated server would queue
+     */
+    public static byte[] encodeShipAlerts(long shipId, ShipAlertProjection projection) {
+        Objects.requireNonNull(projection, "projection");
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        ShipAlertPacket.write(buf, ShipAlertPacket.Payload.projection(shipId, projection));
+        return drain(buf);
+    }
+
+    /**
+     * Encodes the clear a client is sent when it stops being entitled to a ship's alerts.
+     *
+     * @param shipId the id the receiving client holds for the ship
+     * @return the bytes a dedicated server would queue
+     */
+    public static byte[] encodeShipAlertsClear(long shipId) {
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        ShipAlertPacket.write(buf, ShipAlertPacket.Payload.clear(shipId));
+        return drain(buf);
+    }
+
+    /**
+     * Encodes one Tactical readiness report (Issue #162's channel).
+     *
+     * @param shipId the id the receiving client holds for the ship
+     * @param report what that observer is entitled to see
+     * @return the bytes a dedicated server would queue
+     */
+    public static byte[] encodeTacticalReadiness(
+            long shipId, dev.voidcraft.contract.tactical.TacticalReadinessProjection report) {
+        Objects.requireNonNull(report, "report");
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        dev.voidcraft.adapter.fabric.tactical.TacticalReadinessPacket.write(
+                buf, dev.voidcraft.adapter.fabric.tactical.TacticalReadinessPacket.Payload.report(shipId, report));
+        return drain(buf);
+    }
+
+    /**
+     * Encodes the clear a client is sent when it stops being entitled to a ship's readiness.
+     *
+     * @param shipId the id the receiving client holds for the ship
+     * @return the bytes a dedicated server would queue
+     */
+    public static byte[] encodeTacticalReadinessClear(long shipId) {
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        dev.voidcraft.adapter.fabric.tactical.TacticalReadinessPacket.write(
+                buf, dev.voidcraft.adapter.fabric.tactical.TacticalReadinessPacket.Payload.clear(shipId));
+        return drain(buf);
+    }
+
+    /**
+     * Encodes one observer's Science report (Issue #35's channel).
+     *
+     * @param report the per-observer projection
+     * @return the bytes a dedicated server would queue
+     */
+    public static byte[] encodeScienceReport(ScienceProjection report) {
+        Objects.requireNonNull(report, "report");
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        ScienceReportPacket.write(buf, report);
+        return drain(buf);
+    }
+
+    /**
+     * Encodes one resolved shot's tracer (Issue #25's presentation channel).
+     *
+     * @param payload the shipped payload
+     * @return the bytes a dedicated server would queue
+     */
+    public static byte[] encodeWeaponFire(WeaponFirePacket.Payload payload) {
+        Objects.requireNonNull(payload, "payload");
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        WeaponFirePacket.write(buf, payload);
+        return drain(buf);
+    }
+
+    /**
+     * Encodes one in-flight round's snapshot (Issue #26's presentation channel).
+     *
+     * @param payload the shipped payload
+     * @return the bytes a dedicated server would queue
+     */
+    public static byte[] encodeProjectileSnapshot(ProjectileSnapshotPacket.Payload payload) {
+        Objects.requireNonNull(payload, "payload");
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        ProjectileSnapshotPacket.write(buf, payload);
+        return drain(buf);
+    }
+
+    /**
+     * Encodes one round's launch, impact, or miss (Issue #26's presentation channel).
+     *
+     * @param payload the shipped payload
+     * @return the bytes a dedicated server would queue
+     */
+    public static byte[] encodeProjectileEvent(ProjectileEventPacket.Payload payload) {
+        Objects.requireNonNull(payload, "payload");
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        ProjectileEventPacket.write(buf, payload);
+        return drain(buf);
     }
 
     private static byte[] drain(FriendlyByteBuf buf) {

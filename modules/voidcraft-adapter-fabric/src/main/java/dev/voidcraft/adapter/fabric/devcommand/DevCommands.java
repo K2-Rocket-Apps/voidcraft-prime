@@ -99,7 +99,8 @@ public final class DevCommands {
                 .then(fireCommands())
                 .then(doorCommands())
                 .then(airlockCommands())
-                .then(smokeCommands());
+                .then(smokeCommands())
+                .then(scenarioCommands());
     }
 
     // -----------------------------------------------------------------
@@ -190,7 +191,7 @@ public final class DevCommands {
     private static LiteralArgumentBuilder<CommandSourceStack> inspectCommands() {
         return Commands.literal("inspect")
                 .then(inspectNode("ship"))
-                .then(inspectNode("component"))
+                .then(inspectNode("component").then(componentsOfTypeNode()))
                 .then(inspectNode("atmosphere"))
                 .then(inspectNode("airlock"))
                 .then(inspectNode("hazard"))
@@ -238,6 +239,35 @@ public final class DevCommands {
             source.sendFailure(Component.literal("unexpected error: " + unexpected));
             return 0;
         }
+    }
+
+    /**
+     * {@code inspect component <ship> <type>}: every live component of one type, which the plain
+     * listing's 64-line registration-order cap can hide on a large hull.
+     */
+    private static com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String>
+            componentsOfTypeNode() {
+        return Commands.argument("ship", StringArgumentType.word())
+                .then(Commands.argument("type", StringArgumentType.greedyString()).executes(ctx -> {
+                    CommandSourceStack source = ctx.getSource();
+                    try {
+                        DevCommandGateway gateway = requireGateway();
+                        ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                        List<String> lines = gateway.inspectComponentsOfType(
+                                handle, StringArgumentType.getString(ctx, "type").trim());
+                        for (String line : lines) {
+                            source.sendSuccess(() -> Component.literal(line), false);
+                        }
+                        return lines.size();
+                    } catch (DevCommandGatewayException refused) {
+                        source.sendFailure(Component.literal(refused.getMessage()));
+                        return 0;
+                    } catch (RuntimeException unexpected) {
+                        LOGGER.error("unexpected failure in a devcommand inspect executor", unexpected);
+                        source.sendFailure(Component.literal("unexpected error: " + unexpected));
+                        return 0;
+                    }
+                }));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> inspectNode(String kind) {
@@ -610,6 +640,75 @@ public final class DevCommands {
                     }
                     return report.passedCount();
                 })));
+    }
+
+    // -----------------------------------------------------------------
+    // scenario
+    // -----------------------------------------------------------------
+
+    /**
+     * {@code scenario list|status|stop|<name> [<x> <y> <z>]}.
+     *
+     * <p>A player's {@code scenario <name>} is the one-command experience: the arena is surveyed
+     * beside them and they become its observer. From the console the arena is surveyed beside the
+     * named position and nobody is moved.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> scenarioCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, Integer> zArg =
+                Commands.argument("z", IntegerArgumentType.integer())
+                        .executes(ctx -> runLines(ctx, () -> requireGateway().scenarioStart(
+                                StringArgumentType.getString(ctx, "name"), dimensionOf(ctx),
+                                new WorldPoint(IntegerArgumentType.getInteger(ctx, "x") + 0.5,
+                                        IntegerArgumentType.getInteger(ctx, "y"),
+                                        IntegerArgumentType.getInteger(ctx, "z") + 0.5),
+                                0.0f, Optional.empty())));
+        RequiredArgumentBuilder<CommandSourceStack, String> name =
+                Commands.argument("name", StringArgumentType.word())
+                        .suggests((ctx, builder) -> {
+                            DevCommandBridge.gateway().ifPresent(gateway ->
+                                    gateway.scenarioNames().forEach(builder::suggest));
+                            return builder.buildFuture();
+                        })
+                        .executes(ctx -> runLines(ctx, () -> startScenarioHere(ctx)))
+                        .then(Commands.argument("x", IntegerArgumentType.integer())
+                                .then(Commands.argument("y", IntegerArgumentType.integer()).then(zArg)));
+        return Commands.literal("scenario")
+                .then(Commands.literal("list").executes(ctx -> runLines(ctx, () -> requireGateway().scenarioList())))
+                .then(Commands.literal("status").executes(ctx -> runLines(ctx,
+                        () -> requireGateway().scenarioStatus())))
+                .then(Commands.literal("stop").executes(ctx -> runLines(ctx, () -> requireGateway().scenarioStop())))
+                .then(name);
+    }
+
+    private static List<String> startScenarioHere(CommandContext<CommandSourceStack> ctx) {
+        String scenario = StringArgumentType.getString(ctx, "name");
+        ServerPlayer player = ctx.getSource().getPlayer();
+        if (player == null) {
+            throw new DevCommandGatewayException("from the console, name where to stage it: "
+                    + "/voidcraftdev scenario " + scenario + " <x> <y> <z>");
+        }
+        Vec3 position = player.position();
+        return requireGateway().scenarioStart(scenario, dimensionOf(ctx),
+                new WorldPoint(position.x, position.y, position.z), player.getYRot(),
+                Optional.of(player.getUUID()));
+    }
+
+    private static int runLines(CommandContext<CommandSourceStack> ctx, Supplier<List<String>> action) {
+        CommandSourceStack source = ctx.getSource();
+        try {
+            List<String> lines = action.get();
+            for (String line : lines) {
+                source.sendSuccess(() -> Component.literal(line), false);
+            }
+            return lines.size();
+        } catch (DevCommandGatewayException refused) {
+            source.sendFailure(Component.literal(refused.getMessage()));
+            return 0;
+        } catch (RuntimeException unexpected) {
+            LOGGER.error("unexpected failure in a devcommand executor", unexpected);
+            source.sendFailure(Component.literal("unexpected error: " + unexpected));
+            return 0;
+        }
     }
 
     // -----------------------------------------------------------------

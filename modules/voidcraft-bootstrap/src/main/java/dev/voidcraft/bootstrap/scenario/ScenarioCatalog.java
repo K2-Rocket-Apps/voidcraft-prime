@@ -1,0 +1,16 @@
+package dev.voidcraft.bootstrap.scenario;
+
+/** The scenarios every development server offers. */
+public final class ScenarioCatalog {
+
+    private ScenarioCatalog() {
+    }
+
+    /** @return a registry holding the built-in scenarios */
+    public static ScenarioRegistry builtIn() {
+        return new ScenarioRegistry()
+                .register(new DogfightScenario())
+                .register(new AmbushScenario())
+                .register(new DamageControlScenario());
+    }
+}

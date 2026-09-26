@@ -1,0 +1,71 @@
+package dev.voidcraft.application.scenario;
+
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.DimensionKey;
+import java.util.Optional;
+
+/**
+ * How a scenario stage creates, names and deletes physics-engine ships.
+ *
+ * <p>Split out of {@link ScenarioStage} because it is the part that is physics-engine knowledge: the
+ * composition root supplies it from the Valkyrien Skies adapter, and the Fabric stage that does
+ * everything else never names an engine type.
+ */
+public interface ScenarioShipFactory {
+
+    /**
+     * Assembles a ship from a small plate.
+     *
+     * @param dimension the dimension
+     * @param centreX the plate's centre x
+     * @param centreY the plate's layer
+     * @param centreZ the plate's centre z
+     * @return the engine's ticket
+     * @throws ScenarioStageException when no ship was created
+     */
+    ScenarioStage.PlateTicket spawnPlate(DimensionKey dimension, int centreX, int centreY, int centreZ);
+
+    /**
+     * @param ticket an engine ticket
+     * @return the active Voidcraft ship it became, once discovery has promoted it
+     */
+    Optional<ShipKey> shipOf(ScenarioStage.PlateTicket ticket);
+
+    /**
+     * @param ship a ship
+     * @param name a lower-case slug
+     * @return whether the engine accepted it
+     */
+    boolean nameShip(ShipKey ship, String name);
+
+    /**
+     * Deletes an engine ship by its unique engine id.
+     *
+     * @param engineShipId the engine's id for the ship
+     * @return whether the engine no longer has it
+     */
+    boolean deleteShip(long engineShipId);
+
+    /**
+     * Describes the first engine ship whose world bounds reach into a volume, of any owner.
+     *
+     * @param dimension the dimension
+     * @param minX lowest block x
+     * @param minY lowest block y
+     * @param minZ lowest block z
+     * @param maxX highest block x, inclusive
+     * @param maxY highest block y, inclusive
+     * @param maxZ highest block z, inclusive
+     * @return the ship and where it is, or empty when none does
+     */
+    Optional<String> shipIntersecting(DimensionKey dimension, int minX, int minY, int minZ, int maxX, int maxY,
+            int maxZ);
+
+    /**
+     * @param dimension the dimension
+     * @param chunkX a chunk x
+     * @param chunkZ a chunk z
+     * @return whether the chunk is shipyard space
+     */
+    boolean isShipyardChunk(DimensionKey dimension, int chunkX, int chunkZ);
+}

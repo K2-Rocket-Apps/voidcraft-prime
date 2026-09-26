@@ -2,10 +2,10 @@ package dev.voidcraft.adapter.fabric.bridge;
 
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.viewscreen.ViewscreenCameraStatus;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationRole;
-
 import java.util.Optional;
 
 /**
@@ -154,5 +154,32 @@ public interface BridgeStatusSource {
      * @return the next contact token value, empty when the seat holds no designatable contact
      */
     Optional<Long> nextDesignationToken(SessionKey session, ShipKey ship, StationRole role);
+
+    /**
+     * The direction a mount was built facing, in its ship's own space (Issue #235).
+     *
+     * <p>Tactical's fire and launch keys aim each mount along the axis it was placed on, the same
+     * rule {@code /voidcraftdev fire} applies (ADR-0055 D2). A console that aimed every mount along
+     * ship {@code +Z} had every mount facing any other way refused as out of arc.
+     *
+     * @param ship the ship
+     * @param component the mount's component key value
+     * @return the mount's authored forward, empty when the ship holds no such component
+     */
+    Optional<ModelVector> mountForward(ShipKey ship, long component);
+
+    /**
+     * The ship this seat has designated, while the seat can still see it (Issue #235).
+     *
+     * <p>Read from the seat's own knowledge: the designation is an observer-scoped contact token,
+     * and it resolves to a ship only through a contact the seat still has plotted. A designation
+     * whose track the seat has lost aims at nothing, exactly as {@code IffAssessor} already treats it.
+     *
+     * @param session the seat's session
+     * @param ship the ship the seat crews
+     * @param role the seat's role
+     * @return the designated ship, empty when the seat has designated nothing it can still see
+     */
+    Optional<ShipKey> designatedTarget(SessionKey session, ShipKey ship, StationRole role);
 
 }

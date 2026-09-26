@@ -54,6 +54,7 @@ import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -112,6 +113,9 @@ public final class FakeShipWorld {
     private static final int CLAIM_MAX_Y = 320;
 
     private final Map<ShipKey, FakeShip> ships = new LinkedHashMap<>();
+
+    /** Ships whose block reads refuse every cell outside their own block extent. */
+    private final Set<ShipKey> residentOnlyWithinHull = new HashSet<>();
     private final List<ShipLifecycleListener> lifecycleListeners = new ArrayList<>();
     private final List<ShipStructureListener> structureListeners = new ArrayList<>();
 
@@ -127,6 +131,7 @@ public final class FakeShipWorld {
     private long nextShipKey = 1L;
     private long publishedFrameVersions;
     private boolean integratePublishedWrenches;
+    private double linearDampingPerSecond;
 
     // -----------------------------------------------------------------
     // Construction
@@ -194,6 +199,69 @@ public final class FakeShipWorld {
         ship.blocks().putAll(blocks);
         ships.put(key, ship);
         return key;
+    }
+
+    /**
+     * Adds a ship with an explicit chunk claim, for a ship that will be built out beyond the blocks
+     * it starts with.
+     *
+     * <p>Valkyrien Skies reserves a ship's shipyard claim when it is created, far larger than a
+     * freshly assembled plate; a ship fitted out after assembly grows inside that claim. The derived
+     * claim of {@link #addShip(ShipFrame, MassProperties, Map)} is only as big as the starting
+     * blocks, which is right for a ship built whole and wrong for one built up from a plate.
+     *
+     * @param frame the ship's placement
+     * @param mass its mass
+     * @param blocks its starting blocks
+     * @param claim the chunk claim, which must contain every starting block
+     * @return the new ship's key
+     */
+    public ShipKey addShip(ShipFrame frame, MassProperties mass, Map<BlockCell, BlockTypeId> blocks,
+            BlockRegion claim) {
+        Objects.requireNonNull(frame, "frame");
+        Objects.requireNonNull(mass, "mass");
+        Objects.requireNonNull(blocks, "blocks");
+        Objects.requireNonNull(claim, "claim");
+        for (BlockCell cell : blocks.keySet()) {
+            if (!claim.contains(cell)) {
+                throw new IllegalArgumentException("claim " + claim + " does not contain starting block " + cell);
+            }
+        }
+        ShipKey key = new ShipKey(nextShipKey++);
+        FakeShip ship = new FakeShip(key, frame, mass, claim, RESULT_RING_CAPACITY);
+        ship.blocks().putAll(blocks);
+        ships.put(key, ship);
+        return key;
+    }
+
+    /**
+     * Recomputes a ship's mass and centre of mass from its current blocks, and re-anchors its
+     * frame there without moving it, as Valkyrien Skies does when a ship's blocks change: the
+     * engine's transform is anchored at the centre of mass, which is the point a guided round
+     * steers at.
+     *
+     * @param key the ship
+     * @param kilogramsPerBlock the mass each block contributes
+     */
+    public void recentreOnBlocks(ShipKey key, double kilogramsPerBlock) {
+        FakeShip ship = require(key);
+        if (ship.blocks().isEmpty()) {
+            return;
+        }
+        double x = 0;
+        double y = 0;
+        double z = 0;
+        for (BlockCell cell : ship.blocks().keySet()) {
+            x += cell.x() + 0.5;
+            y += cell.y() + 0.5;
+            z += cell.z() + 0.5;
+        }
+        int count = ship.blocks().size();
+        ModelPoint centre = new ModelPoint(x / count, y / count, z / count);
+        ShipFrame current = ship.frame();
+        ship.frame(new ShipFrame(current.dimension(), centre, current.toWorld(centre), current.rotation(),
+                current.scale()));
+        ship.mass(new MassProperties(kilogramsPerBlock * count, centre));
     }
 
     /**
@@ -372,6 +440,21 @@ public final class FakeShipWorld {
     }
 
     /**
+     * Opts this world's wrench integration into a linear damping, per second, standing in for the
+     * friction a hull resting on the ground feels live. Off (zero) by default: without it a hull
+     * with no reverse thrust never comes to rest after All Stop, which is true in vacuum and not on
+     * a pad. Only meaningful with {@link #integratePublishedWrenches}.
+     *
+     * @param perSecond the fraction of velocity lost per second, as {@code v *= exp(-perSecond * dt)}
+     */
+    public void linearDamping(double perSecond) {
+        if (!(perSecond >= 0.0) || !Double.isFinite(perSecond)) {
+            throw new IllegalArgumentException("damping must be finite and non-negative, got " + perSecond);
+        }
+        this.linearDampingPerSecond = perSecond;
+    }
+
+    /**
      * Applies one world-authored edit and emits the P2-shaped notification with no plan id.
      *
      * <p>This is the fake counterpart of a Minecraft placement/break callback. It exists so
@@ -462,6 +545,20 @@ public final class FakeShipWorld {
         }
     }
 
+    /**
+     * Makes a ship's single-cell block reads refuse every cell outside the ship's own block extent
+     * with {@code REGION_NOT_RESIDENT}. That is the far end of a spinal mount's 256-cell walk on a
+     * live server, beyond the 144 m the Valkyrien Skies adapter keeps resident around a hull
+     * (ADR-0030 D2, ADR-0057 D4). Every other read in this fake is resident, which is more
+     * permissive than live, and Issue #171's live run found two consumers — a weapon's own-hull walk
+     * and the damage pipeline's ray — that only worked because of it. Region reads are not affected.
+     *
+     * @param key the ship
+     */
+    public void residentOnlyWithinHull(ShipKey key) {
+        residentOnlyWithinHull.add(Objects.requireNonNull(key, "key"));
+    }
+
     /** Takes a ship out of the loaded set and durably suspends it, as the quiesce protocol does. */
     public void suspend(ShipKey key) {
         FakeShip ship = require(key);
@@ -549,7 +646,8 @@ public final class FakeShipWorld {
         double mass = ship.mass().massKg();
         Rotation rotation = ship.frame().rotation();
         WorldVector forceInWorld = rotation.rotate(wrench.forceNewtons());
-        WorldVector linear = ship.linearVelocity().plus(forceInWorld.scaled(step / mass));
+        WorldVector linear = ship.linearVelocity().plus(forceInWorld.scaled(step / mass))
+                .scaled(Math.exp(-linearDampingPerSecond * step));
         ModelVector angularDeltaInModel =
                 inverseTimes(ship.momentOfInertia(), wrench.torqueNewtonMetres()).scaled(step);
         WorldVector angular = ship.angularVelocity().plus(rotation.rotate(angularDeltaInModel));
@@ -854,14 +952,54 @@ public final class FakeShipWorld {
             }
             List<ShipHandle> found = new ArrayList<>();
             for (FakeShip ship : ships.values()) {
-                if (ship.state() != ShipLifecycleState.ACTIVE) {
+                if (ship.state() != ShipLifecycleState.ACTIVE
+                        || !ship.frame().dimension().equals(box.dimension())) {
                     continue;
                 }
-                if (box.contains(ship.frame().dimension(), ship.frame().worldAnchor())) {
+                if (worldBoundsIntersect(ship, box)) {
                     found.add(ship.handle());
                 }
             }
             return ShipResult.of(List.copyOf(found));
+        }
+
+        /**
+         * Whether the ship's world bounding box — its occupied block extent, carried through its
+         * live frame — overlaps the box.
+         *
+         * <p>This is what Valkyrien Skies' own {@code getShipsIntersecting} answers from, and what
+         * this fake answered from the anchor alone until Issue #226's review: an anchor-only test
+         * cannot see a hull a thin box passes straight through, and the segment sweep a beam and a
+         * torpedo fuse share now finds its candidates here.
+         */
+        private boolean worldBoundsIntersect(FakeShip ship, WorldAabb box) {
+            Optional<BlockRegion> extent = blockExtentOf(ship);
+            if (extent.isEmpty()) {
+                return false;
+            }
+            BlockCell low = extent.orElseThrow().min();
+            BlockCell high = extent.orElseThrow().max();
+            double minX = Double.POSITIVE_INFINITY;
+            double minY = Double.POSITIVE_INFINITY;
+            double minZ = Double.POSITIVE_INFINITY;
+            double maxX = Double.NEGATIVE_INFINITY;
+            double maxY = Double.NEGATIVE_INFINITY;
+            double maxZ = Double.NEGATIVE_INFINITY;
+            for (int corner = 0; corner < 8; corner++) {
+                WorldPoint world = ship.frame().toWorld(new ModelPoint(
+                        (corner & 1) == 0 ? low.x() : high.x() + 1.0,
+                        (corner & 2) == 0 ? low.y() : high.y() + 1.0,
+                        (corner & 4) == 0 ? low.z() : high.z() + 1.0));
+                minX = Math.min(minX, world.x());
+                minY = Math.min(minY, world.y());
+                minZ = Math.min(minZ, world.z());
+                maxX = Math.max(maxX, world.x());
+                maxY = Math.max(maxY, world.y());
+                maxZ = Math.max(maxZ, world.z());
+            }
+            return minX <= box.max().x() && maxX >= box.min().x()
+                    && minY <= box.max().y() && maxY >= box.min().y()
+                    && minZ <= box.max().z() && maxZ >= box.min().z();
         }
 
         @Override
@@ -933,6 +1071,10 @@ public final class FakeShipWorld {
             }
             FakeShip ship = ships.get(handle.ship());
             if (!ship.regionResident()) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
+            }
+            if (residentOnlyWithinHull.contains(handle.ship())
+                    && !blockExtentOf(ship).map(extent -> extent.contains(cell)).orElse(false)) {
                 return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
             }
             return ShipResult.of(sampleOf(ship, cell));

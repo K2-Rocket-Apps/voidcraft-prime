@@ -232,7 +232,7 @@ class WeaponFireIntegrationTest {
                 invalidations, Optional.of(journal));
         ServerAutomationActors automationActors = new ServerAutomationActors(world.directory());
         WeaponSystem weapons = new WeaponSystem(
-                registry, allocation, engine, world.state(), world.blocks(),
+                registry, allocation, engine, world.state(), world.blocks(), world.locator(),
                 Optional.empty(), automationActors);
         registry.addListener(topology);
         registry.addListener(allocation);

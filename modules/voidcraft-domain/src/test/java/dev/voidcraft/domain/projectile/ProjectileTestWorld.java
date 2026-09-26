@@ -184,7 +184,28 @@ final class ProjectileTestWorld implements ShipDirectory, ShipStatePort, ShipLoc
 
     @Override
     public ShipResult<List<ShipHandle>> shipsIntersecting(WorldAabb box) {
-        throw new UnsupportedOperationException("not needed by ProjectileSystemTest");
+        // Every solid ship whose hull cube's world box meets the query box: the same world-bounds
+        // answer Valkyrien Skies gives, and the one the swept fuse has asked since Issue #226's
+        // review. A claim map set by setClaims does not narrow it, because a bounding-box query
+        // never did; the exact walk behind it is what decides occupancy.
+        List<ShipHandle> found = new java.util.ArrayList<>();
+        for (Map.Entry<ShipKey, ShipHandle> live : liveHandles.entrySet()) {
+            Integer halfExtent = live.getKey().equals(solidShip)
+                    ? Integer.valueOf(solidHalfExtentCells)
+                    : extraSolidShips.get(live.getKey());
+            if (halfExtent == null) {
+                continue;
+            }
+            WorldPoint centre = positions.get(live.getKey());
+            double low = -halfExtent;
+            double high = halfExtent + 1.0;
+            if (centre.x() + low <= box.max().x() && centre.x() + high >= box.min().x()
+                    && centre.y() + low <= box.max().y() && centre.y() + high >= box.min().y()
+                    && centre.z() + low <= box.max().z() && centre.z() + high >= box.min().z()) {
+                found.add(live.getValue());
+            }
+        }
+        return ShipResult.of(List.copyOf(found));
     }
 
     @Override

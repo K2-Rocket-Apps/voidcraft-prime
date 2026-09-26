@@ -83,6 +83,32 @@ itself is entirely ship-local, so it is correct for a moving or rotating ship wi
 special-casing, proved by `WeaponRaycastGoldenTest`'s translated/rotated/moving/large-coordinate
 cases mirroring `ShieldClassificationGoldenTest`.
 
+**Amended by [Issue #226](https://github.com/CrazyMan28/voidcraft-prime/issues/226)
+(2026-09-26): the walk no longer stops at the firing ship.** As first written, the ship-local walk
+above was the *only* walk, so a beam or spinal shot could only ever produce a request against its
+own shooter's hull and energy weapons never struck another ship. `resolveFire` now walks twice.
+`WeaponRaycast.cast` still walks the shooter's own cells, starting outside the firing mount, so the
+shooter's own hull still occludes its own shot. The world segment from the mount to wherever that
+walk stopped — the first own-hull cell, or the shot's maximum range — is then swept against every
+other ship whose claim it crosses by `ShipSegmentSweep`, the same sweep Issue #108's swept contact
+fuse uses (ADR-0055 D4): candidates from `ShipLocatorPort.shipManagingChunkAt` every half metre,
+then an exact `SegmentCellWalk` in each candidate's own frame. A foreign cell met on that segment
+is nearer than anything the own-hull walk found by construction, so it is the hit. Coordinates
+cross between ship frames only through each ship's own `ShipFrame.toModel`/`toWorld`.
+
+A foreign hit is submitted against the **struck** ship: its own bound frame version, a sequence
+minted against it (ADR-0055 D5), and an impact anchored at the struck cell's centre for the reason
+ADR-0055 D4 gives. Its shields then classify it exactly as they would a torpedo, and the request
+reaches `DamageSubmitObserver`, so the struck crew reads the shooter as hostile (ADR-0053). A
+struck ship with no frame bound this tick still stops the ray but receives nothing, mirroring the
+fuse's identical early exit. The tracer's endpoint stays shooter-local: the struck face, carried
+back along the shooter's own segment. `ShipLocatorPort.shipsIntersecting` is deliberately not the
+candidate search: the fake adapter answers it from each ship's anchor alone, so a thin ray would
+miss a hull it passes straight through. The cost is at most `ceil(range / 0.5) + 1` locator
+queries per shot — 513 for a 256-cell spinal — plus one capped walk per candidate. Proved by
+`CrossHullBeamIntegrationTest` against the real Ship API fake: identity and half-turned targets,
+own-hull occlusion, the tracer endpoint, matched and mistuned target shields, and IFF.
+
 ## Decision D4 — Presentation and the dedicated-server/two-client harness are deferred
 
 The issue's acceptance criteria 6 ("beam/impact visuals and audio match authoritative

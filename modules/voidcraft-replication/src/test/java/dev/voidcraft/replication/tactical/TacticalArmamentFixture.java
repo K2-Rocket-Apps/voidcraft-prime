@@ -20,6 +20,7 @@ import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipDirectory;
+import dev.voidcraft.domain.ship.ShipLocatorPort;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.ship.ShipStructureListener;
 import dev.voidcraft.domain.weapon.WeaponSystem;
@@ -57,8 +58,12 @@ import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldAabb;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.weapon.WeaponExtension;
 import dev.voidcraft.model.weapon.WeaponKind;
@@ -110,7 +115,7 @@ final class TacticalArmamentFixture {
                 new MaterialCatalog(), DamageConfig.defaults(DamageTier.S), ProtectionPolicy.ALLOW_ALL,
                 new DamageState(DamageRuntimeConfig.defaults()), new BoundedInvalidationQueue(64),
                 Optional.empty());
-        weapons = new WeaponSystem(components, allocation, damage, ports, ports, Optional.empty());
+        weapons = new WeaponSystem(components, allocation, damage, ports, ports, ports, Optional.empty());
         launchers = new LauncherSystem(components, allocation, new ProjectileRegistry(), ports);
     }
 
@@ -179,7 +184,8 @@ final class TacticalArmamentFixture {
     }
 
     /** Ship ports the systems are constructed with and their request paths never call. */
-    private static final class UnusedShipPorts implements ShipDirectory, ShipStatePort, ShipBlockPort {
+    private static final class UnusedShipPorts
+            implements ShipDirectory, ShipStatePort, ShipBlockPort, ShipLocatorPort {
 
         @Override
         public ShipResult<ShipHandle> resolve(ShipKey ship) {
@@ -214,6 +220,26 @@ final class TacticalArmamentFixture {
         @Override
         public long maxSampleRegionCells() {
             return 32L;
+        }
+
+        @Override
+        public Optional<ShipHandle> shipManagingChunkAt(DimensionKey dimension, WorldPoint point) {
+            throw new UnsupportedOperationException("not exercised by a readiness request");
+        }
+
+        @Override
+        public Optional<ShipBlockSite> shipOwningPlacedBlock(DimensionKey dimension, BlockCell placement) {
+            throw new UnsupportedOperationException("not exercised by a readiness request");
+        }
+
+        @Override
+        public ShipResult<List<ShipHandle>> shipsIntersecting(WorldAabb box) {
+            throw new UnsupportedOperationException("not exercised by a readiness request");
+        }
+
+        @Override
+        public double maxIntersectionEdgeMetres() {
+            return 256.0;
         }
 
         @Override

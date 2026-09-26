@@ -1,0 +1,49 @@
+package dev.voidcraft.bootstrap.scenario;
+
+import dev.voidcraft.bootstrap.devcommand.DevCommandException;
+import dev.voidcraft.bootstrap.devcommand.DevScenarioControl;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.WorldPoint;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+
+/** The scenario manager as the developer command gateway reaches it. */
+public final class ScenarioControl implements DevScenarioControl {
+
+    private final ScenarioManager manager;
+
+    public ScenarioControl(ScenarioManager manager) {
+        this.manager = Objects.requireNonNull(manager, "manager");
+    }
+
+    @Override
+    public List<String> list() {
+        return manager.list();
+    }
+
+    @Override
+    public List<String> names() {
+        return manager.names();
+    }
+
+    @Override
+    public List<String> start(String id, DimensionKey dimension, WorldPoint origin, float yaw, Optional<UUID> player) {
+        try {
+            return manager.start(id, new ScenarioStartRequest(dimension, origin, yaw, player));
+        } catch (ScenarioException refused) {
+            throw new DevCommandException("refused: " + refused.getMessage());
+        }
+    }
+
+    @Override
+    public List<String> stop() {
+        return manager.stop();
+    }
+
+    @Override
+    public List<String> status() {
+        return manager.status();
+    }
+}

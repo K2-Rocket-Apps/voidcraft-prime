@@ -148,6 +148,7 @@ each `component#N`.
 | `/voidcraftdev fixture reset <ship>` | `remove` then `install`, minting fresh identities. |
 | `/voidcraftdev inspect ship <ship>` | Lifecycle state, transform, and kinematics. |
 | `/voidcraftdev inspect component <ship>` | Every live component: type, health, operating state, revision, the ship-local cell it occupies, the ship-local `forward=` axis it faces, and — when it was authored from a placed block rather than from the fixture rig — `from=<block>@<cell>`, the block it came from; then `topics=` (what this component's rule promised to tell downstream) and `queued=` (how many of those consequences are still queued). The header line adds `refusedSamples=`: how many sampled cells a discovery rule declined to author for this ship. A refused cell authors no component, so it appears on no line below — without that number a bank of blocks a rule would not author looks exactly like no blocks at all. It is a rate rather than a population; discovery re-evaluates every cell on every revalidation. The axis is on this line because of Issue #130: until a thruster's thrust axis came from the way its block was placed, every discovery rule authored the same `(0,1,0)` and there was nothing to look at. It is now the first thing to check when a hand-built ship accelerates toward the wrong heading. |
+| `/voidcraftdev inspect component <ship> <type>` | The same lines, only for components of one type id (for example `voidcraft:power/generator` or `voidcraft:weapon/spinal_mount`), with its own `live=`/`shown=`/`truncated=` header. The unfiltered listing is capped, and a fitted combat hull carries more components than the cap, so a script that needs a mount's id — or a person looking for one reactor among the conduits — asks for the type instead. Added for Issue #171's live engagement (`scripts/combat-scenario-smoke.sh`). |
 | `/voidcraftdev inspect atmosphere <ship>` | Compartment topology **and gas**: rooms with volume, boundary faces, pressure in pascals, oxygen percentage, and any life-support units serving them (marked `STARVED` when they are drawing less than they asked for); apertures with kind, state, area, endpoints, and vacuum flag; the published version against the mirror version, the dirty and ownership flags, the queued-cell backlog, the durable breach count, and what last marked the mirror dirty. One ship-level line reports whether the last atmosphere solve ran or degraded and by what reason, the active compartment and connection counts, and the tick's ledger ΓÇö moles vented to space and moles added and scrubbed by life support. Reach for this when a room reports the wrong volume, a breach will not clear, or a room is not being kept breathable: the ledger line says whether gas is leaving faster than life support can replace it, and the `DEGRADED` reason says when the solve declined to run at all. Issue #128 makes the sealing palette and both one-cell door blocks placeable; see [`docs/atmosphere-blocks.md`](atmosphere-blocks.md) for the hand-built compartment walkthrough. |
 | `/voidcraftdev inspect airlock <ship>` | Every airlock controller on one hull: the cycle's phase (`IDLE`, `EQUALISING`, `UNLOCKED`, `RESEALING`), which side it is working toward, why it is not advancing (`AirlockStall`), how long it has been in this phase, the pump's demanded and served watts, the lock and the compartment beside it with their pressures, the two apertures the layout resolved, the moles the pump moved this tick, and **the last interlock decision with the numbers that reached it** — verdict, differential, both sides, and the rating. A parked lock reports no rooms, because a cycle that is not running resolves no topology; the command resolves the layout on demand for that row instead, so an idle line still says whether the block is standing in a lock at all. Reach for this when a lock will not let anyone through: a pump with no watts, a room with no air to spare, and a door that is not allowed to open yet all look identical from inside the lock. See [ADR-0049](decisions/0049-pressure-interlock-airlock-cycle-and-exterior-access.md). |
 | `/voidcraftdev inspect hazard <ship>` | Retained authoritative fires and their causal damage source, changed tick, severity, cell, derived `SUPPRESS_HAZARD` work, and whether the active-fire budget was exhausted. This reads the bounded server view; it never samples a hull or asks a client to explain a fire. |
@@ -175,6 +176,11 @@ each `component#N`.
 | `/voidcraftdev damage inject <ship> <x> <y> <z> <energy>` | Queues one server-origin internal-secondary impact at a named **world-space** point for the next P7/P8 resolve and commit. It is for reproducing a local component fault behind a live shield field — e.g. a powered viewscreen camera's real `DEGRADED` state — and intentionally accepts neither component identity nor health. It carries the fixed `actor:1` developer-automation provenance, so a server owner must explicitly authorize `actor:1` for the target ship in `voidcraft/damage-claims.txt`; a missing or denied claim still refuses the hit. A current P3 damage frame must be bound, so wait one tick after spawning or structural edits if it says none is available. |
 | `/voidcraftdev shield hit <ship> <x> <y> <z> [energy] [frequency]` | Classifies a synthetic world-space impact (`ShieldHitCause.FIXTURE`), then resolves the Issue #22 energy outcome against that region's real charge — draining it, possibly collapsing it, and emitting the committed impact the client renderer draws. |
 | `/voidcraftdev propulsion setpowerfraction <ship> <actuator> <fraction 0-1>` | Overrides committed actuator power availability — "the server-side override a test or admin uses to starve or restore an actuator". **The override lasts until the next P5 solve**, which is one tick: `PowerAllocationSystem` owns this field and rewrites it from the watts the actuator's network served. To starve a thruster for longer than a tick, cut its supply — `power breaker ... false` — rather than writing the field. |
+| `/voidcraftdev scenario list` | Lists the one-command combat scenarios. See [`docs/quick-combat-scenarios.md`](quick-combat-scenarios.md). |
+| `/voidcraftdev scenario <name>` | Starts one (`dogfight`, `ambush`, `damage-control`) beside the invoking player: surveys an empty arena, builds and fits the ships, seats scripted crews at their consoles through `StationGateway` (`StationAccessMode.SERVER`), makes the player a spectator observer, and fights the engagement to an outcome read from committed state. Refuses, with the reason, when no candidate arena is safe or another scenario holds the battlefield. [ADR-0058](decisions/0058-one-command-combat-scenarios.md). |
+| `/voidcraftdev scenario <name> <x> <y> <z>` | The same from the server console, staged beside the named position; nobody is moved. |
+| `/voidcraftdev scenario status` | The running scenario's name, run number, lifecycle, elapsed ticks, arena, ships, each crew seat and whether it holds its lease, the step it is waiting on with its watchdog, the outcome or failure, the last eight beats, and the controller's and server's tick cost. |
+| `/voidcraftdev scenario stop` | Cancels the scenario if it is still running and gives back everything it took, newest first: seats, scoped damage claims, damage watches, the observer's position and game mode, ships, pads and force-loads. Reports any release that failed. |
 | `/voidcraftdev smoke run <ship>` | Installs a fixture if one is not already present, then runs ~13 checks across every subsystem and reports `[PASS]`/`[FAIL]` per check plus a summary. Three of them read state the live tick loop produces — the served power fraction, the intact trunk, and the feasible actuator set — so run it a tick or two after the fixture exists, exactly as the `networks=1` check has always needed. The run scrams the reactor and then restarts it, so it leaves the rig recovering rather than dead; the restart countdown means the ship is unpowered for a couple of seconds afterwards. |
 | `/voidcraftdev lint <ship> [ship-class]` | Reads published ship state and reports shipyard function checks as `[PASS]`, `[WARN]`, or `[FAIL]`, followed by a `LINT_JSON` line. Optional class is `ship-patrol`, `ship-capital`, or `ship-mega` from ADR-0003. It does not change the ship. |
 
@@ -758,6 +764,84 @@ the exact console lines; by hand, on a flat world with `-Dvoidcraft.devCommands=
 Two things differ from Issue #31's in-process gate on purpose and are worth knowing: discovery puts
 the Deck 5 emitter on `DORSAL`, so the port hit meets an uncharged `PORT` region and is bypassed;
 and the round is unguided, because nobody holds a lock on a headless server.
+
+## Fighting the Issue #171 engagement
+
+`scripts/combat-scenario-smoke.sh` fights Issue #171's whole two-ship engagement on one dedicated
+server with one development client (`Gunner`) under Xvfb. It records the fight to
+`build/reports/combat-scenario/engagement.mp4` and then runs `scripts/combat-scenario-assert.py` over
+the server and client logs. It needs `Xvfb` and `ffmpeg` on the path and takes about fifteen minutes.
+
+- [`verification/issue-171-combat-scenario/`](../verification/issue-171-combat-scenario/README.md)
+  has the beat table and the measurements.
+- [ADR-0057](decisions/0057-first-playable-combat-scenario-and-its-live-rig.md) has the design.
+- [`docs/combat-scenario.md`](combat-scenario.md) ("The live rig") has every block.
+
+The script copies two evidence classes into the source tree for the one run: `CombatCrew` on the
+client and `CombatTickProbe` on the server. It restores both on exit, including after Ctrl-C or
+TERM. It refuses to start if an earlier run was killed too hard to restore; its message names the
+two commands that clean up.
+
+By hand, on a flat world:
+
+1. **Configure the server.** Set `online-mode=false` and `spawn-protection=0`, run with
+   `-Dvoidcraft.devCommands=true`, and raise Valkyrien Skies' `shipLoadDistance` to at least 320.
+   Give the player `op` (a repair needs permission level 2), a `voidcraft:conduit_splicer`, and
+   `voidcraft:power_conduit`.
+2. **Lay packed ice** one block under the ground where the ships will stand. On plain ground,
+   friction tips a hull this tall over when its engines fire.
+3. **Build the Resolute.** `forceload` the area, then run `ship spawnfixture <x> <y> <z>` and
+   `inspect ship <id>`. `forceload` the shipyard chunks around its `modelAnchor`, then run
+   `fixture cascade <id>`. Paste the lines that
+   `python3 scripts/combat-scenario-layout.py resolute "<origin>"` prints, where `<origin>` is the
+   `origin=` in the cascade reply. They add the weapon pod, the engines and the roof bridge.
+4. **Cap the cores.** Run `inspect component <resolute> voidcraft:power/generator`. For each core,
+   run `reactor settarget <resolute> <core> 450` and then `reactor restart <resolute> <core>`. A
+   placed warp core cannot shed its declared 1024 W (#241).
+5. **Fly.** Stand on the roof, right-click the Helm console, and press Forward and then All Stop.
+   Then right-click the Tactical console.
+6. **Place the raider.** Run `inspect ship <resolute>`. Then
+   `python3 scripts/combat-scenario-layout.py world <server log> <resolute> "<aim>" centre` gives
+   the aim cell's world position, where `<aim>` is the cascade reply's `aim=`. Spawn the raider's
+   plate 200 m west of that and 6 m further along `+Z`, then run `inspect ship <raider>`.
+   `layout.py raider-cells <server log> <raider> "<aim world x y z>"` prints the three arguments
+   that `layout.py raider` takes; paste its lines. Cap the raider's cores the same way. In
+   `<world>/voidcraft/damage-claims.txt`, write `ship.<raider>=<your UUID>` and
+   `ship.<resolute>=actor:1`, then run `/voidcraft protection reload`.
+7. **First volley.** At the Tactical console, press Next Target, then Fire W1, then Launch L1.
+   `inspect shield <raider>` shows the `STARBOARD` region hit and collapsed. Armour is not a
+   component, so check the struck cell with `execute if block <cell> minecraft:air`.
+8. **Return fire and repair.** `fire <raider> <its launcher> <resolute>` is the return fire. The aft
+   run goes to a network with no generation, and a port thruster reports `POWER_STARVED`. Compare
+   `inspect component <resolute> voidcraft:power/conduit` before and after to find the conduit that
+   was destroyed. With the splicer and a conduit in hand, right-click that cell.
+9. **Finish the fight.** Fire and launch again until
+   `inspect component <raider> voidcraft:power/generator` shows a core gone and `inspect power
+   <raider>` shows every network at `load=0W`.
+
+## One-command combat scenarios
+
+`/voidcraftdev scenario dogfight` (or `ambush`, `damage-control`) does everything the Issue #171
+walkthrough above does by hand — arena, ships, fitting, reactor caps, claims, crews, camera — and
+then fights, from one command, with nothing edited on disk. The player guide is
+[`docs/quick-combat-scenarios.md`](quick-combat-scenarios.md), which also lists exactly what is
+production and what is substituted; the design is
+[ADR-0058](decisions/0058-one-command-combat-scenarios.md).
+
+`scripts/combat-scenarios-live.sh <dogfight|ambush|damage-control> [--stop-restart]` is its live
+check: a dedicated server and a development client under Xvfb, where the client types the one
+command and then only watches. It records `build/reports/combat-scenarios/<name>/<name>.mp4` beside
+the server and client logs. It then checks, from the server's own log, that exactly one start came
+from the player and that the scenario completed. With `--stop-restart` it also stops the scenario,
+starts it again from the same server and stops it again, and checks that both runs completed, both
+stops reported a complete cleanup with no problem, `ship list` found no ship after either stop, and
+`forceload query` found no forced chunk. It exits non-zero if any check fails. The client-side
+witness it copies in (`verification/combat-scenarios/ScenarioWitness.java.txt`) only types commands
+and counts frames and bytes; it is restored on exit. Do not run another Gradle build while it runs:
+the server loads classes lazily from `build/classes`, and a build that recompiles them under it hands
+the server a stale scenario catalog and then a `NoClassDefFoundError`, which a player's command
+reports as nothing at all. The script refuses to start while one is running, or while any other
+development server from this checkout is up.
 
 ## Manual test walkthrough
 

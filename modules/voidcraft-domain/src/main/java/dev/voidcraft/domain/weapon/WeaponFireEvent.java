@@ -22,8 +22,9 @@ import java.util.Objects;
  * @param weapon the mount that fired
  * @param kind the mount's weapon kind, for presentation (tracer thickness/colour)
  * @param originModel the mount's ship-local firing point
- * @param endpointModel the ray's ship-local terminus: the struck cell's surface on a hit, or the
- *     point at the shot's maximum range on a miss
+ * @param endpointModel the ray's terminus in the firing ship's own space: the struck cell's surface
+ *     on a hit, on this ship or (Issue #226) another, or the point at the shot's maximum range on a
+ *     miss
  * @param hit whether the ray found a solid cell
  * @param tick the resolving tick
  * @param sequence the originating command's sequence, positive

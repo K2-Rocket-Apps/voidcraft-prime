@@ -519,6 +519,120 @@ public final class VsTestShipFixture {
                                 + "with whatever assembly item this build does provide."));
     }
 
+    /**
+     * Whether a chunk is Valkyrien Skies shipyard space, where nothing may be built by hand.
+     *
+     * @param dimension the dimension
+     * @param chunkX the chunk x
+     * @param chunkZ the chunk z
+     * @return true for a shipyard chunk, and for a dimension that is not loaded
+     */
+    public boolean isShipyardChunk(DimensionKey dimension, int chunkX, int chunkZ) {
+        ServerLevel level = levelOf(Objects.requireNonNull(dimension, "dimension"));
+        return level == null || ValkyrienSkies.api().isChunkInShipyard(level, chunkX, chunkZ);
+    }
+
+    /**
+     * Describes the first ship of any owner whose world bounds reach into a volume, through the
+     * public {@code QueryableShipData.getIntersecting}: a heightmap sees only world blocks, so a
+     * player's parked ship is invisible to it.
+     *
+     * @param dimension the dimension
+     * @param minX lowest block x
+     * @param minY lowest block y
+     * @param minZ lowest block z
+     * @param maxX highest block x, inclusive
+     * @param maxY highest block y, inclusive
+     * @param maxZ highest block z, inclusive
+     * @return the ship's id, slug and world bounds, or empty when none reaches in
+     */
+    public java.util.Optional<String> shipIntersecting(
+            DimensionKey dimension, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        ServerLevel level = levelOf(Objects.requireNonNull(dimension, "dimension"));
+        ServerShipWorld shipWorld = ValkyrienSkies.api().getServerShipWorld(server);
+        if (level == null || shipWorld == null) {
+            return java.util.Optional.empty();
+        }
+        org.joml.primitives.AABBd box = new org.joml.primitives.AABBd(
+                minX, minY, minZ, maxX + 1.0, maxY + 1.0, maxZ + 1.0);
+        for (ServerShip ship : shipWorld.getAllShips().getIntersecting(box,
+                ValkyrienSkies.api().getDimensionId(level))) {
+            var bounds = ship.getWorldAABB();
+            return java.util.Optional.of(String.format(java.util.Locale.ROOT,
+                    "ship %d (%s) spanning x %.0f..%.0f y %.0f..%.0f z %.0f..%.0f", ship.getId(),
+                    ship.getSlug() == null ? "unnamed" : ship.getSlug(), bounds.minX(), bounds.maxX(),
+                    bounds.minY(), bounds.maxY(), bounds.minZ(), bounds.maxZ()));
+        }
+        return java.util.Optional.empty();
+    }
+
+    /**
+     * Names a ship this fixture created, so an operator can find it with the engine's own commands.
+     *
+     * <p>{@code setSlug} is on the public {@code ServerShip} API; nothing here reaches an
+     * implementation type.
+     *
+     * @param engineShipId the engine's ship id
+     * @param slug the name, lower case with dashes
+     * @return whether the engine still had that ship to name
+     */
+    public boolean name(long engineShipId, String slug) {
+        Objects.requireNonNull(slug, "slug");
+        if (!slug.matches("[a-z0-9-]{1,64}")) {
+            throw new IllegalArgumentException("not a usable ship name: " + slug);
+        }
+        ServerShip ship = engineShip(engineShipId);
+        if (ship == null) {
+            return false;
+        }
+        ship.setSlug(slug);
+        return true;
+    }
+
+    /**
+     * Deletes a ship through Valkyrien Skies' own {@code /vs delete} command.
+     *
+     * <p>Valkyrien Skies 2.4.11 publishes no deletion API, exactly as it publishes no creation API;
+     * its command is the supported way, and it is what an operator would type. The ship is named by
+     * its engine id, which unlike a slug is unique. Deletion retires the ship in
+     * Voidcraft on the next lifecycle reconciliation, which removes its projectiles, sessions, and
+     * every per-ship store keyed by it.
+     *
+     * @param engineShipId the engine's ship id
+     * @return whether the ship is gone afterwards
+     */
+    public boolean delete(long engineShipId) {
+        if (!server.isSameThread()) {
+            throw new VsTestShipSpawnException("a test ship may only be deleted from the server thread");
+        }
+        ServerShip ship = engineShip(engineShipId);
+        if (ship == null) {
+            return true;
+        }
+        // By id, which is unique: a slug is not, and a scenario must never delete a ship it did not
+        // make because the two happened to share a name.
+        server.getCommands().performPrefixedCommand(
+                server.createCommandSourceStack().withSuppressedOutput().withPermission(4),
+                "vs delete @v[id=" + engineShipId + "]");
+        boolean gone = engineShip(engineShipId) == null;
+        LOGGER.info("Voidcraft developer test ship {} delete requested: {}", engineShipId,
+                gone ? "deleted" : "STILL PRESENT");
+        return gone;
+    }
+
+    private ServerShip engineShip(long engineShipId) {
+        ServerShipWorld shipWorld = ValkyrienSkies.api().getServerShipWorld(server);
+        if (shipWorld == null) {
+            return null;
+        }
+        for (ServerShip ship : shipWorld.getAllShips()) {
+            if (ship.getId() == engineShipId) {
+                return ship;
+            }
+        }
+        return null;
+    }
+
     private Set<Long> engineShipIds() {
         ServerShipWorld shipWorld = ValkyrienSkies.api().getServerShipWorld(server);
         if (shipWorld == null) {
