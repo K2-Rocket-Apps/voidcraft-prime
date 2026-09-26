@@ -25,6 +25,122 @@ class WeaponRaycastGoldenTest {
     private static final ModelVector PLUS_X = new ModelVector(1, 0, 0);
 
     @Test
+    void traceIsBoundedByDistanceSoAnObliqueRayReachesAsFarAsAnAxialOne() {
+        // Issue #226's review: along (1, 1, 1) a ray crosses about sqrt(3) boundaries per metre, so a
+        // 128-crossing cast stops near 74 m. The foreign sweep runs 128 m, so a cast bounded by
+        // crossings stopped looking for its own hull before the sweep stopped looking for others'.
+        WeaponRaycastFixture fixture = new WeaponRaycastFixture();
+        BlockCell ownHullAtNinetyMetres = new BlockCell(52, 52, 52);
+        fixture.placeSolid(ownHullAtNinetyMetres);
+        ShipFrame frame = WeaponRaycastFixture.identityFrame();
+        ModelPoint origin = new ModelPoint(0.5, 0.5, 0.5);
+        ModelVector diagonal = new ModelVector(1, 1, 1);
+
+        assertTrue(WeaponRaycast.cast(fixture, fixture.ship(), frame, origin, diagonal, 128).isEmpty(),
+                "the crossing-bounded cast runs out before 90 m");
+        WeaponRaycast.Trace trace = WeaponRaycast.trace(fixture, fixture.ship(), frame, origin, diagonal, 128.0);
+        assertTrue(trace.readable());
+        assertEquals(ownHullAtNinetyMetres, trace.hit().orElseThrow().cell(),
+                "the distance-bounded trace finds the own hull the sweep would otherwise shoot past");
+        assertTrue(WeaponRaycast.trace(fixture, fixture.ship(), frame, origin, diagonal, 80.0).hit().isEmpty(),
+                "and stops at its distance, not beyond it");
+    }
+
+    @Test
+    void traceSaysWhenItCouldNotReadItsPath() {
+        WeaponRaycastFixture fixture = new WeaponRaycastFixture();
+        fixture.makeUnreadable(new BlockCell(3, 0, 0));
+        fixture.placeSolid(new BlockCell(6, 0, 0));
+        ShipFrame frame = WeaponRaycastFixture.identityFrame();
+
+        WeaponRaycast.Trace trace = WeaponRaycast.trace(
+                fixture, fixture.ship(), frame, new ModelPoint(0.5, 0.5, 0.5), PLUS_X, 20.0);
+
+        assertFalse(trace.readable(), "an unreadable cell is not a clear path");
+        assertTrue(trace.hit().isEmpty());
+        assertTrue(WeaponRaycast.trace(fixture, fixture.ship(), frame, new ModelPoint(0.5, 0.5, 0.5), PLUS_X, 2.0)
+                .readable(), "a trace that stops before the unreadable cell never read it");
+    }
+
+    @Test
+    void anUnreadableCellBeyondTheShipsOwnBlocksIsOpenSpace() {
+        // What a live beam meets a few metres out of its own hull: shipyard that is not resident.
+        // Treating it as unknown ended every live shot as a miss before it could reach another ship.
+        WeaponRaycastFixture fixture = new WeaponRaycastFixture();
+        fixture.placeSolid(new BlockCell(0, 1, 0));
+        fixture.makeUnreadable(new BlockCell(5, 0, 0));
+        WeaponRaycastFixture beyond = new WeaponRaycastFixture();
+        beyond.placeSolid(new BlockCell(0, 1, 0));
+        ShipFrame frame = WeaponRaycastFixture.identityFrame();
+
+        // The extent is (0..0, 1..1, 0..0) plus the unreadable cell for `fixture`; `beyond` knows
+        // nothing of x = 5, which is exactly the live case: a cell outside the hull that will not read.
+        WeaponRaycast.Trace inside = WeaponRaycast.trace(
+                fixture, fixture.ship(), frame, new ModelPoint(0.5, 0.5, 0.5), PLUS_X, 20.0);
+        assertFalse(inside.readable(), "an unreadable cell within the ship's own extent is unknown");
+
+        OutsideExtent live = new OutsideExtent(beyond, new BlockCell(5, 0, 0));
+        WeaponRaycast.Trace outside = WeaponRaycast.trace(
+                live, beyond.ship(), frame, new ModelPoint(0.5, 0.5, 0.5), PLUS_X, 20.0);
+        assertTrue(outside.readable(), "one outside every block the ship has is open space");
+        assertTrue(outside.hit().isEmpty());
+    }
+
+    /** A block port that refuses one cell outside the ship's extent, as a live shipyard does. */
+    private static final class OutsideExtent implements dev.voidcraft.domain.ship.ShipBlockPort {
+        private final WeaponRaycastFixture ship;
+        private final BlockCell refused;
+
+        OutsideExtent(WeaponRaycastFixture ship, BlockCell refused) {
+            this.ship = ship;
+            this.refused = refused;
+        }
+
+        @Override
+        public dev.voidcraft.model.fault.ShipResult<dev.voidcraft.model.space.BlockRegion> extentOf(
+                dev.voidcraft.model.ship.ShipHandle handle) {
+            return ship.extentOf(handle);
+        }
+
+        @Override
+        public long maxSampleRegionCells() {
+            return ship.maxSampleRegionCells();
+        }
+
+        @Override
+        public dev.voidcraft.model.fault.ShipResult<dev.voidcraft.model.block.BlockSample> sample(
+                dev.voidcraft.model.ship.ShipHandle handle, BlockCell cell) {
+            return cell.equals(refused)
+                    ? dev.voidcraft.model.fault.ShipResult.unavailable(dev.voidcraft.model.fault.ShipFault.of(
+                            dev.voidcraft.model.fault.FaultCode.REGION_NOT_RESIDENT, handle))
+                    : ship.sample(handle, cell);
+        }
+
+        @Override
+        public dev.voidcraft.model.fault.ShipResult<java.util.List<dev.voidcraft.model.block.BlockSample>>
+                sampleRegion(dev.voidcraft.model.ship.ShipHandle handle, dev.voidcraft.model.space.BlockRegion region) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public dev.voidcraft.model.fault.ShipResult<dev.voidcraft.model.block.CommittedPlan> commit(
+                dev.voidcraft.model.block.BlockMutationPlan plan) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public dev.voidcraft.model.fault.ShipResult<dev.voidcraft.model.block.CommittedPlan>
+                commitWithoutStructureNotification(dev.voidcraft.model.block.BlockMutationPlan plan) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void addStructureListener(dev.voidcraft.domain.ship.ShipStructureListener listener) {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    @Test
     void missesWhenNothingIsInThePath() {
         WeaponRaycastFixture fixture = new WeaponRaycastFixture();
         ShipFrame frame = WeaponRaycastFixture.identityFrame();

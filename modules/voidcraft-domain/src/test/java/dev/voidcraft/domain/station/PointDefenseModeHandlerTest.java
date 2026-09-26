@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.station;
 
+import dev.voidcraft.domain.ship.NoForeignShips;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.voidcraft.domain.component.BoundedInvalidationQueue;
@@ -160,7 +161,7 @@ class PointDefenseModeHandlerTest {
                 new MaterialCatalog(), DamageConfig.defaults(DamageTier.S), ProtectionPolicy.ALLOW_ALL,
                 new DamageState(DamageRuntimeConfig.defaults()), new BoundedInvalidationQueue(64), Optional.empty());
         WeaponSystem weapons = new WeaponSystem(
-                components, allocation, weaponDamage, ports, ports, Optional.empty());
+                components, allocation, weaponDamage, ports, ports, NoForeignShips.INSTANCE, Optional.empty());
         bus.register(new WeaponFireHandler(components, weapons));
         LauncherSystem launchers = new LauncherSystem(components, allocation, projectiles, ports);
         bus.register(new LauncherFireHandler(components, launchers));

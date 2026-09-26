@@ -1,4 +1,4 @@
-package dev.voidcraft.domain.projectile;
+package dev.voidcraft.domain.ship;
 
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
@@ -8,6 +8,9 @@ import java.util.function.Predicate;
 
 /**
  * Walks the block cells a straight ship-local segment passes through, in the order it meets them.
+ *
+ * <p>Shared by Issue #108's swept contact fuse and Issue #226's cross-hull beam, both through
+ * {@link ShipSegmentSweep}.
  *
  * <p>Issue #108's swept contact fuse. A round used to be tested against its end-of-tick position
  * only, so a torpedo at its 8 m/tick cruise stepped clean over a hull thinner than one tick's
@@ -24,7 +27,7 @@ import java.util.function.Predicate;
  * already bounds. A walk that would exceed its cap stops and reports nothing rather than marching
  * on, so the cost of a swept test is visible in its argument.
  */
-final class SegmentCellWalk {
+public final class SegmentCellWalk {
 
     /**
      * A solid cell the segment entered, and how far along the segment it entered it.
@@ -32,7 +35,7 @@ final class SegmentCellWalk {
      * @param cell the first solid cell in path order
      * @param entry the segment parameter in {@code [0, 1]} at which the path entered that cell
      */
-    record Hit(BlockCell cell, double entry) {
+    public record Hit(BlockCell cell, double entry) {
     }
 
     private SegmentCellWalk() {
@@ -44,7 +47,7 @@ final class SegmentCellWalk {
      * @param lengthMetres the segment length
      * @return the traversal cap for {@link #firstSolid}
      */
-    static int cellCapFor(double lengthMetres) {
+    public static int cellCapFor(double lengthMetres) {
         if (!Double.isFinite(lengthMetres) || lengthMetres < 0.0) {
             throw new IllegalArgumentException("segment length must be finite and non-negative");
         }
@@ -65,7 +68,7 @@ final class SegmentCellWalk {
      * @return the first solid cell and its entry parameter, or empty when the path meets none within
      *     its cap
      */
-    static Optional<Hit> firstSolid(
+    public static Optional<Hit> firstSolid(
             ModelPoint from, ModelPoint to, Predicate<BlockCell> solid, int maxCells) {
         Objects.requireNonNull(from, "from");
         Objects.requireNonNull(to, "to");

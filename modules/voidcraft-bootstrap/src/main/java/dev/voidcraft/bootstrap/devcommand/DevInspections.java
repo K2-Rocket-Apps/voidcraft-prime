@@ -11,6 +11,7 @@ import dev.voidcraft.diagnostics.power.ReactorInspector;
 import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
 import dev.voidcraft.diagnostics.shield.ShieldInspector;
 import dev.voidcraft.diagnostics.station.StationInspector;
+import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
@@ -21,6 +22,7 @@ import dev.voidcraft.model.space.ShipFrame;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 /**
  * Formats every read-only diagnostics inspector already built in {@code voidcraft-diagnostics}
@@ -189,29 +191,66 @@ final class DevInspections {
                 // a bank of blocks a rule would not author looks exactly like no blocks at all.
                 + " refusedSamples=" + inspection.refusedSamples());
         for (ComponentInspector.ComponentInspection component : inspection.inspections()) {
-            // Placement is on this line because of Issue #130. Until a thruster's ship-local
-            // thrust axis came from the way its block was placed, every discovery rule authored
-            // the same (0, 1, 0) and there was nothing to look at; now the axis is the first
-            // thing to check when a hand-built ship accelerates toward the wrong heading, and
-            // `from=` says which cell's block it was read off.
-            lines.add(component.key() + " " + component.typeId() + " health=" + component.health()
-                    + " state=" + component.operatingState() + " rev=" + component.revision()
-                    + " at=" + cell(component.placement().cell())
-                    + " forward=" + vector(
-                            component.placement().forward().x(),
-                            component.placement().forward().y(),
-                            component.placement().forward().z())
-                    + component.provenance()
-                            .map(from -> " from=" + from.upstreamBlock() + "@" + cell(from.upstreamCell()))
-                            .orElse("")
-                    // Both were already computed for every line and both were thrown away. The
-                    // topics are what a placed block promised to tell downstream, and the queued
-                    // count is whether anything downstream has been told yet.
-                    + " topics=" + component.dependencies()
-                    + " queued=" + component.queuedInvalidations().size()
-                    + " " + component.extensionSummary());
+            lines.add(componentLine(component));
         }
         return lines;
+    }
+
+    /** How many lines {@link #componentsOfType} prints before it says it was cut. */
+    static final int COMPONENTS_OF_TYPE_LIMIT = 128;
+
+    /**
+     * Every live component of one type, uncapped by registration order: {@link #component} shows a
+     * ship's first 64, and on Issue #31's rig a weapons pod placed afterwards never appears there.
+     */
+    static List<String> componentsOfType(DevCommandContext ctx, ShipKey ship, String typeId) {
+        List<ComponentRecord> all = ctx.registry().recordsOf(ship);
+        List<ComponentRecord> matching = all.stream()
+                .filter(record -> record.typeId().toString().equals(typeId))
+                .toList();
+        List<String> shown = new ArrayList<>();
+        for (ComponentRecord record : matching.subList(0, Math.min(matching.size(), COMPONENTS_OF_TYPE_LIMIT))) {
+            ctx.componentInspector().inspect(record.key())
+                    .ifPresent(inspection -> shown.add(componentLine(inspection)));
+        }
+        List<String> lines = new ArrayList<>();
+        lines.add("components of " + typeId + ": live=" + matching.size() + " shown=" + shown.size()
+                + " truncated=" + (matching.size() > COMPONENTS_OF_TYPE_LIMIT));
+        lines.addAll(shown);
+        if (matching.isEmpty() && !all.isEmpty()) {
+            // A mistyped id and a ship with none of a type look the same otherwise.
+            lines.add("types on this ship: " + all.stream()
+                    .map(record -> record.typeId().toString())
+                    .distinct()
+                    .sorted()
+                    .limit(COMPONENTS_OF_TYPE_LIMIT)
+                    .collect(Collectors.joining(", ")));
+        }
+        return lines;
+    }
+
+    private static String componentLine(ComponentInspector.ComponentInspection component) {
+        // Placement is on this line because of Issue #130. Until a thruster's ship-local
+        // thrust axis came from the way its block was placed, every discovery rule authored
+        // the same (0, 1, 0) and there was nothing to look at; now the axis is the first
+        // thing to check when a hand-built ship accelerates toward the wrong heading, and
+        // `from=` says which cell's block it was read off.
+        return component.key() + " " + component.typeId() + " health=" + component.health()
+                + " state=" + component.operatingState() + " rev=" + component.revision()
+                + " at=" + cell(component.placement().cell())
+                + " forward=" + vector(
+                        component.placement().forward().x(),
+                        component.placement().forward().y(),
+                        component.placement().forward().z())
+                + component.provenance()
+                        .map(from -> " from=" + from.upstreamBlock() + "@" + cell(from.upstreamCell()))
+                        .orElse("")
+                // Both were already computed for every line and both were thrown away. The
+                // topics are what a placed block promised to tell downstream, and the queued
+                // count is whether anything downstream has been told yet.
+                + " topics=" + component.dependencies()
+                + " queued=" + component.queuedInvalidations().size()
+                + " " + component.extensionSummary();
     }
 
     static List<String> power(DevCommandContext ctx, ShipKey ship) {

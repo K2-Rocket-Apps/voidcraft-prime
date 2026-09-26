@@ -187,7 +187,7 @@ public final class DevCommands {
     private static LiteralArgumentBuilder<CommandSourceStack> inspectCommands() {
         return Commands.literal("inspect")
                 .then(inspectNode("ship"))
-                .then(inspectNode("component"))
+                .then(inspectNode("component").then(componentsOfTypeNode()))
                 .then(inspectNode("atmosphere"))
                 .then(inspectNode("airlock"))
                 .then(inspectNode("hazard"))
@@ -199,6 +199,35 @@ public final class DevCommands {
                 .then(inspectNode("flight"))
                 .then(inspectNode("station"))
                 .then(inspectNode("lock"));
+    }
+
+    /**
+     * {@code inspect component <ship> <type>}: every live component of one type, which the plain
+     * listing's 64-line registration-order cap can hide on a large hull.
+     */
+    private static com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String>
+            componentsOfTypeNode() {
+        return Commands.argument("ship", StringArgumentType.word())
+                .then(Commands.argument("type", StringArgumentType.greedyString()).executes(ctx -> {
+                    CommandSourceStack source = ctx.getSource();
+                    try {
+                        DevCommandGateway gateway = requireGateway();
+                        ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                        List<String> lines = gateway.inspectComponentsOfType(
+                                handle, StringArgumentType.getString(ctx, "type").trim());
+                        for (String line : lines) {
+                            source.sendSuccess(() -> Component.literal(line), false);
+                        }
+                        return lines.size();
+                    } catch (DevCommandGatewayException refused) {
+                        source.sendFailure(Component.literal(refused.getMessage()));
+                        return 0;
+                    } catch (RuntimeException unexpected) {
+                        LOGGER.error("unexpected failure in a devcommand inspect executor", unexpected);
+                        source.sendFailure(Component.literal("unexpected error: " + unexpected));
+                        return 0;
+                    }
+                }));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> inspectNode(String kind) {

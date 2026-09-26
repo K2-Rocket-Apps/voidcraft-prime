@@ -6,8 +6,8 @@ import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
 import dev.voidcraft.domain.ship.ShipLocatorPort;
+import dev.voidcraft.domain.ship.ShipSegmentSweep;
 import dev.voidcraft.domain.ship.ShipStatePort;
-import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.damage.DamageIngress;
 import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamageOrigin;
@@ -30,10 +30,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
-import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
-import dev.voidcraft.model.space.ModelPoint;
-import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.thread.CalledIn;
@@ -42,9 +39,7 @@ import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.thread.TickPhase;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -117,15 +112,6 @@ public final class ProjectileSystem implements ShipLifecycleListener {
      * reporting on the same tick.
      */
     static final long SNAPSHOT_INTERVAL_TICKS = 4;
-
-    /**
-     * How often, in metres, a swept path is sampled for a ship that claims it (Issue #108).
-     *
-     * <p>Half a block, so every unit cell the path runs more than half a metre through is sampled
-     * at least once. A path that only clips the corner of a claimed volume by less than that can go
-     * unexamined: the walk inside a candidate ship is exact, the candidate search is not.
-     */
-    static final double CLAIM_SAMPLE_SPACING_METRES = 0.5;
 
 
     private final ProjectileRegistry projectiles;
@@ -402,11 +388,11 @@ public final class ProjectileSystem implements ShipLifecycleListener {
      * whose per-tick travel exceeded a hull's thickness stepped over it. The path is now walked
      * cell by cell from the tick's start position to its end.
      *
-     * <p><b>Which ships are tested.</b> The segment is sampled with {@link
-     * ShipLocatorPort#shipManagingChunkAt} every {@link #CLAIM_SAMPLE_SPACING_METRES} along its
-     * length — the same world-to-ship lookup the point sample always used — so a ship is a
-     * candidate exactly when some sampled point of the path lies in its claimed volume. A claim is
-     * not occupancy (that port's own javadoc), so each candidate is then walked for real occupancy.
+     * <p><b>Which ships are tested.</b> Every ship whose world bounding box the path's pieces meet
+     * ({@link ShipSegmentSweep}, which the beam walk shares), each then walked for real occupancy.
+     * Sampling the path's claims every half metre was the first answer and Issue #226's review
+     * retired it: that lookup names only the first ship holding a point, so overlapping boxes hid
+     * one ship behind another.
      *
      * <p><b>The multi-cell rule.</b> When the path crosses several solid cells — two layers of
      * armour, or two ships — the detonation anchors at the <em>first</em> one in path order: the
@@ -416,63 +402,15 @@ public final class ProjectileSystem implements ShipLifecycleListener {
      * damage pipeline's own world-to-cell conversion lands on the cell the fuse chose even when the
      * ship moved between the frame it bound and this read.
      *
-     * <p><b>Bounded.</b> The walk is capped by {@link SegmentCellWalk#cellCapFor} of the segment's
-     * length, which is one tick's travel and therefore bounded by the munition's own top speed.
+     * <p><b>Bounded.</b> {@link ShipSegmentSweep} caps each walk by the segment's length, which is
+     * one tick's travel and therefore bounded by the munition's own top speed. Issue #226's beam
+     * walks through the same sweep, so a round and a beam agree about which hull stood in the way.
      */
     private Optional<SweptContact> sweptContact(
             DimensionKey dimension, WorldPoint from, WorldPoint to) {
-        double pathX = to.x() - from.x();
-        double pathY = to.y() - from.y();
-        double pathZ = to.z() - from.z();
-        double length = Math.sqrt(pathX * pathX + pathY * pathY + pathZ * pathZ);
-        int samples = Math.max(1, (int) Math.ceil(length / CLAIM_SAMPLE_SPACING_METRES));
-        Map<ShipKey, ShipHandle> candidates = new LinkedHashMap<>();
-        for (int index = 0; index <= samples; index++) {
-            double fraction = (double) index / samples;
-            WorldPoint point = new WorldPoint(
-                    from.x() + pathX * fraction, from.y() + pathY * fraction, from.z() + pathZ * fraction);
-            shipLocator.shipManagingChunkAt(dimension, point)
-                    .ifPresent(ship -> candidates.putIfAbsent(ship.ship(), ship));
-        }
-        int cap = SegmentCellWalk.cellCapFor(length);
-        SweptContact best = null;
-        for (ShipHandle handle : candidates.values()) {
-            ShipResult<ShipFrame> frame = shipState.frameOf(handle);
-            if (!frame.isAvailable()) {
-                continue;
-            }
-            ShipFrame liveFrame = frame.orElseThrow();
-            Optional<SegmentCellWalk.Hit> hit;
-            try {
-                hit = SegmentCellWalk.firstSolid(
-                        liveFrame.toModel(from),
-                        liveFrame.toModel(to),
-                        cell -> {
-                            ShipResult<BlockSample> sample = blocks.sample(handle, cell);
-                            return sample.isAvailable() && sample.orElseThrow().solid();
-                        },
-                        cap);
-            } catch (IllegalArgumentException outOfBlockIndexRange) {
-                continue;
-            }
-            if (hit.isEmpty()) {
-                continue;
-            }
-            double entry = hit.orElseThrow().entry();
-            if (best != null && best.entry() <= entry) {
-                continue;
-            }
-            // The detonation is anchored at the struck cell's centre, not at the point the path
-            // crossed its face. DamageEngine converts the impact with the frame it bound in P3, and
-            // a ship can move between that and this P7 read; a point a hair inside the face would
-            // then convert to the air cell in front of it whenever the hull closes on the round,
-            // and on an exact edge or corner tie it could land in a diagonal neighbour. The centre
-            // is half a block from every face, so the cell the fuse chose is the cell the pipeline
-            // resolves.
-            BlockCell cell = hit.orElseThrow().cell();
-            best = new SweptContact(handle, liveFrame.toWorld(cell.centreInModel()), entry);
-        }
-        return Optional.ofNullable(best);
+        return ShipSegmentSweep.firstContact(
+                        shipLocator, shipState, blocks, dimension, from, to, ship -> true)
+                .map(contact -> new SweptContact(contact.ship(), contact.point(), contact.entry()));
     }
 
     /** The ship a swept path met first, the world point it met it at, and how far along it was. */

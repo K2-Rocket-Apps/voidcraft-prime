@@ -47,6 +47,13 @@ final class WeaponRaycastFixture implements ShipBlockPort {
         solidCells.put(cell, STONE);
     }
 
+    private final java.util.Set<BlockCell> unreadable = new java.util.HashSet<>();
+
+    /** A cell whose read fails, as an unloaded section of a real ship's would. */
+    void makeUnreadable(BlockCell cell) {
+        unreadable.add(cell);
+    }
+
     static ShipFrame identityFrame() {
         return new ShipFrame(OVERWORLD, ModelPoint.ORIGIN, WorldPoint.ORIGIN, Rotation.IDENTITY, 1.0);
     }
@@ -62,7 +69,19 @@ final class WeaponRaycastFixture implements ShipBlockPort {
 
     @Override
     public ShipResult<BlockRegion> extentOf(ShipHandle ship) {
-        throw new UnsupportedOperationException("not needed by WeaponRaycast");
+        // Every cell the ship has, solid or unreadable: an unreadable cell is still part of it.
+        java.util.List<BlockCell> cells = new java.util.ArrayList<>(solidCells.keySet());
+        cells.addAll(unreadable);
+        if (cells.isEmpty()) {
+            return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, ship));
+        }
+        int minX = cells.stream().mapToInt(BlockCell::x).min().orElseThrow();
+        int minY = cells.stream().mapToInt(BlockCell::y).min().orElseThrow();
+        int minZ = cells.stream().mapToInt(BlockCell::z).min().orElseThrow();
+        int maxX = cells.stream().mapToInt(BlockCell::x).max().orElseThrow();
+        int maxY = cells.stream().mapToInt(BlockCell::y).max().orElseThrow();
+        int maxZ = cells.stream().mapToInt(BlockCell::z).max().orElseThrow();
+        return ShipResult.of(BlockRegion.between(new BlockCell(minX, minY, minZ), new BlockCell(maxX, maxY, maxZ)));
     }
 
     @Override
@@ -74,6 +93,9 @@ final class WeaponRaycastFixture implements ShipBlockPort {
     public ShipResult<BlockSample> sample(ShipHandle ship, BlockCell cell) {
         if (!ship.ship().equals(handle.ship())) {
             return ShipResult.unavailable(ShipFault.of(FaultCode.SHIP_UNKNOWN, ship));
+        }
+        if (unreadable.contains(cell)) {
+            return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, ship));
         }
         BlockTypeId type = solidCells.get(cell);
         return ShipResult.of(type == null ? BlockSample.empty(cell) : new BlockSample(cell, type, true));

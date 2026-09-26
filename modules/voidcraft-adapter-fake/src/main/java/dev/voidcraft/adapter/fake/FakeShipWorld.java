@@ -54,6 +54,7 @@ import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -112,6 +113,9 @@ public final class FakeShipWorld {
     private static final int CLAIM_MAX_Y = 320;
 
     private final Map<ShipKey, FakeShip> ships = new LinkedHashMap<>();
+
+    /** Ships whose block reads refuse every cell outside their own block extent. */
+    private final Set<ShipKey> residentOnlyWithinHull = new HashSet<>();
     private final List<ShipLifecycleListener> lifecycleListeners = new ArrayList<>();
     private final List<ShipStructureListener> structureListeners = new ArrayList<>();
 
@@ -460,6 +464,20 @@ public final class FakeShipWorld {
                 transition(ship, ShipLifecycleState.MISSING, LifecycleReason.FATAL_ERROR);
             }
         }
+    }
+
+    /**
+     * Makes a ship's single-cell block reads refuse every cell outside the ship's own block extent
+     * with {@code REGION_NOT_RESIDENT}. That is the far end of a spinal mount's 256-cell walk on a
+     * live server, beyond the 144 m the Valkyrien Skies adapter keeps resident around a hull
+     * (ADR-0030 D2, ADR-0057 D4). Every other read in this fake is resident, which is more
+     * permissive than live, and Issue #171's live run found two consumers — a weapon's own-hull walk
+     * and the damage pipeline's ray — that only worked because of it. Region reads are not affected.
+     *
+     * @param key the ship
+     */
+    public void residentOnlyWithinHull(ShipKey key) {
+        residentOnlyWithinHull.add(Objects.requireNonNull(key, "key"));
     }
 
     /** Takes a ship out of the loaded set and durably suspends it, as the quiesce protocol does. */
@@ -854,14 +872,54 @@ public final class FakeShipWorld {
             }
             List<ShipHandle> found = new ArrayList<>();
             for (FakeShip ship : ships.values()) {
-                if (ship.state() != ShipLifecycleState.ACTIVE) {
+                if (ship.state() != ShipLifecycleState.ACTIVE
+                        || !ship.frame().dimension().equals(box.dimension())) {
                     continue;
                 }
-                if (box.contains(ship.frame().dimension(), ship.frame().worldAnchor())) {
+                if (worldBoundsIntersect(ship, box)) {
                     found.add(ship.handle());
                 }
             }
             return ShipResult.of(List.copyOf(found));
+        }
+
+        /**
+         * Whether the ship's world bounding box — its occupied block extent, carried through its
+         * live frame — overlaps the box.
+         *
+         * <p>This is what Valkyrien Skies' own {@code getShipsIntersecting} answers from, and what
+         * this fake answered from the anchor alone until Issue #226's review: an anchor-only test
+         * cannot see a hull a thin box passes straight through, and the segment sweep a beam and a
+         * torpedo fuse share now finds its candidates here.
+         */
+        private boolean worldBoundsIntersect(FakeShip ship, WorldAabb box) {
+            Optional<BlockRegion> extent = blockExtentOf(ship);
+            if (extent.isEmpty()) {
+                return false;
+            }
+            BlockCell low = extent.orElseThrow().min();
+            BlockCell high = extent.orElseThrow().max();
+            double minX = Double.POSITIVE_INFINITY;
+            double minY = Double.POSITIVE_INFINITY;
+            double minZ = Double.POSITIVE_INFINITY;
+            double maxX = Double.NEGATIVE_INFINITY;
+            double maxY = Double.NEGATIVE_INFINITY;
+            double maxZ = Double.NEGATIVE_INFINITY;
+            for (int corner = 0; corner < 8; corner++) {
+                WorldPoint world = ship.frame().toWorld(new ModelPoint(
+                        (corner & 1) == 0 ? low.x() : high.x() + 1.0,
+                        (corner & 2) == 0 ? low.y() : high.y() + 1.0,
+                        (corner & 4) == 0 ? low.z() : high.z() + 1.0));
+                minX = Math.min(minX, world.x());
+                minY = Math.min(minY, world.y());
+                minZ = Math.min(minZ, world.z());
+                maxX = Math.max(maxX, world.x());
+                maxY = Math.max(maxY, world.y());
+                maxZ = Math.max(maxZ, world.z());
+            }
+            return minX <= box.max().x() && maxX >= box.min().x()
+                    && minY <= box.max().y() && maxY >= box.min().y()
+                    && minZ <= box.max().z() && maxZ >= box.min().z();
         }
 
         @Override
@@ -922,6 +980,10 @@ public final class FakeShipWorld {
             }
             FakeShip ship = ships.get(handle.ship());
             if (!ship.regionResident()) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
+            }
+            if (residentOnlyWithinHull.contains(handle.ship())
+                    && !blockExtentOf(ship).map(extent -> extent.contains(cell)).orElse(false)) {
                 return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
             }
             return ShipResult.of(sampleOf(ship, cell));

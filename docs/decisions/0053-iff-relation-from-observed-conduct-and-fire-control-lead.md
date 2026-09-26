@@ -66,13 +66,15 @@ Where each fact comes from:
     covers client origin, a superseded frame and invalid geometry.
   - **Two further refusals are not attacks here either**, and both are existing damage behaviour this
     issue does not change:
-    - `STALE_SEQUENCE`: the per-victim sequence watermark refuses a second attacker's lower sequence
-      ([#225](https://github.com/CrazyMan28/voidcraft-prime/issues/225)).
+    - `STALE_SEQUENCE`: a genuine replay of an already-accepted request. When this was written the
+      per-victim watermark also refused a second attacker's lower sequence
+      ([#225](https://github.com/CrazyMan28/voidcraft-prime/issues/225)); since ADR-0055 D5 the
+      pipeline mints every request's sequence against the struck ship, so it no longer does.
     - `RATE_LIMITED`.
-  - **Which weapons produce an attack today.** Only launched rounds. A beam or spinal raycast walks only
-    the firing ship (ADR-0028 D3), so it never produces a request against another hull
-    ([#226](https://github.com/CrazyMan28/voidcraft-prime/issues/226)). Energy fire at a ship is
-    registered only through the lock that aimed it.
+  - **Which weapons produce an attack.** Launched rounds, and — since
+    [#226](https://github.com/CrazyMan28/voidcraft-prime/issues/226) — beam and spinal shots, which
+    now strike the first solid cell on their path on any ship (ADR-0028 D3, amended) and submit
+    against the struck hull with the shooter's provenance.
 - **Locks.** A lock that can guide is hostile. One still acquiring is suspect, like a designation, because
   `LockSystem` opens an acquisition as soon as a designated contact is plotted. So "designated" and
   "acquiring" are one state to the target, and hostile is reserved for fire control that could land a

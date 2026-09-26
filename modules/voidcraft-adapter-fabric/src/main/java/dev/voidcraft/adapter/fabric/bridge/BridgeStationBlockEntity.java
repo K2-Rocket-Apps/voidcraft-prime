@@ -207,9 +207,6 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     private static final int OVERCHARGE_NOMINAL_PERMILLE = 1000;
     /** The other preset: a fixed, moderate boost above nominal. */
     private static final int OVERCHARGE_BOOST_PERMILLE = 1300;
-    /** The ship-local direction every Tactical fire preset aims: straight ahead. */
-    private static final dev.voidcraft.model.space.ModelVector FIRE_FORWARD =
-            new dev.voidcraft.model.space.ModelVector(0, 0, 1);
 
     /** {@code voidcraft:sensor.set_mode} PASSIVE on the ship's primary array, button id 40. */
     public static final int BUTTON_SCIENCE_SENSOR_MODE_PASSIVE = 40;
@@ -507,7 +504,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         } else if (role.equals(StationRoles.HELM)) {
             acknowledgement = handleHelmButton(gateway, session.get(), handle.get(), buttonId, now);
         } else if (role.equals(StationRoles.TACTICAL)) {
-            acknowledgement = handleTacticalButton(gateway, session.get(), handle.get(), buttonId, now);
+            acknowledgement = handleTacticalButton(
+                    gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);
         } else if (role.equals(StationRoles.SCIENCE)) {
             acknowledgement = handleScienceButton(gateway, session.get(), handle.get(), buttonId, now);
         } else {
@@ -632,14 +630,16 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     /**
-     * Tactical's shield overcharge presets (one region's fixed nominal/boost target), plus fixed
-     * fire and point-defense-mode presets on the ship's primary weapon/launcher/point-defense
-     * mount — the "already-merged commands get a physical home" scope this issue draws: no new
+     * Tactical's shield overcharge presets (one region's fixed nominal/boost target), plus fire and
+     * point-defense-mode presets on the ship's primary weapon/launcher/point-defense mount — the
+     * "already-merged commands get a physical home" scope this issue draws: no new
      * {@code StationCommandKind}, no analog input, one mount per kind exactly as Engineering
-     * controls one reactor.
+     * controls one reactor. Fire and launch aim each mount along its own authored forward, and a
+     * launch names the seat's designation ({@link TacticalFirePresets}, Issue #235).
      */
     private Optional<CommandAcknowledgement> handleTacticalButton(
-            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
+            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now,
+            Player player, ServerLevel serverLevel) {
         int overchargeOffset = buttonId - BUTTON_TACTICAL_OVERCHARGE_BASE;
         dev.voidcraft.model.shield.ShieldRegion[] regions =
                 dev.voidcraft.model.shield.ShieldRegion.values();
@@ -662,23 +662,24 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         CommandTarget target;
         CommandPayload payload;
         switch (buttonId) {
-            case BUTTON_TACTICAL_WEAPON_FIRE -> {
-                Optional<Long> mount = source.primaryWeaponMountComponentKey(ship);
-                if (mount.isEmpty()) {
+            case BUTTON_TACTICAL_WEAPON_FIRE, BUTTON_TACTICAL_LAUNCHER_FIRE -> {
+                TacticalFirePresets.Press press = buttonId == BUTTON_TACTICAL_WEAPON_FIRE
+                        ? TacticalFirePresets.weaponFire(source, ship)
+                        : TacticalFirePresets.launch(source, session, ship, role);
+                if (press instanceof TacticalFirePresets.Refused refused) {
+                    BridgeStationDiagnostics.reportLocalRefusal(role, serverLevel, worldPosition, refused.reason());
+                    if (player instanceof ServerPlayer seated) {
+                        seated.displayClientMessage(
+                                Component.translatable(
+                                        "message.voidcraft.console.command_refused", refused.reason()),
+                                true);
+                    }
                     return Optional.empty();
                 }
-                kind = StationCommandKinds.WEAPON_REQUEST_FIRE;
-                target = new CommandTarget.OnComponent(new ComponentKey(mount.get()));
-                payload = new CommandPayload.WeaponFireRequestPayload(FIRE_FORWARD);
-            }
-            case BUTTON_TACTICAL_LAUNCHER_FIRE -> {
-                Optional<Long> mount = source.primaryLauncherMountComponentKey(ship);
-                if (mount.isEmpty()) {
-                    return Optional.empty();
-                }
-                kind = StationCommandKinds.LAUNCHER_REQUEST_LAUNCH;
-                target = new CommandTarget.OnComponent(new ComponentKey(mount.get()));
-                payload = new CommandPayload.LauncherFireRequestPayload(Optional.empty(), FIRE_FORWARD);
+                TacticalFirePresets.Submit submit = (TacticalFirePresets.Submit) press;
+                kind = submit.kind();
+                target = submit.target();
+                payload = submit.payload();
             }
             case BUTTON_TACTICAL_DESIGNATE_NEXT -> {
                 Optional<Long> token = source.nextDesignationToken(session, ship, role);

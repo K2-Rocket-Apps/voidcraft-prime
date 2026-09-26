@@ -695,7 +695,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ServerAutomationActors automationActors = new ServerAutomationActors(ships.directory());
         ships.lifecycle().addLifecycleListener(automationActors);
         WeaponSystem weapons = new WeaponSystem(
-                registry, allocation, damage, ships.state(), ships.blocks(),
+                registry, allocation, damage, ships.state(), ships.blocks(), ships.locator(),
                 Optional.of(new WeaponFireBroadcastHook(server, ships)), automationActors);
         // Issue #26 composes launchers, world-space projectiles, and point defense as three more
         // consumers of the same registry/allocation/damage collaborators WeaponSystem already uses;

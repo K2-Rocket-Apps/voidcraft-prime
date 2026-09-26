@@ -100,6 +100,11 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
+    public List<String> inspectComponentsOfType(ShipHandle ship, String typeId) {
+        return translating(() -> DevInspections.componentsOfType(ctx, ship.ship(), typeId));
+    }
+
+    @Override
     public List<String> inspect(String kind, ShipHandle ship) {
         return translating(() -> switch (kind) {
             case "ship" -> DevInspections.ship(ctx, ship);

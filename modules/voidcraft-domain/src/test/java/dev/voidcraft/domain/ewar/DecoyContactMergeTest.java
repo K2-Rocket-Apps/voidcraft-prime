@@ -10,12 +10,14 @@ import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.domain.sensor.ObserverContext;
 import dev.voidcraft.domain.sensor.RelationSource;
 import dev.voidcraft.domain.sensor.SweepFixtures;
+import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.targeting.TargetDesignation;
 import dev.voidcraft.domain.targeting.TargetSolution;
 import dev.voidcraft.domain.targeting.TargetSolutionTuning;
 import dev.voidcraft.domain.targeting.TargetSelection;
 import dev.voidcraft.domain.targeting.TargetSolutionService;
 import dev.voidcraft.model.lock.LockTuning;
+import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.ewar.DecoyIdentity;
 import dev.voidcraft.model.ewar.EwarMode;
@@ -29,8 +31,11 @@ import dev.voidcraft.model.sensor.Provenance;
 import dev.voidcraft.model.sensor.ScanProgression;
 import dev.voidcraft.model.sensor.ScanThresholds;
 import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.sensor.SensorExtension;
 import dev.voidcraft.model.sensor.SensorMode;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.HashSet;
@@ -77,13 +82,28 @@ class DecoyContactMergeTest {
         }
 
         Scene(RelationSource relations) {
+            this(relations, Optional.empty());
+        }
+
+        /**
+         * @param shipyard where the observing hull's survey array and body origin sit in model space,
+         *     when that is a Valkyrien Skies shipyard rather than beside the hull
+         */
+        Scene(RelationSource relations, Optional<BlockCell> shipyard) {
             fixture.relations = relations;
-            SweepFixtures.surveyArray(
-                    fixture.registry, SweepFixtures.OBSERVER_SHIP, SensorMode.ACTIVE);
+            if (shipyard.isPresent()) {
+                SweepFixtures.install(fixture.registry, SweepFixtures.OBSERVER_SHIP, SensorTypes.SURVEY_ARRAY,
+                        shipyard.get(), new ModelVector(0, 0, -1), new ComponentHealth(100, 100),
+                        Optional.of(new SensorExtension(SensorTypes.SURVEY_ARRAY, SensorMode.ACTIVE)));
+                fixture.world.at(SweepFixtures.OBSERVER_SHIP, ORIGIN, shipyard.get().centreInModel());
+            } else {
+                SweepFixtures.surveyArray(
+                        fixture.registry, SweepFixtures.OBSERVER_SHIP, SensorMode.ACTIVE);
+                fixture.world.at(SweepFixtures.OBSERVER_SHIP, ORIGIN);
+            }
             SweepFixtures.equipTarget(fixture.registry, SweepFixtures.TARGET_SHIP);
             fixture.shields.put(
                     SweepFixtures.TARGET_SHIP, SweepFixtures.shields(SweepFixtures.TARGET_SHIP));
-            fixture.world.at(SweepFixtures.OBSERVER_SHIP, ORIGIN);
             fixture.world.present(SweepFixtures.candidate(
                     SweepFixtures.TARGET_SHIP, new WorldPoint(0, 64, -200), EmissionProfile.SILENT));
             watcher = SweepFixtures.observer(
@@ -144,6 +164,25 @@ class DecoyContactMergeTest {
                     "the fooled seat should now hold one more contact than the hull it can see");
             assertTrue(scene.decoyContact().isPresent(),
                     "and that contact should be the decoy");
+        }
+
+        @Test
+        @DisplayName("a hull whose model space is a far shipyard is fooled all the same")
+        void aShipyardHullIsFooledAllTheSame() {
+            // Issue #171: the merge measures range and bearing from the observing hull, and on
+            // Valkyrien Skies that hull's model origin is its shipyard's, tens of millions of metres
+            // away. Measured from there, no decoy is ever in range.
+            Scene plain = new Scene();
+            Scene yard = new Scene(RelationSource.NONE, Optional.of(new BlockCell(-28_669_960, 144, 12_290_044)));
+            for (Scene scene : List.of(plain, yard)) {
+                assertEquals(1, scene.launch(LAUNCH_TICK));
+                assertEquals(1, scene.merge(LAUNCH_TICK));
+            }
+            // The same decoy, the same distance and bearing from the same hull: what the crew is
+            // told about it cannot depend on where the hull's blocks happen to be stored.
+            assertEquals(plain.decoyContact().orElseThrow().believed(),
+                    yard.decoyContact().orElseThrow().believed(),
+                    "the range and bearing a crew is shown are measured from their own hull");
         }
 
         @Test

@@ -479,9 +479,9 @@ public final class TacticalConsolePresentation {
 
     static TacticalReading launcherStatus(LauncherReadiness launcher) {
         if (launcher.blocking().isEmpty()) {
-            // ARMED, not READY: the report's empty blocking reason assumes a target is designated to
-            // the launch, and this console's Launch still sends none (#211), so every shipped guided
-            // round is refused from here. The word says what is true of the tube, not of the button.
+            // ARMED, not READY: the report's empty blocking reason is the tube's, and says nothing
+            // about a target. Launch names the seat's designation (#235) and is refused as
+            // NO_DESIGNATION without one, so the word says what is true of the tube, not the button.
             return TacticalReading.known(ConsoleText.of("voidcraft.tactical.status.armed"),
                     launcher.alarm() == ThermalAlarmLevel.NOMINAL ? ConsoleState.NORMAL : ConsoleState.WARNING);
         }

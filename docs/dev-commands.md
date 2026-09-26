@@ -148,6 +148,7 @@ each `component#N`.
 | `/voidcraftdev fixture reset <ship>` | `remove` then `install`, minting fresh identities. |
 | `/voidcraftdev inspect ship <ship>` | Lifecycle state, transform, and kinematics. |
 | `/voidcraftdev inspect component <ship>` | Every live component: type, health, operating state, revision, the ship-local cell it occupies, the ship-local `forward=` axis it faces, and — when it was authored from a placed block rather than from the fixture rig — `from=<block>@<cell>`, the block it came from; then `topics=` (what this component's rule promised to tell downstream) and `queued=` (how many of those consequences are still queued). The header line adds `refusedSamples=`: how many sampled cells a discovery rule declined to author for this ship. A refused cell authors no component, so it appears on no line below — without that number a bank of blocks a rule would not author looks exactly like no blocks at all. It is a rate rather than a population; discovery re-evaluates every cell on every revalidation. The axis is on this line because of Issue #130: until a thruster's thrust axis came from the way its block was placed, every discovery rule authored the same `(0,1,0)` and there was nothing to look at. It is now the first thing to check when a hand-built ship accelerates toward the wrong heading. |
+| `/voidcraftdev inspect component <ship> <type>` | The same lines, only for components of one type id (for example `voidcraft:power/generator` or `voidcraft:weapon/spinal_mount`), with its own `live=`/`shown=`/`truncated=` header. The unfiltered listing is capped, and a fitted combat hull carries more components than the cap, so a script that needs a mount's id — or a person looking for one reactor among the conduits — asks for the type instead. Added for Issue #171's live engagement (`scripts/combat-scenario-smoke.sh`). |
 | `/voidcraftdev inspect atmosphere <ship>` | Compartment topology **and gas**: rooms with volume, boundary faces, pressure in pascals, oxygen percentage, and any life-support units serving them (marked `STARVED` when they are drawing less than they asked for); apertures with kind, state, area, endpoints, and vacuum flag; the published version against the mirror version, the dirty and ownership flags, the queued-cell backlog, the durable breach count, and what last marked the mirror dirty. One ship-level line reports whether the last atmosphere solve ran or degraded and by what reason, the active compartment and connection counts, and the tick's ledger ΓÇö moles vented to space and moles added and scrubbed by life support. Reach for this when a room reports the wrong volume, a breach will not clear, or a room is not being kept breathable: the ledger line says whether gas is leaving faster than life support can replace it, and the `DEGRADED` reason says when the solve declined to run at all. Issue #128 makes the sealing palette and both one-cell door blocks placeable; see [`docs/atmosphere-blocks.md`](atmosphere-blocks.md) for the hand-built compartment walkthrough. |
 | `/voidcraftdev inspect airlock <ship>` | Every airlock controller on one hull: the cycle's phase (`IDLE`, `EQUALISING`, `UNLOCKED`, `RESEALING`), which side it is working toward, why it is not advancing (`AirlockStall`), how long it has been in this phase, the pump's demanded and served watts, the lock and the compartment beside it with their pressures, the two apertures the layout resolved, the moles the pump moved this tick, and **the last interlock decision with the numbers that reached it** — verdict, differential, both sides, and the rating. A parked lock reports no rooms, because a cycle that is not running resolves no topology; the command resolves the layout on demand for that row instead, so an idle line still says whether the block is standing in a lock at all. Reach for this when a lock will not let anyone through: a pump with no watts, a room with no air to spare, and a door that is not allowed to open yet all look identical from inside the lock. See [ADR-0049](decisions/0049-pressure-interlock-airlock-cycle-and-exterior-access.md). |
 | `/voidcraftdev inspect hazard <ship>` | Retained authoritative fires and their causal damage source, changed tick, severity, cell, derived `SUPPRESS_HAZARD` work, and whether the active-fire budget was exhausted. This reads the bounded server view; it never samples a hull or asks a client to explain a fire. |
@@ -712,6 +713,60 @@ the exact console lines; by hand, on a flat world with `-Dvoidcraft.devCommands=
 Two things differ from Issue #31's in-process gate on purpose and are worth knowing: discovery puts
 the Deck 5 emitter on `DORSAL`, so the port hit meets an uncharged `PORT` region and is bypassed;
 and the round is unguided, because nobody holds a lock on a headless server.
+
+## Fighting the Issue #171 engagement
+
+`scripts/combat-scenario-smoke.sh` fights Issue #171's whole two-ship engagement on one dedicated
+server with one development client (`Gunner`) under Xvfb. It records the fight to
+`build/reports/combat-scenario/engagement.mp4` and then runs `scripts/combat-scenario-assert.py` over
+the server and client logs. It needs `Xvfb` and `ffmpeg` on the path and takes about fifteen minutes.
+
+- [`verification/issue-171-combat-scenario/`](../verification/issue-171-combat-scenario/README.md)
+  has the beat table and the measurements.
+- [ADR-0057](decisions/0057-first-playable-combat-scenario-and-its-live-rig.md) has the design.
+- [`docs/combat-scenario.md`](combat-scenario.md) ("The live rig") has every block.
+
+The script copies two evidence classes into the source tree for the one run: `CombatCrew` on the
+client and `CombatTickProbe` on the server. It restores both on exit, including after Ctrl-C or
+TERM. It refuses to start if an earlier run was killed too hard to restore; its message names the
+two commands that clean up.
+
+By hand, on a flat world:
+
+1. **Configure the server.** Set `online-mode=false` and `spawn-protection=0`, run with
+   `-Dvoidcraft.devCommands=true`, and raise Valkyrien Skies' `shipLoadDistance` to at least 320.
+   Give the player `op` (a repair needs permission level 2), a `voidcraft:conduit_splicer`, and
+   `voidcraft:power_conduit`.
+2. **Lay packed ice** one block under the ground where the ships will stand. On plain ground,
+   friction tips a hull this tall over when its engines fire.
+3. **Build the Resolute.** `forceload` the area, then run `ship spawnfixture <x> <y> <z>` and
+   `inspect ship <id>`. `forceload` the shipyard chunks around its `modelAnchor`, then run
+   `fixture cascade <id>`. Paste the lines that
+   `python3 scripts/combat-scenario-layout.py resolute "<origin>"` prints, where `<origin>` is the
+   `origin=` in the cascade reply. They add the weapon pod, the engines and the roof bridge.
+4. **Cap the cores.** Run `inspect component <resolute> voidcraft:power/generator`. For each core,
+   run `reactor settarget <resolute> <core> 450` and then `reactor restart <resolute> <core>`. A
+   placed warp core cannot shed its declared 1024 W (#241).
+5. **Fly.** Stand on the roof, right-click the Helm console, and press Forward and then All Stop.
+   Then right-click the Tactical console.
+6. **Place the raider.** Run `inspect ship <resolute>`. Then
+   `python3 scripts/combat-scenario-layout.py world <server log> <resolute> "<aim>" centre` gives
+   the aim cell's world position, where `<aim>` is the cascade reply's `aim=`. Spawn the raider's
+   plate 200 m west of that and 6 m further along `+Z`, then run `inspect ship <raider>`.
+   `layout.py raider-cells <server log> <raider> "<aim world x y z>"` prints the three arguments
+   that `layout.py raider` takes; paste its lines. Cap the raider's cores the same way. In
+   `<world>/voidcraft/damage-claims.txt`, write `ship.<raider>=<your UUID>` and
+   `ship.<resolute>=actor:1`, then run `/voidcraft protection reload`.
+7. **First volley.** At the Tactical console, press Next Target, then Fire W1, then Launch L1.
+   `inspect shield <raider>` shows the `STARBOARD` region hit and collapsed. Armour is not a
+   component, so check the struck cell with `execute if block <cell> minecraft:air`.
+8. **Return fire and repair.** `fire <raider> <its launcher> <resolute>` is the return fire. The aft
+   run goes to a network with no generation, and a port thruster reports `POWER_STARVED`. Compare
+   `inspect component <resolute> voidcraft:power/conduit` before and after to find the conduit that
+   was destroyed. With the splicer and a conduit in hand, right-click that cell.
+9. **Finish the fight.** Fire and launch again until
+   `inspect component <raider> voidcraft:power/generator` shows a core gone and `inspect power
+   <raider>` shows every network at `load=0W`.
 
 ## Manual test walkthrough
 

@@ -27,7 +27,6 @@ import dev.voidcraft.model.sensor.ObserverId;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SensorGeometry;
 import dev.voidcraft.model.ship.ShipKey;
-import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
@@ -523,7 +522,8 @@ public final class EwarSystem {
         if (reach <= 0) {
             return;
         }
-        WorldPoint anchor = frame.get().toWorld(ModelPoint.ORIGIN);
+        // The emitting hull's world position; see SensorSweep for why not the model origin.
+        WorldPoint anchor = frame.get().worldAnchor();
         List<SensorCandidate> affected =
                 world.candidatesNear(emittingShip, anchor, reach, affectedHullsPerEmitter);
         for (SensorCandidate hull : affected) {

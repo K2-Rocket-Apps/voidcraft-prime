@@ -102,11 +102,21 @@ value blank and never shows zero. The reasons are:
 The disclosure matrix decides which reason applies. `TacticalConsolePresentationTest` covers the
 negative case for every section.
 
+## Fire and Launch
+
+**Fire W1** and **Launch L1** aim their mount along the axis it was built facing, and **Launch**
+names the ship behind the seat's current designation as the round's target (Issue #235,
+`TacticalFirePresets`). Designate with **Next target** first: a launch with nothing designated, or
+with a designation whose contact the seat has lost, is refused on the console as `NO_DESIGNATION`
+and nothing is sent. Whether the round then steers well is the lock's business, not the button's:
+guidance quality comes from the best lock the ship's crew holds on that target. A launcher with
+nothing blocking it still reads **ARMED** rather than READY, because that word describes the tube,
+and the tube cannot know whether this seat has designated anything.
+
 ## Declared absent
 
 | Control or value | Why | Follow-up |
 |---|---|---|
-| Launching a guided round at the designated target | The console's Launch sends no target, so every shipped munition is refused with `NO_TARGET_FOR_GUIDED_ROUND`. A launcher with nothing else blocking it reads **ARMED**, not READY, and the button's tooltip says why | #211 |
 | Firing or setting any mount other than slot 1 | Only primary-mount commands are wired | #211 |
 | Numeric shield allocation weights | These are `POWER`-domain detail and belong on Engineering (ADR-0047 D3); Tactical is shown whether each region is fed | — |
 | An engaged seat inside ADR-0003 p95 at the widest | The Science report re-sends its whole knowledge set on each structural change | #210 |

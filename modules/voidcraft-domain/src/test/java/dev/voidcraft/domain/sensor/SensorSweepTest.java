@@ -72,6 +72,30 @@ class SensorSweepTest {
         }
 
         @Test
+        void aShipWhoseModelSpaceIsAFarShipyardStillAcquiresATargetInFrontOfIt() {
+            // Issue #171's live run: on Valkyrien Skies a hull's model space is its shipyard, tens of
+            // millions of metres from where the hull flies, so the model origin converted to world
+            // space lies nowhere near the ship. Searching for candidates around that point found
+            // no ship at all on a live server, while every fixture, whose model origin sits beside
+            // the hull, passed.
+            SweepFixtures.World fixture = new SweepFixtures.World();
+            BlockCell shipyard = new BlockCell(-28_669_960, 144, 12_290_044);
+            SweepFixtures.install(fixture.registry, SweepFixtures.OBSERVER_SHIP, SensorTypes.SURVEY_ARRAY,
+                    shipyard, new ModelVector(0, 0, -1), new ComponentHealth(100, 100),
+                    Optional.of(new SensorExtension(SensorTypes.SURVEY_ARRAY, SensorMode.ACTIVE)));
+            fixture.world.at(SweepFixtures.OBSERVER_SHIP, ORIGIN, shipyard.centreInModel());
+            fixture.world.present(SweepFixtures.candidate(
+                    SweepFixtures.TARGET_SHIP, ahead(400.0), EmissionProfile.SILENT));
+            ObserverContext science = seat(fixture, 1L);
+
+            SensorSweepResult result = fixture.sweep.tick(new TickStamp(10L));
+
+            assertEquals(1, result.observationsApplied(), "the target 400 m ahead is in range of the hull");
+            assertTrue(fixture.ledger.knowledgeOf(science.id()).orElseThrow()
+                    .of(SweepFixtures.TARGET_SHIP).isPresent());
+        }
+
+        @Test
         void aShipWithNoArraysAcquiresNothing() {
             SweepFixtures.World fixture = new SweepFixtures.World();
             fixture.world.at(SweepFixtures.OBSERVER_SHIP, ORIGIN);
@@ -293,6 +317,31 @@ class SensorSweepTest {
             assertTrue(fixture.ledger.knowledgeOf(science.id()).orElseThrow()
                     .of(SweepFixtures.BLOCKER_SHIP).isPresent(),
                     "the near hull is not behind anything");
+        }
+
+        @Test
+        void aHullBetweenTheTwoBlocksTheReturnWhenTheObserversModelSpaceIsAFarShipyard() {
+            // Occlusion measures its line of sight from the observer's hull as well (Issue #171): from
+            // the shipyard's model origin, mapped to world space, the line to the far hull would pass
+            // nowhere near the near one.
+            SweepFixtures.World fixture = new SweepFixtures.World();
+            BlockCell shipyard = new BlockCell(-28_669_960, 144, 12_290_044);
+            SweepFixtures.install(fixture.registry, SweepFixtures.OBSERVER_SHIP, SensorTypes.SURVEY_ARRAY,
+                    shipyard, new ModelVector(0, 0, -1), new ComponentHealth(100, 100),
+                    Optional.of(new SensorExtension(SensorTypes.SURVEY_ARRAY, SensorMode.ACTIVE)));
+            fixture.world.at(SweepFixtures.OBSERVER_SHIP, ORIGIN, shipyard.centreInModel());
+            fixture.world.present(SweepFixtures.candidate(
+                    SweepFixtures.TARGET_SHIP, ahead(1000.0), EmissionProfile.SILENT));
+            fixture.world.present(SweepFixtures.candidate(
+                    SweepFixtures.BLOCKER_SHIP, ahead(500.0), EmissionProfile.SILENT));
+            ObserverContext science = seat(fixture, 1L);
+
+            fixture.sweep.tick(new TickStamp(10L));
+
+            assertTrue(fixture.ledger.knowledgeOf(science.id()).orElseThrow()
+                    .of(SweepFixtures.TARGET_SHIP).isEmpty(), "the far hull is behind the near one");
+            assertTrue(fixture.ledger.knowledgeOf(science.id()).orElseThrow()
+                    .of(SweepFixtures.BLOCKER_SHIP).isPresent(), "the near hull is not behind anything");
         }
     }
 
