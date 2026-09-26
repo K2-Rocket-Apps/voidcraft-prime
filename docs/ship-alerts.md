@@ -1,0 +1,77 @@
+# Ship alerts and the combat HUD
+
+Issue #161 gives the ship one way to tell its crew that something is happening. This page is the
+operator's view: what the alerts are, who sees which, what the HUD and the console strip show, and
+how to tell a routing decision from a bug. The design record is
+[ADR-0056](decisions/0056-ship-alerts-aggregation-relevance-and-combat-hud.md); the screenshots are in
+[`verification/issue-161-ship-alerts/`](../verification/issue-161-ship-alerts/README.md).
+
+## The vocabulary
+
+Sixteen typed alerts (`dev.voidcraft.model.alert.ShipAlertKind`), worst first within a severity.
+Every one is a translation key (`voidcraft.ship_alert.<kind>`); nothing on the wire is text.
+
+| Alert | Severity | Relevant to | Names | Also shown to | Raised by |
+|---|---|---|---|---|---|
+| HULL BREACH | critical | Damage Control | the cell | everyone aboard | a committed damage plan that removed a block |
+| TORPEDO INCOMING | critical | Tactical, Helm | nothing | — | a launch at this hull, once a seat aboard holds a contact on the shooter |
+| SHIELDS COLLAPSED | critical | Tactical, Engineering | the region | everyone aboard | a collapse, and while the region stays down |
+| DECOMPRESSION | caution–critical | Damage Control | the pressure path | its level, via the lights | an active decompression source |
+| REACTOR WARNING | caution–critical | Engineering | the reactor | its level, via the lights | a reactor heat alarm |
+| COOLANT LOW | caution–critical | Engineering | the reactor | its level, via the lights | coolant exhausted or cooling degraded |
+| FIRE ABOARD | caution–critical | Damage Control | the cell | its level, via the lights | a retained fire hazard |
+| PROPULSION OFFLINE | warning–critical | Helm, Engineering | the actuator | — | a destroyed, inoperative, heat-locked or starved actuator; critical with none left |
+| POWER OVERLOAD | warning | Engineering | the network | its level, via the lights | an overloaded conduit network |
+| SHIELD FAULT | caution–critical | Tactical, Engineering | the region | its level, via the lights | a tripped or otherwise alarmed region |
+| WEAPON OVERHEATED | warning | Tactical | the mount | — | a mount at tripping heat |
+| JAMMING DETECTED | caution–warning | Science, Tactical | nothing | — | interference against this hull's own suite |
+| TARGET LOCK LOST | warning | Tactical | nothing | — | a held lock breaking |
+| REACTOR OFFLINE | caution | Engineering | the reactor | its level, via the lights | a reactor not producing |
+| SHIELDS HIT | caution | Tactical | the region | everyone aboard | a committed shield impact (not a fully bypassed one) |
+| POINT DEFENSE ENGAGING | caution | Tactical | nothing | everyone aboard | a point-defense volley |
+
+"Relevant to" is what the standard `StationPermissions` table routes it to, via each kind's command
+domains; a server that changes the table changes the routing.
+
+## Who sees what
+
+| Where you are | Scope | You see |
+|---|---|---|
+| Seated at a station | STATION | the alerts relevant to your role, with what they name; the "everyone aboard" alerts without |
+| Seated at the Captain's console | OVERVIEW | every alert; what it names only where your role is also relevant |
+| Standing aboard, not seated | HUD | only the "everyone aboard" alerts and their counts, never what they name, and the level the console lights show |
+| Not aboard | — | nothing |
+
+An alert never names another ship, a target, a shooter or an emitter, to anyone. A seated crew
+member's condition line is the worst live alert and can read higher than the console lights, which
+show only the conditions Issue #19 derives; a passenger's is exactly what the lights show.
+
+## What the surfaces show
+
+- **Combat HUD** (top right, when the ship is not nominal): `SHIP CONDITION: <level>`, then up to
+  four alerts worst first as `[LEVEL] ALERT ×count — subject`, then `+n more`.
+- **Console alert strip** (under every station console, or above it if there is no room below): the
+  same frame, three rows.
+- Repeated events are one row with a count. Event alerts expire a few seconds after the last
+  occurrence (shield hit 3 s, point defense 2 s, lock lost and collapse 5 s, breach and torpedo 10 s);
+  condition alerts stay exactly while the condition is true.
+
+Accessibility (`voidcraft-accessibility.json`): `colorSafePalette` swaps the colour ramp,
+`flashReduced` holds the critical header steady, `motionReduced` stops new rows sliding in, and
+`textAlternatives` (on by default) spells each row's severity as a word.
+
+## Reading an unexpected result
+
+- **An alert is on the Captain's console but not on mine.** Your role is not relevant to it — that is
+  the permission table, not a fault.
+- **The HUD says CRITICAL but lists nothing critical.** The level is what the console lights show,
+  and the reason is behind a seat — a reactor or a fire, say. Take a console.
+- **The HUD says SHIELDS HIT ×40 with no region.** Hits landed on more than one region; the subject
+  is kept only while every hit named the same one.
+- **An alert vanished early after a lag spike.** The client counts an event alert down from the
+  lifetime it was last sent; the next delivery restores anything still live.
+- **No TORPEDO INCOMING although a torpedo is inbound.** Nobody aboard has the ship that fired it on
+  a sensor contact yet; the warning is a sensor answer.
+- **Nothing at all.** The server sends alerts only to a player on the hull (within 3 m of its blocks,
+  in the ship's own frame) or seated at one of its stations; `-Dvoidcraft.bridgeDiagnostics=true`
+  shows whether a seat is actually open.

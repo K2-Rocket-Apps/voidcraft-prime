@@ -124,6 +124,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // own split between decoding and presentation.
         ScienceClientNetworking.registerAll();
         ScienceHud.registerAll();
+        dev.voidcraft.adapter.fabric.client.alert.AlertPreview.register();
         // Issue #164: the key that turns the tactical plot's legend to its next page.
         ContactPlotPaging.registerAll();
         // Issue #168's audio: the one-shot playback helper (rate limit and reset) and the engine
@@ -162,9 +163,14 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
             // nothing else. It cannot change a lock; only a received report does.
             ScienceClientState.advanceTick();
             CombatAudioClient.advanceTick();
-            ShipAlertClientState.advanceTick(client.player == null
-                    ? Optional.empty()
-                    : ShieldImpactClientState.aboard(client.player));
+            // Issue #161: the alert board's clock stops while a singleplayer game is paused, because
+            // the server's does, and an event alert counted down on a client clock that kept running
+            // would expire while the server still held it.
+            if (!client.isPaused()) {
+                ShipAlertClientState.advanceTick(client.player == null
+                        ? Optional.empty()
+                        : ShieldImpactClientState.aboard(client.player));
+            }
             ThrusterLoopClient.tick(client);
             // Issue #160's venting presentation: advances the particle budget's own tick clock and
             // spawns this tick's directional venting particles for every ship with known

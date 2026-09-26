@@ -106,6 +106,25 @@ class ShipAlertEntitlementsTest {
         assertEquals(ShipAlertProjection.Scope.HUD, observers.get(0).scope());
     }
 
+    @Test
+    @DisplayName("an actor holding two seats is one observer granted both seats' domains")
+    void twoSeatsAreTheUnion() {
+        StationDescriptor helm = registry.bind(ship, StationRoles.HELM, new BlockCell(1, 1, 1),
+                ControlSharing.EXCLUSIVE, tick());
+        StationDescriptor engineering = registry.bind(ship, StationRoles.ENGINEERING, new BlockCell(2, 1, 1),
+                ControlSharing.EXCLUSIVE, tick());
+        protocol.openSession(new SessionKey(nextSession++, 1L), new ActorKey(11L), active, helm.id(),
+                StationAccessMode.PHYSICAL, tick()).orElseThrow();
+        protocol.openSession(new SessionKey(nextSession++, 1L), new ActorKey(11L), active, engineering.id(),
+                StationAccessMode.PHYSICAL, tick()).orElseThrow();
+
+        List<ShipAlertProjector.Observer> observers = frame(Map.of()).get(ship);
+
+        assertEquals(1, observers.size());
+        assertEquals(Set.of(CommandDomain.FLIGHT, CommandDomain.NAVIGATION, CommandDomain.POWER),
+                observers.get(0).granted());
+    }
+
     private Map<ShipKey, List<ShipAlertProjector.Observer>> frame(Map<Long, ShipKey> aboard) {
         return ShipAlertEntitlements.frame(protocol, List.of(ship), aboard, actor -> true);
     }

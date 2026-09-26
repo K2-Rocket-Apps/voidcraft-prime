@@ -14,6 +14,7 @@ import dev.voidcraft.domain.shield.ShieldFailureEvent;
 import dev.voidcraft.domain.shield.ShieldImpactEvent;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /**
  * Lets a single-slot domain hook reach two consumers.
@@ -23,6 +24,12 @@ import java.util.Objects;
  * widen four domain systems to lists, the composition root hands each one of these, which calls
  * the existing consumer first and the alert feed second — so the alert feed can never change what
  * the existing consumer sees, and a system's own contract is untouched.
+ *
+ * <p>Each consumer is isolated from the other: every one is called even if an earlier one throws,
+ * and the first failure is rethrown afterwards with any later ones suppressed on it, which is
+ * {@code DamageEngine}'s own rule for its commit observers. Without that a presentation bug in the
+ * broadcast hook would silently swallow a committed-outcome alert, which an independent review of
+ * the first draft caught.
  */
 public final class HookFanout {
 
@@ -35,12 +42,12 @@ public final class HookFanout {
         return new ShieldFailureEffectHook() {
             @Override
             public void onShieldFailure(ShieldFailureEvent event) {
-                all.forEach(hook -> hook.onShieldFailure(event));
+                each(all, hook -> hook.onShieldFailure(event));
             }
 
             @Override
             public void onShieldImpact(ShieldImpactEvent event) {
-                all.forEach(hook -> hook.onShieldImpact(event));
+                each(all, hook -> hook.onShieldImpact(event));
             }
         };
     }
@@ -51,27 +58,27 @@ public final class HookFanout {
         return new ProjectileEffectHook() {
             @Override
             public void onLaunch(ProjectileLaunchEvent event) {
-                all.forEach(hook -> hook.onLaunch(event));
+                each(all, hook -> hook.onLaunch(event));
             }
 
             @Override
             public void onImpact(ProjectileImpactEvent event) {
-                all.forEach(hook -> hook.onImpact(event));
+                each(all, hook -> hook.onImpact(event));
             }
 
             @Override
             public void onMiss(ProjectileMissEvent event) {
-                all.forEach(hook -> hook.onMiss(event));
+                each(all, hook -> hook.onMiss(event));
             }
 
             @Override
             public void onIntercept(ProjectileInterceptEvent event) {
-                all.forEach(hook -> hook.onIntercept(event));
+                each(all, hook -> hook.onIntercept(event));
             }
 
             @Override
             public void onSnapshot(ProjectileSnapshotEvent event) {
-                all.forEach(hook -> hook.onSnapshot(event));
+                each(all, hook -> hook.onSnapshot(event));
             }
         };
     }
@@ -81,9 +88,7 @@ public final class HookFanout {
         List<PointDefenseFireHook> all = List.of(hooks);
         return event -> {
             Objects.requireNonNull(event, "event");
-            for (PointDefenseFireHook hook : all) {
-                hook.onVolley(event);
-            }
+            each(all, hook -> hook.onVolley(event));
         };
     }
 
@@ -93,8 +98,26 @@ public final class HookFanout {
         return new LockEventHook() {
             @Override
             public void onLockChanged(LockChangeEvent event) {
-                all.forEach(hook -> hook.onLockChanged(event));
+                each(all, hook -> hook.onLockChanged(event));
             }
         };
+    }
+
+    private static <T> void each(List<T> hooks, Consumer<T> call) {
+        RuntimeException first = null;
+        for (T hook : hooks) {
+            try {
+                call.accept(hook);
+            } catch (RuntimeException failure) {
+                if (first == null) {
+                    first = failure;
+                } else {
+                    first.addSuppressed(failure);
+                }
+            }
+        }
+        if (first != null) {
+            throw first;
+        }
     }
 }

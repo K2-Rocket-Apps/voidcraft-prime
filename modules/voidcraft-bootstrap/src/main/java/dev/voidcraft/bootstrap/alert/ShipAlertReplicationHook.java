@@ -113,9 +113,10 @@ public final class ShipAlertReplicationHook {
         Map<ShipKey, List<ShipAlertProjector.Observer>> frame =
                 ShipAlertEntitlements.frame(stations, active, aboard, players::containsKey);
         int published = coordinator.publish(ship -> alerts.view(ship, tick), frame, tick.tick(), new FabricSink());
-        // After publishing, not before: a ship that just left the active set is cleared from its
-        // observers' clients by the call above, and that clear needs the engine id this removes.
-        engineIds.keySet().removeIf(ship -> !active.contains(ship));
+        // After publishing, not before, and only once no client still holds the ship: a ship that just
+        // left the active set is cleared from its observers' clients by the call above, that clear
+        // needs the engine id, and a refused clear is retried next tick rather than stranded.
+        engineIds.keySet().removeIf(ship -> !active.contains(ship) && !coordinator.holds(ship));
         return published;
     }
 

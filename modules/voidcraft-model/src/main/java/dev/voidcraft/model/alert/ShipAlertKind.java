@@ -31,67 +31,67 @@ import java.util.Set;
 public enum ShipAlertKind {
 
     /** The hull has been opened by committed damage. */
-    HULL_BREACH(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.CELL, 200,
+    HULL_BREACH(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.CELL, 200, Visibility.ANNOUNCED,
             CommandDomain.DAMAGE_CONTROL),
 
     /** A guided munition was launched with this hull as its target. */
-    TORPEDO_INCOMING(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.NONE, 200,
+    TORPEDO_INCOMING(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.NONE, 200, Visibility.SEATED,
             CommandDomain.WEAPONS, CommandDomain.FLIGHT),
 
     /** A shield region has collapsed. */
-    SHIELDS_COLLAPSED(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.REGION, 100,
+    SHIELDS_COLLAPSED(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.REGION, 100, Visibility.ANNOUNCED,
             CommandDomain.SHIELDS, CommandDomain.POWER),
 
     /** An active pressure path is venting a compartment. */
-    DECOMPRESSION(AlertLevel.WARNING, AlertLevel.CRITICAL, SubjectType.CONNECTION, 0,
+    DECOMPRESSION(AlertLevel.CAUTION, AlertLevel.CRITICAL, SubjectType.CONNECTION, 0, Visibility.LIGHTS,
             CommandDomain.DAMAGE_CONTROL),
 
     /** A reactor is in a heat alarm. */
-    REACTOR_WARNING(AlertLevel.WARNING, AlertLevel.CRITICAL, SubjectType.REACTOR, 0,
+    REACTOR_WARNING(AlertLevel.CAUTION, AlertLevel.CRITICAL, SubjectType.REACTOR, 0, Visibility.LIGHTS,
             CommandDomain.POWER),
 
     /** A reactor's coolant is exhausted or its cooling is degraded. */
-    COOLANT_LOW(AlertLevel.WARNING, AlertLevel.CRITICAL, SubjectType.REACTOR, 0,
+    COOLANT_LOW(AlertLevel.CAUTION, AlertLevel.CRITICAL, SubjectType.REACTOR, 0, Visibility.LIGHTS,
             CommandDomain.POWER),
 
     /** A secondary hazard — a fire — is burning aboard. */
-    FIRE(AlertLevel.WARNING, AlertLevel.CRITICAL, SubjectType.CELL, 0,
+    FIRE(AlertLevel.CAUTION, AlertLevel.CRITICAL, SubjectType.CELL, 0, Visibility.LIGHTS,
             CommandDomain.DAMAGE_CONTROL),
 
     /** Thrust has been lost from one or more actuators, or from all of them. */
-    PROPULSION_OFFLINE(AlertLevel.WARNING, AlertLevel.CRITICAL, SubjectType.COMPONENT, 0,
+    PROPULSION_OFFLINE(AlertLevel.WARNING, AlertLevel.CRITICAL, SubjectType.COMPONENT, 0, Visibility.SEATED,
             CommandDomain.FLIGHT, CommandDomain.POWER),
 
     /** A conduit network is carrying more than its rating. */
-    POWER_OVERLOAD(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.NETWORK, 0,
+    POWER_OVERLOAD(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.NETWORK, 0, Visibility.LIGHTS,
             CommandDomain.POWER),
 
     /** A shield region has tripped or is otherwise in alarm, short of collapse. */
-    SHIELD_FAULT(AlertLevel.WARNING, AlertLevel.CRITICAL, SubjectType.REGION, 0,
+    SHIELD_FAULT(AlertLevel.CAUTION, AlertLevel.CRITICAL, SubjectType.REGION, 0, Visibility.LIGHTS,
             CommandDomain.SHIELDS, CommandDomain.POWER),
 
     /** A weapon mount has reached its tripping heat. */
-    WEAPON_OVERHEATED(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.COMPONENT, 0,
+    WEAPON_OVERHEATED(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.COMPONENT, 0, Visibility.SEATED,
             CommandDomain.WEAPONS),
 
     /** Electronic warfare is degrading this hull's sensor suite. */
-    JAMMING_DETECTED(AlertLevel.CAUTION, AlertLevel.WARNING, SubjectType.NONE, 0,
+    JAMMING_DETECTED(AlertLevel.CAUTION, AlertLevel.WARNING, SubjectType.NONE, 0, Visibility.SEATED,
             CommandDomain.SENSORS, CommandDomain.WEAPONS),
 
     /** A fire-control lock this hull's crew held has broken. */
-    TARGET_LOCK_LOST(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.NONE, 100,
+    TARGET_LOCK_LOST(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.NONE, 100, Visibility.SEATED,
             CommandDomain.WEAPONS),
 
     /** A reactor is not producing power. */
-    REACTOR_OFFLINE(AlertLevel.CAUTION, AlertLevel.CAUTION, SubjectType.REACTOR, 0,
+    REACTOR_OFFLINE(AlertLevel.CAUTION, AlertLevel.CAUTION, SubjectType.REACTOR, 0, Visibility.LIGHTS,
             CommandDomain.POWER),
 
     /** A shot struck this hull's shields. */
-    SHIELDS_HIT(AlertLevel.CAUTION, AlertLevel.CAUTION, SubjectType.REGION, 60,
+    SHIELDS_HIT(AlertLevel.CAUTION, AlertLevel.CAUTION, SubjectType.REGION, 60, Visibility.ANNOUNCED,
             CommandDomain.SHIELDS),
 
     /** Point defense has fired at an inbound munition. */
-    POINT_DEFENSE_ENGAGING(AlertLevel.CAUTION, AlertLevel.CAUTION, SubjectType.NONE, 40,
+    POINT_DEFENSE_ENGAGING(AlertLevel.CAUTION, AlertLevel.CAUTION, SubjectType.NONE, 40, Visibility.ANNOUNCED,
             CommandDomain.WEAPONS);
 
     /** The translation key prefix every kind's display name is under. */
@@ -101,6 +101,7 @@ public enum ShipAlertKind {
     private final AlertLevel maximumLevel;
     private final SubjectType subjectType;
     private final int lifetimeTicks;
+    private final Visibility visibility;
     private final Set<CommandDomain> domains;
 
     ShipAlertKind(
@@ -108,6 +109,7 @@ public enum ShipAlertKind {
             AlertLevel maximumLevel,
             SubjectType subjectType,
             int lifetimeTicks,
+            Visibility visibility,
             CommandDomain first,
             CommandDomain... rest) {
         if (defaultLevel == AlertLevel.NOMINAL || maximumLevel.compareTo(defaultLevel) < 0) {
@@ -117,6 +119,7 @@ public enum ShipAlertKind {
         this.maximumLevel = maximumLevel;
         this.subjectType = Objects.requireNonNull(subjectType, "subjectType");
         this.lifetimeTicks = lifetimeTicks;
+        this.visibility = Objects.requireNonNull(visibility, "visibility");
         this.domains = Set.copyOf(EnumSet.of(first, rest));
     }
 
@@ -145,6 +148,11 @@ public enum ShipAlertKind {
         return lifetimeTicks > 0;
     }
 
+    /** @return how far beyond a relevant seat this kind is disclosed */
+    public Visibility visibility() {
+        return visibility;
+    }
+
     /** @return the command domains whose seats this kind is relevant to, never empty */
     public Set<CommandDomain> domains() {
         return domains;
@@ -167,6 +175,32 @@ public enum ShipAlertKind {
     /** @return the client translation key this kind is displayed under */
     public String translationKey() {
         return TRANSLATION_PREFIX + name().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * How far beyond a relevant seat a kind is disclosed, which is decided by what someone standing
+     * on the deck can already perceive without one.
+     */
+    public enum Visibility {
+
+        /**
+         * Only a seat the kind is relevant to, or the Captain's overview. What a reactor, a mount, a
+         * lock or the sensor suite is doing is not visible from the deck.
+         */
+        SEATED,
+
+        /**
+         * As {@link #SEATED}, and its level also lights the bridge: Issue #19's console alert lights
+         * already show this kind's severity to anyone aboard, so it counts towards the ship level a
+         * player aboard is shown — the level, never the alert itself.
+         */
+        LIGHTS,
+
+        /**
+         * Announced to everyone aboard, without a subject: a shield flash, missing hull and
+         * point-defense tracers are already visible from the deck.
+         */
+        ANNOUNCED
     }
 
     /** What an occurrence of a kind may name aboard its own hull. */

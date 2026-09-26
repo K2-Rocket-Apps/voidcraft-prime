@@ -8,7 +8,6 @@ import dev.voidcraft.model.station.StationPermissions;
 import dev.voidcraft.model.station.StationSession;
 import java.util.ArrayList;
 import java.util.EnumSet;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,16 +24,17 @@ import java.util.function.LongPredicate;
  *   <li><b>Seated</b> — an {@link SessionState#OPEN} station session on this ship whose actor is
  *       online, exactly {@code BridgeReadoutEntitlements}' rule, with the seat's granted domains
  *       read from {@link StationProtocol#permissions()} — the server's own table, never restated.
- *   <li><b>Aboard</b> — an online actor the composition root found standing on this hull. They
- *       receive the HUD scope: the ship's level and its alert kinds and counts, never a subject.
+ *   <li><b>Aboard</b> — an online actor the composition root found on this hull, which
+ *       {@code VsShipAdapter.shipCarrying} decides by the same ship-space voxel rule the station
+ *       proximity check uses. They receive the HUD scope: only the kinds announced to everyone aboard,
+ *       and the ship level the console lights show, never a subject.
  * </ol>
  *
  * <p>"Aboard" is proximity, not allegiance, because nothing in the repository models a crew roster
  * or an owner: ADR-0045 D3 records the same limit for station sessions, which are also granted on
- * proximity. The HUD scope is sized to that: what it discloses — that the ship is at red alert and
- * that its shields were hit six times — is what its console alert lights and a shield flash
- * already tell anyone standing on the deck, and every subject (which reactor, which component,
- * which cell) stays behind a seat.
+ * proximity. The HUD scope is sized to that rather than to crew: a shield flash, missing hull,
+ * point-defense tracers and the console alert lights are what anyone standing on the deck already
+ * sees, and nothing a reactor, a lock, a sensor suite or a launch warning says reaches them.
  */
 public final class ShipAlertEntitlements {
 
@@ -70,23 +70,29 @@ public final class ShipAlertEntitlements {
         Map<ShipKey, List<ShipAlertProjector.Observer>> frame = new LinkedHashMap<>();
         for (ShipKey ship : ships) {
             Objects.requireNonNull(ship, "ship");
-            List<ShipAlertProjector.Observer> observers = new ArrayList<>();
-            Set<Long> seated = new HashSet<>();
+            // One observer per actor. An actor holding more than one open session on this ship —
+            // possible under remote or server access — is shown the union of what each seat grants,
+            // which is what that actor can already command.
+            Map<Long, Set<CommandDomain>> seated = new LinkedHashMap<>();
             for (StationSession session : stations.sessionsOf(ship)) {
                 long actor = session.actor().value();
-                if (session.state() != SessionState.OPEN || !online.test(actor) || !seated.add(actor)) {
+                if (session.state() != SessionState.OPEN || !online.test(actor)) {
                     continue;
                 }
-                Set<CommandDomain> granted = EnumSet.noneOf(CommandDomain.class);
+                Set<CommandDomain> granted =
+                        seated.computeIfAbsent(actor, ignored -> EnumSet.noneOf(CommandDomain.class));
                 for (CommandDomain domain : CommandDomain.values()) {
                     if (permissions.allows(session.role(), domain)) {
                         granted.add(domain);
                     }
                 }
-                observers.add(new ShipAlertProjector.Observer(actor, true, granted));
+            }
+            List<ShipAlertProjector.Observer> observers = new ArrayList<>();
+            for (Map.Entry<Long, Set<CommandDomain>> seat : seated.entrySet()) {
+                observers.add(new ShipAlertProjector.Observer(seat.getKey(), true, seat.getValue()));
             }
             for (long actor : standingOn.getOrDefault(ship, List.of())) {
-                if (actor > 0L && online.test(actor) && !seated.contains(actor)) {
+                if (actor > 0L && online.test(actor) && !seated.containsKey(actor)) {
                     observers.add(new ShipAlertProjector.Observer(actor, false, Set.of()));
                 }
             }

@@ -7,6 +7,8 @@ import dev.voidcraft.domain.pointdefense.PointDefenseFireHook;
 import dev.voidcraft.domain.pointdefense.PointDefenseVolleyEvent;
 import dev.voidcraft.domain.projectile.ProjectileEffectHook;
 import dev.voidcraft.domain.projectile.ProjectileLaunchEvent;
+import dev.voidcraft.domain.sensor.KnowledgeLedger;
+import dev.voidcraft.domain.sensor.ObserverKnowledge;
 import dev.voidcraft.domain.shield.ShieldFailureEffectHook;
 import dev.voidcraft.domain.shield.ShieldFailureEvent;
 import dev.voidcraft.domain.shield.ShieldImpactEvent;
@@ -16,7 +18,9 @@ import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.bridge.AlertLevel;
 import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.lock.LockState;
+import dev.voidcraft.model.lock.TargetRef;
 import dev.voidcraft.model.projectile.ProjectileKey;
+import dev.voidcraft.model.projectile.ProjectileState;
 import dev.voidcraft.model.sensor.ObserverId;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.ship.ShipKey;
@@ -68,10 +72,11 @@ public final class ShipAlertFeed
         // A fully bypassed hit is not told to anyone: its mere existence says "that frequency
         // matched", the oracle ShieldImpactBroadcastHook refuses for the same reason. The hull
         // damage it does is still reported, as a breach.
-        if (event.severity() != ShieldImpactSeverity.NONE) {
-            alerts.raise(event.ship(), ShipAlertKind.SHIELDS_HIT,
-                    Optional.of(ShipAlertSubject.region(event.region())), AlertLevel.CAUTION, event.tick());
+        if (event.severity() == ShieldImpactSeverity.NONE) {
+            return;
         }
+        alerts.raise(event.ship(), ShipAlertKind.SHIELDS_HIT,
+                Optional.of(ShipAlertSubject.region(event.region())), AlertLevel.CAUTION, event.tick());
         if (event.collapsed()) {
             alerts.raise(event.ship(), ShipAlertKind.SHIELDS_COLLAPSED,
                     Optional.of(ShipAlertSubject.region(event.region())), AlertLevel.CRITICAL, event.tick());
@@ -131,9 +136,44 @@ public final class ShipAlertFeed
     public void onLaunch(ProjectileLaunchEvent event) {
         Objects.requireNonNull(event, "event");
         // Raised on the target, never the shooter, and naming neither: the defending crew learns
-        // that something is inbound, which its own sensors would, and not who fired it.
+        // that something is inbound, not who fired it. Whether the crew may learn even that is the
+        // lookup's decision — see detectedTargets, which asks the crew's own sensor knowledge.
         targetOfProjectile.apply(event.key()).ifPresent(target ->
                 alerts.raise(target, ShipAlertKind.TORPEDO_INCOMING, Optional.empty(), AlertLevel.CRITICAL,
                         event.tick()));
+    }
+
+    /**
+     * The production {@code targetOfProjectile}: a launch's committed target, but only when that
+     * target's own crew holds a contact on the ship that fired it.
+     *
+     * <p>A launch alert is a sensor answer, and ADR-0031 says a crew knows only what its own sensors
+     * have earned. Without this, a hull nobody aboard the target had detected could fire from beyond
+     * sensor range and the target would still be told, the tick of launch, that it was the target and
+     * how many rounds were coming — which an independent review of the first draft caught. The
+     * question is the same one {@code ContactProjector} asks before disclosing a contact at all: does
+     * any seat aboard the target hold a projectable contact on the shooter.
+     *
+     * @param projectiles the committed state of a live projectile
+     * @param knowledge every seat's sensor knowledge
+     * @return the lookup the feed is constructed with
+     */
+    public static Function<ProjectileKey, Optional<ShipKey>> detectedTargets(
+            Function<ProjectileKey, Optional<ProjectileState>> projectiles, KnowledgeLedger knowledge) {
+        Objects.requireNonNull(projectiles, "projectiles");
+        Objects.requireNonNull(knowledge, "knowledge");
+        return key -> projectiles.apply(key).flatMap(state -> state.target()
+                .map(TargetRef::ship)
+                .filter(target -> crewHoldsContact(knowledge, target, state.ownerShip())));
+    }
+
+    private static boolean crewHoldsContact(KnowledgeLedger knowledge, ShipKey crewShip, ShipKey contact) {
+        for (ObserverKnowledge seat : knowledge.all()) {
+            if (seat.context().ship().equals(crewShip)
+                    && seat.of(contact).filter(record -> record.state().projectable()).isPresent()) {
+                return true;
+            }
+        }
+        return false;
     }
 }

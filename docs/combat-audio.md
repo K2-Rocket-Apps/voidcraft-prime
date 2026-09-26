@@ -35,17 +35,17 @@ whether the round detonated, and a sound must follow a committed outcome, not a 
 
 Issue #168 lists eleven cues in priority order, says to "stop where quality runs out", and says of its
 dependencies that it "can start on the six that already have call sites and pick up the rest as they
-land". Three cues are not shipped. For two of them the *trigger* is still defined by an issue that is
-open — which is what those issues say of themselves ("define the cue here, let the combat audio pass
-supply the sample"); for the lock cues the trigger has since been defined (#163) and only the sample
-is outstanding. Registering a cue with no caller would be the placeholder registry `AGENTS.md`
+land". Three cues are not shipped. For the point-defense burst the *trigger* is still defined by an
+issue that is open — which is what that issue says of itself ("define the cue here, let the combat
+audio pass supply the sample"); for the lock cues (#163) and the per-severity alert cues (#161) the
+trigger has since been defined and only the sample is outstanding. Registering a cue with no caller would be the placeholder registry `AGENTS.md`
 prohibits, so each joins `CombatCue` in the change that gives it a call site.
 
 | Cue | Owner | Why not shipped |
 |---|---|---|
 | Point-defense burst | #156 | The engagement outcome (`PointDefenseEngagementOutcome`) is returned to the server tick and never broadcast; point defense notifies the projectile effect hook only on a hit, as the `INTERCEPT` event, which already plays `EXPLOSION`. A burst of point-defense *fire* has no wire signal until #156 adds its presentation channel. |
 | Target lock acquired / lost | #163 (trigger defined), #168 (sample) | **The trigger now exists; the sample does not, and #168 still owes it.** Issue #163 defined what "acquired" and "lost" mean and raises them as `LockCue.LOCK_ACQUIRED` / `LOCK_LOST` through a `LockCueSink` ([`docs/target-lock-ui.md`](target-lock-ui.md#the-audio-hook)). Neither is a `CombatCue` yet, because a `CombatCue` needs a registered sound event, a subtitle, and a real `.ogg`, and the asset gate fails until all three exist. To ship them: add the two `CombatCue` members and their samples per [Adding a cue](#adding-a-cue), then call `ScienceClientState.setLockCueSink` with a sink that plays them through `CombatAudio`, so the volume goes through `AccessibilityConfig.scaleVolume` like every other cue. Issue #182 resolved the one caveat this pass flagged: the server now reports a deliberate release (a crew clearing or switching a designation) with its own cause, `UNDESIGNATED`, and `LockCue.LOCK_LOST` is no longer raised for it, so an alarm bound to it fires only for a real loss. |
-| Critical warning (per-severity alert) | #161 | The only client-visible alert level is `BridgeStationBlock.ALERT_LEVEL`, a per-console block-state property that drives the console's light through ordinary block-state replication; it updates only when that console refreshes and exists only for consoles in loaded chunks. There is no ship-wide alert stream, and `BridgeAlertProjector` still has no production caller (#110). #161 defines the ship alert system and its per-severity cue. |
+| Critical warning (per-severity alert) | #161 (trigger defined), #168 (sample) | **The trigger now exists; the samples do not.** Issue #161 added the ship alert stream ([`docs/ship-alerts.md`](ship-alerts.md), [ADR-0056](decisions/0056-ship-alerts-aggregation-relevance-and-combat-hud.md)) and defines one cue per severity as `AlertCue` (`CAUTION_CHIME` → `voidcraft:alert.caution`, `WARNING_TONE` → `alert.warning`, `CRITICAL_KLAXON` → `alert.critical`), raised on the edge by `AlertCueTracker` through an `AlertCueSink`, as `LockCue` is. None is a `CombatCue` yet, for the same reason the lock cues are not: a registered cue needs a real, captioned `.ogg`. To ship them, add the samples per [Adding a cue](#adding-a-cue) and call `ShipAlertClientState.setCueSink` with a sink that plays through `CombatAudio`, so the volume goes through `AccessibilityConfig.scaleVolume`. |
 
 The shield *recovery* cue the issue also mentions has no recovery event to bind to either (#151).
 

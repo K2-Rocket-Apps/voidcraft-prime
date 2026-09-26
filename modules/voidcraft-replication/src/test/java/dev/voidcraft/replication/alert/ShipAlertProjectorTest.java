@@ -23,6 +23,7 @@ import dev.voidcraft.model.station.StationPermissions;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -73,14 +74,25 @@ class ShipAlertProjectorTest {
     @DisplayName("each standard role receives its own alerts and not another station's")
     void relevanceRoutesFromThePermissionTable() {
         for (StationRole role : MUST.keySet()) {
-            Set<ShipAlertKind> received = kindsFor(seated(role));
-            assertTrue(received.containsAll(MUST.get(role)), role + " is missing its own alerts: " + received);
+            Map<ShipAlertKind, ShipAlertEntry> received = entriesFor(seated(role));
+            assertTrue(received.keySet().containsAll(MUST.get(role)),
+                    role + " is missing its own alerts: " + received.keySet());
             for (ShipAlertKind forbidden : MUST_NOT.get(role)) {
-                assertFalse(received.contains(forbidden), role + " must not receive " + forbidden);
+                if (forbidden.visibility() == ShipAlertKind.Visibility.ANNOUNCED) {
+                    // Announced to everyone aboard, so a seat is never shown less than a passenger —
+                    // but as a passenger sees it: without what it names.
+                    assertTrue(received.get(forbidden).subject().isEmpty(),
+                            role + " was told what " + forbidden + " names without being relevant to it");
+                } else {
+                    assertFalse(received.containsKey(forbidden), role + " must not receive " + forbidden);
+                }
             }
-            for (ShipAlertKind kind : received) {
-                assertTrue(ShipAlertProjector.relevant(kind, granted(role)),
-                        role + " received " + kind + " with no granted domain in common");
+            for (Map.Entry<ShipAlertKind, ShipAlertEntry> entry : received.entrySet()) {
+                boolean relevant = ShipAlertProjector.relevant(entry.getKey(), granted(role));
+                assertTrue(relevant || entry.getKey().visibility() == ShipAlertKind.Visibility.ANNOUNCED,
+                        role + " received " + entry.getKey() + " with no granted domain in common");
+                assertEquals(relevant && names(entry.getKey()), entry.getValue().subject().isPresent(),
+                        role + " subject disclosure for " + entry.getKey());
             }
         }
     }
@@ -90,7 +102,8 @@ class ShipAlertProjectorTest {
     void everyKindReachesSomeStation() {
         for (ShipAlertKind kind : ShipAlertKind.values()) {
             boolean reached = MUST.keySet().stream()
-                    .anyMatch(role -> kindsFor(seated(role)).contains(kind));
+                    .anyMatch(role -> ShipAlertProjector.relevant(kind, granted(role))
+                            && entriesFor(seated(role)).containsKey(kind));
             assertTrue(reached, kind + " is routed to no standard station");
         }
     }
@@ -110,18 +123,34 @@ class ShipAlertProjectorTest {
     }
 
     @Test
-    @DisplayName("a player aboard and not seated sees the top alerts, and never a subject")
+    @DisplayName("a player aboard and not seated sees only what the deck already shows, and never a subject")
     void unseatedCrewSeeTheHudScope() {
-        ShipAlertProjection projection = projector.project(
-                everyKind(), new ShipAlertProjector.Observer(99L, false, Set.of()), NOW);
+        ShipAlertProjection projection = projector.project(everyKind(), aboard(), NOW);
 
         assertEquals(ShipAlertProjection.Scope.HUD, projection.scope());
         assertEquals(AlertLevel.CRITICAL, projection.shipLevel());
-        assertEquals(ShipAlertProjection.MAX_ENTRIES, projection.entries().size());
-        assertEquals(ShipAlertKind.values().length - ShipAlertProjection.MAX_ENTRIES, projection.rolledUp(),
-                "the rest are rolled into a count, not dropped");
-        assertEquals(ShipAlertKind.HULL_BREACH, projection.entries().get(0).kind(), "worst first");
+        assertEquals(List.of(ShipAlertKind.HULL_BREACH, ShipAlertKind.SHIELDS_COLLAPSED, ShipAlertKind.SHIELDS_HIT,
+                ShipAlertKind.POINT_DEFENSE_ENGAGING),
+                projection.entries().stream().map(ShipAlertEntry::kind).toList(), "worst first, announced only");
+        assertEquals(0, projection.rolledUp(), "seated-only kinds are not rolled up either; they are not counted");
         assertTrue(projection.entries().stream().allMatch(entry -> entry.subject().isEmpty()));
+    }
+
+    @Test
+    @DisplayName("a passenger's ship level is what the console lights show, never raised by a seated-only kind")
+    void hudLevelFollowsTheBridgeLights() {
+        ShipAlertProjection seatedOnly = projector.project(viewOf(List.of(ShipAlertKind.TORPEDO_INCOMING,
+                ShipAlertKind.JAMMING_DETECTED, ShipAlertKind.WEAPON_OVERHEATED)), aboard(), NOW);
+        assertEquals(AlertLevel.NOMINAL, seatedOnly.shipLevel(), "an undetectable torpedo must not turn the deck red");
+        assertTrue(seatedOnly.entries().isEmpty());
+
+        ShipAlertBook book = new ShipAlertBook();
+        book.replaceConditions(List.of(new ShipAlertCondition(ShipAlertKind.REACTOR_WARNING,
+                Optional.of(ShipAlertSubject.reactor(new PowerNodeId(7L))), AlertLevel.CAUTION)), NOW);
+        ShipAlertProjection lit = projector.project(ShipAlertView.of(book.live(NOW)), aboard(), NOW);
+        assertEquals(AlertLevel.CAUTION, lit.shipLevel(),
+                "Issue #19's lights show a thermal WARNING as CAUTION, and so does the HUD, unclamped");
+        assertTrue(lit.entries().isEmpty(), "the level, never which reactor or even that it is a reactor");
     }
 
     @Test
@@ -130,20 +159,18 @@ class ShipAlertProjectorTest {
         List<ShipAlertProjector.Observer> observers = List.of(
                 seated(StationRoles.CAPTAIN), seated(StationRoles.HELM), seated(StationRoles.TACTICAL),
                 seated(StationRoles.ENGINEERING), seated(StationRoles.SCIENCE), seated(StationRoles.DAMAGE_CONTROL),
-                new ShipAlertProjector.Observer(99L, false, Set.of()));
+                aboard());
         for (ShipAlertProjector.Observer observer : observers) {
             ShipAlertProjection projection = projector.project(everyKind(), observer, NOW);
             for (ShipAlertEntry entry : projection.entries()) {
-                boolean relevant = ShipAlertProjector.relevant(entry.kind(), observer.granted());
-                if (entry.subject().isPresent()) {
-                    assertTrue(observer.seated() && relevant,
-                            entry.kind() + " named " + entry.subject().get() + " to a seat not relevant to it");
-                }
-                if (entry.kind() == ShipAlertKind.TORPEDO_INCOMING
-                        || entry.kind() == ShipAlertKind.TARGET_LOCK_LOST
-                        || entry.kind() == ShipAlertKind.JAMMING_DETECTED) {
-                    assertTrue(entry.subject().isEmpty(),
-                            entry.kind() + " can name no shooter, target or emitter to anyone");
+                boolean relevant = observer.seated() && ShipAlertProjector.relevant(entry.kind(), observer.granted());
+                boolean announced = entry.kind().visibility() == ShipAlertKind.Visibility.ANNOUNCED;
+                assertEquals(relevant && names(entry.kind()), entry.subject().isPresent(),
+                        entry.kind() + " subject disclosure to " + observer.scope());
+                switch (projection.scope()) {
+                    case HUD -> assertTrue(announced, entry.kind() + " reached a passenger");
+                    case STATION -> assertTrue(relevant || announced, entry.kind() + " reached an unrelated seat");
+                    case OVERVIEW -> assertTrue(observer.granted().contains(CommandDomain.COMMAND));
                 }
             }
         }
@@ -156,7 +183,7 @@ class ShipAlertProjectorTest {
         StationPermissions permissions = StationPermissions.standard().with(relief, Set.of(CommandDomain.POWER));
         ShipAlertProjector.Observer addOn = new ShipAlertProjector.Observer(5L, true, grantedBy(permissions, relief));
 
-        assertEquals(kindsFor(seated(StationRoles.ENGINEERING)), kindsFor(addOn));
+        assertEquals(entriesFor(seated(StationRoles.ENGINEERING)), entriesFor(addOn));
     }
 
     @Test
@@ -173,15 +200,14 @@ class ShipAlertProjectorTest {
     }
 
     /**
-     * Which kinds reach an observer, projecting one kind at a time so a role relevant to more than
+     * What reaches an observer, projecting one kind at a time so a role relevant to more than
      * {@link ShipAlertProjection#MAX_ENTRIES} kinds is still tested on every one of them.
      */
-    private Set<ShipAlertKind> kindsFor(ShipAlertProjector.Observer observer) {
-        Set<ShipAlertKind> received = EnumSet.noneOf(ShipAlertKind.class);
+    private Map<ShipAlertKind, ShipAlertEntry> entriesFor(ShipAlertProjector.Observer observer) {
+        Map<ShipAlertKind, ShipAlertEntry> received = new EnumMap<>(ShipAlertKind.class);
         for (ShipAlertKind kind : ShipAlertKind.values()) {
-            if (!projector.project(viewOf(List.of(kind)), observer, NOW).entries().isEmpty()) {
-                received.add(kind);
-            }
+            projector.project(viewOf(List.of(kind)), observer, NOW).entries()
+                    .forEach(entry -> received.put(entry.kind(), entry));
         }
         return received;
     }
@@ -215,6 +241,15 @@ class ShipAlertProjectorTest {
             case NETWORK -> Optional.of(ShipAlertSubject.network(new PowerNetworkId(8L)));
             case CONNECTION -> Optional.of(ShipAlertSubject.connection(new ConnectionId(9L)));
         };
+    }
+
+    /** Whether the fixture gives this kind a subject: every kind that can name one. */
+    private static boolean names(ShipAlertKind kind) {
+        return kind.subjectType() != ShipAlertKind.SubjectType.NONE;
+    }
+
+    private static ShipAlertProjector.Observer aboard() {
+        return new ShipAlertProjector.Observer(99L, false, Set.of());
     }
 
     private static ShipAlertProjector.Observer seated(StationRole role) {

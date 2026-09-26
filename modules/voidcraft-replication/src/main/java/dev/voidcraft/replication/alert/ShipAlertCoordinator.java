@@ -78,12 +78,12 @@ public final class ShipAlertCoordinator {
                 ShipAlertView view = read.computeIfAbsent(ship, views);
                 ShipAlertProjection projection = projector.project(view, observer, tick);
                 Delivered previous = delivered.get(key);
-                if (previous != null && sameDisplay(previous.projection(), projection)) {
+                if (previous != null && sameDisplay(previous.projection(), previous.tick(), projection, tick)) {
                     continue;
                 }
                 long version = previous == null ? 1L : Math.incrementExact(previous.version());
                 if (sink.send(observer.id(), ship, projection.withStateVersion(version))) {
-                    delivered.put(key, new Delivered(version, projection));
+                    delivered.put(key, new Delivered(version, projection, tick));
                     published++;
                 }
             }
@@ -110,6 +110,23 @@ public final class ShipAlertCoordinator {
         considered.keySet().removeIf(key -> key.observerId() == observerId);
     }
 
+    /**
+     * Whether any client is still holding a projection for a ship, so the caller keeps whatever it
+     * needs to address a clear to it — a ship that just left the active set is cleared from its
+     * observers' clients, and one refused clear must not strand the rest.
+     *
+     * @param ship the ship
+     * @return true while any pair for it is delivered
+     */
+    public boolean holds(ShipKey ship) {
+        for (ObserverShip key : delivered.keySet()) {
+            if (key.ship().equals(ship)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** @return pairs a client currently holds a projection for */
     public int retainedPairs() {
         return delivered.size();
@@ -121,13 +138,25 @@ public final class ShipAlertCoordinator {
     }
 
     /**
-     * Whether two projections would look identical on a HUD or console strip.
+     * Whether a client holding {@code previous} would show exactly what {@code next} describes, now
+     * and until each alert expires.
+     *
+     * <p>An event alert's remaining lifetime is compared as the <i>absolute</i> tick it expires on —
+     * the tick it was delivered plus what it had left — not as the number itself, which falls every
+     * tick. So a countdown alone is never a packet, but an alert re-armed by a fresh occurrence is,
+     * even when its count happens to land on the value already delivered: a re-raise just after
+     * expiry restarts the count at one, and a saturated count stops moving. An independent review
+     * of the first draft caught exactly that, which left a client dropping an alert the server still
+     * held.
      *
      * @param previous what was last delivered
+     * @param previousTick the tick it was delivered on
      * @param next what this tick derived
+     * @param nextTick this tick
      * @return true when nothing displayed changed
      */
-    static boolean sameDisplay(ShipAlertProjection previous, ShipAlertProjection next) {
+    static boolean sameDisplay(
+            ShipAlertProjection previous, long previousTick, ShipAlertProjection next, long nextTick) {
         if (previous.scope() != next.scope()
                 || previous.shipLevel() != next.shipLevel()
                 || previous.rolledUp() != next.rolledUp()
@@ -141,7 +170,9 @@ public final class ShipAlertCoordinator {
                     || before.level() != after.level()
                     || !before.subject().equals(after.subject())
                     || before.count() != after.count()
-                    || before.held() != after.held()) {
+                    || before.held() != after.held()
+                    || (!after.held()
+                            && previousTick + before.remainingTicks() != nextTick + after.remainingTicks())) {
                 return false;
             }
         }
@@ -172,6 +203,6 @@ public final class ShipAlertCoordinator {
     private record Considered(long tick, ShipAlertProjector.Observer scope) {
     }
 
-    private record Delivered(long version, ShipAlertProjection projection) {
+    private record Delivered(long version, ShipAlertProjection projection, long tick) {
     }
 }

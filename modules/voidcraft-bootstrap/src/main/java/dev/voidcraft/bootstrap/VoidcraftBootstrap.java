@@ -147,8 +147,6 @@ import dev.voidcraft.domain.station.ShieldAllocationHandler;
 import dev.voidcraft.domain.station.ShieldFrequencyHandler;
 import dev.voidcraft.domain.station.ShieldOverchargeHandler;
 import dev.voidcraft.domain.station.ShieldReinforcementHandler;
-import dev.voidcraft.model.lock.TargetRef;
-import dev.voidcraft.model.projectile.ProjectileState;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldTuning;
@@ -534,7 +532,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ShipAlertSystem shipAlerts = new ShipAlertSystem();
         ShipAlertFeed shipAlertFeed = new ShipAlertFeed(
                 shipAlerts,
-                key -> projectileRegistry.get(key).value().flatMap(ProjectileState::target).map(TargetRef::ship),
+                ShipAlertFeed.detectedTargets(key -> projectileRegistry.get(key).value(), knowledge),
                 observer -> knowledge.knowledgeOf(observer).map(held -> held.context().ship()));
         ShieldFeedbackTuning shieldFeedback = ShieldFeedbackTuning.defaults();
         ShieldPowerSystem shieldPower = new ShieldPowerSystem(

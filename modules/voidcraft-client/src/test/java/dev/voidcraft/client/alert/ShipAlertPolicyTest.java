@@ -40,7 +40,7 @@ class ShipAlertPolicyTest {
     private static final long SHIP = 42L;
 
     @Test
-    @DisplayName("a mixed burst reaches the HUD worst first, aggregated, capped, and rolled into a count")
+    @DisplayName("a mixed burst reaches a surface worst first, aggregated, capped, and rolled into a count")
     void mixedBurstThroughTheWholeChain() {
         ShipAlertBook book = new ShipAlertBook();
         for (int hit = 0; hit < 12; hit++) {
@@ -57,7 +57,7 @@ class ShipAlertPolicyTest {
                         Optional.of(ShipAlertSubject.reactor(new PowerNodeId(1L))), AlertLevel.WARNING)), 56L);
         book.raise(ShipAlertKind.HULL_BREACH, Optional.empty(), AlertLevel.CRITICAL, 57L);
 
-        ShipAlertProjection sent = hudProjection(book, 57L);
+        ShipAlertProjection sent = overviewOf(book, 57L);
         ShipAlertBoard board = new ShipAlertBoard();
         board.accept(SHIP, sent, 1_000L);
         ShipAlertBoard.Display hud = board.display(SHIP, 1_000L, ShipAlertBoard.HUD_DISPLAY_CAP).orElseThrow();
@@ -71,7 +71,6 @@ class ShipAlertPolicyTest {
         ShipAlertEntry hits = wide.rows().stream().filter(row -> row.kind() == ShipAlertKind.SHIELDS_HIT)
                 .findFirst().orElseThrow();
         assertEquals(12, hits.count(), "twelve hits, one row");
-        assertTrue(hits.subject().isEmpty(), "the HUD scope never names the region");
     }
 
     @Test
@@ -81,7 +80,7 @@ class ShipAlertPolicyTest {
         book.raise(ShipAlertKind.POINT_DEFENSE_ENGAGING, Optional.empty(), AlertLevel.CAUTION, 10L);
         book.replaceConditions(List.of(new ShipAlertCondition(ShipAlertKind.JAMMING_DETECTED, Optional.empty(),
                 AlertLevel.WARNING)), 10L);
-        ShipAlertProjection sent = hudProjection(book, 10L);
+        ShipAlertProjection sent = overviewOf(book, 10L);
         ShipAlertBoard board = new ShipAlertBoard();
         board.accept(SHIP, sent, 500L);
         int lifetime = ShipAlertKind.POINT_DEFENSE_ENGAGING.lifetimeTicks();
@@ -141,22 +140,31 @@ class ShipAlertPolicyTest {
     }
 
     /**
-     * What the server's HUD-scope projection of a book carries: the live alerts, worst first, at most
-     * {@link ShipAlertProjection#MAX_ENTRIES}, no subject, the rest counted. Restated here with model
-     * and contract types only, because {@code voidcraft-client} may not name the replication module;
-     * {@code ShipAlertProjectorTest} holds the projector itself to the same shape.
+     * A projection carrying every live alert, worst first, at most
+     * {@link ShipAlertProjection#MAX_ENTRIES}, the rest counted, as the Captain's overview does. It
+     * is a fixture, built from model and contract types only because {@code voidcraft-client} may not
+     * name the replication module: which alerts a scope carries, and with which subjects, is
+     * {@code ShipAlertProjectorTest}'s to prove. What this class proves is the board — ordering,
+     * local expiry, the display cap and the roll-up — on alerts the real {@link ShipAlertBook}
+     * aggregated.
      */
-    private static ShipAlertProjection hudProjection(ShipAlertBook book, long tick) {
+    private static ShipAlertProjection overviewOf(ShipAlertBook book, long tick) {
         ShipAlertView view = ShipAlertView.of(book.live(tick));
         List<ShipAlertEntry> entries = new ArrayList<>();
+        int rolledUp = 0;
         for (ShipAlert alert : view.alerts()) {
+            if (alert.ticksRemaining(tick) == 0L) {
+                continue;
+            }
             if (entries.size() < ShipAlertProjection.MAX_ENTRIES) {
                 entries.add(new ShipAlertEntry(alert.kind(), alert.level(), Optional.empty(), alert.count(),
                         alert.held(), alert.held() ? 0 : (int) alert.ticksRemaining(tick)));
+            } else {
+                rolledUp++;
             }
         }
-        int rolledUp = view.alerts().size() - entries.size();
-        return new ShipAlertProjection(true, 1L, ShipAlertProjection.Scope.HUD, view.shipLevel(), entries, rolledUp);
+        return new ShipAlertProjection(
+                true, 1L, ShipAlertProjection.Scope.OVERVIEW, view.shipLevel(), entries, rolledUp);
     }
 
     private static ShipAlertProjection projection(long version, AlertLevel level, ShipAlertKind kind) {

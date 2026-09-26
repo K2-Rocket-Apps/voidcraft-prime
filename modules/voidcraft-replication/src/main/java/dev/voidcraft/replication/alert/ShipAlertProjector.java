@@ -5,6 +5,7 @@ import dev.voidcraft.contract.alert.ShipAlertProjection;
 import dev.voidcraft.model.alert.ShipAlert;
 import dev.voidcraft.model.alert.ShipAlertKind;
 import dev.voidcraft.model.alert.ShipAlertView;
+import dev.voidcraft.model.bridge.AlertLevel;
 import dev.voidcraft.model.station.CommandDomain;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,18 +20,25 @@ import java.util.Set;
  * domains ({@link ShipAlertKind#domains()}). There is no second routing table: a role an add-on
  * mints and grants {@code POWER} receives exactly what Engineering does.
  *
+ * <p>Three tiers, and the widest is decided by what the deck already shows
+ * ({@link ShipAlertKind#visibility()}):
+ *
  * <ul>
- *   <li>A seated observer receives an alert only when its kind is relevant to one of the seat's
- *       domains, and then with its subject. Engineering does not receive
- *       {@link ShipAlertKind#TARGET_LOCK_LOST}; Tactical does not receive
- *       {@link ShipAlertKind#COOLANT_LOW}.
- *   <li>A seat granted {@code COMMAND} additionally receives every other alert, without its
- *       subject: the Captain sees what is happening, not which reactor or which component.
- *   <li>Crew aboard and not seated receive every alert and no subject at all.
+ *   <li><b>Relevant</b> — a seat receives every alert whose kind shares a domain with its role, with
+ *       its subject. Engineering does not receive {@link ShipAlertKind#TARGET_LOCK_LOST}; Tactical
+ *       does not receive {@link ShipAlertKind#COOLANT_LOW}.
+ *   <li><b>Announced</b> — every seat, and every player aboard and not seated, also receives the
+ *       {@link ShipAlertKind.Visibility#ANNOUNCED} kinds — a shield hit or collapse, a breach, point
+ *       defense firing — without a subject, because a shield flash, missing hull and tracers are
+ *       already visible from the deck. A seat is never shown less than a passenger.
+ *   <li><b>Overview</b> — a seat granted {@code COMMAND} (the Captain) receives every alert, and the
+ *       subject only where it is also relevant.
  * </ul>
  *
- * <p>Every scope keeps the ship-level state, which is crew information — the same two-tier rule
- * {@code BridgeAlertProjector} applies to Issue #19's alerts.
+ * <p>The ship level is crew information, as it is for {@code BridgeAlertProjector}: a seat receives
+ * the worst of every live alert. A player aboard and not seated receives the worst of the announced
+ * kinds and of the {@link ShipAlertKind.Visibility#LIGHTS} kinds — the level Issue #19's console
+ * alert lights already show them — and never a level raised only by a kind that is seated-only.
  */
 public final class ShipAlertProjector {
 
@@ -48,16 +56,22 @@ public final class ShipAlertProjector {
         ShipAlertProjection.Scope scope = observer.scope();
         List<ShipAlertEntry> routed = new ArrayList<>();
         int rolledUp = 0;
+        AlertLevel hudLevel = AlertLevel.NOMINAL;
         for (ShipAlert alert : view.alerts()) {
             if (alert.ticksRemaining(now) == 0L) {
                 continue;
             }
-            boolean relevant = relevant(alert.kind(), observer.granted());
-            if (scope == ShipAlertProjection.Scope.STATION && !relevant) {
+            ShipAlertKind.Visibility visibility = alert.kind().visibility();
+            if (visibility != ShipAlertKind.Visibility.SEATED && alert.level().compareTo(hudLevel) > 0) {
+                hudLevel = alert.level();
+            }
+            boolean relevant = scope != ShipAlertProjection.Scope.HUD && relevant(alert.kind(), observer.granted());
+            boolean announced = visibility == ShipAlertKind.Visibility.ANNOUNCED;
+            if (!relevant && !announced && scope != ShipAlertProjection.Scope.OVERVIEW) {
                 continue;
             }
             ShipAlertEntry entry = entryOf(alert, now);
-            if (scope == ShipAlertProjection.Scope.HUD || !relevant) {
+            if (!relevant) {
                 entry = entry.withoutSubject();
             }
             if (routed.size() < ShipAlertProjection.MAX_ENTRIES) {
@@ -66,7 +80,8 @@ public final class ShipAlertProjector {
                 rolledUp++;
             }
         }
-        return new ShipAlertProjection(true, 0L, scope, view.shipLevel(), routed, rolledUp);
+        AlertLevel shipLevel = scope == ShipAlertProjection.Scope.HUD ? hudLevel : view.shipLevel();
+        return new ShipAlertProjection(true, 0L, scope, shipLevel, routed, rolledUp);
     }
 
     /**

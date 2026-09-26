@@ -84,8 +84,13 @@ class ShipAlertBandwidthTest {
             new Tier("s-patrol", 8 * 1024, 24 * 1024, 16 * 1024),
             new Tier("l-capital", 24 * 1024, 64 * 1024, 16 * 1024));
 
+    /**
+     * Seated-only kinds Engineering is not relevant to. Point defense firing is also not Engineering's,
+     * but it is announced to everyone aboard, so it may arrive — without a subject, which the
+     * relevance check below asserts for every irrelevant entry.
+     */
     private static final Set<ShipAlertKind> NOT_FOR_ENGINEERING = EnumSet.of(ShipAlertKind.TARGET_LOCK_LOST,
-            ShipAlertKind.TORPEDO_INCOMING, ShipAlertKind.POINT_DEFENSE_ENGAGING, ShipAlertKind.WEAPON_OVERHEATED);
+            ShipAlertKind.TORPEDO_INCOMING, ShipAlertKind.WEAPON_OVERHEATED, ShipAlertKind.JAMMING_DETECTED);
     private static final Set<ShipAlertKind> NOT_FOR_TACTICAL =
             EnumSet.of(ShipAlertKind.COOLANT_LOW, ShipAlertKind.REACTOR_WARNING);
 
@@ -345,12 +350,14 @@ class ShipAlertBandwidthTest {
         ShipAlertProjector.Observer observer = seat.observer();
         assertEquals(observer.scope(), decoded.scope(), seat.name() + " scope");
         for (ShipAlertEntry entry : decoded.entries()) {
-            boolean relevant = ShipAlertProjector.relevant(entry.kind(), observer.granted());
+            boolean relevant = observer.seated() && ShipAlertProjector.relevant(entry.kind(), observer.granted());
+            boolean announced = entry.kind().visibility() == ShipAlertKind.Visibility.ANNOUNCED;
             if (!observer.seated()) {
                 assertTrue(entry.subject().isEmpty(), seat.name() + " was sent a subject for " + entry.kind());
+                assertTrue(announced, seat.name() + " was sent seated-only " + entry.kind());
             }
             if (decoded.scope() == ShipAlertProjection.Scope.STATION) {
-                assertTrue(relevant, seat.name() + " was sent irrelevant " + entry.kind());
+                assertTrue(relevant || announced, seat.name() + " was sent irrelevant " + entry.kind());
             }
             if (!relevant) {
                 assertTrue(entry.subject().isEmpty(), seat.name() + " was sent the subject of " + entry.kind());

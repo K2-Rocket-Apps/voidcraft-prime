@@ -3,6 +3,7 @@ package dev.voidcraft.replication.alert;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.contract.alert.ShipAlertEntry;
 import dev.voidcraft.contract.alert.ShipAlertProjection;
 import dev.voidcraft.domain.alert.ShipAlertSystem;
 import dev.voidcraft.model.alert.ShipAlertKind;
@@ -70,6 +71,47 @@ class ShipAlertCoordinatorTest {
     }
 
     @Test
+    @DisplayName("an alert re-armed with the count it already had is re-sent, so the client does not drop it")
+    void rearmedAlertIsResentEvenAtTheSameCount() {
+        int lifetime = ShipAlertKind.SHIELDS_HIT.lifetimeTicks();
+        alerts.raise(SHIP, ShipAlertKind.SHIELDS_HIT, Optional.of(ShipAlertSubject.region(ShieldRegion.PORT)),
+                AlertLevel.CAUTION, new TickStamp(1));
+        publish(1, TACTICAL);
+        // A weapon on a fixed cooldown equal to the alert's lifetime: the next hit lands on the very
+        // tick the first expires, so the count restarts at one — the value already delivered.
+        long second = 1 + lifetime;
+        alerts.raise(SHIP, ShipAlertKind.SHIELDS_HIT, Optional.of(ShipAlertSubject.region(ShieldRegion.PORT)),
+                AlertLevel.CAUTION, new TickStamp(second));
+        for (long tick = 2; tick <= second + 8; tick++) {
+            publish(tick, TACTICAL);
+        }
+
+        ShipAlertProjection last = sink.sent.get(sink.sent.size() - 1);
+        assertEquals(1, last.entries().size());
+        assertEquals(1, last.entries().get(0).count());
+        long deliveredAt = sink.sentAt.get(sink.sent.size() - 1);
+        assertEquals(second + lifetime, deliveredAt + last.entries().get(0).remainingTicks(),
+                "the client now holds the re-armed expiry, not the old one");
+    }
+
+    @Test
+    @DisplayName("a saturated count that stops moving still re-arms the client's expiry")
+    void saturatedCountStillRearms() {
+        for (int hit = 0; hit < ShipAlertEntry.MAX_COUNT; hit++) {
+            alerts.raise(SHIP, ShipAlertKind.POINT_DEFENSE_ENGAGING, Optional.empty(), AlertLevel.CAUTION,
+                    new TickStamp(1));
+        }
+        publish(1, TACTICAL);
+        alerts.raise(SHIP, ShipAlertKind.POINT_DEFENSE_ENGAGING, Optional.empty(), AlertLevel.CAUTION,
+                new TickStamp(20));
+        for (long tick = 2; tick <= 24; tick++) {
+            publish(tick, TACTICAL);
+        }
+        assertEquals(2, sink.sent.size());
+        assertEquals(ShipAlertEntry.MAX_COUNT, sink.sent.get(1).entries().get(0).count());
+    }
+
+    @Test
     @DisplayName("sitting down or standing up skips the interval, so no seat keeps another scope's detail")
     void scopeChangeIsImmediate() {
         alerts.raise(SHIP, ShipAlertKind.SHIELDS_HIT, Optional.of(ShipAlertSubject.region(ShieldRegion.AFT)),
@@ -112,6 +154,7 @@ class ShipAlertCoordinatorTest {
     }
 
     private void publish(long tick, ShipAlertProjector.Observer observer) {
+        sink.now = tick;
         coordinator.publish(ship -> alerts.view(ship, new TickStamp(tick)), Map.of(SHIP, List.of(observer)), tick,
                 sink);
     }
@@ -119,6 +162,8 @@ class ShipAlertCoordinatorTest {
     private static final class RecordingSink implements ShipAlertCoordinator.Sink {
 
         private final List<ShipAlertProjection> sent = new ArrayList<>();
+        private final List<Long> sentAt = new ArrayList<>();
+        private long now;
         private int cleared;
         private int attempts;
         private boolean accept = true;
@@ -128,6 +173,7 @@ class ShipAlertCoordinatorTest {
             attempts++;
             if (accept) {
                 sent.add(projection);
+                sentAt.add(now);
             }
             return accept;
         }

@@ -11,18 +11,20 @@ import java.util.Objects;
  * <p>Three scopes, decided server-side from the observer's seat and {@code StationPermissions}:
  *
  * <ul>
- *   <li>{@link Scope#STATION} — a seated operator: only alerts whose kind is relevant to a domain the
- *       seat's role is granted, each with its own-ship subject.
+ *   <li>{@link Scope#STATION} — a seated operator: the alerts relevant to a domain the seat's role
+ *       is granted, each with its own-ship subject, and the kinds announced to everyone aboard,
+ *       without one.
  *   <li>{@link Scope#OVERVIEW} — a seat granted {@code COMMAND} (the Captain): every alert, and the
- *       subject only where the seat is also granted the alert's domain. Context without the detail
- *       each station holds, which is VISION's "without bypassing station authority".
- *   <li>{@link Scope#HUD} — crew aboard and not seated: every alert, never a subject.
+ *       subject only where the seat is also relevant to it. Context without the detail each station
+ *       holds, which is VISION's "without bypassing station authority".
+ *   <li>{@link Scope#HUD} — a player aboard and not seated: only the kinds announced to everyone
+ *       aboard, never a subject, and the ship level the console alert lights already show.
  * </ul>
  *
  * @param available whether this observer may see this ship's alerts at all
  * @param stateVersion the per-observer transport version; zero when unavailable
  * @param scope which of the three scopes this was projected under
- * @param shipLevel the ship-wide level, crew information every scope shares
+ * @param shipLevel the ship-wide level; for {@link Scope#HUD}, only what the bridge lights show
  * @param entries at most {@link #MAX_ENTRIES} alerts, in priority order
  * @param rolledUp how many further alerts this observer is routed that did not fit
  */
@@ -92,10 +94,10 @@ public record ShipAlertProjection(
     /** Which disclosure tier a projection was built under. */
     public enum Scope {
 
-        /** Crew aboard, not seated: kinds and counts, never subjects. */
+        /** Aboard, not seated: announced kinds and counts, never subjects. */
         HUD,
 
-        /** A seated operator: only relevant kinds, with subjects. */
+        /** A seated operator: relevant kinds with subjects, announced kinds without. */
         STATION,
 
         /** A seat granted COMMAND: every kind, subjects only where otherwise relevant. */
