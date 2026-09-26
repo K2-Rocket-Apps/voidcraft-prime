@@ -144,6 +144,47 @@ public final class CascadeWire {
     }
 
     /**
+     * Encodes the clear a client is sent when it stops being entitled to a ship's alerts.
+     *
+     * @param shipId the id the receiving client holds for the ship
+     * @return the bytes a dedicated server would queue
+     */
+    public static byte[] encodeShipAlertsClear(long shipId) {
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        ShipAlertPacket.write(buf, ShipAlertPacket.Payload.clear(shipId));
+        return drain(buf);
+    }
+
+    /**
+     * Encodes one Tactical readiness report (Issue #162's channel).
+     *
+     * @param shipId the id the receiving client holds for the ship
+     * @param report what that observer is entitled to see
+     * @return the bytes a dedicated server would queue
+     */
+    public static byte[] encodeTacticalReadiness(
+            long shipId, dev.voidcraft.contract.tactical.TacticalReadinessProjection report) {
+        Objects.requireNonNull(report, "report");
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        dev.voidcraft.adapter.fabric.tactical.TacticalReadinessPacket.write(
+                buf, dev.voidcraft.adapter.fabric.tactical.TacticalReadinessPacket.Payload.report(shipId, report));
+        return drain(buf);
+    }
+
+    /**
+     * Encodes the clear a client is sent when it stops being entitled to a ship's readiness.
+     *
+     * @param shipId the id the receiving client holds for the ship
+     * @return the bytes a dedicated server would queue
+     */
+    public static byte[] encodeTacticalReadinessClear(long shipId) {
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        dev.voidcraft.adapter.fabric.tactical.TacticalReadinessPacket.write(
+                buf, dev.voidcraft.adapter.fabric.tactical.TacticalReadinessPacket.Payload.clear(shipId));
+        return drain(buf);
+    }
+
+    /**
      * Encodes one observer's Science report (Issue #35's channel).
      *
      * @param report the per-observer projection

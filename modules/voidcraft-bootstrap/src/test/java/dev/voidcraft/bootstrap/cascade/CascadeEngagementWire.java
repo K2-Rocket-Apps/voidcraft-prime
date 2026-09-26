@@ -42,6 +42,8 @@ import dev.voidcraft.replication.lock.LockProjector;
 import dev.voidcraft.replication.sensor.ContactProjector;
 import dev.voidcraft.replication.sensor.ScienceProjector;
 import dev.voidcraft.replication.sensor.ScienceReportCadence;
+import dev.voidcraft.replication.tactical.TacticalReadinessCoordinator;
+import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import dev.voidcraft.domain.targeting.TargetSolutionTuning;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -63,12 +65,12 @@ import java.util.Set;
  * the commit, in P9, and the fight is the same with it attached or not
  * ({@code CascadeEngagementBudgetTest} asserts that).
  *
- * <p>Seven channels: the Science report, the bridge readout, Issue #161's ship alerts, the
- * decompression state, shield impacts, weapon-fire tracers, and projectile snapshots and events.
- * Not measured, and named rather than hidden: hull impact sparks ({@code HullImpactBroadcastHook}
- * needs a live server to resolve struck systems), thruster plumes, point-defense volleys (neither
- * ship fits a mount), the Tactical readiness report, and Valkyrien Skies' own traffic, which
- * ADR-0003 D5 excludes from the budget anyway.
+ * <p>Eight channels: the Science report, the bridge readout, Issue #162's Tactical readiness
+ * report, Issue #161's ship alerts, the decompression state, shield impacts, weapon-fire tracers, and
+ * projectile snapshots and events. Not measured, and named rather than hidden: hull impact sparks
+ * ({@code HullImpactBroadcastHook} needs a live server to resolve struck systems), thruster plumes,
+ * point-defense volleys (neither ship fits a mount), and Valkyrien Skies' own traffic, which ADR-0003
+ * D5 excludes from the budget anyway.
  */
 final class CascadeEngagementWire {
 
@@ -78,6 +80,7 @@ final class CascadeEngagementWire {
         BRIDGE_READOUT,
         SHIP_ALERTS,
         DECOMPRESSION,
+        TACTICAL_READINESS,
         SHIELD_IMPACT,
         WEAPON_FIRE,
         PROJECTILE
@@ -90,6 +93,7 @@ final class CascadeEngagementWire {
     private final LockProjector lockProjector = new LockProjector();
     private final ScienceReportCadence scienceCadence = new ScienceReportCadence();
     private final BridgeReadoutCoordinator bridgeCoordinator = new BridgeReadoutCoordinator();
+    private final TacticalReadinessCoordinator readinessCoordinator = new TacticalReadinessCoordinator();
     private final ShipAlertCoordinator alertCoordinator = new ShipAlertCoordinator();
     private final DecompressionReplicationCoordinator decompressionCoordinator =
             new DecompressionReplicationCoordinator();
@@ -174,8 +178,26 @@ final class CascadeEngagementWire {
                 return true;
             }
         }, sentScience::contains);
+        // Issue #162's readiness report rides the bridge frame, behind the same Science hold-back,
+        // exactly as BridgeReadoutReplicationHook publishes it.
+        readinessCoordinator.publish(harness.registry, harness.allocation::last, bridgeFrame, tick,
+                new TacticalReadinessCoordinator.Sink() {
+                    @Override
+                    public boolean send(long observerId, ShipKey ship, TacticalReadinessProjection report) {
+                        add(observerId, Channel.TACTICAL_READINESS,
+                                CascadeWire.encodeTacticalReadiness(ship.value(), report).length);
+                        return true;
+                    }
+
+                    @Override
+                    public boolean clear(long observerId, ShipKey ship) {
+                        add(observerId, Channel.TACTICAL_READINESS,
+                                CascadeWire.encodeTacticalReadinessClear(ship.value()).length);
+                        return true;
+                    }
+                }, sentScience::contains);
         alertCoordinator.publish(ship -> combat.shipAlerts.view(ship, tick),
-                ShipAlertEntitlements.frame(combat.protocol, ships, Map.of(), this::online), tick.tick(),
+                ShipAlertEntitlements.frame(combat.protocol, ships, combat.aboard(), this::online), tick.tick(),
                 new ShipAlertCoordinator.Sink() {
                     @Override
                     public boolean send(long observerId, ShipKey ship, ShipAlertProjection projection) {
@@ -186,7 +208,7 @@ final class CascadeEngagementWire {
 
                     @Override
                     public boolean clear(long observerId, ShipKey ship) {
-                        add(observerId, Channel.SHIP_ALERTS, 16);
+                        add(observerId, Channel.SHIP_ALERTS, CascadeWire.encodeShipAlertsClear(ship.value()).length);
                         return true;
                     }
                 });

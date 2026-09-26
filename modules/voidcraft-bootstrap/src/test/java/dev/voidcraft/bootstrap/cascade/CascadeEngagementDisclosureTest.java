@@ -13,7 +13,6 @@ import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.replication.alert.ShipAlertEntitlements;
-import dev.voidcraft.replication.alert.ShipAlertProjector;
 import dev.voidcraft.replication.atmosphere.DecompressionEntitlements;
 import dev.voidcraft.replication.bridge.BridgeReadoutEntitlements;
 import dev.voidcraft.replication.sensor.ContactProjector;
@@ -23,7 +22,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -53,6 +51,10 @@ class CascadeEngagementDisclosureTest {
     /** Every ship any seat was ever told about, per observer actor. */
     private static final Map<Long, Set<ShipKey>> TOLD_ABOUT = new LinkedHashMap<>();
 
+    /** Per channel and ship, every actor that channel's shipped entitlement rule named on any tick. */
+    private static final Map<String, Set<Long>> ENTITLED = new LinkedHashMap<>();
+    private static int entitlementTicks;
+
     @BeforeAll
     static void fightWhileProjectingEveryTick() {
         CascadeEngagementWire[] attached = new CascadeEngagementWire[1];
@@ -75,13 +77,35 @@ class CascadeEngagementDisclosureTest {
                                 .addAll(contact.fields().stream().map(DisclosedField::field).toList());
                     }
                 }
+                recordEntitlements(harness);
             });
         });
         wire = attached[0];
     }
 
+    /** Asks each channel's shipped entitlement rule who may hear about each ship, this tick. */
+    private static void recordEntitlements(CascadeHarness harness) {
+        CascadeCombat combat = harness.combat;
+        java.util.function.LongPredicate online = actor -> true;
+        List<ShipKey> ships = new java.util.ArrayList<>();
+        harness.world.directory().activeShips().forEach(handle -> ships.add(handle.ship()));
+        entitlementTicks++;
+        for (ShipKey ship : ships) {
+            DecompressionEntitlements.observersOf(combat.protocol, ship, online).forEach(observer ->
+                    ENTITLED.computeIfAbsent("decompression:" + ship.value(), key -> new java.util.TreeSet<>())
+                            .add(observer.id()));
+            BridgeReadoutEntitlements.observersOf(combat.protocol, ship, online).forEach(observer ->
+                    ENTITLED.computeIfAbsent("bridge:" + ship.value(), key -> new java.util.TreeSet<>())
+                            .add(observer.id()));
+        }
+        ShipAlertEntitlements.frame(combat.protocol, ships, combat.aboard(), online).forEach((ship, observers) ->
+                observers.forEach(observer ->
+                        ENTITLED.computeIfAbsent("alerts:" + ship.value(), key -> new java.util.TreeSet<>())
+                                .add(observer.id())));
+    }
+
     @Test
-    @DisplayName("every seat's picture of the enemy passed the disclosure matrix on every tick of the fight")
+    @DisplayName("every contact every seat was told about passed the disclosure matrix, on every tick of the fight")
     void everyProjectionPassedTheMatrix() {
         assertTrue(projectionsChecked > 1_000, "the whole fight was projected: " + projectionsChecked);
     }
@@ -116,27 +140,26 @@ class CascadeEngagementDisclosureTest {
     }
 
     @Test
-    @DisplayName("each ship's interior reaches only its own crew, by every channel's shipped entitlement rule")
+    @DisplayName("each ship's interior reaches only its own crew, by every channel's entitlement rule, every tick")
     void interiorReachesOnlyItsOwnCrew() {
-        CascadeCombat combat = fight.combat;
         long raider = CascadeCombat.RAIDER_GUNNER.value();
-        java.util.function.LongPredicate online = actor -> true;
-        Set<Long> resoluteDecompression = DecompressionEntitlements
-                .observersOf(combat.protocol, fight.harness.ship, online)
-                .stream().map(observer -> observer.id()).collect(Collectors.toSet());
-        assertEquals(Set.of(CascadeCombat.DAMAGE_CONTROLLER.value()), resoluteDecompression,
-                "only the Resolute's Damage Control seat may see its breaches");
-        Set<Long> resoluteBridge = BridgeReadoutEntitlements.observersOf(combat.protocol, fight.harness.ship, online)
-                .stream().map(observer -> observer.id()).collect(Collectors.toSet());
-        assertFalse(resoluteBridge.contains(raider), "the raider's crew is sent none of the Resolute's readouts");
-        Set<Long> raiderBridge = BridgeReadoutEntitlements.observersOf(combat.protocol, fight.harness.attacker, online)
-                .stream().map(observer -> observer.id()).collect(Collectors.toSet());
-        assertEquals(Set.of(raider), raiderBridge, "and the Resolute's crew none of the raider's");
-        Map<ShipKey, List<ShipAlertProjector.Observer>> alerts = ShipAlertEntitlements.frame(
-                combat.protocol, List.of(fight.harness.ship, fight.harness.attacker), Map.of(), online);
-        assertTrue(alerts.get(fight.harness.ship).stream().noneMatch(observer -> observer.id() == raider),
-                "nor its alerts");
-        assertTrue(alerts.get(fight.harness.attacker).stream().allMatch(observer -> observer.id() == raider));
+        long resolute = fight.harness.ship.value();
+        long raiderShip = fight.harness.attacker.value();
+        assertTrue(entitlementTicks > 1_000, "asked on every tick of the fight: " + entitlementTicks);
+        assertEquals(Set.of(CascadeCombat.DAMAGE_CONTROLLER.value()), ENTITLED.get("decompression:" + resolute),
+                "only the Resolute's Damage Control seat was ever entitled to its breaches");
+        Set<Long> resoluteCrew = Set.of(CascadeCombat.PILOT.value(), CascadeCombat.GUNNER.value(),
+                CascadeCombat.ENGINEER.value(), CascadeCombat.DAMAGE_CONTROLLER.value());
+        assertTrue(resoluteCrew.containsAll(ENTITLED.get("bridge:" + resolute)),
+                "only the Resolute's crew was ever sent its readouts: " + ENTITLED.get("bridge:" + resolute));
+        assertEquals(Set.of(raider), ENTITLED.get("bridge:" + raiderShip),
+                "and only the raider's crew the raider's");
+        assertFalse(ENTITLED.getOrDefault("alerts:" + resolute, Set.of()).isEmpty(), "alerts had observers");
+        assertTrue(resoluteCrew.containsAll(ENTITLED.get("alerts:" + resolute)),
+                "nor were the Resolute's alerts ever the raider's: " + ENTITLED.get("alerts:" + resolute));
+        assertEquals(Set.of(raider), ENTITLED.get("alerts:" + raiderShip));
+        assertEquals(null, ENTITLED.get("decompression:" + raiderShip),
+                "the raider seats no Damage Control, so nobody is entitled to its breaches");
     }
 
     @Test

@@ -166,6 +166,39 @@ class CrossHullBeamIntegrationTest {
     }
 
     @Test
+    @DisplayName("a target inside the shooter's own bounding box is still struck (review of #226)")
+    void aTargetInsideTheShootersBoxIsStillStruck() {
+        // One shooter block well off the ray stretches the shooter's box over the whole target. A
+        // locator that names only the first ship holding a point then answered "the shooter" all
+        // along the target, the sweep filtered the shooter out, and the beam went straight through.
+        Fixture fixture = fixture(Rotation.IDENTITY, Optional.empty(), List.of(new BlockCell(-45, 5, 5)));
+        ComponentRecord beam = fixture.readyBeam();
+
+        fixture.fire(beam.key());
+        List<DamageRequest> requests = fixture.resolveAndCommit();
+
+        assertEquals(1, requests.size());
+        assertEquals(fixture.target(), requests.get(0).ship().ship());
+        assertEquals(new BlockCell(1, 2, 3), fixture.struckCell(requests.get(0)));
+    }
+
+    @Test
+    @DisplayName("another hull nearer than the shooter's own is the one struck")
+    void aNearerForeignHullBeatsAFartherOwnHull() {
+        // The shooter's own block stands on the ray ten metres beyond the target.
+        Fixture fixture = fixture(Rotation.IDENTITY, Optional.empty(), List.of(new BlockCell(-50, 0, 1)));
+        ComponentRecord beam = fixture.readyBeam();
+
+        fixture.fire(beam.key());
+        List<DamageRequest> requests = fixture.resolveAndCommit();
+
+        assertEquals(1, requests.size());
+        assertEquals(fixture.target(), requests.get(0).ship().ship(),
+                "the ray meets the other ship first, so the other ship is struck");
+        assertTrue(fixture.shooterSolid(new BlockCell(-50, 0, 1)), "and the shooter's own block is untouched");
+    }
+
+    @Test
     @DisplayName("the tracer ends at the struck face, in the shooter's own space")
     void theTracerEndsAtTheStruckFace() {
         Fixture fixture = fixture(Rotation.IDENTITY, Optional.empty());
@@ -246,11 +279,16 @@ class CrossHullBeamIntegrationTest {
     }
 
     private static Fixture fixture(Rotation targetRotation, Optional<ShieldFailureEffectHook> shieldHook) {
-        return fixture(targetRotation, shieldHook, false);
+        return fixture(targetRotation, shieldHook, List.of());
     }
 
     private static Fixture fixture(
             Rotation targetRotation, Optional<ShieldFailureEffectHook> shieldHook, boolean occluded) {
+        return fixture(targetRotation, shieldHook, occluded ? List.of(SHOOTER_OCCLUDER) : List.of());
+    }
+
+    private static Fixture fixture(
+            Rotation targetRotation, Optional<ShieldFailureEffectHook> shieldHook, List<BlockCell> extraShooterCells) {
         FakeShipWorld world = new FakeShipWorld();
         Map<BlockCell, BlockTypeId> deck = new LinkedHashMap<>();
         for (int x = 0; x < 4; x++) {
@@ -258,9 +296,7 @@ class CrossHullBeamIntegrationTest {
                 deck.put(new BlockCell(x, -1, z), STONE);
             }
         }
-        if (occluded) {
-            deck.put(SHOOTER_OCCLUDER, STONE);
-        }
+        extraShooterCells.forEach(cell -> deck.put(cell, STONE));
         ShipKey shooter = world.addShip(
                 new ShipFrame(FakeShipWorld.OVERWORLD, new ModelPoint(0, 0, 0),
                         new WorldPoint(1000, 70, 2000), Rotation.IDENTITY, 1.0),

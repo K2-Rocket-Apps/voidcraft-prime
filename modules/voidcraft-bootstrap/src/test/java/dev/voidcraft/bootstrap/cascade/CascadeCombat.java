@@ -65,6 +65,7 @@ import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.bridge.BridgeReadoutCadence;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
@@ -239,6 +240,8 @@ final class CascadeCombat {
     final List<ShieldFailureEvent> shieldFailures = new ArrayList<>();
 
     final Map<ActorKey, Seat> seats = new LinkedHashMap<>();
+    private long lastAlertRefresh = Long.MIN_VALUE;
+    private Map<Long, ShipKey> aboard = Map.of();
 
     /** Further subscribers to launches, beside the alert feed. */
     final List<dev.voidcraft.domain.projectile.ProjectileEffectHook> launchHooks = new ArrayList<>();
@@ -452,9 +455,29 @@ final class CascadeCombat {
         List<ShipKey> active = new ArrayList<>();
         harness.world.directory().activeShips().forEach(handle -> active.add(handle.ship()));
         shipAlerts.retainOnly(java.util.Set.copyOf(active));
-        for (ShipKey ship : active) {
-            shipAlerts.replaceConditions(ship, alertConditions.of(ship), tick);
+        // ShipAlertReplicationHook's cadence: conditions, and who is aboard which ship, are re-read
+        // once per BridgeReadoutCadence interval rather than every tick, so an alert raised and
+        // cleared between two refreshes is one production would never have sent either.
+        if (lastAlertRefresh == Long.MIN_VALUE
+                || BridgeReadoutCadence.pastInterval(lastAlertRefresh, tick.tick())) {
+            lastAlertRefresh = tick.tick();
+            for (ShipKey ship : active) {
+                shipAlerts.replaceConditions(ship, alertConditions.of(ship), tick);
+            }
+            Map<Long, ShipKey> standing = new LinkedHashMap<>();
+            for (Seat seat : seats.values()) {
+                standing.put(seat.actor().value(), seat.ship());
+            }
+            aboard = Map.copyOf(standing);
         }
+    }
+
+    /**
+     * Who stands aboard which ship, as of the last alert refresh: {@code ShipAlertReplicationHook}'s
+     * {@code aboard} map, read from where the crews were placed rather than from a player entity.
+     */
+    Map<Long, ShipKey> aboard() {
+        return aboard;
     }
 
     boolean integratingMotion() {

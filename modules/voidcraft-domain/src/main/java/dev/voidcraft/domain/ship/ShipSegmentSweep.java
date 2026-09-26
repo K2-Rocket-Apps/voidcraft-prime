@@ -7,8 +7,10 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -21,13 +23,18 @@ import java.util.function.Predicate;
  * an energy weapon's ray, which used to walk only the firing ship and so could never strike another
  * hull. Both now ask here, so a torpedo and a beam cannot disagree about which ship stood in the way.
  *
- * <p><b>Which ships are tested.</b> The segment is sampled with {@link
- * ShipLocatorPort#shipManagingChunkAt} every {@link #CLAIM_SAMPLE_SPACING_METRES} along its length,
- * so a ship is a candidate exactly when some sampled point of the path lies in its claimed volume. A
- * claim is not occupancy (that port's own javadoc), so each candidate is then walked for real
- * occupancy with {@link SegmentCellWalk}. {@link ShipLocatorPort#shipsIntersecting} is not used: its
- * answer is only as fine as each engine's world bounding box, and the fake adapter answers it from
- * the ship's anchor alone, so a thin segment would miss a hull it passes straight through.
+ * <p><b>Which ships are tested.</b> The segment is cut into pieces no longer than {@link
+ * ShipLocatorPort#maxIntersectionEdgeMetres} allows, and every ship whose world bounding box meets a
+ * piece's box ({@link ShipLocatorPort#shipsIntersecting}) is a candidate. A bounding box is not
+ * occupancy, so each candidate is then walked for real occupancy with {@link SegmentCellWalk}.
+ *
+ * <p>This replaced sampling {@link ShipLocatorPort#shipManagingChunkAt} along the path, which Issue
+ * #226's review showed was wrong in the ordinary case rather than an edge one: that lookup answers
+ * only the <em>first</em> ship whose volume holds a point, so wherever the firing ship's own box
+ * overlapped a target's — a rotated or irregular hull with an enemy alongside — the target was never
+ * asked about, and the beam went straight through it. It also clipped hull corners the samples
+ * stepped over, and cost a lookup every half metre. A box query has neither fault: every ship it
+ * meets is returned, and a 256-cell beam is one or two queries.
  *
  * <p><b>Coordinate spaces.</b> The segment arrives in world space. Each candidate converts it into
  * its own ship-local space through its own live {@link ShipFrame}; that conversion is rigid, so a
@@ -42,20 +49,21 @@ import java.util.function.Predicate;
  * so a point a hair inside the face could convert to the air cell in front of it. The centre is half
  * a block from every face.
  *
- * <p><b>Bounded.</b> At most {@code ceil(length / spacing) + 1} locator queries, and each candidate's
+ * <p><b>Bounded.</b> At most {@code ceil(length / piece)} locator queries, and each candidate's
  * walk is capped by {@link SegmentCellWalk#cellCapFor} of the segment's length. Callers pass a
  * segment their own tuning bounds: one tick of a round's travel, or a weapon's maximum range.
  */
 public final class ShipSegmentSweep {
 
     /**
-     * How often, in metres, a segment is sampled for a ship that claims it.
+     * How far, in metres, each piece's box is grown on every side.
      *
-     * <p>Half a block, so every unit cell the path runs more than half a metre through is sampled
-     * at least once. A path that only clips the corner of a claimed volume by less than that can go
-     * unexamined: the walk inside a candidate ship is exact, the candidate search is not.
+     * <p>A piece of an axis-aligned segment has a box of zero thickness, and whether an engine's
+     * intersection test counts touching a degenerate box is not something this sweep should depend
+     * on. Half a metre cannot add a ship the exact walk would then strike without the path meeting
+     * its bounds anyway.
      */
-    public static final double CLAIM_SAMPLE_SPACING_METRES = 0.5;
+    static final double PIECE_MARGIN_METRES = 0.5;
 
     /**
      * The first solid cell the segment met.
@@ -109,15 +117,30 @@ public final class ShipSegmentSweep {
         double pathY = to.y() - from.y();
         double pathZ = to.z() - from.z();
         double length = Math.sqrt(pathX * pathX + pathY * pathY + pathZ * pathZ);
-        int samples = Math.max(1, (int) Math.ceil(length / CLAIM_SAMPLE_SPACING_METRES));
+        double pieceLength = Math.max(1.0, locator.maxIntersectionEdgeMetres() - 2.0 * PIECE_MARGIN_METRES);
+        int pieces = Math.max(1, (int) Math.ceil(length / pieceLength));
         Map<ShipKey, ShipHandle> candidates = new LinkedHashMap<>();
-        for (int index = 0; index <= samples; index++) {
-            double fraction = (double) index / samples;
-            WorldPoint point = new WorldPoint(
-                    from.x() + pathX * fraction, from.y() + pathY * fraction, from.z() + pathZ * fraction);
-            locator.shipManagingChunkAt(dimension, point)
-                    .filter(ship -> consider.test(ship.ship()))
-                    .ifPresent(ship -> candidates.putIfAbsent(ship.ship(), ship));
+        for (int index = 0; index < pieces; index++) {
+            double start = (double) index / pieces;
+            double end = (double) (index + 1) / pieces;
+            WorldAabb box = new WorldAabb(dimension,
+                    new WorldPoint(
+                            Math.min(from.x() + pathX * start, from.x() + pathX * end) - PIECE_MARGIN_METRES,
+                            Math.min(from.y() + pathY * start, from.y() + pathY * end) - PIECE_MARGIN_METRES,
+                            Math.min(from.z() + pathZ * start, from.z() + pathZ * end) - PIECE_MARGIN_METRES),
+                    new WorldPoint(
+                            Math.max(from.x() + pathX * start, from.x() + pathX * end) + PIECE_MARGIN_METRES,
+                            Math.max(from.y() + pathY * start, from.y() + pathY * end) + PIECE_MARGIN_METRES,
+                            Math.max(from.z() + pathZ * start, from.z() + pathZ * end) + PIECE_MARGIN_METRES));
+            ShipResult<List<ShipHandle>> met = locator.shipsIntersecting(box);
+            if (!met.isAvailable()) {
+                continue;
+            }
+            for (ShipHandle ship : met.orElseThrow()) {
+                if (consider.test(ship.ship())) {
+                    candidates.putIfAbsent(ship.ship(), ship);
+                }
+            }
         }
         int cap = SegmentCellWalk.cellCapFor(length);
         Contact best = null;

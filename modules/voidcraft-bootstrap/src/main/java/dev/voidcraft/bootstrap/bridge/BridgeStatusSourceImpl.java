@@ -325,9 +325,10 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     /**
      * The ship behind the seat's designation, while the seat still has its contact plotted.
      *
-     * <p>Keyed exactly as {@link #nextDesignation} keys it, and filtered to the seat's own ship and
-     * role, so one player's two seats never launch at each other's designations. Package-visible
-     * so the rule is tested without a server.
+     * <p>Keyed and filtered exactly as {@link #nextDesignation} keys and filters it — plotted, and
+     * not decayed to {@link ScanTier#NONE} — and to the seat's own ship and role, so one player's
+     * two seats never launch at each other's designations. Package-visible so the rule is tested
+     * without a server.
      */
     static Optional<ShipKey> designatedShip(
             KnowledgeLedger knowledge,
@@ -343,7 +344,9 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         }
         return designations.of(observer)
                 .flatMap(designation -> held.get().byToken(designation.contact()))
-                .filter(contact -> contact.state().plotted())
+                // The same filter nextDesignation steps through, so Launch never names a contact
+                // the seat could no longer cycle to.
+                .filter(contact -> contact.state().plotted() && contact.tier() != ScanTier.NONE)
                 .map(ContactRecord::target);
     }
 

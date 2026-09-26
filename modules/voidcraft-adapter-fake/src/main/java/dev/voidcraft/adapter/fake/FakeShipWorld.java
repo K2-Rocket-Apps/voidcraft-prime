@@ -854,14 +854,54 @@ public final class FakeShipWorld {
             }
             List<ShipHandle> found = new ArrayList<>();
             for (FakeShip ship : ships.values()) {
-                if (ship.state() != ShipLifecycleState.ACTIVE) {
+                if (ship.state() != ShipLifecycleState.ACTIVE
+                        || !ship.frame().dimension().equals(box.dimension())) {
                     continue;
                 }
-                if (box.contains(ship.frame().dimension(), ship.frame().worldAnchor())) {
+                if (worldBoundsIntersect(ship, box)) {
                     found.add(ship.handle());
                 }
             }
             return ShipResult.of(List.copyOf(found));
+        }
+
+        /**
+         * Whether the ship's world bounding box — its occupied block extent, carried through its
+         * live frame — overlaps the box.
+         *
+         * <p>This is what Valkyrien Skies' own {@code getShipsIntersecting} answers from, and what
+         * this fake answered from the anchor alone until Issue #226's review: an anchor-only test
+         * cannot see a hull a thin box passes straight through, and the segment sweep a beam and a
+         * torpedo fuse share now finds its candidates here.
+         */
+        private boolean worldBoundsIntersect(FakeShip ship, WorldAabb box) {
+            Optional<BlockRegion> extent = blockExtentOf(ship);
+            if (extent.isEmpty()) {
+                return false;
+            }
+            BlockCell low = extent.orElseThrow().min();
+            BlockCell high = extent.orElseThrow().max();
+            double minX = Double.POSITIVE_INFINITY;
+            double minY = Double.POSITIVE_INFINITY;
+            double minZ = Double.POSITIVE_INFINITY;
+            double maxX = Double.NEGATIVE_INFINITY;
+            double maxY = Double.NEGATIVE_INFINITY;
+            double maxZ = Double.NEGATIVE_INFINITY;
+            for (int corner = 0; corner < 8; corner++) {
+                WorldPoint world = ship.frame().toWorld(new ModelPoint(
+                        (corner & 1) == 0 ? low.x() : high.x() + 1.0,
+                        (corner & 2) == 0 ? low.y() : high.y() + 1.0,
+                        (corner & 4) == 0 ? low.z() : high.z() + 1.0));
+                minX = Math.min(minX, world.x());
+                minY = Math.min(minY, world.y());
+                minZ = Math.min(minZ, world.z());
+                maxX = Math.max(maxX, world.x());
+                maxY = Math.max(maxY, world.y());
+                maxZ = Math.max(maxZ, world.z());
+            }
+            return minX <= box.max().x() && maxX >= box.min().x()
+                    && minY <= box.max().y() && maxY >= box.min().y()
+                    && minZ <= box.max().z() && maxZ >= box.min().z();
         }
 
         @Override

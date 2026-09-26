@@ -2,7 +2,6 @@ package dev.voidcraft.bootstrap.cascade;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -96,7 +95,8 @@ class CascadeEngagementTest {
     @Test
     @DisplayName("beat 4: the enemy is discovered by the gunner's own seat, and deepened to an analysis")
     void beat04Discover() {
-        assertTrue(fight.firstContactTick > 0, "nothing is known the tick the raider arrives");
+        assertFalse(fight.contactPlottedOnArrival, "nothing is known before the raider's first tick in the sky");
+        assertTrue(fight.firstContactTick > 0, "the first plot comes from a sweep, a tick or more later");
         assertTrue(fight.analysedTick > fight.firstContactTick,
                 "a scan deepens over time: contact at " + fight.firstContactTick + ", analysis at "
                         + fight.analysedTick);
@@ -162,8 +162,14 @@ class CascadeEngagementTest {
         long beamTick = fight.spinalShot.tick().tick();
         assertTrue(fight.raiderShieldImpacts.stream().anyMatch(event -> event.tick().tick() == beamTick),
                 "one impact on the tick the beam resolved");
-        assertTrue(fight.raiderShieldImpacts.stream().anyMatch(event -> event.tick().tick() > beamTick),
-                "and one when the torpedo arrived");
+        long torpedoCommit = plansOn(fight.harness.attacker).stream()
+                .filter(plan -> plan.causeRef().startsWith("projectile:"))
+                .mapToLong(plan -> fight.committedAt.get(plan)).min().orElseThrow();
+        assertTrue(fight.raiderShieldImpacts.stream().anyMatch(event -> event.tick().tick() == torpedoCommit),
+                "and one on the tick the torpedo's hit committed: " + fight.raiderShieldImpacts);
+        assertTrue(fight.raiderShieldImpacts.stream().filter(event -> event.tick().tick() == beamTick)
+                        .anyMatch(event -> event.absorbedEnergy() > 0),
+                "the beam met a charged region, which absorbed part of it");
         fight.raiderShieldImpacts.forEach(event -> assertEquals(fight.harness.attacker, event.ship()));
     }
 
@@ -192,9 +198,10 @@ class CascadeEngagementTest {
                 "the launch came from the raider's own Tactical seat");
         assertFalse(fight.resoluteShieldImpacts.isEmpty(), "the Resolute's shield must record the hit");
         assertEquals(ShieldRegion.PORT, fight.resoluteShieldImpacts.get(0).region());
+        assertFalse(fight.raiderRounds.isEmpty(), "the raider's round was in flight");
         assertTrue(plansOn(fight.harness.ship).stream()
-                        .allMatch(plan -> plan.causeRef().startsWith("projectile:")),
-                "every hit on the Resolute is the raider's round");
+                        .allMatch(plan -> fight.raiderRounds.contains(plan.causeRef())),
+                "every hit on the Resolute is the raider's round: " + fight.raiderRounds);
     }
 
     @Test
@@ -247,7 +254,22 @@ class CascadeEngagementTest {
     @DisplayName("beat 15: the crew keep fighting — the beam and a second torpedo go out after the repair")
     void beat15KeepFighting() {
         assertFalse(fight.secondVolleyDrains.isEmpty());
-        fight.secondVolleyDrains.forEach(ack -> assertEquals(CommandStatus.APPLIED, ack.status(), ack.toString()));
+        fight.secondVolleyDrains.forEach(ack -> {
+            assertNotNull(ack, "every later press reached the bus and was drained: " + fight.secondVolleyDrains);
+            assertEquals(CommandStatus.APPLIED, ack.status(), ack.toString());
+        });
+        long firesApplied = fight.secondVolleyDrains.stream()
+                .filter(ack -> ack.kind().equals(StationCommandKinds.WEAPON_REQUEST_FIRE)).count();
+        assertEquals(firesApplied, fight.laterSpinalShots.size(),
+                "each applied fire order produced exactly one new shot: " + fight.laterSpinalShots);
+        fight.laterSpinalShots.forEach(shot -> assertEquals(WeaponKind.SPINAL, shot.kind()));
+        // Whether each later shot struck is reported, not asserted: the spinal mount fires along a
+        // fixed axis, and after the first volley that axis runs down the tunnel its own first shot
+        // cut. The verification record carries the outcome of every shot.
+        System.out.println("issue-171 later-spinal-shots " + fight.laterSpinalShots.stream()
+                .map(shot -> "tick=" + shot.tick().tick() + " hit=" + shot.hit()
+                        + " endpointX=" + shot.endpointModel().x())
+                .toList());
         assertTrue(fight.secondVolleyDrains.stream()
                 .anyMatch(ack -> ack.kind().equals(StationCommandKinds.LAUNCHER_REQUEST_LAUNCH)));
         assertTrue(fight.secondVolleyDrains.stream()
@@ -267,7 +289,10 @@ class CascadeEngagementTest {
         assertEquals(0, fight.raiderGenerationServingLauncherAtEnd);
         assertFalse(fight.raiderContactOfResolutePlottedAtEnd,
                 "with the array dark, the Resolute ages out of its plot");
-        assertNotEquals(LockState.LOCKED, fight.raiderLockAtEnd, "and its fire control has nothing to hold");
+        assertTrue(fight.raiderGeneratorsOperatingAtEnd < CascadeRaider.GENERATOR_CELLS.size(),
+                "a torpedo reached the plant and destroyed a generator");
+        assertTrue(List.of(LockState.BROKEN, LockState.UNLOCKED, LockState.RELEASED).contains(fight.raiderLockAtEnd),
+                "and its fire control lost its lock: " + fight.raiderLockAtEnd);
         assertEquals(new TacticalFirePresets.Refused(TacticalFirePresets.NO_DESIGNATION), fight.raiderLastLaunchPress,
                 "its gunner's Launch key has nothing to launch at");
         assertEquals(0, fight.raiderRoundsAfterLastPress);

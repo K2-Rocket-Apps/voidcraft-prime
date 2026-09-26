@@ -315,15 +315,21 @@ public final class WeaponSystem {
             }
             WeaponExtension extension = extensionOf(record);
             ModelPoint originModel = record.placement().cell().centreInModel();
-            Optional<WeaponRaycast.Hit> ownHit = WeaponRaycast.cast(
-                    blocks, ship, frame, originModel, fire.aimDirectionModel(),
-                    fire.maxRangeCells());
+            // The own-hull walk and the sweep of every other ship end at the same metre, so an
+            // oblique shot cannot stop looking for its own hull before it stops looking for others.
+            WeaponRaycast.Trace own = WeaponRaycast.trace(
+                    blocks, ship, frame, originModel, fire.aimDirectionModel(), fire.maxRangeCells());
+            Optional<WeaponRaycast.Hit> ownHit = own.hit();
             ModelPoint ownEndpointModel = ownHit.map(WeaponRaycast.Hit::localImpact)
                     .orElseGet(() -> missEndpoint(originModel, fire.aimDirectionModel(), fire.maxRangeCells()));
-            Optional<ShipSegmentSweep.Contact> foreign = ShipSegmentSweep.firstContact(
-                    locator, shipState, blocks, frame.dimension(),
-                    frame.toWorld(originModel), frame.toWorld(ownEndpointModel),
-                    candidate -> !candidate.equals(ship.ship()));
+            // A cell of the firing ship that could not be read is not a clear path out of it: the
+            // shot is a miss, exactly as it was before other ships could be struck at all.
+            Optional<ShipSegmentSweep.Contact> foreign = own.readable()
+                    ? ShipSegmentSweep.firstContact(
+                            locator, shipState, blocks, frame.dimension(),
+                            frame.toWorld(originModel), frame.toWorld(ownEndpointModel),
+                            candidate -> !candidate.equals(ship.ship()))
+                    : Optional.empty();
 
             Optional<Strike> strike;
             ModelPoint endpointModel;

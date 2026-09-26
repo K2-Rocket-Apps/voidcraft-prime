@@ -113,13 +113,6 @@ public final class ProjectileSystem implements ShipLifecycleListener {
      */
     static final long SNAPSHOT_INTERVAL_TICKS = 4;
 
-    /**
-     * How often, in metres, a swept path is sampled for a ship that claims it (Issue #108).
-     *
-     * <p>{@link ShipSegmentSweep#CLAIM_SAMPLE_SPACING_METRES}, which the beam walk shares.
-     */
-    static final double CLAIM_SAMPLE_SPACING_METRES = ShipSegmentSweep.CLAIM_SAMPLE_SPACING_METRES;
-
 
     private final ProjectileRegistry projectiles;
     private final LockQualityProvider lockQuality;
@@ -395,11 +388,11 @@ public final class ProjectileSystem implements ShipLifecycleListener {
      * whose per-tick travel exceeded a hull's thickness stepped over it. The path is now walked
      * cell by cell from the tick's start position to its end.
      *
-     * <p><b>Which ships are tested.</b> The segment is sampled with {@link
-     * ShipLocatorPort#shipManagingChunkAt} every {@link #CLAIM_SAMPLE_SPACING_METRES} along its
-     * length — the same world-to-ship lookup the point sample always used — so a ship is a
-     * candidate exactly when some sampled point of the path lies in its claimed volume. A claim is
-     * not occupancy (that port's own javadoc), so each candidate is then walked for real occupancy.
+     * <p><b>Which ships are tested.</b> Every ship whose world bounding box the path's pieces meet
+     * ({@link ShipSegmentSweep}, which the beam walk shares), each then walked for real occupancy.
+     * Sampling the path's claims every half metre was the first answer and Issue #226's review
+     * retired it: that lookup names only the first ship holding a point, so overlapping boxes hid
+     * one ship behind another.
      *
      * <p><b>The multi-cell rule.</b> When the path crosses several solid cells — two layers of
      * armour, or two ships — the detonation anchors at the <em>first</em> one in path order: the

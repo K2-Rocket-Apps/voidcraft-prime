@@ -47,6 +47,13 @@ final class WeaponRaycastFixture implements ShipBlockPort {
         solidCells.put(cell, STONE);
     }
 
+    private final java.util.Set<BlockCell> unreadable = new java.util.HashSet<>();
+
+    /** A cell whose read fails, as an unloaded section of a real ship's would. */
+    void makeUnreadable(BlockCell cell) {
+        unreadable.add(cell);
+    }
+
     static ShipFrame identityFrame() {
         return new ShipFrame(OVERWORLD, ModelPoint.ORIGIN, WorldPoint.ORIGIN, Rotation.IDENTITY, 1.0);
     }
@@ -74,6 +81,9 @@ final class WeaponRaycastFixture implements ShipBlockPort {
     public ShipResult<BlockSample> sample(ShipHandle ship, BlockCell cell) {
         if (!ship.ship().equals(handle.ship())) {
             return ShipResult.unavailable(ShipFault.of(FaultCode.SHIP_UNKNOWN, ship));
+        }
+        if (unreadable.contains(cell)) {
+            return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, ship));
         }
         BlockTypeId type = solidCells.get(cell);
         return ShipResult.of(type == null ? BlockSample.empty(cell) : new BlockSample(cell, type, true));

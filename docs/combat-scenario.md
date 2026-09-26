@@ -131,7 +131,10 @@ run: the raider's round has to be armed by the time it reaches the *Resolute*. A
 7. **Launch a torpedo and watch it fly.** Launch L1 (`launcher.request_launch`) names the gunner's
    designation (#235). A round enters the projectile registry and closes on the raider tick by tick.
 8. **See the enemy's shields react to both.** The raider's `STARBOARD` region records a
-   `ShieldImpactEvent` on the tick of the beam and another when the torpedo arrives.
+   `ShieldImpactEvent` on the tick of the beam and another on the tick the torpedo's hit commits.
+   The beam meets a charged region and is partly absorbed. The torpedo, twenty ticks later, meets
+   the region the beam has just collapsed. Its event records the overload with nothing left to
+   absorb, which is the honest reaction of an empty shield.
 9. **See a shield collapse or be bypassed.** The region collapses, and every impact bypasses part
    of its energy onto the hull.
 10. **See hull damage on the enemy.** The raider's armour cells are gone.
@@ -150,6 +153,9 @@ run: the raider's round has to be armed by the time it reaches the *Resolute*. A
     it, the power graph rejoins, and the port thruster is fed again.
 15. **Keep fighting.** The gunner fires the spinal mount again once it has recharged and cooled,
     and launches again. The volley repeats, at most three times, until the raider is disabled.
+    The second spinal shot misses. The mount fires along a fixed axis, and after the first volley
+    that axis runs down the tunnel its own first shot cut, and out through the far side of a hull
+    six layers deep. The torpedoes, which steer, are what dig through to the plant.
 16. **Reach a meaningful outcome.** The raider is **disabled**. A torpedo destroys a generator,
     and the plant is cut from the weapons. The raider's own allocation then serves its launcher,
     its survey array, and its shield emitter nothing, and no generation serves the launcher's
@@ -176,9 +182,32 @@ system, as shipped, refusing the draft.
 
 | Draft | As built | Why |
 |---|---|---|
-| A beam turret on the pod and on the raider | A spinal mount on the pod; no beam on the raider | A torpedo arms only after about 153 m, so two ships able to torpedo each other stand at least that far apart. A beam turret reaches 128 cells (`WeaponTuning.beamDefaults`), so it falls short. The spinal mount reaches 256 cells through the same ray pipeline. The shortfall is recorded as a finding. |
+| A beam turret on the pod and on the raider | A spinal mount on the pod; no beam on the raider | A torpedo arms only after about 153 m, so two ships able to torpedo each other stand at least that far apart. A beam turret reaches 128 cells (`WeaponTuning.beamDefaults`), so it falls short. The spinal mount reaches 256 cells through the same ray pipeline. The shortfall is filed as [#240](https://github.com/CrazyMan28/voidcraft-prime/issues/240). |
 | One pod generator and three conduits | Two 512 W generators and a plate of 33 conduits | A ready torpedo tube draws 400 W continuously (`LauncherPowerHeatMath.demand`), a survey array 180 W, and a charging spinal mount 400 W. One warp-core generator carrying that load scrams inside 200 ticks. A network's rating is 32 W per conduit. |
 | The pod at `y` 8–9 | The pod at `y` 15–21 | The Deck 6 impact's four-cell blast radius reached the draft pod, so the hit that should open Deck 6 also took the guns. |
 | The raider's launcher at its frame anchor; plant at `(-5, -1, 0)` | The anchor over the plant, the mounts on the far side of the face, and a six-layer hull | Guided rounds steer at the frame anchor. In the draft the first torpedo cut the spine and silenced the raider before it could return fire. Then later rounds flew through the crater and missed the plant. |
 | A 9 by 9 hull | 15 by 15 | The spinal mount fires six cells above the raider's launcher, and it has to meet armour rather than pass the edge. |
-| "Disabled: its weapons are served no power and it can no longer fire" | Served no power, *and* blind, *and* Launch is refused | A torpedo tube launches with no power delivered (`LauncherPowerHeatMath.launch` ignores the allocation). "Unpowered" therefore does not mean "cannot fire", so the outcome is defined by what does stop the next round: no contact, no lock, no designation. The defect is recorded as a finding and filed. |
+| "Disabled: its weapons are served no power and it can no longer fire" | Served no power, *and* blind, *and* Launch is refused | A torpedo tube launches with no power delivered (`LauncherPowerHeatMath.launch` ignores the allocation). "Unpowered" therefore does not mean "cannot fire", so the outcome is defined by what does stop the next round: no contact, no lock, no designation. The defect is filed as [#239](https://github.com/CrazyMan28/voidcraft-prime/issues/239). |
+
+## What the in-process run substitutes
+
+The in-process run (`CascadeEngagementTest` and its three siblings) composes production systems in
+`VoidcraftBootstrap`'s phase order and runs `VoidcraftBootstrap`'s flight path on every tick. Where
+it does not use a production path, it says so here.
+
+- **Components are registered by hand.** The pod's mounts, the arrays, the brakes and the raider's
+  emitter are registered with the component registry, and the plant's generators are uprated to
+  512 W, instead of being discovered from placed blocks. The cascade hull's own conduits, reactors,
+  thrusters and doors are discovered. The live run places every block and lets discovery author
+  it.
+- **Magazines are linked to their launchers when they are registered.** Production's
+  `MagazineAssociation.reconcile` is not composed.
+- **Repair starts through `RepairSystem.start`**, with the crew member placed within reach by the
+  Ship API and a crew kit standing in for a player inventory. Production reaches the same call
+  through the Fabric repair gateway when a player uses a tool. The live run does that.
+- **Ship motion is integrated only for beat 3.** The fake adapter integrates the published wrench
+  with explicit Euler on request. The fight after the maneuver is fought at the geometry the ships
+  stopped in.
+- **No enemy AI.** The raider gunner is a second scripted crew member at a real seat.
+- **No electronic warfare.** `ShipAlertConditions` reads `InterferenceBand.NONE`, and neither ship
+  fits a point-defense mount.

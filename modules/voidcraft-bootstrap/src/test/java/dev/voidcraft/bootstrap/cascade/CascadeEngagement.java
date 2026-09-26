@@ -81,6 +81,9 @@ final class CascadeEngagement {
     /** Every plan the engine committed, per struck ship, in order. */
     final Map<ShipKey, List<DamagePlan>> plans = new LinkedHashMap<>();
 
+    /** The tick each recorded plan committed on. */
+    final Map<DamagePlan, Long> committedAt = new java.util.IdentityHashMap<>();
+
     /** Every request the engine accepted, in order: who fired, at whom, on whose behalf. */
     final List<dev.voidcraft.model.damage.DamageRequest> accepted = new ArrayList<>();
 
@@ -116,6 +119,12 @@ final class CascadeEngagement {
     ProjectileState torpedoAtLaunch;
     int torpedoImpactTick = -1;
 
+    /** Whether the gunner's seat had the raider plotted before the raider's first tick in the sky. */
+    boolean contactPlottedOnArrival;
+
+    /** The cause reference every round the raider fired carries into the damage it does. */
+    final java.util.Set<String> raiderRounds = new java.util.LinkedHashSet<>();
+
     // Beats 8, 9, 10.
     final List<ShieldImpactEvent> raiderShieldImpacts = new ArrayList<>();
     int raiderSolidBefore;
@@ -150,6 +159,9 @@ final class CascadeEngagement {
 
     // Beat 15.
     final List<CommandAcknowledgement> secondVolleyDrains = new ArrayList<>();
+
+    /** Every spinal shot the gunner fired after the repair, as the fire hook saw it. */
+    final List<dev.voidcraft.domain.weapon.WeaponFireEvent> laterSpinalShots = new ArrayList<>();
     int raiderSolidAfterSecondVolley;
 
     // Beat 16.
@@ -160,6 +172,7 @@ final class CascadeEngagement {
     int raiderEmitterWattsAtEnd;
     boolean raiderContactOfResolutePlottedAtEnd;
     LockState raiderLockAtEnd;
+    int raiderGeneratorsOperatingAtEnd;
     TacticalFirePresets.Press raiderLastLaunchPress;
     int raiderRoundsAfterLastPress;
     int ticksFromDisabledToBlind;
@@ -168,11 +181,19 @@ final class CascadeEngagement {
     IffRelation resoluteReadsRaiderAtEnd;
     IffRelation raiderReadsResoluteAtEnd;
 
+    /** A tick profile nobody reads: the production path, unmeasured. */
+    private static final Consumer<CascadeTickProfile> UNMEASURED = ignored -> { };
+
     private CascadeEngagement(
             CascadeHarness harness, Consumer<CascadeTickProfile> profile, Consumer<CascadeHarness> attach) {
         this.harness = harness;
         this.combat = harness.combat;
         attach.accept(harness);
+        // Every tick of the engagement runs the production path — P0 reconciliation, P1 physics
+        // ingest, and the flight driver's solve — whether or not anyone is measuring it. The
+        // harness's unprofiled path shortcuts those for Issue #31's older cases; a fight that moved
+        // its hull on the shortcut would be asserting Helm off a path no server runs.
+        harness.profileEveryTick(UNMEASURED);
         harness.damage.addCommitObserver(new PlanRecorder());
         harness.damage.addSubmitObserver((request, tick) -> accepted.add(request));
         harness.settle();
@@ -185,9 +206,7 @@ final class CascadeEngagement {
         // door that has to react rather than one that was always shut.
         harness.armBulkhead();
         highSideCrew = harness.stageCrewman(CascadeShip.DECK_6_PORT_SAMPLE, 1L);
-        if (profile != null) {
-            harness.profileEveryTick(profile);
-        }
+        harness.profileEveryTick(profile != null ? profile : UNMEASURED);
 
         // Beat 1: board. Beat 2: seats and leases.
         pilot = combat.board(CascadeCombat.PILOT, harness.ship, StationRoles.HELM, CascadeCombat.HELM_CONSOLE);
@@ -305,6 +324,8 @@ final class CascadeEngagement {
                 CascadeRaider.TACTICAL_CONSOLE_CELL);
         combat.takeLease(raiderGunner);
         raiderSolidBefore = raiderSolidCells();
+        // Read before the first tick the raider is in the sky: the gunner cannot already know it.
+        contactPlottedOnArrival = gunnerContact().map(held -> held.state().plotted()).orElse(false);
         int start = (int) harness.tick().tick();
         for (int i = 0; i < WAIT_BOUND_TICKS && analysedTick < 0; i++) {
             harness.run(1);
@@ -350,7 +371,7 @@ final class CascadeEngagement {
         int impactsBefore = combat.shieldImpacts.size();
         combat.fireBeam(gunner);
         harness.run(1);
-        spinalDrain = lastDrained(StationCommandKinds.WEAPON_REQUEST_FIRE);
+        spinalDrain = drainOfLastPress();
         spinalShot = harness.weaponFireEvents.stream().skip(shotsBefore)
                 .filter(event -> event.ship().equals(harness.ship)).findFirst().orElse(null);
         recordShieldImpactsSince(impactsBefore);
@@ -359,7 +380,7 @@ final class CascadeEngagement {
         int impactsBeforeTorpedo = combat.shieldImpacts.size();
         launchPress = combat.launch(gunner);
         harness.run(1);
-        launchDrain = lastDrained(StationCommandKinds.LAUNCHER_REQUEST_LAUNCH);
+        launchDrain = drainOfLastPress();
         harness.run(1);
         torpedoAtLaunch = harness.projectiles.ownedByShip(harness.ship).stream().findFirst().orElse(null);
         int start = (int) harness.tick().tick();
@@ -391,7 +412,9 @@ final class CascadeEngagement {
         int impactsBefore = combat.shieldImpacts.size();
         combat.launch(raiderGunner);
         harness.run(1);
-        returnLaunchDrain = lastDrained(StationCommandKinds.LAUNCHER_REQUEST_LAUNCH);
+        returnLaunchDrain = drainOfLastPress();
+        harness.projectiles.ownedByShip(harness.attacker)
+                .forEach(round -> raiderRounds.add("projectile:" + round.key()));
         for (int i = 0; i < WAIT_BOUND_TICKS
                 && combat.shieldImpacts.stream().skip(impactsBefore)
                         .noneMatch(event -> event.ship().equals(harness.ship)); i++) {
@@ -474,9 +497,13 @@ final class CascadeEngagement {
         while (volleys < 3 && !raiderDisabled()) {
             volleys++;
             waitForCharge(combat.resoluteBeam);
+            int shotsBefore = harness.weaponFireEvents.size();
             combat.fireBeam(gunner);
             harness.run(1);
-            secondVolleyDrains.add(lastDrained(StationCommandKinds.WEAPON_REQUEST_FIRE));
+            secondVolleyDrains.add(drainOfLastPress());
+            harness.weaponFireEvents.stream().skip(shotsBefore)
+                    .filter(event -> event.ship().equals(harness.ship))
+                    .forEach(laterSpinalShots::add);
             if (combat.designatedTargetOf(gunner).isEmpty()) {
                 combat.designateNext(gunner);
                 harness.run(2);
@@ -484,7 +511,7 @@ final class CascadeEngagement {
             if (waitForLauncher(combat.resoluteLauncher, harness.ship)) {
                 combat.launch(gunner);
                 harness.run(1);
-                secondVolleyDrains.add(lastDrained(StationCommandKinds.LAUNCHER_REQUEST_LAUNCH));
+                secondVolleyDrains.add(drainOfLastPress());
                 for (int i = 0; i < WAIT_BOUND_TICKS && !harness.projectiles.ownedByShip(harness.ship).isEmpty(); i++) {
                     harness.run(1);
                 }
@@ -508,6 +535,10 @@ final class CascadeEngagement {
         }
         raiderContactOfResolutePlottedAtEnd = raiderSeesResolute();
         raiderLockAtEnd = lockState(raiderGunner, harness.ship);
+        raiderGeneratorsOperatingAtEnd = (int) harness.registry.recordsOf(harness.attacker).stream()
+                .filter(record -> record.typeId().equals(dev.voidcraft.domain.power.PowerTypes.GENERATOR))
+                .filter(record -> record.operatingState() != ComponentOperatingState.DESTROYED)
+                .count();
         // The raider's gunner presses Launch once more. What the console answers is the outcome.
         int roundsBefore = harness.projectiles.ownedByShip(harness.attacker).size();
         raiderLastLaunchPress = combat.launch(raiderGunner);
@@ -594,16 +625,24 @@ final class CascadeEngagement {
                 .forEach(raiderShieldImpacts::add);
     }
 
-    private CommandAcknowledgement lastDrained(dev.voidcraft.model.station.StationCommandKind kind) {
-        List<CommandAcknowledgement> of = combat.drainedOf(kind);
-        return of.isEmpty() ? null : of.get(of.size() - 1);
-    }
-
-    private CommandAcknowledgement lastDrainedFor(CascadeCombat.Seat seat,
-            dev.voidcraft.model.station.StationCommandKind kind) {
-        List<CommandAcknowledgement> of = combat.drainedOf(kind).stream()
-                .filter(ack -> ack.session().equals(seat.session())).toList();
-        return of.isEmpty() ? null : of.get(of.size() - 1);
+    /**
+     * The drain answer to exactly the envelope the last console press submitted, or null.
+     *
+     * <p>Keyed by that envelope's session and sequence rather than by "the newest of this kind", so
+     * a press the console refused before it reached the bus can never be credited with an earlier
+     * press's answer.
+     */
+    private CommandAcknowledgement drainOfLastPress() {
+        Optional<CommandAcknowledgement> submitted = combat.lastSubmission;
+        if (submitted.isEmpty()) {
+            return null;
+        }
+        CommandAcknowledgement submission = submitted.orElseThrow();
+        return combat.drained.stream()
+                .filter(ack -> ack.session().equals(submission.session())
+                        && ack.sequence() == submission.sequence())
+                .reduce((first, second) -> second)
+                .orElse(null);
     }
 
     private void waitForCharge(ComponentKey weapon) {
@@ -618,6 +657,8 @@ final class CascadeEngagement {
             }
             harness.run(1);
         }
+        throw new AssertionError("the mount " + weapon + " never charged, cooled and cleared its alarm within "
+                + WAIT_BOUND_TICKS + " ticks");
     }
 
     /** Waits for a tube to be off cooldown with a round in its magazine; false when it never is. */
@@ -644,6 +685,7 @@ final class CascadeEngagement {
         @Override
         public void onDamageCommitted(DamagePlan plan, TickStamp tick) {
             plans.computeIfAbsent(plan.ship().ship(), key -> new ArrayList<>()).add(plan);
+            committedAt.put(plan, tick.tick());
         }
     }
 }

@@ -25,6 +25,44 @@ class WeaponRaycastGoldenTest {
     private static final ModelVector PLUS_X = new ModelVector(1, 0, 0);
 
     @Test
+    void traceIsBoundedByDistanceSoAnObliqueRayReachesAsFarAsAnAxialOne() {
+        // Issue #226's review: along (1, 1, 1) a ray crosses about sqrt(3) boundaries per metre, so a
+        // 128-crossing cast stops near 74 m. The foreign sweep runs 128 m, so a cast bounded by
+        // crossings stopped looking for its own hull before the sweep stopped looking for others'.
+        WeaponRaycastFixture fixture = new WeaponRaycastFixture();
+        BlockCell ownHullAtNinetyMetres = new BlockCell(52, 52, 52);
+        fixture.placeSolid(ownHullAtNinetyMetres);
+        ShipFrame frame = WeaponRaycastFixture.identityFrame();
+        ModelPoint origin = new ModelPoint(0.5, 0.5, 0.5);
+        ModelVector diagonal = new ModelVector(1, 1, 1);
+
+        assertTrue(WeaponRaycast.cast(fixture, fixture.ship(), frame, origin, diagonal, 128).isEmpty(),
+                "the crossing-bounded cast runs out before 90 m");
+        WeaponRaycast.Trace trace = WeaponRaycast.trace(fixture, fixture.ship(), frame, origin, diagonal, 128.0);
+        assertTrue(trace.readable());
+        assertEquals(ownHullAtNinetyMetres, trace.hit().orElseThrow().cell(),
+                "the distance-bounded trace finds the own hull the sweep would otherwise shoot past");
+        assertTrue(WeaponRaycast.trace(fixture, fixture.ship(), frame, origin, diagonal, 80.0).hit().isEmpty(),
+                "and stops at its distance, not beyond it");
+    }
+
+    @Test
+    void traceSaysWhenItCouldNotReadItsPath() {
+        WeaponRaycastFixture fixture = new WeaponRaycastFixture();
+        fixture.makeUnreadable(new BlockCell(3, 0, 0));
+        fixture.placeSolid(new BlockCell(6, 0, 0));
+        ShipFrame frame = WeaponRaycastFixture.identityFrame();
+
+        WeaponRaycast.Trace trace = WeaponRaycast.trace(
+                fixture, fixture.ship(), frame, new ModelPoint(0.5, 0.5, 0.5), PLUS_X, 20.0);
+
+        assertFalse(trace.readable(), "an unreadable cell is not a clear path");
+        assertTrue(trace.hit().isEmpty());
+        assertTrue(WeaponRaycast.trace(fixture, fixture.ship(), frame, new ModelPoint(0.5, 0.5, 0.5), PLUS_X, 2.0)
+                .readable(), "a trace that stops before the unreadable cell never read it");
+    }
+
+    @Test
     void missesWhenNothingIsInThePath() {
         WeaponRaycastFixture fixture = new WeaponRaycastFixture();
         ShipFrame frame = WeaponRaycastFixture.identityFrame();

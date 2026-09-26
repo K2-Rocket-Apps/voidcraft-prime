@@ -1227,8 +1227,14 @@ final class CascadeHarness {
             reactors.step(attackerHandle(), tick);
         }
         shieldDriver.step(handle(), tick);
+        // P5, right after the shield step, exactly where VoidcraftBootstrap.endTick solves weapons:
+        // capacitors charge against this tick's allocation before anything in P6 runs.
+        weapons.solve(handle(), tick);
         if (combat != null && attacker != null) {
             shieldDriver.step(attackerHandle(), tick);
+        }
+        if (attacker != null) {
+            weapons.solve(attackerHandle(), tick);
         }
         recordPhase(phaseNanos, TickPhase.P5_SOLVE_POWER, phaseStart);
 
@@ -1238,10 +1244,8 @@ final class CascadeHarness {
         shields.bindActiveFrames(world.directory(), world.state(), tick);
         lastAtmosphereView = driver.solveAtmosphere(handle(), tick).orElse(null);
         decompression.solve(handle(), tick);
-        weapons.solve(handle(), tick);
         launchers.solve(handle(), tick);
         if (attacker != null) {
-            weapons.solve(attackerHandle(), tick);
             launchers.solve(attackerHandle(), tick);
         }
         if (combat != null) {

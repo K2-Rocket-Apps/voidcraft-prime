@@ -207,6 +207,19 @@ class BridgeStatusSourceImplTest {
     }
 
     @Test
+    @DisplayName("Issue #235: a designation decayed to NONE aims at nothing, as Next Target steps over it")
+    void aDecayedDesignationAimsAtNothing() {
+        register(OBSERVER);
+        long chosen = acquire(new ShipKey(901L));
+        designate(chosen);
+        assertEquals(Optional.of(new ShipKey(901L)), designatedShip());
+        ledger.knowledgeOf(OBSERVER).orElseThrow().put(held(chosen).shedTo(ScanTier.NONE), NOW);
+
+        assertEquals(Optional.empty(), designatedShip(),
+                "a contact the seat can no longer cycle to is not one it can launch at");
+    }
+
+    @Test
     @DisplayName("Issue #235: another seat's designation, ship, or role is never this console's target")
     void designationIsKeyedByTheSeat() {
         ObserverId other = new ObserverId(77L);
