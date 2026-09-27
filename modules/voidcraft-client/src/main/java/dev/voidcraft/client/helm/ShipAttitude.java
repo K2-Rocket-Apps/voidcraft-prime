@@ -19,7 +19,8 @@ import org.joml.Vector3d;
  * disagree with itself near vertical pitch depending on which rotation order it assumed.
  *
  * @param headingDegrees compass-style heading of the bow, {@code [0, 360)}, {@code 0} on ship-local
- *     {@code +Z} (ADR-0015's forward)
+ *     {@code +Z} (ADR-0015's forward), increasing clockwise seen from above as a compass and
+ *     Minecraft's own yaw do: a turn to starboard raises it (ADR-0062)
  * @param pitchDegrees nose up positive, {@code [-90, 90]}
  * @param rollDegrees bank angle, positive to starboard, {@code (-180, 180]}
  */
@@ -57,7 +58,8 @@ public record ShipAttitude(double headingDegrees, double pitchDegrees, double ro
         Vector3d forward = shipToWorld.transformDirection(new Vector3d(0, 0, 1)).normalize();
         Vector3d up = shipToWorld.transformDirection(new Vector3d(0, 1, 0)).normalize();
 
-        double heading = Math.toDegrees(Math.atan2(forward.x, forward.z));
+        // Clockwise from above: starboard is -X, so a bow swung toward -X has turned right.
+        double heading = Math.toDegrees(Math.atan2(-forward.x, forward.z));
         if (heading < 0.0) {
             heading += 360.0;
         }

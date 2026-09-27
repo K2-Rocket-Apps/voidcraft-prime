@@ -68,6 +68,9 @@ class ConsoleScreenLiteralsTest {
             "modules/voidcraft-client/src/main/java/dev/voidcraft/client/schematic/SystemsDisplayCallouts.java",
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
                     + "/bridge/DamageControlConsoleScreen.java",
+            // The external viewport's readout, once ADR-0062 moved its speed line to a key.
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/BridgeViewportScreen.java",
             // Issue #166's Helm console redesign, on the same terms: the screen, the panel that
             // decides what it draws, the surface that draws it, and the pure presentation it draws
             // from.

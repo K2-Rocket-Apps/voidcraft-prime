@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.ScienceConsoleMenu;
+import dev.voidcraft.adapter.fabric.client.sensor.ContactPlotPanel;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
@@ -13,7 +14,9 @@ import dev.voidcraft.client.bridge.ConsoleTypography;
 import dev.voidcraft.client.sensor.ScienceHudPresentation;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.bridge.ScienceStationProjection;
+import dev.voidcraft.contract.sensor.ScanProgressProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -22,6 +25,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.entity.player.Inventory;
 
 /**
@@ -59,6 +63,8 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
 
     /** Rows for contacts: a contact takes two, its headline and its facts, and the last may count the rest. */
     private static final int MAX_CONTACT_ROWS = 7;
+    /** The most rows one contact's scan and facts take under its headline. */
+    private static final int MAX_DETAIL_ROWS = 2;
 
     private static final int HEADING_OFFSET = 8;
     private static final int SENSORS_LABEL_OFFSET = HEADING_OFFSET + 22;
@@ -142,7 +148,7 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
                 Component.translatable("voidcraft.console.label_value_plain",
                         Component.translatable("voidcraft.science.contacts"), contacts.size()),
                 left, topPos + CONTACTS_LABEL_OFFSET);
-        List<List<Component>> contactEntries = contacts.stream().map(ScienceConsoleScreen::contactLines).toList();
+        List<List<Component>> contactEntries = contacts.stream().map(this::contactLines).toList();
         drawFlowedRows(graphics, contactEntries, Component.translatable("voidcraft.science.no_contacts"),
                 MAX_CONTACT_ROWS, left, topPos + CONTACTS_START_OFFSET);
 
@@ -214,26 +220,58 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
     }
 
     /**
-     * One contact's two lines: its headline (token, confidence, age, scan tier and progress,
-     * uncertainty) and, under it, what the scan has established about it. {@link
+     * One contact's lines: a headline (token, confidence, age, how tight its position fix is), then
+     * the scan tier and what the scan has established about it, packed into as few rows as the panel
+     * width allows and cut with an ellipsis past {@link #MAX_DETAIL_ROWS}. {@link
      * ScienceHudPresentation} hands back rows, not formatted text, for each surface to word for itself.
      */
-    private static List<Component> contactLines(ScienceHudPresentation.ContactRow row) {
+    private List<Component> contactLines(ScienceHudPresentation.ContactRow row) {
+        Component fix = row.uncertaintyBandCount() == ScanProgressProjection.DEFAULT_UNCERTAINTY_BANDS
+                ? Component.translatable(
+                        keyOf("voidcraft.tactical.uncertainty", Integer.toString(row.uncertaintyBand())))
+                : Component.translatable("voidcraft.tactical.band",
+                        row.uncertaintyBand() + 1, row.uncertaintyBandCount());
         Component headline = Component.translatable(
                 "voidcraft.science.contact",
                 row.token().value(),
                 permillePercent(row.confidencePermille()),
-                row.ageTicks(),
-                row.tier().name(),
-                row.deepestReachable().name(),
-                permillePercent(row.progressPermille()),
-                row.uncertaintyBand() + 1,
-                row.uncertaintyBandCount());
-        if (row.facts().isEmpty()) {
-            return List.of(headline);
+                Math.round(row.ageTicks() / 2.0) / 10.0,
+                fix);
+        Component tier = Component.translatable(keyOf("voidcraft.science.tier", row.tier().name()));
+        Component scan = row.tier() == row.deepestReachable()
+                ? tier
+                : Component.translatable("voidcraft.science.scan.progress", tier,
+                        Component.translatable(keyOf("voidcraft.science.tier", row.deepestReachable().name())),
+                        permillePercent(row.progressPermille()));
+        // Each fact in words, as the tactical plot words it: a field's name and the value exactly as
+        // disclosed, never a unit or a guess.
+        List<Component> parts = new ArrayList<>();
+        parts.add(scan);
+        row.disclosed().forEach(fact -> parts.add(ContactPlotPanel.factOf(fact)));
+        List<MutableComponent> detail = new ArrayList<>();
+        MutableComponent line = Component.empty().append(parts.get(0));
+        for (Component part : parts.subList(1, parts.size())) {
+            MutableComponent candidate = line.copy()
+                    .append(Component.translatable(ContactPlotPanel.FACT_SEPARATOR_KEY))
+                    .append(part);
+            if (font.width(Component.translatable("voidcraft.science.contact.facts", candidate)) <= TEXT_WIDTH) {
+                line = candidate;
+            } else {
+                detail.add(line);
+                line = Component.empty().append(part);
+            }
         }
-        return List.of(headline,
-                Component.translatable("voidcraft.science.contact.facts", String.join(", ", row.facts())));
+        detail.add(line);
+        List<Component> lines = new ArrayList<>();
+        lines.add(headline);
+        int kept = Math.min(detail.size(), MAX_DETAIL_ROWS);
+        for (int index = 0; index < kept; index++) {
+            boolean cut = index == kept - 1 && detail.size() > kept;
+            lines.add(Component.translatable("voidcraft.science.contact.facts", cut
+                    ? Component.translatable("voidcraft.plot.facts_more", detail.get(index))
+                    : detail.get(index)));
+        }
+        return lines;
     }
 
     private static Component solutionLine(ScienceHudPresentation.SolutionRow row) {

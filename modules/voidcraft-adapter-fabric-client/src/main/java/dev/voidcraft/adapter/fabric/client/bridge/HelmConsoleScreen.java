@@ -62,22 +62,23 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         super.init();
         int left = leftPos;
         int top = topPos + HelmConsolePanel.BUTTONS_TOP_OFFSET;
+        int pitch = HelmConsolePanel.BUTTON_ROW_PITCH;
         maneuver(left + 78, top, HelmManeuvers.FORWARD);
-        maneuver(left + 78, top + 22, HelmManeuvers.BACK);
+        maneuver(left + 78, top + pitch, HelmManeuvers.BACK);
         maneuver(left + 10, top, HelmManeuvers.PORT);
         maneuver(left + 146, top, HelmManeuvers.STARBOARD);
-        maneuver(left + 10, top + 22, HelmManeuvers.YAW_LEFT);
-        maneuver(left + 146, top + 22, HelmManeuvers.YAW_RIGHT);
-        maneuver(left + 10, top + 44, HelmManeuvers.UP);
-        maneuver(left + 78, top + 44, HelmManeuvers.ALL_STOP);
-        maneuver(left + 146, top + 44, HelmManeuvers.DOWN);
+        maneuver(left + 10, top + pitch, HelmManeuvers.YAW_LEFT);
+        maneuver(left + 146, top + pitch, HelmManeuvers.YAW_RIGHT);
+        maneuver(left + 10, top + 2 * pitch, HelmManeuvers.UP);
+        maneuver(left + 78, top + 2 * pitch, HelmManeuvers.ALL_STOP);
+        maneuver(left + 146, top + 2 * pitch, HelmManeuvers.DOWN);
         addRenderableWidget(Button.builder(
                 Component.translatable(HelmManeuvers.EMERGENCY_STOP.translationKey()), b -> {
                     if (minecraft != null && minecraft.gameMode != null) {
                         minecraft.gameMode.handleInventoryButtonClick(
                                 menu.containerId, HelmManeuvers.EMERGENCY_STOP.buttonId());
                     }
-                }).bounds(left + 10, top + 66, 196, 20).build());
+                }).bounds(left + 10, top + 3 * pitch, 196, HelmConsolePanel.BUTTON_HEIGHT).build());
     }
 
     private void maneuver(int x, int y, HelmManeuvers.Key key) {
@@ -85,7 +86,7 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
             if (minecraft != null && minecraft.gameMode != null) {
                 minecraft.gameMode.handleInventoryButtonClick(menu.containerId, key.buttonId());
             }
-        }).bounds(x, y, 60, 20).build());
+        }).bounds(x, y, 60, HelmConsolePanel.BUTTON_HEIGHT).build());
     }
 
     @Override

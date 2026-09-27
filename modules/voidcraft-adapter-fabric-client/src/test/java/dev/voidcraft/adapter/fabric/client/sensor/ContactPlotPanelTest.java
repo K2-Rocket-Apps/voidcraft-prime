@@ -148,10 +148,6 @@ class ContactPlotPanelTest {
     /** What the tests' page line names as the key to press; the real one is a live key-bind component. */
     private static final Component HINT = Component.literal("]");
 
-    /** The fields the plot draws as a region or an identity; the fact line never carries them. */
-    private static final Set<KnowledgeField> DRAWN = EnumSet.of(KnowledgeField.PRESENCE, KnowledgeField.BEARING,
-            KnowledgeField.RANGE_BAND, KnowledgeField.IFF_RELATION);
-
     private static Recorder draw(ScienceProjection report, LockTracker locks, AccessibilityConfig config, long tick) {
         return draw(report, locks, config, tick, 0);
     }
@@ -448,10 +444,9 @@ class ContactPlotPanelTest {
         for (ScanTier tier : ScanTier.values()) {
             Set<KnowledgeField> disclosed =
                     DisclosureMatrix.INSTANCE.disclosedAt(tier, EnumSet.allOf(CommandDomain.class));
+            // Every field, including the four the plot draws as geometry: the Science console words
+            // each disclosed fact through factOf, so none of them may reach a player as a raw key.
             for (KnowledgeField field : disclosed) {
-                if (DRAWN.contains(field)) {
-                    continue;
-                }
                 FieldDisclosure row = DisclosureMatrix.INSTANCE.row(field);
                 DisclosedValue value = switch (row.precisionAt(tier)) {
                     case EXISTENCE -> DisclosedValue.Existence.PRESENT;
