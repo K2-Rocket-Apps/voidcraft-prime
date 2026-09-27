@@ -317,6 +317,34 @@ class TacticalConsolePanelTest {
     // --------------------------------------------------------------------------------- tests
 
     @Test
+    @DisplayName("ADR-0067: the firing-feedback line sits between the weapons table and ordnance, inside its column")
+    void theFireFeedbackLineHasItsOwnRow() {
+        dev.voidcraft.model.firecontrol.FireResult hit = new dev.voidcraft.model.firecontrol.FireResult(9L,
+                dev.voidcraft.model.firecontrol.FireMount.WEAPON, 1,
+                dev.voidcraft.model.firecontrol.FireOutcome.HIT_SHIELD,
+                Optional.empty(), 0, dev.voidcraft.model.firecontrol.FireTargetRelation.DESIGNATED,
+                Optional.of(new ContactToken(TARGET)), Optional.of(ShieldRegion.AFT), 250, true, 0, 0, 0,
+                Optional.empty(), -1, -1, 128);
+        Recorder recorder = new Recorder();
+        TacticalConsolePanel.renderFireFeedback(recorder, LEFT, TOP,
+                dev.voidcraft.client.tactical.FireFeedbackPresentation.lineOf(Optional.of(hit), 60L), CONFIG);
+        TacticalConsolePanel.Slot slot = TacticalConsolePanel.feedbackSlot();
+        assertTrue(slot.y() >= TacticalConsolePanel.box(TacticalSection.Id.WEAPONS).bottom(), slot.toString());
+        assertTrue(slot.y() + TacticalConsolePanel.ROW <= TacticalConsolePanel.box(TacticalSection.Id.ORDNANCE).y(),
+                slot.toString());
+        Drawn value = recorder.lines.stream().filter(line -> line.role() == ConsoleTypography.VALUE)
+                .findFirst().orElseThrow(() -> new AssertionError(recorder.lines.toString()));
+        assertTrue(value.text().startsWith("W1 HIT SHIELD Tgt " + TARGET), value.text());
+        Drawn age = recorder.lines.stream().filter(line -> line.keys().contains("voidcraft.fire.age"))
+                .findFirst().orElseThrow();
+        assertEquals(TOP + slot.y(), value.y());
+        assertTrue(value.x() + value.width() <= age.x(), "the answer is cut short before its age, never under it");
+        assertTrue(age.x() + age.width() <= LEFT + slot.x() + slot.width(), "and the age ends inside the column");
+        assertEquals(ConsolePalette.stateArgb(ConsoleState.NORMAL, CONFIG), value.color(),
+                "a shield hit on the designated contact is drawn as the normal case");
+    }
+
+    @Test
     @DisplayName("the designated contact's lock is drawn by the shared lock indicator, and no other lock is")
     void theTargetLockIsDrawnByTheSharedIndicator() {
         LockTracker locks = tracker(
@@ -440,6 +468,8 @@ class TacticalConsolePanelTest {
     void buttonsFitAndDoNotOverlap() {
         List<TacticalConsolePanel.Slot> slots = new ArrayList<>(List.of(
                 TacticalConsolePanel.fireSlot(), TacticalConsolePanel.launchSlot(),
+                TacticalConsolePanel.weaponCycleSlot(), TacticalConsolePanel.fireAllSlot(),
+                TacticalConsolePanel.launcherCycleSlot(),
                 TacticalConsolePanel.pointDefenseSlot(0), TacticalConsolePanel.pointDefenseSlot(1),
                 TacticalConsolePanel.pointDefenseSlot(2), TacticalConsolePanel.designateSlot(),
                 TacticalConsolePanel.releaseSlot(), TacticalConsolePanel.plotSlot(),
@@ -474,6 +504,8 @@ class TacticalConsolePanelTest {
                 "a full legend page fits: " + region);
         List<TacticalConsolePanel.Slot> live = List.of(
                 TacticalConsolePanel.fireSlot(), TacticalConsolePanel.launchSlot(),
+                TacticalConsolePanel.weaponCycleSlot(), TacticalConsolePanel.fireAllSlot(),
+                TacticalConsolePanel.launcherCycleSlot(),
                 TacticalConsolePanel.pointDefenseSlot(0), TacticalConsolePanel.pointDefenseSlot(1),
                 TacticalConsolePanel.pointDefenseSlot(2), TacticalConsolePanel.designateSlot(),
                 TacticalConsolePanel.releaseSlot(), TacticalConsolePanel.plotSlot(),
@@ -622,6 +654,8 @@ class TacticalConsolePanelTest {
     void textAvoidsButtonsAndTheLockRow() {
         List<TacticalConsolePanel.Slot> slots = new ArrayList<>(List.of(
                 TacticalConsolePanel.fireSlot(), TacticalConsolePanel.launchSlot(),
+                TacticalConsolePanel.weaponCycleSlot(), TacticalConsolePanel.fireAllSlot(),
+                TacticalConsolePanel.launcherCycleSlot(),
                 TacticalConsolePanel.pointDefenseSlot(0), TacticalConsolePanel.pointDefenseSlot(1),
                 TacticalConsolePanel.pointDefenseSlot(2), TacticalConsolePanel.designateSlot(),
                 TacticalConsolePanel.releaseSlot(), TacticalConsolePanel.plotSlot(),

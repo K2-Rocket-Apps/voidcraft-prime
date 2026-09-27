@@ -20,6 +20,7 @@ import dev.voidcraft.model.lock.LockQuality;
 import dev.voidcraft.model.lock.LockQualityView;
 import dev.voidcraft.model.lock.TargetRef;
 import dev.voidcraft.model.projectile.FuseKind;
+import dev.voidcraft.model.projectile.ProjectileKey;
 import dev.voidcraft.model.projectile.GuidanceMode;
 import dev.voidcraft.model.projectile.ProjectileMotionMath;
 import dev.voidcraft.model.projectile.ProjectileState;
@@ -323,9 +324,23 @@ public final class ProjectileSystem implements ShipLifecycleListener {
             // anywhere). Both fuse kinds are therefore gated on the same arming check; only the
             // per-munition armDelayTicks value differs (a CONTACT torpedo arms slowly because it
             // starts touching its own hull, a PROXIMITY missile arms quickly because it starts
-            // clear of it). Issue #108 keeps this exactly: an unarmed round's swept path is not
-            // tested at all, whatever cells it crosses.
-            return false;
+            // clear of it).
+            //
+            // What the arming delay never meant is that a round is a ghost until then. An unarmed
+            // round that meets any hull but its own launcher's stops there, as a dud: no warhead,
+            // no damage request (ADR-0067). Its own hull is still not tested, so a round leaving its
+            // tube cannot dud against the ship that fired it.
+            ShipKey owner = movedState.ownerShip();
+            Optional<ShipSegmentSweep.Contact> met = ShipSegmentSweep.firstContact(
+                    shipLocator, shipState, blocks, dimension, previousPosition, movedState.position(),
+                    ship -> !ship.equals(owner));
+            if (met.isEmpty()) {
+                return false;
+            }
+            projectiles.remove(movedState.key());
+            notifyDud(new ProjectileDudEvent(movedState.key(), dimension, met.orElseThrow().point(),
+                    met.orElseThrow().ship().ship(), tick));
+            return true;
         }
         ShipHandle handle;
         WorldPoint impact;
@@ -369,7 +384,7 @@ public final class ProjectileSystem implements ShipLifecycleListener {
                 DamageIngress.EXTERNAL,
                 warhead.blastRadiusCells(),
                 0,
-                "projectile:" + movedState.key(),
+                causeRef(movedState.key()),
                 // Minted by the damage pipeline against the struck ship, not the launch command's
                 // own sequence: see DamageState.mintRequestSequence for the restart defect that
                 // made the difference matter.
@@ -379,6 +394,17 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         projectiles.remove(movedState.key());
         notifyImpact(new ProjectileImpactEvent(movedState.key(), dimension, impact, tick));
         return true;
+    }
+
+    /**
+     * The cause reference a round's detonation request carries, and the one identity a listener can
+     * match that request to its round by.
+     *
+     * @param key the round
+     * @return its cause reference
+     */
+    public static String causeRef(ProjectileKey key) {
+        return "projectile:" + Objects.requireNonNull(key, "key");
     }
 
     /**
@@ -426,6 +452,17 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         effectHook.ifPresent(hook -> {
             try {
                 hook.onImpact(event);
+            } catch (RuntimeException failed) {
+                recordHookFailure();
+            }
+        });
+    }
+
+    /** Tells the registered presentation hook, if any, about one round that stopped as a dud. */
+    private void notifyDud(ProjectileDudEvent event) {
+        effectHook.ifPresent(hook -> {
+            try {
+                hook.onDud(event);
             } catch (RuntimeException failed) {
                 recordHookFailure();
             }

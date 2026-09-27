@@ -311,6 +311,8 @@ final class ScenarioHarness {
     final ShipAlertConditions alertConditions;
     final ScenarioDamageLedger scenarioDamage = new ScenarioDamageLedger();
     final ScenarioSystems systems;
+    /** ADR-0067: what became of each seat's presses, wired exactly as VoidcraftBootstrap wires it. */
+    final dev.voidcraft.domain.firecontrol.FireResultLedger fireResults;
 
     /** Every drain answer, oldest first. */
     final List<CommandAcknowledgement> drained = new ArrayList<>();
@@ -319,6 +321,15 @@ final class ScenarioHarness {
     private long lastAlertRefresh = Long.MIN_VALUE;
 
     ScenarioHarness() {
+        this(dev.voidcraft.application.damage.UnclaimedShips.PROTECTED);
+    }
+
+    /**
+     * @param unclaimed what a ship no claim names answers: production's default is {@code OPEN}
+     *     (ADR-0067 D6); the scenarios' own tests keep Issue #23's {@code PROTECTED}, since every
+     *     ship they fight is scoped-claimed anyway
+     */
+    ScenarioHarness(dev.voidcraft.application.damage.UnclaimedShips unclaimed) {
         // Published thrust moves the hull, so a Helm burn is a maneuver here as it is live.
         world.integratePublishedWrenches(true);
         // Standing in for the packed-ice pad's friction: live, All Stop leaves a hull with no
@@ -383,7 +394,7 @@ final class ScenarioHarness {
         try {
             Path claims = Files.createTempFile("voidcraft-scenario-claims-", ".txt");
             Files.deleteIfExists(claims);
-            protection = new DamageProtectionRuntime(claims);
+            protection = new DamageProtectionRuntime(claims, unclaimed);
             protection.reload();
         } catch (IOException failed) {
             throw new AssertionError("could not prepare the claim file location", failed);
@@ -527,8 +538,19 @@ final class ScenarioHarness {
         stationBus.register(new ShieldFrequencyHandler(shieldPower));
         stationBus.register(new ShieldReinforcementHandler(shieldPower));
         stationBus.register(new ShieldColourHandler(shieldPower));
-        stationBus.register(new WeaponFireHandler(registry, weapons));
-        stationBus.register(new LauncherFireHandler(registry, launchers));
+        fireResults = new dev.voidcraft.domain.firecontrol.FireResultLedger(
+                registry, dev.voidcraft.domain.firecontrol.SeatContacts.of(knowledge, targetDesignations),
+                (ship, mount) -> allocation.last(ship)
+                        .map(view -> view.attached().get(mount))
+                        .map(share -> share.served() == 0)
+                        .orElse(true));
+        weapons.addShotObserver(fireResults);
+        damage.addSubmitObserver(fireResults);
+        damage.addOutcomeObserver(fireResults);
+        projectiles.addEffectHook(fireResults);
+        pointDefense.addEffectHook(fireResults);
+        stationBus.register(new WeaponFireHandler(registry, weapons, fireResults));
+        stationBus.register(new LauncherFireHandler(registry, launchers, fireResults));
         stationBus.register(new PointDefenseModeHandler(registry, pointDefense));
         stationBus.register(new SensorModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetSelectionHandler(
@@ -580,6 +602,7 @@ final class ScenarioHarness {
         stationDriver.bind(world.directory());
         List<CommandAcknowledgement> answers = stationDriver.ingest(tick);
         drained.addAll(answers);
+        fireResults.observeDrain(answers, tick);
         if (scenarios != null) {
             scenarios.tick(answers);
         }
@@ -618,7 +641,7 @@ final class ScenarioHarness {
         locks.tick(tick);
         for (ShipHandle ship : world.directory().activeShips()) {
             weapons.resolveFire(ship, tick);
-            launchers.resolveLaunches(ship, tick);
+            fireResults.launched(launchers.resolveLaunches(ship, tick), tick);
         }
         projectiles.tick(FakeShipWorld.OVERWORLD, tick);
         for (ShipHandle ship : world.directory().activeShips()) {
@@ -626,6 +649,7 @@ final class ScenarioHarness {
         }
         damageDriver.resolve();
         damageDriver.commit();
+        fireResults.endTick(tick);
         for (ShipHandle ship : world.directory().activeShips()) {
             decompression.commit(ship, tick);
             airlocks.commit(ship, tick);

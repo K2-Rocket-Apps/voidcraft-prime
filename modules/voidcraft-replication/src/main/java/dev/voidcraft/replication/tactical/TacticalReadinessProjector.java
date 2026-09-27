@@ -7,9 +7,9 @@ import dev.voidcraft.contract.tactical.PointDefenseMountReadiness;
 import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import dev.voidcraft.contract.tactical.WeaponMountReadiness;
 import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.firecontrol.ArmamentSlots;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
-import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
@@ -85,12 +85,10 @@ public final class TacticalReadinessProjector {
         List<WeaponMountReadiness> weapons = new ArrayList<>();
         int omittedWeapons = 0;
         int slot = 0;
-        for (ComponentRecord record : components.byCapability(ship, WeaponTypes.WEAPON_MOUNT)) {
-            if (!(record.extension().orElse(null) instanceof WeaponExtension)) {
-                // Not a mount this report can describe, so not one it counts either: the slot
-                // numbering and the omitted count cover exactly the rows the report could carry.
-                continue;
-            }
+        // Slot order is ArmamentSlots' — the one numbering the Fire key resolves W1 by — so the row
+        // the console labels W1 is the mount the key fires. It counts only mounts this report can
+        // describe, so the slot numbering and the omitted count cover exactly the rows it could carry.
+        for (ComponentRecord record : ArmamentSlots.weapons(components, ship)) {
             slot++;
             if (weapons.size() == TacticalReadinessProjection.MAXIMUM_WEAPONS) {
                 omittedWeapons++;
@@ -102,12 +100,7 @@ public final class TacticalReadinessProjector {
         int omittedLaunchers = 0;
         slot = 0;
         List<ComponentRecord> magazines = components.byCapability(ship, LauncherTypes.MAGAZINE_CAPABILITY);
-        for (ComponentRecord record : components.byCapability(ship, LauncherTypes.LAUNCHER_CAPABILITY)) {
-            if (!(record.extension().orElse(null) instanceof LauncherExtension)) {
-                // Not a mount this report can describe, so not one it counts either: the slot
-                // numbering and the omitted count cover exactly the rows the report could carry.
-                continue;
-            }
+        for (ComponentRecord record : ArmamentSlots.launchers(components, ship)) {
             slot++;
             if (launchers.size() == TacticalReadinessProjection.MAXIMUM_LAUNCHERS) {
                 omittedLaunchers++;

@@ -30,14 +30,25 @@ public final class WeaponFireHandler implements StationCommandHandler {
 
     private final ComponentRegistry components;
     private final WeaponSystem weapons;
+    private final FireCommandObserver observer;
 
     /**
      * @param components the registry stage 9 resolves against
      * @param weapons the authoritative weapon system
      */
     public WeaponFireHandler(ComponentRegistry components, WeaponSystem weapons) {
+        this(components, weapons, FireCommandObserver.NONE);
+    }
+
+    /**
+     * @param components the registry stage 9 resolves against
+     * @param weapons the authoritative weapon system
+     * @param observer told the weapon system's own answer to every command, with its detail
+     */
+    public WeaponFireHandler(ComponentRegistry components, WeaponSystem weapons, FireCommandObserver observer) {
         this.components = Objects.requireNonNull(components, "components");
         this.weapons = Objects.requireNonNull(weapons, "weapons");
+        this.observer = Objects.requireNonNull(observer, "observer");
     }
 
     @Override
@@ -70,6 +81,8 @@ public final class WeaponFireHandler implements StationCommandHandler {
                 WeaponCommandOrigin.SERVER, command.envelope().ship(), weapon, aim,
                 StationAttackPrincipal.from(command),
                 command.envelope().sequence(), command.tick());
+        observer.onWeaponFireCommand(command.session().key(), command.envelope().sequence(),
+                command.envelope().ship().ship(), weapon, result.fault(), command.tick());
         if (result.isAvailable()) {
             return Optional.empty();
         }

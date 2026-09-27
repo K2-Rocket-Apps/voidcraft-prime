@@ -206,6 +206,15 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   screenshot harnesses; `verification/fleet-battle/` films `scenario fleet 5` fought from the
   Endeavour's Tactical console, and `verification/enemy-gallery/` photographs the enemy hulls'
   industrial dressing (ADR-0063 D12) in `shield-stress` and `dogfight`.
+- **Fire results** (ADR-0067): every Tactical fire or launch press is answered to its seat on
+  `voidcraft:fire_result` — HIT SHIELD/HULL/OWN HULL, MISS, NOT AUTHORISED, REFUSED with its reason,
+  LAUNCHED, DUD — and logged with server ship keys by `voidcraft/fire-result` (DEBUG, or INFO with
+  `-Dvoidcraft.bridgeDiagnostics=true`). It is the first thing to read when "the weapon fired and
+  nothing happened". `-Dvoidcraft.damage.unclaimed=open|protected` (default `open`) decides whether a
+  ship no claim names can be damaged. See [`docs/tactical-console.md`](docs/tactical-console.md)
+  ("Firing feedback"), [`docs/damage-protection.md`](docs/damage-protection.md) and
+  [ADR-0067](docs/decisions/0067-fire-result-channel.md); `BlockBuiltBlindFireIntegrationTest` is
+  the in-process proof on two hand-built ships.
 - `/voidcraftdev timescale <0.1-1.0>|reset` slows **Voidcraft's simulation, not the server**, for
   watching a fight: the whole P0–P10 pipeline runs only on the server ticks an integer accumulator
   admits, and the Voidcraft tick is the server tick minus the ticks skipped, so every cooldown,

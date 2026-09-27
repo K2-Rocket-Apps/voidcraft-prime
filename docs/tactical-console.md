@@ -17,6 +17,7 @@ on one screen with no scrolling.
 │  Tgt 7   Scan classified 99%               │  W1 spin  ~ CYCLE 3s       ! 100% low  !! 200%   │
 │  Sol 100% shield emitter stale             │  W2 spin  !! OVERHEAT      ! 100% low  !! 200%   │
 │  Rng 16/16   Brg 338°–360°                 │  W3 beam  !! NO PWR        !! 15% cut  ! 65%     │
+│                                            │ » W1 HIT SHIELD Tgt 7 aft held -250        2s  │
 │  Size 16/16   IFF 4/4                      │ ORDNANCE                   Mag        Heat      │
 │  Mot moving   Conf ~ 30% 60s               │  L1 torp  ~ CYCLE 5s       3/4 +10s   !! 200%   │
 │  Plot vague                                │  L2 msl   ! MAG EMPTY      ! 0/12 +3s  !! 100%   │
@@ -30,7 +31,7 @@ on one screen with no scrolling.
 │  Freq ~ UNKNOWN (role)                     │                                                │
 │ EWAR                                       │                                                │
 │  Intf !! severe   Jammed ! 1 of 2          │                                                │
-│ [Next target] [Release]                    │ [Fire W1][Launch L1][off][auto][man]           │
+│ [Next target] [Release]                    │ [Fire W1][▸][All][Launch L1][▸][off][auto][man]│
 └────────────────────────────────────────────┴────────────────────────────────────────────────┘
 ```
 
@@ -49,11 +50,12 @@ command kind; the shield colour control (below) submits the one kind added since
 
 ## Where every value comes from
 
-The console reads three per-observer projections, and nothing else:
+The console reads four per-observer projections, and nothing else:
 
 - **SR**: `voidcraft:science_report`, the `ScienceProjection` type.
 - **BR**: `voidcraft:bridge_readout`, the `BridgeReadoutProjection` type.
 - **TR**: `voidcraft:tactical_readiness`, the `TacticalReadinessProjection` type.
+- **FR**: `voidcraft:fire_result`, the `FireResultProjection` type: this seat's own press results.
 
 It never reads server state directly, even on an integrated server.
 
@@ -76,6 +78,7 @@ It never reads server state directly, even on an integrated server.
 | Target shields | Freq | SR contact field `SHIELD_FREQUENCY_EXACT` (gated to `SENSORS`, so always UNKNOWN for Tactical) |
 | Weapons | Status (READY / CYCLE / CHARGE / NO PWR / OVERHEAT / OFFLINE) | TR `weapons[i].blocking`, `cooldownSeconds`, `power` |
 | Weapons | Cap (charge and feed) / Heat | TR `weapons[i].capacitorPermille` + `power`, `heatPermille` + `alarm` |
+| Weapons | Firing feedback (`»` line) | FR `voidcraft:fire_result` latest result (ADR-0067) |
 | Ordnance | Status (ARMED / CYCLE / OVERHEAT / MAG EMPTY / NO MAG / OFFLINE / MAG OFF) | TR `launchers[i].blocking`, `cooldownSeconds`, `magazine.operational` |
 | Ordnance | Mag | TR `launchers[i].magazine` (`rounds`, `capacity`, `reloadSeconds`) |
 | Ordnance | Heat | TR `launchers[i].heatPermille` + `alarm` |
@@ -109,7 +112,47 @@ negative case for every section.
 
 **Fire W1** and **Launch L1** aim their mount along the axis it was built facing, and **Launch**
 names the ship behind the seat's current designation as the round's target (Issue #235,
-`TacticalFirePresets`). Designate with **Next target** first: a launch with nothing designated, or
+`TacticalFirePresets`). A beam fires along its mount's facing whether or not anything is designated
+or locked — blind fire — and strikes whatever its line meets.
+
+**Every mount can be fired** (ADR-0067). The `▸` beside **Fire** selects the next weapon slot (W1, W2,
+...) and the `▸` beside **Launch** the next launcher; the key's own label says which it will fire.
+**All** fires every weapon that is ready now, one command per mount (or every mount, when none is
+ready, so each says why). The keys send a slot (`BUTTON_TACTICAL_WEAPON_SLOT_BASE + slot - 1`,
+`BUTTON_TACTICAL_LAUNCHER_SLOT_BASE + slot - 1`, `BUTTON_TACTICAL_FIRE_ALL`), and the server resolves
+it through `ArmamentSlots` — the one numbering the readiness rows use, ordered by component key — so
+the key labelled W2 fires the row labelled W2, before and after a restart. The firing keys answer the
+mouse only: a vanilla button kept focus after a click and pressed itself again on Space or Enter,
+which re-sent the last Launch while the console was open.
+
+## Firing feedback
+
+The line under the weapons table (`»`) is the server's answer to this seat's last fire or launch
+press, from `voidcraft:fire_result` and nothing else — never from the tracer the client drew. It is
+coloured by outcome for six seconds, then dimmed, with its age at the right, and gone after a minute;
+hover it for the whole line when the row cuts it short.
+
+| Line | Means |
+|---|---|
+| `W1 HIT SHIELD Tgt 7 aft held -250` | the shot struck contact 7's aft face, which absorbed 250 and held |
+| `W1 HIT SHIELD Tgt 7 aft DOWN -180` | the same, and that shot collapsed the face |
+| `W1 HIT HULL Tgt 7 via aft (-40): 2 gone 3 hit 1 sys` | through a face that gave way: blocks destroyed, damaged, systems struck |
+| `W1 HIT HULL Tgt 4 NOT DESIGNATED ...` | it struck a contact other than the designated one |
+| `W1 HIT HULL unknown hull ...` | it struck a ship this seat holds no contact on |
+| `W1 HIT OWN HULL ours: ...` | the mount faces into its own ship |
+| `W1 MISS faces port, Tgt 7 38° off axis` | the line met nothing; the mount faces port, and the seat believes its target is 38° off that axis |
+| `W1 MISS faces bow, Tgt 7 260 m > 128 m reach` | the designated target is beyond the beam's reach |
+| `W1 NOT AUTHORISED (claims protect it)` | the struck ship's damage claims refuse this player; nothing on it changed ([`damage-protection.md`](damage-protection.md)) |
+| `W1 REFUSED: OUT OF ARC`, `NO POWER`, `NO CHARGE (capacitor charging)`, `OVERHEATED`, `MOUNT OFFLINE`, `NOT AT THE CONSOLE` ... | nothing fired, and why |
+| `W1 NOT READY: cycling 1s` | still cycling from the last shot |
+| `L1 REFUSED: NO TARGET DESIGNATED` / `LOCK REQUIRED` | a guided round needs a target |
+| `L1 LAUNCHED Tgt 7` → `L1 HIT SHIELD Tgt 7 ...` | a round in flight, then how it ended |
+| `L1 DUD (hit unarmed)`, `L1 INTERCEPTED`, `L1 MISSED (out of range)` | how a round ended without detonating on anything |
+
+A struck ship is named only by this seat's own contact token (the number the target section and lock
+indicator show), and only when the seat holds a contact on it. The face's remaining charge is not
+shown: it is Science's knowledge (ADR-0031), not the gunner's. Press-time refusals that used to go to
+the action bar, under the open console, now appear here too. Designate with **Next target** first: a launch with nothing designated, or
 with a designation whose contact the seat has lost, is refused on the console as `NO_DESIGNATION`
 and nothing is sent. Whether the round then steers well is the lock's business, not the button's:
 guidance quality comes from the best lock the ship's crew holds on that target. A launcher with
@@ -165,7 +208,7 @@ player looking at it ([ADR-0063 D13](decisions/0063-shield-balance-impact-locali
 
 | Control or value | Why | Follow-up |
 |---|---|---|
-| Firing or setting any mount other than slot 1 | Only primary-mount commands are wired | #211 |
+| Setting a point-defense mount other than slot 1 | Only the primary point-defense mount's mode is wired | #211 |
 | Numeric shield allocation weights | These are `POWER`-domain detail and belong on Engineering (ADR-0047 D3); Tactical is shown whether each region is fed | — |
 | An engaged seat inside ADR-0003 p95 at the widest | The Science report re-sends its whole knowledge set on each structural change | #210 |
 

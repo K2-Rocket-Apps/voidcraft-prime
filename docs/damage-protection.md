@@ -37,6 +37,23 @@ Launched projectiles retain the resolved principal through flight and detonation
 protection decision is never persisted as an
 approval; retries, restarts, and delayed effects check the current claim.
 
+## Ships nobody has claimed (ADR-0067 D6)
+
+A claim — a file line, or a scope a trusted server system opened — always decides for the ship it
+names. `-Dvoidcraft.damage.unclaimed` decides for every other ship, which on a server with no claim
+file is every ship a player built:
+
+- `open` (**the default**): any server-attributed attacker may damage an unclaimed ship. A hit with no
+  attributed attacker is still `ATTACKER_UNKNOWN`.
+- `protected`: Issue #23's original refusals — `PROTECTION_UNCONFIGURED` with no file,
+  `CLAIM_UNKNOWN` for a ship a file does not name.
+
+The server logs the setting at startup. Protecting every unclaimed ship by default meant a player
+could build and arm a ship, fire on another and see nothing happen to it, with no in-game way to learn
+why. A shot the claims refuse now reaches its Tactical seat as `NOT AUTHORISED`
+([`tactical-console.md`](tactical-console.md)), so an operator who chooses `protected` leaves players
+an answer. To protect particular ships under `open`, claim them in the file.
+
 ## Scoped claims for ships the server created itself
 
 A developer scenario ([ADR-0058](decisions/0058-one-command-combat-scenarios.md)) creates its own
@@ -45,7 +62,7 @@ ships and must say who may shoot at them without rewriting the operator's file.
 created, under a scope (one scenario run) that revokes them all at once. The policy consults a
 scoped claim only for a ship the file does not name: a grant for a ship the file claims is refused,
 one scope cannot take another's ship, at most 64 ships hold scoped claims, and with no file and no
-scoped claim a hit is still `PROTECTION_UNCONFIGURED`. Nothing grants a scoped claim outside
+scoped claim a hit is `PROTECTION_UNCONFIGURED` under `protected` and allowed under `open`. Nothing grants a scoped claim outside
 `/voidcraftdev scenario`, which needs `-Dvoidcraft.devCommands=true` and permission level 4.
 
 ## Live verification

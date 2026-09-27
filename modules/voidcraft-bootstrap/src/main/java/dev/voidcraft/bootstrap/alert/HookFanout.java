@@ -80,6 +80,11 @@ public final class HookFanout {
             public void onSnapshot(ProjectileSnapshotEvent event) {
                 each(all, hook -> hook.onSnapshot(event));
             }
+
+            @Override
+            public void onDud(dev.voidcraft.domain.projectile.ProjectileDudEvent event) {
+                each(all, hook -> hook.onDud(event));
+            }
         };
     }
 

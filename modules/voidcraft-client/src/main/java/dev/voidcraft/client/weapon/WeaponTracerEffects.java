@@ -1,11 +1,13 @@
 package dev.voidcraft.client.weapon;
 
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.weapon.WeaponTracerStyle;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * The client's bounded set of beam tracers currently visible.
@@ -65,7 +67,26 @@ public final class WeaponTracerEffects {
     public void accept(
             long shipId, ModelPoint origin, ModelPoint endpoint, boolean hit,
             int weaponKindOrdinal, long nowTick) {
+        accept(shipId, origin, endpoint, hit, weaponKindOrdinal, nowTick, Optional.empty());
+    }
+
+    /**
+     * Records one resolved fire attempt, with the world-space span the server resolved it at, which
+     * a renderer draws from when it is not rendering the firing ship (ADR-0067).
+     *
+     * @param shipId the renderer's identity for the firing ship
+     * @param origin the mount's ship-local firing point
+     * @param endpoint the ray's ship-local terminus, hit or max-range miss
+     * @param hit whether the shot found a solid cell
+     * @param weaponKindOrdinal the mount's {@code WeaponKind} ordinal, which selects the style
+     * @param nowTick the current client tick
+     * @param worldSpan the same two points in world space, when the server sent them
+     */
+    public void accept(
+            long shipId, ModelPoint origin, ModelPoint endpoint, boolean hit,
+            int weaponKindOrdinal, long nowTick, Optional<WorldSpan> worldSpan) {
         Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(worldSpan, "worldSpan");
         Objects.requireNonNull(endpoint, "endpoint");
         WeaponTracerStyle style = WeaponTracerStyle.forOrdinal(weaponKindOrdinal);
         prune(nowTick);
@@ -80,7 +101,21 @@ public final class WeaponTracerEffects {
                 weaponKindOrdinal,
                 nowTick,
                 style.lifetimeTicks(),
-                style.flashLifetimeTicks()));
+                style.flashLifetimeTicks(),
+                worldSpan));
+    }
+
+    /**
+     * A shot's two committed points in world space, as the server resolved them.
+     *
+     * @param origin the firing point
+     * @param endpoint the terminus
+     */
+    public record WorldSpan(WorldPoint origin, WorldPoint endpoint) {
+        public WorldSpan {
+            Objects.requireNonNull(origin, "origin");
+            Objects.requireNonNull(endpoint, "endpoint");
+        }
     }
 
     /**
@@ -126,6 +161,7 @@ public final class WeaponTracerEffects {
      * @param lifetimeTicks how many ticks the beam stays visible
      * @param flashLifetimeTicks how many ticks the muzzle and impact flashes stay visible; shorter
      *     than {@code lifetimeTicks}, so the flashes are always gone first
+     * @param worldSpan the shot in world space, for a renderer not rendering the firing ship
      */
     public record Tracer(
             long shipId,
@@ -135,11 +171,16 @@ public final class WeaponTracerEffects {
             int weaponKindOrdinal,
             long startTick,
             long lifetimeTicks,
-            long flashLifetimeTicks) {
+            long flashLifetimeTicks,
+            Optional<WorldSpan> worldSpan) {
+
+        /** The share of a beam's life it burns at full brightness before it starts to fade. */
+        public static final double HOLD_SHARE = 0.4;
 
         public Tracer {
             Objects.requireNonNull(origin, "origin");
             Objects.requireNonNull(endpoint, "endpoint");
+            Objects.requireNonNull(worldSpan, "worldSpan");
             if (lifetimeTicks <= 0) {
                 throw new IllegalArgumentException(
                         "lifetimeTicks must be positive, got " + lifetimeTicks);
@@ -164,6 +205,19 @@ public final class WeaponTracerEffects {
          */
         public double remainingFraction(long nowTick, double partialTick) {
             return remaining(nowTick, partialTick, lifetimeTicks);
+        }
+
+        /**
+         * How bright the beam is drawn: full for the first {@link #HOLD_SHARE} of its life, then fading
+         * linearly to nothing at expiry. A beam that fades from its first frame reads as a flicker; one
+         * that holds and then fades reads as a discharge.
+         *
+         * @param nowTick the current client tick
+         * @param partialTick the fraction of the current tick already elapsed, {@code [0, 1]}
+         * @return {@code 1.0} while held, falling to {@code 0.0} at expiry
+         */
+        public double beamBrightness(long nowTick, double partialTick) {
+            return Math.min(1.0, remainingFraction(nowTick, partialTick) / (1.0 - HOLD_SHARE));
         }
 
         /**

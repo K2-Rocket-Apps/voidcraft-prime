@@ -10,10 +10,31 @@ public final class DamageProtectionRuntime {
     private final Path file;
     private final DamageClaimRegistry claims = new DamageClaimRegistry();
     private final ScopedDamageClaims scoped = new ScopedDamageClaims();
-    private final ProtectionPolicy policy = DamageProtectionPolicies.configured(claims, scoped);
+    private final UnclaimedShips unclaimed;
+    private final ProtectionPolicy policy;
 
+    /**
+     * A runtime that protects every unclaimed ship, as Issue #23 first composed it.
+     *
+     * @param file the operator's claim file
+     */
     public DamageProtectionRuntime(Path file) {
+        this(file, UnclaimedShips.PROTECTED);
+    }
+
+    /**
+     * @param file the operator's claim file
+     * @param unclaimed what a ship no claim names answers (ADR-0067 D6)
+     */
+    public DamageProtectionRuntime(Path file, UnclaimedShips unclaimed) {
         this.file = Objects.requireNonNull(file, "file");
+        this.unclaimed = Objects.requireNonNull(unclaimed, "unclaimed");
+        this.policy = DamageProtectionPolicies.configured(claims, scoped, unclaimed);
+    }
+
+    /** @return what a ship no claim names answers */
+    public UnclaimedShips unclaimed() {
+        return unclaimed;
     }
 
     public ProtectionPolicy policy() {

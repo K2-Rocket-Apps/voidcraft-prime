@@ -36,6 +36,34 @@ square's visible corners. Both passes stay additive-blended, and the second pass
 entirely on a frame where nothing drawn has a flash quad (every live tracer at `CORE_ONLY` or
 `CULLED`).
 
+## How long, how wide, and from where (ADR-0067)
+
+The owner's report from the Endeavour's bridge was that a shot could not be seen at all. Three
+reasons, each fixed from the same committed geometry:
+
+- **Lifetime and fade.** A turret burns 14 ticks (0.7 s) and a spinal 20 (1.0 s), both held at full
+  brightness for the first 40% of their life and then faded (`Tracer.beamBrightness`). Half a second
+  that faded from its first frame read as a one-frame flicker. The turret's 20-tick cycle is still
+  longer than its beam, so one mount never has two beams up.
+- **Pixel floors, in the target being drawn.** The core, glow and flashes now hold 0.75, 2 and 4 px
+  half widths at range (`WeaponTracerStyle.MIN_*_PIXELS`), like the far-field ribbon always did. The
+  floor reads the height of the viewport the pass is drawing into (`GlStateManager.Viewport`), not the
+  window: inside the main viewscreen's 512×288 pass the window height made every floor about four
+  times too thin, and a turret's glow at 90 m was a texel and a half. A floor only ever widens what
+  would otherwise vanish; in a full window at the same range nothing changes
+  (`WeaponTracerGeometryTest`).
+- **A ship this client is not rendering.** `voidcraft:weapon_fire` now also carries the shot's two
+  points in world space (106 bytes). A client with the firing ship loaded draws from its render
+  transform, as before; one without it — an enemy beyond the range the client is sent ships at — draws
+  the same committed points through the identity, and plays the discharge and impact there. The shot
+  used to vanish, sound and sparks included.
+
+The terminus is still the server's: a shot that stopped at a shield bubble ends at the bubble, one
+that struck a block ends at that block's face, and one that met nothing reaches its maximum range. A
+tracer that visibly runs *through* a ship is therefore evidence the server resolved no contact with
+it — which the firing seat's console now says in words (MISS, with the direction the mount faces)
+rather than leaving to be inferred from a picture.
+
 ## Where the geometry comes from
 
 `WeaponTracerGeometry` is the whole coordinate-space boundary of the effect, and the only place
