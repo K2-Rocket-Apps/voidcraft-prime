@@ -7,6 +7,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 
 /** The scenario manager as the developer command gateway reaches it. */
@@ -29,9 +30,10 @@ public final class ScenarioControl implements DevScenarioControl {
     }
 
     @Override
-    public List<String> start(String id, DimensionKey dimension, WorldPoint origin, float yaw, Optional<UUID> player) {
+    public List<String> start(String id, DimensionKey dimension, WorldPoint origin, float yaw, Optional<UUID> player,
+            OptionalInt size) {
         try {
-            return manager.start(id, new ScenarioStartRequest(dimension, origin, yaw, player));
+            return manager.start(id, new ScenarioStartRequest(dimension, origin, yaw, player, size));
         } catch (ScenarioException refused) {
             throw new DevCommandException("refused: " + refused.getMessage());
         }

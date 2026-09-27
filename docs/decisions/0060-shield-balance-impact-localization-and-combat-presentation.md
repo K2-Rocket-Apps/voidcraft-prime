@@ -9,20 +9,22 @@
 - **Amends:** [ADR-0021](0021-shield-power-overcharge-collapse.md)'s default balance
   (`ShieldTuning.defaults()`), keeping its original by name; [ADR-0022](0022-shield-frequency-warfare-and-impact-feedback.md)'s
   default shield frequency; [ADR-0023](0023-client-shield-impact-presentation.md)'s anchor and effect
-  lifetimes, and **supersedes its D2** ("a ship-enclosing bubble is unrepresentable") with D10; [ADR-0043](0043-point-defense-engagement-presentation.md) D5's beam row (48 → 84 quads);
-  [ADR-0058](0058-one-command-combat-scenarios.md) by adding two scenarios and a per-scenario arena
-  guard.
+  lifetimes, and **supersedes its D2** ("a ship-enclosing bubble is unrepresentable") with D10;
+  [ADR-0043](0043-point-defense-engagement-presentation.md) D5's beam row (48 → 84 quads);
+  [ADR-0058](0058-one-command-combat-scenarios.md) by adding three scenarios, a per-scenario arena
+  guard and a per-scenario size.
 - **Developer guide:** [`docs/quick-combat-scenarios.md`](../quick-combat-scenarios.md) ("Shield
-  stress", "Sandbox — the Endeavour"); [`docs/dev-commands.md`](../dev-commands.md) ("Shield
-  balance profiles", "Flying the Endeavour by hand").
+  stress", "Sandbox — the Endeavour", "Fleet action"); [`docs/dev-commands.md`](../dev-commands.md)
+  ("Shield balance profiles", "Flying the Endeavour by hand").
 - **Verification:** `ShieldStressScenarioIntegrationTest`, `SandboxScenarioIntegrationTest`,
   `CrossHullBeamIntegrationTest` (field interception, both ways), `ShieldBubbleShapeTest`,
   `ShieldBubbleGeometryTest`, `ShieldBubbleTextureTest`, `ShieldImpactRenderBenchmarkTest`,
   `ShieldImpactSurfaceTest`, `ShieldImpactEffectsTest`, `ShieldStrikeMemoryTest`,
   `WeaponTracerGeometryTest`, `WeaponTracerStyleTest`, `EngineeringConsoleLayoutTest`,
-  `ConsoleRowFlowTest`, every build; `verification/shield-bubble/` (real client screenshots and a
-  video of the drone's real beams on the Endeavour's bubble) and `verification/sandbox-tour/` (every
-  console, opened and pressed in a real client).
+  `ConsoleRowFlowTest`, `FleetScenarioIntegrationTest`, `FleetGeometryCorvetteTest`, every build;
+  `verification/shield-bubble/` (real client screenshots and a video of the drone's real beams on
+  the Endeavour's bubble) and `verification/sandbox-tour/` (every console, opened and pressed in a
+  real client).
 
 ## Context
 
@@ -179,7 +181,7 @@ would hide which one was hit. This decision supersedes D2 and keeps its reason:
   drawn on its own. An impact starts at the point the shot met the bubble
   (`ShieldBubbleShape.impactPoint`: the committed anchor carried back out along its face's normal,
   exact except where the face clamped the anchor near a corner) and spreads a fraction of the way
-  round set by severity (0.14 to 0.42, a collapse's front 0.60) over 16 ticks, fading over 40. A collapse flickers the whole
+  round set by severity (0.10 to 0.40, a collapse's front 0.55) over 12 ticks, fading over 26. A collapse flickers the whole
   bubble in and out for three seconds — beats of two to eight ticks, so the flicker survives any
   frame rate — and burns brightest over the face that fell. A recovery re-forms it from that face, and a
   strained face breathes a dim glow over itself (`ShieldBubbleSpec.Kind`). The alert HUD still names
@@ -187,10 +189,15 @@ would hide which one was hit. This decision supersedes D2 and keeps its reason:
 - **The look.** A cube-sphere grid of 10 × 10 cells a face (600 quads at most) carries a periodic
   tile of mottled cloud and fine veins (`scripts/render-shield-bubble-texture.py`, 128 × 128,
   repeating). The bubble is brighter seen edge on, and it swells and sinks by 3 % of its smallest
-  radius as a front passes. It is green, `0x5CF08A` (sky blue `0x56B4E9` for colour-safe viewers),
-  with the hit's severity colour at its origin. A camera-facing halo and a white-hot core
-  (`ShieldBubbleGeometry.flares`) mark the point of impact; they flash and fade faster than the
-  glow, timed by the effect store's existing core layer.
+  radius as a front passes. It is green, `0x5CF08A` (sky blue `0x56B4E9` for colour-safe viewers).
+  The field itself is kept **thin and transparent**: an impact lights the field around it only to
+  its severity's peak (0.35 to 1.0 of a low ceiling). The point of impact burns separately and far
+  brighter, as a **hot spot** (`ShieldBubbleSpec.hotSpot`, 0.5 to 1.0) within 45 % of the impact's
+  reach, in the hit's severity colour. The owner chose this after comparing two captures: the first
+  (thin), and a second where the whole field was brightened ("a solid glowing dome"). A
+  camera-facing halo and a white-hot core (`ShieldBubbleGeometry.flares`) mark the point of
+  impact too; they flash and fade faster than the glow, timed by the effect store's existing core
+  layer.
 - **The face patches are gone.** `ShieldRippleGeometry` and its test were removed; nothing draws a
   flat patch. `ShieldImpactEffects` still keeps one entry per region with the same lifetimes, caps
   and coalescing; its `ShieldRippleSpec` now feeds the flare and the strain.
@@ -201,6 +208,26 @@ would hide which one was hit. This decision supersedes D2 and keeps its reason:
   on this session's 4-vCPU cloud container. The unit sphere is laid out once, and a vertex outside
   an event's reach is skipped before any trigonometry. That halved an earlier build, measured at
   p50 0.57 ms in the same harness.
+
+## Decision D11 — `scenario fleet [count]`: a scenario may take a size
+
+The owner asked for their ship against "like 5 other ships, or I get to choose in the command".
+`ScenarioDefinition.size()` lets a scenario declare one number a starter may type after its name
+(`ScenarioSize`: what it counts, its range, its default). `ScenarioManager` checks it against that
+range and refuses it for a scenario that declares none, and the run reads it as
+`ScenarioContext.size()`. `/voidcraftdev scenario <name> <count>` passes it; three numbers are
+still a console position.
+
+`FleetScenario` (1 to 8 corvettes, default 5) builds the sandbox's crewless *Endeavour* — the
+setup is shared, `SandboxScenario.endeavour` — and corvettes laid on her from ahead, both beams,
+astern and her quarters. A fixed mount aims with its hull and Tactical fires the primary mount along
+its own axis, so the corvette ahead meets her nose to nose and the rest need her to turn.
+`Blueprint.turned` faces a hull any quarter, and `FleetGeometry.corvetteLayout` places the turret
+on the line to its aim cell. A corvette's power runs down its centre line at the turret's height
+(`ScenarioHulls.corvette`), so a beam down its axis or across its middle cuts it. It is out when
+its turret is destroyed, or when it has spent its charge and the allocation serves it 0 W for three
+scores in a row (`PowerShedReason.ISOLATED` when the line is cut). Scripted gunners press Fire in
+turn and do nothing else; they are not enemy AI.
 
 ## Consequences and known limitations
 

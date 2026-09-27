@@ -106,6 +106,51 @@ public final class Blueprint {
         return mirror;
     }
 
+    /**
+     * This blueprint turned about the vertical so that what faced {@code +X} faces {@code forward}:
+     * a quarter turn for {@link BlockFacing#SOUTH} or {@link BlockFacing#NORTH}, a half turn for
+     * {@link BlockFacing#WEST}. Every block's facing turns with it. Unlike {@link #mirroredX} this is
+     * a rotation, so a hull keeps its handedness.
+     *
+     * @param forward where {@code +X} should point; horizontal
+     * @return the turned copy
+     */
+    public Blueprint turned(BlockFacing forward) {
+        Objects.requireNonNull(forward, "forward");
+        if (forward == BlockFacing.UP || forward == BlockFacing.DOWN) {
+            throw new IllegalArgumentException("a hull turns about the vertical only, not to face " + forward);
+        }
+        Blueprint turned = new Blueprint();
+        for (Map.Entry<BlockCell, Placement> block : blocks.entrySet()) {
+            BlockCell cell = block.getKey();
+            Placement placement = block.getValue();
+            turned.blocks.put(turn(cell, forward), new Placement(placement.type(),
+                    placement.facing().map(facing -> turn(facing, forward))));
+        }
+        return turned;
+    }
+
+    /** Where a cell goes when {@code +X} turns to face {@code forward}. */
+    static BlockCell turn(BlockCell cell, BlockFacing forward) {
+        return switch (forward) {
+            case EAST -> cell;
+            case SOUTH -> new BlockCell(-cell.z(), cell.y(), cell.x());
+            case WEST -> new BlockCell(-cell.x(), cell.y(), -cell.z());
+            case NORTH -> new BlockCell(cell.z(), cell.y(), -cell.x());
+            default -> throw new IllegalArgumentException("not horizontal: " + forward);
+        };
+    }
+
+    /** Where a block's facing goes when {@code +X} turns to face {@code forward}. */
+    static BlockFacing turn(BlockFacing facing, BlockFacing forward) {
+        if (facing == BlockFacing.UP || facing == BlockFacing.DOWN) {
+            return facing;
+        }
+        BlockFacing[] clockwise = {BlockFacing.EAST, BlockFacing.SOUTH, BlockFacing.WEST, BlockFacing.NORTH};
+        int by = java.util.Arrays.asList(clockwise).indexOf(forward);
+        return clockwise[(java.util.Arrays.asList(clockwise).indexOf(facing) + by) % 4];
+    }
+
     private static BlockFacing mirrorX(BlockFacing facing) {
         return switch (facing) {
             case EAST -> BlockFacing.WEST;

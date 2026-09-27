@@ -13,6 +13,7 @@ public final class ScenarioCatalog {
                 .register(new AmbushScenario())
                 .register(new DamageControlScenario())
                 .register(new ShieldStressScenario())
-                .register(new SandboxScenario());
+                .register(new SandboxScenario())
+                .register(new FleetScenario());
     }
 }

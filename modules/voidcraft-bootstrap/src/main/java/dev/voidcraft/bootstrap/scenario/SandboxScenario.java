@@ -111,31 +111,7 @@ public final class SandboxScenario implements ScenarioDefinition {
         run.monitor(keeper::observe);
         List<ScenarioStep> steps = new ArrayList<>();
         steps.add(ScenarioBuild.survey());
-        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "endeavour-pad", r -> {
-            BlockCell at = r.context().requireSite().cell(0, 1, 0);
-            return BlockRegion.between(new BlockCell(at.x() - 14, at.y() - 1, at.z() - 22),
-                    new BlockCell(at.x() + 14, at.y() - 1, at.z() + 34));
-        }));
-        steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, ENDEAVOUR,
-                r -> r.context().requireSite().cell(0, 1, 0),
-                (r, ship) -> ship.plateCentre(), (r, ship) -> EndeavourHull.blueprint(), fitted()));
-        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "endeavour-built", "announce the ship", r -> r.beat(
-                ENDEAVOUR + " built: " + EndeavourHull.blueprint().size() + " blocks, "
-                        + r.context().systems().registry().recordsOf(endeavour.ship(r.context()).key()).size()
-                        + " components discovered, " + EndeavourHull.CONSOLES + " consoles bound")));
-
-        // The one moment anybody sits aboard: cap the cores, then stand down.
-        steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "setup-engineer", endeavour,
-                EnumSet.of(CombatSteps.Station.ENGINEERING)));
-        steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, "endeavour-cores", endeavour, CORE_CAP_WATTS));
-        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "setup-engineer-leaves",
-                "stand the setup engineer down", r -> {
-                    ScenarioContext ctx = r.context();
-                    ctx.crew().release(endeavour.engineer(), ctx.now());
-                    endeavour.engineer = null;
-                    r.beat(ENDEAVOUR + ": the setup engineer stood down; every console is free");
-                }));
-
+        steps.addAll(endeavour(endeavour));
         // The drone, on the line of her beam turret.
         BlockCell[] dronePlate = new BlockCell[1];
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "drone-place", "measure where the drone stands", r -> {
@@ -173,15 +149,7 @@ public final class SandboxScenario implements ScenarioDefinition {
             }
             r.note("damage claims scoped to " + ctx.scope() + " for " + actor);
         }));
-        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "airlock", "find the port airlock", r -> {
-            ScenarioContext ctx = r.context();
-            ScenarioShip ship = endeavour.ship(ctx);
-            keeper.controller = new ScenarioReadouts(ctx.systems())
-                    .componentAt(ship.key(), AtmosphereTypes.AIRLOCK_CONTROLLER,
-                            ship.local(EndeavourHull.AIRLOCK_CONTROLLER))
-                    .map(ComponentRecord::key)
-                    .orElseThrow(() -> new ScenarioException(ENDEAVOUR + "'s airlock controller was not discovered"));
-        }));
+        steps.add(keeper.find(endeavour));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "briefing", "tell the player where everything is",
                 r -> briefing(r, endeavour, keeper)));
 
@@ -190,6 +158,42 @@ public final class SandboxScenario implements ScenarioDefinition {
                 HOLD_TICKS + 1, held -> { },
                 held -> held.stepElapsedTicks() >= HOLD_TICKS ? StepOutcome.goTo("yours") : StepOutcome.CONTINUE,
                 held -> "the Endeavour is yours; /voidcraftdev scenario stop takes her away"));
+        return steps;
+    }
+
+    /**
+     * The Endeavour's pad, build and fitting, and the one moment anybody sits aboard her: a setup
+     * engineer caps her cores and stands down, leaving every console free.
+     *
+     * @param endeavour her crew record, whose setup engineer is released again
+     * @return the setup steps
+     */
+    static List<ScenarioStep> endeavour(CrewedShip endeavour) {
+        List<ScenarioStep> steps = new ArrayList<>();
+        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "endeavour-pad", r -> {
+            BlockCell at = r.context().requireSite().cell(0, 1, 0);
+            return BlockRegion.between(new BlockCell(at.x() - 14, at.y() - 1, at.z() - 22),
+                    new BlockCell(at.x() + 14, at.y() - 1, at.z() + 34));
+        }));
+        steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, ENDEAVOUR,
+                r -> r.context().requireSite().cell(0, 1, 0),
+                (r, ship) -> ship.plateCentre(), (r, ship) -> EndeavourHull.blueprint(), fitted()));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "endeavour-built", "announce the ship", r -> r.beat(
+                ENDEAVOUR + " built: " + EndeavourHull.blueprint().size() + " blocks, "
+                        + r.context().systems().registry().recordsOf(endeavour.ship(r.context()).key()).size()
+                        + " components discovered, " + EndeavourHull.CONSOLES + " consoles bound")));
+
+        // The one moment anybody sits aboard: cap the cores, then stand down.
+        steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "setup-engineer", endeavour,
+                EnumSet.of(CombatSteps.Station.ENGINEERING)));
+        steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, "endeavour-cores", endeavour, CORE_CAP_WATTS));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "setup-engineer-leaves",
+                "stand the setup engineer down", r -> {
+                    ScenarioContext ctx = r.context();
+                    ctx.crew().release(endeavour.engineer(), ctx.now());
+                    endeavour.engineer = null;
+                    r.beat(ENDEAVOUR + ": the setup engineer stood down; every console is free");
+                }));
         return steps;
     }
 
@@ -266,6 +270,26 @@ public final class SandboxScenario implements ScenarioDefinition {
      */
     static final class Keeper {
         ComponentKey controller;
+
+        /**
+         * The step that finds her port airlock's controller, which this keeper then cycles.
+         *
+         * @param endeavour her crew record
+         * @return the step
+         */
+        ScenarioStep find(CrewedShip endeavour) {
+            return ScenarioStep.act(ScenarioLifecycle.SETUP, "airlock", "find the port airlock", r -> {
+                ScenarioContext ctx = r.context();
+                ScenarioShip ship = endeavour.ship(ctx);
+                controller = new ScenarioReadouts(ctx.systems())
+                        .componentAt(ship.key(), AtmosphereTypes.AIRLOCK_CONTROLLER,
+                                ship.local(EndeavourHull.AIRLOCK_CONTROLLER))
+                        .map(ComponentRecord::key)
+                        .orElseThrow(() -> new ScenarioException(
+                                ENDEAVOUR + "'s airlock controller was not discovered"));
+            });
+        }
+
         private Zone last = Zone.ELSEWHERE;
         private long lastRequest = Long.MIN_VALUE / 2;
         private AirlockSide lastSide;

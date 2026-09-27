@@ -4,6 +4,7 @@ import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 
 /**
@@ -29,7 +30,7 @@ public interface DevScenarioControl {
 
         @Override
         public List<String> start(String id, DimensionKey dimension, WorldPoint origin, float yaw,
-                Optional<UUID> player) {
+                Optional<UUID> player, OptionalInt size) {
             throw new DevCommandException("no scenarios are available on this server");
         }
 
@@ -56,9 +57,11 @@ public interface DevScenarioControl {
      * @param origin the asker's position
      * @param yaw the asker's facing
      * @param player the asker, if a player
+     * @param size the number typed after the scenario's name, if any
      * @return lines to show
      */
-    List<String> start(String id, DimensionKey dimension, WorldPoint origin, float yaw, Optional<UUID> player);
+    List<String> start(String id, DimensionKey dimension, WorldPoint origin, float yaw, Optional<UUID> player,
+            OptionalInt size);
 
     /** @return lines to show */
     List<String> stop();

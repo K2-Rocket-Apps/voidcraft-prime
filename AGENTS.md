@@ -186,7 +186,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   the hull is touched while every face is up. `/voidcraftdev scenario sandbox` builds the
   *Endeavour* — every console role on one bridge, a main viewscreen, a working airlock the scenario
   cycles as the player walks up to it — with **nobody aboard** and an unguarded arena, plus a
-  shielded target drone, for testing every console by hand. `-Dvoidcraft.shieldTuning=issue21`
+  shielded target drone, for testing every console by hand. `/voidcraftdev scenario fleet [count]`
+  puts the same crewless *Endeavour* against 1 to 8 scripted corvettes (5 by default) laid on her
+  from every side, scored from committed state (`FleetScenarioIntegrationTest`).
+  `-Dvoidcraft.shieldTuning=issue21`
   selects Issue #21's original shield balance (the canonical cascade smokes pass it). See
   [`docs/quick-combat-scenarios.md`](docs/quick-combat-scenarios.md),
   [`docs/dev-commands.md`](docs/dev-commands.md) ("Shield balance profiles", "Flying the Endeavour

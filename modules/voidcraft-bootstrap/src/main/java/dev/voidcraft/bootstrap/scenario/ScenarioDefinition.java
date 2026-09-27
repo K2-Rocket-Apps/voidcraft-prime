@@ -36,6 +36,16 @@ public interface ScenarioDefinition {
     }
 
     /**
+     * How many of something a starter may choose, typed after the scenario's name; a scenario with
+     * none refuses a number.
+     *
+     * @return the size it takes, or empty
+     */
+    default java.util.Optional<ScenarioSize> size() {
+        return java.util.Optional.empty();
+    }
+
+    /**
      * The steps one run follows, in order.
      *
      * @param run the run, whose context the steps act through

@@ -134,6 +134,18 @@ public final class ScenarioReadouts {
     }
 
     /**
+     * What the committed allocation did for one load this tick: its demand, what it was served,
+     * and why it was short. A load that demanded nothing this tick is not in the allocation.
+     *
+     * @param ship the ship
+     * @param component the load
+     * @return its share, or empty when it demanded nothing
+     */
+    public Optional<PowerConsumerShare> share(ShipKey ship, ComponentKey component) {
+        return systems.allocation().last(ship).map(view -> view.attached().get(component));
+    }
+
+    /**
      * Generation available to the network a component sits on.
      *
      * @param ship the ship

@@ -13,9 +13,10 @@ pasting or scripting.
 /voidcraftdev scenario damage-control   a hull cascade, the repair, and the comeback
 /voidcraftdev scenario shield-stress    two gunboats drain, collapse and re-collapse a shielded target
 /voidcraftdev scenario sandbox          the Endeavour, every console on her bridge, nobody aboard: fly her yourself
+/voidcraftdev scenario fleet [count]    you alone on the Endeavour against 1-8 corvettes (5 if you give no count)
 /voidcraftdev scenario status           name, elapsed time, phase, the step it is waiting on, crews, cost
 /voidcraftdev scenario stop             ends it and removes everything it built
-/voidcraftdev scenario <name> <x> <y> <z>   from the server console: stage it beside a position
+/voidcraftdev scenario <name> <x> <y> <z> [count]   from the server console: stage it beside a position
 ```
 
 The suite needs permission level 4 (`/op`). One scenario runs at a time. A finished or failed
@@ -185,6 +186,46 @@ you — may damage either ship.
 It stands until `/voidcraftdev scenario stop`, which removes both ships, their pads and force-loads,
 the damage claims, and puts your game mode back.
 
+## Fleet action — you against the corvettes
+
+`/voidcraftdev scenario fleet` fields five; `/voidcraftdev scenario fleet 3` fields three. Any number
+from 1 to 8 works. The number after the name is the scenario's own size, and a scenario that takes
+none refuses it.
+
+The *Endeavour* is the sandbox's ship with nobody aboard. Board her through the port airlock, as
+in the sandbox, and fight her from her own consoles. The corvettes stand round her in this order,
+each with its beam turret laid on her hull:
+
+| # | Where | Facing her from |
+|---|---|---|
+| 1 | dead ahead, 70 m | her bow: nose to nose with her own turret |
+| 2 | off her port beam, 58 m | the west |
+| 3 | off her starboard beam, 58 m | the east |
+| 4 | dead astern, 64 m | her stern |
+| 5–8 | off her quarters and bows, 78 m | west and east, further out |
+
+Their gunners fire in turn, one shot every 1.5 s across the fleet: with five, each fires about every
+eight seconds. Her shields take it face by face. `scenario status` lists every face, and Engineering's
+allocation rows move power to the faces under fire.
+
+**Fighting back.** Her beam turret is fixed on her nose and fires along it, so it bears on Corvette 1
+from the start. For any other corvette, turn her with Helm's yaw keys until her nose points at it.
+Then designate it from Science or Tactical and fire from Tactical. Torpedoes do not arm inside about
+150 m, and every corvette is closer than that.
+
+**Winning.** Each corvette's power runs straight down its centre line: two warp cores, a conduit,
+the turret, all at the height of her own turret. A beam fired back down its line hits the turret,
+and a beam across its middle cuts the line. A corvette is **out** once its turret is destroyed, or
+once it has spent its charge and the allocation serves it nothing for half a second (isolated from
+its cores, or with no cores left). The battle ends in **victory** when every corvette is out, and
+in **defeat** when her last warp core is gone. After fifteen minutes it is called **undecided**.
+Every one of those is read from committed state.
+
+`FleetScenarioIntegrationTest` fights `fleet 3` on every build. It checks all three are built and
+crewed, that their fire reaches her shields, and that a player at her Tactical console puts
+Corvette 1 out while the other two keep fighting. It also checks that stopping gives everything
+back, that `fleet 9` is refused, and that `sandbox 2` is refused.
+
 ## What you see
 
 You are switched to Creative where you stand — never moved, never spectator — so you can fly freely
@@ -263,3 +304,4 @@ Things worth knowing before you type it in a world you care about:
 | — | Damage claims let each side's gunners hit only the other side's ships, never their own side's; in `sandbox`, only you may damage either ship |
 | The airlock cycle, its pump, pressure interlock and doors (`AirlockSystem`) | In `sandbox`, the scenario requests the cycle when you walk up to the lock, as a door sensor would, because a pressure door has no handle; it reads where you stand and never moves you |
 | — | `shield-stress` gunboats and the `sandbox` drone are hulls built for the test (a stone-cored, belt-armoured target), not ships a player designed |
+| The corvettes' shots, shields and power, and when one is out of the fight (its turret destroyed or starved) | In `fleet`, the corvettes' gunners are scripted seats pressing Fire in turn; they neither aim nor manoeuvre, because a fixed mount aims with its hull and a corvette has no helm. They are **not** enemy AI (#46, #47) |

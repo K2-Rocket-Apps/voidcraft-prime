@@ -386,11 +386,14 @@ public interface DevCommandGateway {
      * @param origin where the asker stands, or the position the console named
      * @param yawDegrees which way the asker faces; the arena is tried there first
      * @param player the player who asked, who becomes the observer; empty from the console
+     * @param size the number typed after the name, such as how many enemy ships; empty for the
+     *     scenario's default, and refused by a scenario that takes none
      * @return the lines to show
-     * @throws DevCommandGatewayException when the name is unknown or another scenario is running
+     * @throws DevCommandGatewayException when the name is unknown, the number is out of range, or
+     *     another scenario is running
      */
-    List<String> scenarioStart(
-            String id, DimensionKey dimension, WorldPoint origin, float yawDegrees, Optional<UUID> player);
+    List<String> scenarioStart(String id, DimensionKey dimension, WorldPoint origin, float yawDegrees,
+            Optional<UUID> player, java.util.OptionalInt size);
 
     /**
      * Stops the running scenario and gives back everything it took from the world.

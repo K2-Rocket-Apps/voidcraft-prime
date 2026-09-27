@@ -434,6 +434,57 @@ public final class ScenarioHulls {
         return ship;
     }
 
+    /**
+     * The fleet scenario's corvette, facing {@code +X} ({@link Blueprint#turned} faces it anywhere
+     * else): a beam turret on its bow, two warp cores, one shield emitter on its bow face, and a
+     * Tactical and an Engineering console in a plated cabin.
+     *
+     * <p>Its power runs straight down its centre line at the turret's height: cores, conduit,
+     * turret. So whatever it is laid on can cut it. A beam fired back down its own line hits the
+     * turret and then the trunk, and a beam across its middle, from a ship that has turned to bring
+     * her guns to bear, cuts the trunk. Either leaves the turret with no power, which is how a
+     * corvette stops fighting. Nobody decides that but the damage and power systems.
+     *
+     * @param layout where the turret stands, plate-relative
+     * @return the blueprint, relative to the plate centre
+     */
+    public static Blueprint corvette(RaiderLayout layout) {
+        int ly = Math.max(2, layout.launcherY());
+        int lz = layout.launcherZ();
+        int top = ly + 2;
+        int back = -9;
+        Blueprint ship = new Blueprint();
+        for (int x : new int[] {back, 0}) {
+            for (int z : new int[] {lz - 3, lz + 3}) {
+                ship.set(new BlockCell(x, 0, z), STONE);
+            }
+        }
+        ship.fill(new BlockCell(back, 1, lz - 3), new BlockCell(0, top, lz + 3), PLATING);
+        for (int x = back + 1; x <= -1; x++) {
+            for (int y = 2; y <= top - 1; y++) {
+                for (int z = lz - 2; z <= lz + 2; z++) {
+                    ship.clear(new BlockCell(x, y, z));
+                }
+            }
+        }
+        ship.fill(new BlockCell(1, 1, lz - 1), new BlockCell(1, ly - 1, lz + 1), PLATING);
+        for (int x = back + 1; x <= -1; x++) {
+            ship.set(new BlockCell(x, top - 1, lz - 3), LIGHT_STRIP);
+            ship.set(new BlockCell(x, top - 1, lz + 3), LIGHT_STRIP);
+        }
+        // The trunk, on the centre line at the turret's height.
+        ship.set(new BlockCell(-7, ly, lz), PowerTypes.REACTOR_CORE_BLOCK);
+        ship.set(new BlockCell(-6, ly, lz), PowerTypes.REACTOR_CORE_BLOCK);
+        for (int x = -5; x <= 0; x++) {
+            ship.set(new BlockCell(x, ly, lz), PowerTypes.CONDUIT_BLOCK);
+        }
+        ship.set(new BlockCell(1, ly, lz), WeaponTypes.BEAM_MOUNT_BLOCK, BlockFacing.EAST);
+        ship.set(new BlockCell(0, ly, lz + 1), ShieldEmitterTypes.EMITTER_BLOCK);
+        ship.set(new BlockCell(-3, 2, lz - 2), TACTICAL_CONSOLE, BlockFacing.EAST);
+        ship.set(new BlockCell(-7, 2, lz + 2), ENGINEERING_CONSOLE, BlockFacing.WEST);
+        return ship;
+    }
+
     private ScenarioHulls() {
     }
 }

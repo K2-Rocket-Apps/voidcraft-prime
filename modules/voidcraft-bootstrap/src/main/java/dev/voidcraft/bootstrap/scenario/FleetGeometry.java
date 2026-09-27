@@ -101,6 +101,67 @@ public final class FleetGeometry {
     }
 
     /**
+     * Which way a ship laid on a bearing faces: toward the point it stands off.
+     *
+     * @param bearingDegrees 0, 90, 180 or 270, as {@link #plateOnBearing} takes them
+     * @return {@code EAST} from due west, {@code SOUTH} from due north, and so on
+     */
+    public static dev.voidcraft.model.space.BlockFacing facingFrom(double bearingDegrees) {
+        long quarter = Math.round(((bearingDegrees % 360.0) + 360.0) % 360.0 / 90.0) % 4;
+        if (Math.abs(bearingDegrees / 90.0 - Math.rint(bearingDegrees / 90.0)) > 1.0e-9) {
+            throw new IllegalArgumentException("a fixed mount faces a whole quarter; bearing " + bearingDegrees);
+        }
+        return switch ((int) quarter) {
+            case 0 -> dev.voidcraft.model.space.BlockFacing.EAST;
+            case 1 -> dev.voidcraft.model.space.BlockFacing.SOUTH;
+            case 2 -> dev.voidcraft.model.space.BlockFacing.WEST;
+            default -> dev.voidcraft.model.space.BlockFacing.NORTH;
+        };
+    }
+
+    /**
+     * The pad a corvette stands on, around its plate: its hull runs back from its bow mount, so the
+     * pad reaches further behind the plate than ahead of it, whichever way it faces.
+     *
+     * @param plate the plate's centre cell
+     * @param facing which way the corvette faces
+     * @return the pad volume, one layer under the plate
+     */
+    public static BlockRegion corvettePad(BlockCell plate, dev.voidcraft.model.space.BlockFacing facing) {
+        BlockCell a = Blueprint.turn(new BlockCell(-12, 0, -7), facing);
+        BlockCell b = Blueprint.turn(new BlockCell(4, 0, 7), facing);
+        return BlockRegion.between(
+                new BlockCell(plate.x() + Math.min(a.x(), b.x()), plate.y() - 1, plate.z() + Math.min(a.z(), b.z())),
+                new BlockCell(plate.x() + Math.max(a.x(), b.x()), plate.y() - 1, plate.z() + Math.max(a.z(), b.z())));
+    }
+
+    /**
+     * Where a corvette's turret stands, in its unturned blueprint, so that once turned to face
+     * {@code facing} it fires straight down the line to the aim point.
+     *
+     * @param frame the assembled corvette's frame
+     * @param plateCentre its plate centre, ship-local
+     * @param aim the point it is laid on
+     * @param facing which way it faces
+     * @return the turret's plate-relative height and its offset across the unturned hull
+     */
+    public static ScenarioHulls.RaiderLayout corvetteLayout(ShipFrame frame, BlockCell plateCentre, WorldPoint aim,
+            dev.voidcraft.model.space.BlockFacing facing) {
+        ModelPoint local = frame.toModel(aim);
+        int dx = (int) Math.floor(local.x()) - plateCentre.x();
+        int dy = (int) Math.floor(local.y()) - plateCentre.y();
+        int dz = (int) Math.floor(local.z()) - plateCentre.z();
+        int across = switch (facing) {
+            case EAST -> dz;
+            case SOUTH -> -dx;
+            case WEST -> -dz;
+            case NORTH -> dx;
+            default -> throw new IllegalArgumentException("not horizontal: " + facing);
+        };
+        return new ScenarioHulls.RaiderLayout(dy, across);
+    }
+
+    /**
      * The pad a raider stands on, around its plate.
      *
      * @param plate the plate's centre cell
