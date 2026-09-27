@@ -52,6 +52,12 @@ one gravity straight up in the world, on top of whatever the key asks for, so:
   pushes down); **Emergency Stop** damps her to rest in the air.
 - A pilot who stands up from the Helm leaves a flying ship **holding station** (stick centred,
   velocity damped, weight carried) instead of falling; a ship that never lifted off stays idle.
+- **She keeps herself level.** In hover, every axis you are not pressing is held: pitch and roll are
+  brought back to level (world-up), and yaw is damped. Hold Pitch Up and she pitches; let go and she
+  levels. Without this a climb tipped over on the small torque left between the solve's centre of mass
+  and the one Valkyrien Skies integrates about (live: 37° in a four-second climb, then over on her
+  back). When the thrusters cannot give everything at once, attitude comes first, then weight
+  support, then the maneuver you asked for.
 - Weight support is not a maneuver: it is left out of the main engines' 15° alignment test, so
   Forward still uses the main engines while she hovers. A hull with nothing that pushes up is not
   asked for support at all, so ships without lift engines fly exactly as before.

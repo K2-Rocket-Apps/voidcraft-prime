@@ -62,6 +62,17 @@ allocator correctly returned zero throttle, `INFEASIBLE`. Two further defects sa
   damped, supported) instead of dropping it; a ship that never flew stays `IDLE`.
 - **D5. Pitch and roll keys** (`BUTTON_HELM_ATTITUDE_BASE` 80..83) join yaw, right-handed like it:
   pitch up is −X, roll to port is −Z. In hover, differential lift gives both.
+- **D6. Hover holds her level.** Weight support carries a hull and holds nothing about how she sits;
+  live run 8 lifted the Endeavour level and then watched her pitch to 37° in a four-second climb and
+  88° by the next key, the pilot thrown off the Helm, with the allocator asking 20 kN·m against a
+  0.15 rad/s pitch. `FlightController.stabilise` therefore adds, under hover, a PD toward level on
+  pitch and roll (heading proportional gain on the tilt, angular damping gain on the rate) and rate
+  damping on yaw, on every axis the pilot is not pressing — a pressed axis is left to the stick, and
+  releasing it levels her. `allocateAttitudeFirst` also measures the attitude it can hold while carrying
+  the support (a lift bank makes a pitch couple only by pushing unevenly), where measuring it with
+  zero force had let the climb pass on half the pitch torque asked for. `EndeavourLevelFlightTest`
+  weighs and turns her by her own blocks (the fake engine can now integrate rotation), kicks her with
+  the live pitch rate during UP, and holds her under 6° and level again at All Stop.
 
 ## Consequences
 
