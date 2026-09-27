@@ -62,7 +62,6 @@ public final class AmbushScenario implements ScenarioDefinition {
         CrewedShip warden = new CrewedShip(WARDEN);
         CrewedShip raiderA = new CrewedShip(RAIDER_A);
         CrewedShip raiderB = new CrewedShip(RAIDER_B);
-        List<CrewedShip> fleet = List.of(warden, raiderA, raiderB);
         run.monitor(CombatSteps.narrator(warden, true));
         run.monitor(CombatSteps.narrator(raiderA, true));
         run.monitor(CombatSteps.narrator(raiderB, true));
@@ -82,9 +81,6 @@ public final class AmbushScenario implements ScenarioDefinition {
         String[] proof = {""};
         List<ScenarioStep> steps = new ArrayList<>();
         steps.add(ScenarioBuild.survey());
-        steps.add(ScenarioBuild.watch("watch-build",
-                r -> DogfightScenario.centreOf(r.context().requireSite().cell(-34, 22, -38)),
-                r -> DogfightScenario.centreOf(r.context().requireSite().cell(0, 8, 0))));
         steps.addAll(DogfightScenario.warship(ScenarioLifecycle.SETUP, WARDEN,
                 r -> r.context().requireSite().cell(0, 1, 0), 10));
         steps.addAll(DogfightScenario.raider(ScenarioLifecycle.SETUP, RAIDER_A, WARDEN, 0.0));
@@ -103,7 +99,6 @@ public final class AmbushScenario implements ScenarioDefinition {
         steps.add(CombatSteps.claims(ScenarioLifecycle.SETUP, "claims", List.of(warden), List.of(raiderA, raiderB)));
 
         // Both raiders find the Warden, and she finds both of them.
-        steps.add(CombatSteps.cut("watch-warden", warden, raiderB, fleet, CombatSteps.SHOT_HOLD_TICKS));
         steps.add(CombatSteps.awaitContact("warden-sees-a", warden, raiderA, ScanTier.DEEP));
         steps.add(CombatSteps.awaitContact("warden-sees-b", warden, raiderB, ScanTier.BETTER));
         for (CrewedShip raider : List.of(raiderA, raiderB)) {
@@ -139,7 +134,6 @@ public final class AmbushScenario implements ScenarioDefinition {
                 }));
 
         // The Warden answers A first.
-        steps.add(CombatSteps.cut("watch-a", raiderA, warden, fleet, CombatSteps.SHOT_HOLD_TICKS));
         steps.add(CombatSteps.designate("warden-designate-a", warden, raiderA));
         steps.add(CombatSteps.awaitLock("warden-lock-a", warden, raiderA));
         steps.add(CombatSteps.fire("warden-beam-a", warden, raiderA));
@@ -150,7 +144,6 @@ public final class AmbushScenario implements ScenarioDefinition {
                 EnumSet.of(RepairKind.CONDUIT, RepairKind.COMPONENT), DevCascadeHull.CRITICAL_CONDUIT_CELL, 8));
 
         // Target change: B, while both raiders keep firing.
-        steps.add(CombatSteps.cut("watch-b", raiderB, warden, fleet, CombatSteps.SHOT_HOLD_TICKS));
         steps.add(CombatSteps.designate("warden-designate-b", warden, raiderB));
         steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "target-change", "announce the target change",
                 r -> r.beat("Warden: TARGET CHANGE - Raider A to Raider B")));

@@ -53,14 +53,10 @@ public final class DamageControlScenario implements ScenarioDefinition {
     public List<ScenarioStep> script(ScenarioRun run) {
         CrewedShip resolute = new CrewedShip(RESOLUTE);
         CrewedShip raider = new CrewedShip(RAIDER);
-        List<CrewedShip> fleet = List.of(resolute, raider);
         run.monitor(CombatSteps.narrator(resolute));
         run.monitor(CombatSteps.narrator(raider));
         List<ScenarioStep> steps = new ArrayList<>();
         steps.add(ScenarioBuild.survey());
-        steps.add(ScenarioBuild.watch("watch-build",
-                r -> DogfightScenario.centreOf(r.context().requireSite().cell(-34, 22, -38)),
-                r -> DogfightScenario.centreOf(r.context().requireSite().cell(0, 8, 0))));
         steps.addAll(DogfightScenario.warship(ScenarioLifecycle.SETUP, RESOLUTE,
                 r -> r.context().requireSite().cell(0, 1, 0), 10));
         steps.addAll(DogfightScenario.raider(ScenarioLifecycle.SETUP, RAIDER, RESOLUTE, 0.0));
@@ -75,7 +71,6 @@ public final class DamageControlScenario implements ScenarioDefinition {
         steps.add(CombatSteps.claims(ScenarioLifecycle.SETUP, "claims", List.of(resolute), List.of(raider)));
 
         // The attack.
-        steps.add(CombatSteps.cut("watch-resolute", resolute, raider, fleet, CombatSteps.SHOT_HOLD_TICKS));
         steps.add(CombatSteps.awaitContact("raider-sensors", raider, resolute, ScanTier.DEEP));
         steps.add(CombatSteps.designate("raider-designate", raider, resolute));
         steps.add(CombatSteps.awaitLock("raider-lock", raider, resolute));
@@ -99,7 +94,6 @@ public final class DamageControlScenario implements ScenarioDefinition {
         steps.add(CombatSteps.provenThrust("thrust-restored", resolute));
 
         // The comeback.
-        steps.add(CombatSteps.cut("watch-raider", raider, resolute, fleet, CombatSteps.SHOT_HOLD_TICKS));
         steps.add(CombatSteps.awaitContact("resolute-sensors", resolute, raider, ScanTier.DEEP));
         steps.add(CombatSteps.designate("resolute-designate", resolute, raider));
         steps.add(CombatSteps.awaitLock("resolute-lock", resolute, raider));
