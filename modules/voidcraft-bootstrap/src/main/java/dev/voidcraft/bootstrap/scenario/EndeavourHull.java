@@ -98,7 +98,14 @@ public final class EndeavourHull {
 
     // ------------------------------------------------------------------ engineering
 
-    public static final List<BlockCell> WARP_CORE = List.of(new BlockCell(-1, 2, -8), new BlockCell(1, 2, -8));
+    /**
+     * Four cores round the conduit column: 1800 W at the 450 W cap. Two were not enough — the
+     * launcher and the point-defense mount each draw 400 W while they charge, and with 900 W the
+     * allocator had nothing left for the emitters, life support or the hull camera, so five shield
+     * faces sat empty and the main viewscreen read UNPOWERED.
+     */
+    public static final List<BlockCell> WARP_CORE = List.of(new BlockCell(-1, 2, -8), new BlockCell(1, 2, -8),
+            new BlockCell(0, 2, -9), new BlockCell(0, 2, -7));
     public static final BlockCell ENGINEERING_AFT = new BlockCell(4, 2, -8);
     public static final List<BlockCell> STORAGE = List.of(new BlockCell(-5, 2, -11), new BlockCell(-6, 2, -11));
     public static final BlockCell BREAKER = new BlockCell(-3, 1, -11);
@@ -349,6 +356,14 @@ public final class EndeavourHull {
             ship.set(core, PowerTypes.REACTOR_CORE_BLOCK);
             ship.set(new BlockCell(core.x(), 3, core.z()), LIGHT);
             ship.set(new BlockCell(core.x(), 4, core.z()), LIGHT);
+        }
+        // A light collar round the top of the column, so the core glows up to the deckhead.
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -9; z <= -7; z++) {
+                if (x != 0 || z != -8) {
+                    ship.set(new BlockCell(x, 4, z), LIGHT);
+                }
+            }
         }
         for (BlockCell cell : STORAGE) {
             ship.set(cell, PowerTypes.STORAGE_BLOCK);

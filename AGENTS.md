@@ -170,7 +170,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [ADR-0057](docs/decisions/0057-first-playable-combat-scenario-and-its-live-rig.md).
 - `/voidcraftdev scenario dogfight|ambush|damage-control` fights a whole engagement from **one
   command**: it surveys an empty arena beside the player, builds and fits the ships, seats scripted
-  crews at their consoles through `StationGateway` server seats, makes the player a spectator, and
+  crews at their consoles through `StationGateway` server seats, switches the player to Creative where they stand (never moved), and
   runs to an outcome read from committed state; `scenario status` and `scenario stop` report and
   undo it. The crews are scripted demonstrations, not NPCs or enemy AI (#46, #47): the scenario
   decides when a button is pressed, the production systems decide what happens. What is
@@ -180,6 +180,20 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `scripts/combat-scenarios-live.sh <name> [--stop-restart]` is its live check against a real
   dedicated server and client; the in-process half is `DogfightScenarioIntegrationTest` and its two
   siblings, which run on every build.
+- `/voidcraftdev scenario shield-stress` fires two beam gunboats' volleys into a shielded target's
+  one-emitter port and two-emitter starboard faces for two minutes and reports every shot in the
+  shield system's own numbers (absorbed energy, collapse, charge against capacity); the run fails if
+  the hull is touched while every face is up. `/voidcraftdev scenario sandbox` builds the
+  *Endeavour* — every console role on one bridge, a main viewscreen, a working airlock the scenario
+  cycles as the player walks up to it — with **nobody aboard** and an unguarded arena, plus a
+  shielded target drone, for testing every console by hand. `-Dvoidcraft.shieldTuning=issue21`
+  selects Issue #21's original shield balance (the canonical cascade smokes pass it). See
+  [`docs/quick-combat-scenarios.md`](docs/quick-combat-scenarios.md),
+  [`docs/dev-commands.md`](docs/dev-commands.md) ("Shield balance profiles", "Flying the Endeavour
+  by hand") and
+  [ADR-0060](docs/decisions/0060-shield-balance-impact-localization-and-combat-presentation.md);
+  `verification/sandbox-tour/` and `verification/shield-beam-upgrade/` are their real-client
+  screenshot harnesses.
 - `/voidcraftdev timescale <0.1-1.0>|reset` slows **Voidcraft's simulation, not the server**, for
   watching a fight: the whole P0–P10 pipeline runs only on the server ticks an integer accumulator
   admits, and the Voidcraft tick is the server tick minus the ticks skipped, so every cooldown,

@@ -39,7 +39,7 @@ import java.util.UUID;
  * fight by hand.
  *
  * <p>Nothing is crewed. For one moment during setup an engineer sits at her Engineering console to
- * cap her two warp cores at {@value #CORE_CAP_WATTS} W through the console's own
+ * cap her four warp cores at {@value #CORE_CAP_WATTS} W each through the console's own
  * {@code reactor.set_target} (#241: a placed core declares more output than it can shed), and then
  * stands down, releasing the console, before anything else happens. Every console is then free:
  * right-click one and it opens for you, holds its lease for you, and acts on this ship.

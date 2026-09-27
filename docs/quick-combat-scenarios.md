@@ -11,6 +11,8 @@ pasting or scripting.
 /voidcraftdev scenario dogfight         the flagship: two ships, one fight, one disabled
 /voidcraftdev scenario ambush           three ships: two raiders ambush a patrol ship
 /voidcraftdev scenario damage-control   a hull cascade, the repair, and the comeback
+/voidcraftdev scenario shield-stress    two gunboats drain, collapse and re-collapse a shielded target
+/voidcraftdev scenario sandbox          the Endeavour, every console on her bridge, nobody aboard: fly her yourself
 /voidcraftdev scenario status           name, elapsed time, phase, the step it is waiting on, crews, cost
 /voidcraftdev scenario stop             ends it and removes everything it built
 /voidcraftdev scenario <name> <x> <y> <z>   from the server console: stage it beside a position
@@ -104,13 +106,92 @@ the pilot presses Forward to prove the repaired thrusters actually take throttle
 locks the raider and returns fire. The outcome is `Resolute RECOVERED`, which requires no actuator
 starved and the return fire's hull damage on the raider.
 
+## Shield stress
+
+`/voidcraftdev scenario shield-stress` — watch a shield work under sustained fire.
+
+The *Bastion* stands on a pad with an uneven field: one emitter on its port face, two on its
+starboard face, one each forward, aft and dorsal, all fed from four generators. Its broadsides are
+hull plating over two layers of belt armour on a solid stone core. The *Hammer* stands 60 m off
+its port beam and the *Anvil* 60 m off its starboard beam, each with a beam turret laid on the middle
+of the wall it faces. Their gunners fire three beams a volley, each whenever the turret is ready —
+the turret's own heat decides how fast that is — for two minutes.
+
+What the chat says, and what you should see from the vantage point it names:
+
+- `Hammer beam -> Bastion: PORT shield absorbed 250 - now 758/1000 (76%); no hull damage committed`
+  — a blue hex-lattice patch lights where the beam met the field, and the charge falls hit by hit:
+  76, 58, 41, 27, 17, 8%. One emitter recharges 4 W a tick; a beam every two seconds puts in more.
+- `Bastion PORT shield COLLAPSED` — the red collapse flash at the point the face gave way, and from
+  then on the Hammer's beams reach the plating: `through to the hull: 1 blocks destroyed` or
+  `armour chipped, no block destroyed`.
+- `Bastion PORT shield back up (4)` ten seconds later — a green shimmer where it went down — and
+  the next beam drives it straight back down, because it came back up nearly empty.
+- The starboard face takes the same beam from the Anvil and holds, settling around 88%: two
+  emitters recharge 8 W a tick, more than one turret can put in.
+- After each volley, one line lists every face: `FORWARD 1000/1000 (100%) | ... | PORT DOWN, 5.9 s to
+  recovery | STARBOARD 1766/2000 (88%)`. `scenario status` prints the same for every ship.
+
+The outcome names how many hits the port face absorbed before it first fell, how often it went
+down, what reached the hull and where the starboard face held. The run **fails** instead if a block
+is damaged while every face is up, or if the port face never falls — so a pass is the proof that
+hull damage only ever came through a downed face. Once the Hammer's beams have dug a crater clean
+through the port armour, a beam fired while the face is down goes down that clear line and hits
+nothing (`the beam went through the downed face and down a clear line`), and one fired after the
+face recovers is stopped by the field itself. That second case is the bug this scenario found:
+until now a shot met a shield only where it struck a block, so a charged face let a beam down a
+crater straight through. See [ADR-0060](decisions/0060-shield-balance-impact-localization-and-combat-presentation.md).
+
+## Sandbox — the Endeavour
+
+`/voidcraftdev scenario sandbox` — a real ship, every console on its bridge, nobody at any of them.
+
+The *Endeavour* is built beside you: a 1,900-block starship with a tapered nose, a raised bridge,
+two nacelles on pylons and four main engines. The briefing in chat gives her outer airlock door's
+coordinates. Nothing aboard is a fixture; every console is a placed block bound to her, and every
+system is fed by conduit.
+
+| Where | What | What it does |
+|---|---|---|
+| Bridge, front wall | main viewscreen (7 × 3) | shows the nose hull camera's view; right-click it for full screen |
+| Bridge, forward left | **Helm** | Forward, turns, All Stop — she really moves on her ice pad |
+| Bridge, forward right | **Tactical** | fire the nose beam turret; designate (Next Target); launch torpedoes at the designation; point defense; shield overcharge |
+| Bridge, centre | **Captain** | the command readout of every station |
+| Bridge, port | **Science**, **Damage Control** | sensor modes and contacts; damage and repair readout |
+| Bridge, starboard | **Engineering**, instrument **viewport** | reactor target, SCRAM, restart, coolant, shield allocation |
+| Engineering, aft | warp core (two cores), storage bank behind a breaker, a second **Engineering** console | |
+| Midships | port airlock (controller in the lock's deck), two life-support units | |
+
+**Boarding.** Her hull is sealed and her life support holds pressure, and a pressure door has no
+handle, so the scenario keeps the lock for you: walk up to the outer door and it cycles to let you
+in (a few seconds of pumping, then the door opens for five seconds); step into the lock and it
+cycles you through to the ship; walk up to the inner door from inside and it cycles to let you out.
+Each is the production `airlock.request_cycle` — the pump, the pressure interlock and the doors are
+the airlock system's own. The briefing also prints the hand command
+(`/voidcraftdev airlock cycle <ship> <controller> interior|exterior`).
+
+**Nobody aboard.** During setup an engineer sits at her Engineering console for a moment to cap her
+four warp cores at 450 W each (#241), 1,800 W in all, and then stands down, so every console is free: right-click one and
+it opens for you and takes its lease for you. Nothing else is ever seated. The arena is *not*
+guarded, unlike the scripted fights: you can use every console and break or build anything.
+
+**The drone.** A shielded target drone stands on her beam turret's line, 90 m off her bow: one
+emitter on its face toward her, belt armour behind it. From Tactical, fire until its face collapses,
+then keep firing into the armour. Torpedoes arm after about 150 m, so back her off with Helm before
+launching. To give her damage control work, make the drone shoot back:
+`/voidcraftdev fire <drone> <mount>` (the briefing prints both ids). For this run you — and only
+you — may damage either ship.
+
+It stands until `/voidcraftdev scenario stop`, which removes both ships, their pads and force-loads,
+the damage claims, and puts your game mode back.
+
 ## What you see
 
 You are switched to Creative where you stand — never moved, never spectator — so you can fly freely
 and watch both ships from any angle you like; you take no fall, explosion or combat damage while a
 scenario is loose in the world. Nothing about you is used by the fight: you are never seated at a
-console and never a target. While the arena stands, you cannot break or place a block, or open a
-console, anywhere inside it — a best-effort guard against bumping the scenario's own ships and
+console and never a target. While a scripted fight's arena stands (every scenario but `sandbox`),
+you cannot break or place a block, or open a console, anywhere inside it — a best-effort guard against bumping the scenario's own ships and
 consoles by accident, not a precise per-ship check, so it also covers the ice pads and bare ground
 inside the arena's footprint. Everything outside that footprint works normally. Progress arrives as
 chat lines tagged with the scenario, one per event that matters — a shield collapsing, a conduit
@@ -179,4 +260,6 @@ Things worth knowing before you type it in a world you care about:
 | The warp cores' own thermal model | The engineer caps each core at 450 W through the Engineering station, because a placed core cannot shed its declared 1024 W (#241) |
 | — | Ships are created with the Valkyrien Skies assembler item on a stone plate and deleted with `vs delete` by slug, because 2.4.11 publishes no creation or deletion API. Ships are placed once when they are created and never moved by the scenario afterwards |
 | — | You stay in Creative where you already are; nothing about you is used by the fight |
-| — | Damage claims let each side's gunners hit only the other side's ships, never their own side's |
+| — | Damage claims let each side's gunners hit only the other side's ships, never their own side's; in `sandbox`, only you may damage either ship |
+| The airlock cycle, its pump, pressure interlock and doors (`AirlockSystem`) | In `sandbox`, the scenario requests the cycle when you walk up to the lock, as a door sensor would, because a pressure door has no handle; it reads where you stand and never moves you |
+| — | `shield-stress` gunboats and the `sandbox` drone are hulls built for the test (a stone-cored, belt-armoured target), not ships a player designed |

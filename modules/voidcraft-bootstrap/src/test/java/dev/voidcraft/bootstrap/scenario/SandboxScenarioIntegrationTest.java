@@ -66,9 +66,13 @@ class SandboxScenarioIntegrationTest {
             assertEquals(ReactorMode.RUNNING, status.state().mode());
         });
 
-        // Her field comes up on every face.
+        // Her field comes up to full on every face, and the main viewscreen's camera is fed. Both
+        // failed live with two warp cores: the launcher and point defense took all 900 W.
         harness.runUntil(manager, 1_200, () -> allFacesUp(read, endeavour));
         assertTrue(allFacesUp(read, endeavour), read.shieldSummary(endeavour.key()));
+        ComponentKey camera = read.components(endeavour.key(),
+                dev.voidcraft.domain.viewscreen.HullCameraTypes.HULL_CAMERA).get(0).key();
+        assertTrue(read.served(endeavour.key(), camera) > 0, "the hull camera is powered");
 
         // The player boards: walking up to the outer door cycles the lock to let them in...
         stage.walk(PLAYER, world(read, endeavour, new ModelPoint(-9.5, 1.0, 4.5)));
@@ -158,7 +162,7 @@ class SandboxScenarioIntegrationTest {
         return read.shields(ship.key()).map(bank -> {
             int up = 0;
             for (ShieldRegionState state : bank.regions().values()) {
-                if (!state.emitters().isEmpty() && !state.collapsed() && state.charge() > 0.0) {
+                if (!state.emitters().isEmpty() && !state.collapsed() && state.charge() >= 0.99 * state.capacity()) {
                     up++;
                 }
             }
