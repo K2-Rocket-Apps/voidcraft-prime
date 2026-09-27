@@ -1,10 +1,12 @@
 package dev.voidcraft.adapter.fabric.orientation;
 
+import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -13,7 +15,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
-import net.minecraft.world.phys.Vec3;
 
 /**
  * The orientation dialog's menu: which block, which facings it allows, and — on the server — the
@@ -21,8 +22,9 @@ import net.minecraft.world.phys.Vec3;
  *
  * <p>A button id is a {@link Direction}'s ordinal. The server never trusts the client for anything
  * but the choice: it re-reads the block at the position the dialog opened on, refuses a facing the
- * block does not allow, refuses a player who may not build there or has walked away, and then sets
- * the block state exactly as placing the block turned that way would have.
+ * block does not allow, refuses a player who may not build there or is out of reach of where the block
+ * is now — aboard a flying ship, its current world position, not where the dialog was opened — and
+ * then sets the block state exactly as placing the block turned that way would have.
  */
 public final class OrientationMenu extends AbstractContainerMenu {
 
@@ -31,17 +33,15 @@ public final class OrientationMenu extends AbstractContainerMenu {
     private final boolean onShip;
     private final List<Direction> choices;
     private final Level level;
-    private final Vec3 openedAt;
 
     private OrientationMenu(int syncId, BlockPos pos, Block block, boolean onShip, List<Direction> choices,
-            Level level, Vec3 openedAt) {
+            Level level) {
         super(OrientationRegistrations.menuType(), syncId);
         this.pos = pos;
         this.block = block;
         this.onShip = onShip;
         this.choices = List.copyOf(choices);
         this.level = level;
-        this.openedAt = openedAt;
     }
 
     /**
@@ -56,8 +56,7 @@ public final class OrientationMenu extends AbstractContainerMenu {
     static Optional<OrientationMenu> server(int syncId, Player player, BlockPos pos, boolean onShip) {
         BlockState state = player.level().getBlockState(pos);
         return OrientationChoices.facingOf(state).map(property -> new OrientationMenu(syncId, pos.immutable(),
-                state.getBlock(), onShip, OrientationChoices.choices(property), player.level(),
-                player.position()));
+                state.getBlock(), onShip, OrientationChoices.choices(property), player.level()));
     }
 
     /**
@@ -75,8 +74,7 @@ public final class OrientationMenu extends AbstractContainerMenu {
         BlockState state = level.getBlockState(pos);
         List<Direction> choices = OrientationChoices.facingOf(state).map(OrientationChoices::choices)
                 .orElse(List.of());
-        return new OrientationMenu(syncId, pos, state.getBlock(), onShip, choices, level,
-                inventory.player.position());
+        return new OrientationMenu(syncId, pos, state.getBlock(), onShip, choices, level);
     }
 
     /** @return where the block is stored */
@@ -136,8 +134,37 @@ public final class OrientationMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        return level.getBlockState(pos).getBlock() == block
-                && player.position().distanceTo(openedAt) <= OrientationChoices.MAXIMUM_DRIFT_METRES;
+        if (level.getBlockState(pos).getBlock() != block) {
+            return false;
+        }
+        if (!(level instanceof ServerLevel server)) {
+            // Reach is the server's call: it closes the dialog, and it refuses the click.
+            return true;
+        }
+        return withinReach(player.getX(), player.getY(), player.getZ(),
+                OrientationRegistrations.worldCentre(server, pos, onShip));
+    }
+
+    /**
+     * Whether a player is in reach of the block where it is now.
+     *
+     * @param playerX the player, metres east
+     * @param playerY the player, metres up
+     * @param playerZ the player, metres south
+     * @param blockCentre the block centre's current world position, empty when it cannot be placed
+     * @return true within {@link OrientationChoices#MAXIMUM_REACH_METRES}; false when the block cannot be
+     *     placed in the world (its ship unloaded), since reach then cannot be established
+     */
+    static boolean withinReach(double playerX, double playerY, double playerZ, Optional<WorldPoint> blockCentre) {
+        if (blockCentre.isEmpty()) {
+            return false;
+        }
+        WorldPoint centre = blockCentre.orElseThrow();
+        double dx = playerX - centre.x();
+        double dy = playerY - centre.y();
+        double dz = playerZ - centre.z();
+        double reach = OrientationChoices.MAXIMUM_REACH_METRES;
+        return dx * dx + dy * dy + dz * dz <= reach * reach;
     }
 
     @Override

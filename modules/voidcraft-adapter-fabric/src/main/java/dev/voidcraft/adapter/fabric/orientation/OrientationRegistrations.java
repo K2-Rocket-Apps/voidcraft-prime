@@ -3,6 +3,9 @@ package dev.voidcraft.adapter.fabric.orientation;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.WorldPoint;
+import java.util.Objects;
+import java.util.Optional;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerFactory;
 import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerType;
@@ -34,7 +37,25 @@ public final class OrientationRegistrations {
 
     public static final ResourceLocation MENU = new ResourceLocation("voidcraft", "orientation");
 
+    /**
+     * Where a level-stored block is in the world right now: for a ship's block, its cell centre carried
+     * through the ship's live frame; empty when the position belongs to no ship or the ship's frame is
+     * unavailable. Installed by the bootstrap from the Ship API (ADR-0002 D1), so this package names no
+     * Valkyrien Skies type.
+     */
+    @FunctionalInterface
+    public interface PlacedBlockLocator {
+
+        /**
+         * @param dimension the level's dimension
+         * @param placement the level-stored (shipyard) block position
+         * @return the block centre's current world position, empty when it is not a loaded ship's block
+         */
+        Optional<WorldPoint> worldCentreOfShipBlock(DimensionKey dimension, BlockCell placement);
+    }
+
     private static MenuType<OrientationMenu> menuType;
+    private static volatile PlacedBlockLocator locator = (dimension, placement) -> Optional.empty();
 
     private OrientationRegistrations() {
     }
@@ -44,6 +65,30 @@ public final class OrientationRegistrations {
         menuType = Registry.register(BuiltInRegistries.MENU, MENU,
                 new ExtendedScreenHandlerType<>(OrientationMenu::client));
         UseBlockCallback.EVENT.register(OrientationRegistrations::use);
+    }
+
+    /**
+     * Installs the ship-block locator the server menu measures reach with.
+     *
+     * @param shipBlocks the locator
+     */
+    public static void installLocator(PlacedBlockLocator shipBlocks) {
+        locator = Objects.requireNonNull(shipBlocks, "shipBlocks");
+    }
+
+    /**
+     * Where a block the dialog opened on is in the world now.
+     *
+     * @param level the server level
+     * @param pos the level-stored position
+     * @param onShip whether the block belongs to a ship
+     * @return the world centre, empty for a ship block whose frame is unavailable
+     */
+    static Optional<WorldPoint> worldCentre(ServerLevel level, BlockPos pos, boolean onShip) {
+        if (!onShip) {
+            return Optional.of(new WorldPoint(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
+        }
+        return locator.worldCentreOfShipBlock(dimensionOf(level), new BlockCell(pos.getX(), pos.getY(), pos.getZ()));
     }
 
     /** @return the orientation menu type */
@@ -88,9 +133,13 @@ public final class OrientationRegistrations {
         return InteractionResult.SUCCESS;
     }
 
-    private static boolean onShip(ServerLevel level, BlockPos pos) {
+    private static DimensionKey dimensionOf(ServerLevel level) {
         var location = level.dimension().location();
-        DimensionKey dimension = new DimensionKey(location.getNamespace(), location.getPath());
+        return new DimensionKey(location.getNamespace(), location.getPath());
+    }
+
+    private static boolean onShip(ServerLevel level, BlockPos pos) {
+        DimensionKey dimension = dimensionOf(level);
         BlockCell cell = new BlockCell(pos.getX(), pos.getY(), pos.getZ());
         return BridgeStationBridge.gateway()
                 .flatMap(gateway -> gateway.siteOfPlacedBlock(dimension, cell))

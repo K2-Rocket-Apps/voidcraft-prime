@@ -1054,6 +1054,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 targetDesignations);
         BridgeStationBridge.install(stationGateway, bridgeStatus);
         BridgeStationBridge.installClock(clock);
+        // The orientation dialog measures reach to where a ship's block is now, through her live frame,
+        // not to where the player stood when it opened: she may have flown a kilometre since.
+        dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.installLocator(
+                (dimension, placement) -> stationGateway.siteOfPlacedBlock(dimension, placement)
+                        .flatMap(site -> {
+                            var frame = ships.state().frameOf(site.ship());
+                            return frame.isAvailable()
+                                    ? Optional.of(frame.orElseThrow().toWorld(site.cell().centreInModel()))
+                                    : Optional.empty();
+                        }));
         FireResultReplicationHook fireResults =
                 new FireResultReplicationHook(server, ships, stationProtocol, fireResultLedger);
         BridgeStationBridge.installFireFeedback(fireResults);
