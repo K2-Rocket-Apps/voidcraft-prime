@@ -277,6 +277,31 @@ public final class FleetBattle {
         add("overhead-end", 2, () -> grab(client, "09-overhead-after"));
         add("status", 40, () -> command(client, "voidcraftdev scenario status"));
         add("status", 2, () -> grab(client, "10-status"));
+
+        // ADR-0060 D13: her field is blue by default (every frame above). Back at Tactical, the
+        // Shields key asks for green, exactly as a player's click does; then outside again, the next
+        // hits on her bubble land in green.
+        add("colour-creative", 20, () -> {
+            client.options.hideGui = false;
+            command(client, "gamemode creative");
+        });
+        add("colour-walk", 40, () -> stand(client, new double[] {2.5, 2.0, 15.2}, new double[] {2.5, 2.5, 16.5}));
+        add("colour-open", 30, () -> use(client, new int[] {2, 2, 16}, Direction.NORTH));
+        add("colour-before", 2, () -> grab(client, "11-tactical-shields-blue"));
+        add("colour-press", 30, () -> press(client, Ids.SHIELD_GREEN));
+        add("colour-after", 2, () -> grab(client, "12-tactical-shields-green"));
+        add("colour-close", 6, () -> client.player.closeContainer());
+        add("colour-spectate", 20, () -> command(client, "gamemode spectator"));
+        add("colour-quarter", 20, () -> camera(client, new double[] {-38, 12, -28}, new double[] {4, 4, 14}));
+        for (int i = 1; i <= 4; i++) {
+            int n = i;
+            add("colour-quarter-" + n, 30, () -> grab(client, String.format("13-green-bubble-%d", n)));
+        }
+        add("colour-overhead", 20, () -> camera(client, new double[] {0, 72, 6}, new double[] {0, 0, 8}));
+        for (int i = 1; i <= 2; i++) {
+            int n = i;
+            add("colour-overhead-" + n, 35, () -> grab(client, String.format("14-green-overhead-%d", n)));
+        }
     }
 
     private static void add(String label, int delay, Runnable action) {
@@ -353,5 +378,7 @@ public final class FleetBattle {
     private static final class Ids {
         static final int WEAPON_FIRE = 32;
         static final int DESIGNATE_NEXT = 37;
+        /** {@code BUTTON_TACTICAL_SHIELD_COLOUR_BASE} plus GREEN's wire id. */
+        static final int SHIELD_GREEN = 71;
     }
 }
