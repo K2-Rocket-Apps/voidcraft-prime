@@ -6,6 +6,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -33,6 +34,7 @@ public final class PowerFlowNetwork {
     private final List<Link> links;
     private final List<BlockCell> dark;
     private final int deepest;
+    private final boolean truncated;
 
     /**
      * One step power takes from one block to the next.
@@ -41,8 +43,10 @@ public final class PowerFlowNetwork {
      * @param to the block it reaches
      * @param depth how many steps {@code to} lies from its source
      * @param source which source feeds it, as an index into the sources given
+     * @param doubtful whether the path to it runs through a block whose condition the server did not
+     *     say, so power reaching it is the blocks' shape rather than the server's word
      */
-    public record Link(BlockCell from, BlockCell to, int depth, int source) {
+    public record Link(BlockCell from, BlockCell to, int depth, int source, boolean doubtful) {
 
         public Link {
             Objects.requireNonNull(from, "from");
@@ -50,14 +54,15 @@ public final class PowerFlowNetwork {
         }
     }
 
-    private PowerFlowNetwork(List<Link> links, List<BlockCell> dark, int deepest) {
+    private PowerFlowNetwork(List<Link> links, List<BlockCell> dark, int deepest, boolean truncated) {
         this.links = List.copyOf(links);
         this.dark = List.copyOf(dark);
         this.deepest = deepest;
+        this.truncated = truncated;
     }
 
     /** A network with nothing in it. */
-    public static final PowerFlowNetwork EMPTY = new PowerFlowNetwork(List.of(), List.of(), 0);
+    public static final PowerFlowNetwork EMPTY = new PowerFlowNetwork(List.of(), List.of(), 0, false);
 
     /**
      * Walks a ship's power blocks out from its live sources.
@@ -71,10 +76,27 @@ public final class PowerFlowNetwork {
      */
     public static PowerFlowNetwork of(Set<BlockCell> conductors, List<BlockCell> sources,
             Collection<BlockCell> broken) {
+        return of(conductors, sources, broken, Set.of());
+    }
+
+    /**
+     * Walks a ship's power blocks out from its live sources, through blocks whose condition is unknown.
+     *
+     * @param conductors every power block on the ship, sources included
+     * @param sources the live sources, in the order their index is reported
+     * @param broken power blocks that carry nothing, which the walk does not enter
+     * @param unknown power blocks whose condition the server did not describe — past its list's
+     *     ceiling — which the walk enters, marking everything beyond them {@link Link#doubtful}
+     * @return the paths
+     */
+    public static PowerFlowNetwork of(Set<BlockCell> conductors, List<BlockCell> sources,
+            Collection<BlockCell> broken, Set<BlockCell> unknown) {
         Objects.requireNonNull(conductors, "conductors");
         Objects.requireNonNull(sources, "sources");
         Objects.requireNonNull(broken, "broken");
+        Objects.requireNonNull(unknown, "unknown");
         Map<BlockCell, Integer> reached = new HashMap<>();
+        Set<BlockCell> doubtful = new HashSet<>();
         Set<BlockCell> blocked = Set.copyOf(broken);
         ArrayDeque<BlockCell> queue = new ArrayDeque<>();
         Map<BlockCell, Integer> depth = new HashMap<>();
@@ -92,6 +114,7 @@ public final class PowerFlowNetwork {
             BlockCell at = queue.poll();
             int source = reached.get(at);
             int steps = depth.get(at) + 1;
+            boolean inDoubt = doubtful.contains(at);
             for (BlockFacing side : SIDES) {
                 BlockCell next = new BlockCell(at.x() + side.stepX(), at.y() + side.stepY(), at.z() + side.stepZ());
                 if (!conductors.contains(next) || blocked.contains(next) || reached.containsKey(next)) {
@@ -100,21 +123,30 @@ public final class PowerFlowNetwork {
                 reached.put(next, source);
                 depth.put(next, steps);
                 queue.add(next);
-                links.add(new Link(at, next, steps, source));
+                boolean nextInDoubt = inDoubt || unknown.contains(next);
+                if (nextInDoubt) {
+                    doubtful.add(next);
+                }
+                links.add(new Link(at, next, steps, source, nextInDoubt));
                 deepest = Math.max(deepest, steps);
                 if (links.size() >= MAX_LINKS) {
                     break;
                 }
             }
         }
+        // A walk cut short by the cap never reached some blocks it could have: those are unknown, not
+        // unpowered, so a truncated walk names nothing dark.
+        boolean truncated = !queue.isEmpty();
         List<BlockCell> dark = new ArrayList<>();
-        for (BlockCell cell : conductors) {
-            if (!reached.containsKey(cell) && dark.size() < MAX_LINKS) {
-                dark.add(cell);
+        if (!truncated) {
+            for (BlockCell cell : conductors) {
+                if (!reached.containsKey(cell) && dark.size() < MAX_LINKS) {
+                    dark.add(cell);
+                }
             }
         }
         dark.sort(PowerFlowNetwork::order);
-        return new PowerFlowNetwork(links, dark, deepest);
+        return new PowerFlowNetwork(links, dark, deepest, truncated);
     }
 
     private static int order(BlockCell a, BlockCell b) {
@@ -131,9 +163,17 @@ public final class PowerFlowNetwork {
         return links;
     }
 
-    /** @return the power blocks no live source reaches, which the display draws dark */
+    /**
+     * @return the power blocks no live source reaches, which the display draws dark; empty when the
+     *     walk was {@link #truncated()}, because then an unreached block may simply be unwalked
+     */
     public List<BlockCell> dark() {
         return dark;
+    }
+
+    /** @return whether the walk stopped at {@link #MAX_LINKS} with blocks still to visit */
+    public boolean truncated() {
+        return truncated;
     }
 
     /** @return the most steps any block lies from its source */

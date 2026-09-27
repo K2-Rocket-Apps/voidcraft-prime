@@ -200,7 +200,7 @@ the wire — and D7's layout is replaced:
   turns by itself, the hull's tint, how strongly each overlay is drawn, and which systems' blocks
   glow at full strength. `DisplayTransition` eases all of it exponentially (about a third of a
   second), so choosing a mode swings the ship round and cross-fades its overlays; the Sensors mode
-  settles into a plan view, bow up. Tabs, chips, the number keys and the arrow keys choose a mode.
+  settles into a near-plan view (about 70° down), bow up. Tabs, chips, the number keys and the arrow keys choose a mode.
 - **The hologram is the display.** It is fitted to everything the chips and card leave free, about
   two thirds of the panel at a 640×360 GUI, and drawn additively over a projector ring, so it
   reads as light and needs no depth sort. Faces seen edge-on are brighter than faces seen square,
@@ -211,7 +211,8 @@ the wire — and D7's layout is replaced:
     reaches (`PowerFlowNetwork`: a breadth-first walk from running reactors and working
     generators through the client's power blocks, entering no component the server reports
     destroyed or offline, bounded to 4,096 links and redone only when the hull or the projection
-    changes);
+    changes. A walk stopped by that bound names nothing dark, and a run past a conduit the
+    projection did not list is drawn faint, as the blocks' shape rather than the server's word);
   - reactors as cores whose rings turn as fast as they work, with a heat gauge round each;
   - each mount's bearing as a fan along the facing its block records (a weapon mount's facing is
     where it aims, `WeaponMountBlock`), coloured by its condition;
@@ -236,11 +237,15 @@ the wire — and D7's layout is replaced:
   - Its skin is built with at most 24,576 faces (`SchematicMesh.MAX_FACES`), from two-, four- or
     larger-block cells when the blocks' own faces would be more. The display says so ("Hull drawn
     at 4-block detail").
-  - Each frame projects those faces into flat arrays without allocating.
+  - Each frame projects those faces into flat arrays without allocating, and every other mark into
+    a fixed pool of points.
+  - The hull is read again every two seconds, and its mesh and power walk are rebuilt only when
+    that read finds a block, a block's system or a mount's facing changed.
   - `SchematicMeshBudgetTest` pins the budget on the review's three fixtures: an Endeavour-sized
     shell at one-block cells, a 40×24×256 decked hull at four-block cells, and a 64³ checkerboard.
     Its log records 5–7 ms to build each on the review container.
-  - A hull larger than the scan still gets every overlay; only its skin is missing.
+  - A hull larger than the scan still gets every overlay the projection describes. Its skin, its
+    power runs and its mounts' bearing fans come from its blocks, so they are not drawn.
 - **A rotation, never a mirror.** `SchematicProjection` drew the right-handed ship-local frame into
   a left-handed screen. It now draws a proper rotation (`projectionIsNeverAMirror`), so a console
   on a hull's −X side is on the right of the display seen from astern, as it is aboard.
@@ -294,6 +299,21 @@ Two more reviewers read the finished display before D8, again with different bri
   on the network thread. That receiver now drops an undecodable packet, as the readout and systems
   receivers already did.
 
+A fifth reviewer read the redesigned client code after D8 and found eight defects, each fixed and
+re-run:
+
+- a hit block or breach flashing merely for entering a list the server caps — a change now flashes
+  only against a complete earlier list (`SystemsDisplayChangesTest.cappedListsDoNotFlashOnAGuess`);
+- the whole mesh rebuilt, and the power walk redone, every two seconds for an unchanged hull
+  (`SchematicVoxels.sameAs`);
+- a hull that grew past the scan keeping the smaller hull's bearings and power runs;
+- a capped walk, or a conduit past the list, drawing powered runs as dead
+  (`PowerFlowNetworkTest`);
+- reduced motion leaving the Sensors plan where it opened (`SystemsDisplayModeTest`);
+- a sensor array with no reported condition drawn healthy;
+- thousands of small arrays allocated a frame in the overlays;
+- five statements in this guide the code did not do.
+
 ## Consequences and known limitations
 
 - On a large hull the component list loses conduits first. The Endeavour has 208 components and
@@ -318,12 +338,9 @@ Two more reviewers read the finished display before D8, again with different bri
 - The display needs the player aboard the ship (`VsClientShipTransforms.shipCarrying`), which a
   seated Captain always is. `CaptainConsoleMenu` carries no ship id, so a Captain docked inside
   another ship's box could in principle be shown that ship's hull with "Awaiting feed" beside it.
-- **`ShieldRegion` names +X starboard, but in a right-handed frame with +Y up and +Z forward +X
-  is port.** The display now draws the hull truthfully, so the face the shield system and Tactical
-  call Starboard is drawn — and labelled Starboard — on the hull's left seen from astern. Renaming
-  the faces is a shields-domain change (persisted ordinals, Tactical's buttons, every record that
-  names a face) outside this display, and is left for its own issue rather than hidden by mirroring
-  the hull again.
+- `ShieldRegion` named `+X` starboard, which is port in a right-handed frame with the bow at `+Z`.
+  Drawing the hull truthfully exposed it; [ADR-0062](0062-ship-handedness-port-is-plus-x.md)
+  corrected the names everywhere, so the display, Tactical and the Helm agree with the geometry.
 - A hull whose exposed faces exceed the budget is drawn from coarser cells, which loses interior
   walls and can bury a system block inside a coarse cell; every system is still marked from the
   projection itself.

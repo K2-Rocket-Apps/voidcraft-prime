@@ -112,14 +112,17 @@ public final class DisplayTransition {
      * Moves every eased quantity on by some real time.
      *
      * @param seconds the time since the last frame; a long stall counts as a quarter of a second
-     * @param reducedMotion whether the viewer asked for reduced motion: everything snaps and nothing
-     *     turns by itself
+     * @param reducedMotion whether the viewer asked for reduced motion: everything snaps, nothing
+     *     turns by itself, and a mode that settles bow-up is put bow-up at once when left idle
      */
     public void advance(double seconds, boolean reducedMotion) {
         double dt = Math.max(0.0, Math.min(0.25, seconds));
         sinceTouched += dt;
         if (reducedMotion) {
             snap();
+            if (sinceTouched > IDLE_SECONDS && !mode.turns()) {
+                yaw = Math.rint(yaw / (2.0 * Math.PI)) * 2.0 * Math.PI;
+            }
             return;
         }
         double k = 1.0 - Math.exp(-RATE * dt);

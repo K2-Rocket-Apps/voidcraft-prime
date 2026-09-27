@@ -120,6 +120,17 @@ public final class SchematicVoxels {
         return new BlockCell(extent.min().x() + x, extent.min().y() + y, extent.min().z() + z);
     }
 
+    /**
+     * Whether another grid holds the same blocks, of the same systems, over the same extent: what a
+     * rescan checks before it rebuilds anything.
+     *
+     * @param other the other grid, or {@code null}
+     * @return whether the two are cell for cell the same
+     */
+    public boolean sameAs(SchematicVoxels other) {
+        return other != null && extent.equals(other.extent) && java.util.Arrays.equals(cells, other.cells);
+    }
+
     /** @return how many cells the grid holds, occupied or not */
     public int volume() {
         return cells.length;

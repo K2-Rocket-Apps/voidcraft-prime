@@ -16,11 +16,11 @@ and fades its overlays in over about a third of a second.
 |---|---|---|---|
 | **Overview** | 1 | Every system at a glance, and the alerts that matter most pinned to where they are | Three-quarter view, turning |
 | **Shields** | 2 | The field in the colour Tactical set. Each face is a lit cap with its charge written on it; a collapsed face flickers red, a lowered one is grey. The card has a plan of the six faces | Low, drawn out to the bubble |
-| **Power** | 3 | Power running out from every live reactor and generator down every conduit, pulses as fast as she is working. Runs no live source reaches are dark. Each core's rings turn with its output and a heat gauge closes round it | High, drawn in on the hull |
+| **Power** | 3 | Power running out from every live reactor and generator down every conduit, pulses as fast as she is working. Runs no live source reaches are dark; a run past a conduit the server did not list is drawn faint, without pulses, because its condition is unknown. Each core's rings turn with its output and a heat gauge closes round it | High, drawn in on the hull |
 | **Weapons** | 4 | A fan along every mount's bearing: red when ready with a charge running out along it, amber when degraded, grey when offline. Contacts on the ring | Three-quarter |
 | **Damage** | 5 | Hit hull blocks glowing by how badly, failed systems crossed and ringed, breaches. The hull goes grey so the damage stands out | Three-quarter, drawn in |
-| **Atmosphere** | 6 | Every sealed room filled to its pressure, with its kPa on it: teal when breathable, amber when thin, red when venting or vacuum. Air streams out of every breach | High |
-| **Sensors** | 7 | A plan view, bow up: range bands, bearing ticks, a sweep, and every contact on the ring with its bearing | Straight down, still |
+| **Atmosphere** | 6 | Every sealed room filled to its pressure: teal when breathable, amber when thin, red when venting or vacuum. Up to eight rooms carry their kPa, and a label that would overlap another is left off. Air streams out of every breach | High |
+| **Sensors** | 7 | A near-plan view, bow up: range bands, bearing ticks, a sweep, and every contact on the ring with its bearing | About 70° down, still, settling bow-up |
 
 The left and right arrow keys step through the tabs. Clicking a chip opens its mode, and clicking
 the chip of the mode already open goes back to the Overview.
@@ -33,10 +33,12 @@ about. Each mode pins its own:
 - the Overview pins breaches, scrams, faces down, destroyed or offline systems and rooms open to
   space;
 - Shields pins every face that is down, low or lowered;
-- Power pins every reactor and every system short of power;
+- Power pins every scrammed core, every running core at 65% heat or more, and every system short of
+  power;
 - and so on for the other modes.
 
-Alerts of one kind close together share a label with a count ("7 hull breaches").
+Alerts of one kind close together share a label with a count ("7 hull breaches"). The Overview
+pins at most five labels and every other mode at most six, the worst first.
 
 Whatever gets worse between one update from the server and the next lights up where it happened:
 
@@ -77,8 +79,9 @@ Hover over a mark on the hologram to name it:
 - **1–7**, **←/→**, a tab or a chip change mode. The mode you leave it in is kept until the game
   closes.
 
-Reduced motion stops the automatic turn, every pulse and every transition. Reduced flashing holds
-flashing marks steady. The display issues no commands: changing anything is the other consoles'
+Reduced motion stops the automatic turn, every pulse and every transition: a mode or a shield's
+charge changes at once, and the Sensors plan is put bow-up. A change still lights up where it
+happened, fading without growing. Reduced flashing holds flashing marks steady. The display issues no commands: changing anything is the other consoles'
 job.
 
 ## Which way round
@@ -86,10 +89,9 @@ job.
 The hologram is the ship, not her mirror image. Seen from astern, a console on her −X side is on the
 right, as it is when you stand aboard facing forward.
 
-The shield system names +X "Starboard". In Minecraft's right-handed frame, +X is actually on your
-left when you face +Z. So the face Tactical and this display both call Starboard is drawn on the
-hull's left. This is a naming issue in the shields domain, recorded in ADR-0061's limitations, and
-renaming the faces is left for its own issue.
+Port is on her left and starboard on her right, as everywhere aboard: ship-local +X is port and
+−X starboard, the right-handed reading of a bow at +Z ([ADR-0062](decisions/0062-ship-handedness-port-is-plus-x.md)),
+so the display, the Tactical console, the Helm keys and every scenario line name the same side.
 
 ## When it says nothing
 
@@ -102,7 +104,8 @@ renaming the faces is left for its own issue.
 - *Hull drawn at N-block detail* — the hull's surface was larger than the display's face budget, so
   it is drawn from coarser cells. Every system is still marked where it is.
 - *Hull too large to draw* — the ship's extent is larger than the display reads (262,144 cells).
-  Every overlay is still drawn.
+  Every overlay the projection describes is still drawn. The power runs and the mounts' bearing fans
+  are not, because they come from the hull's blocks.
 - *Not aboard a ship* — the console could not find the ship you are standing on.
 
 ## What reaches the client, and how often
@@ -130,10 +133,13 @@ Anything past a ceiling is counted, and the card shows it as "+N more".
 
 What the client adds is bounded too:
 
-- the hull is read 16,384 cells a frame;
-- it is drawn with at most 24,576 faces;
-- the power walk records at most 4,096 links, and runs again only when the hull or the projection
-  changes;
+- the hull is read 16,384 cells a frame (a hull of 65,536 cells or fewer is read in one frame the
+  first time it is seen), and read again every two seconds;
+- its mesh is rebuilt only when that read finds a block, a block's system or a mount's facing
+  changed, and it is drawn with at most 24,576 faces;
+- the power walk records at most 4,096 links, runs again only when the hull or the projection
+  changes, and names nothing dark when it stopped at that cap;
+- a frame draws from a fixed pool of projected points and allocates none for them;
 - at most 48 change flashes are live at once.
 
 ## Seeing it for yourself
@@ -142,7 +148,7 @@ What the client adds is bounded too:
 /voidcraftdev scenario fleet 3
 ```
 
-Board the Endeavour through her port airlock, climb to the bridge and right-click the Captain's
+Board the Endeavour through her starboard airlock, climb to the bridge and right-click the Captain's
 console at the back of it. With `-Dvoidcraft.devCommands=true` and permission level 4 you can then
 change her state and watch the display follow:
 

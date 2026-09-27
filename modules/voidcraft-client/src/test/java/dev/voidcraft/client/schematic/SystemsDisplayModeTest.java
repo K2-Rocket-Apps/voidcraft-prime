@@ -118,6 +118,11 @@ class SystemsDisplayModeTest {
             view.advance(FRAME, true);
         }
         assertEquals(0.3, view.yaw(), 1.0e-12, "ten seconds idle and it has not turned");
+
+        // A plan that settles bow-up is put bow-up at once, rather than left where it opened.
+        DisplayTransition plan = new DisplayTransition(SystemsDisplayMode.SENSORS, 0.75);
+        plan.advance(FRAME, true);
+        assertEquals(0.0, plan.yaw(), 1.0e-12, "the sensors plan reads bow-up under reduced motion");
     }
 
     @Test

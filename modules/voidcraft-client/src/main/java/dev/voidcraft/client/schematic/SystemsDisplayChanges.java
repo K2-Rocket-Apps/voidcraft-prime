@@ -76,9 +76,12 @@ public final class SystemsDisplayChanges {
         List<Flash> critical = new ArrayList<>();
         List<Flash> warning = new ArrayList<>();
 
+        // A cell missing from a list the server cut short may simply have been past the cut: only a
+        // complete earlier list says a cell it lacks was really whole or sealed.
         Set<BlockCell> breached = new HashSet<>(before.breaches());
+        boolean breachesComplete = before.omittedBreaches() == 0;
         for (BlockCell cell : after.breaches()) {
-            if (!breached.contains(cell)) {
+            if (breachesComplete && !breached.contains(cell)) {
                 critical.add(at(cell, ConsoleState.CRITICAL));
             }
         }
@@ -129,9 +132,13 @@ public final class SystemsDisplayChanges {
         for (SystemsHullDamage hit : before.damage()) {
             integrity.put(hit.cell(), hit.integrityPermille());
         }
+        boolean damageComplete = before.damage().size() == before.damagedBlocks();
         for (SystemsHullDamage hit : after.damage()) {
-            int was = integrity.getOrDefault(hit.cell(), ShipSystemsProjection.FULL_PERMILLE);
-            if (was - hit.integrityPermille() >= BLOCK_HIT_PERMILLE) {
+            Integer was = integrity.get(hit.cell());
+            if (was == null && damageComplete) {
+                was = ShipSystemsProjection.FULL_PERMILLE;
+            }
+            if (was != null && was - hit.integrityPermille() >= BLOCK_HIT_PERMILLE) {
                 warning.add(at(hit.cell(), ConsoleState.WARNING));
             }
         }

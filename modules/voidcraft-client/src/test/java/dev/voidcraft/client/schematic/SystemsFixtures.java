@@ -71,6 +71,10 @@ final class SystemsFixtures {
         final List<SystemsCompartmentRow> rooms = new ArrayList<>();
         final List<BlockCell> breaches = new ArrayList<>();
         final List<SystemsHullDamage> damage = new ArrayList<>();
+        /** Breach cells the server counted past its list. */
+        int omittedBreaches;
+        /** Hit hull blocks the server counted, at least the list's size; negative means exactly the list. */
+        int damagedBlocks = -1;
         SystemsPowerSummary power = new SystemsPowerSummary(true, 1, 0, 900_000, 450_000, 400_000, 400_000, 10_000,
                 500);
 
@@ -92,8 +96,8 @@ final class SystemsFixtures {
         }
 
         ShipSystemsProjection build() {
-            return new ShipSystemsProjection(TYPES, components, 0, faces, power, reactors, 0, rooms, 0, breaches, 0,
-                    damage, damage.size(), ShieldColour.BLUE);
+            return new ShipSystemsProjection(TYPES, components, 0, faces, power, reactors, 0, rooms, 0, breaches,
+                    omittedBreaches, damage, Math.max(damagedBlocks, damage.size()), ShieldColour.BLUE);
         }
     }
 

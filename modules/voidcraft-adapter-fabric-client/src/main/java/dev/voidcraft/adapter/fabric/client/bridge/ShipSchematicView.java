@@ -106,6 +106,30 @@ final class ShipSchematicView {
     private static final double RING_INNER = 1.03;
     private static final double RING_OUTER = 1.18;
 
+    /**
+     * The projected points each draw pass reuses instead of allocating: named slots in one pool that
+     * lives as long as the view. A slot's contents are only good until the next projection into it.
+     */
+    private static final int P = 0;
+    private static final int Q = 1;
+    private static final int R = 2;
+    private static final int S = 3;
+    private static final int AT = 4;
+    private static final int PARTICLE = 5;
+    private static final int CORNER = 6;
+    private static final int RECT = 14;
+    private static final int FAN = 18;
+    private static final int BOW = 19;
+    private static final int BOW_LEFT = 20;
+    private static final int BOW_RIGHT = 21;
+    private static final int SCRATCH_SLOTS = 22;
+
+    private static final double[] PROJECTOR_BANDS = {0.35, 0.62, 0.9};
+    private static final int[][] BOX_QUADS = {{0, 1, 2, 3}, {4, 5, 6, 7}, {0, 1, 5, 4}, {3, 2, 6, 7}, {0, 3, 7, 4},
+        {1, 2, 6, 5}};
+    private static final int[][] BOX_EDGES = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4},
+        {1, 5}, {2, 6}, {3, 7}};
+
     /** How far from a mark the mouse may be and still point at it, in GUI pixels. */
     private static final double HOVER_PIXELS = 6.0;
 
@@ -154,6 +178,7 @@ final class ShipSchematicView {
     private boolean tooLarge;
 
     private SchematicVoxels scanning;
+    private SchematicVoxels scanned;
     private int scanIndex;
     private List<Aim> scanAims;
     private Set<BlockCell> scanPower;
@@ -170,6 +195,9 @@ final class ShipSchematicView {
     private final List<Mark> marks = new ArrayList<>();
     private final List<int[]> tags = new ArrayList<>();
     private final double[] point = new double[3];
+    private final double[][] scratch = new double[SCRATCH_SLOTS][3];
+    private final double[][] capCorners = new double[4][3];
+    private final double[] capFacing = new double[4];
 
     /** A mount or array and the way it faces. */
     private record Aim(BlockCell cell, BlockFacing facing, SchematicPalette.Family family) {
@@ -216,7 +244,12 @@ final class ShipSchematicView {
 
     /** What one frame draws with: the projection, the bubble, and the scene. */
     private record Frame(Matrix4f pose, SchematicProjection view, ShieldBubbleShape shape, double reach, Scene scene,
-            Rect stage) {
+            Rect stage, double[][] scratch) {
+
+        /** One of the view's reused points; see {@link #SCRATCH_SLOTS}. */
+        double[] slot(int index) {
+            return scratch[index];
+        }
 
         double weight(Overlay overlay) {
             return scene.view().weight(overlay);
@@ -268,7 +301,7 @@ final class ShipSchematicView {
                 reach * fit / Math.sqrt(2.0));
         SchematicProjection view = new SchematicProjection(shape.centre(), half, stage.x(), stage.y(), stage.width(),
                 stage.height(), scene.view().yaw(), scene.view().pitch());
-        Frame frame = new Frame(graphics.pose().last().pose(), view, shape, reach, scene, stage);
+        Frame frame = new Frame(graphics.pose().last().pose(), view, shape, reach, scene, stage, scratch);
         index(scene.systems());
         pruneFlashes(scene.seconds());
 
@@ -376,6 +409,7 @@ final class ShipSchematicView {
             aims = List.of();
             powerCells = Set.of();
             scanning = null;
+            scanned = null;
             tooLarge = false;
             scannedAtTick = Long.MIN_VALUE;
             flashes.clear();
@@ -389,15 +423,16 @@ final class ShipSchematicView {
             Optional<BlockRegion> region = VsClientShipTransforms.blockExtent(level, ship);
             if (region.isEmpty()) {
                 extent = null;
-                hull = null;
+                forgetHull();
                 return;
             }
             if (SchematicVoxels.volumeOf(region.get()) > SchematicVoxels.MAX_CELLS) {
                 // Too large to read, but not to describe: the bubble, the systems and the contacts are
-                // all drawn from the extent and the projection alone.
+                // all drawn from the extent and the projection alone. Nothing read from a smaller hull
+                // this one used to be may stay on screen.
                 useExtent(region.get());
                 tooLarge = true;
-                hull = null;
+                forgetHull();
                 return;
             }
             tooLarge = false;
@@ -436,14 +471,29 @@ final class ShipSchematicView {
         }
         scanIndex = end;
         if (scanIndex >= scanning.volume()) {
-            hull = SchematicMesh.build(scanning, SchematicMesh.MAX_FACES);
+            // A rescan of an unchanged hull rebuilds nothing: the mesh and the power walk are kept, so
+            // they are redone only when a block, its system or a mount's facing actually changed.
+            boolean unchanged = hull != null && scanning.sameAs(scanned) && scanAims.equals(aims)
+                    && scanPower.equals(powerCells);
+            if (!unchanged) {
+                hull = SchematicMesh.build(scanning, SchematicMesh.MAX_FACES);
+                aims = List.copyOf(scanAims);
+                powerCells = Set.copyOf(scanPower);
+                scanned = scanning;
+            }
             useExtent(scanning.extent());
-            aims = List.copyOf(scanAims);
-            powerCells = Set.copyOf(scanPower);
             scanning = null;
             scanAims = null;
             scanPower = null;
         }
+    }
+
+    /** Drops everything read from the hull's blocks: the mesh, the mounts' bearings and the power runs. */
+    private void forgetHull() {
+        hull = null;
+        scanned = null;
+        aims = List.of();
+        powerCells = Set.of();
     }
 
     private void useExtent(BlockRegion box) {
@@ -531,21 +581,20 @@ final class ShipSchematicView {
         double turn = frame.still() ? 0.0 : frame.seconds() * 0.12;
         BufferBuilder buffer = HoloDraw.begin();
         int steps = 64;
-        double[] fan = new double[3];
-        project(frame, centre.x(), floor, centre.z(), fan);
+        double[] fan = project(frame, centre.x(), floor, centre.z(), frame.slot(FAN));
         for (int i = 0; i < steps; i++) {
             double a0 = 2.0 * Math.PI * i / steps;
             double a1 = 2.0 * Math.PI * (i + 1) / steps;
             double[] p = project(frame, centre.x() + Math.cos(a0) * frame.reach() * 0.9, floor,
-                    centre.z() + Math.sin(a0) * frame.reach() * 0.9, new double[3]);
+                    centre.z() + Math.sin(a0) * frame.reach() * 0.9, frame.slot(P));
             double[] q = project(frame, centre.x() + Math.cos(a1) * frame.reach() * 0.9, floor,
-                    centre.z() + Math.sin(a1) * frame.reach() * 0.9, new double[3]);
+                    centre.z() + Math.sin(a1) * frame.reach() * 0.9, frame.slot(Q));
             HoloDraw.vertex(buffer, frame.pose(), fan[0], fan[1], HoloDraw.argb(0.16 * weight, rgb));
             HoloDraw.vertex(buffer, frame.pose(), fan[0], fan[1], HoloDraw.argb(0.16 * weight, rgb));
             HoloDraw.vertex(buffer, frame.pose(), p[0], p[1], HoloDraw.argb(0.0, rgb));
             HoloDraw.vertex(buffer, frame.pose(), q[0], q[1], HoloDraw.argb(0.0, rgb));
         }
-        for (double band : new double[] {0.35, 0.62, 0.9}) {
+        for (double band : PROJECTOR_BANDS) {
             ellipse(buffer, frame, centre.x(), floor, centre.z(), frame.reach() * band, 0.5,
                     HoloDraw.argb(0.3 * weight, rgb), steps);
         }
@@ -553,9 +602,9 @@ final class ShipSchematicView {
             double angle = turn + 2.0 * Math.PI * tick / 24;
             double inner = tick % 6 == 0 ? 0.78 : 0.84;
             double[] p = project(frame, centre.x() + Math.cos(angle) * frame.reach() * inner, floor,
-                    centre.z() + Math.sin(angle) * frame.reach() * inner, new double[3]);
+                    centre.z() + Math.sin(angle) * frame.reach() * inner, frame.slot(P));
             double[] q = project(frame, centre.x() + Math.cos(angle) * frame.reach() * 0.9, floor,
-                    centre.z() + Math.sin(angle) * frame.reach() * 0.9, new double[3]);
+                    centre.z() + Math.sin(angle) * frame.reach() * 0.9, frame.slot(Q));
             HoloDraw.line(buffer, frame.pose(), p[0], p[1], q[0], q[1], 0.5, HoloDraw.argb(0.45 * weight, rgb));
         }
         // Light rising off the projector into the hull.
@@ -564,8 +613,8 @@ final class ShipSchematicView {
             double angle = -turn * 0.5 + 2.0 * Math.PI * beam / 8;
             double x = centre.x() + Math.cos(angle) * frame.reach() * 0.62;
             double z = centre.z() + Math.sin(angle) * frame.reach() * 0.62;
-            double[] p = project(frame, x, floor, z, new double[3]);
-            double[] q = project(frame, x, (floor + top) / 2.0, z, new double[3]);
+            double[] p = project(frame, x, floor, z, frame.slot(P));
+            double[] q = project(frame, x, (floor + top) / 2.0, z, frame.slot(Q));
             HoloDraw.line(buffer, frame.pose(), p[0], p[1], q[0], q[1], 0.6, HoloDraw.argb(0.22 * weight, rgb),
                     HoloDraw.argb(0.0, rgb));
         }
@@ -664,8 +713,8 @@ final class ShipSchematicView {
                 double nz = (segment.from().z() - centre.z()) / (radii.z() * radii.z());
                 double length = Math.sqrt(nx * nx + ny * ny + nz * nz);
                 double facing = frame.view().facing(nx / length, ny / length, nz / length);
-                double[] a = project(frame, segment.from().x(), segment.from().y(), segment.from().z(), new double[3]);
-                double[] b = project(frame, segment.to().x(), segment.to().y(), segment.to().z(), new double[3]);
+                double[] a = project(frame, segment.from().x(), segment.from().y(), segment.from().z(), frame.slot(P));
+                double[] b = project(frame, segment.to().x(), segment.to().y(), segment.to().z(), frame.slot(Q));
                 HoloDraw.line(buffer, frame.pose(), a[0], a[1], b[0], b[1], 0.55,
                         HoloDraw.fade(argb, wireWeight * (facing >= 0.0 ? 0.85 : 0.4)));
             }
@@ -690,8 +739,8 @@ final class ShipSchematicView {
         int rings = 5;
         int segments = 16;
         double spread = Math.toRadians(50.0);
-        double[][] a = new double[4][3];
-        double[] facing = new double[4];
+        double[][] a = capCorners;
+        double[] facing = capFacing;
         for (int ring = 0; ring < rings; ring++) {
             for (int segment = 0; segment < segments; segment++) {
                 for (int corner = 0; corner < 4; corner++) {
@@ -735,17 +784,19 @@ final class ShipSchematicView {
         BufferBuilder buffer = HoloDraw.begin();
         for (PowerFlowNetwork.Link link : network.links()) {
             double[] a = project(frame, link.from().x() + 0.5, link.from().y() + 0.5, link.from().z() + 0.5,
-                    new double[3]);
-            double[] b = project(frame, link.to().x() + 0.5, link.to().y() + 0.5, link.to().z() + 0.5, new double[3]);
+                    frame.slot(P));
+            double[] b = project(frame, link.to().x() + 0.5, link.to().y() + 0.5, link.to().z() + 0.5, frame.slot(Q));
             double pulse;
-            if (frame.still()) {
+            if (link.doubtful()) {
+                pulse = 0.0;
+            } else if (frame.still()) {
                 pulse = 0.35;
             } else {
                 double wave = Math.cos(link.depth() * 0.55 - frame.seconds() * speed);
                 pulse = Math.pow(Math.max(0.0, wave), 8.0);
             }
             HoloDraw.line(buffer, frame.pose(), a[0], a[1], b[0], b[1], 0.7,
-                    HoloDraw.argb((0.22 + 0.2 * utilisation) * weight, FLOW_RGB));
+                    HoloDraw.argb((link.doubtful() ? 0.1 : 0.22 + 0.2 * utilisation) * weight, FLOW_RGB));
             if (pulse > 0.02) {
                 HoloDraw.line(buffer, frame.pose(), a[0], a[1], b[0], b[1], 1.3,
                         HoloDraw.argb(0.85 * pulse * weight, FLOW_PULSE_RGB));
@@ -753,7 +804,7 @@ final class ShipSchematicView {
         }
         double size = Math.max(0.8, Math.min(2.5, frame.view().scale() * 0.3));
         for (BlockCell cell : network.dark()) {
-            double[] at = project(frame, cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5, new double[3]);
+            double[] at = project(frame, cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5, frame.slot(AT));
             HoloDraw.quad(buffer, frame.pose(), at[0] - size, at[1] - size, at[0] + size, at[1] + size,
                     HoloDraw.argb(0.3 * weight, DARK_RGB));
         }
@@ -767,6 +818,12 @@ final class ShipSchematicView {
         }
         flowProjection = projection;
         flowHull = hull;
+        if (hull == null) {
+            // Without the hull's blocks the conduits are unknown, and a walk over the projection's
+            // listed parts alone would draw every run it cannot see as unpowered.
+            flow = PowerFlowNetwork.EMPTY;
+            return flow;
+        }
         Set<BlockCell> conductors = new HashSet<>(powerCells);
         List<BlockCell> sources = new ArrayList<>();
         List<BlockCell> broken = new ArrayList<>();
@@ -790,7 +847,17 @@ final class ShipSchematicView {
                 sources.add(row.cell());
             }
         }
-        flow = PowerFlowNetwork.of(conductors, sources, broken);
+        // Past the component list's ceiling a conduit's condition is not the server's to have said:
+        // power reaching beyond one is the blocks' shape, drawn in doubt rather than as fact.
+        Set<BlockCell> unknown = new HashSet<>();
+        if (projection.omittedComponents() > 0) {
+            for (BlockCell cell : powerCells) {
+                if (!componentAt.containsKey(cell) && !reactorAt.containsKey(cell)) {
+                    unknown.add(cell);
+                }
+            }
+        }
+        flow = PowerFlowNetwork.of(conductors, sources, broken, unknown);
         return flow;
     }
 
@@ -822,7 +889,7 @@ final class ShipSchematicView {
             boxFaces(buffer, frame, x0, y0, z0, x1, water, z1, fill);
             boxEdges(buffer, frame, x0, y0, z0, x1, y1, z1, HoloDraw.fade(fill | 0xFF000000, 0.45 * weight));
             rectangle(buffer, frame, x0, water, z0, x1, z1, HoloDraw.fade(fill | 0xFF000000, 0.22 * weight));
-            double[] centre = project(frame, (x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0, new double[3]);
+            double[] centre = project(frame, (x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0, frame.slot(AT));
             marks.add(new Mark(centre[0], centre[1], 0, () -> List.of(
                     Component.translatable("voidcraft.systems.tooltip.room", room.volumeCells()),
                     Component.translatable("voidcraft.systems.tooltip.air",
@@ -848,7 +915,7 @@ final class ShipSchematicView {
             double bx = breach.x() + 0.5;
             double by = breach.y() + 0.5;
             double bz = breach.z() + 0.5;
-            double[] at = project(frame, bx, by, bz, new double[3]);
+            double[] at = project(frame, bx, by, bz, frame.slot(AT));
             double pulse = frame.steady() || frame.still() ? 0.4 : (frame.seconds() * 1.4) % 1.0;
             HoloDraw.circle(buffer, frame.pose(), at[0], at[1], 2.5 + 7.0 * pulse, 0.6,
                     HoloDraw.argb(0.8 * (1.0 - pulse) * weight, BREACH_RGB));
@@ -867,7 +934,7 @@ final class ShipSchematicView {
                     double reach = 0.6 + phase * frame.reach() * 0.22;
                     double spread = Math.sin(seed + particle * 2.1) * phase * 1.2;
                     double[] p = project(frame, bx + dx / length * reach + spread, by + dy / length * reach,
-                            bz + dz / length * reach - spread, new double[3]);
+                            bz + dz / length * reach - spread, frame.slot(PARTICLE));
                     double s = 0.8 + phase * 1.2;
                     HoloDraw.quad(buffer, frame.pose(), p[0] - s, p[1] - s, p[0] + s, p[1] + s,
                             HoloDraw.argb(0.75 * (1.0 - phase) * weight, VENT_RGB));
@@ -889,7 +956,7 @@ final class ShipSchematicView {
         BufferBuilder buffer = HoloDraw.begin();
         for (SystemsHullDamage hit : projection.damage()) {
             double[] at = project(frame, hit.cell().x() + 0.5, hit.cell().y() + 0.5, hit.cell().z() + 0.5,
-                    new double[3]);
+                    frame.slot(AT));
             int argb = SystemsDisplayPresentation.damageArgb(hit.integrityPermille(), frame.seconds(),
                     frame.scene().accessibility());
             double hurt = 1.0 - hit.integrityPermille() / 1_000.0;
@@ -923,8 +990,9 @@ final class ShipSchematicView {
             SystemsComponentRow row = componentAt.get(aim.cell());
             Condition condition = row == null ? null : SystemsDisplayPresentation.conditionOf(row);
             if (!weapon) {
-                rgb = SENSOR_RGB;
-                strength = condition == null || condition == Condition.NOMINAL ? 0.8 : 0.3;
+                // An array the server did not describe is not drawn healthy: grey, as a weapon is.
+                rgb = condition == null ? OFFLINE_RGB : SENSOR_RGB;
+                strength = condition == Condition.NOMINAL ? 0.8 : 0.3;
             } else if (condition == null) {
                 rgb = OFFLINE_RGB;
                 strength = 0.35;
@@ -957,10 +1025,10 @@ final class ShipSchematicView {
             double tx = ox + facing.stepX() * length;
             double ty = oy + facing.stepY() * length;
             double tz = oz + facing.stepZ() * length;
-            double[] origin = project(frame, ox, oy, oz, new double[3]);
-            double[] left = project(frame, tx + px * length * spread, ty, tz + pz * length * spread, new double[3]);
-            double[] right = project(frame, tx - px * length * spread, ty, tz - pz * length * spread, new double[3]);
-            double[] tip = project(frame, tx, ty, tz, new double[3]);
+            double[] origin = project(frame, ox, oy, oz, frame.slot(P));
+            double[] left = project(frame, tx + px * length * spread, ty, tz + pz * length * spread, frame.slot(Q));
+            double[] right = project(frame, tx - px * length * spread, ty, tz - pz * length * spread, frame.slot(R));
+            double[] tip = project(frame, tx, ty, tz, frame.slot(S));
             int root = HoloDraw.argb(0.5 * strength * weight, rgb);
             int edge = HoloDraw.argb(0.0, rgb);
             HoloDraw.vertex(buffer, frame.pose(), origin[0], origin[1], root);
@@ -1013,7 +1081,7 @@ final class ShipSchematicView {
                 continue;
             }
             double[] at = project(frame, row.cell().x() + 0.5, row.cell().y() + 0.5, row.cell().z() + 0.5,
-                    new double[3]);
+                    frame.slot(AT));
             int argb = HoloDraw.fade(SystemsDisplayPresentation.markerArgb(family, condition, frame.seconds(),
                     frame.scene().accessibility()), strength);
             if (condition == Condition.NOMINAL) {
@@ -1044,7 +1112,7 @@ final class ShipSchematicView {
         BufferBuilder buffer = HoloDraw.begin();
         for (SystemsReactorRow reactor : projection.reactors()) {
             double[] at = project(frame, reactor.cell().x() + 0.5, reactor.cell().y() + 0.5,
-                    reactor.cell().z() + 0.5, new double[3]);
+                    reactor.cell().z() + 0.5, frame.slot(AT));
             double output = reactor.utilizedPermille() / 1_000.0;
             double heat = Math.min(1.0, reactor.heatPermille() / 1_000.0);
             int rgb = reactor.heatPermille() >= 900 ? HOT_RGB : reactor.heatPermille() >= 650 ? WARM_RGB : CORE_RGB;
@@ -1098,7 +1166,7 @@ final class ShipSchematicView {
                 }
                 continue;
             }
-            double[] at = project(frame, flash.x(), flash.y(), flash.z(), new double[3]);
+            double[] at = project(frame, flash.x(), flash.y(), flash.z(), frame.slot(AT));
             double grow = frame.still() || frame.steady() ? 0.4 : t;
             HoloDraw.glow(buffer, frame.pose(), at[0], at[1], 6.0 + 10.0 * grow, HoloDraw.argb(0.7 * fade, rgb),
                     HoloDraw.argb(0.0, rgb));
@@ -1130,18 +1198,18 @@ final class ShipSchematicView {
             double angle = 2.0 * Math.PI * tick / 36;
             double inner = tick % 3 == 0 ? RING_OUTER - 0.04 : RING_OUTER - 0.02;
             double[] p = project(frame, centre.x() + Math.cos(angle) * radius * inner, y,
-                    centre.z() + Math.sin(angle) * radius * inner, new double[3]);
+                    centre.z() + Math.sin(angle) * radius * inner, frame.slot(P));
             double[] q = project(frame, centre.x() + Math.cos(angle) * radius * RING_OUTER, y,
-                    centre.z() + Math.sin(angle) * radius * RING_OUTER, new double[3]);
+                    centre.z() + Math.sin(angle) * radius * RING_OUTER, frame.slot(Q));
             HoloDraw.line(buffer, frame.pose(), p[0], p[1], q[0], q[1], 0.45,
                     HoloDraw.argb((tick % 3 == 0 ? 0.55 : 0.3) * weight, RING_RGB));
         }
         // The bow: a chevron just outside the ring on +Z, so a plan view always says which way is ahead.
-        double[] bow = project(frame, centre.x(), y, centre.z() + radius * (RING_OUTER + 0.08), new double[3]);
+        double[] bow = project(frame, centre.x(), y, centre.z() + radius * (RING_OUTER + 0.08), frame.slot(BOW));
         double[] bowLeft = project(frame, centre.x() - radius * 0.04, y, centre.z() + radius * (RING_OUTER + 0.02),
-                new double[3]);
+                frame.slot(BOW_LEFT));
         double[] bowRight = project(frame, centre.x() + radius * 0.04, y, centre.z() + radius * (RING_OUTER + 0.02),
-                new double[3]);
+                frame.slot(BOW_RIGHT));
         HoloDraw.line(buffer, frame.pose(), bowLeft[0], bowLeft[1], bow[0], bow[1], 0.7,
                 HoloDraw.argb(0.8 * weight, RING_RGB));
         HoloDraw.line(buffer, frame.pose(), bowRight[0], bowRight[1], bow[0], bow[1], 0.7,
@@ -1153,13 +1221,13 @@ final class ShipSchematicView {
                 double a0 = sweep - step * 0.035;
                 double a1 = sweep - (step + 1) * 0.035;
                 double[] p0 = project(frame, centre.x() + Math.cos(a0) * radius * 0.25, y,
-                        centre.z() + Math.sin(a0) * radius * 0.25, new double[3]);
+                        centre.z() + Math.sin(a0) * radius * 0.25, frame.slot(P));
                 double[] q0 = project(frame, centre.x() + Math.cos(a0) * radius * RING_OUTER, y,
-                        centre.z() + Math.sin(a0) * radius * RING_OUTER, new double[3]);
+                        centre.z() + Math.sin(a0) * radius * RING_OUTER, frame.slot(Q));
                 double[] p1 = project(frame, centre.x() + Math.cos(a1) * radius * 0.25, y,
-                        centre.z() + Math.sin(a1) * radius * 0.25, new double[3]);
+                        centre.z() + Math.sin(a1) * radius * 0.25, frame.slot(R));
                 double[] q1 = project(frame, centre.x() + Math.cos(a1) * radius * RING_OUTER, y,
-                        centre.z() + Math.sin(a1) * radius * RING_OUTER, new double[3]);
+                        centre.z() + Math.sin(a1) * radius * RING_OUTER, frame.slot(S));
                 int near = HoloDraw.argb(0.16 * weight * (1.0 - step / (double) trail), SWEEP_RGB);
                 int far = HoloDraw.argb(0.16 * weight * (1.0 - (step + 1) / (double) trail), SWEEP_RGB);
                 HoloDraw.vertex(buffer, frame.pose(), p0[0], p0[1], near);
@@ -1179,13 +1247,13 @@ final class ShipSchematicView {
                 double a0 = heading - half + 2.0 * half * i / arcSteps;
                 double a1 = heading - half + 2.0 * half * (i + 1) / arcSteps;
                 double[] p = project(frame, centre.x() + Math.cos(a0) * reach, y, centre.z() + Math.sin(a0) * reach,
-                        new double[3]);
+                        frame.slot(P));
                 double[] q = project(frame, centre.x() + Math.cos(a1) * reach, y, centre.z() + Math.sin(a1) * reach,
-                        new double[3]);
+                        frame.slot(Q));
                 HoloDraw.line(buffer, frame.pose(), p[0], p[1], q[0], q[1], 1.2, argb);
             }
             double[] at = project(frame, centre.x() + Math.cos(heading) * reach, y,
-                    centre.z() + Math.sin(heading) * reach, new double[3]);
+                    centre.z() + Math.sin(heading) * reach, frame.slot(AT));
             double beat = frame.still() ? 1.0 : 0.7 + 0.3 * Math.sin(frame.seconds() * 4.0 + heading);
             HoloDraw.glow(buffer, frame.pose(), at[0], at[1], 7.0 * beat, HoloDraw.fade(argb, 0.6),
                     HoloDraw.fade(argb, 0.0));
@@ -1232,7 +1300,7 @@ final class ShipSchematicView {
                 BlockRegion box = room.bounds().get();
                 double[] at = project(frame, (box.min().x() + box.max().x() + 1) / 2.0,
                         (box.min().y() + box.max().y() + 1) / 2.0, (box.min().z() + box.max().z() + 1) / 2.0,
-                        new double[3]);
+                        frame.slot(AT));
                 Air air = SystemsDisplayPresentation.airOf(room);
                 int colour = air == Air.BREATHABLE ? ConsolePalette.TEXT_PRIMARY
                         : ConsolePalette.stateArgb(SystemsDisplayPresentation.airState(air),
@@ -1245,7 +1313,7 @@ final class ShipSchematicView {
         if (cores > 0.5) {
             for (SystemsReactorRow reactor : projection.reactors()) {
                 double[] at = project(frame, reactor.cell().x() + 0.5, reactor.cell().y() + 0.5,
-                        reactor.cell().z() + 0.5, new double[3]);
+                        reactor.cell().z() + 0.5, frame.slot(AT));
                 Component text = reactor.mode() == ReactorMode.RUNNING
                         ? Component.translatable("voidcraft.systems.reactor_label", reactor.utilizedPermille() / 10)
                         : Component.translatable(SystemsDisplayPresentation.keyOf("voidcraft.engineering.mode",
@@ -1267,11 +1335,12 @@ final class ShipSchematicView {
             double heading = Math.atan2(contact.localZ(), contact.localX());
             double reach = radius * (RING_OUTER + 0.12);
             double[] at = project(frame, centre.x() + Math.cos(heading) * reach, centre.y(),
-                    centre.z() + Math.sin(heading) * reach, new double[3]);
+                    centre.z() + Math.sin(heading) * reach, frame.slot(AT));
             tag(graphics, font, Component.translatable("voidcraft.systems.bearing", contact.bearingDegrees()), at[0],
                     at[1], contact.argb() | 0xFF000000, (weight - 0.7) / 0.3, frame);
         }
-        double[] bow = project(frame, centre.x(), centre.y(), centre.z() + radius * (RING_OUTER + 0.2), new double[3]);
+        double[] bow = project(frame, centre.x(), centre.y(), centre.z() + radius * (RING_OUTER + 0.2),
+                frame.slot(BOW));
         tag(graphics, font, Component.translatable("voidcraft.systems.bow"), bow[0], bow[1], 0xFF000000 | RING_RGB,
                 (weight - 0.7) / 0.3, frame);
     }
@@ -1394,8 +1463,8 @@ final class ShipSchematicView {
 
     private static void ellipse(BufferBuilder buffer, Frame frame, double cx, double y, double cz, double radius,
             double halfWidth, int argb, int steps) {
-        double[] p = new double[3];
-        double[] q = new double[3];
+        double[] p = frame.slot(P);
+        double[] q = frame.slot(Q);
         for (int i = 0; i < steps; i++) {
             double a0 = 2.0 * Math.PI * i / steps;
             double a1 = 2.0 * Math.PI * (i + 1) / steps;
@@ -1407,40 +1476,43 @@ final class ShipSchematicView {
 
     private static void boxFaces(BufferBuilder buffer, Frame frame, double x0, double y0, double z0, double x1,
             double y1, double z1, int argb) {
-        double[][] c = corners(frame, x0, y0, z0, x1, y1, z1);
-        int[][] quads = {{0, 1, 2, 3}, {4, 5, 6, 7}, {0, 1, 5, 4}, {3, 2, 6, 7}, {0, 3, 7, 4}, {1, 2, 6, 5}};
-        for (int[] q : quads) {
+        corners(frame, x0, y0, z0, x1, y1, z1);
+        for (int[] q : BOX_QUADS) {
             for (int corner : q) {
-                HoloDraw.vertex(buffer, frame.pose(), c[corner][0], c[corner][1], argb);
+                double[] c = frame.slot(CORNER + corner);
+                HoloDraw.vertex(buffer, frame.pose(), c[0], c[1], argb);
             }
         }
     }
 
     private static void boxEdges(BufferBuilder buffer, Frame frame, double x0, double y0, double z0, double x1,
             double y1, double z1, int argb) {
-        double[][] c = corners(frame, x0, y0, z0, x1, y1, z1);
-        int[][] edges = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6},
-            {3, 7}};
-        for (int[] e : edges) {
-            HoloDraw.line(buffer, frame.pose(), c[e[0]][0], c[e[0]][1], c[e[1]][0], c[e[1]][1], 0.35, argb);
+        corners(frame, x0, y0, z0, x1, y1, z1);
+        for (int[] e : BOX_EDGES) {
+            double[] a = frame.slot(CORNER + e[0]);
+            double[] b = frame.slot(CORNER + e[1]);
+            HoloDraw.line(buffer, frame.pose(), a[0], a[1], b[0], b[1], 0.35, argb);
         }
     }
 
-    private static double[][] corners(Frame frame, double x0, double y0, double z0, double x1, double y1, double z1) {
-        return new double[][] {
-            project(frame, x0, y0, z0, new double[3]), project(frame, x1, y0, z0, new double[3]),
-            project(frame, x1, y0, z1, new double[3]), project(frame, x0, y0, z1, new double[3]),
-            project(frame, x0, y1, z0, new double[3]), project(frame, x1, y1, z0, new double[3]),
-            project(frame, x1, y1, z1, new double[3]), project(frame, x0, y1, z1, new double[3]),
-        };
+    /** Projects a box's eight corners into the frame's corner slots. */
+    private static void corners(Frame frame, double x0, double y0, double z0, double x1, double y1, double z1) {
+        project(frame, x0, y0, z0, frame.slot(CORNER));
+        project(frame, x1, y0, z0, frame.slot(CORNER + 1));
+        project(frame, x1, y0, z1, frame.slot(CORNER + 2));
+        project(frame, x0, y0, z1, frame.slot(CORNER + 3));
+        project(frame, x0, y1, z0, frame.slot(CORNER + 4));
+        project(frame, x1, y1, z0, frame.slot(CORNER + 5));
+        project(frame, x1, y1, z1, frame.slot(CORNER + 6));
+        project(frame, x0, y1, z1, frame.slot(CORNER + 7));
     }
 
     private static void rectangle(BufferBuilder buffer, Frame frame, double x0, double y, double z0, double x1,
             double z1, int argb) {
-        double[] a = project(frame, x0, y, z0, new double[3]);
-        double[] b = project(frame, x1, y, z0, new double[3]);
-        double[] c = project(frame, x1, y, z1, new double[3]);
-        double[] d = project(frame, x0, y, z1, new double[3]);
+        double[] a = project(frame, x0, y, z0, frame.slot(RECT));
+        double[] b = project(frame, x1, y, z0, frame.slot(RECT + 1));
+        double[] c = project(frame, x1, y, z1, frame.slot(RECT + 2));
+        double[] d = project(frame, x0, y, z1, frame.slot(RECT + 3));
         HoloDraw.vertex(buffer, frame.pose(), a[0], a[1], argb);
         HoloDraw.vertex(buffer, frame.pose(), b[0], b[1], argb);
         HoloDraw.vertex(buffer, frame.pose(), c[0], c[1], argb);

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.client.schematic.SystemsDisplayChanges.Flash;
 import dev.voidcraft.contract.systems.ShipSystemsProjection;
+import dev.voidcraft.contract.systems.SystemsHullDamage;
 import dev.voidcraft.contract.systems.SystemsShieldFace;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.space.BlockCell;
@@ -54,6 +55,35 @@ class SystemsDisplayChangesTest {
         assertEquals(ConsoleState.WARNING, flashes.get(0).state());
         assertTrue(SystemsDisplayChanges.between(hit.build(), SystemsFixtures.healthy()).isEmpty(),
                 "getting better is not news the display shouts");
+    }
+
+    @Test
+    @DisplayName("a cell that only moved into a capped list is not news; one missing from a complete list is")
+    void cappedListsDoNotFlashOnAGuess() {
+        SystemsFixtures.Builder before = SystemsFixtures.builder();
+        SystemsFixtures.Builder after = SystemsFixtures.builder();
+        for (int i = 0; i < ShipSystemsProjection.MAXIMUM_BREACHES; i++) {
+            before.breaches.add(new BlockCell(i, 0, 0));
+            after.breaches.add(new BlockCell(i + 1, 0, 0));
+        }
+        before.omittedBreaches = 5;
+        after.omittedBreaches = 4;
+        // A repair sealed cell 0; cell 64 was already open, past the cut, and only now made the list.
+        assertTrue(SystemsDisplayChanges.between(before.build(), after.build()).isEmpty(),
+                "a breach that was already open is not a breach opening");
+
+        SystemsFixtures.Builder hitBefore = SystemsFixtures.builder();
+        hitBefore.damage.add(new SystemsHullDamage(new BlockCell(1, 1, 1), 100));
+        hitBefore.damagedBlocks = 40;
+        SystemsFixtures.Builder hitAfter = SystemsFixtures.builder();
+        hitAfter.damage.add(new SystemsHullDamage(new BlockCell(2, 1, 1), 400));
+        hitAfter.damagedBlocks = 40;
+        assertTrue(SystemsDisplayChanges.between(hitBefore.build(), hitAfter.build()).isEmpty(),
+                "a block that was already at 400 before it made the list is not a hit");
+        hitBefore.damagedBlocks = -1;
+        assertEquals(List.of(new Flash(2.5, 1.5, 1.5, java.util.Optional.empty(), ConsoleState.WARNING)),
+                SystemsDisplayChanges.between(hitBefore.build(), hitAfter.build()),
+                "against a complete list, a block that was not on it was whole");
     }
 
     @Test

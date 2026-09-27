@@ -33,6 +33,7 @@ import dev.voidcraft.contract.systems.ShipSystemsProjection;
 import dev.voidcraft.contract.systems.SystemsShieldFace;
 import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.space.ModelVector;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -67,6 +68,15 @@ import org.lwjgl.glfw.GLFW;
  * tab or a chip or press 1 to 7 to change mode, and the arrow keys step through the modes.
  */
 public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainConsoleMenu> {
+
+    private static final int[] NO_CHARGES = new int[0];
+
+    /** The card's sections, kept while nothing they are built from changes, so a frame does not re-sort them. */
+    private List<Section> sections = List.of();
+    private SystemsDisplayMode sectionsMode;
+    private ShipSystemsProjection sectionsProjection;
+    private int[] sectionsCharges = NO_CHARGES;
+    private Optional<Integer> sectionsContacts = Optional.empty();
 
     /** The mode the display was last left in, kept for as long as the client runs. */
     private static SystemsDisplayMode lastMode = SystemsDisplayMode.OVERVIEW;
@@ -158,8 +168,11 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         }
         long shipId = ship.get();
         noticeArrival(received, seconds);
+        // Reduced motion shows a charge's new figure at once rather than easing to it.
+        boolean still = accessibility.motionReduced();
         int[] shown = received.map(r -> SystemsDisplayPresentation.shownCharges(r.projection(), r.previous(),
-                (System.nanoTime() - r.arrivedNanos()) / 1.0e9)).orElse(new int[0]);
+                still ? Double.POSITIVE_INFINITY : (System.nanoTime() - r.arrivedNanos()) / 1.0e9))
+                .orElse(NO_CHARGES);
 
         Optional<ScienceProjection> report = ScienceClientState.current();
         ScienceProjection current = report.orElse(null);
@@ -415,7 +428,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
                 && card.bottom() - y > 80) {
             y = rosette(graphics, projection, shown, card.x() + card.width() / 2, y, width, bubbleRgb, accessibility);
         }
-        List<Section> sections = SystemsDisplayPresentation.modeSections(view.mode(), projection, shown, contacts);
+        List<Section> sections = sectionsOf(projection, shown, contacts);
         y = drawSections(graphics, sections, x, y, card.bottom() - 4, width, bubbleRgb, accessibility);
         if (view.mode() == SystemsDisplayMode.SENSORS) {
             drawContactRows(graphics, x, y, card.bottom() - 4, width, accessibility);
@@ -443,15 +456,10 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
             SystemsShieldFace face = projection.shields().get(index);
             int charge = index < shown.length ? shown[index] : face.chargePermille();
             int colour = faceColour(face, charge, bubbleRgb, accessibility);
-            // Seen from above with the bow up, a right-handed hull has +X on the left: the rosette agrees
-            // with the hologram's plan rather than with a mirror of it.
-            double middle = switch (face.region()) {
-                case FORWARD -> -Math.PI / 2.0;
-                case AFT -> Math.PI / 2.0;
-                case STARBOARD -> Math.PI;
-                case PORT -> 0.0;
-                default -> Double.NaN;
-            };
+            // Seen from above with the bow up, a right-handed hull has +X — port — on the left: the
+            // rosette places each side face by its own axis, as the hologram's plan does.
+            ModelVector axis = face.region().outwardAxis();
+            double middle = axis.y() != 0.0 ? Double.NaN : Math.atan2(-axis.z(), -axis.x());
             if (!Double.isNaN(middle)) {
                 double spread = Math.toRadians(38.0);
                 HoloDraw.arc(buffer, pose, cx, cy, radius, middle - spread, middle + spread, 2.2, HoloDraw.fade(colour,
@@ -699,5 +707,18 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         Component value = Component.translatable(ALERT_KEYS[Math.min(shipAlert, ALERT_KEYS.length - 1)]);
         return Component.translatable(
                 "voidcraft.console.label_value", Component.translatable("voidcraft.captain.condition"), value);
+    }
+
+    /** The mode card's sections, rebuilt only when the mode, the projection, a charge or the contacts change. */
+    private List<Section> sectionsOf(ShipSystemsProjection projection, int[] shown, Optional<Integer> contacts) {
+        if (view.mode() != sectionsMode || projection != sectionsProjection
+                || !java.util.Arrays.equals(shown, sectionsCharges) || !contacts.equals(sectionsContacts)) {
+            sectionsMode = view.mode();
+            sectionsProjection = projection;
+            sectionsCharges = shown.clone();
+            sectionsContacts = contacts;
+            sections = SystemsDisplayPresentation.modeSections(view.mode(), projection, shown, contacts);
+        }
+        return sections;
     }
 }

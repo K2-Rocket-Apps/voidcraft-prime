@@ -1,6 +1,7 @@
 package dev.voidcraft.client.schematic;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.space.BlockCell;
@@ -27,6 +28,7 @@ class PowerFlowNetworkTest {
         }
         assertEquals(10, network.deepest());
         assertTrue(network.dark().isEmpty());
+        assertFalse(network.truncated());
     }
 
     @Test
@@ -86,7 +88,20 @@ class PowerFlowNetworkTest {
         }
         PowerFlowNetwork network = PowerFlowNetwork.of(slab, List.of(new BlockCell(0, 0, 0)), List.of());
         assertEquals(PowerFlowNetwork.MAX_LINKS, network.links().size());
-        assertTrue(network.dark().size() <= PowerFlowNetwork.MAX_LINKS);
+        assertTrue(network.truncated());
+        assertTrue(network.dark().isEmpty(), "a block the capped walk never reached is unknown, not unpowered");
+    }
+
+    @Test
+    @DisplayName("power beyond a block whose condition the server did not say is drawn in doubt")
+    void unknownBlocksMakeTheirRunsDoubtful() {
+        PowerFlowNetwork network = PowerFlowNetwork.of(line(0, 6), List.of(new BlockCell(0, 0, 0)), List.of(),
+                Set.of(new BlockCell(3, 0, 0)));
+        assertEquals(6, network.links().size(), "the walk still follows the blocks");
+        for (PowerFlowNetwork.Link link : network.links()) {
+            assertEquals(link.to().x() >= 3, link.doubtful(), link.toString());
+        }
+        assertTrue(network.dark().isEmpty());
     }
 
     private static Set<BlockCell> line(int from, int to) {
