@@ -155,7 +155,7 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
                 in.achievedPermille(),
                 exclusions,
                 in.feasibleCount(), in.excludedCount(), in.degradedCount(),
-                (assists & 0x1) != 0, (assists & 0x2) != 0, (assists & 0x4) != 0,
+                (assists & 0x1) != 0, (assists & 0x2) != 0, (assists & 0x4) != 0, (assists & 0x8) != 0,
                 in.control(),
                 in.shipAlertOrdinal());
     }

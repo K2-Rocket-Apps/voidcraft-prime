@@ -272,6 +272,9 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         if (assists.velocityMatch()) {
             mask |= 0x4;
         }
+        if (assists.hover()) {
+            mask |= 0x8;
+        }
         return mask;
     }
 

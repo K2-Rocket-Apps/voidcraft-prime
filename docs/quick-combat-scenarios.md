@@ -13,7 +13,10 @@ pasting or scripting.
 /voidcraftdev scenario damage-control   a hull cascade, the repair, and the comeback
 /voidcraftdev scenario shield-stress    two gunboats drain, collapse and re-collapse a shielded target
 /voidcraftdev scenario sandbox          the Endeavour, every console on her bridge, nobody aboard: fly her yourself
-/voidcraftdev scenario fleet [count]    you alone on the Endeavour against 1-8 corvettes (5 if you give no count)
+/voidcraftdev scenario fleet [count]    stage you, alone on the Endeavour's bridge, against 1-8 corvettes (5 by default)
+/voidcraftdev scenario fleet start      begin the staged fleet battle (STAGED -> ACTIVE)
+/voidcraftdev scenario fleet status     STAGING / STAGED / ACTIVE / ENDED, shields, crews, what it waits on
+/voidcraftdev scenario fleet stop       end it, remove everything, put you back where you stood
 /voidcraftdev scenario status           name, elapsed time, phase, the step it is waiting on, crews, cost
 /voidcraftdev scenario stop             ends it and removes everything it built
 /voidcraftdev scenario <name> <x> <y> <z> [count]   from the server console: stage it beside a position
@@ -164,7 +167,10 @@ system is fed by conduit.
 | Midships | starboard airlock (controller in the lock's deck), two life-support units | |
 
 **Boarding.** Her hull is sealed and her life support holds pressure, and a pressure door has no
-handle, so the scenario keeps the lock for you: walk up to the outer door and it cycles to let you
+handle, so the scenario keeps the lock for you. Both doors are two blocks tall, and both leaves of
+each are powered (a pressure door is powered only by a conduit it touches, and until this pass the
+upper leaves were not, which left a one-block crawlway); a survival player walks up the two boarding
+steps, through the lock and on to the bridge: walk up to the outer door and it cycles to let you
 in (a few seconds of pumping, then the door opens for five seconds); step into the lock and it
 cycles you through to the ship; walk up to the inner door from inside and it cycles to let you out.
 Each is the production `airlock.request_cycle` — the pump, the pressure interlock and the doors are
@@ -192,9 +198,24 @@ the damage claims, and puts your game mode back.
 from 1 to 8 works. The number after the name is the scenario's own size, and a scenario that takes
 none refuses it.
 
-The *Endeavour* is the sandbox's ship with nobody aboard. Board her through the starboard airlock, as
-in the sandbox, and fight her from her own consoles. The corvettes stand round her in this order,
-each with its beam turret laid on her hull:
+**It stages first, and waits for you.** The command builds the *Endeavour* and every corvette, caps
+their warp cores, seats the corvettes' gunners and engineers, charges her shields, and then puts
+**you on her bridge** — between Helm and Tactical ahead and the Captain's console behind, facing the
+main viewscreen — and stops at **STAGED**. Nothing fires, no battle clock runs, and the corvettes
+never move (they have no helm): walk her, open any console, look through the viewscreen, designate
+and lock a target, lift her off with Helm. When you are ready:
+
+```
+/voidcraftdev scenario fleet start     STAGED -> ACTIVE: the corvettes open fire
+```
+
+A start before the fleet is staged, a second start, or a start with no fleet staged is refused by
+name, and never starts a second fire loop. `fleet status` reports `STAGING`, `STAGED`, `ACTIVE` or
+`ENDED` with every ship's shields; `fleet stop` removes everything and puts you back where you stood
+when you typed the command (you are never left in the sky where she was).
+
+The *Endeavour* is the sandbox's ship with nobody aboard but you; fight her from her own consoles.
+The corvettes stand round her in this order, each with its beam turret laid on her hull:
 
 | # | Where | Facing her from |
 |---|---|---|
