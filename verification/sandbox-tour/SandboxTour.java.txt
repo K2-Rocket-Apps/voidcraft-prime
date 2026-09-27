@@ -212,6 +212,7 @@ public final class SandboxTour {
         exterior(client, "04b-exterior-bow-low", new double[] {-20, 5, 44}, new double[] {0, 4, 4});
         exterior(client, "04c-exterior-starboard-high", new double[] {36, 24, -6}, new double[] {0, 3, 2});
         exterior(client, "05-exterior-drone-ahead", new double[] {-24, 16, 12}, new double[] {0, 4, 90});
+        exterior(client, "05b-exterior-drone-close", new double[] {-16, 12, 104}, new double[] {0, 6, 124});
         interior(client, "06-bridge-forward", new double[] {0, 2.0, 10.4}, new double[] {0, 4, 18});
         interior(client, "07-bridge-port-stations", new double[] {3, 2.0, 13.5}, new double[] {-5, 2.7, 12.5});
         interior(client, "08-bridge-starboard-stations", new double[] {-3, 2.0, 13.5}, new double[] {5, 2.7, 12.5});
