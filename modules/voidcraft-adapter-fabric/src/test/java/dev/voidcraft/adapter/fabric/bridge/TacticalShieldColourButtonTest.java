@@ -1,14 +1,23 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.CommandTarget;
+import dev.voidcraft.model.station.StationCommandKinds;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 /**
  * ADR-0060 D13: the Tactical console's shield colour presses are four button ids of their own. A
@@ -43,5 +52,37 @@ class TacticalShieldColourButtonTest {
         }
         assertTrue(ShieldColour.fromWire(ShieldColour.values().length).isEmpty(),
                 "the id after the last colour names nothing, so it cannot be mistaken for one");
+    }
+
+    @Test
+    @DisplayName("ids 70..73 each command their own colour at the ship itself, and no other id commands one")
+    void eachKeyCommandsItsOwnColourAndNothingElseDoes() {
+        // Literal ids, not BASE + wireId(): these are the numbers a console actually sends, and the
+        // arithmetic is exactly what a wrong mapping would share with a test that recomputed it.
+        Map<Integer, ShieldColour> keys = Map.of(
+                70, ShieldColour.BLUE,
+                71, ShieldColour.GREEN,
+                72, ShieldColour.AMBER,
+                73, ShieldColour.VIOLET);
+        List<Executable> checks = new ArrayList<>();
+        keys.forEach((id, colour) -> checks.add(() -> assertEquals(
+                Optional.of(new TacticalFirePresets.Submit(
+                        StationCommandKinds.SHIELD_SET_COLOUR,
+                        CommandTarget.NONE,
+                        new CommandPayload.ShieldColourPayload(colour))),
+                TacticalShieldColourButtons.pressFor(id),
+                "button " + id + " must command " + colour)));
+        // Every id vanilla can send as a menu button, plus the ends of int for the subtraction.
+        List<Integer> others = new ArrayList<>(List.of(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        for (int id = Byte.MIN_VALUE; id <= Byte.MAX_VALUE; id++) {
+            if (!keys.containsKey(id)) {
+                others.add(id);
+            }
+        }
+        for (int id : others) {
+            checks.add(() -> assertEquals(Optional.empty(), TacticalShieldColourButtons.pressFor(id),
+                    "button " + id + " is not a colour key and must not command a colour"));
+        }
+        assertAll(checks);
     }
 }
