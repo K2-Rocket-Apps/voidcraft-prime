@@ -85,7 +85,12 @@ public final class FlightController {
             }
         }
         if (assists.hover() && !assists.damping()) {
-            angular = angular.plus(stabilise(frame, angularVelocity, intent.rotation(), gains));
+            // Hover flies attitude by rate: the stick's axes turn her at a steady rate, the rest are
+            // held level (see stabilise), replacing the stick's raw acceleration.
+            angular = stabilise(frame, angularVelocity, intent.rotation(), gains);
+            if (intent.translation().y() == 0.0) {
+                linear = linear.plus(holdAltitude(frame, linearVelocity, gains));
+            }
         }
         if (assists.velocityMatch() && intent.velocityTarget().isPresent()) {
             ModelVector desired = frame.toModel(intent.velocityTarget().get());
@@ -123,7 +128,8 @@ public final class FlightController {
      * back by the next key, with the allocator asking 20 kN·m against a 0.15 rad/s pitch. So on each
      * of pitch and roll the pilot is not pressing, this asks her ship-up axis back toward the world's
      * up (proportional on the tilt, derivative on the rate), and on yaw it damps the rate. An axis the
-     * pilot is pressing is left entirely to the stick; release it and she levels.
+     * pilot is pressing turns her at {@link #HOVER_TURN_RADIANS_PER_SECOND} in the stick's direction;
+     * release it and she levels.
      *
      * @param frame the tick's frame
      * @param angularVelocity the hull's angular velocity on ship axes
@@ -141,10 +147,42 @@ public final class FlightController {
                 : axis.scaled(angle / sine);
         double kp = gains.headingProportionalPerSecondSquared();
         double kd = gains.dampingAngularPerSecond();
-        return new ModelVector(
-                stick.x() != 0.0 ? 0.0 : kp * level.x() - kd * angularVelocity.x(),
-                stick.y() != 0.0 ? 0.0 : -kd * angularVelocity.y(),
-                stick.z() != 0.0 ? 0.0 : kp * level.z() - kd * angularVelocity.z());
+        double pitch = stick.x() != 0.0
+                ? turn(stick.x(), angularVelocity.x(), kd) : kp * level.x() - kd * angularVelocity.x();
+        double yaw = stick.y() != 0.0 ? turn(stick.y(), angularVelocity.y(), kd) : -kd * angularVelocity.y();
+        double roll = stick.z() != 0.0
+                ? turn(stick.z(), angularVelocity.z(), kd) : kp * level.z() - kd * angularVelocity.z();
+        return new ModelVector(pitch, yaw, roll);
+    }
+
+    /**
+     * The most a hovering hull is turned by a held key, in rad/s: about fourteen degrees a second.
+     * A key that asked for acceleration instead spun the Endeavour up to 0.74 rad/s in three seconds
+     * live, which carried her pilot out of reach of the Helm (WRONG_CONTEXT on the next key) and took a
+     * held Pitch Up past 30 degrees.
+     */
+    public static final double HOVER_TURN_RADIANS_PER_SECOND = 0.25;
+
+    private static double turn(double stick, double rate, double kd) {
+        return kd * (stick * HOVER_TURN_RADIANS_PER_SECOND - rate);
+    }
+
+    /**
+     * Hover's altitude hold: the hull's climb or sink rate damped out, along the world's vertical
+     * only, while the pilot is pressing neither Up nor Down.
+     *
+     * <p>Weight support cancels gravity, so a hull that was climbing kept climbing: live, one UP press
+     * and All Stop left the Endeavour rising at 36 m/s through two thousand metres. Horizontal motion
+     * still coasts, as All Stop documents; Emergency Stop damps everything.
+     *
+     * @param frame the tick's frame
+     * @param linearVelocity the hull's velocity on ship axes
+     * @param gains linear damping gain
+     * @return the linear acceleration on ship axes
+     */
+    static ModelVector holdAltitude(ShipFrame frame, ModelVector linearVelocity, AssistGains gains) {
+        ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
+        return up.scaled(-gains.dampingLinearPerSecond() * up.dot(linearVelocity));
     }
 
     private static ModelVector headingDemand(

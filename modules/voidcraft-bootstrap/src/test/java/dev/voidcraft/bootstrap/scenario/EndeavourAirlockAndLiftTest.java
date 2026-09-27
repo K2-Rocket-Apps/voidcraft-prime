@@ -200,12 +200,16 @@ class EndeavourAirlockAndLiftTest {
         double torque = up.allocation().achieved().torqueNewtonMetres().length();
         assertTrue(torque < 0.02 * achievedUp * 10, "without pitching or rolling her: " + torque + " N m");
 
-        // Centred stick: she carries her own weight and no more.
+        // Centred stick: she asks for her own weight, and her climb is damped out (hover's altitude
+        // hold; the fake engine has no gravity, so she is still rising from UP here).
         ctx.crew().helm(helm, HelmManeuvers.ALL_STOP);
         harness.runUntil(manager, 3, () -> false);
         PropulsionSolution hold = solution(ctx, endeavour);
-        assertEquals(mass * AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED,
-                hold.allocation().achieved().forceNewtons().y(), 0.02 * mass * 10, "hover carries her weight");
+        assertEquals(AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED,
+                hold.request().supportMetresPerSecondSquared().length(), 1e-6, "hover asks for her weight");
+        assertTrue(hold.request().linearMetresPerSecondSquared().y() < 0.0, "and damps the climb: " + hold.request());
+        assertEquals(hold.demand().forceNewtons().y(), hold.allocation().achieved().forceNewtons().y(),
+                0.02 * hold.demand().forceNewtons().y(), "and the allocator delivers it");
 
         // Forward with weight support still uses her main engines: support is not a maneuver.
         ctx.crew().helm(helm, HelmManeuvers.FORWARD);
@@ -216,7 +220,10 @@ class EndeavourAirlockAndLiftTest {
                     "a main engine sat out a forward burn: " + forward.feasibility().exclusions().get(main.key()));
         }
         assertTrue(forward.allocation().achieved().forceNewtons().z() > 0, forward.toString());
-        assertTrue(forward.allocation().achieved().forceNewtons().y() > 0.9 * mass * 10, "still hovering");
+        assertEquals(AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED,
+                forward.request().supportMetresPerSecondSquared().length(), 1e-6, "still hovering");
+        assertTrue(forward.allocation().achieved().forceNewtons().y() >= 0.98 * forward.demand().forceNewtons().y(),
+                "and her vertical demand is met while she burns forward: " + forward.allocation());
 
         // Yaw, pitch and roll each turn her the way their keys say (ADR-0062's handedness).
         assertTorque(ctx, harness, manager, helm, endeavour, HelmManeuvers.YAW_LEFT, 1, +1);

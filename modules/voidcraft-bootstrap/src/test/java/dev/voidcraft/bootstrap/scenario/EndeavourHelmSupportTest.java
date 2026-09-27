@@ -8,6 +8,7 @@ import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.model.propulsion.PropulsionSolution;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.StationRoles;
+import dev.voidcraft.model.helm.AssistGains;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -48,15 +49,23 @@ class EndeavourHelmSupportTest {
             ctx.crew().helm(helm, key);
             harness.runUntil(manager, 3, () -> false);
             PropulsionSolution s = ctx.systems().propulsion().solutionOf(endeavour.key()).orElseThrow();
-            if (weight < 0) {
-                weight = s.demand().forceNewtons().y();
+            // The fake engine has no gravity, so she drifts up under her own support and hover's
+            // altitude hold trims the rest of the demand. What must hold on every key is that her
+            // whole weight is asked for as support and that the vertical demand is delivered.
+            double mass = harness.world.state().kinematicsOf(harness.world.handleOf(endeavour.key()))
+                    .orElseThrow().mass().massKg();
+            weight = mass * AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED;
+            double supportAsked = s.request().supportMetresPerSecondSquared().length() * mass;
+            if (supportAsked < 0.99 * weight) {
+                failures.add(key.translationKey() + " asked for " + (supportAsked / weight) + " of her weight");
             }
-            double y = s.allocation().achieved().forceNewtons().y();
+            double y = s.allocation().achieved().forceNewtons().y() / Math.max(1e-9, s.demand().forceNewtons().y())
+                    * weight;
             log.append(String.format("%-28s outcome=%s achievedY/W=%.3f demand=%s achF=%s achT=%s%n",
                     key.translationKey(), s.allocation().outcome(), y / weight, s.demand(),
                     s.allocation().achieved().forceNewtons(), s.allocation().achieved().torqueNewtonMetres()));
             if (y < 0.95 * weight) {
-                failures.add(key.translationKey() + " carried " + (y / weight) + " of her weight");
+                failures.add(key.translationKey() + " delivered " + (y / weight) + " of the vertical force asked");
             }
         }
         System.out.println(log);

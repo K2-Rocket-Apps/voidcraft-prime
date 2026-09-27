@@ -84,12 +84,18 @@ class FlightControllerTest {
                 .angularRadiansPerSecondSquared();
         assertTrue(damped.x() < still.x(), "and more while she is still pitching: " + damped);
 
-        // Holding Pitch Up, the pilot owns that axis: no levelling fights the key.
+        // Holding Pitch Up, the pilot owns that axis: no levelling fights the key, and she turns at a
+        // steady rate rather than spinning up for as long as the key is held.
         HelmIntent pitchUp = new HelmIntent(ModelVector.ZERO, new ModelVector(-1, 0, 0), Optional.empty(),
                 Optional.empty(), 1.0, AssistFlags.HOVER, false);
         ModelVector held = FlightController.demand(pitchUp, pitched(tilt, WorldVector.ZERO), GAINS, Optional.empty())
                 .angularRadiansPerSecondSquared();
-        assertEquals(-GAINS.stickAngularRadiansPerSecondSquared(), held.x(), 1e-9);
+        assertEquals(-GAINS.dampingAngularPerSecond() * FlightController.HOVER_TURN_RADIANS_PER_SECOND, held.x(),
+                1e-9);
+        ModelVector atRate = FlightController.demand(pitchUp,
+                pitched(tilt, pitchedWorld(tilt, -FlightController.HOVER_TURN_RADIANS_PER_SECOND)), GAINS,
+                Optional.empty()).angularRadiansPerSecondSquared();
+        assertEquals(0.0, atRate.x(), 1e-9, "at the turn rate the key asks for nothing more");
 
         // Level and still: nothing to correct.
         HelmIntent stop = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
@@ -105,6 +111,23 @@ class FlightControllerTest {
                 0.0, AssistFlags.NONE, false);
         assertEquals(0.0, FlightController.demand(bare, pitched(tilt, WorldVector.ZERO), GAINS, Optional.empty())
                 .angularRadiansPerSecondSquared().length(), 1e-12);
+    }
+
+    @Test
+    @DisplayName("hovering with Up and Down released, she holds altitude; forward speed still coasts")
+    void hoverHoldsAltitudeButCoastsHorizontally() {
+        HelmIntent stop = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                0.0, AssistFlags.HOVER, false);
+        ModelVector climbing = FlightController.demand(stop, kinematics(new WorldVector(0, 36, 20), WorldVector.ZERO),
+                GAINS, Optional.empty()).linearMetresPerSecondSquared();
+        assertEquals(-GAINS.dampingLinearPerSecond() * 36, climbing.y(), 1e-9, "the climb is damped out");
+        assertEquals(0.0, climbing.z(), 1e-9, "the forward speed is left to coast");
+        // Holding Up, the pilot owns the vertical: no hold fights the key.
+        HelmIntent up = new HelmIntent(new ModelVector(0, 1, 0), ModelVector.ZERO, Optional.empty(),
+                Optional.empty(), 1.0, AssistFlags.HOVER, false);
+        assertEquals(GAINS.stickLinearMetresPerSecondSquared(), FlightController.demand(up,
+                kinematics(new WorldVector(0, 36, 0), WorldVector.ZERO), GAINS, Optional.empty())
+                .linearMetresPerSecondSquared().y(), 1e-9);
     }
 
     /** A rate about her own +X, expressed in the world for a hull pitched by {@code radians}. */
