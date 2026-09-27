@@ -4,6 +4,7 @@ import dev.voidcraft.application.devcommand.DevCommandGateway;
 import dev.voidcraft.application.devcommand.DevCommandGatewayException;
 import dev.voidcraft.application.devcommand.SmokeCheckLine;
 import dev.voidcraft.application.devcommand.SmokeReport;
+import dev.voidcraft.application.time.SimulationClock;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.power.PowerPriority;
@@ -32,18 +33,32 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
 
     private final DevCommandContext ctx;
     private final DevScenarioControl scenarios;
-
-    public DevCommandGatewayImpl(DevCommandContext ctx) {
-        this(ctx, DevScenarioControl.NONE);
-    }
+    private final SimulationClock clock;
 
     /**
      * @param ctx the live systems
      * @param scenarios the scenario manager, which lives outside this package
+     * @param clock the server run's simulation clock, which {@code timescale} reads and changes
      */
-    public DevCommandGatewayImpl(DevCommandContext ctx, DevScenarioControl scenarios) {
+    public DevCommandGatewayImpl(DevCommandContext ctx, DevScenarioControl scenarios, SimulationClock clock) {
         this.ctx = Objects.requireNonNull(ctx, "ctx");
         this.scenarios = Objects.requireNonNull(scenarios, "scenarios");
+        this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    @Override
+    public List<String> timescale() {
+        return DevTimescale.query(clock);
+    }
+
+    @Override
+    public List<String> setTimescale(String scale) {
+        return translating(() -> DevTimescale.set(clock, scale));
+    }
+
+    @Override
+    public List<String> resetTimescale() {
+        return DevTimescale.reset(clock);
     }
 
     @Override

@@ -120,6 +120,14 @@ A scripted camera director exists in the code (`ScenarioBuild.watch`/`watchRunni
 `CombatSteps.cut`) and still works if something calls it directly, but none of the three shipped
 scenarios do; it is not wired to any command.
 
+## Watching it in slow motion
+
+`/voidcraftdev timescale 0.25` before the scenario command runs every Voidcraft system — the crews'
+presses, weapons, torpedoes, shields, damage, power, repairs, alerts — at a quarter speed while you
+move and chat normally; torpedoes are drawn in slow motion too. `/voidcraftdev timescale 1` puts it
+back without a restart. Ship *motion* under Valkyrien Skies is not slowed, so the helm burn can
+overshoot a little and the fight can take a different number of volleys to the same outcome. See [`dev-commands.md`](dev-commands.md) ("Slow motion").
+
 ## Where it builds, and if it will not
 
 The arena is tried in front of you, then to your left, your right and behind you, each with its

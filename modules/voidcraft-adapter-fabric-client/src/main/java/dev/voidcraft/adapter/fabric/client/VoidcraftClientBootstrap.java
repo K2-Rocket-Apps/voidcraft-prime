@@ -148,8 +148,11 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
             ShieldImpactClientState.advanceTick();
             HullImpactClientState.advanceTick();
             WeaponFireClientState.advanceTick();
-            ProjectileClientState.advanceTick();
-            if (client.player != null) {
+            // False on a client tick that did not complete a projectile clock tick, which only
+            // happens while the server's developer timescale is below 1.0 (ADR-0059): a trail point
+            // is laid per clock tick, so a slowed round leaves the trail it leaves at 1.0.
+            boolean projectileClockTicked = ProjectileClientState.advanceTick();
+            if (projectileClockTicked && client.player != null) {
                 // Issue #154's trail emission: per tick, not per frame, and needing the viewer's
                 // position to resolve each round's distance-based level of detail, which is why it
                 // is not folded into ProjectileClientState.advanceTick() above.

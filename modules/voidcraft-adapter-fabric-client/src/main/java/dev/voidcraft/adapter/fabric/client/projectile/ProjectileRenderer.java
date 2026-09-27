@@ -74,7 +74,7 @@ public final class ProjectileRenderer {
         prepare(
                 ProjectileClientState.tracks(),
                 ProjectileClientState.tick(),
-                clampUnit(context.tickDelta()),
+                ProjectileClientState.partialTick(clampUnit(context.tickDelta())),
                 new Vector3d(camera.x, camera.y, camera.z),
                 prepared);
         if (prepared.isEmpty()) {
