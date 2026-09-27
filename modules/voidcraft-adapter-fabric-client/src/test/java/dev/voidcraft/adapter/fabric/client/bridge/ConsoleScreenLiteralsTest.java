@@ -57,6 +57,11 @@ class ConsoleScreenLiteralsTest {
                     + "/bridge/ScienceConsoleScreen.java",
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
                     + "/bridge/CaptainConsoleScreen.java",
+            // ADR-0061's whole-ship systems display: the view that draws the schematic, and the pure
+            // presentation it and the Captain's screen draw from.
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/ShipSchematicView.java",
+            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/schematic/SystemsDisplayPresentation.java",
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
                     + "/bridge/DamageControlConsoleScreen.java",
             // Issue #166's Helm console redesign, on the same terms: the screen, the panel that
