@@ -183,7 +183,7 @@ public final class ControlAllocator {
      * turns as it goes. So when the attitude-holding force is under
      * {@value #ATTITUDE_FIRST_FORCE_FLOOR} of what the plain trade delivers, the plain trade is
      * answered. Demands that are achieved, or infeasible without saturating, are answered exactly
-     * as {@link #allocate} answers them. Cost: at most {@code ATTITUDE_FIRST_STEPS + 2}
+     * as {@link #allocate} answers them. Cost: at most {@code 2 * ATTITUDE_FIRST_STEPS + 3}
      * allocations, only on a saturated tick; deterministic because each one is.
      *
      * @param demand the demanded wrench about {@code centreOfMass}
@@ -195,6 +195,33 @@ public final class ControlAllocator {
      */
     public static AllocationResult allocateAttitudeFirst(
             Wrench demand,
+            ActuatorFeasibility feasibility,
+            ModelPoint centreOfMass,
+            AllocationSettings settings) {
+        return allocateAttitudeFirst(demand, ModelVector.ZERO, feasibility, centreOfMass, settings);
+    }
+
+    /**
+     * As {@link #allocateAttitudeFirst(Wrench, ActuatorFeasibility, ModelPoint, AllocationSettings)},
+     * holding part of the demanded force — weight support — before the rest.
+     *
+     * <p>The order is attitude, then {@code heldForce}, then the maneuver: a saturated demand gives up
+     * maneuver force first, and gives up weight support only when attitude cannot be held even with
+     * the maneuver gone. Support is feed-forward with nothing downstream to correct it, so scaling it
+     * with the maneuver sank a hovering hull for as long as a key was held (a main engine below the
+     * centre of mass on FORWARD carried 801 N of a 1000 N weight where 1000 N and the attitude were
+     * both reachable at a third throttle).
+     *
+     * @param demand the demanded wrench about {@code centreOfMass}, {@code heldForce} included
+     * @param heldForce the part of the demanded force kept before the maneuver: the weight support
+     * @param feasibility the reduced actuator set; only its feasible list is consulted
+     * @param centreOfMass the point arms and torques are taken about
+     * @param settings bounds and scales
+     * @return the commands, with {@code demand} as the demand of record
+     */
+    public static AllocationResult allocateAttitudeFirst(
+            Wrench demand,
+            ModelVector heldForce,
             ActuatorFeasibility feasibility,
             ModelPoint centreOfMass,
             AllocationSettings settings) {
@@ -212,19 +239,18 @@ public final class ControlAllocator {
         if (torqueError(full, demand) <= tolerance) {
             return full;
         }
-        double low = 0.0;
-        double high = 1.0;
+        // The maneuver first, down to nothing with the held force kept; then, only if attitude
+        // still cannot be held, the held force too.
         AllocationResult best = null;
-        for (int step = 0; step < ATTITUDE_FIRST_STEPS; step++) {
-            double share = (low + high) / 2.0;
-            Wrench scaled = new Wrench(demand.forceNewtons().scaled(share), demand.torqueNewtonMetres());
-            AllocationResult trial = allocate(scaled, feasibility, centreOfMass, settings);
-            if (torqueError(trial, scaled) <= tolerance) {
-                low = share;
-                best = trial;
-            } else {
-                high = share;
+        if (heldForce.length() > 0.0) {
+            Wrench held = new Wrench(heldForce, demand.torqueNewtonMetres());
+            AllocationResult heldOnly = allocate(held, feasibility, centreOfMass, settings);
+            if (torqueError(heldOnly, held) <= tolerance) {
+                best = scaledBack(demand, heldForce, feasibility, centreOfMass, settings, tolerance, heldOnly);
             }
+        }
+        if (best == null) {
+            best = scaledBack(demand, ModelVector.ZERO, feasibility, centreOfMass, settings, tolerance, null);
         }
         if (best == null
                 || best.achieved().forceNewtons().length()
@@ -236,6 +262,33 @@ public final class ControlAllocator {
                 demand.torqueNewtonMetres().minus(best.achieved().torqueNewtonMetres()));
         return new AllocationResult(demand, best.achieved(), residual, best.commands(),
                 best.sweepsUsed(), AllocationOutcome.SATURATED);
+    }
+
+    /**
+     * The allocation for the largest share of the force above {@code base} whose torque error stays
+     * within {@code tolerance}, by {@value #ATTITUDE_FIRST_STEPS} bisection steps.
+     *
+     * @param atBase the allocation at share zero when already known to hold, else null
+     * @return the best holding allocation found, or {@code atBase}
+     */
+    private static AllocationResult scaledBack(Wrench demand, ModelVector base, ActuatorFeasibility feasibility,
+            ModelPoint centreOfMass, AllocationSettings settings, double tolerance, AllocationResult atBase) {
+        ModelVector above = demand.forceNewtons().minus(base);
+        double low = 0.0;
+        double high = 1.0;
+        AllocationResult best = atBase;
+        for (int step = 0; step < ATTITUDE_FIRST_STEPS; step++) {
+            double share = (low + high) / 2.0;
+            Wrench scaled = new Wrench(base.plus(above.scaled(share)), demand.torqueNewtonMetres());
+            AllocationResult trial = allocate(scaled, feasibility, centreOfMass, settings);
+            if (torqueError(trial, scaled) <= tolerance) {
+                low = share;
+                best = trial;
+            } else {
+                high = share;
+            }
+        }
+        return best;
     }
 
     private static double torqueError(AllocationResult result, Wrench demand) {

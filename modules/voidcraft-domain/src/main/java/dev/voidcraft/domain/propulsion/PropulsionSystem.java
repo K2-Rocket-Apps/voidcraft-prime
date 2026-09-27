@@ -237,7 +237,8 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         AllocationSettings settings = AllocationSettings.scaledTo(
                 feasibility.feasible(), kinematics.mass().centreOfMassInModel());
         AllocationResult allocation = ControlAllocator.allocateAttitudeFirst(
-                demand, feasibility, kinematics.mass().centreOfMassInModel(), settings);
+                demand, request.supportMetresPerSecondSquared().scaled(kinematics.mass().massKg()), feasibility,
+                kinematics.mass().centreOfMassInModel(), settings);
         PropulsionSolution solution = new PropulsionSolution(
                 ship, tick, request, demand, feasibility, allocation, generation);
         solutions.put(key, solution);
@@ -246,15 +247,25 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     }
 
     /**
-     * Whether any actuator the allocator may use this tick pushes with a component along the
-     * support direction, so weight support is something the hull can actually be asked for.
+     * The least cosine between an actuator's thrust and the support direction for it to count as
+     * lift: 45 degrees. A main engine on a hull pitched ten degrees nose-up has a sine-of-ten
+     * component along world-up, and counting it made All Stop burn it at {@code m·g·sin 10°} — an
+     * unrequested horizontal push on a hull with no lift at all.
+     */
+    static final double SUPPORT_CONE_COSINE = Math.cos(Math.toRadians(45.0));
+
+    /**
+     * Whether any actuator the allocator may use this tick pushes within {@link #SUPPORT_CONE_COSINE}
+     * of the support direction, so weight support is something the hull can actually be asked for.
      */
     static boolean canSupport(ActuatorFeasibility feasibility, ModelVector support) {
-        if (support.length() == 0.0) {
+        double length = support.length();
+        if (length == 0.0) {
             return false;
         }
         for (FeasibleActuator actuator : feasibility.feasible()) {
-            if (actuator.descriptor().thrustDirection().dot(support) > 1e-9) {
+            ModelVector direction = actuator.descriptor().thrustDirection();
+            if (direction.dot(support) >= SUPPORT_CONE_COSINE * direction.length() * length) {
                 return true;
             }
         }
