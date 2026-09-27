@@ -39,7 +39,9 @@ class ShipAlertSystemTest {
         alerts.raise(FIRST, ShipAlertKind.SHIELDS_HIT, PORT, AlertLevel.CAUTION, new TickStamp(12L));
 
         ShipAlertView view = alerts.view(FIRST, new TickStamp(12L));
-        assertEquals(AlertLevel.CAUTION, view.shipLevel());
+        // ADR-0064: events are rows with their own severity; only a held condition is the ship level.
+        assertEquals(AlertLevel.NOMINAL, view.shipLevel());
+        assertEquals(AlertLevel.CAUTION, view.alerts().get(0).level());
         assertEquals(1, view.alerts().size(), "two hits fold into one entry");
         ShipAlert hit = view.alerts().get(0);
         assertEquals(ShipAlertKind.SHIELDS_HIT, hit.kind());
@@ -93,7 +95,7 @@ class ShipAlertSystemTest {
 
         assertEquals(1, alerts.trackedShips());
         assertEquals(ShipAlertView.nominal(), alerts.view(SECOND, new TickStamp(3L)));
-        assertEquals(AlertLevel.CRITICAL, alerts.view(FIRST, new TickStamp(3L)).shipLevel());
+        assertEquals(ShipAlertKind.TORPEDO_INCOMING, alerts.view(FIRST, new TickStamp(3L)).alerts().get(0).kind());
     }
 
     @Test

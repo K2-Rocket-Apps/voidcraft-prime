@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
+import java.util.Optional;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.FriendlyByteBuf;
@@ -57,6 +58,22 @@ public final class BridgeReadoutSend {
         try {
             BridgeReadoutPacket.write(buf, payload);
         } catch (RuntimeException refused) {
+            // ADR-0064: never lose the whole readout — and with it the ship's condition — because
+            // one member would not encode. Damage Control's detail is the widest free-text member;
+            // retry without it, so the seat keeps a current condition and console detail, and say so.
+            Optional<BridgeReadoutPacket.Payload> reduced = BridgeReadoutPacket.withoutDamageControl(payload);
+            if (reduced.isPresent()) {
+                FriendlyByteBuf retry = PacketByteBufs.create();
+                try {
+                    BridgeReadoutPacket.write(retry, reduced.get());
+                    LOGGER.error("Voidcraft bridge readout for {} could not carry its Damage Control detail; "
+                            + "sent without it", player.getGameProfile().getName(), refused);
+                    ServerPlayNetworking.send(player, BridgeReadoutPacket.CHANNEL, retry);
+                    return true;
+                } catch (RuntimeException alsoRefused) {
+                    refused.addSuppressed(alsoRefused);
+                }
+            }
             LOGGER.error(
                     "Voidcraft bridge readout for {} could not be encoded and was not queued",
                     player.getGameProfile().getName(), refused);

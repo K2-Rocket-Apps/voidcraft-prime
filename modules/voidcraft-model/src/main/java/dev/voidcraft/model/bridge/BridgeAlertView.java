@@ -6,8 +6,11 @@ import java.util.Objects;
 /**
  * One ship's bounded, causally derived alert state for one tick.
  *
- * @param shipLevel the worst level any alert on this ship carries; {@link AlertLevel#NOMINAL}
- *     when {@code alerts} is empty
+ * <p>ADR-0064: {@code shipLevel} is the ship's condition, which is at least the worst entry here but
+ * may be higher — a ship whose weapons are destroyed has no reactor, network, shield, atmosphere or
+ * fire entry in alarm and is still not nominal. Every surface that shows "ship condition" shows it.
+ *
+ * @param shipLevel the ship's condition: at least the worst level any alert here carries
  * @param alerts bounded individual alerts, worst first
  */
 public record BridgeAlertView(AlertLevel shipLevel, List<BridgeAlert> alerts) {
@@ -23,8 +26,10 @@ public record BridgeAlertView(AlertLevel shipLevel, List<BridgeAlert> alerts) {
             throw new IllegalArgumentException(
                     "alert view must not exceed " + MAX_ALERTS + " alerts, got " + alerts.size());
         }
-        if (alerts.isEmpty() && shipLevel != AlertLevel.NOMINAL) {
-            throw new IllegalArgumentException("an alert-free view must report NOMINAL");
+        for (BridgeAlert alert : alerts) {
+            if (alert.level().compareTo(shipLevel) > 0) {
+                throw new IllegalArgumentException("the ship level must be at least every alert's level");
+            }
         }
     }
 

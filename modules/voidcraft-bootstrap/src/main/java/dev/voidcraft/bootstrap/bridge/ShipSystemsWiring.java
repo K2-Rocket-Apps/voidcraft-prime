@@ -55,6 +55,28 @@ public final class ShipSystemsWiring {
             ShipDirectory directory,
             ShipBlockPort blocks,
             DamageState damage) {
+        return sources(components, shields, power, allocation, reactors, gas, topology, directory, blocks, damage,
+                ship -> 0);
+    }
+
+    /**
+     * The sources with ADR-0064's destroyed-block count: blocks destroyed outright and still owed a
+     * rebuild, which the repair system's open work orders hold.
+     *
+     * @param destroyedBlocks each hull's destroyed blocks still owed a rebuild
+     */
+    public static ShipSystemsSources sources(
+            ComponentRegistry components,
+            ShieldSystem shields,
+            PowerNetworkSystem power,
+            PowerAllocationSystem allocation,
+            ReactorThermalSystem reactors,
+            CompartmentAtmosphereSystem gas,
+            CompartmentTopologySystem topology,
+            ShipDirectory directory,
+            ShipBlockPort blocks,
+            DamageState damage,
+            java.util.function.ToIntFunction<ShipKey> destroyedBlocks) {
         Objects.requireNonNull(topology, "topology");
         Objects.requireNonNull(directory, "directory");
         Objects.requireNonNull(blocks, "blocks");
@@ -73,7 +95,8 @@ public final class ShipSystemsWiring {
                     }
                 },
                 (ship, cell) -> typeAt(directory, blocks, ship, cell),
-                damage);
+                damage,
+                destroyedBlocks);
     }
 
     private static Optional<BlockTypeId> typeAt(

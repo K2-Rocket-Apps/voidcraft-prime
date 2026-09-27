@@ -170,7 +170,7 @@ public final class SystemsDisplayCallouts {
     public static boolean shows(SystemsDisplayMode mode, Kind kind) {
         return switch (mode) {
             case OVERVIEW -> kind == Kind.BREACH || kind == Kind.REACTOR_SCRAM || kind == Kind.FACE_DOWN
-                    || kind == Kind.REACTOR_HOT || kind == Kind.COMPONENT || kind == Kind.ROOM;
+                    || kind == Kind.FACE_LOW || kind == Kind.REACTOR_HOT || kind == Kind.COMPONENT || kind == Kind.ROOM;
             case SHIELDS -> kind == Kind.FACE_DOWN || kind == Kind.FACE_LOW || kind == Kind.FACE_OFF
                     || kind == Kind.COMPONENT;
             case POWER -> kind == Kind.REACTOR_SCRAM || kind == Kind.REACTOR_HOT || kind == Kind.COMPONENT;
@@ -194,7 +194,9 @@ public final class SystemsDisplayCallouts {
             return false;
         }
         return switch (mode) {
-            case OVERVIEW -> condition == Condition.DESTROYED || condition == Condition.OFFLINE;
+            // ADR-0064: the Overview is where a crippled ship must not look fine, so a worn or starved
+            // system is pinned too; the ranking keeps destroyed and offline ones first.
+            case OVERVIEW -> true;
             case DAMAGE -> condition != Condition.UNFED;
             case POWER -> family == SchematicPalette.Family.POWER || condition == Condition.UNFED;
             case SHIELDS -> family == SchematicPalette.Family.SHIELDS;
@@ -217,7 +219,10 @@ public final class SystemsDisplayCallouts {
                     out.add(new Candidate(Kind.FACE_OFF, Double.NaN, Double.NaN, Double.NaN, region,
                             ConsoleState.DISABLED, 20, "", null));
                 }
-            } else if (face.chargePermille() < 500 && shows(mode, Kind.FACE_LOW)) {
+            } else if (face.chargePermille() < 500 && shows(mode, Kind.FACE_LOW)
+                    && (mode != SystemsDisplayMode.OVERVIEW
+                            || SystemsDisplayPresentation.chargeState(face.chargePermille())
+                                    == ConsoleState.CRITICAL)) {
                 ConsoleState state = SystemsDisplayPresentation.chargeState(face.chargePermille());
                 out.add(new Candidate(Kind.FACE_LOW, Double.NaN, Double.NaN, Double.NaN, region, state,
                         state == ConsoleState.CRITICAL ? 65 : 45, "", face.chargePermille() / 10));

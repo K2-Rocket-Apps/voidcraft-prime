@@ -137,11 +137,17 @@ class ShipAlertProjectorTest {
     }
 
     @Test
-    @DisplayName("a passenger's ship level is what the console lights show, never raised by a seated-only kind")
+    @DisplayName("a passenger's ship level is the ship's condition the lights show, never raised by an event")
     void hudLevelFollowsTheBridgeLights() {
+        ShipAlertProjection torpedo = projector.project(viewOf(List.of(ShipAlertKind.TORPEDO_INCOMING)), aboard(), NOW);
+        assertEquals(AlertLevel.NOMINAL, torpedo.shipLevel(), "an undetectable torpedo must not turn the deck red");
+        assertTrue(torpedo.entries().isEmpty());
+
+        // ADR-0064: a held condition is the ship's condition wherever it is shown — the lights show it
+        // to everyone aboard — but a seated-only kind still never reaches the passenger as a row.
         ShipAlertProjection seatedOnly = projector.project(viewOf(List.of(ShipAlertKind.TORPEDO_INCOMING,
                 ShipAlertKind.JAMMING_DETECTED, ShipAlertKind.WEAPON_OVERHEATED)), aboard(), NOW);
-        assertEquals(AlertLevel.NOMINAL, seatedOnly.shipLevel(), "an undetectable torpedo must not turn the deck red");
+        assertEquals(AlertLevel.WARNING, seatedOnly.shipLevel());
         assertTrue(seatedOnly.entries().isEmpty());
 
         ShipAlertBook book = new ShipAlertBook();

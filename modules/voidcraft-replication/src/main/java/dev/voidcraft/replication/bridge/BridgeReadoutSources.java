@@ -1,7 +1,9 @@
 package dev.voidcraft.replication.bridge;
 
+import dev.voidcraft.domain.atmosphere.DecompressionSystem;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.condition.ShipConditionSystem;
 import dev.voidcraft.domain.hazard.HazardSystem;
 import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
@@ -37,6 +39,10 @@ import java.util.function.Function;
  * @param repairs the authoritative repair system, the other half of Damage Control's own detail
  * @param shieldPower each hull's committed shield power picture, which tells Tactical whether each
  *     region's emitters were fed this tick (Issue #162)
+ * @param decompression the decompression system, whose seal and bulkhead tasks and door decisions
+ *     Damage Control is shown (ADR-0064)
+ * @param breaches each hull's durable breach cells
+ * @param condition the one ship condition system, for equipment dark because of damage upstream
  */
 public record BridgeReadoutSources(
         BridgeAlertSystem alerts,
@@ -49,7 +55,10 @@ public record BridgeReadoutSources(
         ShieldSystem shields,
         HazardSystem hazards,
         RepairSystem repairs,
-        Function<ShipKey, Optional<ShieldPowerView>> shieldPower) {
+        Function<ShipKey, Optional<ShieldPowerView>> shieldPower,
+        Optional<DecompressionSystem> decompression,
+        ShipConditionSystem.BreachCells breaches,
+        Optional<ShipConditionSystem> condition) {
 
     public BridgeReadoutSources {
         Objects.requireNonNull(alerts, "alerts");
@@ -63,5 +72,28 @@ public record BridgeReadoutSources(
         Objects.requireNonNull(hazards, "hazards");
         Objects.requireNonNull(repairs, "repairs");
         Objects.requireNonNull(shieldPower, "shieldPower");
+        Objects.requireNonNull(decompression, "decompression");
+        Objects.requireNonNull(breaches, "breaches");
+        Objects.requireNonNull(condition, "condition");
+    }
+
+    /**
+     * The sources before ADR-0064: no decompression, breach or condition input, so Damage Control
+     * carries its task list only.
+     */
+    public BridgeReadoutSources(
+            BridgeAlertSystem alerts,
+            HelmSystem helm,
+            ComponentRegistry components,
+            ReactorThermalSystem reactors,
+            StationProtocol stations,
+            StationRegistry registry,
+            CrewNames names,
+            ShieldSystem shields,
+            HazardSystem hazards,
+            RepairSystem repairs,
+            Function<ShipKey, Optional<ShieldPowerView>> shieldPower) {
+        this(alerts, helm, components, reactors, stations, registry, names, shields, hazards, repairs, shieldPower,
+                Optional.empty(), ShipConditionSystem.BreachCells.NONE, Optional.empty());
     }
 }

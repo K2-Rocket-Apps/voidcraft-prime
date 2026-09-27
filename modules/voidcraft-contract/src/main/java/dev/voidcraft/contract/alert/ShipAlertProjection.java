@@ -60,8 +60,10 @@ public record ShipAlertProjection(
             if (scope == Scope.HUD && entry.subject().isPresent()) {
                 throw new IllegalArgumentException("a HUD-scope alert never names a subject");
             }
-            if (entry.level().compareTo(shipLevel) > 0) {
-                throw new IllegalArgumentException("an entry cannot be worse than the ship level");
+            // ADR-0064: the ship level is the condition, which only held conditions set; an event row
+            // (a torpedo inbound, a lock lost) keeps its own severity and may read above it.
+            if (entry.held() && entry.level().compareTo(shipLevel) > 0) {
+                throw new IllegalArgumentException("a held condition cannot be worse than the ship level");
             }
         }
         if (!available && (stateVersion != 0L || shipLevel != AlertLevel.NOMINAL || !entries.isEmpty()

@@ -7,7 +7,9 @@ import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.systems.ShipSystemsProjection;
 import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
+import dev.voidcraft.domain.atmosphere.DecompressionSystem;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
+import dev.voidcraft.domain.condition.ShipConditionSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.hazard.HazardSystem;
 import dev.voidcraft.domain.helm.HelmSystem;
@@ -104,6 +106,10 @@ public final class BridgeReadoutReplicationHook {
      *     mount was fed
      * @param systemsSources the authoritative state the Captain's whole-ship systems display is
      *     projected from
+     * @param decompression the decompression system, whose seal and bulkhead work and door decisions
+     *     Damage Control is shown (ADR-0064)
+     * @param breaches each hull's durable breach cells
+     * @param condition the one ship condition system
      */
     public BridgeReadoutReplicationHook(
             MinecraftServer server,
@@ -119,13 +125,17 @@ public final class BridgeReadoutReplicationHook {
             RepairSystem repairs,
             ShieldPowerSystem shieldPower,
             PowerAllocationSystem allocation,
-            ShipSystemsSources systemsSources) {
+            ShipSystemsSources systemsSources,
+            Optional<DecompressionSystem> decompression,
+            ShipConditionSystem.BreachCells breaches,
+            Optional<ShipConditionSystem> condition) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
         this.stations = Objects.requireNonNull(stations, "stations");
         this.sources = new BridgeReadoutSources(
                 alerts, helm, components, reactors, stations, registry, this::nameOf,
-                shields, hazards, repairs, Objects.requireNonNull(shieldPower, "shieldPower")::last);
+                shields, hazards, repairs, Objects.requireNonNull(shieldPower, "shieldPower")::last,
+                decompression, breaches, condition);
         this.components = Objects.requireNonNull(components, "components");
         this.allocation = Objects.requireNonNull(allocation, "allocation");
         this.systemsSources = Objects.requireNonNull(systemsSources, "systemsSources");

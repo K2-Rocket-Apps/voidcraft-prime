@@ -196,7 +196,7 @@ public final class HazardSystem implements
                         Optional.empty(),
                         hazard.severity(),
                         new DamageControlTaskContext(
-                                hazard.causeRef(),
+                                DamageControlTaskContext.fit(hazard.causeRef()),
                                 List.of("hazard:fire"),
                                 List.of("reachability:verify"),
                                 List.of("voidcraft:fire_suppression"),

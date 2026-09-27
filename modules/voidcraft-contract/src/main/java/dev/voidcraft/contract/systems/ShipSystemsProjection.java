@@ -56,6 +56,8 @@ import java.util.Set;
  *     {@code damage.size()}
  * @param shieldColour the colour the crew has set the ship's field to, which the display draws its
  *     bubble in; {@link ShieldColour#DEFAULT} when the hull has no shield bank
+ * @param destroyedBlocks how many blocks were destroyed outright and are still owed a rebuild — the
+ *     hull the display can no longer draw, which partial integrity never counts (ADR-0064)
  */
 public record ShipSystemsProjection(
         List<String> types,
@@ -71,7 +73,30 @@ public record ShipSystemsProjection(
         int omittedBreaches,
         List<SystemsHullDamage> damage,
         int damagedBlocks,
-        ShieldColour shieldColour) {
+        ShieldColour shieldColour,
+        int destroyedBlocks) {
+
+    /**
+     * A projection with no destroyed-block count, as before ADR-0064.
+     */
+    public ShipSystemsProjection(
+            List<String> types,
+            List<SystemsComponentRow> components,
+            int omittedComponents,
+            List<SystemsShieldFace> shields,
+            SystemsPowerSummary power,
+            List<SystemsReactorRow> reactors,
+            int omittedReactors,
+            List<SystemsCompartmentRow> compartments,
+            int omittedCompartments,
+            List<BlockCell> breaches,
+            int omittedBreaches,
+            List<SystemsHullDamage> damage,
+            int damagedBlocks,
+            ShieldColour shieldColour) {
+        this(types, components, omittedComponents, shields, power, reactors, omittedReactors, compartments,
+                omittedCompartments, breaches, omittedBreaches, damage, damagedBlocks, shieldColour, 0);
+    }
 
     /** The most distinct component types one projection names. */
     public static final int MAXIMUM_TYPES = 32;
@@ -131,6 +156,7 @@ public record ShipSystemsProjection(
         Objects.requireNonNull(breaches, "breaches");
         Objects.requireNonNull(damage, "damage");
         Objects.requireNonNull(shieldColour, "shieldColour");
+        requireRange(destroyedBlocks, 0, MAXIMUM_COUNT, "destroyedBlocks");
         types = List.copyOf(types);
         components = List.copyOf(components);
         shields = List.copyOf(shields);

@@ -75,6 +75,8 @@ final class SystemsFixtures {
         int omittedBreaches;
         /** Hit hull blocks the server counted, at least the list's size; negative means exactly the list. */
         int damagedBlocks = -1;
+        /** Blocks destroyed outright and still owed a rebuild (ADR-0064). */
+        int destroyedBlocks;
         SystemsPowerSummary power = new SystemsPowerSummary(true, 1, 0, 900_000, 450_000, 400_000, 400_000, 10_000,
                 500);
 
@@ -97,7 +99,8 @@ final class SystemsFixtures {
 
         ShipSystemsProjection build() {
             return new ShipSystemsProjection(TYPES, components, 0, faces, power, reactors, 0, rooms, 0, breaches,
-                    omittedBreaches, damage, Math.max(damagedBlocks, damage.size()), ShieldColour.BLUE);
+                    omittedBreaches, damage, Math.max(damagedBlocks, damage.size()), ShieldColour.BLUE,
+                            destroyedBlocks);
         }
     }
 

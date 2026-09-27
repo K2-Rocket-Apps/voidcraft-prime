@@ -1,10 +1,12 @@
 package dev.voidcraft.domain.repair;
 
+import dev.voidcraft.domain.component.ComponentListener;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.damage.DamageCommitObserver;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
+import dev.voidcraft.domain.ship.ShipStructureListener;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.atmosphere.DamageControlTask;
 import dev.voidcraft.model.atmosphere.DamageControlTaskAccessibility;
@@ -14,7 +16,10 @@ import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.block.PlanId;
+import dev.voidcraft.model.block.ShipStructureChange;
 import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentEvent;
+import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
@@ -65,9 +70,29 @@ import java.util.function.LongSupplier;
  * every completion rechecks access plus target state before committing in P8. The inventory port
  * holds material in escrow, so a failed or interrupted action refunds exactly once and a committed
  * block or component outcome never depends on an after-the-fact inventory mutation.
+ *
+ * <p><b>Every kind of physical damage, not only the damage engine's (ADR-0064).</b> A committed
+ * {@code DamageEngine} plan still reports its own work orders. Reactor heat, emitter overload, weapon
+ * overheat and fire damage a component through the registry directly, so this system is also a
+ * registry commit listener: a component a {@link ComponentCause#DAMAGE} mutation left below full
+ * health is owed a {@link RepairKind#COMPONENT} task, and a fire that burns a block through is
+ * reported by {@link #reportDestroyedBlocks}. Events are only noted when they arrive and settled at
+ * the next {@link #advance}, so a plan the engine rolls back leaves nothing behind, and the cost is
+ * one map lookup per event plus one bounded pass over the components that actually changed.
+ *
+ * <p><b>Tasks end when their damage does.</b> The same settling pass drops a component task whose
+ * component was repaired by any path, removed, or moved to another ship, and a block task whose cell
+ * was rebuilt by hand; the Damage Control list and the ship condition therefore never keep reporting
+ * damage that is no longer there.
  */
 @CalledOn(ThreadRole.GAME)
-public final class RepairSystem implements DamageCommitObserver, RepairTaskSource, ShipLifecycleListener {
+public final class RepairSystem implements
+        DamageCommitObserver, RepairTaskSource, ShipLifecycleListener, ComponentListener, ShipStructureListener {
+
+    /** The most changed components or rebuilt cells waiting to be settled; the rest wait for the next event. */
+    public static final int MAX_PENDING = 4_096;
+
+    private static final String COMPONENT_DAMAGE_CAUSE = "component-damage";
 
     private static final Comparator<RepairTask> TASK_ORDER = Comparator.comparingLong(task -> task.id().value());
 
@@ -90,6 +115,10 @@ public final class RepairSystem implements DamageCommitObserver, RepairTaskSourc
     private final Set<ShipKey> dirtyShips = new LinkedHashSet<>();
     private final Set<ShipKey> retiredShips = new LinkedHashSet<>();
     private final Set<ShipKey> installedShips = new LinkedHashSet<>();
+    private final Map<Long, LinkedHashSet<RepairTaskId>> tasksByComponent = new LinkedHashMap<>();
+    private final Map<ShipKey, ShipHandle> handles = new LinkedHashMap<>();
+    private final LinkedHashMap<ComponentKey, ShipKey> pendingComponents = new LinkedHashMap<>();
+    private final LinkedHashSet<RepairTaskId> pendingRefills = new LinkedHashSet<>();
     private long nextTaskId = 1L;
     public RepairSystem(
             RepairTuning tuning,
@@ -159,9 +188,231 @@ public final class RepairSystem implements DamageCommitObserver, RepairTaskSourc
         tasks.put(id, task);
         ids.add(id);
         taskByTarget.put(fingerprint, id);
+        index(task);
         bumpTaskVersion(ship.ship());
         return Optional.of(id);
     }
+
+    /**
+     * Reports blocks a server-side hazard — a fire burning through its fuel — removed outright, which
+     * no damage plan describes. Each is owed the same rebuild a destroyed block from a hit is.
+     *
+     * @param ship the ship
+     * @param destroyed each removed cell and the block type that stood there
+     * @param causeRef what removed them
+     * @param tick the committing tick
+     * @return how many work orders exist for them afterwards
+     */
+    public int reportDestroyedBlocks(
+            ShipHandle ship, Map<BlockCell, BlockTypeId> destroyed, String causeRef, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(destroyed, "destroyed");
+        Objects.requireNonNull(causeRef, "causeRef");
+        Objects.requireNonNull(tick, "tick");
+        int reported = 0;
+        for (Map.Entry<BlockCell, BlockTypeId> each : destroyed.entrySet()) {
+            if (report(ship, kindFor(each.getValue()), new RepairTarget.Block(each.getKey()), each.getValue(),
+                    causeRef, tick).isPresent()) {
+                reported++;
+            }
+        }
+        return reported;
+    }
+
+    /**
+     * The cells of one ship's destroyed blocks still owed a rebuild: every open hull, conduit,
+     * console and coolant-line block task, in task order. Bounded by the tuning's task cap.
+     *
+     * @param ship the ship
+     * @return the cells
+     */
+    public List<BlockCell> destroyedBlockCells(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        List<BlockCell> cells = new ArrayList<>();
+        for (RepairTaskId id : taskIdsByShip.getOrDefault(ship, new LinkedHashSet<>())) {
+            RepairTask task = tasks.get(id);
+            if (task != null && task.target() instanceof RepairTarget.Block block && rebuild(task.kind())) {
+                cells.add(block.cell());
+            }
+        }
+        return List.copyOf(cells);
+    }
+
+    @Override
+    public void onComponentEvent(ComponentEvent event) {
+        Objects.requireNonNull(event, "event");
+        boolean damage = event.cause() == ComponentCause.DAMAGE;
+        if (damage || tasksByComponent.containsKey(event.component().value())) {
+            notePending(event.component(), event.ship());
+        }
+        if (event instanceof ComponentEvent.OwnershipTransferred moved
+                && tasksByComponent.containsKey(moved.component().value())) {
+            notePending(moved.component(), moved.before().ship());
+        }
+    }
+
+    @Override
+    public void onStructureChanged(ShipStructureChange change) {
+        Objects.requireNonNull(change, "change");
+        for (RepairTaskId id : taskIdsByShip.getOrDefault(change.ship().ship(), new LinkedHashSet<>())) {
+            RepairTask task = tasks.get(id);
+            if (task != null && task.target() instanceof RepairTarget.Block block && rebuild(task.kind())
+                    && change.region().contains(block.cell()) && pendingRefills.size() < MAX_PENDING) {
+                pendingRefills.add(id);
+            }
+        }
+    }
+
+    /**
+     * Settles every component change and rebuilt cell noted since the last call: work owed for new
+     * damage, and work no longer owed because the damage is gone. {@link #advance} calls it first.
+     *
+     * @param tick the settling tick
+     * @return how many tasks were created or dropped
+     */
+    public int settle(TickStamp tick) {
+        Objects.requireNonNull(tick, "tick");
+        int changed = 0;
+        List<Map.Entry<ComponentKey, ShipKey>> changedComponents = List.copyOf(pendingComponents.entrySet());
+        pendingComponents.clear();
+        for (Map.Entry<ComponentKey, ShipKey> each : changedComponents) {
+            changed += settleComponent(each.getKey(), each.getValue(), tick);
+        }
+        List<RepairTaskId> refills = List.copyOf(pendingRefills);
+        pendingRefills.clear();
+        for (RepairTaskId id : refills) {
+            changed += settleRefill(id);
+        }
+        return changed;
+    }
+
+    private void notePending(ComponentKey component, ShipKey ship) {
+        if (pendingComponents.containsKey(component) || pendingComponents.size() < MAX_PENDING) {
+            pendingComponents.put(component, ship);
+        }
+    }
+
+    private int settleComponent(ComponentKey key, ShipKey ship, TickStamp tick) {
+        Optional<ComponentRecord> found = components.get(key, ship).value();
+        if (found.isEmpty()) {
+            // Removed, or now another ship's: nothing here is owed work on it any more.
+            return dropComponentTasks(key, ship, null);
+        }
+        ComponentRecord record = found.get();
+        ShipHandle handle = handles.get(ship);
+        boolean damaged = record.health().current() < record.health().maximum()
+                || record.operatingState() != ComponentOperatingState.OPERATIONAL;
+        RepairTarget target = new RepairTarget.Component(record.key(), record.revision(), record.placement().cell());
+        int changed = 0;
+        if (!damaged) {
+            changed += dropComponentTasks(key, ship, RepairKind.COMPONENT);
+        } else if (handle != null && !covered(ship, record) && blockStands(handle, record.placement().cell())
+                && !taskByTarget.containsKey(TaskFingerprint.of(ship, RepairKind.COMPONENT, target))
+                && report(handle, RepairKind.COMPONENT, target, COMPONENT_DAMAGE_CAUSE, tick).isPresent()) {
+            changed++;
+        }
+        if (handle != null && coolant.isPresent()) {
+            if (coolant.get().needsRepair(handle, key)) {
+                if (!taskByTarget.containsKey(TaskFingerprint.of(ship, RepairKind.COOLANT_PATH, target))
+                        && report(handle, RepairKind.COOLANT_PATH, target, COMPONENT_DAMAGE_CAUSE, tick).isPresent()) {
+                    changed++;
+                }
+            } else {
+                changed += dropComponentTasks(key, ship, RepairKind.COOLANT_PATH);
+            }
+        }
+        return changed;
+    }
+
+    /**
+     * Whether a damaged component is already covered by a block task at its own cell: a hit that
+     * took its block with it is rebuilt as a block, and the rebuild removes the destroyed record.
+     */
+    private boolean covered(ShipKey ship, ComponentRecord record) {
+        for (RepairKind kind : RepairKind.values()) {
+            if (rebuild(kind) && taskByTarget.containsKey(
+                    TaskFingerprint.of(ship, kind, new RepairTarget.Block(record.placement().cell())))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean blockStands(ShipHandle ship, BlockCell cell) {
+        var sampled = blocks.sample(ship, cell);
+        return sampled.isAvailable() && !sampled.orElseThrow().type().equals(BlockTypeId.AIR);
+    }
+
+    private int dropComponentTasks(ComponentKey key, ShipKey ship, RepairKind only) {
+        LinkedHashSet<RepairTaskId> ids = tasksByComponent.get(key.value());
+        if (ids == null) {
+            return 0;
+        }
+        int dropped = 0;
+        for (RepairTaskId id : List.copyOf(ids)) {
+            RepairTask task = tasks.get(id);
+            if (task == null || !task.ship().ship().equals(ship) || only != null && task.kind() != only) {
+                continue;
+            }
+            interruptTask(id, RepairFaultCode.STALE_TARGET);
+            discard(id);
+            dropped++;
+        }
+        return dropped;
+    }
+
+    private int settleRefill(RepairTaskId id) {
+        RepairTask task = tasks.get(id);
+        if (task == null || !(task.target() instanceof RepairTarget.Block block)) {
+            return 0;
+        }
+        var sampled = blocks.sample(task.ship(), block.cell());
+        if (!sampled.isAvailable()) {
+            return 0;
+        }
+        BlockTypeId standing = sampled.orElseThrow().type();
+        // Rebuilt by hand. A temporary emergency cable over a lost conduit is not a rebuild: it
+        // expires, and the conduit is still owed.
+        if (standing.equals(BlockTypeId.AIR) || standing.equals(PowerTypes.EMERGENCY_CABLE_BLOCK)) {
+            return 0;
+        }
+        interruptTask(id, RepairFaultCode.STALE_TARGET);
+        discard(id);
+        return 1;
+    }
+
+    private void interruptTask(RepairTaskId id, RepairFaultCode fault) {
+        RepairActionKey action = activeByTask.get(id);
+        if (action != null) {
+            ActiveRepair work = active.get(action);
+            if (work != null) {
+                interrupt(action, work, fault);
+            }
+        }
+    }
+
+    private static boolean rebuild(RepairKind kind) {
+        return switch (kind) {
+            case HULL_SEAL, CONDUIT, CONSOLE, COOLANT_PATH -> true;
+            case COMPONENT, SUPPRESS_HAZARD, EMERGENCY_CABLE, MAINTAIN_EMERGENCY_CABLE -> false;
+        };
+    }
+
+    private void index(RepairTask task) {
+        if (task.target() instanceof RepairTarget.Component component) {
+            tasksByComponent.computeIfAbsent(component.key().value(), ignored -> new LinkedHashSet<>()).add(task.id());
+        }
+    }
+
+    private void unindex(RepairTask task) {
+        if (task.target() instanceof RepairTarget.Component component) {
+            tasksByComponent.computeIfPresent(component.key().value(), (key, ids) -> {
+                ids.remove(task.id());
+                return ids.isEmpty() ? null : ids;
+            });
+        }
+    }
+
 
     /** Starts one idempotent repair action after access and resource escrow validation. */
     public RepairResult start(RepairRequest request, TickStamp tick) {
@@ -199,7 +450,7 @@ public final class RepairSystem implements DamageCommitObserver, RepairTaskSourc
             return remember(RepairResult.refused(request.key(), task.id(), RepairFaultCode.MATERIAL_MISSING));
         }
         RepairResult status = RepairResult.started(request.key(), task.id());
-        active.put(request.key(), new ActiveRepair(task, reservation.get(), 0, tick.tick(), status));
+        active.put(request.key(), new ActiveRepair(task, reservation.get(), 0, tick.tick(), status, healthOf(task)));
         activeByTask.put(task.id(), request.key());
         return status;
     }
@@ -252,6 +503,7 @@ public final class RepairSystem implements DamageCommitObserver, RepairTaskSourc
     /** Advances bounded active work and refunds any action whose server-side access is interrupted. */
     public void advance(TickStamp tick) {
         Objects.requireNonNull(tick, "tick");
+        settle(tick);
         for (RepairActionKey key : List.copyOf(active.keySet())) {
             ActiveRepair work = active.get(key);
             if (work == null) {
@@ -263,15 +515,16 @@ public final class RepairSystem implements DamageCommitObserver, RepairTaskSourc
                 continue;
             }
             if (work.status().status() == RepairStatus.READY_TO_COMMIT) {
-                active.put(key, new ActiveRepair(
-                        work.task(), work.reservation(), work.progressTicks(), tick.tick(), work.status()));
+                active.put(key, new ActiveRepair(work.task(), work.reservation(), work.progressTicks(), tick.tick(),
+                        work.status(), work.startHealth()));
                 continue;
             }
             int progress = work.progressTicks() + 1;
             RepairResult status = progress >= work.task().recipe().requiredTicks()
                     ? RepairResult.ready(key, work.task().id())
                     : RepairResult.started(key, work.task().id());
-            active.put(key, new ActiveRepair(work.task(), work.reservation(), progress, tick.tick(), status));
+            active.put(key, new ActiveRepair(work.task(), work.reservation(), progress, tick.tick(), status,
+                    work.startHealth()));
         }
     }
 
@@ -291,6 +544,9 @@ public final class RepairSystem implements DamageCommitObserver, RepairTaskSourc
             Optional<RepairFaultCode> targetFault = work.lastValidatedTick() == tick.tick()
                     ? targetFault(work.task())
                     : Optional.of(RepairFaultCode.INTERRUPTED);
+            if (targetFault.isEmpty() && work.startHealth() >= 0 && healthOf(work.task()) != work.startHealth()) {
+                targetFault = Optional.of(RepairFaultCode.STALE_TARGET);
+            }
             if (targetFault.isPresent()) {
                 interrupt(key, work, targetFault.get());
                 continue;
@@ -468,6 +724,7 @@ public final class RepairSystem implements DamageCommitObserver, RepairTaskSourc
             tasks.put(task.id(), task);
             ids.add(task.id());
             taskByTarget.put(TaskFingerprint.of(ship.ship(), task.kind(), task.target()), task.id());
+            index(task);
         }
         if (!ids.isEmpty()) {
             taskIdsByShip.put(ship.ship(), ids);
@@ -531,6 +788,11 @@ public final class RepairSystem implements DamageCommitObserver, RepairTaskSourc
     public void onLifecycleTransition(ShipLifecycleTransition transition) {
         Objects.requireNonNull(transition, "transition");
         ShipKey ship = transition.after().ship();
+        if (transition.to() == ShipLifecycleState.ACTIVE) {
+            handles.put(ship, transition.after());
+        } else {
+            handles.remove(ship);
+        }
         for (RepairActionKey action : List.copyOf(active.keySet())) {
             ActiveRepair work = active.get(action);
             if (work != null && work.task().ship().ship().equals(ship)) {
@@ -596,7 +858,11 @@ public final class RepairSystem implements DamageCommitObserver, RepairTaskSourc
             return Optional.of(RepairFaultCode.STALE_TARGET);
         }
         ComponentRecord current = record.get();
-        if (!current.revision().equals(target.revision()) || !current.placement().cell().equals(target.cell())) {
+        // Identity and place, not revision: a damaged beam mount's heat, a thruster's power share and
+        // a reactor's state rewrite the record every few ticks, and a fence on the revision made
+        // such a component unrepairable. A component replaced in its cell has a new key; one hit
+        // again mid-repair is refused at commit by the health fence (ActiveRepair#startHealth).
+        if (!current.placement().cell().equals(target.cell())) {
             return Optional.of(RepairFaultCode.STALE_TARGET);
         }
         if (task.kind() == RepairKind.COOLANT_PATH) {
@@ -696,6 +962,7 @@ public final class RepairSystem implements DamageCommitObserver, RepairTaskSourc
         active.remove(key);
         activeByTask.remove(task.id());
         tasks.remove(task.id());
+        unindex(task);
         taskIdsByShip.computeIfPresent(task.ship().ship(), (ship, ids) -> {
             ids.remove(task.id());
             return ids.isEmpty() ? null : ids;
@@ -710,6 +977,7 @@ public final class RepairSystem implements DamageCommitObserver, RepairTaskSourc
         if (task == null) {
             return;
         }
+        unindex(task);
         taskIdsByShip.computeIfPresent(task.ship().ship(), (ship, ids) -> {
             ids.remove(task.id());
             return ids.isEmpty() ? null : ids;
@@ -772,7 +1040,7 @@ public final class RepairSystem implements DamageCommitObserver, RepairTaskSourc
                 component,
                 1.0,
                 new DamageControlTaskContext(
-                        task.causeRef(),
+                        DamageControlTaskContext.fit(task.causeRef()),
                         List.of("repair:" + task.kind().name().toLowerCase(java.util.Locale.ROOT)),
                         List.of("physical:reach"),
                         List.of(task.recipe().tool().toString()),
@@ -820,7 +1088,25 @@ public final class RepairSystem implements DamageCommitObserver, RepairTaskSourc
             RepairReservation reservation,
             int progressTicks,
             long lastValidatedTick,
-            RepairResult status) {
+            RepairResult status,
+            int startHealth) {
+    }
+
+    /**
+     * A component task's target health and state when work started, packed, or {@code -1} for a block
+     * task: the fence a component repair commits against. A component another writer changed while it
+     * was being worked on — hit again, or mended some other way — is a different job, and the crew's
+     * work does not overwrite the newer state. Extension-only writes (heat, a power share) do not move
+     * it, which is what the revision fence got wrong.
+     */
+    private int healthOf(RepairTask task) {
+        if (task.target() instanceof RepairTarget.Component target && task.kind() == RepairKind.COMPONENT) {
+            return components.get(target.key(), task.ship().ship()).value()
+                    .map(record -> record.health().current() * ComponentOperatingState.values().length
+                            + record.operatingState().ordinal())
+                    .orElse(-1);
+        }
+        return -1;
     }
 
     private record TaskFingerprint(ShipKey ship, RepairKind kind, BlockCell cell, long componentKey) {

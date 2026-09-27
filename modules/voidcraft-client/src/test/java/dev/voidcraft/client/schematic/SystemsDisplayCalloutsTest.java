@@ -78,7 +78,7 @@ class SystemsDisplayCalloutsTest {
     }
 
     @Test
-    @DisplayName("the shields mode calls out a low face and a lowered one, the overview neither")
+    @DisplayName("the shields mode calls out a low face and a lowered one, the overview only a critically low one")
     void faceStates() {
         SystemsFixtures.Builder builder = SystemsFixtures.builder();
         builder.faces.set(2, new SystemsShieldFace(ShieldRegion.PORT, 150, 1_000, true, false, 1));
@@ -87,7 +87,10 @@ class SystemsDisplayCalloutsTest {
         List<Callout> shields = SystemsDisplayCallouts.of(hull, SystemsDisplayMode.SHIELDS, 10);
         assertEquals(List.of(Kind.FACE_LOW, Kind.FACE_OFF), shields.stream().map(Callout::kind).toList());
         assertEquals(ConsoleState.CRITICAL, shields.get(0).state(), "15% is critical");
-        assertTrue(SystemsDisplayCallouts.of(hull, SystemsDisplayMode.OVERVIEW, 10).isEmpty());
+        // ADR-0064: a face at 15% is a critical fact about the ship, so the Overview pins it; a face
+        // the crew lowered is their decision and stays off it.
+        assertEquals(List.of(Kind.FACE_LOW), SystemsDisplayCallouts.of(hull, SystemsDisplayMode.OVERVIEW, 10).stream()
+                .map(Callout::kind).toList());
     }
 
     @Test

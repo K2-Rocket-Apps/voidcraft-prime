@@ -18,7 +18,6 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.replication.atmosphere.DecompressionEntitlements;
 import dev.voidcraft.replication.atmosphere.DecompressionReplicationCoordinator;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -180,12 +179,8 @@ public final class DecompressionReplicationHook {
             List<DamageControlTask> first, List<DamageControlTask> second) {
         List<DamageControlTask> tasks = new ArrayList<>(first);
         tasks.addAll(second);
-        tasks.sort(Comparator.comparingDouble(DamageControlTask::severity)
-                .reversed()
-                .thenComparing(task -> task.kind().name())
-                .thenComparingInt(task -> task.cell().x())
-                .thenComparingInt(task -> task.cell().y())
-                .thenComparingInt(task -> task.cell().z()));
+        // ADR-0064: the bridge readout's Damage Control list is merged and ordered by the same rule.
+        tasks.sort(dev.voidcraft.domain.repair.DamageControlWork.ORDER);
         return List.copyOf(tasks);
     }
 

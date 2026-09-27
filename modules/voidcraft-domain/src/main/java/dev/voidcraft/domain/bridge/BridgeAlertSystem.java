@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * Derives one ship's bridge alert view from already-committed reactor, thermal, Issue #22 shield
@@ -51,6 +52,7 @@ public final class BridgeAlertSystem {
     private final Optional<ShieldPowerSystem> shields;
     private final Optional<DecompressionViewSource> decompression;
     private final Optional<HazardViewSource> hazards;
+    private final Optional<Function<ShipKey, AlertLevel>> condition;
 
     /**
      * @param reactors the authoritative reactor/thermal system
@@ -85,6 +87,31 @@ public final class BridgeAlertSystem {
         this.shields = Objects.requireNonNull(shields, "shields");
         this.decompression = Objects.requireNonNull(decompression, "decompression").map(value -> value);
         this.hazards = Objects.requireNonNull(hazards, "hazards").map(value -> value);
+        this.condition = Optional.empty();
+    }
+
+    private BridgeAlertSystem(BridgeAlertSystem entries, Function<ShipKey, AlertLevel> condition) {
+        this.reactors = entries.reactors;
+        this.shields = entries.shields;
+        this.decompression = entries.decompression;
+        this.hazards = entries.hazards;
+        this.condition = Optional.of(condition);
+    }
+
+    /**
+     * The same entries with ADR-0064's ship condition as the ship level.
+     *
+     * <p>Issue #19's entries name reactors, networks, shield regions, pressure paths and fires. A ship
+     * whose weapons, sensors or hull are gone has none of those in alarm and was shown
+     * {@code NOMINAL}; the ship condition is the one derivation that knows about all of it, so it is
+     * the level every surface fed by this view — the bridge readout, the console lights and the
+     * console arrays — shows. The entries themselves, and who may see which, are unchanged.
+     *
+     * @param condition each ship's condition level
+     * @return a view source whose ship level is the condition, never below its own worst entry
+     */
+    public BridgeAlertSystem withConditionLevel(Function<ShipKey, AlertLevel> condition) {
+        return new BridgeAlertSystem(this, Objects.requireNonNull(condition, "condition"));
     }
 
     /**
@@ -159,11 +186,16 @@ public final class BridgeAlertSystem {
                         "voidcraft:hazard." + hazard.kind().name().toLowerCase(Locale.ROOT)));
             }
         });
+        AlertLevel conditionLevel = condition.map(level -> level.apply(ship)).orElse(AlertLevel.NOMINAL);
         if (alerts.isEmpty()) {
-            return BridgeAlertView.nominal();
+            return conditionLevel == AlertLevel.NOMINAL
+                    ? BridgeAlertView.nominal()
+                    : new BridgeAlertView(conditionLevel, List.of());
         }
         alerts.sort(Comparator.comparingInt((BridgeAlert alert) -> alert.level().ordinal()).reversed());
-        AlertLevel shipLevel = alerts.get(0).level();
+        AlertLevel shipLevel = alerts.get(0).level().compareTo(conditionLevel) >= 0
+                ? alerts.get(0).level()
+                : conditionLevel;
         List<BridgeAlert> bounded = alerts.size() > BridgeAlertView.MAX_ALERTS
                 ? List.copyOf(alerts.subList(0, BridgeAlertView.MAX_ALERTS))
                 : List.copyOf(alerts);

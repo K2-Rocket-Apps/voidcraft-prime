@@ -9,6 +9,7 @@ import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.bridge.BridgeReadoutCadence;
+import dev.voidcraft.model.condition.ShipCondition;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.time.TickStamp;
@@ -51,6 +52,7 @@ public final class ShipAlertReplicationHook {
     private final ShipAlertConditions conditions;
     private final ShipAlertCoordinator coordinator = new ShipAlertCoordinator();
     private final Map<ShipKey, Long> engineIds = new LinkedHashMap<>();
+    private final Map<ShipKey, ShipCondition> handed = new LinkedHashMap<>();
     private Map<Long, ServerPlayer> online = Map.of();
     private Map<Long, ShipKey> aboard = Map.of();
     private long lastRefresh = Long.MIN_VALUE;
@@ -91,17 +93,26 @@ public final class ShipAlertReplicationHook {
             ships.engineIdFor(handle.ship()).ifPresent(id -> engineIds.put(handle.ship(), id));
         }
         alerts.retainOnly(active);
+        conditions.retainOnly(active);
         Map<Long, ServerPlayer> players = new LinkedHashMap<>();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             players.put(ActorKeys.fromUuid(player.getUUID()).value(), player);
         }
         online = Map.copyOf(players);
+        // ADR-0064: the book's held conditions are the ship condition's causes, handed over the tick
+        // the shared condition changes, so this channel's level and the bridge readout's are one.
+        // The condition itself is derived at most once per cadence interval however often it is read.
+        for (ShipKey ship : active) {
+            ShipCondition condition = conditions.condition(ship);
+            if (handed.get(ship) != condition) {
+                handed.put(ship, condition);
+                alerts.replaceConditions(ship, condition.causes(), tick);
+            }
+        }
+        handed.keySet().removeIf(ship -> !active.contains(ship));
         if (lastRefresh == Long.MIN_VALUE
                 || BridgeReadoutCadence.pastInterval(lastRefresh, tick.tick())) {
             lastRefresh = tick.tick();
-            for (ShipKey ship : active) {
-                alerts.replaceConditions(ship, conditions.of(ship), tick);
-            }
             Map<Long, ShipKey> standing = new LinkedHashMap<>();
             for (Map.Entry<Long, ServerPlayer> player : players.entrySet()) {
                 ships.shipCarrying(player.getValue())

@@ -273,7 +273,26 @@ class BridgeReadoutPacketTest {
                     "SUPPRESS_HAZARD", index, -index, index * 3, 1.0, text,
                     oneEntry, oneEntry, oneEntry, text, text));
         }
-        return new DamageControlStationProjection(true, tasks);
+        // ADR-0064's rows at their caps too: breaches, doors and unpowered equipment, type ids at their
+        // longest.
+        List<dev.voidcraft.contract.bridge.DamageControlBreachRow> breaches = new ArrayList<>();
+        for (int index = 0; index < DamageControlStationProjection.MAX_BREACHES; index++) {
+            breaches.add(new dev.voidcraft.contract.bridge.DamageControlBreachRow(-index, index, 70_000_000, true));
+        }
+        List<dev.voidcraft.contract.bridge.DamageControlBulkheadRow> doors = new ArrayList<>();
+        for (int index = 0; index < DamageControlStationProjection.MAX_BULKHEADS; index++) {
+            doors.add(new dev.voidcraft.contract.bridge.DamageControlBulkheadRow(index, -index, 12_345_678, false,
+                    dev.voidcraft.model.atmosphere.BulkheadOutcome.PRESSURE_INTERLOCK));
+        }
+        List<dev.voidcraft.contract.bridge.DamageControlUnpoweredRow> dark = new ArrayList<>();
+        for (int index = 0; index < DamageControlStationProjection.MAX_UNPOWERED; index++) {
+            dark.add(new dev.voidcraft.contract.bridge.DamageControlUnpoweredRow(
+                    "voidcraft:" + "u".repeat(
+                            dev.voidcraft.contract.bridge.DamageControlUnpoweredRow.MAX_TYPE_CHARS - 10),
+                    index, index, -index, dev.voidcraft.model.power.PowerShedReason.LINK_LIMITED));
+        }
+        return new DamageControlStationProjection(true, tasks, Integer.MAX_VALUE, breaches, Integer.MAX_VALUE, doors,
+                dark, Integer.MAX_VALUE);
     }
 
     private static BridgeAlertProjection widestAlerts() {

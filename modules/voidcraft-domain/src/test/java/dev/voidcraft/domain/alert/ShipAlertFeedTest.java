@@ -101,7 +101,8 @@ class ShipAlertFeedTest {
         feed.onShieldImpact(impact(ShieldRegion.DORSAL, ShieldImpactSeverity.COLLAPSE, true));
 
         ShipAlertView view = alerts.view(OWN, TICK);
-        assertEquals(AlertLevel.CRITICAL, view.shipLevel());
+        // ADR-0064: an event is a row, not the ship condition; the held collapse sets that.
+        assertEquals(AlertLevel.NOMINAL, view.shipLevel());
         ShipAlert collapsed = only(view, ShipAlertKind.SHIELDS_COLLAPSED);
         assertEquals(Optional.of(ShipAlertSubject.region(ShieldRegion.DORSAL)), collapsed.subject());
         assertEquals(AlertLevel.CRITICAL, collapsed.level());

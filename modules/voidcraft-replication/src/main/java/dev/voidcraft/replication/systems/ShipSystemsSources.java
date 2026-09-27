@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.ToIntFunction;
 
 /**
  * The authoritative state the Captain's systems display is projected from, read-only.
@@ -35,6 +36,7 @@ import java.util.function.Function;
  * @param blocks what block stands in a hull's cell now, so a partial-integrity entry the damage state
  *     has not yet invalidated is not shown for a block that is no longer there
  * @param damage the authoritative per-block integrity
+ * @param destroyedBlocks each hull's destroyed blocks still owed a rebuild (ADR-0064)
  */
 public record ShipSystemsSources(
         ComponentRegistry components,
@@ -46,7 +48,8 @@ public record ShipSystemsSources(
         Function<ShipKey, Optional<CompartmentPublishedView>> topology,
         BreachSource breaches,
         BlockSource blocks,
-        DamageState damage) {
+        DamageState damage,
+        ToIntFunction<ShipKey> destroyedBlocks) {
 
     public ShipSystemsSources {
         Objects.requireNonNull(components, "components");
@@ -59,6 +62,23 @@ public record ShipSystemsSources(
         Objects.requireNonNull(breaches, "breaches");
         Objects.requireNonNull(blocks, "blocks");
         Objects.requireNonNull(damage, "damage");
+        Objects.requireNonNull(destroyedBlocks, "destroyedBlocks");
+    }
+
+    /** The sources before ADR-0064, with no destroyed-block count. */
+    public ShipSystemsSources(
+            ComponentRegistry components,
+            ShieldSystem shields,
+            PowerNetworkSystem power,
+            Function<ShipKey, Optional<PowerAllocationView>> allocation,
+            ReactorThermalSystem reactors,
+            CompartmentAtmosphereSystem atmosphere,
+            Function<ShipKey, Optional<CompartmentPublishedView>> topology,
+            BreachSource breaches,
+            BlockSource blocks,
+            DamageState damage) {
+        this(components, shields, power, allocation, reactors, atmosphere, topology, breaches, blocks, damage,
+                ship -> 0);
     }
 
     /** A hull's durable breach cells, read without copying the whole set. */

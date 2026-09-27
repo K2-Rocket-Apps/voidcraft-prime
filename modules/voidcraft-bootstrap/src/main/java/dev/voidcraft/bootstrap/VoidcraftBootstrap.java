@@ -98,6 +98,8 @@ import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
 import dev.voidcraft.domain.atmosphere.RegionGraphEngine;
 import dev.voidcraft.domain.atmosphere.ThreadPoolCompartmentJobExecutor;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
+import dev.voidcraft.domain.condition.ComponentConditionLedger;
+import dev.voidcraft.domain.condition.ShipConditionSystem;
 import dev.voidcraft.domain.hazard.CompartmentHazardEnvironment;
 import dev.voidcraft.domain.hazard.HazardFuelCatalog;
 import dev.voidcraft.domain.hazard.ShipBlockHazardBlockDamagePort;
@@ -675,13 +677,23 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 AirlockTuning.defaults(),
                 DecompressionTuning.defaults().pressureInterlockThresholdPascals());
         ships.lifecycle().addLifecycleListener(airlocks);
+        // ADR-0064: a block a fire burns through is owed a rebuild like a block a hit destroyed. The
+        // repair system is built below, so the burn observer reaches it through this holder.
+        java.util.concurrent.atomic.AtomicReference<RepairSystem> burnRepairs =
+                new java.util.concurrent.atomic.AtomicReference<>();
         HazardSystem hazards = new HazardSystem(
                 HazardTuning.defaults(),
                 new CompartmentHazardEnvironment(atmosphere, atmosphereGas),
                 new ShipBlockHazardSpreadPort(ships.blocks(), HazardFuelCatalog.defaults()),
                 Optional.of(registry),
                 Optional.of(new ShipBlockHazardBlockDamagePort(
-                        ships.blocks(), HazardFuelCatalog.defaults(), damage::nextBlockPlanId)));
+                        ships.blocks(), HazardFuelCatalog.defaults(), damage::nextBlockPlanId,
+                        Optional.of((ship, burned) -> {
+                            RepairSystem owed = burnRepairs.get();
+                            if (owed != null) {
+                                owed.reportDestroyedBlocks(ship, burned, "hazard:fire", ships.tick());
+                            }
+                        }))));
         ships.lifecycle().addLifecycleListener(hazards);
         damage.addCommitObserver(hazards);
         registry.addListener(hazards);
@@ -741,6 +753,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         RepairInteractionBridge.install(repairGateway);
         damage.addCommitObserver(repairs);
         ships.lifecycle().addLifecycleListener(repairs);
+        // ADR-0064: every committed component change and every rebuilt cell, not only a damage
+        // plan, decides what work is owed; both are noted here and settled at the next P3.
+        registry.addCommitListener(repairs);
+        ships.blocks().addStructureListener(repairs);
+        burnRepairs.set(repairs);
         // No automation principal is registered until trusted server automation state exists.
         ServerAutomationActors automationActors = new ServerAutomationActors(ships.directory());
         ships.lifecycle().addLifecycleListener(automationActors);
@@ -968,8 +985,38 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(stationDriver);
         StationGateway stationGateway = new StationGateway(
                 stations, stationProtocol, stationBus, ships.locator(), ships.state());
-        BridgeAlertSystem bridgeAlerts = new BridgeAlertSystem(
+        BridgeAlertSystem bridgeAlertEntries = new BridgeAlertSystem(
                 reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
+        // ADR-0064: the one ship condition every surface shows. Its per-family component tallies are
+        // kept by registry commit events rather than by walking a ship's components.
+        ComponentConditionLedger conditionLedger = new ComponentConditionLedger(registry);
+        registry.addCommitListener(conditionLedger);
+        ships.lifecycle().addLifecycleListener(conditionLedger);
+        ShipConditionSystem.BreachCells breachCells = new ShipConditionSystem.BreachCells() {
+            @Override
+            public java.util.List<dev.voidcraft.model.space.BlockCell> first(
+                    dev.voidcraft.model.ship.ShipKey ship, int limit) {
+                return atmosphere.breachCells(ship, limit);
+            }
+
+            @Override
+            public int count(dev.voidcraft.model.ship.ShipKey ship) {
+                return atmosphere.breachCount(ship);
+            }
+        };
+        ShipConditionSystem shipConditions = new ShipConditionSystem(new ShipConditionSystem.Sources(
+                bridgeAlertEntries,
+                propulsion::solutionOf,
+                registry,
+                Optional.of(conditionLedger),
+                allocation::last,
+                breachCells,
+                shieldPower::last,
+                reactors::last,
+                repairs::destroyedBlockCells,
+                ship -> interference.field().bandAgainstSuite(ship, ships.tick())),
+                () -> ships.tick().tick());
+        BridgeAlertSystem bridgeAlerts = bridgeAlertEntries.withConditionLevel(shipConditions::level);
         BridgeStatusSourceImpl bridgeStatus = new BridgeStatusSourceImpl(
                 reactors,
                 helm,
@@ -998,16 +1045,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // projected from the systems the server already holds and nothing computed for it.
         ShipSystemsSources shipSystems = ShipSystemsWiring.sources(
                 registry, shields, power, allocation, reactors, atmosphereGas, atmosphere,
-                ships.directory(), ships.blocks(), damageState);
+                ships.directory(), ships.blocks(), damageState,
+                ship -> repairs.destroyedBlockCells(ship).size());
         BridgeReadoutReplicationHook bridgeReadouts = new BridgeReadoutReplicationHook(
                 server, ships, stationProtocol, bridgeAlerts, helm, registry, reactors, stations,
-                shields, hazards, repairs, shieldPower, allocation, shipSystems);
+                shields, hazards, repairs, shieldPower, allocation, shipSystems,
+                Optional.of(decompression), breachCells, Optional.of(shipConditions));
         // Issue #161: the typed ship alerts, aggregated before they are projected, routed by the
         // station permission table, and delivered to seated crew and to crew standing aboard.
         ShipAlertReplicationHook shipAlertReplication = new ShipAlertReplicationHook(
                 server, ships, stationProtocol, shipAlerts,
-                new ShipAlertConditions(bridgeAlerts, propulsion::solutionOf, registry,
-                        ship -> interference.field().bandAgainstSuite(ship, ships.tick())));
+                new ShipAlertConditions(shipConditions));
 
         // Issue #157: the committed propulsion solution reaches a client as exhaust, and as
         // nothing else. The hook supplies the frame and the addresses; what may be published is
