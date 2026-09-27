@@ -27,7 +27,11 @@ import java.util.Set;
  *
  * <p>Bounded: at most {@link #MAXIMUM_DISPLAYS_PER_SHIP} cells per ship per window, so a hull tiled with
  * screens costs a fixed amount to hold and to test. A panel is up to forty tiles within a few metres of
- * each other, and any one of its tiles answers "can this player read the screen" as well as all of them.
+ * each other, and any one of its tiles answers "can this player read the screen" as well as all of them,
+ * so once that many are held, only a tile further than {@value #SAME_SCREEN_BLOCKS} blocks from every
+ * held one — another screen — is held, up to {@link #MAXIMUM_CELLS_PER_SHIP}. Without
+ * that, the Endeavour's 21-tile main screen alone filled the cap and a second screen on her was never
+ * recorded, so nobody standing at it got the picture.
  *
  * <p>Server game thread only.
  */
@@ -35,6 +39,12 @@ public final class ViewscreenDisplayIndex {
 
     /** The most display cells held per ship per window. */
     public static final int MAXIMUM_DISPLAYS_PER_SHIP = 16;
+
+    /** Tiles this close (on every axis) to a held tile are taken to be the same screen. */
+    public static final int SAME_SCREEN_BLOCKS = 8;
+
+    /** The hard ceiling: past {@link #MAXIMUM_DISPLAYS_PER_SHIP}, only tiles of another screen are held. */
+    public static final int MAXIMUM_CELLS_PER_SHIP = 2 * MAXIMUM_DISPLAYS_PER_SHIP;
 
     private Map<ShipKey, Set<BlockCell>> current = new LinkedHashMap<>();
     private Map<ShipKey, Set<BlockCell>> previous = new LinkedHashMap<>();
@@ -56,14 +66,26 @@ public final class ViewscreenDisplayIndex {
         Set<BlockCell> cells = current.computeIfAbsent(ship, ignored -> new LinkedHashSet<>());
         if (cells.size() < MAXIMUM_DISPLAYS_PER_SHIP) {
             cells.add(cell);
+            return;
         }
+        if (cells.size() >= MAXIMUM_CELLS_PER_SHIP) {
+            return;
+        }
+        for (BlockCell held : cells) {
+            if (Math.abs(held.x() - cell.x()) <= SAME_SCREEN_BLOCKS
+                    && Math.abs(held.y() - cell.y()) <= SAME_SCREEN_BLOCKS
+                    && Math.abs(held.z() - cell.z()) <= SAME_SCREEN_BLOCKS) {
+                return;
+            }
+        }
+        cells.add(cell);
     }
 
     /**
      * The cells of every display on a ship that showed a picture in this window or the last.
      *
      * @param ship the ship
-     * @return the cells, at most twice {@link #MAXIMUM_DISPLAYS_PER_SHIP}; empty when none
+     * @return the cells, at most twice {@link #MAXIMUM_CELLS_PER_SHIP}; empty when none
      */
     public List<BlockCell> live(ShipKey ship) {
         Objects.requireNonNull(ship, "ship");

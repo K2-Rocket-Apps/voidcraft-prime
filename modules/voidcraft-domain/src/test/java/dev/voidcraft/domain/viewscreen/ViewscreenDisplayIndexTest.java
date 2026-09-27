@@ -39,6 +39,11 @@ class ViewscreenDisplayIndexTest {
         for (int x = 0; x < 100; x++) {
             index.observe(SHIP, new BlockCell(x, 0, 0), ViewscreenSignalState.LIVE);
         }
-        assertEquals(ViewscreenDisplayIndex.MAXIMUM_DISPLAYS_PER_SHIP, index.live(SHIP).size());
+        // Sixteen tiles, then only tiles of another screen (more than eight blocks from any held),
+        // never more than the hard ceiling.
+        assertTrue(index.live(SHIP).size() <= ViewscreenDisplayIndex.MAXIMUM_CELLS_PER_SHIP,
+                index.live(SHIP).toString());
+        assertTrue(index.live(SHIP).size() > ViewscreenDisplayIndex.MAXIMUM_DISPLAYS_PER_SHIP,
+                "a line of tiles longer than one screen holds more than one screen's worth");
     }
 }
