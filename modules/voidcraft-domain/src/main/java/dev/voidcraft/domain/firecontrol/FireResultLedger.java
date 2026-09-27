@@ -486,7 +486,9 @@ public final class FireResultLedger implements FireCommandObserver, WeaponShotOb
         } else {
             result = FireOutcome.HIT_HULL;
         }
-        boolean shieldDetail = result != FireOutcome.HIT_OWN_HULL && face.isPresent();
+        // A face is named only when it did something to this shot: a hull with no emitters still
+        // classifies every hit to a region, and "struck the aft face" would be false of it.
+        boolean shieldDetail = result != FireOutcome.HIT_OWN_HULL && face.isPresent() && absorbed > 0;
         SeatContacts.Sighting sighting = entry.ownHull || entry.sighting == null ? null : entry.sighting;
         settle(entry, new FireResult(entry.sequence, entry.mount, entry.slot, result, Optional.empty(), 0,
                 sighting == null ? FireTargetRelation.NONE : sighting.relation(),
