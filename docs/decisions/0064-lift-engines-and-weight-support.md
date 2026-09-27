@@ -87,6 +87,15 @@ allocator correctly returned zero throttle, `INFEASIBLE`. Two further defects sa
   sets the target back to level. Yaw keeps D7's rate. `EndeavourLevelFlightTest` holds Pitch Up for
   four seconds on her own blocks and inertia, and asserts she tilts more than 10° and less than 25°,
   then levels within fifteen seconds of release with under 4° of overshoot.
+- **D9. Hover Up and Down fly a climb rate.** Live run 11 flew D8 cleanly (16.5° of pitch and 19° of
+  roll at most, level after every release) and found the vertical still unbounded: Up asked for an
+  acceleration and she climbed at 51 m/s, and Down released her weight so she fell at 50 m/s. At that
+  speed the server no longer placed her pilot within the Helm's reach, the All Stop that followed was
+  refused `WRONG_CONTEXT`, and she struck the ground. Under hover the Up/Down axis now commands a
+  world-vertical speed, `HOVER_CLIMB_METRES_PER_SECOND` = 10 m/s, through the linear damping gain;
+  released, it commands zero, which is D7's altitude hold. The fake engine gained an opt-in gravity so
+  `EndeavourLevelFlightTest` can measure it on her own blocks: Up and Down settle at ±10 m/s and never
+  exceed 11, and All Stop holds her level in the air.
 
 ## Consequences
 

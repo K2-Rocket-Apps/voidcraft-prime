@@ -133,6 +133,7 @@ public final class FakeShipWorld {
     private boolean integrateRotation;
     private boolean integratePublishedWrenches;
     private double linearDampingPerSecond;
+    private double gravityMetresPerSecondSquared;
 
     // -----------------------------------------------------------------
     // Construction
@@ -642,6 +643,21 @@ public final class FakeShipWorld {
     }
 
     /**
+     * Opts this world's wrench integration into a downward world acceleration, standing in for the
+     * gravity Valkyrien Skies integrates every ship under. Off (zero) by default, which is the world
+     * every earlier test was written against. Only meaningful with {@link #integratePublishedWrenches}.
+     *
+     * @param metresPerSecondSquared the downward acceleration
+     */
+    public void gravity(double metresPerSecondSquared) {
+        if (!(metresPerSecondSquared >= 0.0) || !Double.isFinite(metresPerSecondSquared)) {
+            throw new IllegalArgumentException("gravity must be finite and non-negative, got "
+                    + metresPerSecondSquared);
+        }
+        this.gravityMetresPerSecondSquared = metresPerSecondSquared;
+    }
+
+    /**
      * Also turns a ship by its angular velocity each integrated step, where it otherwise holds its
      * attitude whatever torque it is given. Off by default, so fixtures that aim a fixed turret by the
      * hull's built attitude keep it; a test of attitude control turns it on.
@@ -659,6 +675,7 @@ public final class FakeShipWorld {
         Rotation rotation = ship.frame().rotation();
         WorldVector forceInWorld = rotation.rotate(wrench.forceNewtons());
         WorldVector linear = ship.linearVelocity().plus(forceInWorld.scaled(step / mass))
+                .plus(new WorldVector(0.0, -gravityMetresPerSecondSquared * step, 0.0))
                 .scaled(Math.exp(-linearDampingPerSecond * step));
         ModelVector angularDeltaInModel =
                 inverseTimes(ship.momentOfInertia(), wrench.torqueNewtonMetres()).scaled(step);

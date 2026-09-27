@@ -129,12 +129,31 @@ class FlightControllerTest {
                 GAINS, Optional.empty()).linearMetresPerSecondSquared();
         assertEquals(-GAINS.dampingLinearPerSecond() * 36, climbing.y(), 1e-9, "the climb is damped out");
         assertEquals(0.0, climbing.z(), 1e-9, "the forward speed is left to coast");
-        // Holding Up, the pilot owns the vertical: no hold fights the key.
+    }
+
+    @Test
+    @DisplayName("hovering, Up and Down command a climb or sink rate of ten metres a second, not an acceleration")
+    void hoverUpAndDownFlyAClimbRate() {
         HelmIntent up = new HelmIntent(new ModelVector(0, 1, 0), ModelVector.ZERO, Optional.empty(),
                 Optional.empty(), 1.0, AssistFlags.HOVER, false);
-        assertEquals(GAINS.stickLinearMetresPerSecondSquared(), FlightController.demand(up,
-                kinematics(new WorldVector(0, 36, 0), WorldVector.ZERO), GAINS, Optional.empty())
-                .linearMetresPerSecondSquared().y(), 1e-9);
+        HelmIntent down = new HelmIntent(new ModelVector(0, -1, 0), ModelVector.ZERO, Optional.empty(),
+                Optional.empty(), 1.0, AssistFlags.HOVER, false);
+        double rate = FlightController.HOVER_CLIMB_METRES_PER_SECOND;
+        assertEquals(GAINS.dampingLinearPerSecond() * rate, FlightController.demand(up,
+                kinematics(WorldVector.ZERO, WorldVector.ZERO), GAINS, Optional.empty())
+                .linearMetresPerSecondSquared().y(), 1e-9, "from rest Up climbs");
+        assertEquals(0.0, FlightController.demand(up, kinematics(new WorldVector(0, rate, 0), WorldVector.ZERO),
+                GAINS, Optional.empty()).linearMetresPerSecondSquared().y(), 1e-9,
+                "at the climb rate Up asks for nothing more");
+        assertTrue(FlightController.demand(up, kinematics(new WorldVector(0, 51, 0), WorldVector.ZERO),
+                GAINS, Optional.empty()).linearMetresPerSecondSquared().y() < 0.0,
+                "faster than that, Up slows her (live she reached 51 m/s)");
+        assertEquals(0.0, FlightController.demand(down, kinematics(new WorldVector(0, -rate, 0), WorldVector.ZERO),
+                GAINS, Optional.empty()).linearMetresPerSecondSquared().y(), 1e-9,
+                "Down sinks her at the same rate");
+        assertTrue(FlightController.demand(down, kinematics(new WorldVector(0, -50, 0), WorldVector.ZERO),
+                GAINS, Optional.empty()).linearMetresPerSecondSquared().y() > 0.0,
+                "and never lets her fall (live she fell at 50 m/s)");
     }
 
     /** A rate about her own +X, expressed in the world for a hull pitched by {@code radians}. */

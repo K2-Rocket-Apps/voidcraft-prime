@@ -16,6 +16,7 @@ import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.helm.AssistGains;
+import dev.voidcraft.model.helm.FlightController;
 import dev.voidcraft.model.propulsion.ActuatorExclusionReason;
 import dev.voidcraft.model.propulsion.PropulsionSolution;
 import dev.voidcraft.model.space.BlockCell;
@@ -187,8 +188,14 @@ class EndeavourAirlockAndLiftTest {
                     + excluded(ctx, endeavour).get(lifter.key()));
         }
         double totalLift = lifters.size() * ThrusterDiscoveryRules.LIFT_ENGINE_MAX_THRUST_NEWTONS;
-        double mass = up.demand().forceNewtons().y()
-                / (2 * AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED + AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED);
+        // Up from rest asks for her climb rate's acceleration on top of her weight (ADR-0064 D9).
+        double climbFromRest =
+                AssistGains.STANDARD.dampingLinearPerSecond() * FlightController.HOVER_CLIMB_METRES_PER_SECOND;
+        assertTrue(up.request().linearMetresPerSecondSquared().y() > 0.5 * climbFromRest
+                && up.request().linearMetresPerSecondSquared().y() <= climbFromRest + 1e-9,
+                "UP from rest: " + up.request());
+        double mass = up.demand().forceNewtons().y() / (up.request().linearMetresPerSecondSquared().y()
+                + up.request().supportMetresPerSecondSquared().y());
         double achievedUp = up.allocation().achieved().forceNewtons().y();
         assertTrue(achievedUp >= Math.min(up.demand().forceNewtons().y(), totalLift) * 0.98,
                 "UP from rest achieved " + achievedUp + " N of " + up.demand().forceNewtons().y() + ": " + up);

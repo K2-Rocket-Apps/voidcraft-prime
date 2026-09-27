@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
 import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.model.helm.AssistGains;
 import dev.voidcraft.model.helm.FlightController;
 import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.space.ModelVector;
@@ -119,6 +120,62 @@ class EndeavourLevelFlightTest {
         assertTrue(overshoot < 4.0, "released, she never swings far past level: " + overshoot);
         assertTrue(tiltDegrees(frame(harness, endeavour)) < 1.0, "released, she levels: "
                 + tiltDegrees(frame(harness, endeavour)));
+    }
+
+    @Test
+    void underGravityUpAndDownClimbAndSinkAtTenMetresASecondAndAllStopHoldsHer() {
+        ScenarioHarness harness = new ScenarioHarness();
+        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        ScenarioManager manager = new ScenarioManager(
+                new ScenarioRegistry().register(new SandboxScenario()), harness.systems, stage);
+        harness.step(null);
+        manager.start("sandbox", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER)));
+        ScenarioRun run = manager.active().orElseThrow();
+        harness.runUntil(manager, 6_000, () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());
+        ScenarioContext ctx = run.context();
+        ScenarioShip endeavour = ctx.ship(SandboxScenario.ENDEAVOUR);
+        CrewSeat helm = ctx.crew().seat("player at Helm", endeavour, StationRoles.HELM, true);
+        harness.world.recentreOnBlocks(endeavour.key(), KG_PER_BLOCK);
+        harness.world.setMomentOfInertia(endeavour.key(), inertiaOfBlocks());
+        harness.world.integrateRotation(true);
+        harness.world.gravity(AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED);
+        // In the air: none of the harness's stand-in for a pad's friction.
+        harness.world.linearDamping(0.0);
+
+        // The fake engine takes one 1/60 s physics step a tick, so each leg is ten simulated seconds.
+        // Live: Up climbed at 51 m/s, and Down fell at 50 m/s until her pilot was out of the Helm's
+        // reach, All Stop was refused and she struck the ground.
+        ctx.crew().helm(helm, HelmManeuvers.UP);
+        double fastestUp = 0.0;
+        for (int tick = 0; tick < 600; tick++) {
+            harness.runUntil(manager, 1, () -> false);
+            fastestUp = Math.max(fastestUp, vertical(harness, endeavour));
+        }
+        assertEquals(FlightController.HOVER_CLIMB_METRES_PER_SECOND, vertical(harness, endeavour), 0.5,
+                "Up climbs at the climb rate");
+        assertTrue(fastestUp < FlightController.HOVER_CLIMB_METRES_PER_SECOND + 1.0, "and never faster: " + fastestUp);
+
+        ctx.crew().helm(helm, HelmManeuvers.DOWN);
+        double fastestDown = 0.0;
+        for (int tick = 0; tick < 600; tick++) {
+            harness.runUntil(manager, 1, () -> false);
+            fastestDown = Math.min(fastestDown, vertical(harness, endeavour));
+        }
+        assertEquals(-FlightController.HOVER_CLIMB_METRES_PER_SECOND, vertical(harness, endeavour), 0.5,
+                "Down sinks at the same rate");
+        assertTrue(fastestDown > -FlightController.HOVER_CLIMB_METRES_PER_SECOND - 1.0,
+                "and she never falls: " + fastestDown);
+
+        ctx.crew().helm(helm, HelmManeuvers.ALL_STOP);
+        harness.runUntil(manager, 600, () -> false);
+        assertEquals(0.0, vertical(harness, endeavour), 0.1, "All Stop holds her in the air");
+        assertTrue(tiltDegrees(frame(harness, endeavour)) < 2.0, "level: " + tiltDegrees(frame(harness, endeavour)));
+    }
+
+    private static double vertical(ScenarioHarness harness, ScenarioShip ship) {
+        return harness.world.state().kinematicsOf(harness.world.handleOf(ship.key())).orElseThrow()
+                .linearVelocityMetresPerSecond().y();
     }
 
     /** Her blocks as point masses about their own centroid: the tensor Valkyrien Skies integrates. */

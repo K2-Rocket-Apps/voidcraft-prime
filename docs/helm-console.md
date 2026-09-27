@@ -45,13 +45,15 @@ submit `HELM_SET_INTENT` through ADR-0018's pipeline. No new command kind was ad
 Every key arms the **hover** assist (the Assists row reads `HOVER`). It asks the ship's actuators for
 one gravity straight up in the world, on top of whatever the key asks for, so:
 
+- **Up and Down climb and sink at a steady 10 m/s** while held (live: without a limit Up reached
+  51 m/s, and Down fell at 50 m/s until her pilot was out of the Helm's reach and she hit the ground).
 - **Up** from rest on a pad lifts her straight off — no forward speed needed — as long as she has
   something that pushes up (the Endeavour has twenty-four ventral lift engines in her keel,
   `voidcraft:lift_engine`, 60 MN against about 24.5 MN of weight).
 - **All Stop** centres the stick and holds her altitude: with Up and Down released, hover damps her
   climb or sink rate out (live: without it one Up press left her climbing at 36 m/s through two
-  thousand metres). Horizontal speed still coasts. **Down** lets gravity take her down (nothing pushes
-  down); **Emergency Stop** damps her to rest in the air.
+  thousand metres). Horizontal speed still coasts. **Down** sinks her at 10 m/s, her lift engines carrying
+  most of her weight on the way down; **Emergency Stop** damps her to rest in the air.
 - **Yaw keys turn her at a steady rate** (about 14° a second) while held, rather than spinning her
   up for as long as the key is down (live: a held Yaw Left reached 42° a second and carried the pilot
   out of reach of the Helm).

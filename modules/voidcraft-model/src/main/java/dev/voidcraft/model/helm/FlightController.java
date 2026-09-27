@@ -63,8 +63,14 @@ public final class FlightController {
                     support);
         }
 
+        AssistFlags assists = intent.assists();
+        boolean hovering = assists.hover() && !assists.damping();
+        // Under hover Up and Down command a climb rate (see climb), not an acceleration.
+        ModelVector stickTranslation = hovering
+                ? new ModelVector(intent.translation().x(), 0.0, intent.translation().z())
+                : intent.translation();
         ModelVector linear = clamp(
-                intent.translation().scaled(intent.throttle() * gains.stickLinearMetresPerSecondSquared()),
+                stickTranslation.scaled(intent.throttle() * gains.stickLinearMetresPerSecondSquared()),
                 MAX_LINEAR_METRES_PER_SECOND_SQUARED);
         ModelVector angular = clamp(new ModelVector(
                 intent.rotation().x() * gains.stickAngularRadiansPerSecondSquared(),
@@ -72,7 +78,6 @@ public final class FlightController {
                 intent.rotation().z() * gains.stickAngularRadiansPerSecondSquared()),
                 MAX_ANGULAR_RADIANS_PER_SECOND_SQUARED);
 
-        AssistFlags assists = intent.assists();
         if (assists.damping()) {
             linear = linear.plus(linearVelocity.scaled(-gains.dampingLinearPerSecond()));
             angular = angular.plus(angularVelocity.scaled(-gains.dampingAngularPerSecond()));
@@ -84,13 +89,13 @@ public final class FlightController {
                         frame, heading.get(), angularVelocity, gains));
             }
         }
-        if (assists.hover() && !assists.damping()) {
+        if (hovering) {
             // Hover flies attitude for the pilot: pitch and roll by angle, yaw by rate, and whatever
             // is not pressed held level (see stabilise), replacing the stick's raw acceleration.
+            // Vertically it flies a climb rate, which with Up and Down released holds altitude.
             angular = stabilise(frame, angularVelocity, intent.rotation(), gains);
-            if (intent.translation().y() == 0.0) {
-                linear = linear.plus(holdAltitude(frame, linearVelocity, gains));
-            }
+            linear = linear.plus(climb(
+                    frame, linearVelocity, intent.translation().y() * intent.throttle(), gains));
         }
         if (assists.velocityMatch() && intent.velocityTarget().isPresent()) {
             ModelVector desired = frame.toModel(intent.velocityTarget().get());
@@ -176,8 +181,16 @@ public final class FlightController {
     }
 
     /**
-     * Hover's altitude hold: the hull's climb or sink rate damped out, along the world's vertical
-     * only, while the pilot is pressing neither Up nor Down.
+     * The most a hovering hull climbs or sinks on a held Up or Down key: ten metres a second.
+     * Live, Up asked for an acceleration and she climbed at 51 m/s; Down released her weight and she
+     * fell at 50 m/s, too fast for the server to keep her pilot within reach of the Helm, so the All
+     * Stop that followed was refused and she struck the ground.
+     */
+    public static final double HOVER_CLIMB_METRES_PER_SECOND = 10.0;
+
+    /**
+     * Hover's vertical: the world-vertical speed the stick's Up/Down axis commands, reached through
+     * the linear damping gain. A released key commands zero, which is the altitude hold.
      *
      * <p>Weight support cancels gravity, so a hull that was climbing kept climbing: live, one UP press
      * and All Stop left the Endeavour rising at 36 m/s through two thousand metres. Horizontal motion
@@ -185,12 +198,14 @@ public final class FlightController {
      *
      * @param frame the tick's frame
      * @param linearVelocity the hull's velocity on ship axes
+     * @param stick the Up/Down stick, throttle applied: +1 climbs, -1 sinks
      * @param gains linear damping gain
      * @return the linear acceleration on ship axes
      */
-    static ModelVector holdAltitude(ShipFrame frame, ModelVector linearVelocity, AssistGains gains) {
+    static ModelVector climb(ShipFrame frame, ModelVector linearVelocity, double stick, AssistGains gains) {
         ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
-        return up.scaled(-gains.dampingLinearPerSecond() * up.dot(linearVelocity));
+        return up.scaled(gains.dampingLinearPerSecond()
+                * (stick * HOVER_CLIMB_METRES_PER_SECOND - up.dot(linearVelocity)));
     }
 
     private static ModelVector headingDemand(
