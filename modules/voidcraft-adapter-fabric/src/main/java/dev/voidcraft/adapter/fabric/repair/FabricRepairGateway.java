@@ -37,6 +37,8 @@ public final class FabricRepairGateway implements RepairInteractionGateway {
     private final RepairActionGateway repairs;
     private final Deque<Intent> pending = new ArrayDeque<>();
     private final Map<ActorKey, Long> sequences = new LinkedHashMap<>();
+    /** The task the intent being drained reached, so a refusal can name what that task needs. */
+    private Optional<RepairTask> lastTask = Optional.empty();
 
     public FabricRepairGateway(MinecraftServer server, RepairActionGateway repairs) {
         this.server = Objects.requireNonNull(server, "server");
@@ -64,13 +66,27 @@ public final class FabricRepairGateway implements RepairInteractionGateway {
         return true;
     }
 
+    @Override
+    public boolean hasTaskAt(ServerPlayer player, BlockPos clicked, Direction face, RepairToolId tool) {
+        DimensionKey dimension = dimensionOf(player);
+        for (BlockCell cell : List.of(cellOf(clicked), offset(cellOf(clicked), face))) {
+            Optional<ShipBlockSite> site = site(dimension, cell);
+            if (site.isPresent() && repairs.taskAt(site.orElseThrow().ship(), site.orElseThrow().cell(), tool)
+                    .isPresent()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Drains a bounded set of server-authenticated item uses during P3. */
     public int drain(TickStamp tick) {
         Objects.requireNonNull(tick, "tick");
         int processed = 0;
         while (processed < MAX_PENDING_ACTIONS && !pending.isEmpty()) {
             Intent intent = pending.removeFirst();
-            start(intent, tick).ifPresent(result -> feedback(intent.action().actor(), result));
+            lastTask = Optional.empty();
+            start(intent, tick).ifPresent(result -> feedback(intent.action().actor(), result, lastTask));
             processed++;
         }
         return processed;
@@ -96,6 +112,7 @@ public final class FabricRepairGateway implements RepairInteractionGateway {
             Optional<RepairTask> task = repairs.taskAt(site.ship(), site.cell(), intent.tool());
             if (task.isPresent()) {
                 RepairTask work = task.orElseThrow();
+                lastTask = Optional.of(work);
                 return Optional.of(repairs.start(
                         new RepairRequest(intent.action(), work.id(), work.target()), tick));
             }
@@ -121,7 +138,7 @@ public final class FabricRepairGateway implements RepairInteractionGateway {
         return repairs.siteOfPlacedBlock(dimension, placement);
     }
 
-    private void feedback(ActorKey actor, RepairResult result) {
+    private void feedback(ActorKey actor, RepairResult result, Optional<RepairTask> task) {
         ServerPlayer player = server.getPlayerList().getPlayers().stream()
                 .filter(candidate -> ActorKeys.fromUuid(candidate.getUUID()).equals(actor))
                 .findFirst()
@@ -134,9 +151,23 @@ public final class FabricRepairGateway implements RepairInteractionGateway {
             case READY_TO_COMMIT -> "Voidcraft repair ready";
             case COMPLETED -> "Voidcraft repair completed";
             case INTERRUPTED -> "Voidcraft repair interrupted: " + result.fault().orElseThrow();
-            case REFUSED -> "Voidcraft repair refused: " + result.fault().orElseThrow();
+            case REFUSED -> "Voidcraft repair refused: " + refusal(result.fault().orElseThrow(), task);
         };
         player.displayClientMessage(Component.literal(message), true);
+    }
+
+    /**
+     * A refusal a player can act on: which tool and how much of which block the task needs, when
+     * the refusal is that one of them is missing, rather than the bare fault code.
+     */
+    static String refusal(dev.voidcraft.model.repair.RepairFaultCode fault, Optional<RepairTask> task) {
+        return switch (fault) {
+            case MATERIAL_MISSING, TOOL_MISSING -> task.map(work -> "needs "
+                    + work.recipe().tool().path().replace('_', ' ') + " and " + work.recipe().material().count()
+                    + " x " + work.recipe().material().type().namespace() + ":"
+                    + work.recipe().material().type().path() + " in your inventory").orElse(fault.name());
+            default -> fault.name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+        };
     }
 
     private static DimensionKey dimensionOf(ServerPlayer player) {

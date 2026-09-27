@@ -11,4 +11,13 @@ public interface RepairInteractionGateway {
 
     /** Queues an already-authenticated server player's actual block interaction. */
     boolean submit(ServerPlayer player, BlockPos clicked, Direction face, RepairToolId tool);
+
+    /**
+     * Whether a use of {@code tool} on this block would reach an open repair task now. A block with
+     * a use of its own (a console) asks this first, so a repair tool in hand never stops it opening
+     * when there is nothing on it to repair.
+     */
+    default boolean hasTaskAt(ServerPlayer player, BlockPos clicked, Direction face, RepairToolId tool) {
+        return true;
+    }
 }

@@ -135,8 +135,12 @@ public final class BridgeStationBlock extends BaseEntityBlock {
         if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
             java.util.Optional<dev.voidcraft.model.repair.RepairToolId> repairTool =
                     RepairToolItem.toolOf(player.getItemInHand(hand));
-            if (repairTool.isPresent() && RepairInteractionBridge.submit(
-                    serverPlayer, pos, hit.getDirection(), repairTool.orElseThrow())) {
+            // A repair tool repairs the console only when there is a repair to make on it; otherwise
+            // the console opens as it would with an empty hand (a queued use would swallow the click).
+            Direction face = hit.getDirection();
+            if (repairTool.isPresent()
+                    && RepairInteractionBridge.hasTaskAt(serverPlayer, pos, face, repairTool.orElseThrow())
+                    && RepairInteractionBridge.submit(serverPlayer, pos, face, repairTool.orElseThrow())) {
                 return InteractionResult.CONSUME;
             }
         }

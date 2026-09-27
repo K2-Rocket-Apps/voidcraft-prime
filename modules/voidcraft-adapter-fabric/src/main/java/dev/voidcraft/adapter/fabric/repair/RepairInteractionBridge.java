@@ -25,6 +25,17 @@ public final class RepairInteractionBridge {
         gateway = null;
     }
 
+    /**
+     * Whether a repair tool used on this block would reach an open repair task on the running server.
+     *
+     * @return false with no server runtime installed
+     */
+    public static boolean hasTaskAt(ServerPlayer player, BlockPos clicked, Direction face, RepairToolId tool) {
+        return Optional.ofNullable(gateway)
+                .map(active -> active.hasTaskAt(player, clicked, face, tool))
+                .orElse(false);
+    }
+
     /** Offers a physical interaction to the running server, if any. */
     public static boolean submit(ServerPlayer player, BlockPos clicked, Direction face, RepairToolId tool) {
         return Optional.ofNullable(gateway)
