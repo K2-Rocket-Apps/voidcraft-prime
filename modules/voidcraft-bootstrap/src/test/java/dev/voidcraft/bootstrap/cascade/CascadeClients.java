@@ -713,7 +713,7 @@ final class CascadeClients implements Consumer<CascadeHarness> {
             // that used to guarantee they were the same is gone.
             broadcast(
                     event.ship().value(), frame, at,
-                    event.anchor(), event.severity(), event.collapsed());
+                    event.anchor(), event.severity(), event.collapsed(), event.colour());
         }
 
         @Override
@@ -730,11 +730,12 @@ final class CascadeClients implements Consumer<CascadeHarness> {
                 WorldPoint at,
                 ShieldSurfaceAnchor anchor,
                 ShieldImpactSeverity severity,
-                boolean collapsed) {
+                boolean collapsed,
+                dev.voidcraft.model.shield.ShieldColour colour) {
             byte[] wire = CascadeWire.encodeImpact(
                     ShieldImpactBroadcastHook.payloadFor(
                             struckShipId, anchor, severity, collapsed,
-                            dev.voidcraft.model.shield.ShieldPresentationTransition.IMPACT));
+                            dev.voidcraft.model.shield.ShieldPresentationTransition.IMPACT, colour));
             for (Client client : clients.values()) {
                 if (!client.online || !client.dimension.equals(frame.dimension())) {
                     continue;
@@ -1303,6 +1304,7 @@ final class CascadeClients implements Consumer<CascadeHarness> {
                     anchor.orElseThrow(),
                     severity.orElseThrow(),
                     payload.collapsed(),
+                    ShieldImpactAnchors.colour(payload.colourWireId()),
                     clientTick,
                     accessibility).ifPresent(impactCues::add);
             if (feedbackAtImpact == null) {

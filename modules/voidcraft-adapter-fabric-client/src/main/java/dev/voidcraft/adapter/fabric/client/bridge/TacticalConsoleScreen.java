@@ -13,6 +13,7 @@ import dev.voidcraft.client.hud.FireControlMount;
 import dev.voidcraft.client.hud.ViewPose;
 import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
 import dev.voidcraft.client.lock.LockTracker;
+import dev.voidcraft.client.tactical.ShieldColourControl;
 import dev.voidcraft.client.tactical.TacticalConsolePresentation;
 import dev.voidcraft.client.tactical.TacticalConsoleView;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
@@ -51,6 +52,13 @@ import net.minecraft.world.entity.player.Inventory;
  * {@code targeting.select_target} and {@code targeting.release_target} kinds — stepping the seat's
  * designation through its own contacts and releasing it. No new command kind is added. Each button
  * sits beside the section it acts on, at a place {@link TacticalConsolePanel} names.
+ *
+ * <p>ADR-0060 D13 adds the one control that is a new command, {@code voidcraft:shield.set_colour}:
+ * the ship's shield colour, at the right end of the title row. It reads the colour from this seat's
+ * own bridge readout ({@link ShieldColourControl}), shows it on its face, and a press asks for the
+ * next colour by button id; the server applies it through the same pipeline as every other button
+ * here, and the readout then shows what the server holds. It is inert until the readout has
+ * reported a colour, and it is hidden with the rest of the panel in the overlay view.
  *
  * <p>Issue #164 adds a <b>plot view</b>: the Plot button swaps the section boxes for the tactical
  * contact plot, drawn by {@link TacticalPlotView} with the same panel the corner HUD uses, from the same Science
@@ -95,6 +103,10 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
 
     /** Whether the left button went down on the view itself, not on a button: a drag then looks around. */
     private boolean lookingAround;
+
+    /** The shield colour control and what it last showed; see {@link #refreshShieldColour}. */
+    private Button shieldColourButton;
+    private ShieldColourControl shieldColour;
 
     /**
      * @param menu the synced menu
@@ -142,6 +154,14 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 "voidcraft.tactical.designate_next.tooltip", BridgeStationBlockEntity.BUTTON_TACTICAL_DESIGNATE_NEXT);
         add(TacticalConsolePanel.releaseSlot(), "voidcraft.tactical.release_target",
                 "voidcraft.tactical.release_target.tooltip", BridgeStationBlockEntity.BUTTON_TACTICAL_RELEASE_TARGET);
+        TacticalConsolePanel.Slot colourSlot = TacticalConsolePanel.shieldColourSlot();
+        shieldColourButton = addRenderableWidget(Button.builder(Component.empty(), button -> requestNextColour())
+                .bounds(leftPos + colourSlot.x(), topPos + colourSlot.y(), colourSlot.width(),
+                        TacticalConsolePanel.BUTTON_HEIGHT)
+                .build());
+        coveredByOverlay.add(shieldColourButton);
+        shieldColour = null;
+        refreshShieldColour(currentShip().flatMap(BridgeReadoutClientState::readout));
         plotButton = addRenderableWidget(localButton(TacticalConsolePanel.plotSlot(),
                 Component.translatable(PLOT_SHOW_KEY), Component.translatable("voidcraft.tactical.plot.tooltip"),
                 button -> showPlot(!plotView)));
@@ -207,6 +227,30 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 .build();
     }
 
+    /**
+     * Shows the colour this seat's readout reports and what a press would ask for. Re-derived only
+     * when the control would say something different, which is a few times a session.
+     */
+    private void refreshShieldColour(Optional<BridgeReadoutProjection> readout) {
+        ShieldColourControl control = ShieldColourControl.of(readout);
+        if (control.equals(shieldColour)) {
+            return;
+        }
+        shieldColour = control;
+        shieldColourButton.setMessage(TacticalConsolePanel.componentOf(control.label()));
+        shieldColourButton.setTooltip(Tooltip.create(TacticalConsolePanel.componentOf(control.tooltip())));
+        shieldColourButton.active = control.offered().isPresent();
+    }
+
+    /** Asks the server for the colour after the one this seat's readout shows, by its button id. */
+    private void requestNextColour() {
+        if (shieldColour == null || minecraft == null || minecraft.gameMode == null) {
+            return;
+        }
+        shieldColour.offered().ifPresent(next -> minecraft.gameMode.handleInventoryButtonClick(
+                menu.containerId, BridgeStationBlockEntity.BUTTON_TACTICAL_SHIELD_COLOUR_BASE + next.wireId()));
+    }
+
     private static String keyOf(String prefix, String constant) {
         return prefix + "." + constant.toLowerCase(Locale.ROOT);
     }
@@ -250,6 +294,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
             lastInputs = inputs;
             lastView = TacticalConsolePresentation.viewOf(
                     inputs.science(), inputs.locks(), inputs.readout(), inputs.readiness());
+            refreshShieldColour(inputs.readout());
         }
         TacticalConsoleView view = lastView;
         TacticalConsolePanel.render(

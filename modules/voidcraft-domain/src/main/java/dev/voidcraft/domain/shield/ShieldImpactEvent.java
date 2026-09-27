@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.shield;
 
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
@@ -23,6 +24,10 @@ import java.util.Objects;
  * ship that is moving and rotating, and a renderer that forgets to has an obviously wrong picture
  * rather than a subtly wrong one.
  *
+ * <p>The {@code colour} is the struck ship's bubble colour when the impact committed (ADR-0060
+ * D13), read from the same bank the impact was resolved against. It rides the event, rather than
+ * being looked up by each viewer, so everyone who sees the hit sees the bubble the same colour.
+ *
  * @param ship the ship
  * @param region the region that was hit
  * @param anchor where on that region's face the impact landed, in ship model space
@@ -30,6 +35,7 @@ import java.util.Objects;
  * @param absorbedEnergy energy the region's charge removed
  * @param severity how this outcome should read to presentation
  * @param collapsed whether this impact collapsed the region
+ * @param colour the struck ship's bubble colour at commit
  * @param tick the committing tick
  * @param sequence per-ship impact sequence, positive
  */
@@ -41,6 +47,7 @@ public record ShieldImpactEvent(
         int absorbedEnergy,
         ShieldImpactSeverity severity,
         boolean collapsed,
+        ShieldColour colour,
         TickStamp tick,
         long sequence) {
 
@@ -49,6 +56,7 @@ public record ShieldImpactEvent(
         Objects.requireNonNull(region, "region");
         Objects.requireNonNull(anchor, "anchor");
         Objects.requireNonNull(severity, "severity");
+        Objects.requireNonNull(colour, "colour");
         Objects.requireNonNull(tick, "tick");
         if (anchor.region() != region) {
             throw new IllegalArgumentException(

@@ -4,6 +4,7 @@ import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ShieldImpactPalette;
 import dev.voidcraft.client.bridge.ShieldImpactPresentation;
 import dev.voidcraft.model.shield.ShieldBubbleSpec;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldRegion;
@@ -57,6 +58,11 @@ import java.util.Optional;
  * {@link ShieldImpactPresentation} and {@link ShieldImpactPalette} rather than re-deciding the
  * rules locally.
  *
+ * <p><b>One colour per ship.</b> Every committed event carries the struck ship's bubble colour
+ * (ADR-0060 D13), and the newest event's colour is the whole bubble's: a crew that recolours its
+ * shields mid-fight is seen in the new colour from the next hit on, over every face at once, rather
+ * than as a bubble patched in two colours. The colour is kept only while the ship has an effect.
+ *
  * <p>Single-threaded by contract: the client render thread owns an instance. It is not
  * synchronized, and a caller that needs it from another thread must hand the work over rather
  * than lock it.
@@ -82,6 +88,8 @@ public final class ShieldImpactEffects {
     private final ShieldFeedbackTuning tuning;
     private final Map<Long, Map<ShieldRegion, Effect>> byShip = new LinkedHashMap<>();
     private final Map<Long, Long> absentSince = new LinkedHashMap<>();
+    /** The colour each ship's newest event carried; its whole bubble is drawn in it. */
+    private final Map<Long, ShieldColour> colours = new LinkedHashMap<>();
 
     /**
      * @param tuning the presentation bounds this store enforces
@@ -96,7 +104,9 @@ public final class ShieldImpactEffects {
     }
 
     /**
-     * Records one committed impact and returns the one-shot cue a caller should fire for it.
+     * Records one committed impact on a ship in the default colour; see
+     * {@link #accept(long, ShieldSurfaceAnchor, ShieldImpactSeverity, boolean, ShieldColour, long,
+     * AccessibilityConfig)}.
      *
      * @param shipId the renderer's identity for the struck ship
      * @param anchor the server-computed ship-local face anchor
@@ -113,8 +123,32 @@ public final class ShieldImpactEffects {
             boolean collapsed,
             long nowTick,
             AccessibilityConfig config) {
+        return accept(shipId, anchor, severity, collapsed, ShieldColour.DEFAULT, nowTick, config);
+    }
+
+    /**
+     * Records one committed impact and returns the one-shot cue a caller should fire for it.
+     *
+     * @param shipId the renderer's identity for the struck ship
+     * @param anchor the server-computed ship-local face anchor
+     * @param severity the committed severity
+     * @param collapsed whether the impact collapsed the region
+     * @param colour the struck ship's bubble colour, as the impact carried it
+     * @param nowTick the current client tick
+     * @param config the viewer's accessibility settings
+     * @return the audio/text cue for this impact, empty when the outcome carries no signal at all
+     */
+    public Optional<ImpactCue> accept(
+            long shipId,
+            ShieldSurfaceAnchor anchor,
+            ShieldImpactSeverity severity,
+            boolean collapsed,
+            ShieldColour colour,
+            long nowTick,
+            AccessibilityConfig config) {
         Objects.requireNonNull(anchor, "anchor");
         Objects.requireNonNull(severity, "severity");
+        Objects.requireNonNull(colour, "colour");
         Objects.requireNonNull(config, "config");
         prune(nowTick);
         // A NONE outcome is a hit that reached the shield with nothing to show for it: a full
@@ -159,6 +193,7 @@ public final class ShieldImpactEffects {
             // the glow is the settling of the field behind them, so it settles to the new hit's.
             ship.put(anchor.region(), Effect.impact(anchor, severity, collapsed, nowTick, config));
         }
+        colours.put(shipId, colour);
         enforceCaps(shipId);
         ShieldPresentationKind kind =
                 collapsed ? ShieldPresentationKind.COLLAPSE : ShieldPresentationKind.ABSORPTION;
@@ -173,12 +208,8 @@ public final class ShieldImpactEffects {
     }
 
     /**
-     * Records a committed Issue #151 sustained-overload transition and returns the one-shot cue a
-     * caller should fire for it.
-     *
-     * <p>Unlike {@link #accept}, this carries no severity: the server-committed signal is an edge
-     * — the region's alarm level entering or leaving sustained load — never a per-hit value, which
-     * is what keeps this presentation driven by real emitter state rather than by hit count.
+     * Records a committed sustained-overload transition on a ship in the default colour; see
+     * {@link #acceptOverload(long, ShieldSurfaceAnchor, boolean, ShieldColour, long, AccessibilityConfig)}.
      *
      * @param shipId the renderer's identity for the affected ship
      * @param anchor the server-computed face-centre anchor for the affected region
@@ -193,7 +224,34 @@ public final class ShieldImpactEffects {
             boolean engaged,
             long nowTick,
             AccessibilityConfig config) {
+        return acceptOverload(shipId, anchor, engaged, ShieldColour.DEFAULT, nowTick, config);
+    }
+
+    /**
+     * Records a committed Issue #151 sustained-overload transition and returns the one-shot cue a
+     * caller should fire for it.
+     *
+     * <p>Unlike {@link #accept}, this carries no severity: the server-committed signal is an edge
+     * — the region's alarm level entering or leaving sustained load — never a per-hit value, which
+     * is what keeps this presentation driven by real emitter state rather than by hit count.
+     *
+     * @param shipId the renderer's identity for the affected ship
+     * @param anchor the server-computed face-centre anchor for the affected region
+     * @param engaged true when the region just entered sustained load, false when it just left it
+     * @param colour the ship's bubble colour, as the transition carried it
+     * @param nowTick the current client tick
+     * @param config the viewer's accessibility settings
+     * @return the audio/text cue for this transition
+     */
+    public Optional<ImpactCue> acceptOverload(
+            long shipId,
+            ShieldSurfaceAnchor anchor,
+            boolean engaged,
+            ShieldColour colour,
+            long nowTick,
+            AccessibilityConfig config) {
         Objects.requireNonNull(anchor, "anchor");
+        Objects.requireNonNull(colour, "colour");
         Objects.requireNonNull(config, "config");
         prune(nowTick);
         Map<ShieldRegion, Effect> ship =
@@ -217,6 +275,7 @@ public final class ShieldImpactEffects {
         } else if (existing != null && existing.resumeOverload) {
             ship.put(anchor.region(), existing.withoutOverloadResume());
         }
+        colours.put(shipId, colour);
         enforceCaps(shipId);
         return Optional.of(new ImpactCue(
                 anchor.region(),
@@ -230,12 +289,8 @@ public final class ShieldImpactEffects {
     }
 
     /**
-     * Records a committed recovery: a previously collapsed region has come back up. Returns the
-     * one-shot cue the audio pass binds its distinct recovery sample to.
-     *
-     * <p>Always replaces whatever the region's slot held — collapse's held-dark patch most often,
-     * but any other kind too — because recovery is an unambiguous, authoritative "this region is
-     * fine now" the server would not send while still collapsed.
+     * Records a committed recovery on a ship in the default colour; see
+     * {@link #acceptRecovery(long, ShieldSurfaceAnchor, ShieldColour, long, AccessibilityConfig)}.
      *
      * @param shipId the renderer's identity for the affected ship
      * @param anchor the server-computed face-centre anchor for the affected region
@@ -245,12 +300,35 @@ public final class ShieldImpactEffects {
      */
     public Optional<ImpactCue> acceptRecovery(
             long shipId, ShieldSurfaceAnchor anchor, long nowTick, AccessibilityConfig config) {
+        return acceptRecovery(shipId, anchor, ShieldColour.DEFAULT, nowTick, config);
+    }
+
+    /**
+     * Records a committed recovery: a previously collapsed region has come back up. Returns the
+     * one-shot cue the audio pass binds its distinct recovery sample to.
+     *
+     * <p>Always replaces whatever the region's slot held — collapse's held-dark patch most often,
+     * but any other kind too — because recovery is an unambiguous, authoritative "this region is
+     * fine now" the server would not send while still collapsed.
+     *
+     * @param shipId the renderer's identity for the affected ship
+     * @param anchor the server-computed face-centre anchor for the affected region
+     * @param colour the ship's bubble colour, as the recovery carried it
+     * @param nowTick the current client tick
+     * @param config the viewer's accessibility settings
+     * @return the audio/text cue for this recovery
+     */
+    public Optional<ImpactCue> acceptRecovery(
+            long shipId, ShieldSurfaceAnchor anchor, ShieldColour colour, long nowTick,
+            AccessibilityConfig config) {
         Objects.requireNonNull(anchor, "anchor");
+        Objects.requireNonNull(colour, "colour");
         Objects.requireNonNull(config, "config");
         prune(nowTick);
         Map<ShieldRegion, Effect> ship =
                 byShip.computeIfAbsent(shipId, key -> new EnumMap<>(ShieldRegion.class));
         ship.put(anchor.region(), Effect.recovery(anchor, nowTick, config));
+        colours.put(shipId, colour);
         enforceCaps(shipId);
         return Optional.of(new ImpactCue(
                 anchor.region(),
@@ -281,16 +359,27 @@ public final class ShieldImpactEffects {
         for (Map.Entry<Long, Map<ShieldRegion, Effect>> entry : byShip.entrySet()) {
             List<ShieldRippleSpec> specs = new ArrayList<>(entry.getValue().size());
             List<ShieldBubbleSpec> bubbles = new ArrayList<>(entry.getValue().size());
+            ShieldColour colour = colourOf(entry.getKey());
             for (Effect effect : entry.getValue().values()) {
                 Optional<ShieldRippleSpec> spec = effect.spec(nowTick, partialTick, tuning);
                 spec.ifPresent(specs::add);
-                effect.bubble(nowTick, partialTick, spec).ifPresent(bubbles::add);
+                effect.bubble(nowTick, partialTick, spec, colour).ifPresent(bubbles::add);
             }
             if (!specs.isEmpty() || !bubbles.isEmpty()) {
                 out.add(new ShipRipples(entry.getKey(), List.copyOf(specs), List.copyOf(bubbles)));
             }
         }
         return List.copyOf(out);
+    }
+
+    /**
+     * The colour a ship's bubble is drawn in: the one its newest event carried.
+     *
+     * @param shipId the ship
+     * @return that colour, or {@link ShieldColour#DEFAULT} when the ship has no effect
+     */
+    public ShieldColour colourOf(long shipId) {
+        return colours.getOrDefault(shipId, ShieldColour.DEFAULT);
     }
 
     /**
@@ -336,6 +425,7 @@ public final class ShieldImpactEffects {
     public void clear() {
         byShip.clear();
         absentSince.clear();
+        colours.clear();
     }
 
     /**
@@ -346,6 +436,7 @@ public final class ShieldImpactEffects {
     public void forget(long shipId) {
         byShip.remove(shipId);
         absentSince.remove(shipId);
+        colours.remove(shipId);
     }
 
     /**
@@ -409,6 +500,14 @@ public final class ShieldImpactEffects {
             ship.values().removeIf(java.util.Objects::isNull);
             return ship.isEmpty();
         });
+        forgetColoursOfShipsWithoutEffects();
+    }
+
+    /** A ship's colour is kept only while it has an effect, so the map is bounded by the caps. */
+    private void forgetColoursOfShipsWithoutEffects() {
+        if (colours.size() > byShip.size() || !byShip.keySet().containsAll(colours.keySet())) {
+            colours.keySet().retainAll(byShip.keySet());
+        }
     }
 
     private void enforceCaps(long shipId) {
@@ -437,6 +536,7 @@ public final class ShieldImpactEffects {
             byShip.values().removeIf(Map::isEmpty);
             total--;
         }
+        forgetColoursOfShipsWithoutEffects();
     }
 
     private static void evictOldest(Map<ShieldRegion, Effect> ship) {
@@ -781,9 +881,11 @@ public final class ShieldImpactEffects {
          * is drawn once the event's own window has passed.
          *
          * @param ripple this effect's local spec this frame, whose core is the flash of the hit
+         * @param colour the ship's bubble colour, the newest event's
          */
-        private Optional<ShieldBubbleSpec> bubble(long nowTick, double partialTick, Optional<ShieldRippleSpec> ripple) {
-            int fieldArgb = ShieldImpactPalette.bubbleArgb(config);
+        private Optional<ShieldBubbleSpec> bubble(
+                long nowTick, double partialTick, Optional<ShieldRippleSpec> ripple, ShieldColour colour) {
+            int fieldArgb = ShieldImpactPalette.bubbleArgb(config, colour);
             double flash = ripple.map(each -> clampUnit(each.layers().coreIntensity())).orElse(0.0);
             return switch (kind) {
                 case ABSORPTION -> {

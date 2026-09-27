@@ -56,6 +56,7 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.shield.ShieldColour;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -140,6 +141,19 @@ class TacticalScienceDamageControlProjectorsTest {
                 "a real overcharge command on the bank must reach the projection");
         assertEquals(1000, forward.chargePermille(), "the region is still fully charged");
         assertTrue(forward.enabled());
+    }
+
+    @Test
+    @DisplayName("Tactical sees the ship's bubble colour from the committed bank, blue until the crew chooses")
+    void tacticalDetailCarriesTheBubbleColour() {
+        var projector = new TacticalStationProjector();
+        assertEquals(Optional.of(ShieldColour.BLUE), projector.project(shields, Optional.empty(), ship, true).colour());
+        long revision = shields.snapshot(ship).orElseThrow().revision();
+        shields.setColour(ship, revision, ShieldColour.GREEN).orElseThrow();
+        assertEquals(Optional.of(ShieldColour.GREEN),
+                projector.project(shields, Optional.empty(), ship, true).colour());
+        assertEquals(Optional.empty(), projector.project(shields, Optional.empty(), ship, false).colour(),
+                "a seat without SHIELDS is told nothing about the field, its colour included");
     }
 
     @Test

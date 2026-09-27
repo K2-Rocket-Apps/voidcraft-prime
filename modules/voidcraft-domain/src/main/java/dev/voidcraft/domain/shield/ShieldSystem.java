@@ -18,6 +18,7 @@ import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.shield.ShieldClassifier;
 import dev.voidcraft.model.shield.ShieldClassification;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldDebugFace;
 import dev.voidcraft.model.shield.ShieldDebugView;
 import dev.voidcraft.model.shield.ShieldFault;
@@ -543,7 +544,36 @@ public final class ShieldSystem
         }
         ShieldBankSnapshot previous = current.orElseThrow();
         ShieldBankSnapshot next = new ShieldBankSnapshot(
-                ship, previous.revision() + 1L, geometry, previous.regions());
+                ship, previous.revision() + 1L, geometry, previous.regions(), previous.colour());
+        banks.put(ship, next);
+        dirty.add(ship);
+        return ShieldResult.of(next);
+    }
+
+    /**
+     * Sets the colour the crew has chosen for the ship's bubble (ADR-0060 D13).
+     *
+     * <p>A bank mutation like any other: the revision advances and the bank is marked dirty, so the
+     * choice persists with the bank and the next impact carries it. Nothing that classifies,
+     * absorbs or collapses reads the colour. Callers gate origin; see
+     * {@link ShieldPowerSystem#setColour}.
+     *
+     * @param ship the ship
+     * @param expectedRevision the revision last observed
+     * @param colour the colour
+     * @return the updated snapshot
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public ShieldResult<ShieldBankSnapshot> setColour(
+            ShipKey ship, long expectedRevision, ShieldColour colour) {
+        Objects.requireNonNull(colour, "colour");
+        ShieldResult<ShieldBankSnapshot> current = requireBank(ship, expectedRevision);
+        if (!current.isAvailable()) {
+            return current;
+        }
+        ShieldBankSnapshot previous = current.orElseThrow();
+        ShieldBankSnapshot next = new ShieldBankSnapshot(
+                ship, Math.addExact(previous.revision(), 1L), previous.geometry(), previous.regions(), colour);
         banks.put(ship, next);
         dirty.add(ship);
         return ShieldResult.of(next);
@@ -845,7 +875,8 @@ public final class ShieldSystem
         EnumMap<ShieldRegion, ShieldRegionState> regions = new EnumMap<>(previous.regions());
         regions.putAll(replacements);
         ShieldBankSnapshot next = new ShieldBankSnapshot(
-                previous.ship(), Math.addExact(previous.revision(), 1L), previous.geometry(), regions);
+                previous.ship(), Math.addExact(previous.revision(), 1L), previous.geometry(), regions,
+                previous.colour());
         banks.put(previous.ship(), next);
         dirty.add(previous.ship());
         return ShieldResult.of(next);
@@ -875,7 +906,7 @@ public final class ShieldSystem
             ShieldBankSnapshot charged = ShieldBankSnapshot.charged(key, DEFAULT_CAPACITY);
             install(fitted
                     .map(geometry -> new ShieldBankSnapshot(
-                            key, charged.revision(), geometry, charged.regions()))
+                            key, charged.revision(), geometry, charged.regions(), charged.colour()))
                     .orElse(charged));
             if (fitted.isEmpty() && blocks.isPresent()) {
                 needsGeometryRefit.add(key);
@@ -894,7 +925,8 @@ public final class ShieldSystem
             if (fitted.isEmpty()) {
                 needsGeometryRefit.add(key);
             } else if (!fitted.get().equals(bank.geometry())) {
-                install(new ShieldBankSnapshot(key, bank.revision() + 1L, fitted.get(), bank.regions()));
+                install(new ShieldBankSnapshot(
+                        key, bank.revision() + 1L, fitted.get(), bank.regions(), bank.colour()));
                 geometryChanged = true;
             }
         }
@@ -988,8 +1020,8 @@ public final class ShieldSystem
         if (!changed) {
             return;
         }
-        ShieldBankSnapshot next =
-                new ShieldBankSnapshot(key, Math.addExact(bank.revision(), 1L), bank.geometry(), regions);
+        ShieldBankSnapshot next = new ShieldBankSnapshot(
+                key, Math.addExact(bank.revision(), 1L), bank.geometry(), regions, bank.colour());
         banks.put(key, next);
         dirty.add(key);
     }
@@ -1068,7 +1100,8 @@ public final class ShieldSystem
             return snapshot;
         }
         return new ShieldBankSnapshot(
-                snapshot.ship(), Math.addExact(snapshot.revision(), 1L), snapshot.geometry(), regions);
+                snapshot.ship(), Math.addExact(snapshot.revision(), 1L), snapshot.geometry(), regions,
+                snapshot.colour());
     }
 
     private record BoundView(ShipHandle handle, long frameVersion, ShipFrame frame) {

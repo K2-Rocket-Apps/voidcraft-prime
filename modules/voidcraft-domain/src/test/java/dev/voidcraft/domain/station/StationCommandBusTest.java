@@ -111,6 +111,7 @@ class StationCommandBusTest {
         bus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_OVERCHARGE));
         bus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_FREQUENCY));
         bus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_REINFORCEMENT));
+        bus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_COLOUR));
         bus.register(new RecordingHandler(StationCommandKinds.WEAPON_REQUEST_FIRE));
         bus.register(new RecordingHandler(StationCommandKinds.ATMOSPHERE_REQUEST_DOOR));
         // Issue #129 declares the airlock cycle and the manual override; this suite submits
@@ -379,6 +380,7 @@ class StationCommandBusTest {
             narrowBus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_OVERCHARGE));
             narrowBus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_FREQUENCY));
             narrowBus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_REINFORCEMENT));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_COLOUR));
             narrowBus.register(new RecordingHandler(StationCommandKinds.WEAPON_REQUEST_FIRE));
             narrowBus.register(new RecordingHandler(StationCommandKinds.ATMOSPHERE_REQUEST_DOOR));
             narrowBus.register(

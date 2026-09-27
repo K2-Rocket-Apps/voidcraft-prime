@@ -11,6 +11,7 @@ import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.shield.ShieldColour;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -57,13 +58,15 @@ class ShieldImpactBroadcastPolicyTest {
 
         ShieldImpactPacket.Payload payload = ShieldImpactBroadcastHook.payloadFor(
                 981_733L, anchor, ShieldImpactSeverity.HEAVY, false,
-                ShieldPresentationTransition.IMPACT);
+                ShieldPresentationTransition.IMPACT, ShieldColour.GREEN);
 
         assertEquals(981_733L, payload.shipId());
         assertEquals(ShieldRegion.PORT.ordinal(), payload.regionOrdinal());
         assertEquals(ShieldImpactSeverity.HEAVY.ordinal(), payload.severityOrdinal());
         assertFalse(payload.collapsed());
         assertEquals(ShieldPresentationTransition.IMPACT.ordinal(), payload.transitionOrdinal());
+        assertEquals(ShieldColour.GREEN.wireId(), payload.colourWireId(),
+                "the struck ship's bubble colour rides every impact (ADR-0060 D13)");
         assertEquals(1.5, payload.localX());
         assertEquals(2.5, payload.localY());
         assertEquals(3.5, payload.localZ());
@@ -87,7 +90,7 @@ class ShieldImpactBroadcastPolicyTest {
 
         assertTrue(ShieldImpactBroadcastHook
                 .payloadFor(7L, anchor, ShieldImpactSeverity.COLLAPSE, true,
-                        ShieldPresentationTransition.IMPACT)
+                        ShieldPresentationTransition.IMPACT, ShieldColour.DEFAULT)
                 .collapsed());
     }
 
@@ -107,17 +110,17 @@ class ShieldImpactBroadcastPolicyTest {
         assertEquals(ShieldPresentationTransition.RECOVERY.ordinal(),
                 ShieldImpactBroadcastHook.payloadFor(
                                 7L, anchor, ShieldImpactSeverity.NONE, false,
-                                ShieldPresentationTransition.RECOVERY)
+                                ShieldPresentationTransition.RECOVERY, ShieldColour.DEFAULT)
                         .transitionOrdinal());
         assertEquals(ShieldPresentationTransition.OVERLOAD_ENGAGED.ordinal(),
                 ShieldImpactBroadcastHook.payloadFor(
                                 7L, anchor, ShieldImpactSeverity.OVERLOAD, false,
-                                ShieldPresentationTransition.OVERLOAD_ENGAGED)
+                                ShieldPresentationTransition.OVERLOAD_ENGAGED, ShieldColour.DEFAULT)
                         .transitionOrdinal());
         assertEquals(ShieldPresentationTransition.OVERLOAD_CLEARED.ordinal(),
                 ShieldImpactBroadcastHook.payloadFor(
                                 7L, anchor, ShieldImpactSeverity.OVERLOAD, false,
-                                ShieldPresentationTransition.OVERLOAD_CLEARED)
+                                ShieldPresentationTransition.OVERLOAD_CLEARED, ShieldColour.DEFAULT)
                         .transitionOrdinal());
     }
 }

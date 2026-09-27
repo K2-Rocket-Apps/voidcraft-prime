@@ -17,6 +17,7 @@ import dev.voidcraft.client.lock.LockIndicatorLayout;
 import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
 import dev.voidcraft.client.lock.LockTracker;
 import dev.voidcraft.client.sensor.ScienceHudPresentation.LockRow;
+import dev.voidcraft.client.tactical.ShieldColourControl;
 import dev.voidcraft.client.tactical.TacticalConsolePresentation;
 import dev.voidcraft.client.tactical.TacticalConsoleView;
 import dev.voidcraft.client.tactical.TacticalReading;
@@ -58,6 +59,7 @@ import dev.voidcraft.model.sensor.DisclosedValue;
 import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.Provenance;
 import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.weapon.WeaponFaultCode;
@@ -275,7 +277,7 @@ class TacticalConsolePanelTest {
         }
         return new BridgeReadoutProjection(true, 1L, new BridgeAlertProjection(true, level, entries),
                 HelmStationProjection.omitted(), EngineeringStationProjection.omitted(), List.of(), 0,
-                ControlLeaseProjection.omitted(), new TacticalStationProjection(true, rows),
+                ControlLeaseProjection.omitted(), TacticalStationProjection.of(rows, ShieldColour.BLUE),
                 ScienceStationProjection.omitted(), DamageControlStationProjection.omitted());
     }
 
@@ -441,7 +443,7 @@ class TacticalConsolePanelTest {
                 TacticalConsolePanel.pointDefenseSlot(0), TacticalConsolePanel.pointDefenseSlot(1),
                 TacticalConsolePanel.pointDefenseSlot(2), TacticalConsolePanel.designateSlot(),
                 TacticalConsolePanel.releaseSlot(), TacticalConsolePanel.plotSlot(),
-                TacticalConsolePanel.plotPageSlot()));
+                TacticalConsolePanel.plotPageSlot(), TacticalConsolePanel.shieldColourSlot()));
         for (ShieldRegion region : ShieldRegion.values()) {
             slots.add(TacticalConsolePanel.overchargeSlot(region, false));
             slots.add(TacticalConsolePanel.overchargeSlot(region, true));
@@ -623,7 +625,7 @@ class TacticalConsolePanelTest {
                 TacticalConsolePanel.pointDefenseSlot(0), TacticalConsolePanel.pointDefenseSlot(1),
                 TacticalConsolePanel.pointDefenseSlot(2), TacticalConsolePanel.designateSlot(),
                 TacticalConsolePanel.releaseSlot(), TacticalConsolePanel.plotSlot(),
-                TacticalConsolePanel.plotPageSlot()));
+                TacticalConsolePanel.plotPageSlot(), TacticalConsolePanel.shieldColourSlot()));
         for (ShieldRegion region : ShieldRegion.values()) {
             slots.add(TacticalConsolePanel.overchargeSlot(region, false));
             slots.add(TacticalConsolePanel.overchargeSlot(region, true));
@@ -650,5 +652,46 @@ class TacticalConsolePanelTest {
                     && line.y() < lock.y() + TacticalConsolePanel.LOCK_CONTENT && lock.y() < line.y() + 8;
             assertFalse(onLock, line + " is drawn across the lock indicator");
         }
+    }
+
+    @Test
+    @DisplayName("ADR-0060 D13: the shield colour control sits on the title row, above the plot view, and fits")
+    void theShieldColourControlFitsTheTitleRow() {
+        TacticalConsolePanel.Slot slot = TacticalConsolePanel.shieldColourSlot();
+        assertEquals(TacticalConsolePanel.TITLE_Y, slot.y(), "it shares the title row with the ship's condition");
+        assertEquals(TacticalConsolePanel.WIDTH - TacticalConsolePanel.PAD, slot.x() + slot.width(),
+                "at its right end, inside the border");
+        assertTrue(slot.y() + TacticalConsolePanel.BUTTON_HEIGHT <= TacticalConsolePanel.plotRegion().y(),
+                "the plot view never covers it, so it stays live while the plot is open");
+        for (ShieldColour colour : ShieldColour.values()) {
+            String label = resolve(Component.translatable(ShieldColourControl.LABEL_KEY,
+                    Component.translatable(ShieldColourControl.nameKey(colour))));
+            assertTrue(label.length() * GLYPH + 4 <= slot.width(), label + " fits its button");
+        }
+        String unknown = resolve(Component.translatable(ShieldColourControl.LABEL_KEY,
+                Component.translatable(ShieldColourControl.UNKNOWN_KEY)));
+        assertTrue(unknown.length() * GLYPH + 4 <= slot.width(), unknown + " fits its button");
+    }
+
+    @Test
+    @DisplayName("a condition that would run into the shield colour control is cut short before it")
+    void theConditionStopsShortOfTheShieldColourControl() {
+        LockTracker locks = tracker();
+        TacticalConsoleView view = TacticalConsolePresentation.viewOf(Optional.empty(), List.of(),
+                Optional.of(readout(AlertLevel.CRITICAL, 4)), Optional.empty());
+        Recorder recorder = new Recorder();
+        // A title this wide pushes the condition right up to the control, which a real one never does.
+        Component wideTitle = Component.literal("T".repeat(50));
+        TacticalConsolePanel.render(recorder, LEFT, TOP, wideTitle, true, 3, view, locks, 0L, CONFIG);
+        TacticalConsolePanel.Slot slot = TacticalConsolePanel.shieldColourSlot();
+        boolean sawCondition = false;
+        for (Drawn line : recorder.lines) {
+            if (line.y() != TOP + TacticalConsolePanel.TITLE_Y || line.text().equals(wideTitle.getString())) {
+                continue;
+            }
+            sawCondition = true;
+            assertTrue(line.x() + line.width() <= LEFT + slot.x(), line + " runs under the shield colour control");
+        }
+        assertTrue(sawCondition, "the condition is still drawn, cut short");
     }
 }

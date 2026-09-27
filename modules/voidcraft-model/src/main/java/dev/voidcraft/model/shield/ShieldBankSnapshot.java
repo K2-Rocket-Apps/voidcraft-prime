@@ -8,23 +8,31 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Immutable per-ship shield bank: geometry plus six independent region states.
+ * Immutable per-ship shield bank: geometry plus six independent region states, and the colour the
+ * crew has chosen for the ship's bubble.
+ *
+ * <p>The colour is ship-level rather than per region because the bubble is one field around the
+ * whole ship (ADR-0060 D10); it is presentation the crew commands, and nothing that classifies,
+ * absorbs or collapses reads it (ADR-0060 D13).
  *
  * @param ship the owning ship
  * @param revision monotonic mutation counter, non-negative
  * @param geometry the field box used to classify impacts
  * @param regions all six regions, keyed by {@link ShieldRegion}
+ * @param colour the colour the crew has chosen for the bubble
  */
 public record ShieldBankSnapshot(
         ShipKey ship,
         long revision,
         ShieldFieldGeometry geometry,
-        Map<ShieldRegion, ShieldRegionState> regions) {
+        Map<ShieldRegion, ShieldRegionState> regions,
+        ShieldColour colour) {
 
     public ShieldBankSnapshot {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(geometry, "geometry");
         Objects.requireNonNull(regions, "regions");
+        Objects.requireNonNull(colour, "colour");
         if (revision < 0L) {
             throw new IllegalArgumentException("shield revision must not be negative, got " + revision);
         }
@@ -59,11 +67,30 @@ public record ShieldBankSnapshot(
     }
 
     /**
+     * A bank in the default colour, {@link ShieldColour#DEFAULT}: a fixture's or a fresh ship's.
+     *
+     * <p>Code that rebuilds an existing bank must use the canonical constructor and carry the bank's
+     * own colour forward, or a crew's choice is silently reset by an unrelated mutation.
+     *
+     * @param ship the owning ship
+     * @param revision monotonic mutation counter, non-negative
+     * @param geometry the field box used to classify impacts
+     * @param regions all six regions, keyed by {@link ShieldRegion}
+     */
+    public ShieldBankSnapshot(
+            ShipKey ship,
+            long revision,
+            ShieldFieldGeometry geometry,
+            Map<ShieldRegion, ShieldRegionState> regions) {
+        this(ship, revision, geometry, regions, ShieldColour.DEFAULT);
+    }
+
+    /**
      * A charged bank with default geometry.
      *
      * @param ship the owning ship
      * @param capacity per-region capacity
-     * @return the snapshot at revision zero
+     * @return the snapshot at revision zero, in the default colour
      */
     public static ShieldBankSnapshot charged(ShipKey ship, double capacity) {
         EnumMap<ShieldRegion, ShieldRegionState> regions = new EnumMap<>(ShieldRegion.class);

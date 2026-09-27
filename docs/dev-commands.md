@@ -845,7 +845,10 @@ Endeavour") has the deck plan; this is the walkthrough.
    shows the contact); Fire discharges the nose beam turret straight ahead. The drone's face absorbs
    several shots — blue lattice where each landed — then collapses red and the next shots reach its
    armour. The main viewscreen shows it from the nose camera. Torpedoes arm after about 150 m, so
-   back her off with Helm before pressing Launch.
+   back her off with Helm before pressing Launch. `Shields: BLUE ▸`, at the right end of the
+   title row, sets her own shield colour — blue, green, amber, violet, round again — for everyone
+   who sees her; step 7 shows it when the drone's beam lights her bubble
+   ([ADR-0060 D13](decisions/0060-shield-balance-impact-localization-and-combat-presentation.md)).
 6. **Engineering** (starboard, and aft by the warp core): Target − / + moves the cores' output
    target. Raise it far enough and the cores overheat and SCRAM (#241), which Restart recovers.
    The shield-allocation rows move power between faces.

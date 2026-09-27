@@ -1,5 +1,6 @@
 package dev.voidcraft.client.bridge;
 
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import java.util.Objects;
 
@@ -58,15 +59,25 @@ public final class ShieldImpactPalette {
     /** Okabe & Ito's sky blue: the field's colour-safe counterpart, lighter than the safe ramp's blue. */
     private static final int FIELD_SAFE = 0x56B4E9;
 
-    /**
-     * The shield bubble (ADR-0060 D10): the green of the reference art, the colour the whole field
-     * glows when a hit lights it, whatever the severity. The severity is the colour at the point of
-     * the hit, not of the bubble.
+    /*
+     * The shield bubble (ADR-0060 D10, D13): the colour the whole field glows when a hit lights it,
+     * whatever the severity, chosen per ship by its crew. The severity is the colour at the point of
+     * the hit, not of the bubble. Blue is every ship's default; green is the reference art's, and the
+     * bubble's only colour before D13.
      */
-    private static final int BUBBLE_DEFAULT = 0x5CF08A;
+    private static final int BUBBLE_BLUE_DEFAULT = 0x4DA6FF;
+    private static final int BUBBLE_GREEN_DEFAULT = 0x5CF08A;
+    private static final int BUBBLE_AMBER_DEFAULT = 0xFFB347;
+    private static final int BUBBLE_VIOLET_DEFAULT = 0xB57CFF;
 
-    /** The bubble's colour-safe counterpart: the same sky blue as the safe field. */
-    private static final int BUBBLE_SAFE = 0x56B4E9;
+    /*
+     * The colour-safe bubbles: Okabe & Ito's sky blue, bluish green, orange and reddish purple, so the
+     * four stay four for a viewer who separates them by lightness rather than hue.
+     */
+    private static final int BUBBLE_BLUE_SAFE = 0x56B4E9;
+    private static final int BUBBLE_GREEN_SAFE = 0x009E73;
+    private static final int BUBBLE_AMBER_SAFE = 0xE69F00;
+    private static final int BUBBLE_VIOLET_SAFE = 0xCC79A7;
 
     private static final int MIN_ALPHA = 0x18;
 
@@ -176,14 +187,40 @@ public final class ShieldImpactPalette {
     }
 
     /**
+     * The opaque RGB a ship's chosen bubble colour reads as for this viewer (ADR-0060 D13).
+     *
+     * @param config the viewer's accessibility settings
+     * @param colour the colour the struck ship's crew chose
+     * @return a packed {@code 0x00RRGGBB} value
+     */
+    public static int bubbleRgb(AccessibilityConfig config, ShieldColour colour) {
+        Objects.requireNonNull(config, "config");
+        Objects.requireNonNull(colour, "colour");
+        if (config.colorSafePalette()) {
+            return switch (colour) {
+                case BLUE -> BUBBLE_BLUE_SAFE;
+                case GREEN -> BUBBLE_GREEN_SAFE;
+                case AMBER -> BUBBLE_AMBER_SAFE;
+                case VIOLET -> BUBBLE_VIOLET_SAFE;
+            };
+        }
+        return switch (colour) {
+            case BLUE -> BUBBLE_BLUE_DEFAULT;
+            case GREEN -> BUBBLE_GREEN_DEFAULT;
+            case AMBER -> BUBBLE_AMBER_DEFAULT;
+            case VIOLET -> BUBBLE_VIOLET_DEFAULT;
+        };
+    }
+
+    /**
      * The shield bubble's colour for this viewer, at full alpha: the renderer sets the brightness.
      *
      * @param config the viewer's accessibility settings
+     * @param colour the colour the struck ship's crew chose
      * @return a packed {@code 0xFFRRGGBB} value
      */
-    public static int bubbleArgb(AccessibilityConfig config) {
-        Objects.requireNonNull(config, "config");
-        return 0xFF000000 | (config.colorSafePalette() ? BUBBLE_SAFE : BUBBLE_DEFAULT);
+    public static int bubbleArgb(AccessibilityConfig config, ShieldColour colour) {
+        return 0xFF000000 | bubbleRgb(config, colour);
     }
 
     /**

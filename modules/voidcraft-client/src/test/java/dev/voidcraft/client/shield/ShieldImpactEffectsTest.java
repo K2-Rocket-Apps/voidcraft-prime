@@ -6,8 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.ShieldImpactPalette;
 import dev.voidcraft.client.bridge.ShieldImpactPresentation;
 import dev.voidcraft.model.shield.ShieldBubbleSpec;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
@@ -1059,5 +1061,89 @@ class ShieldImpactEffectsTest {
         ShieldBubbleSpec later = bubblesOf(effects, 7L, 8L).get(0);
         assertTrue(later.flare() / first.flare() < later.intensity() / first.intensity(),
                 "the flash fades faster than the glow it leaves");
+    }
+
+    @Test
+    @DisplayName("ADR-0060 D13: an impact that carries no colour lights a blue bubble")
+    void anUncolouredImpactIsBlue() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        effects.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.HEAVY, false, 0L, DEFAULTS);
+        assertEquals(ShieldColour.BLUE, effects.colourOf(7L));
+        assertEquals(ShieldImpactPalette.bubbleArgb(DEFAULTS, ShieldColour.BLUE),
+                bubblesOf(effects, 7L, 0L).get(0).fieldArgb());
+    }
+
+    @Test
+    @DisplayName("the newest event's colour is the whole bubble's, over every face, and only that ship's")
+    void theNewestColourWinsForTheWholeBubble() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        effects.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.HEAVY, false,
+                ShieldColour.GREEN, 0L, DEFAULTS);
+        effects.accept(9L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.HEAVY, false,
+                ShieldColour.AMBER, 0L, DEFAULTS);
+        effects.accept(7L, anchor(ShieldRegion.AFT), ShieldImpactSeverity.WEAK, false,
+                ShieldColour.VIOLET, 1L, DEFAULTS);
+
+        List<ShieldBubbleSpec> seven = bubblesOf(effects, 7L, 1L);
+        assertEquals(2, seven.size(), "both faces are lit");
+        for (ShieldBubbleSpec bubble : seven) {
+            assertEquals(ShieldImpactPalette.bubbleArgb(DEFAULTS, ShieldColour.VIOLET), bubble.fieldArgb(),
+                    "the forward glow turns violet too, rather than leaving a two-coloured bubble");
+        }
+        assertEquals(ShieldImpactPalette.bubbleArgb(DEFAULTS, ShieldColour.AMBER),
+                bubblesOf(effects, 9L, 1L).get(0).fieldArgb(), "another ship keeps its own colour");
+    }
+
+    @Test
+    @DisplayName("a collapse, a recovery and a strain edge draw the bubble in the colour they carry")
+    void everyTransitionCarriesItsColour() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        effects.accept(7L, anchor(ShieldRegion.PORT), ShieldImpactSeverity.COLLAPSE, true,
+                ShieldColour.AMBER, 0L, DEFAULTS);
+        assertEquals(ShieldImpactPalette.bubbleArgb(DEFAULTS, ShieldColour.AMBER),
+                firstBubble(effects, 7L, 0L, ShieldImpactPresentation.BUBBLE_COLLAPSE_TICKS).fieldArgb());
+        effects.acceptRecovery(7L, anchor(ShieldRegion.PORT), ShieldColour.GREEN, 200L, DEFAULTS);
+        assertEquals(ShieldColour.GREEN, effects.colourOf(7L));
+        assertEquals(ShieldImpactPalette.bubbleArgb(DEFAULTS, ShieldColour.GREEN),
+                firstBubble(effects, 7L, 200L, ShieldImpactPresentation.BUBBLE_RECOVERY_TICKS).fieldArgb());
+        effects.acceptOverload(8L, anchor(ShieldRegion.DORSAL), true, ShieldColour.VIOLET, 300L, DEFAULTS);
+        assertEquals(ShieldColour.VIOLET, effects.colourOf(8L));
+    }
+
+    /** The first bubble a ship shows from {@code from}, through a flicker's dark beats, within {@code window}. */
+    private static ShieldBubbleSpec firstBubble(ShieldImpactEffects effects, long shipId, long from, int window) {
+        for (long tick = from; tick < from + window; tick++) {
+            List<ShieldBubbleSpec> bubbles = bubblesOf(effects, shipId, tick);
+            if (!bubbles.isEmpty()) {
+                return bubbles.get(0);
+            }
+        }
+        throw new AssertionError("no bubble in " + window + " ticks from " + from);
+    }
+
+    @Test
+    @DisplayName("a colour-safe viewer sees a ship's chosen colour through the colour-safe table")
+    void colourSafeViewersSeeTheSafeBubble() {
+        AccessibilityConfig safe = new AccessibilityConfig(false, false, false, 1.0, true, true);
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        effects.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.HEAVY, false,
+                ShieldColour.GREEN, 0L, safe);
+        assertEquals(0xFF009E73, bubblesOf(effects, 7L, 0L).get(0).fieldArgb());
+    }
+
+    @Test
+    @DisplayName("a ship's colour is forgotten with its last effect, so the store stays bounded")
+    void aShipsColourGoesWithItsEffects() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        effects.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.WEAK, false,
+                ShieldColour.VIOLET, 0L, DEFAULTS);
+        assertEquals(ShieldColour.VIOLET, effects.colourOf(7L));
+        effects.ripples(10_000L, 0.0);
+        assertEquals(0, effects.activeCount(10_000L));
+        assertEquals(ShieldColour.DEFAULT, effects.colourOf(7L));
+        effects.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.WEAK, false,
+                ShieldColour.AMBER, 10_001L, DEFAULTS);
+        effects.forget(7L);
+        assertEquals(ShieldColour.DEFAULT, effects.colourOf(7L));
     }
 }

@@ -103,6 +103,16 @@ public final class StationCommandKinds {
             CommandDisposition.DESIRED_STATE);
 
     /**
+     * The colour of the ship's shield bubble (ADR-0060 D13). Tactical's, in the SHIELDS domain with
+     * the rest of the field's commands, and desired state: a newer colour supersedes an undrained
+     * older one. The whole ship has one bubble, so the target is the ship itself
+     * ({@link CommandTarget#NONE}), not a region.
+     */
+    public static final StationCommandKind SHIELD_SET_COLOUR = new StationCommandKind(
+            "voidcraft", "shield.set_colour", CommandDomain.SHIELDS,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
      * A weapon mount's fire request. Tactical's WEAPONS-domain action, alongside SHIELDS: losing
      * one of two fire requests is not the same as losing one of two throttle settings.
      */
@@ -187,6 +197,7 @@ public final class StationCommandKinds {
                 SHIELD_SET_OVERCHARGE,
                 SHIELD_SET_FREQUENCY,
                 SHIELD_SET_REINFORCEMENT,
+                SHIELD_SET_COLOUR,
                 WEAPON_REQUEST_FIRE,
                 LAUNCHER_REQUEST_LAUNCH,
                 POINT_DEFENSE_SET_MODE,
