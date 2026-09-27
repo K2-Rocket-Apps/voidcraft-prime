@@ -52,6 +52,7 @@ import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.Provenance;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SubsystemClass;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.station.ControlSharing;
@@ -254,7 +255,7 @@ class TacticalBandwidthBudgetTest {
                 EngineeringStationProjection.omitted(), crew, Integer.MAX_VALUE,
                 new ControlLeaseProjection(true, Optional.of(role), Optional.of(ControlSharing.SHARED), true,
                         Optional.of(WIDEST_NAME), Optional.of(Long.MAX_VALUE)),
-                new TacticalStationProjection(true, regions), ScienceStationProjection.omitted(),
+                TacticalStationProjection.of(regions, ShieldColour.BLUE), ScienceStationProjection.omitted(),
                 DamageControlStationProjection.omitted());
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         BridgeReadoutPacket.write(buf, BridgeReadoutPacket.Payload.readout(Long.MAX_VALUE, readout));

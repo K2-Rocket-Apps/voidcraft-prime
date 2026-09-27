@@ -33,6 +33,7 @@ import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.Provenance;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SubsystemClass;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.station.CommandDomain;
 import java.util.ArrayList;
@@ -155,7 +156,7 @@ final class TacticalFixtures {
             }
             rows.add(row);
         }
-        return new TacticalStationProjection(true, rows);
+        return TacticalStationProjection.of(rows, ShieldColour.BLUE);
     }
 
     static BridgeAlert shieldAlert(ShieldRegion region, AlertLevel level, String cause) {

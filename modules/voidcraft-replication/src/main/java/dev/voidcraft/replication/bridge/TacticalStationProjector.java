@@ -28,6 +28,9 @@ import java.util.Optional;
  * That is the allocation fact a Tactical operator acts on — a region that is enabled and starved
  * is not protecting anything — without the watt figures and shed reasons that are Engineering's
  * {@code POWER}-domain detail.
+ *
+ * <p>ADR-0060 D13 adds the bank's bubble colour, read from the same committed snapshot, so the seat
+ * that commands it sees the current setting.
  */
 public final class TacticalStationProjector {
 
@@ -74,7 +77,7 @@ public final class TacticalStationProjector {
                     feed,
                     feedPermilleOf(feed, demand, delivered)));
         }
-        return new TacticalStationProjection(true, rows);
+        return TacticalStationProjection.of(rows, banks.colour());
     }
 
     /**

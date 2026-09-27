@@ -58,6 +58,7 @@ import dev.voidcraft.model.sensor.DisclosedValue;
 import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.Provenance;
 import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.weapon.WeaponFaultCode;
@@ -275,7 +276,7 @@ class TacticalConsolePanelTest {
         }
         return new BridgeReadoutProjection(true, 1L, new BridgeAlertProjection(true, level, entries),
                 HelmStationProjection.omitted(), EngineeringStationProjection.omitted(), List.of(), 0,
-                ControlLeaseProjection.omitted(), new TacticalStationProjection(true, rows),
+                ControlLeaseProjection.omitted(), TacticalStationProjection.of(rows, ShieldColour.BLUE),
                 ScienceStationProjection.omitted(), DamageControlStationProjection.omitted());
     }
 

@@ -31,6 +31,7 @@ import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.propulsion.AllocationOutcome;
 import dev.voidcraft.model.sensor.SensorMode;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
@@ -455,6 +456,7 @@ public final class BridgeReadoutPacket {
             buf.writeByte(region.feed().ordinal());
             buf.writeShort(region.feedPermille());
         }
+        buf.writeByte(tactical.colour().orElseThrow().wireId());
     }
 
     private static TacticalStationProjection readTactical(FriendlyByteBuf buf) {
@@ -470,7 +472,10 @@ public final class BridgeReadoutPacket {
                     buf.readInt(), buf.readInt(), buf.readInt(),
                     value(PowerFeed.values(), buf.readUnsignedByte()), buf.readUnsignedShort()));
         }
-        return new TacticalStationProjection(true, regions);
+        int colourId = buf.readUnsignedByte();
+        ShieldColour colour = ShieldColour.fromWire(colourId).orElseThrow(
+                () -> new IllegalArgumentException("unknown shield colour id " + colourId));
+        return TacticalStationProjection.of(regions, colour);
     }
 
     // ----------------------------------------------------------------- science
