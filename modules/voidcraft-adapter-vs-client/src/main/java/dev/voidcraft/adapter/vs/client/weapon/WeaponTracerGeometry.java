@@ -111,15 +111,44 @@ public final class WeaponTracerGeometry {
         Vector3d origin = position(shipToWorld, originModel).sub(viewpoint);
         Vector3d endpoint = position(shipToWorld, endpointModel).sub(viewpoint);
         Vector3d unitRight = unitPerpendicular(origin, endpoint);
-        Tracer core = ribbonAt(origin, endpoint, unitRight, style.coreHalfWidthMetres());
-        Tracer glow = ribbonAt(origin, endpoint, unitRight, style.glowHalfWidthMetres());
-        Tracer halo = ribbonAt(origin, endpoint, unitRight, style.haloHalfWidthMetres());
+        // ADR-0064: the near-field layers hold a pixel floor too. A turret's glow is about a metre
+        // across, which at 90 m through a 512-by-288 viewscreen is a texel and a half: a beam a
+        // gunner cannot see is not a beam. The floor widens only what would otherwise vanish, and is
+        // read from whichever target and projection this frame is drawn into.
+        double far = Math.max(origin.length(), endpoint.length());
+        Tracer core = ribbonAt(origin, endpoint, unitRight,
+                floored(style.coreHalfWidthMetres(), far, screenSpaceFloor,
+                        WeaponTracerStyle.MIN_CORE_HALF_WIDTH_PIXELS));
+        double glowHalfWidth = floored(style.glowHalfWidthMetres(), far, screenSpaceFloor,
+                WeaponTracerStyle.MIN_GLOW_HALF_WIDTH_PIXELS);
+        Tracer glow = ribbonAt(origin, endpoint, unitRight, glowHalfWidth);
+        Tracer halo = ribbonAt(origin, endpoint, unitRight,
+                Math.max(style.haloHalfWidthMetres(), glowHalfWidth));
         Tracer distant = ribbonAt(
                 origin, endpoint, unitRight,
                 distantHalfWidthMetres(style, origin, endpoint, screenSpaceFloor));
-        Billboard muzzle = billboard(origin, style.muzzleFlashHalfSizeMetres());
-        Billboard impact = billboard(endpoint, style.impactFlashHalfSizeMetres());
+        Billboard muzzle = billboard(origin, floored(style.muzzleFlashHalfSizeMetres(), origin.length(),
+                screenSpaceFloor, WeaponTracerStyle.MIN_FLASH_HALF_SIZE_PIXELS));
+        Billboard impact = billboard(endpoint, floored(style.impactFlashHalfSizeMetres(), endpoint.length(),
+                screenSpaceFloor, WeaponTracerStyle.MIN_FLASH_HALF_SIZE_PIXELS));
         return new Layered(core, glow, halo, distant, muzzle, impact);
+    }
+
+    /**
+     * A layer's natural half width, raised to hold a pixel floor at a range when a floor is given.
+     *
+     * @param natural the style's own half width, metres
+     * @param distance how far away the layer is drawn, metres
+     * @param screenSpaceFloor this frame's projection, or null for no floor
+     * @param minPixels the floor, in pixels
+     * @return the half width to draw, metres
+     */
+    static double floored(double natural, double distance, ScreenSpaceFloor screenSpaceFloor, double minPixels) {
+        if (screenSpaceFloor == null) {
+            return natural;
+        }
+        return Math.max(natural, screenSpaceFloor.minHalfWidthMetres(distance) * minPixels
+                / screenSpaceFloor.minHalfWidthPixels());
     }
 
     /**

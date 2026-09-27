@@ -413,6 +413,23 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 ship.map(id -> FireResultClientState.ageOfLatest(id, now)).orElse(0L));
         TacticalConsolePanel.renderFireFeedback(
                 new TacticalConsoleSurface(graphics, font), leftPos, topPos, line, accessibility);
+        lastFeedback = line;
+    }
+
+    /** The feedback line last drawn, whose whole text the hover tooltip shows when the row cuts it short. */
+    private FireFeedbackPresentation.Line lastFeedback;
+
+    /** The whole feedback line under the pointer, since its row may cut the detail short. */
+    private void feedbackTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
+        TacticalConsolePanel.Slot slot = TacticalConsolePanel.feedbackSlot();
+        if (lastFeedback == null || lastFeedback.age().isEmpty() || plotView
+                || mouseX < leftPos + slot.x() || mouseX >= leftPos + slot.x() + slot.width()
+                || mouseY < topPos + slot.y() || mouseY >= topPos + slot.y() + TacticalConsolePanel.BUTTON_HEIGHT) {
+            return;
+        }
+        graphics.renderTooltip(font, Component.translatable("voidcraft.fire.tooltip",
+                TacticalConsolePanel.componentOf(lastFeedback.age().get()),
+                TacticalConsolePanel.componentOf(lastFeedback.text())), mouseX, mouseY);
     }
 
     /**
@@ -539,5 +556,6 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         }
         super.render(graphics, mouseX, mouseY, partialTick);
         alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
+        feedbackTooltip(graphics, mouseX, mouseY);
     }
 }

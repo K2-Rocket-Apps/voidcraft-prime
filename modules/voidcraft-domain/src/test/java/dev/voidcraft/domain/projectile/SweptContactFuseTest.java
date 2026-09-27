@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.projectile;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.component.BoundedInvalidationQueue;
@@ -74,6 +75,7 @@ class SweptContactFuseTest {
     private ProjectileRegistry projectiles;
     private ProjectileSystem system;
     private final List<ProjectileImpactEvent> impacts = new ArrayList<>();
+    private final List<ProjectileDudEvent> duds = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -106,6 +108,11 @@ class SweptContactFuseTest {
             @Override
             public void onImpact(ProjectileImpactEvent event) {
                 impacts.add(event);
+            }
+
+            @Override
+            public void onDud(ProjectileDudEvent event) {
+                duds.add(event);
             }
         });
     }
@@ -143,10 +150,10 @@ class SweptContactFuseTest {
     }
 
     @Test
-    @DisplayName("an unarmed round crossing the hull does not detonate, whichever cells its path crosses")
-    void anUnarmedRoundCrossesTheHullWithoutDetonating() {
-        // Arms after 20 ticks; at 8 m/tick from x=0 it crosses the hull on tick 13 and is past it by
-        // the time it arms, so a swept test that ignored the arming rule would fire here.
+    @DisplayName("an unarmed round that meets another ship's hull stops there as a dud: no warhead, no pass-through")
+    void anUnarmedRoundMeetingAHullIsADud() {
+        // Arms after 20 ticks; at 8 m/tick from x=0 it meets the hull on tick 13, long before it arms.
+        // Before ADR-0064 it skipped every contact test and flew straight through the hull.
         spawn(1L, 8, 0.0, 20);
 
         List<ProjectileState> seen = new ArrayList<>();
@@ -158,9 +165,28 @@ class SweptContactFuseTest {
             }
         }
 
-        assertTrue(impacts.isEmpty(), "an unarmed fuse must not trigger on a hull its path crossed");
-        assertTrue(seen.get(seen.size() - 1).position().x() > HULL_FAR_FACE_X,
-                "and the round must have flown on past the hull");
+        assertTrue(impacts.isEmpty(), "an unarmed fuse must not detonate");
+        assertEquals(1, duds.size(), "the round ended as exactly one dud");
+        assertEquals(TARGET_SHIP, duds.get(0).struck(), "on the hull it met");
+        assertEquals(HULL_NEAR_CELL_CENTRE_X, duds.get(0).point().x(), 1e-9, "at that hull's near cell");
+        assertFalse(projectiles.get(new ProjectileKey(1L)).isAvailable(), "and it is gone, not flying on");
+        assertTrue(seen.stream().allMatch(state -> state.position().x() < HULL_FAR_FACE_X),
+                "it never flew past the hull");
+    }
+
+    @Test
+    @DisplayName("an unarmed round leaving its own launcher's hull is not a dud: its own ship is never tested")
+    void anUnarmedRoundLeavingItsOwnHullFliesOn() {
+        spawn(1L, 8, 0.0, 20, TARGET_SHIP);
+
+        for (long tick = 1; tick <= 30; tick++) {
+            tickAll(new TickStamp(tick));
+        }
+
+        assertTrue(impacts.isEmpty(), "no detonation");
+        assertTrue(duds.isEmpty(), "no dud against the ship that fired it");
+        assertTrue(projectiles.get(new ProjectileKey(1L)).orElseThrow().position().x() > HULL_FAR_FACE_X,
+                "it flew on out of its own hull");
     }
 
     @Test
@@ -291,12 +317,16 @@ class SweptContactFuseTest {
     }
 
     private void spawn(long keyValue, int speed, double startX, int armDelayTicks) {
+        spawn(keyValue, speed, startX, armDelayTicks, OWNER_SHIP);
+    }
+
+    private void spawn(long keyValue, int speed, double startX, int armDelayTicks, ShipKey owner) {
         ProjectileTuning tuning = new ProjectileTuning(
                 new PropulsionSpec(Math.abs(speed), 1, 3000, 2000),
                 new WarheadSpec(2000, 4, FuseKind.CONTACT, 0, armDelayTicks),
                 GuidanceMode.UNGUIDED);
         projectiles.spawn(OVERWORLD, new ProjectileState(
-                new ProjectileKey(keyValue), OWNER_SHIP, new ComponentKey(1L), tuning, Optional.empty(),
+                new ProjectileKey(keyValue), owner, new ComponentKey(1L), tuning, Optional.empty(),
                 new WorldPoint(startX, 0.5, 0.5), new WorldVector(speed, 0, 0), 0, LockQuality.NONE,
                 ProjectilePhase.IN_FLIGHT, new TickStamp(0L), 1L)).orElseThrow();
     }

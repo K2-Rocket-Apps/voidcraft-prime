@@ -25,12 +25,19 @@ public final class WeaponFirePacket {
 
     /**
      * Exact encoded size in bytes: ship id (8) + weapon kind (1) + hit flag (1) + origin and
-     * endpoint as six model-space doubles (48).
+     * endpoint as six model-space doubles (48) + the same two points in world space as six more
+     * doubles (48).
+     *
+     * <p>The world points are the fallback ADR-0064 added: a client draws a tracer from the firing
+     * ship's own render transform when it has that ship loaded, so the beam stays welded to a moving
+     * hull, and from the world points the server resolved when it does not — which is exactly the
+     * case of an enemy firing from beyond the range a client is sent ships at, whose shots used to
+     * vanish. Both pairs are the same committed geometry; neither is invented on the client.
      *
      * <p>Asserted by a test rather than merely documented, matching {@code ShieldImpactPacket}'s
      * own discipline.
      */
-    public static final int ENCODED_BYTES = 58;
+    public static final int ENCODED_BYTES = 106;
 
     private WeaponFirePacket() {
     }
@@ -53,6 +60,12 @@ public final class WeaponFirePacket {
         buf.writeDouble(payload.endpointX());
         buf.writeDouble(payload.endpointY());
         buf.writeDouble(payload.endpointZ());
+        buf.writeDouble(payload.worldOriginX());
+        buf.writeDouble(payload.worldOriginY());
+        buf.writeDouble(payload.worldOriginZ());
+        buf.writeDouble(payload.worldEndpointX());
+        buf.writeDouble(payload.worldEndpointY());
+        buf.writeDouble(payload.worldEndpointZ());
     }
 
     /**
@@ -74,7 +87,9 @@ public final class WeaponFirePacket {
         double endpointZ = buf.readDouble();
         return new Payload(
                 shipId, weaponKindOrdinal, hit, originX, originY, originZ,
-                endpointX, endpointY, endpointZ);
+                endpointX, endpointY, endpointZ,
+                buf.readDouble(), buf.readDouble(), buf.readDouble(),
+                buf.readDouble(), buf.readDouble(), buf.readDouble());
     }
 
     /**
@@ -89,6 +104,12 @@ public final class WeaponFirePacket {
      * @param endpointX the ray's model-space terminus, x
      * @param endpointY the ray's model-space terminus, y
      * @param endpointZ the ray's model-space terminus, z
+     * @param worldOriginX the firing point in world space when the shot resolved, x; NaN when absent
+     * @param worldOriginY the firing point in world space, y
+     * @param worldOriginZ the firing point in world space, z
+     * @param worldEndpointX the terminus in world space when the shot resolved, x; NaN when absent
+     * @param worldEndpointY the terminus in world space, y
+     * @param worldEndpointZ the terminus in world space, z
      */
     public record Payload(
             long shipId,
@@ -99,6 +120,38 @@ public final class WeaponFirePacket {
             double originZ,
             double endpointX,
             double endpointY,
-            double endpointZ) {
+            double endpointZ,
+            double worldOriginX,
+            double worldOriginY,
+            double worldOriginZ,
+            double worldEndpointX,
+            double worldEndpointY,
+            double worldEndpointZ) {
+
+        /**
+         * A fire event with no world-space fallback, for a sender that has no frame to resolve one.
+         *
+         * @param shipId the firing ship
+         * @param weaponKindOrdinal the mount's kind
+         * @param hit whether the shot struck
+         * @param originX model origin x
+         * @param originY model origin y
+         * @param originZ model origin z
+         * @param endpointX model endpoint x
+         * @param endpointY model endpoint y
+         * @param endpointZ model endpoint z
+         */
+        public Payload(long shipId, int weaponKindOrdinal, boolean hit, double originX, double originY,
+                double originZ, double endpointX, double endpointY, double endpointZ) {
+            this(shipId, weaponKindOrdinal, hit, originX, originY, originZ, endpointX, endpointY, endpointZ,
+                    Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN);
+        }
+
+        /** @return whether the world-space fallback was sent and every coordinate of it is usable */
+        public boolean hasWorldSpan() {
+            return Double.isFinite(worldOriginX) && Double.isFinite(worldOriginY) && Double.isFinite(worldOriginZ)
+                    && Double.isFinite(worldEndpointX) && Double.isFinite(worldEndpointY)
+                    && Double.isFinite(worldEndpointZ);
+        }
     }
 }

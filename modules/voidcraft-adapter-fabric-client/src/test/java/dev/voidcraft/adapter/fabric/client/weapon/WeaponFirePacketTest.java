@@ -34,9 +34,26 @@ class WeaponFirePacketTest {
             WeaponFirePacket.write(buf, payload());
         }
         assertEquals(shots * WeaponFirePacket.ENCODED_BYTES, buf.readableBytes());
-        assertTrue(buf.readableBytes() < 4096,
-                "a sustained combat-rate burst must stay well under a single MTU-scale budget, got "
+        // ADR-0064 doubled the geometry to carry a world-space fallback; 48 shots in one burst is
+        // still a few kilobytes, far under ADR-0003's 16 KiB per-observer tick ceiling.
+        assertTrue(buf.readableBytes() < 8192,
+                "a sustained combat-rate burst must stay well under the per-tick budget, got "
                         + buf.readableBytes() + " bytes");
+    }
+
+    @Test
+    @DisplayName("the world-space fallback round-trips, and an absent one reads as absent")
+    void worldSpanRoundTrips() {
+        WeaponFirePacket.Payload sent = new WeaponFirePacket.Payload(
+                7L, 0, true, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 100.5, 70.5, 3.5, 100.5, 70.5, 38.5);
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        WeaponFirePacket.write(buf, sent);
+        WeaponFirePacket.Payload received = WeaponFirePacket.read(buf);
+        assertEquals(sent, received);
+        assertTrue(received.hasWorldSpan());
+        FriendlyByteBuf none = new FriendlyByteBuf(Unpooled.buffer());
+        WeaponFirePacket.write(none, payload());
+        assertEquals(false, WeaponFirePacket.read(none).hasWorldSpan());
     }
 
     @Test

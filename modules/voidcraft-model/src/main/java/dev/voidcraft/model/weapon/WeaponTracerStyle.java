@@ -121,6 +121,19 @@ public record WeaponTracerStyle(
      */
     public static final double MIN_DISTANT_RIBBON_HALF_WIDTH_PIXELS = 1.0;
 
+    /**
+     * The near-field core's minimum apparent half width, in pixels (ADR-0064). The near-field layers
+     * had no floor, so at 90 m through the 512-by-288 viewscreen a turret's whole discharge was a
+     * texel or two wide and a gunner looking for it could not find it.
+     */
+    public static final double MIN_CORE_HALF_WIDTH_PIXELS = 0.75;
+
+    /** The near-field glow's minimum apparent half width, in pixels (ADR-0064). */
+    public static final double MIN_GLOW_HALF_WIDTH_PIXELS = 2.0;
+
+    /** The muzzle and impact flashes' minimum apparent half size, in pixels (ADR-0064). */
+    public static final double MIN_FLASH_HALF_SIZE_PIXELS = 4.0;
+
     public WeaponTracerStyle {
         Objects.requireNonNull(kind, "kind");
         requirePositive(coreHalfWidthMetres, "coreHalfWidthMetres");
@@ -264,7 +277,9 @@ public record WeaponTracerStyle(
 
     /**
      * A turreted beam, a phaser: a white-hot core inside a thick red glow inside a faint red halo,
-     * burning for half a second.
+     * burning for 0.7 s — held at full brightness for the first 40% and then faded (ADR-0064): half a
+     * second fading from its first frame read as a one-frame flicker through a 512-by-288 viewscreen.
+     * Still shorter than the turret's 20-tick cycle, so one mount never has two beams up at once.
      *
      * <p>The beam presentation upgrade replaced Issue #149's 3 cm core inside a 9 cm cyan glow,
      * which Issue #187 confirmed at the time as a deliberate filament next to the spinal's bloom.
@@ -276,7 +291,7 @@ public record WeaponTracerStyle(
      */
     public static WeaponTracerStyle beamDefaults() {
         return new WeaponTracerStyle(
-                WeaponKind.BEAM, 0.07, 0.32, 0.6, 1.2, 10L, 5L,
+                WeaponKind.BEAM, 0.07, 0.32, 0.6, 1.2, 14L, 6L,
                 0xFFFFF0EC, 0xFFFF3A2A, 1.0, 0.55, 64.0, 12);
     }
 
@@ -289,7 +304,7 @@ public record WeaponTracerStyle(
      */
     public static WeaponTracerStyle spinalDefaults() {
         return new WeaponTracerStyle(
-                WeaponKind.SPINAL, 0.16, 0.62, 1.4, 2.6, 16L, 8L,
+                WeaponKind.SPINAL, 0.16, 0.62, 1.4, 2.6, 20L, 9L,
                 0xFFFFF6E8, 0xFFFF8A2A, 1.0, 0.6, 128.0, 20);
     }
 
