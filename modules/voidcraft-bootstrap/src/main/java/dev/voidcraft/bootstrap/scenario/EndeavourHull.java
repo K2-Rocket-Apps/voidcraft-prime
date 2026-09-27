@@ -38,8 +38,13 @@ import java.util.List;
  *       storage bank behind a breaker, and a second Engineering console.
  *   <li><b>Outside</b>: a tapered nose carrying the beam turret, the torpedo launcher and its two
  *       magazines, both sensor arrays and the hull camera; four main engines aft; six maneuvering
- *       thrusters for turning and backing; one shield emitter on each of the six faces; a
- *       point-defense mount on the dorsal spine; and two nacelles on pylons.
+ *       thrusters for turning and backing; one shield emitter on each of the six faces; and a
+ *       point-defense mount on the dorsal spine.
+ *   <li><b>The shape</b> ({@code exterior}): the bridge section is a saucer whose top is the bridge's
+ *       own roof, windowed round its rim, with a dome over the bridge and impulse engines on its
+ *       trailing edge; the engineering hull behind it has its edges cut back and a ridge that runs
+ *       into the saucer; and two nacelles as long as the saucer is wide ride level with it on swept
+ *       pylons, red bussard collectors forward and blue warp grilles down both flanks.
  * </ul>
  */
 public final class EndeavourHull {
@@ -172,6 +177,7 @@ public final class EndeavourHull {
         engineering(ship);
         power(ship);
         outside(ship);
+        exterior(ship);
         return ship;
     }
 
@@ -223,15 +229,10 @@ public final class EndeavourHull {
                 ship.set(new BlockCell(7, 1, z), RIB);
             }
         }
-        // Dorsal spine and the raised bridge module.
+        // Dorsal spine.
         for (int z = -12; z <= 8; z++) {
             for (int x = -1; x <= 1; x++) {
                 ship.set(new BlockCell(x, 6, z), x == 0 ? HULL_PLATE : PLATING);
-            }
-        }
-        for (int z = 11; z <= 16; z++) {
-            for (int x = -3; x <= 3; x++) {
-                ship.set(new BlockCell(x, 7, z), Math.abs(x) == 3 ? LIGHT : HULL_PLATE);
             }
         }
         // Interior lighting: strips just under the deckhead along both walls.
@@ -262,12 +263,13 @@ public final class EndeavourHull {
         }
     }
 
+    /** The nose, row by row: {@code z}, half-width, lowest and highest {@code y}. */
+    private static final int[][] NOSE_ROWS = {
+        {20, 4, 1, 5}, {21, 3, 1, 5}, {22, 3, 1, 4}, {23, 2, 2, 4}, {24, 1, 2, 4}, {25, 0, 3, 3},
+    };
+
     private static void nose(Blueprint ship) {
-        int[][] rows = {
-            // z, half-width, low y, high y
-            {20, 4, 1, 5}, {21, 3, 1, 5}, {22, 3, 1, 4}, {23, 2, 2, 4}, {24, 1, 2, 4}, {25, 0, 3, 3},
-        };
-        for (int[] row : rows) {
+        for (int[] row : NOSE_ROWS) {
             for (int x = -row[1]; x <= row[1]; x++) {
                 for (int y = row[2]; y <= row[3]; y++) {
                     ship.set(new BlockCell(x, y, row[0]), PLATING);
@@ -475,7 +477,6 @@ public final class EndeavourHull {
                 DORSAL_EMITTER, VENTRAL_EMITTER)) {
             ship.set(emitter, ShieldEmitterTypes.EMITTER_BLOCK);
         }
-        nacelles(ship);
     }
 
     // ------------------------------------------------------------------ the target drone
@@ -533,23 +534,222 @@ public final class EndeavourHull {
         return drone;
     }
 
-    private static void nacelles(Blueprint ship) {
-        for (int side : new int[] {-1, 1}) {
-            for (int z = STERN; z <= -5; z++) {
-                for (int x = 9; x <= 10; x++) {
-                    for (int y = 4; y <= 5; y++) {
-                        ship.set(new BlockCell(side * x, y, z), y == 5 && x == 9 ? LIGHT : PLATING);
+    // ------------------------------------------------------------------ the exterior
+
+    /** The saucer: an ellipse round the bridge, its top the bridge's own roof. */
+    static final double SAUCER_CENTRE_Z = 11.5;
+    static final double SAUCER_HALF_WIDTH = 12.0;
+    static final double SAUCER_HALF_LENGTH = 10.0;
+    /** Past this share of the way out, the saucer's top steps down to its thinner rim. */
+    static final double SAUCER_RIM = 0.8;
+    /** The saucer's top: the bridge roof's own height. */
+    static final int SAUCER_TOP = 6;
+    /** Inside this share of the way out, the saucer's top rises one plate more, under the dome. */
+    static final double SAUCER_CROWN = 0.45;
+
+    /** The nacelles' centrelines, outboard of the engineering hull and level with the saucer. */
+    static final int NACELLE_X = 12;
+    static final int NACELLE_Y = 6;
+    static final int NACELLE_FRONT = -1;
+    static final int NACELLE_BACK = -21;
+
+    static final BlockTypeId COLLECTOR = new BlockTypeId("minecraft", "red_stained_glass");
+    static final BlockTypeId COLLECTOR_GLOW = new BlockTypeId("minecraft", "shroomlight");
+
+    /**
+     * The hull's outer shape, laid over the ship once every room and fitting is in place.
+     *
+     * <p>It only fills cells that are still empty, and only clears plain plating on the edges it
+     * names, so it cannot move a console, a door, a conduit or a mount: the rooms, the power trunk
+     * and every fitting above are exactly as they were. What it changes is the silhouette. The
+     * bridge section becomes a saucer whose top is the bridge's own roof, so the disk is the
+     * forward hull rather than something standing on it; the engineering hull behind it loses its
+     * square edges; and two nacelles as long as the saucer is wide sit level with it on swept
+     * pylons. Everything added is Voidcraft plating — about a tonne a block — bar four bussard
+     * collectors' worth of glass, so she stays light enough for her four main engines to fly.
+     */
+    private static void exterior(Blueprint ship) {
+        saucer(ship);
+        dome(ship);
+        engineeringHull(ship);
+        nacelles(ship);
+    }
+
+    /** How far out a cell is on the saucer: 0 at its centre, 1 on its rim. */
+    static double saucerRadius(int x, int z) {
+        double across = x / SAUCER_HALF_WIDTH;
+        double along = (z - SAUCER_CENTRE_Z) / SAUCER_HALF_LENGTH;
+        return Math.sqrt(across * across + along * along);
+    }
+
+    /** Whether a cell is inside the carved or plated main hull or the nose. */
+    private static boolean underHull(int x, int z) {
+        if (inHull(x, z)) {
+            return true;
+        }
+        for (int[] row : NOSE_ROWS) {
+            if (row[0] == z && Math.abs(x) <= row[1]) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void saucer(Blueprint ship) {
+        int minZ = (int) Math.floor(SAUCER_CENTRE_Z - SAUCER_HALF_LENGTH);
+        int maxZ = (int) Math.ceil(SAUCER_CENTRE_Z + SAUCER_HALF_LENGTH);
+        int maxX = (int) Math.ceil(SAUCER_HALF_WIDTH);
+        for (int z = minZ; z <= maxZ; z++) {
+            for (int x = -maxX; x <= maxX; x++) {
+                double r = saucerRadius(x, z);
+                if (r > 1.0) {
+                    continue;
+                }
+                boolean rim = r > SAUCER_RIM;
+                if (underHull(x, z)) {
+                    // Over the hull only the top is added, where the roof is lower than the
+                    // saucer's: the forward midships and the nose. Never below the roof, which is
+                    // where the bridge's headroom is.
+                    if (!rim && z <= BRIDGE_BULKHEAD || z > FRONT) {
+                        placeIfAir(ship, new BlockCell(x, SAUCER_TOP, z), topPlate(x, z, r));
+                    }
+                    continue;
+                }
+                // Beyond the hull: two plates thick, stepping down to one at the rim, whose outer
+                // face is a band of windows broken by running lights.
+                if (!rim) {
+                    placeIfAir(ship, new BlockCell(x, SAUCER_TOP, z), topPlate(x, z, r));
+                }
+                placeIfAir(ship, new BlockCell(x, SAUCER_TOP - 1, z), rim ? rimPlate(x, z) : PLATING);
+            }
+        }
+        // Impulse engines: a glowing pair on the saucer's trailing edge, either side of the spine.
+        for (int x : new int[] {-4, -3, 3, 4}) {
+            ship.set(new BlockCell(x, SAUCER_TOP, 3), COLLECTOR_GLOW);
+        }
+    }
+
+    /** The saucer's top: plating, with a ring of darker panels two thirds of the way out. */
+    private static BlockTypeId topPlate(int x, int z, double r) {
+        return r > 0.58 && r <= 0.66 ? HULL_PLATE : PLATING;
+    }
+
+    /** The saucer's rim: a band of lit windows, broken every fourth cell round by a dark panel. */
+    private static BlockTypeId rimPlate(int x, int z) {
+        return Math.floorMod(x + z, 4) == 0 ? HULL_PLATE : LIGHT;
+    }
+
+    /**
+     * The saucer's raised centre and the bridge dome on it: a plateau one plate above the top over
+     * the middle of the saucer, then two courses over the bridge, with a beacon on top.
+     */
+    private static void dome(Blueprint ship) {
+        double centreZ = 13.5;
+        for (int z = 5; z <= 19; z++) {
+            for (int x = -7; x <= 7; x++) {
+                if (saucerRadius(x, z) <= SAUCER_CROWN) {
+                    placeIfAir(ship, new BlockCell(x, SAUCER_TOP + 1, z),
+                            saucerRadius(x, z) > SAUCER_CROWN - 0.08 ? HULL_PLATE : PLATING);
+                }
+                double lower = Math.hypot(x / 4.6, (z - centreZ) / 3.6);
+                double upper = Math.hypot(x / 2.6, (z - centreZ) / 2.1);
+                if (lower <= 1.0) {
+                    placeIfAir(ship, new BlockCell(x, SAUCER_TOP + 2, z), lower > 0.72 ? LIGHT : HULL_PLATE);
+                }
+                if (upper <= 1.0) {
+                    placeIfAir(ship, new BlockCell(x, SAUCER_TOP + 3, z), upper < 0.4 ? LIGHT : PLATING);
+                }
+            }
+        }
+    }
+
+    /**
+     * The engineering hull aft of the saucer, rounded: its four long edges and the stern's
+     * corners cut back, a ridge along its back that widens into the saucer, and ribs along the
+     * cut edges.
+     */
+    private static void engineeringHull(Blueprint ship) {
+        for (int z = STERN; z <= FRONT; z++) {
+            int half = halfWidth(z);
+            for (int side : new int[] {-1, 1}) {
+                // The lower edges the whole length, so the hull under the saucer reads as its
+                // ventral bulge; the upper edges only aft of the saucer, whose plates run on
+                // from them further forward.
+                chamfer(ship, new BlockCell(side * half, 1, z));
+                if (z <= 2) {
+                    chamfer(ship, new BlockCell(side * half, roof(z), z));
+                    if (Math.floorMod(z, 3) == 0) {
+                        placeIfAir(ship, new BlockCell(side * half, roof(z), z), RIB);
                     }
                 }
             }
-            // The glowing intakes at the front of each nacelle.
-            for (int x = 9; x <= 10; x++) {
-                for (int y = 4; y <= 5; y++) {
-                    ship.set(new BlockCell(side * x, y, -4), LIGHT);
+        }
+        // The stern, tapered.
+        for (int side : new int[] {-1, 1}) {
+            for (int y = 1; y <= roof(STERN); y++) {
+                chamfer(ship, new BlockCell(side * halfWidth(STERN), y, STERN));
+            }
+            chamfer(ship, new BlockCell(side * (halfWidth(STERN) - 1), 1, STERN));
+            chamfer(ship, new BlockCell(side * (halfWidth(STERN) - 1), roof(STERN), STERN));
+        }
+        // The dorsal ridge widens forward until it runs into the saucer.
+        for (int z = -4; z <= 4; z++) {
+            placeIfAir(ship, new BlockCell(-2, 6, z), PLATING);
+            placeIfAir(ship, new BlockCell(2, 6, z), PLATING);
+        }
+    }
+
+    /**
+     * Clears a cell of the hull's outer edge, but only plain plating or a decorative rib: never a
+     * fitting, a window or a conduit.
+     */
+    private static void chamfer(Blueprint ship, BlockCell cell) {
+        Blueprint.Placement placement = ship.blocks().get(cell);
+        if (placement != null && (placement.type().equals(PLATING) || placement.type().equals(RIB))) {
+            ship.clear(cell);
+        }
+    }
+
+    /**
+     * The nacelles: rounded, as long as the saucer is wide, level with it and outboard of the
+     * engineering hull, each with a red bussard collector at its bow, a blue warp grille down its
+     * inboard flank, and a swept pylon to the hull.
+     */
+    private static void nacelles(Blueprint ship) {
+        for (int side : new int[] {-1, 1}) {
+            int cx = side * NACELLE_X;
+            int inboard = cx - side;
+            int outboard = cx + side;
+            for (int z = NACELLE_BACK; z <= NACELLE_FRONT; z++) {
+                boolean tail = z == NACELLE_BACK;
+                boolean bow = z == NACELLE_FRONT;
+                if (tail) {
+                    ship.set(new BlockCell(cx, NACELLE_Y, z), HULL_PLATE);
+                    continue;
+                }
+                ship.set(new BlockCell(cx, NACELLE_Y + 1, z), bow ? COLLECTOR : HULL_PLATE);
+                ship.set(new BlockCell(cx, NACELLE_Y - 1, z), bow ? COLLECTOR : PLATING);
+                boolean grille = z >= NACELLE_BACK + 3 && z <= NACELLE_FRONT - 3;
+                ship.set(new BlockCell(inboard, NACELLE_Y, z), bow ? COLLECTOR : grille ? LIGHT : PLATING);
+                ship.set(new BlockCell(outboard, NACELLE_Y, z), bow ? COLLECTOR : grille ? LIGHT : PLATING);
+                ship.set(new BlockCell(cx, NACELLE_Y, z), bow ? COLLECTOR : z == NACELLE_FRONT - 1
+                        ? COLLECTOR_GLOW : PLATING);
+                // The lower flanks round out the middle two thirds.
+                if (z > NACELLE_BACK + 2 && z < NACELLE_FRONT - 2) {
+                    ship.set(new BlockCell(inboard, NACELLE_Y - 1, z), PLATING);
+                    ship.set(new BlockCell(outboard, NACELLE_Y - 1, z), PLATING);
                 }
             }
-            for (int z = -11; z <= -9; z++) {
-                ship.set(new BlockCell(side * 8, 4, z), RIB);
+            // The pylon: a swept strut from the hull's shoulder to the nacelle's inboard flank,
+            // two plates deep at its root and one at its tip.
+            for (int step = 0; step <= 3; step++) {
+                int x = side * (halfWidth(-8) + step);
+                for (int z = -10 - step; z <= -6 - step; z++) {
+                    placeIfAir(ship, new BlockCell(x, NACELLE_Y - 1, z), PLATING);
+                    if (step <= 1) {
+                        placeIfAir(ship, new BlockCell(x, NACELLE_Y - 2, z), step == 0 ? RIB : PLATING);
+                    }
+                }
             }
         }
     }

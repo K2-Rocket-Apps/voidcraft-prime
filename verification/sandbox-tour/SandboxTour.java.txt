@@ -51,8 +51,8 @@ public final class SandboxTour {
     private static final String TAG = "SANDBOXTOUR";
 
     // EndeavourHull's blueprint reaches x -10..10, y 0..7 and z -16..26 from the plate centre.
-    private static final int BLUEPRINT_MIN_X = -10;
-    private static final int BLUEPRINT_MIN_Z = -16;
+    private static final int BLUEPRINT_MIN_X = -13;
+    private static final int BLUEPRINT_MIN_Z = -21;
 
     private static final List<Step> STEPS = new ArrayList<>();
 
@@ -164,7 +164,7 @@ public final class SandboxTour {
             LOGGER.info("{} {} ship(s) near; biggest aabb=({},{},{})..({},{},{})", TAG, seen, box.minX(), box.minY(),
                     box.minZ(), box.maxX(), box.maxY(), box.maxZ());
             // The whole blueprint: 21 wide and 43 long once the nose and the engines are on.
-            if (box.maxX() - box.minX() >= 21 && box.maxZ() - box.minZ() >= 43) {
+            if (box.maxX() - box.minX() >= 26 && box.maxZ() - box.minZ() >= 47) {
                 endeavourId = biggest.getId();
                 originX = box.minX() - BLUEPRINT_MIN_X;
                 originY = box.minY();
@@ -209,6 +209,8 @@ public final class SandboxTour {
         exterior(client, "02-exterior-port-beam", new double[] {-40, 7, 4}, new double[] {0, 3, 4});
         exterior(client, "03-exterior-stern-quarter", new double[] {24, 13, -40}, new double[] {0, 4, -6});
         exterior(client, "04-exterior-dorsal", new double[] {-6, 42, 4}, new double[] {0, 0, 5});
+        exterior(client, "04b-exterior-bow-low", new double[] {-20, 5, 44}, new double[] {0, 4, 4});
+        exterior(client, "04c-exterior-starboard-high", new double[] {36, 24, -6}, new double[] {0, 3, 2});
         exterior(client, "05-exterior-drone-ahead", new double[] {-24, 16, 12}, new double[] {0, 4, 90});
         interior(client, "06-bridge-forward", new double[] {0, 2.0, 10.4}, new double[] {0, 4, 18});
         interior(client, "07-bridge-port-stations", new double[] {3, 2.0, 13.5}, new double[] {-5, 2.7, 12.5});

@@ -141,10 +141,26 @@ a line for the other.
 
 ## Decision D9 — `scenario sandbox`: a real ship, nobody aboard, the lock kept for you
 
-`EndeavourHull` is a 1,927-block ship with every console role on one bridge (plus a second
+`EndeavourHull` is a 2,392-block ship with every console role on one bridge (plus a second
 Engineering console aft), a 7 × 3 main viewscreen fed by a nose hull camera, a working airlock, life
 support, a warp core, storage behind a breaker, a beam turret, a launcher, both arrays, point
 defense, six thrusters and four engines, all conduit-fed and all discovered from blocks.
+
+- **Her shape is an exterior pass over the rooms, not a rebuild.** `EndeavourHull.exterior` runs
+  after every room and fitting is placed; it only fills empty cells and only clears plain plating
+  or decorative ribs on the edges it names, so no console, door, conduit or mount moves. The bridge
+  section is a saucer (an ellipse 24 × 20 m) whose top is the bridge's own roof, with a raised crown,
+  a dome, a lit window band round its rim and impulse glow on its trailing edge; the engineering
+  hull behind it has its long edges and stern corners cut back; and two 21 m nacelles ride level
+  with the saucer on swept pylons. It kept the saucer clear of the nose turret's firing line (a
+  ship's own hull stops its own shots) and of the hull camera's view. It added 455 blocks, all
+  Voidcraft plating bar the bussard collectors' glass, so the Helm's demanded thrust rose from
+  41.2 MN to about 49 MN with the engines' output unchanged; on the sandbox's ice pad she covers
+  about half the ground she did in the tour's forward hold, because the pad's friction takes a larger
+  share of a smaller acceleration. She still flies.
+- **Her side consoles now face the aisle.** Science, Damage Control, Engineering and the viewport
+  were placed facing east or west and came out facing the bow, and her hull camera faced aft into
+  her own bridge; both were the horizontal-facing bug ADR-0046 D7's correction records.
 
 - **Nobody aboard.** A setup engineer caps the four warp cores at 450 W each (#241) through
   Engineering and stands down (`ScriptedCrew.release`) before the run starts. Every console is then free.
@@ -198,6 +214,14 @@ would hide which one was hit. This decision supersedes D2 and keeps its reason:
   camera-facing halo and a white-hot core (`ShieldBubbleGeometry.flares`) mark the point of
   impact too; they flash and fade faster than the glow, timed by the effect store's existing core
   layer.
+- **The ground does not slice it.** A ship parked on a scenario's ice pad has the lower part of her
+  bubble below the surface, and the ground cut it off flat, a glowing puddle round her skids (the
+  owner's catch). `ShieldFieldRenderer.groundUnder` probes straight down from five points of her
+  keel, at most twelve blocks each, for the first block with a collision shape, and
+  `ShieldBubbleGeometry` fades the shell and the flares out over the 1.4 m above that ground
+  (smoothstep from 0.2 m), so the bubble dissolves just above the pad instead of meeting it. At most
+  sixty block reads a ship a frame. A ship with open air under her keel for the whole depth draws the
+  whole bubble (`NO_GROUND`).
 - **The face patches are gone.** `ShieldRippleGeometry` and its test were removed; nothing draws a
   flat patch. `ShieldImpactEffects` still keeps one entry per region with the same lifetimes, caps
   and coalescing; its `ShieldRippleSpec` now feeds the flare and the strain.
