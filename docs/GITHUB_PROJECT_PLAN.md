@@ -106,7 +106,7 @@ Native GitHub dependencies are authoritative for repository-local prerequisites.
 
 ## Post-roadmap initiative: Voidcraft Rendering & Combat Presentation Pipeline
 
-Milestone: *Voidcraft Rendering & Combat Presentation Pipeline*. Master issue: [#248](https://github.com/CrazyMan28/voidcraft-prime/issues/248). Architecture: [ADR-0060](decisions/0060-client-presentation-pipeline.md) (Proposed); plan: [`RENDERING_PLAN.md`](RENDERING_PLAN.md). Issues #249–#264 are native sub-issues of #248. The existing issues it reuses — #170 (budgets, class-aware admission; blocked by #249), #157 (exhaust), #169 (camera), and #168 (audio) — stay sub-issues of #147 in the *Playable Combat Vertical Slice* milestone so that umbrella keeps its progress.
+Milestone: [*Voidcraft Rendering & Combat Presentation Pipeline*](https://github.com/CrazyMan28/voidcraft-prime/milestone/21) (milestone 21), holding #248–#264; the *Blocked by* column below is also recorded as native GitHub dependencies. Master issue: [#248](https://github.com/CrazyMan28/voidcraft-prime/issues/248). Architecture: [ADR-0060](decisions/0060-client-presentation-pipeline.md) (Proposed); plan: [`RENDERING_PLAN.md`](RENDERING_PLAN.md). Issues #249–#264 are native sub-issues of #248. The existing issues it reuses — #170 (budgets, class-aware admission; blocked by #249), #157 (exhaust), #169 (camera), and #168 (audio) — stay sub-issues of #147 in the *Playable Combat Vertical Slice* milestone so that umbrella keeps its progress.
 
 | # | Blocked by | Issue | Labels (principal) | Recommended → fallback |
 |---:|---|---|---|---|
