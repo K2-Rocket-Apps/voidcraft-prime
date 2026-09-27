@@ -106,24 +106,27 @@ Native GitHub dependencies are authoritative for repository-local prerequisites.
 
 ## Post-roadmap initiative: Voidcraft Rendering & Combat Presentation Pipeline
 
-Milestone: *Voidcraft Rendering & Combat Presentation Pipeline*. Master issue: [#248](https://github.com/CrazyMan28/voidcraft-prime/issues/248). Architecture: [ADR-0060](decisions/0060-client-presentation-pipeline.md) (Proposed); plan: [`RENDERING_PLAN.md`](RENDERING_PLAN.md). Issues #249–#261 are native sub-issues of #248. The existing issues it reuses — #170 (budgets, now built on #249's arbiter), #157 (exhaust), #169 (camera), and #168 (audio) — stay sub-issues of #147 in the *Playable Combat Vertical Slice* milestone so that umbrella keeps its progress.
+Milestone: *Voidcraft Rendering & Combat Presentation Pipeline*. Master issue: [#248](https://github.com/CrazyMan28/voidcraft-prime/issues/248). Architecture: [ADR-0060](decisions/0060-client-presentation-pipeline.md) (Proposed); plan: [`RENDERING_PLAN.md`](RENDERING_PLAN.md). Issues #249–#264 are native sub-issues of #248. The existing issues it reuses — #170 (budgets, class-aware admission; blocked by #249), #157 (exhaust), #169 (camera), and #168 (audio) — stay sub-issues of #147 in the *Playable Combat Vertical Slice* milestone so that umbrella keeps its progress.
 
 | # | Blocked by | Issue | Labels (principal) | Recommended → fallback |
 |---:|---|---|---|---|
 | [248](https://github.com/CrazyMan28/voidcraft-prime/issues/248) | — | Master tracking issue for the initiative | rendering/vfx/client/performance, architecture, high | Opus 5 → GPT-5.6 Sol |
-| [249](https://github.com/CrazyMan28/voidcraft-prime/issues/249) | — | Presentation pipeline foundation, with no visual change — **first implementation issue** | rendering/client/performance, feature, critical | Opus 5 → GPT-5.6 Sol |
-| [250](https://github.com/CrazyMan28/voidcraft-prime/issues/250) | — | Renderer compatibility study: vanilla modes, Sodium, Iris and packs, viewscreen pass | rendering/client, research, high | Opus 5 → Sonnet 5 |
+| [249](https://github.com/CrazyMan28/voidcraft-prime/issues/249) | — | Presentation pipeline foundation, with no visual change beyond the declared viewscreen floor fix — **first implementation issue** | rendering/client/performance, feature, critical | Opus 5 → GPT-5.6 Sol |
+| [250](https://github.com/CrazyMan28/voidcraft-prime/issues/250) | — | Renderer compatibility study: vanilla modes, Sodium, Iris and packs, secondary renders | rendering/client, research, high | Opus 5 → Sonnet 5 |
 | [251](https://github.com/CrazyMan28/voidcraft-prime/issues/251) | #249, #250 | Effect materials: custom core shaders with vanilla fallback, batching, textures, time uniform | rendering/vfx/client, feature, high | Opus 5 → GPT-5.6 Sol |
-| [252](https://github.com/CrazyMan28/voidcraft-prime/issues/252) | #249 | Accessibility for world combat effects across every pass | rendering/vfx/ui, feature, high | Sonnet 5 → GPT-5.6 Terra |
-| [253](https://github.com/CrazyMan28/voidcraft-prime/issues/253) | owner decision | Authoritative sustained beam emission and its presentation channel | weapons/shields/networking, architecture, high | Opus 5 → GPT-5.6 Sol |
-| [254](https://github.com/CrazyMan28/voidcraft-prime/issues/254) | #249, #251, #253 (sustained criteria) | Beam presentation v2 | vfx/rendering/weapons, feature, high | Opus 5 → Sonnet 5 |
-| [255](https://github.com/CrazyMan28/voidcraft-prime/issues/255) | #249, #251, #253 (sustained criteria) | Localized shield surface v2 | vfx/rendering/shields, feature, high | Opus 5 → Sonnet 5 |
-| [256](https://github.com/CrazyMan28/voidcraft-prime/issues/256) | #255 | Shield strain, collapse, and recovery presentation | shields/vfx/rendering, feature, normal | Sonnet 5 → Opus 5 |
-| [257](https://github.com/CrazyMan28/voidcraft-prime/issues/257) | #249, #251 | Projectiles, trails, impacts, and explosions on the material pipeline | vfx/rendering/weapons, feature, normal | Sonnet 5 → GPT-5.6 Terra |
-| [258](https://github.com/CrazyMan28/voidcraft-prime/issues/258) | #249 | Bounded debris from committed structural destruction | vfx/damage/rendering/networking, feature, normal | Sonnet 5 → GPT-5.6 Sol |
-| [259](https://github.com/CrazyMan28/voidcraft-prime/issues/259) | #249 | Component failure effects in the world | vfx/components/damage, feature, normal | Sonnet 5 → Opus 5 |
+| [252](https://github.com/CrazyMan28/voidcraft-prime/issues/252) | #249 | Accessibility for world combat effects and the effect palette service | rendering/vfx/ui, feature, high | Sonnet 5 → GPT-5.6 Terra |
+| [253](https://github.com/CrazyMan28/voidcraft-prime/issues/253) | owner decision | Design sustained beam emission (ADR): gameplay model, accrual, emission channel | weapons/shields/networking, architecture, high | Opus 5 → GPT-5.6 Sol |
+| [254](https://github.com/CrazyMan28/voidcraft-prime/issues/254) | #249, #251, #252, #262 | Beam presentation v2 for discrete shots | vfx/rendering/weapons, feature, high | Opus 5 → Sonnet 5 |
+| [255](https://github.com/CrazyMan28/voidcraft-prime/issues/255) | #249, #251, #252 | Localized shield surface v2 for discrete impacts | vfx/rendering/shields, feature, high | Opus 5 → Sonnet 5 |
+| [256](https://github.com/CrazyMan28/voidcraft-prime/issues/256) | #255 | Shield strain, collapse, recovery, and the late-observer state snapshot | shields/vfx/rendering, feature, normal | Sonnet 5 → Opus 5 |
+| [257](https://github.com/CrazyMan28/voidcraft-prime/issues/257) | #249, #251, #252, #262 | Projectiles, trails, impacts, and explosions on the material pipeline | vfx/rendering/weapons, feature, normal | Sonnet 5 → GPT-5.6 Terra |
+| [258](https://github.com/CrazyMan28/voidcraft-prime/issues/258) | #249, #252 | Bounded debris from committed structural destruction | vfx/damage/rendering/networking, feature, normal | Sonnet 5 → GPT-5.6 Sol |
+| [259](https://github.com/CrazyMan28/voidcraft-prime/issues/259) | #249, #252 | Component failure effects in the world, entitlement-scoped | vfx/components/damage, feature, normal | Sonnet 5 → Opus 5 |
 | [260](https://github.com/CrazyMan28/voidcraft-prime/issues/260) | #250, #251, #254 | Optional post-processing: bloom, then distortion | rendering/vfx/client, feature, normal | Opus 5 → GPT-5.6 Sol |
 | [261](https://github.com/CrazyMan28/voidcraft-prime/issues/261) | — | Research: combat visibility beyond 192 m and distant-ship LOD | rendering/networking/performance/sensors, research, normal | Opus 5 → GPT-5.6 Sol |
+| [262](https://github.com/CrazyMan28/voidcraft-prime/issues/262) | — | Committed NONE-safe impact terminus (shield or hull) for beam shots and guided rounds | weapons/shields/networking, feature, high | Opus 5 → GPT-5.6 Sol |
+| [263](https://github.com/CrazyMan28/voidcraft-prime/issues/263) | #253 | Implement sustained beam emission: simulation, station and dev commands, emission channel | weapons/shields/networking, feature, high | Opus 5 → GPT-5.6 Sol |
+| [264](https://github.com/CrazyMan28/voidcraft-prime/issues/264) | #254, #255, #263 | Sustained beam and shield-contact presentation (1 s, 5 s, 20 s) | vfx/rendering/weapons/shields, feature, normal | Opus 5 → Sonnet 5 |
 
 ## Issue body contract
 
