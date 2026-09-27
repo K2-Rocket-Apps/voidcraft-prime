@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.contract.atmosphere.DamageControlTaskProjection;
+import dev.voidcraft.contract.bridge.DamageControlBreachRow;
 import dev.voidcraft.contract.bridge.DamageControlStationProjection;
 import dev.voidcraft.contract.bridge.ScienceStationProjection;
 import dev.voidcraft.contract.bridge.TacticalStationProjection;
@@ -11,6 +12,7 @@ import dev.voidcraft.contract.tactical.PowerFeed;
 import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.condition.ShipConditionSystem;
 import dev.voidcraft.domain.hazard.HazardSystem;
 import dev.voidcraft.domain.repair.RepairInventoryPort;
 import dev.voidcraft.domain.repair.RepairSystem;
@@ -265,6 +267,39 @@ class TacticalScienceDamageControlProjectorsTest {
         assertEquals(3, task.cellX());
         assertTrue(task.severity() > 0.0 && task.severity() <= 0.5,
                 "hazard severity decays a little on the solving tick that reads it");
+    }
+
+    @Test
+    @DisplayName("Damage Control positions are offsets from the seat's console, never shipyard cells")
+    void damageControlPositionsAreMeasuredFromTheConsole() {
+        var projector = new DamageControlStationProjector();
+        BlockCell console = new BlockCell(-28_671_990, 66, 12_290_046);
+        BlockCell breach = new BlockCell(-28_671_987, 65, 12_290_058);
+        hazards.install(new HazardShipSnapshot(ship, List.of(new HazardState(HazardKind.FIRE,
+                new BlockCell(-28_671_991, 66, 12_290_040), 0.5, "fixture:fire", tick()))));
+        hazards.solve(ship, tick());
+        ShipConditionSystem.BreachCells breaches = new ShipConditionSystem.BreachCells() {
+            @Override
+            public List<BlockCell> first(ShipKey hull, int limit) {
+                return List.of(breach);
+            }
+
+            @Override
+            public int count(ShipKey hull) {
+                return 1;
+            }
+        };
+
+        DamageControlStationProjection seen = projector.project(hazards, repairs, Optional.empty(), breaches,
+                Optional.empty(), ship, console, true);
+
+        DamageControlTaskProjection fire = seen.tasks().get(0);
+        assertEquals(List.of(-1, 0, -6), List.of(fire.cellX(), fire.cellY(), fire.cellZ()),
+                "one to starboard, six aft of the console");
+        DamageControlBreachRow hole = seen.breaches().get(0);
+        assertEquals(List.of(3, -1, 12), List.of(hole.cellX(), hole.cellY(), hole.cellZ()),
+                "three to port, a deck down, twelve forward");
+        assertEquals(new BlockCell(0, 0, 0), DamageControlStationProjector.offset(console, console));
     }
 
     private ComponentRecord registerEmitter(BlockCell cell) {
