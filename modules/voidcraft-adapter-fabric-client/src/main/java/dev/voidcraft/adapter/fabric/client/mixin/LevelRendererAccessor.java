@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.mixin;
 
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -52,6 +53,9 @@ public interface LevelRendererAccessor {
 
     @Accessor("needsFullRenderChunkUpdate")
     void voidcraft$setNeedsFullRenderChunkUpdate(boolean value);
+
+    @Accessor("nextFullUpdateMillis")
+    AtomicLong voidcraft$nextFullUpdateMillis();
 
     @Accessor("xTransparentOld")
     double voidcraft$xTransparentOld();

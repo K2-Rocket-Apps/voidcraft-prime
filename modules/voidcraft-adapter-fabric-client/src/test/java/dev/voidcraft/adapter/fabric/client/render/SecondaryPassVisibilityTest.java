@@ -20,30 +20,41 @@ class SecondaryPassVisibilityTest {
 
     /** Plain fields standing in for LevelRenderer's, with what setupRender would do to them. */
     private static final class Fields implements SecondaryPassVisibility.Fields<String> {
-        double prevCamX = 10.0;
-        double prevCamY = 64.0;
-        double prevCamZ = -3.0;
+        // Cells of a main camera at (10.2, 64.5, -3.1): setupRender keeps floor(camera / 8), not blocks.
+        double prevCamX = 1.0;
+        double prevCamY = 8.0;
+        double prevCamZ = -1.0;
         double prevCamRotX = 7.0;
         double prevCamRotY = -44.0;
         boolean needsFullUpdate;
+        long nextFullUpdateMillis;
+        long now = 1_000L;
         double transparentOldX = 10.2;
         double transparentOldY = 64.5;
         double transparentOldZ = -3.1;
         final Queue<String> compiled = new ArrayDeque<>();
 
         /**
-         * What LevelRenderer.setupRender decides for a camera: whether it asks for a full rebuild (moved a
-         * block from where "last frame" was) and whether it re-sorts translucency (moved a block from the
-         * last sort); it drains the compiled queue and re-applies its frustum on any rotation change.
+         * What LevelRenderer.setupRender decides for a camera, as the 1.20.1 bytecode makes it: whether it
+         * asks for a full rebuild (its 8-block cell, {@code floor(camera / 8)}, differs from "last frame's",
+         * or a deferred-rebuild deadline has expired) and whether it re-sorts translucency (moved a block
+         * from the last sort); it drains the compiled queue and re-applies its frustum on any rotation
+         * change.
          */
         boolean[] setupRender(double cameraX, double cameraY, double cameraZ, double rotX, double rotY) {
-            needsFullUpdate = needsFullUpdate || Math.floor(cameraX) != prevCamX || Math.floor(cameraY) != prevCamY
-                    || Math.floor(cameraZ) != prevCamZ;
+            double cellX = Math.floor(cameraX / 8.0);
+            double cellY = Math.floor(cameraY / 8.0);
+            double cellZ = Math.floor(cameraZ / 8.0);
+            needsFullUpdate = needsFullUpdate || cellX != prevCamX || cellY != prevCamY || cellZ != prevCamZ;
+            if (nextFullUpdateMillis > 0L && now > nextFullUpdateMillis) {
+                needsFullUpdate = true;
+                nextFullUpdateMillis = 0L;
+            }
+            prevCamX = cellX;
+            prevCamY = cellY;
+            prevCamZ = cellZ;
             boolean rebuild = needsFullUpdate;
             needsFullUpdate = false;
-            prevCamX = Math.floor(cameraX);
-            prevCamY = Math.floor(cameraY);
-            prevCamZ = Math.floor(cameraZ);
             compiled.clear();
             boolean applied = rotX != prevCamRotX || rotY != prevCamRotY;
             prevCamRotX = rotX;
@@ -104,6 +115,16 @@ class SecondaryPassVisibilityTest {
         }
 
         @Override
+        public long nextFullUpdateMillis() {
+            return nextFullUpdateMillis;
+        }
+
+        @Override
+        public void nextFullUpdateMillis(long value) {
+            nextFullUpdateMillis = value;
+        }
+
+        @Override
         public double transparentOldX() {
             return transparentOldX;
         }
@@ -155,9 +176,9 @@ class SecondaryPassVisibilityTest {
         fields.setupRender(40.7, 70.2, -30.9, 12.0, 3.0);
         visibility.exit(fields);
 
-        assertEquals(10.0, fields.prevCamX);
-        assertEquals(64.0, fields.prevCamY);
-        assertEquals(-3.0, fields.prevCamZ);
+        assertEquals(1.0, fields.prevCamX);
+        assertEquals(8.0, fields.prevCamY);
+        assertEquals(-1.0, fields.prevCamZ);
         assertEquals(10.2, fields.transparentOldX);
         assertEquals(64.5, fields.transparentOldY);
         assertEquals(-3.1, fields.transparentOldZ);
@@ -182,16 +203,54 @@ class SecondaryPassVisibilityTest {
     }
 
     @Test
+    @DisplayName("the hull camera is primed with vanilla's 8-block cell, not its block")
+    void primedWithTheVanillaCell() {
+        Fields fields = new Fields();
+        SecondaryPassVisibility<String> visibility = new SecondaryPassVisibility<>();
+        visibility.enter(fields, 40.7, 70.2, -30.9);
+        assertEquals(5.0, fields.prevCamX);
+        assertEquals(8.0, fields.prevCamY);
+        assertEquals(-4.0, fields.prevCamZ);
+        visibility.exit(fields);
+    }
+
+    @Test
+    @DisplayName("a deferred-rebuild deadline that expires during the pass is not spent on the hull camera")
+    void anExpiredDeadlineIsNotSpentOnTheHullCamera() {
+        Fields fields = new Fields();
+        fields.nextFullUpdateMillis = 900L;
+        SecondaryPassVisibility<String> visibility = new SecondaryPassVisibility<>();
+        visibility.enter(fields, 40.7, 70.2, -30.9);
+        assertFalse(fields.setupRender(40.7, 70.2, -30.9, 1.0, 1.0)[0],
+                "an expired deadline must not start a rebuild from the hull camera");
+        visibility.exit(fields);
+        assertEquals(900L, fields.nextFullUpdateMillis, "the main view's deadline is still pending");
+        assertTrue(fields.setupRender(10.4, 64.9, -2.5, 7.0, -44.0)[0],
+                "and the main view's next frame spends it on its own camera");
+    }
+
+    @Test
+    @DisplayName("a deadline the nested pass set for its own graph walk is dropped")
+    void aDeadlineSetDuringThePassIsDropped() {
+        Fields fields = new Fields();
+        SecondaryPassVisibility<String> visibility = new SecondaryPassVisibility<>();
+        visibility.enter(fields, 40.7, 70.2, -30.9);
+        fields.nextFullUpdateMillis = 1_500L;
+        visibility.exit(fields);
+        assertEquals(0L, fields.nextFullUpdateMillis);
+    }
+
+    @Test
     @DisplayName("a pass that threw still restores, entering twice is refused, and exit without enter is harmless")
     void lifecycle() {
         Fields fields = new Fields();
         SecondaryPassVisibility<String> visibility = new SecondaryPassVisibility<>();
         visibility.exit(fields);
-        assertEquals(10.0, fields.prevCamX);
+        assertEquals(1.0, fields.prevCamX);
         visibility.enter(fields, 0.0, 0.0, 0.0);
         assertThrows(IllegalStateException.class, () -> visibility.enter(fields, 1.0, 1.0, 1.0));
         visibility.exit(fields);
         assertFalse(visibility.entered());
-        assertEquals(10.0, fields.prevCamX);
+        assertEquals(1.0, fields.prevCamX);
     }
 }

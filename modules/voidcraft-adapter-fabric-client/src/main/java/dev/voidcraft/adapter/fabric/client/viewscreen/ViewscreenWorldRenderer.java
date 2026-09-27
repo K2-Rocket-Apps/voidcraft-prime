@@ -370,6 +370,16 @@ final class ViewscreenWorldRenderer {
         }
 
         @Override
+        public long nextFullUpdateMillis() {
+            return level.voidcraft$nextFullUpdateMillis().get();
+        }
+
+        @Override
+        public void nextFullUpdateMillis(long value) {
+            level.voidcraft$nextFullUpdateMillis().set(value);
+        }
+
+        @Override
         public double transparentOldX() {
             return level.voidcraft$xTransparentOld();
         }
