@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.hud;
 
+import dev.voidcraft.adapter.fabric.client.render.PlayerViewFov;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.hud.ViewPose;
 import java.util.Optional;
@@ -23,11 +24,10 @@ import org.joml.Vector3f;
  * through {@link VsClientShipTransforms}, the only place a Valkyrien Skies type is named. Off a ship,
  * the eye moves as the player does.
  *
- * <p>The field of view is the one the world was rendered with, rebuilt from public state the way
- * {@code GameRenderer.getFov} builds it: the player's own setting, times the player's field-of-view
- * modifier (flying, speed, and the like), times the underwater and in-lava narrowing. The game eases
- * the modifier over a couple of ticks when it changes, so for those ticks the marks can lead the world
- * slightly; a seated player whose modifier is steady sees them exactly where the world is drawn.
+ * <p>The field of view is the one the world was rendered with this frame, read as
+ * {@code GameRenderer.getFov} returned it ({@link PlayerViewFov}): the player's own setting, the eased
+ * field-of-view modifier, the underwater narrowing and the Tactical view's zoom, all included. So the
+ * marks sit where the world is drawn even while the modifier eases, and at every magnification.
  */
 public final class CameraViewPose {
 
@@ -84,6 +84,13 @@ public final class CameraViewPose {
      * @return degrees
      */
     static double renderedFovDegrees(Minecraft minecraft, Camera camera) {
+        // The number the world was actually projected with this frame, zoom included, read as
+        // GameRenderer.getFov returned it (PlayerViewFov). The reconstruction below is only the fallback
+        // for a frame before the first world render.
+        double rendered = PlayerViewFov.lastWorldFovDegrees();
+        if (rendered > 0.0 && rendered < 180.0) {
+            return rendered;
+        }
         double fov = minecraft.options.fov().get();
         if (minecraft.getCameraEntity() instanceof AbstractClientPlayer player) {
             fov *= Mth.clamp(player.getFieldOfViewModifier(), MINIMUM_MODIFIER, MAXIMUM_MODIFIER);

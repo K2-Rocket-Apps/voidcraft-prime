@@ -5,8 +5,19 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexSorting;
+import com.mojang.blaze3d.shaders.FogShape;
+import dev.voidcraft.adapter.fabric.client.mixin.LevelRendererAccessor;
+import dev.voidcraft.adapter.fabric.client.mixin.RenderSystemAccessor;
+import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.client.render.SecondaryPassVisibility;
 import dev.voidcraft.client.viewscreen.ViewscreenPose;
+import java.util.Queue;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ShaderInstance;
 import org.joml.Matrix3f;
@@ -31,30 +42,59 @@ final class ViewscreenWorldRenderer {
     private static final Matrix3f SECONDARY_INVERSE_VIEW_ROTATION = new Matrix3f();
     private static final Quaternionf SECONDARY_VIEW_ROTATION = new Quaternionf();
     private static final RenderState SAVED_RENDER_STATE = new RenderState();
-    private static boolean secondaryPass;
+    private static final SharedState SAVED_SHARED_STATE = new SharedState();
+    private static final SecondaryPassVisibility<ChunkRenderDispatcher.RenderChunk> VISIBILITY =
+            new SecondaryPassVisibility<>();
 
     private ViewscreenWorldRenderer() {
     }
 
     static boolean isSecondaryPass() {
-        return secondaryPass;
+        return RenderPass.secondary();
     }
 
-    /** Renders the existing client world without loading chunks or changing the main camera. */
-    static void render(RenderTarget target, ViewscreenPose pose, float partialTick) {
+    /**
+     * Whether an exterior pass can run at all under the current graphics setting.
+     *
+     * <p>"Fabulous" graphics draws translucent terrain, item entities, particles, weather and clouds
+     * into five window-sized auxiliary targets and composites them into Minecraft's real framebuffer
+     * through a post chain that names that framebuffer directly, not through
+     * {@code getMainRenderTarget}. A nested pass cannot be kept off the player's image that way, so
+     * under Fabulous the viewscreen shows its status field and says why (ADR-0064 D4) rather than
+     * compositing a hull camera over the player's view.
+     *
+     * @return false under Fabulous graphics
+     */
+    static boolean supported() {
+        return !Minecraft.useShaderTransparency();
+    }
+
+    /**
+     * Renders the existing client world without loading chunks or changing the main camera.
+     *
+     * <p>When this returns true the target is left bound, with its viewport, and its alpha not yet
+     * made opaque: the caller may draw the tactical overlay into it and then must call
+     * {@link #finish}. When it returns false nothing was touched.
+     *
+     * @return whether the world was drawn into the target
+     */
+    static boolean render(RenderTarget target, ViewscreenPose pose, double fovDegrees, float partialTick) {
         Minecraft client = Minecraft.getInstance();
-        if (client.level == null || client.player == null) {
-            return;
+        if (client.level == null || client.player == null || !supported() || RenderPass.secondary()) {
+            return false;
         }
         // The same far plane as the player's own view. A shorter one clipped the ground well
         // inside the fog the level pass sets up for the full render distance, which left a hard
         // band of bare clear colour between the last terrain and the sky.
         SECONDARY_PROJECTION.setPerspective(
-                (float) Math.toRadians(70.0),
+                (float) Math.toRadians(fovDegrees),
                 target.width / (float) target.height,
                 0.05f,
                 Math.max(MINIMUM_FAR_PLANE, client.gameRenderer.getDepthFar()));
+        Camera mainCamera = client.gameRenderer.getMainCamera();
         SECONDARY_CAMERA.setPose(client.level, client.player, pose, partialTick);
+        LevelRendererAccessor levelFields = (LevelRendererAccessor) client.levelRenderer;
+        LevelFields visibilityFields = new LevelFields(levelFields);
         // This runs only from WorldRenderEvents.END, where Minecraft's main target is the active
         // outer pass. Keep copies as well as using the projection stack: a failure inside
         // LevelRenderer must leave the next GUI/world frame with its original matrices, FBO, and
@@ -63,8 +103,11 @@ final class ViewscreenWorldRenderer {
         SAVED_NORMAL.set(RenderSystem.getModelViewStack().last().normal());
         SAVED_INVERSE_VIEW_ROTATION.set(RenderSystem.getInverseViewRotationMatrix());
         SAVED_RENDER_STATE.capture();
+        SAVED_SHARED_STATE.capture(levelFields);
         RenderSystem.backupProjectionMatrix();
-        secondaryPass = true;
+        VISIBILITY.enter(visibilityFields, pose.eye().x(), pose.eye().y(), pose.eye().z());
+        RenderPass.enterSecondary(target);
+        boolean drawn = false;
         try {
             target.clear(Minecraft.ON_OSX);
             // RenderTarget.clear deliberately unbinds its framebuffer. Bind again before the
@@ -94,14 +137,38 @@ final class ViewscreenWorldRenderer {
                     client.gameRenderer,
                     client.gameRenderer.lightTexture(),
                     SECONDARY_PROJECTION);
-            opaque(target);
+            // A render-state shard can leave another target bound; the overlay draws into this one.
+            target.bindWrite(true);
+            drawn = true;
+            return true;
         } finally {
-            secondaryPass = false;
+            RenderPass.exitSecondary();
+            VISIBILITY.exit(visibilityFields);
+            SAVED_SHARED_STATE.restore(client, levelFields, mainCamera);
             RenderSystem.restoreProjectionMatrix();
             RenderSystem.setInverseViewRotationMatrix(SAVED_INVERSE_VIEW_ROTATION);
             RenderSystem.getModelViewStack().last().pose().set(SAVED_MODEL_VIEW);
             RenderSystem.getModelViewStack().last().normal().set(SAVED_NORMAL);
             RenderSystem.applyModelViewMatrix();
+            if (!drawn) {
+                // A failed pass restores the outer framebuffer, viewport and GL state at once; a
+                // successful one leaves the target bound for the overlay, and finish() restores them.
+                SAVED_RENDER_STATE.restore();
+            }
+        }
+    }
+
+    /**
+     * Makes the finished picture opaque and puts back the framebuffer, viewport and GL state the outer
+     * pass had. Called exactly once after {@link #render} returned true, whatever was drawn in
+     * between.
+     *
+     * @param target the target just drawn
+     */
+    static void finish(RenderTarget target) {
+        try {
+            opaque(target);
+        } finally {
             SAVED_RENDER_STATE.restore();
         }
     }
@@ -192,6 +259,141 @@ final class ViewscreenWorldRenderer {
                 RenderSystem.setShader(() -> shader);
             }
             RenderSystem.setShaderTexture(0, shaderTextureZero);
+        }
+    }
+
+    /**
+     * Render-thread state a level render writes and nothing restores: the shader light directions
+     * (view space, so the hand drawn after the pass was lit from the hull camera's frame), the shader
+     * fog colour and range, the clear colour, the cull frustum, the chunk compiler's camera (which
+     * orders compiles and sorts newly built translucent geometry), and the entity and block-entity
+     * dispatchers' cameras (name tags and billboards face whichever camera prepared them last).
+     */
+    private static final class SharedState {
+        private final Vector3f light0 = new Vector3f();
+        private final Vector3f light1 = new Vector3f();
+        private final float[] fogColour = new float[4];
+        private final float[] clearColour = new float[4];
+        private float fogStart;
+        private float fogEnd;
+        private FogShape fogShape;
+        private Frustum cullingFrustum;
+        private Vec3 compileCamera;
+
+        private void capture(LevelRendererAccessor level) {
+            Vector3f[] lights = RenderSystemAccessor.voidcraft$shaderLightDirections();
+            light0.set(lights[0]);
+            light1.set(lights[1]);
+            System.arraycopy(RenderSystem.getShaderFogColor(), 0, fogColour, 0, fogColour.length);
+            GL11.glGetFloatv(GL11.GL_COLOR_CLEAR_VALUE, clearColour);
+            fogStart = RenderSystem.getShaderFogStart();
+            fogEnd = RenderSystem.getShaderFogEnd();
+            fogShape = RenderSystem.getShaderFogShape();
+            cullingFrustum = level.voidcraft$cullingFrustum();
+            ChunkRenderDispatcher compiler = level.voidcraft$chunkRenderDispatcher();
+            compileCamera = compiler == null ? null : compiler.getCameraPosition();
+        }
+
+        private void restore(Minecraft client, LevelRendererAccessor level, Camera mainCamera) {
+            RenderSystem.setShaderLights(new Vector3f(light0), new Vector3f(light1));
+            RenderSystem.setShaderFogColor(fogColour[0], fogColour[1], fogColour[2], fogColour[3]);
+            RenderSystem.setShaderFogStart(fogStart);
+            RenderSystem.setShaderFogEnd(fogEnd);
+            if (fogShape != null) {
+                RenderSystem.setShaderFogShape(fogShape);
+            }
+            RenderSystem.clearColor(clearColour[0], clearColour[1], clearColour[2], clearColour[3]);
+            level.voidcraft$setCullingFrustum(cullingFrustum);
+            ChunkRenderDispatcher compiler = level.voidcraft$chunkRenderDispatcher();
+            if (compiler != null && compileCamera != null) {
+                compiler.setCamera(compileCamera);
+            }
+            if (client.level != null && mainCamera.isInitialized()) {
+                client.getEntityRenderDispatcher().prepare(client.level, mainCamera, client.crosshairPickEntity);
+                client.getBlockEntityRenderDispatcher().prepare(client.level, mainCamera, client.hitResult);
+            }
+            cullingFrustum = null;
+            compileCamera = null;
+        }
+    }
+
+    /** The level renderer's visibility fields, through the client mixin accessor. */
+    private record LevelFields(LevelRendererAccessor level)
+            implements SecondaryPassVisibility.Fields<ChunkRenderDispatcher.RenderChunk> {
+
+        @Override
+        public double prevCamX() {
+            return level.voidcraft$prevCamX();
+        }
+
+        @Override
+        public double prevCamY() {
+            return level.voidcraft$prevCamY();
+        }
+
+        @Override
+        public double prevCamZ() {
+            return level.voidcraft$prevCamZ();
+        }
+
+        @Override
+        public void prevCam(double x, double y, double z) {
+            level.voidcraft$setPrevCamX(x);
+            level.voidcraft$setPrevCamY(y);
+            level.voidcraft$setPrevCamZ(z);
+        }
+
+        @Override
+        public double prevCamRotX() {
+            return level.voidcraft$prevCamRotX();
+        }
+
+        @Override
+        public double prevCamRotY() {
+            return level.voidcraft$prevCamRotY();
+        }
+
+        @Override
+        public void prevCamRot(double x, double y) {
+            level.voidcraft$setPrevCamRotX(x);
+            level.voidcraft$setPrevCamRotY(y);
+        }
+
+        @Override
+        public boolean needsFullUpdate() {
+            return level.voidcraft$needsFullRenderChunkUpdate();
+        }
+
+        @Override
+        public void needsFullUpdate(boolean value) {
+            level.voidcraft$setNeedsFullRenderChunkUpdate(value);
+        }
+
+        @Override
+        public double transparentOldX() {
+            return level.voidcraft$xTransparentOld();
+        }
+
+        @Override
+        public double transparentOldY() {
+            return level.voidcraft$yTransparentOld();
+        }
+
+        @Override
+        public double transparentOldZ() {
+            return level.voidcraft$zTransparentOld();
+        }
+
+        @Override
+        public void transparentOld(double x, double y, double z) {
+            level.voidcraft$setXTransparentOld(x);
+            level.voidcraft$setYTransparentOld(y);
+            level.voidcraft$setZTransparentOld(z);
+        }
+
+        @Override
+        public Queue<ChunkRenderDispatcher.RenderChunk> recentlyCompiled() {
+            return level.voidcraft$recentlyCompiledChunks();
         }
     }
 }

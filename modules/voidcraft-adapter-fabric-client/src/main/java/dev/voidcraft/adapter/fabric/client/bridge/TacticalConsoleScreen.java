@@ -3,12 +3,19 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.TacticalConsoleMenu;
 import dev.voidcraft.adapter.fabric.client.hud.CameraViewPose;
+import dev.voidcraft.adapter.fabric.client.hud.OverlayLineOfSight;
+import dev.voidcraft.adapter.fabric.client.render.PlayerViewFov;
 import dev.voidcraft.adapter.fabric.client.hud.TacticalOverlayView;
 import dev.voidcraft.adapter.fabric.client.sensor.ContactPlotPaging;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.ConsolePalette;
+import dev.voidcraft.client.bridge.ConsoleText;
+import dev.voidcraft.client.hud.OverlayKeys;
+import dev.voidcraft.client.hud.ViewZoom;
+import dev.voidcraft.client.tactical.TargetStatus;
 import dev.voidcraft.client.hud.FireControlMount;
 import dev.voidcraft.client.hud.ViewPose;
 import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
@@ -101,6 +108,11 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     private final List<Button> coveredByOverlay = new ArrayList<>();
     private final TacticalOverlayView overlayDrawer = new TacticalOverlayView();
 
+    /** The view's magnification, applied to the player's own field of view while the view shows. */
+    private int zoom = ViewZoom.minimum();
+    private Button zoomButton;
+    private final OverlayLineOfSight lineOfSight = new OverlayLineOfSight();
+
     /** Whether the left button went down on the view itself, not on a button: a drag then looks around. */
     private boolean lookingAround;
 
@@ -172,6 +184,10 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         viewButton = addRenderableWidget(localButton(TacticalConsolePanel.viewSlot(),
                 Component.translatable(VIEW_SHOW_KEY), Component.translatable("voidcraft.tactical.view.tooltip"),
                 button -> showOverlay(!overlayView)));
+        // The zoom lives in the plot button's place, which the view hides: shown only in the view.
+        zoomButton = addRenderableWidget(localButton(TacticalConsolePanel.plotSlot(), zoomLabel(),
+                Component.translatable("voidcraft.tactical.view.zoom.tooltip"),
+                button -> setZoom(ViewZoom.cycle(zoom))));
         showPlot(plotView);
     }
 
@@ -196,7 +212,40 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         if (show) {
             plotView = false;
         }
+        PlayerViewFov.zoom(overlayView ? zoom : ViewZoom.minimum());
         refreshButtons();
+    }
+
+    /**
+     * Zooms the view: the player's own field of view narrows (the world is rendered magnified) and the
+     * overlay is projected with the same narrowed field of view, so every mark stays on its target.
+     */
+    private void setZoom(int magnification) {
+        zoom = magnification;
+        PlayerViewFov.zoom(overlayView ? zoom : ViewZoom.minimum());
+        if (zoomButton != null) {
+            zoomButton.setMessage(zoomLabel());
+        }
+    }
+
+    private Component zoomLabel() {
+        return TacticalConsolePanel.componentOf(ConsoleText.of(OverlayKeys.ZOOM, zoom));
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (overlayView && delta != 0.0) {
+            setZoom(delta > 0.0 ? ViewZoom.in(zoom) : ViewZoom.out(zoom));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, delta);
+    }
+
+    @Override
+    public void removed() {
+        // The zoom belongs to this view: leaving the console gives the player their own eyes back.
+        PlayerViewFov.zoom(ViewZoom.minimum());
+        super.removed();
     }
 
     /**
@@ -209,6 +258,9 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         viewButton.setMessage(Component.translatable(overlayView ? VIEW_HIDE_KEY : VIEW_SHOW_KEY));
         pageButton.visible = false;
         plotButton.visible = !overlayView;
+        if (zoomButton != null) {
+            zoomButton.visible = overlayView;
+        }
         viewButton.visible = !plotView;
         for (Button covered : coveredByPlot) {
             covered.visible = !plotView && !overlayView;
@@ -330,8 +382,55 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         // The pip leads for the mount this console's fire control commands (Issue #224), read from the
         // seat's own readiness report, until #211 lets the crew select another.
         double roundSpeed = FireControlMount.roundSpeed(currentShip().flatMap(TacticalReadinessClientState::report));
+        // ADR-0065 D5: from inside the hull, a believed position the eye cannot see directly is drawn
+        // ghosted, so a bracket over a bulkhead — or over the main viewscreen's picture — is never read as
+        // one on a ship in plain sight. The viewscreen's own picture carries the reticle on target.
+        lineOfSight.from(minecraft.gameRenderer.getMainCamera().getPosition());
         overlayDrawer.render(graphics, font, 0, 0, pose.get(), ScienceClientState.current(), locks,
-                ScienceClientState.tick(), accessibility, roundSpeed, ScienceClientState.ticksSinceReport());
+                ScienceClientState.tick(), accessibility, roundSpeed, ScienceClientState.ticksSinceReport(),
+                lineOfSight, -1);
+        drawViewStatus(graphics, pose.get(), locks);
+    }
+
+    /**
+     * The view's own read-out along its bottom edge: the target, the lock on it and why, where it is —
+     * the same {@link TargetStatus} the panel and the viewscreens show — plus the zoom and, when any mark
+     * is ghosted, what that means.
+     */
+    private void drawViewStatus(GuiGraphics graphics, ViewPose pose, LockTracker locks) {
+        List<Readout> readouts = new ArrayList<>(locks.size());
+        for (int index = 0; index < locks.size(); index++) {
+            readouts.add(locks.track(index).readout());
+        }
+        TargetStatus status = TargetStatus.of(ScienceClientState.current(), readouts,
+                Optional.of(new TargetStatus.Viewpoint(pose.eyeX(), pose.eyeY(), pose.eyeZ(),
+                        pose.observerVelocityKnown(), pose.observerVelocityX(), pose.observerVelocityY(),
+                        pose.observerVelocityZ())),
+                ScienceClientState.ticksSinceReport());
+        List<Component> lines = new ArrayList<>();
+        for (ConsoleText text : status.lines()) {
+            lines.add(TacticalConsolePanel.componentOf(text));
+        }
+        boolean ghosted = false;
+        for (int index = 0; index < overlayDrawer.frame().size(); index++) {
+            ghosted |= overlayDrawer.frame().mark(index).occluded();
+        }
+        if (ghosted) {
+            lines.add(TacticalConsolePanel.componentOf(ConsoleText.of(OverlayKeys.THROUGH_HULL)));
+        }
+        if (zoom > ViewZoom.minimum()) {
+            lines.add(zoomLabel());
+        }
+        int y = height - 8 - lines.size() * 11;
+        int widest = 0;
+        for (Component line : lines) {
+            widest = Math.max(widest, font.width(line));
+        }
+        graphics.fill(4, y - 3, 10 + widest, height - 5, ConsolePalette.BACKGROUND);
+        for (Component line : lines) {
+            graphics.drawString(font, line, 7, y, ConsolePalette.TEXT_PRIMARY, true);
+            y += 11;
+        }
     }
 
     /**
@@ -379,7 +478,9 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         if (overlayView && lookingAround && button == 0 && minecraft != null && minecraft.player != null) {
             double scale = minecraft.getWindow().getGuiScale();
             double sensitivity = minecraft.options.sensitivity().get() * 0.6 + 0.2;
-            double perPixel = sensitivity * sensitivity * sensitivity * 8.0;
+            // At a magnification the same drag turns the head proportionally less, so a target under the
+            // cursor stays under it.
+            double perPixel = sensitivity * sensitivity * sensitivity * 8.0 / zoom;
             double invert = minecraft.options.invertYMouse().get() ? -1.0 : 1.0;
             minecraft.player.turn(dragX * scale * perPixel, dragY * scale * perPixel * invert);
             return true;
