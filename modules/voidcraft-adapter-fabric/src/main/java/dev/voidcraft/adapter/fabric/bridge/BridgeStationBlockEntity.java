@@ -21,6 +21,7 @@ import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.station.StationSeat;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.time.TickStamp;
@@ -202,6 +203,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int BUTTON_TACTICAL_DESIGNATE_NEXT = 37;
     /** {@code voidcraft:targeting.release_target}: let go of this seat's designation, button id 38. */
     public static final int BUTTON_TACTICAL_RELEASE_TARGET = 38;
+    /**
+     * {@code voidcraft:shield.set_colour} (ADR-0060 D13): {@code BASE + colour.wireId()} commands the
+     * ship's bubble colour, button ids 70..73 for the four {@link ShieldColour} values. One id per
+     * colour rather than a "next" id, so a press is an explicit desired state the pipeline can
+     * coalesce, and the server never reads anything to decide what a press meant; the console
+     * offers the colour after the one its own readout shows.
+     */
+    public static final int BUTTON_TACTICAL_SHIELD_COLOUR_BASE = 70;
 
     /** One preset overcharge target, no overcharge: {@link CommandPayload.ShieldOverchargePayload}. */
     private static final int OVERCHARGE_NOMINAL_PERMILLE = 1000;
@@ -632,14 +641,26 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     /**
      * Tactical's shield overcharge presets (one region's fixed nominal/boost target), plus fire and
      * point-defense-mode presets on the ship's primary weapon/launcher/point-defense mount — the
-     * "already-merged commands get a physical home" scope this issue draws: no new
-     * {@code StationCommandKind}, no analog input, one mount per kind exactly as Engineering
-     * controls one reactor. Fire and launch aim each mount along its own authored forward, and a
-     * launch names the seat's designation ({@link TacticalFirePresets}, Issue #235).
+     * "already-merged commands get a physical home" scope Issue #162 drew: no analog input, one
+     * mount per kind exactly as Engineering controls one reactor. Fire and launch aim each mount
+     * along its own authored forward, and a launch names the seat's designation
+     * ({@link TacticalFirePresets}, Issue #235). ADR-0060 D13 adds the one kind this console has
+     * that Issue #162 did not: the ship's bubble colour, aimed at the ship itself.
      */
     private Optional<CommandAcknowledgement> handleTacticalButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now,
             Player player, ServerLevel serverLevel) {
+        Optional<ShieldColour> colour = buttonId >= BUTTON_TACTICAL_SHIELD_COLOUR_BASE
+                ? ShieldColour.fromWire(buttonId - BUTTON_TACTICAL_SHIELD_COLOUR_BASE)
+                : Optional.empty();
+        if (colour.isPresent()) {
+            return Optional.of(gateway.submit(
+                    new CommandEnvelope(
+                            session, NEXT_SEQUENCE.incrementAndGet(), StationCommandKinds.SHIELD_SET_COLOUR,
+                            handle, host.station().orElseThrow(), CommandTarget.NONE,
+                            new CommandPayload.ShieldColourPayload(colour.get())),
+                    now));
+        }
         int overchargeOffset = buttonId - BUTTON_TACTICAL_OVERCHARGE_BASE;
         dev.voidcraft.model.shield.ShieldRegion[] regions =
                 dev.voidcraft.model.shield.ShieldRegion.values();
