@@ -296,6 +296,14 @@ public final class ShieldBubblePreview {
         }));
         clip(client, "18-noon-heavy", 160.0, 0.3, List.of(
                 new Hit(0, ShieldRegion.FORWARD, ShieldImpactSeverity.HEAVY, false, 3.0, 1.0)), List.of(4, 12));
+        // Alignment: a collapse lights the whole bubble, so from high above the bow and from
+        // straight overhead its outline can be laid against the hull's own axes.
+        clip(client, "19-collapse-high-bow", 180.0, 2.4, List.of(
+                new Hit(0, ShieldRegion.PORT, ShieldImpactSeverity.COLLAPSE, true, -2.0, 1.0)), List.of(2, 6));
+        clip(client, "20-collapse-overhead", 90.0, 5.0, List.of(
+                new Hit(0, ShieldRegion.PORT, ShieldImpactSeverity.COLLAPSE, true, -2.0, 1.0)), List.of(2, 6));
+        clip(client, "21-forward-hit-bow", 180.0, 0.45, List.of(
+                new Hit(0, ShieldRegion.FORWARD, ShieldImpactSeverity.HEAVY, false, 0.0, 0.0)), List.of(4));
     }
 
     /**
