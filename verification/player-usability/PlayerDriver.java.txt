@@ -283,12 +283,34 @@ public final class PlayerDriver {
         }
         client.player.setYRot((float) Math.toDegrees(Math.atan2(-dx, dz)));
         client.player.setXRot(10.0f);
-        // Walking, and nothing else: steps are climbed by Minecraft's own auto-jump (on in this
-        // run's options), which checks headroom before it jumps, as a player's client does. A
-        // harness that pressed jump whenever it touched something jumped into door lintels.
+        // Minecraft's auto-jump cannot see a ship's blocks (it looks in the world where the player
+        // stands, and a ship's blocks live in the shipyard), so on a ship a player jumps a step by
+        // hand. This jumps exactly when a player would: the block ahead at the feet is solid, and
+        // there is headroom over it and overhead. Jumping at every bump jumped into door lintels.
         client.options.keyUp.setDown(true);
         client.options.keySprint.setDown(false);
+        boolean jump = false;
+        Optional<Vector3d> here = blueprint(client);
+        if (client.player.onGround() && client.player.horizontalCollision && here.isPresent()) {
+            Vector3d at = here.orElseThrow();
+            double ax = x - at.x;
+            double az = z - at.z;
+            double length = Math.max(1e-6, Math.sqrt(ax * ax + az * az));
+            int fx = (int) Math.floor(at.x + ax / length * 0.7);
+            int fz = (int) Math.floor(at.z + az / length * 0.7);
+            int fy = (int) Math.floor(at.y + 0.01);
+            int cx = (int) Math.floor(at.x);
+            int cz = (int) Math.floor(at.z);
+            jump = solid(client, fx, fy, fz) && !solid(client, fx, fy + 1, fz) && !solid(client, fx, fy + 2, fz)
+                    && !solid(client, cx, fy + 2, cz);
+        }
+        client.options.keyJump.setDown(jump);
         return null;
+    }
+
+    private static boolean solid(Minecraft client, int x, int y, int z) {
+        BlockPos pos = new BlockPos(originX + x, originY + y, originZ + z);
+        return !client.level.getBlockState(pos).getCollisionShape(client.level, pos).isEmpty();
     }
 
     private static void release(Minecraft client) {
