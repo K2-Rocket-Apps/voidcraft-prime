@@ -89,6 +89,21 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
+    public List<String> scenarioStartStaged(String id) {
+        return translating(() -> scenarios.startStaged(id));
+    }
+
+    @Override
+    public List<String> scenarioStatus(String id) {
+        return translating(() -> scenarios.status(id));
+    }
+
+    @Override
+    public List<String> scenarioStop(String id) {
+        return translating(() -> scenarios.stop(id));
+    }
+
+    @Override
     public ShipHandle resolveShip(String token, DimensionKey dimension, WorldPoint point) {
         return translating(() -> {
             if ("here".equals(token)) {

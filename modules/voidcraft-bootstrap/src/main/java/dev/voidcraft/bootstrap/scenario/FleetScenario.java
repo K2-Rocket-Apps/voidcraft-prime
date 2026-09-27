@@ -1,6 +1,8 @@
 package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.application.damage.DamageClaim;
+import dev.voidcraft.application.scenario.ScenarioStage;
+import dev.voidcraft.application.scenario.ScenarioStageException;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
@@ -14,6 +16,8 @@ import dev.voidcraft.model.shield.ShieldRegionState;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.StationRoles;
 import java.util.ArrayList;
@@ -113,6 +117,11 @@ public final class FleetScenario implements ScenarioDefinition {
     }
 
     @Override
+    public boolean staged() {
+        return true;
+    }
+
+    @Override
     public Optional<ScenarioSize> size() {
         return Optional.of(SIZE);
     }
@@ -151,6 +160,8 @@ public final class FleetScenario implements ScenarioDefinition {
                 r -> new ScenarioReadouts(r.context().systems()).shieldSummary(endeavour.ship(r.context()).key())));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "briefing", "tell the player where everything is",
                 r -> briefing(r, endeavour, count)));
+        steps.add(ScenarioStep.gate("staged", "you to say /voidcraftdev scenario fleet start",
+                r -> aboard(r, endeavour)));
 
         steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "open-fire", "open fire", r -> {
             battle.startedAt = r.elapsedTicks();
@@ -249,9 +260,6 @@ public final class FleetScenario implements ScenarioDefinition {
         ScenarioShip ship = endeavour.ship(ctx);
         WorldPoint door = read.world(ship, ship.local(EndeavourHull.OUTER_DOOR.get(0)))
                 .orElseThrow(() -> new ScenarioException(ENDEAVOUR + " has no readable frame"));
-        run.beat(String.format(Locale.ROOT, "%s is yours, with nobody else aboard. Board through the starboard airlock"
-                + " at %.0f %.0f %.0f: walk up to the outer door and the lock cycles you in.", ENDEAVOUR, door.x(),
-                door.y(), door.z()));
         StringBuilder where = new StringBuilder();
         for (int i = 0; i < count; i++) {
             where.append(i == 0 ? "" : "; ").append(name(i)).append(' ').append(STATIONS.get(i).where());
@@ -260,8 +268,43 @@ public final class FleetScenario implements ScenarioDefinition {
         run.beat("Her nose turret bears on " + name(0) + " from the start. For the others, turn her with Helm's yaw"
                 + " keys until her nose points at one, then designate it and fire from Tactical. A corvette is out"
                 + " when its turret loses power: cut the power line down its middle.");
-        run.beat("Engineering moves shield power between faces as they take fire. /voidcraftdev scenario status"
-                + " lists every ship's shields.");
+        run.beat(String.format(Locale.ROOT, "Engineering moves shield power between faces as they take fire."
+                + " Her starboard airlock is at %.0f %.0f %.0f if you want to step outside.", door.x(), door.y(),
+                door.z()));
+    }
+
+    /**
+     * Puts the player on her bridge, between Helm, Tactical and the Captain's console, facing the
+     * main viewscreen, and says the fight is theirs to start. They go back where they stood when
+     * the scenario is stopped, so a stop does not drop them from the sky where she was.
+     */
+    private static void aboard(ScenarioRun run, CrewedShip endeavour) {
+        ScenarioContext ctx = run.context();
+        Optional<UUID> player = ctx.request().player();
+        if (player.isPresent()) {
+            ScenarioShip ship = endeavour.ship(ctx);
+            ShipFrame frame = new ScenarioReadouts(ctx.systems()).frame(ship)
+                    .orElseThrow(() -> new ScenarioException(ENDEAVOUR + " has no readable frame"));
+            BlockCell standing = ship.local(EndeavourHull.BRIDGE_STANDING);
+            BlockCell screen = ship.local(new BlockCell(0, EndeavourHull.SCREEN_LOW + 1, EndeavourHull.SCREEN_Z));
+            WorldPoint feet = frame.toWorld(new ModelPoint(standing.x() + 0.5, standing.y(), standing.z() + 0.5));
+            WorldPoint look = frame.toWorld(screen.centreInModel());
+            Optional<ScenarioStage.ObserverSnapshot> before = ctx.stage().boardPlayer(player.orElseThrow(),
+                    ctx.dimension(), feet, look);
+            if (before.isPresent()) {
+                ctx.resources().hold("the player back where they stood before boarding", () -> {
+                    if (!ctx.stage().returnPlayer(before.orElseThrow())) {
+                        throw new ScenarioStageException("the player is offline or elsewhere; left where they are");
+                    }
+                });
+                run.beat(ENDEAVOUR + ": you are on her bridge. Helm is ahead on your left, Tactical ahead on your"
+                        + " right, the Captain's console behind you.");
+            } else {
+                run.beat("You are not online in this dimension, so you were not put aboard the " + ENDEAVOUR + ".");
+            }
+        }
+        run.beat("STAGED. Nothing fires until you say so: walk her, open any console, lock a target. Type"
+                + " /voidcraftdev scenario fleet start to begin; /voidcraftdev scenario fleet status or stop.");
     }
 
     // ------------------------------------------------------------------ the battle

@@ -10,6 +10,8 @@ import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.StationRoles;
+import dev.voidcraft.model.space.BlockCell;
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
@@ -17,7 +19,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * {@code scenario fleet 3} in-process: the Endeavour, free of crew, against three corvettes laid on
- * her from ahead and both beams. They open fire in turn and her shields take it; the player, at her
+ * her from ahead and both beams. It stages first — built, crewed, the player on her bridge, nobody
+ * firing — until {@code fleet start}; then they open fire in turn and her shields take it; the player, at her
  * Tactical console, fights the corvette dead ahead until its turret has no power; the battle is
  * scored from committed state; and stopping gives everything back.
  */
@@ -38,9 +41,45 @@ class FleetScenarioIntegrationTest {
                 OptionalInt.of(3)));
         assertEquals("Starting scenario: FLEET ACTION (3 enemy ships)", started.get(0));
         ScenarioRun run = manager.active().orElseThrow();
-        harness.runUntil(manager, 6_000, () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());
+        ScenarioException early = assertThrows(ScenarioException.class, () -> manager.startStaged("fleet"));
+        assertTrue(early.getMessage().contains("still being built"), early.getMessage());
+
+        // Staged: everything is built, powered, shielded and crewed, the player is on her bridge,
+        // and nothing fires however long they look round.
+        harness.runUntil(manager, 6_000, () -> run.lifecycle() == ScenarioLifecycle.STAGED || run.lifecycle().ended());
+        assertEquals(ScenarioLifecycle.STAGED, run.lifecycle(), run.failure() + "\n"
+                + String.join("\n", stage.announcements()));
+        ScenarioContext staged = run.context();
+        ScenarioReadouts stagedRead = new ScenarioReadouts(staged.systems());
+        ScenarioShip stagedEndeavour = staged.ship(FleetScenario.ENDEAVOUR);
+        assertEquals(6, staged.crew().seats().size(), "the corvettes' crews are seated before the start");
+        assertTrue(staged.crew().seats().stream().allMatch(staged.crew()::seated), "and in their seats");
+        WorldPoint aboard = stage.boardedAt(PLAYER)
+                .orElseThrow(() -> new AssertionError("the player was not put aboard"));
+        var local = stagedRead.frame(stagedEndeavour).orElseThrow().toModel(aboard);
+        BlockCell bridge = stagedEndeavour.local(EndeavourHull.BRIDGE_STANDING);
+        assertTrue(Math.abs(local.x() - (bridge.x() + 0.5)) < 1e-6 && Math.abs(local.y() - bridge.y()) < 1e-6
+                && Math.abs(local.z() - (bridge.z() + 0.5)) < 1e-6, "the player stands on her bridge: " + local);
+        assertEquals("creative", stage.gameModeOf(PLAYER));
+        assertTrue(manager.status("fleet").stream().anyMatch(line -> line.startsWith("State: STAGED")),
+                String.join("\n", manager.status("fleet")));
+        long quiet = harness.runUntil(manager, 1_000, () -> stagedRead.shieldTally(stagedEndeavour.key()).hits() > 0
+                || run.lifecycle() != ScenarioLifecycle.STAGED);
+        assertEquals(ScenarioLifecycle.STAGED, run.lifecycle(), "a staged fleet stays staged");
+        assertEquals(0, stagedRead.shieldTally(stagedEndeavour.key()).hits(), "nobody fired at her in " + quiet
+                + " staged ticks");
+        assertFalse(announced(stage, "OPEN FIRE"), "no fire before the start");
+
+        List<String> go = manager.startStaged("fleet");
+        assertTrue(go.get(0).contains("STAGED -> ACTIVE"), go.toString());
+        ScenarioException twice = assertThrows(ScenarioException.class, () -> manager.startStaged("fleet"));
+        assertTrue(twice.getMessage().contains("nothing was started twice"), twice.getMessage());
+        harness.runUntil(manager, 40, () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());
         String transcript = String.join("\n", stage.announcements());
         assertEquals(ScenarioLifecycle.RUNNING, run.lifecycle(), run.failure() + "\n" + transcript);
+        assertTrue(manager.status("fleet").stream().anyMatch(line -> line.startsWith("State: ACTIVE")));
+        ScenarioException again = assertThrows(ScenarioException.class, () -> manager.startStaged("fleet"));
+        assertTrue(again.getMessage().contains("already ACTIVE"), again.getMessage());
         DogfightScenarioIntegrationTest.assertBeats(stage, "Endeavour built:", "Corvette 1 on station dead ahead",
                 "Corvette 2 on station off her starboard beam", "Corvette 3 on station off her port beam",
                 "3 corvettes stand round her",
@@ -52,6 +91,8 @@ class FleetScenarioIntegrationTest {
         ScenarioShip endeavour = ctx.ship(FleetScenario.ENDEAVOUR);
         assertEquals(6, ctx.crew().seats().size(), "a gunner and an engineer on each corvette, nobody on her: "
                 + ctx.crew().seats());
+        assertEquals(1, stage.announcements().stream().filter(line -> line.contains("OPEN FIRE")).count(),
+                "one start, one fire loop");
         for (int i = 0; i < 3; i++) {
             ScenarioShip corvette = ctx.ship(FleetScenario.name(i));
             assertEquals(1, read.components(corvette.key(), WeaponTypes.BEAM_MOUNT).size(), corvette + " turret");
@@ -90,7 +131,10 @@ class FleetScenarioIntegrationTest {
                 + after);
         assertTrue(after.contains("Corvette 1 is OUT of the fight") && after.contains("(1 of 3)"), after);
 
-        manager.stop();
+        manager.stop("fleet");
+        assertEquals(Optional.of(new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5)), stage.returnedTo(PLAYER),
+                "stopping puts the player back where they stood, not in the sky where she was");
+        assertTrue(stage.boardedAt(PLAYER).isEmpty());
         assertEquals(0, stage.forcedChunks(), "force-loads");
         assertEquals(0, stage.padsStanding(), "pads");
         assertEquals(0, stage.liveShips(), "ships");
@@ -115,6 +159,11 @@ class FleetScenarioIntegrationTest {
                 new ScenarioStartRequest(FakeShipWorld.OVERWORLD, here, 0f, Optional.of(PLAYER), OptionalInt.of(2))));
         assertTrue(none.getMessage().contains("takes no number"), none.getMessage());
         assertTrue(manager.active().isEmpty(), "a refused start starts nothing");
+        ScenarioException nothingStaged = assertThrows(ScenarioException.class, () -> manager.startStaged("fleet"));
+        assertTrue(nothingStaged.getMessage().contains("no fleet is staged"), nothingStaged.getMessage());
+        ScenarioException notStaged = assertThrows(ScenarioException.class, () -> manager.startStaged("sandbox"));
+        assertTrue(notStaged.getMessage().contains("nothing to start by hand"), notStaged.getMessage());
+        assertTrue(manager.status("fleet").get(0).startsWith("no fleet is running"));
     }
 
     private static boolean announced(FakeScenarioStage stage, String fragment) {

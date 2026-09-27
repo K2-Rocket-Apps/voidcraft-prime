@@ -68,4 +68,28 @@ public interface DevScenarioControl {
 
     /** @return lines to show */
     List<String> status();
+
+    /**
+     * @param id the staged scenario to start
+     * @return lines to show
+     */
+    default List<String> startStaged(String id) {
+        throw new DevCommandException("no scenarios are available on this server");
+    }
+
+    /**
+     * @param id the scenario named
+     * @return lines to show
+     */
+    default List<String> status(String id) {
+        return status();
+    }
+
+    /**
+     * @param id the scenario named
+     * @return lines to show
+     */
+    default List<String> stop(String id) {
+        return stop();
+    }
 }
