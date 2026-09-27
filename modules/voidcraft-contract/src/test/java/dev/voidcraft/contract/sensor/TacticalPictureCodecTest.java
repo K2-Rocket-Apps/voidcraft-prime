@@ -29,7 +29,8 @@ class TacticalPictureCodecTest {
         assertTrue(picture.picture().pointDefense().isEmpty());
         assertEquals(InterferenceBand.MODERATE, picture.picture().interference());
         assertEquals(picture, codec.decode(codec.encode(picture)));
-        assertEquals(TacticalPictureProjection.UNMANNED, codec.decode(codec.encode(TacticalPictureProjection.UNMANNED)));
+        assertEquals(TacticalPictureProjection.UNMANNED,
+                codec.decode(codec.encode(TacticalPictureProjection.UNMANNED)));
     }
 
     @Test

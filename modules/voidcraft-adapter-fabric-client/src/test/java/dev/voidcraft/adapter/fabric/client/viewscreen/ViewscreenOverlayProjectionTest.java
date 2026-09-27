@@ -37,7 +37,7 @@ class ViewscreenOverlayProjectionTest {
     private static final int OVERLAY_HEIGHT = ViewscreenTacticalOverlay.HEIGHT;
 
     @Test
-    @DisplayName("the overlay projects a believed position where the exterior pass draws it, at every zoom and attitude")
+    @DisplayName("the overlay projects a believed position where the exterior pass draws it, at any zoom and attitude")
     void overlayMatchesTheWorldPass() {
         Matrix4d[] attitudes = {
             new Matrix4d().translation(100.0, 70.0, -40.0),
@@ -46,13 +46,15 @@ class ViewscreenOverlayProjectionTest {
             new Matrix4d().translation(0.0, 90.0, 0.0).rotateX(Math.toRadians(-8.0)).rotateY(Math.toRadians(200.0)),
         };
         for (Matrix4d shipToWorld : attitudes) {
-            ViewscreenPose pose = ViewscreenPose.from(shipToWorld, new BlockCell(2, 3, -7), ViewscreenPanel.Facing.NORTH);
+            ViewscreenPose pose =
+                    ViewscreenPose.from(shipToWorld, new BlockCell(2, 3, -7), ViewscreenPanel.Facing.NORTH);
             for (int zoom = ViewZoom.minimum(); zoom <= ViewZoom.maximum(); zoom *= 2) {
                 double fov = ViewZoom.fovDegrees(ViewscreenPose.VERTICAL_FOV_DEGREES, zoom);
                 // Points the camera sees at this zoom: ahead, and off to the side and up a little.
                 double reach = 300.0;
                 double spread = 60.0 / zoom;
-                for (double[] local : new double[][] {{0, 0}, {spread, 0}, {-spread, spread / 2}, {spread / 3, -spread}}) {
+                double[][] offsets = {{0, 0}, {spread, 0}, {-spread, spread / 2}, {spread / 3, -spread}};
+                for (double[] local : offsets) {
                     Vector3d world = ahead(pose, reach, local[0], local[1]);
                     double[] pass = worldPassPixel(pose, fov, world);
                     ViewPose view = pose.overlayView(fov, OVERLAY_WIDTH, OVERLAY_HEIGHT);
@@ -94,7 +96,8 @@ class ViewscreenOverlayProjectionTest {
         double[] worldFixedX = new double[2];
         for (int index = 0; index < 2; index++) {
             Matrix4d shipToWorld = new Matrix4d().translation(0.0, 64.0, 0.0).rotateY(angles[index]);
-            ViewscreenPose pose = ViewscreenPose.from(shipToWorld, new BlockCell(0, 0, -10), ViewscreenPanel.Facing.NORTH);
+            ViewscreenPose pose =
+                    ViewscreenPose.from(shipToWorld, new BlockCell(0, 0, -10), ViewscreenPanel.Facing.NORTH);
             views[index] = pose.overlayView(ViewscreenPose.VERTICAL_FOV_DEGREES, OVERLAY_WIDTH, OVERLAY_HEIGHT);
             Vector3d onHull = shipToWorld.transformPosition(new Vector3d(20.5, 3.5, -200.0));
             if (worldFixed == null) {
@@ -135,12 +138,14 @@ class ViewscreenOverlayProjectionTest {
 
     /** Where the exterior pass draws a world point, in the image's pixels from its top-left. */
     private static double[] worldPassPixel(ViewscreenPose pose, double fovDegrees, Vector3d world) {
-        Vector3f forward = new Vector3f((float) pose.forward().x(), (float) pose.forward().y(), (float) pose.forward().z());
+        Vector3f forward =
+                new Vector3f((float) pose.forward().x(), (float) pose.forward().y(), (float) pose.forward().z());
         Vector3f up = new Vector3f((float) pose.up().x(), (float) pose.up().y(), (float) pose.up().z());
         Quaternionf view = ViewscreenWorldCamera.viewRotation(
                 ViewscreenWorldCamera.orientationFor(forward, up), new Quaternionf());
         Vector3f relative = new Vector3f(
-                (float) (world.x - pose.eye().x()), (float) (world.y - pose.eye().y()), (float) (world.z - pose.eye().z()))
+                (float) (world.x - pose.eye().x()), (float) (world.y - pose.eye().y()),
+                (float) (world.z - pose.eye().z()))
                 .rotate(view);
         Matrix4f projection = new Matrix4f().setPerspective(
                 (float) Math.toRadians(fovDegrees), IMAGE_WIDTH / (float) IMAGE_HEIGHT, 0.05f, 1024.0f);

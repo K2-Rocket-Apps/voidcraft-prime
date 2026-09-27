@@ -57,7 +57,8 @@ public final class TacticalPictureReplicationHook {
      * @param ships the ship adapter: which ship a player stands on, proximity, and engine ids
      * @param displays which screens each ship reported showing a picture
      */
-    public TacticalPictureReplicationHook(MinecraftServer server, VsShipAdapter ships, ViewscreenDisplayIndex displays) {
+    public TacticalPictureReplicationHook(
+            MinecraftServer server, VsShipAdapter ships, ViewscreenDisplayIndex displays) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
         this.displays = Objects.requireNonNull(displays, "displays");

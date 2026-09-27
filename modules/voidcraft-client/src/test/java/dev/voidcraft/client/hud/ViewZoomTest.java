@@ -52,7 +52,8 @@ class ViewZoomTest {
             for (double[] point : points) {
                 ViewProjection.ViewPoint mark = new ViewProjection.ViewPoint();
                 boolean onScreen = ViewProjection.toView(view, point[0], point[1], point[2], mark);
-                Vector4f clip = new Vector4f((float) point[0], (float) point[1], (float) point[2], 1.0f).mul(projection);
+                Vector4f clip =
+                        new Vector4f((float) point[0], (float) point[1], (float) point[2], 1.0f).mul(projection);
                 double drawnX = (clip.x / clip.w + 1.0) / 2.0 * width;
                 double drawnY = (1.0 - clip.y / clip.w) / 2.0 * height;
                 boolean drawnOnScreen = drawnX >= 0 && drawnX <= width && drawnY >= 0 && drawnY <= height;

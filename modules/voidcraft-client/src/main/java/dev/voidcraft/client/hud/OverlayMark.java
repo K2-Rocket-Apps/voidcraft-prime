@@ -530,7 +530,8 @@ public final class OverlayMark {
     public String toString() {
         return "OverlayMark[" + kind + " " + token + " relation=" + relation + " colour=" + colourState
                 + " emphasis=" + emphasis + " opacity=" + round(opacity) + (dashed ? " dashed" : "")
-                + (fuzzy ? " fuzzy" : "") + (occluded ? " occluded" : "") + " at=(" + round(x) + "," + round(y) + ") half=" + round(halfSize)
+                + (fuzzy ? " fuzzy" : "") + (occluded ? " occluded" : "")
+                + " at=(" + round(x) + "," + round(y) + ") half=" + round(halfSize)
                 + (kind == Kind.STROBE ? " edges=" + fromEdgeVisible + "/" + toEdgeVisible : "")
                 + (kind == Kind.CHEVRON ? " angle=" + round(Math.toDegrees(chevronAngle))
                         + (chevronPositional ? " positional" : " bearing") + (chevronBehind ? " behind" : "") : "")
