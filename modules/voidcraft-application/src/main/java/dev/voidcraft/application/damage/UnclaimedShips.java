@@ -44,11 +44,17 @@ public enum UnclaimedShips {
     }
 
     /**
-     * The operator's choice, read from {@link #PROPERTY}; {@link #DEFAULT} when unset or unrecognised.
+     * The operator's choice, read from {@link #PROPERTY}: {@link #DEFAULT} when unset, and
+     * {@link #PROTECTED} for any value that is neither {@code open} nor {@code protected} — a typo
+     * such as {@code protect} must not quietly open every ship.
      *
      * @return the setting
      */
     public static UnclaimedShips fromSystemProperty() {
-        return named(System.getProperty(PROPERTY)).orElse(DEFAULT);
+        String raw = System.getProperty(PROPERTY);
+        if (raw == null || raw.isBlank()) {
+            return DEFAULT;
+        }
+        return named(raw).orElse(PROTECTED);
     }
 }

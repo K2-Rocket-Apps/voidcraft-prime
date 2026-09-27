@@ -608,10 +608,18 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         ? "open to any attributed attacker" : "protected",
                 dev.voidcraft.application.damage.UnclaimedShips.PROPERTY,
                 protection.unclaimed().name().toLowerCase(java.util.Locale.ROOT));
+        String unclaimedSetting = System.getProperty(dev.voidcraft.application.damage.UnclaimedShips.PROPERTY);
+        if (unclaimedSetting != null && !unclaimedSetting.isBlank()
+                && dev.voidcraft.application.damage.UnclaimedShips.named(unclaimedSetting).isEmpty()) {
+            LOGGER.warn("-D{}={} is neither 'open' nor 'protected'; unclaimed ships are protected",
+                    dev.voidcraft.application.damage.UnclaimedShips.PROPERTY, unclaimedSetting);
+        }
         try {
             protection.reload();
         } catch (IllegalArgumentException invalid) {
-            LOGGER.error("Damage claims invalid at startup; damage remains protected", invalid);
+            LOGGER.error("Damage claims invalid at startup; every hit is refused ({}) until"
+                    + " /voidcraft protection reload loads a valid file",
+                    dev.voidcraft.application.damage.DamageProtectionRuntime.INVALID_FILE_REASON, invalid);
         }
         DamageEngine damage = new DamageEngine(
                 ships.directory(),
