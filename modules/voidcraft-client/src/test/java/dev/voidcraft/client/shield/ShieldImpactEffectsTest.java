@@ -96,7 +96,8 @@ class ShieldImpactEffectsTest {
     }
 
     @Test
-    @DisplayName("the residual glow holds while the band is live, then decays after the band has gone")
+    @DisplayName("the lit section flares with the hit, eases while the band is live, then decays "
+            + "after the band has gone")
     void residualGlowOutlivesTheBandAndDecays() {
         ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
         ShieldSurfaceAnchor at = anchor(ShieldRegion.PORT);
@@ -106,18 +107,23 @@ class ShieldImpactEffectsTest {
                 ShieldImpactSeverity.OVERLOAD, TUNING.lifetimeTicks());
         double held = ripplesOf(effects, 7L, 0L).get(0).layers().glowIntensity();
         assertTrue(held > 0.0, "the glow is present from the first frame");
+        double easing = held;
         for (long tick = 1; tick < bandEnd; tick++) {
-            assertEquals(held, ripplesOf(effects, 7L, tick).get(0).layers().glowIntensity(), 1e-12,
-                    "tick " + tick + ": the glow holds steady while the band is live");
+            double glow = ripplesOf(effects, 7L, tick).get(0).layers().glowIntensity();
+            assertTrue(glow < easing, "tick " + tick + ": the section eases while the band crosses it");
+            assertTrue(glow >= held * (1.0 - ShieldImpactPresentation.SHELL_EASE) - 1e-12,
+                    "tick " + tick + ": but keeps most of its light until the band has gone");
+            easing = glow;
         }
+        double finalBand = at.rippleRadiusCapMetres()
+                * ShieldImpactPresentation.bandReach(ShieldImpactSeverity.OVERLOAD);
         double previous = Double.MAX_VALUE;
         for (long tick = bandEnd; tick < bandEnd + tail; tick++) {
             ShieldRippleSpec spec = ripplesOf(effects, 7L, tick).get(0);
             assertEquals(0.0, spec.intensity(), "tick " + tick + ": the band is gone");
             assertEquals(0.0, spec.layers().coreIntensity(), "tick " + tick + ": the core is gone");
             assertEquals(1000, spec.agePermille(), "tick " + tick + ": the band clock is held");
-            assertEquals(ripplesOf(effects, 7L, bandEnd - 1).get(0).layers().glowRadiusMetres(),
-                    spec.radiusMetres(), 1e-9,
+            assertEquals(finalBand, spec.radiusMetres(), 1e-9,
                     "tick " + tick + ": the glow phase holds the band at its final extent");
             assertTrue(spec.layers().glowIntensity() > 0.0, "tick " + tick + ": still glowing");
             assertTrue(spec.layers().glowIntensity() < previous,
@@ -163,9 +169,12 @@ class ShieldImpactEffectsTest {
         assertTrue(start.layers().coreRadiusMetres() < start.layers().glowRadiusMetres(),
                 "the core sits inside the region the band will cover");
         assertEquals(at.rippleRadiusCapMetres()
-                        * ShieldImpactPresentation.rippleRadius(ShieldImpactSeverity.HEAVY),
+                        * ShieldImpactPresentation.shellReach(ShieldImpactSeverity.HEAVY),
                 start.layers().glowRadiusMetres(), 1e-12,
-                "the glow covers exactly the band's final extent");
+                "the lit section covers the shell's reach, wider than the band it lies under");
+        assertTrue(start.layers().glowRadiusMetres() > at.rippleRadiusCapMetres()
+                        * ShieldImpactPresentation.bandReach(ShieldImpactSeverity.HEAVY),
+                "the band crosses a lit section rather than running off its edge");
         double previousCore = Double.MAX_VALUE;
         for (long tick = 1; tick < TUNING.lifetimeTicks(); tick++) {
             ShieldRippleSpec spec = ripplesOf(effects, 7L, tick).get(0);
@@ -695,19 +704,91 @@ class ShieldImpactEffectsTest {
 
     @Test
     @DisplayName("a collapsed region stays visibly down long after its flash and glow tail end, "
-            + "rather than flashing once and disappearing")
-    void collapsedRegionStaysVisibleIndefinitely() {
+            + "but not for ever when nothing more is heard about it")
+    void collapsedRegionStaysVisibleUntilTheHoldBound() {
         ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
         effects.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.COLLAPSE, true, 0L,
                 DEFAULTS);
-        long farBeyondTheFlashAndGlow = TUNING.lifetimeTicks() * 50L;
-        assertEquals(1, effects.activeCount(farBeyondTheFlashAndGlow),
-                "the collapsed region must still occupy its slot");
-        List<ShieldRippleSpec> ripples = ripplesOf(effects, 7L, farBeyondTheFlashAndGlow);
+        long flashWindow = TUNING.lifetimeTicks() + ShieldImpactPresentation.residualGlowTicks(
+                ShieldImpactSeverity.COLLAPSE, TUNING.lifetimeTicks());
+        long lastHeld = flashWindow + ShieldImpactEffects.HELD_MAX_TICKS - 1;
+        assertEquals(1, effects.activeCount(lastHeld),
+                "the collapsed region must still occupy its slot long after its flash");
+        List<ShieldRippleSpec> ripples = ripplesOf(effects, 7L, lastHeld);
         assertEquals(1, ripples.size());
         assertTrue(ripples.get(0).collapse());
         assertTrue(ripples.get(0).intensity() > 0.0 || ripples.get(0).layers().drawsAnything(),
                 "the held-dark patch must still draw something, not go fully invisible");
+        assertEquals(0, effects.activeCount(lastHeld + 1),
+                "with no recovery heard it lets go rather than staying on the hull for good");
+    }
+
+    @Test
+    @DisplayName("a hit through a face that is down moves the held look to where it landed and "
+            + "refreshes the hold, without drawing an absorption")
+    void aHitThroughADownedFaceMovesTheHeldLook() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        ShieldSurfaceAnchor first = anchor(ShieldRegion.FORWARD);
+        effects.accept(7L, first, ShieldImpactSeverity.COLLAPSE, true, 0L, DEFAULTS);
+        long later = TUNING.lifetimeTicks() * 4L;
+        ShieldSurfaceAnchor elsewhere = new ShieldSurfaceAnchor(
+                first.region(), new ModelPoint(first.point().x() + 3.0, first.point().y() - 2.0,
+                        first.point().z()),
+                first.outward(), first.tangentU(), first.tangentV(), first.halfExtentU(),
+                first.halfExtentV(), first.rippleRadiusCapMetres());
+        effects.accept(7L, elsewhere, ShieldImpactSeverity.OVERLOAD, false, later, DEFAULTS);
+        List<ShieldRippleSpec> ripples = ripplesOf(effects, 7L, later);
+        assertEquals(1, ripples.size());
+        assertTrue(ripples.get(0).collapse(), "a downed face stays shown as down");
+        assertEquals(elsewhere.point(), ripples.get(0).anchor().point(),
+                "the held look is where the latest breach is, not where the face first went down");
+        assertEquals(1, effects.activeCount(later + ShieldImpactEffects.HELD_MAX_TICKS - 1),
+                "the later hit refreshed the hold");
+    }
+
+    @Test
+    @DisplayName("an absorbed hit on a slot still showing a stale collapse draws as an absorption")
+    void anAbsorbedHitReplacesAStaleCollapse() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        effects.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.COLLAPSE, true, 0L, DEFAULTS);
+        long later = TUNING.lifetimeTicks() * 4L;
+        effects.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.WEAK, false, later, DEFAULTS);
+        assertFalse(ripplesOf(effects, 7L, later).get(0).collapse(),
+                "a hit the field absorbed says the field is up, whatever the client last heard");
+    }
+
+    @Test
+    @DisplayName("an absorbed hit on a strained face draws its own ripple, then the strain comes back")
+    void anAbsorbedHitOnAStrainedFaceResumesTheStrain() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        ShieldSurfaceAnchor at = anchor(ShieldRegion.STARBOARD);
+        effects.acceptOverload(7L, at, true, 0L, DEFAULTS);
+        effects.accept(7L, at, ShieldImpactSeverity.HEAVY, false, 10L, DEFAULTS);
+        ShieldRippleSpec hit = ripplesOf(effects, 7L, 10L).get(0);
+        assertTrue(hit.agePermille() < 1000, "the hit's own band is drawn: " + hit);
+        long afterRipple = 10L + TUNING.lifetimeTicks() + ShieldImpactPresentation.residualGlowTicks(
+                ShieldImpactSeverity.HEAVY, TUNING.lifetimeTicks());
+        ShieldRippleSpec resumed = ripplesOf(effects, 7L, afterRipple).get(0);
+        assertEquals(1000, resumed.agePermille(), "the strained look is held again");
+        effects.acceptOverload(7L, at, false, afterRipple, DEFAULTS);
+        assertEquals(0, effects.activeCount(afterRipple), "and a clear still clears it");
+    }
+
+    @Test
+    @DisplayName("a ship the client cannot place is forgotten after the grace period, and a present "
+            + "one is kept")
+    void absentShipsAreForgottenAfterTheirGrace() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        effects.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.COLLAPSE, true, 0L, DEFAULTS);
+        effects.accept(8L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.COLLAPSE, true, 0L, DEFAULTS);
+        java.util.function.LongPredicate onlyEight = ship -> ship == 8L;
+        assertEquals(0, effects.pruneAbsentShips(onlyEight, 10L, 40), "missing, but not for long");
+        assertEquals(2, effects.activeCount(10L));
+        assertEquals(0, effects.pruneAbsentShips(onlyEight, 49L, 40));
+        assertEquals(1, effects.pruneAbsentShips(onlyEight, 50L, 40), "gone for the whole grace");
+        assertEquals(1, effects.activeCount(50L));
+        assertTrue(ripplesOf(effects, 7L, 50L).isEmpty());
+        assertEquals(1, ripplesOf(effects, 8L, 50L).size());
     }
 
     @Test
@@ -740,7 +821,8 @@ class ShieldImpactEffectsTest {
     }
 
     @Test
-    @DisplayName("a sustained-overload engagement flickers indefinitely until the server clears it")
+    @DisplayName("a sustained-overload engagement flickers until the server clears it, within the hold "
+            + "bound")
     void overloadPersistsUntilExplicitlyCleared() {
         ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
         ShieldSurfaceAnchor at = anchor(ShieldRegion.STARBOARD);
@@ -750,9 +832,9 @@ class ShieldImpactEffectsTest {
         assertEquals(ShieldPresentationKind.OVERLOAD, engaged.get().kind());
         assertFalse(engaged.get().collapse());
 
-        long farLater = TUNING.lifetimeTicks() * 50L;
+        long farLater = ShieldImpactEffects.HELD_MAX_TICKS - 1L;
         assertEquals(1, effects.activeCount(farLater),
-                "overload does not expire by elapsed time, only by an explicit clear");
+                "overload does not expire with the band; it waits for the server's clear");
         List<ShieldRippleSpec> ripples = ripplesOf(effects, 7L, farLater);
         assertEquals(1, ripples.size());
         assertFalse(ripples.get(0).collapse(), "overload is not a collapse presentation");

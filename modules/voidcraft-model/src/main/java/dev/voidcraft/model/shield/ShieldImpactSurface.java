@@ -22,15 +22,38 @@ import java.util.Objects;
  * point of the face the server actually chose; refusing would drop the feedback for a hit that
  * genuinely happened.
  *
- * <p><b>Why the clamp bound is the half-extent minus the cap, not the half-extent itself</b>
- * (Issue #176). {@link ShieldSurfaceAnchor} bounds a ripple's extent only <i>from its anchor</i>;
- * it says nothing about where the anchor sits. An anchor clamped all the way to the face edge
- * would let a full-cap ripple centred there hang up to {@code cap} metres past the face, onto the
- * neighbouring region's box. Shrinking the clamp range by the cap on each tangent keeps the
- * anchor far enough from the edge that a ripple at full radius never leaves the face it was drawn
- * on.
+ * <p><b>Why a ripple near an edge shrinks rather than moves</b> (Issue #176, revised). A ripple
+ * centred at an edge anchor at full radius would hang past the face onto the neighbouring region's
+ * box, and {@link ShieldSurfaceAnchor} bounds a ripple's extent only <i>from its anchor</i>. Issue
+ * #176 kept it on the face by clamping the anchor inward by the whole ripple cap, which moved an edge
+ * hit up to six metres toward the middle of the face — far enough that the ripple visibly did not
+ * line up with the crater the same hit dug. The anchor now stays where the hit landed (inside a
+ * small {@link #MIN_EDGE_RADIUS_METRES} margin), and the anchor's own cap is cut to its distance
+ * from the nearest edge, so a full-radius ripple still never leaves the face.
+ *
+ * <p><b>Why the anchor sits just off the struck surface rather than on the field box face.</b> The
+ * field box is fitted {@value ShieldFieldGeometry#FIELD_STANDOFF_METRES} m beyond the hull's
+ * furthest block on every axis, so on a face with anything standing proud of it (a mount, an
+ * emitter) the box face floats two or three metres off the plating. A ripple drawn there reads as
+ * floating in mid-air beside the breach, and from any oblique angle it appears metres away from the
+ * crater. The anchor's depth is the impact's own depth plus {@link #SURFACE_STANDOFF_METRES}, capped
+ * at the box face, so the effect hugs the part of the hull that was struck. Classification is
+ * unaffected: this is where presentation draws, not which region the server chose.
  */
 public final class ShieldImpactSurface {
+
+    /**
+     * How far outside the impact point, along the face's outward axis, the anchor sits: enough to
+     * clear the struck block (a ray is anchored at a struck cell's centre, half a metre inside its
+     * face), close enough to read as on the hull.
+     */
+    public static final double SURFACE_STANDOFF_METRES = 0.75;
+
+    /**
+     * The smallest ripple cap an anchor near a face edge is cut to, and so the margin an anchor is
+     * kept inside the face by. Never more than the tuned cap itself.
+     */
+    public static final double MIN_EDGE_RADIUS_METRES = 0.75;
 
     private ShieldImpactSurface() {
     }
@@ -60,24 +83,32 @@ public final class ShieldImpactSurface {
         double halfU = extentAlong(geometry.halfExtents(), tangentU);
         double halfV = extentAlong(geometry.halfExtents(), tangentV);
         double cap = rippleRadiusCap(halfU, halfV, tuning);
+        double margin = Math.min(cap, MIN_EDGE_RADIUS_METRES);
         ModelVector offset = localImpact.minus(geometry.origin());
-        double alongU = clamp(offset.dot(tangentU), halfU - cap);
-        double alongV = clamp(offset.dot(tangentV), halfV - cap);
+        double alongU = clamp(offset.dot(tangentU), halfU - margin);
+        double alongV = clamp(offset.dot(tangentV), halfV - margin);
+        // The cap this anchor may use: the tuned one, cut to the distance to the nearest edge so a
+        // full-radius ripple from here stays on this face. Never below the margin, because the
+        // anchor was clamped inside it; never above the tuned cap, so the anchor invariant holds.
+        double localCap = Math.max(margin,
+                Math.min(cap, Math.min(halfU - Math.abs(alongU), halfV - Math.abs(alongV))));
+        double depth = Math.max(-halfNormal,
+                Math.min(halfNormal, offset.dot(outward) + SURFACE_STANDOFF_METRES));
         ModelPoint point = geometry.origin()
-                .plus(outward.scaled(halfNormal))
+                .plus(outward.scaled(depth))
                 .plus(tangentU.scaled(alongU))
                 .plus(tangentV.scaled(alongV));
         return new ShieldSurfaceAnchor(
-                region, point, outward, tangentU, tangentV, halfU, halfV, cap);
+                region, point, outward, tangentU, tangentV, halfU, halfV, localCap);
     }
 
     /**
-     * The anchor at the exact centre of a region's face.
+     * The anchor at the exact centre of a region's face, on the field box face itself.
      *
      * <p>The honest fallback for a committed impact that carries no ship-local point — a caller
      * that resolved energy without ever classifying a position. Presentation still shows the right
      * face; it simply cannot show where on it, and drawing at the centre says that rather than
-     * inventing a location.
+     * inventing a location. With no impact depth to hug, the anchor stays on the box face.
      *
      * @param geometry the field box
      * @param region the region

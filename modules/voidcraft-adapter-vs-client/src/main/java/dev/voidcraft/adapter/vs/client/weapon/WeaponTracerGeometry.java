@@ -113,12 +113,13 @@ public final class WeaponTracerGeometry {
         Vector3d unitRight = unitPerpendicular(origin, endpoint);
         Tracer core = ribbonAt(origin, endpoint, unitRight, style.coreHalfWidthMetres());
         Tracer glow = ribbonAt(origin, endpoint, unitRight, style.glowHalfWidthMetres());
+        Tracer halo = ribbonAt(origin, endpoint, unitRight, style.haloHalfWidthMetres());
         Tracer distant = ribbonAt(
                 origin, endpoint, unitRight,
                 distantHalfWidthMetres(style, origin, endpoint, screenSpaceFloor));
         Billboard muzzle = billboard(origin, style.muzzleFlashHalfSizeMetres());
         Billboard impact = billboard(endpoint, style.impactFlashHalfSizeMetres());
-        return new Layered(core, glow, distant, muzzle, impact);
+        return new Layered(core, glow, halo, distant, muzzle, impact);
     }
 
     /**
@@ -232,9 +233,14 @@ public final class WeaponTracerGeometry {
      */
     public enum Layer {
         /**
-         * The wide, dim, coloured outer ribbon. Emitted first only so a reader meets the layers in
-         * the order they are conceived; the renderer's additive blend is order-independent, so
-         * nothing depends on it.
+         * The widest, faintest layer: a bloom of the kind's colour either side of the glow, drawn
+         * feathered so it has no edge. What makes a beam read as light rather than as a line.
+         */
+        HALO,
+        /**
+         * The wide, dim, coloured outer ribbon, drawn feathered from its centreline to nothing at its
+         * edge. Emitted after the halo only so a reader meets the layers in the order they are
+         * conceived; the renderer's additive blend is order-independent, so nothing depends on it.
          */
         GLOW,
         /**
@@ -263,7 +269,7 @@ public final class WeaponTracerGeometry {
             return switch (this) {
                 case CORE -> style.coreColorArgb();
                 case DISTANT -> style.distantColorArgb();
-                case GLOW, MUZZLE_FLASH, IMPACT_FLASH -> style.glowColorArgb();
+                case HALO, GLOW, MUZZLE_FLASH, IMPACT_FLASH -> style.glowColorArgb();
             };
         }
 
@@ -282,6 +288,7 @@ public final class WeaponTracerGeometry {
             return switch (this) {
                 case CORE -> style.coreAlphaScale();
                 case GLOW -> style.glowAlphaScale();
+                case HALO -> style.haloAlphaScale();
                 case DISTANT -> style.distantAlphaScale();
                 case MUZZLE_FLASH, IMPACT_FLASH -> 1.0;
             };
@@ -374,8 +381,11 @@ public final class WeaponTracerGeometry {
      * @param b the second corner
      * @param c the third corner
      * @param d the fourth corner
+     * @param feathered whether {@code c} and {@code d} are an outer edge the renderer draws at zero
+     *     alpha, so the quad fades from its {@code a}–{@code b} edge to nothing: half of a ribbon
+     *     with a soft edge rather than a hard one
      */
-    public record Quad(Layer layer, Vector3d a, Vector3d b, Vector3d c, Vector3d d) {
+    public record Quad(Layer layer, Vector3d a, Vector3d b, Vector3d c, Vector3d d, boolean feathered) {
 
         public Quad {
             Objects.requireNonNull(layer, "layer");
@@ -383,6 +393,19 @@ public final class WeaponTracerGeometry {
             Objects.requireNonNull(b, "b");
             Objects.requireNonNull(c, "c");
             Objects.requireNonNull(d, "d");
+        }
+
+        /**
+         * An unfeathered quad: every corner at the layer's own alpha.
+         *
+         * @param layer which layer this quad belongs to
+         * @param a the first corner
+         * @param b the second corner
+         * @param c the third corner
+         * @param d the fourth corner
+         */
+        public Quad(Layer layer, Vector3d a, Vector3d b, Vector3d c, Vector3d d) {
+            this(layer, a, b, c, d, false);
         }
     }
 
@@ -423,20 +446,24 @@ public final class WeaponTracerGeometry {
     }
 
     /**
-     * One discharge's whole geometry: two concentric ribbons and two flashes.
+     * One discharge's whole geometry: three concentric ribbons, a far-field fallback, and two
+     * flashes.
      *
      * @param core the hot inner ribbon
-     * @param glow the coloured outer ribbon, sharing the core's centreline
+     * @param glow the coloured ribbon around it, sharing the core's centreline
+     * @param halo the faint bloom around the glow, sharing the same centreline
+     * @param distant the single ribbon the far-field fallback draws
      * @param muzzleFlash the flash at the mount
      * @param impactFlash the flash at the terminus
      */
     public record Layered(
-            Tracer core, Tracer glow, Tracer distant, Billboard muzzleFlash,
+            Tracer core, Tracer glow, Tracer halo, Tracer distant, Billboard muzzleFlash,
             Billboard impactFlash) {
 
         public Layered {
             Objects.requireNonNull(core, "core");
             Objects.requireNonNull(glow, "glow");
+            Objects.requireNonNull(halo, "halo");
             Objects.requireNonNull(distant, "distant");
             Objects.requireNonNull(muzzleFlash, "muzzleFlash");
             Objects.requireNonNull(impactFlash, "impactFlash");
@@ -448,15 +475,16 @@ public final class WeaponTracerGeometry {
          * <p>This is the one place the per-frame cost of the effect is decided, which is why the
          * headroom test can assert a bound on it without a client running: at
          * {@link WeaponBeamDetail#FULL} it is at most
-         * {@link WeaponTracerStyle#QUADS_PER_TRACER} quads, at
-         * {@link WeaponBeamDetail#CORE_ONLY} one, and at {@link WeaponBeamDetail#CULLED} none.
+         * {@link WeaponTracerStyle#QUADS_PER_TRACER} quads — the halo and glow as two feathered
+         * halves each, the core, and two flashes — at {@link WeaponBeamDetail#CORE_ONLY} one, and
+         * at {@link WeaponBeamDetail#CULLED} none.
          *
          * <p><b>Why {@code hit} is a parameter.</b> An impact flash on a shot that hit nothing is a
          * bright bloom hanging in vacuum that looks exactly like a hull strike, and this project's
          * rule is that visual feedback derives from authoritative outcomes. The flag arrives on the
          * wire already committed by the server; dropping the quad here rather than fading it in the
-         * renderer makes the miss case structurally unable to draw one. A miss is therefore three
-         * quads at {@code FULL}, not four.
+         * renderer makes the miss case structurally unable to draw one. A miss is therefore one
+         * quad fewer at {@code FULL} than a hit.
          *
          * @param detail how much of the effect to draw
          * @param hit whether the server resolved this shot as finding a solid cell
@@ -472,17 +500,31 @@ public final class WeaponTracerGeometry {
                 // WeaponTracerStyle#distantHalfWidthMetres and #distantColorArgb.
                 return List.of(ribbon(Layer.DISTANT, distant));
             }
-            if (!hit) {
-                return List.of(
-                        ribbon(Layer.GLOW, glow),
-                        ribbon(Layer.CORE, core),
-                        billboardQuad(Layer.MUZZLE_FLASH, muzzleFlash));
+            List<Quad> quads = new java.util.ArrayList<>(WeaponTracerStyle.QUADS_PER_TRACER);
+            feathered(quads, Layer.HALO, halo);
+            feathered(quads, Layer.GLOW, glow);
+            quads.add(ribbon(Layer.CORE, core));
+            quads.add(billboardQuad(Layer.MUZZLE_FLASH, muzzleFlash));
+            if (hit) {
+                quads.add(billboardQuad(Layer.IMPACT_FLASH, impactFlash));
             }
-            return List.of(
-                    ribbon(Layer.GLOW, glow),
-                    ribbon(Layer.CORE, core),
-                    billboardQuad(Layer.MUZZLE_FLASH, muzzleFlash),
-                    billboardQuad(Layer.IMPACT_FLASH, impactFlash));
+            return List.copyOf(quads);
+        }
+
+        /**
+         * A ribbon as two halves, each running from the beam's centreline — at the layer's alpha —
+         * out to one edge at zero, so the layer has no visible edge: it fades into the dark the way
+         * light does. Culling is disabled for this pass; both halves face the viewer anyway, being
+         * built on the same camera-facing perpendicular as every other ribbon.
+         */
+        private static void feathered(List<Quad> quads, Layer layer, Tracer tracer) {
+            // Each half keeps the rotational sense of the whole ribbon's winding (originLeft,
+            // endpointLeft, endpointRight, originRight), starting from its centreline edge, so both
+            // present their front face to the viewer as the whole ribbon does.
+            quads.add(new Quad(layer, new Vector3d(tracer.endpoint()), new Vector3d(tracer.origin()),
+                    tracer.originLeft(), tracer.endpointLeft(), true));
+            quads.add(new Quad(layer, new Vector3d(tracer.origin()), new Vector3d(tracer.endpoint()),
+                    tracer.endpointRight(), tracer.originRight(), true));
         }
 
         /**

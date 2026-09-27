@@ -10,10 +10,6 @@ import org.junit.jupiter.api.Test;
 
 class WeaponTracerStyleTest {
 
-    /** Half widths the single-ribbon WeaponBeamRenderer drew before Issue #149 layered it. */
-    private static final double LEGACY_BEAM_HALF_WIDTH = 0.06;
-    private static final double LEGACY_SPINAL_HALF_WIDTH = 0.18;
-
     private static final WeaponTracerStyle BEAM = WeaponTracerStyle.forKind(WeaponKind.BEAM);
     private static final WeaponTracerStyle SPINAL = WeaponTracerStyle.forKind(WeaponKind.SPINAL);
 
@@ -107,29 +103,34 @@ class WeaponTracerStyleTest {
     }
 
     @Test
-    @DisplayName("a layered discharge is exactly the fill multiplier wider than the ribbon it replaced")
-    void layeredWidthIsTheFillMultiplierOfThePreLayeringWidth() {
-        // The pre-#149 WeaponBeamRenderer drew one ribbon at these half widths. The cap below is
-        // derived from the assumption that layering multiplies that width by exactly
-        // LAYERED_FILL_MULTIPLIER, so this is the assertion that keeps a style edit from quietly
-        // widening the effect past the fill budget the cap was bought with.
-        assertEquals(
-                LEGACY_BEAM_HALF_WIDTH * WeaponTracerStyle.LAYERED_FILL_MULTIPLIER,
-                BEAM.coreHalfWidthMetres() + BEAM.glowHalfWidthMetres(),
-                1.0e-9);
-        assertEquals(
-                LEGACY_SPINAL_HALF_WIDTH * WeaponTracerStyle.LAYERED_FILL_MULTIPLIER,
-                SPINAL.coreHalfWidthMetres() + SPINAL.glowHalfWidthMetres(),
-                1.0e-9);
+    @DisplayName("every beam reads as light: a core inside a glow inside a wider, fainter halo")
+    void everyBeamIsCoreInsideGlowInsideHalo() {
+        for (WeaponKind kind : WeaponKind.values()) {
+            WeaponTracerStyle style = WeaponTracerStyle.forKind(kind);
+            assertTrue(style.haloHalfWidthMetres() > style.glowHalfWidthMetres(), kind + " halo outside the glow");
+            assertTrue(style.haloAlphaScale() < style.glowAlphaScale(), kind + " halo fainter than the glow");
+            assertTrue(style.haloHalfWidthMetres() <= WeaponTracerStyle.MAX_HALO_HALF_WIDTH_METRES,
+                    kind + " halo inside the fill bound");
+            assertTrue(style.glowHalfWidthMetres() >= 0.25,
+                    kind + " glow is a beam of light, not a hairline (the Issue #149 turret glow was 9 cm)");
+        }
     }
 
     @Test
-    @DisplayName("the far-field ribbon is exactly the pre-layering width, so distance costs no more")
+    @DisplayName("a glow that would make a halo past the fill bound is refused")
+    void aHaloPastTheFillBoundIsRefused() {
+        assertThrows(IllegalArgumentException.class, () -> new WeaponTracerStyle(
+                WeaponKind.SPINAL, 0.2, 0.9, 1.4, 2.6, 16L, 8L,
+                0xFFFFF6E8, 0xFFFF8A2A, 1.0, 0.6, 128.0, 20));
+    }
+
+    @Test
+    @DisplayName("the far-field ribbon is the mean of the core and the glow, between the two")
     void farFieldRibbonIsThePreLayeringWidth() {
-        assertEquals(LEGACY_BEAM_HALF_WIDTH, BEAM.distantHalfWidthMetres(), 1.0e-9);
-        assertEquals(LEGACY_SPINAL_HALF_WIDTH, SPINAL.distantHalfWidthMetres(), 1.0e-9);
         for (WeaponKind kind : WeaponKind.values()) {
             WeaponTracerStyle style = WeaponTracerStyle.forKind(kind);
+            assertEquals((style.coreHalfWidthMetres() + style.glowHalfWidthMetres()) / 2.0,
+                    style.distantHalfWidthMetres(), 1.0e-9);
             assertTrue(
                     style.distantHalfWidthMetres() > style.coreHalfWidthMetres(),
                     kind + " far-field ribbon must be wider than the bare core");
@@ -182,15 +183,12 @@ class WeaponTracerStyleTest {
     }
 
     @Test
-    @DisplayName("the live-tracer cap is the pre-layering cap divided by the fill multiplier")
+    @DisplayName("the live-tracer cap and the per-frame quad ceiling are the recorded constants")
     void theCapIsDerivedFromThePreLayeringCap() {
         assertEquals(24, WeaponTracerStyle.PRE_LAYERING_TRACER_CAP, "the cap #149 inherited");
-        assertEquals(12, WeaponTracerStyle.MAX_ACTIVE_TRACERS);
-        assertEquals(
-                WeaponTracerStyle.PRE_LAYERING_TRACER_CAP,
-                WeaponTracerStyle.MAX_ACTIVE_TRACERS * WeaponTracerStyle.LAYERED_FILL_MULTIPLIER,
-                "the division must be exact, or the cap is not the fill budget it claims to be");
-        assertEquals(48, WeaponTracerStyle.MAX_QUADS_PER_FRAME);
+        assertEquals(12, WeaponTracerStyle.MAX_ACTIVE_TRACERS, "kept by the presentation upgrade");
+        assertEquals(7, WeaponTracerStyle.QUADS_PER_TRACER, "halo and glow halves, core, two flashes");
+        assertEquals(84, WeaponTracerStyle.MAX_QUADS_PER_FRAME);
     }
 
     @Test

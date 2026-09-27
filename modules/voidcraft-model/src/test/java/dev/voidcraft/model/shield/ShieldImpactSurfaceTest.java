@@ -62,99 +62,107 @@ class ShieldImpactSurfaceTest {
     }
 
     @Test
-    @DisplayName("an impact lands on the struck face plane, at the box's own offset origin")
-    void anchorLiesOnTheFacePlane() {
+    @DisplayName("an anchor sits just off the struck surface, at the impact's own depth, never past "
+            + "the box face")
+    void anchorHugsTheStruckSurface() {
         ShieldFieldGeometry geometry = offCentreBox();
         for (ShieldRegion region : ShieldRegion.values()) {
-            ShieldSurfaceAnchor anchor = ShieldImpactSurface.anchor(
-                    geometry, region, new ModelPoint(1002.0, 65.0, -1990.0), TUNING);
-            ModelVector offset = anchor.point().minus(geometry.origin());
-            double along = offset.dot(region.outwardAxis());
-            double expected = Math.abs(region.outwardAxis().x()) * geometry.halfExtents().x()
+            ModelPoint impact = new ModelPoint(1002.0, 65.0, -1990.0);
+            ShieldSurfaceAnchor anchor = ShieldImpactSurface.anchor(geometry, region, impact, TUNING);
+            double halfNormal = Math.abs(region.outwardAxis().x()) * geometry.halfExtents().x()
                     + Math.abs(region.outwardAxis().y()) * geometry.halfExtents().y()
                     + Math.abs(region.outwardAxis().z()) * geometry.halfExtents().z();
+            double impactDepth = impact.minus(geometry.origin()).dot(region.outwardAxis());
+            double expected = Math.max(-halfNormal,
+                    Math.min(halfNormal, impactDepth + ShieldImpactSurface.SURFACE_STANDOFF_METRES));
+            double along = anchor.point().minus(geometry.origin()).dot(region.outwardAxis());
             assertEquals(expected, along, EPSILON,
-                    region + " must sit exactly on its own face plane");
+                    region + " must sit the standoff outside the impact, inside the box");
+            assertTrue(along <= halfNormal + EPSILON, region + " must never float past the box face");
         }
     }
 
     @Test
-    @DisplayName("the tangential position of the impact is preserved when it is inside the "
-            + "shrunken rectangle")
+    @DisplayName("an impact outside the box anchors on the box face itself")
+    void anExteriorImpactAnchorsOnTheFace() {
+        ShieldFieldGeometry geometry = offCentreBox();
+        ShieldSurfaceAnchor anchor = ShieldImpactSurface.anchor(
+                geometry, ShieldRegion.FORWARD, new ModelPoint(1002.0, 65.0, -1900.0), TUNING);
+        assertEquals(16.0, anchor.point().minus(geometry.origin()).dot(anchor.outward()), EPSILON);
+    }
+
+    @Test
+    @DisplayName("the tangential position of an impact is preserved, and so is the full cap away "
+            + "from the edges")
     void tangentialPositionIsPreservedInsideTheFace() {
         ShieldFieldGeometry geometry = offCentreBox();
-        // FORWARD's tangents are +X and +Y, with half-extents 8 and 4, and this tuning's cap on
-        // this face is 1.4 m — 3.0 and 2.5 both sit inside the shrunken (half - cap) rectangle.
+        // FORWARD's tangents are +X and +Y, with half-extents 8 and 4; 3.0 and 2.5 are well inside.
         ShieldSurfaceAnchor anchor = ShieldImpactSurface.anchor(
                 geometry, ShieldRegion.FORWARD, new ModelPoint(1003.0, 66.5, -1984.0), TUNING);
         ModelVector offset = anchor.point().minus(geometry.origin());
         assertEquals(3.0, offset.dot(anchor.tangentU()), EPSILON);
         assertEquals(2.5, offset.dot(anchor.tangentV()), EPSILON);
         assertEquals(16.0, offset.dot(anchor.outward()), EPSILON);
+        assertEquals(Math.min(4.0 - 2.5, ShieldImpactSurface.faceCentre(geometry, ShieldRegion.FORWARD, TUNING)
+                .rippleRadiusCapMetres()), anchor.rippleRadiusCapMetres(), EPSILON,
+                "the cap is the tuned one, cut only to the distance to the nearest edge");
     }
 
     @Test
-    @DisplayName("an impact beyond the face's own rectangle is clamped to the half-extent minus "
-            + "the ripple cap, not to the edge itself")
+    @DisplayName("an impact near an edge keeps its place, and its ripple cap shrinks to the edge "
+            + "distance instead of the anchor being pulled toward the middle")
+    void anEdgeImpactKeepsItsPlaceAndShrinksItsCap() {
+        ShieldFieldGeometry geometry = offCentreBox();
+        // FORWARD: tangentU=+X (half 8). 7.0 m along U is a metre from the edge. The anchor used
+        // to be pulled in by the whole cap, which on a big face moved it metres off its crater.
+        ShieldSurfaceAnchor anchor = ShieldImpactSurface.anchor(
+                geometry, ShieldRegion.FORWARD, new ModelPoint(1007.0, 64.0, -1984.0), TUNING);
+        ModelVector offset = anchor.point().minus(geometry.origin());
+        assertEquals(7.0, offset.dot(anchor.tangentU()), EPSILON, "the anchor stays where the hit landed");
+        assertEquals(1.0, anchor.rippleRadiusCapMetres(), EPSILON, "the cap is the metre to the edge");
+        assertTrue(offset.dot(anchor.tangentU()) + anchor.rippleRadiusCapMetres()
+                <= anchor.halfExtentU() + EPSILON, "a full-cap ripple from there stays on the face");
+    }
+
+    @Test
+    @DisplayName("an impact past the face's rectangle is kept inside it by the edge margin, with the "
+            + "cap cut to that margin")
     void anchorIsClampedIntoTheFace() {
         ShieldFieldGeometry geometry = offCentreBox();
         ShieldSurfaceAnchor anchor = ShieldImpactSurface.anchor(
                 geometry, ShieldRegion.FORWARD, new ModelPoint(1099.0, 964.0, -1984.0), TUNING);
         ModelVector offset = anchor.point().minus(geometry.origin());
-        double expectedU = anchor.halfExtentU() - anchor.rippleRadiusCapMetres();
-        double expectedV = anchor.halfExtentV() - anchor.rippleRadiusCapMetres();
-        assertEquals(expectedU, offset.dot(anchor.tangentU()), EPSILON,
-                "clamped to the X half-extent minus the ripple cap");
-        assertEquals(expectedV, offset.dot(anchor.tangentV()), EPSILON,
-                "clamped to the Y half-extent minus the ripple cap");
+        double margin = ShieldImpactSurface.MIN_EDGE_RADIUS_METRES;
+        assertEquals(anchor.halfExtentU() - margin, offset.dot(anchor.tangentU()), EPSILON);
+        assertEquals(anchor.halfExtentV() - margin, offset.dot(anchor.tangentV()), EPSILON);
+        assertEquals(margin, anchor.rippleRadiusCapMetres(), EPSILON);
         assertEquals(8.0, anchor.halfExtentU(), EPSILON);
         assertEquals(4.0, anchor.halfExtentV(), EPSILON);
-        assertTrue(expectedU < anchor.halfExtentU(),
-                "the clamp bound must be strictly inside the face, not at its edge");
-        assertTrue(expectedV < anchor.halfExtentV(),
-                "the clamp bound must be strictly inside the face, not at its edge");
     }
 
     @Test
-    @DisplayName("Issue #176: an impact far past every edge anchors at half minus the cap, on every "
-            + "region, so a full-cap ripple from there stays inside the face")
+    @DisplayName("Issue #176, kept: from any anchor, on every region, a full-cap ripple stays inside "
+            + "the face")
     void farImpactLeavesRoomForAFullCapRippleOnEveryRegion() {
         ShieldFieldGeometry geometry = offCentreBox();
         for (ShieldRegion region : ShieldRegion.values()) {
             ModelVector tangentU = ShieldImpactSurface.tangentU(region);
             ModelVector tangentV = ShieldImpactSurface.tangentV(region);
-            ModelPoint farPast = geometry.origin()
-                    .plus(tangentU.scaled(1.0e6))
-                    .plus(tangentV.scaled(1.0e6))
-                    .plus(region.outwardAxis().scaled(1.0e6));
-            ShieldSurfaceAnchor anchor =
-                    ShieldImpactSurface.anchor(geometry, region, farPast, TUNING);
-            ModelVector offset = anchor.point().minus(geometry.origin());
-            double expectedU = anchor.halfExtentU() - anchor.rippleRadiusCapMetres();
-            double expectedV = anchor.halfExtentV() - anchor.rippleRadiusCapMetres();
-            assertEquals(expectedU, offset.dot(tangentU), EPSILON, region + " tangentU");
-            assertEquals(expectedV, offset.dot(tangentV), EPSILON, region + " tangentV");
-            assertTrue(expectedU + anchor.rippleRadiusCapMetres() <= anchor.halfExtentU() + EPSILON,
-                    region + " a full-cap ripple would cross the tangentU edge");
-            assertTrue(expectedV + anchor.rippleRadiusCapMetres() <= anchor.halfExtentV() + EPSILON,
-                    region + " a full-cap ripple would cross the tangentV edge");
+            for (double reach : new double[] {0.0, 1.0, 2.5, 3.9, 7.9, 1.0e6}) {
+                ModelPoint impact = geometry.origin()
+                        .plus(tangentU.scaled(reach))
+                        .plus(tangentV.scaled(-reach))
+                        .plus(region.outwardAxis().scaled(1.0e6));
+                ShieldSurfaceAnchor anchor = ShieldImpactSurface.anchor(geometry, region, impact, TUNING);
+                ModelVector offset = anchor.point().minus(geometry.origin());
+                double u = Math.abs(offset.dot(tangentU));
+                double v = Math.abs(offset.dot(tangentV));
+                assertTrue(u + anchor.rippleRadiusCapMetres() <= anchor.halfExtentU() + EPSILON,
+                        region + " at " + reach + ": a full-cap ripple would cross the tangentU edge");
+                assertTrue(v + anchor.rippleRadiusCapMetres() <= anchor.halfExtentV() + EPSILON,
+                        region + " at " + reach + ": a full-cap ripple would cross the tangentV edge");
+            }
         }
-    }
-
-    @Test
-    @DisplayName("Issue #176: a point inside the face's own rectangle but outside the shrunken one "
-            + "is now clamped")
-    void pointInsideTheFaceButPastTheShrunkenRectangleIsClamped() {
-        ShieldFieldGeometry geometry = offCentreBox();
-        // FORWARD: tangentU=+X (half 8). The default tuning's cap on this face is 1.4 m, so 7.0 m
-        // along U sat inside the face itself but would have left 1.4 m of a full-cap ripple
-        // hanging past the edge under the old half-only clamp.
-        ShieldSurfaceAnchor anchor = ShieldImpactSurface.anchor(
-                geometry, ShieldRegion.FORWARD, new ModelPoint(1007.0, 66.0, -1984.0), TUNING);
-        ModelVector offset = anchor.point().minus(geometry.origin());
-        double expectedU = anchor.halfExtentU() - anchor.rippleRadiusCapMetres();
-        assertTrue(expectedU < 7.0, "the fixture must actually exercise the tighter bound");
-        assertEquals(expectedU, offset.dot(anchor.tangentU()), EPSILON);
     }
 
     @Test

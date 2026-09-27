@@ -53,6 +53,13 @@ import org.joml.Vector3dc;
  * {@code (0.5, 0.5)} — so a renderer can lay a lattice texture across the patch that stays
  * welded to the hull as the band expands. Field coordinates are ship-local by construction: they
  * depend on the radius and the angle only, never on the transform.
+ *
+ * <p><b>Shell and trailing ring</b> (the shield presentation upgrade). Two more layers make a hit
+ * read as a section of shield lighting up rather than a mark on the plating: the <i>shell</i>, a
+ * disc of lattice on the dome from the anchor out to the glow radius, which a renderer fades to
+ * nothing at its rim, and a <i>trailing ring</i> at {@link #TRAIL_FRACTION} of the band's radius,
+ * so a ripple reads as spreading. Both are built from the same face basis, dome and cap as the band,
+ * so neither can leave the face or become a bubble.
  */
 public final class ShieldRippleGeometry {
 
@@ -64,6 +71,19 @@ public final class ShieldRippleGeometry {
 
     /** Radial quad rows across the band, so the bow shows in the geometry and not only at its edges. */
     public static final int BAND_RINGS = 2;
+
+    /**
+     * Radial quad rows across the shell: the lit section of lattice under the band, a disc from the
+     * anchor out to the glow radius, bowed on the same dome. Three rows are enough for its radial
+     * falloff to read as smooth and for the dome to show in its silhouette.
+     */
+    public static final int SHELL_RINGS = 3;
+
+    /**
+     * Where the trailing ring sits, as a fraction of the leading band's radius. Two rings a
+     * fraction apart are what reads as a ripple spreading from a hit — one ring reads as a hoop.
+     */
+    public static final double TRAIL_FRACTION = 0.55;
 
     /**
      * The dome's height at the anchor as a fraction of the face's ripple cap. Shallow on purpose:
@@ -93,15 +113,15 @@ public final class ShieldRippleGeometry {
     }
 
     /**
-     * Vertices a renderer emits per patch when it draws every layer as quads: four per band quad,
-     * {@link #BAND_RINGS} rows of {@code segments} quads, plus one quad each for the core and the
-     * glow.
+     * Vertices a renderer emits per patch when it draws every layer as quads: four per quad, for
+     * {@link #BAND_RINGS} rows of {@code segments} quads in each of the leading and trailing
+     * rings, {@link #SHELL_RINGS} rows in the shell, and one quad each for the core and the glow.
      *
      * @param segments the ring segment count
      * @return the vertex count, a constant of the segment count alone
      */
     public static int verticesPerPatch(int segments) {
-        return 4 * (BAND_RINGS * segments + 2);
+        return 4 * (2 * BAND_RINGS * segments + SHELL_RINGS * segments + 2);
     }
 
     /**
@@ -215,8 +235,22 @@ public final class ShieldRippleGeometry {
         double glowHalf = Math.min(spec.layers().glowRadiusMetres(), squareLimit);
         Square core = frame.square(coreHalf, lift(0.0, cap) * scale);
         Square glow = frame.square(glowHalf, 0.0);
+
+        double trailOuter = outer * TRAIL_FRACTION;
+        double trailInner = trailOuter * (1.0 - BAND_FRACTION);
+        double[] trailRadii = new double[BAND_RINGS + 1];
+        for (int ring = 0; ring <= BAND_RINGS; ring++) {
+            trailRadii[ring] = trailInner + (trailOuter - trailInner) * ring / BAND_RINGS;
+        }
+        // The shell is the glow's disc, which the spec already holds to the cap; the disc stays on
+        // the face for the same reason the band does.
+        double shellRadius = Math.min(spec.layers().glowRadiusMetres(), cap);
+        double[] shellRadii = new double[SHELL_RINGS + 1];
+        for (int ring = 0; ring <= SHELL_RINGS; ring++) {
+            shellRadii[ring] = ring == SHELL_RINGS ? shellRadius : shellRadius * ring / SHELL_RINGS;
+        }
         return new Patch(centre, outward, segments, ringRadii, ringPositions, ringFields, core,
-                glow);
+                glow, frame.rings(trailRadii, segments), frame.rings(shellRadii, segments));
     }
 
     /**
@@ -260,6 +294,20 @@ public final class ShieldRippleGeometry {
                     + outward.z * alongN;
             fields[index * 2] = 0.5 + 0.5 * alongU / cap;
             fields[index * 2 + 1] = 0.5 + 0.5 * alongV / cap;
+        }
+
+        private Rings rings(double[] radii, int segments) {
+            double[][] positions = new double[radii.length][(segments + 1) * 3];
+            double[][] fields = new double[radii.length][(segments + 1) * 2];
+            for (int ring = 0; ring < radii.length; ring++) {
+                double alongN = lift(radii[ring], cap) * scale;
+                for (int i = 0; i <= segments; i++) {
+                    double angle = 2.0 * Math.PI * i / segments;
+                    write(positions[ring], fields[ring], i,
+                            radii[ring] * Math.cos(angle), radii[ring] * Math.sin(angle), alongN);
+                }
+            }
+            return new Rings(radii.clone(), positions, fields);
         }
 
         private Square square(double half, double alongN) {
@@ -358,6 +406,10 @@ public final class ShieldRippleGeometry {
      * @param ringFields each ring's field coordinates, {@code (segments + 1) * 2} doubles
      * @param core the impact core square, at the top of the dome
      * @param glow the residual glow square, flat on the face
+     * @param trail the trailing ring, {@link #BAND_RINGS} {@code + 1} rings at
+     *     {@link #TRAIL_FRACTION} of the band's radius, inner edge first
+     * @param shell the lit section of lattice, {@link #SHELL_RINGS} {@code + 1} rings from the
+     *     anchor (a degenerate ring of radius zero) out to the glow radius, on the dome
      */
     public record Patch(
             Vector3d centre,
@@ -367,7 +419,9 @@ public final class ShieldRippleGeometry {
             double[][] ringPositions,
             double[][] ringFields,
             Square core,
-            Square glow) {
+            Square glow,
+            Rings trail,
+            Rings shell) {
 
         public Patch {
             Objects.requireNonNull(centre, "centre");
@@ -377,6 +431,11 @@ public final class ShieldRippleGeometry {
             Objects.requireNonNull(ringFields, "ringFields");
             Objects.requireNonNull(core, "core");
             Objects.requireNonNull(glow, "glow");
+            Objects.requireNonNull(trail, "trail");
+            Objects.requireNonNull(shell, "shell");
+            if (trail.count() != BAND_RINGS + 1 || shell.count() != SHELL_RINGS + 1) {
+                throw new IllegalArgumentException("the trail and the shell have the documented rows");
+            }
             if (ringRadii.length != BAND_RINGS + 1 || ringPositions.length != BAND_RINGS + 1
                     || ringFields.length != BAND_RINGS + 1) {
                 throw new IllegalArgumentException("a patch has " + (BAND_RINGS + 1) + " rings");
@@ -448,6 +507,76 @@ public final class ShieldRippleGeometry {
          */
         public double fieldT(int ring, int index) {
             return ringFields[ring][index * 2 + 1];
+        }
+    }
+
+    /**
+     * A set of concentric rings on the dome, each {@code segments + 1} points with the last
+     * repeating the first, so a caller emits closed quad rows between consecutive rings.
+     *
+     * @param radii each ring's distance from the anchor along the face, metres, innermost first
+     * @param positions each ring's points, {@code (segments + 1) * 3} doubles
+     * @param fields each ring's field coordinates, {@code (segments + 1) * 2} doubles
+     */
+    public record Rings(double[] radii, double[][] positions, double[][] fields) {
+
+        public Rings {
+            Objects.requireNonNull(radii, "radii");
+            Objects.requireNonNull(positions, "positions");
+            Objects.requireNonNull(fields, "fields");
+            if (positions.length != radii.length || fields.length != radii.length) {
+                throw new IllegalArgumentException("one point list per radius");
+            }
+        }
+
+        /** @return how many rings */
+        public int count() {
+            return radii.length;
+        }
+
+        /**
+         * @param ring the ring, innermost first
+         * @param index the point index, {@code 0..segments}
+         * @return the world {@code x}
+         */
+        public double x(int ring, int index) {
+            return positions[ring][index * 3];
+        }
+
+        /**
+         * @param ring the ring, innermost first
+         * @param index the point index
+         * @return the world {@code y}
+         */
+        public double y(int ring, int index) {
+            return positions[ring][index * 3 + 1];
+        }
+
+        /**
+         * @param ring the ring, innermost first
+         * @param index the point index
+         * @return the world {@code z}
+         */
+        public double z(int ring, int index) {
+            return positions[ring][index * 3 + 2];
+        }
+
+        /**
+         * @param ring the ring, innermost first
+         * @param index the point index
+         * @return the first field coordinate, {@code [0, 1]}
+         */
+        public double fieldS(int ring, int index) {
+            return fields[ring][index * 2];
+        }
+
+        /**
+         * @param ring the ring, innermost first
+         * @param index the point index
+         * @return the second field coordinate, {@code [0, 1]}
+         */
+        public double fieldT(int ring, int index) {
+            return fields[ring][index * 2 + 1];
         }
     }
 }

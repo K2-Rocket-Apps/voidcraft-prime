@@ -67,10 +67,15 @@ public record ShieldFeedbackTuning(
     }
 
     /**
-     * The shipped defaults: a ripple reaches at most 35% of its face's smaller half-extent and no
-     * more than 6 m, its band lives 30 ticks (1.5 s) before a severity-scaled glow tail of up to
+     * The shipped defaults: a ripple reaches at most 60% of its face's smaller half-extent and no
+     * more than 9 m, its band lives 30 ticks (1.5 s) before a severity-scaled glow tail of up to
      * as long again, hits coalesce within 4 ticks of one another, and a client renders at most
      * six per ship and twenty-four in total.
+     *
+     * <p>The cap was 35% and 6 m until the shield presentation upgrade: small enough that a hit
+     * lit a spot on the plating rather than a section of field, so an absorbed hit read as a
+     * decal. At 60% the struck face lights up across most of its width — a section of shield, as
+     * the reference art draws it — and it is still strictly one face's patch, never a bubble.
      *
      * <p>Six per ship is deliberately one per {@link ShieldRegion}: a ship being hit on every face
      * at once still shows every face, and a face being hit repeatedly still shows one ripple. That
@@ -79,6 +84,6 @@ public record ShieldFeedbackTuning(
      * @return the default bounds
      */
     public static ShieldFeedbackTuning defaults() {
-        return new ShieldFeedbackTuning(350, 6.0, 30, 4, 6, 24);
+        return new ShieldFeedbackTuning(600, 9.0, 30, 4, 6, 24);
     }
 }

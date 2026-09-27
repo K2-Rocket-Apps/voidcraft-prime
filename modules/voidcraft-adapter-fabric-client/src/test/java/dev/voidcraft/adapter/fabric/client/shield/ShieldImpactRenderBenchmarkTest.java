@@ -37,6 +37,14 @@ import org.junit.jupiter.api.Test;
  * {@code 4 × (2 × 15 + 2) = 128} vertices — the Issue #22 budget held exactly, and the per-frame
  * ceiling is unchanged at 3072. {@link #issue22BudgetStillHolds} pins that arithmetic against the
  * renderer's real constant rather than a copy of it.
+ *
+ * <p><b>Re-measured for the shield presentation upgrade.</b> The patch gained a lit shell of lattice
+ * ({@link ShieldRippleGeometry#SHELL_RINGS} rows) and a trailing ring ({@code BAND_RINGS} rows), and
+ * the segment count went to 20 so the leading edge of a nine-metre band is not a visible polygon:
+ * {@code 4 × (2 × 20 + 2 × 20 + 3 × 20 + 2) = 568} vertices a patch, {@code 13 632} a frame at the
+ * 24-effect cap. That is the owner's call to spend for a look, recorded here rather than hidden, and
+ * the property Issue #22 cares about is unchanged: the ceiling is a constant of the caps and the
+ * segment count, never of ship block count or hit rate, and the benchmark still reaches it.
  */
 class ShieldImpactRenderBenchmarkTest {
 
@@ -49,8 +57,11 @@ class ShieldImpactRenderBenchmarkTest {
     /** Vertices a renderer emits per patch, every layer as quads. */
     private static final int VERTICES_PER_PATCH = ShieldRippleGeometry.verticesPerPatch(SEGMENTS);
 
-    /** What one flat annulus cost before Issue #150: 32 segments of one quad each. */
-    private static final int ISSUE_22_VERTICES_PER_EFFECT = 32 * 4;
+    /**
+     * What one patch costs since the presentation upgrade: two banded rings and the shell at 20
+     * segments, plus two squares.
+     */
+    private static final int UPGRADED_VERTICES_PER_EFFECT = 4 * (2 * 2 * 20 + 3 * 20 + 2);
 
     private static ShieldSurfaceAnchor anchor(ShieldRegion region) {
         return ShieldImpactSurface.faceCentre(ShieldFieldGeometry.standard(), region, TUNING);
@@ -108,17 +119,16 @@ class ShieldImpactRenderBenchmarkTest {
     }
 
     @Test
-    @DisplayName("the layered patch costs no more vertices than the flat annulus it replaced")
+    @DisplayName("the upgraded patch costs exactly its recorded budget, a constant of the caps")
     void issue22BudgetStillHolds() {
         assertTrue(SEGMENTS >= ShieldRippleGeometry.MIN_SEGMENTS
                 && SEGMENTS <= ShieldRippleGeometry.MAX_SEGMENTS,
                 "the renderer's segment count stays inside the geometry's bounded range");
-        assertEquals(ISSUE_22_VERTICES_PER_EFFECT, VERTICES_PER_PATCH,
-                "Issue #150 pays for the bow's rows and the two layer squares out of the segment "
-                        + "count: " + SEGMENTS + " segments × " + ShieldRippleGeometry.BAND_RINGS
-                        + " rows × 4 + 2 squares × 4 must equal the old 32 × 4");
-        assertEquals(3072, VERTICES_PER_PATCH * TUNING.maxActiveTotal(),
-                "the per-frame ceiling at the total cap is the number Issue #22 recorded");
+        assertEquals(UPGRADED_VERTICES_PER_EFFECT, VERTICES_PER_PATCH,
+                "the shell, both rings and the two squares at " + SEGMENTS + " segments must cost "
+                        + "the recorded budget; a change here is a budget change, not a detail");
+        assertEquals(13_632, VERTICES_PER_PATCH * TUNING.maxActiveTotal(),
+                "the per-frame ceiling at the total cap is the number this class records");
     }
 
     @Test
@@ -147,7 +157,9 @@ class ShieldImpactRenderBenchmarkTest {
                         // Count what a renderer that draws every layer as quads would emit, from
                         // the geometry itself rather than from the formula, so the two cannot
                         // drift apart unnoticed.
-                        vertices += 4L * ((patch.rings() - 1) * patch.segments() + 2);
+                        vertices += 4L * ((patch.rings() - 1) * patch.segments()
+                                + (patch.trail().count() - 1) * patch.segments()
+                                + (patch.shell().count() - 1) * patch.segments() + 2);
                     }
                 }
                 assertTrue(vertices <= maxVerticesPerFrame,

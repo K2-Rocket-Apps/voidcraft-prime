@@ -40,10 +40,16 @@ import net.minecraft.server.MinecraftServer;
  */
 public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook {
 
+    /** How many ships' last impact points the hook remembers; the oldest is forgotten first. */
+    static final int REMEMBERED_SHIPS = 256;
+
     private final MinecraftServer server;
     private final VsShipAdapter ships;
     private final ShieldSystem shields;
     private final ShieldFeedbackTuning tuning;
+
+    /** Where each region of each ship was last struck; see {@link ShieldStrikeMemory}. */
+    private final ShieldStrikeMemory lastStruck = new ShieldStrikeMemory(REMEMBERED_SHIPS);
 
     /**
      * @param server the running server, used to find the players near an impact
@@ -65,6 +71,9 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
     @Override
     public void onShieldImpact(ShieldImpactEvent event) {
         Objects.requireNonNull(event, "event");
+        // Remembered even for a hit the wire refuses: the point is where the region was struck,
+        // which is no secret, and a later collapse or recovery there still has a real place to be.
+        lastStruck.remember(event.ship(), event.region(), event.anchor());
         if (!broadcasts(event.severity())) {
             return;
         }
@@ -132,15 +141,13 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
     public void onShieldFailure(ShieldFailureEvent event) {
         Objects.requireNonNull(event, "event");
         // A collapse that no impact caused — Issue #21's overcharge stress path — is still a
-        // collapse the crew and anyone watching should see. It is anchored at the region's face
-        // centre because there is no impact point to anchor it at, which is the honest answer
-        // rather than a fabricated one.
-        //
-        // Issue #151 adds recovery and the sustained-overload pair on the same face-centre anchor,
-        // for the same reason: none of the three has an impact point either. Trips and component
-        // damage remain deliberately unrendered here — they are ongoing conditions the bridge
-        // alert model already carries, not momentary or standing exterior state, and Issue #21's
-        // fires and sparks remain a later issue.
+        // collapse the crew and anyone watching should see, and Issue #151 adds recovery and the
+        // sustained-overload pair. None of the three has an impact point of its own, so each is
+        // shown where the region was last struck, and only at the face centre when it never was.
+        // They used to be drawn at the face centre always, which on a big face put a recovery and
+        // a strain patch metres from every crater the fighting had dug. Trips and component damage
+        // remain deliberately unrendered here — they are ongoing conditions the bridge alert model
+        // already carries, not momentary or standing exterior state.
         ShieldImpactSeverity severity;
         boolean collapsed;
         ShieldPresentationTransition transition;
@@ -151,6 +158,13 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
                 transition = ShieldPresentationTransition.IMPACT;
             }
             case RECOVERY -> {
+                if (!hasEmitters(event.ship(), event.region())) {
+                    // The simulation lifts a collapse after its countdown whether or not anything
+                    // is left to generate a field; a region with no emitters comes back empty.
+                    // Showing "restored" there is a false signal, so the exterior says nothing and
+                    // the bridge alerts, which read the region's real state, carry it.
+                    return;
+                }
                 severity = ShieldImpactSeverity.NONE;
                 collapsed = false;
                 transition = ShieldPresentationTransition.RECOVERY;
@@ -169,8 +183,26 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
                 return;
             }
         }
-        anchorAtFaceCentre(event.ship(), event.region()).ifPresent(anchor ->
+        anchorFor(event.ship(), event.region()).ifPresent(anchor ->
                 send(event.ship(), anchor, severity, collapsed, transition));
+    }
+
+    /**
+     * Where a region-level transition is shown: where that region was last struck, or its face
+     * centre when it never was.
+     *
+     * @param ship the ship
+     * @param region the region
+     * @return the anchor, empty when the ship has no bank
+     */
+    Optional<ShieldSurfaceAnchor> anchorFor(ShipKey ship, ShieldRegion region) {
+        Optional<ShieldSurfaceAnchor> struck = lastStruck.lastStruck(ship, region);
+        return struck.isPresent() ? struck : anchorAtFaceCentre(ship, region);
+    }
+
+    private boolean hasEmitters(ShipKey ship, ShieldRegion region) {
+        ShieldResult<ShieldBankSnapshot> bank = shields.snapshot(ship);
+        return bank.isAvailable() && !bank.orElseThrow().region(region).emitters().isEmpty();
     }
 
     private Optional<ShieldSurfaceAnchor> anchorAtFaceCentre(ShipKey ship, ShieldRegion region) {

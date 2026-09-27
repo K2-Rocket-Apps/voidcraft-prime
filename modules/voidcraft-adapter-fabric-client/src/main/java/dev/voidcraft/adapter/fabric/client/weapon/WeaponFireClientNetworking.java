@@ -115,8 +115,10 @@ public final class WeaponFireClientNetworking {
         }
         RandomSource random = client.level.getRandom();
         for (int spark = 0; spark < granted; spark++) {
+            // Mostly white-blue electric sparks, with every third an ember: the hot orange spray
+            // the reference art throws off a beam strike, from vanilla's own lava particle.
             client.level.addParticle(
-                    ParticleTypes.ELECTRIC_SPARK,
+                    spark % 3 == 2 ? ParticleTypes.LAVA : ParticleTypes.ELECTRIC_SPARK,
                     endpoint.x, endpoint.y, endpoint.z,
                     signedUnit(random) * SPARK_SPEED_BLOCKS_PER_TICK,
                     signedUnit(random) * SPARK_SPEED_BLOCKS_PER_TICK,

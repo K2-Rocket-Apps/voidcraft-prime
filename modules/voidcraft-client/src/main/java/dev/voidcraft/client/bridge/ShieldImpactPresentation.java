@@ -37,7 +37,7 @@ public final class ShieldImpactPresentation {
     private static final double CORE_RADIUS_FRACTION = 0.35;
 
     /** How much of the flash intensity the residual glow holds. */
-    private static final double RESIDUAL_GLOW_FRACTION = 0.35;
+    private static final double RESIDUAL_GLOW_FRACTION = 0.55;
 
     /** Ticks one full pulse of the sustained-overload flicker takes. */
     private static final int OVERLOAD_FLICKER_PERIOD_TICKS = 7;
@@ -150,6 +150,44 @@ public final class ShieldImpactPresentation {
     }
 
     /**
+     * How much of the struck section's brightness it gives up over the band's lifetime, before the
+     * glow tail takes it the rest of the way: the section flares with the hit and eases as the
+     * wavefront crosses it, rather than holding flat and then fading.
+     */
+    public static final double SHELL_EASE = 0.35;
+
+    /**
+     * How far the expanding band reaches, as a fraction of the face's ripple cap.
+     *
+     * <p>Every drawable severity reaches a visible distance — a light hit is still a ring you can
+     * see crossing the field, not a pinprick — and a heavier one reaches further, so radius still
+     * reads severity alongside colour. {@code NONE} reaches nowhere.
+     *
+     * @param severity the committed outcome
+     * @return the reach, in {@code [0, 1]}
+     */
+    public static double bandReach(ShieldImpactSeverity severity) {
+        Objects.requireNonNull(severity, "severity");
+        double base = baseIntensity(severity);
+        return base <= 0.0 ? 0.0 : 0.45 + 0.55 * base;
+    }
+
+    /**
+     * How much of the face the struck section of field lights up, as a fraction of the ripple cap.
+     *
+     * <p>Wider than the band, so the band crosses a lit section of lattice as it spreads — the
+     * section of shield the reference art draws around a hit — and still one face's patch.
+     *
+     * @param severity the committed outcome
+     * @return the reach, in {@code [0, 1]}
+     */
+    public static double shellReach(ShieldImpactSeverity severity) {
+        Objects.requireNonNull(severity, "severity");
+        double base = baseIntensity(severity);
+        return base <= 0.0 ? 0.0 : 0.6 + 0.4 * base;
+    }
+
+    /**
      * Whether the region's exterior field should render a collapse-specific effect rather than an
      * ordinary ripple.
      *
@@ -203,8 +241,8 @@ public final class ShieldImpactPresentation {
     /**
      * Half-size of the impact core in {@code [0, 1]}, relative to the face's ripple cap.
      *
-     * <p>Strictly smaller than {@link #rippleRadius} for every drawable severity, so the core
-     * always sits inside the band's final extent rather than being the band.
+     * <p>Strictly smaller than {@link #bandReach} for every drawable severity, so the core always
+     * sits inside the band's final extent rather than being the band.
      *
      * @param severity the committed outcome
      * @return the core radius scalar

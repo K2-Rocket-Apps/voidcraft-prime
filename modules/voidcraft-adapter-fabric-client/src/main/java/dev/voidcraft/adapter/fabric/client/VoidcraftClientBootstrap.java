@@ -145,7 +145,9 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
             // keeps that frame clean is WeaponBeamRenderer skipping any tracer whose ship id the
             // new level does not have — this reset is what stops it lingering afterwards.
             WeaponFireClientState.observeLevel(client.level);
+            ShieldImpactClientState.observeLevel(client.level);
             ShieldImpactClientState.advanceTick();
+            ShieldImpactClientState.pruneAbsentShips(client.level);
             HullImpactClientState.advanceTick();
             WeaponFireClientState.advanceTick();
             // False on a client tick that did not complete a projectile clock tick, which only

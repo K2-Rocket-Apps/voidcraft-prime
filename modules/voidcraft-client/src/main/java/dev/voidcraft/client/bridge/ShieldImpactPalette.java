@@ -47,6 +47,17 @@ public final class ShieldImpactPalette {
     /** The Okabe & Ito set's remaining member, bluish green: recovery's colour-safe counterpart. */
     private static final int RECOVERY_SAFE = 0x009E73;
 
+    /**
+     * The field itself, as the struck section of lattice lights up: an electric blue, the colour a
+     * standing shield is drawn in whatever hit it, so the severity ramp stays on the band and core
+     * while the section reads as <i>shield</i>. Only an overflow or a collapse turns the section
+     * itself their colour, because then the field is what is failing.
+     */
+    private static final int FIELD_DEFAULT = 0x3FA9FF;
+
+    /** Okabe & Ito's sky blue: the field's colour-safe counterpart, lighter than the safe ramp's blue. */
+    private static final int FIELD_SAFE = 0x56B4E9;
+
     private static final int MIN_ALPHA = 0x18;
 
     /** How far the impact core's colour is pulled toward white, so it reads as hot. */
@@ -123,6 +134,35 @@ public final class ShieldImpactPalette {
         int green = whiten((base >> 8) & 0xFF);
         int blue = whiten(base & 0xFF);
         return (alpha(opacity) << 24) | (red << 16) | (green << 8) | blue;
+    }
+
+    /**
+     * The opaque RGB the struck section of field reads as for this viewer: the field's own blue
+     * while it holds, and the severity's colour once it is overflowing or collapsing.
+     *
+     * @param severity the committed outcome
+     * @param config the viewer's accessibility settings
+     * @return a packed {@code 0x00RRGGBB} value
+     */
+    public static int fieldRgb(ShieldImpactSeverity severity, AccessibilityConfig config) {
+        Objects.requireNonNull(severity, "severity");
+        Objects.requireNonNull(config, "config");
+        return switch (severity) {
+            case OVERLOAD, COLLAPSE -> rgb(severity, config);
+            case NONE, WEAK, HEAVY -> config.colorSafePalette() ? FIELD_SAFE : FIELD_DEFAULT;
+        };
+    }
+
+    /**
+     * {@link #fieldRgb} with the same alpha rule as {@link #argb}.
+     *
+     * @param severity the committed outcome
+     * @param config the viewer's accessibility settings
+     * @param opacity the section's current opacity in {@code [0, 1]}
+     * @return a packed {@code 0xAARRGGBB} value
+     */
+    public static int fieldArgb(ShieldImpactSeverity severity, AccessibilityConfig config, double opacity) {
+        return (alpha(opacity) << 24) | fieldRgb(severity, config);
     }
 
     /**

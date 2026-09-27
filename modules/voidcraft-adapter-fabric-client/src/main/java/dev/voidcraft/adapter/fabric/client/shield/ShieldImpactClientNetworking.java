@@ -8,6 +8,7 @@ import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.shield.ShieldImpactAnchors;
 import dev.voidcraft.client.shield.ShieldImpactEffects;
+import dev.voidcraft.client.shield.ShieldPresentationKind;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldPresentationTransition;
 import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
@@ -15,6 +16,7 @@ import java.util.Optional;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.particles.ParticleTypes;
 import org.joml.Matrix4dc;
 import org.joml.Vector3d;
 
@@ -115,6 +117,63 @@ public final class ShieldImpactClientNetworking {
             // Issue #151 kind, and the volume it carries has already been through the viewer's
             // accessibility damping — a muted viewer, or a zero-volume clear, gets no play at all.
             CombatAudioClient.play(client.level, CombatAudio.shield(cue), at);
+            sparks(client, cue, transform.get(), anchor, at);
+        }
+    }
+
+    /** How fast a spark leaves the field, in blocks per tick. */
+    private static final double SPARK_SPEED = 0.35;
+
+    /**
+     * A burst of sparks off the field where a hit landed, thrown outward along the struck face's
+     * normal and scattered across it: the spray the reference art draws at every impact.
+     *
+     * <p>Only for a hit — an absorption or a collapse — never for a recovery or a strain edge, which
+     * are not impacts. The count rises with severity, halves for a viewer who asked for reduced
+     * flashes, and is metered by the store's spark budget, so a barrage costs a constant. The
+     * position is the committed anchor on the struck face, the same point the ripple is drawn at.
+     */
+    private static void sparks(
+            Minecraft client,
+            ShieldImpactEffects.ImpactCue cue,
+            Matrix4dc shipToWorld,
+            ShieldSurfaceAnchor anchor,
+            Vector3d at) {
+        if (cue.kind() != ShieldPresentationKind.ABSORPTION
+                && cue.kind() != ShieldPresentationKind.COLLAPSE) {
+            return;
+        }
+        int requested = switch (cue.severity()) {
+            case NONE -> 0;
+            case WEAK -> 5;
+            case HEAVY -> 9;
+            case OVERLOAD -> 11;
+            case COLLAPSE -> 16;
+        };
+        if (AccessibilityHolder.get().flashReduced()) {
+            requested /= 2;
+        }
+        int granted = ShieldImpactClientState.grantSparks(requested);
+        if (granted <= 0 || client.level == null) {
+            return;
+        }
+        Vector3d normal = shipToWorld.transformDirection(new Vector3d(
+                anchor.outward().x(), anchor.outward().y(), anchor.outward().z())).normalize();
+        Vector3d u = shipToWorld.transformDirection(new Vector3d(
+                anchor.tangentU().x(), anchor.tangentU().y(), anchor.tangentU().z())).normalize();
+        Vector3d v = shipToWorld.transformDirection(new Vector3d(
+                anchor.tangentV().x(), anchor.tangentV().y(), anchor.tangentV().z())).normalize();
+        for (int spark = 0; spark < granted; spark++) {
+            // Deterministic spread from the spark's index: presentation variation, never a claim.
+            double angle = spark * 2.399963;
+            double spread = 0.35 + 0.65 * ((spark * 37 % 11) / 10.0);
+            double cos = Math.cos(angle) * SPARK_SPEED * spread;
+            double sin = Math.sin(angle) * SPARK_SPEED * spread;
+            double vx = normal.x * SPARK_SPEED + u.x * cos + v.x * sin;
+            double vy = normal.y * SPARK_SPEED + u.y * cos + v.y * sin;
+            double vz = normal.z * SPARK_SPEED + u.z * cos + v.z * sin;
+            client.level.addParticle(spark % 3 == 2 ? ParticleTypes.CRIT : ParticleTypes.ELECTRIC_SPARK,
+                    at.x, at.y, at.z, vx, vy, vz);
         }
     }
 

@@ -520,7 +520,10 @@ class ShieldRippleGeometryTest {
             ShieldRippleGeometry.Patch patch = ShieldRippleGeometry.build(
                     movingAndRotated(), spec(ShieldRegion.AFT), 0.0, segments);
             int bandQuads = (patch.rings() - 1) * patch.segments();
-            assertEquals(4 * (bandQuads + 2), ShieldRippleGeometry.verticesPerPatch(segments),
+            int trailQuads = (patch.trail().count() - 1) * patch.segments();
+            int shellQuads = (patch.shell().count() - 1) * patch.segments();
+            assertEquals(4 * (bandQuads + trailQuads + shellQuads + 2),
+                    ShieldRippleGeometry.verticesPerPatch(segments),
                     "the formula the benchmark budgets with must match the geometry it draws");
         }
     }
