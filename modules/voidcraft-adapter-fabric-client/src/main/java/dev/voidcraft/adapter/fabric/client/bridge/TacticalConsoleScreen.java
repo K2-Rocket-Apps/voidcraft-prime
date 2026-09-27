@@ -208,8 +208,8 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     /**
      * A key that sends a fire or launch press. It answers the mouse only: a vanilla button keeps focus
      * after a click and fires again on Space or Enter, so a key pressed with the console open would
-     * re-send the last Fire or Launch — a launch nobody meant, which is how "the torpedo fires on its
-     * own" happens. Every such press now reaches the seat's fire results, named by slot, too.
+     * re-send the last Fire or Launch — a launch nobody meant, which is how a torpedo seemed to fire on its
+     * own. Every such press now reaches the seat's fire results, named by slot, too.
      */
     private Button firingButton(TacticalConsolePanel.Slot slot, Component label, Component tooltip,
             java.util.function.IntSupplier buttonId) {
