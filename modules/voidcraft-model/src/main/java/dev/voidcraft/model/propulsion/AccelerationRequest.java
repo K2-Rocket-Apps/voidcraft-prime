@@ -15,19 +15,66 @@ import java.util.Objects;
  * against the tick's committed mass and inertia, so the same request on a heavier or lopsided
  * ship demands more force and different torque without the caller knowing anything changed.
  *
- * @param linearMetresPerSecondSquared demanded linear acceleration on ship axes
+ * <p><b>Support is not a maneuver.</b> {@link #supportMetresPerSecondSquared} is the part of the
+ * linear ask that only holds the hull up against gravity (the Helm's hover assist). It is force the
+ * actuators have to find like any other, so it is in {@link #demandedWrench}; but it is not a
+ * direction the pilot asked to go, so it is left out of {@link #maneuverForce}, which is what a
+ * main engine's alignment cone judges. Without the split a ship in gravity could never use a main
+ * engine at all: forward stick plus one gravity of support points 27 degrees off the bow, outside
+ * a 15 degree cone, and the engines built to push her forward would sit out every forward press.
+ *
+ * @param linearMetresPerSecondSquared demanded linear acceleration on ship axes: the maneuver
  * @param angularRadiansPerSecondSquared demanded angular acceleration on ship axes
+ * @param supportMetresPerSecondSquared linear acceleration asked for only to carry the hull's
+ *     weight, on ship axes; zero when no hover assist is armed
  */
 public record AccelerationRequest(
-        ModelVector linearMetresPerSecondSquared, ModelVector angularRadiansPerSecondSquared) {
+        ModelVector linearMetresPerSecondSquared,
+        ModelVector angularRadiansPerSecondSquared,
+        ModelVector supportMetresPerSecondSquared) {
 
     /** No demanded motion: what an idle helm asks for. */
     public static final AccelerationRequest ZERO =
-            new AccelerationRequest(ModelVector.ZERO, ModelVector.ZERO);
+            new AccelerationRequest(ModelVector.ZERO, ModelVector.ZERO, ModelVector.ZERO);
 
     public AccelerationRequest {
         Objects.requireNonNull(linearMetresPerSecondSquared, "linearMetresPerSecondSquared");
         Objects.requireNonNull(angularRadiansPerSecondSquared, "angularRadiansPerSecondSquared");
+        Objects.requireNonNull(supportMetresPerSecondSquared, "supportMetresPerSecondSquared");
+    }
+
+    /**
+     * A request with no weight support.
+     *
+     * @param linearMetresPerSecondSquared demanded linear acceleration on ship axes
+     * @param angularRadiansPerSecondSquared demanded angular acceleration on ship axes
+     */
+    public AccelerationRequest(
+            ModelVector linearMetresPerSecondSquared, ModelVector angularRadiansPerSecondSquared) {
+        this(linearMetresPerSecondSquared, angularRadiansPerSecondSquared, ModelVector.ZERO);
+    }
+
+    /**
+     * The same request without its weight support: what is left when no actuator on the hull can
+     * push against gravity, so the allocator is not asked for a force nothing aboard can give.
+     *
+     * @return this request with zero support
+     */
+    public AccelerationRequest withoutSupport() {
+        return supportMetresPerSecondSquared.length() == 0.0 ? this
+                : new AccelerationRequest(linearMetresPerSecondSquared, angularRadiansPerSecondSquared);
+    }
+
+    /**
+     * The linear force the maneuver alone asks for, without weight support: what a main engine's
+     * alignment cone is judged against.
+     *
+     * @param mass the tick's committed mass
+     * @return the maneuver's force on ship axes
+     */
+    public ModelVector maneuverForce(MassProperties mass) {
+        Objects.requireNonNull(mass, "mass");
+        return linearMetresPerSecondSquared.scaled(mass.massKg());
     }
 
     /**
@@ -47,17 +94,18 @@ public record AccelerationRequest(
         Objects.requireNonNull(mass, "mass");
         Objects.requireNonNull(momentOfInertia, "momentOfInertia");
         return new Wrench(
-                linearMetresPerSecondSquared.scaled(mass.massKg()),
+                linearMetresPerSecondSquared.plus(supportMetresPerSecondSquared).scaled(mass.massKg()),
                 momentOfInertia.times(angularRadiansPerSecondSquared));
     }
 
     /**
      * Whether this request demands any motion at all.
      *
-     * @return true when both accelerations are zero
+     * @return true when every acceleration, support included, is zero
      */
     public boolean isZero() {
         return linearMetresPerSecondSquared.length() == 0.0
-                && angularRadiansPerSecondSquared.length() == 0.0;
+                && angularRadiansPerSecondSquared.length() == 0.0
+                && supportMetresPerSecondSquared.length() == 0.0;
     }
 }

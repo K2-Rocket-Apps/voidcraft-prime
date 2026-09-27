@@ -342,7 +342,9 @@ public final class HelmSystem implements ShipLifecycleListener {
             journalTransition(ship.ship(), tick, session, "helm:allocator");
             return HelmResult.unavailable(HelmFault.of(HelmFaultCode.ALLOCATOR_FAILED, ship));
         }
-        AccelerationRequest demand = session.token.isEmpty()
+        // A helm nobody holds asks for nothing — unless the ship was carrying her own weight when
+        // the pilot let go, in which case she holds station (clearControl) rather than falling.
+        AccelerationRequest demand = session.token.isEmpty() && !session.intent.assists().hover()
                 ? AccelerationRequest.ZERO
                 : FlightController.demand(
                         session.intent, bound.kinematics(), session.gains, session.lockedHeading);
@@ -603,7 +605,10 @@ public final class HelmSystem implements ShipLifecycleListener {
 
     private static void clearControl(Session session, HelmStatus status) {
         session.token = Optional.empty();
-        session.intent = HelmIntent.IDLE;
+        // A pilot who walks away from a ship in the air leaves her holding station — stick centred,
+        // velocity damped, weight carried — not falling out of the sky because a lease ended. A ship
+        // that was never carrying her weight (on the ground, or never flown) stays idle.
+        session.intent = session.intent.assists().hover() ? HelmIntent.HOLD : HelmIntent.IDLE;
         session.lastSequence = 0L;
         session.lastAdmittedTick = Optional.empty();
         session.submitsThisTick = 0;

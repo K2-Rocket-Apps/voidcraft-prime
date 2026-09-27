@@ -38,6 +38,10 @@ class DevHelmManeuverParityTest {
         pairs.put("starboard", HelmManeuvers.STARBOARD);
         pairs.put("yawleft", HelmManeuvers.YAW_LEFT);
         pairs.put("yawright", HelmManeuvers.YAW_RIGHT);
+        pairs.put("pitchup", HelmManeuvers.PITCH_UP);
+        pairs.put("pitchdown", HelmManeuvers.PITCH_DOWN);
+        pairs.put("rollleft", HelmManeuvers.ROLL_LEFT);
+        pairs.put("rollright", HelmManeuvers.ROLL_RIGHT);
         pairs.put("stop", HelmManeuvers.ALL_STOP);
         pairs.put("estop", HelmManeuvers.EMERGENCY_STOP);
 

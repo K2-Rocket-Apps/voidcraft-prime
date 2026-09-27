@@ -77,6 +77,14 @@ public final class ThrusterDiscoveryRules {
      */
     public static final double MAIN_ENGINE_CONE_RADIANS = Math.toRadians(15);
 
+    /**
+     * Rated thrust of a freshly placed lift engine, in newtons: a main engine's, because it is the
+     * same machine mounted to hold a hull up. It carries no alignment cone (see
+     * {@link ThrusterTypes#LIFT_ENGINE}), so it answers weight support and vertical maneuvers
+     * whatever else the pilot is asking for.
+     */
+    public static final double LIFT_ENGINE_MAX_THRUST_NEWTONS = MAIN_ENGINE_MAX_THRUST_NEWTONS;
+
     /** Structural hit points every freshly placed actuator starts with. */
     public static final ComponentHealth DEFAULT_HEALTH = new ComponentHealth(100, 100);
 
@@ -113,6 +121,11 @@ public final class ThrusterDiscoveryRules {
                 ThrusterTypes.MAIN_ENGINE,
                 TOPICS,
                 sample -> discover(sample, ThrusterTypes.MAIN_ENGINE));
+        catalog.register(
+                ThrusterTypes.LIFT_ENGINE_BLOCK,
+                ThrusterTypes.LIFT_ENGINE,
+                TOPICS,
+                sample -> discover(sample, ThrusterTypes.LIFT_ENGINE));
     }
 
     /**
@@ -145,9 +158,12 @@ public final class ThrusterDiscoveryRules {
      */
     public static ThrusterExtension defaultExtension(ComponentTypeId typeId, ModelVector thrustAxis) {
         boolean mainEngine = typeId.equals(ThrusterTypes.MAIN_ENGINE);
+        double rating = mainEngine ? MAIN_ENGINE_MAX_THRUST_NEWTONS
+                : typeId.equals(ThrusterTypes.LIFT_ENGINE) ? LIFT_ENGINE_MAX_THRUST_NEWTONS
+                : MANEUVERING_MAX_THRUST_NEWTONS;
         return new ThrusterExtension(
                 typeId,
-                mainEngine ? MAIN_ENGINE_MAX_THRUST_NEWTONS : MANEUVERING_MAX_THRUST_NEWTONS,
+                rating,
                 ActuatorControlState.ENABLED,
                 // Unpowered until the power allocator says otherwise. ADR-0016 attaches actuators
                 // to networks by adjacency, and a thruster bolted to bare hull is attached to
@@ -183,6 +199,7 @@ public final class ThrusterDiscoveryRules {
      */
     public static boolean isActuatorBlock(BlockTypeId block) {
         return ThrusterTypes.MANEUVERING_THRUSTER_BLOCK.equals(block)
-                || ThrusterTypes.MAIN_ENGINE_BLOCK.equals(block);
+                || ThrusterTypes.MAIN_ENGINE_BLOCK.equals(block)
+                || ThrusterTypes.LIFT_ENGINE_BLOCK.equals(block);
     }
 }

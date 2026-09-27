@@ -13,7 +13,8 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 
 /**
- * Registers Issue #130's two placeable propulsion blocks.
+ * Registers the placeable propulsion blocks: Issue #130's thruster and main engine, and the lift
+ * engine that carries a hull's weight.
  *
  * <p>Until this existed, every thruster in the repository came from the {@code /voidcraftdev}
  * fixture rig, which authors components directly — so no player could build a ship that moves.
@@ -30,17 +31,20 @@ public final class PropulsionRegistrations {
 
     public static final Block THRUSTER_BLOCK = thruster(MapColor.COLOR_LIGHT_BLUE, 3.0f, 9.0f);
     public static final Block MAIN_ENGINE_BLOCK = thruster(MapColor.COLOR_BLUE, 3.5f, 10.0f);
+    public static final Block LIFT_ENGINE_BLOCK = thruster(MapColor.COLOR_BLUE, 3.5f, 10.0f);
 
     private PropulsionRegistrations() {
     }
 
-    /** Registers both actuator blocks exactly once at common initialization. */
+    /** Registers every actuator block exactly once at common initialization. */
     public static void registerAll() {
         registerBlock(PropulsionIds.THRUSTER, THRUSTER_BLOCK);
         registerBlock(PropulsionIds.MAIN_ENGINE, MAIN_ENGINE_BLOCK);
+        registerBlock(PropulsionIds.LIFT_ENGINE, LIFT_ENGINE_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
             entries.accept(THRUSTER_BLOCK);
             entries.accept(MAIN_ENGINE_BLOCK);
+            entries.accept(LIFT_ENGINE_BLOCK);
         });
     }
 

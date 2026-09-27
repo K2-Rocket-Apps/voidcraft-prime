@@ -11,14 +11,36 @@ package dev.voidcraft.model.helm;
  * @param damping oppose current linear and angular velocity
  * @param headingHold drive the bow toward a world heading
  * @param velocityMatch drive world linear velocity toward a target
+ * @param hover carry the hull's weight: ask the actuators that can push against gravity for one
+ *     gravity's worth of support on top of the stick, so a ship that has lifted off holds its
+ *     altitude when the stick is centred instead of falling out of the sky. Support is not a
+ *     maneuver: it never admits a main engine's alignment cone (see
+ *     {@link dev.voidcraft.model.propulsion.AccelerationRequest#supportMetresPerSecondSquared})
  */
-public record AssistFlags(boolean damping, boolean headingHold, boolean velocityMatch) {
+public record AssistFlags(boolean damping, boolean headingHold, boolean velocityMatch, boolean hover) {
 
     /** No assists armed. */
-    public static final AssistFlags NONE = new AssistFlags(false, false, false);
+    public static final AssistFlags NONE = new AssistFlags(false, false, false, false);
 
     /** Damping only: the safe default after an emergency stop clears stick. */
-    public static final AssistFlags DAMPING = new AssistFlags(true, false, false);
+    public static final AssistFlags DAMPING = new AssistFlags(true, false, false, false);
+
+    /** Weight support only: what every Helm console maneuver arms. */
+    public static final AssistFlags HOVER = new AssistFlags(false, false, false, true);
+
+    /** Damping and weight support: an emergency stop, or a helm nobody is flying, in the air. */
+    public static final AssistFlags HOLD = new AssistFlags(true, false, false, true);
+
+    /**
+     * The three original assists, without weight support.
+     *
+     * @param damping oppose current linear and angular velocity
+     * @param headingHold drive the bow toward a world heading
+     * @param velocityMatch drive world linear velocity toward a target
+     */
+    public AssistFlags(boolean damping, boolean headingHold, boolean velocityMatch) {
+        this(damping, headingHold, velocityMatch, false);
+    }
 
     /**
      * Whether any assist is armed.
@@ -26,6 +48,6 @@ public record AssistFlags(boolean damping, boolean headingHold, boolean velocity
      * @return true when at least one flag is set
      */
     public boolean any() {
-        return damping || headingHold || velocityMatch;
+        return damping || headingHold || velocityMatch || hover;
     }
 }

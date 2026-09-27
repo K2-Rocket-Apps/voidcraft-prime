@@ -47,6 +47,19 @@ public record HelmIntent(
             AssistFlags.NONE,
             false);
 
+    /**
+     * Station keeping: stick centred, velocity damped, weight carried. What a helm nobody holds
+     * keeps a ship in once she was carrying her own weight.
+     */
+    public static final HelmIntent HOLD = new HelmIntent(
+            ModelVector.ZERO,
+            ModelVector.ZERO,
+            Optional.empty(),
+            Optional.empty(),
+            0.0,
+            AssistFlags.HOLD,
+            false);
+
     private static final double AXIS_LIMIT = 1.0;
     private static final double UNIT_TOLERANCE = 1.0e-9;
     /** Maximum admitted world-velocity target length, in m/s. */

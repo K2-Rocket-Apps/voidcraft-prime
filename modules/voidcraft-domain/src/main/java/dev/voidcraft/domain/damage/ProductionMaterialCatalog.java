@@ -94,6 +94,7 @@ public final class ProductionMaterialCatalog {
                 "survey_array",
                 "thruster",
                 "main_engine",
+                "lift_engine",
                 "reaction_wheel",
                 "bridge_station",
                 "helm_console",

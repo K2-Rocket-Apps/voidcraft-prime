@@ -26,6 +26,7 @@ import dev.voidcraft.model.propulsion.AllocationOutcome;
 import dev.voidcraft.model.propulsion.AllocationResult;
 import dev.voidcraft.model.propulsion.AllocationSettings;
 import dev.voidcraft.model.propulsion.ControlAllocator;
+import dev.voidcraft.model.propulsion.FeasibleActuator;
 import dev.voidcraft.model.propulsion.PropulsionFault;
 import dev.voidcraft.model.propulsion.PropulsionFaultCode;
 import dev.voidcraft.model.propulsion.PropulsionResult;
@@ -35,6 +36,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.telemetry.CausalConsumer;
 import dev.voidcraft.model.telemetry.CausalKind;
 import dev.voidcraft.model.telemetry.CausalOutcome;
@@ -223,9 +225,15 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         AccelerationRequest request = requests.getOrDefault(key, AccelerationRequest.ZERO);
         List<ActuatorSample> samples = samplesOf(key);
         ActuatorGeneration generation = generations.getOrDefault(key, ActuatorGeneration.INITIAL);
-        Wrench demand = request.demandedWrench(kinematics.mass(), kinematics.momentOfInertia());
+        // Alignment judges the maneuver, not the weight support under it (AccelerationRequest).
         ActuatorFeasibility feasibility =
-                ActuatorFeasibility.reduce(samples, demand.forceNewtons());
+                ActuatorFeasibility.reduce(samples, request.maneuverForce(kinematics.mass()));
+        if (!canSupport(feasibility, request.supportMetresPerSecondSquared())) {
+            // Nothing aboard pushes against gravity: asking for support would only report a
+            // residual no actuator can close, and change nothing else the allocator decides.
+            request = request.withoutSupport();
+        }
+        Wrench demand = request.demandedWrench(kinematics.mass(), kinematics.momentOfInertia());
         AllocationSettings settings = AllocationSettings.scaledTo(
                 feasibility.feasible(), kinematics.mass().centreOfMassInModel());
         AllocationResult allocation = ControlAllocator.allocate(
@@ -235,6 +243,22 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         solutions.put(key, solution);
         journalTransition(solution);
         return PropulsionResult.of(solution);
+    }
+
+    /**
+     * Whether any actuator the allocator may use this tick pushes with a component along the
+     * support direction, so weight support is something the hull can actually be asked for.
+     */
+    static boolean canSupport(ActuatorFeasibility feasibility, ModelVector support) {
+        if (support.length() == 0.0) {
+            return false;
+        }
+        for (FeasibleActuator actuator : feasibility.feasible()) {
+            if (actuator.descriptor().thrustDirection().dot(support) > 1e-9) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -519,8 +543,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     }
 
     private boolean isActuator(ComponentRecord record) {
-        return record.typeId().equals(ThrusterTypes.MANEUVERING_THRUSTER)
-                || record.typeId().equals(ThrusterTypes.MAIN_ENGINE);
+        return ThrusterTypes.isActuatorType(record.typeId());
     }
 
     private void markDirty(ShipKey ship) {
@@ -551,7 +574,9 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     }
 
     private static ActuatorClass classOf(ThrusterExtension extension) {
+        // A lift engine is a main engine's family (thrust, plume) without the alignment cone.
         return extension.typeId().equals(ThrusterTypes.MAIN_ENGINE)
+                        || extension.typeId().equals(ThrusterTypes.LIFT_ENGINE)
                 ? ActuatorClass.MAIN_ENGINE
                 : ActuatorClass.MANEUVERING_THRUSTER;
     }

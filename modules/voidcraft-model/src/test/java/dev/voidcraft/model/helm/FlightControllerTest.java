@@ -59,6 +59,40 @@ class FlightControllerTest {
     }
 
     @Test
+    @DisplayName("hover asks for one gravity straight up in the world, as support and not as a maneuver")
+    void hoverSupportsWeightWhateverHerAttitude() {
+        HelmIntent level = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                0.0, AssistFlags.HOVER, false);
+        AccelerationRequest held = FlightController.demand(
+                level, kinematics(WorldVector.ZERO, WorldVector.ZERO), GAINS, Optional.empty());
+        assertEquals(new ModelVector(0, AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED, 0),
+                held.supportMetresPerSecondSquared());
+        assertEquals(ModelVector.ZERO, held.linearMetresPerSecondSquared(), "support is not a maneuver");
+        MassProperties mass = new MassProperties(1000.0, new ModelPoint(8, 8, 8));
+        assertEquals(ModelVector.ZERO, held.maneuverForce(mass), "so it never admits an alignment cone");
+        assertEquals(AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED * 1000.0,
+                held.demandedWrench(mass, new InertiaTensor(1, 0, 0, 0, 1, 0, 0, 0, 1)).forceNewtons().y(), 1e-9,
+                "but it is force the actuators must find");
+
+        // Rolled onto her port side, "up" in the world is her ship-local -X.
+        ShipKinematics rolled = kinematics(WorldVector.ZERO, WorldVector.ZERO);
+        ShipFrame side = new ShipFrame(rolled.frame().dimension(), rolled.frame().modelAnchor(),
+                rolled.frame().worldAnchor(), Rotation.ofAxisAngle(0, 0, 1, Math.PI / 2), 1.0);
+        rolled = new ShipKinematics(rolled.ship(), side, rolled.mass(), rolled.momentOfInertia(),
+                WorldVector.ZERO, WorldVector.ZERO, rolled.sourceTick(), rolled.physTickIndex());
+        ModelVector support = FlightController.demand(level, rolled, GAINS, Optional.empty())
+                .supportMetresPerSecondSquared();
+        WorldVector inWorld = side.toWorld(support);
+        assertEquals(AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED, inWorld.y(), 1e-9);
+        assertEquals(0.0, Math.hypot(inWorld.x(), inWorld.z()), 1e-9);
+
+        HelmIntent none = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                0.0, AssistFlags.NONE, false);
+        assertEquals(ModelVector.ZERO, FlightController.demand(none, kinematics(WorldVector.ZERO, WorldVector.ZERO),
+                GAINS, Optional.empty()).supportMetresPerSecondSquared(), "no hover, no support");
+    }
+
+    @Test
     @DisplayName("emergency stop ignores stick and damps toward rest")
     void emergencyStopIgnoresStick() {
         HelmIntent intent = new HelmIntent(

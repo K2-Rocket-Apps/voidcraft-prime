@@ -38,6 +38,11 @@ public final class HelmManeuvers {
             return new Key(translationKey,
                     BridgeStationBlockEntity.BUTTON_HELM_MANEUVER_BASE + offset);
         }
+
+        private static Key attitude(String translationKey, int offset) {
+            return new Key(translationKey,
+                    BridgeStationBlockEntity.BUTTON_HELM_ATTITUDE_BASE + offset);
+        }
     }
 
     /** Push the hull along ship +Z. */
@@ -63,7 +68,26 @@ public final class HelmManeuvers {
     public static final Key YAW_LEFT = Key.maneuver("voidcraft.helm.yaw_left", 7);
     /** Yaw the hull about ship -Y: the bow swings to starboard. */
     public static final Key YAW_RIGHT = Key.maneuver("voidcraft.helm.yaw_right", 6);
-    /** Stop asking for anything. The hull coasts; it does not brake. */
+    /*
+     * Pitch is rotation about ship +X (port) and roll about ship +Z (the bow), right-handed like
+     * yaw: a positive turn about +X carries the bow down toward -Y, so pitching the bow up is a
+     * negative one; a positive turn about +Z lifts the port side, so rolling to port (the port side
+     * dropping, as a helmsman leaning left would) is a negative one.
+     */
+
+    /** Rotate the hull about ship -X: the bow rises. */
+    public static final Key PITCH_UP = Key.attitude("voidcraft.helm.pitch_up", 0);
+    /** Rotate the hull about ship +X: the bow drops. */
+    public static final Key PITCH_DOWN = Key.attitude("voidcraft.helm.pitch_down", 1);
+    /** Rotate the hull about ship -Z: the port side drops. */
+    public static final Key ROLL_LEFT = Key.attitude("voidcraft.helm.roll_left", 2);
+    /** Rotate the hull about ship +Z: the starboard side drops. */
+    public static final Key ROLL_RIGHT = Key.attitude("voidcraft.helm.roll_right", 3);
+
+    /**
+     * Stop asking for motion. The hull coasts; it does not brake — but she keeps carrying her own
+     * weight, so a ship that has lifted off holds her altitude instead of falling.
+     */
     public static final Key ALL_STOP = Key.maneuver("voidcraft.helm.all_stop", 8);
     /** Latch the emergency stop, which is the only preset that damps velocity. */
     public static final Key EMERGENCY_STOP = new Key(
@@ -91,23 +115,41 @@ public final class HelmManeuvers {
                     Optional.of(translate(FULL, 0, 0));
             case BridgeStationBlockEntity.BUTTON_HELM_MANEUVER_BASE + 6 -> Optional.of(yaw(-FULL));
             case BridgeStationBlockEntity.BUTTON_HELM_MANEUVER_BASE + 7 -> Optional.of(yaw(FULL));
-            case BridgeStationBlockEntity.BUTTON_HELM_MANEUVER_BASE + 8 -> Optional.of(HelmIntent.IDLE);
+            case BridgeStationBlockEntity.BUTTON_HELM_MANEUVER_BASE + 8 -> Optional.of(new HelmIntent(
+                    ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                    0.0, AssistFlags.HOVER, false));
             case BridgeStationBlockEntity.BUTTON_HELM_EMERGENCY_STOP -> Optional.of(new HelmIntent(
                     ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
-                    0.0, AssistFlags.NONE, true));
+                    0.0, AssistFlags.HOVER, true));
+            case BridgeStationBlockEntity.BUTTON_HELM_ATTITUDE_BASE -> Optional.of(rotate(-FULL, 0, 0));
+            case BridgeStationBlockEntity.BUTTON_HELM_ATTITUDE_BASE + 1 -> Optional.of(rotate(FULL, 0, 0));
+            case BridgeStationBlockEntity.BUTTON_HELM_ATTITUDE_BASE + 2 -> Optional.of(rotate(0, 0, -FULL));
+            case BridgeStationBlockEntity.BUTTON_HELM_ATTITUDE_BASE + 3 -> Optional.of(rotate(0, 0, FULL));
             default -> Optional.empty();
         };
     }
 
+    /*
+     * Every console maneuver arms weight support (AssistFlags#hover). A console offers discrete
+     * levers, not a throttle held against gravity, so without it the only way to stay airborne
+     * would be to hold UP and the only thing any other key could do in the air would be to fall.
+     * A hull with nothing that pushes up is unaffected: the propulsion solve drops support it has
+     * no actuator for.
+     */
+
     private static HelmIntent translate(double x, double y, double z) {
         return new HelmIntent(
                 new ModelVector(x, y, z), ModelVector.ZERO, Optional.empty(), Optional.empty(),
-                FULL, AssistFlags.NONE, false);
+                FULL, AssistFlags.HOVER, false);
     }
 
     private static HelmIntent yaw(double amount) {
+        return rotate(0, amount, 0);
+    }
+
+    private static HelmIntent rotate(double pitch, double yaw, double roll) {
         return new HelmIntent(
-                ModelVector.ZERO, new ModelVector(0, amount, 0), Optional.empty(), Optional.empty(),
-                FULL, AssistFlags.NONE, false);
+                ModelVector.ZERO, new ModelVector(pitch, yaw, roll), Optional.empty(), Optional.empty(),
+                FULL, AssistFlags.HOVER, false);
     }
 }

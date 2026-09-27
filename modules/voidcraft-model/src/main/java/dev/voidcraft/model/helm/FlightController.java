@@ -52,10 +52,12 @@ public final class FlightController {
         ModelVector linearVelocity = frame.toModel(kinematics.linearVelocityMetresPerSecond());
         ModelVector angularVelocity = frame.toModel(kinematics.angularVelocityRadiansPerSecond());
 
+        ModelVector support = intent.assists().hover() ? support(frame) : ModelVector.ZERO;
         if (intent.emergencyStop()) {
             return new AccelerationRequest(
                     linearVelocity.scaled(-gains.dampingLinearPerSecond()),
-                    angularVelocity.scaled(-gains.dampingAngularPerSecond()));
+                    angularVelocity.scaled(-gains.dampingAngularPerSecond()),
+                    support);
         }
 
         ModelVector linear = clamp(
@@ -86,7 +88,22 @@ public final class FlightController {
         }
         return new AccelerationRequest(
                 clamp(linear, MAX_LINEAR_METRES_PER_SECOND_SQUARED),
-                clamp(angular, MAX_ANGULAR_RADIANS_PER_SECOND_SQUARED));
+                clamp(angular, MAX_ANGULAR_RADIANS_PER_SECOND_SQUARED),
+                support);
+    }
+
+    /**
+     * One gravity straight up in the world, on ship axes: the acceleration that exactly carries the
+     * hull's weight whatever her attitude. Valkyrien Skies integrates every ship under Minecraft's
+     * own gravity ({@link AssistGains#GRAVITY_METRES_PER_SECOND_SQUARED}); this is the feed-forward
+     * that cancels it, so a centred stick holds altitude and UP and DOWN are symmetric about a
+     * hover rather than about a fall.
+     *
+     * @param frame the tick's frame
+     * @return the support acceleration on ship axes
+     */
+    static ModelVector support(ShipFrame frame) {
+        return frame.toModel(new WorldVector(0.0, AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED, 0.0));
     }
 
     private static ModelVector headingDemand(

@@ -808,8 +808,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
 
     private static boolean isLoad(ComponentRecord record) {
         return record.typeId().equals(PowerTypes.CONSUMER)
-                || record.typeId().equals(ThrusterTypes.MANEUVERING_THRUSTER)
-                || record.typeId().equals(ThrusterTypes.MAIN_ENGINE)
+                || ThrusterTypes.isActuatorType(record.typeId())
                 || record.typeId().equals(ShieldEmitterTypes.EMITTER)
                 || record.typeId().equals(WeaponTypes.BEAM_MOUNT)
                 || record.typeId().equals(WeaponTypes.SPINAL_MOUNT)
@@ -824,8 +823,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
     }
 
     private static PowerPriority defaultPriority(ComponentRecord record) {
-        if (record.typeId().equals(ThrusterTypes.MANEUVERING_THRUSTER)
-                || record.typeId().equals(ThrusterTypes.MAIN_ENGINE)
+        if (ThrusterTypes.isActuatorType(record.typeId())
                 || record.typeId().equals(WeaponTypes.BEAM_MOUNT)
                 || record.typeId().equals(WeaponTypes.SPINAL_MOUNT)
                 || record.typeId().equals(PointDefenseTypes.MOUNT)

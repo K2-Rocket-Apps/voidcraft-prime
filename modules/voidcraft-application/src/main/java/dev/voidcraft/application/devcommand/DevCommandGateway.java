@@ -248,7 +248,8 @@ public interface DevCommandGateway {
      *
      * @param ship the incarnation
      * @param actor the invoking operator
-     * @param maneuver forward, back, up, down, port, starboard, yawleft, yawright, stop, or estop
+     * @param maneuver forward, back, up, down, port, starboard, yawleft, yawright, pitchup, pitchdown,
+     *     rollleft, rollright, stop, estop, or idle
      * @return what happened
      */
     String helmManeuver(ShipHandle ship, ActorKey actor, String maneuver);
@@ -411,4 +412,33 @@ public interface DevCommandGateway {
      * @return the lines to show
      */
     List<String> scenarioStatus();
+
+    /**
+     * Says start to a staged scenario ({@code /voidcraftdev scenario fleet start}): {@code STAGED ->
+     * ACTIVE}.
+     *
+     * @param id the scenario the player named
+     * @return the lines to show
+     * @throws DevCommandGatewayException when nothing under that name is staged, it is still being
+     *     built, or it was started already
+     */
+    List<String> scenarioStartStaged(String id);
+
+    /**
+     * The status of the scenario the player named.
+     *
+     * @param id the scenario the player named
+     * @return the lines to show
+     * @throws DevCommandGatewayException when another scenario holds the battlefield
+     */
+    List<String> scenarioStatus(String id);
+
+    /**
+     * Stops the scenario the player named.
+     *
+     * @param id the scenario the player named
+     * @return the lines to show
+     * @throws DevCommandGatewayException when another scenario holds the battlefield
+     */
+    List<String> scenarioStop(String id);
 }

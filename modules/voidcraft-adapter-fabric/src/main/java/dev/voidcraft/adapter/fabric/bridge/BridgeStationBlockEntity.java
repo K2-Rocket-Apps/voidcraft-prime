@@ -176,6 +176,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int BUTTON_HELM_MANEUVER_BASE = 10;
     /** Helm emergency stop, button id 19. */
     public static final int BUTTON_HELM_EMERGENCY_STOP = 19;
+    /** Helm attitude presets — pitch up, pitch down, roll left, roll right — button ids 80..83. */
+    public static final int BUTTON_HELM_ATTITUDE_BASE = 80;
 
     /**
      * One region's overcharge presets start here: {@code BASE + region.ordinal() * 2} is nominal

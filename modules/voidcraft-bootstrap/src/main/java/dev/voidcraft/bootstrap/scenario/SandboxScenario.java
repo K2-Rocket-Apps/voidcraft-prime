@@ -212,10 +212,11 @@ public final class SandboxScenario implements ScenarioDefinition {
                 SensorTypes.SEARCH_ARRAY, 1,
                 PointDefenseTypes.MOUNT, 1,
                 ThrusterTypes.MAIN_ENGINE, EndeavourHull.MAIN_ENGINES.size(),
-                ThrusterTypes.MANEUVERING_THRUSTER, 6,
+                ThrusterTypes.MANEUVERING_THRUSTER, 18,
+                ThrusterTypes.LIFT_ENGINE, EndeavourHull.LIFT_ENGINES.size(),
                 AtmosphereTypes.LIFE_SUPPORT, EndeavourHull.LIFE_SUPPORT.size(),
                 AtmosphereTypes.AIRLOCK_CONTROLLER, 1,
-                AtmosphereTypes.DOOR, 2,
+                AtmosphereTypes.DOOR, EndeavourHull.OUTER_DOOR.size() + EndeavourHull.INNER_DOOR.size(),
                 HullCameraTypes.HULL_CAMERA, 1);
     }
 
@@ -295,8 +296,8 @@ public final class SandboxScenario implements ScenarioDefinition {
         private AirlockSide lastSide;
 
         void observe(ScenarioRun run) {
-            if (controller == null || run.lifecycle() != ScenarioLifecycle.RUNNING
-                    || run.elapsedTicks() % KEEPER_PERIOD != 0) {
+            boolean live = run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle() == ScenarioLifecycle.STAGED;
+            if (controller == null || !live || run.elapsedTicks() % KEEPER_PERIOD != 0) {
                 return;
             }
             ScenarioContext ctx = run.context();
