@@ -175,6 +175,19 @@ class ShipAlertBookTest {
             }
             conditions.add(new ShipAlertCondition(ShipAlertKind.JAMMING_DETECTED, Optional.empty(),
                     AlertLevel.WARNING));
+            // ADR-0068's damage, supply and breach conditions, one subject each, so every kind is live.
+            for (ShipAlertKind kind : List.of(ShipAlertKind.POWER_SUPPLY_LOW, ShipAlertKind.POWER_DAMAGED,
+                    ShipAlertKind.WEAPONS_DAMAGED, ShipAlertKind.SHIELD_EMITTERS_DAMAGED, ShipAlertKind.SENSORS_DAMAGED,
+                    ShipAlertKind.LIFE_SUPPORT_DAMAGED, ShipAlertKind.HULL_DAMAGED, ShipAlertKind.SYSTEMS_DAMAGED,
+                    ShipAlertKind.SYSTEMS_UNPOWERED)) {
+                Optional<ShipAlertSubject> subject = switch (kind.subjectType()) {
+                    case COMPONENT ->
+                            Optional.of(ShipAlertSubject.component(new ComponentKey(5_000L + kind.ordinal())));
+                    case CELL -> Optional.of(ShipAlertSubject.cell(new BlockCell(0, 9, kind.ordinal())));
+                    default -> Optional.empty();
+                };
+                conditions.add(new ShipAlertCondition(kind, subject, AlertLevel.WARNING));
+            }
             for (ShieldRegion region : ShieldRegion.values()) {
                 conditions.add(new ShipAlertCondition(ShipAlertKind.SHIELD_FAULT, region(region), AlertLevel.WARNING));
             }

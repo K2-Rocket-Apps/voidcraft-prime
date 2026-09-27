@@ -37,7 +37,7 @@ import java.util.Optional;
 public final class ShipSystemsCodec {
 
     /** The format version this build writes, and the only one it reads. */
-    public static final int VERSION = 1;
+    public static final int VERSION = 2;
 
     /** The largest offset from the origin one cell may sit at, on any axis. */
     public static final int MAXIMUM_SPAN = 65_535;
@@ -140,6 +140,7 @@ public final class ShipSystemsCodec {
                 writeCell(out, origin, row.cell());
                 out.writeShort(row.integrityPermille());
             }
+            out.writeShort(projection.destroyedBlocks());
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }
@@ -263,13 +264,14 @@ public final class ShipSystemsCodec {
             for (int index = 0; index < damageCount; index++) {
                 damage.add(new SystemsHullDamage(readCell(in, origin), in.readUnsignedShort()));
             }
+            int destroyedBlocks = in.readUnsignedShort();
             if (in.read() != -1) {
                 throw new IllegalArgumentException("payload carries trailing bytes");
             }
             return new ShipSystemsProjection(
                     types, components, omittedComponents, shields, power, reactors, omittedReactors,
                     compartments, omittedCompartments, breaches, omittedBreaches, damage, damagedBlocks,
-                    shieldColour);
+                    shieldColour, destroyedBlocks);
         } catch (IOException | IllegalArgumentException | ArithmeticException failure) {
             throw new MalformedShipSystemsException("ship systems projection is not decodable", failure);
         }

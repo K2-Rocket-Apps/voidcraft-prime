@@ -67,6 +67,9 @@ public final class DecompressionSystem
         implements ShipLifecycleListener, DecompressionViewSource, DoorCommandPort,
                 DoorOverridePort, DoorOutcomePort {
 
+    /** The most door decisions kept per ship for Damage Control, newest last. */
+    public static final int RETAINED_BULKHEADS = 8;
+
     private final ComponentRegistry components;
     private final CompartmentTopologySource topology;
     private final DoorMutationPort topologyMutations;
@@ -407,7 +410,39 @@ public final class DecompressionSystem
             work.sourceCursor = 0;
             work.last = null;
             work.material = null;
+            work.doors.clear();
         }
+    }
+
+    /**
+     * The doors this system has decided about most recently, each with its door's state now.
+     *
+     * <p>A published view carries a door only on the tick it was acted on, so a console reading it
+     * showed a sealed bulkhead for one tick and then "no bulkheads" while the door stayed shut
+     * against vacuum (ADR-0068). This keeps the last {@value #RETAINED_BULKHEADS} decisions, newest
+     * last, and answers each with the door's committed open state and control mode read from the
+     * registry now; a door that no longer exists is left out.
+     *
+     * @param ship the ship
+     * @return at most {@value #RETAINED_BULKHEADS} doors, oldest decision first
+     */
+    public List<BulkheadStatus> retainedBulkheads(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        ShipWork work = ships.get(ship);
+        if (work == null || work.doors.isEmpty()) {
+            return List.of();
+        }
+        List<BulkheadStatus> doors = new ArrayList<>(work.doors.size());
+        for (BulkheadStatus decided : work.doors.values()) {
+            ComponentRecord record = door(ship, decided.component());
+            if (record == null || !(record.extension().orElse(null) instanceof DoorExtension now)) {
+                continue;
+            }
+            doors.add(new BulkheadStatus(decided.component(), record.placement().cell(), now.controlMode(),
+                    now.open(), decided.outcome(), decided.connection(), decided.demandWatts(),
+                    decided.servedWatts()));
+        }
+        return List.copyOf(doors);
     }
 
     private SourceBatch sources(CompartmentPublishedView view, ShipWork work) {
@@ -948,6 +983,13 @@ public final class DecompressionSystem
             boolean sourceBudgetExhausted,
             boolean entityBudgetExhausted,
             boolean bulkheadBudgetExhausted) {
+        for (BulkheadStatus status : bulkheads) {
+            work.doors.remove(status.component());
+            work.doors.put(status.component(), status);
+            while (work.doors.size() > RETAINED_BULKHEADS) {
+                work.doors.remove(work.doors.keySet().iterator().next());
+            }
+        }
         MaterialState material = new MaterialState(
                 topologyVersion,
                 reason,
@@ -1055,5 +1097,6 @@ public final class DecompressionSystem
         private int sourceCursor;
         private long stateVersion;
         private MaterialState material;
+        private final LinkedHashMap<ComponentKey, BulkheadStatus> doors = new LinkedHashMap<>();
     }
 }

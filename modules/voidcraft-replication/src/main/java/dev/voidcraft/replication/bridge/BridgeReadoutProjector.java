@@ -41,6 +41,12 @@ public final class BridgeReadoutProjector {
     private final TacticalStationProjector tactical = new TacticalStationProjector();
     private final ScienceStationProjector science = new ScienceStationProjector();
     private final DamageControlStationProjector damageControl = new DamageControlStationProjector();
+    private long damageControlFailures;
+
+    /** @return how many Damage Control projections failed and were sent omitted, for diagnostics */
+    public long damageControlFailures() {
+        return damageControlFailures;
+    }
 
     /**
      * Projects one ship's bridge readout for one seated observer.
@@ -84,8 +90,17 @@ public final class BridgeReadoutProjector {
                         sources.shields(), sources.shieldPower().apply(ship), ship, observer.shieldsPermitted());
         ScienceStationProjection scienceProjection =
                 science.project(sources.components(), ship, observer.sensorsPermitted());
-        DamageControlStationProjection damageControlProjection = damageControl.project(
-                sources.hazards(), sources.repairs(), ship, observer.damageControlPermitted());
+        DamageControlStationProjection damageControlProjection;
+        try {
+            damageControlProjection = damageControl.project(
+                    sources.hazards(), sources.repairs(), sources.decompression(), sources.breaches(),
+                    sources.condition(), ship, observer.damageControlPermitted());
+        } catch (RuntimeException refused) {
+            // ADR-0068: one member that cannot be projected costs the seat that member, never the
+            // whole readout — which carries the ship's condition every console shows.
+            damageControlFailures++;
+            damageControlProjection = DamageControlStationProjection.omitted();
+        }
         List<StationSessionProjection> roster =
                 stations.projectCrew(sources.stations(), ship, relation, sources.names());
         List<StationSessionProjection> crew = new ArrayList<>();

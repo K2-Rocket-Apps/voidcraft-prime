@@ -312,6 +312,41 @@ class PowerAllocatorTest {
         }
     }
 
+    @Test
+    @DisplayName("ADR-0068: an idle actuator on a network with nothing to give is starved, not vacuously fed")
+    void idleActuatorOnADeadNetworkIsStarved() {
+        PowerNodeId conduit = new PowerNodeId(2L);
+        ComponentKey thruster = new ComponentKey(9L);
+        // A conduit run whose generator was shot away: a network, but no supply on it.
+        PowerPublishedView published = network(
+                Map.of(conduit, contrib(PowerNodeRole.CONDUIT, 0, 1)), List.of(conduit));
+        PowerAttachedLoad idle = new PowerAttachedLoad(thruster, new BlockCell(2, 0, 0), 0, PowerPriority.HIGH);
+        PowerAllocationView view = PowerAllocator.allocate(published, Map.of(), Map.of(), Map.of(), List.of(idle));
+        assertEquals(0.0, view.attachedFraction(thruster).orElseThrow(),
+                "the thruster reads starved while the stick is centred, as it will when it is pushed");
+        assertEquals(PowerShedReason.PRIORITY, view.attached().get(thruster).reason());
+
+        PowerAttachedLoad isolated = new PowerAttachedLoad(thruster, new BlockCell(9, 0, 0), 0, PowerPriority.HIGH);
+        PowerAllocationView cut = PowerAllocator.allocate(published, Map.of(), Map.of(), Map.of(), List.of(isolated));
+        assertEquals(0.0, cut.attachedFraction(thruster).orElseThrow());
+    }
+
+    @Test
+    @DisplayName("ADR-0068: an idle actuator on a live network is fed")
+    void idleActuatorOnALiveNetworkIsFed() {
+        PowerNodeId generator = new PowerNodeId(1L);
+        PowerNodeId conduit = new PowerNodeId(2L);
+        ComponentKey thruster = new ComponentKey(9L);
+        PowerPublishedView published = network(
+                Map.of(generator, contrib(PowerNodeRole.GENERATOR, 8, 0), conduit, contrib(PowerNodeRole.CONDUIT, 0,
+                        1)),
+                List.of(generator, conduit));
+        PowerAttachedLoad idle = new PowerAttachedLoad(thruster, new BlockCell(2, 0, 0), 0, PowerPriority.HIGH);
+        PowerAllocationView view = PowerAllocator.allocate(published, Map.of(), Map.of(), Map.of(), List.of(idle));
+        assertEquals(1.0, view.attachedFraction(thruster).orElseThrow());
+        assertEquals(PowerShedReason.NONE, view.attached().get(thruster).reason());
+    }
+
     private static PowerNodeContribution contrib(PowerNodeRole role, int capacity, int x) {
         return new PowerNodeContribution(role, capacity, new BlockCell(x, 0, 0));
     }

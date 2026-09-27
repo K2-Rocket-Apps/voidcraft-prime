@@ -5,7 +5,6 @@ import dev.voidcraft.contract.alert.ShipAlertProjection;
 import dev.voidcraft.model.alert.ShipAlert;
 import dev.voidcraft.model.alert.ShipAlertKind;
 import dev.voidcraft.model.alert.ShipAlertView;
-import dev.voidcraft.model.bridge.AlertLevel;
 import dev.voidcraft.model.station.CommandDomain;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,10 +34,11 @@ import java.util.Set;
  *       subject only where it is also relevant.
  * </ul>
  *
- * <p>The ship level is crew information, as it is for {@code BridgeAlertProjector}: a seat receives
- * the worst of every live alert. A player aboard and not seated receives the worst of the announced
- * kinds and of the {@link ShipAlertKind.Visibility#LIGHTS} kinds — the level Issue #19's console
- * alert lights already show them — and never a level raised only by a kind that is seated-only.
+ * <p>The ship level is ADR-0068's ship condition, the same for every scope: it is what the console
+ * alert lights show everyone aboard, what the bridge readout shows every seat, and it is derived
+ * from state rather than from events, so a torpedo inbound or a lock lost is a row with its own
+ * severity and never moves it. A player aboard and not seated therefore reads the level the lights
+ * already show them — and, as before, none of the causes behind a seat.
  */
 public final class ShipAlertProjector {
 
@@ -56,15 +56,11 @@ public final class ShipAlertProjector {
         ShipAlertProjection.Scope scope = observer.scope();
         List<ShipAlertEntry> routed = new ArrayList<>();
         int rolledUp = 0;
-        AlertLevel hudLevel = AlertLevel.NOMINAL;
         for (ShipAlert alert : view.alerts()) {
             if (alert.ticksRemaining(now) == 0L) {
                 continue;
             }
             ShipAlertKind.Visibility visibility = alert.kind().visibility();
-            if (visibility != ShipAlertKind.Visibility.SEATED && alert.level().compareTo(hudLevel) > 0) {
-                hudLevel = alert.level();
-            }
             boolean relevant = scope != ShipAlertProjection.Scope.HUD && relevant(alert.kind(), observer.granted());
             boolean announced = visibility == ShipAlertKind.Visibility.ANNOUNCED;
             if (!relevant && !announced && scope != ShipAlertProjection.Scope.OVERVIEW) {
@@ -80,8 +76,7 @@ public final class ShipAlertProjector {
                 rolledUp++;
             }
         }
-        AlertLevel shipLevel = scope == ShipAlertProjection.Scope.HUD ? hudLevel : view.shipLevel();
-        return new ShipAlertProjection(true, 0L, scope, shipLevel, routed, rolledUp);
+        return new ShipAlertProjection(true, 0L, scope, view.shipLevel(), routed, rolledUp);
     }
 
     /**

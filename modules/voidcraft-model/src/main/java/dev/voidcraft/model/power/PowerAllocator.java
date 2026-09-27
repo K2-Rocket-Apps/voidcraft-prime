@@ -281,7 +281,10 @@ public final class PowerAllocator {
         for (Demand demand : demands) {
             int served = Math.min(demand.watts, remaining);
             demand.served = served;
-            demand.reason = served < demand.watts ? PowerShedReason.PRIORITY : PowerShedReason.NONE;
+            // A load asking for nothing is still starved when nothing is left to give it: naming the
+            // reason is what lets an idle load read as unfed rather than as fully served (ADR-0068).
+            demand.reason = served < demand.watts || demand.watts == 0 && remaining == 0
+                    ? PowerShedReason.PRIORITY : PowerShedReason.NONE;
             remaining -= served;
             consumption = Math.addExact(consumption, served);
         }
@@ -363,6 +366,11 @@ public final class PowerAllocator {
 
     private static PowerShedReason shedReason(
             SegmentTree tree, int segment, int served, int demanded) {
+        if (demanded == 0) {
+            // An idle load: fed exactly when it sits somewhere supply could still reach (ADR-0068).
+            return segment < 0 ? PowerShedReason.ISOLATED
+                    : tree.supplyRemaining() > 0 ? PowerShedReason.NONE : PowerShedReason.PRIORITY;
+        }
         if (served >= demanded) {
             return PowerShedReason.NONE;
         }

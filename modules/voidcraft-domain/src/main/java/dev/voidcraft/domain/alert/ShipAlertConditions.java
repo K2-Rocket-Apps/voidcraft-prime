@@ -2,7 +2,7 @@ package dev.voidcraft.domain.alert;
 
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
-import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.domain.condition.ShipConditionSystem;
 import dev.voidcraft.model.alert.ShipAlertCondition;
 import dev.voidcraft.model.alert.ShipAlertKind;
 import dev.voidcraft.model.alert.ShipAlertSubject;
@@ -10,15 +10,13 @@ import dev.voidcraft.model.bridge.AlertLevel;
 import dev.voidcraft.model.bridge.BridgeAlert;
 import dev.voidcraft.model.bridge.BridgeAlertView;
 import dev.voidcraft.model.component.ComponentKey;
-import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.condition.ShipCondition;
 import dev.voidcraft.model.ewar.InterferenceBand;
-import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.propulsion.ActuatorExclusionReason;
 import dev.voidcraft.model.propulsion.PropulsionSolution;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
-import dev.voidcraft.model.weapon.WeaponExtension;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -27,17 +25,18 @@ import java.util.Optional;
 import java.util.function.Function;
 
 /**
- * Reads the conditions Issue #161 alerts on out of views other systems have already committed.
+ * Hands Issue #161's alert book the conditions true of a ship, read from ADR-0068's one
+ * {@link ShipConditionSystem}.
  *
- * <p>Nothing here is a scan. Each read is of a bounded, already-derived answer: the
- * {@link BridgeAlertView} Issue #19 derives (at most thirty-two entries), one ship's committed
- * propulsion solution, the component registry's per-ship capability index for weapon mounts, and
- * the interference field EWAR already built this tick. The composition root calls {@link #of} once
- * per ship at the alert channel's publish cadence rather than every tick.
+ * <p>Before ADR-0068 this class derived its own set, and the bridge readout derived another: the
+ * two could, and did, disagree — a ship with every weapon destroyed read {@code NOMINAL} on the
+ * Captain's display while the alert strip read {@code WARNING}. It now only renames: the causes of
+ * the ship's one condition are the book's held conditions, so the book's held level is the
+ * condition every other surface shows.
  *
- * <p>The bridge alert view is consumed rather than re-derived so there is one answer to "is this
- * reactor in alarm": Issue #19's. This class only renames each of its entries into the typed
- * vocabulary.
+ * <p>The two renaming rules Issue #161 introduced stay here, because they are the vocabulary's and
+ * the derivation reuses them: {@link #fromBridge} (Issue #19's entries into typed kinds) and
+ * {@link #fromPropulsion} (a committed solution's fault exclusions).
  */
 @CalledOn(ThreadRole.GAME)
 public final class ShipAlertConditions {
@@ -45,12 +44,13 @@ public final class ShipAlertConditions {
     private static final String THERMAL_PREFIX = "voidcraft:thermal.";
     private static final String COLLAPSE_KEY = "voidcraft:shields.collapse";
 
-    private final BridgeAlertSystem bridge;
-    private final Function<ShipKey, Optional<PropulsionSolution>> propulsion;
-    private final ComponentRegistry components;
-    private final Function<ShipKey, InterferenceBand> jamming;
+    private final Function<ShipKey, ShipCondition> conditions;
+    private final Optional<ShipConditionSystem> system;
 
     /**
+     * A reader over only Issue #161's original inputs — bridge alerts, propulsion, weapon heat and
+     * jamming — derived afresh on every call. Kept for callers with no condition system to share.
+     *
      * @param bridge Issue #19's derived bridge alerts
      * @param propulsion each ship's committed propulsion solution
      * @param components the component registry, read through its capability index
@@ -61,10 +61,32 @@ public final class ShipAlertConditions {
             Function<ShipKey, Optional<PropulsionSolution>> propulsion,
             ComponentRegistry components,
             Function<ShipKey, InterferenceBand> jamming) {
-        this.bridge = Objects.requireNonNull(bridge, "bridge");
-        this.propulsion = Objects.requireNonNull(propulsion, "propulsion");
-        this.components = Objects.requireNonNull(components, "components");
-        this.jamming = Objects.requireNonNull(jamming, "jamming");
+        this(new ShipConditionSystem(
+                ShipConditionSystem.Sources.minimal(bridge, propulsion, components, jamming), () -> 0L)::derive,
+                Optional.empty());
+    }
+
+    /**
+     * The production reader: the one condition system every surface shares.
+     *
+     * @param conditions the ship condition system
+     */
+    public ShipAlertConditions(ShipConditionSystem conditions) {
+        this(Objects.requireNonNull(conditions, "conditions")::current, Optional.of(conditions));
+    }
+
+    private ShipAlertConditions(Function<ShipKey, ShipCondition> conditions, Optional<ShipConditionSystem> system) {
+        this.conditions = conditions;
+        this.system = system;
+    }
+
+    /**
+     * Forgets every ship not in the set, in the shared condition system.
+     *
+     * @param active the ships still simulated
+     */
+    public void retainOnly(java.util.Set<ShipKey> active) {
+        system.ifPresent(shared -> shared.retainOnly(active));
     }
 
     /**
@@ -74,22 +96,18 @@ public final class ShipAlertConditions {
      * @return its conditions, in no particular order
      */
     public List<ShipAlertCondition> of(ShipKey ship) {
+        return condition(ship).causes();
+    }
+
+    /**
+     * One ship's whole condition.
+     *
+     * @param ship the ship
+     * @return the condition its causes came from
+     */
+    public ShipCondition condition(ShipKey ship) {
         Objects.requireNonNull(ship, "ship");
-        List<ShipAlertCondition> conditions = new ArrayList<>(fromBridge(bridge.view(ship)));
-        propulsion.apply(ship).ifPresent(solution -> conditions.addAll(fromPropulsion(solution)));
-        for (ComponentRecord record : components.byCapability(ship, WeaponTypes.WEAPON_MOUNT)) {
-            if (record.extension().orElse(null) instanceof WeaponExtension weapon
-                    && overheated(weapon.state().alarmLevel())) {
-                conditions.add(new ShipAlertCondition(ShipAlertKind.WEAPON_OVERHEATED,
-                        Optional.of(ShipAlertSubject.component(record.key())), AlertLevel.WARNING));
-            }
-        }
-        InterferenceBand band = Objects.requireNonNull(jamming.apply(ship), "band");
-        if (band != InterferenceBand.NONE) {
-            conditions.add(new ShipAlertCondition(ShipAlertKind.JAMMING_DETECTED, Optional.empty(),
-                    band == InterferenceBand.LIGHT ? AlertLevel.CAUTION : AlertLevel.WARNING));
-        }
-        return List.copyOf(conditions);
+        return conditions.apply(ship);
     }
 
     /**
@@ -153,10 +171,6 @@ public final class ShipAlertConditions {
             case DESTROYED, INOPERATIVE, HEAT_LOCKED, POWER_STARVED -> true;
             case DISABLED, ALIGNMENT_EXCLUDED -> false;
         };
-    }
-
-    private static boolean overheated(ThermalAlarmLevel level) {
-        return level == ThermalAlarmLevel.CRITICAL || level == ThermalAlarmLevel.DAMAGING;
     }
 
     private static boolean coolant(String causeKey) {

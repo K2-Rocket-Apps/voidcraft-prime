@@ -29,6 +29,8 @@ import dev.voidcraft.domain.atmosphere.DecompressionTuning;
 import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
 import dev.voidcraft.domain.atmosphere.RegionGraphEngine;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
+import dev.voidcraft.domain.condition.ComponentConditionLedger;
+import dev.voidcraft.domain.condition.ShipConditionSystem;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.component.CausalJournalLimits;
 import dev.voidcraft.domain.component.ComponentCommands;
@@ -143,7 +145,6 @@ import dev.voidcraft.domain.weapon.WeaponSystem;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.atmosphere.AtmosphereTuning;
 import dev.voidcraft.model.block.BlockTypeId;
-import dev.voidcraft.model.bridge.BridgeReadoutCadence;
 import dev.voidcraft.model.damage.DamageConfig;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
 import dev.voidcraft.model.damage.DamageTier;
@@ -307,6 +308,11 @@ final class ScenarioHarness {
     final StationGateway stationGateway;
     final SensorTickDriver sensorDriver;
     final BridgeAlertSystem bridgeAlerts;
+    final ComponentConditionLedger conditionLedger;
+    final ShipConditionSystem shipConditions;
+    final ShipConditionSystem.BreachCells breachCells;
+    private final java.util.Map<ShipKey, dev.voidcraft.model.condition.ShipCondition> handedConditions =
+            new java.util.LinkedHashMap<>();
     final BridgeStatusSourceImpl bridgeStatus;
     final ShipAlertConditions alertConditions;
     final ScenarioDamageLedger scenarioDamage = new ScenarioDamageLedger();
@@ -318,7 +324,6 @@ final class ScenarioHarness {
     final List<CommandAcknowledgement> drained = new ArrayList<>();
 
     private final Map<ShipKey, Integer> blockCounts = new LinkedHashMap<>();
-    private long lastAlertRefresh = Long.MIN_VALUE;
 
     ScenarioHarness() {
         this(dev.voidcraft.application.damage.UnclaimedShips.PROTECTED);
@@ -428,13 +433,19 @@ final class ScenarioHarness {
         airlocks = new AirlockSystem(registry, atmosphere, gas, allocation, decompression, decompression,
                 AirlockTuning.defaults(), DecompressionTuning.defaults().pressureInterlockThresholdPascals());
         world.lifecycle().addLifecycleListener(airlocks);
+        RepairSystem[] burnRepairs = new RepairSystem[1];
         hazards = new HazardSystem(
                 HazardTuning.defaults(),
                 new CompartmentHazardEnvironment(atmosphere, gas),
                 new ShipBlockHazardSpreadPort(world.blocks(), HazardFuelCatalog.defaults()),
                 Optional.of(registry),
                 Optional.of(new ShipBlockHazardBlockDamagePort(
-                        world.blocks(), HazardFuelCatalog.defaults(), damage::nextBlockPlanId)));
+                        world.blocks(), HazardFuelCatalog.defaults(), damage::nextBlockPlanId,
+                        Optional.of((ship, burned) -> {
+                            if (burnRepairs[0] != null) {
+                                burnRepairs[0].reportDestroyedBlocks(ship, burned, "hazard:fire", world.tick());
+                            }
+                        }))));
         world.lifecycle().addLifecycleListener(hazards);
         damage.addCommitObserver(hazards);
         registry.addListener(hazards);
@@ -466,6 +477,9 @@ final class ScenarioHarness {
         repairDriver = new RepairTickDriver(repairs);
         damage.addCommitObserver(repairs);
         world.lifecycle().addLifecycleListener(repairs);
+        registry.addCommitListener(repairs);
+        world.blocks().addStructureListener(repairs);
+        burnRepairs[0] = repairs;
 
         automationActors = new ServerAutomationActors(world.directory());
         world.lifecycle().addLifecycleListener(automationActors);
@@ -567,13 +581,33 @@ final class ScenarioHarness {
         stationDriver = new StationTickDriver(stationProtocol, stationBus);
         world.lifecycle().addLifecycleListener(stationDriver);
         stationGateway = new StationGateway(stations, stationProtocol, stationBus, world.locator(), world.state());
-        bridgeAlerts = new BridgeAlertSystem(
+        BridgeAlertSystem bridgeAlertEntries = new BridgeAlertSystem(
                 reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
+        // ADR-0068, composed as VoidcraftBootstrap composes it: one ship condition, its component
+        // tallies kept by registry events, and the bridge view's level taken from it.
+        conditionLedger = new ComponentConditionLedger(registry);
+        registry.addCommitListener(conditionLedger);
+        world.lifecycle().addLifecycleListener(conditionLedger);
+        breachCells = new ShipConditionSystem.BreachCells() {
+            @Override
+            public List<BlockCell> first(ShipKey ship, int limit) {
+                return atmosphere.breachCells(ship, limit);
+            }
+
+            @Override
+            public int count(ShipKey ship) {
+                return atmosphere.breachCount(ship);
+            }
+        };
+        // No electronic-warfare emitter is fitted to any scenario ship, so the field is empty.
+        shipConditions = new ShipConditionSystem(new ShipConditionSystem.Sources(
+                bridgeAlertEntries, propulsion::solutionOf, registry, Optional.of(conditionLedger),
+                allocation::last, breachCells, shieldPower::last, reactors::last, repairs::destroyedBlockCells,
+                ship -> InterferenceBand.NONE), () -> world.tick().tick());
+        bridgeAlerts = bridgeAlertEntries.withConditionLevel(shipConditions::level);
         bridgeStatus = new BridgeStatusSourceImpl(reactors, helm, registry, bridgeAlerts,
                 HullCameraPowerPort.ofAllocation(allocation), knowledge, targetDesignations);
-        // No electronic-warfare emitter is fitted to any scenario ship, so the field is empty.
-        alertConditions = new ShipAlertConditions(
-                bridgeAlerts, propulsion::solutionOf, registry, ship -> InterferenceBand.NONE);
+        alertConditions = new ShipAlertConditions(shipConditions);
 
         systems = new ScenarioSystems(
                 stationGateway, stations, bridgeStatus, registry, power, allocation, reactors, shields, propulsion,
@@ -781,12 +815,17 @@ final class ScenarioHarness {
         Set<ShipKey> active = new HashSet<>();
         world.directory().activeShips().forEach(handle -> active.add(handle.ship()));
         shipAlerts.retainOnly(active);
-        if (lastAlertRefresh == Long.MIN_VALUE || BridgeReadoutCadence.pastInterval(lastAlertRefresh, tick.tick())) {
-            lastAlertRefresh = tick.tick();
-            for (ShipKey ship : active) {
-                shipAlerts.replaceConditions(ship, alertConditions.of(ship), tick);
+        alertConditions.retainOnly(active);
+        // As ShipAlertReplicationHook does: the book's held conditions are the shared condition's
+        // causes, handed over whenever that condition is re-derived.
+        for (ShipKey ship : active) {
+            dev.voidcraft.model.condition.ShipCondition condition = alertConditions.condition(ship);
+            if (handedConditions.get(ship) != condition) {
+                handedConditions.put(ship, condition);
+                shipAlerts.replaceConditions(ship, condition.causes(), tick);
             }
         }
+        handedConditions.keySet().removeIf(ship -> !active.contains(ship));
     }
 
     /**
