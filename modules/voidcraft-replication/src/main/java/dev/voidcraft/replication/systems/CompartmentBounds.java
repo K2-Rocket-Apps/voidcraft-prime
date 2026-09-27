@@ -29,16 +29,27 @@ import java.util.Set;
  * around them, and it runs only when the topology version changes and only for a hull whose
  * Captain's seat is being published.
  *
- * <p>It is budgeted: at most {@link #MAXIMUM_CELLS} member cells are visited per version, largest
- * compartments first, and a compartment the budget does not reach is reported without a box rather
- * than with a wrong one.
+ * <p>It is budgeted twice. At most {@link #MAXIMUM_CELLS} member cells are visited per measurement,
+ * largest compartments first, and a compartment the budget does not reach is reported without a box
+ * rather than with a wrong one. And a hull is measured at most once every {@link #REMEASURE_TICKS}:
+ * the topology version moves on every effective block write, so a hull under fire would otherwise be
+ * walked on every projection. Between measurements a compartment keeps the box it was last measured
+ * with, and one the last measurement did not know has none — the display loses a box for a moment,
+ * never gains a wrong one for longer than that.
+ *
+ * <p>A measurement is keyed by the topology version <i>and</i> the published lookup it walked, so a
+ * hull that was unregistered and registered again under the same key and a restarted version is
+ * measured afresh rather than handed the old ship's boxes.
  *
  * <p>Single-threaded by contract, owned by the projector.
  */
 final class CompartmentBounds {
 
-    /** The most member cells measured per topology version. */
-    static final int MAXIMUM_CELLS = 65_536;
+    /** The most member cells one measurement visits. */
+    static final int MAXIMUM_CELLS = 8_192;
+
+    /** The fewest ticks between two measurements of one hull. */
+    static final long REMEASURE_TICKS = 40;
 
     private static final int[][] FACES = {
         {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1},
@@ -51,17 +62,21 @@ final class CompartmentBounds {
      *
      * @param ship the hull
      * @param view its published topology
+     * @param tick the publishing tick
      * @return compartment boxes by id; a compartment missing from the map was not measured
      */
-    Map<CompartmentId, BlockRegion> of(ShipKey ship, CompartmentPublishedView view) {
+    Map<CompartmentId, BlockRegion> of(ShipKey ship, CompartmentPublishedView view, long tick) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(view, "view");
         Measured last = measured.get(ship);
-        if (last != null && last.version() == view.topologyVersion()) {
+        if (last != null && last.version() == view.topologyVersion() && last.lookup() == view.lookup()) {
+            return last.bounds();
+        }
+        if (last != null && tick - last.tick() < REMEASURE_TICKS && tick >= last.tick()) {
             return last.bounds();
         }
         Map<CompartmentId, BlockRegion> bounds = measure(view, MAXIMUM_CELLS);
-        measured.put(ship, new Measured(view.topologyVersion(), bounds));
+        measured.put(ship, new Measured(view.topologyVersion(), view.lookup(), tick, bounds));
         return bounds;
     }
 
@@ -148,6 +163,6 @@ final class CompartmentBounds {
         return Optional.of(BlockRegion.between(new BlockCell(minX, minY, minZ), new BlockCell(maxX, maxY, maxZ)));
     }
 
-    private record Measured(long version, Map<CompartmentId, BlockRegion> bounds) {
+    private record Measured(long version, CompartmentLookup lookup, long tick, Map<CompartmentId, BlockRegion> bounds) {
     }
 }

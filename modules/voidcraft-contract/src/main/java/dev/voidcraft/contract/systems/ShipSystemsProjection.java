@@ -141,10 +141,10 @@ public record ShipSystemsProjection(
         requireRange(types.size(), 0, MAXIMUM_TYPES, "types");
         Set<String> distinct = new HashSet<>();
         for (String type : types) {
-            requireRange(type.length(), 3, MAXIMUM_TYPE_LENGTH, "type id length");
-            int colon = type.indexOf(':');
-            if (colon <= 0 || colon == type.length() - 1 || !distinct.add(type)) {
-                throw new IllegalArgumentException("type ids must be distinct namespace:path strings");
+            if (!acceptsTypeId(type) || !distinct.add(type)) {
+                throw new IllegalArgumentException(
+                        "type ids must be distinct printable-ASCII namespace:path strings of at most "
+                                + MAXIMUM_TYPE_LENGTH + " characters");
             }
         }
         requireRange(components.size(), 0, MAXIMUM_COMPONENTS, "component rows");
@@ -232,6 +232,32 @@ public record ShipSystemsProjection(
      */
     public String typeOf(SystemsComponentRow row) {
         return types.get(Objects.requireNonNull(row, "row").type());
+    }
+
+    /**
+     * Whether a component type id can ride in a projection: a {@code namespace:path} of printable,
+     * non-space ASCII no longer than {@link #MAXIMUM_TYPE_LENGTH}. The wire carries type ids as
+     * ASCII, so an add-on's type outside that set is left out of a projection — and counted as
+     * omitted — rather than encoded into something the client would refuse or read back wrong.
+     *
+     * @param type a type id
+     * @return true when it can be carried
+     */
+    public static boolean acceptsTypeId(String type) {
+        if (type == null || type.length() < 3 || type.length() > MAXIMUM_TYPE_LENGTH) {
+            return false;
+        }
+        int colon = type.indexOf(':');
+        if (colon <= 0 || colon == type.length() - 1 || type.indexOf(':', colon + 1) >= 0) {
+            return false;
+        }
+        for (int index = 0; index < type.length(); index++) {
+            char character = type.charAt(index);
+            if (character < 0x21 || character > 0x7E) {
+                return false;
+            }
+        }
+        return true;
     }
 
     static void requireRange(long value, long minimum, long maximum, String name) {

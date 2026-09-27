@@ -270,7 +270,7 @@ public final class ShipSystemsCodec {
                     types, components, omittedComponents, shields, power, reactors, omittedReactors,
                     compartments, omittedCompartments, breaches, omittedBreaches, damage, damagedBlocks,
                     shieldColour);
-        } catch (IOException | IllegalArgumentException failure) {
+        } catch (IOException | IllegalArgumentException | ArithmeticException failure) {
             throw new MalformedShipSystemsException("ship systems projection is not decodable", failure);
         }
     }

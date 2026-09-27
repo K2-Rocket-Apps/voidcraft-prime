@@ -68,8 +68,10 @@ public final class ShipSystemsCoordinator {
     }
 
     /**
-     * Publishes one complete entitlement frame, holding back any observer already sent a Science
-     * report this tick, for the reason {@link BridgeReadoutCoordinator}'s deferred overload gives.
+     * Publishes one complete entitlement frame, holding back any observer already sent a larger
+     * packet this tick — a Science report or a bridge readout — so this channel's 8 KiB never lands on
+     * the same tick as either, for ADR-0003's per-observer tick ceiling. A held-back pair is not
+     * charged its interval, so it goes out on the next tick the others leave free.
      *
      * @param sources the authoritative state
      * @param entitled every crew observer, per ship; seats without {@code COMMAND} receive nothing
@@ -111,7 +113,7 @@ public final class ShipSystemsCoordinator {
                 }
                 considered.put(key, tick.tick());
                 ShipSystemsProjection projection =
-                        projected.computeIfAbsent(ship, hull -> projector.project(sources, hull));
+                        projected.computeIfAbsent(ship, hull -> projector.project(sources, hull, tick.tick()));
                 if (projection.equals(delivered.get(key))) {
                     continue;
                 }

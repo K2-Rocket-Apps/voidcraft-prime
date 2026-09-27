@@ -86,6 +86,35 @@ class ShipSystemsCoordinatorTest {
     }
 
     @Test
+    @DisplayName("a send the channel refuses is not taken as delivered, and goes out on the next eligible tick")
+    void refusedSendIsRetried() {
+        sink.refuseSends = true;
+        coordinator.publish(fixture.sources(), frame(captain(1)), new TickStamp(100), sink);
+        assertEquals(List.of("send 1"), sink.events);
+        assertEquals(0, coordinator.retainedPairs(), "a refused send leaves nothing held for the client");
+        sink.refuseSends = false;
+        coordinator.publish(fixture.sources(), frame(captain(1)), new TickStamp(110), sink);
+        assertEquals(List.of("send 1", "send 1"), sink.events);
+        assertEquals(1, coordinator.retainedPairs());
+    }
+
+    @Test
+    @DisplayName("a clear the channel refuses is kept and tried again every publish until it is accepted")
+    void refusedClearIsRetried() {
+        coordinator.publish(fixture.sources(), frame(captain(1)), new TickStamp(100), sink);
+        sink.refuseClears = true;
+        coordinator.publish(fixture.sources(), frame(tactical(1)), new TickStamp(101), sink);
+        coordinator.publish(fixture.sources(), frame(tactical(1)), new TickStamp(102), sink);
+        assertEquals(List.of("send 1", "clear 1", "clear 1"), sink.events);
+        assertEquals(1, coordinator.retainedPairs(), "until the clear lands, the client may still hold it");
+        sink.refuseClears = false;
+        coordinator.publish(fixture.sources(), frame(tactical(1)), new TickStamp(103), sink);
+        assertEquals(List.of("send 1", "clear 1", "clear 1", "clear 1"), sink.events);
+        assertEquals(0, coordinator.retainedPairs());
+        assertEquals(0, coordinator.trackedPairs());
+    }
+
+    @Test
     @DisplayName("a Captain sent a Science report this tick is held back to the next")
     void scienceTickDefers() {
         coordinator.publish(fixture.sources(), frame(captain(1)), new TickStamp(100), sink, id -> id == 1);
@@ -113,18 +142,20 @@ class ShipSystemsCoordinatorTest {
 
         private final List<String> events = new ArrayList<>();
         private ShipSystemsProjection last;
+        private boolean refuseSends;
+        private boolean refuseClears;
 
         @Override
         public boolean send(long observerId, ShipKey ship, ShipSystemsProjection projection) {
             events.add("send " + observerId);
             last = projection;
-            return true;
+            return !refuseSends;
         }
 
         @Override
         public boolean clear(long observerId, ShipKey ship) {
             events.add("clear " + observerId);
-            return true;
+            return !refuseClears;
         }
     }
 }

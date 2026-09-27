@@ -41,6 +41,7 @@ import dev.voidcraft.application.repair.RepairTickDriver;
 import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.application.station.StationTickDriver;
 import dev.voidcraft.bootstrap.bridge.BridgeReadoutReplicationHook;
+import dev.voidcraft.bootstrap.bridge.ShipSystemsWiring;
 import dev.voidcraft.bootstrap.bridge.BridgeStatusSourceImpl;
 import dev.voidcraft.bootstrap.bridge.StationCommandDiagnostics;
 import dev.voidcraft.bootstrap.damage.HullImpactBroadcastHook;
@@ -995,9 +996,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // server's permission table rather than by which block a player is standing at.
         // ADR-0061: the Captain's whole-ship systems display travels on the same entitlement frame,
         // projected from the systems the server already holds and nothing computed for it.
-        ShipSystemsSources shipSystems = new ShipSystemsSources(
-                registry, shields, power, allocation::last, reactors, atmosphereGas,
-                atmosphere::published, atmosphere::breachCells, damageState);
+        ShipSystemsSources shipSystems = ShipSystemsWiring.sources(
+                registry, shields, power, allocation, reactors, atmosphereGas, atmosphere,
+                ships.directory(), ships.blocks(), damageState);
         BridgeReadoutReplicationHook bridgeReadouts = new BridgeReadoutReplicationHook(
                 server, ships, stationProtocol, bridgeAlerts, helm, registry, reactors, stations,
                 shields, hazards, repairs, shieldPower, allocation, shipSystems);

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.systems.ShipSystemsPacket;
 import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.bootstrap.bridge.ShipSystemsWiring;
 import dev.voidcraft.contract.systems.ShipSystemsCodec;
 import dev.voidcraft.contract.systems.ShipSystemsProjection;
 import dev.voidcraft.contract.systems.SystemsComponentRow;
@@ -13,6 +14,7 @@ import dev.voidcraft.contract.systems.SystemsHullDamage;
 import dev.voidcraft.contract.systems.SystemsReactorRow;
 import dev.voidcraft.domain.shield.ShieldCommandOrigin;
 import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
@@ -79,9 +81,10 @@ class ShipSystemsDisplayIntegrationTest {
         harness.runUntil(manager, 1_200, () -> read.shields(ship).map(bank -> bank.regions().values().stream()
                 .allMatch(state -> state.charge() >= 0.99 * state.capacity())).orElse(false));
 
-        ShipSystemsSources sources = new ShipSystemsSources(
-                harness.registry, harness.shields, harness.power, harness.allocation::last, harness.reactors,
-                harness.gas, harness.atmosphere::published, harness.atmosphere::breachCells, harness.damageState);
+        ShipSystemsSources sources = ShipSystemsWiring.sources(
+                harness.registry, harness.shields, harness.power, harness.allocation, harness.reactors,
+                harness.gas, harness.atmosphere, harness.world.directory(), harness.world.blocks(),
+                harness.damageState);
         ShipSystemsCoordinator coordinator = new ShipSystemsCoordinator();
 
         // Nobody is aboard: the frame is empty and nothing is projected, let alone sent.
@@ -150,12 +153,18 @@ class ShipSystemsDisplayIntegrationTest {
         assertEquals(1, publish(coordinator, sources, harness, ship));
         assertEquals(ShieldColour.GREEN, last().shieldColour());
 
-        // A hull block takes a hit and stands.
-        BlockCell struck = endeavour.local(new BlockCell(0, 0, 0));
-        harness.damageState.applyIntegrity(ship, List.of(new BlockIntegrityChange(struck, PLATING, 100, 100, 45)));
+        // A hull block takes a hit and stands: the entry names the block really standing there, as the
+        // damage path's own would.
+        BlockSample struck = solidHullBlock(harness, handle, endeavour);
+        harness.damageState.applyIntegrity(ship,
+                List.of(new BlockIntegrityChange(struck.cell(), struck.type(), 100, 100, 45)));
         assertEquals(1, publish(coordinator, sources, harness, ship));
-        assertEquals(List.of(new SystemsHullDamage(struck, 460)), last().damage());
+        assertEquals(List.of(new SystemsHullDamage(struck.cell(), 460)), last().damage());
         assertEquals(1, last().damagedBlocks());
+        // An entry for a cell whose block is not the one it names — mined out, or replaced — is not shown.
+        BlockCell open = endeavour.local(new BlockCell(0, 40, 0));
+        harness.damageState.applyIntegrity(ship, List.of(new BlockIntegrityChange(open, PLATING, 100, 100, 45)));
+        assertEquals(0, publish(coordinator, sources, harness, ship), "a stale entry changes nothing shown");
 
         // Engineering scrams a warp core; once the thermal step has run, she sees it.
         PowerNodeId core = read.reactors(ship).keySet().iterator().next();
@@ -196,6 +205,20 @@ class ShipSystemsDisplayIntegrationTest {
                 return true;
             }
         });
+    }
+
+    /** The first solid block along her keel line, read from the world as the damage path reads it. */
+    private static BlockSample solidHullBlock(ScenarioHarness harness, ShipHandle handle, ScenarioShip ship) {
+        for (int z = 0; z < 40; z++) {
+            for (int y = 0; y < 6; y++) {
+                BlockSample sample =
+                        harness.world.blocks().sample(handle, ship.local(new BlockCell(0, y, z))).orElseThrow();
+                if (sample.solid() && !sample.type().equals(BlockTypeId.AIR)) {
+                    return sample;
+                }
+            }
+        }
+        throw new AssertionError("no solid block along the Endeavour's keel");
     }
 
     private ShipSystemsProjection last() {

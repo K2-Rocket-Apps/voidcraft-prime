@@ -78,19 +78,34 @@ class CompartmentBoundsTest {
     }
 
     @Test
-    @DisplayName("a hull is measured once per topology version and forgotten when it is no longer published")
-    void measuredOncePerVersion() {
+    @DisplayName("a hull is measured once per topology, at most every few seconds, and forgotten when unpublished")
+    void measuredOncePerVersionAndRateLimited() {
         CompartmentBounds bounds = new CompartmentBounds();
-        bounds.of(SHIP, view(4L, new BlockCell(0, 1, 0)));
-        int first = probes;
-        assertTrue(first > 0);
-        bounds.of(SHIP, view(4L, new BlockCell(0, 1, 0)));
-        assertEquals(first, probes, "an unchanged version costs no probe at all");
-        bounds.of(SHIP, view(5L, new BlockCell(0, 1, 0)));
-        assertTrue(probes > first, "a new version is measured again");
+        CompartmentPublishedView first = view(4L, new BlockCell(0, 1, 0));
+        bounds.of(SHIP, first, 100L);
+        int measured = probes;
+        assertTrue(measured > 0);
+        bounds.of(SHIP, first, 101L);
+        assertEquals(measured, probes, "an unchanged topology costs no probe at all");
+        Map<CompartmentId, BlockRegion> held = bounds.of(SHIP, view(5L, new BlockCell(0, 1, 0)), 110L);
+        assertEquals(measured, probes, "a hull under fire is not walked on every projection");
+        assertEquals(BlockRegion.between(new BlockCell(0, 1, 0), new BlockCell(9, 1, 5)), held.get(CORRIDOR),
+                "between measurements a room keeps the box it was last measured with");
+        bounds.of(SHIP, view(5L, new BlockCell(0, 1, 0)), 100L + CompartmentBounds.REMEASURE_TICKS);
+        assertTrue(probes > measured, "a changed topology is measured once the interval has passed");
         assertEquals(1, bounds.retained());
         bounds.retain(Set.of());
         assertEquals(0, bounds.retained());
+    }
+
+    @Test
+    @DisplayName("the same version over a different lookup is a different topology, measured afresh once due")
+    void aNewLookupIsANewTopology() {
+        CompartmentBounds bounds = new CompartmentBounds();
+        bounds.of(SHIP, view(4L, new BlockCell(0, 1, 0)), 0L);
+        int measured = probes;
+        bounds.of(SHIP, view(4L, new BlockCell(0, 1, 0)), CompartmentBounds.REMEASURE_TICKS);
+        assertTrue(probes > measured, "a re-registered hull whose version restarted is not handed the old boxes");
     }
 
     private CompartmentPublishedView view(long version, BlockCell corridorAnchor) {

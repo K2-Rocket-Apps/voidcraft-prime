@@ -29,6 +29,7 @@ import dev.voidcraft.replication.bridge.BridgeReadoutSources;
 import dev.voidcraft.replication.systems.ShipSystemsCoordinator;
 import dev.voidcraft.replication.systems.ShipSystemsSources;
 import dev.voidcraft.replication.tactical.TacticalReadinessCoordinator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -169,10 +170,14 @@ public final class BridgeReadoutReplicationHook {
             frame.put(ship, BridgeReadoutEntitlements.observersOf(
                     stations, ship, players::containsKey));
         }
-        int published = coordinator.publish(sources, frame, tick, new FabricSink(), sentScience::contains);
+        Set<Long> sentReadout = new HashSet<>();
+        int published = coordinator.publish(sources, frame, tick, new FabricSink(sentReadout), sentScience::contains);
         published += readiness.publish(
                 components, allocation::last, frame, tick, new ReadinessSink(), sentScience::contains);
-        published += systems.publish(systemsSources, frame, tick, new SystemsSink(), sentScience::contains);
+        // The systems display is the largest of the three, so it also waits out any tick its seat was
+        // just sent a readout on: it never shares a tick with a Science report or a readout.
+        published += systems.publish(systemsSources, frame, tick, new SystemsSink(),
+                observer -> sentScience.contains(observer) || sentReadout.contains(observer));
         engineIds.keySet().removeIf(ship -> !active.contains(ship));
         return published;
     }
@@ -200,12 +205,22 @@ public final class BridgeReadoutReplicationHook {
 
     private final class FabricSink implements BridgeReadoutCoordinator.Sink {
 
+        private final Set<Long> sent;
+
+        FabricSink(Set<Long> sent) {
+            this.sent = sent;
+        }
+
         @Override
         public boolean send(long observerId, ShipKey ship, BridgeReadoutProjection readout) {
             ServerPlayer player = online.get(observerId);
             Long engineId = engineIds.get(ship);
-            return player != null && engineId != null
+            boolean queued = player != null && engineId != null
                     && BridgeReadoutSend.readout(player, engineId, readout);
+            if (queued) {
+                sent.add(observerId);
+            }
+            return queued;
         }
 
         @Override

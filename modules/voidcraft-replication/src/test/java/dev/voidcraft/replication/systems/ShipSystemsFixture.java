@@ -71,6 +71,8 @@ final class ShipSystemsFixture {
     final CompartmentAtmosphereSystem atmosphere;
     final DamageState damage = new DamageState(DamageRuntimeConfig.defaults());
     final Map<ShipKey, List<BlockCell>> breaches = new HashMap<>();
+    /** What stands in a cell now, where a test has said; a cell it has not named reads as unknown. */
+    final Map<BlockCell, BlockTypeId> blocks = new HashMap<>();
     /** When set, the allocation every projection reads instead of the solver's. */
     Function<ShipKey, Optional<PowerAllocationView>> allocationOverride;
     int allocationReads;
@@ -107,7 +109,21 @@ final class ShipSystemsFixture {
                     allocationReads++;
                     return allocationOverride != null ? allocationOverride.apply(ship) : allocation.last(ship);
                 },
-                reactors, atmosphere, this::published, ship -> breaches.getOrDefault(ship, List.of()), damage);
+                reactors, atmosphere, this::published,
+                new ShipSystemsSources.BreachSource() {
+                    @Override
+                    public List<BlockCell> first(ShipKey ship, int limit) {
+                        List<BlockCell> all = breaches.getOrDefault(ship, List.of());
+                        return List.copyOf(all.subList(0, Math.min(limit, all.size())));
+                    }
+
+                    @Override
+                    public int count(ShipKey ship) {
+                        return breaches.getOrDefault(ship, List.of()).size();
+                    }
+                },
+                (ship, cell) -> Optional.ofNullable(blocks.get(cell)),
+                damage);
     }
 
     Optional<CompartmentPublishedView> published(ShipKey ship) {
@@ -186,6 +202,11 @@ final class ShipSystemsFixture {
             }
         }
         throw new IllegalStateException("topology did not settle");
+    }
+
+    /** The fixture's current tick, without advancing it. */
+    long clock() {
+        return tick;
     }
 
     TickStamp stamp() {

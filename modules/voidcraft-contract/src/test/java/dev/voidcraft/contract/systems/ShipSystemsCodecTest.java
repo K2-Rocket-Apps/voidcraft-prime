@@ -123,6 +123,22 @@ class ShipSystemsCodecTest {
     }
 
     @Test
+    @DisplayName("an origin and offset that overflow a cell are refused as malformed, not thrown raw")
+    void overflowingCellRefused() {
+        ShipSystemsProjection one = new ShipSystemsProjection(
+                List.of(), List.of(), 0, List.of(), SystemsPowerSummary.unavailable(), List.of(), 0, List.of(), 0,
+                List.of(ShipSystemsFixtures.at(0, 0, 0)), 0, List.of(), 0);
+        byte[] encoded = codec.encode(one);
+        // The origin's x is the four bytes after the version; push it to the top of the int range so the
+        // breach cell's offset carries it past.
+        java.nio.ByteBuffer.wrap(encoded, 1, 4).putInt(Integer.MAX_VALUE);
+        int breachOffsetX = encoded.length - 4 - 1 - 6;
+        encoded[breachOffsetX] = 0;
+        encoded[breachOffsetX + 1] = 5;
+        assertThrows(MalformedShipSystemsException.class, () -> codec.decode(encoded));
+    }
+
+    @Test
     @DisplayName("a type id that is not printable ASCII is refused")
     void nonAsciiTypeRefused() {
         byte[] encoded = codec.encode(ShipSystemsFixtures.frigate());

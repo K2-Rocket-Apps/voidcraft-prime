@@ -43,6 +43,7 @@ import dev.voidcraft.replication.sensor.ContactProjector;
 import dev.voidcraft.replication.sensor.ScienceProjector;
 import dev.voidcraft.replication.sensor.ScienceReportCadence;
 import dev.voidcraft.replication.tactical.TacticalReadinessCoordinator;
+import dev.voidcraft.bootstrap.bridge.ShipSystemsWiring;
 import dev.voidcraft.replication.systems.ShipSystemsCoordinator;
 import dev.voidcraft.replication.systems.ShipSystemsSources;
 import dev.voidcraft.contract.systems.ShipSystemsProjection;
@@ -50,6 +51,7 @@ import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import dev.voidcraft.domain.targeting.TargetSolutionTuning;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -119,9 +121,10 @@ final class CascadeEngagementWire {
                 harness.alerts, harness.helm, harness.registry, harness.reactors,
                 combat.protocol, combat.stations, actor -> Optional.of("crew-" + actor.value()),
                 harness.shields, harness.hazards, combat.repairs, harness.shieldPower::last);
-        this.systemsSources = new ShipSystemsSources(
-                harness.registry, harness.shields, harness.power, harness.allocation::last, harness.reactors,
-                harness.gas, harness.atmosphere::published, harness.atmosphere::breachCells, harness.damageState);
+        this.systemsSources = ShipSystemsWiring.sources(
+                harness.registry, harness.shields, harness.power, harness.allocation, harness.reactors,
+                harness.gas, harness.atmosphere, harness.world.directory(), harness.world.blocks(),
+                harness.damageState);
         harness.addShieldEffectHook(new ShieldFailureEffectHook() {
             @Override
             public void onShieldImpact(ShieldImpactEvent event) {
@@ -174,11 +177,13 @@ final class CascadeEngagementWire {
         for (ShipKey ship : ships) {
             bridgeFrame.put(ship, BridgeReadoutEntitlements.observersOf(combat.protocol, ship, this::online));
         }
+        Set<Long> sentReadout = new HashSet<>();
         bridgeCoordinator.publish(bridgeSources, bridgeFrame, tick, new BridgeReadoutCoordinator.Sink() {
             @Override
             public boolean send(long observerId, ShipKey ship, BridgeReadoutProjection projection) {
                 add(observerId, Channel.BRIDGE_READOUT,
                         CascadeWire.encodeBridgeReadout(ship.value(), projection).length);
+                sentReadout.add(observerId);
                 return true;
             }
 
@@ -206,8 +211,8 @@ final class CascadeEngagementWire {
                         return true;
                     }
                 }, sentScience::contains);
-        // ADR-0061's whole-ship systems display rides the same frame and hold-back, as the hook
-        // publishes it; only a seat holding COMMAND is sent it.
+        // ADR-0061's whole-ship systems display rides the same frame, held back behind a Science report
+        // or a readout sent this tick, as the hook publishes it; only a seat holding COMMAND is sent it.
         systemsCoordinator.publish(systemsSources, bridgeFrame, tick, new ShipSystemsCoordinator.Sink() {
             @Override
             public boolean send(long observerId, ShipKey ship, ShipSystemsProjection projection) {
@@ -220,7 +225,7 @@ final class CascadeEngagementWire {
                 add(observerId, Channel.SHIP_SYSTEMS, CascadeWire.encodeShipSystemsClear(ship.value()).length);
                 return true;
             }
-        }, sentScience::contains);
+        }, observer -> sentScience.contains(observer) || sentReadout.contains(observer));
         alertCoordinator.publish(ship -> combat.shipAlerts.view(ship, tick),
                 ShipAlertEntitlements.frame(combat.protocol, ships, combat.aboard(), this::online), tick.tick(),
                 new ShipAlertCoordinator.Sink() {

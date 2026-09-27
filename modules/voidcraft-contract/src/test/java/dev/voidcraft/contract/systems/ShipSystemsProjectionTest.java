@@ -37,6 +37,18 @@ class ShipSystemsProjectionTest {
     }
 
     @Test
+    @DisplayName("only a type id the wire can carry back unchanged is accepted: printable ASCII, one colon, bounded")
+    void typeIdsTheWireCanCarry() {
+        assertTrue(ShipSystemsProjection.acceptsTypeId("voidcraft:weapon/beam_mount"));
+        assertFalse(ShipSystemsProjection.acceptsTypeId("voidcraft:a b"), "a space is refused");
+        assertFalse(ShipSystemsProjection.acceptsTypeId("voidcraft:\u00e9t\u00e9"), "non-ASCII is refused");
+        assertFalse(ShipSystemsProjection.acceptsTypeId("a:b:c"));
+        String tooLong = "voidcraft:" + "x".repeat(ShipSystemsProjection.MAXIMUM_TYPE_LENGTH);
+        assertFalse(ShipSystemsProjection.acceptsTypeId(tooLong));
+        assertThrows(IllegalArgumentException.class, () -> withTypes(List.of("voidcraft:a b")));
+    }
+
+    @Test
     @DisplayName("a shield bank reports all six faces in region order, or none")
     void shieldFacesAreAllOrNothing() {
         List<SystemsShieldFace> five = new ArrayList<>(ShipSystemsFixtures.faces(500));

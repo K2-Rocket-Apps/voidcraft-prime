@@ -14,7 +14,9 @@ import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerConsumerShare;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.power.PowerDegradeReason;
+import dev.voidcraft.model.power.PowerNodeId;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
@@ -49,7 +51,7 @@ class ShipSystemsProjectorTest {
         fixture.register(ship, PowerTypes.GENERATOR, new BlockCell(0, 0, 0), 64);
         fixture.register(ship, PowerTypes.CONSUMER, new BlockCell(3, 0, 0), 8);
 
-        ShipSystemsProjection projection = projector.project(fixture.sources(), ship);
+        ShipSystemsProjection projection = projector.project(fixture.sources(), ship, fixture.clock());
 
         assertEquals(List.of("voidcraft:power/generator", "voidcraft:power/consumer", "voidcraft:power/conduit"),
                 projection.types());
@@ -63,15 +65,16 @@ class ShipSystemsProjectorTest {
     void healthIsTheRegistrys() {
         ShipKey ship = fixture.admit(2);
         ComponentRecord consumer = fixture.register(ship, PowerTypes.CONSUMER, new BlockCell(0, 0, 0), 8);
-        assertEquals(1_000, row(projector.project(fixture.sources(), ship), consumer).healthPermille());
+        assertEquals(1_000, row(projector.project(fixture.sources(), ship, fixture.clock()),
+                consumer).healthPermille());
 
         fixture.hurt(consumer, 37, ComponentOperatingState.DEGRADED);
-        SystemsComponentRow hurt = row(projector.project(fixture.sources(), ship), consumer);
+        SystemsComponentRow hurt = row(projector.project(fixture.sources(), ship, fixture.clock()), consumer);
         assertEquals(370, hurt.healthPermille());
         assertEquals(ComponentOperatingState.DEGRADED, hurt.state());
 
         fixture.hurt(consumer, 0, ComponentOperatingState.DESTROYED);
-        SystemsComponentRow destroyed = row(projector.project(fixture.sources(), ship), consumer);
+        SystemsComponentRow destroyed = row(projector.project(fixture.sources(), ship, fixture.clock()), consumer);
         assertEquals(0, destroyed.healthPermille());
         assertEquals(ComponentOperatingState.DESTROYED, destroyed.state());
     }
@@ -84,7 +87,7 @@ class ShipSystemsProjectorTest {
         ComponentRecord consumer = fixture.register(ship, PowerTypes.CONSUMER, new BlockCell(1, 0, 0), 8);
         fixture.solvePower(ship);
 
-        ShipSystemsProjection projection = projector.project(fixture.sources(), ship);
+        ShipSystemsProjection projection = projector.project(fixture.sources(), ship, fixture.clock());
         assertTrue(row(projection, generator).power().isEmpty(), "a generator has no consumer share");
         var feed = row(projection, consumer).power().orElseThrow();
         assertEquals(8, feed.demandWatts());
@@ -107,7 +110,7 @@ class ShipSystemsProjectorTest {
                 hull, 0L, PowerDegradeReason.values()[0], Map.of(), Map.of(), Map.of(mount.key(), shed), Map.of(),
                 0));
 
-        var feed = row(projector.project(fixture.sources(), ship), mount).power().orElseThrow();
+        var feed = row(projector.project(fixture.sources(), ship, fixture.clock()), mount).power().orElseThrow();
         assertEquals(120_000, feed.demandWatts());
         assertEquals(280, feed.servedPermille(), "33 kW of 120 kW is 275 permille, to the nearest display step");
         assertEquals(PowerShedReason.values()[1], feed.shed());
@@ -122,7 +125,7 @@ class ShipSystemsProjectorTest {
         for (int i = 0; i < total; i++) {
             fixture.register(ship, PowerTypes.CONDUIT, new BlockCell(i * 2, 0, 0), 0);
         }
-        ShipSystemsProjection projection = projector.project(fixture.sources(), ship);
+        ShipSystemsProjection projection = projector.project(fixture.sources(), ship, fixture.clock());
         assertEquals(ShipSystemsProjection.MAXIMUM_COMPONENTS, projection.components().size());
         assertEquals(9, projection.omittedComponents());
     }
@@ -131,17 +134,18 @@ class ShipSystemsProjectorTest {
     @DisplayName("shield faces and colour are the bank's own snapshot: charge against capacity, raised, collapsed")
     void shieldFacesAreTheBanks() {
         ShipKey ship = fixture.admit(6);
-        assertTrue(projector.project(fixture.sources(), ship).shields().isEmpty(), "no bank, no faces");
+        assertTrue(projector.project(fixture.sources(), ship, fixture.clock()).shields().isEmpty(),
+                "no bank, no faces");
         Map<ShieldRegion, ShieldRegionState> regions = new EnumMap<>(ShieldRegion.class);
         for (ShieldRegion region : ShieldRegion.values()) {
             regions.put(region, new ShieldRegionState(region, 400.0, region.ordinal() == 0 ? 130.0 : 400.0,
                     true, region.ordinal() == 1, 5.0, List.of()));
         }
-        assertEquals(ShieldColour.DEFAULT, projector.project(fixture.sources(), ship).shieldColour());
+        assertEquals(ShieldColour.DEFAULT, projector.project(fixture.sources(), ship, fixture.clock()).shieldColour());
         fixture.shields.install(
                 new ShieldBankSnapshot(ship, 0L, ShieldFieldGeometry.standard(), regions, ShieldColour.GREEN));
 
-        ShipSystemsProjection projection = projector.project(fixture.sources(), ship);
+        ShipSystemsProjection projection = projector.project(fixture.sources(), ship, fixture.clock());
         assertEquals(ShieldColour.GREEN, projection.shieldColour(), "the display draws the colour the crew set");
         List<SystemsShieldFace> faces = projection.shields();
         assertEquals(ShieldRegion.values().length, faces.size());
@@ -166,7 +170,7 @@ class ShipSystemsProjectorTest {
         }
         fixture.damage(ship, cells, remaining);
 
-        ShipSystemsProjection projection = projector.project(fixture.sources(), ship);
+        ShipSystemsProjection projection = projector.project(fixture.sources(), ship, fixture.clock());
         assertEquals(total, projection.damagedBlocks());
         assertEquals(ShipSystemsProjection.MAXIMUM_DAMAGE, projection.damage().size());
         assertTrue(projection.damage().stream()
@@ -186,7 +190,7 @@ class ShipSystemsProjectorTest {
             breaches.add(new BlockCell(i, 3, 0));
         }
         fixture.breaches.put(ship, breaches);
-        ShipSystemsProjection projection = projector.project(fixture.sources(), ship);
+        ShipSystemsProjection projection = projector.project(fixture.sources(), ship, fixture.clock());
         assertEquals(breaches.subList(0, ShipSystemsProjection.MAXIMUM_BREACHES), projection.breaches());
         assertEquals(6, projection.omittedBreaches());
     }
@@ -197,7 +201,7 @@ class ShipSystemsProjectorTest {
         ShipKey ship = new ShipKey(9);
         fixture.sealedBox(ship, new BlockCell(0, 0, 0), 6, 5, 4);
 
-        ShipSystemsProjection projection = projector.project(fixture.sources(), ship);
+        ShipSystemsProjection projection = projector.project(fixture.sources(), ship, fixture.clock());
         assertEquals(1, projection.compartments().size(), projection.compartments().toString());
         SystemsCompartmentRow room = projection.compartments().get(0);
         assertEquals(4 * 3 * 2, room.volumeCells());
@@ -206,6 +210,47 @@ class ShipSystemsProjectorTest {
         assertEquals(1, projector.retainedMeasurements());
         projector.retain(java.util.Set.of());
         assertEquals(0, projector.retainedMeasurements(), "a hull no longer published keeps no measurement");
+    }
+
+    @Test
+    @DisplayName("stored energy counts only stores still on a network: a destroyed battery's charge is not shown")
+    void storedEnergyCountsOnlyLiveStores() {
+        ShipKey ship = fixture.admit(10);
+        fixture.register(ship, PowerTypes.GENERATOR, new BlockCell(0, 0, 0), 64);
+        ComponentRecord kept = fixture.register(ship, PowerTypes.STORAGE, new BlockCell(1, 0, 0), 1_000);
+        ComponentRecord lost = fixture.register(ship, PowerTypes.STORAGE, new BlockCell(0, 1, 0), 1_000);
+        fixture.solvePower(ship);
+        fixture.hurt(lost, 0, ComponentOperatingState.DESTROYED);
+        fixture.solvePower(ship);
+        PowerNodeId keptNode = PowerNodeId.ofComponent(kept.key());
+        PowerNodeId lostNode = PowerNodeId.ofComponent(lost.key());
+        assertTrue(fixture.power.published(ship).orElseThrow().isolated().containsKey(lostNode),
+                "the destroyed store is cut off, as it is in a fight");
+        PowerAllocationView solved = fixture.allocation.last(ship).orElseThrow();
+        fixture.allocationOverride = hull -> Optional.of(new PowerAllocationView(
+                hull, solved.topologyVersion(), solved.degrade(), solved.flows(), solved.consumers(), solved.attached(),
+                Map.of(keptNode, 500, lostNode, 1_000), solved.isolatedDemand()));
+
+        var power = projector.project(fixture.sources(), ship, fixture.clock()).power();
+        assertEquals(1_000, power.storageCapacity());
+        assertEquals(500, power.storedPermille(), "half of the one live store, not full");
+    }
+
+    @Test
+    @DisplayName("a hit block since mined out or replaced is neither shown nor counted")
+    void staleDamageIsNotShown() {
+        ShipKey ship = fixture.admit(11);
+        BlockCell standing = new BlockCell(0, 0, 0);
+        BlockCell mined = new BlockCell(1, 0, 0);
+        BlockCell replaced = new BlockCell(2, 0, 0);
+        fixture.damage(ship, List.of(standing, mined, replaced), List.of(40, 40, 40));
+        fixture.blocks.put(standing, ShipSystemsFixture.PLATING);
+        fixture.blocks.put(mined, BlockTypeId.AIR);
+        fixture.blocks.put(replaced, new BlockTypeId("minecraft", "stone"));
+
+        ShipSystemsProjection projection = projector.project(fixture.sources(), ship, fixture.clock());
+        assertEquals(List.of(standing), projection.damage().stream().map(SystemsHullDamage::cell).toList());
+        assertEquals(1, projection.damagedBlocks(), "the damage state still holds three entries; one is real");
     }
 
     @Test
@@ -222,6 +267,9 @@ class ShipSystemsProjectorTest {
         assertEquals(12_300, ShipSystemsProjector.significant(12_345));
         assertEquals(1_000_000, ShipSystemsProjector.significant(999_999));
         assertEquals(Integer.MAX_VALUE, ShipSystemsProjector.significant(Long.MAX_VALUE / 4));
+        assertEquals(500, ShipSystemsProjector.steps(120.0, 500, 1_000_000), "a trace of air is not a hard vacuum");
+        assertEquals(0, ShipSystemsProjector.steps(0.0, 500, 1_000_000));
+        assertEquals(2_000, ShipSystemsProjector.steps(9_999.0, 20, 2_000), "capped at the field's maximum");
     }
 
     private static SystemsComponentRow row(ShipSystemsProjection projection, ComponentRecord record) {
