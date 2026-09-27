@@ -415,6 +415,11 @@ public final class FleetScenario implements ScenarioDefinition {
                 if (battle.out[index]) {
                     continue;
                 }
+                if (STATIONS.get(index).torpedoBoat() && !tubeReady(ctx, corvettes.get(index))) {
+                    // A tube that is cycling or reloading is not pressed: the turn passes on, as a
+                    // gunner would not press Launch at a tube that says it is not ready.
+                    continue;
+                }
                 battle.next = index + 1;
                 battle.lastShot = now;
                 CrewSeat gunner = corvettes.get(index).gunner();
@@ -439,6 +444,12 @@ public final class FleetScenario implements ScenarioDefinition {
             }
         }
         return run.stepElapsedTicks() >= HOLD_TICKS ? StepOutcome.goTo("battle") : StepOutcome.CONTINUE;
+    }
+
+    private static boolean tubeReady(ScenarioContext ctx, CrewedShip corvette) {
+        return corvette.launcher(ctx)
+                .map(tube -> new ScenarioReadouts(ctx.systems()).launcherReady(corvette.ship(ctx).key(), tube))
+                .orElse(false);
     }
 
     /**

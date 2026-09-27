@@ -148,6 +148,16 @@ wait_server() {
     return 1
 }
 count_server() { grep -cE -- "$1" "${server_log}" || true; }
+# wait_new <pattern> <seconds>: waits for one more occurrence than there is now.
+wait_new() {
+    local before waited=0
+    before="$(count_server "$1")"
+    while [ "${waited}" -lt "$2" ]; do
+        [ "$(count_server "$1")" -gt "${before}" ] && return 0
+        sleep 1; waited=$((waited + 1))
+    done
+    return 1
+}
 seq_no=0
 # d <verb> [args]: hands one line to the driver and waits for its acknowledgement.
 d() {
@@ -288,6 +298,7 @@ phase_tactical() {
     gun="$(grep -oE 'drone shoot back: /voidcraftdev fire [0-9]+ [0-9]+' "${server_log}" | tail -1 | awk '{print $7}')"
     d tpship 2.5 2.05 15.1 2.5 2.6 16.5
     d wait 30
+    d slot 8
     d use 2 2 16 north
     d shot 30-tactical-console
     note "Next target"
@@ -313,7 +324,8 @@ phase_tactical() {
     d wait 20
     d shot 36-viewscreen
     note "the drone fires back"
-    echo "voidcraftdev fire ${drone} ${gun}"
+    # As the player types it: the sandbox authorises the player's actor, not the console's actor:1.
+    d cmd voidcraftdev fire "${drone}" "${gun}"
     d wait 4
     d shot 37-viewscreen-incoming
     d wait 40
@@ -340,6 +352,9 @@ phase_condition() {
         echo "give ${player} voidcraft:${tool}"
     done
     echo "give ${player} voidcraft:power_conduit 64"
+    for material in hull_plating component_parts console_parts coolant_conduit; do
+        echo "give ${player} voidcraft:${material} 32"
+    done
     sleep 2
     condition_now before
     note "a hull hit on her trunk amidships"
@@ -348,12 +363,14 @@ phase_condition() {
     condition_now after-hit
     d tpship 0.5 2.05 10.9 0.5 2.6 12.5
     d wait 20
+    d slot 8
     d use 0 2 12 north
     d wait 20
     d shot 40-msd-damaged
     d close
     d tpship -3.5 2.05 11.5 -5 2.6 11.5
     d wait 20
+    d slot 8
     d use -5 2 11 east
     d wait 20
     d shot 41-damage-control-damaged
@@ -390,6 +407,7 @@ phase_condition() {
     condition_now after-repair
     d tpship 0.5 2.05 10.9 0.5 2.6 12.5
     d wait 20
+    d slot 8
     d use 0 2 12 north
     d wait 20
     d shot 42-msd-repaired
@@ -410,6 +428,7 @@ phase_flight() {
     echo "gamemode creative ${player}"
     d tpship -1.5 2.05 15.1 -1.5 2.6 16.5
     d wait 30
+    d slot 8
     d use -2 2 16 north
     d shot 10-helm-console
     flight rest
@@ -438,8 +457,13 @@ phase_fleet() {
     echo "gamemode creative ${player}"
     d cmd voidcraftdev scenario fleet start
     sleep 2
+    local staged
+    staged="$(count_server '\[FLEET ACTION\] STAGED:')"
     d cmd voidcraftdev scenario fleet 2
-    wait_server "\[FLEET ACTION\] STAGED" 900 || { note "fleet never staged"; return; }
+    local waited=0
+    until [ "$(count_server '\[FLEET ACTION\] STAGED:')" -gt "${staged}" ] || [ "${waited}" -ge 900 ]; do
+        sleep 1; waited=$((waited + 1))
+    done
     sleep 4
     d find
     d pos
@@ -459,8 +483,13 @@ phase_fleet() {
     sleep 2
     d cmd voidcraftdev scenario fleet stop
     sleep 10
+    staged="$(count_server '\[FLEET ACTION\] STAGED:')"
     d cmd voidcraftdev scenario fleet 8
-    wait_server "\[FLEET ACTION\] STAGED" 1500 || { note "fleet 8 never staged"; return; }
+    waited=0
+    until [ "$(count_server '\[FLEET ACTION\] STAGED:')" -gt "${staged}" ] || [ "${waited}" -ge 1500 ]; do
+        sleep 1; waited=$((waited + 1))
+    done
+    d find
     sleep 3
     d pos
     d shot 22-staged-eight
@@ -553,6 +582,7 @@ phase_ghost() {
     d origin "${ax}" "$((ay - 1))" "${az}"
     d tpship 0.5 1.05 -3.5 0.5 1.6 -1.5
     d wait 30
+    d slot 8
     d use 0 1 -2 north
     d shot 50-attacker-console
     local shot
