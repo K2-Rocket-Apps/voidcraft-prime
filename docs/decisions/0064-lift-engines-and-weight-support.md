@@ -73,6 +73,13 @@ allocator correctly returned zero throttle, `INFEASIBLE`. Two further defects sa
   zero force had let the climb pass on half the pitch torque asked for. `EndeavourLevelFlightTest`
   weighs and turns her by her own blocks (the fake engine can now integrate rotation), kicks her with
   the live pitch rate during UP, and holds her under 6° and level again at All Stop.
+- **D7. Hover holds altitude and turns by rate.** Live run 9 flew the envelope level and found two more
+  things. With Up and Down released, hover now damps the world-vertical velocity (the linear damping
+  gain), so All Stop holds altitude instead of coasting upward at the climb's speed; horizontal
+  motion still coasts and Emergency Stop still damps everything. And a held rotation key under hover
+  commands a turn rate, `HOVER_TURN_RADIANS_PER_SECOND` = 0.25 rad/s, through the angular damping gain,
+  instead of an unbounded acceleration: a held Yaw Left had reached 0.74 rad/s and carried the pilot out
+  of the Helm's reach, so the next key was refused `WRONG_CONTEXT`.
 
 ## Consequences
 

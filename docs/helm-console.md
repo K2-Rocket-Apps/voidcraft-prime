@@ -48,8 +48,13 @@ one gravity straight up in the world, on top of whatever the key asks for, so:
 - **Up** from rest on a pad lifts her straight off — no forward speed needed — as long as she has
   something that pushes up (the Endeavour has twenty-four ventral lift engines in her keel,
   `voidcraft:lift_engine`, 60 MN against about 24.5 MN of weight).
-- **All Stop** centres the stick and holds her altitude; **Down** lets gravity take her down (nothing
-  pushes down); **Emergency Stop** damps her to rest in the air.
+- **All Stop** centres the stick and holds her altitude: with Up and Down released, hover damps her
+  climb or sink rate out (live: without it one Up press left her climbing at 36 m/s through two
+  thousand metres). Horizontal speed still coasts. **Down** lets gravity take her down (nothing pushes
+  down); **Emergency Stop** damps her to rest in the air.
+- **Turning keys turn her at a steady rate** (about 14° a second) while held, rather than spinning her
+  up for as long as the key is down (live: a held Yaw Left reached 42° a second and carried the pilot
+  out of reach of the Helm).
 - A pilot who stands up from the Helm leaves a flying ship **holding station** (stick centred,
   velocity damped, weight carried) instead of falling; a ship that never lifted off stays idle.
 - **She keeps herself level.** In hover, every axis you are not pressing is held: pitch and roll are
