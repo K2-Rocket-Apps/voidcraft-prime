@@ -502,7 +502,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         // ADR-0066 D5: from inside the hull, a believed position the eye cannot see directly is drawn
         // ghosted, so a bracket over a bulkhead — or over the main viewscreen's picture — is never read as
         // one on a ship in plain sight. The viewscreen's own picture carries the reticle on target.
-        lineOfSight.from(minecraft.gameRenderer.getMainCamera().getPosition());
+        lineOfSight.from(minecraft.gameRenderer.getMainCamera().getPosition(), currentShip());
         overlayDrawer.render(graphics, font, 0, 0, pose.get(), ScienceClientState.current(), locks,
                 ScienceClientState.tick(), accessibility, roundSpeed, ScienceClientState.ticksSinceReport(),
                 lineOfSight, -1);

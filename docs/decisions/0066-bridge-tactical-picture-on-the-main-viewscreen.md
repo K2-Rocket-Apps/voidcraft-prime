@@ -128,7 +128,10 @@ In the Tactical console's View mode the overlay stays in eye space, and:
   Degraded and stale tracks are not carried. The bracket's size is still the believed error radius.
 - **Ghosted through the hull.** A short ray (visual shapes, so glass does not block; from 1.5 m, so the
   console does not; to 64 m, so the question is "is the view looking out of the hull") tests the line of
-  sight to each believed position. A blocked mark is drawn where the contact is believed to be, at 35 %
+  sight to each believed position. Only a block of the observer's own hull blocks it: Valkyrien Skies'
+  `Level.clip` hits every ship, so the hit block's owning ship is compared with the ship carrying the
+  player (both through `VsClientShipTransforms`), and the target's own plating does not ghost it. A
+  blocked mark is drawn where the contact is believed to be, at 35 %
   opacity, broken, with no lead pip and no tag unless it is the designated target; the view says *Faint
   marks are behind the hull; the main viewscreen shows them on target*. Suppressing them outright was
   rejected: they still tell the operator which way to turn.
