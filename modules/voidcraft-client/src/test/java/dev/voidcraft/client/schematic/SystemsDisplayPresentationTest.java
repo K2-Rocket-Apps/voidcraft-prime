@@ -118,13 +118,17 @@ class SystemsDisplayPresentationTest {
     }
 
     @Test
-    @DisplayName("a room's air reads vacuum when breached or near-empty, thin when low or short of oxygen")
+    @DisplayName("a room's air reads vacuum when near-empty, venting when breached with air left, thin when low")
     void airThresholds() {
         assertEquals(Air.BREATHABLE, SystemsDisplayPresentation.airOf(room(101_000, 210, false)));
         assertEquals(Air.THIN, SystemsDisplayPresentation.airOf(room(60_000, 210, false)));
         assertEquals(Air.THIN, SystemsDisplayPresentation.airOf(room(101_000, 120, false)));
         assertEquals(Air.VACUUM, SystemsDisplayPresentation.airOf(room(2_000, 210, false)));
-        assertEquals(Air.VACUUM, SystemsDisplayPresentation.airOf(room(101_000, 210, true)));
+        assertEquals(Air.VACUUM, SystemsDisplayPresentation.airOf(room(2_000, 210, true)));
+        // A breached room at 95 kPa is venting, not vacuum: the display does not claim a pressure it
+        // does not have.
+        assertEquals(Air.VENTING, SystemsDisplayPresentation.airOf(room(95_500, 210, true)));
+        assertEquals(ConsoleState.CRITICAL, SystemsDisplayPresentation.airState(Air.VENTING));
     }
 
     @Test
@@ -173,34 +177,41 @@ class SystemsDisplayPresentationTest {
     @DisplayName("the panels read the projection: shields in its colour, power, reactors, weapons worst first, air")
     void panelsReadTheProjection() throws IOException {
         ShipSystemsProjection hull = hurtFrigate();
-        List<Section> left = SystemsDisplayPresentation.leftSections(hull, null);
-        List<Section> right = SystemsDisplayPresentation.rightSections(hull, Optional.of(2));
+        Section shields = only(SystemsDisplayMode.SHIELDS, hull, Optional.of(2));
         assertEquals(ConsoleText.of("voidcraft.systems.section.shields",
                 ConsoleText.of("voidcraft.shield_colour.green")),
-                left.get(0).title());
-        assertEquals(6, left.get(0).rows().size());
-        BarRow collapsed = (BarRow) left.get(0).rows().get(1);
+                shields.title());
+        assertEquals(6, shields.rows().size());
+        BarRow collapsed = (BarRow) shields.rows().get(1);
         assertEquals(ConsoleState.CRITICAL, collapsed.state());
-        BarRow reactor = (BarRow) left.get(2).rows().get(0);
+        List<Section> power = SystemsDisplayPresentation.modeSections(SystemsDisplayMode.POWER, hull, null,
+                Optional.of(2));
+        BarRow reactor = (BarRow) power.get(1).rows().get(0);
         assertEquals(ConsoleState.CRITICAL, reactor.state(), "a scrammed core is critical");
 
-        Section weapons = right.get(0);
+        Section weapons = only(SystemsDisplayMode.WEAPONS, hull, Optional.of(2));
         assertEquals(new TextRow(ConsoleText.of("voidcraft.systems.weapons.summary", 1, 3), ConsoleState.WARNING),
                 weapons.rows().get(0));
         assertEquals(ConsoleState.CRITICAL, ((BarRow) weapons.rows().get(1)).state(),
                 "the destroyed mount is listed first");
-        Section air = right.get(2);
+        Section air = only(SystemsDisplayMode.ATMOSPHERE, hull, Optional.of(2));
         assertEquals(new TextRow(ConsoleText.of("voidcraft.systems.atmos.summary", 1, 2), ConsoleState.WARNING),
                 air.rows().get(0));
         assertEquals(new TextRow(ConsoleText.of("voidcraft.systems.atmos.breaches", 1), ConsoleState.CRITICAL),
                 air.rows().get(1));
         assertEquals(new TextRow(ConsoleText.of("voidcraft.systems.contacts.count", 2), ConsoleState.WARNING),
-                right.get(3).rows().get(0));
+                only(SystemsDisplayMode.SENSORS, hull, Optional.of(2)).rows().get(0));
+        Section priority = only(SystemsDisplayMode.OVERVIEW, hull, Optional.of(2));
+        assertEquals(ConsoleText.of("voidcraft.systems.section.priority"), priority.title());
+        assertEquals(ConsoleText.of("voidcraft.systems.callout.breach"), ((TextRow) priority.rows().get(0)).text(),
+                "the overview leads with the breach");
 
-        List<Section> all = new ArrayList<>(left);
-        all.addAll(right);
-        all.addAll(SystemsDisplayPresentation.leftSections(ShipSystemsProjection.empty(), null));
-        all.addAll(SystemsDisplayPresentation.rightSections(ShipSystemsProjection.empty(), Optional.empty()));
+        List<Section> all = new ArrayList<>();
+        for (SystemsDisplayMode mode : SystemsDisplayMode.values()) {
+            all.addAll(SystemsDisplayPresentation.modeSections(mode, hull, null, Optional.of(2)));
+            all.addAll(SystemsDisplayPresentation.modeSections(mode, ShipSystemsProjection.empty(), null,
+                    Optional.empty()));
+        }
         JsonObject lang = lang();
         Set<String> missing = new TreeSet<>();
         for (Section section : all) {
@@ -215,12 +226,80 @@ class SystemsDisplayPresentationTest {
     @Test
     @DisplayName("a hull with nothing reported says so in every panel rather than reading healthy")
     void emptyHullSaysSo() {
-        List<Section> left = SystemsDisplayPresentation.leftSections(ShipSystemsProjection.empty(), null);
-        List<Section> right = SystemsDisplayPresentation.rightSections(ShipSystemsProjection.empty(), Optional.empty());
-        assertEquals(ConsoleText.of("voidcraft.systems.shields.none"), ((TextRow) left.get(0).rows().get(0)).text());
-        assertEquals(ConsoleText.of("voidcraft.systems.power.none"), ((TextRow) left.get(1).rows().get(0)).text());
+        ShipSystemsProjection empty = ShipSystemsProjection.empty();
+        assertEquals(ConsoleText.of("voidcraft.systems.shields.none"),
+                ((TextRow) only(SystemsDisplayMode.SHIELDS, empty, Optional.empty()).rows().get(0)).text());
+        assertEquals(ConsoleText.of("voidcraft.systems.power.none"), ((TextRow) SystemsDisplayPresentation
+                .modeSections(SystemsDisplayMode.POWER, empty, null, Optional.empty()).get(0).rows().get(0)).text());
         assertEquals(ConsoleText.of("voidcraft.systems.contacts.no_report"),
-                ((TextRow) right.get(3).rows().get(0)).text());
+                ((TextRow) only(SystemsDisplayMode.SENSORS, empty, Optional.empty()).rows().get(0)).text());
+        assertEquals(new TextRow(ConsoleText.of("voidcraft.systems.priority.clear"), ConsoleState.NORMAL),
+                only(SystemsDisplayMode.OVERVIEW, empty, Optional.empty()).rows().get(0),
+                "an empty hull has nothing to alert about, and says so plainly");
+    }
+
+    @Test
+    @DisplayName("a load short by a rounding error reads served; a real shortfall still warns")
+    void supplyTolerance() {
+        assertEquals(ConsoleState.NORMAL, SystemsDisplayPresentation.supplyState(999));
+        assertEquals(ConsoleState.NORMAL, SystemsDisplayPresentation.supplyState(990));
+        assertEquals(ConsoleState.WARNING, SystemsDisplayPresentation.supplyState(989));
+        assertEquals(ConsoleState.CRITICAL, SystemsDisplayPresentation.supplyState(499));
+    }
+
+    @Test
+    @DisplayName("the atmosphere count is of listed rooms; the unlisted are counted apart, not read as bad air")
+    void omittedRoomsAreNotBadAir() {
+        List<SystemsCompartmentRow> rooms = new ArrayList<>();
+        for (int index = 0; index < ShipSystemsProjection.MAXIMUM_COMPARTMENTS; index++) {
+            rooms.add(room(101_000 - index, 210, false));
+        }
+        ShipSystemsProjection hull = new ShipSystemsProjection(List.of(), List.of(), 0, List.of(),
+                SystemsPowerSummary.unavailable(), List.of(), 0, rooms, 7, List.of(), 0, List.of(), 0,
+                ShieldColour.BLUE);
+        Section air = only(SystemsDisplayMode.ATMOSPHERE, hull, Optional.empty());
+        assertEquals(new TextRow(ConsoleText.of("voidcraft.systems.atmos.summary", rooms.size(), rooms.size()),
+                ConsoleState.NORMAL), air.rows().get(0), "every listed room is breathable, so it reads normal");
+        assertEquals(new TextRow(ConsoleText.of("voidcraft.systems.omitted",
+                rooms.size() - SystemsDisplayPresentation.ROOM_ROWS + 7), ConsoleState.NORMAL),
+                air.rows().get(air.rows().size() - 1));
+    }
+
+    @Test
+    @DisplayName("shown charges ease between projections, and a bank that changed size reads at once")
+    void shownChargesEase() {
+        ShipSystemsProjection before = hurtFrigate();
+        List<SystemsShieldFace> faces = new ArrayList<>();
+        for (ShieldRegion region : ShieldRegion.values()) {
+            faces.add(new SystemsShieldFace(region, 400, 1_000, true, false, 1));
+        }
+        ShipSystemsProjection after = withShields(before, faces);
+        int[] start = SystemsDisplayPresentation.shownCharges(after, Optional.of(before), 0.0);
+        int[] end = SystemsDisplayPresentation.shownCharges(after, Optional.of(before), 5.0);
+        assertEquals(800, start[0], "starts where the display was");
+        assertEquals(400, end[0], "and ends where the server is");
+        int[] fitted = SystemsDisplayPresentation.shownCharges(after, Optional.of(withShields(before, List.of())), 0.0);
+        assertEquals(400, fitted[0], "a bank that was not there before has nothing to ease from");
+    }
+
+    @Test
+    @DisplayName("another mod's family prefix is not taken for Voidcraft's")
+    void otherNamespacesAreNotVoidcraft() {
+        assertEquals(SchematicPalette.Family.HULL, SystemsDisplayPresentation.familyOfType("othermod:weapon/x"));
+        assertEquals("voidcraft.systems.type.unknown", SystemsDisplayPresentation.typeKey("othermod:weapon/x"));
+        assertTrue(!SystemsDisplayPresentation.isWeapon("othermod:weapon/x"));
+    }
+
+    private static Section only(SystemsDisplayMode mode, ShipSystemsProjection hull, Optional<Integer> contacts) {
+        List<Section> sections = SystemsDisplayPresentation.modeSections(mode, hull, null, contacts);
+        assertEquals(1, sections.size(), mode + " has one section");
+        return sections.get(0);
+    }
+
+    private static ShipSystemsProjection withShields(ShipSystemsProjection hull, List<SystemsShieldFace> faces) {
+        return new ShipSystemsProjection(hull.types(), hull.components(), hull.omittedComponents(), faces, hull.power(),
+                hull.reactors(), hull.omittedReactors(), hull.compartments(), hull.omittedCompartments(),
+                hull.breaches(), hull.omittedBreaches(), hull.damage(), hull.damagedBlocks(), hull.shieldColour());
     }
 
     @Test

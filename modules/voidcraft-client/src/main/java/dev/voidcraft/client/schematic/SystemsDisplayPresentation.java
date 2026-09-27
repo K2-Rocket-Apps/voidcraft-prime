@@ -33,8 +33,8 @@ import java.util.Optional;
  *
  * <p>Every word is a translation key ({@link ConsoleText}), and every colour a severity takes comes
  * from {@link ConsolePalette}, so a colour-safe viewer reads the same states the rest of the bridge
- * uses. Nothing here allocates per frame beyond the section lists the screen asks for when a
- * projection arrives.
+ * uses. The colour functions allocate nothing; the section lists are small, bounded by the
+ * projection's own ceilings, and built for whichever mode the display is in.
  */
 public final class SystemsDisplayPresentation {
 
@@ -53,11 +53,17 @@ public final class SystemsDisplayPresentation {
     /** Below this oxygen share a room is not breathable, in permille. */
     public static final int HYPOXIC_OXYGEN_PERMILLE = 160;
 
+    /** How far short of its load a network may be and still read as serving it, in permille. */
+    public static final int SUPPLY_TOLERANCE_PERMILLE = 10;
+
     /** Weapon rows a panel lists before counting the rest. */
-    public static final int WEAPON_ROWS = 3;
+    public static final int WEAPON_ROWS = 6;
 
     /** Room gauges a panel draws before counting the rest. */
-    public static final int ROOM_ROWS = 3;
+    public static final int ROOM_ROWS = 5;
+
+    /** Alerts the overview lists. */
+    public static final int PRIORITY_ROWS = 6;
 
     private static final int DEGRADED_RGB = 0xFFB030;
     private static final int OFFLINE_RGB = 0x707884;
@@ -66,6 +72,9 @@ public final class SystemsDisplayPresentation {
     private static final int BREATHABLE_RGB = 0x40D8C8;
     private static final int THIN_RGB = 0xFFB030;
     private static final int VACUUM_RGB = 0xFF3040;
+    private static final int VENTING_RGB = 0xFF6A30;
+
+    private static final String VOIDCRAFT = SchematicPalette.NAMESPACE;
 
     private SystemsDisplayPresentation() {
     }
@@ -104,32 +113,15 @@ public final class SystemsDisplayPresentation {
         }
     }
 
-    /** How a compartment's air reads. */
+    /**
+     * How a compartment's air reads. A breached room still holding most of its air is venting, not
+     * yet vacuum: it reads as the emergency it is without claiming a pressure it does not have.
+     */
     public enum Air {
         BREATHABLE,
         THIN,
+        VENTING,
         VACUUM
-    }
-
-    /** The schematic layers the viewer may switch on and off. */
-    public enum Layer {
-        HULL("voidcraft.systems.layer.hull"),
-        SHIELDS("voidcraft.systems.layer.shields"),
-        SYSTEMS("voidcraft.systems.layer.systems"),
-        ATMOSPHERE("voidcraft.systems.layer.atmosphere"),
-        DAMAGE("voidcraft.systems.layer.damage"),
-        CONTACTS("voidcraft.systems.layer.contacts");
-
-        private final String key;
-
-        Layer(String key) {
-            this.key = key;
-        }
-
-        /** @return the translation key naming the layer */
-        public String key() {
-            return key;
-        }
     }
 
     /** One line of a status panel. */
@@ -188,6 +180,10 @@ public final class SystemsDisplayPresentation {
      */
     public static SchematicPalette.Family familyOfType(String typeId) {
         Objects.requireNonNull(typeId, "typeId");
+        if (!isVoidcraft(typeId)) {
+            // Another mod's family prefix means what that mod says, not what Voidcraft's would.
+            return SchematicPalette.Family.HULL;
+        }
         int colon = typeId.indexOf(':');
         String path = colon < 0 ? typeId : typeId.substring(colon + 1);
         int slash = path.indexOf('/');
@@ -231,9 +227,17 @@ public final class SystemsDisplayPresentation {
      */
     public static String typeKey(String typeId) {
         Objects.requireNonNull(typeId, "typeId");
+        if (!isVoidcraft(typeId)) {
+            return "voidcraft.systems.type.unknown";
+        }
         int colon = typeId.indexOf(':');
         String path = colon < 0 ? typeId : typeId.substring(colon + 1);
         return keyOf("voidcraft.systems.type", path.replace('/', '.').toLowerCase(Locale.ROOT));
+    }
+
+    private static boolean isVoidcraft(String typeId) {
+        int colon = typeId.indexOf(':');
+        return colon < 0 || typeId.regionMatches(0, VOIDCRAFT, 0, colon) && colon == VOIDCRAFT.length();
     }
 
     /**
@@ -284,16 +288,19 @@ public final class SystemsDisplayPresentation {
     }
 
     /**
-     * How a compartment's air reads: open to space or near-vacuum, thin or short of oxygen, or fit to
-     * breathe.
+     * How a compartment's air reads: near-vacuum, open to space and still venting, thin or short of
+     * oxygen, or fit to breathe.
      *
      * @param row the compartment
      * @return its air
      */
     public static Air airOf(SystemsCompartmentRow row) {
         Objects.requireNonNull(row, "row");
-        if (row.breached() || row.pressurePascals() < VACUUM_PASCALS) {
+        if (row.pressurePascals() < VACUUM_PASCALS) {
             return Air.VACUUM;
+        }
+        if (row.breached()) {
+            return Air.VENTING;
         }
         if (row.pressurePascals() < THIN_PASCALS || row.oxygenPermille() < HYPOXIC_OXYGEN_PERMILLE) {
             return Air.THIN;
@@ -361,8 +368,8 @@ public final class SystemsDisplayPresentation {
     }
 
     /**
-     * The colour a compartment's volume is washed in: calm teal air, pulsing amber thin air, and
-     * flashing red vacuum.
+     * The colour a compartment's volume is washed in: calm teal air, pulsing amber thin air, flashing
+     * orange-red venting and red vacuum. Reduced motion or reduced flashing holds the pulse still.
      *
      * @param air the compartment's air
      * @param seconds the display's clock
@@ -376,6 +383,7 @@ public final class SystemsDisplayPresentation {
         return switch (air) {
             case BREATHABLE -> argb(0.16, BREATHABLE_RGB);
             case THIN -> argb(0.18 + 0.14 * wave, THIN_RGB);
+            case VENTING -> argb(0.24 + 0.26 * wave, VENTING_RGB);
             case VACUUM -> argb(0.2 + 0.25 * wave, VACUUM_RGB);
         };
     }
@@ -411,33 +419,58 @@ public final class SystemsDisplayPresentation {
     }
 
     /**
-     * The panels drawn to the left of the schematic: shields, power and reactors.
+     * The mode card's sections: what the display lists beside the hologram for the mode it is in.
+     * The overview lists the alerts that matter most ({@link SystemsDisplayCallouts}); every other
+     * mode lists its own system in full.
      *
+     * @param mode the display's mode
      * @param projection the hull
      * @param shownCharges each face's charge as the display currently shows it, in region order;
      *     ignored when the hull has no bank
-     * @return the sections
+     * @param contacts how many contacts the seat's own Science report puts on the display, empty when
+     *     no report has arrived
+     * @return the sections, in order
      */
-    public static List<Section> leftSections(ShipSystemsProjection projection, int[] shownCharges) {
+    public static List<Section> modeSections(SystemsDisplayMode mode, ShipSystemsProjection projection,
+            int[] shownCharges, Optional<Integer> contacts) {
+        Objects.requireNonNull(mode, "mode");
         Objects.requireNonNull(projection, "projection");
-        return List.of(shieldsSection(projection, shownCharges), powerSection(projection.power()),
-                reactorSection(projection.reactors(), projection.omittedReactors()));
+        Objects.requireNonNull(contacts, "contacts");
+        return switch (mode) {
+            case OVERVIEW -> List.of(prioritySection(projection));
+            case SHIELDS -> List.of(shieldsSection(projection, shownCharges));
+            case POWER -> List.of(powerSection(projection.power()),
+                    reactorSection(projection.reactors(), projection.omittedReactors()));
+            case WEAPONS -> List.of(weaponsSection(projection));
+            case DAMAGE -> List.of(hullSection(projection));
+            case ATMOSPHERE -> List.of(atmosphereSection(projection));
+            case SENSORS -> List.of(contactsSection(contacts));
+        };
     }
 
     /**
-     * The panels drawn to the right of the schematic: weapons, hull and systems, atmosphere, and
-     * contacts.
+     * Each shield face's charge as the display shows it: eased from the projection before toward the
+     * one that just arrived, over {@link #TWEEN_SECONDS}. A bank whose faces changed in number since
+     * has nothing to ease from, and reads its new values at once.
      *
-     * @param projection the hull
-     * @param contacts how many contacts the seat's own Science report holds, empty when no report has
-     *     arrived
-     * @return the sections
+     * @param now the projection that arrived last
+     * @param before the one it replaced, if any
+     * @param secondsSinceArrival how long ago {@code now} arrived
+     * @return each face's shown charge, in the projection's face order
      */
-    public static List<Section> rightSections(ShipSystemsProjection projection, Optional<Integer> contacts) {
-        Objects.requireNonNull(projection, "projection");
-        Objects.requireNonNull(contacts, "contacts");
-        return List.of(weaponsSection(projection), hullSection(projection), atmosphereSection(projection),
-                contactsSection(contacts));
+    public static int[] shownCharges(ShipSystemsProjection now, Optional<ShipSystemsProjection> before,
+            double secondsSinceArrival) {
+        Objects.requireNonNull(now, "now");
+        Objects.requireNonNull(before, "before");
+        int[] shown = new int[now.shields().size()];
+        Optional<ShipSystemsProjection> comparable =
+                before.filter(previous -> previous.shields().size() == shown.length);
+        for (int index = 0; index < shown.length; index++) {
+            int to = now.shields().get(index).chargePermille();
+            int from = comparable.isPresent() ? comparable.get().shields().get(index).chargePermille() : to;
+            shown[index] = tween(from, to, secondsSinceArrival);
+        }
+        return shown;
     }
 
     /**
@@ -492,12 +525,9 @@ public final class SystemsDisplayPresentation {
         rows.add(new BarRow(ConsoleText.of("voidcraft.systems.power.output",
                 watts(power.generationWatts()), watts(power.generationCapacityWatts())),
                 permille(power.generationWatts(), power.generationCapacityWatts()), ConsoleState.NORMAL));
-        int servedPermille = power.demandWatts() == 0
-                ? ShipSystemsProjection.FULL_PERMILLE : permille(power.servedWatts(), power.demandWatts());
+        int servedPermille = servedPermille(power);
         rows.add(new BarRow(ConsoleText.of("voidcraft.systems.power.load",
-                watts(power.servedWatts()), watts(power.demandWatts())),
-                servedPermille, servedPermille >= ShipSystemsProjection.FULL_PERMILLE ? ConsoleState.NORMAL
-                        : servedPermille >= 500 ? ConsoleState.WARNING : ConsoleState.CRITICAL));
+                watts(power.servedWatts()), watts(power.demandWatts())), servedPermille, supplyState(servedPermille)));
         if (power.storageCapacity() > 0) {
             rows.add(new BarRow(ConsoleText.of("voidcraft.systems.power.storage", power.storedPermille() / 10),
                     power.storedPermille(), ConsoleState.NORMAL));
@@ -507,6 +537,31 @@ public final class SystemsDisplayPresentation {
                     ConsoleState.WARNING));
         }
         return new Section(ConsoleText.of("voidcraft.systems.section.power"), rows);
+    }
+
+    /**
+     * How much of the load the network serves.
+     *
+     * @param power the ship's power
+     * @return served against demand in permille, full when nothing is demanded
+     */
+    public static int servedPermille(SystemsPowerSummary power) {
+        Objects.requireNonNull(power, "power");
+        return power.demandWatts() == 0
+                ? ShipSystemsProjection.FULL_PERMILLE : permille(power.servedWatts(), power.demandWatts());
+    }
+
+    /**
+     * The state a supply reads in. A network within {@link #SUPPLY_TOLERANCE_PERMILLE} of its load is
+     * serving it: both figures print the same to a crew, and amber there would be a warning nobody
+     * can find the cause of.
+     *
+     * @param servedPermille served against demand
+     * @return normal, then warning from half served, then critical
+     */
+    public static ConsoleState supplyState(int servedPermille) {
+        return servedPermille >= ShipSystemsProjection.FULL_PERMILLE - SUPPLY_TOLERANCE_PERMILLE ? ConsoleState.NORMAL
+                : servedPermille >= 500 ? ConsoleState.WARNING : ConsoleState.CRITICAL;
     }
 
     private static Section reactorSection(List<SystemsReactorRow> reactors, int omitted) {
@@ -619,9 +674,10 @@ public final class SystemsDisplayPresentation {
                 breathable++;
             }
         }
-        int total = rooms.size() + projection.omittedCompartments();
-        rows.add(new TextRow(ConsoleText.of("voidcraft.systems.atmos.summary", breathable, total),
-                breathable == total ? ConsoleState.NORMAL : ConsoleState.WARNING));
+        // Only listed rooms are known to be breathable or not, so the count is of those; the rest are
+        // counted separately below rather than silently read as bad air.
+        rows.add(new TextRow(ConsoleText.of("voidcraft.systems.atmos.summary", breathable, rooms.size()),
+                breathable == rooms.size() ? ConsoleState.NORMAL : ConsoleState.WARNING));
         int breaches = projection.breaches().size() + projection.omittedBreaches();
         if (breaches > 0) {
             rows.add(new TextRow(ConsoleText.of("voidcraft.systems.atmos.breaches", breaches), ConsoleState.CRITICAL));
@@ -632,11 +688,44 @@ public final class SystemsDisplayPresentation {
             Air air = airOf(room);
             rows.add(new BarRow(ConsoleText.of("voidcraft.systems.atmos.room", room.volumeCells(),
                     Math.round(room.pressurePascals() / 100.0) / 10.0, room.oxygenPermille() / 10),
-                    permille(room.pressurePascals(), STANDARD_PRESSURE_PASCALS),
-                    air == Air.BREATHABLE ? ConsoleState.NORMAL
-                            : air == Air.THIN ? ConsoleState.WARNING : ConsoleState.CRITICAL));
+                    permille(room.pressurePascals(), STANDARD_PRESSURE_PASCALS), airState(air)));
+        }
+        int unlisted = worst.size() - Math.min(ROOM_ROWS, worst.size()) + projection.omittedCompartments();
+        if (unlisted > 0) {
+            rows.add(new TextRow(ConsoleText.of("voidcraft.systems.omitted", unlisted), ConsoleState.NORMAL));
         }
         return new Section(ConsoleText.of("voidcraft.systems.section.atmosphere"), rows);
+    }
+
+    /**
+     * The state a room's air reads in.
+     *
+     * @param air the air
+     * @return normal when breathable, warning when thin, critical when venting or vacuum
+     */
+    public static ConsoleState airState(Air air) {
+        return switch (Objects.requireNonNull(air, "air")) {
+            case BREATHABLE -> ConsoleState.NORMAL;
+            case THIN -> ConsoleState.WARNING;
+            case VENTING, VACUUM -> ConsoleState.CRITICAL;
+        };
+    }
+
+    private static Section prioritySection(ShipSystemsProjection projection) {
+        List<Row> rows = new ArrayList<>();
+        List<SystemsDisplayCallouts.Callout> alerts =
+                SystemsDisplayCallouts.of(projection, SystemsDisplayMode.OVERVIEW, PRIORITY_ROWS);
+        for (SystemsDisplayCallouts.Callout alert : alerts) {
+            rows.add(new TextRow(alert.text(), alert.state()));
+        }
+        if (projection.power().available() && projection.power().isolatedNodes() > 0 && rows.size() < PRIORITY_ROWS) {
+            rows.add(new TextRow(ConsoleText.of("voidcraft.systems.power.isolated", projection.power().isolatedNodes()),
+                    ConsoleState.WARNING));
+        }
+        if (rows.isEmpty()) {
+            rows.add(new TextRow(ConsoleText.of("voidcraft.systems.priority.clear"), ConsoleState.NORMAL));
+        }
+        return new Section(ConsoleText.of("voidcraft.systems.section.priority"), rows);
     }
 
     private static Section contactsSection(Optional<Integer> contacts) {
@@ -681,11 +770,17 @@ public final class SystemsDisplayPresentation {
         return prefix + '.' + suffix;
     }
 
-    private static ConsoleState chargeState(int permille) {
+    /**
+     * The state a shield face's charge reads in.
+     *
+     * @param permille the charge
+     * @return normal from half charged, warning from a fifth, critical below
+     */
+    public static ConsoleState chargeState(int permille) {
         return permille >= 500 ? ConsoleState.NORMAL : permille >= 200 ? ConsoleState.WARNING : ConsoleState.CRITICAL;
     }
 
-    private static int permille(long part, long whole) {
+    static int permille(long part, long whole) {
         if (whole <= 0) {
             return 0;
         }

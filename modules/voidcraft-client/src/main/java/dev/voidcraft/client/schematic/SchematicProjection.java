@@ -12,6 +12,11 @@ import java.util.Objects;
  * <p>An orthographic view, not a perspective one, because a schematic is read by comparing sizes
  * and positions across the ship; perspective would make the bow look bigger than the stern for no
  * reason but where the camera stood.
+ *
+ * <p>It is a rotation of the hull, never its mirror image. Ship-local space is right-handed with
+ * {@code +Y} up (ADR-0006), so a viewer looking along {@code +Z} has {@code +X} on their left, and
+ * that is where the display draws it: a console on a hull's {@code -X} side stands on the right of
+ * the schematic seen from astern, as it does aboard.
  */
 public final class SchematicProjection {
 
@@ -65,14 +70,45 @@ public final class SchematicProjection {
      *     larger the nearer the point is to the viewer
      */
     public double[] project(double x, double y, double z) {
+        double[] out = new double[3];
+        projectInto(x, y, z, out, 0);
+        return out;
+    }
+
+    /**
+     * {@link #project} without allocating: the three values are written to {@code out} from
+     * {@code offset}, for the per-frame loops that project every face of a hull.
+     *
+     * @param x a ship-local x
+     * @param y its y
+     * @param z its z
+     * @param out where to write the screen x, the screen y and the nearness
+     * @param offset the first index written
+     */
+    public void projectInto(double x, double y, double z, double[] out, int offset) {
         double dx = x - centre.x();
         double dy = y - centre.y();
         double dz = z - centre.z();
-        double across = dx * cosYaw - dz * sinYaw;
+        // The viewer looks along the turned +Z; in a right-handed frame their right is the turned -X.
+        double across = dz * sinYaw - dx * cosYaw;
         double toward = dx * sinYaw + dz * cosYaw;
         double up = dy * cosPitch + toward * sinPitch;
         double depth = toward * cosPitch - dy * sinPitch;
-        return new double[] {panelCentreX + scale * across, panelCentreY - scale * up, -depth};
+        out[offset] = panelCentreX + scale * across;
+        out[offset + 1] = panelCentreY - scale * up;
+        out[offset + 2] = -depth;
+    }
+
+    /**
+     * How squarely a surface faces the viewer.
+     *
+     * @param nx the surface's outward normal, ship-local x
+     * @param ny y
+     * @param nz z
+     * @return the normal's component toward the viewer: 1 facing them, 0 edge-on, -1 facing away
+     */
+    public double facing(double nx, double ny, double nz) {
+        return ny * sinPitch - (nx * sinYaw + nz * cosYaw) * cosPitch;
     }
 
     /** @return screen pixels per metre */

@@ -62,6 +62,10 @@ class ConsoleScreenLiteralsTest {
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
                     + "/bridge/ShipSchematicView.java",
             "modules/voidcraft-client/src/main/java/dev/voidcraft/client/schematic/SystemsDisplayPresentation.java",
+            // The redesigned display's modes, status chips and pinned alerts, on the same terms.
+            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/schematic/SystemsDisplayMode.java",
+            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/schematic/SystemsDisplayChips.java",
+            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/schematic/SystemsDisplayCallouts.java",
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
                     + "/bridge/DamageControlConsoleScreen.java",
             // Issue #166's Helm console redesign, on the same terms: the screen, the panel that

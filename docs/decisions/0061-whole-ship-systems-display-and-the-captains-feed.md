@@ -14,7 +14,10 @@
 - **Developer guide:** [`docs/ship-systems-display.md`](../ship-systems-display.md).
 - **Verification:** `ShipSystemsCodecTest`, `ShipSystemsProjectionTest`, `ShipSystemsProjectorTest`,
   `CompartmentBoundsTest`, `ShipSystemsCoordinatorTest`, `ShipSystemsPacketTest`,
-  `SystemsDisplayPresentationTest`, `SchematicGeometryTest`, `ShipSystemsDisplayIntegrationTest`
+  `SystemsDisplayPresentationTest`, `SchematicGeometryTest`, `SystemsDisplayModeTest`,
+  `SystemsDisplayLayoutTest`, `SystemsDisplayChipsTest`, `SystemsDisplayCalloutsTest`,
+  `CalloutLayoutTest`, `PowerFlowNetworkTest`, `SystemsDisplayChangesTest`,
+  `SchematicMeshBudgetTest`, `ShipSystemsDisplayIntegrationTest`
   (the sandbox Endeavour, a Captain seated through the production station protocol, and the feed
   following a hit component, a drained face, a colour change, a hull hit and a reactor scram),
   `CascadeEngagementDisclosureTest` (no seat in the Issue #171 fight is ever sent the channel) and
@@ -140,12 +143,15 @@ that store read a draining battery bank as full.
 
 A published compartment names its volume and one anchor cell, not its extent. `CompartmentBounds`
 walks the compartment's own members outward from the anchor through the published view's immutable
-lookup (one region probe per cell), never the live mirror. It visits at most the compartment's
+lookup, never the live mirror: the anchor and each visited member's six neighbours are probed, so a
+measurement costs at most seven probes per member cell. It visits at most the compartment's
 declared volume, largest compartments first, within **8,192 member cells per measurement**, and a
 hull is measured **at most once every 40 ticks**: the topology version moves on every effective
 block write, so a hull under fire would otherwise be walked on every projection. A measurement is
 keyed by the topology version and the published lookup it walked, so a hull re-registered under the
-same key with a restarted version is measured afresh. Between measurements a room keeps its last
+same key with a restarted version is measured afresh at once: within one registration the version
+only climbs, so a version that went back, or repeated over a different lookup, is a restart, while a
+version that climbed is the same hull under fire and waits for the 40-tick throttle. Between measurements a room keeps its last
 box, a room the last measurement did not know has none, and a compartment the budget does not
 reach is sent without a box rather than with a wrong one. A hull whose Captain stands up is
 forgotten. (The first budget, 65,536 cells, cost a measured 9.6 ms median on a 64,000-cell room;
@@ -160,7 +166,9 @@ entry is persisted — so each entry read is checked against the block standing 
 the damage path itself would read it, and one whose block has changed is neither shown nor counted.
 The 96 standing blocks with the least integrity left are sent, in cell order so an unchanged hull
 compares equal. `damagedBlocks` is the standing entries read plus every entry past the scan,
-unchecked, so it is exact whenever a hull holds no more than 1,024.
+unchecked, so it is exact whenever a hull holds no more than 1,024. A cell the block sampler cannot
+read at all (a sampling fault, not a changed block) is treated as still standing and is shown and
+counted, because hiding real damage on a read fault is the worse error.
 
 ### D7. The client draws only what the server said, and says so when it has not
 
@@ -174,10 +182,72 @@ The hull's shape is the one thing the client derives: the exposed faces of the b
 holds for the ship it stands in, rebuilt at most every two seconds from a bounded scan (≤ 262,144
 cells). That is geometry the client already renders; every condition drawn on it comes from the
 projection. A panel with no projection reads "Awaiting the ship's systems feed", never a healthy
-ship. A changed reading eases from the previous projection's value to the new one over half a
-second and never overshoots it. Reduced motion stills every pulse and the automatic turn; reduced
+ship. A shield face's changed charge eases from the previous projection's value to the new one over
+half a second and never overshoots it; power, reactors and rooms show each projection as it
+arrives. Reduced motion stills every pulse and the automatic turn; reduced
 flashing holds destroyed marks, collapsed faces and vacuum steady. Every word is a translation key
 (`ConsoleScreenLiteralsTest` guards all three files).
+
+### D8. The Master Systems Display: a hologram with a mode per tab
+
+The owner asked for the display to be redesigned rather than recoloured: the ship as a large
+animated hologram at the centre, clear overlays for every system, damage that lights up where it
+happens, less text, and each tab its own visual mode. D1 to D6 are unchanged — nothing new crosses
+the wire — and D7's layout is replaced:
+
+- **Seven modes, not six layer switches.** Overview, Shields, Power, Weapons, Damage, Atmosphere
+  and Sensors (`SystemsDisplayMode`). Each sets the camera's distance and tilt, whether the hologram
+  turns by itself, the hull's tint, how strongly each overlay is drawn, and which systems' blocks
+  glow at full strength. `DisplayTransition` eases all of it exponentially (about a third of a
+  second), so choosing a mode swings the ship round and cross-fades its overlays; the Sensors mode
+  settles into a plan view, bow up. Tabs, chips, the number keys and the arrow keys choose a mode.
+- **The hologram is the display.** It is fitted to everything the chips and card leave free, about
+  two thirds of the panel at a 640×360 GUI, and drawn additively over a projector ring, so it
+  reads as light and needs no depth sort. Faces seen edge-on are brighter than faces seen square,
+  which draws the silhouette and the decks, and a scan band climbs through the hull.
+- **Overlays drawn where things are.** Every overlay comes from the projection:
+  - shield faces as lit caps with their charge written on them;
+  - power running out from every live source down every conduit, and dark where no live source
+    reaches (`PowerFlowNetwork`: a breadth-first walk from running reactors and working
+    generators through the client's power blocks, entering no component the server reports
+    destroyed or offline, bounded to 4,096 links and redone only when the hull or the projection
+    changes);
+  - reactors as cores whose rings turn as fast as they work, with a heat gauge round each;
+  - each mount's bearing as a fan along the facing its block records (a weapon mount's facing is
+    where it aims, `WeaponMountBlock`), coloured by its condition;
+  - rooms filled to their pressure and venting particles at every breach;
+  - hit blocks glowing by how badly;
+  - contacts on the sensor ring.
+- **Alerts pinned to the hull.** `SystemsDisplayCallouts` picks the alerts a mode is about, ranks
+  them worst first and gathers those of one kind within four blocks. `CalloutLayout` stacks their
+  labels down the stage's margins without overlap or crossing leaders.
+- **What got worse lights up where it happened.** `SystemsDisplayChanges` compares the projection
+  that arrived with the one it replaced — a new breach, a face collapsing or losing charge, a core
+  scramming, a component's condition worsening, a hit block, a room's air getting worse — and the
+  hologram throws a shockwave at each place, or lights the face. Both inputs are the server's, so
+  nothing flashes on a guess.
+- **Less text.** Six status chips replace the side panels: one figure, one ring gauge and one line
+  each. One card lists the current mode's own section.
+- **Bounded cost, measured.** The independent review measured the old per-frame hull work at a
+  median of 74 ms for a large decked hull and about 3 MB of garbage a frame for an Endeavour-sized
+  one. Now:
+  - The hull is read a bounded 16,384 cells a frame into a byte grid (`SchematicVoxels`); a hull
+    of 65,536 cells or fewer is read whole on the first frame.
+  - Its skin is built with at most 24,576 faces (`SchematicMesh.MAX_FACES`), from two-, four- or
+    larger-block cells when the blocks' own faces would be more. The display says so ("Hull drawn
+    at 4-block detail").
+  - Each frame projects those faces into flat arrays without allocating.
+  - `SchematicMeshBudgetTest` pins the budget on the review's three fixtures: an Endeavour-sized
+    shell at one-block cells, a 40×24×256 decked hull at four-block cells, and a 64³ checkerboard.
+    Its log records 5–7 ms to build each on the review container.
+  - A hull larger than the scan still gets every overlay; only its skin is missing.
+- **A rotation, never a mirror.** `SchematicProjection` drew the right-handed ship-local frame into
+  a left-handed screen. It now draws a proper rotation (`projectionIsNeverAMirror`), so a console
+  on a hull's −X side is on the right of the display seen from astern, as it is aboard.
+- **Room for the alert strip.** The panel leaves 41 pixels under itself wherever the screen is
+  tall enough, so the bridge's ship-alert strip, drawn outside every console, has its header and a
+  row at every common GUI size. `SystemsDisplayLayout` lays out every rectangle; its test sweeps
+  over ten thousand GUI sizes for overlap, clipping and an empty stage.
 
 ## Review
 
@@ -191,6 +261,38 @@ refused, the sink-refusal paths untested, the per-observer ceiling claimed but u
 hold-back behind the readout), and this record missing. Each has a test that fails without its fix
 (`ShipSystemsProjectorTest`, `CompartmentBoundsTest`, `ShipSystemsCodecTest`,
 `ShipSystemsProjectionTest`, `ShipSystemsCoordinatorTest`, `ShipSystemsDisplayIntegrationTest`).
+
+Two more reviewers read the finished display before D8, again with different briefs:
+
+- **Client rendering.** This reviewer found eight defects; D8 was written to fix them:
+  - the unbudgeted per-frame hull work above;
+  - the alert strip never drawn at common GUI sizes;
+  - the mirror image;
+  - breach marks lost when no room had a box — breaches are now drawn from their own cells;
+  - buttons off-screen and a client crash at narrow widths — `SystemsDisplayLayout` never yields
+    an empty stage;
+  - stale tooltips when the ship was lost;
+  - a breached room at 95 kPa labelled vacuum (now "venting");
+  - an omitted-room count read as bad air;
+  - a load 0.1% short reading amber;
+  - a breach ring that ignored reduced flashing;
+  - another mod's type ids taken for Voidcraft's.
+
+  Each fix has a test (`SchematicMeshBudgetTest`, `SystemsDisplayLayoutTest`,
+  `SchematicGeometryTest.projectionIsNeverAMirror`, `SystemsDisplayPresentationTest`).
+- **Authority, persistence and documentation.** This reviewer found no functional regression. It
+  found records that no longer matched the code:
+  - ADR-0060 D13's statement that only a Shields seat is shown the field colour;
+  - D5's probe count;
+  - D5's re-registration claim — the code now re-measures a new lookup at once
+    (`CompartmentBoundsTest.aNewLookupIsMeasuredAtOnce`);
+  - D6's unreadable-cell case;
+  - D7's easing;
+  - two stale guides and two stale comments.
+
+  It also noted that a client of a different version decoding the shield-impact packet could throw
+  on the network thread. That receiver now drops an undecodable packet, as the readout and systems
+  receivers already did.
 
 ## Consequences and known limitations
 
@@ -214,4 +316,14 @@ hold-back behind the readout), and this record missing. Each has a test that fai
 - Contacts are placed on a ring by bearing and the plot's range fraction, not at their distance,
   because the Science report discloses a bearing sector and a range band, not a position.
 - The display needs the player aboard the ship (`VsClientShipTransforms.shipCarrying`), which a
-  seated Captain always is.
+  seated Captain always is. `CaptainConsoleMenu` carries no ship id, so a Captain docked inside
+  another ship's box could in principle be shown that ship's hull with "Awaiting feed" beside it.
+- **`ShieldRegion` names +X starboard, but in a right-handed frame with +Y up and +Z forward +X
+  is port.** The display now draws the hull truthfully, so the face the shield system and Tactical
+  call Starboard is drawn — and labelled Starboard — on the hull's left seen from astern. Renaming
+  the faces is a shields-domain change (persisted ordinals, Tactical's buttons, every record that
+  names a face) outside this display, and is left for its own issue rather than hidden by mirroring
+  the hull again.
+- A hull whose exposed faces exceed the budget is drawn from coarser cells, which loses interior
+  walls and can bury a system block inside a coarse cell; every system is still marked from the
+  projection itself.

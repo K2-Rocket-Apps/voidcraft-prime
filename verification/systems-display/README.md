@@ -18,19 +18,28 @@ runs.
 
 ## What the frames are
 
+The display is ADR-0061 D8's Master Systems Display: the hologram, the chips, the mode card and
+the seven mode tabs. The harness changes mode the way a player does, by pressing the number keys
+on the open screen.
+
 | Frame | What happened first | What the display should show |
 |---|---|---|
-| `01-msd-open`, `02-msd-under-fire` | The harness stands at her Captain's console and right-clicks it, which seats it there through the station protocol | Her hull, every system marked, all six faces full, her four reactors, both rooms breathable, the corvettes on the contact ring |
-| `03-msd-turned`, `04-msd-close-overhead` | The same mouse drag and scroll a player uses | The schematic turned, then tipped overhead and zoomed |
-| `05-msd-port-face-down` | Six `/voidcraftdev shield hit here …` on her port side | Port reads DOWN in red; the port wireframe flickers red |
-| `06-msd-hull-damage`, `07-msd-breach-venting` | `/voidcraftdev damage inject here …` at six hull points, authorised for `actor:1` through the world's own `voidcraft/damage-claims.txt` | Hull breaches counted, a room open to space washed red and its pressure falling, a starved system marked |
-| `08-msd-reactor-scram` | `/voidcraftdev reactor scram here <id>` on the first generator `inspect component` lists | That reactor reads SCRAMMED in red |
-| `09`–`11` | Layers switched (air and damage; field and contacts; systems alone) | One layer at a time |
-| `12-msd-hover` | The mouse over the middle of the schematic | The mark under it named |
-| `13-msd-later` | Ten seconds more of the fight | The same display, moved on |
+| `01-msd-open`, `02-msd-overview` | The harness stands at her Captain's console and right-clicks it, which seats it there through the station protocol | The Overview: her hull as a hologram, every system marked, chips reading full shields, power, three ready weapons, both rooms breathable and the corvettes as contacts; "All systems nominal" |
+| `03-msd-turned` | The mouse drag a player uses | The hologram turned |
+| `04a-msd-shields-swinging`, `04-msd-shields` | `2` | The camera swinging down to the bubble; then each face labelled with its charge in her field colour, and the rosette in the card |
+| `05-msd-power` | `3` | Power pulsing out from her reactors along the conduits, each core's rings turning, the card listing output, load, storage and the four cores |
+| `06-msd-weapons` | `4` | A fan along each mount's bearing, the contacts on the ring |
+| `07-msd-sensors` | `7` | A plan view, bow up: range bands, the sweep, each contact with its bearing |
+| `08-msd-shield-hit-flash`, `09-msd-port-face-down` | `2`, then six `/voidcraftdev shield hit here …` on her port side | The port face lit by each hit, then down in red with its callout |
+| `10-msd-breach-flash`, `11-msd-damage` | `5`, then `/voidcraftdev damage inject here …` at six hull points, authorised for `actor:1` through the world's own `voidcraft/damage-claims.txt` | A shockwave where the breach opened; then hit blocks glowing, breaches ringed, callouts pinned to them, the Hull and Air chips critical |
+| `12-msd-atmosphere-venting` | `6` | Her rooms filled to their pressure with their kPa on them, the breached one venting |
+| `13-msd-scram-flash`, `14-msd-power-after-scram` | `3`, then `/voidcraftdev reactor scram here <id>` on the first generator `inspect component` lists | A shockwave on the scrammed core, then that core crossed in red, its callout, and the Power chip critical |
+| `15-msd-overview-hurt` | `1` | The Overview again, the worst alerts pinned to where they are on the hull |
+| `16-msd-hover` | The mouse over the middle of the hologram | The mark under it named |
+| `17-msd-sensors-later` | `7`, and six more seconds of the fight | The plan moved on |
 
-Every panel line and mark is the server's answer to those commands, arriving on the Captain seat's
-own `ship_systems` projection. The hull's shape is the blocks the client holds.
+Every chip, card line, overlay and callout is the server's answer to those commands, arriving on
+the Captain seat's own `ship_systems` projection. The hull's shape is the blocks the client holds.
 
 ## What it does not prove
 
@@ -39,8 +48,9 @@ own `ship_systems` projection. The hull's shape is the blocks the client holds.
   break a face. The in-process `ShipSystemsDisplayIntegrationTest` is what proves the feed follows
   each authoritative change, on every build.
 - **Frame rate.** Under Xvfb the client renders with Mesa's software rasteriser at a few frames a
-  second, so the animation in the video is choppy.
-- **Layer switching** is done by setting the screen's static layer set by reflection, not by
-  clicking the buttons; the buttons' own hit-testing is not exercised.
-- **One ship and one arena.** A larger hull that exceeds the component ceiling is exercised by
-  `ShipSystemsProjectorTest`, not here.
+  second, so the animation in the video is choppy and a transition takes more frames than it does
+  on a real GPU. The per-frame hull budget is pinned by `SchematicMeshBudgetTest`, not here.
+- **Mouse hit-testing of the tabs and chips** is not exercised: modes are chosen with the number
+  keys, which go through the same `select` the clicks do.
+- **One ship and one arena.** A hull large enough to be coarsened, or too large to scan, is covered
+  by `SchematicMeshBudgetTest` and the display's own status line, not photographed here.

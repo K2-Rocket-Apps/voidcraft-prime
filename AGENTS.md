@@ -289,9 +289,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   mixed burst, a saturating burst, three stations, colour-safe, text alternatives off and reduced
   motion/flash — and audits every row's width with the client's own font
   ([`docs/ship-alerts.md`](docs/ship-alerts.md)).
-  `verification/systems-display/` opens the Endeavour's Captain's console — the whole-ship systems
-  display — during `scenario fleet 3` from a real development client and photographs it while
-  `shield hit`, `damage inject` and a reactor scram change her authoritative state
+  `verification/systems-display/` opens the Endeavour's Captain's console — the Master Systems
+  Display — during `scenario fleet 3` from a real development client, presses through all seven of
+  its modes, and photographs it while `shield hit`, `damage inject` and a reactor scram change her
+  authoritative state
   ([`docs/ship-systems-display.md`](docs/ship-systems-display.md),
   [ADR-0061](docs/decisions/0061-whole-ship-systems-display-and-the-captains-feed.md)).
   Reach for one when an issue says its acceptance is judged from screenshots — and read what each one

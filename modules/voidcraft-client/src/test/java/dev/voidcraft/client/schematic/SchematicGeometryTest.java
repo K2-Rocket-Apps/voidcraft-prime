@@ -59,16 +59,57 @@ class SchematicGeometryTest {
     }
 
     @Test
-    @DisplayName("from astern, starboard is on the right, the bow is further away and higher up")
+    @DisplayName("from astern, +X is on the viewer's left, the bow is further away and higher up")
     void projectionOrientation() {
         SchematicProjection view = new SchematicProjection(new ModelPoint(0, 0, 0), new ModelVector(5, 5, 5),
                 0, 0, 100, 100, 0.0, 0.4);
-        double[] starboard = view.project(3, 0, 0);
+        double[] plusX = view.project(3, 0, 0);
         double[] bow = view.project(0, 0, 3);
         double[] stern = view.project(0, 0, -3);
-        assertTrue(starboard[0] > 50, "starboard to the right");
+        // Right-handed with +Y up: facing +Z, +X is on your left, exactly as aboard the ship.
+        assertTrue(plusX[0] < 50, "+X to the left seen from astern");
         assertTrue(bow[1] < stern[1], "the bow higher on the screen than the stern");
         assertTrue(stern[2] > bow[2], "the stern nearer the viewer");
+    }
+
+    @Test
+    @DisplayName("the view is a rotation of the hull at every turn and tilt, never its mirror image")
+    void projectionIsNeverAMirror() {
+        for (int turn = 0; turn < 16; turn++) {
+            for (double pitch : new double[] {0.05, 0.4, 0.9, 1.4}) {
+                SchematicProjection view = new SchematicProjection(new ModelPoint(0, 0, 0),
+                        new ModelVector(5, 5, 5), 0, 0, 100, 100, 2.0 * Math.PI * turn / 16, pitch);
+                double[] o = view.project(0, 0, 0);
+                // Screen right, screen up (the GUI's y grows downward) and nearness form the viewer's frame.
+                double[][] axes = new double[3][];
+                double[][] units = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+                for (int i = 0; i < 3; i++) {
+                    double[] p = view.project(units[i][0], units[i][1], units[i][2]);
+                    axes[i] = new double[] {p[0] - o[0], o[1] - p[1], (p[2] - o[2]) * view.scale()};
+                }
+                double det = axes[0][0] * (axes[1][1] * axes[2][2] - axes[1][2] * axes[2][1])
+                        - axes[0][1] * (axes[1][0] * axes[2][2] - axes[1][2] * axes[2][0])
+                        + axes[0][2] * (axes[1][0] * axes[2][1] - axes[1][1] * axes[2][0]);
+                assertTrue(det > 0, "turn " + turn + " pitch " + pitch + " mirrored the hull: " + det);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a face toward the viewer faces them, and the allocation-free projection agrees")
+    void facingAndProjectInto() {
+        SchematicProjection view = new SchematicProjection(new ModelPoint(0, 0, 0), new ModelVector(5, 5, 5),
+                0, 0, 100, 100, 0.0, 0.4);
+        assertTrue(view.facing(0, 0, -1) > 0, "the stern faces a viewer astern");
+        assertTrue(view.facing(0, 0, 1) < 0, "the bow faces away");
+        assertTrue(view.facing(0, 1, 0) > 0, "the deck faces a viewer above");
+        assertEquals(0.0, view.facing(1, 0, 0), 1.0e-12, "a side is edge-on from dead astern");
+        double[] out = new double[5];
+        view.projectInto(1.5, -2.0, 3.25, out, 2);
+        double[] once = view.project(1.5, -2.0, 3.25);
+        assertEquals(once[0], out[2], 1.0e-12);
+        assertEquals(once[1], out[3], 1.0e-12);
+        assertEquals(once[2], out[4], 1.0e-12);
     }
 
     @Test

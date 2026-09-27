@@ -9,6 +9,9 @@ import java.util.Objects;
  */
 public final class SchematicPalette {
 
+    /** The namespace of Voidcraft's own block and component ids. */
+    public static final String NAMESPACE = "voidcraft";
+
     private SchematicPalette() {
     }
 
@@ -45,7 +48,7 @@ public final class SchematicPalette {
     public static Family familyOf(String namespace, String path) {
         Objects.requireNonNull(namespace, "namespace");
         Objects.requireNonNull(path, "path");
-        if (!namespace.equals("voidcraft")) {
+        if (!namespace.equals(NAMESPACE)) {
             return Family.HULL;
         }
         if (path.contains("reactor") || path.contains("conduit") || path.startsWith("power_")
