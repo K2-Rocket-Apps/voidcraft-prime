@@ -28,6 +28,8 @@ import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeRenderer;
 import dev.voidcraft.adapter.fabric.client.sensor.ContactPlotPaging;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientNetworking;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.adapter.fabric.client.sensor.TacticalPictureClientNetworking;
+import dev.voidcraft.adapter.fabric.client.sensor.TacticalPictureClientState;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceHud;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldFieldRenderer;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientNetworking;
@@ -128,6 +130,9 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // picture and the HUD only formats it, mirroring ShieldImpactClientNetworking/ShieldImpactHud's
         // own split between decoding and presentation.
         ScienceClientNetworking.registerAll();
+        // ADR-0066: the bridge tactical picture a main viewscreen draws its reticle and target
+        // read-out from — the Tactical seat's own picture, sent only to players near a live screen.
+        TacticalPictureClientNetworking.registerAll();
         ScienceHud.registerAll();
         // Issue #164: the key that turns the tactical plot's legend to its next page.
         ContactPlotPaging.registerAll();
@@ -171,6 +176,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
             // Issue #163's lock animation: eases displayed values towards published ones and
             // nothing else. It cannot change a lock; only a received report does.
             ScienceClientState.advanceTick();
+            TacticalPictureClientState.advanceTick(AccessibilityHolder.get());
             CombatAudioClient.advanceTick();
             // Issue #161: the alert board's clock stops while a singleplayer game is paused, because
             // the server's does, and an event alert counted down on a client clock that kept running

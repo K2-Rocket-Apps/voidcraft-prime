@@ -133,10 +133,13 @@ class TacticalConsolePresentationTest {
         ContactProjection contact = TacticalFixtures.better(TARGET, TACTICAL, true);
         TacticalConsoleView view = scienceOnly(TacticalFixtures.designated(contact));
         TacticalSection target = view.section(TacticalSection.Id.TARGET);
-        assertEquals("voidcraft.tactical.target.token", keyOf(value(target, "voidcraft.tactical.target.contact")));
+        // The same "> #n" label every surface uses for the designated contact.
+        assertEquals("voidcraft.overlay.tag.label.selected",
+                keyOf(value(target, "voidcraft.tactical.target.contact")));
         TacticalReading iff = value(target, "voidcraft.tactical.target.iff");
-        assertEquals(List.of(4, 4), assertInstanceOf(TacticalReading.Known.class, iff).text().args(),
-                "bucket 3 of 4 reads as band 4/4, one-based");
+        assertEquals("voidcraft.overlay.relation.friendly",
+                assertInstanceOf(TacticalReading.Known.class, iff).text().key(),
+                "bucket 3 of 4 is FRIENDLY in ADR-0052's order, said as a word rather than a band");
         TacticalReading bearing = value(target, "voidcraft.tactical.target.bearing");
         assertEquals(List.of(90L, 113L), bearing.text().args(), "sector 4 of 16 is 90 to 112.5 degrees");
         assertEquals("voidcraft.tactical.target.scan_progress", keyOf(value(target, "voidcraft.tactical.target.scan")));
@@ -198,8 +201,10 @@ class TacticalConsolePresentationTest {
         assertEquals("voidcraft.tactical.target.none", keyOf(value(target, "voidcraft.tactical.target.contact")));
         assertEquals(List.of(2), value(target, "voidcraft.tactical.target.held").text().args());
         assertEquals(Optional.empty(), view.target());
-        assertEquals("voidcraft.tactical.lock.no_target",
-                keyOf(value(view.section(TacticalSection.Id.LOCK), "voidcraft.tactical.lock.state")));
+        // NO TARGET in words, with the number of contacts Next target could designate.
+        TacticalReading noTarget = value(view.section(TacticalSection.Id.LOCK), "voidcraft.tactical.lock.state");
+        assertEquals("voidcraft.target_status.no_target.held", keyOf(noTarget));
+        assertEquals(List.of(2), noTarget.text().args());
     }
 
     @Test
@@ -255,7 +260,10 @@ class TacticalConsolePresentationTest {
         ContactProjection contact = TacticalFixtures.better(TARGET, TACTICAL, true);
         TacticalSection lock = scienceOnly(TacticalFixtures.designated(contact)).section(TacticalSection.Id.LOCK);
         assertEquals("voidcraft.lock.state.unlocked", keyOf(value(lock, "voidcraft.tactical.lock.state")));
-        assertEquals(1, lock.cells().size(), "no quality or progress is invented for a lock that does not exist");
+        // One cell naming the contact the lock would be on, and one saying there is no lock: no quality or
+        // progress is invented for a lock that does not exist.
+        assertEquals(2, lock.cells().size(), "no quality or progress is invented for a lock that does not exist");
+        assertEquals("voidcraft.overlay.tag.label.selected", keyOf(value(lock, "voidcraft.tactical.lock.on")));
     }
 
     // ------------------------------------------------------------------------------- weapons

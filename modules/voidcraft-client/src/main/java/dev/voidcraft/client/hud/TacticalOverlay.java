@@ -107,7 +107,58 @@ public final class TacticalOverlay {
      */
     public static final int MAXIMUM_REPORT_HOLD_TICKS = 40;
 
+    /**
+     * How strongly a mark is drawn when the view cannot see the believed position directly: through the
+     * viewer's own hull, most often. It is still drawn, because it still says where the contact is, but
+     * faintly enough that it is never mistaken for a bracket on a ship in plain sight.
+     */
+    public static final double OCCLUDED_OPACITY = 0.35;
+
     private TacticalOverlay() {
+    }
+
+    /**
+     * Whether the view's line of sight to a world position is blocked, asked once per positioned mark.
+     * Engine-free, so the decision stays testable; the seated view answers it with a short ray through
+     * the client's own level ({@code OverlayLineOfSight}), and a surface with nothing to ask — a
+     * viewscreen, whose camera sits outside the hull — uses {@link #CLEAR}.
+     */
+    @FunctionalInterface
+    public interface LineOfSight {
+
+        /** Nothing is ever in the way. */
+        LineOfSight CLEAR = (worldX, worldY, worldZ) -> false;
+
+        /**
+         * @param worldX metres east
+         * @param worldY metres up
+         * @param worldZ metres south
+         * @return true when something solid lies between the eye and that position
+         */
+        boolean blocked(double worldX, double worldY, double worldZ);
+    }
+
+    /**
+     * How many ticks a contact's believed position is carried forward along its believed velocity to say
+     * where it is <em>now</em>: its age when the report was built plus the client ticks the report has
+     * been held (capped at {@link #MAXIMUM_REPORT_HOLD_TICKS}), for a live track with a disclosed
+     * velocity; zero otherwise.
+     *
+     * <p>The bracket, the range tag and the closing rate are all measured from the carried-forward
+     * position, so a fast contact's box stays on the contact between reports instead of trailing it by
+     * its age. A degraded or stale track is not carried: the server has said the estimate is going bad,
+     * and moving a dashed box on at its last velocity would be a guess.
+     *
+     * @param contact the contact
+     * @param reportHeldTicks client ticks since the report arrived, not negative
+     * @return ticks
+     */
+    public static int carryTicks(OverlayContact contact, int reportHeldTicks) {
+        Objects.requireNonNull(contact, "contact");
+        if (!contact.velocityKnown() || contact.dashed()) {
+            return 0;
+        }
+        return contact.ageTicks() + Math.min(Math.max(0, reportHeldTicks), MAXIMUM_REPORT_HOLD_TICKS);
     }
 
     /**
@@ -168,6 +219,27 @@ public final class TacticalOverlay {
     public static void compute(
             ViewPose pose, OverlayContacts contacts, AccessibilityConfig config, double roundSpeed, long tick,
             int reportHeldTicks, OverlayFrame out) {
+        compute(pose, contacts, config, roundSpeed, tick, reportHeldTicks, LineOfSight.CLEAR, out);
+    }
+
+    /**
+     * Decides one frame, as {@link #compute(ViewPose, OverlayContacts, AccessibilityConfig, double, long, int,
+     * OverlayFrame)} does, for a view that may not see every believed position directly: a positioned
+     * mark whose line of sight is blocked is drawn {@link OverlayMark#occluded() occluded}.
+     *
+     * @param pose the view
+     * @param contacts the report, decoded once by {@link OverlayContacts#of}
+     * @param config the viewer's accessibility settings
+     * @param roundSpeed the fire-control mount's round speed, {@link LeadSolution#HITSCAN}, or NaN
+     * @param tick the client tick, which moves the jamming noise
+     * @param reportHeldTicks client ticks since the report arrived, not negative
+     * @param sight what the view's line of sight is blocked by
+     * @param out receives the frame
+     */
+    public static void compute(
+            ViewPose pose, OverlayContacts contacts, AccessibilityConfig config, double roundSpeed, long tick,
+            int reportHeldTicks, LineOfSight sight, OverlayFrame out) {
+        Objects.requireNonNull(sight, "sight");
         if (reportHeldTicks < 0) {
             throw new IllegalArgumentException("a report cannot be held for negative time, got " + reportHeldTicks);
         }
@@ -196,7 +268,7 @@ public final class TacticalOverlay {
             OverlayMark mark = out.next();
             decideCommon(mark, contact, config, anySelected);
             if (contact.positioned()) {
-                placePositioned(mark, contact, pose, roundSpeed, heldTicks, out);
+                placePositioned(mark, contact, pose, roundSpeed, heldTicks, sight, out);
             } else {
                 placeBearingOnly(mark, contact, pose, out);
             }
@@ -293,11 +365,18 @@ public final class TacticalOverlay {
 
     private static void placePositioned(
             OverlayMark mark, OverlayContact contact, ViewPose pose, double roundSpeed, int heldTicks,
-            OverlayFrame out) {
+            LineOfSight sight, OverlayFrame out) {
         ViewProjection.ViewPoint point = out.scratchA;
-        double offsetX = contact.positionX() - pose.eyeX();
-        double offsetY = contact.positionY() - pose.eyeY();
-        double offsetZ = contact.positionZ() - pose.eyeZ();
+        // Where the contact is believed to be now: the disclosed position carried forward along its
+        // disclosed velocity over its age (carryTicks). The bracket, the range and the closing rate are all
+        // measured from here, so a fast contact's box does not trail it by the age of the fix.
+        int carry = carryTicks(contact, heldTicks);
+        double nowX = LeadSolution.extrapolated(contact.positionX(), contact.velocityX(), carry);
+        double nowY = LeadSolution.extrapolated(contact.positionY(), contact.velocityY(), carry);
+        double nowZ = LeadSolution.extrapolated(contact.positionZ(), contact.velocityZ(), carry);
+        double offsetX = nowX - pose.eyeX();
+        double offsetY = nowY - pose.eyeY();
+        double offsetZ = nowZ - pose.eyeZ();
         double distance = ViewPose.length(offsetX, offsetY, offsetZ);
         // A believed position says more than a band: the tag gives the distance, and the band is not repeated.
         mark.range = OverlayMark.Range.METRES;
@@ -313,26 +392,20 @@ public final class TacticalOverlay {
             mark.closingMetresPerSecond =
                     -ViewPose.dot(relativeX, relativeY, relativeZ, offsetX, offsetY, offsetZ) / distance;
         }
-        // The disclosed position is where the target was when it was observed. Where it is now is
-        // that plus its own velocity over the contact's age, and a round fired now is aimed from there:
-        // for an energy weapon that is the whole lead (Issue #224). A hitscan intercept is immediate,
-        // so it needs no relative velocity and therefore not the shooter's own either.
-        // A degraded or stale track is not led at all: the server has said the estimate is going bad, and
-        // carrying it forward seconds at its last velocity would put a confident diamond far from a
-        // dashed bracket.
+        // A round fired now is aimed from where the target is now: for an energy weapon that is the whole
+        // lead (Issue #224). A hitscan intercept is immediate, so it needs no relative velocity and therefore
+        // not the shooter's own either. A degraded or stale track is not led at all: the server has said the
+        // estimate is going bad, and carrying it forward seconds at its last velocity would put a confident
+        // diamond far from a dashed bracket.
         boolean hitscan = roundSpeed == LeadSolution.HITSCAN;
         if (contact.velocityKnown() && !contact.dashed() && (relativeKnown || hitscan)) {
-            int age = contact.ageTicks() + heldTicks;
-            double nowX = LeadSolution.extrapolated(contact.positionX(), contact.velocityX(), age) - pose.eyeX();
-            double nowY = LeadSolution.extrapolated(contact.positionY(), contact.velocityY(), age) - pose.eyeY();
-            double nowZ = LeadSolution.extrapolated(contact.positionZ(), contact.velocityZ(), age) - pose.eyeZ();
-            double seconds = LeadSolution.interceptSeconds(nowX, nowY, nowZ, relativeX, relativeY, relativeZ,
+            double seconds = LeadSolution.interceptSeconds(offsetX, offsetY, offsetZ, relativeX, relativeY, relativeZ,
                     roundSpeed);
             if (!Double.isNaN(seconds)
                     && ViewProjection.directionToView(pose,
-                            nowX + relativeX * seconds,
-                            nowY + relativeY * seconds,
-                            nowZ + relativeZ * seconds, point)) {
+                            offsetX + relativeX * seconds,
+                            offsetY + relativeY * seconds,
+                            offsetZ + relativeZ * seconds, point)) {
                 mark.pip = true;
                 mark.pipX = point.screenX;
                 mark.pipY = point.screenY;
@@ -347,6 +420,11 @@ public final class TacticalOverlay {
             mark.fuzzy = fuzzy(contact);
             mark.tagX = mark.x + mark.halfSize + TAG_GAP;
             mark.tagY = mark.y - mark.halfSize;
+            if (sight.blocked(nowX, nowY, nowZ)) {
+                mark.occluded = true;
+                mark.opacity *= OCCLUDED_OPACITY;
+                mark.pip = false;
+            }
             return;
         }
         mark.kind = OverlayMark.Kind.CHEVRON;

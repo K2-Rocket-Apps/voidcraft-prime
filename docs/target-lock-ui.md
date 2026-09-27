@@ -96,6 +96,14 @@ than critical tone, and `LockTracker` does not raise `LOCK_LOST` for it
 A genuine signal loss, a jammed-out lock, and a knowledge loss are unaffected and still report their
 own causes.
 
+### Which contact the lock is on
+
+The lock indicator's heading names the contact by its number (`Lock 4 — locked`). Since ADR-0066 D4 the
+console's lock section also opens with **On `> #4`** — the designated contact, labelled exactly as every
+tag, plot entry and viewscreen labels it — and the one-line `TargetStatus` read-out (`> #4 HOSTILE ·
+locked 80% · 1.2 km  bearing 45°  closing 20 m/s`) appears in the Tactical View mode and on the main
+viewscreen. With no designation it reads `NO TARGET`, never an empty lock.
+
 ## What the client may and may not do
 
 The lock is authoritative and already committed. The client animates between published values and

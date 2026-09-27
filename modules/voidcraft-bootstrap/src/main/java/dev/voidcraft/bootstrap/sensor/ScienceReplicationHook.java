@@ -6,6 +6,7 @@ import dev.voidcraft.contract.pointdefense.PointDefenseProjection;
 import dev.voidcraft.contract.sensor.KnowledgeProjection;
 import dev.voidcraft.contract.sensor.ScanProgressProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
+import dev.voidcraft.contract.sensor.TacticalPictureProjection;
 import dev.voidcraft.contract.sensor.TargetSolutionProjection;
 import dev.voidcraft.domain.lock.LockRegistry;
 import dev.voidcraft.domain.sensor.KnowledgeLedger;
@@ -26,6 +27,8 @@ import dev.voidcraft.replication.lock.LockProjector;
 import dev.voidcraft.replication.sensor.ContactProjector;
 import dev.voidcraft.replication.sensor.ScienceProjector;
 import dev.voidcraft.replication.sensor.ScienceReportCadence;
+import dev.voidcraft.replication.sensor.TacticalPictures;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -88,6 +91,7 @@ public final class ScienceReplicationHook {
     private final Function<ShipKey, PointDefenseModeCounts> pointDefense;
     private final int analysisFreshTicks;
     private final ScienceReportCadence cadence = new ScienceReportCadence();
+    private Map<ShipKey, TacticalPictureProjection> tacticalPictures = Map.of();
 
     /**
      * What a seat that stood up is sent last: no contacts, no progress, no solution, no locks, no
@@ -222,6 +226,8 @@ public final class ScienceReplicationHook {
         }
         Set<Long> active = new LinkedHashSet<>();
         Set<Long> sentTo = new LinkedHashSet<>();
+        List<ObserverContext> contexts = new ArrayList<>();
+        Map<ObserverContext, ScienceProjection> built = new LinkedHashMap<>();
         for (ObserverKnowledge observerKnowledge : knowledge.all()) {
             long actorId = observerKnowledge.context().actor().value();
             active.add(actorId);
@@ -229,6 +235,8 @@ public final class ScienceReplicationHook {
                     contactProjector, scienceProjector, lockProjector, solutions, designations,
                     locks, suites, interference, pointDefense, observerKnowledge, now,
                     analysisFreshTicks);
+            contexts.add(observerKnowledge.context());
+            built.put(observerKnowledge.context(), report);
             if (!cadence.due(actorId, report, now.tick())) {
                 continue;
             }
@@ -239,7 +247,21 @@ public final class ScienceReplicationHook {
             }
         }
         notifyRetired(cadence, active, online::get, ScienceReportSend::report);
+        // ADR-0066: each ship's screens show its Tactical seat's own report, the one just built, so
+        // the console and the screens are the same picture under the same tokens by construction.
+        Map<ShipKey, ObserverContext> sources = TacticalPictures.sources(contexts);
+        tacticalPictures = Map.copyOf(TacticalPictures.pictures(sources.keySet(), sources, built::get));
         return Set.copyOf(sentTo);
+    }
+
+    /**
+     * The picture each ship's main viewscreens show, as of the last {@link #publish}: its Tactical
+     * seat's report, stripped of the point-defense readout. Ships with no Tactical seat are absent.
+     *
+     * @return the pictures by ship
+     */
+    public Map<ShipKey, TacticalPictureProjection> tacticalPictures() {
+        return tacticalPictures;
     }
 
     /**
