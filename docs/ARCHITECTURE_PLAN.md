@@ -316,6 +316,8 @@ Material state changes carry compact provenance such as:
 
 This is not an unbounded replay log. Retention and aggregation are budgeted. It exists to support player-facing explanations, engineering diagnostics, deterministic tests, and meaningful VFX/audio. A bridge spark may vary cosmetically, but the system/region/severity it represents must be real.
 
+On the client, how committed outcomes become pixels is [ADR-0060](decisions/0060-client-presentation-pipeline.md)'s (Proposed): one Voidcraft-owned pipeline of ordered passes over Fabric's world-render events, one frame context shared by the main and viewscreen passes, ship render transforms resolved once per ship per frame, materials with a guaranteed vanilla fallback, and a per-frame budget arbiter that degrades by importance. [`RENDERING_PLAN.md`](RENDERING_PLAN.md) is the audit and the staged migration behind it.
+
 [ADR-0002 Decision D6](decisions/0002-boundaries-authority-tick-thread-model.md#decision-d6--causal-journal-and-presentation-derivation) fixes the entry schema, the parent-chain link that makes "why did this fail?" answerable, the declared consumer set, and a bounded per-ship retention ring that coalesces by cause, system, and region on overflow so the fact survives even when its detail does not. [ADR-0003](decisions/0003-scale-tiers-budgets-fixtures-replication-profiling.md) sets the numeric retention budget: a per-ship detail ring and aggregate table, global caps over both that a per-ship sum can actually reach, and a per-tick append bound, all four numbers per scale tier.
 
 ## Persistence and lifecycle

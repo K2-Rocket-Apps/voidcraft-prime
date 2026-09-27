@@ -104,6 +104,27 @@ Native GitHub dependencies are authoritative for repository-local prerequisites.
 | [49](https://github.com/CrazyMan28/voidcraft-prime/issues/49) | 17 | Harden dirty-delta/interest networking, limits, resync, interpolation, reconnect, abuse, and soak | #3, #48 | networking/performance, critical | GPT-5.6 Sol → Opus 5 |
 | [50](https://github.com/CrazyMan28/voidcraft-prime/issues/50) | 17 | Complete migration/compatibility/release-readiness, diagnostics, accessibility, feedback, and docs | #33, #43, #47, #49 | integration/test, high | Opus 5 → Sonnet 5 |
 
+## Post-roadmap initiative: Voidcraft Rendering & Combat Presentation Pipeline
+
+Milestone: *Voidcraft Rendering & Combat Presentation Pipeline*. Master issue: [#248](https://github.com/CrazyMan28/voidcraft-prime/issues/248). Architecture: [ADR-0060](decisions/0060-client-presentation-pipeline.md) (Proposed); plan: [`RENDERING_PLAN.md`](RENDERING_PLAN.md). Issues #249–#261 are native sub-issues of #248. The existing issues it reuses — #170 (budgets, now built on #249's arbiter), #157 (exhaust), #169 (camera), and #168 (audio) — stay sub-issues of #147 in the *Playable Combat Vertical Slice* milestone so that umbrella keeps its progress.
+
+| # | Blocked by | Issue | Labels (principal) | Recommended → fallback |
+|---:|---|---|---|---|
+| [248](https://github.com/CrazyMan28/voidcraft-prime/issues/248) | — | Master tracking issue for the initiative | rendering/vfx/client/performance, architecture, high | Opus 5 → GPT-5.6 Sol |
+| [249](https://github.com/CrazyMan28/voidcraft-prime/issues/249) | — | Presentation pipeline foundation, with no visual change — **first implementation issue** | rendering/client/performance, feature, critical | Opus 5 → GPT-5.6 Sol |
+| [250](https://github.com/CrazyMan28/voidcraft-prime/issues/250) | — | Renderer compatibility study: vanilla modes, Sodium, Iris and packs, viewscreen pass | rendering/client, research, high | Opus 5 → Sonnet 5 |
+| [251](https://github.com/CrazyMan28/voidcraft-prime/issues/251) | #249, #250 | Effect materials: custom core shaders with vanilla fallback, batching, textures, time uniform | rendering/vfx/client, feature, high | Opus 5 → GPT-5.6 Sol |
+| [252](https://github.com/CrazyMan28/voidcraft-prime/issues/252) | #249 | Accessibility for world combat effects across every pass | rendering/vfx/ui, feature, high | Sonnet 5 → GPT-5.6 Terra |
+| [253](https://github.com/CrazyMan28/voidcraft-prime/issues/253) | owner decision | Authoritative sustained beam emission and its presentation channel | weapons/shields/networking, architecture, high | Opus 5 → GPT-5.6 Sol |
+| [254](https://github.com/CrazyMan28/voidcraft-prime/issues/254) | #249, #251, #253 (sustained criteria) | Beam presentation v2 | vfx/rendering/weapons, feature, high | Opus 5 → Sonnet 5 |
+| [255](https://github.com/CrazyMan28/voidcraft-prime/issues/255) | #249, #251, #253 (sustained criteria) | Localized shield surface v2 | vfx/rendering/shields, feature, high | Opus 5 → Sonnet 5 |
+| [256](https://github.com/CrazyMan28/voidcraft-prime/issues/256) | #255 | Shield strain, collapse, and recovery presentation | shields/vfx/rendering, feature, normal | Sonnet 5 → Opus 5 |
+| [257](https://github.com/CrazyMan28/voidcraft-prime/issues/257) | #249, #251 | Projectiles, trails, impacts, and explosions on the material pipeline | vfx/rendering/weapons, feature, normal | Sonnet 5 → GPT-5.6 Terra |
+| [258](https://github.com/CrazyMan28/voidcraft-prime/issues/258) | #249 | Bounded debris from committed structural destruction | vfx/damage/rendering/networking, feature, normal | Sonnet 5 → GPT-5.6 Sol |
+| [259](https://github.com/CrazyMan28/voidcraft-prime/issues/259) | #249 | Component failure effects in the world | vfx/components/damage, feature, normal | Sonnet 5 → Opus 5 |
+| [260](https://github.com/CrazyMan28/voidcraft-prime/issues/260) | #250, #251, #254 | Optional post-processing: bloom, then distortion | rendering/vfx/client, feature, normal | Opus 5 → GPT-5.6 Sol |
+| [261](https://github.com/CrazyMan28/voidcraft-prime/issues/261) | — | Research: combat visibility beyond 192 m and distant-ship LOD | rendering/networking/performance/sensors, research, normal | Opus 5 → GPT-5.6 Sol |
+
 ## Issue body contract
 
 Every issue above contains these sections:
