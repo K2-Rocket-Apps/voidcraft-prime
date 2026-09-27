@@ -294,6 +294,7 @@ public final class SandboxScenario implements ScenarioDefinition {
         }
 
         private Zone last = Zone.ELSEWHERE;
+        private AirlockSide destination;
         private long lastRequest = Long.MIN_VALUE / 2;
         private AirlockSide lastSide;
 
@@ -318,23 +319,28 @@ public final class SandboxScenario implements ScenarioDefinition {
                     local.z() - ship.hullOrigin().z()));
             Zone before = last;
             last = now;
+            if (now == Zone.LOCK && before != Zone.LOCK) {
+                // Where someone stepping into the lock is going is decided the moment they step in,
+                // and kept while they stand there: it is the side they did not come from.
+                destination = before == Zone.OUTSIDE ? AirlockSide.INTERIOR
+                        : before == Zone.INSIDE ? AirlockSide.EXTERIOR : null;
+            }
             AirlockSide wanted = switch (now) {
                 case OUTSIDE -> AirlockSide.EXTERIOR;
                 case INSIDE -> AirlockSide.INTERIOR;
-                case LOCK -> before == Zone.OUTSIDE ? AirlockSide.INTERIOR
-                        : before == Zone.INSIDE ? AirlockSide.EXTERIOR : null;
+                case LOCK -> destination;
                 case ELSEWHERE -> null;
             };
             if (wanted == null) {
                 return;
             }
             boolean entered = now != before;
-            boolean idleAgain = !entered && now != Zone.LOCK && idle(ctx, ship)
+            boolean idleAgain = !entered && idle(ctx, ship)
                     && run.elapsedTicks() - lastRequest >= KEEPER_RETRY_TICKS;
             // A door sensor holds a door open while someone stands at it: asking again for the side
             // it is already open to restarts the airlock's own unlocked hold. Without this the door
             // resealed five seconds after opening, before a player had climbed the boarding steps.
-            boolean holding = !entered && now != Zone.LOCK && openTo(ctx, ship, wanted);
+            boolean holding = !entered && openTo(ctx, ship, wanted);
             if (!entered && !idleAgain && !holding) {
                 return;
             }
