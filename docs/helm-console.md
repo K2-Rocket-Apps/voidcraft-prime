@@ -59,7 +59,7 @@ one gravity straight up in the world, on top of whatever the key asks for, so:
 A lift engine is a main engine's 2.5 MN with no alignment cone; place it nozzle-down (its facing is
 where the exhaust goes) against a conduit. The orientation dialog (sneak + right-click the placed
 block with an empty hand) turns any nozzle, mount or array to the side you want; see
-[`dev-commands.md`](dev-commands.md). [ADR-0064](decisions/0064-lift-engines-and-weight-support.md)
+[`orientation.md`](orientation.md). [ADR-0064](decisions/0064-lift-engines-and-weight-support.md)
 records the decision.
 
 ## Where every value comes from

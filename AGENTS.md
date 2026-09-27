@@ -301,6 +301,17 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [`verification/issue-215-main-viewscreen/`](verification/issue-215-main-viewscreen/README.md).
   It records the real hull-camera/panel states and exactly what a capture can and cannot establish;
   see [`docs/viewscreen.md`](docs/viewscreen.md) for operating limits.
+- `scripts/player-usability-live.sh` is the player-usability acceptance run: a real dedicated server
+  and a real development client driven by `verification/player-usability/PlayerDriver.java.txt`
+  (copied in for the run and removed afterwards), which acts only through a player's keys and
+  clicks — walking with the movement keys, right-clicking consoles, pressing their buttons. Phases
+  (`PLAYER_USABILITY_PHASES`): a survival player walks through the Endeavour's airlock to her bridge
+  and back; flies her whole envelope from the Helm while the console records `inspect flight`'s pose
+  line; stages, starts and stops `scenario fleet`. `/voidcraftdev scenario fleet start|status|stop`
+  and the lift-engine/hover Helm are described in
+  [`docs/quick-combat-scenarios.md`](docs/quick-combat-scenarios.md) and
+  [`docs/helm-console.md`](docs/helm-console.md) ([ADR-0064](docs/decisions/0064-lift-engines-and-weight-support.md));
+  the block orientation dialog in [`docs/orientation.md`](docs/orientation.md).
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.
