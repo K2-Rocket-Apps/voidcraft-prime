@@ -109,6 +109,14 @@ unattributed hit is still `ATTACKER_UNKNOWN`, and scenario ships keep their scop
 every unclaimed ship by default made a player-built ship invulnerable with no in-game way to learn
 why or to fix it; unclaimed is now what it says. A shot the claims refuse is reported NOT AUTHORISED.
 
+The open default fails closed wherever the operator's intent is unclear (found by independent review):
+a claim file that exists but has never parsed refuses every hit as `CLAIMS_FILE_INVALID` until a
+reload succeeds — rather than leaving the registry unconfigured, which under `open` let anyone hit the
+very ships the file named — and a property value that is neither `open` nor `protected` (`protect`,
+`true`) selects `protected` and is logged. **Upgrade note:** on a server that already has a claim
+file, a ship the file does not name used to be refused (`CLAIM_UNKNOWN`) and is now open; a ship's own
+mounts can also damage its own hull (reported HIT OWN HULL).
+
 ## Decision D7 — A beam a gunner can see, from any target
 
 The turret burns 0.7 s and the spinal 1.0 s, at full brightness for the first 40% and then fading.

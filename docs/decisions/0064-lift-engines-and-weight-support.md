@@ -43,7 +43,13 @@ allocator correctly returned zero throttle, `INFEASIBLE`. Two further defects sa
   cannot push without turning at all (one off-centre nozzle) would be scaled to nothing, so when the
   attitude-holding force is under a quarter of what the plain trade delivers the plain trade is
   answered, and such ships fly as before. Demands that are met, or unmet without saturating, are
-  answered exactly as before.
+  answered exactly as before. The order is attitude, then weight support, then the maneuver: support
+  is feed-forward with nothing downstream to correct it, so the maneuver is scaled back to nothing
+  before any support is given up (independent review measured a hovering hull sinking at 0.2 g on
+  FORWARD when the two were scaled together).
+- **D2b. Support is asked only of lift.** A nozzle counts as able to carry weight only within 45° of
+  the support direction; a main engine on a hull pitched 10° nose-up has a sin 10° component along
+  world-up, and counting it made All Stop burn that engine on a hull with no lift at all.
 - **D3. Weight support is an assist, carried apart from the maneuver.** `AssistFlags.hover` asks for
   one gravity straight up in the world (converted onto ship axes each tick) as
   `AccelerationRequest.supportMetresPerSecondSquared`. It is force the actuators must find — it is in

@@ -54,6 +54,12 @@ why. A shot the claims refuse now reaches its Tactical seat as `NOT AUTHORISED`
 ([`tactical-console.md`](tactical-console.md)), so an operator who chooses `protected` leaves players
 an answer. To protect particular ships under `open`, claim them in the file.
 
+It fails closed when the intent is unclear. A claim file that exists but does not parse at startup
+refuses **every** hit (`CLAIMS_FILE_INVALID`) until `/voidcraft protection reload` loads a valid one; a
+later bad reload keeps the previous claims. A setting that is neither `open` nor `protected` means
+`protected`, and the server logs the value it rejected. Existing servers with a claim file: ships the
+file does not name are now open, where they used to be refused as `CLAIM_UNKNOWN`.
+
 ## Scoped claims for ships the server created itself
 
 A developer scenario ([ADR-0058](decisions/0058-one-command-combat-scenarios.md)) creates its own
