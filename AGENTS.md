@@ -180,6 +180,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `scripts/combat-scenarios-live.sh <name> [--stop-restart]` is its live check against a real
   dedicated server and client; the in-process half is `DogfightScenarioIntegrationTest` and its two
   siblings, which run on every build.
+- `/voidcraftdev timescale <0.1-1.0>|reset` slows **Voidcraft's simulation, not the server**, for
+  watching a fight: the whole P0–P10 pipeline runs only on the server ticks an integer accumulator
+  admits, and the Voidcraft tick is the server tick minus the ticks skipped, so every cooldown,
+  recharge, flight, repair and watchdog slows together while players, chat and vanilla run at full
+  speed. Valkyrien Skies hull motion is **not** slowed. Any stamp taken outside the pipeline must use
+  `BridgeStationBridge.simulationTick`. See [`docs/dev-commands.md`](docs/dev-commands.md) ("Slow
+  motion") and [ADR-0059](docs/decisions/0059-developer-simulation-timescale.md).
 - `/voidcraftdev inspect atmosphere <ship>` prints one ship's compartment topology and its gas from
   retained authoritative state: every room's volume, boundary faces, pressure, and oxygen
   percentage, the life-support units serving it and whether they are starved, every aperture's kind,

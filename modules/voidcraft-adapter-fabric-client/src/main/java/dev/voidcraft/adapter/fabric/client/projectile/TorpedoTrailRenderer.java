@@ -73,7 +73,7 @@ public final class TorpedoTrailRenderer {
                 ProjectileClientState.torpedoTrails(),
                 ProjectileClientState.launchFlashes(),
                 ProjectileClientState.tick(),
-                clampUnit(context.tickDelta()),
+                ProjectileClientState.partialTick(clampUnit(context.tickDelta())),
                 new Vector3d(camera.x, camera.y, camera.z),
                 prepared);
         if (prepared.isEmpty()) {

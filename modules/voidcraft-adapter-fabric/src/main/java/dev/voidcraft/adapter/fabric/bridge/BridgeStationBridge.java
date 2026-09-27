@@ -1,6 +1,8 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
 import dev.voidcraft.application.station.StationGateway;
+import dev.voidcraft.application.time.SimulationClock;
+import dev.voidcraft.model.time.TickStamp;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -20,6 +22,7 @@ public final class BridgeStationBridge {
 
     private static volatile StationGateway gateway;
     private static volatile BridgeStatusSource statusSource;
+    private static volatile SimulationClock clock;
 
     private BridgeStationBridge() {
     }
@@ -35,10 +38,38 @@ public final class BridgeStationBridge {
         statusSource = Objects.requireNonNull(installedStatusSource, "installedStatusSource");
     }
 
+    /**
+     * Installs the clock that turns a server tick into the Voidcraft tick a console stamps with.
+     * Called once per server start.
+     *
+     * @param installedClock this server run's simulation clock
+     */
+    public static void installClock(SimulationClock installedClock) {
+        clock = Objects.requireNonNull(installedClock, "installedClock");
+    }
+
+    /**
+     * The Voidcraft tick a console acting now stamps its press, seat or unbind with.
+     *
+     * <p>ADR-0059: while {@code /voidcraftdev timescale} has slowed the simulation, the Voidcraft
+     * tick trails the server's, and a lease or session stamped with the raw server tick would sit
+     * in the gateway's future. With no clock installed, and at the default scale, this is the
+     * server tick unchanged.
+     *
+     * @param serverTick the server's own tick counter
+     * @return the Voidcraft tick, at least one
+     */
+    public static TickStamp simulationTick(long serverTick) {
+        SimulationClock installed = clock;
+        long tick = installed == null ? serverTick : installed.simulationTick(serverTick);
+        return new TickStamp(Math.max(1L, tick));
+    }
+
     /** Clears the installed authority. Called on server stop. */
     public static void uninstall() {
         gateway = null;
         statusSource = null;
+        clock = null;
         // The diagnostics suppressor remembers each console's last reported cause so a re-derived
         // binding does not log twenty identical lines a second. Those memories belong to one server
         // run: an integrated client starts a second world in the same JVM, and a console whose

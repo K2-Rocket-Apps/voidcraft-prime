@@ -42,6 +42,12 @@ public final class ProjectileClientState {
 
     private static long clientTick;
 
+    /** The server's developer simulation timescale in thousandths (ADR-0059); 1000 is 1.0. */
+    private static int timescaleThousandths = 1000;
+
+    /** Thousandths of a clock tick accumulated toward the next one while slowed. */
+    private static int carried;
+
     private ProjectileClientState() {
     }
 
@@ -92,21 +98,67 @@ public final class ProjectileClientState {
     }
 
     /**
-     * The current client tick: the clock snapshots are stamped with and tracks are sampled against.
+     * The current clock tick: the clock snapshots are stamped with and tracks are sampled against.
      *
-     * @return a monotonically increasing count of client ticks since launch
+     * <p>At the default timescale this is one per client tick. While the server's developer
+     * timescale (ADR-0059) has slowed the simulation, it advances at the same fraction, so the
+     * snapshot cadence, extrapolation bound, correction window and staleness — all counted in these
+     * ticks, and all mirroring server-side Voidcraft ticks — keep meaning what they mean at 1.0.
+     *
+     * @return a monotonically increasing count of clock ticks since launch
      */
     public static long tick() {
         return clientTick;
     }
 
     /**
-     * Advances the clock and drops every track whose sender has been silent for {@link
+     * Advances the clock by one client tick's worth of simulation time and, when that completes a
+     * clock tick, drops every track whose sender has been silent for {@link
      * ProjectileTracks#STALE_AFTER_TICKS}. Called once per client tick.
+     *
+     * @return true when the clock ticked
      */
-    public static void advanceTick() {
+    public static boolean advanceTick() {
+        carried += timescaleThousandths;
+        if (carried < 1000) {
+            return false;
+        }
+        carried -= 1000;
         clientTick++;
         TRACKS.expire(clientTick);
+        return true;
+    }
+
+    /**
+     * How far through the current clock tick a frame is, given how far through the current client
+     * tick it is.
+     *
+     * @param framePartialTick the frame's partial client tick, in {@code [0, 1]}
+     * @return the partial clock tick, in {@code [0, 1]}; the frame's own value at 1.0
+     */
+    public static double partialTick(double framePartialTick) {
+        if (timescaleThousandths == 1000) {
+            return framePartialTick;
+        }
+        return Math.min(1.0, (carried + framePartialTick * timescaleThousandths) / 1000.0);
+    }
+
+    /**
+     * Applies the server's developer simulation timescale. Out-of-range values are ignored.
+     *
+     * @param thousandths the scale in thousandths, {@code 100..1000}
+     */
+    public static void timescale(int thousandths) {
+        if (thousandths < 100 || thousandths > 1000) {
+            return;
+        }
+        timescaleThousandths = thousandths;
+    }
+
+    /** Returns the clock to 1.0 when the connection that set it ends. */
+    public static void resetTimescale() {
+        timescaleThousandths = 1000;
+        carried = 0;
     }
 
     /**

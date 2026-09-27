@@ -801,7 +801,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     private TickStamp tick(ServerLevel level) {
-        return new TickStamp(Math.max(1L, level.getServer().getTickCount()));
+        return BridgeStationBridge.simulationTick(level.getServer().getTickCount());
     }
 
     /**

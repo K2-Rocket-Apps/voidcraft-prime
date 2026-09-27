@@ -340,6 +340,30 @@ public interface DevCommandGateway {
     SmokeReport smokeRun(ShipHandle ship, ActorKey actor);
 
     /**
+     * The developer simulation timescale in force (ADR-0059).
+     *
+     * @return one line naming the scale, and a second saying what it slows when it is not 1.0
+     */
+    List<String> timescale();
+
+    /**
+     * Changes the developer simulation timescale from the next server tick on.
+     *
+     * @param scale what the developer typed: a decimal from {@code 0.1} to {@code 1.0}
+     * @return the new scale, the one it replaced, and what it slows
+     * @throws DevCommandGatewayException when the value is not a number, is out of range, or has
+     *         more than three decimal places
+     */
+    List<String> setTimescale(String scale);
+
+    /**
+     * Returns the developer simulation timescale to 1.0.
+     *
+     * @return the new scale and the one it replaced
+     */
+    List<String> resetTimescale();
+
+    /**
      * Every developer scenario this server offers, one line each.
      *
      * @return the lines
