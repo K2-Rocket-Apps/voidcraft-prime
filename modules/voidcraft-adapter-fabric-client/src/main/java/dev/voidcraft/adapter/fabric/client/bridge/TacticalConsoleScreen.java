@@ -6,7 +6,10 @@ import dev.voidcraft.adapter.fabric.client.hud.CameraViewPose;
 import dev.voidcraft.adapter.fabric.client.hud.TacticalOverlayView;
 import dev.voidcraft.adapter.fabric.client.sensor.ContactPlotPaging;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
+import dev.voidcraft.client.tactical.FireFeedbackPresentation;
+import java.util.function.Supplier;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.hud.FireControlMount;
@@ -127,10 +130,28 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         // init runs again on every window resize, after the old widgets were cleared.
         coveredByPlot.clear();
         coveredByOverlay.clear();
-        add(TacticalConsolePanel.fireSlot(), "voidcraft.tactical.fire_primary",
-                "voidcraft.tactical.fire_primary.tooltip", BridgeStationBlockEntity.BUTTON_TACTICAL_WEAPON_FIRE);
-        add(TacticalConsolePanel.launchSlot(), "voidcraft.tactical.launch_primary",
-                "voidcraft.tactical.launch_primary.tooltip", BridgeStationBlockEntity.BUTTON_TACTICAL_LAUNCHER_FIRE);
+        // ADR-0064: every mount can be fired, not only W1 and L1. The fire and launch keys name the
+        // selected slot by button id; the server resolves the slot through the readiness rows' own
+        // numbering, so the id carries nothing the client could not know.
+        fireButton = addRenderableWidget(firingButton(TacticalConsolePanel.fireSlot(), Component.empty(),
+                Component.translatable("voidcraft.tactical.fire_slot.tooltip"),
+                () -> BridgeStationBlockEntity.BUTTON_TACTICAL_WEAPON_SLOT_BASE + weaponSlot - 1));
+        weaponCycleButton = addRenderableWidget(localButton(TacticalConsolePanel.weaponCycleSlot(),
+                Component.translatable("voidcraft.tactical.cycle"),
+                Component.translatable("voidcraft.tactical.cycle_weapon.tooltip"),
+                button -> weaponSlot = weaponSlot % Math.max(1, weaponCount()) + 1));
+        addRenderableWidget(firingButton(TacticalConsolePanel.fireAllSlot(),
+                Component.translatable("voidcraft.tactical.fire_all"),
+                Component.translatable("voidcraft.tactical.fire_all.tooltip"),
+                () -> BridgeStationBlockEntity.BUTTON_TACTICAL_FIRE_ALL));
+        launchButton = addRenderableWidget(firingButton(TacticalConsolePanel.launchSlot(), Component.empty(),
+                Component.translatable("voidcraft.tactical.launch_slot.tooltip"),
+                () -> BridgeStationBlockEntity.BUTTON_TACTICAL_LAUNCHER_SLOT_BASE + launcherSlot - 1));
+        launcherCycleButton = addRenderableWidget(localButton(TacticalConsolePanel.launcherCycleSlot(),
+                Component.translatable("voidcraft.tactical.cycle"),
+                Component.translatable("voidcraft.tactical.cycle_launcher.tooltip"),
+                button -> launcherSlot = launcherSlot % Math.max(1, launcherCount()) + 1));
+        refreshFiringLabels();
         coveredByOverlay.add(add(TacticalConsolePanel.pointDefenseSlot(0),
                 "voidcraft.tactical.point_defense.button.off", "voidcraft.tactical.point_defense.set.tooltip",
                 BridgeStationBlockEntity.BUTTON_TACTICAL_POINT_DEFENSE_OFF));
@@ -173,6 +194,66 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 Component.translatable(VIEW_SHOW_KEY), Component.translatable("voidcraft.tactical.view.tooltip"),
                 button -> showOverlay(!overlayView)));
         showPlot(plotView);
+    }
+
+    /** The weapon slot the fire key fires, 1-based; local to this screen. */
+    private int weaponSlot = 1;
+    /** The launcher slot the launch key launches from, 1-based; local to this screen. */
+    private int launcherSlot = 1;
+    private Button fireButton;
+    private Button weaponCycleButton;
+    private Button launchButton;
+    private Button launcherCycleButton;
+
+    /**
+     * A key that sends a fire or launch press. It answers the mouse only: a vanilla button keeps focus
+     * after a click and fires again on Space or Enter, so a key pressed with the console open would
+     * re-send the last Fire or Launch — a launch nobody meant, which is how "the torpedo fires on its
+     * own" happens. Every such press now reaches the seat's fire results, named by slot, too.
+     */
+    private Button firingButton(TacticalConsolePanel.Slot slot, Component label, Component tooltip,
+            java.util.function.IntSupplier buttonId) {
+        Button button = new Button(leftPos + slot.x(), topPos + slot.y(), slot.width(),
+                TacticalConsolePanel.BUTTON_HEIGHT, label, pressed -> {
+                    if (minecraft != null && minecraft.gameMode != null) {
+                        minecraft.gameMode.handleInventoryButtonClick(menu.containerId, buttonId.getAsInt());
+                    }
+                }, Supplier::get) {
+            @Override
+            public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+                return false;
+            }
+        };
+        button.setTooltip(Tooltip.create(tooltip));
+        return button;
+    }
+
+    /** How many weapon rows the seat's readiness report lists: the slots the fire key can cycle through. */
+    private int weaponCount() {
+        return currentShip().flatMap(TacticalReadinessClientState::report)
+                .map(report -> Math.min(BridgeStationBlockEntity.TACTICAL_WEAPON_SLOTS, report.weapons().size()))
+                .orElse(1);
+    }
+
+    /** How many launcher rows the seat's readiness report lists. */
+    private int launcherCount() {
+        return currentShip().flatMap(TacticalReadinessClientState::report)
+                .map(report -> Math.min(BridgeStationBlockEntity.TACTICAL_LAUNCHER_SLOTS, report.launchers().size()))
+                .orElse(1);
+    }
+
+    /** The fire and launch keys say which slot they fire; a slot the hull no longer has falls back to 1. */
+    private void refreshFiringLabels() {
+        if (weaponSlot > weaponCount()) {
+            weaponSlot = 1;
+        }
+        if (launcherSlot > launcherCount()) {
+            launcherSlot = 1;
+        }
+        fireButton.setMessage(Component.translatable("voidcraft.tactical.fire_slot", weaponSlot));
+        launchButton.setMessage(Component.translatable("voidcraft.tactical.launch_slot", launcherSlot));
+        weaponCycleButton.active = weaponCount() > 1;
+        launcherCycleButton.active = launcherCount() > 1;
     }
 
     private static final String VIEW_SHOW_KEY = "voidcraft.tactical.view.show";
@@ -273,9 +354,11 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         AccessibilityConfig accessibility = AccessibilityHolder.get();
         LockTracker locks = ScienceClientState.locks();
+        refreshFiringLabels();
         if (overlayView) {
             if (menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0) {
                 drawOverlay(graphics, locks, accessibility);
+                drawFireFeedback(graphics, accessibility);
             }
             return;
         }
@@ -312,7 +395,24 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
             drawPlot(graphics, locks, accessibility);
         } else {
             pageButton.visible = false;
+            if (menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0) {
+                drawFireFeedback(graphics, accessibility);
+            }
         }
+    }
+
+    /**
+     * The firing-feedback line (ADR-0064): the server's answer to this seat's last fire or launch
+     * press, from {@code voidcraft:fire_result} and nothing else.
+     */
+    private void drawFireFeedback(GuiGraphics graphics, AccessibilityConfig accessibility) {
+        Optional<Long> ship = currentShip();
+        long now = ScienceClientState.tick();
+        FireFeedbackPresentation.Line line = FireFeedbackPresentation.lineOf(
+                ship.flatMap(FireResultClientState::latest),
+                ship.map(id -> FireResultClientState.ageOfLatest(id, now)).orElse(0L));
+        TacticalConsolePanel.renderFireFeedback(
+                new TacticalConsoleSurface(graphics, font), leftPos, topPos, line, accessibility);
     }
 
     /**

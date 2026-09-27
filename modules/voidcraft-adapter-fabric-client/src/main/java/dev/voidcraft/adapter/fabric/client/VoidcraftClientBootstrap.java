@@ -84,6 +84,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // Issue #162's tactical readiness channel: a Tactical seat's own armament report, stored
         // here and drawn by the Tactical console; the receiver decides nothing.
         TacticalReadinessClientNetworking.registerAll();
+        dev.voidcraft.adapter.fabric.client.tactical.FireResultClientNetworking.registerAll();
         // The whole-ship systems display (ADR-0061): a Captain seat's own hull, stored here and
         // drawn by the Captain's console; the receiver decides nothing.
         ShipSystemsClientNetworking.registerAll();
