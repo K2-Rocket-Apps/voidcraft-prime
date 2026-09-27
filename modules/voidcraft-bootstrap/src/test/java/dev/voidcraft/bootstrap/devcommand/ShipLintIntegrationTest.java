@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.application.devcommand.ShipLintReport;
 import dev.voidcraft.application.devcommand.ShipLintSeverity;
+import dev.voidcraft.application.time.SimulationClock;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.component.ComponentCommandOrigin;
 import dev.voidcraft.model.component.ComponentCause;
@@ -30,7 +31,7 @@ class ShipLintIntegrationTest {
                     ComponentCause.FIXTURE, harness.currentTick()).isAvailable());
         }
 
-        ShipLintReport report = new DevCommandGatewayImpl(harness.context())
+        ShipLintReport report = gateway(harness)
                 .lint(harness.handle(), Optional.empty());
 
         assertTrue(report.findings().stream().anyMatch(f ->
@@ -44,7 +45,7 @@ class ShipLintIntegrationTest {
         DevCommandFixtureHarness harness = new DevCommandFixtureHarness();
         DevFixtureRig.install(harness.context(), harness.ship());
 
-        ShipLintReport report = new DevCommandGatewayImpl(harness.context())
+        ShipLintReport report = gateway(harness)
                 .lint(harness.handle(), Optional.of("ship-patrol"));
 
         assertTrue(report.findings().stream().anyMatch(f ->
@@ -70,7 +71,7 @@ class ShipLintIntegrationTest {
         assertTrue(harness.context().powerTopology().dirty(harness.ship()));
         assertTrue(harness.context().compartmentTopology().dirty(harness.ship()));
 
-        ShipLintReport report = new DevCommandGatewayImpl(harness.context())
+        ShipLintReport report = gateway(harness)
                 .lint(harness.handle(), Optional.of("ship-patrol"));
 
         assertTrue(report.findings().stream().anyMatch(f ->
@@ -104,7 +105,7 @@ class ShipLintIntegrationTest {
         AtomicInteger events = new AtomicInteger();
         harness.context().registry().addCommitListener(event -> events.incrementAndGet());
 
-        ShipLintReport report = new DevCommandGatewayImpl(harness.context())
+        ShipLintReport report = gateway(harness)
                 .lint(harness.handle(), Optional.empty());
 
         assertTrue(report.findings().stream()
@@ -125,5 +126,10 @@ class ShipLintIntegrationTest {
         assertEquals(0, events.get());
         assertTrue(report.elapsedNanos() < 50_000_000L,
                 "fixture lint exceeded one 50 ms tick: " + report.elapsedNanos());
+    }
+
+    private static DevCommandGatewayImpl gateway(DevCommandFixtureHarness harness) {
+        return new DevCommandGatewayImpl(
+                harness.context(), DevScenarioControl.NONE, new SimulationClock());
     }
 }

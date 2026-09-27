@@ -2,8 +2,9 @@
 
 Start a server with `-Dvoidcraft.devCommands=true`, stand somewhere with open sky, and type one
 command. The scenario surveys an empty arena beside you, builds the ships, seats scripted crews at
-their consoles, puts you in spectator mode where you can see the fight, and runs the engagement to
-an outcome it reads from committed server state. Nothing else needs typing, pasting or scripting.
+their consoles, and runs the engagement to an outcome it reads from committed server state. You stay
+exactly where you are, in Creative, free to fly and watch from anywhere; nothing else needs typing,
+pasting or scripting.
 
 ```
 /voidcraftdev scenario list             what is on offer
@@ -19,8 +20,9 @@ The suite needs permission level 4 (`/op`). One scenario runs at a time. A finis
 scenario leaves its battlefield standing so you can look at it with the rest of `/voidcraftdev` —
 `inspect shield`, `inspect power`, `inspect component <ship> <type>` all work on its ships, whose
 ids `status` prints. `stop` removes the ships, the ice pads and the force-loads, closes the crews'
-seats, revokes the damage claims it granted, and puts you back where you were, in the game mode you
-were in. You can start again straight away; no restart is needed.
+seats, revokes the damage claims it granted, and puts your game mode back to what it was before you
+started. You are never moved, so there is nowhere to put back. You can start again straight away; no
+restart is needed.
 
 Everything a ship does in these scenarios is decided by the production systems: the scenario
 decides only *when* a crew member presses a button. Sensors find the contact, the lock registry
@@ -104,12 +106,27 @@ starved and the return fire's hull damage on the raider.
 
 ## What you see
 
-You are switched to spectator mode and moved to a vantage point. The camera cuts to whichever ship
-is about to act or be hit, and back to a wide shot for exchanges. Every cut keeps every ship within
-120 m of you, because the client only receives ships within Valkyrien Skies' default 128 m load
-distance and a beam is drawn from its mount on a ship the client must have. Progress arrives as
+You are switched to Creative where you stand — never moved, never spectator — so you can fly freely
+and watch both ships from any angle you like; you take no fall, explosion or combat damage while a
+scenario is loose in the world. Nothing about you is used by the fight: you are never seated at a
+console and never a target. While the arena stands, you cannot break or place a block, or open a
+console, anywhere inside it — a best-effort guard against bumping the scenario's own ships and
+consoles by accident, not a precise per-ship check, so it also covers the ice pads and bare ground
+inside the arena's footprint. Everything outside that footprint works normally. Progress arrives as
 chat lines tagged with the scenario, one per event that matters — a shield collapsing, a conduit
 destroyed, an alert raised or cleared, a repair finished — never one per tick.
+
+A scripted camera director exists in the code (`ScenarioBuild.watch`/`watchRunning`,
+`CombatSteps.cut`) and still works if something calls it directly, but none of the three shipped
+scenarios do; it is not wired to any command.
+
+## Watching it in slow motion
+
+`/voidcraftdev timescale 0.25` before the scenario command runs every Voidcraft system — the crews'
+presses, weapons, torpedoes, shields, damage, power, repairs, alerts — at a quarter speed while you
+move and chat normally; torpedoes are drawn in slow motion too. `/voidcraftdev timescale 1` puts it
+back without a restart. Ship *motion* under Valkyrien Skies is not slowed, so the helm burn can
+overshoot a little and the fight can take a different number of volleys to the same outcome. See [`dev-commands.md`](dev-commands.md) ("Slow motion").
 
 ## Where it builds, and if it will not
 
@@ -139,10 +156,11 @@ Things worth knowing before you type it in a world you care about:
   dark. A pad can float well above a base when the footprint has something tall in it.
 - A dogfight holds about 130 chunks force-loaded for the arena and 49 for each ship's shipyard; an
   ambush about 340 in all. They are released on `stop`. `forceload query` lists them.
-- Until you `stop`, every camera cut moves you again; you are a spectator for the whole run.
-- If you disconnect while watching, you are put back where you started, in your own game mode,
-  before the server saves you. If you were offline when someone else stopped the scenario, you are
-  put back when you rejoin.
+- You stay in Creative and are never moved for the whole run; the arena stays guarded against your
+  own accidental block edits and console use until you `stop`.
+- If you disconnect while a scenario has you secured, your game mode is put back before the server
+  saves you. If you were offline when someone else stopped the scenario, you are put back when you
+  rejoin.
 - A server crash mid-scenario cannot run the cleanup. Afterwards, the ships are the ones whose slug
   starts `voidcraft-scenario-` (`/vs delete @v[slug=...]`), `forceload query` shows the forced
   chunks, and the observer may need `/gamemode`.
@@ -160,5 +178,5 @@ Things worth knowing before you type it in a world you care about:
 | The damage protection policy judges every hit | Scenario ships are claimed in memory (`ScopedDamageClaims`) for the run instead of in the operator's `damage-claims.txt`, which a scenario must not rewrite; the file still speaks first and a scoped claim never covers a ship the file names |
 | The warp cores' own thermal model | The engineer caps each core at 450 W through the Engineering station, because a placed core cannot shed its declared 1024 W (#241) |
 | — | Ships are created with the Valkyrien Skies assembler item on a stone plate and deleted with `vs delete` by slug, because 2.4.11 publishes no creation or deletion API. Ships are placed once when they are created and never moved by the scenario afterwards |
-| — | You are moved in spectator mode; nothing about you is used by the fight |
+| — | You stay in Creative where you already are; nothing about you is used by the fight |
 | — | Damage claims let each side's gunners hit only the other side's ships, never their own side's |

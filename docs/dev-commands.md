@@ -180,7 +180,10 @@ each `component#N`.
 | `/voidcraftdev scenario <name>` | Starts one (`dogfight`, `ambush`, `damage-control`) beside the invoking player: surveys an empty arena, builds and fits the ships, seats scripted crews at their consoles through `StationGateway` (`StationAccessMode.SERVER`), makes the player a spectator observer, and fights the engagement to an outcome read from committed state. Refuses, with the reason, when no candidate arena is safe or another scenario holds the battlefield. [ADR-0058](decisions/0058-one-command-combat-scenarios.md). |
 | `/voidcraftdev scenario <name> <x> <y> <z>` | The same from the server console, staged beside the named position; nobody is moved. |
 | `/voidcraftdev scenario status` | The running scenario's name, run number, lifecycle, elapsed ticks, arena, ships, each crew seat and whether it holds its lease, the step it is waiting on with its watchdog, the outcome or failure, the last eight beats, and the controller's and server's tick cost. |
-| `/voidcraftdev scenario stop` | Cancels the scenario if it is still running and gives back everything it took, newest first: seats, scoped damage claims, damage watches, the observer's position and game mode, ships, pads and force-loads. Reports any release that failed. |
+| `/voidcraftdev scenario stop` | Cancels the scenario if it is still running and gives back everything it took, newest first: seats, scoped damage claims, damage watches, the observer's game mode, ships, pads and force-loads. Reports any release that failed. |
+| `/voidcraftdev timescale` | Prints the developer simulation timescale, e.g. `Voidcraft simulation timescale: 0.25x`, and, below 1.0, how many server ticks each Voidcraft step takes. See "Slow motion" below and [ADR-0059](decisions/0059-developer-simulation-timescale.md). |
+| `/voidcraftdev timescale <scale>` | Runs Voidcraft's whole P0–P10 pipeline on only a fraction of server ticks: `0.1` to `1.0`, at most three decimal places (`0.25` = every fourth tick). Takes effect on the next server tick. Values above 1.0, below 0.1, or with more decimals are refused with the reason. Not persisted: every server start is 1.0. |
+| `/voidcraftdev timescale reset` | Back to `1.0x`; the same as `timescale 1`. No restart needed. |
 | `/voidcraftdev smoke run <ship>` | Installs a fixture if one is not already present, then runs ~13 checks across every subsystem and reports `[PASS]`/`[FAIL]` per check plus a summary. Three of them read state the live tick loop produces — the served power fraction, the intact trunk, and the feasible actuator set — so run it a tick or two after the fixture exists, exactly as the `networks=1` check has always needed. The run scrams the reactor and then restarts it, so it leaves the rig recovering rather than dead; the restart countdown means the ship is unpowered for a couple of seconds afterwards. |
 | `/voidcraftdev lint <ship> [ship-class]` | Reads published ship state and reports shipyard function checks as `[PASS]`, `[WARN]`, or `[FAIL]`, followed by a `LINT_JSON` line. Optional class is `ship-patrol`, `ship-capital`, or `ship-mega` from ADR-0003. It does not change the ship. |
 
@@ -842,6 +845,71 @@ the server loads classes lazily from `build/classes`, and a build that recompile
 the server a stale scenario catalog and then a `NoClassDefFoundError`, which a player's command
 reports as nothing at all. The script refuses to start while one is running, or while any other
 development server from this checkout is up.
+
+## Slow motion (`timescale`)
+
+```
+/voidcraftdev timescale 0.25
+/voidcraftdev scenario dogfight
+...
+/voidcraftdev timescale 1
+```
+
+`timescale <scale>` slows **Voidcraft's simulation**, not the server. Every server tick still runs:
+players move, Creative and spectator flight, chat, commands, chunk loading, vanilla mobs and
+redstone all run at normal speed. What changes is that Voidcraft's whole tick pipeline — lifecycle,
+physics ingest, structure events, station commands, the scenario's scripted crews, power and
+thermal, shields, weapons and launchers, sensors and locks, projectiles, point defence, damage,
+decompression, hazards, repairs, alerts, replication and the actuator frame — runs only on the
+server ticks a deterministic accumulator admits: every second tick at `0.5`, every fourth at
+`0.25`, every tenth at `0.1`. Because the *whole* pipeline is gated, one Voidcraft tick is still
+one Voidcraft tick to every system in it: a weapon's cooldown, a shield's recharge, a torpedo's
+flight, a repair's duration, a lease's timeout and a scenario step's watchdog all count the same
+Voidcraft ticks as at 1.0, and a scenario's `t+` times and `status` elapsed time are in Voidcraft
+time. Nothing is special-cased for slow motion; the production systems decide every hit, collapse,
+failure and repair exactly as they do at 1.0.
+
+**What it does not slow: Valkyrien Skies hull motion.** Valkyrien Skies integrates every ship on
+its own physics thread in real time, and 2.4.11 has no setting to slow it. Voidcraft does not scale
+the forces it hands over, because gravity and ground contact are applied at full strength and a
+scaled thrust would drop a hovering hull. Instead the physics thread keeps applying the last
+actuator frame until the next step publishes another (the mailbox's ordinary contract), so a helm
+command held for N Voidcraft ticks pushes the hull for N / scale server ticks: at 0.25 a burn moves
+the ship further, and a moving ship keeps moving at its real speed. The helm's damping and heading
+assists stay stable down to 0.1 (a 0.5 s sample period against combined damping of at most 1.3 s⁻¹
+linear and 1.8 s⁻¹ angular; heading hold alone, 1.5 s⁻², is stable but lightly damped there). So a
+fight whose outcome depends on where a hull ends up can play out differently when slowed — it can
+take a different number of finishing volleys — while still being decided by the production systems
+(`TimescaleScenarioIntegrationTest` fights it at 0.25 and 0.1 with real-time hull motion and requires
+the same `Raider DISABLED` verdict). With hull motion held to the step it is the 1.0 fight exactly,
+beat for beat.
+
+Other things worth knowing:
+
+- Torpedoes and other guided rounds are drawn in slow motion too: the server tells each client
+  the scale (`voidcraft:simulation_timescale`), and the client's projectile clock — which a
+  round's interpolation, extrapolation, trail, launch flash and impact sequence all count in —
+  slows with it, so a round moves steadily between its now less frequent snapshots instead of
+  racing ahead and snapping back. Everything else a client draws from an authoritative event —
+  beam fades, shield flashes, hull sparks, plume flicker, sounds — plays at normal speed; the
+  events simply arrive further apart. Replication runs on Voidcraft steps, so readouts refresh
+  less often, and a contact's age on the Tactical console can read high between Science reports
+  because its client-side part still counts real client ticks.
+- A console press between steps is stamped with the tick the next step will run at, exactly as
+  between two ticks at 1.0, and drained on that step. The Voidcraft tick number trails the
+  server's tick by the ticks skipped; it never goes backwards and never jumps when you return to
+  1.0, so nothing expires early.
+- Per-tick command budgets (the station bus's submissions per tick, the helm's) are per Voidcraft
+  tick, so while slowed a console accepts proportionally fewer presses per real second. Only a very
+  fast clicker will meet `RATE_LIMITED`.
+- A scenario's camera cuts still move its observer; they just come less often.
+- The scale is not saved. A restart, or a new world in the same client, is 1.0.
+
+`COMBAT_SCENARIOS_TIMESCALE=0.25 scripts/combat-scenarios-live.sh dogfight --stop-restart` is the
+live check: the console slows the simulation before the player's command, records the wall-clock
+seconds to the outcome (`DURATION_1`), returns to 1.0 without a restart, and fights the second run
+at normal speed (`DURATION_2`). The design and measurements are
+[ADR-0059](decisions/0059-developer-simulation-timescale.md).
 
 ## Manual test walkthrough
 

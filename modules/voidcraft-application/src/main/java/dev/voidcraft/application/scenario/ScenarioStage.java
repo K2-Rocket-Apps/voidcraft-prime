@@ -203,6 +203,46 @@ public interface ScenarioStage {
     boolean restoreObserver(ObserverSnapshot snapshot);
 
     /**
+     * Captures a player's game mode and switches them to Creative, without moving them: a normal
+     * free-flying observer who takes no fall, explosion or combat damage and cannot be knocked into
+     * anything. Unlike {@link #placeObserver}, this never teleports and never sets Spectator.
+     *
+     * @param player the player
+     * @return the snapshot to give to {@link #restoreObserverGameMode}, or empty when offline
+     */
+    Optional<ObserverSnapshot> secureObserver(UUID player);
+
+    /**
+     * Puts back only the game mode a snapshot recorded, and never moves the player. A player who is
+     * offline now is put back when they rejoin, exactly as {@link #restoreObserver} does for its own
+     * bookkeeping; the two are independent and a player may be tracked by at most one of them at a
+     * time under how the scenario framework calls this port today.
+     *
+     * @param snapshot the snapshot {@link #secureObserver} returned
+     * @return true when they are back (now or earlier), false when it waits on their rejoining
+     */
+    boolean restoreObserverGameMode(ObserverSnapshot snapshot);
+
+    /**
+     * Keeps one player from breaking or placing a block, or using a console, anywhere in a volume,
+     * for as long as the guard stands. At most one guard is active at a time; a new one replaces
+     * whatever the last one covered without needing a {@link #clearObserverGuard} first.
+     *
+     * <p>The volume is deliberately coarse — a run's whole surveyed arena, not a per-ship lookup —
+     * because resolving "which physics-engine ship owns this block" is knowledge this stage does not
+     * have and must not gain: {@link ScenarioShipFactory} is already the seam that keeps Valkyrien
+     * Skies types out of it. A ship that ends up outside the guarded volume is not protected by it.
+     *
+     * @param player the player to keep out
+     * @param dimension where the volume is
+     * @param volume the block volume, inclusive on every face
+     */
+    void guardFromObserver(UUID player, DimensionKey dimension, BlockRegion volume);
+
+    /** Lifts whatever {@link #guardFromObserver} last set. Safe to call when nothing is guarded. */
+    void clearObserverGuard();
+
+    /**
      * Tells a player one line, and logs it.
      *
      * @param player who asked, if anybody; the server log always gets the line

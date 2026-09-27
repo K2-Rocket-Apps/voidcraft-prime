@@ -150,6 +150,8 @@ import dev.voidcraft.domain.propulsion.PropulsionSystem;
 import dev.voidcraft.domain.propulsion.ThrusterDiscoveryRules;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.application.shield.ShieldTickDriver;
+import dev.voidcraft.application.time.SimulationClock;
+import dev.voidcraft.adapter.fabric.time.SimulationTimescaleBroadcast;
 import dev.voidcraft.domain.shield.ShieldCommands;
 import dev.voidcraft.domain.shield.ShieldDiscoveryRules;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
@@ -397,6 +399,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private RuntimeState runtime;
     private volatile DevCommandContext devContext;
     private volatile ScenarioManager scenarioManager;
+    /**
+     * ADR-0059's developer timescale: decides which server ticks run the P0 to P10 pipeline and
+     * which Voidcraft tick they stamp. One per server run, at 1.0 until a developer changes it.
+     */
+    private volatile SimulationClock simulationClock;
+    private volatile SimulationTimescaleBroadcast timescaleBroadcast;
 
     @Override
     public void onInitialize() {
@@ -426,7 +434,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 active.repairGateway().disconnect(handler.getPlayer());
                 active.stationGateway().disconnect(
                         ActorKeys.fromUuid(handler.getPlayer().getUUID()),
-                        new TickStamp(Math.max(1L, server.getTickCount())));
+                        BridgeStationBridge.simulationTick(server.getTickCount()));
                 active.decompressionReplication().disconnect(
                         ActorKeys.fromUuid(handler.getPlayer().getUUID()));
                 active.bridgeReadouts().disconnect(
@@ -438,6 +446,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             RuntimeState active = runtime;
             if (active != null && active.server() == server) {
                 active.repairInventory().deliverPending(handler.getPlayer());
+                SimulationTimescaleBroadcast broadcast = timescaleBroadcast;
+                if (broadcast != null) {
+                    broadcast.join(handler.getPlayer());
+                }
             }
         });
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
@@ -469,6 +481,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
     }
 
     private void startRuntime(MinecraftServer server) {
+        // Never carried over from a previous world in the same JVM, and never persisted: every
+        // server run starts at 1.0 with the Voidcraft tick equal to the server tick.
+        SimulationClock clock = new SimulationClock();
+        simulationClock = clock;
+        timescaleBroadcast = new SimulationTimescaleBroadcast();
         ComponentTypeCatalog componentTypes = new ComponentTypeCatalog();
         componentTypes.register(ShieldEmitterTypes.emitterDescriptor());
         ThrusterTypes.registerInto(componentTypes);
@@ -946,6 +963,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 knowledge,
                 targetDesignations);
         BridgeStationBridge.install(stationGateway, bridgeStatus);
+        BridgeStationBridge.installClock(clock);
         // Issue #127: the breaker is the one placed power block whose presentation is not fixed
         // at placement, so its block entity needs the same kind of bootstrap-supplied read
         // callback a physical console does (ADR-0002 D1) — this is that seam for the registry.
@@ -1294,7 +1312,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         }
                     }));
             scenarioManager = scenarios;
-            DevCommandBridge.install(new DevCommandGatewayImpl(devContext, new ScenarioControl(scenarios)));
+            DevCommandBridge.install(
+                    new DevCommandGatewayImpl(devContext, new ScenarioControl(scenarios), clock));
         }
     }
 
@@ -1303,11 +1322,26 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (active == null || active.server() != server) {
             return;
         }
+        // ADR-0059: below 1.0 the whole P0 to P10 pipeline runs only on the server ticks the
+        // clock admits, so every Voidcraft system slows together and none of them is split. Vanilla
+        // ticking, players, networking and the Valkyrien Skies physics thread are untouched; the
+        // physics thread keeps applying the last actuator frame until P10 publishes the next.
+        SimulationClock clock = simulationClock;
+        SimulationTimescaleBroadcast broadcast = timescaleBroadcast;
+        if (clock != null && broadcast != null) {
+            // Presentation only: a client paces its projectile interpolation by it (ADR-0059 D5).
+            broadcast.publish(server, clock.scale().thousandths());
+        }
+        if (clock != null && !clock.advance()) {
+            return;
+        }
         active.persistence().drain(active.registry(), failure ->
                 LOGGER.error("asynchronous Voidcraft component persistence failed", failure));
         active.damagePersistence().drain(active.damageDriver().state(), failure ->
                 LOGGER.error("asynchronous Voidcraft damage persistence failed", failure));
-        active.ships().beginTick(server.getTickCount());
+        active.ships().beginTick(clock == null
+                ? server.getTickCount()
+                : clock.simulationTick(server.getTickCount()));
         active.ships().reconcileLifecycle();
         active.flight().ingestPhysics(active.ships().directory(), active.ships().physics());
         active.tickDriver().applyStructureEvents(active.ships().tick());
@@ -1370,6 +1404,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private void endTick(MinecraftServer server) {
         RuntimeState active = runtime;
         if (active == null || active.server() != server) {
+            return;
+        }
+        SimulationClock clock = simulationClock;
+        if (clock != null && !clock.steppedThisTick()) {
             return;
         }
         active.powerDriver().publishTopology();
@@ -1579,6 +1617,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             BridgeStationBridge.uninstall();
             PowerBlockBridge.uninstall();
             RepairInteractionBridge.uninstall();
+            simulationClock = null;
+            timescaleBroadcast = null;
             runtime = null;
         }
     }

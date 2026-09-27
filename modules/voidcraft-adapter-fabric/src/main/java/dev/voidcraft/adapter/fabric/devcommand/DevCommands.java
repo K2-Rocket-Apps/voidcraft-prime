@@ -100,7 +100,8 @@ public final class DevCommands {
                 .then(doorCommands())
                 .then(airlockCommands())
                 .then(smokeCommands())
-                .then(scenarioCommands());
+                .then(scenarioCommands())
+                .then(timescaleCommands());
     }
 
     // -----------------------------------------------------------------
@@ -678,6 +679,31 @@ public final class DevCommands {
                         () -> requireGateway().scenarioStatus())))
                 .then(Commands.literal("stop").executes(ctx -> runLines(ctx, () -> requireGateway().scenarioStop())))
                 .then(name);
+    }
+
+    // -----------------------------------------------------------------
+    // timescale
+    // -----------------------------------------------------------------
+
+    /**
+     * {@code timescale [<scale>|reset]}: ADR-0059's developer slow motion. The scale is taken as a
+     * word rather than a double so {@code 0.1} reaches the parser as the text typed, not as the
+     * nearest binary fraction.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> timescaleCommands() {
+        return Commands.literal("timescale")
+                .executes(ctx -> runLines(ctx, () -> requireGateway().timescale()))
+                .then(Commands.literal("reset").executes(ctx -> runLines(ctx,
+                        () -> requireGateway().resetTimescale())))
+                .then(Commands.argument("scale", StringArgumentType.word())
+                        .suggests((ctx, builder) -> {
+                            for (String value : List.of("0.1", "0.25", "0.5", "1")) {
+                                builder.suggest(value);
+                            }
+                            return builder.buildFuture();
+                        })
+                        .executes(ctx -> runLines(ctx, () -> requireGateway().setTimescale(
+                                StringArgumentType.getString(ctx, "scale")))));
     }
 
     private static List<String> startScenarioHere(CommandContext<CommandSourceStack> ctx) {

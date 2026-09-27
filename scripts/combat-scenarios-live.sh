@@ -22,6 +22,14 @@
 #   * ScenarioWitness is copied into the client source tree for the run and removed afterwards,
 #     with the one registration line it needs; it is not part of the mod.
 #
+# SLOW MOTION (ADR-0059)
+#
+#   * With COMBAT_SCENARIOS_TIMESCALE=<scale> (for example 0.25) the console types
+#     `/voidcraftdev timescale <scale>` before the player's command, and `/voidcraftdev timescale 1`
+#     once the first run has an outcome, without restarting anything. With --stop-restart the
+#     second run is therefore fought at 1.0. The wall-clock seconds from the player's command to
+#     each outcome are recorded as DURATION_1 and DURATION_2.
+#
 # Usage: scripts/combat-scenarios-live.sh <dogfight|ambush|damage-control> [--stop-restart]
 # Needs: JDK 17, Xvfb, ffmpeg.
 # Exit:  0 when the scenario COMPLETED (and, with --stop-restart, the second run from the same
@@ -47,6 +55,7 @@ level_name="voidcraft-combat-scenarios"
 display_number="${COMBAT_SCENARIOS_DISPLAY:-:98}"
 player="Watcher"
 timeout_seconds="${COMBAT_SCENARIOS_TIMEOUT:-1800}"
+timescale="${COMBAT_SCENARIOS_TIMESCALE:-}"
 title="$(printf '%s' "${scenario}" | tr 'a-z-' 'A-Z_')"
 [ "${scenario}" = "damage-control" ] && title="DAMAGE CONTROL"
 
@@ -233,15 +242,27 @@ drive() {
     echo "gamerule doDaylightCycle false"
     sleep 8
     start_recording
+    if [ -n "${timescale}" ]; then
+        echo "voidcraftdev timescale ${timescale}"
+        sleep 2
+    fi
     witness mark START || { echo stop; return 0; }
     # THE command. Everything after this line only reads.
+    local began outcome
+    began="$(date +%s)"
     witness command "voidcraftdev scenario ${scenario}" || { echo stop; return 0; }
-    local outcome
     outcome="$(await_outcome 0 0)"
     remember OUTCOME_1 "${outcome}"
+    remember DURATION_1 "$(( $(date +%s) - began ))"
     sleep 6
     echo "voidcraftdev scenario status"
     sleep 3
+    if [ -n "${timescale}" ]; then
+        echo "voidcraftdev timescale 1"
+        sleep 2
+        echo "voidcraftdev timescale"
+        sleep 2
+    fi
     witness report END
     witness mark END
     if [ "${stop_restart}" = "--stop-restart" ]; then
@@ -250,9 +271,11 @@ drive() {
         echo "voidcraftdev ship list"
         sleep 4
         witness report AFTER-STOP
+        began="$(date +%s)"
         witness command "voidcraftdev scenario ${scenario}" || { echo stop; return 0; }
         outcome="$(await_outcome "$(count_server "\[${title}\] COMPLETED")" "$(count_server "\[${title}\] FAILED")")"
         remember OUTCOME_2 "${outcome}"
+        remember DURATION_2 "$(( $(date +%s) - began ))"
         sleep 4
         echo "voidcraftdev scenario status"
         sleep 3
@@ -284,7 +307,7 @@ if [ -n "${ffmpeg_pid}" ]; then
 fi
 
 echo "==> result"
-grep -E "^OUTCOME_" "${state_file}" || true
+grep -E "^(OUTCOME|DURATION)_" "${state_file}" || true
 grep -E "\[${title}\]" "${server_log}" | sed -E 's/^.*\[voidcraft-scenario\/]: //' | tail -80 || true
 verdict=0
 check() {
@@ -295,6 +318,12 @@ first="$(grep -E '^OUTCOME_1=' "${state_file}" | cut -d= -f2 || true)"
 echo "==> checks"
 check "the scenario COMPLETED from the player's one command" '[ "${first}" = "COMPLETED" ]'
 check "the witness acknowledged every command it was given" '! grep -q "^WITNESS_LOST=" "${state_file}"'
+if [ -n "${timescale}" ] && [ "${timescale}" != "1" ] && [ "${timescale}" != "1.0" ]; then
+    check "the console slowed the simulation before the command" \
+        '[ "$(count_server "Voidcraft simulation timescale: [0-9.]+x \(was 1\.0x\)")" -ge 1 ]'
+    check "the console restored 1.0 without a restart" \
+        '[ "$(count_server "Voidcraft simulation timescale: 1\.0x \(was [0-9.]+x\)")" -ge 1 ]'
+fi
 if [ "${stop_restart}" = "--stop-restart" ]; then
     second="$(grep -E '^OUTCOME_2=' "${state_file}" | cut -d= -f2 || true)"
     check "the second start from the same server COMPLETED" '[ "${second}" = "COMPLETED" ]'

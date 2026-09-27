@@ -641,6 +641,31 @@ final class ScenarioHarness {
     }
 
     /**
+     * One server tick under ADR-0059's developer timescale, in {@code VoidcraftBootstrap}'s order:
+     * the clock decides whether the whole Voidcraft pipeline runs this tick.
+     *
+     * @param scenarios the manager, or null
+     * @param clock the simulation clock
+     * @param hullMotionInRealTime true to integrate the held actuator frame on a skipped tick too,
+     *     as the Valkyrien Skies physics thread does; false to hold hull motion to the step, which
+     *     isolates every Voidcraft system from the one thing the timescale cannot slow
+     * @return true when this server tick was a simulation step
+     */
+    boolean serverTick(ScenarioManager scenarios, dev.voidcraft.application.time.SimulationClock clock,
+            boolean hullMotionInRealTime) {
+        if (clock.advance()) {
+            step(scenarios);
+            return true;
+        }
+        if (hullMotionInRealTime) {
+            for (ShipHandle active : world.directory().activeShips()) {
+                world.simulatePhysicsTick(active.ship());
+            }
+        }
+        return false;
+    }
+
+    /**
      * Steps until a predicate holds or a bound is reached.
      *
      * @param scenarios the manager

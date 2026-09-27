@@ -18,6 +18,9 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.UUID;
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -26,8 +29,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -75,6 +81,19 @@ public final class FabricScenarioStage implements ScenarioStage {
     /** Observers who were offline when the run was stopped: put back when they rejoin. */
     private final Map<UUID, ObserverSnapshot> pendingRejoin = new HashMap<>();
 
+    /** Observers whose game mode alone is being kept safe, by player: what to put back. */
+    private final Map<UUID, ObserverSnapshot> securing = new HashMap<>();
+
+    /** Secured observers who were offline when the run stopped: put back when they rejoin. */
+    private final Map<UUID, ObserverSnapshot> pendingSecureRejoin = new HashMap<>();
+
+    /** The one active ship guard, if any. */
+    private volatile Guard guard;
+
+    /** One player kept off one volume. */
+    private record Guard(UUID player, DimensionKey dimension, BlockRegion volume) {
+    }
+
     public FabricScenarioStage(MinecraftServer server, ScenarioShipFactory ships) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
@@ -105,6 +124,41 @@ public final class FabricScenarioStage implements ScenarioStage {
                 stage.joined(handler.getPlayer());
             }
         });
+        PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, blockEntity) ->
+                !guarded(level, player, pos));
+        AttackBlockCallback.EVENT.register((player, level, hand, pos, direction) ->
+                guarded(level, player, pos) ? InteractionResult.FAIL : InteractionResult.PASS);
+        UseBlockCallback.EVENT.register((player, level, hand, hitResult) ->
+                guarded(level, player, hitResult.getBlockPos()) ? InteractionResult.FAIL : InteractionResult.PASS);
+    }
+
+    /**
+     * Whether a scenario is guarding this exact position from this exact player right now.
+     *
+     * <p>Checked directly against the current server's stage rather than through any scenario
+     * object, because these are global Fabric callbacks registered once per process: any world
+     * event, on any server this process ever hosts, runs through here.
+     */
+    private static boolean guarded(Level level, Player player, BlockPos pos) {
+        FabricScenarioStage stage = current;
+        if (stage == null || level.isClientSide() || !(level instanceof ServerLevel serverLevel)
+                || serverLevel.getServer() != stage.server) {
+            return false;
+        }
+        Guard active = stage.guard;
+        if (active == null || !active.player().equals(player.getUUID())) {
+            return false;
+        }
+        ResourceLocation here = serverLevel.dimension().location();
+        if (!here.getNamespace().equals(active.dimension().namespace())
+                || !here.getPath().equals(active.dimension().path())) {
+            return false;
+        }
+        BlockCell min = active.volume().min();
+        BlockCell max = active.volume().max();
+        return pos.getX() >= min.x() && pos.getX() <= max.x()
+                && pos.getY() >= min.y() && pos.getY() <= max.y()
+                && pos.getZ() >= min.z() && pos.getZ() <= max.z();
     }
 
     private void leaving(ServerPlayer player) {
@@ -113,22 +167,38 @@ public final class FabricScenarioStage implements ScenarioStage {
             LOGGER.info("scenario observer {} left; put back where they were before they are saved",
                     player.getGameProfile().getName());
         }
+        ObserverSnapshot secured = securing.remove(player.getUUID());
+        if (secured != null) {
+            applyGameMode(player, secured);
+            LOGGER.info("scenario observer {} left; game mode put back before they are saved",
+                    player.getGameProfile().getName());
+        }
     }
 
     private void joined(ServerPlayer player) {
         ObserverSnapshot snapshot = pendingRejoin.remove(player.getUUID());
-        if (snapshot == null) {
-            return;
+        if (snapshot != null) {
+            // JOIN fires inside placeNewPlayer, before the player is added to their level; moving
+            // them across dimensions there would add them to two. Do it once the join has finished.
+            server.execute(() -> {
+                ServerPlayer online = server.getPlayerList().getPlayer(snapshot.player());
+                if (online != null && apply(online, snapshot)) {
+                    online.sendSystemMessage(Component.literal("The scenario you were watching was stopped; you are"
+                            + " back where you were when it started."));
+                }
+            });
         }
-        // JOIN fires inside placeNewPlayer, before the player is added to their level; moving them
-        // across dimensions there would add them to two. Do it once the join has finished.
-        server.execute(() -> {
-            ServerPlayer online = server.getPlayerList().getPlayer(snapshot.player());
-            if (online != null && apply(online, snapshot)) {
-                online.sendSystemMessage(Component.literal("The scenario you were watching was stopped; you are"
-                        + " back where you were when it started."));
-            }
-        });
+        ObserverSnapshot secured = pendingSecureRejoin.remove(player.getUUID());
+        if (secured != null) {
+            server.execute(() -> {
+                ServerPlayer online = server.getPlayerList().getPlayer(secured.player());
+                if (online != null) {
+                    applyGameMode(online, secured);
+                    online.sendSystemMessage(Component.literal("The scenario you were watching was stopped; your"
+                            + " game mode is back to what it was."));
+                }
+            });
+        }
     }
 
     @Override
@@ -302,13 +372,17 @@ public final class FabricScenarioStage implements ScenarioStage {
         if (online == null) {
             return Optional.empty();
         }
+        ObserverSnapshot snapshot = snapshotOf(online);
+        observing.put(player, snapshot);
+        return Optional.of(snapshot);
+    }
+
+    private static ObserverSnapshot snapshotOf(ServerPlayer online) {
         ResourceLocation dimension = online.serverLevel().dimension().location();
-        ObserverSnapshot snapshot = new ObserverSnapshot(player,
+        return new ObserverSnapshot(online.getUUID(),
                 new DimensionKey(dimension.getNamespace(), dimension.getPath()),
                 new WorldPoint(online.getX(), online.getY(), online.getZ()),
                 online.getYRot(), online.getXRot(), online.gameMode.getGameModeForPlayer().getName());
-        observing.put(player, snapshot);
-        return Optional.of(snapshot);
     }
 
     @Override
@@ -345,6 +419,43 @@ public final class FabricScenarioStage implements ScenarioStage {
         return apply(online, snapshot);
     }
 
+    @Override
+    public Optional<ObserverSnapshot> secureObserver(UUID player) {
+        ServerPlayer online = server.getPlayerList().getPlayer(player);
+        if (online == null) {
+            return Optional.empty();
+        }
+        ObserverSnapshot snapshot = snapshotOf(online);
+        securing.put(player, snapshot);
+        online.setGameMode(GameType.CREATIVE);
+        return Optional.of(snapshot);
+    }
+
+    @Override
+    public boolean restoreObserverGameMode(ObserverSnapshot snapshot) {
+        if (securing.remove(snapshot.player()) == null) {
+            // Put back already, when they left.
+            return true;
+        }
+        ServerPlayer online = server.getPlayerList().getPlayer(snapshot.player());
+        if (online == null) {
+            pendingSecureRejoin.put(snapshot.player(), snapshot);
+            return false;
+        }
+        applyGameMode(online, snapshot);
+        return true;
+    }
+
+    @Override
+    public void guardFromObserver(UUID player, DimensionKey dimension, BlockRegion volume) {
+        guard = new Guard(player, dimension, volume);
+    }
+
+    @Override
+    public void clearObserverGuard() {
+        guard = null;
+    }
+
     private boolean apply(ServerPlayer player, ObserverSnapshot snapshot) {
         ServerLevel level = level(snapshot.dimension());
         if (level == null) {
@@ -355,6 +466,10 @@ public final class FabricScenarioStage implements ScenarioStage {
                 snapshot.yaw(), snapshot.pitch());
         player.setGameMode(mode);
         return true;
+    }
+
+    private static void applyGameMode(ServerPlayer player, ObserverSnapshot snapshot) {
+        player.setGameMode(GameType.byName(snapshot.gameMode(), GameType.SURVIVAL));
     }
 
     @Override

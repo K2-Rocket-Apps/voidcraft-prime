@@ -73,9 +73,6 @@ public final class DogfightScenario implements ScenarioDefinition {
         run.monitor(CombatSteps.narrator(raider));
         List<ScenarioStep> steps = new ArrayList<>();
         steps.add(ScenarioBuild.survey());
-        steps.add(ScenarioBuild.watch("watch-build",
-                r -> centreOf(r.context().requireSite().cell(-34, 22, -38)),
-                r -> centreOf(r.context().requireSite().cell(0, 8, 0))));
         steps.addAll(warship(ScenarioLifecycle.SETUP, RESOLUTE, r -> r.context().requireSite().cell(0, 1, 0), 70));
         steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "resolute-board", resolute,
                 EnumSet.allOf(CombatSteps.Station.class)));
@@ -90,11 +87,9 @@ public final class DogfightScenario implements ScenarioDefinition {
                 EnumSet.of(CombatSteps.Station.TACTICAL, CombatSteps.Station.ENGINEERING)));
         steps.add(CombatSteps.capReactors(ScenarioLifecycle.RUNNING, "raider-cores", raider, CORE_CAP_WATTS));
         steps.add(CombatSteps.claims(ScenarioLifecycle.RUNNING, "claims", List.of(resolute), List.of(raider)));
-        List<CrewedShip> fleet = List.of(resolute, raider);
         steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "raider-arrives", "announce the raider",
                 r -> r.beat("Raider arrived " + Math.round(FleetGeometry.STANDOFF)
                         + " m off the Resolute's port beam")));
-        steps.add(CombatSteps.cut("watch-raider", raider, resolute, fleet, CombatSteps.SHOT_HOLD_TICKS));
 
         // Beats 4 and 5: sensors, designation, lock.
         steps.add(CombatSteps.awaitContact("resolute-sensors", resolute, raider, ScanTier.DEEP));
@@ -106,7 +101,6 @@ public final class DogfightScenario implements ScenarioDefinition {
         steps.add(CombatSteps.launch("resolute-torpedo", resolute, raider));
 
         // Beats 11 to 13: the raider answers until it causes a real consequence.
-        steps.add(CombatSteps.cut("watch-resolute", resolute, raider, fleet, CombatSteps.SHOT_HOLD_TICKS));
         steps.add(CombatSteps.awaitContact("raider-sensors", raider, resolute, ScanTier.DEEP));
         steps.add(CombatSteps.designate("raider-designate", raider, resolute));
         steps.add(CombatSteps.awaitLock("raider-lock", raider, resolute));
@@ -128,7 +122,6 @@ public final class DogfightScenario implements ScenarioDefinition {
 
         // Beats 15 and 16: keep fighting until the raider cannot.
         int[] volleys = {0};
-        steps.add(CombatSteps.cut("watch-raider-again", raider, resolute, fleet, CombatSteps.SHOT_HOLD_TICKS));
         steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "volley", "start a volley", r -> {
             volleys[0]++;
             r.beat("Resolute: volley " + volleys[0]);
@@ -240,28 +233,6 @@ public final class DogfightScenario implements ScenarioDefinition {
                         WeaponTypes.SPINAL_MOUNT, 1, LauncherTypes.LAUNCHER_MOUNT, 1, LauncherTypes.MAGAZINE, 1,
                         SensorTypes.SURVEY_ARRAY, 1, PowerTypes.GENERATOR, 2, ShieldEmitterTypes.EMITTER, 4)));
         return steps;
-    }
-
-    static WorldPoint battleVantage(ScenarioRun run, List<String> ships) {
-        ScenarioReadouts read = new ScenarioReadouts(run.context().systems());
-        List<WorldPoint> anchors = new ArrayList<>();
-        for (String name : ships) {
-            read.frame(run.context().ship(name)).ifPresent(frame -> anchors.add(frame.worldAnchor()));
-        }
-        return FleetGeometry.vantage(anchors, 55.0, 28.0);
-    }
-
-    static WorldPoint centreOfShips(ScenarioRun run, List<String> ships) {
-        ScenarioReadouts read = new ScenarioReadouts(run.context().systems());
-        List<WorldPoint> anchors = new ArrayList<>();
-        for (String name : ships) {
-            read.frame(run.context().ship(name)).ifPresent(frame -> anchors.add(frame.worldAnchor()));
-        }
-        return FleetGeometry.centre(anchors);
-    }
-
-    static WorldPoint centreOf(BlockCell cell) {
-        return new WorldPoint(cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5);
     }
 
     static BlockCell offset(BlockCell a, BlockCell b) {

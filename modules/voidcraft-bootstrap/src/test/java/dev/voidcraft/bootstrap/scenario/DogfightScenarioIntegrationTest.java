@@ -31,7 +31,12 @@ class DogfightScenarioIntegrationTest {
         manager.start("dogfight", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
                 new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER)));
         ScenarioRun run = manager.active().orElseThrow();
+        assertEquals("creative", stage.gameModeOf(PLAYER), "secured to Creative as soon as the run starts");
+        harness.runUntil(manager, 400, () -> run.context().site().isPresent());
+        assertTrue(stage.observerGuarded(PLAYER), "the arena is guarded once it is surveyed");
+        assertFalse(stage.observerMoved(PLAYER), "surveying the arena never moves the observer");
         harness.runUntil(manager, 12_000, () -> run.lifecycle().ended());
+        assertFalse(stage.observerMoved(PLAYER), "the whole run never moved the observer");
 
         String transcript = String.join("\n", stage.announcements());
         System.out.println(transcript);
@@ -79,6 +84,8 @@ class DogfightScenarioIntegrationTest {
         assertEquals(0, stage.worldBlocks(), "pad blocks");
         assertEquals(0, stage.liveShips(), "ships");
         assertFalse(stage.observerMoved(player), "the observer is back where they were");
+        assertEquals("survival", stage.gameModeOf(player), "the observer's game mode is back to survival");
+        assertFalse(stage.observerGuarded(player), "the ship guard is lifted");
         assertEquals(0, harness.roster.size(), "enlisted crew");
         assertEquals(0, harness.protection.scoped().size(), "scoped damage claims");
         assertEquals(0, harness.scenarioDamage.size(), "damage watches");

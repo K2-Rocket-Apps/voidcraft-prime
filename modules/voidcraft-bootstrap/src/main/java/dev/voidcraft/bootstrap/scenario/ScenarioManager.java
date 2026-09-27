@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.application.scenario.ScenarioStage;
+import dev.voidcraft.application.scenario.ScenarioStageException;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
@@ -81,6 +82,13 @@ public final class ScenarioManager {
         ScenarioRun run = new ScenarioRun(definition, context, systems.now().tick());
         run.begin();
         active = run;
+        request.player().ifPresent(player -> stage.secureObserver(player).ifPresent(before ->
+                context.resources().hold("observer game mode (" + before.gameMode() + ")", () -> {
+                    if (!stage.restoreObserverGameMode(before)) {
+                        throw new ScenarioStageException("the observer is offline; their game mode will be put"
+                                + " back to " + before.gameMode() + " when they rejoin");
+                    }
+                })));
         LOGGER.info("starting scenario {} as run {} for {}", definition.id(), runs,
                 request.player().map(Object::toString).orElse("the console"));
         List<String> lines = new ArrayList<>();
@@ -170,7 +178,7 @@ public final class ScenarioManager {
         active = null;
         lines.add("Crew stood down: " + seats + " seats closed; " + claims + " scoped damage claims revoked");
         if (failures.isEmpty()) {
-            lines.add("Cleanup complete: ships, pads, force-loads and the camera were returned.");
+            lines.add("Cleanup complete: ships, pads, force-loads and the observer were returned.");
         } else {
             lines.add("Cleanup finished with " + failures.size() + " problem(s):");
             failures.forEach(failure -> lines.add("  " + failure));
