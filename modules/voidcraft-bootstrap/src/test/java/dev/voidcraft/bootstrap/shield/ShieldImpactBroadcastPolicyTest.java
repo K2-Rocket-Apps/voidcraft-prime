@@ -1,17 +1,31 @@
 package dev.voidcraft.bootstrap.shield;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.shield.ShieldImpactPacket;
+import dev.voidcraft.domain.shield.ShieldFailureEvent;
+import dev.voidcraft.domain.shield.ShieldImpactEvent;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.shield.ShieldBankSnapshot;
+import dev.voidcraft.model.shield.ShieldFaultCode;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldPresentationTransition;
 import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.shield.ShieldRegionState;
+import dev.voidcraft.model.shield.ShieldResult;
 import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
+import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.shield.ShieldColour;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -23,6 +37,10 @@ import org.junit.jupiter.api.Test;
  * play. A fully bypassed hit renders nothing on an honest client, so shipping the event anyway
  * would look harmless while handing a modified one a "that frequency matched" signal it could
  * binary-search against — the sensor oracle Issue #22's non-goals forbid and Issue #35 owns.
+ *
+ * <p>Also which failure edges are drawn, and in whose colour (ADR-0060 D13). The hook itself needs a
+ * running server and is never constructed in a test, so that decision is a pure function it calls,
+ * and a collapse that quietly reverted to the default blue would otherwise pass everything.
  */
 class ShieldImpactBroadcastPolicyTest {
 
@@ -122,5 +140,103 @@ class ShieldImpactBroadcastPolicyTest {
                                 7L, anchor, ShieldImpactSeverity.OVERLOAD, false,
                                 ShieldPresentationTransition.OVERLOAD_CLEARED, ShieldColour.DEFAULT)
                         .transitionOrdinal());
+    }
+
+    @Test
+    @DisplayName("a collapse, recovery or strain edge carries the bank's committed colour; an impact its own")
+    void everyEdgeCarriesTheStruckShipsColour() {
+        ShipKey ship = new ShipKey(7L);
+        ShieldResult<ShieldBankSnapshot> greenBank = ShieldResult.of(bankWithEmitters(ship, ShieldColour.GREEN));
+        ShieldSurfaceAnchor anchor = dorsalAnchor();
+
+        assertAll(Stream.of(
+                        ShieldFailureEvent.Kind.COLLAPSE,
+                        ShieldFailureEvent.Kind.RECOVERY,
+                        ShieldFailureEvent.Kind.OVERLOAD_ENGAGED,
+                        ShieldFailureEvent.Kind.OVERLOAD_CLEARED)
+                .map(kind -> () -> {
+                    ShieldImpactBroadcastHook.Presentation shown = ShieldImpactBroadcastHook
+                            .failurePresentation(edge(ship, kind), greenBank)
+                            .orElseThrow(() -> new AssertionError(kind + " was not shown at all"));
+                    assertEquals(ShieldColour.GREEN.wireId(),
+                            ShieldImpactBroadcastHook.payloadFor(981_733L, anchor, shown).colourWireId(),
+                            "a " + kind + " edge carries no colour of its own, so its packet must carry"
+                                    + " the bank's (ADR-0060 D13)");
+                }));
+
+        // An impact carries the colour committed with it, not whatever the bank says by the time
+        // the hook reads it: here the event is violet and the bank green, and violet must win.
+        ShieldImpactEvent hit = new ShieldImpactEvent(
+                ship, ShieldRegion.DORSAL, anchor, 0, 12, ShieldImpactSeverity.HEAVY, false,
+                ShieldColour.VIOLET, new TickStamp(9L), 1L);
+        ShieldImpactBroadcastHook.Presentation shownHit =
+                ShieldImpactBroadcastHook.impactPresentation(hit).orElseThrow();
+        assertEquals(ShieldColour.VIOLET, shownHit.colour());
+        assertEquals(ShieldColour.VIOLET.wireId(),
+                ShieldImpactBroadcastHook.payloadFor(981_733L, anchor, shownHit).colourWireId());
+    }
+
+    @Test
+    @DisplayName("which failure edges are drawn at all, and as what, is unchanged by the colour")
+    void failureEdgeMappingIsPinned() {
+        ShipKey ship = new ShipKey(7L);
+        ShieldResult<ShieldBankSnapshot> bank = ShieldResult.of(bankWithEmitters(ship, ShieldColour.AMBER));
+
+        assertEquals(Optional.of(new ShieldImpactBroadcastHook.Presentation(
+                        ShieldImpactSeverity.COLLAPSE, true, ShieldPresentationTransition.IMPACT, ShieldColour.AMBER)),
+                ShieldImpactBroadcastHook.failurePresentation(edge(ship, ShieldFailureEvent.Kind.COLLAPSE), bank));
+        assertEquals(Optional.of(new ShieldImpactBroadcastHook.Presentation(
+                        ShieldImpactSeverity.NONE, false, ShieldPresentationTransition.RECOVERY, ShieldColour.AMBER)),
+                ShieldImpactBroadcastHook.failurePresentation(edge(ship, ShieldFailureEvent.Kind.RECOVERY), bank));
+        assertEquals(ShieldPresentationTransition.OVERLOAD_ENGAGED, ShieldImpactBroadcastHook
+                .failurePresentation(edge(ship, ShieldFailureEvent.Kind.OVERLOAD_ENGAGED), bank)
+                .orElseThrow().transition());
+        assertEquals(ShieldPresentationTransition.OVERLOAD_CLEARED, ShieldImpactBroadcastHook
+                .failurePresentation(edge(ship, ShieldFailureEvent.Kind.OVERLOAD_CLEARED), bank)
+                .orElseThrow().transition());
+        for (ShieldFailureEvent.Kind unrendered : List.of(
+                ShieldFailureEvent.Kind.TRIP,
+                ShieldFailureEvent.Kind.EMITTER_DAMAGE,
+                ShieldFailureEvent.Kind.RELAY_DAMAGE,
+                ShieldFailureEvent.Kind.CONSOLE_DAMAGE)) {
+            assertTrue(ShieldImpactBroadcastHook.failurePresentation(edge(ship, unrendered), bank).isEmpty(),
+                    unrendered + " is an ongoing condition the bridge alerts carry, not exterior state");
+        }
+
+        // A region with nothing left to generate a field does not flash "restored".
+        ShieldBankSnapshot bare = ShieldBankSnapshot.charged(ship, 100);
+        assertTrue(ShieldImpactBroadcastHook.failurePresentation(
+                edge(ship, ShieldFailureEvent.Kind.RECOVERY), ShieldResult.of(bare)).isEmpty());
+        assertTrue(ShieldImpactBroadcastHook.failurePresentation(
+                edge(ship, ShieldFailureEvent.Kind.RECOVERY),
+                ShieldResult.unavailable(ShieldFaultCode.SHIELD_UNKNOWN)).isEmpty());
+        assertEquals(ShieldColour.DEFAULT,
+                ShieldImpactBroadcastHook.colourOf(ShieldResult.unavailable(ShieldFaultCode.SHIELD_UNKNOWN)));
+    }
+
+    /** A charged bank in {@code colour} whose dorsal region has one emitter, so it may recover. */
+    private static ShieldBankSnapshot bankWithEmitters(ShipKey ship, ShieldColour colour) {
+        ShieldBankSnapshot charged = ShieldBankSnapshot.charged(ship, 100);
+        EnumMap<ShieldRegion, ShieldRegionState> regions = new EnumMap<>(charged.regions());
+        regions.put(ShieldRegion.DORSAL,
+                charged.region(ShieldRegion.DORSAL).withEmitters(List.of(new ComponentKey(5L))));
+        return new ShieldBankSnapshot(ship, 3L, charged.geometry(), regions, colour);
+    }
+
+    private static ShieldFailureEvent edge(ShipKey ship, ShieldFailureEvent.Kind kind) {
+        return new ShieldFailureEvent(
+                ship, ShieldRegion.DORSAL, kind, Optional.empty(), Optional.empty(), new TickStamp(9L));
+    }
+
+    private static ShieldSurfaceAnchor dorsalAnchor() {
+        return new ShieldSurfaceAnchor(
+                ShieldRegion.DORSAL,
+                ModelPoint.ORIGIN,
+                new ModelVector(0, 1, 0),
+                new ModelVector(1, 0, 0),
+                new ModelVector(0, 0, 1),
+                2.0,
+                2.0,
+                1.0);
     }
 }
