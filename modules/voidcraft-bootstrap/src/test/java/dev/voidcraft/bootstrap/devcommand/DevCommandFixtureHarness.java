@@ -36,7 +36,9 @@ import dev.voidcraft.domain.atmosphere.DecompressionTuning;
 import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
 import dev.voidcraft.domain.atmosphere.RegionGraphEngine;
 import dev.voidcraft.domain.component.ComponentCommands;
+import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.component.BoundedInvalidationQueue;
+import dev.voidcraft.domain.component.CausalJournalLimits;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.damage.DamageEngine;
@@ -109,6 +111,7 @@ final class DevCommandFixtureHarness {
     private final FakeShipWorld ships = FakeShipWorld.withOnePlateShip();
     private final ShipKey ship;
     private final ComponentRegistry registry;
+    private final BoundedCausalJournal journal = new BoundedCausalJournal(CausalJournalLimits.patrol());
     private final PowerTopologyScheduler powerScheduler;
     private final PowerNetworkSystem power;
     private final PowerAllocationSystem allocation;
@@ -168,7 +171,7 @@ final class DevCommandFixtureHarness {
         EwarTypes.registerInto(types);
         registry = new ComponentRegistry(types);
 
-        propulsion = new PropulsionSystem(registry);
+        propulsion = new PropulsionSystem(registry, Optional.of(journal));
         registry.addListener(propulsion);
         PropulsionCommands propulsionCommands = new PropulsionCommands(propulsion, registry);
         helm = new HelmSystem(propulsion, propulsionCommands);
@@ -176,18 +179,19 @@ final class DevCommandFixtureHarness {
         ingest = new PhysicsResultIngestor(propulsion);
 
         powerScheduler = new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new);
-        power = new PowerNetworkSystem(registry, powerScheduler, Optional.empty());
+        power = new PowerNetworkSystem(registry, powerScheduler, Optional.of(journal));
         registry.addListener(power);
-        allocation = new PowerAllocationSystem(registry, power, Optional.empty());
+        allocation = new PowerAllocationSystem(registry, power, Optional.of(journal));
         registry.addListener(allocation);
-        reactors = new ReactorThermalSystem(registry, power, allocation, reactorTuning, Optional.empty());
+        reactors = new ReactorThermalSystem(registry, power, allocation, reactorTuning,
+                Optional.of(journal));
         registry.addListener(reactors);
         allocation.governGeneration(reactors);
 
-        shields = new ShieldSystem(registry, Optional.empty());
+        shields = new ShieldSystem(registry, Optional.of(journal));
         shieldPower = new ShieldPowerSystem(
                 registry, shields, allocation, power, ShieldTuning.defaults(),
-                ShieldFrequencyTuning.defaults(), Optional.empty(), Optional.empty());
+                ShieldFrequencyTuning.defaults(), Optional.of(journal), Optional.empty());
         damageEngine = new DamageEngine(
                 ships.directory(),
                 ships.state(),
@@ -323,6 +327,10 @@ final class DevCommandFixtureHarness {
                 this::currentTick,
                 shipSpawner,
                 flightProbes,
+                power,
+                atmosphere,
+                atmosphereGas,
+                propulsion,
                 stationGateway);
     }
 
@@ -348,6 +356,10 @@ final class DevCommandFixtureHarness {
 
     DevCommandContext context() {
         return context;
+    }
+
+    BoundedCausalJournal journal() {
+        return journal;
     }
 
     RecordingShipSpawner shipSpawner() {

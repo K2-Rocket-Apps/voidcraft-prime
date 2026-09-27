@@ -43,6 +43,18 @@ import org.junit.jupiter.api.Test;
  */
 class FakeAdapterLifecycleTest {
 
+    @Test
+    @DisplayName("occupied count reports blocks rather than claim volume and refuses unloaded ships")
+    void occupiedCountUsesResidentBlocks() {
+        FakeShipWorld world = worldWithOneShip();
+        ShipKey ship = onlyShip(world);
+        ShipHandle handle = world.handleOf(ship);
+
+        assertEquals(255, world.blocks().occupiedBlockCountOf(handle).orElseThrow());
+        world.suspend(ship);
+        assertTrue(world.blocks().occupiedBlockCountOf(handle).isEmpty());
+    }
+
     private static FakeShipWorld worldWithOneShip() {
         return FakeShipWorld.withOnePlateShip();
     }

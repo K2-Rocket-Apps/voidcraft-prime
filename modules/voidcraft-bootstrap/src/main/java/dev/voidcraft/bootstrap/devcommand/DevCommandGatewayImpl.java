@@ -4,6 +4,7 @@ import dev.voidcraft.application.devcommand.DevCommandGateway;
 import dev.voidcraft.application.devcommand.DevCommandGatewayException;
 import dev.voidcraft.application.devcommand.SmokeCheckLine;
 import dev.voidcraft.application.devcommand.SmokeReport;
+import dev.voidcraft.application.devcommand.ShipLintReport;
 import dev.voidcraft.application.time.SimulationClock;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.component.ComponentKey;
@@ -174,6 +175,11 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "lock" -> DevInspections.lock(ctx, ship.ship());
             default -> throw new DevCommandException("unknown inspection kind '" + kind + "'");
         });
+    }
+
+    @Override
+    public ShipLintReport lint(ShipHandle ship, Optional<String> fixtureClass) {
+        return translating(() -> ShipLint.run(ctx, ship, fixtureClass));
     }
 
     @Override

@@ -135,6 +135,9 @@ public interface DevCommandGateway {
      */
     List<String> inspect(String kind, ShipHandle ship);
 
+    /** Runs the read-only shipyard lint against published ship state. */
+    ShipLintReport lint(ShipHandle ship, Optional<String> fixtureClass);
+
     /**
      * Every live component of one type on a ship, one line each, in the format {@code inspect
      * component} prints.

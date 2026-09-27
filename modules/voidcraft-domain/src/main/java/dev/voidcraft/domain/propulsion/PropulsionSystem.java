@@ -478,6 +478,14 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         if (cached != null && !dirtySets.contains(key)) {
             return cached.samples();
         }
+        List<ActuatorSample> samples = readOnlySamplesOf(key);
+        sampleCache.put(key, new CachedSamples(samples));
+        dirtySets.remove(key);
+        return samples;
+    }
+
+    /** A fresh committed actuator snapshot without touching solve caches or generations. */
+    public List<ActuatorSample> readOnlySamplesOf(ShipKey key) {
         List<ComponentRecord> records =
                 components.byCapability(key, ThrusterTypes.PROPULSION_ACTUATOR);
         List<ActuatorSample> samples = new ArrayList<>(records.size());
@@ -501,9 +509,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
                     extension.controlState(),
                     extension.powerFraction()));
         }
-        sampleCache.put(key, new CachedSamples(List.copyOf(samples)));
-        dirtySets.remove(key);
-        return samples;
+        return List.copyOf(samples);
     }
 
     private void markIfActuator(ComponentRecord record) {

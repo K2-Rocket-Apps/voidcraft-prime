@@ -95,6 +95,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -1844,6 +1846,74 @@ public final class VsShipAdapter {
 
     private final class BlockAccess implements ShipBlockPort {
 
+        private static final long MAX_COUNT_SECTIONS = 512L;
+
+        @Override
+        public java.util.OptionalInt occupiedBlockCountOf(ShipHandle handle) {
+            if (blockReadRefusalFor(handle).isPresent()) {
+                return java.util.OptionalInt.empty();
+            }
+            VsShipRecord record = byKey.get(handle.ship());
+            LoadedServerShip ship = engineShipOf(record);
+            ServerLevel level = levelOf(record.dimension());
+            if (ship == null || level == null) {
+                return java.util.OptionalInt.empty();
+            }
+            AABBic voxels = ship.getShipAABB();
+            if (voxels == null || voxels.maxX() <= voxels.minX()
+                    || voxels.maxY() <= voxels.minY()
+                    || voxels.maxZ() <= voxels.minZ()) {
+                return java.util.OptionalInt.empty();
+            }
+            int minChunkX = voxels.minX() >> 4;
+            int maxChunkX = (voxels.maxX() - 1) >> 4;
+            int minChunkZ = voxels.minZ() >> 4;
+            int maxChunkZ = (voxels.maxZ() - 1) >> 4;
+            int minSectionY = voxels.minY() >> 4;
+            int maxSectionY = (voxels.maxY() - 1) >> 4;
+            long xSections = (long) maxChunkX - minChunkX + 1;
+            long zSections = (long) maxChunkZ - minChunkZ + 1;
+            long ySections = (long) maxSectionY - minSectionY + 1;
+            // Check each factor first so a forged or corrupt bound cannot overflow the product.
+            if (xSections < 1 || zSections < 1 || ySections < 1
+                    || xSections > MAX_COUNT_SECTIONS || zSections > MAX_COUNT_SECTIONS
+                    || ySections > MAX_COUNT_SECTIONS
+                    || xSections * zSections * ySections > MAX_COUNT_SECTIONS) {
+                return java.util.OptionalInt.empty();
+            }
+            int[] occupied = {0};
+            for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++) {
+                for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++) {
+                    LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
+                    if (chunk == null) {
+                        return java.util.OptionalInt.empty();
+                    }
+                    LevelChunkSection[] cells = chunk.getSections();
+                    for (int sectionY = minSectionY; sectionY <= maxSectionY; sectionY++) {
+                        int index = sectionY - level.getMinSection();
+                        if (index < 0 || index >= cells.length) {
+                            return java.util.OptionalInt.empty();
+                        }
+                        LevelChunkSection section = cells[index];
+                        if (section == null) {
+                            return java.util.OptionalInt.empty();
+                        }
+                        if (containsEntireSection(voxels, chunkX, sectionY, chunkZ)) {
+                            section.getStates().count((state, count) -> {
+                                if (!state.isAir()) {
+                                    occupied[0] += count;
+                                }
+                            });
+                        } else {
+                            occupied[0] += countClippedSection(voxels, chunkX, sectionY, chunkZ,
+                                    (x, y, z) -> !section.getBlockState(x, y, z).isAir());
+                        }
+                    }
+                }
+            }
+            return java.util.OptionalInt.of(occupied[0]);
+        }
+
         @Override
         public ShipResult<BlockRegion> extentOf(ShipHandle handle) {
             Optional<ShipFault> refusal = blockReadRefusalFor(handle);
@@ -2097,6 +2167,50 @@ public final class VsShipAdapter {
             }
             return StructureChangeKind.BLOCKS_ADDED;
         }
+    }
+
+    @FunctionalInterface
+    interface SectionOccupancy {
+        boolean occupied(int x, int y, int z);
+    }
+
+    private static boolean containsEntireSection(
+            AABBic voxels, int sectionX, int sectionY, int sectionZ) {
+        long x = (long) sectionX * 16;
+        long y = (long) sectionY * 16;
+        long z = (long) sectionZ * 16;
+        return voxels.minX() <= x && voxels.maxX() >= x + 16
+                && voxels.minY() <= y && voxels.maxY() >= y + 16
+                && voxels.minZ() <= z && voxels.maxZ() >= z + 16;
+    }
+
+    static int countClippedSection(
+            AABBic voxels, int sectionX, int sectionY, int sectionZ,
+            SectionOccupancy occupancy) {
+        long originX = (long) sectionX * 16;
+        long originY = (long) sectionY * 16;
+        long originZ = (long) sectionZ * 16;
+        int minX = clippedSectionCoordinate((long) voxels.minX() - originX);
+        int maxX = clippedSectionCoordinate((long) voxels.maxX() - originX);
+        int minY = clippedSectionCoordinate((long) voxels.minY() - originY);
+        int maxY = clippedSectionCoordinate((long) voxels.maxY() - originY);
+        int minZ = clippedSectionCoordinate((long) voxels.minZ() - originZ);
+        int maxZ = clippedSectionCoordinate((long) voxels.maxZ() - originZ);
+        int occupied = 0;
+        for (int x = minX; x < maxX; x++) {
+            for (int y = minY; y < maxY; y++) {
+                for (int z = minZ; z < maxZ; z++) {
+                    if (occupancy.occupied(x, y, z)) {
+                        occupied++;
+                    }
+                }
+            }
+        }
+        return occupied;
+    }
+
+    private static int clippedSectionCoordinate(long coordinate) {
+        return (int) Math.max(0L, Math.min(16L, coordinate));
     }
 
     private final class Physics implements ShipPhysicsPort {

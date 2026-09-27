@@ -79,6 +79,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 
 ## Developer tooling
 
+- `/voidcraftdev lint <ship> [ship-class]` runs Issue #138's read-only shipyard checks over
+  published power, propulsion, atmosphere, shield, component, and station views. It reports
+  `[PASS]`/`[WARN]`/`[FAIL]` lines with ship-local coordinates and a `LINT_JSON` record, and
+  stays behind the existing dev-command flag and permission-level-4 gate. See
+  [`docs/dev-commands.md`](docs/dev-commands.md); `scripts/shipyard-lint-smoke.sh` captures a
+  clean fixture and broken hull on a real dedicated server.
+
 - A developer-only, permission-gated in-game command suite (`/voidcraftdev`) exists for exercising
   already-implemented systems — ships, components, power, reactors, shields, propulsion, stations —
   against a normal Minecraft world. It is off by default behind `-Dvoidcraft.devCommands=true` and

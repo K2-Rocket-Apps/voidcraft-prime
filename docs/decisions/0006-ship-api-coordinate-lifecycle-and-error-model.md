@@ -394,6 +394,15 @@ coordinating.
 
 ## Decision D5 — Reads are bounded queries; writes are one atomic plan in P8
 
+Issue #138 extends the read side with `occupiedBlockCountOf(ShipHandle)` for
+shipyard lint's ADR-0003 conformance check. The count is exact only when the
+adapter can answer from resident, bounded block storage; an empty result means
+the check is unavailable and lint reports `WARN`. The fake adapter counts its
+resident block map. The Valkyrien Skies adapter counts occupied palette entries
+in resident shipyard sections under a fixed 512-section ceiling and never loads
+chunks to answer. This remains a game-thread read and does not widen the P8
+mutation surface.
+
 `ShipBlockPort` reads with `extentOf(ShipHandle)`, `sample(ShipHandle,
 BlockCell)`, and `sampleRegion(ShipHandle, BlockRegion)`, and writes with
 `commit(BlockMutationPlan)` and nothing else.
