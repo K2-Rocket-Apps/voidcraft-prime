@@ -126,7 +126,10 @@ other key on a bridge console that sends the ship a command (Next target, Releas
 overcharge, shield colour, every Helm key including Emergency Stop, Engineering and Science) — answer
 the mouse only (`ConsoleButton`): a vanilla button kept focus after a click and pressed itself again on
 Space or Enter, which re-sent the last Launch, or the last Emergency Stop, while the console was open.
-Tab, the arrow keys, `E` and `Esc` behave as before.
+Tab, the arrow keys, `E` and `Esc` behave as before. Every key on the command bar is as wide as its
+widest label needs in Minecraft's own font (a label wider than its button scrolls inside it, which is
+how Launch once lost its first letter); `TacticalConsolePanelTest` measures each label against its key
+with the glyph widths of the game's own `ascii.png` (`VanillaFontWidths`).
 
 ## Firing feedback
 

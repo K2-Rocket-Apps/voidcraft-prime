@@ -7,11 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.client.sensor.ContactPlotPanel;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.client.bridge.ConsoleTypography;
+import dev.voidcraft.client.hud.OverlayKeys;
+import dev.voidcraft.client.hud.ViewZoom;
 import dev.voidcraft.client.lock.LockCueSink;
 import dev.voidcraft.client.lock.LockIndicatorLayout;
 import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
@@ -489,6 +492,73 @@ class TacticalConsolePanelTest {
                         && slot.y() < other.y() + height && other.y() < slot.y() + height;
                 assertFalse(overlap, slot + " overlaps " + other);
             }
+        }
+    }
+
+    @Test
+    @DisplayName("every command button's widest label is drawn whole in Minecraft's own font, never scrolled")
+    void everyButtonLabelFitsItsButton() {
+        VanillaFontWidths font = VanillaFontWidths.load();
+        assertEquals(52, font.width("Launch L1"), "the measured font is the game's: 'Launch L1' is 52 pixels");
+        List<String> misfits = new ArrayList<>();
+        for (int slot = 1; slot <= BridgeStationBlockEntity.TACTICAL_WEAPON_SLOTS; slot++) {
+            fit(font, TacticalConsolePanel.fireSlot(),
+                    Component.translatable("voidcraft.tactical.fire_slot", slot), misfits);
+        }
+        for (int slot = 1; slot <= BridgeStationBlockEntity.TACTICAL_LAUNCHER_SLOTS; slot++) {
+            fit(font, TacticalConsolePanel.launchSlot(),
+                    Component.translatable("voidcraft.tactical.launch_slot", slot), misfits);
+        }
+        fit(font, TacticalConsolePanel.weaponCycleSlot(), Component.translatable("voidcraft.tactical.cycle"), misfits);
+        fit(font, TacticalConsolePanel.launcherCycleSlot(), Component.translatable("voidcraft.tactical.cycle"),
+                misfits);
+        fit(font, TacticalConsolePanel.fireAllSlot(), Component.translatable("voidcraft.tactical.fire_all"), misfits);
+        String[] modes = {"off", "auto", "manual"};
+        for (int index = 0; index < modes.length; index++) {
+            fit(font, TacticalConsolePanel.pointDefenseSlot(index),
+                    Component.translatable("voidcraft.tactical.point_defense.button." + modes[index]), misfits);
+        }
+        fit(font, TacticalConsolePanel.designateSlot(), Component.translatable("voidcraft.tactical.designate_next"),
+                misfits);
+        fit(font, TacticalConsolePanel.releaseSlot(), Component.translatable("voidcraft.tactical.release_target"),
+                misfits);
+        for (String key : List.of("voidcraft.tactical.plot.show", "voidcraft.tactical.plot.hide")) {
+            fit(font, TacticalConsolePanel.plotSlot(), Component.translatable(key), misfits);
+        }
+        for (int zoom = ViewZoom.minimum(); zoom <= ViewZoom.maximum(); zoom = ViewZoom.in(zoom)) {
+            fit(font, TacticalConsolePanel.plotSlot(), Component.translatable(OverlayKeys.ZOOM, zoom), misfits);
+            if (zoom == ViewZoom.maximum()) {
+                break;
+            }
+        }
+        for (String key : List.of("voidcraft.tactical.plot.page", "voidcraft.tactical.view.show",
+                "voidcraft.tactical.view.hide")) {
+            fit(font, TacticalConsolePanel.viewSlot(), Component.translatable(key), misfits);
+        }
+        for (ShieldRegion region : ShieldRegion.values()) {
+            fit(font, TacticalConsolePanel.overchargeSlot(region, false),
+                    Component.translatable("voidcraft.tactical.overcharge.nominal_short"), misfits);
+            fit(font, TacticalConsolePanel.overchargeSlot(region, true),
+                    Component.translatable("voidcraft.tactical.overcharge.boost_short"), misfits);
+        }
+        for (ShieldColour colour : ShieldColour.values()) {
+            fit(font, TacticalConsolePanel.shieldColourSlot(), Component.translatable(ShieldColourControl.LABEL_KEY,
+                    Component.translatable(ShieldColourControl.nameKey(colour))), misfits);
+        }
+        fit(font, TacticalConsolePanel.shieldColourSlot(), Component.translatable(ShieldColourControl.LABEL_KEY,
+                Component.translatable(ShieldColourControl.UNKNOWN_KEY)), misfits);
+        assertTrue(misfits.isEmpty(), "labels that would scroll inside their buttons: " + misfits);
+
+        TacticalConsolePanel.Slot last = TacticalConsolePanel.pointDefenseSlot(2);
+        assertTrue(last.x() + last.width() <= TacticalConsolePanel.RIGHT_X + TacticalConsolePanel.COLUMN_WIDTH,
+                "the command bar ends inside the right column");
+    }
+
+    private static void fit(VanillaFontWidths font, TacticalConsolePanel.Slot slot, Component label,
+            List<String> misfits) {
+        String text = resolve(label);
+        if (!font.fits(text, slot.width())) {
+            misfits.add("'" + text + "' is " + font.width(text) + " px in a " + slot.width() + " px button");
         }
     }
 
