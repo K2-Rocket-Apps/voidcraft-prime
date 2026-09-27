@@ -22,6 +22,7 @@ import dev.voidcraft.model.propulsion.PropulsionSolution;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.station.StationRoles;
 import java.util.ArrayDeque;
 import java.util.HashSet;
@@ -177,6 +178,9 @@ class EndeavourAirlockAndLiftTest {
         // centre and 500 kg a block let a lift bank 1.4 m off her real centre pass here and put her
         // on her back on a live server.
         harness.world.recentreOnBlocks(endeavour.key(), MEASURED_KG_PER_BLOCK);
+        // Under gravity, as Valkyrien Skies flies her: support and hover's climb term are then what
+        // actually holds her, not a drift the fake engine would otherwise leave her rising on.
+        harness.world.gravity(AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED);
         harness.runUntil(manager, 3, () -> false);
 
         // UP from rest: straight up, at full lift, with no torque she did not ask for.
@@ -188,14 +192,17 @@ class EndeavourAirlockAndLiftTest {
                     + excluded(ctx, endeavour).get(lifter.key()));
         }
         double totalLift = lifters.size() * ThrusterDiscoveryRules.LIFT_ENGINE_MAX_THRUST_NEWTONS;
-        // Up from rest asks for her climb rate's acceleration on top of her weight (ADR-0064 D9).
+        // Up from rest asks her weight plus the climb rate's acceleration, all of it carried as support
+        // and none of it as a maneuver (ADR-0064 D9, D10).
+        double g = AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED;
         double climbFromRest =
                 AssistGains.STANDARD.dampingLinearPerSecond() * FlightController.HOVER_CLIMB_METRES_PER_SECOND;
-        assertTrue(up.request().linearMetresPerSecondSquared().y() > 0.5 * climbFromRest
-                && up.request().linearMetresPerSecondSquared().y() <= climbFromRest + 1e-9,
+        assertEquals(0.0, up.request().linearMetresPerSecondSquared().y(), 1e-9,
+                "UP is not a maneuver: " + up.request());
+        assertTrue(up.request().supportMetresPerSecondSquared().y() > g + 0.5 * climbFromRest
+                && up.request().supportMetresPerSecondSquared().y() <= 1.05 * (g + climbFromRest),
                 "UP from rest: " + up.request());
-        double mass = up.demand().forceNewtons().y() / (up.request().linearMetresPerSecondSquared().y()
-                + up.request().supportMetresPerSecondSquared().y());
+        double mass = up.demand().forceNewtons().y() / up.request().supportMetresPerSecondSquared().y();
         double achievedUp = up.allocation().achieved().forceNewtons().y();
         assertTrue(achievedUp >= Math.min(up.demand().forceNewtons().y(), totalLift) * 0.98,
                 "UP from rest achieved " + achievedUp + " N of " + up.demand().forceNewtons().y() + ": " + up);
@@ -207,14 +214,15 @@ class EndeavourAirlockAndLiftTest {
         double torque = up.allocation().achieved().torqueNewtonMetres().length();
         assertTrue(torque < 0.02 * achievedUp * 10, "without pitching or rolling her: " + torque + " N m");
 
-        // Centred stick: she asks for her own weight, and her climb is damped out (hover's altitude
-        // hold; the fake engine has no gravity, so she is still rising from UP here).
+        // Centred stick after a second of climbing: she is still rising, so hover carries a little less
+        // than her weight until the climb is damped out (the altitude hold).
+        harness.runUntil(manager, 60, () -> false);
         ctx.crew().helm(helm, HelmManeuvers.ALL_STOP);
         harness.runUntil(manager, 3, () -> false);
         PropulsionSolution hold = solution(ctx, endeavour);
-        assertEquals(AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED,
-                hold.request().supportMetresPerSecondSquared().length(), 1e-6, "hover asks for her weight");
-        assertTrue(hold.request().linearMetresPerSecondSquared().y() < 0.0, "and damps the climb: " + hold.request());
+        double carried = hold.request().supportMetresPerSecondSquared().y();
+        assertTrue(carried < g && carried > 0.0, "hover carries her, easing off to stop the climb: " + hold.request());
+        assertEquals(0.0, hold.request().linearMetresPerSecondSquared().y(), 1e-9, "and none of it is a maneuver");
         assertEquals(hold.demand().forceNewtons().y(), hold.allocation().achieved().forceNewtons().y(),
                 0.02 * hold.demand().forceNewtons().y(), "and the allocator delivers it");
 
@@ -227,8 +235,10 @@ class EndeavourAirlockAndLiftTest {
                     "a main engine sat out a forward burn: " + forward.feasibility().exclusions().get(main.key()));
         }
         assertTrue(forward.allocation().achieved().forceNewtons().z() > 0, forward.toString());
-        assertEquals(AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED,
-                forward.request().supportMetresPerSecondSquared().length(), 1e-6, "still hovering");
+        assertTrue(forward.request().supportMetresPerSecondSquared().y() > 0.5 * g,
+                "still hovering, the tail of the climb easing her lift: " + forward.request());
+        assertEquals(0.0, forward.request().linearMetresPerSecondSquared().y(), 1e-9,
+                "and the Forward maneuver stays on her bow (ADR-0064 D10)");
         assertTrue(forward.allocation().achieved().forceNewtons().y() >= 0.98 * forward.demand().forceNewtons().y(),
                 "and her vertical demand is met while she burns forward: " + forward.allocation());
 
@@ -240,11 +250,13 @@ class EndeavourAirlockAndLiftTest {
         assertTorque(ctx, harness, manager, helm, endeavour, HelmManeuvers.ROLL_LEFT, 2, -1);
         assertTorque(ctx, harness, manager, helm, endeavour, HelmManeuvers.ROLL_RIGHT, 2, +1);
 
-        // DOWN: nothing pushes down except gravity, so the lift engines let go.
+        // DOWN from a hover: the lift eases to start a ten metre a second sink, and does not let go
+        // (live, letting go dropped her at 50 m/s).
+        harness.world.setVelocities(endeavour.key(), WorldVector.ZERO, WorldVector.ZERO);
         ctx.crew().helm(helm, HelmManeuvers.DOWN);
         harness.runUntil(manager, 3, () -> false);
-        assertTrue(solution(ctx, endeavour).allocation().achieved().forceNewtons().y() < 0.05 * mass * 10,
-                "DOWN lets her fall");
+        double downShare = solution(ctx, endeavour).allocation().achieved().forceNewtons().y() / (mass * g);
+        assertTrue(downShare > 0.05 && downShare < 0.5, "DOWN eases her lift: " + downShare + " of her weight");
 
         // A pilot who walks away from her in the air leaves her holding station, not falling.
         ctx.crew().helm(helm, HelmManeuvers.ALL_STOP);

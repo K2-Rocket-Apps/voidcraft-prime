@@ -16,7 +16,8 @@ import java.util.Objects;
  * ship demands more force and different torque without the caller knowing anything changed.
  *
  * <p><b>Support is not a maneuver.</b> {@link #supportMetresPerSecondSquared} is the part of the
- * linear ask that only holds the hull up against gravity (the Helm's hover assist). It is force the
+ * linear ask that only holds the hull up against gravity (the Helm's hover assist), together with
+ * hover's climb-rate term, which sets how fast she rises or sinks on that support. It is force the
  * actuators have to find like any other, so it is in {@link #demandedWrench}; but it is not a
  * direction the pilot asked to go, so it is left out of {@link #maneuverForce}, which is what a
  * main engine's alignment cone judges. Without the split a ship in gravity could never use a main
@@ -26,7 +27,7 @@ import java.util.Objects;
  * @param linearMetresPerSecondSquared demanded linear acceleration on ship axes: the maneuver
  * @param angularRadiansPerSecondSquared demanded angular acceleration on ship axes
  * @param supportMetresPerSecondSquared linear acceleration asked for only to carry the hull's
- *     weight, on ship axes; zero when no hover assist is armed
+ *     weight and set her climb rate, on ship axes; zero when no hover assist is armed
  */
 public record AccelerationRequest(
         ModelVector linearMetresPerSecondSquared,

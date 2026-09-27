@@ -52,8 +52,9 @@ one gravity straight up in the world, on top of whatever the key asks for, so:
   `voidcraft:lift_engine`, 60 MN against about 24.5 MN of weight).
 - **All Stop** centres the stick and holds her altitude: with Up and Down released, hover damps her
   climb or sink rate out (live: without it one Up press left her climbing at 36 m/s through two
-  thousand metres). Horizontal speed still coasts. **Down** sinks her at 10 m/s, her lift engines carrying
-  most of her weight on the way down; **Emergency Stop** damps her to rest in the air.
+  thousand metres). Horizontal speed still coasts. **Down** eases her lift until she sinks at a steady
+  10 m/s, then carries her whole weight on the way down; **Emergency Stop** damps her to rest in the air,
+  level, still carrying her weight.
 - **Yaw keys turn her at a steady rate** (about 14° a second) while held, rather than spinning her
   up for as long as the key is down (live: a held Yaw Left reached 42° a second and carried the pilot
   out of reach of the Helm).

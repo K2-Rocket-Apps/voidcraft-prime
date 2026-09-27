@@ -84,9 +84,10 @@ allocator correctly returned zero throttle, `INFEASIBLE`. Two further defects sa
   a Pitch Up held for two seconds took the Endeavour to 59° nose-up, her pilot slid out of reach, and
   she went over. Under hover a held pitch or roll key now sets a target tilt,
   `HOVER_MAX_TILT_RADIANS` = 20°, and the same PD that levels her holds her there; releasing the key
-  sets the target back to level. Yaw keeps D7's rate. `EndeavourLevelFlightTest` holds Pitch Up for
-  four seconds on her own blocks and inertia, and asserts she tilts more than 10° and less than 25°,
-  then levels within fifteen seconds of release with under 4° of overshoot.
+  sets the target back to level. Yaw keeps D7's rate. `EndeavourLevelFlightTest` holds Pitch Up on her
+  own blocks and inertia until she settles (900 ticks; the fake engine takes one 1/60 s step a tick, so
+  fifteen simulated seconds) and asserts she settles at 20° ± 1.5° and never passes 25°, then that
+  released she comes back level with under 4° of overshoot.
 - **D9. Hover Up and Down fly a climb rate.** Live run 11 flew D8 cleanly (16.5° of pitch and 19° of
   roll at most, level after every release) and found the vertical still unbounded: Up asked for an
   acceleration and she climbed at 51 m/s, and Down released her weight so she fell at 50 m/s. At that
@@ -96,6 +97,25 @@ allocator correctly returned zero throttle, `INFEASIBLE`. Two further defects sa
   released, it commands zero, which is D7's altitude hold. The fake engine gained an opt-in gravity so
   `EndeavourLevelFlightTest` can measure it on her own blocks: Up and Down settle at ±10 m/s and never
   exceed 11, and All Stop holds her level in the air.
+- **D10. Hover's vertical rides with the support, and composes with the other assists.** An independent
+  review of D6–D9 proved four defects, each with a failing test:
+  - The climb and altitude-hold term was in the maneuver, so a Forward press while she climbed or sank
+    faster than about 6.7 m/s pointed more than 15° off the bow and every main engine was
+    `ALIGNMENT_EXCLUDED` (the very split D3 exists for). It is now carried with the weight support
+    (`FlightController.carried`): world-vertical, one g plus the climb term, never pointing down —
+    slowing a climb faster than gravity would is done by cutting the lift, not by asking lift engines
+    to push down. A hull with nothing that pushes up is not asked for it, as before D7.
+  - Emergency Stop dropped the support (`HelmIntent.emergencyStopped` armed damping only), so in the
+    air she sank at 12.5 m/s, and a pilot who then left made her helm `IDLE`. The stop now keeps hover
+    armed (`AssistFlags.HOLD`), and in the air it levels her while it damps every rate: from a held
+    20° it had frozen the tilt.
+  - Arming hover replaced heading hold's yaw with its own, and its altitude hold fought velocity
+    match's vertical target. Heading hold now adds to hover's attitude as it adds to everything else,
+    and velocity match owns the vertical when it has a target.
+  - The tests measured against the constants they were meant to pin and miscounted the fake engine's
+    time; they now assert 20° and 10 m/s by value over stated tick counts, and a 27° mutation of the
+    tilt cap fails them. `EndeavourLevelFlightTest` gained Forward-after-a-climb and
+    Emergency-Stop-in-the-air cases, both failing on the pre-D10 code.
 
 ## Consequences
 

@@ -57,14 +57,18 @@ public final class FlightController {
 
         ModelVector support = intent.assists().hover() ? support(frame) : ModelVector.ZERO;
         if (intent.emergencyStop()) {
+            // In the air an emergency stop keeps her weight carried and levels her as it damps every
+            // rate (ADR-0064 D10); without hover it only damps.
+            ModelVector angular = intent.assists().hover()
+                    ? stabilise(frame, angularVelocity, ModelVector.ZERO, gains)
+                    : angularVelocity.scaled(-gains.dampingAngularPerSecond());
             return new AccelerationRequest(
-                    linearVelocity.scaled(-gains.dampingLinearPerSecond()),
-                    angularVelocity.scaled(-gains.dampingAngularPerSecond()),
-                    support);
+                    linearVelocity.scaled(-gains.dampingLinearPerSecond()), angular, support);
         }
 
         AssistFlags assists = intent.assists();
         boolean hovering = assists.hover() && !assists.damping();
+        boolean matching = assists.velocityMatch() && intent.velocityTarget().isPresent();
         // Under hover Up and Down command a climb rate (see climb), not an acceleration.
         ModelVector stickTranslation = hovering
                 ? new ModelVector(intent.translation().x(), 0.0, intent.translation().z())
@@ -82,6 +86,19 @@ public final class FlightController {
             linear = linear.plus(linearVelocity.scaled(-gains.dampingLinearPerSecond()));
             angular = angular.plus(angularVelocity.scaled(-gains.dampingAngularPerSecond()));
         }
+        if (hovering) {
+            // Hover flies attitude for the pilot: pitch and roll by angle, yaw by rate, and whatever
+            // is not pressed held level (see stabilise), replacing the stick's raw acceleration.
+            angular = stabilise(frame, angularVelocity, intent.rotation(), gains);
+            if (!matching) {
+                // Vertically it flies a climb rate, which with Up and Down released holds altitude.
+                // It rides with the weight support, not the maneuver: it is not a direction the
+                // pilot asked to go, and in the maneuver it tipped a Forward press out of the main
+                // engines' alignment cone whenever she was climbing or sinking (ADR-0064 D10).
+                support = carried(frame, climb(
+                        frame, linearVelocity, intent.translation().y() * intent.throttle(), gains));
+            }
+        }
         if (assists.headingHold()) {
             Optional<WorldVector> heading = intent.headingTarget().or(() -> lockedHeading);
             if (heading.isPresent()) {
@@ -89,15 +106,7 @@ public final class FlightController {
                         frame, heading.get(), angularVelocity, gains));
             }
         }
-        if (hovering) {
-            // Hover flies attitude for the pilot: pitch and roll by angle, yaw by rate, and whatever
-            // is not pressed held level (see stabilise), replacing the stick's raw acceleration.
-            // Vertically it flies a climb rate, which with Up and Down released holds altitude.
-            angular = stabilise(frame, angularVelocity, intent.rotation(), gains);
-            linear = linear.plus(climb(
-                    frame, linearVelocity, intent.translation().y() * intent.throttle(), gains));
-        }
-        if (assists.velocityMatch() && intent.velocityTarget().isPresent()) {
+        if (matching) {
             ModelVector desired = frame.toModel(intent.velocityTarget().get());
             linear = linear.plus(desired.minus(linearVelocity).scaled(
                     gains.velocityProportionalPerSecond()));
@@ -206,6 +215,21 @@ public final class FlightController {
         ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
         return up.scaled(gains.dampingLinearPerSecond()
                 * (stick * HOVER_CLIMB_METRES_PER_SECOND - up.dot(linearVelocity)));
+    }
+
+    /**
+     * Weight support with hover's climb term on top, along the world's vertical and never pointing
+     * down: lift engines only push up, and slowing a climb faster than gravity would is not a thing
+     * they can be asked for — cutting the lift and letting gravity take it is.
+     *
+     * @param frame the tick's frame
+     * @param climb {@link #climb}'s acceleration on ship axes
+     * @return the support to ask for on ship axes
+     */
+    static ModelVector carried(ShipFrame frame, ModelVector climb) {
+        ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
+        double lift = AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED + up.dot(climb);
+        return lift <= 0.0 ? ModelVector.ZERO : up.scaled(lift);
     }
 
     private static ModelVector headingDemand(

@@ -1,12 +1,15 @@
 package dev.voidcraft.bootstrap.scenario;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.model.helm.AssistGains;
 import dev.voidcraft.model.helm.FlightController;
+import dev.voidcraft.model.propulsion.ActuatorExclusionReason;
+import dev.voidcraft.model.propulsion.PropulsionSolution;
 import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
@@ -64,7 +67,7 @@ class EndeavourLevelFlightTest {
             worst = Math.max(worst, tiltDegrees(frame(harness, endeavour)));
         }
         double climbed = frame(harness, endeavour).worldAnchor().y() - start.worldAnchor().y();
-        assertTrue(climbed > 2.0, "UP climbs: " + climbed + " m in four seconds");
+        assertTrue(climbed > 2.0, "UP climbs: " + climbed + " m in 80 ticks");
         assertTrue(worst < 6.0, "the kick never became a tumble: worst tilt " + worst + " deg");
         double end = tiltDegrees(frame(harness, endeavour));
         assertTrue(end < worst, "and by the end of the climb she is coming back level: " + end
@@ -83,94 +86,154 @@ class EndeavourLevelFlightTest {
 
     @Test
     void aHeldPitchKeyTiltsHerTwentyDegreesAndNoFurtherAndSheLevelsWhenItIsReleased() {
-        ScenarioHarness harness = new ScenarioHarness();
-        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
-        ScenarioManager manager = new ScenarioManager(
-                new ScenarioRegistry().register(new SandboxScenario()), harness.systems, stage);
-        harness.step(null);
-        manager.start("sandbox", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
-                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER)));
-        ScenarioRun run = manager.active().orElseThrow();
-        harness.runUntil(manager, 6_000, () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());
-        ScenarioContext ctx = run.context();
-        ScenarioShip endeavour = ctx.ship(SandboxScenario.ENDEAVOUR);
-        CrewSeat helm = ctx.crew().seat("player at Helm", endeavour, StationRoles.HELM, true);
-        harness.world.recentreOnBlocks(endeavour.key(), KG_PER_BLOCK);
-        harness.world.setMomentOfInertia(endeavour.key(), inertiaOfBlocks());
-        harness.world.integrateRotation(true);
+        // The fake engine takes one 1/60 s physics step a tick: 900 ticks are fifteen simulated seconds.
+        Flight flight = Flight.of(false);
         // Live: a two-second Pitch Up took her to 59 degrees, her pilot slid off the Helm, and she
-        // went over. Held for four seconds here, she stops at the tilt limit.
-        ctx.crew().helm(helm, HelmManeuvers.PITCH_UP);
-        double worst = 0.0;
-        for (int tick = 0; tick < 80; tick++) {
-            harness.runUntil(manager, 1, () -> false);
-            worst = Math.max(worst, tiltDegrees(frame(harness, endeavour)));
+        // went over. Held here until she settles, she settles at twenty degrees.
+        flight.press(HelmManeuvers.PITCH_UP);
+        double peak = 0.0;
+        for (int tick = 0; tick < 900; tick++) {
+            flight.tick();
+            peak = Math.max(peak, flight.tilt());
         }
-        assertTrue(worst > 10.0, "Pitch Up pitches her: " + worst + " deg");
-        assertTrue(worst < 25.0, "and no further than a deck crew can stand on: " + worst + " deg");
-        // Released, she levels: past one overshoot of a few degrees, within fifteen seconds.
-        ctx.crew().helm(helm, HelmManeuvers.ALL_STOP);
+        assertEquals(20.0, flight.tilt(), 1.5, "a held Pitch Up settles at twenty degrees (ADR-0064 D8)");
+        assertTrue(peak < 25.0, "and never goes further than a deck crew can stand on: " + peak + " deg");
+
+        // Released, she levels, past one overshoot of a few degrees.
+        flight.press(HelmManeuvers.ALL_STOP);
+        boolean crossed = false;
         double overshoot = 0.0;
-        for (int tick = 0; tick < 300; tick++) {
-            harness.runUntil(manager, 1, () -> false);
-            if (tick > 150) {
-                overshoot = Math.max(overshoot, tiltDegrees(frame(harness, endeavour)));
+        for (int tick = 0; tick < 900; tick++) {
+            flight.tick();
+            crossed |= flight.tilt() < 0.5;
+            if (crossed) {
+                overshoot = Math.max(overshoot, flight.tilt());
             }
         }
-        assertTrue(overshoot < 4.0, "released, she never swings far past level: " + overshoot);
-        assertTrue(tiltDegrees(frame(harness, endeavour)) < 1.0, "released, she levels: "
-                + tiltDegrees(frame(harness, endeavour)));
+        assertTrue(crossed, "released, she comes back to level");
+        assertTrue(overshoot < 4.0, "and never swings far past it: " + overshoot);
+        assertTrue(flight.tilt() < 1.0, "and settles level: " + flight.tilt());
+    }
+
+    @Test
+    void forwardRightAfterAClimbKeepsHerMainEnginesInTheBurn() {
+        // Review: the altitude hold rode in the maneuver, so Forward while climbing at ten metres a
+        // second pointed 22 degrees off the bow and every main engine sat out the burn.
+        Flight flight = Flight.of(true);
+        flight.press(HelmManeuvers.UP);
+        flight.run(600);
+        assertEquals(10.0, flight.vertical(), 0.5, "climbing");
+        flight.press(HelmManeuvers.FORWARD);
+        for (int tick = 0; tick < 120; tick++) {
+            flight.tick();
+            PropulsionSolution burn = flight.solution();
+            assertFalse(burn.feasibility().exclusions().containsValue(ActuatorExclusionReason.ALIGNMENT_EXCLUDED),
+                    "tick " + tick + ": " + burn.feasibility().exclusions() + " for " + burn.request());
+        }
+    }
+
+    @Test
+    void anEmergencyStopInTheAirBringsHerToRestLevelAndHolding() {
+        // Review: an emergency stop dropped her weight support and she sank at 12.5 m/s, and from a
+        // held tilt it froze her at twenty degrees.
+        Flight flight = Flight.of(true);
+        flight.press(HelmManeuvers.UP);
+        flight.run(300);
+        flight.press(HelmManeuvers.PITCH_UP);
+        flight.run(600);
+        assertTrue(flight.tilt() > 15.0, "tilted: " + flight.tilt());
+        flight.press(HelmManeuvers.EMERGENCY_STOP);
+        flight.run(900);
+        assertEquals(0.0, flight.vertical(), 0.2, "at rest in the air");
+        assertTrue(flight.tilt() < 1.0, "and level: " + flight.tilt());
+        assertEquals(AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED,
+                flight.solution().request().supportMetresPerSecondSquared().length(), 0.1,
+                "with her weight carried: " + flight.solution().request());
     }
 
     @Test
     void underGravityUpAndDownClimbAndSinkAtTenMetresASecondAndAllStopHoldsHer() {
-        ScenarioHarness harness = new ScenarioHarness();
-        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
-        ScenarioManager manager = new ScenarioManager(
-                new ScenarioRegistry().register(new SandboxScenario()), harness.systems, stage);
-        harness.step(null);
-        manager.start("sandbox", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
-                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER)));
-        ScenarioRun run = manager.active().orElseThrow();
-        harness.runUntil(manager, 6_000, () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());
-        ScenarioContext ctx = run.context();
-        ScenarioShip endeavour = ctx.ship(SandboxScenario.ENDEAVOUR);
-        CrewSeat helm = ctx.crew().seat("player at Helm", endeavour, StationRoles.HELM, true);
-        harness.world.recentreOnBlocks(endeavour.key(), KG_PER_BLOCK);
-        harness.world.setMomentOfInertia(endeavour.key(), inertiaOfBlocks());
-        harness.world.integrateRotation(true);
-        harness.world.gravity(AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED);
-        // In the air: none of the harness's stand-in for a pad's friction.
-        harness.world.linearDamping(0.0);
-
-        // The fake engine takes one 1/60 s physics step a tick, so each leg is ten simulated seconds.
+        // Each leg is 600 ticks: ten simulated seconds.
         // Live: Up climbed at 51 m/s, and Down fell at 50 m/s until her pilot was out of the Helm's
         // reach, All Stop was refused and she struck the ground.
-        ctx.crew().helm(helm, HelmManeuvers.UP);
+        Flight flight = Flight.of(true);
+        flight.press(HelmManeuvers.UP);
         double fastestUp = 0.0;
         for (int tick = 0; tick < 600; tick++) {
-            harness.runUntil(manager, 1, () -> false);
-            fastestUp = Math.max(fastestUp, vertical(harness, endeavour));
+            flight.tick();
+            fastestUp = Math.max(fastestUp, flight.vertical());
         }
-        assertEquals(FlightController.HOVER_CLIMB_METRES_PER_SECOND, vertical(harness, endeavour), 0.5,
-                "Up climbs at the climb rate");
-        assertTrue(fastestUp < FlightController.HOVER_CLIMB_METRES_PER_SECOND + 1.0, "and never faster: " + fastestUp);
+        assertEquals(10.0, flight.vertical(), 0.5, "Up climbs at ten metres a second (ADR-0064 D9)");
+        assertTrue(fastestUp < 11.0, "and never faster: " + fastestUp);
 
-        ctx.crew().helm(helm, HelmManeuvers.DOWN);
+        flight.press(HelmManeuvers.DOWN);
         double fastestDown = 0.0;
         for (int tick = 0; tick < 600; tick++) {
-            harness.runUntil(manager, 1, () -> false);
-            fastestDown = Math.min(fastestDown, vertical(harness, endeavour));
+            flight.tick();
+            fastestDown = Math.min(fastestDown, flight.vertical());
         }
-        assertEquals(-FlightController.HOVER_CLIMB_METRES_PER_SECOND, vertical(harness, endeavour), 0.5,
-                "Down sinks at the same rate");
-        assertTrue(fastestDown > -FlightController.HOVER_CLIMB_METRES_PER_SECOND - 1.0,
-                "and she never falls: " + fastestDown);
+        assertEquals(-10.0, flight.vertical(), 0.5, "Down sinks at the same rate");
+        assertTrue(fastestDown > -11.0, "and she never falls: " + fastestDown);
 
-        ctx.crew().helm(helm, HelmManeuvers.ALL_STOP);
-        harness.runUntil(manager, 600, () -> false);
-        assertEquals(0.0, vertical(harness, endeavour), 0.1, "All Stop holds her in the air");
-        assertTrue(tiltDegrees(frame(harness, endeavour)) < 2.0, "level: " + tiltDegrees(frame(harness, endeavour)));
+        flight.press(HelmManeuvers.ALL_STOP);
+        flight.run(600);
+        assertEquals(0.0, flight.vertical(), 0.1, "All Stop holds her in the air");
+        assertTrue(flight.tilt() < 2.0, "level: " + flight.tilt());
+    }
+
+    /** The sandbox Endeavour at her Helm, weighed and turned by her own blocks. */
+    private record Flight(ScenarioHarness harness, ScenarioManager manager, ScenarioContext ctx,
+            ScenarioShip endeavour, CrewSeat helm) {
+
+        static Flight of(boolean gravity) {
+            ScenarioHarness harness = new ScenarioHarness();
+            FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+            ScenarioManager manager = new ScenarioManager(
+                    new ScenarioRegistry().register(new SandboxScenario()), harness.systems, stage);
+            harness.step(null);
+            manager.start("sandbox", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+                    new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER)));
+            ScenarioRun run = manager.active().orElseThrow();
+            harness.runUntil(manager, 6_000,
+                    () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());
+            assertEquals(ScenarioLifecycle.RUNNING, run.lifecycle(), run.failure());
+            ScenarioContext ctx = run.context();
+            ScenarioShip endeavour = ctx.ship(SandboxScenario.ENDEAVOUR);
+            CrewSeat helm = ctx.crew().seat("player at Helm", endeavour, StationRoles.HELM, true);
+            harness.world.recentreOnBlocks(endeavour.key(), KG_PER_BLOCK);
+            harness.world.setMomentOfInertia(endeavour.key(), inertiaOfBlocks());
+            harness.world.integrateRotation(true);
+            if (gravity) {
+                harness.world.gravity(AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED);
+                // In the air: none of the harness's stand-in for a pad's friction.
+                harness.world.linearDamping(0.0);
+            }
+            return new Flight(harness, manager, ctx, endeavour, helm);
+        }
+
+        void press(HelmManeuvers.Key key) {
+            ctx.crew().helm(helm, key);
+        }
+
+        void tick() {
+            harness.runUntil(manager, 1, () -> false);
+        }
+
+        void run(int ticks) {
+            harness.runUntil(manager, ticks, () -> false);
+        }
+
+        double tilt() {
+            return tiltDegrees(frame(harness, endeavour));
+        }
+
+        double vertical() {
+            return EndeavourLevelFlightTest.vertical(harness, endeavour);
+        }
+
+        PropulsionSolution solution() {
+            return ctx.systems().propulsion().solutionOf(endeavour.key()).orElseThrow();
+        }
     }
 
     private static double vertical(ScenarioHarness harness, ScenarioShip ship) {

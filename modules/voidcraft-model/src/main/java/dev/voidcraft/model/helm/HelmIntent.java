@@ -115,7 +115,7 @@ public record HelmIntent(
     }
 
     /**
-     * This intent with e-stop set, stick zeroed, damping armed.
+     * This intent with e-stop set, stick zeroed, damping armed, and weight support kept if it was armed.
      *
      * @return an emergency-stop intent
      */
@@ -126,7 +126,9 @@ public record HelmIntent(
                 Optional.empty(),
                 Optional.empty(),
                 0.0,
-                AssistFlags.DAMPING,
+                // In the air the stop keeps her weight carried, and a pilot who then walks away
+                // leaves her holding station rather than falling (ADR-0064 D10).
+                assists.hover() ? AssistFlags.HOLD : AssistFlags.DAMPING,
                 true);
     }
 

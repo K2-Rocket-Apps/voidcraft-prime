@@ -37,6 +37,7 @@ class EndeavourHelmSupportTest {
         ScenarioContext ctx = run.context();
         ScenarioShip endeavour = ctx.ship(SandboxScenario.ENDEAVOUR);
         harness.world.recentreOnBlocks(endeavour.key(), MEASURED_KG_PER_BLOCK);
+        harness.world.gravity(AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED);
         harness.runUntil(manager, 3, () -> false);
         CrewSeat helm = ctx.crew().seat("player at Helm", endeavour, StationRoles.HELM, true);
         double weight = -1;
@@ -49,8 +50,7 @@ class EndeavourHelmSupportTest {
             ctx.crew().helm(helm, key);
             harness.runUntil(manager, 3, () -> false);
             PropulsionSolution s = ctx.systems().propulsion().solutionOf(endeavour.key()).orElseThrow();
-            // The fake engine has no gravity, so she drifts up under her own support and hover's
-            // altitude hold trims the rest of the demand. What must hold on every key is that her
+            // Under gravity she hangs where hover holds her. What must hold on every key is that her
             // whole weight is asked for as support and that the vertical demand is delivered.
             double mass = harness.world.state().kinematicsOf(harness.world.handleOf(endeavour.key()))
                     .orElseThrow().mass().massKg();
