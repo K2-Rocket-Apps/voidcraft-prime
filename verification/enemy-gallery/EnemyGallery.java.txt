@@ -1,0 +1,210 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.Vec3;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBdc;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for the enemy hulls' industrial dressing (ADR-0063 D12). It must never
+ * be committed into the mod source tree; it lives in {@code verification/enemy-gallery/} as a
+ * {@code .java.txt} and {@code capture.sh} copies it in for one run and takes it out again.
+ *
+ * <p>It creates a superflat world, types {@code /voidcraftdev scenario shield-stress}, and once the
+ * ships are built photographs every ship near the player from two sides, by day and by night; then
+ * stops that scenario, types {@code /voidcraftdev scenario dogfight}, and does the same. It finds the
+ * ships the way a spectator would, by looking round: every Valkyrien Skies ship within 300 m, framed
+ * from its own world bounding box. It presses nothing and changes nothing the scenarios decide.
+ */
+public final class EnemyGallery {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/enemy-gallery");
+    private static final String TAG = "ENEMYGALLERY";
+
+    private static final List<Step> STEPS = new ArrayList<>();
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int stepIndex;
+    private static int shots;
+
+    private EnemyGallery() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(EnemyGallery::tick);
+    }
+
+    private enum Phase { TITLE, JOIN, RUN, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case RUN -> next();
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        client.createWorldOpenFlows().createFreshLevel("enemy-gallery",
+                new LevelSettings("enemy-gallery", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(211L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "tp @s 0 -60 0 0 0");
+        script(client);
+        LOGGER.info("{} RUN", TAG);
+        phase = Phase.RUN;
+        waitTicks = 60;
+    }
+
+    private static void next() {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} DONE {} shots", TAG, shots);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        step.action().run();
+        waitTicks = step.delayTicks();
+    }
+
+    private static void script(Minecraft client) {
+        scenario(client, "shield-stress", "stress");
+        add("stop", 200, () -> command(client, "voidcraftdev scenario stop"));
+        add("home", 60, () -> command(client, "tp @s 0 -60 0 0 0"));
+        scenario(client, "dogfight", "dogfight");
+        add("stop", 200, () -> command(client, "voidcraftdev scenario stop"));
+    }
+
+    private static void scenario(Minecraft client, String name, String prefix) {
+        add(prefix + "-start", 900, () -> {
+            command(client, "gamemode creative");
+            LOGGER.info("{} /voidcraftdev scenario {}", TAG, name);
+            command(client, "voidcraftdev scenario " + name);
+        });
+        add(prefix + "-spectate", 20, () -> command(client, "gamemode spectator"));
+        add(prefix + "-noon", 20, () -> command(client, "time set noon"));
+        add(prefix + "-day", 1, () -> photograph(client, prefix + "-day"));
+        add(prefix + "-night", 20, () -> command(client, "time set midnight"));
+        add(prefix + "-night", 1, () -> photograph(client, prefix + "-night"));
+    }
+
+    /** Queues two views of every ship near the player, biggest first, and a wide shot of them all. */
+    private static void photograph(Minecraft client, String prefix) {
+        Vec3 at = client.player.position();
+        List<Ship> ships = new ArrayList<>();
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 300, at.y - 64, at.z - 300, at.x + 300, at.y + 64, at.z + 300))) {
+            ships.add(ship);
+        }
+        ships.sort(Comparator.comparingDouble(ship -> -volume(ship.getWorldAABB())));
+        LOGGER.info("{} {}: {} ships", TAG, prefix, ships.size());
+        List<Step> queued = new ArrayList<>();
+        int index = 0;
+        for (Ship ship : ships) {
+            index++;
+            AABBdc box = ship.getWorldAABB();
+            double cx = (box.minX() + box.maxX()) / 2.0;
+            double cy = (box.minY() + box.maxY()) / 2.0;
+            double cz = (box.minZ() + box.maxZ()) / 2.0;
+            double reach = 1.1 * Math.max(8.0, Math.max(box.maxX() - box.minX(),
+                    Math.max(box.maxY() - box.minY(), box.maxZ() - box.minZ())));
+            String name = String.format(Locale.ROOT, "%s-ship%d", prefix, index);
+            for (int view = 0; view < 2; view++) {
+                double angle = Math.toRadians(view == 0 ? 35.0 : 215.0);
+                double ex = cx + Math.cos(angle) * reach;
+                double ez = cz + Math.sin(angle) * reach;
+                double ey = cy + reach * 0.45;
+                String shot = name + (view == 0 ? "-a" : "-b");
+                queued.add(new Step(shot, 30, () -> look(client, ex, ey, ez, cx, cy, cz)));
+                queued.add(new Step(shot, 2, () -> grab(client, shot)));
+            }
+        }
+        STEPS.addAll(stepIndex, queued);
+    }
+
+    private static double volume(AABBdc box) {
+        return (box.maxX() - box.minX()) * (box.maxY() - box.minY()) * (box.maxZ() - box.minZ());
+    }
+
+    private static void look(Minecraft client, double ex, double ey, double ez, double tx, double ty, double tz) {
+        double dx = tx - ex;
+        double dy = ty - ey;
+        double dz = tz - ez;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", ex, ey, ez, yaw, pitch));
+    }
+
+    private static void add(String label, int delay, Runnable action) {
+        STEPS.add(new Step(label, delay, action));
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        client.options.hideGui = true;
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shots++;
+        LOGGER.info("{} shot {}", TAG, name);
+    }
+}

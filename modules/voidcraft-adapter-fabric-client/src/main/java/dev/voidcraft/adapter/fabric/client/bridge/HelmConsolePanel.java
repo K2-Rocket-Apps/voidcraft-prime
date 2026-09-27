@@ -27,10 +27,23 @@ public final class HelmConsolePanel {
 
     /** The panel's own footprint, unchanged in width, taller for the ten content rows. */
     public static final int PANEL_WIDTH = 216;
-    public static final int PANEL_HEIGHT = 222;
 
     /** Where the unchanged maneuver button grid starts, lower than before. */
     public static final int BUTTONS_TOP_OFFSET = 144;
+
+    /** One button's height, and the step from one button row to the next. */
+    public static final int BUTTON_HEIGHT = 20;
+    public static final int BUTTON_ROW_PITCH = 22;
+
+    /** Three rows of maneuvers, then the emergency stop across the whole width. */
+    public static final int BUTTON_ROWS = 4;
+
+    /**
+     * Tall enough for the whole button grid, emergency stop included, and a margin under it. It was a
+     * fixed 222, which left the emergency stop hanging eight pixels past the panel's bottom edge.
+     */
+    public static final int PANEL_HEIGHT = BUTTONS_TOP_OFFSET + (BUTTON_ROWS - 1) * BUTTON_ROW_PITCH + BUTTON_HEIGHT
+            + ConsoleSpacing.COMPACT_PADDING;
 
     private static final int HEADING_Y_OFFSET = 8;
     private static final int CONTENT_TOP_OFFSET = 30;

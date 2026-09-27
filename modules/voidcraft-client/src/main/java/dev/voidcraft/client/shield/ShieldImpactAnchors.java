@@ -1,5 +1,6 @@
 package dev.voidcraft.client.shield;
 
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldImpactSurface;
@@ -121,6 +122,20 @@ public final class ShieldImpactAnchors {
         return ordinal < 0 || ordinal >= values.length
                 ? Optional.empty()
                 : Optional.of(values[ordinal]);
+    }
+
+    /**
+     * The bubble colour a received id names (ADR-0063 D13).
+     *
+     * <p>Unlike a region or a severity, an id this client does not know does not drop the event: the
+     * impact is still real and still where the server said, and only its colour is unknown, so it is
+     * drawn in the default colour rather than not at all.
+     *
+     * @param wireId the colour's wire id
+     * @return the colour, or {@link ShieldColour#DEFAULT} when this client has no such colour
+     */
+    public static ShieldColour colour(int wireId) {
+        return ShieldColour.fromWire(wireId).orElse(ShieldColour.DEFAULT);
     }
 
     /**

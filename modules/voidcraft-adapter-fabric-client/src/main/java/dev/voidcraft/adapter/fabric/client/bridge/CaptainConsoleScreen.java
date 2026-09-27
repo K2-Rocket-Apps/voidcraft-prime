@@ -1,44 +1,116 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
 import dev.voidcraft.adapter.fabric.bridge.CaptainConsoleMenu;
+import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.adapter.fabric.client.systems.ShipSystemsClientState;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.AlertPalette;
 import dev.voidcraft.client.bridge.ConsolePalette;
-import dev.voidcraft.client.bridge.ConsoleSpacing;
 import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.client.bridge.ConsoleTypography;
+import dev.voidcraft.client.bridge.ShieldImpactPalette;
+import dev.voidcraft.client.schematic.DisplayTransition;
+import dev.voidcraft.client.schematic.SystemsDisplayCallouts;
+import dev.voidcraft.client.schematic.SystemsDisplayChanges;
+import dev.voidcraft.client.schematic.SystemsDisplayChips;
+import dev.voidcraft.client.schematic.SystemsDisplayLayout;
+import dev.voidcraft.client.schematic.SystemsDisplayLayout.Rect;
+import dev.voidcraft.client.schematic.SystemsDisplayMode;
+import dev.voidcraft.client.schematic.SystemsDisplayPresentation;
+import dev.voidcraft.client.schematic.SystemsDisplayPresentation.BarRow;
+import dev.voidcraft.client.schematic.SystemsDisplayPresentation.Row;
+import dev.voidcraft.client.schematic.SystemsDisplayPresentation.Section;
+import dev.voidcraft.client.schematic.SystemsDisplayPresentation.TextRow;
+import dev.voidcraft.client.sensor.ContactPlot;
+import dev.voidcraft.client.sensor.ContactPlotLayout;
+import dev.voidcraft.client.sensor.ScienceHudPresentation;
 import dev.voidcraft.contract.bridge.BridgeAlertProjection;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
+import dev.voidcraft.contract.sensor.ScienceProjection;
+import dev.voidcraft.contract.systems.ShipSystemsProjection;
+import dev.voidcraft.contract.systems.SystemsShieldFace;
+import dev.voidcraft.model.shield.ShieldColour;
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.space.ModelVector;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
+import org.joml.Matrix4d;
+import org.joml.Matrix4dc;
+import org.joml.Matrix4f;
+import org.joml.Vector3d;
+import org.lwjgl.glfw.GLFW;
 
 /**
- * A dark, glowing-gold sci-fi console screen for Captain: this ship's own ambient alert severity,
- * and nothing else.
+ * The Captain's console: the Master Systems Display. The ship herself, as a turning hologram over
+ * a projector ring, fills the display; six status chips down its left read the whole ship at a
+ * glance, a card on its right lists what the current mode is about, and seven tabs along the bottom
+ * — Overview, Shields, Power, Weapons, Damage, Atmosphere, Sensors — each swing the hologram round to
+ * that mode's own view and bring its overlays up: the field face by face, power running down the
+ * conduits, each mount's bearing, hit blocks glowing, rooms filled to their pressure, contacts on a
+ * plan bow-up. Alerts are pinned to the places on the hull they are about, and whatever gets worse
+ * lights up where it happened.
  *
- * <p>Read-only, deliberately the full extent of what a Captain seat sees here. Per ADR-0019
- * Decision D3, ship-wide severity is crew information every station shares, while the individual
- * causes behind it are role information gated to the domain each alert belongs to — Captain holds
- * none of {@code SHIELDS}, {@code POWER}, or {@code DAMAGE_CONTROL}, so {@link
- * BridgeAlertProjection#entries()} is empty here and stays that way; this screen does not draw it,
- * and does not attempt to widen what the seat may see. {@link CaptainConsoleMenu}'s own javadoc is
- * why nothing here reads its vanilla {@link net.minecraft.world.inventory.ContainerData}: this
- * screen carries no command buttons at all.
+ * <p><b>Everything on it is the server's.</b> The chips, the card, the overlays and the alerts are
+ * drawn from the Captain seat's own {@code ship_systems} projection (ADR-0061), which only a seat
+ * holding {@code COMMAND} is sent; the contacts are the same seat's own Science report. The hull's
+ * shape is the blocks the client already holds for the ship it stands in. When the feed has not
+ * arrived, the display says so rather than drawing a healthy ship.
+ *
+ * <p>Read-only: it issues no command. Drag the hologram to turn and tip it, scroll to zoom, click a
+ * tab or a chip or press 1 to 7 to change mode, and the arrow keys step through the modes.
  */
 public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainConsoleMenu> {
 
-    private final ConsoleAlertStrip alertStrip = new ConsoleAlertStrip();
+    private static final int[] NO_CHARGES = new int[0];
+
+    /** The card's sections, kept while nothing they are built from changes, so a frame does not re-sort them. */
+    private List<Section> sections = List.of();
+    private SystemsDisplayMode sectionsMode;
+    private ShipSystemsProjection sectionsProjection;
+    private int[] sectionsCharges = NO_CHARGES;
+    private Optional<Integer> sectionsContacts = Optional.empty();
+
+    /** The mode the display was last left in, kept for as long as the client runs. */
+    private static SystemsDisplayMode lastMode = SystemsDisplayMode.OVERVIEW;
 
     private static final int PANEL_BORDER = 0xFFFFD060;
-    private static final int HEADING_COLOR = 0xFFFFECB0;
+    private static final int PANEL_FILL = 0xFF050910;
+    private static final int TITLE_COLOR = 0xFFFFE0A0;
+    private static final int DIM_TEXT = 0xFF8FA6BC;
+    private static final int SECTION_COLOR = 0xFFFFC860;
+    private static final int CHIP_BACK = 0xB40A1220;
+    private static final int CHIP_HOVER = 0xC8101C30;
+    private static final int CHIP_ACTIVE = 0xD8142640;
+    private static final int CARD_BACK = 0xC00A1220;
+    private static final int TRACK = 0xFF26303C;
+    private static final int LINE = 10;
+    private static final int BAR_ROW = 13;
 
     private static final String[] ALERT_KEYS = {
         "voidcraft.alert.nominal", "voidcraft.alert.caution", "voidcraft.alert.warning", "voidcraft.alert.critical",
     };
+
+    private final ConsoleAlertStrip alertStrip = new ConsoleAlertStrip();
+    private final ShipSchematicView schematic = new ShipSchematicView();
+    private final DisplayTransition view = new DisplayTransition(lastMode, 0.75);
+    private final long openedNanos = System.nanoTime();
+    private long lastFrameNanos = openedNanos;
+    private SystemsDisplayLayout layout = SystemsDisplayLayout.of(640, 360);
+    private ScienceProjection plottedReport;
+    private ContactPlot plot = ContactPlot.EMPTY;
+    private ShipSystemsClientState.Received seen;
+    private ShipSystemsProjection calloutsOf;
+    private SystemsDisplayMode calloutsMode;
+    private List<SystemsDisplayCallouts.Callout> callouts = List.of();
+    private List<SystemsDisplayChips.Chip> chips = List.of();
 
     /**
      * @param menu the synced menu
@@ -47,39 +119,588 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
      */
     public CaptainConsoleScreen(CaptainConsoleMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, Component.translatable("screen.voidcraft.captain_console.title"));
-        this.imageWidth = 216;
-        this.imageHeight = 90;
         this.inventoryLabelY = Integer.MIN_VALUE;
         this.titleLabelY = Integer.MIN_VALUE;
     }
 
     @Override
+    protected void init() {
+        layout = SystemsDisplayLayout.of(width, height);
+        this.imageWidth = layout.panel().width();
+        this.imageHeight = layout.panel().height();
+        super.init();
+        // Not centred: the panel leaves room under itself for the ship-alert strip.
+        this.leftPos = layout.panel().x();
+        this.topPos = layout.panel().y();
+    }
+
+    @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         AccessibilityConfig accessibility = AccessibilityHolder.get();
-        Optional<BridgeAlertProjection> alerts = currentAlerts();
-        int shipAlertForBorder = alerts.map(a -> a.shipLevel().ordinal()).orElse(0);
+        long now = System.nanoTime();
+        view.advance((now - lastFrameNanos) / 1.0e9, accessibility.motionReduced());
+        lastFrameNanos = now;
+        double seconds = (now - openedNanos) / 1.0e9;
 
-        ConsoleChrome.panel(graphics, leftPos, topPos, imageWidth, imageHeight, PANEL_BORDER, shipAlertForBorder);
+        Optional<Long> ship = currentShip();
+        Optional<BridgeAlertProjection> alerts = ship.flatMap(BridgeReadoutClientState::readout)
+                .filter(BridgeReadoutProjection::available)
+                .map(BridgeReadoutProjection::alerts);
+        int shipAlert = alerts.map(a -> a.shipLevel().ordinal()).orElse(0);
+        Rect panel = layout.panel();
+        ConsoleChrome.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height(), PANEL_BORDER, shipAlert);
+        // Opaque, unlike the smaller consoles: the display fills most of the screen, and chat or the
+        // world showing through it would read as marks on the hologram.
+        graphics.fill(panel.x() + 1, panel.y() + 1, panel.right() - 1, panel.bottom() - 1, PANEL_FILL);
 
-        int left = leftPos + ConsoleSpacing.PANEL_PADDING;
-        int top = topPos + 8;
-        ConsoleChrome.text(graphics, font, ConsoleTypography.HEADING, title, left, top, HEADING_COLOR);
+        Optional<ShipSystemsClientState.Received> received = ship.flatMap(ShipSystemsClientState::received);
+        Optional<ShipSystemsProjection> systems = received.map(ShipSystemsClientState.Received::projection);
+        ShieldColour colour = systems.map(ShipSystemsProjection::shieldColour).orElse(ShieldColour.DEFAULT);
+        int bubbleRgb = ShieldImpactPalette.bubbleRgb(accessibility, colour) & 0xFFFFFF;
+        drawTitleBar(graphics, alerts.isPresent(), shipAlert, bubbleRgb, accessibility);
 
-        if (alerts.isEmpty()) {
-            ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
-                    Component.translatable("voidcraft.viewport.no_signal"), left, top + 20,
+        if (ship.isEmpty()) {
+            schematic.clear();
+            centred(graphics, Component.translatable("voidcraft.systems.no_ship"),
                     ConsolePalette.stateArgb(ConsoleState.DISABLED, accessibility));
+            drawTabs(graphics, mouseX, mouseY, bubbleRgb);
             return;
         }
+        long shipId = ship.get();
+        noticeArrival(received, seconds);
+        // Reduced motion shows a charge's new figure at once rather than easing to it.
+        boolean still = accessibility.motionReduced();
+        int[] shown = received.map(r -> SystemsDisplayPresentation.shownCharges(r.projection(), r.previous(),
+                still ? Double.POSITIVE_INFINITY : (System.nanoTime() - r.arrivedNanos()) / 1.0e9))
+                .orElse(NO_CHARGES);
 
-        int y = top + 22;
-        ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
-                Component.translatable("voidcraft.captain.overview"), left, y);
-        y += ConsoleSpacing.ROW_HEIGHT;
+        Optional<ScienceProjection> report = ScienceClientState.current();
+        ScienceProjection current = report.orElse(null);
+        if (current != plottedReport) {
+            plottedReport = current;
+            plot = current == null ? ContactPlot.EMPTY : ScienceHudPresentation.plotOf(current);
+        }
+        List<ShipSchematicView.ContactMark> contacts = contactMarks(shipId, accessibility);
+        Optional<Integer> contactCount = report.map(ignored -> drawable(plot));
 
-        int shipAlert = alerts.get().shipLevel().ordinal();
-        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, conditionLine(shipAlert), left, y,
-                AlertPalette.levelArgb(shipAlert, accessibility));
+        refreshCallouts(systems);
+        ShipSchematicView.Scene scene = new ShipSchematicView.Scene(systems, shown, bubbleRgb, contacts, seconds, view,
+                accessibility, callouts);
+        boolean drawn = schematic.draw(graphics, minecraft, shipId, layout.viewport(), layout.stage(), scene);
+        if (!drawn) {
+            centred(graphics, Component.translatable("voidcraft.systems.no_model"),
+                    ConsolePalette.stateArgb(ConsoleState.DISABLED, accessibility));
+        } else {
+            drawHullNote(graphics);
+        }
+
+        chips = systems.map(projection -> SystemsDisplayChips.of(projection, shown, contactCount)).orElse(List.of());
+        drawChips(graphics, mouseX, mouseY, bubbleRgb, accessibility, systems.isPresent());
+        layout.card().ifPresent(card -> drawCard(graphics, card, systems, shown, contactCount, bubbleRgb,
+                accessibility));
+        drawTabs(graphics, mouseX, mouseY, bubbleRgb);
+    }
+
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        renderBackground(graphics);
+        super.render(graphics, mouseX, mouseY, partialTick);
+        alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
+        if (inHologram(mouseX, mouseY)) {
+            schematic.hoverAt(mouseX, mouseY)
+                    .ifPresent(lines -> graphics.renderComponentTooltip(font, lines, mouseX, mouseY));
+        }
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (inHologram(mouseX, mouseY)) {
+            view.drag(-dragX * 0.012, dragY * 0.012);
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (inHologram(mouseX, mouseY)) {
+            view.zoom(Math.pow(1.12, delta));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, delta);
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        for (int index = 0; index < layout.tabs().size(); index++) {
+            if (layout.tabs().get(index).contains(mouseX, mouseY)) {
+                select(SystemsDisplayMode.values()[index]);
+                return true;
+            }
+        }
+        if (!chips.isEmpty()) {
+            for (int index = 0; index < layout.chips().size() && index < chips.size(); index++) {
+                if (layout.chips().get(index).contains(mouseX, mouseY)) {
+                    SystemsDisplayMode mode = chips.get(index).mode();
+                    // A second click on the chip of the mode already shown goes back to the overview.
+                    select(view.mode() == mode ? SystemsDisplayMode.OVERVIEW : mode);
+                    return true;
+                }
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        int count = SystemsDisplayMode.values().length;
+        if (keyCode >= GLFW.GLFW_KEY_1 && keyCode < GLFW.GLFW_KEY_1 + count) {
+            select(SystemsDisplayMode.values()[keyCode - GLFW.GLFW_KEY_1]);
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_RIGHT || keyCode == GLFW.GLFW_KEY_LEFT) {
+            select(view.mode().step(keyCode == GLFW.GLFW_KEY_RIGHT ? 1 : -1));
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    private void select(SystemsDisplayMode mode) {
+        view.select(mode);
+        lastMode = mode;
+    }
+
+    /** A projection that has just arrived lights up whatever got worse since the one before it. */
+    private void noticeArrival(Optional<ShipSystemsClientState.Received> received, double seconds) {
+        ShipSystemsClientState.Received now = received.orElse(null);
+        if (now == seen) {
+            return;
+        }
+        if (seen != null && now != null && now.previous().isPresent()) {
+            schematic.flash(SystemsDisplayChanges.between(now.previous().get(), now.projection()), seconds);
+        }
+        seen = now;
+    }
+
+    private void refreshCallouts(Optional<ShipSystemsProjection> systems) {
+        ShipSystemsProjection projection = systems.orElse(null);
+        if (projection == calloutsOf && view.mode() == calloutsMode) {
+            return;
+        }
+        calloutsOf = projection;
+        calloutsMode = view.mode();
+        callouts = projection == null ? List.of() : SystemsDisplayCallouts.of(projection, view.mode(),
+                view.mode() == SystemsDisplayMode.OVERVIEW ? SystemsDisplayCallouts.OVERVIEW_LIMIT
+                        : SystemsDisplayCallouts.MODE_LIMIT);
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // The title bar, the chips, the card and the tabs.
+
+    private void drawTitleBar(GuiGraphics graphics, boolean hasAlerts, int shipAlert, int bubbleRgb,
+            AccessibilityConfig accessibility) {
+        Rect bar = layout.titleBar();
+        int accent = 0xFF000000 | accentOf(view.mode(), bubbleRgb);
+        Component mode = Component.translatable(view.mode().key());
+        int modeWidth = (int) Math.ceil(font.width(mode) * 1.25);
+        int modeLeft = bar.x() + (bar.width() - modeWidth) / 2;
+        Component title = Component.translatable("voidcraft.systems.title");
+        int titleRight = bar.x() + 8 + font.width(title);
+        if (titleRight < modeLeft - 6) {
+            ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, title, bar.x() + 8, bar.y() + 6, TITLE_COLOR);
+        }
+        graphics.pose().pushPose();
+        graphics.pose().translate(modeLeft, bar.y() + 5, 0.0f);
+        graphics.pose().scale(1.25f, 1.25f, 1.0f);
+        graphics.drawString(font, mode, 0, 0, accent, true);
+        graphics.pose().popPose();
+        if (hasAlerts) {
+            Component condition = conditionLine(shipAlert);
+            int width = font.width(condition) + 10;
+            int right = bar.right() - 6;
+            if (right - width > modeLeft + modeWidth + 6) {
+                int level = AlertPalette.levelArgb(shipAlert, accessibility);
+                graphics.fill(right - width, bar.y() + 4, right, bar.y() + 16, HoloDraw.fade(level, 0.25));
+                graphics.renderOutline(right - width, bar.y() + 4, width, 12, level);
+                ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, condition, right - width + 5, bar.y() + 6,
+                        level);
+            }
+        }
+        graphics.fill(bar.x() + 4, bar.bottom() - 1, bar.right() - 4, bar.bottom(), HoloDraw.fade(accent, 0.4));
+    }
+
+    private void drawChips(GuiGraphics graphics, int mouseX, int mouseY, int bubbleRgb,
+            AccessibilityConfig accessibility, boolean fed) {
+        List<Rect> rects = layout.chips();
+        if (rects.isEmpty()) {
+            return;
+        }
+        if (!fed) {
+            Rect first = rects.get(0);
+            int width = rects.get(0).width();
+            List<FormattedCharSequence> lines = font.split(Component.translatable("voidcraft.systems.no_feed"), width);
+            int y = first.y();
+            for (FormattedCharSequence line : lines) {
+                graphics.drawString(font, line, first.x(), y, ConsolePalette.stateArgb(ConsoleState.DISABLED,
+                        accessibility), false);
+                y += LINE;
+            }
+            return;
+        }
+        for (int index = 0; index < rects.size() && index < chips.size(); index++) {
+            Rect rect = rects.get(index);
+            SystemsDisplayChips.Chip chip = chips.get(index);
+            boolean active = chip.mode() == view.mode();
+            boolean hover = rect.contains(mouseX, mouseY);
+            int accent = 0xFF000000 | accentOf(chip.mode(), bubbleRgb);
+            int stateColour = chip.state() == ConsoleState.NORMAL ? accent
+                    : ConsolePalette.stateArgb(chip.state(), accessibility);
+            graphics.fill(rect.x(), rect.y(), rect.right(), rect.bottom(),
+                    active ? CHIP_ACTIVE : hover ? CHIP_HOVER : CHIP_BACK);
+            graphics.fill(rect.x(), rect.y(), rect.x() + 2, rect.bottom(), stateColour);
+            if (active) {
+                graphics.renderOutline(rect.x(), rect.y(), rect.width(), rect.height(), HoloDraw.fade(accent, 0.8));
+            }
+            int gauge = Math.max(4, Math.min(9, rect.height() / 2 - 3));
+            int textWidth = rect.width() - 10 - 2 * gauge - 4;
+            graphics.drawString(font, ShipSchematicView.fit(font, Component.translatable(chip.labelKey()), textWidth),
+                    rect.x() + 6, rect.y() + 3, DIM_TEXT, false);
+            Component value = TacticalConsolePanel.componentOf(chip.value());
+            float scale = rect.height() >= 30 && font.width(value) * 1.5f <= textWidth ? 1.5f : 1.0f;
+            graphics.pose().pushPose();
+            graphics.pose().translate(rect.x() + 6, rect.y() + 12, 0.0f);
+            graphics.pose().scale(scale, scale, 1.0f);
+            graphics.drawString(font, value, 0, 0, chip.state() == ConsoleState.NORMAL ? ConsolePalette.TEXT_PRIMARY
+                    : stateColour, true);
+            graphics.pose().popPose();
+            if (rect.height() >= 34) {
+                graphics.drawString(font, ShipSchematicView.fit(font, TacticalConsolePanel.componentOf(chip.detail()),
+                        rect.width() - 10), rect.x() + 6, rect.bottom() - 10, DIM_TEXT, false);
+            }
+            ring(graphics, rect.right() - gauge - 5, rect.y() + (rect.height() >= 34 ? 3 + gauge : rect.height() / 2),
+                    gauge, chip.permille(), stateColour);
+        }
+    }
+
+    /** A small ring gauge: a track and an arc as full as the figure it stands for. */
+    private static void ring(GuiGraphics graphics, double x, double y, double radius, int permille, int colour) {
+        Matrix4f pose = graphics.pose().last().pose();
+        HoloDraw.normal();
+        BufferBuilder buffer = HoloDraw.begin();
+        double start = -Math.PI / 2.0;
+        HoloDraw.circle(buffer, pose, x, y, radius, 1.1, TRACK);
+        if (permille > 0) {
+            HoloDraw.arc(buffer, pose, x, y, radius, start, start + 2.0 * Math.PI * permille / 1_000.0, 1.3, colour);
+        }
+        HoloDraw.end();
+        HoloDraw.restore();
+    }
+
+    private void drawCard(GuiGraphics graphics, Rect card, Optional<ShipSystemsProjection> systems, int[] shown,
+            Optional<Integer> contacts, int bubbleRgb, AccessibilityConfig accessibility) {
+        int accent = 0xFF000000 | accentOf(view.mode(), bubbleRgb);
+        graphics.fill(card.x(), card.y(), card.right(), card.bottom(), CARD_BACK);
+        graphics.fill(card.x(), card.y(), card.right(), card.y() + 2, accent);
+        int x = card.x() + 6;
+        int width = card.width() - 12;
+        int y = card.y() + 6;
+        ConsoleChrome.text(graphics, font, ConsoleTypography.HEADING,
+                ShipSchematicView.fit(font, Component.translatable(view.mode().key()), width), x, y, accent);
+        y += LINE + 1;
+        for (FormattedCharSequence line : font.split(Component.translatable(view.mode().hintKey()), width)) {
+            if (y + LINE > card.bottom()) {
+                return;
+            }
+            graphics.drawString(font, line, x, y, DIM_TEXT, false);
+            y += LINE - 1;
+        }
+        y += 4;
+        if (systems.isEmpty()) {
+            for (FormattedCharSequence line : font.split(Component.translatable("voidcraft.systems.no_feed"), width)) {
+                graphics.drawString(font, line, x, y, ConsolePalette.stateArgb(ConsoleState.DISABLED, accessibility),
+                        false);
+                y += LINE;
+            }
+            return;
+        }
+        ShipSystemsProjection projection = systems.get();
+        if (view.mode() == SystemsDisplayMode.SHIELDS && !projection.shields().isEmpty()
+                && card.bottom() - y > 80) {
+            y = rosette(graphics, projection, shown, card.x() + card.width() / 2, y, width, bubbleRgb, accessibility);
+        }
+        List<Section> sections = sectionsOf(projection, shown, contacts);
+        y = drawSections(graphics, sections, x, y, card.bottom() - 4, width, bubbleRgb, accessibility);
+        if (view.mode() == SystemsDisplayMode.SENSORS) {
+            drawContactRows(graphics, x, y, card.bottom() - 4, width, accessibility);
+        }
+    }
+
+    /**
+     * The shields in plan, bow up, as the hologram's own plan draws them: an arc for each side face in
+     * its charge and colour round a hull outline, and the dorsal and ventral faces as the inner rings.
+     */
+    private int rosette(GuiGraphics graphics, ShipSystemsProjection projection, int[] shown, int cx, int top,
+            int width, int bubbleRgb, AccessibilityConfig accessibility) {
+        int radius = Math.max(14, Math.min(28, width / 2 - 8));
+        int cy = top + radius + 4;
+        Matrix4f pose = graphics.pose().last().pose();
+        HoloDraw.normal();
+        BufferBuilder buffer = HoloDraw.begin();
+        HoloDraw.circle(buffer, pose, cx, cy, radius + 5, 0.4, 0x40A0C0E0);
+        // A hull outline, bow up.
+        HoloDraw.line(buffer, pose, cx, cy - radius * 0.62, cx - radius * 0.22, cy + radius * 0.5, 0.5, 0x90A0C0E0);
+        HoloDraw.line(buffer, pose, cx, cy - radius * 0.62, cx + radius * 0.22, cy + radius * 0.5, 0.5, 0x90A0C0E0);
+        HoloDraw.line(buffer, pose, cx - radius * 0.22, cy + radius * 0.5, cx + radius * 0.22, cy + radius * 0.5, 0.5,
+                0x90A0C0E0);
+        for (int index = 0; index < projection.shields().size(); index++) {
+            SystemsShieldFace face = projection.shields().get(index);
+            int charge = index < shown.length ? shown[index] : face.chargePermille();
+            int colour = faceColour(face, charge, bubbleRgb, accessibility);
+            // Seen from above with the bow up, a right-handed hull has +X — port — on the left: the
+            // rosette places each side face by its own axis, as the hologram's plan does.
+            ModelVector axis = face.region().outwardAxis();
+            double middle = axis.y() != 0.0 ? Double.NaN : Math.atan2(-axis.z(), -axis.x());
+            if (!Double.isNaN(middle)) {
+                double spread = Math.toRadians(38.0);
+                HoloDraw.arc(buffer, pose, cx, cy, radius, middle - spread, middle + spread, 2.2, HoloDraw.fade(colour,
+                        0.35));
+                if (face.holding()) {
+                    HoloDraw.arc(buffer, pose, cx, cy, radius, middle - spread, middle - spread + 2.0 * spread
+                            * charge / 1_000.0, 2.2, colour);
+                }
+            } else {
+                double ring = face.region() == ShieldRegion.DORSAL ? radius * 0.38 : radius * 0.22;
+                HoloDraw.circle(buffer, pose, cx, cy, ring, 1.0, face.holding() ? HoloDraw.fade(colour, 0.35 + 0.65
+                        * charge / 1_000.0) : colour);
+            }
+        }
+        HoloDraw.end();
+        HoloDraw.restore();
+        return cy + radius + 8;
+    }
+
+    private static int faceColour(SystemsShieldFace face, int charge, int bubbleRgb,
+            AccessibilityConfig accessibility) {
+        if (face.collapsed()) {
+            return ConsolePalette.stateArgb(ConsoleState.CRITICAL, accessibility);
+        }
+        if (!face.enabled()) {
+            return ConsolePalette.stateArgb(ConsoleState.DISABLED, accessibility);
+        }
+        ConsoleState state = SystemsDisplayPresentation.chargeState(charge);
+        return state == ConsoleState.NORMAL ? 0xFF000000 | bubbleRgb : ConsolePalette.stateArgb(state, accessibility);
+    }
+
+    private int drawSections(GuiGraphics graphics, List<Section> sections, int x, int top, int bottom, int width,
+            int bubbleRgb, AccessibilityConfig accessibility) {
+        int y = top;
+        for (Section section : sections) {
+            if (y + LINE > bottom) {
+                return y;
+            }
+            ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
+                    ShipSchematicView.fit(font, TacticalConsolePanel.componentOf(section.title()), width), x, y,
+                    SECTION_COLOR);
+            graphics.fill(x, y + 9, x + width, y + 10, 0x40FFC860);
+            y += LINE + 2;
+            boolean shields = view.mode() == SystemsDisplayMode.SHIELDS;
+            for (Row row : section.rows()) {
+                if (row instanceof TextRow text) {
+                    if (y + LINE > bottom) {
+                        return y;
+                    }
+                    int dot = textColour(text.state(), accessibility);
+                    graphics.fill(x, y + 3, x + 3, y + 6, dot);
+                    ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
+                            ShipSchematicView.fit(font, TacticalConsolePanel.componentOf(text.text()), width - 6),
+                            x + 6, y, dot);
+                    y += LINE;
+                } else if (row instanceof BarRow bar) {
+                    if (y + BAR_ROW > bottom) {
+                        return y;
+                    }
+                    ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
+                            ShipSchematicView.fit(font, TacticalConsolePanel.componentOf(bar.label()), width), x, y,
+                            textColour(bar.state(), accessibility));
+                    int barY = y + 9;
+                    graphics.fill(x, barY, x + width, barY + 2, ConsolePalette.BAR_TRACK);
+                    int fill = shields && bar.state() == ConsoleState.NORMAL ? 0xFF000000 | bubbleRgb
+                            : bar.state() == ConsoleState.NORMAL ? ConsolePalette.INFO_FILL
+                                    : ConsolePalette.stateArgb(bar.state(), accessibility);
+                    graphics.fill(x, barY, x + width * bar.permille() / 1_000, barY + 2, fill);
+                    y += BAR_ROW;
+                }
+            }
+            y += 4;
+        }
+        return y;
+    }
+
+    /** Each contact on the plan, by bearing, in the Science plot's own colours. */
+    private void drawContactRows(GuiGraphics graphics, int x, int top, int bottom, int width,
+            AccessibilityConfig accessibility) {
+        int y = top;
+        for (ContactPlot.Contact contact : plot.contacts()) {
+            if (!drawn(contact)) {
+                continue;
+            }
+            if (y + LINE > bottom) {
+                return;
+            }
+            int colour = ContactPlotLayout.colourOf(contact, accessibility) | 0xFF000000;
+            graphics.fill(x, y + 2, x + 4, y + 6, colour);
+            Component text = Component.translatable("voidcraft.systems.contact_row",
+                    Math.round((contact.bearingFromDegrees() + contact.bearingToDegrees()) / 2.0));
+            graphics.drawString(font, ShipSchematicView.fit(font, text, width - 8), x + 7, y, colour, false);
+            y += LINE;
+        }
+    }
+
+    private void drawTabs(GuiGraphics graphics, int mouseX, int mouseY, int bubbleRgb) {
+        List<Rect> tabs = layout.tabs();
+        SystemsDisplayMode[] modes = SystemsDisplayMode.values();
+        for (int index = 0; index < tabs.size(); index++) {
+            Rect tab = tabs.get(index);
+            if (tab.width() <= 0 || tab.height() <= 0) {
+                continue;
+            }
+            SystemsDisplayMode mode = modes[index];
+            boolean active = mode == view.mode();
+            boolean hover = tab.contains(mouseX, mouseY);
+            int accent = 0xFF000000 | accentOf(mode, bubbleRgb);
+            graphics.fill(tab.x(), tab.y(), tab.right(), tab.bottom(),
+                    active ? HoloDraw.fade(accent, 0.22) : hover ? 0x30FFFFFF : 0x2A7890A8);
+            graphics.fill(tab.x(), tab.bottom() - 1, tab.right(), tab.bottom(), HoloDraw.fade(accent, 0.35));
+            Component number = Component.literal(String.valueOf(index + 1));
+            Component name = ShipSchematicView.fit(font, Component.translatable(mode.key()),
+                    Math.max(0, tab.width() - font.width(number) - 8));
+            int textWidth = font.width(number) + 4 + font.width(name);
+            int textX = tab.x() + Math.max(1, (tab.width() - textWidth) / 2);
+            int textY = tab.y() + (tab.height() - 8) / 2;
+            graphics.drawString(font, number, textX, textY, active ? accent : DIM_TEXT, false);
+            graphics.drawString(font, name, textX + font.width(number) + 4, textY,
+                    active ? ConsolePalette.TEXT_PRIMARY : hover ? ConsolePalette.TEXT_PRIMARY : DIM_TEXT, false);
+        }
+        // The underline slides from the tab it was under to the tab chosen.
+        double at = view.tabPosition();
+        int from = (int) Math.floor(Math.max(0, Math.min(tabs.size() - 1, at)));
+        int to = Math.min(tabs.size() - 1, from + 1);
+        double t = Math.max(0.0, Math.min(1.0, at - from));
+        Rect a = tabs.get(from);
+        Rect b = tabs.get(to);
+        int left = (int) Math.round(a.x() + (b.x() - a.x()) * t);
+        int right = (int) Math.round(a.right() + (b.right() - a.right()) * t);
+        int accent = 0xFF000000 | accentOf(view.mode(), bubbleRgb);
+        graphics.fill(left, a.bottom() - 2, right, a.bottom(), accent);
+    }
+
+    private void drawHullNote(GuiGraphics graphics) {
+        Component note = switch (schematic.status()) {
+            case READY -> null;
+            case SCANNING -> Component.translatable("voidcraft.systems.hull_scanning");
+            case COARSE -> Component.translatable("voidcraft.systems.hull_coarse", schematic.cellSize());
+            case TOO_LARGE -> Component.translatable("voidcraft.systems.hull_too_large");
+        };
+        Rect stage = layout.stage();
+        Component hint = Component.translatable("voidcraft.systems.hint");
+        int y = stage.bottom() - 10;
+        if (note != null) {
+            graphics.drawString(font, ShipSchematicView.fit(font, note, stage.width() - 8), stage.x() + 4, y,
+                    DIM_TEXT, false);
+            y -= LINE;
+        }
+        int hintWidth = font.width(hint);
+        if (hintWidth <= stage.width() - 8 && callouts.isEmpty()) {
+            graphics.drawString(font, hint, stage.right() - 4 - hintWidth, stage.bottom() - 10,
+                    ConsolePalette.TEXT_UNIT, false);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Contacts.
+
+    /** The seat's contacts, turned from world bearings into the ship's own frame for the ring. */
+    private List<ShipSchematicView.ContactMark> contactMarks(long shipId, AccessibilityConfig accessibility) {
+        if (plot.contacts().isEmpty() || minecraft == null || minecraft.level == null) {
+            return List.of();
+        }
+        Optional<Matrix4dc> toWorld = VsClientShipTransforms.renderShipToWorld(minecraft.level, shipId);
+        if (toWorld.isEmpty()) {
+            return List.of();
+        }
+        Matrix4d toLocal = new Matrix4d(toWorld.get()).invert();
+        List<ShipSchematicView.ContactMark> marks = new ArrayList<>();
+        for (ContactPlot.Contact contact : plot.contacts()) {
+            if (!drawn(contact)) {
+                continue;
+            }
+            double bearing = Math.toRadians((contact.bearingFromDegrees() + contact.bearingToDegrees()) / 2.0);
+            // Clockwise from north: north is -Z in the world, east is +X.
+            Vector3d local = toLocal.transformDirection(new Vector3d(Math.sin(bearing), 0.0, -Math.cos(bearing)));
+            double span = Math.toRadians(contact.bearingToDegrees() - contact.bearingFromDegrees());
+            double range = contact.placement() == ContactPlot.Placement.PLOTTED
+                    ? (contact.rangeFrom() + contact.rangeTo()) / 2.0 : 1.0;
+            int colour = ContactPlotLayout.colourOf(contact, accessibility);
+            int alpha = (int) Math.round(((colour >>> 24) & 0xFF) * Math.max(0.3, contact.fade()));
+            long degrees = Math.round((contact.bearingFromDegrees() + contact.bearingToDegrees()) / 2.0);
+            marks.add(new ShipSchematicView.ContactMark(local.x(), local.z(), span, range,
+                    (alpha << 24) | (colour & 0xFFFFFF),
+                    Component.translatable("voidcraft.systems.tooltip.contact", degrees), degrees));
+        }
+        return marks;
+    }
+
+    /** Whether a contact has a bearing to draw it at: plotted, or bearing-only. */
+    private static boolean drawn(ContactPlot.Contact contact) {
+        return contact.placement() == ContactPlot.Placement.PLOTTED
+                || contact.placement() == ContactPlot.Placement.BEARING_ONLY;
+    }
+
+    /** How many contacts the display actually draws, which is what its figures count. */
+    private static int drawable(ContactPlot plot) {
+        int count = 0;
+        for (ContactPlot.Contact contact : plot.contacts()) {
+            if (drawn(contact)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    // ---------------------------------------------------------------------------------------------
+
+    private static int accentOf(SystemsDisplayMode mode, int bubbleRgb) {
+        return mode == SystemsDisplayMode.SHIELDS ? bubbleRgb : mode.accentRgb();
+    }
+
+    private void centred(GuiGraphics graphics, Component text, int colour) {
+        Rect stage = layout.stage();
+        ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, text,
+                stage.x() + (stage.width() - font.width(text)) / 2, stage.y() + stage.height() / 2, colour);
+    }
+
+    private static int textColour(ConsoleState state, AccessibilityConfig accessibility) {
+        return state == ConsoleState.NORMAL ? ConsolePalette.TEXT_PRIMARY : ConsolePalette.stateArgb(state,
+                accessibility);
+    }
+
+    private boolean inHologram(double mouseX, double mouseY) {
+        if (!layout.viewport().contains(mouseX, mouseY)) {
+            return false;
+        }
+        for (Rect chip : layout.chips()) {
+            if (chip.contains(mouseX, mouseY)) {
+                return false;
+            }
+        }
+        return layout.card().map(card -> !card.contains(mouseX, mouseY)).orElse(true);
+    }
+
+    private Optional<Long> currentShip() {
+        if (minecraft == null || minecraft.player == null) {
+            return Optional.empty();
+        }
+        return VsClientShipTransforms.shipCarrying(minecraft.player);
     }
 
     private static Component conditionLine(int shipAlert) {
@@ -88,20 +709,16 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
                 "voidcraft.console.label_value", Component.translatable("voidcraft.captain.condition"), value);
     }
 
-    private Optional<BridgeAlertProjection> currentAlerts() {
-        if (minecraft == null || minecraft.player == null) {
-            return Optional.empty();
+    /** The mode card's sections, rebuilt only when the mode, the projection, a charge or the contacts change. */
+    private List<Section> sectionsOf(ShipSystemsProjection projection, int[] shown, Optional<Integer> contacts) {
+        if (view.mode() != sectionsMode || projection != sectionsProjection
+                || !java.util.Arrays.equals(shown, sectionsCharges) || !contacts.equals(sectionsContacts)) {
+            sectionsMode = view.mode();
+            sectionsProjection = projection;
+            sectionsCharges = shown.clone();
+            sectionsContacts = contacts;
+            sections = SystemsDisplayPresentation.modeSections(view.mode(), projection, shown, contacts);
         }
-        return VsClientShipTransforms.shipCarrying(minecraft.player)
-                .flatMap(BridgeReadoutClientState::readout)
-                .filter(BridgeReadoutProjection::available)
-                .map(BridgeReadoutProjection::alerts);
-    }
-
-    @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics);
-        super.render(graphics, mouseX, mouseY, partialTick);
-        alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
+        return sections;
     }
 }

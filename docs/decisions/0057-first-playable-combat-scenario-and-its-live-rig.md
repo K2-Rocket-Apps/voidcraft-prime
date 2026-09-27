@@ -1,5 +1,9 @@
 # ADR-0057: The first playable combat scenario — one engagement, two runs, and what the live run fixed
 
+> **Amended by [ADR-0062](0062-ship-handedness-port-is-plus-x.md) (2026-09-27):** ship-local `+X` is
+> port and `-X` starboard, the right-handed reading of a bow at `+Z`. Where this record names a
+> side, face or flank, it uses the earlier convention that called `+X` starboard.
+
 - **Status:** **Accepted** — Issue #171's scenario: a two-ship engagement asserted beat by beat
   in-process on every `./gradlew build`, and the same engagement fought on a real dedicated server
   by a real client, recorded to video. The live run found three production defects that every

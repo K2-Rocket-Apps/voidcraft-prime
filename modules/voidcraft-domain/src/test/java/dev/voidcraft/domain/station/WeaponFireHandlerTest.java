@@ -168,6 +168,7 @@ class WeaponFireHandlerTest {
         bus.register(new ShieldOverchargeHandler(stations, shieldPower));
         bus.register(new ShieldFrequencyHandler(shieldPower));
         bus.register(new ShieldReinforcementHandler(shieldPower));
+        bus.register(new ShieldColourHandler(shieldPower));
         bus.register(new WeaponFireHandler(components, weapons));
         bus.register(StationTestSupport.unexercised(
                 StationCommandKinds.ATMOSPHERE_REQUEST_DOOR));

@@ -37,6 +37,26 @@ visibility or tracking.
 `motionReduced` in `config/voidcraft-accessibility.json` replaces degraded motion with deterministic
 static/noise and text. All failure states retain their text label in the full-screen overlay.
 
+## What the exterior pass must do
+
+Four things a secondary world render has to get right, each of which was wrong until the
+Endeavour's bow camera exposed it (a south-facing camera on a real hull, where the Issue #215
+evidence used a camera the defects happened to suit):
+
+| Invariant | What broke without it |
+|---|---|
+| The camera's view rotation goes on the pose stack handed to `LevelRenderer.renderLevel`, and the pass prepares its own cull frustum from it | `renderLevel` uses that stack as terrain's model-view matrix and vanilla's `GameRenderer` has already rotated it. An identity stack drew every exterior looking due north, so a camera on a south-facing bow filmed the ship's own bridge |
+| The far plane is the player's own (`GameRenderer.getDepthFar`) | a 128 m plane clipped the ground inside the fog set up for the full render distance, leaving a hard band of clear colour at the horizon |
+| The finished picture is made opaque (alpha alone cleared to one after the pass), and the panel draws it depth-tested with vanilla's decal polygon offset | the level pass clears to the fog colour with zero alpha, and vanilla's textured shaders discard zero-alpha texels whatever the blend state, so the screen block's own texture showed through wherever nothing was drawn; and render layers leave depth testing off, so the panel showed through the bow to anyone outside |
+| Each tile's bottom edge takes its slot's lower V | the target's origin is bottom-left; the reverse turned every tile's slice upside down in place |
+
+The same investigation found why the camera faced backwards in the first place: horizontal-only
+blocks placed by a block plan kept their default facing
+([ADR-0046](decisions/0046-placed-thruster-orientation-and-discovery-refusal.md) D7's correction).
+The full-screen instrument line now reads the pose the picture was taken from — world position
+and compass heading — rather than the camera's shipyard cell, which is millions of blocks from
+anywhere a player has been.
+
 ## Client evidence harness
 
 The client harness intentionally lives beside captures rather than in the shipped mod. It is the

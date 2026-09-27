@@ -10,10 +10,10 @@ import java.util.List;
 /**
  * {@code /voidcraftdev scenario damage-control}: the internal cascade, and the comeback.
  *
- * <p>The <i>Resolute</i> is already at stations when a raider opens fire from her port beam. Its
- * spinal mount collapses her port shield and walks through the Deck 6 armour into the one conduit
- * that feeds Deck 6 port — Issue #31's cascade, designed into this hull — and its torpedo follows.
- * Deck 6 decompresses, the aft power run splits off with no generation, and the thrusters on it
+ * <p>The <i>Resolute</i> is already at stations when a raider opens fire from her starboard beam. Its
+ * spinal mount collapses her starboard shield and walks through the Deck 6 armour into the one conduit
+ * that feeds Deck 6 starboard — Issue #31's cascade, designed into this hull — and its torpedo follows.
+ * Deck 6 decompresses, the forward power run splits off with no generation, and the thrusters on it
  * are starved. Her alerts say so. Her damage controller works the repair orders the
  * damage commit minted through {@code RepairSystem}, discovery re-authors what was rebuilt, the
  * power graph rejoins, the pilot proves the repaired thrusters fire, and her gunner returns fire.

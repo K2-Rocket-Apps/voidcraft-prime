@@ -425,6 +425,17 @@ public final class DamageState {
                 state.queue.size()));
     }
 
+    /**
+     * How many cells of one ship hold partial integrity, in constant time.
+     *
+     * @param ship the ship
+     * @return the entry count; zero for a ship this state does not hold
+     */
+    public int integrityCount(ShipKey ship) {
+        ShipState state = ships.get(Objects.requireNonNull(ship, "ship"));
+        return state == null ? 0 : state.integrity.size();
+    }
+
     /** Captures at most {@code limit} sorted immutable integrity entries after one cell. */
     public IntegrityPage snapshotIntegrityAfter(
             ShipKey ship, Optional<BlockCell> after, int limit) {

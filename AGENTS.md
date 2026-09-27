@@ -48,7 +48,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `./gradlew test` (`ClientAssetCompletenessTest`) | every registered `voidcraft:` block/item has a resolvable blockstate/model and lang key, and every `CombatCue` has a registered sound event, a `sounds.json` entry, a subtitle, and valid mono Ogg files ([`docs/combat-audio.md`](docs/combat-audio.md)) |
   | `scripts/dedicated-server-smoke.sh` | headless server boots, loads the mod, and shuts down cleanly |
   | `scripts/client-smoke.sh` | development client starts under Xvfb without errors |
-  | `scripts/torpedo-cascade-smoke.sh` | a real torpedo, fired through the Tactical station pipeline on four dedicated-server boots, breaches Issue #31's hull, isolates its aft power run, closes its blast door, and survives restarts — including one mid-cascade — with nothing lost or repeated ([ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md)) |
+  | `scripts/torpedo-cascade-smoke.sh` | a real torpedo, fired through the Tactical station pipeline on four dedicated-server boots, breaches Issue #31's hull, isolates its forward power run, closes its blast door, and survives restarts — including one mid-cascade — with nothing lost or repeated ([ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md)) |
   | `scripts/gate-failure-experiments.sh` | every gate above still fails on a seeded defect |
 
   [`CONTRIBUTING.md`](CONTRIBUTING.md) documents each of these, the dependency-update flow, and troubleshooting. Never pass `--write-locks`, `--refresh-dependencies`, or `--write-verification-metadata` outside the deliberate update flow: those flags rewrite the state the gates exist to protect.
@@ -177,7 +177,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [ADR-0057](docs/decisions/0057-first-playable-combat-scenario-and-its-live-rig.md).
 - `/voidcraftdev scenario dogfight|ambush|damage-control` fights a whole engagement from **one
   command**: it surveys an empty arena beside the player, builds and fits the ships, seats scripted
-  crews at their consoles through `StationGateway` server seats, makes the player a spectator, and
+  crews at their consoles through `StationGateway` server seats, switches the player to Creative where they stand (never moved), and
   runs to an outcome read from committed state; `scenario status` and `scenario stop` report and
   undo it. The crews are scripted demonstrations, not NPCs or enemy AI (#46, #47): the scenario
   decides when a button is pressed, the production systems decide what happens. What is
@@ -187,6 +187,25 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `scripts/combat-scenarios-live.sh <name> [--stop-restart]` is its live check against a real
   dedicated server and client; the in-process half is `DogfightScenarioIntegrationTest` and its two
   siblings, which run on every build.
+- `/voidcraftdev scenario shield-stress` fires two beam gunboats' volleys into a shielded target's
+  one-emitter starboard and two-emitter port faces for two minutes and reports every shot in the
+  shield system's own numbers (absorbed energy, collapse, charge against capacity); the run fails if
+  the hull is touched while every face is up. `/voidcraftdev scenario sandbox` builds the
+  *Endeavour* — every console role on one bridge, a main viewscreen, a working airlock the scenario
+  cycles as the player walks up to it — with **nobody aboard** and an unguarded arena, plus a
+  shielded target drone, for testing every console by hand. `/voidcraftdev scenario fleet [count]`
+  puts the same crewless *Endeavour* against 1 to 8 scripted corvettes (5 by default) laid on her
+  from every side, scored from committed state (`FleetScenarioIntegrationTest`).
+  `-Dvoidcraft.shieldTuning=issue21`
+  selects Issue #21's original shield balance (the canonical cascade smokes pass it). See
+  [`docs/quick-combat-scenarios.md`](docs/quick-combat-scenarios.md),
+  [`docs/dev-commands.md`](docs/dev-commands.md) ("Shield balance profiles", "Flying the Endeavour
+  by hand") and
+  [ADR-0063](docs/decisions/0063-shield-balance-impact-localization-and-combat-presentation.md);
+  `verification/sandbox-tour/` and `verification/shield-bubble/` are their real-client
+  screenshot harnesses; `verification/fleet-battle/` films `scenario fleet 5` fought from the
+  Endeavour's Tactical console, and `verification/enemy-gallery/` photographs the enemy hulls'
+  industrial dressing (ADR-0063 D12) in `shield-stress` and `dogfight`.
 - `/voidcraftdev timescale <0.1-1.0>|reset` slows **Voidcraft's simulation, not the server**, for
   watching a fight: the whole P0–P10 pipeline runs only on the server ticks an integer accumulator
   admits, and the Voidcraft tick is the server tick minus the ticks skipped, so every cooldown,
@@ -270,6 +289,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   mixed burst, a saturating burst, three stations, colour-safe, text alternatives off and reduced
   motion/flash — and audits every row's width with the client's own font
   ([`docs/ship-alerts.md`](docs/ship-alerts.md)).
+  `verification/systems-display/` opens the Endeavour's Captain's console — the Master Systems
+  Display — during `scenario fleet 3` from a real development client, presses through all seven of
+  its modes, and photographs it while `shield hit`, `damage inject` and a reactor scram change her
+  authoritative state
+  ([`docs/ship-systems-display.md`](docs/ship-systems-display.md),
+  [ADR-0061](docs/decisions/0061-whole-ship-systems-display-and-the-captains-feed.md)).
   Reach for one when an issue says its acceptance is judged from screenshots — and read what each one
   says it does *not* prove.
 - The main viewscreen capture matrix and 0/1/2-target timing record live in

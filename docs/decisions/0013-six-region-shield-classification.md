@@ -1,5 +1,9 @@
 # ADR-0013: Six ship-local shield regions, hit classification, and independent base state
 
+> **Amended by [ADR-0062](0062-ship-handedness-port-is-plus-x.md) (2026-09-27):** ship-local `+X` is
+> port and `-X` starboard, the right-handed reading of a bow at `+Z`. Where this record names a
+> side, face or flank, it uses the earlier convention that called `+X` starboard.
+
 - **Status:** **Proposed** — golden classification, fake-adapter frames, live-style VS
   quaternion frames, persistence, emitter association, two-observer spoof refusal,
   diagnostics, and an instrument-mode 100k-hit microbenchmark run on every build.

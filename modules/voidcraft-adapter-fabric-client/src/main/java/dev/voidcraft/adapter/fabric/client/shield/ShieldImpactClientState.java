@@ -2,8 +2,11 @@ package dev.voidcraft.adapter.fabric.client.shield;
 
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.shield.ShieldImpactEffects;
+import dev.voidcraft.client.weapon.WeaponImpactSparkBudget;
+import java.lang.ref.WeakReference;
 import java.util.Optional;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 
 /**
  * The client's one live {@link ShieldImpactEffects} store and its own tick clock.
@@ -21,7 +24,22 @@ public final class ShieldImpactClientState {
 
     private static final ShieldImpactEffects EFFECTS = new ShieldImpactEffects();
 
+    /**
+     * How long a ship with live effects may be missing from the client before its effects are
+     * dropped: two seconds, well past a load or an impact packet that beat its ship, well short of
+     * a held look lingering over the place a deleted ship used to be.
+     */
+    static final int ABSENT_SHIP_GRACE_TICKS = 40;
+
+    /**
+     * Sparks at a shield impact: at most sixteen for one hit and thirty-two in one tick, whatever
+     * the fire rate, so a barrage costs the particle engine a constant.
+     */
+    private static final WeaponImpactSparkBudget SPARK_BUDGET = new WeaponImpactSparkBudget(16, 32);
+
     private static long clientTick;
+    private static WeakReference<Object> observedLevel = new WeakReference<>(null);
+    private static boolean inLevel;
     private static long aboardShipId;
     private static boolean aboardKnown;
     private static long aboardResolvedAtTick = Long.MIN_VALUE;
@@ -80,6 +98,59 @@ public final class ShieldImpactClientState {
         clientTick++;
     }
 
+    /**
+     * Drops the effects of every ship the level can no longer place, once it has been gone for
+     * {@link #ABSENT_SHIP_GRACE_TICKS}. Called once per client tick.
+     *
+     * <p>{@code forget} existed and nothing called it, so a ship deleted by {@code scenario stop}
+     * or left behind in another dimension kept its collapsed-dark patch in the store until the
+     * session ended.
+     *
+     * @param level the client's level, may be null
+     */
+    public static void pruneAbsentShips(Level level) {
+        if (level == null) {
+            return;
+        }
+        EFFECTS.pruneAbsentShips(ship -> VsClientShipTransforms.isLoaded(level, ship), clientTick,
+                ABSENT_SHIP_GRACE_TICKS);
+    }
+
+    /**
+     * Resets the store when the client's level becomes a different instance or goes away, the
+     * dimension-change leg {@code WeaponFireClientState#observeLevel} already gives the beams:
+     * Fabric publishes no client dimension-change event, and neither connection callback fires when
+     * a portal swaps the level.
+     *
+     * @param level the client's current level, may be null
+     */
+    public static void observeLevel(Object level) {
+        if (level == null) {
+            if (inLevel) {
+                inLevel = false;
+                observedLevel = new WeakReference<>(null);
+                reset();
+            }
+            return;
+        }
+        if (inLevel && observedLevel.get() == level) {
+            return;
+        }
+        inLevel = true;
+        observedLevel = new WeakReference<>(level);
+        reset();
+    }
+
+    /**
+     * How many sparks one impact may spawn this tick.
+     *
+     * @param requested what the impact asks for
+     * @return what the per-impact and per-tick caps allow
+     */
+    public static int grantSparks(int requested) {
+        return SPARK_BUDGET.grant(requested, clientTick);
+    }
+
     /** Whether any effect is currently live, the cheap early-out every per-frame hook takes. */
     public static boolean idle() {
         return EFFECTS.activeCount(clientTick) == 0;
@@ -94,6 +165,7 @@ public final class ShieldImpactClientState {
      */
     public static void reset() {
         EFFECTS.clear();
+        SPARK_BUDGET.reset();
         aboardKnown = false;
         aboardResolvedAtTick = Long.MIN_VALUE;
         aboardResolvedFor = Integer.MIN_VALUE;

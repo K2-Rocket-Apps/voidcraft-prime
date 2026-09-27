@@ -109,10 +109,12 @@ public final class ScenarioBuild {
                         return StepOutcome.CONTINUE;
                     }
                     ctx.site(site.orElseThrow());
-                    ctx.request().player().ifPresent(player -> {
-                        ctx.stage().guardFromObserver(player, ctx.dimension(), site.orElseThrow().volume());
-                        ctx.resources().hold("observer ship guard", () -> ctx.stage().clearObserverGuard());
-                    });
+                    if (run.definition().guardsArena()) {
+                        ctx.request().player().ifPresent(player -> {
+                            ctx.stage().guardFromObserver(player, ctx.dimension(), site.orElseThrow().volume());
+                            ctx.resources().hold("observer ship guard", () -> ctx.stage().clearObserverGuard());
+                        });
+                    }
                     run.beat("Arena: " + site.orElseThrow() + " (" + plan.spanX() + " x " + plan.spanZ()
                             + " blocks, pads at y=" + site.orElseThrow().padY() + "; " + loading.value.chunks().size()
                             + " chunks kept loaded)");

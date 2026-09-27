@@ -8,7 +8,7 @@ here registers a component, and nothing here decides an outcome: it only says wh
 Usage:
   combat-scenario-layout.py resolute <origin "x,y,z">
       The Resolute's fitting-out, relative to the cascade hull's shipyard origin that
-      `/voidcraftdev fixture cascade` reports: the port weapons pod, the roof bridge, and the main
+      `/voidcraftdev fixture cascade` reports: the starboard weapons pod, the roof bridge, and the main
       engines. docs/combat-scenario.md names every cell.
   combat-scenario-layout.py raider <plate-centre "x,y,z"> <launcher-height> <launcher-z>
       The raider, relative to its assembled plate's centre cell: the armoured wall, its ballast, its
@@ -55,8 +55,8 @@ def fill(low, high, block):
 # The Resolute: Issue #31's cascade hull, fitted out for a fight.
 # ---------------------------------------------------------------------------
 
-# The port weapons pod: a plate of power at x = -1 outside the port armour, three reactor cores in it,
-# and the mounts standing one cell further out at x = -2 facing west (port). High on the flank, so
+# The starboard weapons pod: a plate of power at x = -1 outside the starboard armour, three reactor cores in it,
+# and the mounts standing one cell further out at x = -2 facing west (starboard). High on the flank, so
 # the return torpedo's four-cell blast at the Deck 6 armour cell (0, 11, 4) does not reach it.
 POD_PLATE = [(-1, y, z) for y in range(14, 23) for z in range(-3, 4)]
 POD_REACTORS = [(-1, 16, -1), (-1, 16, 0), (-1, 16, 1)]

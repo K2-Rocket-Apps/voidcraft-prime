@@ -22,10 +22,13 @@ class ShipAttitudeTest {
     }
 
     @Test
-    @DisplayName("a level 90-degree turn changes only heading")
+    @DisplayName("a level 90-degree turn changes only heading, which rises on a turn to starboard")
     void yawChangesOnlyHeading() {
+        // A positive rotation about +Y swings the bow toward +X, port: a left turn, so 270 like a compass.
         ShipAttitude attitude = ShipAttitude.fromShipToWorld(new Matrix4d().rotateY(Math.toRadians(90)));
-        assertEquals(90.0, attitude.headingDegrees(), 1e-6);
+        assertEquals(270.0, attitude.headingDegrees(), 1e-6);
+        assertEquals(90.0, ShipAttitude.fromShipToWorld(new Matrix4d().rotateY(Math.toRadians(-90)))
+                .headingDegrees(), 1e-6, "a quarter turn to starboard reads 90");
         assertEquals(0.0, attitude.pitchDegrees(), 1e-6);
         assertEquals(0.0, attitude.rollDegrees(), 1e-6);
     }

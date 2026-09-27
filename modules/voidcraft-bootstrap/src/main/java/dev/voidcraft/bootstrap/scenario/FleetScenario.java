@@ -1,0 +1,418 @@
+package dev.voidcraft.bootstrap.scenario;
+
+import dev.voidcraft.application.damage.DamageClaim;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.actor.ActorKeys;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.power.PowerConsumerShare;
+import dev.voidcraft.model.power.PowerShedReason;
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.shield.ShieldRegionState;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.station.StationRoles;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * {@code /voidcraftdev scenario fleet [count]}: you, alone on the <i>Endeavour</i>, against a
+ * number of corvettes you choose — five unless you say otherwise, one to eight.
+ *
+ * <p>She is the sandbox's ship with nobody aboard: board her through the starboard airlock and fight
+ * her from her own consoles. The corvettes stand round her, each with its beam turret laid on
+ * her hull. The first is dead ahead, facing her nose to nose, so her own nose turret bears on it
+ * from the start. The rest are off her beams and astern, where she has to turn with Helm to bring
+ * her turret round. Their scripted gunners fire in turn, one shot every {@link #FIRE_GAP_TICKS},
+ * for as long as they can.
+ *
+ * <p>A corvette is out of the fight when its turret can no longer be powered or is gone. Its power
+ * runs down its centre line ({@link ScenarioHulls#corvette}), so a beam down its axis or across its
+ * middle cuts it. The <i>Endeavour</i> is lost when her last warp core is. Both are read from
+ * committed state; the scenario decides only when a corvette's gunner presses Fire.
+ */
+public final class FleetScenario implements ScenarioDefinition {
+
+    /** The target every warp core is capped at, below what one can shed (#241). */
+    static final int CORE_CAP_WATTS = 450;
+
+    /** The fewest, the most, and the default number of corvettes. */
+    static final ScenarioSize SIZE = new ScenarioSize("enemy ships", 1, 8, 5);
+
+    /** How often one corvette fires, in turn: with five, each fires about every eight seconds. */
+    static final int FIRE_GAP_TICKS = 30;
+
+    /** How often the battle is scored. */
+    static final int SCORE_PERIOD_TICKS = 10;
+
+    /** Consecutive scores a turret must be starved before its corvette is called out: half a second. */
+    static final int STARVED_CHECKS = 3;
+
+    /** How long one battle step runs before renewing itself, inside a step's longest timeout. */
+    static final int HOLD_TICKS = 5_000;
+
+    /** When the battle is called undecided: a quarter of an hour of the simulation's time. */
+    static final int MAX_BATTLE_TICKS = 18_000;
+
+    static final String ENDEAVOUR = SandboxScenario.ENDEAVOUR;
+
+    /**
+     * Where each corvette stands, in the order they are added: its bearing from its aim point on the
+     * Endeavour (0 due west, 90 due north, 180 due east, 270 due south), how far off, and the cell
+     * of hers it is laid on, in her blueprint's frame. Her bow is {@code +Z}; her port side is
+     * {@code +X} (ADR-0062), so the corvettes to the west are on her starboard side.
+     */
+    record Station(String where, double bearing, double standoff, BlockCell aim) {
+    }
+
+    static final List<Station> STATIONS = List.of(
+            new Station("dead ahead", 270.0, 70.0, new BlockCell(0, 3, 24)),
+            new Station("off her starboard beam", 0.0, 58.0, new BlockCell(-9, 3, 7)),
+            new Station("off her port beam", 180.0, 58.0, new BlockCell(9, 3, 7)),
+            new Station("dead astern", 90.0, 64.0, new BlockCell(-2, 3, -15)),
+            new Station("off her starboard quarter", 0.0, 78.0, new BlockCell(-9, 3, -9)),
+            new Station("off her port bow", 180.0, 78.0, new BlockCell(9, 3, 18)),
+            new Station("off her starboard bow", 0.0, 78.0, new BlockCell(-9, 3, 18)),
+            new Station("off her port quarter", 180.0, 78.0, new BlockCell(9, 3, -9)));
+
+    @Override
+    public String id() {
+        return "fleet";
+    }
+
+    @Override
+    public String title() {
+        return "FLEET ACTION";
+    }
+
+    @Override
+    public String summary() {
+        return "you alone on the Endeavour against corvettes laid on her from every side: board her, turn her"
+                + " to bring her turret to bear, and disable them before they disable her";
+    }
+
+    @Override
+    public ArenaPlan arena() {
+        return new ArenaPlan(-112, 112, -104, 120, 28);
+    }
+
+    @Override
+    public boolean guardsArena() {
+        return false;
+    }
+
+    @Override
+    public Optional<ScenarioSize> size() {
+        return Optional.of(SIZE);
+    }
+
+    @Override
+    public List<ScenarioStep> script(ScenarioRun run) {
+        int count = run.context().size() > 0 ? run.context().size() : SIZE.defaultValue();
+        CrewedShip endeavour = new CrewedShip(ENDEAVOUR);
+        SandboxScenario.Keeper keeper = new SandboxScenario.Keeper();
+        List<CrewedShip> corvettes = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            corvettes.add(new CrewedShip(name(i)));
+        }
+        Battle battle = new Battle(count);
+        run.monitor(CombatSteps.narrator(endeavour));
+        run.monitor(keeper::observe);
+
+        List<ScenarioStep> steps = new ArrayList<>();
+        steps.add(ScenarioBuild.survey());
+        steps.addAll(SandboxScenario.endeavour(endeavour));
+        for (int i = 0; i < count; i++) {
+            steps.addAll(corvette(i));
+        }
+        for (int i = 0; i < count; i++) {
+            CrewedShip corvette = corvettes.get(i);
+            String key = ScenarioShip.keyOf(name(i));
+            steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, key + "-board", corvette,
+                    EnumSet.of(CombatSteps.Station.TACTICAL, CombatSteps.Station.ENGINEERING)));
+            steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, key + "-cores", corvette, CORE_CAP_WATTS));
+        }
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "claims", "scope who may hit whom",
+                r -> claims(r, endeavour, corvettes)));
+        steps.add(keeper.find(endeavour));
+        steps.add(ScenarioStep.await(ScenarioLifecycle.SETUP, "endeavour-shields", "the Endeavour's shields to charge",
+                1_200, r -> charged(r.context(), endeavour),
+                r -> new ScenarioReadouts(r.context().systems()).shieldSummary(endeavour.ship(r.context()).key())));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "briefing", "tell the player where everything is",
+                r -> briefing(r, endeavour, count)));
+
+        steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "open-fire", "open fire", r -> {
+            battle.startedAt = r.elapsedTicks();
+            r.beat("OPEN FIRE: " + count + " corvette" + (count == 1 ? "" : "s") + " engage the " + ENDEAVOUR
+                    + ", one shot every " + FIRE_GAP_TICKS / 20.0 + " s in turn");
+        }));
+        steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "battle", "the battle to be decided", HOLD_TICKS + 1,
+                r -> { },
+                r -> fight(r, endeavour, corvettes, battle),
+                r -> battle.standing()));
+        return steps;
+    }
+
+    static String name(int index) {
+        return "Corvette " + (index + 1);
+    }
+
+    // ------------------------------------------------------------------ setup
+
+    /** One corvette, measured from the Endeavour's frame, padded, built laid on her, and fitted. */
+    private static List<ScenarioStep> corvette(int index) {
+        Station station = STATIONS.get(index);
+        String name = name(index);
+        String key = ScenarioShip.keyOf(name);
+        BlockFacing facing = FleetGeometry.facingFrom(station.bearing());
+        BlockCell[] plate = new BlockCell[1];
+        WorldPoint[] aim = new WorldPoint[1];
+        List<ScenarioStep> steps = new ArrayList<>();
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, key + "-place", "measure where " + name + " stands", r -> {
+            ScenarioContext ctx = r.context();
+            ScenarioShip endeavour = ctx.ship(ENDEAVOUR);
+            aim[0] = new ScenarioReadouts(ctx.systems()).world(endeavour, endeavour.local(station.aim()))
+                    .orElseThrow(() -> new ScenarioException(ENDEAVOUR + " has no readable frame"));
+            plate[0] = FleetGeometry.plateOnBearing(ctx.requireSite(), aim[0], station.bearing(),
+                    station.standoff(), 0);
+        }));
+        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, key + "-pad",
+                r -> FleetGeometry.corvettePad(plate[0], facing)));
+        steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, name, r -> plate[0],
+                (r, ship) -> ship.plateCentre(),
+                (r, ship) -> {
+                    var frame = new ScenarioReadouts(r.context().systems()).frame(ship)
+                            .orElseThrow(() -> new ScenarioException(name + " has no frame"));
+                    return ScenarioHulls.corvette(FleetGeometry.corvetteLayout(frame, ship.plateCentre(), aim[0],
+                            facing)).turned(facing);
+                },
+                ScenarioBuild.fitted(List.of(StationRoles.TACTICAL, StationRoles.ENGINEERING),
+                        WeaponTypes.BEAM_MOUNT, 1, PowerTypes.GENERATOR, 2, ShieldEmitterTypes.EMITTER, 1)));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, key + "-built", "announce " + name, r -> r.beat(name
+                + " on station " + station.where() + ", " + Math.round(station.standoff()) + " m off, turret laid on"
+                + " the " + ENDEAVOUR)));
+        return steps;
+    }
+
+    /**
+     * Who may damage whom: the player, and nobody else, may damage a corvette; the corvettes'
+     * gunners, and the player, may damage the Endeavour. With no player, only the corvettes fight.
+     */
+    private static void claims(ScenarioRun run, CrewedShip endeavour, List<CrewedShip> corvettes) {
+        ScenarioContext ctx = run.context();
+        Set<ActorKey> gunners = new LinkedHashSet<>();
+        for (CrewedShip corvette : corvettes) {
+            if (corvette.gunner != null) {
+                gunners.add(corvette.gunner.actor());
+            }
+        }
+        Optional<UUID> player = ctx.request().player();
+        ActorKey owner = player.map(ActorKeys::fromUuid).orElseGet(() -> gunners.iterator().next());
+        Set<ActorKey> allies = new LinkedHashSet<>(gunners);
+        allies.remove(owner);
+        try {
+            ctx.systems().protection().scoped().grant(ctx.scope(), endeavour.ship(ctx).key(),
+                    new DamageClaim(owner, allies), ctx.systems().protection().fileClaims());
+            if (player.isPresent()) {
+                for (CrewedShip corvette : corvettes) {
+                    ctx.systems().protection().scoped().grant(ctx.scope(), corvette.ship(ctx).key(),
+                            new DamageClaim(owner, Set.of()), ctx.systems().protection().fileClaims());
+                }
+            } else {
+                run.beat("No player started this run, so nobody may damage the corvettes");
+            }
+        } catch (IllegalStateException refused) {
+            throw new ScenarioException(refused.getMessage());
+        }
+        for (CrewedShip corvette : corvettes) {
+            ShipKey key = corvette.ship(ctx).key();
+            ctx.systems().damage().watch(key);
+            ctx.resources().hold(corvette + " damage watch", () -> ctx.systems().damage().forget(key));
+        }
+        run.note("damage claims scoped to " + ctx.scope() + " for " + owner);
+    }
+
+    private static void briefing(ScenarioRun run, CrewedShip endeavour, int count) {
+        ScenarioContext ctx = run.context();
+        ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
+        ScenarioShip ship = endeavour.ship(ctx);
+        WorldPoint door = read.world(ship, ship.local(EndeavourHull.OUTER_DOOR.get(0)))
+                .orElseThrow(() -> new ScenarioException(ENDEAVOUR + " has no readable frame"));
+        run.beat(String.format(Locale.ROOT, "%s is yours, with nobody else aboard. Board through the starboard airlock"
+                + " at %.0f %.0f %.0f: walk up to the outer door and the lock cycles you in.", ENDEAVOUR, door.x(),
+                door.y(), door.z()));
+        StringBuilder where = new StringBuilder();
+        for (int i = 0; i < count; i++) {
+            where.append(i == 0 ? "" : "; ").append(name(i)).append(' ').append(STATIONS.get(i).where());
+        }
+        run.beat(count + " corvette" + (count == 1 ? "" : "s") + " stand round her: " + where + ".");
+        run.beat("Her nose turret bears on " + name(0) + " from the start. For the others, turn her with Helm's yaw"
+                + " keys until her nose points at one, then designate it and fire from Tactical. A corvette is out"
+                + " when its turret loses power: cut the power line down its middle.");
+        run.beat("Engineering moves shield power between faces as they take fire. /voidcraftdev scenario status"
+                + " lists every ship's shields.");
+    }
+
+    // ------------------------------------------------------------------ the battle
+
+    /** The battle's running score. */
+    static final class Battle {
+        final int count;
+        final boolean[] out;
+        final int[] starved;
+        long startedAt;
+        long lastShot = Long.MIN_VALUE / 2;
+        int next;
+        int shots;
+        String lastScore = "";
+
+        Battle(int count) {
+            this.count = count;
+            this.out = new boolean[count];
+            this.starved = new int[count];
+        }
+
+        int disabled() {
+            int total = 0;
+            for (boolean each : out) {
+                total += each ? 1 : 0;
+            }
+            return total;
+        }
+
+        String standing() {
+            return disabled() + " of " + count + " corvettes disabled, " + shots + " shots fired at the "
+                    + ENDEAVOUR + (lastScore.isEmpty() ? "" : "; " + lastScore);
+        }
+    }
+
+    private static StepOutcome fight(ScenarioRun run, CrewedShip endeavour, List<CrewedShip> corvettes,
+            Battle battle) {
+        ScenarioContext ctx = run.context();
+        ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
+        long now = run.elapsedTicks();
+        if (now % SCORE_PERIOD_TICKS == 0) {
+            for (int i = 0; i < corvettes.size(); i++) {
+                if (battle.out[i]) {
+                    continue;
+                }
+                Optional<String> why = outOfTheFight(ctx, corvettes.get(i));
+                battle.starved[i] = why.isPresent() ? battle.starved[i] + 1 : 0;
+                boolean gone = why.isPresent() && why.orElseThrow().contains("destroyed");
+                if (why.isPresent() && (battle.starved[i] >= STARVED_CHECKS || gone)) {
+                    battle.out[i] = true;
+                    run.beat(name(i) + " is OUT of the fight: " + why.orElseThrow() + " ("
+                            + battle.disabled() + " of " + battle.count + ")");
+                }
+            }
+            battle.lastScore = ENDEAVOUR + " " + read.shieldSummary(endeavour.ship(ctx).key());
+            if (battle.disabled() == battle.count) {
+                run.outcome(String.format(Locale.ROOT, "VICTORY: the %s disabled all %d corvette%s in %d s; %s",
+                        ENDEAVOUR, battle.count, battle.count == 1 ? "" : "s", (now - battle.startedAt) / 20,
+                        hullReport(read, endeavour.ship(ctx).key())));
+                return StepOutcome.DONE;
+            }
+            if (read.generators(endeavour.ship(ctx).key()).isEmpty()) {
+                run.outcome(String.format(Locale.ROOT, "DEFEAT: the %s's last warp core is gone after %d s, with"
+                        + " %d of %d corvettes disabled", ENDEAVOUR, (now - battle.startedAt) / 20, battle.disabled(),
+                        battle.count));
+                return StepOutcome.DONE;
+            }
+            if (now - battle.startedAt >= MAX_BATTLE_TICKS) {
+                run.outcome(String.format(Locale.ROOT, "UNDECIDED after %d s: %d of %d corvettes disabled; %s",
+                        (now - battle.startedAt) / 20, battle.disabled(), battle.count,
+                        hullReport(read, endeavour.ship(ctx).key())));
+                return StepOutcome.DONE;
+            }
+        }
+        if (now - battle.lastShot >= FIRE_GAP_TICKS) {
+            for (int tried = 0; tried < corvettes.size(); tried++) {
+                int index = (battle.next + tried) % corvettes.size();
+                if (battle.out[index]) {
+                    continue;
+                }
+                battle.next = index + 1;
+                battle.lastShot = now;
+                CrewAction press = ctx.crew().fire(corvettes.get(index).gunner());
+                if (press.refusedLocally().isEmpty()) {
+                    battle.shots++;
+                }
+                run.note(name(index) + " " + press.describe());
+                break;
+            }
+        }
+        return run.stepElapsedTicks() >= HOLD_TICKS ? StepOutcome.goTo("battle") : StepOutcome.CONTINUE;
+    }
+
+    /**
+     * Why a corvette's turret cannot fight right now, read from committed state: it is gone, or it
+     * has spent its charge and asks for power that the allocation serves none of. A full turret asks
+     * for nothing and can still fire, so it is never starved; the battle calls a corvette out only
+     * once it has been starved at {@link #STARVED_CHECKS} scores in a row.
+     *
+     * @return the reason, or empty while it can still fight
+     */
+    static Optional<String> outOfTheFight(ScenarioContext ctx, CrewedShip corvette) {
+        ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
+        ShipKey ship = corvette.ship(ctx).key();
+        if (!read.allocationReadable(ship)) {
+            return Optional.empty();
+        }
+        Optional<ComponentKey> turret = corvette.weapon(ctx);
+        if (turret.isEmpty()) {
+            return Optional.of("its beam turret is destroyed");
+        }
+        if (read.weaponReady(ship, turret.orElseThrow()) || read.weaponCooling(ship, turret.orElseThrow())) {
+            return Optional.empty();
+        }
+        Optional<PowerConsumerShare> share = read.share(ship, turret.orElseThrow());
+        if (share.isEmpty() || share.orElseThrow().demand() == 0 || share.orElseThrow().served() > 0) {
+            return Optional.empty();
+        }
+        if (read.generators(ship).isEmpty()) {
+            return Optional.of("both its warp cores are destroyed");
+        }
+        return Optional.of(share.orElseThrow().reason() == PowerShedReason.ISOLATED
+                ? "its power line is cut; the turret is isolated from its warp cores"
+                : "its turret is served 0 W (" + share.orElseThrow().reason() + ")");
+    }
+
+    private static String hullReport(ScenarioReadouts read, ShipKey endeavour) {
+        ScenarioDamageLedger.Tally hull = read.damage(endeavour);
+        ScenarioDamageLedger.ShieldTally shields = read.shieldTally(endeavour);
+        return String.format(Locale.ROOT, "her shields absorbed %d hit(s) and fell %d time(s); %d block(s) of her"
+                + " hull destroyed and %d cell(s) damaged", shields.hits(), shields.collapses(), hull.blocksRemoved(),
+                hull.cellsDamaged());
+    }
+
+    /** Whether every face of hers with an emitter is charged to capacity. */
+    private static boolean charged(ScenarioContext ctx, CrewedShip endeavour) {
+        Optional<Map<ShieldRegion, ShieldRegionState>> regions = new ScenarioReadouts(ctx.systems())
+                .shields(endeavour.ship(ctx).key()).map(bank -> bank.regions());
+        if (regions.isEmpty()) {
+            return false;
+        }
+        int faces = 0;
+        for (ShieldRegionState state : regions.orElseThrow().values()) {
+            if (state.emitters().isEmpty()) {
+                continue;
+            }
+            faces++;
+            if (state.collapsed() || state.capacity() <= 0.0 || state.charge() < state.capacity() * 0.99) {
+                return false;
+            }
+        }
+        return faces == ShieldRegion.values().length;
+    }
+}

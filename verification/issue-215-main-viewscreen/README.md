@@ -86,3 +86,12 @@ text, and reduced-motion treatment under the stated scenarios. It does not estab
 with shader mods, every GPU, general server performance, or entity/chunk visibility rules beyond
 the source/test guarantees: the pass never sends a request and only renders the client level that
 is already loaded.
+
+**Correction (2026-09-27).** The committed frames predate four renderer fixes recorded in
+[`docs/viewscreen.md`](../../docs/viewscreen.md) ("What the exterior pass must do"): the pass drew
+every exterior looking due north, clipped terrain at 128 m, left the picture transparent where
+nothing was drawn and drew it without depth testing, and turned each tile's slice upside down.
+None of these could show here. The fixture camera's view happened to agree with an unrotated pass, a 2.7-degree
+yaw is too small to tell a rotating view from a fixed one, and a 2×2 panel's flipped tiles look
+like a plausible scene. `verification/sandbox-tour/` is where a south-facing camera on a real hull
+now shows the fixed pass. Re-capture this set before citing it for orientation.

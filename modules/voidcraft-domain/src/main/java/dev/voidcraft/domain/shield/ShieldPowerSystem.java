@@ -20,6 +20,7 @@ import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.shield.ShieldAlarmCause;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldFault;
 import dev.voidcraft.model.shield.ShieldFaultCode;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
@@ -653,6 +654,42 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
     }
 
     /**
+     * Commands the colour of the ship's shield bubble (ADR-0063 D13). Tactical's control; the whole
+     * ship has one bubble, so this names no region.
+     *
+     * <p>A CLIENT origin is refused before any state is read, exactly as every other shield command
+     * is. The colour is written even when it is already the bank's, as every desired-state command
+     * here writes what it was asked to: the bank then holds the requested colour, and the next
+     * impact carries it. Nothing the field simulates reads the colour.
+     *
+     * @param origin who is asking
+     * @param ship the incarnation
+     * @param colour the commanded colour
+     * @return the applied colour, or a named fault
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public ShieldResult<ShieldColour> setColour(
+            ShieldCommandOrigin origin, ShipHandle ship, ShieldColour colour) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(colour, "colour");
+        if (origin == ShieldCommandOrigin.CLIENT) {
+            return ShieldResult.unavailable(
+                    ShieldFault.of(ShieldFaultCode.UNAUTHORIZED_ORIGIN, ship));
+        }
+        ShieldResult<ShieldBankSnapshot> bank = liveBank(ship);
+        if (!bank.isAvailable()) {
+            return ShieldResult.unavailable(bank.fault().orElseThrow());
+        }
+        ShieldResult<ShieldBankSnapshot> replaced = shields.setColour(
+                ship.ship(), bank.orElseThrow().revision(), colour);
+        if (!replaced.isAvailable()) {
+            return ShieldResult.unavailable(replaced.fault().orElseThrow());
+        }
+        return ShieldResult.of(colour);
+    }
+
+    /**
      * SERVER-origin privileged impact stimulus: resolves one Issue #22 frequency-warfare hit
      * against a region's actual committed state and commits the outcome at once, the same
      * immediate-apply shape {@link #injectHeat} uses. Standing in for the weapon integration
@@ -783,10 +820,13 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
         }
         ShieldImpactOutcome outcome = planned.outcome();
         long sequence = previousSequence.orElse(0L) + 1L;
+        // validateImpact has just proved the bank exists at the planned revision, so this is the
+        // colour of the bank the impact was resolved against.
+        ShieldColour colour = shields.snapshot(planned.ship().ship()).orElseThrow().colour();
         ShieldImpactEvent event = new ShieldImpactEvent(
                 planned.ship().ship(), planned.region(), planned.anchor(),
                 outcome.bypassPermille(), outcome.absorbedEnergy(),
-                outcome.severity(), outcome.collapsedThisImpact(), tick, sequence);
+                outcome.severity(), outcome.collapsedThisImpact(), colour, tick, sequence);
         ShieldResult<ShieldSystem.RegionTransaction> replaced = shields.applyRegionTransaction(
                 planned.ship().ship(),
                 planned.expectedBankRevision(),
@@ -953,6 +993,15 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
     }
 
     private ShieldResult<ShieldRegionState> liveRegion(ShipHandle ship, ShieldRegion region) {
+        ShieldResult<ShieldBankSnapshot> bank = liveBank(ship);
+        if (!bank.isAvailable()) {
+            return ShieldResult.unavailable(bank.fault().orElseThrow());
+        }
+        return ShieldResult.of(bank.orElseThrow().region(region));
+    }
+
+    /** The bank of a live incarnation, or why there is none to command. */
+    private ShieldResult<ShieldBankSnapshot> liveBank(ShipHandle ship) {
         ShipHandle live = liveHandles.get(ship.ship());
         if (live == null) {
             return ShieldResult.unavailable(ShieldFault.of(ShieldFaultCode.SHIP_NOT_LOADED, ship));
@@ -960,11 +1009,7 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
         if (!live.epoch().equals(ship.epoch())) {
             return ShieldResult.unavailable(ShieldFault.of(ShieldFaultCode.EPOCH_SUPERSEDED, ship));
         }
-        ShieldResult<ShieldBankSnapshot> bank = shields.snapshot(ship.ship());
-        if (!bank.isAvailable()) {
-            return ShieldResult.unavailable(bank.fault().orElseThrow());
-        }
-        return ShieldResult.of(bank.orElseThrow().region(region));
+        return shields.snapshot(ship.ship());
     }
 
     private List<ComponentKey> operationalEmitters(ShipKey ship, ShieldRegionState state) {

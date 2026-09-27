@@ -9,6 +9,9 @@ import dev.voidcraft.client.bridge.ConsoleSpacing;
 import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.client.bridge.ConsoleTypography;
 import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.client.bridge.EngineeringConsoleLayout;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -29,6 +32,10 @@ import net.minecraft.world.entity.player.Inventory;
  * {@link ConsolePalette}) rather than screen-private constants, and every string is a translation
  * key alongside {@link HelmConsoleScreen}'s own.
  *
+ * <p><b>Two columns, sized from the labels</b> ({@link EngineeringConsoleLayout}): reactor readouts
+ * and commands on the left, shield allocation on the right, so the whole panel fits a 240-pixel GUI
+ * and no button label is ever cut short.
+ *
  * <p><b>Shield allocation is write-only here.</b> Engineering's own station detail
  * ({@code EngineeringStationProjection}) carries no shield state — that is Tactical's
  * {@code TacticalStationProjection}, gated on {@code SHIELDS}, which Engineering's seat does not
@@ -44,12 +51,6 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
     private static final int HEADING_COLOR = 0xFFFFD080;
     private static final int HEAT_WARNING_PERMILLE = 700;
     private static final int HEAT_CRITICAL_PERMILLE = 1000;
-
-    private static final int ALLOCATION_LABEL_Y = 196;
-    private static final int ALLOCATION_ROWS_Y = ALLOCATION_LABEL_Y + ConsoleSpacing.ROW_HEIGHT;
-    private static final int ALLOCATION_ROW_HEIGHT = 22;
-    private static final int ALLOCATION_BUTTON_HEIGHT = 18;
-    private static final int ALLOCATION_BUTTON_WIDTH = 44;
 
     private static final String[] MODE_KEYS = {
         "voidcraft.engineering.mode.running",
@@ -68,6 +69,30 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         "voidcraft.alert.nominal", "voidcraft.alert.caution", "voidcraft.alert.warning", "voidcraft.alert.critical",
     };
 
+    /** The reactor command buttons, in the order the layout flows them onto rows. */
+    private static final String[] REACTOR_KEYS = {
+        "voidcraft.engineering.scram",
+        "voidcraft.engineering.shutdown",
+        "voidcraft.engineering.restart",
+        "voidcraft.engineering.flush",
+        "voidcraft.engineering.target_down",
+        "voidcraft.engineering.target_up",
+        "voidcraft.engineering.target_auto",
+    };
+
+    private static final int[] REACTOR_BUTTON_IDS = {
+        BridgeStationBlockEntity.BUTTON_REACTOR_SCRAM,
+        BridgeStationBlockEntity.BUTTON_REACTOR_SHUTDOWN,
+        BridgeStationBlockEntity.BUTTON_REACTOR_RESTART,
+        BridgeStationBlockEntity.BUTTON_REACTOR_FLUSH,
+        BridgeStationBlockEntity.BUTTON_REACTOR_TARGET_DOWN,
+        BridgeStationBlockEntity.BUTTON_REACTOR_TARGET_UP,
+        BridgeStationBlockEntity.BUTTON_REACTOR_TARGET_AUTO,
+    };
+
+    private EngineeringConsoleLayout layout = EngineeringConsoleLayout.of(
+            List.of(), 0, 0, ShieldRegion.values().length);
+
     /**
      * @param menu the synced menu
      * @param inventory the viewing player's inventory
@@ -75,61 +100,45 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
      */
     public EngineeringConsoleScreen(EngineeringConsoleMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, Component.translatable("screen.voidcraft.engineering_console.title"));
-        this.imageWidth = 216;
-        this.imageHeight = ALLOCATION_ROWS_Y + ShieldRegion.values().length * ALLOCATION_ROW_HEIGHT
-                + ConsoleSpacing.PANEL_PADDING;
+        this.imageWidth = EngineeringConsoleLayout.WIDTH;
+        this.imageHeight = layout.height();
         this.inventoryLabelY = Integer.MIN_VALUE;
         this.titleLabelY = Integer.MIN_VALUE;
     }
 
     @Override
     protected void init() {
+        // The layout needs the font, which the screen only has once it is initialised; it is laid out
+        // here, before super.init() centres the panel, so the centring uses the real height.
+        List<Integer> reactorWidths = new ArrayList<>(REACTOR_KEYS.length);
+        for (String key : REACTOR_KEYS) {
+            reactorWidths.add(font.width(Component.translatable(key)));
+        }
+        layout = EngineeringConsoleLayout.of(reactorWidths,
+                font.width(Component.translatable("voidcraft.engineering.shield_allocation.low")),
+                font.width(Component.translatable("voidcraft.engineering.shield_allocation.high")),
+                ShieldRegion.values().length);
+        this.imageWidth = layout.width();
+        this.imageHeight = layout.height();
         super.init();
-        int left = leftPos;
-        int top = topPos;
-        addRenderableWidget(button(left + 10, top + 140, 60, "voidcraft.engineering.scram",
-                BridgeStationBlockEntity.BUTTON_REACTOR_SCRAM, 0xFFB03030));
-        addRenderableWidget(button(left + 74, top + 140, 60, "voidcraft.engineering.shutdown",
-                BridgeStationBlockEntity.BUTTON_REACTOR_SHUTDOWN, 0xFF505860));
-        addRenderableWidget(button(left + 138, top + 140, 60, "voidcraft.engineering.restart",
-                BridgeStationBlockEntity.BUTTON_REACTOR_RESTART, 0xFF308050));
-        addRenderableWidget(button(left + 10, top + 164, 60, "voidcraft.engineering.flush",
-                BridgeStationBlockEntity.BUTTON_REACTOR_FLUSH, 0xFF3070A0));
-        addRenderableWidget(button(left + 74, top + 164, 30, "voidcraft.engineering.target_down",
-                BridgeStationBlockEntity.BUTTON_REACTOR_TARGET_DOWN, 0xFF505860));
-        addRenderableWidget(button(left + 106, top + 164, 30, "voidcraft.engineering.target_up",
-                BridgeStationBlockEntity.BUTTON_REACTOR_TARGET_UP, 0xFF505860));
-        addRenderableWidget(button(left + 138, top + 164, 60, "voidcraft.engineering.target_auto",
-                BridgeStationBlockEntity.BUTTON_REACTOR_TARGET_AUTO, 0xFF505860));
-
-        int allocationButtonX = left + imageWidth - ConsoleSpacing.PANEL_PADDING
-                - (2 * ALLOCATION_BUTTON_WIDTH + 2);
+        for (int i = 0; i < REACTOR_KEYS.length; i++) {
+            EngineeringConsoleLayout.Rect rect = layout.reactorButtons().get(i);
+            addRenderableWidget(button(rect, REACTOR_KEYS[i], REACTOR_BUTTON_IDS[i]));
+        }
         for (ShieldRegion region : ShieldRegion.values()) {
-            int rowTop = top + ALLOCATION_ROWS_Y + region.ordinal() * ALLOCATION_ROW_HEIGHT;
-            int buttonY = rowTop + (ALLOCATION_ROW_HEIGHT - ALLOCATION_BUTTON_HEIGHT) / 2;
+            EngineeringConsoleLayout.AllocationRow row = layout.allocationRows().get(region.ordinal());
             int lowId = BridgeStationBlockEntity.BUTTON_ENGINEERING_SHIELD_ALLOCATION_BASE + region.ordinal() * 2;
-            int highId = lowId + 1;
-            addRenderableWidget(allocationButton(
-                    allocationButtonX, buttonY, "voidcraft.engineering.shield_allocation.low", lowId));
-            addRenderableWidget(allocationButton(allocationButtonX + ALLOCATION_BUTTON_WIDTH + 2, buttonY,
-                    "voidcraft.engineering.shield_allocation.high", highId));
+            addRenderableWidget(button(row.low(), "voidcraft.engineering.shield_allocation.low", lowId));
+            addRenderableWidget(button(row.high(), "voidcraft.engineering.shield_allocation.high", lowId + 1));
         }
     }
 
-    private Button button(int x, int y, int width, String translationKey, int buttonId, int accent) {
+    private Button button(EngineeringConsoleLayout.Rect rect, String translationKey, int buttonId) {
         return Button.builder(Component.translatable(translationKey), b -> {
             if (minecraft != null && minecraft.gameMode != null) {
                 minecraft.gameMode.handleInventoryButtonClick(menu.containerId, buttonId);
             }
-        }).bounds(x, y, width, 20).build();
-    }
-
-    private Button allocationButton(int x, int y, String translationKey, int buttonId) {
-        return Button.builder(Component.translatable(translationKey), b -> {
-            if (minecraft != null && minecraft.gameMode != null) {
-                minecraft.gameMode.handleInventoryButtonClick(menu.containerId, buttonId);
-            }
-        }).bounds(x, y, ALLOCATION_BUTTON_WIDTH, ALLOCATION_BUTTON_HEIGHT).build();
+        }).bounds(leftPos + rect.x(), topPos + rect.y(), rect.width(), rect.height()).build();
     }
 
     @Override
@@ -140,8 +149,9 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
 
         ConsoleChrome.panel(graphics, leftPos, topPos, imageWidth, imageHeight, PANEL_BORDER, shipAlertForBorder);
 
-        int left = leftPos + ConsoleSpacing.PANEL_PADDING;
+        int left = leftPos + EngineeringConsoleLayout.LEFT_X;
         int top = topPos + 8;
+        int barWidth = EngineeringConsoleLayout.LEFT_WIDTH;
 
         ConsoleChrome.text(graphics, font, ConsoleTypography.HEADING, title, left, top, HEADING_COLOR);
         if (!present) {
@@ -167,10 +177,10 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, outputLine(ceiling, target), left, y);
         y += ConsoleSpacing.SECTION_GAP;
 
-        ConsoleChrome.bar(graphics, font, left, y, 160, heatPermille, HEAT_WARNING_PERMILLE, HEAT_CRITICAL_PERMILLE,
-                Component.translatable("voidcraft.engineering.heat"), accessibility);
+        ConsoleChrome.bar(graphics, font, left, y, barWidth, heatPermille, HEAT_WARNING_PERMILLE,
+                HEAT_CRITICAL_PERMILLE, Component.translatable("voidcraft.engineering.heat"), accessibility);
         y += ConsoleSpacing.SECTION_GAP + 2;
-        ConsoleChrome.bar(graphics, font, left, y, 160, coolantPermille,
+        ConsoleChrome.bar(graphics, font, left, y, barWidth, coolantPermille,
                 Component.translatable("voidcraft.engineering.coolant"));
         y += ConsoleSpacing.SECTION_GAP + 4;
 
@@ -190,13 +200,16 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, shipConditionLine(shipAlert), left, y,
                 AlertPalette.levelArgb(shipAlert, accessibility));
 
+        int right = leftPos + EngineeringConsoleLayout.RIGHT_X;
         ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
-                Component.translatable("voidcraft.engineering.shield_allocation"), left, topPos + ALLOCATION_LABEL_Y);
+                Component.translatable("voidcraft.engineering.shield_allocation"), right,
+                topPos + layout.allocationHeadingY());
         for (ShieldRegion region : ShieldRegion.values()) {
-            int rowTop = topPos + ALLOCATION_ROWS_Y + region.ordinal() * ALLOCATION_ROW_HEIGHT;
-            int textY = rowTop + (ALLOCATION_ROW_HEIGHT - font.lineHeight) / 2;
+            EngineeringConsoleLayout.AllocationRow row = layout.allocationRows().get(region.ordinal());
+            int textY = topPos + row.top() + (EngineeringConsoleLayout.ALLOCATION_ROW_HEIGHT - font.lineHeight) / 2;
             ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
-                    Component.translatable(keyOf("voidcraft.shields.region", region.name())), left, textY);
+                    Component.translatable(keyOf("voidcraft.shields.region", region.name())),
+                    leftPos + row.labelX(), textY);
         }
     }
 

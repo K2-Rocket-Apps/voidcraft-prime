@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import java.util.HashSet;
 import java.util.Set;
@@ -210,5 +211,35 @@ class ShieldImpactPaletteTest {
         assertThrows(IllegalArgumentException.class,
                 () -> ShieldImpactPalette.desaturatedArgb(
                         ShieldImpactSeverity.OVERLOAD, DEFAULTS, 1.0, Double.NaN));
+    }
+
+    @Test
+    @DisplayName("ADR-0063 D13: each crew colour draws the bubble in its own default-palette colour, blue first")
+    void bubbleColoursInTheDefaultPalette() {
+        assertEquals(0x4DA6FF, ShieldImpactPalette.bubbleRgb(DEFAULTS, ShieldColour.BLUE));
+        assertEquals(0x5CF08A, ShieldImpactPalette.bubbleRgb(DEFAULTS, ShieldColour.GREEN),
+                "green is the reference art's green, the bubble's colour before D13");
+        assertEquals(0xFFB347, ShieldImpactPalette.bubbleRgb(DEFAULTS, ShieldColour.AMBER));
+        assertEquals(0xB57CFF, ShieldImpactPalette.bubbleRgb(DEFAULTS, ShieldColour.VIOLET));
+        int blue = ShieldImpactPalette.bubbleRgb(DEFAULTS, ShieldColour.DEFAULT);
+        assertTrue((blue & 0xFF) > ((blue >> 16) & 0xFF) && (blue & 0xFF) > ((blue >> 8) & 0xFF),
+                "a ship's shields start blue");
+    }
+
+    @Test
+    @DisplayName("colour-safe viewers see the bubble in the Okabe-Ito set, four distinct colours")
+    void bubbleColoursInTheColourSafePalette() {
+        assertEquals(0x56B4E9, ShieldImpactPalette.bubbleRgb(SAFE, ShieldColour.BLUE));
+        assertEquals(0x009E73, ShieldImpactPalette.bubbleRgb(SAFE, ShieldColour.GREEN));
+        assertEquals(0xE69F00, ShieldImpactPalette.bubbleRgb(SAFE, ShieldColour.AMBER));
+        assertEquals(0xCC79A7, ShieldImpactPalette.bubbleRgb(SAFE, ShieldColour.VIOLET));
+        for (AccessibilityConfig config : new AccessibilityConfig[] {DEFAULTS, SAFE}) {
+            Set<Integer> seen = new HashSet<>();
+            for (ShieldColour colour : ShieldColour.values()) {
+                assertTrue(seen.add(ShieldImpactPalette.bubbleRgb(config, colour)), colour + " repeats a colour");
+                assertEquals(0xFF000000 | ShieldImpactPalette.bubbleRgb(config, colour),
+                        ShieldImpactPalette.bubbleArgb(config, colour), "the renderer sets the brightness");
+            }
+        }
     }
 }

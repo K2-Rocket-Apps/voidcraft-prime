@@ -102,7 +102,7 @@ public final class ContactPlotPanel {
     static final String UNKNOWN_KEY = "voidcraft.plot.unknown";
     static final String PAGE_KEY = "voidcraft.plot.page";
     static final String FACTS_KEY = "voidcraft.plot.facts";
-    static final String FACT_SEPARATOR_KEY = "voidcraft.plot.fact_separator";
+    public static final String FACT_SEPARATOR_KEY = "voidcraft.plot.fact_separator";
     static final String FACTS_MORE_KEY = "voidcraft.plot.facts_more";
 
     private ContactPlotPanel() {
@@ -720,7 +720,14 @@ public final class ContactPlotPanel {
         return out;
     }
 
-    static Component factOf(DisclosedField fact) {
+    /**
+     * One disclosed fact in words: a translated name for the field and the value exactly as it was
+     * disclosed. Shared with the Science console, so both surfaces word a fact the same way.
+     *
+     * @param fact the fact
+     * @return its text
+     */
+    public static Component factOf(DisclosedField fact) {
         String key = keyOf("voidcraft.plot.fact", fact.field().name());
         DisclosedValue value = fact.value();
         if (value instanceof DisclosedValue.Existence) {

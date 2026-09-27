@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.alert;
 
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.bridge.ConsoleScreens;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
 import dev.voidcraft.client.alert.ShipAlertBoard;
 import dev.voidcraft.client.alert.ShipAlertPresentation;
@@ -38,6 +39,11 @@ public final class ShipAlertHud {
     private static void render(GuiGraphics graphics, float tickDelta) {
         Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.options.hideGui) {
+            return;
+        }
+        if (ConsoleScreens.isConsole(client.screen)) {
+            // A console's own alert strip shows this list, filtered to the seat; drawn here as well
+            // it sat behind and beside the panel as ghost text (ConsoleScreens).
             return;
         }
         Optional<ShipAlertBoard.Display> display = ShieldImpactClientState.aboard(client.player)

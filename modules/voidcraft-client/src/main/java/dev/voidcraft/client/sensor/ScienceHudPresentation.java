@@ -40,6 +40,7 @@ public final class ScienceHudPresentation {
      * @param progressPermille how far towards the next tier this observer is, 0 to 1000
      * @param uncertaintyBand which band the plot's uncertainty falls in
      * @param uncertaintyBandCount how many bands the scale has
+     * @param disclosed the disclosed facts themselves, for a surface that words each one for itself
      */
     public record ContactRow(
             ContactToken token,
@@ -50,7 +51,13 @@ public final class ScienceHudPresentation {
             ScanTier deepestReachable,
             int progressPermille,
             int uncertaintyBand,
-            int uncertaintyBandCount) {
+            int uncertaintyBandCount,
+            List<DisclosedField> disclosed) {
+
+        public ContactRow {
+            facts = List.copyOf(facts);
+            disclosed = List.copyOf(disclosed);
+        }
     }
 
     /**
@@ -152,7 +159,8 @@ public final class ScienceHudPresentation {
                     progress.deepestReachable(),
                     progress.progressPermille(),
                     progress.uncertaintyBand(),
-                    progress.uncertaintyBandCount())));
+                    progress.uncertaintyBandCount(),
+                    contact.fields())));
         }
         return List.copyOf(rows);
     }

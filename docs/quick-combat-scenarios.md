@@ -11,9 +11,12 @@ pasting or scripting.
 /voidcraftdev scenario dogfight         the flagship: two ships, one fight, one disabled
 /voidcraftdev scenario ambush           three ships: two raiders ambush a patrol ship
 /voidcraftdev scenario damage-control   a hull cascade, the repair, and the comeback
+/voidcraftdev scenario shield-stress    two gunboats drain, collapse and re-collapse a shielded target
+/voidcraftdev scenario sandbox          the Endeavour, every console on her bridge, nobody aboard: fly her yourself
+/voidcraftdev scenario fleet [count]    you alone on the Endeavour against 1-8 corvettes (5 if you give no count)
 /voidcraftdev scenario status           name, elapsed time, phase, the step it is waiting on, crews, cost
 /voidcraftdev scenario stop             ends it and removes everything it built
-/voidcraftdev scenario <name> <x> <y> <z>   from the server console: stage it beside a position
+/voidcraftdev scenario <name> <x> <y> <z> [count]   from the server console: stage it beside a position
 ```
 
 The suite needs permission level 4 (`/op`). One scenario runs at a time. A finished or failed
@@ -48,15 +51,15 @@ pre-empts them, and nothing here is a parallel ship simulation for them to reuse
 2. **Helm.** The pilot presses Forward and then All Stop; the ship slides a dozen metres on the ice
    under its own thrusters, and the scenario waits until it is at rest.
 3. **The raider.** A raider — a twelve-layer armoured wall with two warp cores, a spinal mount, a
-   torpedo launcher and a survey array — is assembled 190 m off the Resolute's port beam, with its
+   torpedo launcher and a survey array — is assembled 190 m off the Resolute's starboard beam, with its
    spinal mount on the line to her Deck 6. Its gunner and engineer take their consoles.
 4. **Sensors and lock.** The Resolute's array finds the raider (BASIC), deepens the contact to
    DEEP, her gunner presses Next Target and the lock settles.
-5. **First volley.** Spinal mount, then a torpedo. The raider's starboard shield collapses and
+5. **First volley.** Spinal mount, then a torpedo. The raider's port shield collapses and
    armour, conduit and plating are destroyed.
 6. **Return fire.** The raider finds, designates and locks the Resolute and returns fire with beam
    and torpedo until one of its hits costs the Resolute a real subsystem: conduits destroyed, the
-   aft power run cut off, thrusters `POWER_STARVED`, `PROPULSION_OFFLINE` on her alert strip.
+   forward power run cut off, thrusters `POWER_STARVED`, `PROPULSION_OFFLINE` on her alert strip.
 7. **Damage control.** Her damage controller works the repair orders the damage commit raised —
    conduits and components first — through `RepairSystem`. Discovery re-authors what was rebuilt,
    the power graph rejoins and the thrusters are fed again.
@@ -73,8 +76,8 @@ pre-empts them, and nothing here is a parallel ship simulation for them to reuse
 
 `/voidcraftdev scenario ambush` — three ships.
 
-The *Warden* (the same fitted hull) is on patrol. *Raider A* stands 190 m off her port beam with
-its spinal mount on her Deck 6; *Raider B* stands 190 m out, 28 degrees round toward her bow, where
+The *Warden* (the same fitted hull) is on patrol. *Raider A* stands 190 m off her starboard beam with
+its spinal mount on her Deck 6; *Raider B* stands 190 m out, 28 degrees round toward her stern, where
 its guided rounds have to turn in. Her array plots both contacts. Both raiders lock her and open
 fire together — two torpedoes and a beam in the air at once, from two bearings. She answers Raider
 A with beam and torpedo, repairs whatever the ambush cut, then her gunner presses Next Target until
@@ -87,30 +90,149 @@ knowledge; a designation cycled between them with the console's own Next Target;
 raiders committed against one hull — attributed by the damage pipeline's own cause references, so
 a shot is counted only if the plan it caused committed; and at least two rounds in flight at once.
 The run fails if either raider's hits never land. The outcome names the shield regions each
-raider struck; at 28 degrees both usually strike the Warden's PORT region, and the scenario reports
+raider struck; at 28 degrees both usually strike the Warden's STARBOARD region, and the scenario reports
 that rather than claiming otherwise.
 
 ## Damage Control
 
 `/voidcraftdev scenario damage-control` — the internal cascade and the comeback.
 
-The Resolute is at stations when a raider opens fire from her port beam. Its spinal mount collapses
-her port shield and walks through the Deck 6 armour toward the one conduit that feeds Deck 6 port
+The Resolute is at stations when a raider opens fire from her starboard beam. Its spinal mount collapses
+her starboard shield and walks through the Deck 6 armour toward the one conduit that feeds Deck 6 starboard
 (Issue #31's cascade, designed into this hull), and its torpedo follows. Deck 6 decompresses, the
-aft power run splits off with no generation, and her thrusters on it are starved; her alert strip
+forward power run splits off with no generation, and her thrusters on it are starved; her alert strip
 says `HULL_BREACH`, `DECOMPRESSION`, `PROPULSION_OFFLINE`. Her damage controller
 works the conduit, component and hull-seal orders through `RepairSystem`, the power graph rejoins,
 the pilot presses Forward to prove the repaired thrusters actually take throttle, and her gunner
 locks the raider and returns fire. The outcome is `Resolute RECOVERED`, which requires no actuator
 starved and the return fire's hull damage on the raider.
 
+## Shield stress
+
+`/voidcraftdev scenario shield-stress` — watch a shield work under sustained fire.
+
+The *Bastion* stands on a pad with an uneven field: one emitter on its starboard face, two on its
+port face, one each forward, aft and dorsal, all fed from four generators. Its broadsides are
+hull plating over two layers of belt armour on a solid stone core. The *Hammer* stands 60 m off
+its starboard beam and the *Anvil* 60 m off its port beam, each with a beam turret laid on the middle
+of the wall it faces. Their gunners fire three beams a volley, each whenever the turret is ready —
+the turret's own heat decides how fast that is — for two minutes.
+
+What the chat says, and what you should see from the vantage point it names:
+
+- `Hammer beam -> Bastion: STARBOARD shield absorbed 250 - now 758/1000 (76%); no hull damage committed`
+  — a blue hex-lattice patch lights where the beam met the field, and the charge falls hit by hit:
+  76, 58, 41, 27, 17, 8%. One emitter recharges 4 W a tick; a beam every two seconds puts in more.
+- `Bastion STARBOARD shield COLLAPSED` — the red collapse flash at the point the face gave way, and from
+  then on the Hammer's beams reach the plating: `through to the hull: 1 blocks destroyed` or
+  `armour chipped, no block destroyed`.
+- `Bastion STARBOARD shield back up (4)` ten seconds later — a green shimmer where it went down — and
+  the next beam drives it straight back down, because it came back up nearly empty.
+- The port face takes the same beam from the Anvil and holds, settling around 88%: two
+  emitters recharge 8 W a tick, more than one turret can put in.
+- After each volley, one line lists every face: `FORWARD 1000/1000 (100%) | ... | STARBOARD DOWN, 5.9 s to
+  recovery | PORT 1766/2000 (88%)`. `scenario status` prints the same for every ship.
+
+The outcome names how many hits the starboard face absorbed before it first fell, how often it went
+down, what reached the hull and where the port face held. The run **fails** instead if a block
+is damaged while every face is up, or if the starboard face never falls — so a pass is the proof that
+hull damage only ever came through a downed face. Once the Hammer's beams have dug a crater clean
+through the starboard armour, a beam fired while the face is down goes down that clear line and hits
+nothing (`the beam went through the downed face and down a clear line`), and one fired after the
+face recovers is stopped by the field itself. That second case is the bug this scenario found:
+until now a shot met a shield only where it struck a block, so a charged face let a beam down a
+crater straight through. See [ADR-0063](decisions/0063-shield-balance-impact-localization-and-combat-presentation.md).
+
+## Sandbox — the Endeavour
+
+`/voidcraftdev scenario sandbox` — a real ship, every console on its bridge, nobody at any of them.
+
+The *Endeavour* is built beside you: a 1,900-block starship with a tapered nose, a raised bridge,
+two nacelles on pylons and four main engines. The briefing in chat gives her outer airlock door's
+coordinates. Nothing aboard is a fixture; every console is a placed block bound to her, and every
+system is fed by conduit.
+
+| Where | What | What it does |
+|---|---|---|
+| Bridge, front wall | main viewscreen (7 × 3) | shows the nose hull camera's view; right-click it for full screen |
+| Bridge, forward left | **Helm** | Forward, turns, All Stop — she really moves on her ice pad |
+| Bridge, forward right | **Tactical** | fire the nose beam turret; designate (Next Target); launch torpedoes at the designation; point defense; shield overcharge; her shield colour (`Shields: BLUE ▸`, blue by default, then green, amber, violet) |
+| Bridge, centre | **Captain** | the Master Systems Display: her whole hull as a hologram, a mode per system ([`ship-systems-display.md`](ship-systems-display.md)) |
+| Bridge, starboard | **Science**, **Damage Control** | sensor modes and contacts; damage and repair readout |
+| Bridge, port | **Engineering**, instrument **viewport** | reactor target, SCRAM, restart, coolant, shield allocation |
+| Engineering, aft | warp core (two cores), storage bank behind a breaker, a second **Engineering** console | |
+| Midships | starboard airlock (controller in the lock's deck), two life-support units | |
+
+**Boarding.** Her hull is sealed and her life support holds pressure, and a pressure door has no
+handle, so the scenario keeps the lock for you: walk up to the outer door and it cycles to let you
+in (a few seconds of pumping, then the door opens for five seconds); step into the lock and it
+cycles you through to the ship; walk up to the inner door from inside and it cycles to let you out.
+Each is the production `airlock.request_cycle` — the pump, the pressure interlock and the doors are
+the airlock system's own. The briefing also prints the hand command
+(`/voidcraftdev airlock cycle <ship> <controller> interior|exterior`).
+
+**Nobody aboard.** During setup an engineer sits at her Engineering console for a moment to cap her
+four warp cores at 450 W each (#241), 1,800 W in all, and then stands down, so every console is free: right-click one and
+it opens for you and takes its lease for you. Nothing else is ever seated. The arena is *not*
+guarded, unlike the scripted fights: you can use every console and break or build anything.
+
+**The drone.** A shielded target drone stands on her beam turret's line, 90 m off her bow: one
+emitter on its face toward her, belt armour behind it. From Tactical, fire until its face collapses,
+then keep firing into the armour. Torpedoes arm after about 150 m, so back her off with Helm before
+launching. To give her damage control work, make the drone shoot back:
+`/voidcraftdev fire <drone> <mount>` (the briefing prints both ids). For this run you — and only
+you — may damage either ship.
+
+It stands until `/voidcraftdev scenario stop`, which removes both ships, their pads and force-loads,
+the damage claims, and puts your game mode back.
+
+## Fleet action — you against the corvettes
+
+`/voidcraftdev scenario fleet` fields five; `/voidcraftdev scenario fleet 3` fields three. Any number
+from 1 to 8 works. The number after the name is the scenario's own size, and a scenario that takes
+none refuses it.
+
+The *Endeavour* is the sandbox's ship with nobody aboard. Board her through the starboard airlock, as
+in the sandbox, and fight her from her own consoles. The corvettes stand round her in this order,
+each with its beam turret laid on her hull:
+
+| # | Where | Facing her from |
+|---|---|---|
+| 1 | dead ahead, 70 m | her bow: nose to nose with her own turret |
+| 2 | off her starboard beam, 58 m | the west |
+| 3 | off her port beam, 58 m | the east |
+| 4 | dead astern, 64 m | her stern |
+| 5–8 | off her quarters and bows, 78 m | west and east, further out |
+
+Their gunners fire in turn, one shot every 1.5 s across the fleet: with five, each fires about every
+eight seconds. Her shields take it face by face. `scenario status` lists every face, and Engineering's
+allocation rows move power to the faces under fire.
+
+**Fighting back.** Her beam turret is fixed on her nose and fires along it, so it bears on Corvette 1
+from the start. For any other corvette, turn her with Helm's yaw keys until her nose points at it.
+Then designate it from Science or Tactical and fire from Tactical. Torpedoes do not arm inside about
+150 m, and every corvette is closer than that.
+
+**Winning.** Each corvette's power runs straight down its centre line: two warp cores, a conduit,
+the turret, all at the height of her own turret. A beam fired back down its line hits the turret,
+and a beam across its middle cuts the line. A corvette is **out** once its turret is destroyed, or
+once it has spent its charge and the allocation serves it nothing for half a second (isolated from
+its cores, or with no cores left). The battle ends in **victory** when every corvette is out, and
+in **defeat** when her last warp core is gone. After fifteen minutes it is called **undecided**.
+Every one of those is read from committed state.
+
+`FleetScenarioIntegrationTest` fights `fleet 3` on every build. It checks all three are built and
+crewed, that their fire reaches her shields, and that a player at her Tactical console puts
+Corvette 1 out while the other two keep fighting. It also checks that stopping gives everything
+back, that `fleet 9` is refused, and that `sandbox 2` is refused.
+
 ## What you see
 
 You are switched to Creative where you stand — never moved, never spectator — so you can fly freely
 and watch both ships from any angle you like; you take no fall, explosion or combat damage while a
 scenario is loose in the world. Nothing about you is used by the fight: you are never seated at a
-console and never a target. While the arena stands, you cannot break or place a block, or open a
-console, anywhere inside it — a best-effort guard against bumping the scenario's own ships and
+console and never a target. While a scripted fight's arena stands (every scenario but `sandbox`),
+you cannot break or place a block, or open a console, anywhere inside it — a best-effort guard against bumping the scenario's own ships and
 consoles by accident, not a precise per-ship check, so it also covers the ice pads and bare ground
 inside the arena's footprint. Everything outside that footprint works normally. Progress arrives as
 chat lines tagged with the scenario, one per event that matters — a shield collapsing, a conduit
@@ -179,4 +301,7 @@ Things worth knowing before you type it in a world you care about:
 | The warp cores' own thermal model | The engineer caps each core at 450 W through the Engineering station, because a placed core cannot shed its declared 1024 W (#241) |
 | — | Ships are created with the Valkyrien Skies assembler item on a stone plate and deleted with `vs delete` by slug, because 2.4.11 publishes no creation or deletion API. Ships are placed once when they are created and never moved by the scenario afterwards |
 | — | You stay in Creative where you already are; nothing about you is used by the fight |
-| — | Damage claims let each side's gunners hit only the other side's ships, never their own side's |
+| — | Damage claims let each side's gunners hit only the other side's ships, never their own side's; in `sandbox`, only you may damage either ship |
+| The airlock cycle, its pump, pressure interlock and doors (`AirlockSystem`) | In `sandbox`, the scenario requests the cycle when you walk up to the lock, as a door sensor would, because a pressure door has no handle; it reads where you stand and never moves you |
+| — | `shield-stress` gunboats and the `sandbox` drone are hulls built for the test (a stone-cored, belt-armoured target), not ships a player designed |
+| The corvettes' shots, shields and power, and when one is out of the fight (its turret destroyed or starved) | In `fleet`, the corvettes' gunners are scripted seats pressing Fire in turn; they neither aim nor manoeuvre, because a fixed mount aims with its hull and a corvette has no helm. They are **not** enemy AI (#46, #47) |

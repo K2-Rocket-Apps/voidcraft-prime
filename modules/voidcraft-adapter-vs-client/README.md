@@ -21,10 +21,11 @@ the row above says it does and nothing else:
   the last tick's simulation transform, which would leave an effect lagging the hull it is drawn
   on) and answers which ship an entity is aboard. Every method returns a JOML value or a
   primitive, so no Valkyrien Skies type reaches a caller — the `VS_IN_PUBLIC_SIGNATURE` rule.
-- `shield/ShieldRippleGeometry` — the ship-local-to-world step, kept as one small pure function so
-  it can be tested against translated, rotated, and simultaneously translated-and-rotated
-  transforms with no client running. It transforms points as points and directions as directions,
-  and the only shape it can emit is a flat annulus on one shield region's face.
+- `shield/ShieldBubbleGeometry` — the shield bubble's mesh and impact flares (ADR-0063 D10): the
+  model-layer `ShieldBubbleShape` ellipsoid carried through a ship's render transform, kept as pure
+  functions so they can be tested against translated and rotated transforms with no client running.
+  It transforms points as points and directions as directions, and it only turns committed shield
+  events into light.
 
 The blaze3d draw calls that consume that geometry live in `voidcraft-adapter-fabric-client`, which
 already may name `com.mojang`; splitting there is what let this module stay inside its approved

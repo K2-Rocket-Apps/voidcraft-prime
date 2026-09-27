@@ -33,6 +33,7 @@ import dev.voidcraft.adapter.fabric.client.shield.ShieldFieldRenderer;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientNetworking;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactHud;
+import dev.voidcraft.adapter.fabric.client.systems.ShipSystemsClientNetworking;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientNetworking;
 import dev.voidcraft.adapter.fabric.client.weapon.WeaponBeamRenderer;
 import dev.voidcraft.adapter.fabric.client.weapon.WeaponFireClientNetworking;
@@ -83,6 +84,9 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // Issue #162's tactical readiness channel: a Tactical seat's own armament report, stored
         // here and drawn by the Tactical console; the receiver decides nothing.
         TacticalReadinessClientNetworking.registerAll();
+        // The whole-ship systems display (ADR-0061): a Captain seat's own hull, stored here and
+        // drawn by the Captain's console; the receiver decides nothing.
+        ShipSystemsClientNetworking.registerAll();
         ShieldImpactClientNetworking.registerAll();
         ShieldFieldRenderer.registerAll();
         ShieldImpactHud.registerAll();
@@ -145,7 +149,9 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
             // keeps that frame clean is WeaponBeamRenderer skipping any tracer whose ship id the
             // new level does not have — this reset is what stops it lingering afterwards.
             WeaponFireClientState.observeLevel(client.level);
+            ShieldImpactClientState.observeLevel(client.level);
             ShieldImpactClientState.advanceTick();
+            ShieldImpactClientState.pruneAbsentShips(client.level);
             HullImpactClientState.advanceTick();
             WeaponFireClientState.advanceTick();
             // False on a client tick that did not complete a projectile clock tick, which only

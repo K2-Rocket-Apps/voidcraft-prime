@@ -21,13 +21,13 @@ not claim the fight is fun, fair, or tuned.
 ### *Resolute* — the player's ship
 
 This is Issue #31's canonical multi-deck hull, `DevCascadeHull`: 13 by 13 by 9 cells, six decks, and a
-two-layer port flank (armour at `x = 0`, plating at `x = 1`). It carries:
+two-layer starboard flank (armour at `x = 0`, plating at `x = 1`). It carries:
 
 - two power trunks and a Deck 1 plant of four reactor cores;
 - life support, and the armed Deck 6 blast door;
 - four maneuvering thrusters facing `+Z`.
 
-For this scenario it gains a **port weapons pod**, a separate plant built outside the port armour. It
+For this scenario it gains a **starboard weapons pod**, a separate plant built outside the starboard armour. It
 sits there so the ship's own hull does not stand in its line of fire (ADR-0028 D3, as amended by #226).
 It is high on the flank, so the hit that opens Deck 6 is more than a torpedo's four-cell blast radius
 away from it:
@@ -36,14 +36,14 @@ away from it:
 |---|---|---|
 | Pod generators, 512 W each | `(-1, 16, 0)`, `(-1, 16, 1)` | — |
 | Pod conduits | the rest of the `x = -1` plate, `y` 15–21 by `z` -2–2: 33 conduits, 1056 W rated | — |
-| Spinal mount | `(-2, 17, 1)` | `-X` (port) |
+| Spinal mount | `(-2, 17, 1)` | `-X` (starboard) |
 | Torpedo launcher | `(-2, 17, 2)` | `-X` |
 | Torpedo magazine | `(-2, 16, 2)` | holds 4 torpedoes |
 | Survey array | `(-2, 16, 1)` | `-X` |
 
 It also gains two **braking thrusters** facing `-Z`, at `(2, 5, 1)` and `(10, 5, 1)`, so the pilot
-can stop the ship as well as start it. The existing port shield emitter at `(4, 9, 2)` covers the
-`PORT` region.
+can stop the ship as well as start it. The existing starboard shield emitter at `(4, 9, 2)` covers the
+`STARBOARD` region.
 
 Four consoles stand on Deck 1: Helm `(4, 1, 6)`, Tactical `(5, 1, 6)`, Engineering `(6, 1, 6)`, and
 Damage Control `(7, 1, 6)`.
@@ -64,7 +64,7 @@ Its forward face (`+X`) looks at the *Resolute*. Its mounts stand proud of that 
 | Torpedo launcher | `(0, 0, -2)` | `+X` |
 | Torpedo magazine | `(0, 0, -1)` | holds 4 torpedoes |
 | Survey array | `(0, 0, -3)` | `+X` |
-| Shield emitter, `STARBOARD` region | `(0, -2, -2)` | — |
+| Shield emitter, `PORT` region | `(0, -2, -2)` | — |
 | Power spine | 25 conduits: under the mounts at `y = -1`, aft through the hull, then along the innermost layer | — |
 | Plant: two generators, 512 W each | `(-6, 0, 4)`, `(-6, 0, 3)` | — |
 
@@ -106,8 +106,8 @@ So each side is entitled to hit the other, and nobody else is.
 ## Starting geometry
 
 The *Resolute* floats with identity rotation. The raider is placed only after the *Resolute* has
-flown its maneuver and stopped. It then stands off the *Resolute*'s port beam at the torpedo's
-arming run (`CascadeHarness.armingRunMetres`, about 153 m), level with the Deck 6 port armour cell
+flown its maneuver and stopped. It then stands off the *Resolute*'s starboard beam at the torpedo's
+arming run (`CascadeHarness.armingRunMetres`, about 153 m), level with the Deck 6 starboard armour cell
 `(0, 11, 4)`, and facing it. It is the raider's launcher, not its anchor, that stands at the arming
 run: the raider's round has to be armed by the time it reaches the *Resolute*. At that range:
 
@@ -135,7 +135,7 @@ run: the raider's round has to be armed by the time it reaches the *Resolute*. A
    face, and the ray is swept against the other ship's blocks (#226), so it strikes the raider.
 7. **Launch a torpedo and watch it fly.** Launch L1 (`launcher.request_launch`) names the gunner's
    designation (#235). A round enters the projectile registry and closes on the raider tick by tick.
-8. **See the enemy's shields react to both.** The raider's `STARBOARD` region records a
+8. **See the enemy's shields react to both.** The raider's `PORT` region records a
    `ShieldImpactEvent` on the tick of the beam and another on the tick the torpedo's hit commits.
    The beam meets a charged region and is partly absorbed. The torpedo, twenty ticks later, meets
    the region the beam has just collapsed. Its event records the overload with nothing left to
@@ -144,18 +144,18 @@ run: the raider's round has to be armed by the time it reaches the *Resolute*. A
    of its energy onto the hull.
 10. **See hull damage on the enemy.** The raider's armour cells are gone.
 11. **Take return fire and see your own shields react.** The raider gunner designates the
-    *Resolute*, locks, and launches. The *Resolute*'s `PORT` region records the impact.
+    *Resolute*, locks, and launches. The *Resolute*'s `STARBOARD` region records the impact.
 12. **Receive understandable alerts.** The *Resolute*'s ship alerts (#161) name each of these:
     `TORPEDO_INCOMING`, `SHIELDS_HIT`, `SHIELDS_COLLAPSED`, `HULL_BREACH`, `DECOMPRESSION`, and
     `PROPULSION_OFFLINE`. Its bridge alert list carries the shield and atmosphere sources. Each
     reaches only the seats the permission table entitles.
-13. **Experience a real subsystem consequence.** The return torpedo opens Deck 6 port to vacuum and
-    destroys the critical conduit. The aft power run splits onto a network with no generation. The
-    port thruster is `POWER_STARVED`, and Helm's feasible actuators fall. This is Issue #31's cascade,
+13. **Experience a real subsystem consequence.** The return torpedo opens Deck 6 starboard to vacuum and
+    destroys the critical conduit. The forward power run splits onto a network with no generation. The
+    starboard thruster is `POWER_STARVED`, and Helm's feasible actuators fall. This is Issue #31's cascade,
     now caused by an enemy crew rather than a scripted boat.
 14. **Repair or recover.** The damage controller takes the conduit task the damage commit minted
     and repairs it through `RepairSystem`. The conduit block is re-committed, discovery re-authors
-    it, the power graph rejoins, and the port thruster is fed again.
+    it, the power graph rejoins, and the starboard thruster is fed again.
 15. **Keep fighting.** The gunner fires the spinal mount again once it has recharged and cooled,
     and launches again. The volley repeats, at most three times, until the raider is disabled.
     The second spinal shot misses. The mount fires along a fixed axis, and after the first volley

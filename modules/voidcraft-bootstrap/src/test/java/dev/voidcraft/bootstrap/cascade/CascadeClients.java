@@ -272,7 +272,7 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         //
         // Issue #135's three new sources. The harness already wires a real ShieldSystem
         // (attachTo.shields) for its own shield scenarios, so that one is reused as-is, and it
-        // already carries a real bank for this rig's ship: installMounts() mounts the port shield
+        // already carries a real bank for this rig's ship: installMounts() mounts the starboard shield
         // emitter before this method ever runs, so ShieldSystem.snapshot(ship) is never empty and
         // TacticalStationProjector needs nothing further to answer a seated tactical officer with
         // every region's real state. Hazard and repair work are not reported anywhere else in this
@@ -713,12 +713,12 @@ final class CascadeClients implements Consumer<CascadeHarness> {
             // that used to guarantee they were the same is gone.
             broadcast(
                     event.ship().value(), frame, at,
-                    event.anchor(), event.severity(), event.collapsed());
+                    event.anchor(), event.severity(), event.collapsed(), event.colour());
         }
 
         @Override
         public void onShieldFailure(ShieldFailureEvent event) {
-            // Only a collapse is rendered, and the cascade's port region does not collapse. Left
+            // Only a collapse is rendered, and the cascade's starboard region does not collapse. Left
             // unimplemented rather than approximated: the shipped hook needs a bank snapshot to
             // anchor a causeless collapse at a face centre, and inventing one here would be
             // presentation this run did not earn.
@@ -730,11 +730,12 @@ final class CascadeClients implements Consumer<CascadeHarness> {
                 WorldPoint at,
                 ShieldSurfaceAnchor anchor,
                 ShieldImpactSeverity severity,
-                boolean collapsed) {
+                boolean collapsed,
+                dev.voidcraft.model.shield.ShieldColour colour) {
             byte[] wire = CascadeWire.encodeImpact(
                     ShieldImpactBroadcastHook.payloadFor(
                             struckShipId, anchor, severity, collapsed,
-                            dev.voidcraft.model.shield.ShieldPresentationTransition.IMPACT));
+                            dev.voidcraft.model.shield.ShieldPresentationTransition.IMPACT, colour));
             for (Client client : clients.values()) {
                 if (!client.online || !client.dimension.equals(frame.dimension())) {
                     continue;
@@ -1303,6 +1304,7 @@ final class CascadeClients implements Consumer<CascadeHarness> {
                     anchor.orElseThrow(),
                     severity.orElseThrow(),
                     payload.collapsed(),
+                    ShieldImpactAnchors.colour(payload.colourWireId()),
                     clientTick,
                     accessibility).ifPresent(impactCues::add);
             if (feedbackAtImpact == null) {

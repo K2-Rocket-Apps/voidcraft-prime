@@ -47,8 +47,8 @@ class ShieldAdapterClassificationTest {
 
         assertEquals(ShieldRegion.FORWARD, classify(system, handle, version, frame, 0, 0, 1));
         assertEquals(ShieldRegion.AFT, classify(system, handle, version, frame, 0, 0, -1));
-        assertEquals(ShieldRegion.STARBOARD, classify(system, handle, version, frame, 1, 0, 0));
-        assertEquals(ShieldRegion.PORT, classify(system, handle, version, frame, -1, 0, 0));
+        assertEquals(ShieldRegion.PORT, classify(system, handle, version, frame, 1, 0, 0));
+        assertEquals(ShieldRegion.STARBOARD, classify(system, handle, version, frame, -1, 0, 0));
         assertEquals(ShieldRegion.DORSAL, classify(system, handle, version, frame, 0, 1, 0));
         assertEquals(ShieldRegion.VENTRAL, classify(system, handle, version, frame, 0, -1, 0));
     }

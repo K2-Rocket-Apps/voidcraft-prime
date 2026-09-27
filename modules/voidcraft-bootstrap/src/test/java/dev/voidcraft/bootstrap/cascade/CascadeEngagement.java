@@ -140,14 +140,14 @@ final class CascadeEngagement {
     ShipAlertView alertsAfterReturnFire;
 
     // Beat 13.
-    int portThrusterWattsBefore;
-    int portThrusterWattsAfterHit;
+    int starboardThrusterWattsBefore;
+    int starboardThrusterWattsAfterHit;
     Optional<ComponentRecord> conduitAfterHit;
-    Optional<ActuatorExclusionReason> portThrusterExclusion = Optional.empty();
+    Optional<ActuatorExclusionReason> starboardThrusterExclusion = Optional.empty();
     Optional<ControlAuthoritySnapshot> authorityBeforeHit;
     Optional<ControlAuthoritySnapshot> authorityAfterHit;
-    double deck6PortPressureBefore;
-    double deck6PortPressureAfter;
+    double deck6StarboardPressureBefore;
+    double deck6StarboardPressureAfter;
     DecompressionEntityKey highSideCrew;
 
     // Beat 14.
@@ -155,7 +155,7 @@ final class CascadeEngagement {
     RepairResult repairStart;
     int repairCommittedTick = -1;
     Optional<ComponentRecord> conduitAfterRepair;
-    int portThrusterWattsAfterRepair;
+    int starboardThrusterWattsAfterRepair;
 
     // Beat 15.
     final List<CommandAcknowledgement> secondVolleyDrains = new ArrayList<>();
@@ -205,7 +205,7 @@ final class CascadeEngagement {
         // The Deck 6 blast door opened and armed, as Issue #31's cascade does, so the breach meets a
         // door that has to react rather than one that was always shut.
         harness.armBulkhead();
-        highSideCrew = harness.stageCrewman(CascadeShip.DECK_6_PORT_SAMPLE, 1L);
+        highSideCrew = harness.stageCrewman(CascadeShip.DECK_6_STARBOARD_SAMPLE, 1L);
         harness.profileEveryTick(profile != null ? profile : UNMEASURED);
 
         // Beat 1: board. Beat 2: seats and leases.
@@ -401,10 +401,10 @@ final class CascadeEngagement {
     // -----------------------------------------------------------------
 
     private void returnFire() {
-        portThrusterWattsBefore = harness.deliveredWatts(harness.portThruster);
-        deck6PortPressureBefore = harness.pressureAt(CascadeShip.DECK_6_PORT_SAMPLE);
+        starboardThrusterWattsBefore = harness.deliveredWatts(harness.starboardThruster);
+        deck6StarboardPressureBefore = harness.pressureAt(CascadeShip.DECK_6_STARBOARD_SAMPLE);
         // The pilot asks for Forward again, so the allocator is answering a real demand when the
-        // port thruster stops being fed — the same reason Issue #31's cascade flies forward.
+        // starboard thruster stops being fed — the same reason Issue #31's cascade flies forward.
         combat.helm(pilot, HelmManeuvers.FORWARD);
         harness.run(2);
         authorityBeforeHit = harness.authority();
@@ -430,11 +430,11 @@ final class CascadeEngagement {
                 .filter(event -> event.ship().equals(harness.ship))
                 .forEach(resoluteShieldImpacts::add);
         alertsAfterReturnFire = combat.shipAlerts.view(harness.ship, harness.tick());
-        portThrusterWattsAfterHit = harness.deliveredWatts(harness.portThruster);
+        starboardThrusterWattsAfterHit = harness.deliveredWatts(harness.starboardThruster);
         conduitAfterHit = harness.powerComponentAt(CascadeShip.CRITICAL_CONDUIT_CELL);
-        portThrusterExclusion = harness.exclusionOf(harness.portThruster);
+        starboardThrusterExclusion = harness.exclusionOf(harness.starboardThruster);
         authorityAfterHit = harness.authority();
-        deck6PortPressureAfter = harness.pressureAt(CascadeShip.DECK_6_PORT_SAMPLE);
+        deck6StarboardPressureAfter = harness.pressureAt(CascadeShip.DECK_6_STARBOARD_SAMPLE);
         combat.helm(pilot, HelmManeuvers.ALL_STOP);
         harness.run(1);
     }
@@ -475,7 +475,7 @@ final class CascadeEngagement {
         conduitAfterRepair = harness.powerComponentAt(CascadeShip.CRITICAL_CONDUIT_CELL);
         combat.helm(pilot, HelmManeuvers.FORWARD);
         harness.run(4);
-        portThrusterWattsAfterRepair = harness.deliveredWatts(harness.portThruster);
+        starboardThrusterWattsAfterRepair = harness.deliveredWatts(harness.starboardThruster);
         combat.helm(pilot, HelmManeuvers.ALL_STOP);
         harness.run(1);
         combat.walk(CascadeCombat.DAMAGE_CONTROLLER, harness.ship, CascadeCombat.DAMAGE_CONTROL_CONSOLE);

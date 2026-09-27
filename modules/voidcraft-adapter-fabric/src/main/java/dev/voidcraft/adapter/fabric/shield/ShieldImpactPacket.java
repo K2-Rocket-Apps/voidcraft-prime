@@ -32,13 +32,15 @@ public final class ShieldImpactPacket {
 
     /**
      * Exact encoded size in bytes: ship id (8) + region (1) + severity (1) + collapsed (1) +
-     * transition (1) + three model-space doubles (24) + ripple cap and two face half-extents as
-     * floats (12).
+     * transition (1) + bubble colour (1) + three model-space doubles (24) + ripple cap and two face
+     * half-extents as floats (12).
      *
      * <p>Asserted by a test rather than merely documented, because "compact impact parameters" is
-     * an acceptance criterion and a field added without thought is how that stops being true.
+     * an acceptance criterion and a field added without thought is how that stops being true. The
+     * colour byte is ADR-0063 D13's: what the struck ship's crew chose for its bubble, which every
+     * viewer must draw alike.
      */
-    public static final int ENCODED_BYTES = 48;
+    public static final int ENCODED_BYTES = 49;
 
     private ShieldImpactPacket() {
     }
@@ -57,6 +59,7 @@ public final class ShieldImpactPacket {
         buf.writeByte(payload.severityOrdinal());
         buf.writeBoolean(payload.collapsed());
         buf.writeByte(payload.transitionOrdinal());
+        buf.writeByte(payload.colourWireId());
         buf.writeDouble(payload.localX());
         buf.writeDouble(payload.localY());
         buf.writeDouble(payload.localZ());
@@ -78,6 +81,7 @@ public final class ShieldImpactPacket {
         int severity = buf.readByte();
         boolean collapsed = buf.readBoolean();
         int transition = buf.readByte();
+        int colour = buf.readUnsignedByte();
         double x = buf.readDouble();
         double y = buf.readDouble();
         double z = buf.readDouble();
@@ -85,7 +89,7 @@ public final class ShieldImpactPacket {
         float halfU = buf.readFloat();
         float halfV = buf.readFloat();
         return new Payload(
-                shipId, region, severity, collapsed, transition, x, y, z, cap, halfU, halfV);
+                shipId, region, severity, collapsed, transition, colour, x, y, z, cap, halfU, halfV);
     }
 
     /**
@@ -99,13 +103,15 @@ public final class ShieldImpactPacket {
      * <p>{@code severityOrdinal} and {@code collapsed} carry their documented meaning only when
      * {@code transitionOrdinal} decodes to {@code IMPACT}; a receiver must not read them for a
      * {@code RECOVERY} or {@code OVERLOAD_*} transition, which name a region-level state change
-     * that is not itself an impact.
+     * that is not itself an impact. {@code colourWireId} is meaningful for every transition: it is
+     * the ship's bubble colour when the event was published, a {@code ShieldColour} wire id.
      *
      * @param shipId the Valkyrien Skies id of the struck ship
      * @param regionOrdinal the struck {@code ShieldRegion}'s ordinal
      * @param severityOrdinal the committed {@code ShieldImpactSeverity}'s ordinal
      * @param collapsed whether this impact collapsed the region
      * @param transitionOrdinal the committed {@code ShieldPresentationTransition}'s ordinal
+     * @param colourWireId the struck ship's bubble colour, a {@code ShieldColour} wire id, 0..255
      * @param localX the anchor's model-space x
      * @param localY the anchor's model-space y
      * @param localZ the anchor's model-space z
@@ -119,11 +125,18 @@ public final class ShieldImpactPacket {
             int severityOrdinal,
             boolean collapsed,
             int transitionOrdinal,
+            int colourWireId,
             double localX,
             double localY,
             double localZ,
             double rippleRadiusCapMetres,
             double halfExtentU,
             double halfExtentV) {
+
+        public Payload {
+            if (colourWireId < 0 || colourWireId > 0xFF) {
+                throw new IllegalArgumentException("a colour id is one unsigned byte, got " + colourWireId);
+            }
+        }
     }
 }

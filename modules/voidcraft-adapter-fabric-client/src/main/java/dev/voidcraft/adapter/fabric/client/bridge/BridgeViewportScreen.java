@@ -3,9 +3,10 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 import dev.voidcraft.adapter.fabric.bridge.BridgeViewportBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.BridgeViewportMenu;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
+import dev.voidcraft.client.bridge.AlertPalette;
+import dev.voidcraft.client.schematic.SystemsDisplayPresentation;
 import dev.voidcraft.client.shield.ShieldImpactEffects;
 import dev.voidcraft.model.shield.ShieldRegion;
-import java.util.Locale;
 import java.util.Optional;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -27,6 +28,11 @@ public final class BridgeViewportScreen extends AbstractContainerScreen<BridgeVi
 
     private static final int PANEL_BG = 0xF00A0C10;
     private static final int RING_TRACK = 0xFF20242C;
+    private static final int RING_TOP = 24;
+    private static final int RING_RADIUS = 48;
+    private static final int SPEED_ROW = RING_TOP + 2 * RING_RADIUS + 8;
+    private static final int SHIELD_ROW = SPEED_ROW + 14;
+    private static final int CONDITION_ROW = SHIELD_ROW + 14;
 
     /**
      * @param menu the synced menu
@@ -36,15 +42,17 @@ public final class BridgeViewportScreen extends AbstractContainerScreen<BridgeVi
     public BridgeViewportScreen(BridgeViewportMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, Component.translatable("screen.voidcraft.viewport.title"));
         this.imageWidth = 200;
-        this.imageHeight = 160;
+        this.imageHeight = 184;
         this.inventoryLabelY = Integer.MIN_VALUE;
         this.titleLabelY = Integer.MIN_VALUE;
     }
 
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
+        // Stacked, not overlapping: the title, the instrument ring, then its speed, the shield line and
+        // the ship's condition, each on a row of its own.
         int centerX = leftPos + imageWidth / 2;
-        int centerY = topPos + imageHeight / 2 + 6;
+        int centerY = topPos + RING_TOP + RING_RADIUS;
         graphics.fill(leftPos, topPos, leftPos + imageWidth, topPos + imageHeight, PANEL_BG);
         graphics.drawCenteredString(font, title, centerX, topPos + 8, 0xFF80FFC0);
 
@@ -55,7 +63,7 @@ public final class BridgeViewportScreen extends AbstractContainerScreen<BridgeVi
             return;
         }
 
-        int radius = 48;
+        int radius = RING_RADIUS;
         drawRing(graphics, centerX, centerY, radius);
 
         double velX = menu.status(BridgeViewportBlockEntity.IDX_VEL_X) / 100.0;
@@ -69,9 +77,11 @@ public final class BridgeViewportScreen extends AbstractContainerScreen<BridgeVi
 
         int shipAlert = menu.status(BridgeViewportBlockEntity.IDX_SHIP_ALERT);
         graphics.drawCenteredString(font,
-                String.format("%.1f m/s", speed), centerX, centerY + radius + 8, 0xFFC0F0E0);
-        graphics.drawCenteredString(font, ALERT_LEVELS[Math.min(shipAlert, ALERT_LEVELS.length - 1)],
-                centerX, topPos + imageHeight - 16, alertColor(shipAlert));
+                Component.translatable("voidcraft.viewport.speed", Math.round(speed * 10.0) / 10.0),
+                centerX, topPos + SPEED_ROW, 0xFFC0F0E0);
+        graphics.drawCenteredString(font,
+                Component.translatable(ALERT_KEYS[Math.min(shipAlert, ALERT_KEYS.length - 1)]),
+                centerX, topPos + CONDITION_ROW, AlertPalette.levelArgb(shipAlert, AccessibilityHolder.get()));
         drawShieldImpact(graphics, centerX);
     }
 
@@ -96,7 +106,7 @@ public final class BridgeViewportScreen extends AbstractContainerScreen<BridgeVi
                     Component.translatable("voidcraft.viewport.shields")
                             .append(": ")
                             .append(Component.translatable("voidcraft.viewport.shields.quiet")),
-                    centerX, topPos + imageHeight - 28, 0xFF6E8FA6);
+                    centerX, topPos + SHIELD_ROW, 0xFF6E8FA6);
             return;
         }
         ShieldImpactEffects.BridgeFeedback live = feedback.get();
@@ -104,11 +114,11 @@ public final class BridgeViewportScreen extends AbstractContainerScreen<BridgeVi
                 Component.translatable(live.statusKey())
                         .append(" ")
                         .append(Component.translatable(regionKey(live.region()))),
-                centerX, topPos + imageHeight - 28, live.colorArgb() | 0xFF000000);
+                centerX, topPos + SHIELD_ROW, live.colorArgb() | 0xFF000000);
     }
 
     private static String regionKey(ShieldRegion region) {
-        return "voidcraft.shields.region." + region.name().toLowerCase(Locale.ROOT);
+        return SystemsDisplayPresentation.keyOf("voidcraft.shields.region", region);
     }
 
     private void drawRing(GuiGraphics graphics, int centerX, int centerY, int radius) {
@@ -130,20 +140,13 @@ public final class BridgeViewportScreen extends AbstractContainerScreen<BridgeVi
         }
     }
 
-    private static int alertColor(int level) {
-        return switch (Math.min(level, 3)) {
-            case 1 -> 0xFFE0C040;
-            case 2 -> 0xFFFF8030;
-            case 3 -> 0xFFFF3030;
-            default -> 0xFF60E080;
-        };
-    }
-
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
-    private static final String[] ALERT_LEVELS = {"NOMINAL", "CAUTION", "WARNING", "CRITICAL"};
+    private static final String[] ALERT_KEYS = {
+        "voidcraft.alert.nominal", "voidcraft.alert.caution", "voidcraft.alert.warning", "voidcraft.alert.critical",
+    };
 }

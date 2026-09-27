@@ -24,7 +24,7 @@
 #      server's own `inspect ship`-reported shipyard anchor, to sit far along +X, -X, +Z and -Z of
 #      the hull's own centre — authors four `voidcraft:shield/emitter` components, and `ShieldSystem`
 #      reacting to those component-registry events associates each with the region its position
-#      implies: STARBOARD, PORT, FORWARD and AFT respectively;
+#      implies: PORT, STARBOARD, FORWARD and AFT respectively (ADR-0062: +X is port);
 #   5. `/voidcraftdev inspect shield` reports those four regions going from `emitters=0` to
 #      `emitters=1` each, read off the command's own printed per-region line — not computed here;
 #   6. `/voidcraftdev shield hit` against a world point near the hull produces a normal resolved-hit
@@ -209,7 +209,7 @@ PY
     # centre of mass is dominated by the axis it sits on — the x/z arm is 3 model metres against a
     # fitted half-extent of 5 (radius 3 plus the 1.5 m field standoff), while the vertical offset
     # from being one layer above the plate is at most 0.5 metres against a fitted half-extent of at
-    # least 2 — so `ShieldClassifier.classifyLocalPoint` names STARBOARD/PORT/FORWARD/AFT for these
+    # least 2 — so `ShieldClassifier.classifyLocalPoint` names PORT/STARBOARD/FORWARD/AFT for these
     # four with a comfortable margin (0.6 normalised on the dominant axis against 0.2 on the other
     # two), not a coin flip this script would have to hope landed the right way.
     echo "setblock $((ax + 3)) ${ay} ${az} voidcraft:shield_emitter"
@@ -233,7 +233,7 @@ PY
     echo "voidcraftdev shield hit ${ship_id} ${plate_x} $((plate_y + 2)) ${plate_z}"
     sleep 3
 
-    # Break the STARBOARD emitter. Its region's association must not outlive it.
+    # Break the PORT (+X) emitter. Its region's association must not outlive it.
     echo "say AFTER-BREAK-MARKER"
     echo "setblock $((ax + 3)) ${ay} ${az} air"
     sleep 8
@@ -392,8 +392,8 @@ if len(placed_cells) != 4:
     failures.append("the four placed emitters did not each report the block they came from")
 
 expected_cells = {
-    "STARBOARD": f"({ax + 3},{ay},{az})",
-    "PORT": f"({ax - 3},{ay},{az})",
+    "PORT": f"({ax + 3},{ay},{az})",
+    "STARBOARD": f"({ax - 3},{ay},{az})",
     "FORWARD": f"({ax},{ay},{az + 3})",
     "AFT": f"({ax},{ay},{az - 3})",
 }
@@ -426,18 +426,18 @@ broken_components = last_block(broken_section, "components: live=")
 broken_count = len(re.findall(EMITTER, broken_components))
 if broken_count != 3:
     failures.append(f"{broken_count} shield/emitter components after breaking one of four")
-starboard_before_break = placed_shield.get("STARBOARD", -1)
-starboard_after_break = broken_shield.get("STARBOARD", -1)
+port_before_break = placed_shield.get("PORT", -1)
+port_after_break = broken_shield.get("PORT", -1)
 summary.write(f"placedEmitterComponents: {placed_count}\n")
 summary.write(f"regionsWithEmittersAfterPlacement: {sorted(placed_regions_grown)}\n")
-summary.write(f"starboardEmittersBeforeBreak: {starboard_before_break}\n")
-summary.write(f"starboardEmittersAfterBreak: {starboard_after_break}\n")
-if not (starboard_after_break == starboard_before_break - 1 and starboard_after_break == 0):
+summary.write(f"portEmittersBeforeBreak: {port_before_break}\n")
+summary.write(f"portEmittersAfterBreak: {port_after_break}\n")
+if not (port_after_break == port_before_break - 1 and port_after_break == 0):
     failures.append(
-        f"breaking the STARBOARD emitter left it at {starboard_after_break} emitters, "
-        f"expected {starboard_before_break - 1}")
+        f"breaking the PORT emitter left it at {port_after_break} emitters, "
+        f"expected {port_before_break - 1}")
 broken_cells = emitter_cells(broken_components)
-if expected_cells["STARBOARD"] in broken_cells:
+if expected_cells["PORT"] in broken_cells:
     failures.append("the broken emitter's cell is still reported by a live component")
 
 for failure in failures:

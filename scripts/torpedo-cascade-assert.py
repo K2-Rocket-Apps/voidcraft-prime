@@ -166,7 +166,7 @@ def propulsion(lines):
 
 crit = state.get("criticalConduit", "?")
 downstream = state.get("downstreamConduit", "?")
-port_thruster = state.get("portThruster", "?")
+starboard_thruster = state.get("starboardThruster", "?")
 aim = state.get("aim", "?")
 target = state.get("TARGET", "?")
 attacker = state.get("ATTACKER", "?")
@@ -241,10 +241,10 @@ atmosphere_after = atmosphere(after)
 propulsion_after = propulsion(after)
 check("the critical conduit's block was destroyed",
       component_count(after) > 0 and component_at(after, "voidcraft:power/conduit", crit) is None)
-check("the conduit aft of it is physically intact", component_at(after, "voidcraft:power/conduit", downstream) is not None)
+check("the conduit forward of it is physically intact", component_at(after, "voidcraft:power/conduit", downstream) is not None)
 check("the hull lost components", 0 <= components_after < components_before,
       f"{components_before} -> {components_after}")
-check("the power graph advanced and split off an aft run with no generation",
+check("the power graph advanced and split off a forward run with no generation",
       power_after is not None and power_before is not None
       and power_after["version"] > power_before["version"] and power_after["networks"] >= 2
       and len(power_after["unpowered_runs"]) >= 1,
@@ -258,24 +258,24 @@ check("compartment topology advanced and opened a durable breach to vacuum",
 rooms_after = atmosphere_after["rooms"] if atmosphere_after else []
 vented = [r for r in rooms_after if r["breached"]]
 holding = [r for r in rooms_after if not r["breached"]]
-# Which room is which is tied to the rig rather than to "whichever one is breached": Deck 6 port's
+# Which room is which is tied to the rig rather than to "whichever one is breached": Deck 6 starboard's
 # life support hangs off the critical conduit, so after the hit it is the one reported STARVED.
-check("Deck 6 port is breached and venting",
+check("Deck 6 starboard is breached and venting",
       len(vented) == 1 and vented[0]["pa"] < 20000 and vented[0]["starved"], str(rooms_after))
-check("Deck 6 starboard holds its air",
+check("Deck 6 port holds its air",
       len(holding) == 1 and holding[0]["pa"] >= 60000 and not holding[0]["starved"], str(rooms_after))
 check("the armed blast door closed itself",
       atmosphere_after is not None and atmosphere_after["door"] is not None
       and atmosphere_after["door"].group(1) == "closed")
 check("Helm's feasible actuators fell from four to three with one excluded",
       propulsion_after == (3, 1), str(propulsion_after))
-thruster_id = component_at(after, "voidcraft:thruster/maneuvering", port_thruster)
-check("the excluded actuator is the port thruster, for lack of power",
+thruster_id = component_at(after, "voidcraft:thruster/maneuvering", starboard_thruster)
+check("the excluded actuator is the starboard thruster, for lack of power",
       thruster_id is not None and any_line(after, r"component#" + thruster_id.group(1) + r":excluded=POWER_STARVED"))
 hit = first(after, r"lastHit=ShieldHitResult\[.*region=(\w+), localImpact=ModelPoint\[x=(-?[0-9.E]+), y=(-?[0-9.E]+), z=(-?[0-9.E]+)\].*causeRef=(projectile:\S+?),")
 aim_cell = [int(v) for v in aim.strip("()").split(",")] if aim.startswith("(") else None
-check("the shield classified the hit on the PORT region, caused by the projectile",
-      hit is not None and hit.group(1) == "PORT", hit.group(0)[:160] if hit else "no hit")
+check("the shield classified the hit on the STARBOARD region, caused by the projectile",
+      hit is not None and hit.group(1) == "STARBOARD", hit.group(0)[:160] if hit else "no hit")
 check("and the hit landed on Deck 6's aimed-at armour cell",
       hit is not None and aim_cell is not None
       and int(float(hit.group(2)) // 1) == aim_cell[0] and int(float(hit.group(3)) // 1) == aim_cell[1]
@@ -317,10 +317,10 @@ check("and the sealed room came back holding its air",
 check("the blast door is still shut",
       atmosphere_restored is not None and atmosphere_restored["door"] is not None
       and atmosphere_restored["door"].group(1) == "closed")
-check("the aft run is still cut off from generation",
+check("the forward run is still cut off from generation",
       power_restored is not None and power_restored["networks"] == (power_after or {}).get("networks")
       and len(power_restored["unpowered_runs"]) >= 1, str(power_restored))
-check("the port thruster is still starved and Helm still has three feasible actuators",
+check("the starboard thruster is still starved and Helm still has three feasible actuators",
       propulsion_restored == (3, 1), str(propulsion_restored))
 
 # ---- Boot 3 and 4: a restart in the middle of a cascade ---------------------------------------
@@ -352,7 +352,7 @@ check("and its damage had committed before the stop: more breach cells and fewer
       f"breach {(atmosphere_restored or {}).get('breach_cells')} -> {(interrupted or {}).get('breach_cells')},"
       f" components {components_restored} -> {components_interrupted}")
 venting_at_stop = [r for r in (interrupted or {}).get("rooms", []) if r["breached"] and r["pa"] > 1000]
-check("the server was stopped while Deck 6 starboard was still venting through the lost door",
+check("the server was stopped while Deck 6 port was still venting through the lost door",
       bool(venting_at_stop) and interrupted["vented"] > 0.0,
       f"rooms at the stop: {(interrupted or {}).get('rooms')}, vented {(interrupted or {}).get('vented')} mol")
 first_rooms = (first_resumed or {}).get("rooms", [])

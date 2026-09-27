@@ -146,12 +146,12 @@ class PropulsionIntegrationTest {
                 .angularVelocityRadiansPerSecond().length();
         assertEquals(0.0, symmetricSpin, 1e-12);
 
-        ComponentRecord starboard = registry.get(pair[1].key(), key).orElseThrow();
+        ComponentRecord port = registry.get(pair[1].key(), key).orElseThrow();
         registry.update(
-                starboard.key(), key, starboard.revision(),
+                port.key(), key, port.revision(),
                 new ComponentHealth(0, 100),
                 ComponentOperatingState.DESTROYED,
-                starboard.extension(),
+                port.extension(),
                 ComponentCause.DAMAGE,
                 nextTick());
 
@@ -162,10 +162,10 @@ class PropulsionIntegrationTest {
 
         world.simulatePhysicsTick(key);
         ShipKinematics observed = world.state().kinematicsOf(ship).orElseThrow();
-        // The surviving port thruster sits at x = 5.5, arm x = −2.5 m from the centre of mass;
+        // The surviving starboard thruster sits at x = 5.5, arm x = −2.5 m from the centre of mass;
         // its +Z push torques +Y: r × F = (−2.5, 0, 0.5) × (0, 0, F) has τ_y = +2.5 F.
         assertTrue(observed.angularVelocityRadiansPerSecond().y() > 0.0,
-                "losing the starboard thruster must yaw the ship positively about +Y, got "
+                "losing the port thruster must yaw the ship positively about +Y, got "
                         + observed.angularVelocityRadiansPerSecond());
     }
 
@@ -204,7 +204,7 @@ class PropulsionIntegrationTest {
                 centred.allocation().commands().get(1).throttle(),
                 1e-9);
 
-        // Damage shifts the mass toward starboard; no thruster changed. The starboard thruster
+        // Damage shifts the mass toward port; no thruster changed. The port thruster
         // (registered second, so command index 1) now has the shorter arm and must carry more.
         world.setMass(key, new MassProperties(122_500.0, new ModelPoint(9.5, 6.5, 8)));
         PropulsionSolution shifted = solveAndPublish(new AccelerationRequest(
@@ -220,11 +220,11 @@ class PropulsionIntegrationTest {
     @DisplayName("a depowered thruster stops contributing until power returns")
     void depowerAndRestore() {
         ComponentRecord[] pair = addSymmetricPair();
-        ComponentRecord port = registry.get(pair[0].key(), key).orElseThrow();
-        ThrusterExtension extension = (ThrusterExtension) port.extension().orElseThrow();
+        ComponentRecord starboard = registry.get(pair[0].key(), key).orElseThrow();
+        ThrusterExtension extension = (ThrusterExtension) starboard.extension().orElseThrow();
         registry.update(
-                port.key(), key, port.revision(),
-                port.health(), port.operatingState(),
+                starboard.key(), key, starboard.revision(),
+                starboard.health(), starboard.operatingState(),
                 Optional.of(extension.withPowerFraction(0.0)),
                 ComponentCause.EXPLICIT_MUTATION,
                 nextTick());

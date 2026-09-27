@@ -11,6 +11,7 @@ import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SubsystemClass;
 import dev.voidcraft.model.shield.ShieldAlarmCause;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.weapon.WeaponKind;
 import java.io.IOException;
@@ -83,6 +84,14 @@ class TacticalLangKeysTest {
         for (int band = 0; band < 5; band++) {
             keys.add("voidcraft.tactical.uncertainty." + band);
         }
+        // ADR-0063 D13: the shield colour control names every colour, and says UNKNOWN before a report.
+        for (ShieldColour colour : ShieldColour.values()) {
+            keys.add(ShieldColourControl.nameKey(colour));
+        }
+        keys.add(ShieldColourControl.LABEL_KEY);
+        keys.add(ShieldColourControl.TOOLTIP_KEY);
+        keys.add(ShieldColourControl.TOOLTIP_UNKNOWN_KEY);
+        keys.add(ShieldColourControl.UNKNOWN_KEY);
         JsonObject lang = lang();
         Set<String> missing = new TreeSet<>();
         for (String key : keys) {

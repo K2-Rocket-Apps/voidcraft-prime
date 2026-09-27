@@ -146,13 +146,13 @@ class ForceTorqueGoldenTest {
         @DisplayName("two off-axis forces compose to the sum of their forces and of their torques")
         void twoForcesCompose() {
             ModelPoint centre = new ModelPoint(8, 8, 8);
-            Wrench port = Wrench.fromForceAt(
-                    new ModelVector(0, 0, -1000), new ModelPoint(4, 8, 8), centre);
             Wrench starboard = Wrench.fromForceAt(
+                    new ModelVector(0, 0, -1000), new ModelPoint(4, 8, 8), centre);
+            Wrench port = Wrench.fromForceAt(
                     new ModelVector(0, 0, -1000), new ModelPoint(12, 8, 8), centre);
-            Wrench net = port.plus(starboard);
+            Wrench net = starboard.plus(port);
             assertVector(0, 0, -2000, net.forceNewtons());
-            // port arm (-4,0,0)×(0,0,-1000) = (0,-4000,0); starboard (4,0,0)×(0,0,-1000) = (0,4000,0)
+            // starboard arm (-4,0,0)×(0,0,-1000) = (0,-4000,0); port (4,0,0)×(0,0,-1000) = (0,4000,0)
             assertEquals(0.0, net.torqueNewtonMetres().length(), TOLERANCE);
         }
 

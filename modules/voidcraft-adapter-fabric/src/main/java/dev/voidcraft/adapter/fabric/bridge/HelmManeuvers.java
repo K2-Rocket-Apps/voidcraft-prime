@@ -48,14 +48,21 @@ public final class HelmManeuvers {
     public static final Key UP = Key.maneuver("voidcraft.helm.up", 2);
     /** Push the hull along ship -Y. */
     public static final Key DOWN = Key.maneuver("voidcraft.helm.down", 3);
-    /** Push the hull along ship -X. */
-    public static final Key PORT = Key.maneuver("voidcraft.helm.port", 4);
-    /** Push the hull along ship +X. */
-    public static final Key STARBOARD = Key.maneuver("voidcraft.helm.starboard", 5);
-    /** Yaw the hull about ship -Y. */
-    public static final Key YAW_LEFT = Key.maneuver("voidcraft.helm.yaw_left", 6);
-    /** Yaw the hull about ship +Y. */
-    public static final Key YAW_RIGHT = Key.maneuver("voidcraft.helm.yaw_right", 7);
+    /*
+     * Ship axes are right-handed with +Y up and +Z the bow (ADR-0006), so a helmsman facing forward
+     * has +X on their left: port is +X and starboard -X, and a turn to the left is a positive
+     * rotation about +Y. Until ADR-0062 these keys had it the other way round, and Port slid her to
+     * the right.
+     */
+
+    /** Push the hull along ship +X, to the helmsman's left. */
+    public static final Key PORT = Key.maneuver("voidcraft.helm.port", 5);
+    /** Push the hull along ship -X, to the helmsman's right. */
+    public static final Key STARBOARD = Key.maneuver("voidcraft.helm.starboard", 4);
+    /** Yaw the hull about ship +Y: the bow swings to port. */
+    public static final Key YAW_LEFT = Key.maneuver("voidcraft.helm.yaw_left", 7);
+    /** Yaw the hull about ship -Y: the bow swings to starboard. */
+    public static final Key YAW_RIGHT = Key.maneuver("voidcraft.helm.yaw_right", 6);
     /** Stop asking for anything. The hull coasts; it does not brake. */
     public static final Key ALL_STOP = Key.maneuver("voidcraft.helm.all_stop", 8);
     /** Latch the emergency stop, which is the only preset that damps velocity. */

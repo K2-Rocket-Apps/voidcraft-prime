@@ -41,6 +41,7 @@ import dev.voidcraft.application.repair.RepairTickDriver;
 import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.application.station.StationTickDriver;
 import dev.voidcraft.bootstrap.bridge.BridgeReadoutReplicationHook;
+import dev.voidcraft.bootstrap.bridge.ShipSystemsWiring;
 import dev.voidcraft.bootstrap.bridge.BridgeStatusSourceImpl;
 import dev.voidcraft.bootstrap.bridge.StationCommandDiagnostics;
 import dev.voidcraft.bootstrap.damage.HullImpactBroadcastHook;
@@ -158,6 +159,7 @@ import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.station.ShieldAllocationHandler;
+import dev.voidcraft.domain.station.ShieldColourHandler;
 import dev.voidcraft.domain.station.ShieldFrequencyHandler;
 import dev.voidcraft.domain.station.ShieldOverchargeHandler;
 import dev.voidcraft.domain.station.ShieldReinforcementHandler;
@@ -240,6 +242,7 @@ import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.replication.lock.LockProjector;
 import dev.voidcraft.replication.sensor.ContactProjector;
 import dev.voidcraft.replication.sensor.ScienceProjector;
+import dev.voidcraft.replication.systems.ShipSystemsSources;
 import dev.voidcraft.domain.station.StationCommandBus;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
@@ -395,6 +398,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private static final int LOCK_INSPECTION_AUDIT_CAPACITY = 64;
 
     private static final String DEV_COMMANDS_PROPERTY = "voidcraft.devCommands";
+
+    /**
+     * Selects the shield balance by profile name ({@link ShieldTuning#named}): {@code standard}, the
+     * default, or {@code issue21}, the light Issue #21 reference Issue #31's cascade was designed
+     * against. An operator rebalances a server with it rather than with a code change, which is what
+     * {@link ShieldTuning} has always said it is for.
+     */
+    static final String SHIELD_TUNING_PROPERTY = "voidcraft.shieldTuning";
 
     private RuntimeState runtime;
     private volatile DevCommandContext devContext;
@@ -565,12 +576,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ShipAlertFeed.detectedTargets(key -> projectileRegistry.get(key).value(), knowledge),
                 observer -> knowledge.knowledgeOf(observer).map(held -> held.context().ship()));
         ShieldFeedbackTuning shieldFeedback = ShieldFeedbackTuning.defaults();
+        // ADR-0058: what committed damage and shield impacts did to the ships a developer scenario
+        // watches. It records nothing about a ship no run is watching.
+        ScenarioDamageLedger scenarioDamage = new ScenarioDamageLedger();
         ShieldPowerSystem shieldPower = new ShieldPowerSystem(
-                registry, shields, allocation, power, ShieldTuning.defaults(),
+                registry, shields, allocation, power, shieldTuning(),
                 ShieldFrequencyTuning.defaults(), shieldFeedback,
                 Optional.of(discovery.journal()),
                 Optional.of(HookFanout.shields(
-                        new ShieldImpactBroadcastHook(server, ships, shields, shieldFeedback), shipAlertFeed)));
+                        new ShieldImpactBroadcastHook(server, ships, shields, shieldFeedback), shipAlertFeed,
+                        scenarioDamage)));
         ships.lifecycle().addLifecycleListener(shieldPower);
         ShieldTickDriver shieldDriver = new ShieldTickDriver(shieldPower);
         DamageState damageState = new DamageState(DamageRuntimeConfig.defaults());
@@ -731,7 +746,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(automationActors);
         WeaponSystem weapons = new WeaponSystem(
                 registry, allocation, damage, ships.state(), ships.blocks(), ships.locator(),
-                Optional.of(new WeaponFireBroadcastHook(server, ships)), automationActors);
+                Optional.of(new WeaponFireBroadcastHook(server, ships)), automationActors, shields.fieldLookup());
         // Issue #26 composes launchers, world-space projectiles, and point defense as three more
         // consumers of the same registry/allocation/damage collaborators WeaponSystem already uses;
         // see the constructors of LauncherSystem (Task 8), ProjectileSystem (Task 9), and
@@ -927,6 +942,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new ShieldOverchargeHandler(stations, shieldPower));
         stationBus.register(new ShieldFrequencyHandler(shieldPower));
         stationBus.register(new ShieldReinforcementHandler(shieldPower));
+        stationBus.register(new ShieldColourHandler(shieldPower));
         stationBus.register(new WeaponFireHandler(registry, weapons));
         stationBus.register(new LauncherFireHandler(registry, launchers));
         stationBus.register(new PointDefenseModeHandler(registry, pointDefense));
@@ -978,9 +994,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // The same committed state BridgeStatusSourceImpl encodes into the vanilla console arrays
         // also travels as a role-scoped Voidcraft packet, so what a seat may see is decided by the
         // server's permission table rather than by which block a player is standing at.
+        // ADR-0061: the Captain's whole-ship systems display travels on the same entitlement frame,
+        // projected from the systems the server already holds and nothing computed for it.
+        ShipSystemsSources shipSystems = ShipSystemsWiring.sources(
+                registry, shields, power, allocation, reactors, atmosphereGas, atmosphere,
+                ships.directory(), ships.blocks(), damageState);
         BridgeReadoutReplicationHook bridgeReadouts = new BridgeReadoutReplicationHook(
                 server, ships, stationProtocol, bridgeAlerts, helm, registry, reactors, stations,
-                shields, hazards, repairs, shieldPower, allocation);
+                shields, hazards, repairs, shieldPower, allocation, shipSystems);
         // Issue #161: the typed ship alerts, aggregated before they are projected, routed by the
         // station permission table, and delivered to seated crew and to crew standing aboard.
         ShipAlertReplicationHook shipAlertReplication = new ShipAlertReplicationHook(
@@ -1255,7 +1276,6 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // ADR-0058: one-command developer scenarios. The manager drives scripted crews through
             // the same gateway and console keys a player uses; the stage is the few world
             // operations no Voidcraft system owns.
-            ScenarioDamageLedger scenarioDamage = new ScenarioDamageLedger();
             damage.addCommitObserver(scenarioDamage);
             VsTestShipFixture scenarioShips = VsTestShipFixture.attachedTo(server);
             ScenarioManager scenarios = new ScenarioManager(
@@ -1264,7 +1284,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             stationGateway, stations, bridgeStatus, registry, power, allocation, reactors,
                             shields, propulsion, projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts,
                             ships.directory(), ships.state(), ships.blocks(), protection, scenarioCrew,
-                            scenarioDamage, ships::tick),
+                            scenarioDamage, airlocks, ships::tick),
                     new FabricScenarioStage(server, new ScenarioShipFactory() {
                         @Override
                         public ScenarioStage.PlateTicket spawnPlate(
@@ -1634,6 +1654,26 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private static DimensionKey dimensionKeyOf(ServerLevel level) {
         ResourceLocation location = level.dimension().location();
         return new DimensionKey(location.getNamespace(), location.getPath());
+    }
+
+    /**
+     * The shield balance this server runs, chosen by {@value #SHIELD_TUNING_PROPERTY}.
+     *
+     * <p>An unknown name falls back to the standard balance and says so, rather than refusing to
+     * start a server over a typo in a balance setting.
+     */
+    static ShieldTuning shieldTuning() {
+        String requested = System.getProperty(SHIELD_TUNING_PROPERTY, ShieldTuning.STANDARD_PROFILE);
+        Optional<ShieldTuning> named = ShieldTuning.named(requested);
+        if (named.isEmpty()) {
+            LOGGER.warn("Unknown shield tuning profile '{}' (-D{}); using '{}'. Known profiles: {}, {}",
+                    requested, SHIELD_TUNING_PROPERTY, ShieldTuning.STANDARD_PROFILE,
+                    ShieldTuning.STANDARD_PROFILE, ShieldTuning.ISSUE_21_PROFILE);
+            return ShieldTuning.defaults();
+        }
+        LOGGER.info("Shield tuning profile '{}': {} watt-ticks and {} W of recharge per emitter",
+                requested, named.get().perEmitterCapacityWattTicks(), named.get().perEmitterRechargeWatts());
+        return named.get();
     }
 
     private static RepairInventoryPort inventoryPort(FabricRepairInventory inventory) {

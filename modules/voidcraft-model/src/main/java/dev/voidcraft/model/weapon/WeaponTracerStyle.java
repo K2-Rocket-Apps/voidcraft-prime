@@ -13,25 +13,21 @@ import java.util.Objects;
  * here decides whether a shot happened, where it landed, or whether it connected — all three arrive
  * already committed from the server, and this record only says how to show them.
  *
- * <p><b>What bounds the work.</b> Issue #149's performance rule is that the existing budget is the
- * budget and layering must lower the tracer cap rather than raise the ceiling. The cost that
- * actually binds an additive translucent pass is <i>fill</i> — screen area shaded — not vertex
- * count: 96 vertices in one {@code POSITION_COLOR} draw call was already negligible next to a
- * single vanilla chunk section, so conserving vertices would conserve the wrong thing.
+ * <p><b>What bounds the work.</b> Issue #149 derived the live-tracer cap from fill: a layered
+ * discharge was held to exactly twice the width of the single ribbon it replaced, and the cap was
+ * halved to pay for it. The beam presentation upgrade spends more fill on purpose — the owner asked
+ * for beams that read like the reference art: a white-hot core inside a thick coloured glow inside
+ * a wide faint halo, with a bloom at each end — and records the new ceiling rather than pretending
+ * the old one still holds. The cap stays at {@value #MAX_ACTIVE_TRACERS}; a tracer is now
+ * {@value #QUADS_PER_TRACER} quads, so the per-frame worst case is {@value #MAX_QUADS_PER_FRAME}
+ * quads, still a constant of the cap and never of fire rate or ship block count. Fill, the cost that
+ * binds an additive pass, is bounded by the widest layer: the halo, at most
+ * {@value #MAX_HALO_HALF_WIDTH_METRES} m either side of the beam, which at any range where it is
+ * drawn at all is a small fraction of the screen twelve times over.
  *
- * <p>So the cap is derived from fill. A layered discharge is exactly
- * {@value #LAYERED_FILL_MULTIPLIER}&times; the width of the single ribbon it replaced — the core is
- * half the old half width and the glow one and a half times it, for both kinds — and the ribbon
- * dominates the flashes by two orders of magnitude at any real beam length. Halving the
- * {@value #PRE_LAYERING_TRACER_CAP}-tracer cap to {@value #MAX_ACTIVE_TRACERS} therefore holds the
- * old fill worst case exactly. The quad count does rise, from 24 to
- * {@value #MAX_QUADS_PER_FRAME}, and that is stated here rather than hidden: it is the number that
- * did not need conserving.
- *
- * <p>Distance culling then takes most real frames well below even that. Past a style's
+ * <p>Distance culling then takes most real frames well below that. Past a style's
  * {@link #lodCoreOnlyMetres()} a discharge falls back to one ribbon at
- * {@link #distantHalfWidthMetres()} — which is the pre-layering width, so a far tracer costs
- * exactly what it always did — and past {@value #MAX_LOD_CORE_ONLY_METRES} metres to nothing.
+ * {@link #distantHalfWidthMetres()}, and past {@value #MAX_LOD_CORE_ONLY_METRES} metres to nothing.
  *
  * @param kind which family this style is for
  * @param coreHalfWidthMetres half the width of the hot inner ribbon, in metres
@@ -70,20 +66,32 @@ public record WeaponTracerStyle(
     public static final int PRE_LAYERING_TRACER_CAP = 24;
 
     /**
-     * How much wider a layered discharge is than the single ribbon it replaced. Pinned by a test
-     * against each kind's own pre-layering half width, so a style edit cannot quietly widen the
-     * effect past the fill budget the cap below is derived from.
+     * The live-tracer cap: half the pre-layering cap, as Issue #149 set it. The beam presentation
+     * upgrade kept the cap and spent more fill per tracer instead — see the class doc.
      */
-    public static final int LAYERED_FILL_MULTIPLIER = 2;
+    public static final int MAX_ACTIVE_TRACERS = PRE_LAYERING_TRACER_CAP / 2;
 
-    /** The live-tracer cap that holds the pre-layering fill worst case. */
-    public static final int MAX_ACTIVE_TRACERS = PRE_LAYERING_TRACER_CAP / LAYERED_FILL_MULTIPLIER;
+    /**
+     * How much wider the halo is than the glow it surrounds. The halo is the wide, faint bloom the
+     * reference art draws around a beam: it is what makes a beam read as light rather than as a
+     * coloured line.
+     */
+    public static final double HALO_WIDTH_MULTIPLIER = 2.5;
 
-    /** Quads one tracer contributes at {@link WeaponBeamDetail#FULL}: glow, core, two flashes. */
-    public static final int QUADS_PER_TRACER = 4;
+    /** The halo's brightness as a share of the glow's. */
+    public static final double HALO_ALPHA_FRACTION = 0.4;
+
+    /**
+     * Quads one tracer contributes at {@link WeaponBeamDetail#FULL}: the halo and the glow as two
+     * feathered halves each, the core, and two flashes.
+     */
+    public static final int QUADS_PER_TRACER = 7;
 
     /** The per-frame quad worst case that follows. Derived, so the two can never drift apart. */
     public static final int MAX_QUADS_PER_FRAME = MAX_ACTIVE_TRACERS * QUADS_PER_TRACER;
+
+    /** The widest a halo may be either side of its beam, in metres; the fill bound above. */
+    public static final double MAX_HALO_HALF_WIDTH_METRES = 2.0;
 
     /**
      * The furthest a style may keep drawing anything, in metres. It is the broadcast interest
@@ -95,7 +103,7 @@ public record WeaponTracerStyle(
     public static final double MAX_LOD_CORE_ONLY_METRES = 192.0;
 
     /** The most sparks any one impact may ask for, whatever a style says. */
-    public static final int MAX_SPARKS_PER_IMPACT = 12;
+    public static final int MAX_SPARKS_PER_IMPACT = 20;
 
     /**
      * The far-field ribbon's minimum apparent half width, in screen pixels, whatever kind or range
@@ -145,6 +153,11 @@ public record WeaponTracerStyle(
                     "lodCoreOnlyMetres must stay inside the interest radius, got "
                             + lodCoreOnlyMetres);
         }
+        if (glowHalfWidthMetres * HALO_WIDTH_MULTIPLIER > MAX_HALO_HALF_WIDTH_METRES) {
+            throw new IllegalArgumentException(
+                    "a glow of " + glowHalfWidthMetres + " m would make a halo wider than the "
+                            + MAX_HALO_HALF_WIDTH_METRES + " m fill bound");
+        }
         if (impactSparkCount < 0 || impactSparkCount > MAX_SPARKS_PER_IMPACT) {
             throw new IllegalArgumentException(
                     "impactSparkCount must be 0.." + MAX_SPARKS_PER_IMPACT + ", got "
@@ -155,16 +168,33 @@ public record WeaponTracerStyle(
     /**
      * Half the width of the single ribbon drawn past {@link #lodCoreOnlyMetres()}.
      *
-     * <p>Deliberately the mean of the core and glow half widths, which by the fill invariant is
-     * exactly the half width this kind drew before Issue #149 layered it. The far-field fallback is
-     * therefore the old beam, unchanged, rather than the bare core: a turret core is 6cm across and
-     * is about one pixel at the range the fallback starts, and a beam that degrades into
-     * invisibility is not a level of detail. It costs one quad either way.
+     * <p>The mean of the core and glow half widths: wider than the bare core, which would thin to
+     * nothing at the range the fallback starts, and no wider than the full discharge it stands in
+     * for. It costs one quad either way.
      *
      * @return the far-field ribbon's half width, in metres
      */
     public double distantHalfWidthMetres() {
         return (coreHalfWidthMetres + glowHalfWidthMetres) / 2.0;
+    }
+
+    /**
+     * Half the width of the halo around the glow.
+     *
+     * @return the halo's half width, in metres
+     */
+    public double haloHalfWidthMetres() {
+        return glowHalfWidthMetres * HALO_WIDTH_MULTIPLIER;
+    }
+
+    /**
+     * The halo's share of the tracer's fade: a fraction of the glow's, so it is always the faintest
+     * layer.
+     *
+     * @return the halo's alpha scale, in {@code (0, 1]}
+     */
+    public double haloAlphaScale() {
+        return glowAlphaScale * HALO_ALPHA_FRACTION;
     }
 
     /**
@@ -233,48 +263,34 @@ public record WeaponTracerStyle(
     }
 
     /**
-     * A turreted beam: a thin near-white core inside a narrow cyan glow, gone in six ticks.
+     * A turreted beam, a phaser: a white-hot core inside a thick red glow inside a faint red halo,
+     * burning for half a second.
      *
-     * <p><b>Issue #187's width decision: confirmed, not changed.</b> {@code
-     * verification/issue-149-beam-vfx}'s {@code 07-both-lit-hull.png} showed a turret's 0.03m core
-     * and 0.09m glow crossing sunlit stone as one bright line rather than a core visibly sitting
-     * inside a glow, and asked whether that near-field width was correct or wanted raising. It is
-     * confirmed at these values, for three reasons. First, the class doc above states the design
-     * intent this pair already serves: {@link #spinalDefaults()} is <i>deliberately</i> three times
-     * every one of a turret's dimensions, "so the two are unmistakable side by side" — a turret
-     * reading as a thin filament next to a spinal's heavier bloom is the point, not a defect, and
-     * widening it narrows that gap. Second, the complaint the evidence actually raised is a range
-     * problem, not a near-field one: {@code 09-both-at-120m.png} is what showed a turret becoming
-     * illegible, and that is what {@link #MIN_DISTANT_RIBBON_HALF_WIDTH_PIXELS} now fixes directly,
-     * at the range it happens, without touching what a turret looks like at 9m. Third, changing
-     * {@link #coreHalfWidthMetres()} or {@link #glowHalfWidthMetres()} here is not free: {@code
-     * WeaponTracerStyleTest.layeredWidthIsTheFillMultiplierOfThePreLayeringWidth} and {@code
-     * theCapIsDerivedFromThePreLayeringCap} pin {@link #MAX_ACTIVE_TRACERS} to these exact widths,
-     * so raising them would have to lower the live-tracer cap in the same change to hold the fill
-     * budget — a real cost for a look this issue's own evidence says <i>may</i> be correct rather
-     * than definitely is not. If a future screenshot shows the near-field separation is still wrong
-     * once range is no longer confounding the judgement, that is the one to act on.
+     * <p>The beam presentation upgrade replaced Issue #149's 3 cm core inside a 9 cm cyan glow,
+     * which Issue #187 confirmed at the time as a deliberate filament next to the spinal's bloom.
+     * The owner has since asked for beams as close as possible to reference art that draws a phaser
+     * as a thick red beam of light, so the turret is now red and about a metre across its glow; the
+     * spinal stays unmistakably heavier by being wider, longer-lived, orange, and bloomed harder.
      *
      * @return the turret style
      */
     public static WeaponTracerStyle beamDefaults() {
         return new WeaponTracerStyle(
-                WeaponKind.BEAM, 0.03, 0.09, 0.22, 0.30, 6L, 3L,
-                0xFFFFFFFF, 0xFFAEEFFF, 1.0, 0.45, 48.0, 6);
+                WeaponKind.BEAM, 0.07, 0.32, 0.6, 1.2, 10L, 5L,
+                0xFFFFF0EC, 0xFFFF3A2A, 1.0, 0.55, 64.0, 12);
     }
 
     /**
-     * A fixed spinal mount: every dimension three times the turret's, a longer-burning beam, a
-     * heavier flash, and a denser spark burst, so the two are unmistakable side by side. The
-     * three-to-one width ratio is the one the single-ribbon renderer already shipped (0.18 against
-     * 0.06); the glow keeps it and the core inherits it.
+     * A fixed spinal mount: a heavier white core inside a thick orange glow and a wide halo, burning
+     * for most of a second, with a flash at the muzzle and a bloom at the impact several times the
+     * turret's, so the two are unmistakable side by side.
      *
      * @return the spinal style
      */
     public static WeaponTracerStyle spinalDefaults() {
         return new WeaponTracerStyle(
-                WeaponKind.SPINAL, 0.09, 0.27, 0.55, 0.70, 10L, 5L,
-                0xFFFFF4E6, 0xFFFFA23C, 1.0, 0.50, 96.0, 10);
+                WeaponKind.SPINAL, 0.16, 0.62, 1.4, 2.6, 16L, 8L,
+                0xFFFFF6E8, 0xFFFF8A2A, 1.0, 0.6, 128.0, 20);
     }
 
     private static void requirePositive(double value, String name) {

@@ -3,6 +3,8 @@ package dev.voidcraft.client.shield;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ShieldImpactPalette;
 import dev.voidcraft.client.bridge.ShieldImpactPresentation;
+import dev.voidcraft.model.shield.ShieldBubbleSpec;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldRegion;
@@ -56,14 +58,38 @@ import java.util.Optional;
  * {@link ShieldImpactPresentation} and {@link ShieldImpactPalette} rather than re-deciding the
  * rules locally.
  *
+ * <p><b>One colour per ship.</b> Every committed event carries the struck ship's bubble colour
+ * (ADR-0063 D13), and the newest event's colour is the whole bubble's: a crew that recolours its
+ * shields mid-fight is seen in the new colour from the next hit on, over every face at once, rather
+ * than as a bubble patched in two colours. The colour is kept only while the ship has an effect.
+ *
  * <p>Single-threaded by contract: the client render thread owns an instance. It is not
  * synchronized, and a caller that needs it from another thread must hand the work over rather
  * than lock it.
  */
 public final class ShieldImpactEffects {
 
+    /**
+     * The longest a held look — a collapsed region's dark patch, or a strained region's flicker —
+     * lasts without a fresh committed event for that region, in client ticks (15 s).
+     *
+     * <p>Issue #151 holds those looks until the simulation says otherwise, and the simulation says so
+     * with a recovery or an overload-cleared event. But that event is sent once, only to players
+     * within the broadcast radius, and never when the ship itself goes away: a viewer who flew out
+     * of range while a face was down, or watched a scenario delete the ship, never hears it, and the
+     * patch used to stay on screen for the rest of the session. A collapsed region recovers ten
+     * seconds after it goes down unless it is still overheated, so fifteen seconds without any word
+     * about it means the word was missed; the ship-alert HUD, which is a replicated condition rather
+     * than an event, still says whether the face is down. Any new event for the region refreshes
+     * the hold.
+     */
+    public static final int HELD_MAX_TICKS = 300;
+
     private final ShieldFeedbackTuning tuning;
     private final Map<Long, Map<ShieldRegion, Effect>> byShip = new LinkedHashMap<>();
+    private final Map<Long, Long> absentSince = new LinkedHashMap<>();
+    /** The colour each ship's newest event carried; its whole bubble is drawn in it. */
+    private final Map<Long, ShieldColour> colours = new LinkedHashMap<>();
 
     /**
      * @param tuning the presentation bounds this store enforces
@@ -78,7 +104,9 @@ public final class ShieldImpactEffects {
     }
 
     /**
-     * Records one committed impact and returns the one-shot cue a caller should fire for it.
+     * Records one committed impact on a ship in the default colour; see
+     * {@link #accept(long, ShieldSurfaceAnchor, ShieldImpactSeverity, boolean, ShieldColour, long,
+     * AccessibilityConfig)}.
      *
      * @param shipId the renderer's identity for the struck ship
      * @param anchor the server-computed ship-local face anchor
@@ -95,8 +123,32 @@ public final class ShieldImpactEffects {
             boolean collapsed,
             long nowTick,
             AccessibilityConfig config) {
+        return accept(shipId, anchor, severity, collapsed, ShieldColour.DEFAULT, nowTick, config);
+    }
+
+    /**
+     * Records one committed impact and returns the one-shot cue a caller should fire for it.
+     *
+     * @param shipId the renderer's identity for the struck ship
+     * @param anchor the server-computed ship-local face anchor
+     * @param severity the committed severity
+     * @param collapsed whether the impact collapsed the region
+     * @param colour the struck ship's bubble colour, as the impact carried it
+     * @param nowTick the current client tick
+     * @param config the viewer's accessibility settings
+     * @return the audio/text cue for this impact, empty when the outcome carries no signal at all
+     */
+    public Optional<ImpactCue> accept(
+            long shipId,
+            ShieldSurfaceAnchor anchor,
+            ShieldImpactSeverity severity,
+            boolean collapsed,
+            ShieldColour colour,
+            long nowTick,
+            AccessibilityConfig config) {
         Objects.requireNonNull(anchor, "anchor");
         Objects.requireNonNull(severity, "severity");
+        Objects.requireNonNull(colour, "colour");
         Objects.requireNonNull(config, "config");
         prune(nowTick);
         // A NONE outcome is a hit that reached the shield with nothing to show for it: a full
@@ -111,21 +163,29 @@ public final class ShieldImpactEffects {
         Map<ShieldRegion, Effect> ship =
                 byShip.computeIfAbsent(shipId, key -> new EnumMap<>(ShieldRegion.class));
         Effect existing = ship.get(anchor.region());
+        // An OVERLOAD severity without the collapsed flag is a hit that overflowed a region that
+        // was already down (or disabled): an enabled, standing region that overflows collapses,
+        // and that hit carries COLLAPSE. There is no field there to ripple.
+        boolean throughDownedField = !collapsed && severity == ShieldImpactSeverity.OVERLOAD;
         if (existing != null && existing.isImpactPath() && existing.absorbs(nowTick, tuning)) {
             // Inside the window the running ripple absorbs the new hit: it may only get worse,
             // and it does not restart. Restarting here is what would strobe under sustained fire.
             ship.put(anchor.region(),
                     existing.absorbing(anchor, severity, collapsed, nowTick, config));
-        } else if (existing != null && !collapsed && existing.isHeld(nowTick, tuning)) {
-            // A region already holding its persistent collapsed-dark or sustained-overload look —
-            // past collapse's own initial flash and glow tail, or an overload patch from its very
-            // first tick — keeps that look through a later hit that does not itself carry the
-            // collapsed flag, rather than losing it to one band's worth of an ordinary-looking
-            // ripple: a collapsed region's field has nothing left to ripple, and an overloaded
-            // one's ambient "under strain" signal is the more important one to hold onto. The hit
-            // still earns its own audio and status cue below; only a hit that itself collapses the
-            // region may override the slot. A hit landing during collapse's own flash or glow
-            // tail — not yet held — falls through and restarts the slot exactly as it always has.
+        } else if (existing != null && existing.kind == ShieldPresentationKind.COLLAPSE
+                && throughDownedField) {
+            // A hit through a face that is down keeps the collapsed look — there is nothing to
+            // ripple — but the look moves to where this hit landed and its hold is refreshed. Left
+            // where the face first went down, it marked a spot the later breaches were nowhere
+            // near, which read as a misplaced damage marker.
+            ship.put(anchor.region(), existing.followedBy(anchor, nowTick, config));
+        } else if (existing != null && existing.kind == ShieldPresentationKind.OVERLOAD
+                && !collapsed && !throughDownedField) {
+            // A hit the strained region absorbed draws its own ripple where it landed, and the
+            // strained look comes back there once the ripple is done. Holding the strain patch
+            // through the hit meant sustained fire on a hot face showed no hits at all.
+            ship.put(anchor.region(),
+                    Effect.impact(anchor, severity, false, nowTick, config).resumingOverload());
         } else {
             // A hit that lands in a region's residual-glow tail restarts it: the decaying glow is
             // replaced by the new hit's own held glow, which can step darker for a lighter hit.
@@ -133,6 +193,7 @@ public final class ShieldImpactEffects {
             // the glow is the settling of the field behind them, so it settles to the new hit's.
             ship.put(anchor.region(), Effect.impact(anchor, severity, collapsed, nowTick, config));
         }
+        colours.put(shipId, colour);
         enforceCaps(shipId);
         ShieldPresentationKind kind =
                 collapsed ? ShieldPresentationKind.COLLAPSE : ShieldPresentationKind.ABSORPTION;
@@ -147,12 +208,8 @@ public final class ShieldImpactEffects {
     }
 
     /**
-     * Records a committed Issue #151 sustained-overload transition and returns the one-shot cue a
-     * caller should fire for it.
-     *
-     * <p>Unlike {@link #accept}, this carries no severity: the server-committed signal is an edge
-     * — the region's alarm level entering or leaving sustained load — never a per-hit value, which
-     * is what keeps this presentation driven by real emitter state rather than by hit count.
+     * Records a committed sustained-overload transition on a ship in the default colour; see
+     * {@link #acceptOverload(long, ShieldSurfaceAnchor, boolean, ShieldColour, long, AccessibilityConfig)}.
      *
      * @param shipId the renderer's identity for the affected ship
      * @param anchor the server-computed face-centre anchor for the affected region
@@ -167,7 +224,34 @@ public final class ShieldImpactEffects {
             boolean engaged,
             long nowTick,
             AccessibilityConfig config) {
+        return acceptOverload(shipId, anchor, engaged, ShieldColour.DEFAULT, nowTick, config);
+    }
+
+    /**
+     * Records a committed Issue #151 sustained-overload transition and returns the one-shot cue a
+     * caller should fire for it.
+     *
+     * <p>Unlike {@link #accept}, this carries no severity: the server-committed signal is an edge
+     * — the region's alarm level entering or leaving sustained load — never a per-hit value, which
+     * is what keeps this presentation driven by real emitter state rather than by hit count.
+     *
+     * @param shipId the renderer's identity for the affected ship
+     * @param anchor the server-computed face-centre anchor for the affected region
+     * @param engaged true when the region just entered sustained load, false when it just left it
+     * @param colour the ship's bubble colour, as the transition carried it
+     * @param nowTick the current client tick
+     * @param config the viewer's accessibility settings
+     * @return the audio/text cue for this transition
+     */
+    public Optional<ImpactCue> acceptOverload(
+            long shipId,
+            ShieldSurfaceAnchor anchor,
+            boolean engaged,
+            ShieldColour colour,
+            long nowTick,
+            AccessibilityConfig config) {
         Objects.requireNonNull(anchor, "anchor");
+        Objects.requireNonNull(colour, "colour");
         Objects.requireNonNull(config, "config");
         prune(nowTick);
         Map<ShieldRegion, Effect> ship =
@@ -176,8 +260,11 @@ public final class ShieldImpactEffects {
         if (engaged) {
             // A collapsed region stays shown as collapsed; the server-side edge detection already
             // excludes a collapsed region from "overloaded" (ShieldPowerSystem.overloaded), so this
-            // guard is a defensive second guard against an inconsistent or reordered arrival.
-            if (existing == null || existing.kind != ShieldPresentationKind.COLLAPSE) {
+            // guard is a defensive second guard against an inconsistent or reordered arrival. A
+            // ripple still running keeps running, and the strain look takes over when it ends.
+            if (existing != null && existing.kind == ShieldPresentationKind.ABSORPTION) {
+                ship.put(anchor.region(), existing.resumingOverload());
+            } else if (existing == null || existing.kind != ShieldPresentationKind.COLLAPSE) {
                 ship.put(anchor.region(), Effect.overload(anchor, nowTick, config));
             }
         } else if (existing != null && existing.kind == ShieldPresentationKind.OVERLOAD) {
@@ -185,7 +272,10 @@ public final class ShieldImpactEffects {
             if (ship.isEmpty()) {
                 byShip.remove(shipId);
             }
+        } else if (existing != null && existing.resumeOverload) {
+            ship.put(anchor.region(), existing.withoutOverloadResume());
         }
+        colours.put(shipId, colour);
         enforceCaps(shipId);
         return Optional.of(new ImpactCue(
                 anchor.region(),
@@ -199,12 +289,8 @@ public final class ShieldImpactEffects {
     }
 
     /**
-     * Records a committed recovery: a previously collapsed region has come back up. Returns the
-     * one-shot cue the audio pass binds its distinct recovery sample to.
-     *
-     * <p>Always replaces whatever the region's slot held — collapse's held-dark patch most often,
-     * but any other kind too — because recovery is an unambiguous, authoritative "this region is
-     * fine now" the server would not send while still collapsed.
+     * Records a committed recovery on a ship in the default colour; see
+     * {@link #acceptRecovery(long, ShieldSurfaceAnchor, ShieldColour, long, AccessibilityConfig)}.
      *
      * @param shipId the renderer's identity for the affected ship
      * @param anchor the server-computed face-centre anchor for the affected region
@@ -214,12 +300,35 @@ public final class ShieldImpactEffects {
      */
     public Optional<ImpactCue> acceptRecovery(
             long shipId, ShieldSurfaceAnchor anchor, long nowTick, AccessibilityConfig config) {
+        return acceptRecovery(shipId, anchor, ShieldColour.DEFAULT, nowTick, config);
+    }
+
+    /**
+     * Records a committed recovery: a previously collapsed region has come back up. Returns the
+     * one-shot cue the audio pass binds its distinct recovery sample to.
+     *
+     * <p>Always replaces whatever the region's slot held — collapse's held-dark patch most often,
+     * but any other kind too — because recovery is an unambiguous, authoritative "this region is
+     * fine now" the server would not send while still collapsed.
+     *
+     * @param shipId the renderer's identity for the affected ship
+     * @param anchor the server-computed face-centre anchor for the affected region
+     * @param colour the ship's bubble colour, as the recovery carried it
+     * @param nowTick the current client tick
+     * @param config the viewer's accessibility settings
+     * @return the audio/text cue for this recovery
+     */
+    public Optional<ImpactCue> acceptRecovery(
+            long shipId, ShieldSurfaceAnchor anchor, ShieldColour colour, long nowTick,
+            AccessibilityConfig config) {
         Objects.requireNonNull(anchor, "anchor");
+        Objects.requireNonNull(colour, "colour");
         Objects.requireNonNull(config, "config");
         prune(nowTick);
         Map<ShieldRegion, Effect> ship =
                 byShip.computeIfAbsent(shipId, key -> new EnumMap<>(ShieldRegion.class));
         ship.put(anchor.region(), Effect.recovery(anchor, nowTick, config));
+        colours.put(shipId, colour);
         enforceCaps(shipId);
         return Optional.of(new ImpactCue(
                 anchor.region(),
@@ -249,14 +358,28 @@ public final class ShieldImpactEffects {
         List<ShipRipples> out = new ArrayList<>(byShip.size());
         for (Map.Entry<Long, Map<ShieldRegion, Effect>> entry : byShip.entrySet()) {
             List<ShieldRippleSpec> specs = new ArrayList<>(entry.getValue().size());
+            List<ShieldBubbleSpec> bubbles = new ArrayList<>(entry.getValue().size());
+            ShieldColour colour = colourOf(entry.getKey());
             for (Effect effect : entry.getValue().values()) {
-                effect.spec(nowTick, partialTick, tuning).ifPresent(specs::add);
+                Optional<ShieldRippleSpec> spec = effect.spec(nowTick, partialTick, tuning);
+                spec.ifPresent(specs::add);
+                effect.bubble(nowTick, partialTick, spec, colour).ifPresent(bubbles::add);
             }
-            if (!specs.isEmpty()) {
-                out.add(new ShipRipples(entry.getKey(), List.copyOf(specs)));
+            if (!specs.isEmpty() || !bubbles.isEmpty()) {
+                out.add(new ShipRipples(entry.getKey(), List.copyOf(specs), List.copyOf(bubbles)));
             }
         }
         return List.copyOf(out);
+    }
+
+    /**
+     * The colour a ship's bubble is drawn in: the one its newest event carried.
+     *
+     * @param shipId the ship
+     * @return that colour, or {@link ShieldColour#DEFAULT} when the ship has no effect
+     */
+    public ShieldColour colourOf(long shipId) {
+        return colours.getOrDefault(shipId, ShieldColour.DEFAULT);
     }
 
     /**
@@ -301,6 +424,8 @@ public final class ShieldImpactEffects {
      */
     public void clear() {
         byShip.clear();
+        absentSince.clear();
+        colours.clear();
     }
 
     /**
@@ -310,6 +435,44 @@ public final class ShieldImpactEffects {
      */
     public void forget(long shipId) {
         byShip.remove(shipId);
+        absentSince.remove(shipId);
+        colours.remove(shipId);
+    }
+
+    /**
+     * Forgets the effects of every ship the client has not been able to place for
+     * {@code graceTicks} in a row.
+     *
+     * <p>A ship can be missing from the client for a frame or two — mid load, or an impact packet
+     * that beat the ship's own — and dropping its effects at once would lose a real ripple. A ship
+     * that stays missing was deleted, unloaded, or left behind in another dimension, and its held
+     * looks would otherwise sit in the store, invisible but counted, until they timed out. Cost is
+     * one presence test per ship that has an effect, so it is bounded by the store's own caps.
+     *
+     * @param present whether the client can currently place a ship, by id
+     * @param nowTick the current client tick
+     * @param graceTicks how long a ship may be missing before its effects are dropped, non-negative
+     * @return how many ships' effects were dropped
+     */
+    public int pruneAbsentShips(java.util.function.LongPredicate present, long nowTick, int graceTicks) {
+        Objects.requireNonNull(present, "present");
+        if (graceTicks < 0) {
+            throw new IllegalArgumentException("grace must not be negative, got " + graceTicks);
+        }
+        absentSince.keySet().retainAll(byShip.keySet());
+        List<Long> gone = new ArrayList<>();
+        for (Long shipId : byShip.keySet()) {
+            if (present.test(shipId)) {
+                absentSince.remove(shipId);
+                continue;
+            }
+            long since = absentSince.computeIfAbsent(shipId, id -> nowTick);
+            if (nowTick - since >= graceTicks) {
+                gone.add(shipId);
+            }
+        }
+        gone.forEach(this::forget);
+        return gone.size();
     }
 
     /**
@@ -333,9 +496,18 @@ public final class ShieldImpactEffects {
 
     private void prune(long nowTick) {
         byShip.values().removeIf(ship -> {
-            ship.values().removeIf(effect -> effect.expired(nowTick, tuning));
+            ship.replaceAll((region, effect) -> effect.next(nowTick, tuning));
+            ship.values().removeIf(java.util.Objects::isNull);
             return ship.isEmpty();
         });
+        forgetColoursOfShipsWithoutEffects();
+    }
+
+    /** A ship's colour is kept only while it has an effect, so the map is bounded by the caps. */
+    private void forgetColoursOfShipsWithoutEffects() {
+        if (colours.size() > byShip.size() || !byShip.keySet().containsAll(colours.keySet())) {
+            colours.keySet().retainAll(byShip.keySet());
+        }
     }
 
     private void enforceCaps(long shipId) {
@@ -364,6 +536,7 @@ public final class ShieldImpactEffects {
             byShip.values().removeIf(Map::isEmpty);
             total--;
         }
+        forgetColoursOfShipsWithoutEffects();
     }
 
     private static void evictOldest(Map<ShieldRegion, Effect> ship) {
@@ -380,12 +553,30 @@ public final class ShieldImpactEffects {
         }
     }
 
-    /** One ship's visible ripples this frame. */
-    public record ShipRipples(long shipId, List<ShieldRippleSpec> ripples) {
+    /**
+     * One ship's visible ripples this frame, and what its shield bubble shows.
+     *
+     * @param shipId the ship
+     * @param ripples the local patches, one per region with a live effect
+     * @param bubbles each live event's share of the whole-field bubble (ADR-0063 D10)
+     */
+    public record ShipRipples(long shipId, List<ShieldRippleSpec> ripples, List<ShieldBubbleSpec> bubbles) {
 
         public ShipRipples {
             Objects.requireNonNull(ripples, "ripples");
+            Objects.requireNonNull(bubbles, "bubbles");
             ripples = List.copyOf(ripples);
+            bubbles = List.copyOf(bubbles);
+        }
+
+        /**
+         * Local ripples with no bubble.
+         *
+         * @param shipId the ship
+         * @param ripples the local patches
+         */
+        public ShipRipples(long shipId, List<ShieldRippleSpec> ripples) {
+            this(shipId, ripples, List.of());
         }
     }
 
@@ -462,6 +653,13 @@ public final class ShieldImpactEffects {
         private final long startTick;
         private final long lastHitTick;
         private final AccessibilityConfig config;
+        /** Whether this absorption ripple hands its slot back to the strained look when it ends. */
+        private final boolean resumeOverload;
+        /**
+         * When the bubble event this effect shows began: the collapse itself for a collapse, which a
+         * later hit through the downed face must not restart; the start for everything else.
+         */
+        private final long bubbleTick;
 
         private Effect(
                 ShieldPresentationKind kind,
@@ -471,6 +669,32 @@ public final class ShieldImpactEffects {
                 long startTick,
                 long lastHitTick,
                 AccessibilityConfig config) {
+            this(kind, anchor, severity, collapsed, startTick, lastHitTick, config, false);
+        }
+
+        private Effect(
+                ShieldPresentationKind kind,
+                ShieldSurfaceAnchor anchor,
+                ShieldImpactSeverity severity,
+                boolean collapsed,
+                long startTick,
+                long lastHitTick,
+                AccessibilityConfig config,
+                boolean resumeOverload) {
+            this(kind, anchor, severity, collapsed, startTick, lastHitTick, config, resumeOverload, startTick);
+        }
+
+        private Effect(
+                ShieldPresentationKind kind,
+                ShieldSurfaceAnchor anchor,
+                ShieldImpactSeverity severity,
+                boolean collapsed,
+                long startTick,
+                long lastHitTick,
+                AccessibilityConfig config,
+                boolean resumeOverload,
+                long bubbleTick) {
+            this.bubbleTick = bubbleTick;
             this.kind = kind;
             this.anchor = anchor;
             this.severity = severity;
@@ -478,6 +702,41 @@ public final class ShieldImpactEffects {
             this.startTick = startTick;
             this.lastHitTick = lastHitTick;
             this.config = config;
+            this.resumeOverload = resumeOverload;
+        }
+
+        /** This effect, handing its slot back to the strained look when it ends. */
+        private Effect resumingOverload() {
+            return new Effect(kind, anchor, severity, collapsed, startTick, lastHitTick, config, true, bubbleTick);
+        }
+
+        /** This effect, no longer handing its slot back to the strained look. */
+        private Effect withoutOverloadResume() {
+            return new Effect(kind, anchor, severity, collapsed, startTick, lastHitTick, config, false,
+                    bubbleTick);
+        }
+
+        /**
+         * This held look moved to where a later hit landed, with its hold refreshed and its
+         * animation clock kept, so it neither restarts its flash nor strobes.
+         */
+        private Effect followedBy(ShieldSurfaceAnchor newAnchor, long hitTick, AccessibilityConfig newConfig) {
+            return new Effect(kind, newAnchor, severity, collapsed, startTick, hitTick, newConfig,
+                    resumeOverload, bubbleTick);
+        }
+
+        /**
+         * What this slot holds on {@code nowTick}: this effect while it lives, the strained look it
+         * hands back to when it was an absorption ripple on a strained face, or nothing.
+         */
+        private Effect next(long nowTick, ShieldFeedbackTuning tuning) {
+            if (!expired(nowTick, tuning)) {
+                return this;
+            }
+            if (resumeOverload && kind == ShieldPresentationKind.ABSORPTION) {
+                return overload(anchor, nowTick, config);
+            }
+            return null;
         }
 
         /** A fresh ordinary or collapsing impact: {@link ShieldPresentationKind#ABSORPTION} or
@@ -547,8 +806,10 @@ public final class ShieldImpactEffects {
             ShieldPresentationKind newKind = stillCollapsed
                     ? ShieldPresentationKind.COLLAPSE
                     : ShieldPresentationKind.ABSORPTION;
-            return new Effect(
-                    newKind, newAnchor, worst, stillCollapsed, startTick, hitTick, newConfig);
+            // The bubble flickers from the moment the face fell, not from the first hit of the run.
+            long newBubbleTick = stillCollapsed && !collapsed ? hitTick : bubbleTick;
+            return new Effect(newKind, newAnchor, worst, stillCollapsed, startTick, hitTick, newConfig,
+                    resumeOverload && !stillCollapsed, newBubbleTick);
         }
 
         private int glowTicks(ShieldFeedbackTuning tuning) {
@@ -564,13 +825,16 @@ public final class ShieldImpactEffects {
          * Whether this effect should be dropped from the store.
          *
          * <p>{@link ShieldPresentationKind#COLLAPSE} and {@link ShieldPresentationKind#OVERLOAD}
-         * never expire by elapsed time: Issue #151 requires a collapsed or overloaded region to
-         * stay visibly so until the simulation reports otherwise, so only an explicit transition
-         * — a fresh hit, a recovery, or an overload-cleared event — ever removes or replaces one.
+         * hold until the simulation reports otherwise (Issue #151) — a fresh hit, a recovery, or an
+         * overload-cleared event replaces them — but only for {@link #HELD_MAX_TICKS} without such
+         * an event. That event is a one-off packet with no resend, so a hold with no bound was a
+         * patch stuck on the hull for good whenever it was missed.
          */
         private boolean expired(long nowTick, ShieldFeedbackTuning tuning) {
             return switch (kind) {
-                case COLLAPSE, OVERLOAD -> false;
+                case COLLAPSE -> nowTick - Math.max(startTick + flashWindowTicks(tuning), lastHitTick)
+                        >= HELD_MAX_TICKS;
+                case OVERLOAD -> nowTick - lastHitTick >= HELD_MAX_TICKS;
                 case ABSORPTION -> nowTick - startTick >= flashWindowTicks(tuning);
                 case RECOVERY -> nowTick - startTick >= tuning.lifetimeTicks();
             };
@@ -609,6 +873,70 @@ public final class ShieldImpactEffects {
             return clampUnit(elapsed / tail);
         }
 
+        /**
+         * This event's share of the whole-field bubble this frame (ADR-0063 D10): an absorbed hit's
+         * glow spreading part of the way round from the newest hit, with a flash where it landed; a
+         * collapse flickering the whole bubble from the moment the face fell; a recovery re-forming
+         * it from the face that came back; a strained face breathing a dim glow over itself. Nothing
+         * is drawn once the event's own window has passed.
+         *
+         * @param ripple this effect's local spec this frame, whose core is the flash of the hit
+         * @param colour the ship's bubble colour, the newest event's
+         */
+        private Optional<ShieldBubbleSpec> bubble(
+                long nowTick, double partialTick, Optional<ShieldRippleSpec> ripple, ShieldColour colour) {
+            int fieldArgb = ShieldImpactPalette.bubbleArgb(config, colour);
+            double flash = ripple.map(each -> clampUnit(each.layers().coreIntensity())).orElse(0.0);
+            return switch (kind) {
+                case ABSORPTION -> {
+                    double ticks = (nowTick - lastHitTick) + partialTick;
+                    if (ticks >= ShieldImpactPresentation.BUBBLE_IMPACT_TICKS) {
+                        yield Optional.empty();
+                    }
+                    double reach = ShieldImpactPresentation.bubbleReach(severity);
+                    double fade = ShieldImpactPresentation.bubbleImpactFade(ticks);
+                    double intensity = clampUnit(ShieldImpactPresentation.bubblePeak(severity, config) * fade);
+                    double hotSpot = clampUnit(ShieldImpactPresentation.bubbleHotSpot(severity, config) * fade);
+                    yield Optional.of(new ShieldBubbleSpec(ShieldBubbleSpec.Kind.IMPACT, anchor.region(),
+                            anchor.point(), reach * ShieldImpactPresentation.bubbleSpread(ticks), reach, intensity,
+                            flash, hotSpot, ShieldImpactPalette.coreArgb(severity, config, 1.0), fieldArgb));
+                }
+                case COLLAPSE -> {
+                    double ticks = (nowTick - bubbleTick) + partialTick;
+                    double intensity = ShieldImpactPresentation.collapseFlicker(ticks, config);
+                    if (intensity <= 0.0) {
+                        yield Optional.empty();
+                    }
+                    double reach = ShieldImpactPresentation.bubbleReach(ShieldImpactSeverity.COLLAPSE);
+                    yield Optional.of(new ShieldBubbleSpec(ShieldBubbleSpec.Kind.COLLAPSE, anchor.region(),
+                            anchor.point(), reach * ShieldImpactPresentation.bubbleSpread(ticks), 1.0,
+                            clampUnit(intensity), ticks < ShieldImpactPresentation.BUBBLE_SPREAD_TICKS ? flash : 0.0,
+                            0.0, ShieldImpactPalette.argb(ShieldImpactSeverity.COLLAPSE, config, 1.0), fieldArgb));
+                }
+                case RECOVERY -> {
+                    double ticks = (nowTick - startTick) + partialTick;
+                    double intensity = ShieldImpactPresentation.recoveryBubbleFade(ticks, config);
+                    if (intensity <= 0.0) {
+                        yield Optional.empty();
+                    }
+                    yield Optional.of(new ShieldBubbleSpec(ShieldBubbleSpec.Kind.RECOVERY, anchor.region(),
+                            anchor.point(), ShieldImpactPresentation.recoverySpread(ticks), 1.0,
+                            clampUnit(intensity), 0.0, 0.0, ShieldImpactPalette.recoveryArgb(config, 1.0), fieldArgb));
+                }
+                case OVERLOAD -> {
+                    double strain = ripple.map(each -> clampUnit(ShieldImpactPresentation.STRAIN_BUBBLE_SHARE
+                            * each.intensity())).orElse(0.0);
+                    if (strain <= 0.0) {
+                        yield Optional.empty();
+                    }
+                    double reach = ShieldImpactPresentation.bubbleReach(ShieldImpactSeverity.OVERLOAD);
+                    yield Optional.of(new ShieldBubbleSpec(ShieldBubbleSpec.Kind.STRAIN, anchor.region(),
+                            anchor.point(), reach, reach, strain, 0.0, 0.0,
+                            ShieldImpactPalette.argb(ShieldImpactSeverity.OVERLOAD, config, 1.0), fieldArgb));
+                }
+            };
+        }
+
         private Optional<ShieldRippleSpec> spec(
                 long nowTick, double partialTick, ShieldFeedbackTuning tuning) {
             return switch (kind) {
@@ -630,7 +958,8 @@ public final class ShieldImpactEffects {
             double age = age(nowTick, partialTick, tuning);
             double growth = ShieldImpactPresentation.rippleGrowth(age, config);
             double cap = anchor.rippleRadiusCapMetres();
-            double finalRadius = Math.min(cap * strength, cap);
+            double finalRadius = Math.min(cap * ShieldImpactPresentation.bandReach(severity), cap);
+            double shellRadius = Math.min(cap * ShieldImpactPresentation.shellReach(severity), cap);
             double radius = finalRadius * growth;
             double opacity = clampUnit(opacityCeiling * (1.0 - age));
             // The core is the flash of the hit itself, so it decays fastest: quadratic in age
@@ -639,10 +968,12 @@ public final class ShieldImpactEffects {
             double coreOpacity = clampUnit(
                     ShieldImpactPresentation.coreIntensity(severity, config)
                             * (1.0 - age) * (1.0 - age));
-            // The glow holds while the band is live and decays only once the band has gone, so
-            // the struck region stays faintly energised after the wavefront has passed over it.
+            // The glow is the struck section of field lighting up: brightest at the hit, easing
+            // while the band is live, and settling away only once the band has gone, so the struck
+            // region stays energised after the wavefront has passed over it.
             double glowOpacity = clampUnit(
                     ShieldImpactPresentation.residualGlowIntensity(severity, config)
+                            * (1.0 - ShieldImpactPresentation.SHELL_EASE * age)
                             * (1.0 - glowAge(nowTick, partialTick, tuning)));
             if (radius <= 0.0 || (opacity <= 0.0 && coreOpacity <= 0.0 && glowOpacity <= 0.0)) {
                 return Optional.empty();
@@ -651,9 +982,9 @@ public final class ShieldImpactEffects {
                     cap * ShieldImpactPresentation.coreRadius(severity),
                     coreOpacity,
                     ShieldImpactPalette.coreArgb(severity, config, coreOpacity),
-                    finalRadius,
+                    shellRadius,
                     glowOpacity,
-                    ShieldImpactPalette.argb(severity, config, glowOpacity));
+                    ShieldImpactPalette.fieldArgb(severity, config, glowOpacity));
             return Optional.of(new ShieldRippleSpec(
                     anchor.region(),
                     anchor,

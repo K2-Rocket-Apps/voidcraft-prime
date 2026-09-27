@@ -6,12 +6,15 @@
 #
 # WHAT RUNS, IN ORDER
 #
+#   Every boot runs -Dvoidcraft.shieldTuning=issue21, the balance the canonical hull was designed
+#   against (see the note above the boots below).
+#
 #   Boot 1, with -Dvoidcraft.devCommands=true:
 #     1. a fresh flat world; a Valkyrien Skies plate assembled with `ship spawnfixture`;
 #     2. `fixture cascade` commits Issue #31's hull onto it — the same DevCascadeHull map the
 #        in-process gate builds from — through the Ship API's block commit, and production discovery
 #        authors every conduit, reactor, thruster, life-support unit, door, emitter, and console;
-#     3. a second plate is spawned exactly abeam of the hull's Deck 6 port flank, at the aim point the
+#     3. a second plate is spawned exactly abeam of the hull's Deck 6 starboard flank, at the aim point the
 #        rig reports, and armed by hand with /setblock: a launcher facing +X, the magazine that feeds
 #        it, a reactor core, and — after the refusal checks below — a Tactical console;
 #     4. the refusal paths are exercised against the live server: an unknown ship, a missing mount,
@@ -25,15 +28,15 @@
 #     7. `fire` launches one torpedo through the Tactical station pipeline and the run asserts, from
 #        `inspect` output only: a round left the magazine; the critical conduit's block is gone;
 #        compartment topology and the power graph both advanced; a room is breached with durable
-#        breach cells; the aft run is isolated and the port thruster reports POWER_STARVED; the
-#        armed door closed itself; and Deck 6 port is venting while starboard holds;
+#        breach cells; the forward run is isolated and the starboard thruster reports POWER_STARVED; the
+#        armed door closed itself; and Deck 6 starboard is venting while port holds;
 #     8. the server is stopped.
 #   Boot 2, WITHOUT the flag: /voidcraftdev does not exist at all; the world ticks and saves again.
 #   Boot 3, with the flag: every outcome above is read back and compared with what boot 1 left —
 #     the same components, the same breach cells, the same isolation, the door still shut, and
-#     Deck 6 port no higher than boot 1 left it. Then a second round is fired down the same bearing,
+#     Deck 6 starboard no higher than boot 1 left it. Then a second round is fired down the same bearing,
 #     through the hole the first one made and into the blast door, and the server is stopped on the
-#     first tick the hit is visible — while Deck 6 starboard is still venting through the lost door.
+#     first tick the hit is visible — while Deck 6 port is still venting through the lost door.
 #   Boot 4, with the flag: the venting the last boot was stopped in the middle of has finished, the
 #     second hit's damage is present exactly once, and the first hit's is not counted again.
 #
@@ -70,7 +73,7 @@ run_dir="run"
 level_name="voidcraft-torpedo-cascade-smoke"
 
 # The target plate sits in the always-loaded spawn chunks; the attacker's site is derived from the
-# aim point the rig reports, STANDOFF metres to the west along the Deck 6 port approach bearing.
+# aim point the rig reports, STANDOFF metres to the west along the Deck 6 starboard approach bearing.
 plate_x=8
 plate_y=-60
 plate_z=8
@@ -379,7 +382,7 @@ PY
     sleep 1
     echo "voidcraftdev inspect atmosphere ${target}"
     sleep 1
-    # Straight to a save and stop while Deck 6 port is still venting.
+    # Straight to a save and stop while Deck 6 starboard is still venting.
     marker STOP
     echo "stop"
 }
@@ -413,8 +416,8 @@ drive_boot_three() {
     sleep 2
 
     # The staged-convergence restart. A second round on the same bearing flies through the breach
-    # the first one opened and meets the blast door, which opens Deck 6 starboard to the vented port
-    # room. The server is stopped on the first tick the hit is visible, while starboard is still
+    # the first one opened and meets the blast door, which opens Deck 6 port to the vented starboard
+    # room. The server is stopped on the first tick the hit is visible, while port is still
     # venting through the door, so the next boot has to finish a cascade it did not start.
     echo "voidcraftdev inspect shield ${target}"
     sleep 2
@@ -487,14 +490,21 @@ boot() {
     return "${status}"
 }
 
+# Issue #31's canonical hull is a lightly shielded ship — one emitter on its starboard face — and its
+# whole cascade is sized for one torpedo that defeats that face and carries about 1900 of its 2000
+# onward. That is the Issue #21 reference balance (96 watt-ticks per emitter). The standard balance
+# gives an emitter 1000, which stops the same torpedo at the armour, so every boot names the profile
+# the fixture was designed against rather than depending on whatever the default happens to be.
+shields="-Dvoidcraft.shieldTuning=issue21"
+
 echo "==> boot 1: build, arm, fire, and stop while venting"
-boot "${log_one}" drive_boot_one -Dvoidcraft.devCommands=true || true
+boot "${log_one}" drive_boot_one -Dvoidcraft.devCommands=true "${shields}" || true
 echo "==> boot 2: restart without the developer flag"
-boot "${log_two}" drive_boot_two || true
+boot "${log_two}" drive_boot_two "${shields}" || true
 echo "==> boot 3: restart with the flag, read the outcome back, fire again, and stop mid-cascade"
-boot "${log_three}" drive_boot_three -Dvoidcraft.devCommands=true || true
+boot "${log_three}" drive_boot_three -Dvoidcraft.devCommands=true "${shields}" || true
 echo "==> boot 4: resume the cascade the last boot was stopped in the middle of"
-boot "${log_four}" drive_boot_four -Dvoidcraft.devCommands=true || true
+boot "${log_four}" drive_boot_four -Dvoidcraft.devCommands=true "${shields}" || true
 
 echo "==> asserting"
 python3 scripts/torpedo-cascade-assert.py \

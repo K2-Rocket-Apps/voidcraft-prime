@@ -7,6 +7,7 @@ import dev.voidcraft.domain.station.StationAttackPrincipal;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipLocatorPort;
+import dev.voidcraft.domain.ship.ShieldFieldLookup;
 import dev.voidcraft.domain.ship.ShipSegmentSweep;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.model.component.ComponentCause;
@@ -77,6 +78,7 @@ public final class WeaponSystem {
     private final ShipLocatorPort locator;
     private final Optional<WeaponFireEffectHook> hook;
     private final ServerAutomationActors automationActors;
+    private final ShieldFieldLookup fields;
     private final Map<ShipKey, List<PendingFire>> pendingFires = new LinkedHashMap<>();
     private long fireHookFailures;
 
@@ -107,6 +109,31 @@ public final class WeaponSystem {
             DamageEngine damage, ShipStatePort shipState, ShipBlockPort blocks,
             ShipLocatorPort locator, Optional<WeaponFireEffectHook> hook,
             ServerAutomationActors automationActors) {
+        this(components, allocation, damage, shipState, blocks, locator, hook, automationActors,
+                ShieldFieldLookup.none());
+    }
+
+    /**
+     * The production composition: a shot meets another ship's shield field where its path enters
+     * the field, not only where it strikes a block.
+     *
+     * @param components the mount registry
+     * @param allocation the power the mounts charge from
+     * @param damage the pipeline every hit is submitted to
+     * @param shipState each ship's live frame
+     * @param blocks each ship's cell reads
+     * @param locator the world-to-ship lookup a shot uses to find every other hull on its path
+     * @param hook the presentation hook, if any
+     * @param automationActors the server's automation principals
+     * @param fields where each ship's shield field stands; {@link ShieldFieldLookup#none()} finds
+     *     targets by blocks alone
+     */
+    public WeaponSystem(
+            ComponentRegistry components, PowerAllocationSystem allocation,
+            DamageEngine damage, ShipStatePort shipState, ShipBlockPort blocks,
+            ShipLocatorPort locator, Optional<WeaponFireEffectHook> hook,
+            ServerAutomationActors automationActors, ShieldFieldLookup fields) {
+        this.fields = Objects.requireNonNull(fields, "fields");
         this.components = Objects.requireNonNull(components, "components");
         this.allocation = Objects.requireNonNull(allocation, "allocation");
         this.damage = Objects.requireNonNull(damage, "damage");
@@ -331,9 +358,30 @@ public final class WeaponSystem {
                             candidate -> !candidate.equals(ship.ship()))
                     : Optional.empty();
 
+            // A charged shield face a shot crosses before it reaches any block is where the shot
+            // meets that ship: the field absorbs first, and whatever it cannot hold walks on from
+            // there into the hull. Without this a beam down a crater an earlier shot cut met no
+            // block, and a charged face let it through untouched. A face that is down stops
+            // nothing, so the shot goes on to whatever block its line really meets — which may be
+            // another ship beyond a clear line through this one — exactly as it did before.
+            WorldPoint pathFrom = frame.toWorld(originModel);
+            WorldPoint pathTo = frame.toWorld(ownEndpointModel);
+            Optional<ShipSegmentSweep.FieldContact> field = own.readable()
+                    ? ShipSegmentSweep.firstField(locator, shipState, fields, frame.dimension(), pathFrom, pathTo,
+                            candidate -> !candidate.equals(ship.ship()))
+                            .filter(ShipSegmentSweep.FieldContact::holding)
+                            .filter(contact -> foreign.map(block -> contact.entry() <= block.entry()).orElse(true))
+                    : Optional.empty();
+
             Optional<Strike> strike;
             ModelPoint endpointModel;
-            if (foreign.isPresent()) {
+            if (field.isPresent()) {
+                ShipSegmentSweep.FieldContact contact = field.orElseThrow();
+                strike = Optional.of(new Strike(contact.ship(), damage.boundFrameVersion(contact.ship()),
+                        contact.strikePoint(pathFrom, pathTo)));
+                // The beam is drawn to the field it stopped at.
+                endpointModel = lerp(originModel, ownEndpointModel, contact.entry());
+            } else if (foreign.isPresent()) {
                 ShipSegmentSweep.Contact contact = foreign.orElseThrow();
                 strike = Optional.of(new Strike(
                         contact.ship(), damage.boundFrameVersion(contact.ship()), contact.point()));

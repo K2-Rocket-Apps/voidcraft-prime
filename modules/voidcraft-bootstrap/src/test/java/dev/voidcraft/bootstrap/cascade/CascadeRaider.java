@@ -45,7 +45,7 @@ final class CascadeRaider {
     /** The magazine, beside the launcher and linked to it explicitly. */
     static final BlockCell MAGAZINE_CELL = new BlockCell(0, 0, -1);
 
-    /** The shield emitter covering the forward ({@code STARBOARD}) region, fed off the spine. */
+    /** The shield emitter covering the forward ({@code PORT}) region, fed off the spine. */
     static final BlockCell EMITTER_CELL = new BlockCell(0, -2, -2);
 
     /**

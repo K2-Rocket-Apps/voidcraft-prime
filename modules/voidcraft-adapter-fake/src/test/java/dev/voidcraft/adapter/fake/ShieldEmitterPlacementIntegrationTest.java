@@ -29,6 +29,8 @@ import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.power.PowerPublishedView;
+import dev.voidcraft.model.shield.ShieldBankSnapshot;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldImpactOutcome;
 import dev.voidcraft.model.shield.ShieldPowerView;
@@ -124,10 +126,10 @@ class ShieldEmitterPlacementIntegrationTest {
     }
 
     @Test
-    @DisplayName("an emitter on the forward-starboard boundary is FORWARD, matching the hit classifier's tie order")
+    @DisplayName("an emitter on the forward-port boundary is FORWARD, matching the hit classifier's tie order")
     void boundaryEmitterFollowsTheDocumentedTieOrder() {
         // (15, 9, 15): offset (7.5, 1.0, 7.5) normalises to (0.789, 0.5, 0.789) — x and z tie for
-        // the largest axis, and ShieldRegion.DEFAULT_TIE_ORDER picks FORWARD over STARBOARD, the
+        // the largest axis, and ShieldRegion.DEFAULT_TIE_ORDER picks FORWARD over PORT, the
         // exact corner ShieldClassificationGoldenTest#positiveCorner already pins for a hit.
         assertRegionOf(place(new BlockCell(15, 9, 15)), ShieldRegion.FORWARD);
     }
@@ -171,6 +173,35 @@ class ShieldEmitterPlacementIntegrationTest {
     }
 
     @Test
+    @DisplayName("placing and breaking an emitter reassociates regions without resetting the crew's colour")
+    void reassociationKeepsTheCrewsColour() {
+        // The first emitter raises the hull by a deck, which refits the field box. The colour is set
+        // after that, so everything below is emitter reassociation alone against an unchanged box —
+        // the path a geometry refit does not cover (ShieldSystemTest pins that one).
+        ComponentRecord first = place(starboard());
+        ShieldBankSnapshot fitted = shields.snapshot(key).orElseThrow();
+        shields.setColour(key, fitted.revision(), ShieldColour.VIOLET).orElseThrow();
+
+        ComponentRecord second = place(port());
+        ShieldBankSnapshot placed = shields.snapshot(key).orElseThrow();
+        assertEquals(fitted.geometry(), placed.geometry(),
+                "the port emitter sits inside the existing extent, so this must be reassociation, not a refit");
+        assertRegionOf(second, ShieldRegion.PORT);
+        assertEquals(ShieldColour.VIOLET, placed.colour(),
+                "placing an emitter rebuilt the bank and reset the crew's colour (ADR-0063 D13)");
+
+        commit(new BlockMutation.RemoveBlock(port()));
+        drainDiscovery();
+        bindFrames();
+        ShieldBankSnapshot broken = shields.snapshot(key).orElseThrow();
+        assertEquals(fitted.geometry(), broken.geometry());
+        assertFalse(regionContaining(second.key()).isPresent(), "the broken emitter must leave its region");
+        assertRegionOf(first, ShieldRegion.STARBOARD);
+        assertEquals(ShieldColour.VIOLET, broken.colour(),
+                "breaking an emitter rebuilt the bank and reset the crew's colour (ADR-0063 D13)");
+    }
+
+    @Test
     @DisplayName("power follows adjacency for a placed emitter, exactly as for a fixture-installed one")
     void powerFollowsAdjacencyForPlacedEmitters() {
         commit(
@@ -202,18 +233,18 @@ class ShieldEmitterPlacementIntegrationTest {
     @Test
     @DisplayName("a hull extension that moves the fitted field box reassociates an unmoved emitter correctly")
     void hullExtensionReassociatesToTheGeometryThatMoved() {
-        ComponentRecord emitter = place(starboard());
-        assertRegionOf(emitter, ShieldRegion.STARBOARD);
+        ComponentRecord emitter = place(port());
+        assertRegionOf(emitter, ShieldRegion.PORT);
 
-        // Extending the hull far to starboard recentres the fitted box near the new block, so the
-        // same, unmoved emitter now sits on the box's *port* side relative to the new centre. This
+        // Extending the hull far to port recentres the fitted box near the new block, so the
+        // same, unmoved emitter now sits on the box's *starboard* side relative to the new centre. This
         // is Issue #131's ShipFrame/geometry version-bump interaction: the block never moved, but
         // what region it serves is derived from the box, and the box moved.
         commit(new BlockMutation.SetBlock(new BlockCell(100, 8, 8), FakeShipWorld.STONE));
         drainDiscovery();
         bindFrames();
 
-        assertRegionOf(emitter, ShieldRegion.PORT);
+        assertRegionOf(emitter, ShieldRegion.STARBOARD);
     }
 
     @Test
@@ -410,11 +441,11 @@ class ShieldEmitterPlacementIntegrationTest {
     }
 
     private static BlockCell starboard() {
-        return new BlockCell(15, 9, 8);
+        return new BlockCell(0, 9, 8);
     }
 
     private static BlockCell port() {
-        return new BlockCell(0, 9, 8);
+        return new BlockCell(15, 9, 8);
     }
 
     private static BlockCell dorsal() {

@@ -185,6 +185,35 @@ public final class CascadeWire {
     }
 
     /**
+     * Encodes one Captain seat's whole-ship systems display (ADR-0061's channel).
+     *
+     * @param shipId the id the receiving client holds for the ship
+     * @param projection the projection
+     * @return the bytes a dedicated server would queue
+     */
+    public static byte[] encodeShipSystems(
+            long shipId, dev.voidcraft.contract.systems.ShipSystemsProjection projection) {
+        Objects.requireNonNull(projection, "projection");
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        dev.voidcraft.adapter.fabric.systems.ShipSystemsPacket.write(
+                buf, dev.voidcraft.adapter.fabric.systems.ShipSystemsPacket.Payload.projection(shipId, projection));
+        return drain(buf);
+    }
+
+    /**
+     * Encodes the clear a client is sent when it stops being entitled to a ship's systems display.
+     *
+     * @param shipId the id the receiving client holds for the ship
+     * @return the bytes a dedicated server would queue
+     */
+    public static byte[] encodeShipSystemsClear(long shipId) {
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        dev.voidcraft.adapter.fabric.systems.ShipSystemsPacket.write(
+                buf, dev.voidcraft.adapter.fabric.systems.ShipSystemsPacket.Payload.clear(shipId));
+        return drain(buf);
+    }
+
+    /**
      * Encodes one observer's Science report (Issue #35's channel).
      *
      * @param report the per-observer projection

@@ -76,9 +76,16 @@ public final class ScenarioManager {
             throw new ScenarioException("scenario " + active.definition().id() + " is "
                     + active.lifecycle() + " and holds the battlefield; /voidcraftdev scenario stop first");
         }
+        int size = definition.size().map(allowed -> allowed.resolve(definition.id(), request.size()))
+                .orElseGet(() -> {
+                    if (request.size().isPresent()) {
+                        throw new ScenarioException(definition.id() + " takes no number after its name");
+                    }
+                    return 0;
+                });
         runs++;
         ScenarioContext context = new ScenarioContext(
-                runs, "scenario-" + runs + "-" + definition.id(), systems, stage, request);
+                runs, "scenario-" + runs + "-" + definition.id(), systems, stage, request, size);
         ScenarioRun run = new ScenarioRun(definition, context, systems.now().tick());
         run.begin();
         active = run;
@@ -92,7 +99,8 @@ public final class ScenarioManager {
         LOGGER.info("starting scenario {} as run {} for {}", definition.id(), runs,
                 request.player().map(Object::toString).orElse("the console"));
         List<String> lines = new ArrayList<>();
-        lines.add("Starting scenario: " + definition.title());
+        lines.add("Starting scenario: " + definition.title()
+                + definition.size().map(allowed -> " (" + size + " " + allowed.noun() + ")").orElse(""));
         lines.add(definition.summary());
         lines.add("Phase: " + run.lifecycle() + ". Progress is announced as it happens;"
                 + " /voidcraftdev scenario status for detail, /voidcraftdev scenario stop to end it.");
@@ -202,6 +210,10 @@ public final class ScenarioManager {
         ctx.site().ifPresent(site -> lines.add("Arena: " + site));
         if (!ctx.ships().isEmpty()) {
             lines.add("Ships: " + String.join(", ", ctx.ships().stream().map(ScenarioShip::toString).toList()));
+            ScenarioReadouts read = new ScenarioReadouts(systems);
+            for (ScenarioShip ship : ctx.ships()) {
+                lines.add("  " + ship.name() + " shields: " + read.shieldSummary(ship.key()));
+            }
         }
         for (CrewSeat seat : ctx.crew().seats()) {
             lines.add("  crew " + seat + (ctx.crew().seated(seat) ? " seated" : " NOT SEATED")

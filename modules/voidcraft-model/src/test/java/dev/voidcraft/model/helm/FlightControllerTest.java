@@ -115,7 +115,7 @@ class FlightControllerTest {
     }
 
     @Test
-    @DisplayName("a +X rotation stick is pitch about starboard, not roll")
+    @DisplayName("a +X rotation stick is pitch about the port axis, not roll")
     void pitchStickIsAboutX() {
         HelmIntent intent = new HelmIntent(
                 ModelVector.ZERO, new ModelVector(1, 0, 0), Optional.empty(), Optional.empty(),

@@ -35,6 +35,7 @@ import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.propulsion.AllocationOutcome;
 import dev.voidcraft.model.sensor.SensorMode;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
@@ -97,6 +98,27 @@ class BridgeReadoutPacketTest {
         assertEquals(0, first.readableBytes());
         System.out.println("issue-110 network-wire maximumBytes=" + encodedBytes
                 + " contractMax=" + BridgeReadoutPacket.MAX_ENCODED_BYTES);
+    }
+
+    @Test
+    @DisplayName("ADR-0063 D13: Tactical's view of the bubble colour crosses the wire in one byte, every colour")
+    void everyBubbleColourRoundTrips() {
+        for (ShieldColour colour : ShieldColour.values()) {
+            BridgeReadoutProjection readout = new BridgeReadoutProjection(
+                    true, 4L, new BridgeAlertProjection(true, AlertLevel.NOMINAL, List.of()),
+                    HelmStationProjection.omitted(), EngineeringStationProjection.omitted(),
+                    List.of(), 0, ControlLeaseProjection.omitted(),
+                    TacticalStationProjection.of(widestTactical().regions(), colour),
+                    ScienceStationProjection.omitted(), DamageControlStationProjection.omitted());
+            assertEquals(readout, roundTrip(readout));
+        }
+        BridgeReadoutProjection omitted = new BridgeReadoutProjection(
+                true, 5L, new BridgeAlertProjection(true, AlertLevel.NOMINAL, List.of()),
+                HelmStationProjection.omitted(), EngineeringStationProjection.omitted(),
+                List.of(), 0, ControlLeaseProjection.omitted(), TacticalStationProjection.omitted(),
+                ScienceStationProjection.omitted(), DamageControlStationProjection.omitted());
+        assertEquals(Optional.empty(), roundTrip(omitted).tactical().colour(),
+                "an omitted Tactical member carries no colour byte and decodes to none");
     }
 
     @Test
@@ -227,7 +249,7 @@ class BridgeReadoutPacketTest {
                     region, 1_000_000, true, true, 1_000_000, Integer.MAX_VALUE, 1000,
                     dev.voidcraft.contract.tactical.PowerFeed.SHORT, 950));
         }
-        return new TacticalStationProjection(true, regions);
+        return TacticalStationProjection.of(regions, ShieldColour.VIOLET);
     }
 
     private static ScienceStationProjection widestScience() {

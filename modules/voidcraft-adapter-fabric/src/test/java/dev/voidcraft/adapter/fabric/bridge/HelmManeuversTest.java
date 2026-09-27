@@ -66,10 +66,10 @@ class HelmManeuversTest {
     @DisplayName("the yaw keys ask for opposite yaw and no translation")
     void yawKeysAreOpposite() {
         int base = BridgeStationBlockEntity.BUTTON_HELM_MANEUVER_BASE;
-        HelmIntent left = intent(base + 6);
-        HelmIntent right = intent(base + 7);
-        assertEquals(new ModelVector(0, -FULL, 0), left.rotation());
-        assertEquals(new ModelVector(0, FULL, 0), right.rotation());
+        HelmIntent right = intent(base + 6);
+        HelmIntent left = intent(base + 7);
+        assertEquals(new ModelVector(0, FULL, 0), left.rotation());
+        assertEquals(new ModelVector(0, -FULL, 0), right.rotation());
         assertEquals(ModelVector.ZERO, left.translation());
         assertEquals(ModelVector.ZERO, right.translation());
     }
@@ -98,11 +98,12 @@ class HelmManeuversTest {
         assertEquals(new ModelVector(0, 0, -FULL), intent(HelmManeuvers.BACK.buttonId()).translation());
         assertEquals(new ModelVector(0, FULL, 0), intent(HelmManeuvers.UP.buttonId()).translation());
         assertEquals(new ModelVector(0, -FULL, 0), intent(HelmManeuvers.DOWN.buttonId()).translation());
-        assertEquals(new ModelVector(-FULL, 0, 0), intent(HelmManeuvers.PORT.buttonId()).translation());
+        // Port is +X and a positive yaw about +Y swings the bow toward it (ADR-0062).
+        assertEquals(new ModelVector(FULL, 0, 0), intent(HelmManeuvers.PORT.buttonId()).translation());
         assertEquals(
-                new ModelVector(FULL, 0, 0), intent(HelmManeuvers.STARBOARD.buttonId()).translation());
-        assertEquals(new ModelVector(0, -FULL, 0), intent(HelmManeuvers.YAW_LEFT.buttonId()).rotation());
-        assertEquals(new ModelVector(0, FULL, 0), intent(HelmManeuvers.YAW_RIGHT.buttonId()).rotation());
+                new ModelVector(-FULL, 0, 0), intent(HelmManeuvers.STARBOARD.buttonId()).translation());
+        assertEquals(new ModelVector(0, FULL, 0), intent(HelmManeuvers.YAW_LEFT.buttonId()).rotation());
+        assertEquals(new ModelVector(0, -FULL, 0), intent(HelmManeuvers.YAW_RIGHT.buttonId()).rotation());
         assertEquals(HelmIntent.IDLE, intent(HelmManeuvers.ALL_STOP.buttonId()));
         assertTrue(intent(HelmManeuvers.EMERGENCY_STOP.buttonId()).emergencyStop());
     }

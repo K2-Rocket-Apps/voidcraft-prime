@@ -1,0 +1,428 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for ADR-0061's whole-ship systems display. It must never be committed
+ * into the mod source tree; it lives in {@code verification/systems-display/} as a {@code .java.txt}
+ * and {@code capture.sh} copies it in for one run and takes it out again.
+ *
+ * <p>It creates a superflat world and types {@code /voidcraftdev scenario fleet 3}: the Endeavour,
+ * crewless, with three scripted corvettes firing on her. It goes aboard, stands at her Captain's
+ * console and right-clicks it, as a player does, which seats it there through the production station
+ * protocol; the server then sends that seat its own {@code ship_systems} projection. The harness
+ * turns and zooms the schematic with the same mouse calls a player makes, and while the display is
+ * open it changes her authoritative state with developer commands a server operator can type — a
+ * synthetic shield hit on one face ({@code shield hit}), hull hits behind her field
+ * ({@code damage inject}, authorised through the world's own claims file), and a reactor scram —
+ * photographing the display after each. Nothing on the display is staged: every mark on it is the
+ * server's answer to those commands.
+ */
+public final class SystemsDisplay {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/systems-display");
+    private static final String TAG = "SYSTEMSDISPLAY";
+    private static final Pattern SHIP_KEY = Pattern.compile("ship#(\\d+)");
+    private static final Pattern COMPONENT = Pattern.compile("component#(\\d+)");
+
+    // EndeavourHull's blueprint reaches x -14..14 and z -18..27 from the plate centre.
+    private static final int BLUEPRINT_MIN_X = -13;
+    private static final int BLUEPRINT_MIN_Z = -21;
+
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int findAttempts;
+    private static int stepIndex;
+    private static int shots;
+    private static long endeavourId;
+    private static int originX;
+    private static int originY;
+    private static int originZ;
+    private static volatile boolean openFire;
+    private static volatile long shipKey = -1;
+    private static volatile long reactorKey = -1;
+    private static volatile boolean wantReactor;
+
+    private SystemsDisplay() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(SystemsDisplay::tick);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            String text = message.getString();
+            if (text.contains("OPEN FIRE")) {
+                openFire = true;
+            }
+            if (text.startsWith("you are on")) {
+                Matcher matcher = SHIP_KEY.matcher(text);
+                if (matcher.find()) {
+                    shipKey = Long.parseLong(matcher.group(1));
+                    LOGGER.info("{} Endeavour is {}", TAG, text);
+                }
+            }
+            if (wantReactor && text.contains("voidcraft:power/generator")) {
+                Matcher matcher = COMPONENT.matcher(text);
+                if (matcher.find() && reactorKey < 0) {
+                    reactorKey = Long.parseLong(matcher.group(1));
+                    LOGGER.info("{} reactor {}", TAG, reactorKey);
+                }
+            }
+            if (text.contains("voidcraftdev") || text.contains("shield") || text.contains("damage")
+                    || text.contains("reactor") || text.contains("scram")) {
+                LOGGER.info("{} reply: {}", TAG, text);
+            }
+        });
+    }
+
+    private enum Phase { TITLE, JOIN, START, FIND, WAIT, RUN, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case START -> start(client);
+            case FIND -> find(client);
+            case WAIT -> {
+                if (openFire) {
+                    LOGGER.info("{} RUN", TAG);
+                    phase = Phase.RUN;
+                } else {
+                    waitTicks = 10;
+                }
+            }
+            case RUN -> next();
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        client.createWorldOpenFlows().createFreshLevel("systems-display",
+                new LevelSettings("systems-display", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(153L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set midnight");
+        command(client, "tp @s 0 -60 0 0 0");
+        phase = Phase.START;
+        waitTicks = 60;
+    }
+
+    private static void start(Minecraft client) {
+        LOGGER.info("{} /voidcraftdev scenario fleet 3", TAG);
+        command(client, "voidcraftdev scenario fleet 3");
+        phase = Phase.FIND;
+        waitTicks = 200;
+    }
+
+    private static void find(Minecraft client) {
+        Vec3 at = client.player.position();
+        Ship biggest = null;
+        long biggestVolume = -1;
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 300, at.y - 64, at.z - 300, at.x + 300, at.y + 64, at.z + 300))) {
+            AABBic box = ship.getShipAABB();
+            if (box == null) {
+                continue;
+            }
+            long volume = (long) (box.maxX() - box.minX()) * (box.maxY() - box.minY()) * (box.maxZ() - box.minZ());
+            if (volume > biggestVolume) {
+                biggest = ship;
+                biggestVolume = volume;
+            }
+        }
+        if (biggest != null) {
+            AABBic box = biggest.getShipAABB();
+            if (box.maxX() - box.minX() >= 26 && box.maxZ() - box.minZ() >= 47) {
+                endeavourId = biggest.getId();
+                originX = box.minX() - BLUEPRINT_MIN_X;
+                originY = box.minY();
+                originZ = box.minZ() - BLUEPRINT_MIN_Z;
+                LOGGER.info("{} found Endeavour ship {} origin=({},{},{})", TAG, endeavourId, originX, originY,
+                        originZ);
+                script(client);
+                phase = Phase.WAIT;
+                waitTicks = 40;
+                return;
+            }
+        }
+        if (++findAttempts > 90) {
+            LOGGER.error("{} FAILED no Endeavour-sized ship near the player", TAG);
+            phase = Phase.DONE;
+            return;
+        }
+        waitTicks = 40;
+    }
+
+    private static void next() {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} DONE {} shots", TAG, shots);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        step.action().run();
+        waitTicks = step.delayTicks();
+    }
+
+    // ------------------------------------------------------------------ the display
+
+    private static void script(Minecraft client) {
+        add("creative", 20, () -> command(client, "gamemode creative"));
+        add("captain-walk", 40, () -> stand(client, new double[] {0.5, 2.0, 11.2}, new double[] {0.5, 2.5, 12.5}));
+        add("ship-here", 30, () -> command(client, "voidcraftdev ship here"));
+        add("claims", 20, () -> authoriseHullHits(client));
+        add("captain-open", 60, () -> use(client, new int[] {0, 2, 12}, Direction.NORTH));
+        add("captain-open", 2, () -> {
+            // The pointer out of the way, so only the hover frame shows a tooltip.
+            GLFW.glfwSetCursorPos(client.getWindow().getWindow(), 2, 2);
+            LOGGER.info("{} screen {}", TAG, client.screen == null ? "NOTHING" : client.screen.getClass().getSimpleName());
+            grab(client, "01-msd-open");
+        });
+        add("wait-feed", 60, () -> grab(client, "02-msd-overview"));
+        add("turn", 4, () -> drag(client, 90, 0));
+        add("turn", 40, () -> grab(client, "03-msd-turned"));
+
+        // Every mode once, pressed as a player presses it, before anything is hurt: each swings the
+        // hologram round to its own view. One frame is taken mid-swing to show the transition.
+        add("shields", 5, () -> mode(client, 2));
+        add("shields", 40, () -> grab(client, "04a-msd-shields-swinging"));
+        add("shields", 2, () -> grab(client, "04-msd-shields"));
+        add("power", 50, () -> mode(client, 3));
+        add("power", 2, () -> grab(client, "05-msd-power"));
+        add("weapons", 50, () -> mode(client, 4));
+        add("weapons", 2, () -> grab(client, "06-msd-weapons"));
+        add("sensors", 60, () -> mode(client, 7));
+        add("sensors", 2, () -> grab(client, "07-msd-sensors"));
+
+        // Drain her port face (+X, ADR-0062) with synthetic hits in the shields mode: each hit lights
+        // the face, and the last one takes it down.
+        add("shields-again", 40, () -> mode(client, 2));
+        for (int i = 0; i < 6; i++) {
+            add("port-hit-" + i, i == 2 ? 13 : 12, () -> shieldHit(client, 24, 5, 12, 4000));
+            if (i == 2) {
+                add("port-hit-flash", 2, () -> grab(client, "08-msd-shield-hit-flash"));
+            }
+        }
+        add("port-hit", 30, () -> grab(client, "09-msd-port-face-down"));
+
+        // Hull hits behind her field, in the damage mode; one opens a room to space.
+        add("damage", 30, () -> mode(client, 5));
+        double[][] hits = {{-9, 3, 6}, {-10, 3, 14}, {-6, 6, 20}, {3, 1, -12}, {9, 3, 0}};
+        for (int i = 0; i < hits.length; i++) {
+            double[] point = hits[i];
+            add("hull-hit-" + i, 25, () -> damageInject(client, point[0], point[1], point[2], 900));
+        }
+        add("hull-breach", 14, () -> damageInject(client, -5, 3, 4, 6000));
+        add("hull-breach-flash", 2, () -> grab(client, "10-msd-breach-flash"));
+        add("hull-breach", 60, () -> grab(client, "11-msd-damage"));
+        add("atmosphere", 50, () -> mode(client, 6));
+        add("atmosphere", 2, () -> grab(client, "12-msd-atmosphere-venting"));
+
+        // Engineering scrams a warp core, seen in the power mode: its runs go dark.
+        add("power-again", 30, () -> mode(client, 3));
+        add("find-reactor", 30, () -> {
+            wantReactor = true;
+            command(client, "voidcraftdev inspect component here voidcraft:power/generator");
+        });
+        add("scram", 14, () -> {
+            if (reactorKey > 0) {
+                command(client, "voidcraftdev reactor scram here " + reactorKey);
+            } else {
+                LOGGER.warn("{} no reactor id was reported", TAG);
+            }
+        });
+        add("scram-flash", 2, () -> grab(client, "13-msd-scram-flash"));
+        add("scram", 50, () -> grab(client, "14-msd-power-after-scram"));
+
+        // Back to the overview: the alerts pinned to where they are on the hull.
+        add("overview", 50, () -> mode(client, 1));
+        add("overview", 2, () -> grab(client, "15-msd-overview-hurt"));
+        add("hover", 4, () -> hover(client));
+        add("hover", 20, () -> grab(client, "16-msd-hover"));
+        add("sensors-late", 60, () -> mode(client, 7));
+        add("sensors-late", 120, () -> grab(client, "17-msd-sensors-later"));
+        add("close", 6, () -> client.player.closeContainer());
+    }
+
+    /** Presses a number key on the open display, exactly as a player chooses a mode. */
+    private static void mode(Minecraft client, int number) {
+        Screen screen = client.screen;
+        if (screen != null) {
+            boolean taken = screen.keyPressed(GLFW.GLFW_KEY_0 + number, 0, 0);
+            LOGGER.info("{} pressed {} -> {}", TAG, number, taken);
+        }
+    }
+
+    private static void add(String label, int delay, Runnable action) {
+        STEPS.add(new Step(label, delay, action));
+    }
+
+    // ------------------------------------------------------------------ hands and eyes
+
+    private static void authoriseHullHits(Minecraft client) {
+        if (shipKey < 0 || client.getSingleplayerServer() == null) {
+            LOGGER.warn("{} no Voidcraft ship key was reported; hull hits will be refused", TAG);
+            return;
+        }
+        try {
+            Path file = client.getSingleplayerServer().getWorldPath(LevelResource.ROOT)
+                    .resolve("voidcraft").resolve("damage-claims.txt");
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, "ship." + shipKey + "=actor:1\n");
+            command(client, "voidcraft protection reload");
+            LOGGER.info("{} authorised actor:1 against ship#{}", TAG, shipKey);
+        } catch (java.io.IOException failed) {
+            LOGGER.error("{} could not write the claims file", TAG, failed);
+        }
+    }
+
+    private static void shieldHit(Minecraft client, double x, double y, double z, int energy) {
+        shipWorld(client, x, y, z).ifPresent(at -> command(client, String.format(Locale.ROOT,
+                "voidcraftdev shield hit here %.2f %.2f %.2f %d", at.x, at.y, at.z, energy)));
+    }
+
+    private static void damageInject(Minecraft client, double x, double y, double z, int energy) {
+        shipWorld(client, x + 0.5, y + 0.5, z + 0.5).ifPresent(at -> command(client, String.format(Locale.ROOT,
+                "voidcraftdev damage inject here %.2f %.2f %.2f %d", at.x, at.y, at.z, energy)));
+    }
+
+    private static void drag(Minecraft client, double dx, double dy) {
+        Screen screen = client.screen;
+        if (screen != null) {
+            screen.mouseDragged(screen.width / 2.0, screen.height / 2.0, 0, dx, dy);
+        }
+    }
+
+    private static void scroll(Minecraft client, double delta) {
+        Screen screen = client.screen;
+        if (screen != null) {
+            screen.mouseScrolled(screen.width / 2.0, screen.height / 2.0, delta);
+        }
+    }
+
+    private static void hover(Minecraft client) {
+        double scale = client.getWindow().getGuiScale();
+        GLFW.glfwSetCursorPos(client.getWindow().getWindow(),
+                client.getWindow().getGuiScaledWidth() / 2.0 * scale + 6,
+                client.getWindow().getGuiScaledHeight() / 2.0 * scale - 20);
+    }
+
+    private static Optional<Vector3d> shipWorld(Minecraft client, double x, double y, double z) {
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, endeavourId);
+        return transform.map(matrix -> matrix.transformPosition(
+                new Vector3d(originX + x, originY + y, originZ + z)));
+    }
+
+    private static void stand(Minecraft client, double[] feet, double[] target) {
+        Optional<Vector3d> from = shipWorld(client, feet[0], feet[1], feet[2]);
+        Optional<Vector3d> to = shipWorld(client, target[0], target[1], target[2]);
+        if (from.isEmpty() || to.isEmpty()) {
+            LOGGER.warn("{} no transform for the Endeavour", TAG);
+            return;
+        }
+        Vector3d at = from.get();
+        Vector3d look = to.get();
+        double dx = look.x - at.x;
+        double dy = look.y - (at.y + 1.62);
+        double dz = look.z - at.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", at.x, at.y, at.z, yaw, pitch));
+    }
+
+    private static void use(Minecraft client, int[] cell, Direction face) {
+        BlockPos pos = new BlockPos(originX + cell[0], originY + cell[1], originZ + cell[2]);
+        Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+        InteractionResult result = client.gameMode.useItemOn(
+                client.player, InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, pos, false));
+        client.player.swing(InteractionHand.MAIN_HAND);
+        LOGGER.info("{} use {} -> {} screen {}", TAG, pos, result,
+                client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shots++;
+        LOGGER.info("{} shot {}", TAG, name);
+    }
+}

@@ -159,6 +159,7 @@ class LauncherFireHandlerTest {
         bus.register(new ShieldOverchargeHandler(stations, shieldPower));
         bus.register(new ShieldFrequencyHandler(shieldPower));
         bus.register(new ShieldReinforcementHandler(shieldPower));
+        bus.register(new ShieldColourHandler(shieldPower));
         // Neither a weapon fire nor a point-defense mode command is ever submitted by this suite;
         // both real handlers exist only to satisfy start()'s "every declared kind has a handler"
         // invariant, exactly as WeaponFireHandlerTest does for the shield/reactor kinds it never

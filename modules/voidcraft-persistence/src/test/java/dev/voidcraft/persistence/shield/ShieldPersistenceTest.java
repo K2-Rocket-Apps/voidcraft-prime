@@ -1,6 +1,7 @@
 package dev.voidcraft.persistence.shield;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,6 +14,7 @@ import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldRegionState;
 import dev.voidcraft.model.ship.ShipKey;
@@ -162,10 +164,10 @@ class ShieldPersistenceTest {
             out.writeInt(geometry.interiorPolicy().ordinal());
             out.writeInt(geometry.outsidePolicy().ordinal());
             for (ShieldRegion region : geometry.tieOrder()) {
-                out.writeInt(region.ordinal());
+                out.writeInt(ShieldCodec.sideSwapped(region).ordinal());
             }
-            for (ShieldRegion region : ShieldRegion.values()) {
-                ShieldRegionState state = bank.region(region);
+            for (ShieldRegion slot : ShieldRegion.values()) {
+                ShieldRegionState state = bank.region(ShieldCodec.sideSwapped(slot));
                 out.writeDouble(state.capacity());
                 out.writeDouble(state.charge());
                 out.writeBoolean(state.enabled());
@@ -234,10 +236,10 @@ class ShieldPersistenceTest {
             out.writeInt(geometry.interiorPolicy().ordinal());
             out.writeInt(geometry.outsidePolicy().ordinal());
             for (ShieldRegion region : geometry.tieOrder()) {
-                out.writeInt(region.ordinal());
+                out.writeInt(ShieldCodec.sideSwapped(region).ordinal());
             }
-            for (ShieldRegion region : ShieldRegion.values()) {
-                ShieldRegionState state = expected.region(region);
+            for (ShieldRegion slot : ShieldRegion.values()) {
+                ShieldRegionState state = expected.region(ShieldCodec.sideSwapped(slot));
                 out.writeDouble(state.capacity());
                 out.writeDouble(state.charge());
                 out.writeBoolean(state.enabled());
@@ -262,5 +264,159 @@ class ShieldPersistenceTest {
         assertEquals(620, port.targetFrequencyDeciGhz());
         assertEquals(0, port.modulationPhaseTicks());
         assertEquals(0, port.reinforcementPermille());
+    }
+
+    @Test
+    @DisplayName("ADR-0063 D13: the crew's bubble colour round-trips through bytes and the file store")
+    void colourRoundTrips(@TempDir Path directory) {
+        ShieldCodec codec = new ShieldCodec();
+        ShipKey ship = new ShipKey(13L);
+        ShieldBankSnapshot bank = ShieldBankSnapshot.charged(ship, 64);
+        for (ShieldColour colour : ShieldColour.values()) {
+            ShieldBankSnapshot coloured =
+                    new ShieldBankSnapshot(ship, 6L, bank.geometry(), bank.regions(), colour);
+            assertEquals(coloured, codec.decode(codec.encode(coloured)), colour + " must survive the round trip");
+        }
+
+        ComponentRegistry registry = new ComponentRegistry(ShieldEmitterTypes.catalog());
+        ShieldSystem system = new ShieldSystem(registry);
+        system.install(bank);
+        system.setColour(ship, 0L, ShieldColour.AMBER).orElseThrow();
+        ShieldPersister persister = new ShieldPersister(new FileShieldStore(directory, codec));
+        persister.saveDirty(system);
+        ShieldSystem restored = new ShieldSystem(registry);
+        assertEquals(1, persister.loadAll(restored));
+        assertEquals(ShieldColour.AMBER, restored.snapshot(ship).orElseThrow().colour(),
+                "a saved amber shield loads amber");
+    }
+
+    @Test
+    @DisplayName("an Issue #22 version-3 file loads blue, with every frequency command intact")
+    void versionThreeFileMigratesToTheDefaultColour() throws java.io.IOException {
+        ShipKey ship = new ShipKey(14L);
+        ShieldBankSnapshot bank = ShieldBankSnapshot.charged(ship, 48);
+        java.util.EnumMap<ShieldRegion, ShieldRegionState> regions =
+                new java.util.EnumMap<>(bank.regions());
+        regions.put(ShieldRegion.DORSAL, new ShieldRegionState(
+                ShieldRegion.DORSAL, 48, 30, true, false, 47.5, List.of(),
+                9, 4, 11, 1, 0, 1200, 480, 37, 620));
+        ShieldBankSnapshot expected = new ShieldBankSnapshot(ship, 3L, bank.geometry(), regions);
+
+        java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+        try (java.io.DataOutputStream out = new java.io.DataOutputStream(body)) {
+            writeHeaderAndGeometry(out, expected, true);
+            for (ShieldRegion slot : ShieldRegion.values()) {
+                ShieldRegionState state = expected.region(ShieldCodec.sideSwapped(slot));
+                out.writeDouble(state.capacity());
+                out.writeDouble(state.charge());
+                out.writeBoolean(state.enabled());
+                out.writeBoolean(state.collapsed());
+                out.writeDouble(state.frequency());
+                out.writeInt(0);
+                out.writeInt(state.heat());
+                out.writeInt(state.overcharge());
+                out.writeInt(state.overchargeStress());
+                out.writeInt(state.tripTicksRemaining());
+                out.writeInt(state.recoveryTicksRemaining());
+                out.writeInt(state.overchargeTargetPermille());
+                out.writeInt(state.targetFrequencyDeciGhz());
+                out.writeInt(state.modulationPhaseTicks());
+                out.writeInt(state.reinforcementPermille());
+            }
+        }
+        byte[] versionThree = ShieldCodec.frame(3, body.toByteArray());
+
+        ShieldBankSnapshot decoded = new ShieldCodec().decode(versionThree);
+        assertEquals(expected, decoded, "a version-3 file must load exactly, in the default colour");
+        assertEquals(ShieldColour.BLUE, decoded.colour());
+        assertEquals(480, decoded.region(ShieldRegion.DORSAL).targetFrequencyDeciGhz());
+        assertEquals(620, decoded.region(ShieldRegion.DORSAL).reinforcementPermille());
+    }
+
+    @Test
+    @DisplayName("ADR-0062: a version-4 file keeps each side face's state on the same side of the hull")
+    void versionFourFileKeepsEachSideOnItsSide() throws java.io.IOException {
+        ShipKey ship = new ShipKey(16L);
+        ShieldBankSnapshot bank = ShieldBankSnapshot.charged(ship, 48);
+        // What a version-4 build held: its STARBOARD slot was the +X face, drained to 10, and its
+        // PORT slot the -X face, full. Its default tie order was FORWARD, STARBOARD, DORSAL, AFT,
+        // PORT, VENTRAL — +X second, as the helper writes it.
+        java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+        try (java.io.DataOutputStream out = new java.io.DataOutputStream(body)) {
+            writeHeaderAndGeometry(out, bank, true);
+            for (ShieldRegion slot : ShieldRegion.values()) {
+                ShieldRegionState state = bank.region(slot);
+                out.writeDouble(state.capacity());
+                out.writeDouble(slot == ShieldRegion.STARBOARD ? 10.0 : state.charge());
+                out.writeBoolean(slot != ShieldRegion.DORSAL);
+                out.writeBoolean(false);
+                out.writeDouble(slot == ShieldRegion.STARBOARD ? 51.5 : state.frequency());
+                out.writeInt(0);
+                out.writeInt(state.heat());
+                out.writeInt(state.overcharge());
+                out.writeInt(state.overchargeStress());
+                out.writeInt(state.tripTicksRemaining());
+                out.writeInt(state.recoveryTicksRemaining());
+                out.writeInt(state.overchargeTargetPermille());
+                out.writeInt(state.targetFrequencyDeciGhz());
+                out.writeInt(state.modulationPhaseTicks());
+                out.writeInt(state.reinforcementPermille());
+            }
+            out.writeInt(ShieldColour.GREEN.wireId());
+        }
+
+        ShieldBankSnapshot decoded = new ShieldCodec().decode(ShieldCodec.frame(4, body.toByteArray()));
+        assertEquals(10.0, decoded.region(ShieldRegion.PORT).charge(), "the drained +X face is port now");
+        assertEquals(51.5, decoded.region(ShieldRegion.PORT).frequency());
+        assertEquals(48.0, decoded.region(ShieldRegion.STARBOARD).charge(), "the full -X face is starboard now");
+        assertEquals(ShieldRegion.PORT, decoded.region(ShieldRegion.PORT).region());
+        assertEquals(ShieldRegion.STARBOARD, decoded.region(ShieldRegion.STARBOARD).region());
+        assertFalse(decoded.region(ShieldRegion.DORSAL).enabled(), "a face on neither side is untouched");
+        assertEquals(ShieldRegion.DEFAULT_TIE_ORDER, decoded.geometry().tieOrder(),
+                "the old default tie order, which preferred +X, is the new default, which still does");
+        assertEquals(ShieldColour.GREEN, decoded.colour());
+
+        ShieldCodec codec = new ShieldCodec();
+        assertEquals(decoded, codec.decode(codec.encode(decoded)),
+                "a migrated bank is written as version 5 and is not swapped again on the next load");
+    }
+
+    @Test
+    @DisplayName("a version-4 file naming a colour this build does not know is corrupt, not guessed")
+    void unknownColourIdIsCorrupt() {
+        ShieldCodec codec = new ShieldCodec();
+        byte[] valid = codec.encode(ShieldBankSnapshot.charged(new ShipKey(15L), 10));
+        // The colour id is the body's last four bytes; re-frame the body with an id past the enum.
+        byte[] body = java.util.Arrays.copyOfRange(valid, Long.BYTES + Integer.BYTES, valid.length);
+        java.nio.ByteBuffer.wrap(body).putInt(body.length - Integer.BYTES, 99);
+        assertThrows(CorruptShieldDataException.class,
+                () -> codec.decode(ShieldCodec.frame(ShieldCodec.CURRENT_VERSION, body)));
+        body[body.length - 1] = (byte) ShieldColour.VIOLET.wireId();
+        assertEquals(ShieldColour.VIOLET,
+                codec.decode(ShieldCodec.frame(ShieldCodec.CURRENT_VERSION, body)).colour());
+    }
+
+    /**
+     * Writes a file's header and field geometry. A file older than version 5 is written as the build
+     * that wrote it did (ADR-0062): its tie order names {@code +X} {@code STARBOARD}.
+     */
+    private static void writeHeaderAndGeometry(java.io.DataOutputStream out, ShieldBankSnapshot bank,
+            boolean oldHandedness) throws java.io.IOException {
+        out.writeLong(bank.ship().value());
+        out.writeLong(bank.revision());
+        var geometry = bank.geometry();
+        out.writeDouble(geometry.origin().x());
+        out.writeDouble(geometry.origin().y());
+        out.writeDouble(geometry.origin().z());
+        out.writeDouble(geometry.halfExtents().x());
+        out.writeDouble(geometry.halfExtents().y());
+        out.writeDouble(geometry.halfExtents().z());
+        out.writeDouble(geometry.surfaceEpsilonMetres());
+        out.writeDouble(geometry.maxNormalizedDistance());
+        out.writeInt(geometry.interiorPolicy().ordinal());
+        out.writeInt(geometry.outsidePolicy().ordinal());
+        for (ShieldRegion region : geometry.tieOrder()) {
+            out.writeInt((oldHandedness ? ShieldCodec.sideSwapped(region) : region).ordinal());
+        }
     }
 }

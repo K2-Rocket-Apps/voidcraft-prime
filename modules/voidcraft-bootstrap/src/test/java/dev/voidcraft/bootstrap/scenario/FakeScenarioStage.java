@@ -299,6 +299,24 @@ final class FakeScenarioStage implements ScenarioStage {
         return Optional.of(snapshot);
     }
 
+    /** Where each player is standing, as a test walks them about. */
+    private final Map<UUID, WorldPoint> standing = new HashMap<>();
+
+    /**
+     * Walks a player to a point.
+     *
+     * @param player the player
+     * @param at where their feet are
+     */
+    void walk(UUID player, WorldPoint at) {
+        standing.put(player, at);
+    }
+
+    @Override
+    public Optional<WorldPoint> observerPosition(UUID player, DimensionKey dimension) {
+        return offline.contains(player) ? Optional.empty() : Optional.ofNullable(standing.get(player));
+    }
+
     @Override
     public boolean placeObserver(UUID player, DimensionKey dimension, WorldPoint eye, WorldPoint lookAt) {
         if (offline.contains(player) || !observers.containsKey(player)) {

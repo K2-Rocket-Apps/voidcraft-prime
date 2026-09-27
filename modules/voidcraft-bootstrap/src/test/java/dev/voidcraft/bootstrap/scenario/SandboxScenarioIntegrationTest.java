@@ -1,0 +1,187 @@
+package dev.voidcraft.bootstrap.scenario;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
+import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.atmosphere.AirlockPhase;
+import dev.voidcraft.model.atmosphere.AirlockSide;
+import dev.voidcraft.model.atmosphere.AirlockStatus;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.power.ReactorMode;
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.shield.ShieldRegionState;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.station.StationRole;
+import dev.voidcraft.model.station.StationRoles;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/**
+ * {@code scenario sandbox} in-process: the Endeavour is built from blocks, every console on her
+ * bridge binds to her and is free, her systems come up, a player boards her through the airlock the
+ * keeper cycles, and each console key acts on her through the production station pipeline.
+ */
+class SandboxScenarioIntegrationTest {
+
+    private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-00000000a061");
+
+    @Test
+    void theEndeavourIsBuiltFreeOfCrewAndEveryConsoleActsOnHer() {
+        ScenarioHarness harness = new ScenarioHarness();
+        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        ScenarioManager manager = new ScenarioManager(
+                new ScenarioRegistry().register(new SandboxScenario()), harness.systems, stage);
+        harness.step(null);
+        manager.start("sandbox", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER)));
+        ScenarioRun run = manager.active().orElseThrow();
+        harness.runUntil(manager, 6_000, () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());
+        String transcript = String.join("\n", stage.announcements());
+        System.out.println(transcript);
+        assertEquals(ScenarioLifecycle.RUNNING, run.lifecycle(), run.failure() + "\n" + transcript);
+        DogfightScenarioIntegrationTest.assertBeats(stage, "Endeavour built:", "setup engineer stood down",
+                "Board through the starboard airlock", "Bridge, forward: main viewscreen");
+        assertFalse(stage.observerGuarded(PLAYER), "a sandbox leaves the player's hands free");
+
+        ScenarioContext ctx = run.context();
+        ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
+        ScenarioShip endeavour = ctx.ship(SandboxScenario.ENDEAVOUR);
+        ScenarioShip drone = ctx.ship(SandboxScenario.DRONE);
+        assertTrue(ctx.crew().seats().isEmpty(), "nobody is aboard once setup is done: " + ctx.crew().seats());
+        for (StationRole role : List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING,
+                StationRoles.SCIENCE, StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL)) {
+            assertFalse(ctx.systems().stations().stationsOf(endeavour.key(), role).isEmpty(), role + " bound");
+        }
+        assertEquals(2, ctx.systems().stations().stationsOf(endeavour.key(), StationRoles.ENGINEERING).size(),
+                "one Engineering console on the bridge and one by the warp core");
+        read.reactors(endeavour.key()).values().forEach(status -> {
+            assertEquals(SandboxScenario.CORE_CAP_WATTS, status.state().targetWatts());
+            assertEquals(ReactorMode.RUNNING, status.state().mode());
+        });
+
+        // Her field comes up to full on every face, and the main viewscreen's camera is fed. Both
+        // failed live with two warp cores: the launcher and point defense took all 900 W.
+        harness.runUntil(manager, 1_200, () -> allFacesUp(read, endeavour));
+        assertTrue(allFacesUp(read, endeavour), read.shieldSummary(endeavour.key()));
+        ComponentKey camera = read.components(endeavour.key(),
+                dev.voidcraft.domain.viewscreen.HullCameraTypes.HULL_CAMERA).get(0).key();
+        assertTrue(read.served(endeavour.key(), camera) > 0, "the hull camera is powered");
+
+        // The player boards: walking up to the outer door cycles the lock to let them in...
+        stage.walk(PLAYER, world(read, endeavour, new ModelPoint(-9.5, 1.0, 4.5)));
+        harness.runUntil(manager, 1_200, () -> unlockedTo(read, ctx, endeavour, AirlockSide.EXTERIOR));
+        assertTrue(unlockedTo(read, ctx, endeavour, AirlockSide.EXTERIOR),
+                "the lock opened to the outside: " + lock(ctx, endeavour) + "\n" + String.join("\n",
+                        stage.announcements()));
+        // ...and stepping into the lock cycles it through to the ship.
+        stage.walk(PLAYER, world(read, endeavour, new ModelPoint(-5.5, 2.0, 4.5)));
+        harness.runUntil(manager, 1_600, () -> unlockedTo(read, ctx, endeavour, AirlockSide.INTERIOR));
+        assertTrue(unlockedTo(read, ctx, endeavour, AirlockSide.INTERIOR),
+                "the lock opened to the ship: " + lock(ctx, endeavour));
+        DogfightScenarioIntegrationTest.assertBeats(stage, "Airlock: cycling to the exterior for you",
+                "Airlock: cycling to the interior for you");
+
+        // Every console is free: each one's lease can be taken, as a player's right-click takes it.
+        CrewSeat helm = ctx.crew().seat("player at Helm", endeavour, StationRoles.HELM, true);
+        // Tactical is taken as the player's own console takes it: a session in the player's identity,
+        // which is the identity the sandbox's damage claims name. A shot from any other identity is
+        // refused by the claims, shield impact included.
+        dev.voidcraft.model.station.SessionKey tactical = playerAtTactical(harness, ctx, endeavour);
+        ctx.crew().seat("player at Engineering", endeavour, StationRoles.ENGINEERING, true);
+        ctx.crew().seat("player at Science", endeavour, StationRoles.SCIENCE, true);
+        ctx.crew().seat("player at Captain", endeavour, StationRoles.CAPTAIN, true);
+        ctx.crew().seat("player at Damage Control", endeavour, StationRoles.DAMAGE_CONTROL, true);
+
+        // Tactical fires the nose turret, and the drone's shield takes it. First, while she still lies
+        // where she was built: her turret is fixed along her bow, so once she has flown anywhere the
+        // drone is only on its line if her pilot puts it there.
+        ComponentKey beam = read.components(endeavour.key(), WeaponTypes.BEAM_MOUNT).get(0).key();
+        harness.runUntil(manager, 400, () -> read.weaponReady(endeavour.key(), beam));
+        int hitsBefore = read.shieldTally(drone.key()).hits();
+        firePrimary(harness, ctx, endeavour, tactical);
+        harness.runUntil(manager, 20, () -> read.shieldTally(drone.key()).hits() > hitsBefore);
+        assertTrue(read.shieldTally(drone.key()).hits() > hitsBefore,
+                "the Endeavour's beam reached the drone's shield: " + read.shieldSummary(drone.key()) + "; mount "
+                        + read.weaponState(endeavour.key(), beam) + "; "
+                        + read.frame(endeavour).flatMap(endeavour::driftSinceFitted).orElse("?") + "; "
+                        + read.frame(drone).flatMap(drone::driftSinceFitted).orElse("?") + "; muzzle "
+                        + read.world(endeavour, endeavour.local(EndeavourHull.BEAM)) + " drone face "
+                        + read.world(drone, drone.local(new dev.voidcraft.model.space.BlockCell(0, 3, -3))));
+        assertEquals(ShieldRegion.AFT, read.shieldTally(drone.key()).last().orElseThrow().region(),
+                "the drone's face toward her is its aft face");
+
+        // Helm flies her.
+        WorldPoint before = read.frame(endeavour).orElseThrow().worldAnchor();
+        ctx.crew().helm(helm, HelmManeuvers.FORWARD);
+        harness.runUntil(manager, 80, () -> false);
+        ctx.crew().helm(helm, HelmManeuvers.ALL_STOP);
+        harness.runUntil(manager, 60, () -> false);
+        double moved = CombatSteps.distance(before, read.frame(endeavour).orElseThrow().worldAnchor());
+        assertTrue(moved > 1.0, "Helm Forward moved her " + moved + " m");
+
+        manager.stop();
+        assertEquals(0, stage.forcedChunks(), "force-loads");
+        assertEquals(0, stage.padsStanding(), "pads");
+        assertEquals(0, stage.liveShips(), "ships");
+        assertEquals(0, harness.roster.size(), "enlisted crew");
+        assertEquals(0, harness.protection.scoped().size(), "scoped damage claims");
+        assertEquals(0, harness.scenarioDamage.size(), "damage watches");
+        assertFalse(harness.stationGateway.sessionInContext(helm.session()), "the player's seats are closed");
+    }
+
+    private static dev.voidcraft.model.station.SessionKey playerAtTactical(
+            ScenarioHarness harness, ScenarioContext ctx, ScenarioShip ship) {
+        dev.voidcraft.model.station.SessionKey session = new dev.voidcraft.model.station.SessionKey(9_061L, 1);
+        var station = ctx.systems().stations().stationsOf(ship.key(), StationRoles.TACTICAL).get(0);
+        harness.stationGateway.openSession(session, dev.voidcraft.model.actor.ActorKeys.fromUuid(PLAYER),
+                ship.handle(ctx.systems().directory()).orElseThrow(), station.id(),
+                dev.voidcraft.model.station.StationAccessMode.SERVER, ctx.now()).orElseThrow();
+        harness.stationGateway.acquire(session, ctx.now()).orElseThrow();
+        return session;
+    }
+
+    private static void firePrimary(ScenarioHarness harness, ScenarioContext ctx, ScenarioShip ship,
+            dev.voidcraft.model.station.SessionKey session) {
+        var press = (dev.voidcraft.adapter.fabric.bridge.TacticalFirePresets.Submit)
+                dev.voidcraft.adapter.fabric.bridge.TacticalFirePresets.weaponFire(ctx.systems().bridge(), ship.key());
+        var station = ctx.systems().stations().stationsOf(ship.key(), StationRoles.TACTICAL).get(0);
+        var ack = harness.stationGateway.submit(new dev.voidcraft.model.station.CommandEnvelope(session, 1L,
+                press.kind(), ship.handle(ctx.systems().directory()).orElseThrow(), station.id(), press.target(),
+                press.payload()), ctx.now());
+        assertEquals(dev.voidcraft.model.station.CommandStatus.ACCEPTED, ack.status(), ack.toString());
+    }
+
+    private static boolean allFacesUp(ScenarioReadouts read, ScenarioShip ship) {
+        return read.shields(ship.key()).map(bank -> {
+            int up = 0;
+            for (ShieldRegionState state : bank.regions().values()) {
+                if (!state.emitters().isEmpty() && !state.collapsed() && state.charge() >= 0.99 * state.capacity()) {
+                    up++;
+                }
+            }
+            return up == ShieldRegion.values().length;
+        }).orElse(false);
+    }
+
+    private static WorldPoint world(ScenarioReadouts read, ScenarioShip ship, ModelPoint blueprint) {
+        return read.frame(ship).orElseThrow().toWorld(new ModelPoint(ship.hullOrigin().x() + blueprint.x(),
+                ship.hullOrigin().y() + blueprint.y(), ship.hullOrigin().z() + blueprint.z()));
+    }
+
+    private static Optional<AirlockStatus> lock(ScenarioContext ctx, ScenarioShip ship) {
+        return ctx.systems().airlocks().last(ship.key()).flatMap(view -> view.airlocks().stream().findFirst());
+    }
+
+    private static boolean unlockedTo(ScenarioReadouts read, ScenarioContext ctx, ScenarioShip ship,
+            AirlockSide side) {
+        return lock(ctx, ship).map(status -> status.phase() == AirlockPhase.UNLOCKED && status.target() == side)
+                .orElse(false);
+    }
+}

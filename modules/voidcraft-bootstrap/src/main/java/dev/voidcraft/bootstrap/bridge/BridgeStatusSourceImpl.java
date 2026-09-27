@@ -223,16 +223,26 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
                     snapshot.allocatorFault().map(fault -> fault.ordinal() + 1).orElse(0);
         });
         kinematics.ifPresent(sample -> {
-            out[BridgeStationBlockEntity.HELM_IDX_VEL_X] =
-                    (int) Math.round(sample.linearVelocityMetresPerSecond().x() * 100.0);
-            out[BridgeStationBlockEntity.HELM_IDX_VEL_Y] =
-                    (int) Math.round(sample.linearVelocityMetresPerSecond().y() * 100.0);
-            out[BridgeStationBlockEntity.HELM_IDX_VEL_Z] =
-                    (int) Math.round(sample.linearVelocityMetresPerSecond().z() * 100.0);
+            ModelVector velocity = shipLocalVelocity(sample);
+            out[BridgeStationBlockEntity.HELM_IDX_VEL_X] = (int) Math.round(velocity.x() * 100.0);
+            out[BridgeStationBlockEntity.HELM_IDX_VEL_Y] = (int) Math.round(velocity.y() * 100.0);
+            out[BridgeStationBlockEntity.HELM_IDX_VEL_Z] = (int) Math.round(velocity.z() * 100.0);
         });
         out[BridgeStationBlockEntity.HELM_IDX_DEGRADED_COUNT] = degradedActuatorCount(ship);
         out[BridgeStationBlockEntity.HELM_IDX_SHIP_ALERT] = alerts.view(ship).shipLevel().ordinal();
         return Optional.of(out);
+    }
+
+    /**
+     * The ship's velocity on her own axes, which is what the Helm names as Forward, Port and the rest.
+     * {@link KinematicsSample} carries it in world axes; a hull not facing world {@code +Z} would
+     * otherwise read "Port" while she moves straight ahead.
+     *
+     * @param sample the last accepted kinematics
+     * @return the same velocity in ship-local axes
+     */
+    static ModelVector shipLocalVelocity(KinematicsSample sample) {
+        return sample.orientation().unrotate(sample.linearVelocityMetresPerSecond());
     }
 
     /**

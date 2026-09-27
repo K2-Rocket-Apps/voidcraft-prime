@@ -22,6 +22,7 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.fault.FaultCode;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldFaultCode;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldHitCause;
@@ -186,6 +187,43 @@ class ShieldSystemTest {
         assertTrue(updated.region(ShieldRegion.AFT).collapsed());
         assertEquals(100.0, updated.region(ShieldRegion.FORWARD).charge());
         assertEquals(List.of(emitter.key()), updated.region(ShieldRegion.FORWARD).emitters());
+    }
+
+    @Test
+    @DisplayName("the crew's colour survives every other bank mutation and a reload's sanitising")
+    void colourSurvivesEveryOtherMutation() {
+        Fixture f = fixture();
+        ShipKey ship = f.handle.ship();
+        ShieldBankSnapshot green = f.system.setColour(ship, 0L, ShieldColour.GREEN).orElseThrow();
+        assertEquals(ShieldColour.GREEN, green.colour());
+        assertEquals(1L, green.revision());
+        assertEquals(ShieldFaultCode.STALE_REVISION,
+                f.system.setColour(ship, 0L, ShieldColour.AMBER).fault().orElseThrow().code(),
+                "a colour change is revision-checked like every other bank write");
+
+        ComponentRecord emitter = f.registry.register(
+                ship,
+                ShieldEmitterTypes.EMITTER,
+                new ComponentPlacement(new BlockCell(0, 0, 8), new ModelVector(0, 0, 1)),
+                new ComponentHealth(10, 10),
+                ComponentOperatingState.OPERATIONAL,
+                Optional.empty(),
+                ComponentCause.EXPLICIT_MUTATION,
+                TICK).orElseThrow();
+        assertEquals(ShieldColour.GREEN, f.system.setEmitters(
+                ship, 1L, ShieldRegion.FORWARD, List.of(emitter.key())).orElseThrow().colour());
+        assertEquals(ShieldColour.GREEN, f.system.replaceRegion(ship, 2L, new ShieldRegionState(
+                ShieldRegion.AFT, 50, 10, true, false, 0.25, List.of())).orElseThrow().colour());
+        assertEquals(ShieldColour.GREEN, f.system.setGeometry(
+                ship, 3L, ShieldFieldGeometry.standard()).orElseThrow().colour());
+
+        // A reload that finds an emitter gone rebuilds the bank; the colour must come with it.
+        ShieldBankSnapshot saved = f.system.snapshot(ship).orElseThrow();
+        ShieldSystem reloaded = new ShieldSystem(new ComponentRegistry(ShieldEmitterTypes.catalog()));
+        reloaded.install(saved);
+        ShieldBankSnapshot sanitised = reloaded.snapshot(ship).orElseThrow();
+        assertTrue(sanitised.region(ShieldRegion.FORWARD).emitters().isEmpty(), "the stale emitter was dropped");
+        assertEquals(ShieldColour.GREEN, sanitised.colour());
     }
 
     @Test
@@ -453,6 +491,36 @@ class ShieldSystemTest {
             assertEquals(expected, after.geometry());
             assertTrue(!after.geometry().equals(beforeLoss));
             assertEquals(revisionBeforeLoss + 1L, after.revision());
+        }
+
+        @Test
+        @DisplayName("a refit rebuilds the bank from the tick's own bind and keeps the crew's colour")
+        void refitKeepsTheCrewsColour() {
+            BlockRegion shrunkHull =
+                    BlockRegion.between(new BlockCell(20, 10, 5), new BlockCell(24, 15, 24));
+            FakeBlocks blocks = new FakeBlocks(offOriginHull);
+            ShieldSystem system = new ShieldSystem(
+                    new ComponentRegistry(ShieldEmitterTypes.catalog()),
+                    Optional.empty(),
+                    Optional.of(blocks));
+            system.bindActiveFrames(oneActiveShip(), constantFrame(), new TickStamp(1L));
+            long fitted = system.snapshot(key).orElseThrow().revision();
+            system.setColour(key, fitted, ShieldColour.AMBER).orElseThrow();
+
+            // Nobody commands anything here: the hull loses its bow, and the next tick's P2 bind
+            // refits the field box on its own. ADR-0063 D13 makes the colour a crew setting, so an
+            // unrelated rebuild of the bank must carry it rather than fall back to the default.
+            blocks.extent = shrunkHull;
+            system.onStructureChanged(new ShipStructureChange(
+                    handle, shrunkHull, StructureChangeKind.BLOCKS_REMOVED, new TickStamp(2L),
+                    Optional.empty()));
+            system.bindActiveFrames(oneActiveShip(), constantFrame(), new TickStamp(2L));
+
+            ShieldBankSnapshot after = system.snapshot(key).orElseThrow();
+            assertEquals(ShieldFieldGeometry.fittedTo(shrunkHull, ShieldFieldGeometry.standard()),
+                    after.geometry(), "the refit under test did not happen");
+            assertEquals(fitted + 2L, after.revision(), "the colour change and the refit are one write each");
+            assertEquals(ShieldColour.AMBER, after.colour(), "refitting the field box reset the crew's colour");
         }
     }
 

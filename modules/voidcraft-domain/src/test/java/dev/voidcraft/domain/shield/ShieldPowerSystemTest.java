@@ -25,8 +25,11 @@ import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.power.PowerPublishedView;
 import dev.voidcraft.model.power.PowerShedReason;
+import dev.voidcraft.model.shield.ShieldBankSnapshot;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldFaultCode;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
+import dev.voidcraft.model.shield.ShieldFrequencyMath;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldImpactSurface;
 import dev.voidcraft.model.shield.ShieldPowerView;
@@ -276,7 +279,8 @@ class ShieldPowerSystemTest {
         assertEquals(ShieldFaultCode.UNAUTHORIZED_ORIGIN, shieldPower.setFrequencyTarget(
                 ShieldCommandOrigin.CLIENT, handle(ship), ShieldRegion.FORWARD, 800)
                 .fault().orElseThrow().code());
-        assertEquals(500, bankRegion(ship, ShieldRegion.FORWARD).targetFrequencyDeciGhz(),
+        assertEquals(ShieldFrequencyMath.toDeciGhz(ShieldRegionState.DEFAULT_FREQUENCY_GHZ),
+                bankRegion(ship, ShieldRegion.FORWARD).targetFrequencyDeciGhz(),
                 "a refused CLIENT command must not change the commanded target");
 
         assertEquals(ShieldFaultCode.UNAUTHORIZED_ORIGIN, shieldPower.setReinforcement(
@@ -744,6 +748,66 @@ class ShieldPowerSystemTest {
                 "clamped to the half-extent minus the ripple cap, not the half-extent alone");
         assertEquals(expectedV, Math.abs(offset.dot(anchor.tangentV())), 1.0e-9,
                 "clamped to the half-extent minus the ripple cap, not the half-extent alone");
+    }
+
+    @Test
+    @DisplayName("the colour command refuses a CLIENT origin before reading state (ADR-0063 D13)")
+    void colourCommandRefusesClientOrigin() {
+        ShipKey ship = readyShipWithForwardEmitter();
+        ShieldBankSnapshot before = shields.snapshot(ship).orElseThrow();
+
+        assertEquals(ShieldFaultCode.UNAUTHORIZED_ORIGIN, shieldPower.setColour(
+                ShieldCommandOrigin.CLIENT, handle(ship), ShieldColour.GREEN).fault().orElseThrow().code());
+        assertEquals(before, shields.snapshot(ship).orElseThrow(),
+                "a refused CLIENT colour changes neither the colour nor the revision");
+        assertEquals(ShieldColour.BLUE, before.colour(), "a ship's shields start blue");
+    }
+
+    @Test
+    @DisplayName("a SERVER colour command lands in the bank, persists with it, and survives the power tick")
+    void serverColourCommandLandsInTheBank() {
+        ShipKey ship = readyShipWithForwardEmitter();
+        long revision = shields.snapshot(ship).orElseThrow().revision();
+        shields.acknowledge(shields.snapshotDirty());
+
+        assertEquals(ShieldColour.GREEN, shieldPower.setColour(
+                ShieldCommandOrigin.SERVER, handle(ship), ShieldColour.GREEN).orElseThrow());
+        ShieldBankSnapshot after = shields.snapshot(ship).orElseThrow();
+        assertEquals(ShieldColour.GREEN, after.colour());
+        assertEquals(revision + 1L, after.revision(), "a colour change is a bank mutation like any other");
+        assertEquals(List.of(after), shields.snapshotDirty(), "so it is written with the bank");
+
+        // The power step rewrites region state every tick and must carry the crew's colour forward.
+        tickShip(ship);
+        tickShip(ship);
+        assertEquals(ShieldColour.GREEN, shields.snapshot(ship).orElseThrow().colour());
+    }
+
+    @Test
+    @DisplayName("the colour command is refused for a ship that is not loaded or a superseded epoch")
+    void colourCommandNeedsALiveIncarnation() {
+        ShipKey ship = readyShipWithForwardEmitter();
+        assertEquals(ShieldFaultCode.EPOCH_SUPERSEDED, shieldPower.setColour(
+                ShieldCommandOrigin.SERVER, new ShipHandle(ship, ShipEpoch.INITIAL), ShieldColour.AMBER)
+                .fault().orElseThrow().code());
+        assertEquals(ShieldFaultCode.SHIP_NOT_LOADED, shieldPower.setColour(
+                ShieldCommandOrigin.SERVER, new ShipHandle(new ShipKey(999), ShipEpoch.INITIAL),
+                ShieldColour.AMBER).fault().orElseThrow().code());
+        assertEquals(ShieldColour.BLUE, shields.snapshot(ship).orElseThrow().colour());
+    }
+
+    @Test
+    @DisplayName("each committed impact carries the struck ship's colour at the moment it committed")
+    void impactsCarryTheShipsColour() {
+        ShipKey ship = readyShipWithForwardEmitter();
+        shieldPower.applyTestImpact(handle(ship), ShieldRegion.FORWARD, 4, 900, stamp()).orElseThrow();
+        shieldPower.setColour(ShieldCommandOrigin.SERVER, handle(ship), ShieldColour.VIOLET).orElseThrow();
+        shieldPower.applyTestImpact(handle(ship), ShieldRegion.FORWARD, 4, 900, stamp()).orElseThrow();
+
+        assertEquals(2, impacts.size());
+        assertEquals(ShieldColour.BLUE, impacts.get(0).colour(), "before the crew chose, the bubble is blue");
+        assertEquals(ShieldColour.VIOLET, impacts.get(1).colour());
+        assertEquals(ShieldColour.VIOLET, shieldPower.lastImpact(ship).orElseThrow().colour());
     }
 
     private ShipKey readyShipWithForwardEmitter() {

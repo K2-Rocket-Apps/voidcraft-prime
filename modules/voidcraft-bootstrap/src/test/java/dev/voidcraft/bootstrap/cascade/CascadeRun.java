@@ -55,10 +55,10 @@ final class CascadeRun {
 
     private final long topologyVersionBefore;
     private final long powerVersionBefore;
-    private final int portThrusterServedBefore;
+    private final int starboardThrusterServedBefore;
     private final Optional<ComponentRecord> conduitBefore;
-    private final CompartmentId deck6Port;
-    private final double portPressureBefore;
+    private final CompartmentId deck6Starboard;
+    private final double starboardPressureBefore;
     private final boolean downstreamSharedTrunkBefore;
     private final Optional<PropulsionSolution> solutionBefore;
     private final boolean bulkheadOpenBefore;
@@ -96,23 +96,23 @@ final class CascadeRun {
         this.tickProfileSink = tickProfileSink;
         harness.damage.addCommitObserver(new PlanRecorder());
 
-        this.deck6Port = harness.compartmentAt(CascadeShip.DECK_6_PORT_SAMPLE).orElseThrow();
+        this.deck6Starboard = harness.compartmentAt(CascadeShip.DECK_6_STARBOARD_SAMPLE).orElseThrow();
         this.topologyVersionBefore = harness.driver.published(harness.ship).orElseThrow().topologyVersion();
         this.powerVersionBefore = harness.power.published(harness.ship).orElseThrow().topologyVersion();
-        this.portThrusterServedBefore = harness.deliveredWatts(harness.portThruster);
+        this.starboardThrusterServedBefore = harness.deliveredWatts(harness.starboardThruster);
         this.conduitBefore = harness.powerComponentAt(CascadeShip.CRITICAL_CONDUIT_CELL);
-        this.portPressureBefore = harness.pressureAt(CascadeShip.DECK_6_PORT_SAMPLE);
+        this.starboardPressureBefore = harness.pressureAt(CascadeShip.DECK_6_STARBOARD_SAMPLE);
         this.downstreamSharedTrunkBefore = harness.networkOf(CascadeShip.DOWNSTREAM_CONDUIT_CELL)
                 .equals(harness.networkOf(CascadeShip.TRUNK_TOP_CELL));
         this.solutionBefore = harness.solution();
         this.bulkheadOpenBefore = harness.door().open();
         this.authorityBefore = harness.authority();
         this.lowerThrottleSpreadBefore = Math.abs(
-                harness.throttleOf(harness.lowerPortThruster)
-                        - harness.throttleOf(harness.lowerStarboardThruster));
+                harness.throttleOf(harness.lowerStarboardThruster)
+                        - harness.throttleOf(harness.lowerPortThruster));
     }
 
-    /** Builds the ship, stands the boat off its port beam, fires one torpedo, and lets it land. */
+    /** Builds the ship, stands the boat off its starboard beam, fires one torpedo, and lets it land. */
     static CascadeRun armed() {
         return armed(CascadeShip.IMPACT_ARMOUR_CELL, harness -> { }, null);
     }
@@ -129,7 +129,7 @@ final class CascadeRun {
             Consumer<CascadeTickProfile> tickProfileSink) {
         return armed(
                 CascadeShip.FRAME_ANCHOR,
-                ShieldTuning.defaults(),
+                CascadeHarness.CANONICAL_SHIELDS,
                 CascadeShip.IMPACT_ARMOUR_CELL,
                 prepare,
                 tickProfileSink);
@@ -156,7 +156,7 @@ final class CascadeRun {
             Consumer<CascadeTickProfile> tickProfileSink) {
         return armed(
                 CascadeShip.FRAME_ANCHOR,
-                ShieldTuning.defaults(),
+                CascadeHarness.CANONICAL_SHIELDS,
                 aimCell,
                 prepare,
                 tickProfileSink);
@@ -195,7 +195,7 @@ final class CascadeRun {
     static CascadeRun offBearing(boolean crewed) {
         return armed(
                 CascadeShip.FRAME_ANCHOR,
-                ShieldTuning.defaults(),
+                CascadeHarness.CANONICAL_SHIELDS,
                 CascadeShip.IMPACT_ARMOUR_CELL,
                 harness -> { },
                 null,
@@ -216,7 +216,7 @@ final class CascadeRun {
     static CascadeRun unprotected() {
         return armed(
                 CascadeShip.FRAME_ANCHOR,
-                ShieldTuning.defaults(),
+                CascadeHarness.CANONICAL_SHIELDS,
                 CascadeShip.IMPACT_ARMOUR_CELL,
                 harness -> { },
                 null,
@@ -256,9 +256,9 @@ final class CascadeRun {
         harness.armBulkhead();
         // Issue #134's stronger hull plating confines the breach to Deck 6. A crewman in that
         // pressurised room stands on the gas side of the aperture; another stands just outside
-        // the port flank in vacuum. A third stands within the source radius on sealed Deck 5, to
+        // the starboard flank in vacuum. A third stands within the source radius on sealed Deck 5, to
         // catch a solve that pulls every nearby in-ship compartment rather than just the source.
-        DecompressionEntityKey highSide = harness.stageCrewman(CascadeShip.DECK_6_PORT_SAMPLE, 1L);
+        DecompressionEntityKey highSide = harness.stageCrewman(CascadeShip.DECK_6_STARBOARD_SAMPLE, 1L);
         DecompressionEntityKey lowSide = harness.stageCrewman(
                 CascadeShip.IMPACT_ARMOUR_CELL.offset(-2, 0, 0), 2L);
         DecompressionEntityKey sealedDeck = harness.stageCrewman(CascadeShip.DECK_5_SAMPLE, 3L);
@@ -401,8 +401,8 @@ final class CascadeRun {
         return harness.driver.published(harness.ship).orElseThrow();
     }
 
-    CompartmentId deck6Port() {
-        return deck6Port;
+    CompartmentId deck6Starboard() {
+        return deck6Starboard;
     }
 
     long topologyVersionBefore() {
@@ -421,15 +421,15 @@ final class CascadeRun {
         return powerVersionAfter;
     }
 
-    int portThrusterServedBefore() {
-        return portThrusterServedBefore;
+    int starboardThrusterServedBefore() {
+        return starboardThrusterServedBefore;
     }
 
-    double portPressureBefore() {
-        return portPressureBefore;
+    double starboardPressureBefore() {
+        return starboardPressureBefore;
     }
 
-    /** Whether the aft Deck 6 port run shared the trunk's network before the hit. */
+    /** Whether the forward Deck 6 starboard run shared the trunk's network before the hit. */
     boolean downstreamSharedTrunkBefore() {
         return downstreamSharedTrunkBefore;
     }
@@ -513,8 +513,8 @@ final class CascadeRun {
         return vacuumEndpointsSeen.contains(compartment);
     }
 
-    ComponentKey portLifeSupport() {
-        return harness.componentAt(AtmosphereTypes.LIFE_SUPPORT, CascadeShip.PORT_LIFE_SUPPORT_CELL)
+    ComponentKey starboardLifeSupport() {
+        return harness.componentAt(AtmosphereTypes.LIFE_SUPPORT, CascadeShip.STARBOARD_LIFE_SUPPORT_CELL)
                 .orElseThrow();
     }
 

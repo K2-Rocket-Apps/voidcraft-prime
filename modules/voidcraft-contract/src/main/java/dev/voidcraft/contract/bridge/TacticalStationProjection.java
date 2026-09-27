@@ -1,9 +1,11 @@
 package dev.voidcraft.contract.bridge;
 
 import dev.voidcraft.contract.tactical.PowerFeed;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldRegion;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Tactical's own station display: every shield region's commanded and live state, no ordinary
@@ -20,33 +22,51 @@ import java.util.Objects;
  * ({@code dev.voidcraft.contract.sensor.ScienceProjection}), which this projection does not
  * duplicate.
  *
+ * <p>ADR-0063 D13 adds the colour the crew has chosen for the ship's bubble: one value for the
+ * ship rather than a per-region field, because the bubble is one field. It is here so the seat that
+ * commands the colour can see the setting it is changing.
+ *
  * @param present whether this observer is entitled
  * @param regions every shield region's state, in {@link ShieldRegion} ordinal order when present
+ * @param colour the ship's bubble colour when present, empty when omitted
  */
-public record TacticalStationProjection(boolean present, List<ShieldRegionRow> regions) {
+public record TacticalStationProjection(
+        boolean present, List<ShieldRegionRow> regions, Optional<ShieldColour> colour) {
 
     /** Exactly one row per {@link ShieldRegion}; the enum is closed, so this is fixed. */
     public static final int REGION_COUNT = ShieldRegion.values().length;
 
     public TacticalStationProjection {
         Objects.requireNonNull(regions, "regions");
+        Objects.requireNonNull(colour, "colour");
         regions = List.copyOf(regions);
-        if (present && regions.size() != REGION_COUNT) {
+        if (present && (regions.size() != REGION_COUNT || colour.isEmpty())) {
             throw new IllegalArgumentException(
-                    "a present projection must carry exactly " + REGION_COUNT + " regions");
+                    "a present projection must carry exactly " + REGION_COUNT + " regions and a colour");
         }
-        if (!present && !regions.isEmpty()) {
+        if (!present && (!regions.isEmpty() || colour.isPresent())) {
             throw new IllegalArgumentException("an omitted projection cannot carry any field");
         }
     }
 
     /**
+     * A present projection.
+     *
+     * @param regions every shield region's state, in {@link ShieldRegion} ordinal order
+     * @param colour the ship's bubble colour
+     * @return the projection
+     */
+    public static TacticalStationProjection of(List<ShieldRegionRow> regions, ShieldColour colour) {
+        return new TacticalStationProjection(true, regions, Optional.of(Objects.requireNonNull(colour, "colour")));
+    }
+
+    /**
      * An omitted projection: an unentitled observer receives this, not redacted rows.
      *
-     * @return no regions
+     * @return no regions and no colour
      */
     public static TacticalStationProjection omitted() {
-        return new TacticalStationProjection(false, List.of());
+        return new TacticalStationProjection(false, List.of(), Optional.empty());
     }
 
     /**

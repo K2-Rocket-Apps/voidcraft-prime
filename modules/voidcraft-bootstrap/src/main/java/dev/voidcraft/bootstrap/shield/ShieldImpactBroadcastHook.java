@@ -8,6 +8,7 @@ import dev.voidcraft.domain.shield.ShieldFailureEvent;
 import dev.voidcraft.domain.shield.ShieldImpactEvent;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldImpactSurface;
@@ -37,13 +38,23 @@ import net.minecraft.server.MinecraftServer;
  * <p>Both entry points are one-way. Nothing a client receives here can come back as an input:
  * there is no client ingress for shield impacts at all, and {@code applyTestImpact} remains
  * SERVER-origin only.
+ *
+ * <p>Every packet carries the struck ship's bubble colour (ADR-0063 D13): an impact the colour its
+ * own committed event carries, and a collapse, recovery or strain edge the bank's colour as it is
+ * committed when the edge is published — the same tick's committed state either way.
  */
 public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook {
+
+    /** How many ships' last impact points the hook remembers; the oldest is forgotten first. */
+    static final int REMEMBERED_SHIPS = 256;
 
     private final MinecraftServer server;
     private final VsShipAdapter ships;
     private final ShieldSystem shields;
     private final ShieldFeedbackTuning tuning;
+
+    /** Where each region of each ship was last struck; see {@link ShieldStrikeMemory}. */
+    private final ShieldStrikeMemory lastStruck = new ShieldStrikeMemory(REMEMBERED_SHIPS);
 
     /**
      * @param server the running server, used to find the players near an impact
@@ -65,11 +76,48 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
     @Override
     public void onShieldImpact(ShieldImpactEvent event) {
         Objects.requireNonNull(event, "event");
-        if (!broadcasts(event.severity())) {
-            return;
+        // Remembered even for a hit the wire refuses: the point is where the region was struck,
+        // which is no secret, and a later collapse or recovery there still has a real place to be.
+        lastStruck.remember(event.ship(), event.region(), event.anchor());
+        impactPresentation(event).ifPresent(shown -> send(event.ship(), event.anchor(), shown));
+    }
+
+    /**
+     * What one committed consequence looks like on the wire, short of where on the ship it is
+     * shown and which engine id names the ship — the two things only a live server can answer.
+     *
+     * @param severity the committed severity
+     * @param collapsed whether the region collapsed
+     * @param transition which presentation this is
+     * @param colour the struck ship's bubble colour
+     */
+    record Presentation(
+            ShieldImpactSeverity severity,
+            boolean collapsed,
+            ShieldPresentationTransition transition,
+            ShieldColour colour) {
+
+        Presentation {
+            Objects.requireNonNull(severity, "severity");
+            Objects.requireNonNull(transition, "transition");
+            Objects.requireNonNull(colour, "colour");
         }
-        send(event.ship(), event.anchor(), event.severity(), event.collapsed(),
-                ShieldPresentationTransition.IMPACT);
+    }
+
+    /**
+     * How one committed impact is shown: in the colour its own event carries, or not at all when
+     * {@link #broadcasts} refuses its severity.
+     *
+     * @param event the committed impact
+     * @return the presentation, empty when the wire refuses it
+     */
+    static Optional<Presentation> impactPresentation(ShieldImpactEvent event) {
+        Objects.requireNonNull(event, "event");
+        if (!broadcasts(event.severity())) {
+            return Optional.empty();
+        }
+        return Optional.of(new Presentation(
+                event.severity(), event.collapsed(), ShieldPresentationTransition.IMPACT, event.colour()));
     }
 
     /**
@@ -103,6 +151,8 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
      * @param anchor the server-computed ship-local face anchor
      * @param severity the committed severity
      * @param collapsed whether this impact collapsed the region
+     * @param transition which presentation this is
+     * @param colour the struck ship's bubble colour
      * @return the payload, ready to encode
      */
     public static ShieldImpactPacket.Payload payloadFor(
@@ -110,16 +160,19 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
             ShieldSurfaceAnchor anchor,
             ShieldImpactSeverity severity,
             boolean collapsed,
-            ShieldPresentationTransition transition) {
+            ShieldPresentationTransition transition,
+            ShieldColour colour) {
         Objects.requireNonNull(anchor, "anchor");
         Objects.requireNonNull(severity, "severity");
         Objects.requireNonNull(transition, "transition");
+        Objects.requireNonNull(colour, "colour");
         return new ShieldImpactPacket.Payload(
                 engineId,
                 anchor.region().ordinal(),
                 severity.ordinal(),
                 collapsed,
                 transition.ordinal(),
+                colour.wireId(),
                 anchor.point().x(),
                 anchor.point().y(),
                 anchor.point().z(),
@@ -128,49 +181,99 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
                 anchor.halfExtentV());
     }
 
+    /**
+     * The wire form of one presentation at one anchor.
+     *
+     * @param engineId the Valkyrien Skies id the receiving client already holds for the struck ship
+     * @param anchor the ship-local anchor the presentation is shown at
+     * @param shown what is shown
+     * @return the payload, ready to encode
+     */
+    static ShieldImpactPacket.Payload payloadFor(
+            long engineId, ShieldSurfaceAnchor anchor, Presentation shown) {
+        Objects.requireNonNull(shown, "shown");
+        return payloadFor(
+                engineId, anchor, shown.severity(), shown.collapsed(), shown.transition(), shown.colour());
+    }
+
     @Override
     public void onShieldFailure(ShieldFailureEvent event) {
         Objects.requireNonNull(event, "event");
-        // A collapse that no impact caused — Issue #21's overcharge stress path — is still a
-        // collapse the crew and anyone watching should see. It is anchored at the region's face
-        // centre because there is no impact point to anchor it at, which is the honest answer
-        // rather than a fabricated one.
-        //
-        // Issue #151 adds recovery and the sustained-overload pair on the same face-centre anchor,
-        // for the same reason: none of the three has an impact point either. Trips and component
-        // damage remain deliberately unrendered here — they are ongoing conditions the bridge
-        // alert model already carries, not momentary or standing exterior state, and Issue #21's
-        // fires and sparks remain a later issue.
-        ShieldImpactSeverity severity;
-        boolean collapsed;
-        ShieldPresentationTransition transition;
-        switch (event.kind()) {
-            case COLLAPSE -> {
-                severity = ShieldImpactSeverity.COLLAPSE;
-                collapsed = true;
-                transition = ShieldPresentationTransition.IMPACT;
-            }
-            case RECOVERY -> {
-                severity = ShieldImpactSeverity.NONE;
-                collapsed = false;
-                transition = ShieldPresentationTransition.RECOVERY;
-            }
-            case OVERLOAD_ENGAGED -> {
-                severity = ShieldImpactSeverity.OVERLOAD;
-                collapsed = false;
-                transition = ShieldPresentationTransition.OVERLOAD_ENGAGED;
-            }
-            case OVERLOAD_CLEARED -> {
-                severity = ShieldImpactSeverity.OVERLOAD;
-                collapsed = false;
-                transition = ShieldPresentationTransition.OVERLOAD_CLEARED;
-            }
-            default -> {
-                return;
-            }
-        }
-        anchorAtFaceCentre(event.ship(), event.region()).ifPresent(anchor ->
-                send(event.ship(), anchor, severity, collapsed, transition));
+        failurePresentation(event, shields.snapshot(event.ship())).ifPresent(shown ->
+                anchorFor(event.ship(), event.region()).ifPresent(anchor ->
+                        send(event.ship(), anchor, shown)));
+    }
+
+    /**
+     * How one committed failure edge is shown, if at all, given the struck ship's bank as it is
+     * committed when the edge is published.
+     *
+     * <p>A pure function of already-committed values for the same reason {@link #payloadFor} is:
+     * which edges are drawn, and in whose colour, can then be tested without a server.
+     *
+     * <p>A collapse that no impact caused — Issue #21's overcharge stress path — is still a
+     * collapse the crew and anyone watching should see, and Issue #151 adds recovery and the
+     * sustained-overload pair. None of the three has an impact point of its own, so each is shown
+     * where the region was last struck ({@link #anchorFor}), and only at the face centre when it
+     * never was. They used to be drawn at the face centre always, which on a big face put a
+     * recovery and a strain patch metres from every crater the fighting had dug. Trips and
+     * component damage remain deliberately unrendered here — they are ongoing conditions the bridge
+     * alert model already carries, not momentary or standing exterior state.
+     *
+     * @param event the committed failure edge
+     * @param bank the struck ship's committed bank, or its fault when it has none
+     * @return the presentation, empty when the exterior shows nothing for this edge
+     */
+    static Optional<Presentation> failurePresentation(
+            ShieldFailureEvent event, ShieldResult<ShieldBankSnapshot> bank) {
+        Objects.requireNonNull(event, "event");
+        Objects.requireNonNull(bank, "bank");
+        ShieldColour colour = colourOf(bank);
+        return switch (event.kind()) {
+            case COLLAPSE -> Optional.of(new Presentation(
+                    ShieldImpactSeverity.COLLAPSE, true, ShieldPresentationTransition.IMPACT, colour));
+            // The simulation lifts a collapse after its countdown whether or not anything is left
+            // to generate a field; a region with no emitters comes back empty. Showing "restored"
+            // there is a false signal, so the exterior says nothing and the bridge alerts, which
+            // read the region's real state, carry it.
+            case RECOVERY -> hasEmitters(bank, event.region())
+                    ? Optional.of(new Presentation(
+                            ShieldImpactSeverity.NONE, false, ShieldPresentationTransition.RECOVERY, colour))
+                    : Optional.empty();
+            case OVERLOAD_ENGAGED -> Optional.of(new Presentation(
+                    ShieldImpactSeverity.OVERLOAD, false, ShieldPresentationTransition.OVERLOAD_ENGAGED,
+                    colour));
+            case OVERLOAD_CLEARED -> Optional.of(new Presentation(
+                    ShieldImpactSeverity.OVERLOAD, false, ShieldPresentationTransition.OVERLOAD_CLEARED,
+                    colour));
+            default -> Optional.empty();
+        };
+    }
+
+    /**
+     * The ship's committed bubble colour, for an edge that is not an impact and so carries none of
+     * its own; the default when the ship has no bank, which never reaches the wire because such a
+     * ship has no anchor either.
+     */
+    static ShieldColour colourOf(ShieldResult<ShieldBankSnapshot> bank) {
+        return bank.isAvailable() ? bank.orElseThrow().colour() : ShieldColour.DEFAULT;
+    }
+
+    /**
+     * Where a region-level transition is shown: where that region was last struck, or its face
+     * centre when it never was.
+     *
+     * @param ship the ship
+     * @param region the region
+     * @return the anchor, empty when the ship has no bank
+     */
+    Optional<ShieldSurfaceAnchor> anchorFor(ShipKey ship, ShieldRegion region) {
+        Optional<ShieldSurfaceAnchor> struck = lastStruck.lastStruck(ship, region);
+        return struck.isPresent() ? struck : anchorAtFaceCentre(ship, region);
+    }
+
+    private static boolean hasEmitters(ShieldResult<ShieldBankSnapshot> bank, ShieldRegion region) {
+        return bank.isAvailable() && !bank.orElseThrow().region(region).emitters().isEmpty();
     }
 
     private Optional<ShieldSurfaceAnchor> anchorAtFaceCentre(ShipKey ship, ShieldRegion region) {
@@ -182,12 +285,7 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
                 ShieldImpactSurface.faceCentre(bank.orElseThrow().geometry(), region, tuning));
     }
 
-    private void send(
-            ShipKey ship,
-            ShieldSurfaceAnchor anchor,
-            ShieldImpactSeverity severity,
-            boolean collapsed,
-            ShieldPresentationTransition transition) {
+    private void send(ShipKey ship, ShieldSurfaceAnchor anchor, Presentation shown) {
         Optional<Long> engineId = ships.engineIdFor(ship);
         if (engineId.isEmpty()) {
             return;
@@ -209,6 +307,6 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
                 world.x(),
                 world.y(),
                 world.z(),
-                payloadFor(engineId.get(), anchor, severity, collapsed, transition));
+                payloadFor(engineId.get(), anchor, shown));
     }
 }

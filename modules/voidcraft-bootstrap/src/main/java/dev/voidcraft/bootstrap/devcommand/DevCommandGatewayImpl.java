@@ -73,9 +73,9 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
-    public List<String> scenarioStart(
-            String id, DimensionKey dimension, WorldPoint origin, float yawDegrees, Optional<UUID> player) {
-        return translating(() -> scenarios.start(id, dimension, origin, yawDegrees, player));
+    public List<String> scenarioStart(String id, DimensionKey dimension, WorldPoint origin, float yawDegrees,
+            Optional<UUID> player, java.util.OptionalInt size) {
+        return translating(() -> scenarios.start(id, dimension, origin, yawDegrees, player, size));
     }
 
     @Override

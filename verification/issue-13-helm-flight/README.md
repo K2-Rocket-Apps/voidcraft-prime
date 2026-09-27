@@ -1,5 +1,8 @@
 # Issue #13 — server-authoritative Helm, assists, and replication
 
+> **Amended by [ADR-0062](../../docs/decisions/0062-ship-handedness-port-is-plus-x.md).** Where this
+> record names a side, face or flank, it uses the earlier convention that called `+X` starboard.
+
 This issue's evidence is executable on every build rather than archived from a
 live run, the same shape Issues #12, #14, and #20 used. The decision record is
 [ADR-0015](../../docs/decisions/0015-server-authoritative-helm-assists-and-replication.md).

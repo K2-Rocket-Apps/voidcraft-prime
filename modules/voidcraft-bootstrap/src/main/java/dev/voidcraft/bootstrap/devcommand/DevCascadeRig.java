@@ -26,8 +26,8 @@ import java.util.Optional;
  * <p>{@code fixture install} authors components directly and builds one deck with no compartments,
  * which is right for the flight and power suites and useless for a combat run: a torpedo that lands
  * on it has no deck to breach, no conduit whose loss isolates anything, and no door to close. This
- * rig is Issue #31's canonical hull — six decks, a layered port flank, a centreline bulkhead with a
- * powered blast door, two trunks, and Deck 6 port fed through exactly one conduit — committed onto a
+ * rig is Issue #31's canonical hull — six decks, a layered starboard flank, a centreline bulkhead with a
+ * powered blast door, two trunks, and Deck 6 starboard fed through exactly one conduit — committed onto a
  * freshly spawned Valkyrien Skies plate through the Ship API's own {@code ShipBlockPort.commit},
  * the path damage and repair write blocks through. Nothing here registers a component: the placed
  * blocks raise the ordinary structure event, and production discovery authors every conduit,
@@ -149,12 +149,12 @@ final class DevCascadeRig {
                 + " aim=" + cell(aim)
                 + " criticalConduit=" + cell(offset(origin, DevCascadeHull.CRITICAL_CONDUIT_CELL))
                 + " downstreamConduit=" + cell(offset(origin, DevCascadeHull.DOWNSTREAM_CONDUIT_CELL))
-                + " portThruster=" + cell(offset(origin, DevCascadeHull.PORT_THRUSTER_CELL))
                 + " starboardThruster=" + cell(offset(origin, DevCascadeHull.STARBOARD_THRUSTER_CELL))
-                + " portLifeSupport=" + cell(offset(origin, DevCascadeHull.PORT_LIFE_SUPPORT_CELL))
+                + " portThruster=" + cell(offset(origin, DevCascadeHull.PORT_THRUSTER_CELL))
+                + " starboardLifeSupport=" + cell(offset(origin, DevCascadeHull.STARBOARD_LIFE_SUPPORT_CELL))
                 + " bulkhead=" + cell(offset(origin, DevCascadeHull.BULKHEAD_CELL))
-                + " deck6Port=" + cell(offset(origin, DevCascadeHull.DECK_6_PORT_SAMPLE))
                 + " deck6Starboard=" + cell(offset(origin, DevCascadeHull.DECK_6_STARBOARD_SAMPLE))
+                + " deck6Port=" + cell(offset(origin, DevCascadeHull.DECK_6_PORT_SAMPLE))
                 + " aimWorld=(" + aimWorld.x() + "," + aimWorld.y() + "," + aimWorld.z() + ")"
                 + "; a torpedo reaches the aim cell running along world +X from abeam";
     }

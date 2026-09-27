@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.client.shield.ShieldImpactAnchors;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
@@ -44,6 +45,7 @@ class ShieldImpactPacketTest {
                 ShieldImpactSeverity.OVERLOAD.ordinal(),
                 false,
                 ShieldPresentationTransition.IMPACT.ordinal(),
+                ShieldColour.GREEN.wireId(),
                 at.point().x(),
                 at.point().y(),
                 at.point().z(),
@@ -89,6 +91,7 @@ class ShieldImpactPacketTest {
             assertEquals(sent.shipId(), received.shipId());
             assertEquals(sent.regionOrdinal(), received.regionOrdinal());
             assertEquals(sent.severityOrdinal(), received.severityOrdinal());
+            assertEquals(sent.colourWireId(), received.colourWireId());
             assertEquals(sent.localX(), received.localX());
             assertEquals(sent.localY(), received.localY());
             assertEquals(sent.localZ(), received.localZ());
@@ -115,7 +118,7 @@ class ShieldImpactPacketTest {
     @DisplayName("model-space coordinates survive the far-from-origin shipyard placements VS uses")
     void farFromOriginCoordinatesSurviveTheWire() {
         ShieldImpactPacket.Payload sent = new ShieldImpactPacket.Payload(
-                1L, 0, 1, false, ShieldPresentationTransition.IMPACT.ordinal(),
+                1L, 0, 1, false, ShieldPresentationTransition.IMPACT.ordinal(), ShieldColour.BLUE.wireId(),
                 12_345_678.5, -9_876_543.25, 4_194_304.125, 3.0, 16.0, 8.0);
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         ShieldImpactPacket.write(buf, sent);
@@ -147,16 +150,53 @@ class ShieldImpactPacketTest {
         for (ShieldPresentationTransition transition : ShieldPresentationTransition.values()) {
             ShieldImpactPacket.Payload sent = new ShieldImpactPacket.Payload(
                     981_733L, ShieldRegion.PORT.ordinal(), ShieldImpactSeverity.OVERLOAD.ordinal(),
-                    false, transition.ordinal(), 1.0, 2.0, 3.0, 2.25, 6.0, 4.0);
+                    false, transition.ordinal(), ShieldColour.AMBER.wireId(), 1.0, 2.0, 3.0, 2.25, 6.0, 4.0);
             FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
             ShieldImpactPacket.write(buf, sent);
             assertEquals(ShieldImpactPacket.ENCODED_BYTES, buf.readableBytes());
             ShieldImpactPacket.Payload received = ShieldImpactPacket.read(buf);
             assertEquals(0, buf.readableBytes());
             assertEquals(transition.ordinal(), received.transitionOrdinal());
+            assertEquals(ShieldColour.AMBER, ShieldImpactAnchors.colour(received.colourWireId()),
+                    "a recovery or a strain edge carries the ship's colour too");
             assertEquals(transition,
                     ShieldImpactAnchors.transition(received.transitionOrdinal()).orElseThrow());
         }
+    }
+
+    @Test
+    @DisplayName("ADR-0063 D13: the struck ship's bubble colour costs one byte and round-trips, every colour")
+    void everyBubbleColourRoundTripsInOneByte() {
+        assertEquals(49, ShieldImpactPacket.ENCODED_BYTES, "one colour byte on top of the 48 an impact cost");
+        for (ShieldColour colour : ShieldColour.values()) {
+            ShieldImpactPacket.Payload sent = new ShieldImpactPacket.Payload(
+                    5L, ShieldRegion.AFT.ordinal(), ShieldImpactSeverity.WEAK.ordinal(), false,
+                    ShieldPresentationTransition.IMPACT.ordinal(), colour.wireId(), 1.0, 2.0, 3.0, 2.25, 6.0, 4.0);
+            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+            ShieldImpactPacket.write(buf, sent);
+            assertEquals(ShieldImpactPacket.ENCODED_BYTES, buf.readableBytes());
+            ShieldImpactPacket.Payload received = ShieldImpactPacket.read(buf);
+            assertEquals(sent, received);
+            assertEquals(colour, ShieldImpactAnchors.colour(received.colourWireId()));
+        }
+    }
+
+    @Test
+    @DisplayName("a colour id this client does not know draws the impact in the default colour, not nothing")
+    void anUnknownColourFallsBackToTheDefault() {
+        ShieldImpactPacket.Payload sent = new ShieldImpactPacket.Payload(
+                5L, ShieldRegion.AFT.ordinal(), ShieldImpactSeverity.WEAK.ordinal(), false,
+                ShieldPresentationTransition.IMPACT.ordinal(), 200, 1.0, 2.0, 3.0, 2.25, 6.0, 4.0);
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        ShieldImpactPacket.write(buf, sent);
+        ShieldImpactPacket.Payload received = ShieldImpactPacket.read(buf);
+        assertEquals(200, received.colourWireId(), "the byte is read unsigned");
+        assertEquals(ShieldColour.DEFAULT, ShieldImpactAnchors.colour(received.colourWireId()));
+        assertEquals(ShieldColour.DEFAULT, ShieldImpactAnchors.colour(-1));
+        assertTrue(ShieldImpactAnchors.rebuild(
+                received.regionOrdinal(), received.localX(), received.localY(), received.localZ(),
+                received.rippleRadiusCapMetres(), received.halfExtentU(), received.halfExtentV()).isPresent(),
+                "the impact itself is still drawn");
     }
 
     @Test

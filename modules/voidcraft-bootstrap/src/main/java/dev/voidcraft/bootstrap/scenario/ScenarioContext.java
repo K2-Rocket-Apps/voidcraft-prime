@@ -25,9 +25,16 @@ public final class ScenarioContext {
     private final Map<String, ScenarioShip> ships = new LinkedHashMap<>();
     private ArenaSite site;
     private boolean observed;
+    private final int size;
 
     ScenarioContext(int runNumber, String scope, ScenarioSystems systems, ScenarioStage stage,
             ScenarioStartRequest request) {
+        this(runNumber, scope, systems, stage, request, 0);
+    }
+
+    ScenarioContext(int runNumber, String scope, ScenarioSystems systems, ScenarioStage stage,
+            ScenarioStartRequest request, int size) {
+        this.size = size;
         this.runNumber = runNumber;
         this.scope = Objects.requireNonNull(scope, "scope");
         this.systems = Objects.requireNonNull(systems, "systems");
@@ -56,6 +63,11 @@ public final class ScenarioContext {
 
     public ScenarioStartRequest request() {
         return request;
+    }
+
+    /** @return the size this run was started with ({@link ScenarioDefinition#size}), or 0 for none */
+    public int size() {
+        return size;
     }
 
     /** @return the dimension the run is staged in */

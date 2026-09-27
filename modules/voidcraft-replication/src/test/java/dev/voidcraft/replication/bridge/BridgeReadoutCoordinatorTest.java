@@ -95,6 +95,8 @@ import dev.voidcraft.model.station.StationPolicy;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.shield.ShieldColour;
+import dev.voidcraft.contract.tactical.PowerFeed;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -543,6 +545,30 @@ class BridgeReadoutCoordinatorTest {
                 "two centimetres per second is a digit a pilot watches");
         assertFalse(BridgeReadoutCoordinator.sameDisplay(before, readoutMoving(12.500, 199L)),
                 "and crossing a whole second of lease is a digit the holder watches");
+    }
+
+    @Test
+    @DisplayName("ADR-0063 D13: a new bubble colour alone is a change a Tactical console draws")
+    void aColourChangeAloneIsAChange() {
+        assertTrue(BridgeReadoutCoordinator.sameDisplay(
+                readoutWithColour(ShieldColour.BLUE), readoutWithColour(ShieldColour.BLUE)));
+        assertFalse(BridgeReadoutCoordinator.sameDisplay(
+                        readoutWithColour(ShieldColour.BLUE), readoutWithColour(ShieldColour.GREEN)),
+                "the seat that changed the colour must see the new setting without waiting for another change");
+    }
+
+    /** The moving readout with Tactical's shield detail present, in one bubble colour. */
+    private static BridgeReadoutProjection readoutWithColour(ShieldColour colour) {
+        List<TacticalStationProjection.ShieldRegionRow> rows = new java.util.ArrayList<>();
+        for (ShieldRegion region : ShieldRegion.values()) {
+            rows.add(new TacticalStationProjection.ShieldRegionRow(
+                    region, 1000, true, false, 1000, 250, 0, PowerFeed.IDLE, 0));
+        }
+        BridgeReadoutProjection base = readoutMoving(12.500, 200L);
+        return new BridgeReadoutProjection(
+                true, base.stateVersion(), base.alerts(), base.helm(), base.engineering(), base.crew(),
+                base.omittedCrewCount(), base.control(), TacticalStationProjection.of(rows, colour),
+                base.science(), base.damageControl());
     }
 
     /**

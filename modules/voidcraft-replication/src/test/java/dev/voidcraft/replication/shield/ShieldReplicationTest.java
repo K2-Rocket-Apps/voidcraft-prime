@@ -56,7 +56,7 @@ class ShieldReplicationTest {
                 ShieldCommandOrigin.SERVER,
                 handle,
                 1L,
-                new WorldPoint(1, 0, 0),
+                new WorldPoint(-1, 0, 0),
                 Optional.empty(),
                 Optional.empty(),
                 ShieldHitCause.AUTHORITATIVE_IMPACT,

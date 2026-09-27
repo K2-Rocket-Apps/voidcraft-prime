@@ -72,8 +72,8 @@ class HelmConsolePresentationTest {
         assertEquals("voidcraft.helm.back", HelmConsolePresentation.directionOf(0, 0, -5, t).key());
         assertEquals("voidcraft.helm.up", HelmConsolePresentation.directionOf(0, 5, 0, t).key());
         assertEquals("voidcraft.helm.down", HelmConsolePresentation.directionOf(0, -5, 0, t).key());
-        assertEquals("voidcraft.helm.starboard", HelmConsolePresentation.directionOf(5, 0, 0, t).key());
-        assertEquals("voidcraft.helm.port", HelmConsolePresentation.directionOf(-5, 0, 0, t).key());
+        assertEquals("voidcraft.helm.port", HelmConsolePresentation.directionOf(5, 0, 0, t).key());
+        assertEquals("voidcraft.helm.starboard", HelmConsolePresentation.directionOf(-5, 0, 0, t).key());
         // below the threshold, even a nonzero vector reads as no direction
         assertEquals("voidcraft.helm.direction.none",
                 HelmConsolePresentation.directionOf(0, 0, t / 2, t).key());
@@ -178,7 +178,7 @@ class HelmConsolePresentationTest {
         assertEquals(Optional.of(new ShipAttitude(10, 2, -3)), view.attitude());
         assertEquals(500.0, view.thrustRequestedNewtons(), 1e-9);
         assertEquals(600, view.thrustAchievedPermille());
-        assertEquals("voidcraft.helm.starboard", view.thrustDirection().key());
+        assertEquals("voidcraft.helm.port", view.thrustDirection().key(), "+X thrust pushes her to port");
         assertEquals(1, view.exclusions().size());
         assertEquals("voidcraft.helm.exclusion.power_starved", view.exclusions().get(0).label().key());
         assertEquals(2, view.exclusions().get(0).count());

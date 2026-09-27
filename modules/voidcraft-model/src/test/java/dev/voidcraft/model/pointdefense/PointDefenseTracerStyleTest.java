@@ -89,7 +89,8 @@ class PointDefenseTracerStyleTest {
         assertEquals(64, PointDefenseTracerStyle.MAX_SHOTS_PER_VOLLEY);
         assertEquals(12, WeaponTracerStyle.MAX_ACTIVE_TRACERS,
                 "the beams' own budget, which this feature must not touch");
-        assertEquals(48, WeaponTracerStyle.MAX_QUADS_PER_FRAME);
+        // ADR-0063 D6 raised the beams' quads each from four to seven (halo, feathered glow).
+        assertEquals(84, WeaponTracerStyle.MAX_QUADS_PER_FRAME);
     }
 
     @Test

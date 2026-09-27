@@ -56,8 +56,8 @@ public final class FleetGeometry {
     }
 
     /**
-     * The warship's Deck 6 port armour cell, in the world, through its current frame: the point an
-     * enemy on its port beam fires at, and the line its own spinal mount fires along.
+     * The warship's Deck 6 starboard armour cell, in the world, through its current frame: the point an
+     * enemy on its starboard beam fires at, and the line its own spinal mount fires along.
      *
      * @param read the readouts
      * @param warship the warship
@@ -73,15 +73,93 @@ public final class FleetGeometry {
      *
      * @param site the arena
      * @param aim the warship's aim point
-     * @param bearingDegrees 0 is due west (the warship's port beam), positive swings toward {@code -Z}
+     * @param bearingDegrees 0 is due west (the warship's starboard beam), positive swings toward {@code -Z}
      * @return the world cell of the raider's plate centre
      */
     public static BlockCell raiderPlate(ArenaSite site, WorldPoint aim, double bearingDegrees) {
+        return plateOnBearing(site, aim, bearingDegrees, STANDOFF, RAIDER_SHIFT);
+    }
+
+    /**
+     * Where a ship's plate goes to stand a distance off a point on a bearing.
+     *
+     * @param site the arena
+     * @param aim the point it faces
+     * @param bearingDegrees 0 is due west of the point, 180 due east; positive swings toward
+     *     {@code -Z}
+     * @param standoff metres from the point to the plate
+     * @param shiftZ how far along {@code +Z} to move the plate off that line
+     * @return the world cell of the plate centre
+     */
+    public static BlockCell plateOnBearing(ArenaSite site, WorldPoint aim, double bearingDegrees, double standoff,
+            int shiftZ) {
         double radians = Math.toRadians(bearingDegrees);
-        double dx = -Math.cos(radians) * (STANDOFF + 1.0);
-        double dz = -Math.sin(radians) * (STANDOFF + 1.0);
+        double dx = -Math.cos(radians) * (standoff + 1.0);
+        double dz = -Math.sin(radians) * (standoff + 1.0);
         return new BlockCell((int) Math.floor(aim.x() + dx), site.padY() + 1,
-                (int) Math.floor(aim.z() + dz) + RAIDER_SHIFT);
+                (int) Math.floor(aim.z() + dz) + shiftZ);
+    }
+
+    /**
+     * Which way a ship laid on a bearing faces: toward the point it stands off.
+     *
+     * @param bearingDegrees 0, 90, 180 or 270, as {@link #plateOnBearing} takes them
+     * @return {@code EAST} from due west, {@code SOUTH} from due north, and so on
+     */
+    public static dev.voidcraft.model.space.BlockFacing facingFrom(double bearingDegrees) {
+        long quarter = Math.round(((bearingDegrees % 360.0) + 360.0) % 360.0 / 90.0) % 4;
+        if (Math.abs(bearingDegrees / 90.0 - Math.rint(bearingDegrees / 90.0)) > 1.0e-9) {
+            throw new IllegalArgumentException("a fixed mount faces a whole quarter; bearing " + bearingDegrees);
+        }
+        return switch ((int) quarter) {
+            case 0 -> dev.voidcraft.model.space.BlockFacing.EAST;
+            case 1 -> dev.voidcraft.model.space.BlockFacing.SOUTH;
+            case 2 -> dev.voidcraft.model.space.BlockFacing.WEST;
+            default -> dev.voidcraft.model.space.BlockFacing.NORTH;
+        };
+    }
+
+    /**
+     * The pad a corvette stands on, around its plate: its hull runs back from its bow mount, so the
+     * pad reaches further behind the plate than ahead of it, whichever way it faces. It is wide
+     * enough for the machinery either side of the cabin and the exhaust grid astern.
+     *
+     * @param plate the plate's centre cell
+     * @param facing which way the corvette faces
+     * @return the pad volume, one layer under the plate
+     */
+    public static BlockRegion corvettePad(BlockCell plate, dev.voidcraft.model.space.BlockFacing facing) {
+        BlockCell a = Blueprint.turn(new BlockCell(-13, 0, -10), facing);
+        BlockCell b = Blueprint.turn(new BlockCell(4, 0, 10), facing);
+        return BlockRegion.between(
+                new BlockCell(plate.x() + Math.min(a.x(), b.x()), plate.y() - 1, plate.z() + Math.min(a.z(), b.z())),
+                new BlockCell(plate.x() + Math.max(a.x(), b.x()), plate.y() - 1, plate.z() + Math.max(a.z(), b.z())));
+    }
+
+    /**
+     * Where a corvette's turret stands, in its unturned blueprint, so that once turned to face
+     * {@code facing} it fires straight down the line to the aim point.
+     *
+     * @param frame the assembled corvette's frame
+     * @param plateCentre its plate centre, ship-local
+     * @param aim the point it is laid on
+     * @param facing which way it faces
+     * @return the turret's plate-relative height and its offset across the unturned hull
+     */
+    public static ScenarioHulls.RaiderLayout corvetteLayout(ShipFrame frame, BlockCell plateCentre, WorldPoint aim,
+            dev.voidcraft.model.space.BlockFacing facing) {
+        ModelPoint local = frame.toModel(aim);
+        int dx = (int) Math.floor(local.x()) - plateCentre.x();
+        int dy = (int) Math.floor(local.y()) - plateCentre.y();
+        int dz = (int) Math.floor(local.z()) - plateCentre.z();
+        int across = switch (facing) {
+            case EAST -> dz;
+            case SOUTH -> -dx;
+            case WEST -> -dz;
+            case NORTH -> dx;
+            default -> throw new IllegalArgumentException("not horizontal: " + facing);
+        };
+        return new ScenarioHulls.RaiderLayout(dy, across);
     }
 
     /**
@@ -93,6 +171,21 @@ public final class FleetGeometry {
     public static BlockRegion raiderPad(BlockCell plate) {
         return BlockRegion.between(new BlockCell(plate.x() - 15, plate.y() - 1, plate.z() - 18),
                 new BlockCell(plate.x() + 3, plate.y() - 1, plate.z() + 15));
+    }
+
+    /**
+     * The pad a gunboat stands on, around its plate: its hull runs back from its bow mount, so the
+     * pad reaches further behind the plate than ahead of it.
+     *
+     * @param plate the plate's centre cell
+     * @param facingWest whether the gunboat faces {@code -X} (a mirrored hull) rather than {@code +X}
+     * @return the pad volume, one layer under the plate
+     */
+    public static BlockRegion gunboatPad(BlockCell plate, boolean facingWest) {
+        int back = facingWest ? 12 : -12;
+        int ahead = facingWest ? -4 : 4;
+        return BlockRegion.between(new BlockCell(plate.x() + Math.min(back, ahead), plate.y() - 1, plate.z() - 7),
+                new BlockCell(plate.x() + Math.max(back, ahead), plate.y() - 1, plate.z() + 7));
     }
 
     /**

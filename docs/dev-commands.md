@@ -142,7 +142,7 @@ each `component#N`.
 | `/voidcraftdev ship here` | Reports the ship under the invoking player, or refuses if not standing on one. |
 | `/voidcraftdev ship spawnfixture` | Builds a deterministic 7×7 stone plate six blocks in front of the invoking player and assembles it into a real Valkyrien Skies ship. Player-only. See below. |
 | `/voidcraftdev ship spawnfixture <x> <y> <z>` | The same, with the plate's centre block given explicitly, so it works from the server console. |
-| `/voidcraftdev fixture cascade <ship>` | Builds Issue #31's canonical multi-deck cascade hull, as real blocks, on the untouched 7×7 plate `ship spawnfixture` made: six decks, a layered port flank, a Deck 6 centreline bulkhead with a powered blast door, two power trunks off a four-reactor plant, Deck 6 port fed through one critical conduit, and Helm, Engineering, and Damage Control consoles on Deck 1. Committed through `ShipBlockPort.commit`; **no component is registered** — discovery authors all of them. The reply names the shipyard cells of the aim point, critical conduit, thrusters, door, and Deck 6 samples, and the world point a shooter aims at. Refuses (`NOT_A_FRESH_PLATE`) anything but the bare plate, and (`REGION_NOT_RESIDENT`) a plate whose shipyard chunks are not loaded — `forceload` them. See "Firing at a hull on a live server" below. |
+| `/voidcraftdev fixture cascade <ship>` | Builds Issue #31's canonical multi-deck cascade hull, as real blocks, on the untouched 7×7 plate `ship spawnfixture` made: six decks, a layered starboard flank, a Deck 6 centreline bulkhead with a powered blast door, two power trunks off a four-reactor plant, Deck 6 starboard fed through one critical conduit, and Helm, Engineering, and Damage Control consoles on Deck 1. Committed through `ShipBlockPort.commit`; **no component is registered** — discovery authors all of them. The reply names the shipyard cells of the aim point, critical conduit, thrusters, door, and Deck 6 samples, and the world point a shooter aims at. Refuses (`NOT_A_FRESH_PLATE`) anything but the bare plate, and (`REGION_NOT_RESIDENT`) a plate whose shipyard chunks are not loaded — `forceload` them. See "Firing at a hull on a live server" below. |
 | `/voidcraftdev fixture install <ship>` | Registers a deterministic 12-component, 2-station rig on the ship (see below). Refuses if one is already installed. |
 | `/voidcraftdev fixture remove <ship>` | Removes exactly the components and stations `fixture install` created. Refuses if none is installed. |
 | `/voidcraftdev fixture reset <ship>` | `remove` then `install`, minting fresh identities. |
@@ -177,8 +177,9 @@ each `component#N`.
 | `/voidcraftdev shield hit <ship> <x> <y> <z> [energy] [frequency]` | Classifies a synthetic world-space impact (`ShieldHitCause.FIXTURE`), then resolves the Issue #22 energy outcome against that region's real charge — draining it, possibly collapsing it, and emitting the committed impact the client renderer draws. |
 | `/voidcraftdev propulsion setpowerfraction <ship> <actuator> <fraction 0-1>` | Overrides committed actuator power availability — "the server-side override a test or admin uses to starve or restore an actuator". **The override lasts until the next P5 solve**, which is one tick: `PowerAllocationSystem` owns this field and rewrites it from the watts the actuator's network served. To starve a thruster for longer than a tick, cut its supply — `power breaker ... false` — rather than writing the field. |
 | `/voidcraftdev scenario list` | Lists the one-command combat scenarios. See [`docs/quick-combat-scenarios.md`](quick-combat-scenarios.md). |
-| `/voidcraftdev scenario <name>` | Starts one (`dogfight`, `ambush`, `damage-control`) beside the invoking player: surveys an empty arena, builds and fits the ships, seats scripted crews at their consoles through `StationGateway` (`StationAccessMode.SERVER`), makes the player a spectator observer, and fights the engagement to an outcome read from committed state. Refuses, with the reason, when no candidate arena is safe or another scenario holds the battlefield. [ADR-0058](decisions/0058-one-command-combat-scenarios.md). |
-| `/voidcraftdev scenario <name> <x> <y> <z>` | The same from the server console, staged beside the named position; nobody is moved. |
+| `/voidcraftdev scenario <name>` | Starts one (`dogfight`, `ambush`, `damage-control`, `shield-stress`, `sandbox`, `fleet`) beside the invoking player: surveys an empty arena, builds and fits the ships, seats scripted crews at their consoles through `StationGateway` (`StationAccessMode.SERVER`), switches the player to Creative where they stand, and fights the engagement to an outcome read from committed state. Refuses, with the reason, when no candidate arena is safe or another scenario holds the battlefield. [ADR-0058](decisions/0058-one-command-combat-scenarios.md). |
+| `/voidcraftdev scenario <name> <count>` | The same with the scenario's own size: `scenario fleet 3` fights three corvettes. Only a scenario that takes a size accepts one (`fleet`: 1 to 8, default 5); any other refuses the number. [ADR-0063 D11](decisions/0063-shield-balance-impact-localization-and-combat-presentation.md). |
+| `/voidcraftdev scenario <name> <x> <y> <z> [<count>]` | The same from the server console, staged beside the named position; nobody is moved. |
 | `/voidcraftdev scenario status` | The running scenario's name, run number, lifecycle, elapsed ticks, arena, ships, each crew seat and whether it holds its lease, the step it is waiting on with its watchdog, the outcome or failure, the last eight beats, and the controller's and server's tick cost. |
 | `/voidcraftdev scenario stop` | Cancels the scenario if it is still running and gives back everything it took, newest first: seats, scoped damage claims, damage watches, the observer's game mode, ships, pads and force-loads. Reports any release that failed. |
 | `/voidcraftdev timescale` | Prints the developer simulation timescale, e.g. `Voidcraft simulation timescale: 0.25x`, and, below 1.0, how many server ticks each Voidcraft step takes. See "Slow motion" below and [ADR-0059](decisions/0059-developer-simulation-timescale.md). |
@@ -761,11 +762,11 @@ the exact console lines; by hand, on a flat world with `-Dvoidcraft.devCommands=
    Wait for `inspect atmosphere` to show both Deck 6 rooms pressurised — only Deck 6 has life
    support, so the other decks of a hull built from blocks stay at vacuum.
 6. `fire <attacker> <launcher> <target>`, then `inspect component|power|atmosphere|propulsion|shield
-   <target>`. Expect the critical conduit gone, the aft run on a network with `gen=0`, one room
-   `BREACHED` and venting, the door `closed`, and the port thruster `excluded=POWER_STARVED`.
+   <target>`. Expect the critical conduit gone, the forward run on a network with `gen=0`, one room
+   `BREACHED` and venting, the door `closed`, and the starboard thruster `excluded=POWER_STARVED`.
 
 Two things differ from Issue #31's in-process gate on purpose and are worth knowing: discovery puts
-the Deck 5 emitter on `DORSAL`, so the port hit meets an uncharged `PORT` region and is bypassed;
+the Deck 5 emitter on `DORSAL`, so the starboard hit meets an uncharged `STARBOARD` region and is bypassed;
 and the round is unguided, because nobody holds a lock on a headless server.
 
 ## Fighting the Issue #171 engagement
@@ -812,10 +813,10 @@ By hand, on a flat world:
    `<world>/voidcraft/damage-claims.txt`, write `ship.<raider>=<your UUID>` and
    `ship.<resolute>=actor:1`, then run `/voidcraft protection reload`.
 7. **First volley.** At the Tactical console, press Next Target, then Fire W1, then Launch L1.
-   `inspect shield <raider>` shows the `STARBOARD` region hit and collapsed. Armour is not a
+   `inspect shield <raider>` shows the `PORT` region hit and collapsed. Armour is not a
    component, so check the struck cell with `execute if block <cell> minecraft:air`.
-8. **Return fire and repair.** `fire <raider> <its launcher> <resolute>` is the return fire. The aft
-   run goes to a network with no generation, and a port thruster reports `POWER_STARVED`. Compare
+8. **Return fire and repair.** `fire <raider> <its launcher> <resolute>` is the return fire. The forward
+   run goes to a network with no generation, and a starboard thruster reports `POWER_STARVED`. Compare
    `inspect component <resolute> voidcraft:power/conduit` before and after to find the conduit that
    was destroyed. With the splicer and a conduit in hand, right-click that cell.
 9. **Finish the fight.** Fire and launch again until
@@ -824,7 +825,7 @@ By hand, on a flat world:
 
 ## One-command combat scenarios
 
-`/voidcraftdev scenario dogfight` (or `ambush`, `damage-control`) does everything the Issue #171
+`/voidcraftdev scenario dogfight` (or `ambush`, `damage-control`, `shield-stress`) does everything the Issue #171
 walkthrough above does by hand — arena, ships, fitting, reactor caps, claims, crews, camera — and
 then fights, from one command, with nothing edited on disk. The player guide is
 [`docs/quick-combat-scenarios.md`](quick-combat-scenarios.md), which also lists exactly what is
@@ -845,6 +846,66 @@ the server loads classes lazily from `build/classes`, and a build that recompile
 the server a stale scenario catalog and then a `NoClassDefFoundError`, which a player's command
 reports as nothing at all. The script refuses to start while one is running, or while any other
 development server from this checkout is up.
+
+## Shield balance profiles (`-Dvoidcraft.shieldTuning`)
+
+A server's shield balance is `standard` unless it starts with `-Dvoidcraft.shieldTuning=issue21`.
+The startup log names the profile it chose (`Shield tuning profile 'standard': 1000 watt-ticks ...`); an unknown name is
+logged as a warning and `standard` is used.
+
+| Profile | Per emitter | Recharge | For |
+|---|---:|---:|---|
+| `standard` | 1000 watt-ticks | 4 W | play: a face absorbs several beam shots or a torpedo, and sustained fire drains it |
+| `issue21` | 96 watt-ticks | 8 W | Issue #31's canonical cascade, which was designed against a face any hit defeats |
+
+`scripts/torpedo-cascade-smoke.sh` and `scripts/combat-scenario-smoke.sh` pass `issue21` so their
+canonical hulls behave as they were designed; nothing else needs it. See
+[ADR-0063](decisions/0063-shield-balance-impact-localization-and-combat-presentation.md) D1.
+
+`/voidcraftdev scenario shield-stress` is the quickest way to see the standard balance at work:
+two beam gunboats drain, collapse and re-collapse a one-emitter face while a two-emitter face holds,
+and every shot's chat line gives the absorbed energy and the face's charge against its capacity.
+`scenario status` lists every face of every ship in the same terms. The run fails if the target's
+hull is touched while every face is up.
+
+## Flying the Endeavour by hand (`scenario sandbox`)
+
+`/voidcraftdev scenario sandbox` builds the *Endeavour* beside you with nobody aboard and a shielded
+target drone 90 m off her bow, and leaves the arena unguarded, so everything below is done with
+your own hands. [`docs/quick-combat-scenarios.md`](quick-combat-scenarios.md) ("Sandbox — the
+Endeavour") has the deck plan; this is the walkthrough.
+
+1. Type `/voidcraftdev scenario sandbox`. Wait for `Endeavour is yours. Board through the starboard
+   airlock at x y z` — about ten seconds on a warm world — and fly there.
+2. **Board.** Walk up the two steps to the outer door on her starboard side. The lock cycles for you
+   (`Airlock: cycling to the exterior for you`): a few seconds of pumping, then the door opens for
+   five seconds. Step in; it cycles you through (`... to the interior for you`) and the inner door
+   opens. If it does not, `/voidcraftdev inspect airlock <ship>` says why, and the briefing's
+   `/voidcraftdev airlock cycle <ship> <controller> interior` does it by hand.
+3. **Bridge.** Forward through the midships doorway. Right-click any console: it opens and takes its
+   lease for you — nobody else is seated anywhere. If a console says `NO_CONTROL_LEASE`, someone
+   else holds it; in a sandbox that is only another player.
+4. **Helm** (forward left): press Forward, count three seconds, press All Stop. She slides along her
+   ice pad. `/voidcraftdev inspect flight <ship>` shows the chain if she will not.
+5. **Tactical** (forward right): Next Target designates the drone once her arrays have it (Science
+   shows the contact); Fire discharges the nose beam turret straight ahead. The drone's face absorbs
+   several shots — blue lattice where each landed — then collapses red and the next shots reach its
+   armour. The main viewscreen shows it from the nose camera. Torpedoes arm after about 150 m, so
+   back her off with Helm before pressing Launch. `Shields: BLUE ▸`, at the right end of the
+   title row, sets her own shield colour — blue, green, amber, violet, round again — for everyone
+   who sees her; step 7 shows it when the drone's beam lights her bubble
+   ([ADR-0063 D13](decisions/0063-shield-balance-impact-localization-and-combat-presentation.md)).
+6. **Engineering** (port, and aft by the warp core): Target − / + moves the cores' output
+   target. Raise it far enough and the cores overheat and SCRAM (#241), which Restart recovers.
+   The shield-allocation rows move power between faces.
+7. **Damage control.** Make the drone shoot back: `/voidcraftdev fire <drone> <mount>` (the briefing
+   prints both ids). Its beam meets her forward shield first; keep firing and it reaches her hull,
+   which Damage Control's console and `inspect component` then show.
+8. `/voidcraftdev scenario stop` removes both ships, their pads and force-loads and the damage
+   claims, and puts your game mode back.
+
+`verification/sandbox-tour/capture.sh` does steps 1–6 from a real development client and
+screenshots each console as it opens; its README lists what the frames prove.
 
 ## Slow motion (`timescale`)
 

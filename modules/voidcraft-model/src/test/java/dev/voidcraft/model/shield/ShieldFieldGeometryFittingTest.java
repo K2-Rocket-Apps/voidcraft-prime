@@ -65,19 +65,20 @@ class ShieldFieldGeometryFittingTest {
     }
 
     @Test
-    @DisplayName("standard() misclassifies a port-flank hit on an off-origin hull")
+    @DisplayName("standard() misclassifies a -X flank hit on an off-origin hull")
     void standardMisclassifiesTheOffOriginHull() {
         ShieldFieldGeometry fitted =
                 ShieldFieldGeometry.fittedTo(OFF_ORIGIN_HULL, ShieldFieldGeometry.standard());
-        ModelPoint portHit = faceCentre(fitted, ShieldRegion.PORT);
+        // The -X flank: Issue #109 called it port, and ADR-0062 names it starboard.
+        ModelPoint flankHit = faceCentre(fitted, ShieldRegion.STARBOARD);
 
         // The exact wrong face standard() lands on depends on which axis's offset-to-half-extent
         // ratio happens to be largest for this hull; for this one it reproduces the issue's own
         // report verbatim — DORSAL — but what Issue #109 actually guarantees is only that it is
         // not the right one, because standard()'s box is nowhere near this hull at all.
-        assertEquals(ShieldRegion.DORSAL, classify(ShieldFieldGeometry.standard(), portHit));
-        assertNotEquals(ShieldRegion.PORT, classify(ShieldFieldGeometry.standard(), portHit));
-        assertEquals(ShieldRegion.PORT, classify(fitted, portHit));
+        assertEquals(ShieldRegion.DORSAL, classify(ShieldFieldGeometry.standard(), flankHit));
+        assertNotEquals(ShieldRegion.STARBOARD, classify(ShieldFieldGeometry.standard(), flankHit));
+        assertEquals(ShieldRegion.STARBOARD, classify(fitted, flankHit));
     }
 
     @ParameterizedTest

@@ -25,6 +25,27 @@ public interface ScenarioDefinition {
     ArenaPlan arena();
 
     /**
+     * Whether the observer is kept from breaking, placing or using anything in the arena while the
+     * run stands. A scripted fight keeps its watcher's hands off the ships it is proving things
+     * about; a scenario built for the player to operate by hand does not.
+     *
+     * @return true unless the scenario hands its ships to the player
+     */
+    default boolean guardsArena() {
+        return true;
+    }
+
+    /**
+     * How many of something a starter may choose, typed after the scenario's name; a scenario with
+     * none refuses a number.
+     *
+     * @return the size it takes, or empty
+     */
+    default java.util.Optional<ScenarioSize> size() {
+        return java.util.Optional.empty();
+    }
+
+    /**
      * The steps one run follows, in order.
      *
      * @param run the run, whose context the steps act through

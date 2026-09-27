@@ -1,7 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.sensor;
 
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
-import dev.voidcraft.adapter.fabric.client.bridge.TacticalConsoleScreen;
+import dev.voidcraft.adapter.fabric.client.bridge.ConsoleScreens;
 import dev.voidcraft.adapter.fabric.client.damage.HullImpactClientState;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsolePalette;
@@ -96,9 +96,10 @@ public final class ScienceHud {
         if (client.player == null || client.options.hideGui) {
             return;
         }
-        if (TacticalConsoleScreen.showsOverlay(client.screen)) {
-            // The Tactical console's overlay view draws this seat's picture over the whole window, with
-            // its own listing; this corner readout would sit under it, undimmed, and collide with it.
+        if (ConsoleScreens.isConsole(client.screen)) {
+            // An open console is the operator's whole view: this corner readout drew through its
+            // translucent panel as ghost text (ConsoleScreens), and the Tactical console's overlay
+            // view draws this seat's picture over the whole window with its own listing.
             return;
         }
         Optional<ScienceProjection> report = ScienceClientState.current();

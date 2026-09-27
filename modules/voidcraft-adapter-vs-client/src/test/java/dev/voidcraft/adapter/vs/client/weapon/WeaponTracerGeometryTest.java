@@ -205,7 +205,7 @@ class WeaponTracerGeometryTest {
 
         assertEquals(layered.core().origin(), layered.core().endpoint());
         assertEquals(BEAM.coreHalfWidthMetres(), layered.core().right().length(), EPSILON);
-        assertEquals(4, layered.quads(WeaponBeamDetail.FULL, true).size());
+        assertEquals(WeaponTracerStyle.QUADS_PER_TRACER, layered.quads(WeaponBeamDetail.FULL, true).size());
     }
 
     @Test
@@ -229,18 +229,45 @@ class WeaponTracerGeometryTest {
     // ------------------------------------------------------------------
 
     @Test
-    @DisplayName("FULL detail emits the core, the glow, and both flashes, in back-to-front order")
+    @DisplayName("FULL detail emits the halo and glow as feathered halves, the core, and both flashes, "
+            + "in back-to-front order")
     void fullDetailEmitsEveryLayer() {
         WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
                 new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, BEAM, new Vector3d(0.0, 0.0, -20.0));
 
         List<WeaponTracerGeometry.Quad> quads = layered.quads(WeaponBeamDetail.FULL, true);
 
-        assertEquals(4, quads.size());
-        assertEquals(WeaponTracerGeometry.Layer.GLOW, quads.get(0).layer());
-        assertEquals(WeaponTracerGeometry.Layer.CORE, quads.get(1).layer());
-        assertEquals(WeaponTracerGeometry.Layer.MUZZLE_FLASH, quads.get(2).layer());
-        assertEquals(WeaponTracerGeometry.Layer.IMPACT_FLASH, quads.get(3).layer());
+        assertEquals(7, quads.size());
+        assertEquals(WeaponTracerGeometry.Layer.HALO, quads.get(0).layer());
+        assertEquals(WeaponTracerGeometry.Layer.HALO, quads.get(1).layer());
+        assertEquals(WeaponTracerGeometry.Layer.GLOW, quads.get(2).layer());
+        assertEquals(WeaponTracerGeometry.Layer.GLOW, quads.get(3).layer());
+        assertEquals(WeaponTracerGeometry.Layer.CORE, quads.get(4).layer());
+        assertEquals(WeaponTracerGeometry.Layer.MUZZLE_FLASH, quads.get(5).layer());
+        assertEquals(WeaponTracerGeometry.Layer.IMPACT_FLASH, quads.get(6).layer());
+        for (int i = 0; i < 4; i++) {
+            assertTrue(quads.get(i).feathered(), "the halo and glow have no hard edge: " + i);
+        }
+        assertFalse(quads.get(4).feathered(), "the core is a crisp line");
+    }
+
+    @Test
+    @DisplayName("a feathered half runs from the beam's centreline to one edge of its layer")
+    void featheredHalvesSpanCentreToEdge() {
+        WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
+                new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, SPINAL, new Vector3d(0.0, 0.0, -20.0));
+        List<WeaponTracerGeometry.Quad> quads = layered.quads(WeaponBeamDetail.FULL, true);
+        WeaponTracerGeometry.Quad left = quads.get(2);
+        WeaponTracerGeometry.Quad right = quads.get(3);
+        assertEquals(layered.glow().endpoint(), left.a());
+        assertEquals(layered.glow().origin(), left.b());
+        assertEquals(layered.glow().originLeft(), left.c());
+        assertEquals(layered.glow().endpointLeft(), left.d());
+        assertEquals(layered.glow().origin(), right.a());
+        assertEquals(layered.glow().endpoint(), right.b());
+        assertEquals(layered.glow().endpointRight(), right.c());
+        assertEquals(layered.glow().originRight(), right.d());
+        assertEquals(SPINAL.haloHalfWidthMetres(), layered.halo().right().length(), EPSILON);
     }
 
     @Test
@@ -273,7 +300,7 @@ class WeaponTracerGeometryTest {
         WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
                 new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, BEAM, new Vector3d(0.0, 0.0, -20.0));
 
-        WeaponTracerGeometry.Quad near = layered.quads(WeaponBeamDetail.FULL, true).get(1);
+        WeaponTracerGeometry.Quad near = layered.quads(WeaponBeamDetail.FULL, true).get(4);
         WeaponTracerGeometry.Quad far = layered.quads(WeaponBeamDetail.CORE_ONLY, true).get(0);
 
         assertEquals(WeaponTracerGeometry.Layer.CORE, near.layer());
@@ -475,7 +502,7 @@ class WeaponTracerGeometryTest {
         WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
                 new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, BEAM, new Vector3d(0.0, 0.0, -20.0));
 
-        assertEquals(4, layered.quads(near, true).size());
+        assertEquals(WeaponTracerStyle.QUADS_PER_TRACER, layered.quads(near, true).size());
         assertEquals(1, layered.quads(far, true).size());
         assertEquals(0, layered.quads(beyond, true).size());
     }
@@ -526,15 +553,17 @@ class WeaponTracerGeometryTest {
     }
 
     @Test
-    @DisplayName("the far-field ribbon is the width this kind drew before the effect was layered")
+    @DisplayName("the far-field ribbon is the mean of the core and the glow, for each kind")
     void farFieldRibbonIsThePreLayeringWidth() {
         WeaponTracerGeometry.Layered turret = WeaponTracerGeometry.buildLayered(
                 new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, BEAM, WeaponTracerGeometry.ORIGIN);
         WeaponTracerGeometry.Layered spinal = WeaponTracerGeometry.buildLayered(
                 new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, SPINAL, WeaponTracerGeometry.ORIGIN);
 
-        assertEquals(0.06, turret.distant().right().length(), EPSILON);
-        assertEquals(0.18, spinal.distant().right().length(), EPSILON);
+        assertEquals((BEAM.coreHalfWidthMetres() + BEAM.glowHalfWidthMetres()) / 2.0,
+                turret.distant().right().length(), EPSILON);
+        assertEquals((SPINAL.coreHalfWidthMetres() + SPINAL.glowHalfWidthMetres()) / 2.0,
+                spinal.distant().right().length(), EPSILON);
         assertTrue(
                 turret.distant().right().length() > turret.core().right().length(),
                 "the far-field ribbon must be wider than the bare core it replaces");
@@ -548,10 +577,9 @@ class WeaponTracerGeometryTest {
 
         List<WeaponTracerGeometry.Quad> miss = layered.quads(WeaponBeamDetail.FULL, false);
 
-        assertEquals(3, miss.size());
-        assertEquals(WeaponTracerGeometry.Layer.GLOW, miss.get(0).layer());
-        assertEquals(WeaponTracerGeometry.Layer.CORE, miss.get(1).layer());
-        assertEquals(WeaponTracerGeometry.Layer.MUZZLE_FLASH, miss.get(2).layer());
+        assertEquals(WeaponTracerStyle.QUADS_PER_TRACER - 1, miss.size());
+        assertEquals(WeaponTracerGeometry.Layer.CORE, miss.get(4).layer());
+        assertEquals(WeaponTracerGeometry.Layer.MUZZLE_FLASH, miss.get(5).layer());
         assertTrue(
                 miss.stream().noneMatch(
                         q -> q.layer() == WeaponTracerGeometry.Layer.IMPACT_FLASH),
@@ -736,9 +764,15 @@ class WeaponTracerGeometryTest {
             + "on screen than the unfloored one the evidence showed as a hairline")
     void floorMeasurablyWidensTheHairlineAt120Metres() {
         double distance = 120.0;
-        double beforePixels = halfWidthPixels(BEAM.distantHalfWidthMetres(), distance) * 2.0;
+        // Measured on the turret style the Issue #149 evidence was captured with (a 3 cm core in a
+        // 9 cm glow), kept here as a fixture: the beam presentation upgrade has since widened the
+        // shipped turret, but the floor is a mechanism, and this is the case that motivated it.
+        WeaponTracerStyle hairline = new WeaponTracerStyle(
+                WeaponKind.BEAM, 0.03, 0.09, 0.22, 0.30, 6L, 3L,
+                0xFFFFFFFF, 0xFFAEEFFF, 1.0, 0.45, 48.0, 6);
+        double beforePixels = halfWidthPixels(hairline.distantHalfWidthMetres(), distance) * 2.0;
         WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
-                new Matrix4d(), ORIGIN_MODEL, new ModelPoint(distance, 0.0, 0.0), BEAM,
+                new Matrix4d(), ORIGIN_MODEL, new ModelPoint(distance, 0.0, 0.0), hairline,
                 WeaponTracerGeometry.ORIGIN, referenceFloor());
         double afterPixels = halfWidthPixels(layered.distant().right().length(), distance) * 2.0;
 
@@ -759,16 +793,14 @@ class WeaponTracerGeometryTest {
                     new Matrix4d(), ORIGIN_MODEL, new ModelPoint(lod, 0.0, 0.0), style,
                     WeaponTracerGeometry.ORIGIN, referenceFloor());
             double flooredHalfWidth = layered.distant().right().length();
-            // core + glow, at FULL detail, is exactly LAYERED_FILL_MULTIPLIER times the pre-layering
-            // (== distant) half width — WeaponTracerStyleTest#layeredWidthIsTheFillMultiplierOf...
-            // pins that equality already. The floored single ribbon must not draw wider than that
-            // combined width at the very range detail hands off from one to the other, which — since
-            // a ribbon's on-screen area falls monotonically with range in both the unfloored (1/d^2)
-            // and floored (1/d) regimes, so its worst case is at the nearest range it is ever drawn —
-            // bounds the floored ribbon's fill for every legal range out to the interest radius, not
-            // only at this threshold.
-            double fullDetailCombinedWidth =
-                    style.distantHalfWidthMetres() * WeaponTracerStyle.LAYERED_FILL_MULTIPLIER;
+            // The floored single ribbon must not draw wider than the core and glow together at the
+            // very range detail hands off from one to the other, which — since a ribbon's on-screen
+            // area falls monotonically with range in both the unfloored (1/d^2) and floored (1/d)
+            // regimes, so its worst case is at the nearest range it is ever drawn — bounds the
+            // floored ribbon's fill for every legal range out to the interest radius, not only at
+            // this threshold. The halo only adds to what full detail spends, so leaving it out keeps
+            // the comparison conservative.
+            double fullDetailCombinedWidth = style.coreHalfWidthMetres() + style.glowHalfWidthMetres();
             assertTrue(
                     flooredHalfWidth <= fullDetailCombinedWidth,
                     style.kind() + ": floored half width " + flooredHalfWidth
@@ -787,12 +819,12 @@ class WeaponTracerGeometryTest {
         double beamLengthMetres = ENDPOINT_MODEL.x() - ORIGIN_MODEL.x();
         for (WeaponTracerStyle style : List.of(BEAM, SPINAL)) {
             double previousArea = Double.MAX_VALUE;
-            // Sorted for both kinds without computing it: lod < lod*1.5 always, and 150/170/192 are
-            // all above SPINAL's own lod*1.5 (144), the largest value either kind's first two terms
-            // reach — an unsorted scan would compare a farther sample's area against a nearer one's
-            // and fail on the nearer one's larger, entirely expected, area.
-            for (double sweep : new double[] {
-                    style.lodCoreOnlyMetres(), style.lodCoreOnlyMetres() * 1.5, 150.0, 170.0, 192.0}) {
+            // Sorted, because an unsorted scan would compare a farther sample's area against a nearer
+            // one's and fail on the nearer one's larger, entirely expected, area; which sweeps are
+            // nearer depends on each kind's own threshold.
+            double[] sweeps = {style.lodCoreOnlyMetres(), style.lodCoreOnlyMetres() * 1.5, 150.0, 170.0, 192.0};
+            java.util.Arrays.sort(sweeps);
+            for (double sweep : sweeps) {
                 Vector3d viewpoint = new Vector3d(0.0, 0.0, -sweep);
                 WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
                         new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, style, viewpoint,

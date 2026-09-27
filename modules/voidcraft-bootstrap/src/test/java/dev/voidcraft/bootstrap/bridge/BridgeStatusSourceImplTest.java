@@ -11,6 +11,7 @@ import dev.voidcraft.domain.sensor.ObserverKnowledge;
 import dev.voidcraft.domain.targeting.TargetDesignation;
 import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.helm.KinematicsSample;
 import dev.voidcraft.model.sensor.Confidence;
 import dev.voidcraft.model.sensor.ContactEstimate;
 import dev.voidcraft.model.sensor.ContactState;
@@ -22,6 +23,8 @@ import dev.voidcraft.model.sensor.Provenance;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SharePolicy;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.station.SessionKey;
@@ -247,6 +250,17 @@ class BridgeStatusSourceImplTest {
     private Optional<Long> next() {
         return BridgeStatusSourceImpl.nextDesignation(
                 ledger, designations, SESSION, OWN_SHIP, StationRoles.TACTICAL);
+    }
+
+    @Test
+    @DisplayName("the Helm is sent her velocity on her own axes, not the world's")
+    void helmVelocityIsShipLocal() {
+        // Yawed a quarter turn to port, her bow points along world +X; moving that way is straight ahead.
+        KinematicsSample sample = new KinematicsSample(new ShipKey(1L), new TickStamp(1L), 1L, WorldPoint.ORIGIN,
+                Rotation.ofAxisAngle(0, 1, 0, Math.PI / 2), new WorldVector(5, 0, 0), WorldVector.ZERO);
+        ModelVector local = BridgeStatusSourceImpl.shipLocalVelocity(sample);
+        assertEquals(0.0, local.x(), 1e-9);
+        assertEquals(5.0, local.z(), 1e-9, "forward, not port");
     }
 
     private void register(ObserverId observer) {

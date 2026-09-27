@@ -351,6 +351,8 @@ public final class BridgeReadoutCoordinator {
      * @param shieldsPermitted whether the seated role is granted the SHIELDS domain
      * @param weaponsPermitted whether the seated role is granted the WEAPONS domain
      * @param sensorsPermitted whether the seated role is granted the SENSORS domain
+     * @param commandPermitted whether the seated role is granted the COMMAND domain, which is what
+     *     entitles a seat to the whole-ship systems display (ADR-0061)
      */
     public record Observer(
             long id,
@@ -361,7 +363,8 @@ public final class BridgeReadoutCoordinator {
             boolean damageControlPermitted,
             boolean shieldsPermitted,
             boolean weaponsPermitted,
-            boolean sensorsPermitted) {
+            boolean sensorsPermitted,
+            boolean commandPermitted) {
 
         public Observer {
             Objects.requireNonNull(station, "station");

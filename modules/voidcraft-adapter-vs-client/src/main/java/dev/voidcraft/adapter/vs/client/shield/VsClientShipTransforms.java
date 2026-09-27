@@ -86,6 +86,33 @@ public final class VsClientShipTransforms {
     private static final double TICKS_PER_SECOND = 20.0;
 
     /**
+     * The block extent of one client ship, in its own model space: the same cells the server fits
+     * the ship's shield field box to, so the bubble a client draws stands where the server's field
+     * is (ADR-0063 D10).
+     *
+     * @param level the client level
+     * @param shipId the Valkyrien Skies ship id
+     * @return the inclusive extent, empty when the id names no loaded ship or it has no blocks yet
+     */
+    public static Optional<dev.voidcraft.model.space.BlockRegion> blockExtent(Level level, long shipId) {
+        if (level == null) {
+            return Optional.empty();
+        }
+        Ship ship = ValkyrienSkies.getShipById(level, shipId);
+        if (ship == null || ship.getShipAABB() == null) {
+            return Optional.empty();
+        }
+        org.joml.primitives.AABBic box = ship.getShipAABB();
+        if (box.maxX() <= box.minX() || box.maxY() <= box.minY() || box.maxZ() <= box.minZ()) {
+            return Optional.empty();
+        }
+        // Valkyrien Skies' ship box is exclusive at its maximum; a block region is inclusive.
+        return Optional.of(dev.voidcraft.model.space.BlockRegion.between(
+                new dev.voidcraft.model.space.BlockCell(box.minX(), box.minY(), box.minZ()),
+                new dev.voidcraft.model.space.BlockCell(box.maxX() - 1, box.maxY() - 1, box.maxZ() - 1)));
+    }
+
+    /**
      * Whether a ship with this id is currently loaded on the client.
      *
      * @param level the client level

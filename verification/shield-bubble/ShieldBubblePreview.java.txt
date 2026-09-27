@@ -1,0 +1,454 @@
+package dev.voidcraft.adapter.fabric.client.shield;
+
+import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.shield.ShieldImpactEffects;
+import dev.voidcraft.model.shield.ShieldBubbleShape;
+import dev.voidcraft.model.shield.ShieldBubbleSpec;
+import dev.voidcraft.model.shield.ShieldFeedbackTuning;
+import dev.voidcraft.model.shield.ShieldFieldGeometry;
+import dev.voidcraft.model.shield.ShieldImpactSeverity;
+import dev.voidcraft.model.shield.ShieldImpactSurface;
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.ModelPoint;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.BooleanSupplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for the shield bubble (ADR-0063 D10). It must never be committed into
+ * the mod source tree; it lives in {@code verification/shield-bubble/} as a {@code .java.txt}, and
+ * {@code capture.sh} copies it in for one run and takes it out again.
+ *
+ * <p>Part one is real: a superflat world, {@code /voidcraftdev scenario sandbox}, and then the
+ * target drone's own beam fired at the Endeavour with the {@code /voidcraftdev fire} line the
+ * scenario's briefing prints. Every beam, every impact, every collapse the camera sees is one the
+ * server committed and sent. Part two is staged: impacts pushed straight into the real client effect
+ * store on the same ship — anchored exactly as the server anchors a strike half a metre inside the
+ * bubble on a beam's path — for the angles and events (a volley across three faces, a collapse on a
+ * face the drone cannot reach, a recovery, a strained face) the drone alone cannot produce on cue.
+ *
+ * <p>Real throughout: the world, the ship, its render transform, the bubble shape, the effect store
+ * and its lifetimes, the palette, the geometry, the textures and the renderer.
+ */
+public final class ShieldBubblePreview {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/shield-bubble-preview");
+    private static final String TAG = "SHIELDPREVIEW";
+    private static final ShieldFeedbackTuning TUNING = ShieldFeedbackTuning.defaults();
+    private static final Pattern FIRE = Pattern.compile("voidcraftdev fire (\\S+) (\\S+)");
+    private static final Pattern CYCLE = Pattern.compile("airlock cycle (\\S+) ");
+
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int findAttempts;
+    private static int stepIndex;
+    private static int shots;
+    private static long endeavourId;
+    private static String droneKey;
+    private static String droneMount;
+    private static String endeavourKey;
+    private static ShieldFieldGeometry field;
+    private static ShieldBubbleShape bubble;
+
+    private ShieldBubblePreview() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(ShieldBubblePreview::tick);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            String text = message.getString();
+            Matcher fire = FIRE.matcher(text);
+            if (fire.find()) {
+                droneKey = fire.group(1);
+                droneMount = fire.group(2);
+                LOGGER.info("{} briefing: drone {} beam mount {}", TAG, droneKey, droneMount);
+            }
+            Matcher cycle = CYCLE.matcher(text);
+            if (cycle.find()) {
+                endeavourKey = cycle.group(1);
+                LOGGER.info("{} briefing: Endeavour {}", TAG, endeavourKey);
+            }
+        });
+    }
+
+    private enum Phase { TITLE, JOIN, START, FIND, RUN, DONE }
+
+    /** A step: an action, then a wait; or, with a condition, a wait until it holds (or gives up). */
+    private record Step(String label, int delayTicks, Runnable action, BooleanSupplier until) {
+        Step(String label, int delayTicks, Runnable action) {
+            this(label, delayTicks, action, null);
+        }
+    }
+
+    private static void tick(Minecraft client) {
+        if (phase == Phase.RUN) {
+            collapseWatch(client);
+        }
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case START -> start(client);
+            case FIND -> find(client);
+            case RUN -> next();
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        client.createWorldOpenFlows().createFreshLevel("shield-bubble",
+                new LevelSettings("shield-bubble", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(152L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set midnight");
+        command(client, "tp @s 0 -60 0 0 0");
+        client.options.hideGui = true;
+        phase = Phase.START;
+        waitTicks = 60;
+    }
+
+    private static void start(Minecraft client) {
+        LOGGER.info("{} /voidcraftdev scenario sandbox", TAG);
+        command(client, "voidcraftdev scenario sandbox");
+        phase = Phase.FIND;
+        waitTicks = 200;
+    }
+
+    private static void find(Minecraft client) {
+        Vec3 at = client.player.position();
+        Ship biggest = null;
+        long biggestVolume = -1;
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 300, at.y - 64, at.z - 300, at.x + 300, at.y + 64, at.z + 300))) {
+            AABBic box = ship.getShipAABB();
+            if (box == null) {
+                continue;
+            }
+            long volume = (long) (box.maxX() - box.minX()) * (box.maxY() - box.minY()) * (box.maxZ() - box.minZ());
+            if (volume > biggestVolume) {
+                biggest = ship;
+                biggestVolume = volume;
+            }
+        }
+        if (biggest != null && droneKey != null && endeavourKey != null) {
+            AABBic box = biggest.getShipAABB();
+            if (box.maxX() - box.minX() >= 21 && box.maxZ() - box.minZ() >= 43) {
+                endeavourId = biggest.getId();
+                field = ShieldFieldGeometry.fittedTo(BlockRegion.between(
+                        new BlockCell(box.minX(), box.minY(), box.minZ()),
+                        new BlockCell(box.maxX() - 1, box.maxY() - 1, box.maxZ() - 1)), ShieldFieldGeometry.standard());
+                bubble = ShieldBubbleShape.around(field);
+                LOGGER.info("{} found Endeavour ship {} field={} bubble radii={}", TAG, endeavourId,
+                        field.halfExtents(), bubble.radii());
+                command(client, "gamemode spectator");
+                script(client);
+                phase = Phase.RUN;
+                // Let her shields charge fully before anyone shoots at them.
+                waitTicks = 600;
+                return;
+            }
+        }
+        if (++findAttempts > 90) {
+            LOGGER.error("{} FAILED no Endeavour-sized ship near the player, or no briefing", TAG);
+            phase = Phase.DONE;
+            return;
+        }
+        waitTicks = 40;
+    }
+
+    private static void next() {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} DONE {} shots", TAG, shots);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex);
+        if (step.until() != null) {
+            // A condition step waits in place, a tick at a time, up to its delay.
+            if (step.until().getAsBoolean() || step.delayTicks() <= 0) {
+                if (step.action() != null) {
+                    step.action().run();
+                }
+                stepIndex++;
+                return;
+            }
+            STEPS.set(stepIndex, new Step(step.label(), step.delayTicks() - 1, step.action(), step.until()));
+            return;
+        }
+        stepIndex++;
+        step.action().run();
+        waitTicks = step.delayTicks();
+    }
+
+    // ------------------------------------------------------------------ the script
+
+    private static void script(Minecraft client) {
+        // Part one: the drone's real beam against her forward face, from off her port bow.
+        STEPS.add(new Step("view", 40, () -> view(client, 44.0, 14.0, 30.0, 0.0, 2.0, 46.0)));
+        STEPS.add(new Step("record", 20, () -> LOGGER.info("{} RUN", TAG)));
+        for (int shot = 1; shot <= 7; shot++) {
+            String name = String.format("%02d-drone-beam-%d", shot, shot);
+            STEPS.add(new Step(name, 3, () -> fireDrone(client)));
+            STEPS.add(new Step(name, 5, () -> grab(client, name + "-flash",
+                    "the drone's real beam meeting her forward shield, a few ticks in")));
+            STEPS.add(new Step(name, 8, () -> grab(client, name + "-spread",
+                    "the same hit's glow spreading part of the way round her bubble")));
+            STEPS.add(new Step(name, 40, () -> { }));
+        }
+        // The face falls somewhere in that run; collapseWatch() catches the flicker as it happens.
+        STEPS.add(new Step("after", 3, () -> fireDrone(client)));
+        STEPS.add(new Step("after", 20, () -> grab(client, "11-real-beam-after",
+                "one more real beam after the run: through the downed face, or on a face come back")));
+        STEPS.add(new Step("pause", 60, () -> { }));
+
+        // Part two: staged events on the same ship, anchored as the server anchors a strike.
+        STEPS.add(new Step("stage", 1, () -> staged = true));
+        clip(client, "12-aft-heavy", 25.0, 0.35, List.of(
+                new Hit(0, ShieldRegion.AFT, ShieldImpactSeverity.HEAVY, false, -4.0, 2.0)), List.of(3, 11));
+        clip(client, "13-port-weak", 250.0, 0.25, List.of(
+                new Hit(0, ShieldRegion.PORT, ShieldImpactSeverity.WEAK, false, 6.0, 1.0)), List.of(8));
+        clip(client, "14-volley", 300.0, 0.45, List.of(
+                new Hit(0, ShieldRegion.PORT, ShieldImpactSeverity.HEAVY, false, 8.0, 0.0),
+                new Hit(5, ShieldRegion.DORSAL, ShieldImpactSeverity.WEAK, false, -6.0, -3.0),
+                new Hit(10, ShieldRegion.AFT, ShieldImpactSeverity.HEAVY, false, 3.0, 1.0)), List.of(3, 10));
+        clip(client, "15-port-collapse", 250.0, 0.25, List.of(
+                new Hit(0, ShieldRegion.PORT, ShieldImpactSeverity.COLLAPSE, true, -2.0, 1.0)),
+                List.of(2, 7, 10, 13, 17, 45));
+        STEPS.add(new Step("16-port-recovery", 30, () -> ShieldImpactClientState.reset()));
+        STEPS.add(new Step("16-port-recovery", 12, () -> ShieldImpactClientState.effects().acceptRecovery(
+                endeavourId, anchor(ShieldRegion.PORT, -2.0, 1.0), ShieldImpactClientState.tick(),
+                AccessibilityHolder.get())));
+        STEPS.add(new Step("16-port-recovery", 30, () -> grab(client, "16-port-recovery",
+                "the port face coming back: the bubble re-forming outward from it")));
+        STEPS.add(new Step("17-strain", 20, () -> {
+            ShieldImpactClientState.reset();
+            ShieldImpactClientState.effects().acceptOverload(endeavourId, anchor(ShieldRegion.PORT, 0.0, 0.0), true,
+                    ShieldImpactClientState.tick(), AccessibilityHolder.get());
+        }));
+        STEPS.add(new Step("17-strain", 30, () -> grab(client, "17-port-strained",
+                "a strained port face: a dim glow over it, no flash")));
+        STEPS.add(new Step("noon", 20, () -> {
+            ShieldImpactClientState.reset();
+            command(client, "time set noon");
+        }));
+        clip(client, "18-noon-heavy", 160.0, 0.3, List.of(
+                new Hit(0, ShieldRegion.FORWARD, ShieldImpactSeverity.HEAVY, false, 3.0, 1.0)), List.of(4, 12));
+        // Alignment: a collapse lights the whole bubble, so from high above the bow and from
+        // straight overhead its outline can be laid against the hull's own axes.
+        clip(client, "19-collapse-high-bow", 180.0, 2.4, List.of(
+                new Hit(0, ShieldRegion.PORT, ShieldImpactSeverity.COLLAPSE, true, -2.0, 1.0)), List.of(2, 6));
+        clip(client, "20-collapse-overhead", 90.0, 5.0, List.of(
+                new Hit(0, ShieldRegion.PORT, ShieldImpactSeverity.COLLAPSE, true, -2.0, 1.0)), List.of(2, 6));
+        clip(client, "21-forward-hit-bow", 180.0, 0.45, List.of(
+                new Hit(0, ShieldRegion.FORWARD, ShieldImpactSeverity.HEAVY, false, 0.0, 0.0)), List.of(4));
+    }
+
+    /**
+     * A staged hit on one face: {@code across} and {@code up} metres from the face's middle, as the
+     * point a beam coming straight in would have struck.
+     */
+    private record Hit(int atTick, ShieldRegion region, ShieldImpactSeverity severity, boolean collapsed,
+            double across, double up) {
+    }
+
+    private static void clip(Minecraft client, String name, double azimuthDegrees, double lift, List<Hit> hits,
+            List<Integer> grabs) {
+        STEPS.add(new Step(name, 40, () -> {
+            ShieldImpactClientState.reset();
+            orbit(client, azimuthDegrees, lift);
+        }));
+        List<int[]> events = new ArrayList<>();
+        for (int i = 0; i < hits.size(); i++) {
+            events.add(new int[] {hits.get(i).atTick(), 0, i});
+        }
+        for (int grab : grabs) {
+            int last = hits.get(hits.size() - 1).atTick();
+            events.add(new int[] {last + grab, 1, grab});
+        }
+        events.sort((a, b) -> a[0] != b[0] ? Integer.compare(a[0], b[0]) : Integer.compare(a[1], b[1]));
+        for (int e = 0; e < events.size(); e++) {
+            int[] event = events.get(e);
+            int nextAt = e + 1 < events.size() ? events.get(e + 1)[0] : event[0] + 40;
+            int wait = Math.max(0, nextAt - event[0]);
+            if (event[1] == 0) {
+                Hit hit = hits.get(event[2]);
+                STEPS.add(new Step(name, wait, () -> ShieldImpactClientState.effects().accept(endeavourId,
+                        anchor(hit.region(), hit.across(), hit.up()), hit.severity(), hit.collapsed(),
+                        ShieldImpactClientState.tick(), AccessibilityHolder.get())));
+            } else {
+                int after = event[2];
+                STEPS.add(new Step(name, wait,
+                        () -> grab(client, name + "-t" + after, name + " " + after + " ticks in")));
+            }
+        }
+    }
+
+    /**
+     * The anchor the server would commit for a beam coming straight in at a face: the bubble entry,
+     * half a metre inside it on the path, anchored by the shipped {@link ShieldImpactSurface#anchor}.
+     */
+    private static ShieldSurfaceAnchor anchor(ShieldRegion region, double across, double up) {
+        ModelPoint aim = field.origin()
+                .plus(ShieldImpactSurface.tangentU(region).scaled(across))
+                .plus(ShieldImpactSurface.tangentV(region).scaled(up));
+        ModelPoint from = new ModelPoint(aim.x() + region.outwardAxis().x() * 200.0,
+                aim.y() + region.outwardAxis().y() * 200.0, aim.z() + region.outwardAxis().z() * 200.0);
+        double[] span = bubble.segmentSpan(from, aim).orElseThrow();
+        double t = span[0] + 0.5 / 200.0;
+        ModelPoint struck = new ModelPoint(from.x() + (aim.x() - from.x()) * t, from.y() + (aim.y() - from.y()) * t,
+                from.z() + (aim.z() - from.z()) * t);
+        return ShieldImpactSurface.anchor(field, region, struck, TUNING);
+    }
+
+    /** Ticks since a real collapse was first seen during part one, or -1. */
+    private static int sinceCollapse = -1;
+
+    /** Grabs the first real collapse the drone causes at fixed points of its flicker, whenever it comes. */
+    private static void collapseWatch(Minecraft client) {
+        if (sinceCollapse < 0) {
+            if (stepIndex > 0 && !staged && endeavourCollapsing()) {
+                sinceCollapse = 0;
+            } else {
+                return;
+            }
+        }
+        switch (sinceCollapse) {
+            case 1 -> grab(client, "08-real-collapse-on",
+                    "a real collapse: the whole bubble lit as her forward face falls");
+            case 4 -> grab(client, "09-real-collapse-flicker-off", "the flicker's off beat, three ticks later");
+            case 6 -> grab(client, "10-real-collapse-flicker-on", "and back on");
+            case 16 -> grab(client, "10b-real-collapse-later", "the flicker sputtering out");
+            default -> { }
+        }
+        if (sinceCollapse <= 16) {
+            sinceCollapse++;
+        }
+    }
+
+    /** Whether part two — staged events — has begun, after which collapses are not the drone's. */
+    private static boolean staged;
+
+    private static boolean endeavourCollapsing() {
+        for (ShieldImpactEffects.ShipRipples ship : ShieldImpactClientState.effects()
+                .ripples(ShieldImpactClientState.tick(), 0.0)) {
+            if (ship.shipId() == endeavourId) {
+                for (ShieldBubbleSpec spec : ship.bubbles()) {
+                    if (spec.kind() == ShieldBubbleSpec.Kind.COLLAPSE) {
+                        LOGGER.info("{} collapse seen on {}", TAG, spec.region());
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void fireDrone(Minecraft client) {
+        command(client, "voidcraftdev fire " + droneKey + " " + droneMount);
+        LOGGER.info("{} fired the drone's beam", TAG);
+    }
+
+    // ------------------------------------------------------------------ primitives
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+
+    /** A camera at a ship-local point, looking at another. */
+    private static void view(Minecraft client, double x, double y, double z, double lookX, double lookY,
+            double lookZ) {
+        Optional<Matrix4dc> shipToWorld = VsClientShipTransforms.renderShipToWorld(client.level, endeavourId);
+        if (shipToWorld.isEmpty()) {
+            LOGGER.warn("{} no ship transform to pose against", TAG);
+            return;
+        }
+        Vector3d camera = shipToWorld.get().transformPosition(new Vector3d(bubble.centre().x() + x,
+                bubble.centre().y() + y, bubble.centre().z() + z));
+        Vector3d target = shipToWorld.get().transformPosition(new Vector3d(bubble.centre().x() + lookX,
+                bubble.centre().y() + lookY, bubble.centre().z() + lookZ));
+        Vector3d look = new Vector3d(target).sub(camera);
+        double horizontal = Math.sqrt(look.x * look.x + look.z * look.z);
+        double yaw = Math.toDegrees(Math.atan2(-look.x, look.z));
+        double pitch = Math.toDegrees(-Math.atan2(look.y, horizontal));
+        command(client, String.format(java.util.Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", camera.x, camera.y,
+                camera.z, yaw, pitch));
+    }
+
+    /** A camera orbiting the bubble: azimuth 0 off her stern, 90 off her starboard beam. */
+    private static void orbit(Minecraft client, double azimuthDegrees, double lift) {
+        double reach = 1.45 * Math.max(bubble.radii().x(), bubble.radii().z());
+        double a = Math.toRadians(azimuthDegrees);
+        view(client, Math.sin(a) * reach, lift * reach, -Math.cos(a) * reach, 0.0, 0.0, 0.0);
+    }
+
+    private static void grab(Minecraft client, String name, String note) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shots++;
+        LOGGER.info("{} shot {} - {}", TAG, name, note);
+    }
+}

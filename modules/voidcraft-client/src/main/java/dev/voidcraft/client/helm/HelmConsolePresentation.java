@@ -177,7 +177,7 @@ public final class HelmConsolePresentation {
     /**
      * Which ship-local axis a vector is dominantly along, matching {@code HelmManeuvers}' own
      * button vocabulary: {@code +Z} forward, {@code -Z} back, {@code +Y} up, {@code -Y} down,
-     * {@code -X} port, {@code +X} starboard.
+     * {@code +X} port, {@code -X} starboard (ADR-0062).
      *
      * @param x the vector's ship-local x component
      * @param y the vector's ship-local y component
@@ -198,7 +198,7 @@ public final class HelmConsolePresentation {
         if (absY >= absX) {
             return ConsoleText.of(y >= 0 ? "voidcraft.helm.up" : "voidcraft.helm.down");
         }
-        return ConsoleText.of(x >= 0 ? "voidcraft.helm.starboard" : "voidcraft.helm.port");
+        return ConsoleText.of(x >= 0 ? "voidcraft.helm.port" : "voidcraft.helm.starboard");
     }
 
     /**

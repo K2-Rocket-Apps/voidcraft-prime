@@ -39,7 +39,9 @@ import net.minecraft.network.chat.Component;
  * does not fit its place is cut short with an ellipsis, so a row never moves another and a button
  * beside a row always commands that row. Weapons, ordnance and own shields are tables whose column
  * headings share the section's heading row; the commands for them sit on one bar under the right
- * column.
+ * column. The ship's shield colour (ADR-0063 D13) is a whole-ship setting rather than a row of any
+ * section, so its control sits at the right end of the title row, where the ship's condition also
+ * reads, and the condition is cut short before it rather than under it.
  *
  * <p>What is drawn is decided entirely by {@code TacticalConsolePresentation}; this class only
  * places it. Colour comes from {@link ConsolePalette} and the shared {@link ConsoleAccent}, and no
@@ -92,6 +94,12 @@ public final class TacticalConsolePanel {
 
     /** Width of one overcharge preset button. */
     public static final int REGION_BUTTON_WIDTH = 16;
+
+    /**
+     * Width of the shield colour control: room for its widest label, {@code Shields: UNKNOWN ▸}, with
+     * the button's own margins, even measured at a full six pixels a character.
+     */
+    public static final int SHIELD_COLOUR_BUTTON_WIDTH = 114;
 
     /** Room the lock indicator needs: its ring row and two detail lines. */
     static final int LOCK_CONTENT = LockIndicatorLayout.ROW_HEIGHT + 2 * LockIndicatorLayout.DETAIL_HEIGHT;
@@ -276,6 +284,17 @@ public final class TacticalConsolePanel {
         return new Slot(x, box.contentTop() + region.ordinal() * REGION_ROW, REGION_BUTTON_WIDTH);
     }
 
+    /**
+     * The shield colour control (ADR-0063 D13): the right end of the title row. The title row is one
+     * heading row tall, the same height as every command button, and nothing else is drawn there
+     * but the title and the ship's condition, which {@link #render} stops short of this slot.
+     *
+     * @return the shield colour button's slot
+     */
+    public static Slot shieldColourSlot() {
+        return new Slot(WIDTH - PAD - SHIELD_COLOUR_BUTTON_WIDTH, TITLE_Y, SHIELD_COLOUR_BUTTON_WIDTH);
+    }
+
     /** @return the next-target designation button, under the left column */
     public static Slot designateSlot() {
         return new Slot(LEFT_X, designationRowY(), 76);
@@ -410,7 +429,8 @@ public final class TacticalConsolePanel {
             Surface surface, int left, int top, int titleWidth, TacticalSection alerts, AccessibilityConfig config) {
         List<TacticalSection.Line> lines = alerts.lines();
         int conditionX = left + LEFT_X + titleWidth + 2 * CELL_GAP;
-        drawCell(surface, conditionX, top + TITLE_Y, left + WIDTH - PAD - conditionX,
+        // The condition shares the title row with the shield colour control and ends before it.
+        drawCell(surface, conditionX, top + TITLE_Y, left + shieldColourSlot().x() - CELL_GAP - conditionX,
                 lines.get(0).cells().get(0), config);
         int x = left + LEFT_X;
         int limit = left + WIDTH - PAD;

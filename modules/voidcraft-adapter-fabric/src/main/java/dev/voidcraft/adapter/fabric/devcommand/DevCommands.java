@@ -648,21 +648,23 @@ public final class DevCommands {
     // -----------------------------------------------------------------
 
     /**
-     * {@code scenario list|status|stop|<name> [<x> <y> <z>]}.
+     * {@code scenario list|status|stop|<name> [<count>]|<name> <x> <y> <z> [<count>]}.
      *
      * <p>A player's {@code scenario <name>} is the one-command experience: the arena is surveyed
      * beside them and they become its observer. From the console the arena is surveyed beside the
-     * named position and nobody is moved.
+     * named position and nobody is moved. A number after the name — {@code scenario fleet 5} — is
+     * the scenario's own size, such as how many enemy ships it fields; a scenario that takes none
+     * refuses it. One number alone is that size; three are a position.
      */
     private static LiteralArgumentBuilder<CommandSourceStack> scenarioCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, Integer> countArg =
+                Commands.argument("count", IntegerArgumentType.integer(1))
+                        .executes(ctx -> runLines(ctx, () -> startScenarioAt(ctx,
+                                OptionalInt.of(IntegerArgumentType.getInteger(ctx, "count")))));
         RequiredArgumentBuilder<CommandSourceStack, Integer> zArg =
                 Commands.argument("z", IntegerArgumentType.integer())
-                        .executes(ctx -> runLines(ctx, () -> requireGateway().scenarioStart(
-                                StringArgumentType.getString(ctx, "name"), dimensionOf(ctx),
-                                new WorldPoint(IntegerArgumentType.getInteger(ctx, "x") + 0.5,
-                                        IntegerArgumentType.getInteger(ctx, "y"),
-                                        IntegerArgumentType.getInteger(ctx, "z") + 0.5),
-                                0.0f, Optional.empty())));
+                        .executes(ctx -> runLines(ctx, () -> startScenarioAt(ctx, OptionalInt.empty())))
+                        .then(countArg);
         RequiredArgumentBuilder<CommandSourceStack, String> name =
                 Commands.argument("name", StringArgumentType.word())
                         .suggests((ctx, builder) -> {
@@ -670,8 +672,11 @@ public final class DevCommands {
                                     gateway.scenarioNames().forEach(builder::suggest));
                             return builder.buildFuture();
                         })
-                        .executes(ctx -> runLines(ctx, () -> startScenarioHere(ctx)))
+                        .executes(ctx -> runLines(ctx, () -> startScenarioHere(ctx, OptionalInt.empty())))
                         .then(Commands.argument("x", IntegerArgumentType.integer())
+                                // One number alone is the scenario's size: "scenario fleet 5".
+                                .executes(ctx -> runLines(ctx, () -> startScenarioHere(ctx,
+                                        OptionalInt.of(IntegerArgumentType.getInteger(ctx, "x")))))
                                 .then(Commands.argument("y", IntegerArgumentType.integer()).then(zArg)));
         return Commands.literal("scenario")
                 .then(Commands.literal("list").executes(ctx -> runLines(ctx, () -> requireGateway().scenarioList())))
@@ -679,6 +684,13 @@ public final class DevCommands {
                         () -> requireGateway().scenarioStatus())))
                 .then(Commands.literal("stop").executes(ctx -> runLines(ctx, () -> requireGateway().scenarioStop())))
                 .then(name);
+    }
+
+    private static List<String> startScenarioAt(CommandContext<CommandSourceStack> ctx, OptionalInt size) {
+        return requireGateway().scenarioStart(StringArgumentType.getString(ctx, "name"), dimensionOf(ctx),
+                new WorldPoint(IntegerArgumentType.getInteger(ctx, "x") + 0.5, IntegerArgumentType.getInteger(ctx, "y"),
+                        IntegerArgumentType.getInteger(ctx, "z") + 0.5),
+                0.0f, Optional.empty(), size);
     }
 
     // -----------------------------------------------------------------
@@ -706,17 +718,17 @@ public final class DevCommands {
                                 StringArgumentType.getString(ctx, "scale")))));
     }
 
-    private static List<String> startScenarioHere(CommandContext<CommandSourceStack> ctx) {
+    private static List<String> startScenarioHere(CommandContext<CommandSourceStack> ctx, OptionalInt size) {
         String scenario = StringArgumentType.getString(ctx, "name");
         ServerPlayer player = ctx.getSource().getPlayer();
         if (player == null) {
             throw new DevCommandGatewayException("from the console, name where to stage it: "
-                    + "/voidcraftdev scenario " + scenario + " <x> <y> <z>");
+                    + "/voidcraftdev scenario " + scenario + " <x> <y> <z> [<count>]");
         }
         Vec3 position = player.position();
         return requireGateway().scenarioStart(scenario, dimensionOf(ctx),
                 new WorldPoint(position.x, position.y, position.z), player.getYRot(),
-                Optional.of(player.getUUID()));
+                Optional.of(player.getUUID()), size);
     }
 
     private static int runLines(CommandContext<CommandSourceStack> ctx, Supplier<List<String>> action) {

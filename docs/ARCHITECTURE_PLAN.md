@@ -183,7 +183,7 @@ tests and is forbidden as production per-tick behaviour.
 ### Shields
 
 Issue #20 proposed [ADR-0013](decisions/0013-six-region-shield-classification.md).
-Six regions are model-space faces (`+Z` forward, `+X` starboard, `+Y` dorsal).
+Six regions are model-space faces (`+Z` forward, `+X` port, `+Y` dorsal; ADR-0062).
 Classification is bounded arithmetic against a configurable model-space box and a
 versioned `ShipFrame`: no block scan, no mesh. Resolve is P7; commit is P8.
 Each region persists independent capacity, charge, enabled, collapsed, a

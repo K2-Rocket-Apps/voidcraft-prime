@@ -121,6 +121,7 @@ import dev.voidcraft.domain.station.ReactorSetTargetHandler;
 import dev.voidcraft.domain.station.ReactorShutdownHandler;
 import dev.voidcraft.domain.station.SensorModeHandler;
 import dev.voidcraft.domain.station.ShieldAllocationHandler;
+import dev.voidcraft.domain.station.ShieldColourHandler;
 import dev.voidcraft.domain.station.ShieldFrequencyHandler;
 import dev.voidcraft.domain.station.ShieldOverchargeHandler;
 import dev.voidcraft.domain.station.ShieldReinforcementHandler;
@@ -212,13 +213,17 @@ final class ScenarioHarness {
             ScenarioHulls.HELM_CONSOLE, StationRoles.HELM,
             ScenarioHulls.TACTICAL_CONSOLE, StationRoles.TACTICAL,
             ScenarioHulls.ENGINEERING_CONSOLE, StationRoles.ENGINEERING,
-            ScenarioHulls.DAMAGE_CONTROL_CONSOLE, StationRoles.DAMAGE_CONTROL);
+            ScenarioHulls.DAMAGE_CONTROL_CONSOLE, StationRoles.DAMAGE_CONTROL,
+            EndeavourHull.SCIENCE_CONSOLE, StationRoles.SCIENCE,
+            EndeavourHull.CAPTAIN_CONSOLE, StationRoles.CAPTAIN);
 
     static final Map<StationRole, ControlSharing> SHARING = Map.of(
             StationRoles.HELM, ControlSharing.EXCLUSIVE,
             StationRoles.TACTICAL, ControlSharing.EXCLUSIVE,
             StationRoles.ENGINEERING, ControlSharing.SHARED,
-            StationRoles.DAMAGE_CONTROL, ControlSharing.SHARED);
+            StationRoles.DAMAGE_CONTROL, ControlSharing.SHARED,
+            StationRoles.SCIENCE, ControlSharing.SHARED,
+            StationRoles.CAPTAIN, ControlSharing.EXCLUSIVE);
 
     /**
      * Nobody stands in a scenario's ships: the crews hold server seats and have no bodies, so there
@@ -268,6 +273,7 @@ final class ScenarioHarness {
     final ShieldPowerSystem shieldPower;
     final ShieldTickDriver shieldDriver;
     final DamageProtectionRuntime protection;
+    final DamageState damageState = new DamageState(DamageRuntimeConfig.defaults());
     final DamageEngine damage;
     final DamageTickDriver damageDriver;
     final CompartmentTopologySystem atmosphere;
@@ -370,7 +376,8 @@ final class ScenarioHarness {
                 observer -> knowledge.knowledgeOf(observer).map(held -> held.context().ship()));
         shieldPower = new ShieldPowerSystem(
                 registry, shields, allocation, power, ShieldTuning.defaults(),
-                ShieldFrequencyTuning.defaults(), Optional.of(journal), Optional.of(alertFeed));
+                ShieldFrequencyTuning.defaults(), Optional.of(journal),
+                Optional.of(dev.voidcraft.bootstrap.alert.HookFanout.shields(alertFeed, scenarioDamage)));
         world.lifecycle().addLifecycleListener(shieldPower);
         shieldDriver = new ShieldTickDriver(shieldPower);
         try {
@@ -384,7 +391,7 @@ final class ScenarioHarness {
         damage = new DamageEngine(
                 world.directory(), world.state(), world.blocks(), registry, shields, shieldPower,
                 ProductionMaterialCatalog.create(), DamageConfig.defaults(DamageTier.S), protection.policy(),
-                new DamageState(DamageRuntimeConfig.defaults()),
+                damageState,
                 new dev.voidcraft.domain.component.BoundedInvalidationQueue(256), Optional.of(journal));
         damageDriver = new DamageTickDriver(damage);
         world.lifecycle().addLifecycleListener(damage);
@@ -452,7 +459,7 @@ final class ScenarioHarness {
         automationActors = new ServerAutomationActors(world.directory());
         world.lifecycle().addLifecycleListener(automationActors);
         weapons = new WeaponSystem(registry, allocation, damage, world.state(), world.blocks(), world.locator(),
-                Optional.empty(), automationActors);
+                Optional.empty(), automationActors, shields.fieldLookup());
 
         ShieldSnapshotSource shieldSnapshots = ShieldSnapshotSource.of(shields);
         ComponentTruthContributor componentTruth = new ComponentTruthContributor(registry, SubsystemCatalog.builtIn());
@@ -519,6 +526,7 @@ final class ScenarioHarness {
         stationBus.register(new ShieldOverchargeHandler(stations, shieldPower));
         stationBus.register(new ShieldFrequencyHandler(shieldPower));
         stationBus.register(new ShieldReinforcementHandler(shieldPower));
+        stationBus.register(new ShieldColourHandler(shieldPower));
         stationBus.register(new WeaponFireHandler(registry, weapons));
         stationBus.register(new LauncherFireHandler(registry, launchers));
         stationBus.register(new PointDefenseModeHandler(registry, pointDefense));
@@ -548,7 +556,7 @@ final class ScenarioHarness {
         systems = new ScenarioSystems(
                 stationGateway, stations, bridgeStatus, registry, power, allocation, reactors, shields, propulsion,
                 projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts, world.directory(), world.state(),
-                world.blocks(), protection, roster, scenarioDamage, world::tick);
+                world.blocks(), protection, roster, scenarioDamage, airlocks, world::tick);
     }
 
     TickStamp tick() {

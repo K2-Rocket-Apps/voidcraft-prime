@@ -1,12 +1,14 @@
 package dev.voidcraft.adapter.vs;
 
 import dev.voidcraft.model.space.BlockFacing;
+import java.util.Collection;
 import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.level.block.state.properties.Property;
 
 /**
  * The one place a Minecraft {@link Direction} becomes a Voidcraft {@link BlockFacing}.
@@ -33,6 +35,13 @@ import net.minecraft.world.level.block.state.properties.DirectionProperty;
  * and this class must not be used for that.
  */
 public final class VsBlockFacings {
+
+    /**
+     * The name all three of Minecraft's facing properties share. A literal rather than
+     * {@code BlockStateProperties.FACING.getName()}: initialising that class needs the game's
+     * registries, and this one must stay loadable without them.
+     */
+    private static final String FACING_NAME = "facing";
 
     private VsBlockFacings() {
     }
@@ -61,17 +70,17 @@ public final class VsBlockFacings {
      * thruster would have to be edited again for the next directional block, and the one after
      * that would be the one somebody forgot.
      *
-     * <p><b>One lookup covers every vanilla facing property, and it is worth saying why.</b> An
-     * earlier revision asked for {@code FACING} and then fell back to {@code HORIZONTAL_FACING},
-     * on the theory that a state might declare both. Minecraft cannot express that distinction:
-     * {@code Property.equals} compares only the property's value class and its name, and in 1.20.1
-     * {@code BlockStateProperties.FACING}, {@code HORIZONTAL_FACING} and {@code FACING_HOPPER} are
-     * all {@code DirectionProperty} instances created with the name {@code "facing"} — verified
-     * from the shipped bytecode, where {@code HORIZONTAL_FACING} is built from the same
-     * {@code "facing"} constant. So the three are equal with equal hash codes, a
-     * {@code StateHolder} lookup is a map lookup by {@code equals}, and the fallback branch was
-     * unreachable. One lookup answers for all of them and returns the {@code Direction} the state
-     * actually stores.
+     * <p><b>Found by name, not by one property constant, and it is worth saying why.</b> Minecraft
+     * has three direction properties called {@code "facing"} — {@code BlockStateProperties.FACING}
+     * (all six), {@code HORIZONTAL_FACING} (four) and {@code FACING_HOPPER} (five) — and they are
+     * <em>not</em> interchangeable. {@code EnumProperty.equals} compares the allowed values as well
+     * as the name, verified from the shipped 1.20.1 bytecode, so a state that declares
+     * {@code HORIZONTAL_FACING} answers {@code false} to {@code hasProperty(FACING)}. An earlier
+     * revision believed the opposite and looked up {@code FACING} alone: every horizontal-only block
+     * — each console, the viewport, the viewscreen and the hull camera — was then sampled with no
+     * facing and restored or placed by a plan at its default, north, which turned the Endeavour's
+     * hull camera round to film the inside of her own bridge. So this asks the state for whichever
+     * direction property it declares under that name and returns the {@code Direction} it stores.
      *
      * <p>The consequence is deliberate rather than tolerated: this method answers for <i>any</i>
      * block whose state carries a {@code Direction} property named {@code facing} — a stair, a
@@ -82,10 +91,8 @@ public final class VsBlockFacings {
      * @return its facing, or empty when the block has none
      */
     public static Optional<BlockFacing> facingOf(BlockState state) {
-        DirectionProperty facing = BlockStateProperties.FACING;
-        return state.hasProperty(facing)
-                ? Optional.of(of(state.getValue(facing)))
-                : Optional.empty();
+        Objects.requireNonNull(state, "state");
+        return facingProperty(state.getProperties()).map(property -> of(state.getValue(property)));
     }
 
     /**
@@ -113,14 +120,30 @@ public final class VsBlockFacings {
         if (facing.isEmpty()) {
             return state;
         }
-        DirectionProperty property = BlockStateProperties.FACING;
-        if (!state.hasProperty(property)) {
+        Optional<DirectionProperty> property = facingProperty(state.getProperties());
+        if (property.isEmpty()) {
             return state;
         }
         Direction direction = toDirection(facing.orElseThrow());
-        return property.getPossibleValues().contains(direction)
-                ? state.setValue(property, direction)
+        return property.orElseThrow().getPossibleValues().contains(direction)
+                ? state.setValue(property.orElseThrow(), direction)
                 : state;
+    }
+
+    /**
+     * The direction property named {@code facing} among a state's properties, whichever of
+     * Minecraft's three it is.
+     *
+     * @param properties the properties a block state declares
+     * @return its facing property, or empty when it declares none
+     */
+    static Optional<DirectionProperty> facingProperty(Collection<Property<?>> properties) {
+        for (Property<?> property : properties) {
+            if (property instanceof DirectionProperty direction && FACING_NAME.equals(direction.getName())) {
+                return Optional.of(direction);
+            }
+        }
+        return Optional.empty();
     }
 
     /**

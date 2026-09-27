@@ -37,8 +37,8 @@ final class ShipLintPropulsion {
     private static final double PROBE_FRACTION = 0.1;
     private static final double ACTIVE_THROTTLE = 1e-6;
     private static final List<Axis> AXES = List.of(
-            new Axis("starboard", new ModelVector(1, 0, 0), false),
-            new Axis("port", new ModelVector(-1, 0, 0), false),
+            new Axis("port", new ModelVector(1, 0, 0), false),
+            new Axis("starboard", new ModelVector(-1, 0, 0), false),
             new Axis("up", new ModelVector(0, 1, 0), false),
             new Axis("down", new ModelVector(0, -1, 0), false),
             new Axis("forward", new ModelVector(0, 0, 1), false),

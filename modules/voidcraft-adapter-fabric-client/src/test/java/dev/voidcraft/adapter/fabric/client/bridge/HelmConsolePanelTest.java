@@ -72,6 +72,16 @@ class HelmConsolePanelTest {
     }
 
     @Test
+    @DisplayName("the whole button grid, emergency stop included, sits inside the panel")
+    void theButtonsFitThePanel() {
+        int lastRowBottom = HelmConsolePanel.BUTTONS_TOP_OFFSET
+                + (HelmConsolePanel.BUTTON_ROWS - 1) * HelmConsolePanel.BUTTON_ROW_PITCH
+                + HelmConsolePanel.BUTTON_HEIGHT;
+        assertTrue(lastRowBottom < HelmConsolePanel.PANEL_HEIGHT,
+                "the emergency stop ends at " + lastRowBottom + " of " + HelmConsolePanel.PANEL_HEIGHT);
+    }
+
+    @Test
     @DisplayName("the achieved-thrust bar's fill never exceeds its own track width")
     void barFillNeverExceedsTrack() {
         Recording surface = new Recording();

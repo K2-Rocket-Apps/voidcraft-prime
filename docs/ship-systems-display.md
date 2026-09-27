@@ -1,0 +1,164 @@
+# The Master Systems Display (the Captain's console)
+
+Right-click a Captain's console aboard your ship to open the **Master Systems Display**. Your ship
+fills the middle of it as a turning hologram of her own blocks, standing on a projector ring. Six
+status chips run down the left, and a card for the current mode sits on the right. Along the bottom
+are seven tabs, one per mode. Everything the display shows is what the server holds for your ship
+at that moment. [ADR-0061](decisions/0061-whole-ship-systems-display-and-the-captains-feed.md)
+records the decisions, the disclosure rule and the budgets (D8 is the redesign).
+
+## The modes
+
+Each tab is its own view of the ship. Choosing one swings the hologram round to that mode's camera
+and fades its overlays in over about a third of a second.
+
+| Tab | Key | What it shows | Camera |
+|---|---|---|---|
+| **Overview** | 1 | Every system at a glance, and the alerts that matter most pinned to where they are | Three-quarter view, turning |
+| **Shields** | 2 | The field in the colour Tactical set. Each face is a lit cap with its charge written on it; a collapsed face flickers red, a lowered one is grey. The card has a plan of the six faces | Low, drawn out to the bubble |
+| **Power** | 3 | Power running out from every live reactor and generator down every conduit, pulses as fast as she is working. Runs no live source reaches are dark; a run past a conduit the server did not list is drawn faint, without pulses, because its condition is unknown. Each core's rings turn with its output and a heat gauge closes round it | High, drawn in on the hull |
+| **Weapons** | 4 | A fan along every mount's bearing: red when ready with a charge running out along it, amber when degraded, grey when offline. Contacts on the ring | Three-quarter |
+| **Damage** | 5 | Hit hull blocks glowing by how badly, failed systems crossed and ringed, breaches. The hull goes grey so the damage stands out | Three-quarter, drawn in |
+| **Atmosphere** | 6 | Every sealed room filled to its pressure: teal when breathable, amber when thin, red when venting or vacuum. Up to eight rooms carry their kPa, and a label that would overlap another is left off. Air streams out of every breach | High |
+| **Sensors** | 7 | A near-plan view, bow up: range bands, bearing ticks, a sweep, and every contact on the ring with its bearing | About 70° down, still, settling bow-up |
+
+The left and right arrow keys step through the tabs. Clicking a chip opens its mode, and clicking
+the chip of the mode already open goes back to the Overview.
+
+## Alerts on the hull
+
+A label in the margin names each alert, and a line runs from it to the place on the hologram it is
+about. Each mode pins its own:
+
+- the Overview pins breaches, scrams, faces down, destroyed or offline systems and rooms open to
+  space;
+- Shields pins every face that is down, low or lowered;
+- Power pins every scrammed core, every running core at 65% heat or more, and every system short of
+  power;
+- and so on for the other modes.
+
+Alerts of one kind close together share a label with a count ("7 hull breaches"). The Overview
+pins at most five labels and every other mode at most six, the worst first.
+
+Whatever gets worse between one update from the server and the next lights up where it happened:
+
+- a shockwave where a breach opened, a mount was destroyed or a core scrammed;
+- a flash across the shield face that just took a hit.
+
+The display compares the two server updates to find these. It never flashes on a guess.
+
+## The chips and the card
+
+Each chip is one system in one figure:
+
+- **Shields:** mean charge;
+- **Power:** load served;
+- **Weapons:** mounts ready, out of the total;
+- **Hull:** systems nominal;
+- **Air:** breathable rooms, out of the total;
+- **Sensors:** contacts drawn.
+
+Each chip also has a ring gauge and one line saying what matters most. A system the server has
+not described shows a dash, never a healthy figure. The card lists the current mode's own details.
+In the Overview that is the priority alerts.
+
+Hover over a mark on the hologram to name it:
+
+- a component's type, health, condition and power share;
+- a room's volume, pressure and oxygen;
+- a breach;
+- a hit block's remaining integrity;
+- a core's mode, output and heat;
+- a contact's bearing.
+
+## Controls
+
+- **Drag** on the hologram to turn it and tip it. It starts turning by itself again four seconds
+  later (the Sensors plan settles bow-up instead).
+- **Scroll** on it to zoom.
+- **1–7**, **←/→**, a tab or a chip change mode. The mode you leave it in is kept until the game
+  closes.
+
+Reduced motion stops the automatic turn, every pulse and every transition: a mode or a shield's
+charge changes at once, and the Sensors plan is put bow-up. A change still lights up where it
+happened, fading without growing. Reduced flashing holds flashing marks steady. The display issues no commands: changing anything is the other consoles'
+job.
+
+## Which way round
+
+The hologram is the ship, not her mirror image. Seen from astern, a console on her −X side is on the
+right, as it is when you stand aboard facing forward.
+
+Port is on her left and starboard on her right, as everywhere aboard: ship-local +X is port and
+−X starboard, the right-handed reading of a bow at +Z ([ADR-0062](decisions/0062-ship-handedness-port-is-plus-x.md)),
+so the display, the Tactical console, the Helm keys and every scenario line name the same side.
+
+## When it says nothing
+
+- *Awaiting the ship's systems feed* — the server has not sent your seat a projection yet. It
+  normally arrives within half a second of sitting down. If it never does, the likely causes are:
+  - your seat's role does not hold the `COMMAND` domain on this server's permission table;
+  - your client and the server are different builds.
+- *Scanning hull…* — the hologram's skin is still being read (a large hull takes a few frames).
+  Every overlay is drawn meanwhile.
+- *Hull drawn at N-block detail* — the hull's surface was larger than the display's face budget, so
+  it is drawn from coarser cells. Every system is still marked where it is.
+- *Hull too large to draw* — the ship's extent is larger than the display reads (262,144 cells).
+  Every overlay the projection describes is still drawn. The power runs and the mounts' bearing fans
+  are not, because they come from the hull's blocks.
+- *Not aboard a ship* — the console could not find the ship you are standing on.
+
+## What reaches the client, and how often
+
+Only a seat whose role holds `COMMAND` receives the `voidcraft:ship_systems` channel, and only for
+its own ship.
+
+- **When:** it is considered at most every 10 ticks, sent only when something the display can show
+  has changed, and cleared the moment you stand up.
+- **What:** it carries nothing about any other ship. The contacts come from the Science report every
+  seat already gets.
+- **Size:** the widest projection is 7,442 bytes against an 8 KiB budget. The Endeavour's is about
+  3 KiB, and a settled ship sends nothing.
+
+| List | Ceiling |
+|---|---|
+| components | 192 (systems first, then conduits) |
+| component types | 32 |
+| reactors | 8 |
+| compartments | 32 (largest first) |
+| breach cells | 64 |
+| hit hull blocks | 96 (the most damaged) |
+
+Anything past a ceiling is counted, and the card shows it as "+N more".
+
+What the client adds is bounded too:
+
+- the hull is read 16,384 cells a frame (a hull of 65,536 cells or fewer is read in one frame the
+  first time it is seen), and read again every two seconds;
+- its mesh is rebuilt only when that read finds a block, a block's system or a mount's facing
+  changed, and it is drawn with at most 24,576 faces;
+- the power walk records at most 4,096 links, runs again only when the hull or the projection
+  changes, and names nothing dark when it stopped at that cap;
+- a frame draws from a fixed pool of projected points and allocates none for them;
+- at most 48 change flashes are live at once.
+
+## Seeing it for yourself
+
+```
+/voidcraftdev scenario fleet 3
+```
+
+Board the Endeavour through her starboard airlock, climb to the bridge and right-click the Captain's
+console at the back of it. With `-Dvoidcraft.devCommands=true` and permission level 4 you can then
+change her state and watch the display follow:
+
+```
+/voidcraftdev shield hit here <x> <y> <z> 4000        # a world point on one side; repeat until the face collapses
+/voidcraftdev damage inject here <x> <y> <z> 6000     # needs actor:1 authorised for her in voidcraft/damage-claims.txt
+/voidcraftdev inspect component here voidcraft:power/generator
+/voidcraftdev reactor scram here <component id>
+```
+
+`verification/systems-display/capture.sh` does all of this from a real development client under Xvfb.
+It visits every mode and records the result. Its README says what the frames show and what they do
+not prove.

@@ -20,11 +20,11 @@ import java.util.List;
 /**
  * {@code /voidcraftdev scenario dogfight}: Issue #171's engagement, in one command.
  *
- * <p>The <i>Resolute</i> — Issue #31's six-deck cascade hull with a port weapons pod — is built on
- * an ice pad, crewed, and flies a Helm burn. A raider then arrives off her port beam at torpedo
+ * <p>The <i>Resolute</i> — Issue #31's six-deck cascade hull with a starboard weapons pod — is built on
+ * an ice pad, crewed, and flies a Helm burn. A raider then arrives off her starboard beam at torpedo
  * range. Both crews find each other on sensors, lock, and fight: spinal mount and torpedoes from the
  * <i>Resolute</i>, torpedoes back from the raider. The return fire breaches the <i>Resolute</i>'s
- * Deck 6 and cuts the power run to her port thruster; her damage controller repairs it; she fights
+ * Deck 6 and cuts the power run to her starboard thruster; her damage controller repairs it; she fights
  * on until the raider's plant is gone, its array is dark, its gunner's contact has aged out and
  * their Launch key is refused for want of a designation.
  *
@@ -81,7 +81,7 @@ public final class DogfightScenario implements ScenarioDefinition {
         // Beat 3: a visible Helm maneuver, on the ice.
         steps.add(CombatSteps.helmBurn("helm-burn", resolute, 8.0, 100));
 
-        // The raider arrives off the port beam, measured from wherever the Resolute came to rest.
+        // The raider arrives off the starboard beam, measured from wherever the Resolute came to rest.
         steps.addAll(raider(ScenarioLifecycle.RUNNING, RAIDER, RESOLUTE, 0.0));
         steps.add(CombatSteps.board(ScenarioLifecycle.RUNNING, "raider-board", raider,
                 EnumSet.of(CombatSteps.Station.TACTICAL, CombatSteps.Station.ENGINEERING)));
@@ -89,7 +89,7 @@ public final class DogfightScenario implements ScenarioDefinition {
         steps.add(CombatSteps.claims(ScenarioLifecycle.RUNNING, "claims", List.of(resolute), List.of(raider)));
         steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "raider-arrives", "announce the raider",
                 r -> r.beat("Raider arrived " + Math.round(FleetGeometry.STANDOFF)
-                        + " m off the Resolute's port beam")));
+                        + " m off the Resolute's starboard beam")));
 
         // Beats 4 and 5: sensors, designation, lock.
         steps.add(CombatSteps.awaitContact("resolute-sensors", resolute, raider, ScanTier.DEEP));

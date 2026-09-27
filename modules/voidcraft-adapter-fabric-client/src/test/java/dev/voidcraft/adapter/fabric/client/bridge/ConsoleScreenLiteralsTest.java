@@ -51,12 +51,26 @@ class ConsoleScreenLiteralsTest {
                     + "/bridge/TacticalConsoleSurface.java",
             // Issue #162's redesign adds the pure presentation the panel draws from.
             "modules/voidcraft-client/src/main/java/dev/voidcraft/client/tactical/TacticalConsolePresentation.java",
+            // ADR-0063 D13's shield colour control, on the same terms.
+            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/tactical/ShieldColourControl.java",
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
                     + "/bridge/ScienceConsoleScreen.java",
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
                     + "/bridge/CaptainConsoleScreen.java",
+            // ADR-0061's whole-ship systems display: the view that draws the schematic, and the pure
+            // presentation it and the Captain's screen draw from.
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/ShipSchematicView.java",
+            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/schematic/SystemsDisplayPresentation.java",
+            // The redesigned display's modes, status chips and pinned alerts, on the same terms.
+            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/schematic/SystemsDisplayMode.java",
+            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/schematic/SystemsDisplayChips.java",
+            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/schematic/SystemsDisplayCallouts.java",
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
                     + "/bridge/DamageControlConsoleScreen.java",
+            // The external viewport's readout, once ADR-0062 moved its speed line to a key.
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/BridgeViewportScreen.java",
             // Issue #166's Helm console redesign, on the same terms: the screen, the panel that
             // decides what it draws, the surface that draws it, and the pure presentation it draws
             // from.

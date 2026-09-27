@@ -209,7 +209,10 @@ public final class WeaponBeamRenderer {
         }
     }
 
-    /** The outer glow, hot core, and far-field ribbon: flat colour, no texture, as Issue #149 left them. */
+    /**
+     * The halo, glow, hot core and far-field ribbon: vertex colour, no texture. The halo and glow
+     * are feathered halves, so the vertex alpha does the soft edge a texture would otherwise need.
+     */
     private static void renderRibbons(Tesselator tesselator, Matrix4f pose, List<Prepared> prepared) {
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         BufferBuilder buffer = tesselator.getBuilder();
@@ -256,10 +259,13 @@ public final class WeaponBeamRenderer {
         if (rgba == null) {
             return;
         }
+        // A feathered half-ribbon fades from the beam's centreline (a, b) to nothing at its outer
+        // edge (c, d): the soft edge that makes a glow and a halo read as light.
+        float[] edge = quad.feathered() ? new float[] {rgba[0], rgba[1], rgba[2], 0.0f} : rgba;
         vertex(buffer, pose, quad.a(), rgba);
         vertex(buffer, pose, quad.b(), rgba);
-        vertex(buffer, pose, quad.c(), rgba);
-        vertex(buffer, pose, quad.d(), rgba);
+        vertex(buffer, pose, quad.c(), edge);
+        vertex(buffer, pose, quad.d(), edge);
     }
 
     private static void appendTexturedQuad(

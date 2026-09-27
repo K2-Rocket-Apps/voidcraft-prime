@@ -27,8 +27,11 @@ public final class WeaponImpactSparkBudget {
     /** The shipped per-impact cap: the most sparks any one hit may ask for. */
     public static final int DEFAULT_MAX_PER_IMPACT = WeaponTracerStyle.MAX_SPARKS_PER_IMPACT;
 
-    /** The shipped per-tick cap, across every impact a client sees in one tick. */
-    public static final int DEFAULT_MAX_PER_TICK = 24;
+    /**
+     * The shipped per-tick cap, across every impact a client sees in one tick: two of the heaviest
+     * bursts, so a single spinal strike is never cut short and a barrage still costs a constant.
+     */
+    public static final int DEFAULT_MAX_PER_TICK = 2 * WeaponTracerStyle.MAX_SPARKS_PER_IMPACT;
 
     private final int maxPerImpact;
     private final int maxPerTick;

@@ -291,8 +291,9 @@ public final class HullImpactPreview {
         // instead, exactly like every other pose in this script.
         STEPS.add(new Step("frame both hulls", 10, () -> frameBothHulls(client, midX, deckY, midZ)));
         STEPS.add(new Step("07-two-ships-simultaneous", 2, () -> {
+            // Both cells are on their hull's -X side, which is starboard (ADR-0062).
             fire(client, shipId, new BlockCell((int) nearX, (int) deckY, (int) midZ),
-                    ShieldRegion.PORT, 180);
+                    ShieldRegion.STARBOARD, 180);
             if (secondShipId >= 0 && secondHull != null) {
                 BlockCell secondCell = new BlockCell(
                         secondHull.minX(), secondHull.maxY() + 1,

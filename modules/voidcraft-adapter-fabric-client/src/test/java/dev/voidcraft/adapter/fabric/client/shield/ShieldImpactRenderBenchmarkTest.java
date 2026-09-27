@@ -3,54 +3,41 @@ package dev.voidcraft.adapter.fabric.client.shield;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voidcraft.adapter.vs.client.shield.ShieldRippleGeometry;
+import dev.voidcraft.adapter.vs.client.shield.ShieldBubbleGeometry;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.shield.ShieldImpactEffects;
+import dev.voidcraft.model.shield.ShieldBubbleShape;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldImpactSurface;
 import dev.voidcraft.model.shield.ShieldRegion;
-import dev.voidcraft.model.shield.ShieldRippleSpec;
 import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
+import java.util.List;
 import org.joml.Matrix4d;
 import org.joml.Quaterniond;
+import org.joml.Vector3d;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Render-side performance budget for Issue #22's exterior feedback, in the instrument-mode style
+ * Render-side performance budget for the exterior shield presentation, in the instrument-mode style
  * every prior Voidcraft benchmark uses: it asserts <b>bounded work</b>, not a wall-clock figure,
- * because no reference server is registered and an absolute timing gate on unknown hardware is a
+ * because no reference machine is registered and an absolute timing gate on unknown hardware is a
  * number nobody can act on.
  *
- * <p>What it does pin is the claim the issue actually makes — "rendering is profiled by visible
- * impacts, not ship block count". The driver hits every region of many ships at a sustained combat
- * rate and asserts that the per-frame geometry work converges to a constant that depends only on
- * the effect caps and the segment count.
- *
- * <p><b>Re-measured for Issue #150.</b> The flat annulus cost {@code 32 segments × 4 = 128}
- * vertices per effect, {@code 24 × 128 = 3072} per frame at the total cap. The bowed, layered
- * patch needs {@link ShieldRippleGeometry#BAND_RINGS} radial rows plus a core and a glow square,
- * and the issue directed that any extra vertices come out of the segment count, not the caps:
- * {@link ShieldFieldRenderer#SEGMENTS} is now 15, so a patch is
- * {@code 4 × (2 × 15 + 2) = 128} vertices — the Issue #22 budget held exactly, and the per-frame
- * ceiling is unchanged at 3072. {@link #issue22BudgetStillHolds} pins that arithmetic against the
- * renderer's real constant rather than a copy of it.
+ * <p>What it pins is the claim Issue #22 made and ADR-0063 D10 keeps — "rendering is profiled by
+ * visible impacts, not ship block count". The flat face patches Issues #22 and #150 budgeted are
+ * gone; since D10 a ship's shield is one bubble mesh of at most {@link ShieldBubbleGeometry#MAX_QUADS}
+ * quads plus {@link ShieldBubbleGeometry#FLARE_QUADS} quads a live hit, for at most
+ * {@link ShieldFieldRenderer#MAX_BUBBLES_PER_FRAME} ships a frame. The drivers below hit every region
+ * of many ships at a sustained combat rate and assert that the work converges to that constant.
  */
 class ShieldImpactRenderBenchmarkTest {
 
     private static final ShieldFeedbackTuning TUNING = ShieldFeedbackTuning.defaults();
     private static final AccessibilityConfig VIEWER = AccessibilityConfig.defaults();
 
-    /** The renderer's own segment count, so the budget below is the one it actually spends. */
-    private static final int SEGMENTS = ShieldFieldRenderer.SEGMENTS;
-
-    /** Vertices a renderer emits per patch, every layer as quads. */
-    private static final int VERTICES_PER_PATCH = ShieldRippleGeometry.verticesPerPatch(SEGMENTS);
-
-    /** What one flat annulus cost before Issue #150: 32 segments of one quad each. */
-    private static final int ISSUE_22_VERTICES_PER_EFFECT = 32 * 4;
 
     private static ShieldSurfaceAnchor anchor(ShieldRegion region) {
         return ShieldImpactSurface.faceCentre(ShieldFieldGeometry.standard(), region, TUNING);
@@ -108,24 +95,15 @@ class ShieldImpactRenderBenchmarkTest {
     }
 
     @Test
-    @DisplayName("the layered patch costs no more vertices than the flat annulus it replaced")
-    void issue22BudgetStillHolds() {
-        assertTrue(SEGMENTS >= ShieldRippleGeometry.MIN_SEGMENTS
-                && SEGMENTS <= ShieldRippleGeometry.MAX_SEGMENTS,
-                "the renderer's segment count stays inside the geometry's bounded range");
-        assertEquals(ISSUE_22_VERTICES_PER_EFFECT, VERTICES_PER_PATCH,
-                "Issue #150 pays for the bow's rows and the two layer squares out of the segment "
-                        + "count: " + SEGMENTS + " segments × " + ShieldRippleGeometry.BAND_RINGS
-                        + " rows × 4 + 2 squares × 4 must equal the old 32 × 4");
-        assertEquals(3072, VERTICES_PER_PATCH * TUNING.maxActiveTotal(),
-                "the per-frame ceiling at the total cap is the number Issue #22 recorded");
-    }
-
-    @Test
-    @DisplayName("per-frame vertex work is a constant of the caps, not of hit rate or ship count")
+    @DisplayName("per-frame bubble and flare work is a constant of the caps, not of hit rate or ship count")
     void perFrameVertexWorkIsBounded() {
-        int maxVerticesPerFrame = TUNING.maxActiveTotal() * VERTICES_PER_PATCH;
-        long worstFrameVertices = 0L;
+        long ceiling = 4L * ShieldFieldRenderer.MAX_BUBBLES_PER_FRAME
+                * (ShieldBubbleGeometry.MAX_QUADS + ShieldRegion.values().length * ShieldBubbleGeometry.FLARE_QUADS);
+        assertEquals(14_688L, ceiling, "the per-frame ceiling is the number ADR-0063 D10 records");
+        ShieldBubbleShape shape = ShieldBubbleShape.around(ShieldFieldGeometry.standard());
+        Vector3d right = new Vector3d(1.0, 0.0, 0.0);
+        Vector3d up = new Vector3d(0.0, 1.0, 0.0);
+        long worstShip = 0L;
         for (int ships : new int[] {1, 4, 12, 64}) {
             ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
             for (long tick = 0; tick < 120; tick++) {
@@ -133,32 +111,26 @@ class ShieldImpactRenderBenchmarkTest {
                 // simulations can commit, and precisely the case coalescing exists for.
                 for (int ship = 1; ship <= ships; ship++) {
                     for (int burst = 0; burst < 10; burst++) {
+                        boolean falls = tick % 50 == 0 && burst == 0;
                         effects.accept(ship, anchor(ShieldRegion.values()[burst % 6]),
-                                ShieldImpactSeverity.OVERLOAD, false, tick, VIEWER);
+                                falls ? ShieldImpactSeverity.COLLAPSE : ShieldImpactSeverity.HEAVY, falls, tick,
+                                VIEWER);
                     }
                 }
-                long vertices = 0L;
                 for (ShieldImpactEffects.ShipRipples ship : effects.ripples(tick, 0.5f)) {
                     Matrix4d shipToWorld = transformFor(ship.shipId(), tick);
-                    for (ShieldRippleSpec spec : ship.ripples()) {
-                        ShieldRippleGeometry.Patch patch =
-                                ShieldRippleGeometry.build(shipToWorld, spec, 0.08, SEGMENTS);
-                        assertEquals(SEGMENTS, patch.segments());
-                        // Count what a renderer that draws every layer as quads would emit, from
-                        // the geometry itself rather than from the formula, so the two cannot
-                        // drift apart unnoticed.
-                        vertices += 4L * ((patch.rings() - 1) * patch.segments() + 2);
-                    }
+                    Vector3d camera = new Vector3d(0.0, 80.0, 0.0);
+                    long vertices = ShieldBubbleGeometry.build(shipToWorld, shape, ship.bubbles(), camera).size()
+                            + ShieldBubbleGeometry.flares(shipToWorld, shape, ship.bubbles(), camera, right, up)
+                                    .size();
+                    assertTrue(vertices * ShieldFieldRenderer.MAX_BUBBLES_PER_FRAME <= ceiling,
+                            ships + " ships at tick " + tick + ": one ship needed " + vertices + " vertices");
+                    worstShip = Math.max(worstShip, vertices);
                 }
-                assertTrue(vertices <= maxVerticesPerFrame,
-                        ships + " ships at tick " + tick + " needed " + vertices
-                                + " vertices, above the bound " + maxVerticesPerFrame);
-                worstFrameVertices = Math.max(worstFrameVertices, vertices);
             }
         }
-        assertTrue(worstFrameVertices > 0L, "the driver must have drawn something");
-        assertEquals((long) maxVerticesPerFrame, worstFrameVertices,
-                "the bound is reached, so it is a real ceiling rather than an unexercised one");
+        assertTrue(worstShip > 4L * ShieldBubbleGeometry.MAX_QUADS,
+                "a collapse lit the whole bubble with flares on top, so the bound is exercised: " + worstShip);
     }
 
     @Test
@@ -176,5 +148,44 @@ class ShieldImpactRenderBenchmarkTest {
             assertTrue(patches <= ShieldRegion.values().length,
                     "tick " + tick + " drew " + patches + " patches for one ship");
         }
+    }
+
+    @Test
+    @DisplayName("the bubble costs at most one shell a ship, for a bounded number of ships a frame")
+    void bubbleWorkIsBounded() {
+        assertEquals(14_400, ShieldFieldRenderer.MAX_BUBBLES_PER_FRAME * ShieldBubbleGeometry.MAX_QUADS * 4,
+                "the bubble's per-frame ceiling is the number ADR-0063 D10 records");
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        ShieldBubbleShape shape = ShieldBubbleShape.around(ShieldFieldGeometry.standard());
+        long worstVertices = 0L;
+        List<Long> nanos = new java.util.ArrayList<>();
+        for (long tick = 0; tick < 200; tick++) {
+            for (int ship = 1; ship <= 12; ship++) {
+                for (ShieldRegion region : ShieldRegion.values()) {
+                    effects.accept(ship, anchor(region), tick % 40 == 0 ? ShieldImpactSeverity.COLLAPSE
+                            : ShieldImpactSeverity.HEAVY, tick % 40 == 0, tick, VIEWER);
+                }
+            }
+            for (ShieldImpactEffects.ShipRipples ship : effects.ripples(tick, 0.5)) {
+                assertTrue(ship.bubbles().size() <= ShieldRegion.values().length,
+                        "at most one bubble event a region, tick " + tick);
+                long started = System.nanoTime();
+                List<ShieldBubbleGeometry.Vertex> vertices = ShieldBubbleGeometry.build(
+                        transformFor(ship.shipId(), tick), shape, ship.bubbles(), new Vector3d(0.0, 80.0, 0.0));
+                if (tick >= 100) {
+                    // The first hundred ticks warm the JIT; only the rest are timed.
+                    nanos.add(System.nanoTime() - started);
+                }
+                assertTrue(vertices.size() <= 4 * ShieldBubbleGeometry.MAX_QUADS);
+                worstVertices = Math.max(worstVertices, vertices.size());
+            }
+        }
+        assertEquals(4L * ShieldBubbleGeometry.MAX_QUADS, worstVertices,
+                "a collapse reaches the full shell, or the budget proves nothing");
+        // Instrument output, not a gate: shell build times on this machine, after warm-up.
+        java.util.Collections.sort(nanos);
+        System.out.printf("bubble: worst shell %d vertices; build p50 %.3f ms, p99 %.3f ms, max %.3f ms over %d%n",
+                worstVertices, nanos.get(nanos.size() / 2) / 1.0e6, nanos.get(nanos.size() * 99 / 100) / 1.0e6,
+                nanos.get(nanos.size() - 1) / 1.0e6, nanos.size());
     }
 }

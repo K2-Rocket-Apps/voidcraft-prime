@@ -173,6 +173,16 @@ public interface ScenarioStage {
     boolean deleteShip(PlateTicket ticket);
 
     /**
+     * Where a player stands now, without recording anything: for a scenario that reacts to where its
+     * player walks, as an airlock that cycles when someone steps up to it does.
+     *
+     * @param player the player
+     * @param dimension the dimension the scenario is staged in
+     * @return their feet, or empty when they are offline or in another dimension
+     */
+    Optional<WorldPoint> observerPosition(UUID player, DimensionKey dimension);
+
+    /**
      * Records what a player's camera looks like now, so it can be put back.
      *
      * @param player the player

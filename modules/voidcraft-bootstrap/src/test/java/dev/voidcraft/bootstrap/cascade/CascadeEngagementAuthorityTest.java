@@ -84,11 +84,11 @@ class CascadeEngagementAuthorityTest {
         assertFalse(fresh.harness.damage.submit(DamageOrigin.CLIENT, replayed).isAvailable(),
                 "a client cannot hand the damage engine a hit");
         assertFalse(fresh.harness.weapons.requestFire(WeaponCommandOrigin.CLIENT, fresh.harness.handle(),
-                        fresh.combat.resoluteBeam, CascadeCombat.PORT, 999L, fresh.harness.tick()).isAvailable(),
+                        fresh.combat.resoluteBeam, CascadeCombat.STARBOARD, 999L, fresh.harness.tick()).isAvailable(),
                 "a client cannot fire a mount");
         assertFalse(fresh.harness.launchers.requestLaunch(LauncherCommandOrigin.CLIENT, fresh.harness.handle(),
                         fresh.combat.resoluteLauncher, Optional.of(new TargetRef(fresh.harness.attacker)),
-                        CascadeCombat.PORT, 999L, fresh.harness.tick()).isAvailable(),
+                        CascadeCombat.STARBOARD, 999L, fresh.harness.tick()).isAvailable(),
                 "a client cannot launch a round");
         fresh.harness.run(40);
         assertEquals(solidBefore, fresh.raiderSolidCells(), "and nothing it asked for happened");
@@ -103,7 +103,7 @@ class CascadeEngagementAuthorityTest {
         // Engineering is seated on the Resolute and holds no WEAPONS grant.
         combat.press(fresh.engineer, StationCommandKinds.WEAPON_REQUEST_FIRE,
                 new CommandTarget.OnComponent(combat.resoluteBeam),
-                new CommandPayload.WeaponFireRequestPayload(CascadeCombat.PORT));
+                new CommandPayload.WeaponFireRequestPayload(CascadeCombat.STARBOARD));
         fresh.harness.run(1);
         assertEquals(StationFaultCode.NO_PERMISSION, lastFor(combat, fresh.engineer).reason().orElseThrow());
 
@@ -113,7 +113,7 @@ class CascadeEngagementAuthorityTest {
                 fresh.harness.handle(), fresh.gunner.station().id(),
                 new CommandTarget.OnComponent(combat.resoluteLauncher),
                 new CommandPayload.LauncherFireRequestPayload(
-                        Optional.of(new TargetRef(fresh.harness.ship)), CascadeCombat.PORT)),
+                        Optional.of(new TargetRef(fresh.harness.ship)), CascadeCombat.STARBOARD)),
                 fresh.harness.tick());
         assertEquals(CommandStatus.REJECTED, boarding.status(),
                 "a session on one ship cannot command another's station: " + boarding);
@@ -124,7 +124,7 @@ class CascadeEngagementAuthorityTest {
                 fresh.gunner.session(), fresh.spinalDrain.sequence(), StationCommandKinds.WEAPON_REQUEST_FIRE,
                 fresh.harness.handle(), fresh.gunner.station().id(),
                 new CommandTarget.OnComponent(new ComponentKey(fresh.combat.resoluteBeam.value())),
-                new CommandPayload.WeaponFireRequestPayload(CascadeCombat.PORT)), fresh.harness.tick());
+                new CommandPayload.WeaponFireRequestPayload(CascadeCombat.STARBOARD)), fresh.harness.tick());
         assertEquals(StationFaultCode.REPLAY_OR_SEQUENCE, replay.reason().orElseThrow(),
                 "a replayed envelope is refused before it reaches the weapon");
     }

@@ -15,6 +15,7 @@ import dev.voidcraft.contract.bridge.DamageControlStationProjection;
 import dev.voidcraft.contract.bridge.EngineeringStationProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
 import dev.voidcraft.contract.bridge.ScienceStationProjection;
+import dev.voidcraft.client.tactical.ShieldColourControl;
 import dev.voidcraft.contract.bridge.TacticalStationProjection;
 import dev.voidcraft.contract.bridge.TacticalStationProjection.ShieldRegionRow;
 import dev.voidcraft.contract.lock.LockProjection;
@@ -50,6 +51,7 @@ import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.Provenance;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SubsystemClass;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.weapon.WeaponFaultCode;
@@ -168,7 +170,7 @@ public final class TacticalConsolePreview {
         TacticalConsolePanel.render(audit, left, top,
                 Component.translatable("screen.voidcraft.tactical_console.title"),
                 true, scene.shipAlert(), scene.view(), scene.tracker(), scene.clientTick(), scene.config());
-        for (Button button : buttons(left, top)) {
+        for (Button button : buttons(left, top, scene.readout())) {
             button.render(graphics, -1, -1, 0f);
         }
         graphics.flush();
@@ -225,7 +227,7 @@ public final class TacticalConsolePreview {
     }
 
     /** The buttons {@code TacticalConsoleScreen.init} adds, at the panel's own slots, with its labels. */
-    private static List<Button> buttons(int left, int top) {
+    private static List<Button> buttons(int left, int top, Optional<BridgeReadoutProjection> readout) {
         List<Button> buttons = new ArrayList<>();
         buttons.add(button(left, top, TacticalConsolePanel.fireSlot(), "voidcraft.tactical.fire_primary"));
         buttons.add(button(left, top, TacticalConsolePanel.launchSlot(), "voidcraft.tactical.launch_primary"));
@@ -243,15 +245,28 @@ public final class TacticalConsolePreview {
         }
         buttons.add(button(left, top, TacticalConsolePanel.designateSlot(), "voidcraft.tactical.designate_next"));
         buttons.add(button(left, top, TacticalConsolePanel.releaseSlot(), "voidcraft.tactical.release_target"));
+        // ADR-0063 D13: the shield colour control, labelled from the scene's own readout as the screen
+        // labels it; audited at its widest label too, since a real crew can choose violet.
+        ShieldColourControl colour = ShieldColourControl.of(readout);
+        buttons.add(button(left, top, TacticalConsolePanel.shieldColourSlot(),
+                TacticalConsolePanel.componentOf(colour.label())));
+        if (audit != null) {
+            Component widest = Component.translatable(ShieldColourControl.LABEL_KEY,
+                    Component.translatable(ShieldColourControl.nameKey(ShieldColour.VIOLET)));
+            audit.button(TacticalConsolePanel.shieldColourSlot(), widest, Minecraft.getInstance().font.width(widest));
+        }
         return buttons;
     }
 
     private static Button button(int left, int top, TacticalConsolePanel.Slot slot, String key) {
+        return button(left, top, slot, Component.translatable(key));
+    }
+
+    private static Button button(int left, int top, TacticalConsolePanel.Slot slot, Component label) {
         if (audit != null) {
-            Component label = Component.translatable(key);
             audit.button(slot, label, Minecraft.getInstance().font.width(label));
         }
-        return Button.builder(Component.translatable(key), b -> { })
+        return Button.builder(label, b -> { })
                 .bounds(left + slot.x(), top + slot.y(), slot.width(), TacticalConsolePanel.BUTTON_HEIGHT)
                 .build();
     }
@@ -406,7 +421,7 @@ public final class TacticalConsolePreview {
                 TacticalConsolePanel.fireSlot(), TacticalConsolePanel.launchSlot(),
                 TacticalConsolePanel.pointDefenseSlot(0), TacticalConsolePanel.pointDefenseSlot(1),
                 TacticalConsolePanel.pointDefenseSlot(2), TacticalConsolePanel.designateSlot(),
-                TacticalConsolePanel.releaseSlot()));
+                TacticalConsolePanel.releaseSlot(), TacticalConsolePanel.shieldColourSlot()));
         for (ShieldRegion region : ShieldRegion.values()) {
             slots.add(TacticalConsolePanel.overchargeSlot(region, false));
             slots.add(TacticalConsolePanel.overchargeSlot(region, true));
@@ -507,7 +522,7 @@ public final class TacticalConsolePreview {
                 shieldAlert(ShieldRegion.PORT, AlertLevel.CRITICAL, "heat"),
                 shieldAlert(ShieldRegion.STARBOARD, AlertLevel.WARNING, "overcharge_stress"),
                 shieldAlert(ShieldRegion.VENTRAL, AlertLevel.WARNING, "trip"));
-        BridgeReadoutProjection readout = readout(new TacticalStationProjection(true, rows), AlertLevel.CRITICAL,
+        BridgeReadoutProjection readout = readout(TacticalStationProjection.of(rows, ShieldColour.BLUE), AlertLevel.CRITICAL,
                 alerts);
         TacticalReadinessProjection readiness = new TacticalReadinessProjection(
                 List.of(
@@ -669,7 +684,7 @@ public final class TacticalConsolePreview {
         for (ShieldRegion region : ShieldRegion.values()) {
             rows.add(new ShieldRegionRow(region, 1000, true, false, 1000, 125, 0, PowerFeed.IDLE, 0));
         }
-        return Optional.of(readout(new TacticalStationProjection(true, rows), AlertLevel.NOMINAL, List.of()));
+        return Optional.of(readout(TacticalStationProjection.of(rows, ShieldColour.BLUE), AlertLevel.NOMINAL, List.of()));
     }
 
     private static Optional<TacticalReadinessProjection> nominalReadiness() {

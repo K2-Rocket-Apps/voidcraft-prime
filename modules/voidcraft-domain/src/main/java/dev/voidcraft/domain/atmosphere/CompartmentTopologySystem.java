@@ -405,6 +405,43 @@ public final class CompartmentTopologySystem
     }
 
     /**
+     * At most {@code limit} of one ship's durable breach cells, in mint order, without copying the
+     * rest of the set.
+     *
+     * @param ship the ship
+     * @param limit the most cells to return, not negative
+     * @return the first cells
+     */
+    public List<BlockCell> breachCells(ShipKey ship, int limit) {
+        if (limit < 0) {
+            throw new IllegalArgumentException("breach limit must not be negative, got " + limit);
+        }
+        ShipAtmosphere state = ships.get(Objects.requireNonNull(ship, "ship"));
+        if (state == null || limit == 0) {
+            return List.of();
+        }
+        List<BlockCell> first = new ArrayList<>(Math.min(limit, state.breaches.size()));
+        for (BlockCell cell : state.breaches) {
+            if (first.size() == limit) {
+                break;
+            }
+            first.add(cell);
+        }
+        return List.copyOf(first);
+    }
+
+    /**
+     * How many durable breach cells one ship holds, in constant time.
+     *
+     * @param ship the ship
+     * @return the count; zero for a ship this system does not track
+     */
+    public int breachCount(ShipKey ship) {
+        ShipAtmosphere state = ships.get(Objects.requireNonNull(ship, "ship"));
+        return state == null ? 0 : state.breaches.size();
+    }
+
+    /**
      * Reinstate durable breach cells after a reload, before the mirror build classifies them.
      *
      * <p>A cell is only accepted as a breach once the rebuild finds it empty: a breach whose hull

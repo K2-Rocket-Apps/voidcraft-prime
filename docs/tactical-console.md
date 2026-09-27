@@ -11,7 +11,7 @@ The panel is 476×266 scaled pixels. At the GUI scale a 1080p display picks auto
 on one screen with no scrolling.
 
 ```
-┌ Tactical console   Condition !! CRITICAL ──────────────────────────────────────────────────┐
+┌ Tactical console   Condition !! CRITICAL ──────────────────────────────── [Shields: BLUE ▸] ─┐
 │ Port !! collapsed   Fore ! overcharge stress   +2 more                          (alert band) │
 │ TARGET                                     │ WEAPONS                    Cap        Heat      │
 │  Tgt 7   Scan classified 99%               │  W1 spin  ~ CYCLE 3s       ! 100% low  !! 200%   │
@@ -43,8 +43,9 @@ buttons.
 
 **Overflow.** A list with more lines than its box shows `+N more`.
 
-**Commands.** Every button submits a command that was already merged before this issue, through
-ADR-0018's pipeline. No new command kind was added.
+**Commands.** Every button submits a command through ADR-0018's pipeline. Issue #162 added no
+command kind; the shield colour control (below) submits the one kind added since,
+`voidcraft:shield.set_colour`.
 
 ## Where every value comes from
 
@@ -83,6 +84,7 @@ It never reads server state directly, even on an integrated server.
 | Own shields | Charge, collapsed, offline | BR `tactical.regions[r].chargePermille`, `collapsed`, `enabled` |
 | Own shields | Pwr | BR `tactical.regions[r].feed`, `feedPermille` |
 | Own shields | OC | BR `tactical.regions[r].overchargeTargetPermille` |
+| (title row) | Shields colour control | BR `tactical.colour` |
 | EWAR | Interference | SR `interference` |
 | EWAR | Jammed | SR `locks[*].cause` grouped as `LockIndicatorPresentation.CauseKind.JAMMED`, out of the live locks |
 | Alerts | Condition | BR `alerts.shipLevel` |
@@ -113,6 +115,26 @@ guidance quality comes from the best lock the ship's crew holds on that target. 
 nothing blocking it still reads **ARMED** rather than READY, because that word describes the tube,
 and the tube cannot know whether this seat has designated anything.
 
+## Shield colour
+
+The button at the right end of the title row reads `Shields: BLUE ▸`. It is the ship's shield
+colour: the colour everyone near the ship sees its shield bubble in when a hit lights it. It is a
+setting of the ship, held by the server and saved with the ship's shields, not a preference of the
+player looking at it ([ADR-0063 D13](decisions/0063-shield-balance-impact-localization-and-combat-presentation.md)).
+
+- **What it shows.** The colour this seat's bridge readout reports (BR `tactical.colour`). A new ship
+  is `BLUE`. Until a readout has arrived it reads `Shields: UNKNOWN ▸` and does nothing.
+- **What a press does.** It asks for the next colour: `BLUE` → `GREEN` → `AMBER` → `VIOLET` → `BLUE`.
+  The press is `voidcraft:shield.set_colour` (SHIELDS domain, aimed at the ship), so it needs this
+  console's lease like every other Tactical button, and a seat without SHIELDS cannot change it. The
+  label changes when the server's readout reports the new colour, and the next hit on the ship's
+  shields is drawn in it, over the whole bubble, for everyone.
+- **Colour-safe viewers** see the chosen colour through the Okabe–Ito set (sky blue, bluish green,
+  orange, reddish purple) instead of the default blue, green, amber and violet. The severity colour
+  at the point of each hit does not change with the ship's colour.
+- It stays live while the plot view is open, and hides with the rest of the panel in the overlay
+  view. Its tooltip names the current colour and the one a press changes it to.
+
 ## Declared absent
 
 | Control or value | Why | Follow-up |
@@ -130,3 +152,5 @@ and the tube cannot know whether this seat has designated anything.
   through their existing paths.
 - Every button has a tooltip. The small overcharge buttons (`N`, `B`) name the region and the
   preset in theirs.
+- The shield colour control shows its colour as a word (`BLUE`, `GREEN`, `AMBER`, `VIOLET`), so the
+  setting never depends on seeing the colour.

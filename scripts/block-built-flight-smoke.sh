@@ -363,9 +363,9 @@ test -n "${az:-}" || fail "the run never resolved the shipyard layer it placed i
 
 require_line "a placed thruster block authored a maneuvering actuator" \
     "voidcraft:thruster/maneuvering .*from=voidcraft:thruster@"
-require_line "the nozzle facing north at the port column authored thrust toward +Z" \
-    "voidcraft:thruster/maneuvering .*forward=\(0\.0,0\.0,1\.0\).*from=voidcraft:thruster@\($((ax - 1)),${ay},${az}\)"
 require_line "the nozzle facing north at the starboard column authored thrust toward +Z" \
+    "voidcraft:thruster/maneuvering .*forward=\(0\.0,0\.0,1\.0\).*from=voidcraft:thruster@\($((ax - 1)),${ay},${az}\)"
+require_line "the nozzle facing north at the port column authored thrust toward +Z" \
     "voidcraft:thruster/maneuvering .*forward=\(0\.0,0\.0,1\.0\).*from=voidcraft:thruster@\($((ax + 1)),${ay},${az}\)"
 require_line "the nozzle facing south authored thrust toward -Z" \
     "voidcraft:thruster/maneuvering .*forward=\(0\.0,0\.0,-1\.0\).*from=voidcraft:thruster@\($((ax - 1)),${ay},$((az + 2))\)"

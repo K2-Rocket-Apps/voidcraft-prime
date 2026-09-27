@@ -1,77 +1,87 @@
 package dev.voidcraft.adapter.fabric.client.shield;
 
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import dev.voidcraft.adapter.vs.client.shield.ShieldRippleGeometry;
+import dev.voidcraft.adapter.vs.client.shield.ShieldBubbleGeometry;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.shield.ShieldImpactEffects;
-import dev.voidcraft.model.shield.ShieldRippleLayers;
-import dev.voidcraft.model.shield.ShieldRippleSpec;
+import dev.voidcraft.model.shield.ShieldBubbleShape;
+import dev.voidcraft.model.shield.ShieldFieldGeometry;
+import dev.voidcraft.model.space.BlockRegion;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4dc;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
- * Draws the localized exterior shield ripples for every ship a client can currently see them on.
+ * Draws every ship's shield bubble a client can currently see a live shield event on (ADR-0063 D10).
  *
- * <p><b>Localized, never a bubble.</b> Each effect is one patch on one region's face, positioned
- * from a server-committed ship-local anchor. There is no geometry here that encloses a ship, and
- * there cannot be: the only shape this class knows how to emit is
- * {@link ShieldRippleGeometry.Patch}, which is built from a single face's two tangents and bowed
- * along that face's own normal.
+ * <p><b>The bubble.</b> A ship's shield is the {@link ShieldBubbleShape} ellipsoid around its hull —
+ * the same one the server meets shots at — and it is only ever seen lighting up: an absorbed hit
+ * lights the part of it around where the shot met it, spreading part of the way round and fading,
+ * with a flash at the point of impact; a collapse flickers the whole bubble in and out, then fades;
+ * a recovery re-forms it from the face that came back; a strained face breathes a dim glow over
+ * itself ({@link ShieldBubbleGeometry}). With no live event on a ship there is nothing to draw, and
+ * every event is one the server committed, so the bubble never has a life of its own.
  *
- * <p><b>Layered</b> (Issue #150). A patch is three layers in one buffer: the residual glow flat on
- * the face, the bowed band over it, and the impact core at the top of the dome — each tinted by
- * the colour and alpha presentation already resolved for it, so this class decides nothing about
- * intensity or accessibility. The band and the two squares sample one white atlas,
- * {@link ShieldFieldAtlas}: a hexagonal lattice laid over the face's cap disc so the expanding
- * band reveals a fixed, welded field texture, and a soft disc for the core and glow. No shader
- * mod, no resource pack: the atlas ships in the mod jar and the shader is vanilla's own
- * position-texture-colour program.
+ * <p><b>Two textures, vanilla's shader.</b> The bubble samples one periodic tile of glowing cloud and
+ * veins ({@link #BUBBLE_TEXTURE_PATH}), tinted per vertex; the impact flash samples the soft disc of
+ * {@link ShieldFieldAtlas}. No shader mod, no resource pack: both ship in the mod jar and the shader
+ * is vanilla's own position-texture-colour program.
  *
- * <p><b>Bounded.</b> The work per frame is one patch per live effect, and
- * {@link ShieldImpactEffects} caps those at six per ship and twenty-four in total, coalescing
- * repeat hits on a region instead of stacking them. A ship's block count, region count, and hit
- * rate do not appear in the cost. The bow needed radial rows, and the rows were paid for out of
- * the segment count rather than the caps: {@link #SEGMENTS} dropped from 32 to 15 so that
- * {@link ShieldRippleGeometry#verticesPerPatch} with two rows plus the two squares is exactly the
- * 128 vertices the flat annulus cost, which {@code ShieldImpactRenderBenchmarkTest} pins.
+ * <p><b>Bounded.</b> A bubble is at most {@link ShieldBubbleGeometry#MAX_QUADS} quads, for at most
+ * {@link #MAX_BUBBLES_PER_FRAME} ships a frame, nearest first; a flare is
+ * {@link ShieldBubbleGeometry#FLARE_QUADS} quads for each live hit, and {@link ShieldImpactEffects}
+ * caps those at six a ship and twenty-four in total. Its shape is fitted to the client's own block
+ * extent of the ship, one lookup, not a block walk. A ship's block count and hit rate do not appear
+ * in the cost; {@code ShieldImpactRenderBenchmarkTest} pins it.
  *
- * <p>Runs after translucent geometry with depth writes disabled, so a patch blends over the hull
- * it hugs and over other patches without ordering artefacts, and never occludes the ship.
+ * <p>A ship resting on the ground — the scenarios' ice pads stand in for space — has part of her
+ * bubble below the surface, and the ground would slice it flat. The renderer finds that ground with
+ * a short probe under her keel, and the bubble fades out just above it instead
+ * ({@link ShieldBubbleGeometry#build(Matrix4dc, ShieldBubbleShape, List, Vector3d, double)}).
+ *
+ * <p>Runs after translucent geometry with depth writes disabled and additive blending, so the bubble
+ * adds light over the hull it encloses and over other bubbles without ordering artefacts, and never
+ * occludes the ship.
  */
 public final class ShieldFieldRenderer {
 
-    /** The one atlas every layer samples. */
+    /** The atlas whose soft disc the impact flash samples. */
     private static final ResourceLocation TEXTURE =
             new ResourceLocation("voidcraft", ShieldFieldAtlas.TEXTURE_PATH);
 
-    /** How far outside the face plane the patch is lifted, in metres, to avoid z-fighting. */
-    private static final double SURFACE_OFFSET_METRES = 0.08;
+    /** Path under {@code assets/voidcraft/} of the bubble's periodic tile. */
+    static final String BUBBLE_TEXTURE_PATH = "textures/effect/shield_bubble.png";
+
+    /** The bubble's tile, repeated across the ellipsoid. */
+    private static final ResourceLocation BUBBLE_TEXTURE = new ResourceLocation("voidcraft", BUBBLE_TEXTURE_PATH);
 
     /**
-     * Ring segments per band. Fixed, so per-effect vertex cost is a constant; package-private so
-     * the benchmark budgets with the real value rather than a copy.
+     * The most ships whose bubble is drawn in one frame. {@link ShieldImpactEffects} already caps
+     * the ships with live effects; this bounds the heavier shell mesh separately, so a client
+     * watching a fleet engagement pays for at most this many bubbles, nearest first.
      */
-    static final int SEGMENTS = 15;
+    static final int MAX_BUBBLES_PER_FRAME = 6;
 
-    /**
-     * Alpha at the band's trailing (inner) edge relative to its leading edge, so the band reads
-     * as a wavefront spreading from the impact rather than as a plate growing on the hull.
-     */
-    private static final float TRAILING_EDGE_ALPHA = 0.15f;
+    /** How far below a ship's keel the renderer looks for ground she is resting on, in blocks. */
+    static final int GROUND_PROBE_DEPTH = 12;
 
     private ShieldFieldRenderer() {
     }
@@ -91,36 +101,44 @@ public final class ShieldFieldRenderer {
             return;
         }
 
-        // Geometry first, drawing second, for the early return rather than for safety: a ship
-        // can be absent from the client for a frame — mid load, or the impact packet beat its
-        // spawn — so the set of patches that will actually be emitted is not known until every
-        // transform has been resolved. (On 1.20.1 an empty begin()/end() pair is a clean no-op,
-        // as WeaponBeamRenderer records; nothing below depends on the buffer being non-empty.)
-        //
         // Every coordinate is built relative to the camera, in double, before anything is cast to
-        // float for the vertex buffer: see ShieldRippleGeometry#build's viewpoint parameter.
+        // float for the vertex buffer, so a ship far from the world origin does not jitter.
         Vec3 camera = context.camera().getPosition();
         Vector3d viewpoint = new Vector3d(camera.x, camera.y, camera.z);
-        List<Prepared> patches = new ArrayList<>();
+        Vector3f left = context.camera().getLeftVector();
+        Vector3f upward = context.camera().getUpVector();
+        Vector3d right = new Vector3d(-left.x(), -left.y(), -left.z());
+        Vector3d up = new Vector3d(upward.x(), upward.y(), upward.z());
+        List<Bubble> bubbles = new ArrayList<>();
         for (ShieldImpactEffects.ShipRipples ship : byShip) {
-            Optional<Matrix4dc> shipToWorld = VsClientShipTransforms.renderShipToWorld(
-                    context.world(), ship.shipId());
-            if (shipToWorld.isEmpty()) {
-                // Skipped for this frame only. Dropping the ship's effects outright would lose a
-                // real ripple during a client-side ship load, and the cost of keeping them is one
-                // hash lookup per frame until they expire on their own inside the tuned lifetime
-                // and its glow tail.
+            if (ship.bubbles().isEmpty()) {
                 continue;
             }
-            for (ShieldRippleSpec spec : ship.ripples()) {
-                patches.add(new Prepared(
-                        ShieldRippleGeometry.build(
-                                shipToWorld.get(), spec, SURFACE_OFFSET_METRES, SEGMENTS,
-                                viewpoint),
-                        spec));
+            Optional<Matrix4dc> shipToWorld = VsClientShipTransforms.renderShipToWorld(
+                    context.world(), ship.shipId());
+            Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(context.world(), ship.shipId());
+            if (shipToWorld.isEmpty() || extent.isEmpty()) {
+                // Skipped for this frame only: a ship can be absent from the client for a frame —
+                // mid load, or the impact packet beat its spawn — and its events expire on their own.
+                continue;
             }
+            ShieldBubbleShape shape = ShieldBubbleShape.around(
+                    ShieldFieldGeometry.fittedTo(extent.get(), ShieldFieldGeometry.standard()));
+            Vector3d centre = shipToWorld.get().transformPosition(
+                    new Vector3d(shape.centre().x(), shape.centre().y(), shape.centre().z()));
+            bubbles.add(new Bubble(ship, shipToWorld.get(), shape, centre.distanceSquared(viewpoint),
+                    groundUnder(context.world(), shipToWorld.get(), extent.get())));
         }
-        if (patches.isEmpty()) {
+        bubbles.sort(Comparator.comparingDouble(Bubble::distanceSquared));
+        List<ShieldBubbleGeometry.Vertex> shells = new ArrayList<>();
+        List<ShieldBubbleGeometry.Vertex> flares = new ArrayList<>();
+        for (Bubble bubble : bubbles.subList(0, Math.min(MAX_BUBBLES_PER_FRAME, bubbles.size()))) {
+            shells.addAll(ShieldBubbleGeometry.build(
+                    bubble.shipToWorld(), bubble.shape(), bubble.ship().bubbles(), viewpoint, bubble.ground()));
+            flares.addAll(ShieldBubbleGeometry.flares(bubble.shipToWorld(), bubble.shape(), bubble.ship().bubbles(),
+                    viewpoint, right, up, bubble.ground()));
+        }
+        if (shells.isEmpty() && flares.isEmpty()) {
             return;
         }
 
@@ -128,154 +146,104 @@ public final class ShieldFieldRenderer {
         poses.pushPose();
         try {
             RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
+            // Additive, as the beam renderer's is: a shield is emitted light, so it only ever adds
+            // to what is behind it. That is what makes the field glow over dark plating and the
+            // flash read as white-hot, without a shader.
+            RenderSystem.blendFunc(
+                    GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
             RenderSystem.disableCull();
             RenderSystem.depthMask(false);
             RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
-            RenderSystem.setShaderTexture(0, TEXTURE);
             // The shader multiplies by the colour modulator; an earlier hook in this same event
             // may have left a tint, and the vertex colour here is the whole colour decision.
             RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
             Matrix4f pose = poses.last().pose();
-            Tesselator tesselator = Tesselator.getInstance();
-            BufferBuilder buffer = tesselator.getBuilder();
-            // One buffer for every patch this frame: quads rather than a strip per band, so a
-            // client watching several ships trade fire still issues a single draw call.
-            buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-            try {
-                for (Prepared patch : patches) {
-                    appendPatch(buffer, pose, patch.patch(), patch.spec());
-                }
-            } finally {
-                tesselator.end();
-            }
+            draw(pose, BUBBLE_TEXTURE, shells, false);
+            draw(pose, TEXTURE, flares, true);
         } finally {
-            // Split from the buffer's own finally: a throwing end() must not be able to leave the
-            // depth mask off, culling disabled, or the pose stack unbalanced for the rest of the
-            // frame — an unbalanced pose stack surfaces later as a crash with no trace of this.
+            // A throwing end() must not be able to leave the depth mask off, culling disabled, or
+            // the pose stack unbalanced for the rest of the frame.
             RenderSystem.depthMask(true);
             RenderSystem.enableCull();
+            RenderSystem.defaultBlendFunc();
             RenderSystem.disableBlend();
             poses.popPose();
         }
     }
 
-    /** One patch's camera-relative geometry and the spec whose colours and layers it draws. */
-    private record Prepared(ShieldRippleGeometry.Patch patch, ShieldRippleSpec spec) {
+    /**
+     * One ship's bubble this frame, how far it is from the camera, for choosing the nearest, and the
+     * ground under her, if she is resting on any.
+     */
+    private record Bubble(
+            ShieldImpactEffects.ShipRipples ship, Matrix4dc shipToWorld, ShieldBubbleShape shape,
+            double distanceSquared, double ground) {
     }
 
     /**
-     * Glow, then band, then core: back to front on the dome, so with depth writes off the order
-     * in the buffer is the order on screen.
+     * The top of the ground a ship is resting on, world y: the highest solid block found straight
+     * below five points of her keel — its middle and near its four corners — within
+     * {@link #GROUND_PROBE_DEPTH}. The world under a Valkyrien Skies ship holds only terrain; her own
+     * blocks live in the shipyard. At most sixty block reads, and none for a ship with open air
+     * under her keel for the whole depth, which is {@link ShieldBubbleGeometry#NO_GROUND}.
      */
-    private static void appendPatch(
-            BufferBuilder buffer, Matrix4f pose, ShieldRippleGeometry.Patch patch,
-            ShieldRippleSpec spec) {
-        ShieldRippleLayers layers = spec.layers();
-        // A layer at intensity zero is skipped outright rather than drawn at the palette's alpha
-        // floor: the floor exists so a damped effect stays visible, not so a finished one does.
-        if (layers.glowIntensity() > 0.0) {
-            appendSquare(buffer, pose, patch.glow(), layers.glowColorArgb());
-        }
-        if (spec.intensity() > 0.0) {
-            appendBand(buffer, pose, patch, spec.colorArgb());
-        }
-        if (layers.coreIntensity() > 0.0) {
-            appendSquare(buffer, pose, patch.core(), layers.coreColorArgb());
-        }
-    }
-
-    private static void appendBand(
-            BufferBuilder buffer, Matrix4f pose, ShieldRippleGeometry.Patch patch, int argb) {
-        float alpha = alphaOf(argb);
-        float red = redOf(argb);
-        float green = greenOf(argb);
-        float blue = blueOf(argb);
-        int rows = patch.rings() - 1;
-        for (int row = 0; row < rows; row++) {
-            int inner = row;
-            int outer = row + 1;
-            // The leading edge is brightest and the trailing edge faintest, interpolated across
-            // the rows, so the bow carries the same wavefront gradient the flat band had.
-            float innerAlpha = alpha * edgeAlpha(inner, rows);
-            float outerAlpha = alpha * edgeAlpha(outer, rows);
-            for (int i = 0; i < patch.segments(); i++) {
-                int next = i + 1;
-                ringVertex(buffer, pose, patch, inner, i, red, green, blue, innerAlpha);
-                ringVertex(buffer, pose, patch, outer, i, red, green, blue, outerAlpha);
-                ringVertex(buffer, pose, patch, outer, next, red, green, blue, outerAlpha);
-                ringVertex(buffer, pose, patch, inner, next, red, green, blue, innerAlpha);
+    private static double groundUnder(ClientLevel level, Matrix4dc shipToWorld, BlockRegion extent) {
+        double keel = extent.min().y();
+        double midX = (extent.min().x() + extent.max().x() + 1) / 2.0;
+        double midZ = (extent.min().z() + extent.max().z() + 1) / 2.0;
+        double[][] points = {
+            {midX, midZ},
+            {extent.min().x() + 1.5, extent.min().z() + 1.5}, {extent.max().x() - 0.5, extent.min().z() + 1.5},
+            {extent.min().x() + 1.5, extent.max().z() - 0.5}, {extent.max().x() - 0.5, extent.max().z() - 0.5},
+        };
+        double ground = ShieldBubbleGeometry.NO_GROUND;
+        Vector3d at = new Vector3d();
+        BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
+        for (double[] point : points) {
+            shipToWorld.transformPosition(at.set(point[0], keel, point[1]));
+            int x = (int) Math.floor(at.x);
+            int z = (int) Math.floor(at.z);
+            int top = (int) Math.floor(at.y - 0.01);
+            for (int y = top; y > top - GROUND_PROBE_DEPTH; y--) {
+                probe.set(x, y, z);
+                if (!level.getBlockState(probe).getCollisionShape(level, probe).isEmpty()) {
+                    ground = Math.max(ground, y + 1.0);
+                    break;
+                }
             }
         }
+        return ground;
     }
 
-    private static float edgeAlpha(int ring, int rows) {
-        return TRAILING_EDGE_ALPHA + (1.0f - TRAILING_EDGE_ALPHA) * ring / rows;
-    }
-
-    private static void ringVertex(
-            BufferBuilder buffer,
-            Matrix4f pose,
-            ShieldRippleGeometry.Patch patch,
-            int ring,
-            int index,
-            float red,
-            float green,
-            float blue,
-            float alpha) {
-        vertex(buffer, pose,
-                patch.x(ring, index), patch.y(ring, index), patch.z(ring, index),
-                ShieldFieldAtlas.u(patch.fieldS(ring, index)),
-                ShieldFieldAtlas.latticeV(patch.fieldT(ring, index)),
-                red, green, blue, alpha);
-    }
-
-    private static void appendSquare(
-            BufferBuilder buffer, Matrix4f pose, ShieldRippleGeometry.Square square, int argb) {
-        float alpha = alphaOf(argb);
-        float red = redOf(argb);
-        float green = greenOf(argb);
-        float blue = blueOf(argb);
-        for (int corner = 0; corner < 4; corner++) {
-            vertex(buffer, pose,
-                    square.x(corner), square.y(corner), square.z(corner),
-                    ShieldFieldAtlas.discU(corner), ShieldFieldAtlas.discV(corner),
-                    red, green, blue, alpha);
+    /**
+     * One draw of quads with one texture.
+     *
+     * @param disc whether {@code t} is mapped into the atlas's disc tile rather than used as it is
+     */
+    private static void draw(Matrix4f pose, ResourceLocation texture, List<ShieldBubbleGeometry.Vertex> vertices,
+            boolean disc) {
+        if (vertices.isEmpty()) {
+            return;
         }
-    }
-
-    private static void vertex(
-            BufferBuilder buffer,
-            Matrix4f pose,
-            double x,
-            double y,
-            double z,
-            float u,
-            float v,
-            float red,
-            float green,
-            float blue,
-            float alpha) {
-        buffer.vertex(pose, (float) x, (float) y, (float) z)
-                .uv(u, v)
-                .color(red, green, blue, alpha)
-                .endVertex();
-    }
-
-    private static float alphaOf(int argb) {
-        return ((argb >>> 24) & 0xFF) / 255.0f;
-    }
-
-    private static float redOf(int argb) {
-        return ((argb >> 16) & 0xFF) / 255.0f;
-    }
-
-    private static float greenOf(int argb) {
-        return ((argb >> 8) & 0xFF) / 255.0f;
-    }
-
-    private static float blueOf(int argb) {
-        return (argb & 0xFF) / 255.0f;
+        RenderSystem.setShaderTexture(0, texture);
+        Tesselator tesselator = Tesselator.getInstance();
+        BufferBuilder buffer = tesselator.getBuilder();
+        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+        try {
+            for (ShieldBubbleGeometry.Vertex each : vertices) {
+                float v = disc
+                        ? ShieldFieldAtlas.DISC_V0 + (ShieldFieldAtlas.DISC_V1 - ShieldFieldAtlas.DISC_V0) * each.t()
+                        : each.t();
+                int argb = each.argb();
+                buffer.vertex(pose, each.x(), each.y(), each.z())
+                        .uv(each.s(), v)
+                        .color(((argb >> 16) & 0xFF) / 255.0f, ((argb >> 8) & 0xFF) / 255.0f, (argb & 0xFF) / 255.0f,
+                                ((argb >>> 24) & 0xFF) / 255.0f)
+                        .endVertex();
+            }
+        } finally {
+            tesselator.end();
+        }
     }
 
     private static double clampUnit(float value) {

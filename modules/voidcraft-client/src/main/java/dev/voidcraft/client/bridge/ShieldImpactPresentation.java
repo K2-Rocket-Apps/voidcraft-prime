@@ -18,7 +18,7 @@ import java.util.Objects;
  * {@link #statusKey}) live here so one severity value drives both, matching the issue's
  * requirement that exterior and interior feedback show the same authoritative outcome. Which
  * engine hook actually renders a ripple mesh, a console flash, or an alarm sample is left to the
- * adapters that own one: {@code ShieldRippleGeometry} in {@code voidcraft-adapter-vs-client} owns
+ * adapters that own one: {@code ShieldBubbleGeometry} in {@code voidcraft-adapter-vs-client} owns
  * the transform and {@code ShieldFieldRenderer} in {@code voidcraft-adapter-fabric-client} owns
  * the buffer, and neither re-decides an intensity or a damping that is decided here.
  *
@@ -37,7 +37,7 @@ public final class ShieldImpactPresentation {
     private static final double CORE_RADIUS_FRACTION = 0.35;
 
     /** How much of the flash intensity the residual glow holds. */
-    private static final double RESIDUAL_GLOW_FRACTION = 0.35;
+    private static final double RESIDUAL_GLOW_FRACTION = 0.55;
 
     /** Ticks one full pulse of the sustained-overload flicker takes. */
     private static final int OVERLOAD_FLICKER_PERIOD_TICKS = 7;
@@ -150,6 +150,44 @@ public final class ShieldImpactPresentation {
     }
 
     /**
+     * How much of the struck section's brightness it gives up over the band's lifetime, before the
+     * glow tail takes it the rest of the way: the section flares with the hit and eases as the
+     * wavefront crosses it, rather than holding flat and then fading.
+     */
+    public static final double SHELL_EASE = 0.35;
+
+    /**
+     * How far the expanding band reaches, as a fraction of the face's ripple cap.
+     *
+     * <p>Every drawable severity reaches a visible distance — a light hit is still a ring you can
+     * see crossing the field, not a pinprick — and a heavier one reaches further, so radius still
+     * reads severity alongside colour. {@code NONE} reaches nowhere.
+     *
+     * @param severity the committed outcome
+     * @return the reach, in {@code [0, 1]}
+     */
+    public static double bandReach(ShieldImpactSeverity severity) {
+        Objects.requireNonNull(severity, "severity");
+        double base = baseIntensity(severity);
+        return base <= 0.0 ? 0.0 : 0.45 + 0.55 * base;
+    }
+
+    /**
+     * How much of the face the struck section of field lights up, as a fraction of the ripple cap.
+     *
+     * <p>Wider than the band, so the band crosses a lit section of lattice as it spreads — the
+     * section of shield the reference art draws around a hit — and still one face's patch.
+     *
+     * @param severity the committed outcome
+     * @return the reach, in {@code [0, 1]}
+     */
+    public static double shellReach(ShieldImpactSeverity severity) {
+        Objects.requireNonNull(severity, "severity");
+        double base = baseIntensity(severity);
+        return base <= 0.0 ? 0.0 : 0.6 + 0.4 * base;
+    }
+
+    /**
      * Whether the region's exterior field should render a collapse-specific effect rather than an
      * ordinary ripple.
      *
@@ -203,8 +241,8 @@ public final class ShieldImpactPresentation {
     /**
      * Half-size of the impact core in {@code [0, 1]}, relative to the face's ripple cap.
      *
-     * <p>Strictly smaller than {@link #rippleRadius} for every drawable severity, so the core
-     * always sits inside the band's final extent rather than being the band.
+     * <p>Strictly smaller than {@link #bandReach} for every drawable severity, so the core always
+     * sits inside the band's final extent rather than being the band.
      *
      * @param severity the committed outcome
      * @return the core radius scalar
@@ -415,5 +453,170 @@ public final class ShieldImpactPresentation {
             case OVERLOAD -> 0.85;
             case COLLAPSE -> 1.0;
         };
+    }
+
+    // ------------------------------------------------------------------ the bubble (ADR-0063 D10)
+
+    /** Ticks an impact's ring takes to spread from the hit to its reach. */
+    public static final int BUBBLE_SPREAD_TICKS = 12;
+
+    /** Ticks an impact lights the bubble for, spread and fade together. */
+    public static final int BUBBLE_IMPACT_TICKS = 26;
+
+    /** Ticks a collapse flickers the whole bubble before it has gone. */
+    public static final int BUBBLE_COLLAPSE_TICKS = 60;
+
+    /** Ticks a recovery takes to re-form the bubble outward from the face that fell, and fade. */
+    public static final int BUBBLE_RECOVERY_TICKS = 34;
+
+    /** A strained face's glow on the bubble, as a share of its patch's own pulsing intensity. */
+    public static final double STRAIN_BUBBLE_SHARE = 0.45;
+
+    /**
+     * The collapse flicker, as alternating on and off ticks: steady at first, sputtering out, every
+     * beat at least two ticks so it reads as flickering at any frame rate a client runs at. The last
+     * stretch past the pattern is the bubble fading from its last flash.
+     */
+    private static final int[] COLLAPSE_FLICKER = {5, 3, 4, 3, 5, 4, 3, 5, 2, 6, 2, 8};
+
+    /** How much of the bubble stays lit between flickers: it flickers in and out, not on and off. */
+    private static final double COLLAPSE_FLICKER_FLOOR = 0.12;
+
+    /**
+     * How far round the bubble an impact of a severity spreads before it dies, as a fraction of the
+     * way round: a glancing hit lights a patch, a heavy one a good part of that side, and only a
+     * collapse lights the whole shell. Never 1 for an absorbed hit.
+     *
+     * @param severity the committed severity
+     * @return the reach, {@code (0, 1)}
+     */
+    public static double bubbleReach(ShieldImpactSeverity severity) {
+        Objects.requireNonNull(severity, "severity");
+        return switch (severity) {
+            case NONE -> 0.10;
+            case WEAK -> 0.15;
+            case HEAVY -> 0.27;
+            case OVERLOAD -> 0.40;
+            case COLLAPSE -> 0.55;
+        };
+    }
+
+    /**
+     * How bright an impact lights the field around it at its start, by severity: kept low, so the
+     * bubble reads as a thin energy field rather than a glowing dome.
+     *
+     * @param severity the committed severity
+     * @param config the viewer's accessibility settings
+     * @return the peak brightness, {@code [0, 1]}
+     */
+    public static double bubblePeak(ShieldImpactSeverity severity, AccessibilityConfig config) {
+        Objects.requireNonNull(severity, "severity");
+        Objects.requireNonNull(config, "config");
+        double peak = switch (severity) {
+            case NONE -> 0.35;
+            case WEAK -> 0.55;
+            case HEAVY -> 0.8;
+            case OVERLOAD, COLLAPSE -> 1.0;
+        };
+        return config.flashReduced() ? peak * 0.6 : peak;
+    }
+
+    /**
+     * How bright the bubble burns right at the point of impact, by severity: well above the field
+     * around it, so the hit itself is unmistakable while the rest of the shell stays thin.
+     *
+     * @param severity the committed severity
+     * @param config the viewer's accessibility settings
+     * @return the peak brightness, {@code [0, 1]}
+     */
+    public static double bubbleHotSpot(ShieldImpactSeverity severity, AccessibilityConfig config) {
+        Objects.requireNonNull(severity, "severity");
+        Objects.requireNonNull(config, "config");
+        double peak = switch (severity) {
+            case NONE -> 0.5;
+            case WEAK -> 0.75;
+            case HEAVY -> 0.95;
+            case OVERLOAD, COLLAPSE -> 1.0;
+        };
+        return config.flashReduced() ? peak * 0.6 : peak;
+    }
+
+    /**
+     * How far an impact's ring has travelled, as a share of its reach: fast out of the hit and
+     * slowing as it spreads, like a wave losing energy.
+     *
+     * @param ticks ticks since the hit, with the partial tick
+     * @return {@code [0, 1]}
+     */
+    public static double bubbleSpread(double ticks) {
+        double t = Math.max(0.0, Math.min(1.0, ticks / BUBBLE_SPREAD_TICKS));
+        return 1.0 - (1.0 - t) * (1.0 - t);
+    }
+
+    /**
+     * An impact's brightness on the bubble as it fades.
+     *
+     * @param ticks ticks since the hit
+     * @return {@code [0, 1]} of its peak
+     */
+    public static double bubbleImpactFade(double ticks) {
+        double t = Math.max(0.0, Math.min(1.0, ticks / BUBBLE_IMPACT_TICKS));
+        return Math.pow(1.0 - t, 1.3);
+    }
+
+    /**
+     * The whole bubble's brightness through a collapse: flashing in and out on a fixed, deterministic
+     * pattern that sputters out, then fading. Reduced flash replaces the flicker with one steady fade.
+     *
+     * @param ticks ticks since the face collapsed, with the partial tick
+     * @param config the viewer's accessibility settings
+     * @return {@code [0, 1]}
+     */
+    public static double collapseFlicker(double ticks, AccessibilityConfig config) {
+        Objects.requireNonNull(config, "config");
+        if (ticks < 0.0 || ticks >= BUBBLE_COLLAPSE_TICKS) {
+            return 0.0;
+        }
+        double decay = 1.0 - ticks / BUBBLE_COLLAPSE_TICKS;
+        if (config.flashReduced()) {
+            return 0.6 * decay;
+        }
+        double elapsed = 0.0;
+        boolean on = true;
+        for (int span : COLLAPSE_FLICKER) {
+            if (ticks < elapsed + span) {
+                return on ? decay : COLLAPSE_FLICKER_FLOOR * decay;
+            }
+            elapsed += span;
+            on = !on;
+        }
+        return 0.5 * decay;
+    }
+
+    /**
+     * How far a recovery has re-formed the bubble outward from the face that came back.
+     *
+     * @param ticks ticks since the recovery
+     * @return {@code [0, 1]} of the way round
+     */
+    public static double recoverySpread(double ticks) {
+        double t = Math.max(0.0, Math.min(1.0, ticks / (BUBBLE_RECOVERY_TICKS * 0.6)));
+        return 1.0 - (1.0 - t) * (1.0 - t);
+    }
+
+    /**
+     * The re-forming bubble's brightness: up as it spreads, then away.
+     *
+     * @param ticks ticks since the recovery
+     * @param config the viewer's accessibility settings
+     * @return {@code [0, 1]}
+     */
+    public static double recoveryBubbleFade(double ticks, AccessibilityConfig config) {
+        Objects.requireNonNull(config, "config");
+        if (ticks < 0.0 || ticks >= BUBBLE_RECOVERY_TICKS) {
+            return 0.0;
+        }
+        double level = Math.sin(Math.PI * ticks / BUBBLE_RECOVERY_TICKS);
+        return config.flashReduced() ? 0.45 * level : 0.7 * level;
     }
 }

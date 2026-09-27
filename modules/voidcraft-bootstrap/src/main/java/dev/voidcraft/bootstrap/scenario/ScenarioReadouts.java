@@ -134,6 +134,18 @@ public final class ScenarioReadouts {
     }
 
     /**
+     * What the committed allocation did for one load this tick: its demand, what it was served,
+     * and why it was short. A load that demanded nothing this tick is not in the allocation.
+     *
+     * @param ship the ship
+     * @param component the load
+     * @return its share, or empty when it demanded nothing
+     */
+    public Optional<PowerConsumerShare> share(ShipKey ship, ComponentKey component) {
+        return systems.allocation().last(ship).map(view -> view.attached().get(component));
+    }
+
+    /**
      * Generation available to the network a component sits on.
      *
      * @param ship the ship
@@ -426,6 +438,42 @@ public final class ScenarioReadouts {
      */
     public ScenarioDamageLedger.Tally damage(ShipKey ship) {
         return systems.damage().tally(ship).orElse(ScenarioDamageLedger.Tally.NONE);
+    }
+
+    /**
+     * Every face of a ship's shield that has emitters, as one line a watcher can read at a glance:
+     * each face's charge against its capacity, or that it is down and how long until it recovers,
+     * followed by what the shield has absorbed while the run watched it.
+     *
+     * @param ship the ship
+     * @return the line
+     */
+    public String shieldSummary(ShipKey ship) {
+        Optional<ShieldBankSnapshot> bank = shields(ship);
+        if (bank.isEmpty()) {
+            return "no shield bank";
+        }
+        List<String> faces = new java.util.ArrayList<>();
+        for (ShieldRegion region : ShieldRegion.values()) {
+            ShieldRegionState state = bank.orElseThrow().regions().get(region);
+            if (state != null && !state.emitters().isEmpty()) {
+                faces.add(region + " " + CombatSteps.Impact.standing(state));
+            }
+        }
+        ScenarioDamageLedger.ShieldTally tally = shieldTally(ship);
+        return (faces.isEmpty() ? "no emitters" : String.join(" | ", faces))
+                + (tally.hits() == 0 ? "" : "; " + tally.hits() + " hits taken, " + tally.absorbed() + " absorbed, "
+                        + tally.collapses() + " collapse(s)");
+    }
+
+    /**
+     * The shield impacts committed on a ship the run watches, in the shield system's own numbers.
+     *
+     * @param ship the ship
+     * @return its tally, none when it is not watched
+     */
+    public ScenarioDamageLedger.ShieldTally shieldTally(ShipKey ship) {
+        return systems.damage().shieldTally(ship);
     }
 
     /**
