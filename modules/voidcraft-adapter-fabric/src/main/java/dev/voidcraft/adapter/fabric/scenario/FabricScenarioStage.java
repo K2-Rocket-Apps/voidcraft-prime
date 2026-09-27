@@ -124,7 +124,8 @@ public final class FabricScenarioStage implements ScenarioStage {
                 stage.joined(handler.getPlayer());
             }
         });
-        PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, blockEntity) -> !guarded(level, player, pos));
+        PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, blockEntity) ->
+                !guarded(level, player, pos));
         AttackBlockCallback.EVENT.register((player, level, hand, pos, direction) ->
                 guarded(level, player, pos) ? InteractionResult.FAIL : InteractionResult.PASS);
         UseBlockCallback.EVENT.register((player, level, hand, hitResult) ->
