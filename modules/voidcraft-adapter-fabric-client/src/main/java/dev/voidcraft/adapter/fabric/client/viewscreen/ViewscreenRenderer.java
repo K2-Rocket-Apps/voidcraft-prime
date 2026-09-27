@@ -145,6 +145,11 @@ public final class ViewscreenRenderer {
         return TARGETS.poseForCamera(cameraKey);
     }
 
+    /** @return the ship whose tactical picture the full-screen view's current image of a camera carries */
+    public static Optional<Long> shipForCamera(long cameraKey) {
+        return TARGETS.shipForCamera(cameraKey);
+    }
+
     /** Package-local scheduler evidence for the capture harness and renderer tests. */
     static int eligiblePanelCount() {
         return TARGETS.eligiblePanelCount();

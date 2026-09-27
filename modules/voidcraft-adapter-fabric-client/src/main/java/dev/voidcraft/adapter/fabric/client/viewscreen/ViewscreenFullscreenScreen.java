@@ -144,13 +144,12 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
 
     /**
      * The full target read-out under the picture: the same {@link TargetStatus} the Tactical console
-     * shows, from the bridge tactical picture this player is shown, measured from the hull camera.
+     * shows, from the bridge tactical picture of the ship the panel is on — the ship the image's own
+     * overlay was drawn for, not whichever ship the viewer stands on — measured from the hull camera.
      */
     private void drawTargetLines(GuiGraphics graphics, int x, int y) {
         Minecraft minecraft = Minecraft.getInstance();
-        Optional<Long> ship = minecraft.player == null
-                ? Optional.empty()
-                : VsClientShipTransforms.shipCarrying(minecraft.player);
+        Optional<Long> ship = ViewscreenRenderer.shipForCamera(menu.cameraKey());
         Optional<TacticalPictureProjection> picture = ship.flatMap(TacticalPictureClientState::pictureFor);
         TargetStatus status;
         if (picture.isEmpty()) {

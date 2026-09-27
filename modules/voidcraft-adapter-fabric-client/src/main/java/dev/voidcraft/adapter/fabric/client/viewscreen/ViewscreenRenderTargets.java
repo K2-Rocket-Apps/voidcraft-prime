@@ -93,6 +93,7 @@ public final class ViewscreenRenderTargets {
             if (!retained) {
                 slot.panelId = 0L;
                 slot.cameraKey = 0L;
+                slot.shipId = 0L;
                 slot.pose = null;
                 slot.ready = false;
             }
@@ -130,6 +131,7 @@ public final class ViewscreenRenderTargets {
                 ViewscreenWorldRenderer.finish(slot.target);
             }
             slot.pose = candidate.pose;
+            slot.shipId = candidate.shipId;
             slot.fovDegrees = fov;
             slot.ready = true;
         }
@@ -175,6 +177,22 @@ public final class ViewscreenRenderTargets {
         for (Slot slot : slots) {
             if (slot.cameraKey == cameraKey && slot.ready && slot.pose != null) {
                 return Optional.of(slot.pose);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * The ship whose bridge tactical picture the full-screen view's current image of a camera carries:
+     * the ship the panel is on, which drew the image's overlay, not whichever ship the viewer stands on.
+     *
+     * @param cameraKey the server-selected camera
+     * @return the engine id of the last completed image's ship, or empty
+     */
+    public Optional<Long> shipForCamera(long cameraKey) {
+        for (Slot slot : slots) {
+            if (slot.cameraKey == cameraKey && slot.ready && slot.shipId != 0L) {
+                return Optional.of(slot.shipId);
             }
         }
         return Optional.empty();
@@ -344,6 +362,7 @@ public final class ViewscreenRenderTargets {
     private static final class Slot {
         private long panelId;
         private long cameraKey;
+        private long shipId;
         private TextureTarget target;
         private ViewscreenPose pose;
         private double fovDegrees = ViewscreenPose.VERTICAL_FOV_DEGREES;
@@ -356,6 +375,7 @@ public final class ViewscreenRenderTargets {
             if (changed) {
                 ready = false;
                 pose = null;
+                shipId = 0L;
             }
             panelId = nextPanelId;
             cameraKey = nextCameraKey;
