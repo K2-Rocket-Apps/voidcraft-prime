@@ -246,7 +246,7 @@ public final class ShieldBubblePreview {
     // ------------------------------------------------------------------ the script
 
     private static void script(Minecraft client) {
-        // Part one: the drone's real beam against her forward face, from off her starboard bow.
+        // Part one: the drone's real beam against her forward face, from off her port bow.
         STEPS.add(new Step("view", 40, () -> view(client, 44.0, 14.0, 30.0, 0.0, 2.0, 46.0)));
         STEPS.add(new Step("record", 20, () -> LOGGER.info("{} RUN", TAG)));
         for (int shot = 1; shot <= 7; shot++) {

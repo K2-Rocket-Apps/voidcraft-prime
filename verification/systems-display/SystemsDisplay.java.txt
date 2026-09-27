@@ -268,11 +268,11 @@ public final class SystemsDisplay {
         add("sensors", 60, () -> mode(client, 7));
         add("sensors", 2, () -> grab(client, "07-msd-sensors"));
 
-        // Drain her port face with synthetic hits in the shields mode: each hit lights the face, and
-        // the last one takes it down.
+        // Drain her port face (+X, ADR-0062) with synthetic hits in the shields mode: each hit lights
+        // the face, and the last one takes it down.
         add("shields-again", 40, () -> mode(client, 2));
         for (int i = 0; i < 6; i++) {
-            add("port-hit-" + i, i == 2 ? 13 : 12, () -> shieldHit(client, -24, 5, 12, 4000));
+            add("port-hit-" + i, i == 2 ? 13 : 12, () -> shieldHit(client, 24, 5, 12, 4000));
             if (i == 2) {
                 add("port-hit-flash", 2, () -> grab(client, "08-msd-shield-hit-flash"));
             }

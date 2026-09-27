@@ -19,7 +19,7 @@ source files back as they were, whatever happened.
 
 | Frames | Source | What it shows |
 |---|---|---|
-| `01-overhead-*`, `02-port-quarter-*`, `03-over-the-bow` | Real | The five corvettes laid on her from ahead, both beams, astern and the port quarter, firing in turn; her shields taking it, in the default blue |
+| `01-overhead-*`, `02-port-quarter-*`, `03-over-the-bow` | Real | The five corvettes laid on her from ahead, both beams, astern and her starboard quarter (the files keep the `port-quarter` name they were captured under before [ADR-0062](../../docs/decisions/0062-ship-handedness-port-is-plus-x.md)), firing in turn; her shields taking it, in the default blue |
 | `04-tactical-console`, `05-tactical-designated` | Real: the harness stands the player at her Tactical console, right-clicks it and presses its buttons | The console the player fights from, a contact designated |
 | `06-tactical-firing-*`, `07-tactical-after` | Real: the harness presses the console's fire button whenever the turret is ready | Her beam turret firing down the line at Corvette 1 |
 | `08-corvette-1-after`, `09-overhead-after` | Real | Corvette 1 out of the fight; the rest still firing |

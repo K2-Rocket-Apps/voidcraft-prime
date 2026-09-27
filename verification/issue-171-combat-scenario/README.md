@@ -1,5 +1,8 @@
 # Issue #171 — the first playable combat scenario: evidence
 
+> **Amended by [ADR-0062](../../docs/decisions/0062-ship-handedness-port-is-plus-x.md).** Where this
+> record names a side, face or flank, it uses the earlier convention that called `+X` starboard.
+
 This is the verification record for [Issue #171](https://github.com/CrazyMan28/voidcraft-prime/issues/171).
 The scenario itself — the ships, the crew, the sixteen beats and what each one means — is
 [`docs/combat-scenario.md`](../../docs/combat-scenario.md). The design decisions, and the four live

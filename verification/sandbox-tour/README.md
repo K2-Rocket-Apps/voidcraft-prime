@@ -18,9 +18,17 @@ output directory (default `build/reports/sandbox-tour/`), and the source tree is
 
 - Every console opens as its real screen on her bridge (Helm, Tactical, Science, Engineering,
   Captain, Damage Control), and the second Engineering console by the warp core.
-- The keys pressed act on this ship through the station pipeline: Helm Forward moves her (the log
-  records the metres), Tactical's Designate and Fire engage the drone, Science's Active mode changes
-  the array's mode, and Engineering's Target key moves the cores' target.
+- The keys pressed act on this ship through the station pipeline:
+  - Helm Forward moves her; the log records the metres, and how far she drifts in the three
+    seconds after All Stop.
+  - Helm Yaw → turns her to starboard. The log records the signed turn, negative to starboard, and
+    `/voidcraftdev inspect flight` twice while the key is held.
+  - Tactical's Designate and Fire engage the drone, and its Shields button turns the field green
+    and back to blue.
+  - Science's Active mode changes the array's mode.
+  - Engineering's Target key moves the cores' target.
+  - The Captain's display answers its mode keys: Power, Weapons and Sensors, then back to the
+    Overview.
 - The main viewscreen shows the nose hull camera's picture.
 
 ## What it does not prove

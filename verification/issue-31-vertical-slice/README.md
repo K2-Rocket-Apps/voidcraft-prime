@@ -1,5 +1,8 @@
 # Issue #31 — the end-to-end torpedo cascade
 
+> **Amended by [ADR-0062](../../docs/decisions/0062-ship-handedness-port-is-plus-x.md).** Where this
+> record names a side, face or flank, it uses the earlier convention that called `+X` starboard.
+
 What this directory records is one question: does a torpedo drive the whole chain
 through the production path, or does the chain only look connected because each
 subsystem was tested against a stub of its neighbour?

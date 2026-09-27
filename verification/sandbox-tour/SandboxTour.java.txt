@@ -66,6 +66,9 @@ public final class SandboxTour {
     private static int originY;
     private static int originZ;
     private static Vector3d startedAt;
+    private static Vector3d stoppedAt;
+    private static double startedHeading = Double.NaN;
+    private static volatile boolean listening;
 
     private SandboxTour() {
     }
@@ -74,6 +77,15 @@ public final class SandboxTour {
     public static void register() {
         LOGGER.info("{} harness installed", TAG);
         ClientTickEvents.END_CLIENT_TICK.register(SandboxTour::tick);
+        // The server's own answers to the inspect commands the tour types, kept in the log beside
+        // the frames, so a key that did nothing says why.
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (listening && !overlay) {
+                for (String line : message.getString().split("\n")) {
+                    LOGGER.info("{} reply: {}", TAG, line);
+                }
+            }
+        });
     }
 
     private enum Phase { TITLE, JOIN, START, FIND, RUN, DONE }
@@ -206,16 +218,16 @@ public final class SandboxTour {
             command(client, "gamemode spectator");
         });
         exterior(client, "01-exterior-bow-quarter", new double[] {-26, 14, 46}, new double[] {0, 3, 8});
-        exterior(client, "02-exterior-port-beam", new double[] {-40, 7, 4}, new double[] {0, 3, 4});
+        exterior(client, "02-exterior-starboard-beam", new double[] {-40, 7, 4}, new double[] {0, 3, 4});
         exterior(client, "03-exterior-stern-quarter", new double[] {24, 13, -40}, new double[] {0, 4, -6});
         exterior(client, "04-exterior-dorsal", new double[] {-6, 42, 4}, new double[] {0, 0, 5});
         exterior(client, "04b-exterior-bow-low", new double[] {-20, 5, 44}, new double[] {0, 4, 4});
-        exterior(client, "04c-exterior-starboard-high", new double[] {36, 24, -6}, new double[] {0, 3, 2});
+        exterior(client, "04c-exterior-port-high", new double[] {36, 24, -6}, new double[] {0, 3, 2});
         exterior(client, "05-exterior-drone-ahead", new double[] {-24, 16, 12}, new double[] {0, 4, 90});
         exterior(client, "05b-exterior-drone-close", new double[] {-16, 12, 104}, new double[] {0, 6, 124});
         interior(client, "06-bridge-forward", new double[] {0, 2.0, 10.4}, new double[] {0, 4, 18});
-        interior(client, "07-bridge-port-stations", new double[] {3, 2.0, 13.5}, new double[] {-5, 2.7, 12.5});
-        interior(client, "08-bridge-starboard-stations", new double[] {-3, 2.0, 13.5}, new double[] {5, 2.7, 12.5});
+        interior(client, "07-bridge-starboard-stations", new double[] {3, 2.0, 13.5}, new double[] {-5, 2.7, 12.5});
+        interior(client, "08-bridge-port-stations", new double[] {-3, 2.0, 13.5}, new double[] {5, 2.7, 12.5});
         interior(client, "09-engineering-warp-core", new double[] {4, 2.0, -3}, new double[] {0, 3, -8});
         interior(client, "10-midships-airlock", new double[] {2, 2.0, 2}, new double[] {-5, 2.7, 4.5});
 
@@ -232,6 +244,16 @@ public final class SandboxTour {
                 new int[] {BridgeStationBlockEntityIds.SCIENCE_ACTIVE});
         console(client, "13-captain-console", "voidcraft:captain_console",
                 new double[] {0.5, 2.0, 11.2}, new int[] {0, 2, 12}, Direction.NORTH, new int[0]);
+        // The Captain's Master Systems Display is read-only; its modes are chosen with the number keys.
+        add("13-captain-reopen", 30, () -> use(client, new int[] {0, 2, 12}, Direction.NORTH));
+        add("13-captain-power", 50, () -> key(client, GLFW.GLFW_KEY_3));
+        add("13-captain-power", 2, () -> grab(client, "13b-captain-msd-power"));
+        add("13-captain-weapons", 50, () -> key(client, GLFW.GLFW_KEY_4));
+        add("13-captain-weapons", 2, () -> grab(client, "13c-captain-msd-weapons"));
+        add("13-captain-sensors", 60, () -> key(client, GLFW.GLFW_KEY_7));
+        add("13-captain-sensors", 2, () -> grab(client, "13d-captain-msd-sensors"));
+        add("13-captain-overview", 4, () -> key(client, GLFW.GLFW_KEY_1));
+        add("13-captain-close", 30, () -> client.player.closeContainer());
         console(client, "14-damage-control-console", "voidcraft:damage_control_console",
                 new double[] {-4.0, 2.0, 11.5}, new int[] {-5, 2, 11}, Direction.EAST, new int[0]);
         console(client, "15-viewport", "voidcraft:viewport",
@@ -243,6 +265,10 @@ public final class SandboxTour {
         add("16-tactical-fire", 60, () -> press(client, BridgeStationBlockEntityIds.WEAPON_FIRE));
         add("16-tactical-fire", 6, () -> press(client, BridgeStationBlockEntityIds.WEAPON_FIRE));
         add("16-tactical-fire", 2, () -> grab(client, "16-tactical-console-fired"));
+        // Her field colour, set from this console (ADR-0060 D13): green, then back to blue.
+        add("16-tactical-green", 30, () -> press(client, BridgeStationBlockEntityIds.SHIELDS_GREEN));
+        add("16-tactical-green", 2, () -> grab(client, "16b-tactical-shields-green"));
+        add("16-tactical-blue", 20, () -> press(client, BridgeStationBlockEntityIds.SHIELDS_BLUE));
         add("16-tactical-close", 4, () -> client.player.closeContainer());
         add("17-viewscreen-look", 30, () -> stand(client, new double[] {0.5, 2.0, 14.5}, new double[] {0.5, 4.0, 18}));
         add("17-viewscreen", 2, () -> grab(client, "17-main-viewscreen"));
@@ -262,6 +288,35 @@ public final class SandboxTour {
             Optional<Vector3d> now = shipWorld(client, 0, 3, 0);
             LOGGER.info("{} helm moved the Endeavour {} m", TAG, startedAt == null || now.isEmpty() ? "?"
                     : String.format(Locale.ROOT, "%.2f", startedAt.distance(now.get())));
+            stoppedAt = now.orElse(null);
+        });
+        // Whether she is still sliding three seconds after All Stop: what her pad lets her keep.
+        add("19-helm-drift", 60, () -> {
+            Optional<Vector3d> now = shipWorld(client, 0, 3, 0);
+            LOGGER.info("{} helm drift after All Stop {} m in 3 s", TAG, stoppedAt == null || now.isEmpty() ? "?"
+                    : String.format(Locale.ROOT, "%.2f", stoppedAt.distance(now.get())));
+        });
+        // And a turn: Yaw → for four seconds, All Stop, and measure which way and how far her bow swung.
+        add("19-helm-turn", 30, () -> {
+            startedHeading = heading(client);
+            listening = true;
+            press(client, BridgeStationBlockEntityIds.HELM_YAW);
+        });
+        add("19-helm-turn-inspect", 40, () -> command(client, "voidcraftdev inspect flight here"));
+        add("19-helm-turning", 2, () -> grab(client, "19b-helm-console-turning"));
+        add("19-helm-turn-inspect", 40, () -> command(client, "voidcraftdev inspect flight here"));
+        add("19-helm-turn-stop", 60, () -> {
+            listening = false;
+            press(client, BridgeStationBlockEntityIds.HELM_ALL_STOP);
+        });
+        add("19-helm-turn-report", 4, () -> {
+            double now = heading(client);
+            // Signed: negative is the bow swinging toward world -X from her starting heading — to
+            // starboard, which is what Yaw → asks for.
+            LOGGER.info("{} helm turned the Endeavour {} degrees", TAG, Double.isNaN(startedHeading)
+                    || Double.isNaN(now) ? "?" : String.format(Locale.ROOT, "%.3f",
+                            Math.toDegrees(Math.atan2(Math.sin(now - startedHeading),
+                                    Math.cos(now - startedHeading)))));
             client.player.closeContainer();
         });
         // The airlock, from outside: walk up to the outer door, then step into the lock.
@@ -374,11 +429,33 @@ public final class SandboxTour {
         LOGGER.info("{} shot {}", TAG, name);
     }
 
+    /** Her heading: the world bearing of her +Z axis, radians. */
+    private static double heading(Minecraft client) {
+        Optional<Vector3d> stern = shipWorld(client, 0, 3, 0);
+        Optional<Vector3d> bow = shipWorld(client, 0, 3, 10);
+        if (stern.isEmpty() || bow.isEmpty()) {
+            return Double.NaN;
+        }
+        return Math.atan2(bow.get().x - stern.get().x, bow.get().z - stern.get().z);
+    }
+
+    /** Presses a key on the open screen, as a player does. */
+    private static void key(Minecraft client, int key) {
+        if (client.screen != null) {
+            boolean taken = client.screen.keyPressed(key, 0, 0);
+            LOGGER.info("{} key {} -> {}", TAG, key, taken);
+        }
+    }
+
     /** The console key ids, from {@code BridgeStationBlockEntity}. */
     private static final class BridgeStationBlockEntityIds {
         static final int TARGET_DOWN = 6;
         static final int HELM_FORWARD = 10;
+        /** Yaw → since ADR-0062: the bow swings to starboard, toward world -X from her starting heading. */
+        static final int HELM_YAW = 16;
         static final int HELM_ALL_STOP = 18;
+        static final int SHIELDS_BLUE = 70;
+        static final int SHIELDS_GREEN = 71;
         static final int WEAPON_FIRE = 32;
         static final int DESIGNATE_NEXT = 37;
         static final int SCIENCE_ACTIVE = 41;
