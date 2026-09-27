@@ -272,6 +272,7 @@ final class ScenarioHarness {
     final ShieldPowerSystem shieldPower;
     final ShieldTickDriver shieldDriver;
     final DamageProtectionRuntime protection;
+    final DamageState damageState = new DamageState(DamageRuntimeConfig.defaults());
     final DamageEngine damage;
     final DamageTickDriver damageDriver;
     final CompartmentTopologySystem atmosphere;
@@ -389,7 +390,7 @@ final class ScenarioHarness {
         damage = new DamageEngine(
                 world.directory(), world.state(), world.blocks(), registry, shields, shieldPower,
                 ProductionMaterialCatalog.create(), DamageConfig.defaults(DamageTier.S), protection.policy(),
-                new DamageState(DamageRuntimeConfig.defaults()),
+                damageState,
                 new dev.voidcraft.domain.component.BoundedInvalidationQueue(256), Optional.of(journal));
         damageDriver = new DamageTickDriver(damage);
         world.lifecycle().addLifecycleListener(damage);

@@ -81,7 +81,8 @@ public final class BridgeReadoutEntitlements {
                     permissions.allows(session.role(), CommandDomain.DAMAGE_CONTROL),
                     permissions.allows(session.role(), CommandDomain.SHIELDS),
                     permissions.allows(session.role(), CommandDomain.WEAPONS),
-                    permissions.allows(session.role(), CommandDomain.SENSORS)));
+                    permissions.allows(session.role(), CommandDomain.SENSORS),
+                    permissions.allows(session.role(), CommandDomain.COMMAND)));
         }
         return List.copyOf(observers);
     }

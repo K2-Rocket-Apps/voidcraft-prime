@@ -239,7 +239,7 @@ class TacticalReadinessCoordinatorTest {
     private static BridgeReadoutCoordinator.Observer observer(long id, boolean weaponsPermitted) {
         return new BridgeReadoutCoordinator.Observer(
                 id, new StationId(id), ObserverRelation.OWNER,
-                !weaponsPermitted, false, false, true, weaponsPermitted, false);
+                !weaponsPermitted, false, false, true, weaponsPermitted, false, false);
     }
 
     /** Counts how often a hull's power allocation is asked for: each ask is one projection. */

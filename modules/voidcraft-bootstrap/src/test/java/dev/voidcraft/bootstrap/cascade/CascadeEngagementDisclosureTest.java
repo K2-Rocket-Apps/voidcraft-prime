@@ -163,12 +163,16 @@ class CascadeEngagementDisclosureTest {
     }
 
     @Test
-    @DisplayName("and on the wire: the only seat sent decompression state was the Resolute's Damage Control")
+    @DisplayName("and on the wire: only Damage Control was sent decompression state, and nobody the systems display")
     void theWireAgrees() {
         wire.totals().forEach((actor, channels) -> {
             boolean damageControl = actor == CascadeCombat.DAMAGE_CONTROLLER.value();
             assertEquals(damageControl, channels.containsKey(CascadeEngagementWire.Channel.DECOMPRESSION),
                     "actor " + actor + " channels " + channels.keySet());
+            // ADR-0061: neither ship seats a Captain, and nothing but COMMAND entitles a seat to the
+            // whole-ship systems display, so no seat in this fight is ever sent one.
+            assertFalse(channels.containsKey(CascadeEngagementWire.Channel.SHIP_SYSTEMS),
+                    "actor " + actor + " holds no COMMAND seat yet was sent " + channels.keySet());
         });
     }
 }

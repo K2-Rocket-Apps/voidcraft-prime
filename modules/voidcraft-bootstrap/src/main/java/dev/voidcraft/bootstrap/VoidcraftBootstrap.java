@@ -240,6 +240,7 @@ import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.replication.lock.LockProjector;
 import dev.voidcraft.replication.sensor.ContactProjector;
 import dev.voidcraft.replication.sensor.ScienceProjector;
+import dev.voidcraft.replication.systems.ShipSystemsSources;
 import dev.voidcraft.domain.station.StationCommandBus;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
@@ -990,9 +991,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // The same committed state BridgeStatusSourceImpl encodes into the vanilla console arrays
         // also travels as a role-scoped Voidcraft packet, so what a seat may see is decided by the
         // server's permission table rather than by which block a player is standing at.
+        // ADR-0061: the Captain's whole-ship systems display travels on the same entitlement frame,
+        // projected from the systems the server already holds and nothing computed for it.
+        ShipSystemsSources shipSystems = new ShipSystemsSources(
+                registry, shields, power, allocation::last, reactors, atmosphereGas,
+                atmosphere::published, atmosphere::breachCells, damageState);
         BridgeReadoutReplicationHook bridgeReadouts = new BridgeReadoutReplicationHook(
                 server, ships, stationProtocol, bridgeAlerts, helm, registry, reactors, stations,
-                shields, hazards, repairs, shieldPower, allocation);
+                shields, hazards, repairs, shieldPower, allocation, shipSystems);
         // Issue #161: the typed ship alerts, aggregated before they are projected, routed by the
         // station permission table, and delivered to seated crew and to crew standing aboard.
         ShipAlertReplicationHook shipAlertReplication = new ShipAlertReplicationHook(

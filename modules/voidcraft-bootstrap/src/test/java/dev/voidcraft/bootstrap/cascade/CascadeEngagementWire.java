@@ -43,6 +43,9 @@ import dev.voidcraft.replication.sensor.ContactProjector;
 import dev.voidcraft.replication.sensor.ScienceProjector;
 import dev.voidcraft.replication.sensor.ScienceReportCadence;
 import dev.voidcraft.replication.tactical.TacticalReadinessCoordinator;
+import dev.voidcraft.replication.systems.ShipSystemsCoordinator;
+import dev.voidcraft.replication.systems.ShipSystemsSources;
+import dev.voidcraft.contract.systems.ShipSystemsProjection;
 import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import dev.voidcraft.domain.targeting.TargetSolutionTuning;
 import java.util.ArrayList;
@@ -65,8 +68,9 @@ import java.util.Set;
  * the commit, in P9, and the fight is the same with it attached or not
  * ({@code CascadeEngagementBudgetTest} asserts that).
  *
- * <p>Eight channels: the Science report, the bridge readout, Issue #162's Tactical readiness
- * report, Issue #161's ship alerts, the decompression state, shield impacts, weapon-fire tracers, and
+ * <p>Nine channels: the Science report, the bridge readout, Issue #162's Tactical readiness
+ * report, ADR-0061's whole-ship systems display, Issue #161's ship alerts, the decompression state,
+ * shield impacts, weapon-fire tracers, and
  * projectile snapshots and events. Not measured, and named rather than hidden: hull impact sparks
  * ({@code HullImpactBroadcastHook} needs a live server to resolve struck systems), thruster plumes,
  * point-defense volleys (neither ship fits a mount), and Valkyrien Skies' own traffic, which ADR-0003
@@ -81,6 +85,7 @@ final class CascadeEngagementWire {
         SHIP_ALERTS,
         DECOMPRESSION,
         TACTICAL_READINESS,
+        SHIP_SYSTEMS,
         SHIELD_IMPACT,
         WEAPON_FIRE,
         PROJECTILE
@@ -94,6 +99,8 @@ final class CascadeEngagementWire {
     private final ScienceReportCadence scienceCadence = new ScienceReportCadence();
     private final BridgeReadoutCoordinator bridgeCoordinator = new BridgeReadoutCoordinator();
     private final TacticalReadinessCoordinator readinessCoordinator = new TacticalReadinessCoordinator();
+    private final ShipSystemsCoordinator systemsCoordinator = new ShipSystemsCoordinator();
+    private final ShipSystemsSources systemsSources;
     private final ShipAlertCoordinator alertCoordinator = new ShipAlertCoordinator();
     private final DecompressionReplicationCoordinator decompressionCoordinator =
             new DecompressionReplicationCoordinator();
@@ -112,6 +119,9 @@ final class CascadeEngagementWire {
                 harness.alerts, harness.helm, harness.registry, harness.reactors,
                 combat.protocol, combat.stations, actor -> Optional.of("crew-" + actor.value()),
                 harness.shields, harness.hazards, combat.repairs, harness.shieldPower::last);
+        this.systemsSources = new ShipSystemsSources(
+                harness.registry, harness.shields, harness.power, harness.allocation::last, harness.reactors,
+                harness.gas, harness.atmosphere::published, harness.atmosphere::breachCells, harness.damageState);
         harness.addShieldEffectHook(new ShieldFailureEffectHook() {
             @Override
             public void onShieldImpact(ShieldImpactEvent event) {
@@ -196,6 +206,21 @@ final class CascadeEngagementWire {
                         return true;
                     }
                 }, sentScience::contains);
+        // ADR-0061's whole-ship systems display rides the same frame and hold-back, as the hook
+        // publishes it; only a seat holding COMMAND is sent it.
+        systemsCoordinator.publish(systemsSources, bridgeFrame, tick, new ShipSystemsCoordinator.Sink() {
+            @Override
+            public boolean send(long observerId, ShipKey ship, ShipSystemsProjection projection) {
+                add(observerId, Channel.SHIP_SYSTEMS, CascadeWire.encodeShipSystems(ship.value(), projection).length);
+                return true;
+            }
+
+            @Override
+            public boolean clear(long observerId, ShipKey ship) {
+                add(observerId, Channel.SHIP_SYSTEMS, CascadeWire.encodeShipSystemsClear(ship.value()).length);
+                return true;
+            }
+        }, sentScience::contains);
         alertCoordinator.publish(ship -> combat.shipAlerts.view(ship, tick),
                 ShipAlertEntitlements.frame(combat.protocol, ships, combat.aboard(), this::online), tick.tick(),
                 new ShipAlertCoordinator.Sink() {

@@ -1,0 +1,228 @@
+package dev.voidcraft.replication.systems;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.contract.systems.ShipSystemsProjection;
+import dev.voidcraft.contract.systems.SystemsCompartmentRow;
+import dev.voidcraft.contract.systems.SystemsComponentRow;
+import dev.voidcraft.contract.systems.SystemsHullDamage;
+import dev.voidcraft.contract.systems.SystemsShieldFace;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.power.PowerAllocationView;
+import dev.voidcraft.model.power.PowerConsumerShare;
+import dev.voidcraft.model.power.PowerDegradeReason;
+import dev.voidcraft.model.power.PowerPriority;
+import dev.voidcraft.model.power.PowerShedReason;
+import dev.voidcraft.model.shield.ShieldBankSnapshot;
+import dev.voidcraft.model.shield.ShieldFieldGeometry;
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.shield.ShieldRegionState;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** ADR-0061: the Captain's systems display is built from committed state, bounded, and quantised. */
+class ShipSystemsProjectorTest {
+
+    private final ShipSystemsFixture fixture = new ShipSystemsFixture();
+    private final ShipSystemsProjector projector = new ShipSystemsProjector();
+
+    @Test
+    @DisplayName("systems come before conduits, and the type table names each type once in first-use order")
+    void systemsBeforeConduits() {
+        ShipKey ship = fixture.admit(1);
+        fixture.register(ship, PowerTypes.CONDUIT, new BlockCell(1, 0, 0), 0);
+        fixture.register(ship, PowerTypes.CONDUIT, new BlockCell(2, 0, 0), 0);
+        fixture.register(ship, PowerTypes.GENERATOR, new BlockCell(0, 0, 0), 64);
+        fixture.register(ship, PowerTypes.CONSUMER, new BlockCell(3, 0, 0), 8);
+
+        ShipSystemsProjection projection = projector.project(fixture.sources(), ship);
+
+        assertEquals(List.of("voidcraft:power/generator", "voidcraft:power/consumer", "voidcraft:power/conduit"),
+                projection.types());
+        assertEquals(List.of(new BlockCell(0, 0, 0), new BlockCell(3, 0, 0), new BlockCell(1, 0, 0),
+                new BlockCell(2, 0, 0)), projection.components().stream().map(SystemsComponentRow::cell).toList());
+        assertEquals(0, projection.omittedComponents());
+    }
+
+    @Test
+    @DisplayName("health is the registry's, in display steps; a destroyed component reads zero")
+    void healthIsTheRegistrys() {
+        ShipKey ship = fixture.admit(2);
+        ComponentRecord consumer = fixture.register(ship, PowerTypes.CONSUMER, new BlockCell(0, 0, 0), 8);
+        assertEquals(1_000, row(projector.project(fixture.sources(), ship), consumer).healthPermille());
+
+        fixture.hurt(consumer, 37, ComponentOperatingState.DEGRADED);
+        SystemsComponentRow hurt = row(projector.project(fixture.sources(), ship), consumer);
+        assertEquals(370, hurt.healthPermille());
+        assertEquals(ComponentOperatingState.DEGRADED, hurt.state());
+
+        fixture.hurt(consumer, 0, ComponentOperatingState.DESTROYED);
+        SystemsComponentRow destroyed = row(projector.project(fixture.sources(), ship), consumer);
+        assertEquals(0, destroyed.healthPermille());
+        assertEquals(ComponentOperatingState.DESTROYED, destroyed.state());
+    }
+
+    @Test
+    @DisplayName("a consumer's feed and the hull's budget are the committed allocation's; a generator carries no feed")
+    void powerIsTheCommittedAllocation() {
+        ShipKey ship = fixture.admit(3);
+        ComponentRecord generator = fixture.register(ship, PowerTypes.GENERATOR, new BlockCell(0, 0, 0), 64);
+        ComponentRecord consumer = fixture.register(ship, PowerTypes.CONSUMER, new BlockCell(1, 0, 0), 8);
+        fixture.solvePower(ship);
+
+        ShipSystemsProjection projection = projector.project(fixture.sources(), ship);
+        assertTrue(row(projection, generator).power().isEmpty(), "a generator has no consumer share");
+        var feed = row(projection, consumer).power().orElseThrow();
+        assertEquals(8, feed.demandWatts());
+        assertTrue(feed.fed());
+        assertTrue(projection.power().available());
+        assertEquals(1, projection.power().networks());
+        assertEquals(64, projection.power().generationCapacityWatts());
+        assertEquals(8, projection.power().demandWatts());
+        assertEquals(8, projection.power().servedWatts());
+    }
+
+    @Test
+    @DisplayName("an adjacent load's share is read by its component key, and a shed share keeps its reason")
+    void attachedLoadIsReadByComponentKey() {
+        ShipKey ship = fixture.admit(4);
+        ComponentRecord mount = fixture.register(ship, PowerTypes.CONSUMER, new BlockCell(0, 0, 0), 8);
+        PowerConsumerShare shed = new PowerConsumerShare(
+                120_000, 33_000, PowerPriority.values()[0], PowerShedReason.values()[1]);
+        fixture.allocationOverride = hull -> Optional.of(new PowerAllocationView(
+                hull, 0L, PowerDegradeReason.values()[0], Map.of(), Map.of(), Map.of(mount.key(), shed), Map.of(),
+                0));
+
+        var feed = row(projector.project(fixture.sources(), ship), mount).power().orElseThrow();
+        assertEquals(120_000, feed.demandWatts());
+        assertEquals(280, feed.servedPermille(), "33 kW of 120 kW is 275 permille, to the nearest display step");
+        assertEquals(PowerShedReason.values()[1], feed.shed());
+        assertFalse(feed.fed());
+    }
+
+    @Test
+    @DisplayName("a hull larger than the component ceiling reports the excess instead of growing the packet")
+    void oversizedHullReportsOmissions() {
+        ShipKey ship = fixture.admit(5);
+        int total = ShipSystemsProjection.MAXIMUM_COMPONENTS + 9;
+        for (int i = 0; i < total; i++) {
+            fixture.register(ship, PowerTypes.CONDUIT, new BlockCell(i * 2, 0, 0), 0);
+        }
+        ShipSystemsProjection projection = projector.project(fixture.sources(), ship);
+        assertEquals(ShipSystemsProjection.MAXIMUM_COMPONENTS, projection.components().size());
+        assertEquals(9, projection.omittedComponents());
+    }
+
+    @Test
+    @DisplayName("shield faces are the bank's own snapshot: charge against capacity, raised, collapsed")
+    void shieldFacesAreTheBanks() {
+        ShipKey ship = fixture.admit(6);
+        assertTrue(projector.project(fixture.sources(), ship).shields().isEmpty(), "no bank, no faces");
+        Map<ShieldRegion, ShieldRegionState> regions = new EnumMap<>(ShieldRegion.class);
+        for (ShieldRegion region : ShieldRegion.values()) {
+            regions.put(region, new ShieldRegionState(region, 400.0, region.ordinal() == 0 ? 130.0 : 400.0,
+                    true, region.ordinal() == 1, 5.0, List.of()));
+        }
+        fixture.shields.install(new ShieldBankSnapshot(ship, 0L, ShieldFieldGeometry.standard(), regions));
+
+        List<SystemsShieldFace> faces = projector.project(fixture.sources(), ship).shields();
+        assertEquals(ShieldRegion.values().length, faces.size());
+        assertEquals(320, faces.get(0).chargePermille(), "130 of 400 is 325 permille, to the nearest display step");
+        assertEquals(400, faces.get(0).capacity());
+        assertTrue(faces.get(1).collapsed());
+        assertFalse(faces.get(1).holding());
+        assertTrue(faces.get(2).holding());
+    }
+
+    @Test
+    @DisplayName("hull damage is the most damaged of the damage state's entries, in cell order, with the total kept")
+    void hullDamageIsTheMostDamaged() {
+        ShipKey ship = fixture.admit(7);
+        List<BlockCell> cells = new ArrayList<>();
+        List<Integer> remaining = new ArrayList<>();
+        int total = ShipSystemsProjection.MAXIMUM_DAMAGE + 4;
+        for (int i = 0; i < total; i++) {
+            cells.add(new BlockCell(i, 0, 0));
+            // The four highest cells are the least damaged, so they are the four left out.
+            remaining.add(i < ShipSystemsProjection.MAXIMUM_DAMAGE ? 10 + i % 50 : 99);
+        }
+        fixture.damage(ship, cells, remaining);
+
+        ShipSystemsProjection projection = projector.project(fixture.sources(), ship);
+        assertEquals(total, projection.damagedBlocks());
+        assertEquals(ShipSystemsProjection.MAXIMUM_DAMAGE, projection.damage().size());
+        assertTrue(projection.damage().stream()
+                .noneMatch(row -> row.cell().x() >= ShipSystemsProjection.MAXIMUM_DAMAGE));
+        List<SystemsHullDamage> sorted = new ArrayList<>(projection.damage());
+        sorted.sort(Comparator.comparingInt((SystemsHullDamage row) -> row.cell().x()));
+        assertEquals(sorted, projection.damage(), "rows are in cell order so an unchanged hull compares equal");
+        assertEquals(100, projection.damage().get(0).integrityPermille());
+    }
+
+    @Test
+    @DisplayName("breach cells are the topology's durable ones, capped, with the excess counted")
+    void breachesAreCapped() {
+        ShipKey ship = fixture.admit(8);
+        List<BlockCell> breaches = new ArrayList<>();
+        for (int i = 0; i < ShipSystemsProjection.MAXIMUM_BREACHES + 6; i++) {
+            breaches.add(new BlockCell(i, 3, 0));
+        }
+        fixture.breaches.put(ship, breaches);
+        ShipSystemsProjection projection = projector.project(fixture.sources(), ship);
+        assertEquals(breaches.subList(0, ShipSystemsProjection.MAXIMUM_BREACHES), projection.breaches());
+        assertEquals(6, projection.omittedBreaches());
+    }
+
+    @Test
+    @DisplayName("a sealed room is reported with its air and the box its cells fill")
+    void sealedRoomHasItsBox() {
+        ShipKey ship = new ShipKey(9);
+        fixture.sealedBox(ship, new BlockCell(0, 0, 0), 6, 5, 4);
+
+        ShipSystemsProjection projection = projector.project(fixture.sources(), ship);
+        assertEquals(1, projection.compartments().size(), projection.compartments().toString());
+        SystemsCompartmentRow room = projection.compartments().get(0);
+        assertEquals(4 * 3 * 2, room.volumeCells());
+        assertEquals(Optional.of(BlockRegion.between(new BlockCell(1, 1, 1), new BlockCell(4, 3, 2))), room.bounds());
+        assertFalse(room.breached());
+        assertEquals(1, projector.retainedMeasurements());
+        projector.retain(java.util.Set.of());
+        assertEquals(0, projector.retainedMeasurements(), "a hull no longer published keeps no measurement");
+    }
+
+    @Test
+    @DisplayName("display steps: a positive part never reads as nothing, a partial one never as whole")
+    void displaySteps() {
+        assertEquals(0, ShipSystemsProjector.permille(0, 100, 20));
+        assertEquals(20, ShipSystemsProjector.permille(0.001, 100, 20));
+        assertEquals(980, ShipSystemsProjector.permille(99.99, 100, 20));
+        assertEquals(1_000, ShipSystemsProjector.permille(100, 100, 20));
+        assertEquals(500, ShipSystemsProjector.permille(50, 100, 20));
+        assertEquals(0, ShipSystemsProjector.permille(5, 0, 20), "no whole is nothing, not a division by zero");
+        assertEquals(0, ShipSystemsProjector.significant(0));
+        assertEquals(999, ShipSystemsProjector.significant(999));
+        assertEquals(12_300, ShipSystemsProjector.significant(12_345));
+        assertEquals(1_000_000, ShipSystemsProjector.significant(999_999));
+        assertEquals(Integer.MAX_VALUE, ShipSystemsProjector.significant(Long.MAX_VALUE / 4));
+    }
+
+    private static SystemsComponentRow row(ShipSystemsProjection projection, ComponentRecord record) {
+        return projection.components().stream()
+                .filter(row -> row.cell().equals(record.placement().cell()))
+                .findFirst()
+                .orElseThrow();
+    }
+}

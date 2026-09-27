@@ -318,6 +318,7 @@ final class CascadeHarness {
     final ReactorThermalSystem reactors;
     final ShieldSystem shields;
     final ShieldPowerSystem shieldPower;
+    final DamageState damageState = new DamageState(DamageRuntimeConfig.defaults());
     final DamageEngine damage;
     final DecompressionSystem decompression;
     final PropulsionSystem propulsion;
@@ -602,7 +603,7 @@ final class CascadeHarness {
                 world.directory(), world.state(), world.blocks(), registry, shields, shieldPower,
                 ProductionMaterialCatalog.create(), DamageConfig.defaults(DamageTier.S),
                 protection.policy(),
-                new DamageState(DamageRuntimeConfig.defaults()),
+                damageState,
                 new BoundedInvalidationQueue(256), Optional.of(journal));
         decompression = new DecompressionSystem(
                 registry, atmosphere, atmosphere, gas, allocation, world.state(), entities,
