@@ -1,0 +1,217 @@
+# ADR-0061: The whole-ship systems display and the Captain's feed
+
+- **Status:** **Accepted**
+- **Decision date:** 2026-09-27
+- **Owning request:** the repository owner's request for "a proper whole-ship systems
+  visualization": an animated 3D ship schematic showing shield geometry and health around the
+  ship, localized hull damage, subsystem and power state, weapons, sensors and contacts, and
+  atmosphere and compartments, all from real authoritative ship state, not decoration. There is no
+  separate GitHub issue.
+- **Amends:** [ADR-0045](0045-bridge-readout-channel-and-role-scoped-console-disclosure.md) by
+  adding a second channel owed to one role (`COMMAND`) on the bridge readout's entitlement frame,
+  and `BridgeReadoutCoordinator.Observer` by one grant bit; [ADR-0047](0047-tactical-science-captain-damage-control-consoles.md)'s
+  Captain console, which was an alerts-only panel and is now the systems display.
+- **Developer guide:** [`docs/ship-systems-display.md`](../ship-systems-display.md).
+- **Verification:** `ShipSystemsCodecTest`, `ShipSystemsProjectionTest`, `ShipSystemsProjectorTest`,
+  `CompartmentBoundsTest`, `ShipSystemsCoordinatorTest`, `ShipSystemsPacketTest`,
+  `SystemsDisplayPresentationTest`, `SchematicGeometryTest`, `ShipSystemsDisplayIntegrationTest`
+  (the sandbox Endeavour, a Captain seated through the production station protocol, and the feed
+  following a hit component, a drained face, a colour change, a hull hit and a reactor scram),
+  `CascadeEngagementDisclosureTest` (no seat in the Issue #171 fight is ever sent the channel) and
+  `ConsoleScreenLiteralsTest`, every build; `verification/systems-display/` (real-client
+  screenshots and a video of the display during `scenario fleet 3`).
+
+## Context
+
+A Captain seated at the Captain's console was shown one line: the ship's ambient alert level
+(ADR-0047). Everything the owner asked for already existed on the server — the component registry,
+the shield bank, the power topology and allocation, the reactor thermal view, the compartment
+topology and gas, the durable breach cells and the damage state's per-block integrity — and some of
+it already reached other seats in slices: Tactical sees the shield faces, Engineering sees the
+reactors and networks, Damage Control sees breaches and hazards. Nothing drew the ship as a whole,
+and nothing sent a Captain any of it.
+
+Five projections for this state already existed in `voidcraft-contract`
+(`ComponentProjection`, `ShieldShipProjection`, `DamageShipProjection`, `PowerShipProjection`,
+`AtmosphereShipProjection`) with no production caller. They did not fit: none carries a cell, which
+is the one thing a 3D schematic needs to put a mark where a thing is, and together they would have
+been five packets with five cadences for one screen.
+
+## Decisions
+
+### D1. A `voidcraft:ship_systems` channel, owed to `COMMAND` seats of their own ship
+
+One projection, `ShipSystemsProjection`, built by `ShipSystemsProjector` from committed state and
+delivered by `ShipSystemsCoordinator` on the bridge readout's own entitlement frame
+(`BridgeReadoutEntitlements.observersOf`): an open station session, an online actor, on the ship
+being published. Of those seats only one whose role the server's permission table grants the
+`COMMAND` domain receives it — in the standard table, the Captain. `BridgeReadoutCoordinator.Observer`
+gains a `commandPermitted` bit read from the same table, so an add-on role granted `COMMAND` gets
+the display without touching this code.
+
+The coordinator is `TacticalReadinessCoordinator`'s contract: a pair missing from the frame, or
+whose seat lost `COMMAND`, is actively cleared, and a clear the channel refuses is retried every
+publish until it lands, so standing up leaves nothing on the client; a send the channel refuses is
+not taken as delivered; a reconnect delivers the whole current picture. A seat sent a Science report
+**or a bridge readout** this tick is held back to the next without being charged its interval, so
+this channel's 8 KiB never shares a tick with either of the other two large packets a Captain
+receives (ADR-0003's per-observer tick ceiling).
+
+### D2. What a Captain may see, and why it is not an escalation
+
+The projection describes the observer's own hull and nothing else:
+
+- every installed component — type, ship-local cell, health, operating state, and the committed
+  allocation share that fed it (demand, served fraction, shed reason), keyed exactly as the solver
+  keys it (a node by its node id, an adjacent load such as a beam mount by its component key);
+- the six shield faces (charge, capacity, raised, collapsed, emitter count) and the field colour
+  the crew has set (ADR-0060 D13);
+- the power budget summed over every network, and each reactor's mode, output against its ceiling,
+  heat against the damage threshold and alarm;
+- each compartment's volume, pressure, oxygen, breach and starved-life-support flags, and the box
+  its cells fill (D5); the durable breach cells; and the most damaged hull blocks still standing
+  (D6).
+
+ADR-0045 D3 records that a seat is "crew" by holding an open session, and that disclosing ship
+state to someone who can already command the ship is not an escalation. Every value above is the
+ship's own state, and each is already shown to some seat on the same ship at finer resolution —
+Engineering's reactors and networks, Tactical's faces, Damage Control's breaches. The Captain is
+given the union at display resolution and **no command authority**: the display issues nothing.
+
+What it deliberately does not carry:
+
+- **Anything about another ship.** There is no contact, target or foreign cell field. The contacts
+  on the display are the seat's own Science report (every seat is a sensor observer and already
+  receives one, ADR-0031), turned into the ship's frame on the client. This channel adds no
+  sensor disclosure at all.
+- **Fire-control detail.** Capacitor charge, heat, cooldowns and the fire path's refusal reasons stay
+  on Tactical's `tactical_readiness` channel (ADR-0050), owed to `WEAPONS`. The Captain sees whether
+  each mount is intact, fed and operating, which is its condition, not its readiness to fire.
+- **Crew, station leases and alert causes** beyond what the bridge readout already sends the seat.
+
+The interior layout this carries — where every system sits, each compartment's box and every breach
+— is exactly the state `PermissionedCompartmentInspector` guards for remote callers, because an enemy
+must not be able to ask for it. The Captain's console is not a remote caller: to receive this a
+player has to be standing at the console aboard the ship and hold an open session there, which is
+ADR-0045 D3's definition of crew. A boarder who fights their way to the Captain's chair and sits
+down therefore sees the ship's systems display, exactly as a boarder at Engineering can already scram
+its reactor. Tightening who may open a session at all is Issue #18's to reopen, and it would narrow
+this channel with every other.
+
+### D3. Bounds, quantisation and budget
+
+| List | Ceiling | Beyond it |
+|---|---|---|
+| component type ids | 32, each ≤ 48 characters | components of further types are counted as omitted |
+| components | 192, systems before conduits | `omittedComponents` |
+| shield faces | 6 or none | — |
+| reactors | 8 | `omittedReactors` (also counts a reactor with no component record to place it) |
+| compartments | 32, largest first | `omittedCompartments` |
+| breach cells | 64, mint order | `omittedBreaches` |
+| damaged hull blocks | 96, the most damaged of those examined | `damagedBlocks` is the ship's total |
+
+Charges, integrity, heat and served power ride in 20‰ steps, health in 10‰ steps, oxygen in 10‰,
+pressure in 500 Pa steps and watts at three significant figures, and a positive value never shows
+as zero — heat, pressure and oxygen included — nor a partial one as whole. A shield recharging a little every tick is therefore not a
+packet every tick.
+
+`ShipSystemsCodec` leads with a version byte, carries cells as unsigned 16-bit offsets from the
+projection's smallest corner (shipyard cells are tens of millions; a hull spans dozens), and
+refuses a hull spanning more than 65,535 cells rather than wrapping. Every list at its ceiling with
+the longest type ids encodes to **7,442 bytes** (`ShipSystemsCodecTest`) against the channel's
+**8 KiB** budget, half ADR-0003's smallest per-observer tick ceiling. The Endeavour encodes to
+**2,989 bytes** (`ShipSystemsDisplayIntegrationTest`), and a settled hull sends nothing.
+
+### D4. Cost on the server
+
+`ShipSystemsCoordinator` considers a pair at most every **10 ticks** and projects a hull at most
+once per publish however many Captains it has, and not at all when it has none. One projection is
+one walk of the list of component records the registry hands back (systems, then conduits), one
+pass over its reactors, compartments and faces, at most 1,024 partial-integrity entries each checked
+against the block standing in its cell (D6), at most 64 breach cells read without copying the rest
+of the durable set, and — at most once every 40 ticks, and only when the topology changed — the
+walk of D5. Nothing is re-flooded, re-solved or re-scanned for the display.
+
+Stored energy is summed only over stores still on a network: the allocator's ledger keeps the charge
+of a store that was destroyed or cut off, and counting it against a capacity that no longer includes
+that store read a draining battery bank as full.
+
+### D5. A compartment's box is measured from published members, once per topology version
+
+A published compartment names its volume and one anchor cell, not its extent. `CompartmentBounds`
+walks the compartment's own members outward from the anchor through the published view's immutable
+lookup (one region probe per cell), never the live mirror. It visits at most the compartment's
+declared volume, largest compartments first, within **8,192 member cells per measurement**, and a
+hull is measured **at most once every 40 ticks**: the topology version moves on every effective
+block write, so a hull under fire would otherwise be walked on every projection. A measurement is
+keyed by the topology version and the published lookup it walked, so a hull re-registered under the
+same key with a restarted version is measured afresh. Between measurements a room keeps its last
+box, a room the last measurement did not know has none, and a compartment the budget does not
+reach is sent without a box rather than with a wrong one. A hull whose Captain stands up is
+forgotten. (The first budget, 65,536 cells, cost a measured 9.6 ms median on a 64,000-cell room;
+the review below found it.)
+
+### D6. Hull damage is the damage state's own partial integrity
+
+`DamageState` gains `integrityCount(ship)` (constant time). The projector reads at most the first
+1,024 entries in cell order. `DamageState` invalidates an entry lazily — a block mined out or
+replaced after a hit keeps its entry until the damage or repair path next touches that cell, and the
+entry is persisted — so each entry read is checked against the block standing in its cell now, as
+the damage path itself would read it, and one whose block has changed is neither shown nor counted.
+The 96 standing blocks with the least integrity left are sent, in cell order so an unchanged hull
+compares equal. `damagedBlocks` is the standing entries read plus every entry past the scan,
+unchecked, so it is exact whenever a hull holds no more than 1,024.
+
+### D7. The client draws only what the server said, and says so when it has not
+
+`CaptainConsoleScreen` becomes the systems display: the schematic in the middle, shields, power and
+reactors on the left, weapons, hull, atmosphere and contacts on the right, and layer switches
+along the bottom (hull, shields, systems, air, damage, contacts). `SystemsDisplayPresentation`
+(in `voidcraft-client`, unit-tested without a client) decides every panel line, every mark's
+colour and every animation from one projection; `ShipSchematicView` draws them.
+
+The hull's shape is the one thing the client derives: the exposed faces of the blocks it already
+holds for the ship it stands in, rebuilt at most every two seconds from a bounded scan (≤ 262,144
+cells). That is geometry the client already renders; every condition drawn on it comes from the
+projection. A panel with no projection reads "Awaiting the ship's systems feed", never a healthy
+ship. A changed reading eases from the previous projection's value to the new one over half a
+second and never overshoots it. Reduced motion stills every pulse and the automatic turn; reduced
+flashing holds destroyed marks, collapsed faces and vacuum steady. Every word is a translation key
+(`ConsoleScreenLiteralsTest` guards all three files).
+
+## Review
+
+Two independent reviewers read this work with different briefs. One reviewed the shield-colour
+change it merges with and found three untested paths (fixed separately). One reviewed the feed for
+disclosure, bounds and staleness, confirmed nothing reaches a seat without `COMMAND`, and found
+eight defects, each confirmed by a probe: stored energy counting destroyed stores (D4), stale hull
+damage for removed blocks (D6), the compartment walk's cost and whole-hull copies (D4, D5), an
+arithmetic overflow escaping the codec unwrapped, type ids the encoder wrote and the decoder
+refused, the sink-refusal paths untested, the per-observer ceiling claimed but unmeasured (D1's
+hold-back behind the readout), and this record missing. Each has a test that fails without its fix
+(`ShipSystemsProjectorTest`, `CompartmentBoundsTest`, `ShipSystemsCodecTest`,
+`ShipSystemsProjectionTest`, `ShipSystemsCoordinatorTest`, `ShipSystemsDisplayIntegrationTest`).
+
+## Consequences and known limitations
+
+- On a large hull the component list loses conduits first. The Endeavour has 208 components and
+  sends 192; the 16 omitted are conduits, which the schematic already draws from their blocks.
+  A healthy conduit is not marked at all; a hurt one is.
+- A compartment is drawn as its bounding box, so an L-shaped corridor overdraws the corner it
+  wraps. Its pressure, oxygen and breach state are exact.
+- A hull holding more than 1,024 partial-integrity entries counts the ones past the scan without
+  checking them, so its damaged-block total may include blocks since removed.
+- A component type id outside printable ASCII, longer than 48 characters or with more than one
+  colon cannot ride the wire unchanged; its components are left out and counted as omitted
+  (`ShipSystemsProjection.acceptsTypeId`). Every built-in type qualifies.
+- `CompartmentAtmosphereSystem.statuses` reports a compartment with no gas entry yet as vacuum. A
+  republished topology is solved in the same tick, before this channel publishes, so the window is
+  not expected to reach a Captain; nothing here distinguishes the two if it did.
+- A clear the channel refuses on exactly the tick a ship leaves the active set cannot be retried,
+  because the client's id for that ship is gone with it (the bridge readout shares this). The client
+  keeps the stale projection until it reconnects or is next sent one for that ship; it is drawn only
+  while the player is aboard that ship and seated at its Captain's console, which re-sends at once.
+- Contacts are placed on a ring by bearing and the plot's range fraction, not at their distance,
+  because the Science report discloses a bearing sector and a range band, not a position.
+- The display needs the player aboard the ship (`VsClientShipTransforms.shipCarrying`), which a
+  seated Captain always is.
