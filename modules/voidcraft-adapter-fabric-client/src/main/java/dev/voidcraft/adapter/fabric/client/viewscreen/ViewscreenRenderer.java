@@ -102,6 +102,11 @@ public final class ViewscreenRenderer {
         return TARGETS.textureForCamera(cameraKey);
     }
 
+    /** @return where the full-screen view's current image of a camera was taken from */
+    public static Optional<ViewscreenPose> poseForCamera(long cameraKey) {
+        return TARGETS.poseForCamera(cameraKey);
+    }
+
     /** Package-local scheduler evidence for the capture harness and renderer tests. */
     static int eligiblePanelCount() {
         return TARGETS.eligiblePanelCount();

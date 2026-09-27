@@ -209,6 +209,17 @@ is **ignored rather than refused**: a plan is authored in a module that names no
 cannot know which state properties a block declares, so refusing here would turn a platform detail
 into a domain fault.
 
+**Corrected (2026-09-27): the boundary missed every horizontal-only block.** `VsBlockFacings`
+looked facings up with `BlockStateProperties.FACING` alone, on the belief — stated in its own
+javadoc as verified — that `HORIZONTAL_FACING` is the same property because both are named
+`"facing"`. It is not: `EnumProperty.equals` also compares the allowed values, six against four.
+So every console, viewport, viewscreen and hull camera was sampled with no facing, and a plan that
+placed or restored one left it at its default, north. It surfaced as the Endeavour's bow camera
+filming the inside of her own bridge; her side consoles had been facing the bow instead of the
+aisle all along. Both halves now take whichever direction property named `facing` a state
+declares, and `VsBlockFacingParityTest` pins the inequality against Minecraft's own property
+classes. Thrusters were never affected: their blocks declare the six-way property.
+
 `LiveDamageHull` now captures the whole `BlockSample` before it mutates, rather than just the type,
 and builds its inverse plan from that. This is the fix for the one reachable case in D3.
 

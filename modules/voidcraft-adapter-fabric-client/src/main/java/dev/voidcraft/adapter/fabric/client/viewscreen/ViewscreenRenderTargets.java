@@ -3,8 +3,9 @@ package dev.voidcraft.adapter.fabric.client.viewscreen;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import dev.voidcraft.client.viewscreen.ViewscreenPose;
 import dev.voidcraft.client.viewscreen.ViewscreenRenderPlan;
-import java.util.OptionalInt;
 import dev.voidcraft.model.viewscreen.ViewscreenSignalState;
+import java.util.Optional;
+import java.util.OptionalInt;
 import net.minecraft.client.Minecraft;
 
 /** Owns the two pooled exterior render targets and releases their leases deterministically. */
@@ -72,6 +73,7 @@ public final class ViewscreenRenderTargets {
             if (!retained) {
                 slot.panelId = 0L;
                 slot.cameraKey = 0L;
+                slot.pose = null;
                 slot.ready = false;
             }
         }
@@ -92,6 +94,7 @@ public final class ViewscreenRenderTargets {
         if (freshLease || scheduled) {
             slot.ensureTarget();
             ViewscreenWorldRenderer.render(slot.target, candidate.pose, partialTick);
+            slot.pose = candidate.pose;
             slot.ready = true;
         }
     }
@@ -126,6 +129,21 @@ public final class ViewscreenRenderTargets {
         return OptionalInt.empty();
     }
 
+    /**
+     * The pose the full-screen view's current image was rendered from, for its instrument line.
+     *
+     * @param cameraKey the server-selected camera
+     * @return the world eye and axis of the last completed image of that camera, or empty
+     */
+    public Optional<ViewscreenPose> poseForCamera(long cameraKey) {
+        for (Slot slot : slots) {
+            if (slot.cameraKey == cameraKey && slot.ready && slot.pose != null) {
+                return Optional.of(slot.pose);
+            }
+        }
+        return Optional.empty();
+    }
+
     /** @return eligible physical panels observed in the just-finished frame */
     int eligiblePanelCount() {
         return lastEligibleCandidateCount;
@@ -154,6 +172,7 @@ public final class ViewscreenRenderTargets {
             }
             slot.panelId = 0L;
             slot.cameraKey = 0L;
+            slot.pose = null;
             slot.ready = false;
         }
         lastEligibleCandidateCount = 0;
@@ -251,6 +270,7 @@ public final class ViewscreenRenderTargets {
         private long panelId;
         private long cameraKey;
         private TextureTarget target;
+        private ViewscreenPose pose;
         private boolean ready;
 
         /** @return true if this assignment displaced a prior panel image */
@@ -258,6 +278,7 @@ public final class ViewscreenRenderTargets {
             boolean changed = panelId != nextPanelId;
             if (changed) {
                 ready = false;
+                pose = null;
             }
             panelId = nextPanelId;
             cameraKey = nextCameraKey;

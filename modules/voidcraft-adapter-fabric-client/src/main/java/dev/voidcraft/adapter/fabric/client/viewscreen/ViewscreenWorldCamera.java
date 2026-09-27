@@ -38,6 +38,29 @@ final class ViewscreenWorldCamera extends Camera {
     }
 
     /**
+     * The view rotation a level render needs on its pose stack for a camera with this rotation.
+     *
+     * <p>{@code LevelRenderer.renderLevel} does not rotate the world itself: it uses the pose stack
+     * it is handed as terrain's model-view matrix, and vanilla's {@code GameRenderer} has already
+     * multiplied the camera's pitch and yaw onto that stack. A secondary render that passes an
+     * identity stack therefore draws every exterior looking due north, whichever way its camera
+     * faces — which is how a bow camera on a south-facing hull came to show the ship's own bridge.
+     *
+     * <p>The camera's rotation carries its local {@code +Z} to the look vector; view space looks down
+     * {@code -Z}. So the view rotation is the inverse camera rotation followed by a half turn about
+     * {@code Y}, which with no roll is exactly vanilla's {@code XP(pitch) * YP(yaw + 180)}.
+     *
+     * @param cameraRotation the camera's rotation
+     * @param output receives the view rotation
+     * @return {@code output}
+     */
+    static Quaternionf viewRotation(Quaternionf cameraRotation, Quaternionf output) {
+        return output.set(cameraRotation).conjugate().premul(HALF_TURN_ABOUT_Y);
+    }
+
+    private static final Quaternionf HALF_TURN_ABOUT_Y = new Quaternionf().rotationY((float) Math.PI);
+
+    /**
      * Produces the rotation whose local positive-Z and positive-Y axes are the supplied camera
      * forward and up axes. The final roll is local positive-Z, not a world-space forward vector:
      * JOML post-multiplies {@code rotate*}, so {@code rotateAxis(roll, forward)} would apply a

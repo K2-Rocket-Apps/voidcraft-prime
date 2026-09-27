@@ -1,6 +1,8 @@
 package dev.voidcraft.adapter.vs;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
@@ -11,7 +13,13 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.BlockFacingAxes;
 import dev.voidcraft.model.space.ModelVector;
+import java.util.List;
+import java.util.Optional;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.Property;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -112,6 +120,58 @@ class VsBlockFacingParityTest {
                     VsBlockFacings.of(direction),
                     BlockFacing.ofSteps(
                             direction.getStepX(), direction.getStepY(), direction.getStepZ()));
+        }
+    }
+
+    // Minecraft's three facing properties, built exactly as BlockStateProperties builds them. The
+    // constants themselves cannot be loaded here: that class's initialiser registers sounds, which
+    // needs the game's registries.
+    private static final DirectionProperty FACING = DirectionProperty.create("facing");
+    private static final DirectionProperty HORIZONTAL_FACING =
+            DirectionProperty.create("facing", Direction.Plane.HORIZONTAL);
+    private static final DirectionProperty FACING_HOPPER =
+            DirectionProperty.create("facing", direction -> direction != Direction.UP);
+
+    @Test
+    @DisplayName("Minecraft's six-way and four-way facing properties are different properties")
+    void horizontalFacingIsNotFacing() {
+        // The trap the lookup below exists for, asserted against Minecraft's own equality: a state
+        // that declares the four-way facing does not have the six-way one, so looking the six-way
+        // one up misses every console, viewport, viewscreen and hull camera.
+        assertFalse(FACING.equals(HORIZONTAL_FACING));
+        assertFalse(FACING.equals(FACING_HOPPER));
+        assertEquals(FACING.getName(), HORIZONTAL_FACING.getName());
+    }
+
+    @Test
+    @DisplayName("the facing property is found whichever of Minecraft's three a block declares")
+    void facingPropertyIsFoundForEveryVariant() {
+        BooleanProperty powered = BooleanProperty.create("powered");
+        for (DirectionProperty facing : List.of(FACING, HORIZONTAL_FACING, FACING_HOPPER)) {
+            List<Property<?>> declared = List.of(powered, facing, BooleanProperty.create("waterlogged"));
+            Optional<DirectionProperty> found = VsBlockFacings.facingProperty(declared);
+            assertTrue(found.isPresent(), "no facing found among " + declared);
+            assertSame(facing, found.orElseThrow(), "the lookup must return the property the block declares");
+        }
+    }
+
+    @Test
+    @DisplayName("a block without a facing has none, even with another direction-valued property")
+    void noFacingPropertyMeansNone() {
+        assertTrue(VsBlockFacings.facingProperty(List.of(EnumProperty.create("axis", Direction.Axis.class),
+                BooleanProperty.create("powered"))).isEmpty());
+        assertTrue(VsBlockFacings.facingProperty(List.of(DirectionProperty.create("vertical_direction",
+                Direction.UP, Direction.DOWN))).isEmpty());
+    }
+
+    @Test
+    @DisplayName("a four-way facing admits exactly the horizontal facings a plan can ask for")
+    void horizontalFacingAdmitsOnlyHorizontalFacings() {
+        DirectionProperty horizontal = VsBlockFacings.facingProperty(List.of(HORIZONTAL_FACING)).orElseThrow();
+        for (BlockFacing facing : BlockFacing.values()) {
+            boolean vertical = facing == BlockFacing.UP || facing == BlockFacing.DOWN;
+            assertEquals(!vertical, horizontal.getPossibleValues().contains(VsBlockFacings.toDirection(facing)),
+                    facing + " on a four-way block");
         }
     }
 }

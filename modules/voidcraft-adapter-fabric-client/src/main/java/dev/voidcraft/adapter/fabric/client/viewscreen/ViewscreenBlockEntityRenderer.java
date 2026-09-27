@@ -72,9 +72,12 @@ public final class ViewscreenBlockEntityRenderer implements BlockEntityRenderer<
                 ? DEGRADED_TINT
                 : NORMAL_TINT;
         SURFACE_STATE.capture();
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+        // Opaque. The level pass clears its target to the fog colour with zero alpha, so wherever
+        // it drew nothing — the horizon beyond the last terrain — a blended picture let the
+        // screen block's own texture show through as a band of dark tiles.
+        RenderSystem.disableBlend();
         RenderSystem.disableCull();
+        SurfaceState.depthTested();
         try {
             RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
             RenderSystem.setShaderTexture(0, texture);
@@ -101,6 +104,7 @@ public final class ViewscreenBlockEntityRenderer implements BlockEntityRenderer<
         }
         SURFACE_STATE.capture();
         RenderSystem.disableCull();
+        SurfaceState.depthTested();
         try {
             RenderSystem.setShader(GameRenderer::getPositionColorShader);
             Tesselator tesselator = Tesselator.getInstance();
@@ -122,29 +126,46 @@ public final class ViewscreenBlockEntityRenderer implements BlockEntityRenderer<
             Direction facing,
             ViewscreenPanelFinder.PanelTile tile,
             float[] tint) {
+        float[][] vertices = texturedFace(facing, tile);
+        for (float[] vertex : vertices) {
+            vertex(buffer, matrix, vertex[0], vertex[1], vertex[2], vertex[3], vertex[4], tint);
+        }
+    }
+
+    /**
+     * One tile's front face as four {@code x, y, z, u, v} vertices, block-local.
+     *
+     * <p>The render target's origin is OpenGL's bottom-left, and a tile's {@code vertical} slot
+     * counts rows up from the panel's bottom, so a tile's bottom edge takes the lower V of its slot
+     * and its top edge the higher. An earlier revision gave the bottom edge the higher V: every
+     * tile then showed its slice of the picture upside down in the right place, which on a
+     * three-row panel reads as a horizon cut into bands, and on a one-row panel as the whole view
+     * inverted.
+     *
+     * @param facing the screen's face
+     * @param tile the tile's slot in its panel
+     * @return the four vertices in winding order
+     */
+    static float[][] texturedFace(Direction facing, ViewscreenPanelFinder.PanelTile tile) {
         float u0 = tile.u0();
         float u1 = tile.u1();
-        float v0 = tile.v0();
-        float v1 = tile.v1();
-        switch (facing) {
-            case NORTH -> textured(buffer, matrix, 1, 0, -FACE_OFFSET, u0, v1, tint,
-                    0, 0, -FACE_OFFSET, u1, v1,
-                    0, 1, -FACE_OFFSET, u1, v0,
-                    1, 1, -FACE_OFFSET, u0, v0);
-            case SOUTH -> textured(buffer, matrix, 0, 0, 1 + FACE_OFFSET, u0, v1, tint,
-                    1, 0, 1 + FACE_OFFSET, u1, v1,
-                    1, 1, 1 + FACE_OFFSET, u1, v0,
-                    0, 1, 1 + FACE_OFFSET, u0, v0);
-            case WEST -> textured(buffer, matrix, -FACE_OFFSET, 0, 0, u0, v1, tint,
-                    -FACE_OFFSET, 0, 1, u1, v1,
-                    -FACE_OFFSET, 1, 1, u1, v0,
-                    -FACE_OFFSET, 1, 0, u0, v0);
-            case EAST -> textured(buffer, matrix, 1 + FACE_OFFSET, 0, 1, u0, v1, tint,
-                    1 + FACE_OFFSET, 0, 0, u1, v1,
-                    1 + FACE_OFFSET, 1, 0, u1, v0,
-                    1 + FACE_OFFSET, 1, 1, u0, v0);
+        float bottom = tile.v0();
+        float top = tile.v1();
+        return switch (facing) {
+            case NORTH -> new float[][] {
+                {1, 0, -FACE_OFFSET, u0, bottom}, {0, 0, -FACE_OFFSET, u1, bottom},
+                {0, 1, -FACE_OFFSET, u1, top}, {1, 1, -FACE_OFFSET, u0, top}};
+            case SOUTH -> new float[][] {
+                {0, 0, 1 + FACE_OFFSET, u0, bottom}, {1, 0, 1 + FACE_OFFSET, u1, bottom},
+                {1, 1, 1 + FACE_OFFSET, u1, top}, {0, 1, 1 + FACE_OFFSET, u0, top}};
+            case WEST -> new float[][] {
+                {-FACE_OFFSET, 0, 0, u0, bottom}, {-FACE_OFFSET, 0, 1, u1, bottom},
+                {-FACE_OFFSET, 1, 1, u1, top}, {-FACE_OFFSET, 1, 0, u0, top}};
+            case EAST -> new float[][] {
+                {1 + FACE_OFFSET, 0, 1, u0, bottom}, {1 + FACE_OFFSET, 0, 0, u1, bottom},
+                {1 + FACE_OFFSET, 1, 0, u1, top}, {1 + FACE_OFFSET, 1, 1, u0, top}};
             case UP, DOWN -> throw new IllegalArgumentException("viewscreen must be horizontal");
-        }
+        };
     }
 
     private static void appendColourFace(BufferBuilder buffer, Matrix4f matrix, Direction facing, int argb) {
@@ -167,19 +188,6 @@ public final class ViewscreenBlockEntityRenderer implements BlockEntityRenderer<
                     1 + FACE_OFFSET, 1, 0, 1 + FACE_OFFSET, 1, 1);
             case UP, DOWN -> throw new IllegalArgumentException("viewscreen must be horizontal");
         }
-    }
-
-    private static void textured(
-            BufferBuilder buffer,
-            Matrix4f matrix,
-            float x0, float y0, float z0, float u0, float v0, float[] tint,
-            float x1, float y1, float z1, float u1, float v1,
-            float x2, float y2, float z2, float u2, float v2,
-            float x3, float y3, float z3, float u3, float v3) {
-        vertex(buffer, matrix, x0, y0, z0, u0, v0, tint);
-        vertex(buffer, matrix, x1, y1, z1, u1, v1, tint);
-        vertex(buffer, matrix, x2, y2, z2, u2, v2, tint);
-        vertex(buffer, matrix, x3, y3, z3, u3, v3, tint);
     }
 
     private static void vertex(
@@ -211,6 +219,10 @@ public final class ViewscreenBlockEntityRenderer implements BlockEntityRenderer<
 
     /** Restores the outer block-entity renderer's state rather than assuming default state. */
     private static final class SurfaceState {
+        private boolean depthTest;
+        private boolean depthMask;
+        private int depthFunction;
+        private boolean polygonOffset;
         private boolean blend;
         private int blendSourceRgb;
         private int blendDestinationRgb;
@@ -221,7 +233,28 @@ public final class ViewscreenBlockEntityRenderer implements BlockEntityRenderer<
         private ShaderInstance shader;
         private int shaderTextureZero;
 
+        /**
+         * Depth-tests the face this tile is about to draw, pulled a little toward the viewer.
+         *
+         * <p>A block-entity renderer that draws immediately inherits whatever depth state the last
+         * render layer left, and Minecraft's layers leave depth testing <em>off</em> when they
+         * clear. Without this the panel was drawn over everything in front of it, so the bridge's
+         * main viewscreen showed through the bow to anyone outside. The polygon offset is the one
+         * vanilla gives decals, and keeps the face from fighting the block it lies on at range.
+         */
+        private static void depthTested() {
+            RenderSystem.enableDepthTest();
+            RenderSystem.depthFunc(GL11.GL_LEQUAL);
+            RenderSystem.depthMask(true);
+            RenderSystem.enablePolygonOffset();
+            RenderSystem.polygonOffset(-1.0f, -10.0f);
+        }
+
         private void capture() {
+            depthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+            depthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
+            depthFunction = GlStateManager._getInteger(GL11.GL_DEPTH_FUNC);
+            polygonOffset = GL11.glIsEnabled(GL11.GL_POLYGON_OFFSET_FILL);
             blend = GL11.glIsEnabled(GL11.GL_BLEND);
             blendSourceRgb = GlStateManager._getInteger(GL14.GL_BLEND_SRC_RGB);
             blendDestinationRgb = GlStateManager._getInteger(GL14.GL_BLEND_DST_RGB);
@@ -234,6 +267,19 @@ public final class ViewscreenBlockEntityRenderer implements BlockEntityRenderer<
         }
 
         private void restore() {
+            if (depthTest) {
+                RenderSystem.enableDepthTest();
+            } else {
+                RenderSystem.disableDepthTest();
+            }
+            RenderSystem.depthFunc(depthFunction);
+            RenderSystem.depthMask(depthMask);
+            RenderSystem.polygonOffset(0.0f, 0.0f);
+            if (polygonOffset) {
+                RenderSystem.enablePolygonOffset();
+            } else {
+                RenderSystem.disablePolygonOffset();
+            }
             if (blend) {
                 RenderSystem.enableBlend();
             } else {

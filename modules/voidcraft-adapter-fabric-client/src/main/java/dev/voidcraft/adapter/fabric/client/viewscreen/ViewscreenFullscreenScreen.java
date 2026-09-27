@@ -17,6 +17,7 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import org.joml.Matrix4f;
+import org.lwjgl.opengl.GL11;
 
 /** Full-screen exterior view with the same bounded target and text-first instrument overlay. */
 public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<ViewscreenMenu> {
@@ -61,10 +62,12 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
                 statusTextColor(signal));
         graphics.drawString(font, Component.translatable("voidcraft.viewscreen.instrument.camera"),
                 x + 6, y + 6, 0xFFB6D2DF, false);
-        graphics.drawString(font, "X " + menu.cameraX()
-                        + "  Y " + menu.cameraY()
-                        + "  Z " + menu.cameraZ(),
-                x + 6, y + VIEW_HEIGHT - 14, 0xFFC4DDE8, false);
+        // Where the picture was taken from, when there is a picture. The synced camera cell is a
+        // shipyard position, which means nothing to the crew, so it is not printed.
+        if (texture.isPresent()) {
+            ViewscreenRenderer.poseForCamera(menu.cameraKey()).ifPresent(pose -> graphics.drawString(font,
+                    ViewscreenPresentation.instrumentLine(pose), x + 6, y + VIEW_HEIGHT - 14, 0xFFC4DDE8, false));
+        }
     }
 
     @Override
@@ -89,6 +92,9 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
     }
 
     private static void drawTarget(GuiGraphics graphics, int x, int y, int width, int height, int texture) {
+        // Opaque, like the panel: the target's alpha is zero wherever the level pass drew nothing.
+        boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
+        RenderSystem.disableBlend();
         RenderSystem.disableDepthTest();
         try {
             RenderSystem.setShader(GameRenderer::getPositionTexShader);
@@ -110,6 +116,9 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
             }
         } finally {
             RenderSystem.enableDepthTest();
+            if (blend) {
+                RenderSystem.enableBlend();
+            }
         }
     }
 
