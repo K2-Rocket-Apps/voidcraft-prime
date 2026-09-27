@@ -41,7 +41,7 @@ public final class ViewscreenRenderer {
         WorldRenderEvents.START.register(ViewscreenRenderer::beginFrame);
         // In a phase after every default END listener: the nested pass re-prepares Fabric's shared
         // world-render context for the hull camera, so anything reading it after this listener would
-        // read the hull camera's. Running last leaves nobody after it (ADR-0064 D5).
+        // read the hull camera's. Running last leaves nobody after it (ADR-0065 D5).
         WorldRenderEvents.END.addPhaseOrdering(Event.DEFAULT_PHASE, AFTER_EVERYTHING);
         WorldRenderEvents.END.register(AFTER_EVERYTHING, context -> {
             if (!ViewscreenWorldRenderer.isSecondaryPass()) {

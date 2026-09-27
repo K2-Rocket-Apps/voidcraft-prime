@@ -13,7 +13,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0065 D5: a believed position the eye cannot see directly — through the operator's own hull — is
+ * ADR-0066 D5: a believed position the eye cannot see directly — through the operator's own hull — is
  * still marked where it is believed to be, but ghosted, so it is never read as a bracket on a ship in
  * plain sight; one in plain sight is drawn exactly as before.
  */

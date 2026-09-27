@@ -60,7 +60,7 @@ final class ViewscreenWorldRenderer {
      * into five window-sized auxiliary targets and composites them into Minecraft's real framebuffer
      * through a post chain that names that framebuffer directly, not through
      * {@code getMainRenderTarget}. A nested pass cannot be kept off the player's image that way, so
-     * under Fabulous the viewscreen shows its status field and says why (ADR-0064 D4) rather than
+     * under Fabulous the viewscreen shows its status field and says why (ADR-0065 D4) rather than
      * compositing a hull camera over the player's view.
      *
      * @return false under Fabulous graphics

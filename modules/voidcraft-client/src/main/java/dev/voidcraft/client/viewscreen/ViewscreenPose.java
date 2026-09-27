@@ -70,7 +70,7 @@ public record ViewscreenPose(WorldPoint eye, WorldVector forward, WorldVector up
     /**
      * The conformal overlay's view of this image: the same eye, axes and field of view the exterior pass
      * projected the world with, over a viewport of the overlay's own size. Drawing the overlay through
-     * this, into the image, is what keeps a reticle on the ship in the picture (ADR-0065 D3).
+     * this, into the image, is what keeps a reticle on the ship in the picture (ADR-0066 D3).
      *
      * @param verticalFovDegrees the field of view the image was rendered with, zoom included
      * @param width the overlay viewport's width, in the image's aspect

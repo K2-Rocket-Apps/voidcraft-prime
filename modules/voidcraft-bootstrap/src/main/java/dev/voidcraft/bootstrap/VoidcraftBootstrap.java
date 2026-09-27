@@ -1011,7 +1011,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 server, ships, stationProtocol, shipAlerts,
                 new ShipAlertConditions(bridgeAlerts, propulsion::solutionOf, registry,
                         ship -> interference.field().bandAgainstSuite(ship, ships.tick())));
-        // ADR-0065: each ship's Tactical seat's own picture, shown on its main viewscreens to the
+        // ADR-0066: each ship's Tactical seat's own picture, shown on its main viewscreens to the
         // players standing where they can read them.
         TacticalPictureReplicationHook tacticalPictureReplication =
                 new TacticalPictureReplicationHook(server, ships, bridgeStatus.displays());
@@ -1551,7 +1551,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 active.ships().directory().activeShips(), active.ships().tick(), sentScience);
         // Issue #161's alerts, after the commit and beside the readouts they complement.
         active.shipAlerts().publish(active.ships().directory().activeShips(), active.ships().tick());
-        // ADR-0065: the bridge tactical picture, after the Science reports it is taken from, holding
+        // ADR-0066: the bridge tactical picture, after the Science reports it is taken from, holding
         // back any reader who was just sent their own report.
         active.tacticalPictures().publish(active.ships().directory().activeShips(),
                 active.scienceReplication().tacticalPictures(), active.ships().tick(), sentScience);

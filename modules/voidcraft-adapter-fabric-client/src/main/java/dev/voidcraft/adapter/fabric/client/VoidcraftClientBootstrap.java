@@ -130,7 +130,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // picture and the HUD only formats it, mirroring ShieldImpactClientNetworking/ShieldImpactHud's
         // own split between decoding and presentation.
         ScienceClientNetworking.registerAll();
-        // ADR-0065: the bridge tactical picture a main viewscreen draws its reticle and target
+        // ADR-0066: the bridge tactical picture a main viewscreen draws its reticle and target
         // read-out from — the Tactical seat's own picture, sent only to players near a live screen.
         TacticalPictureClientNetworking.registerAll();
         ScienceHud.registerAll();

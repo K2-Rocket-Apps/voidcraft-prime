@@ -25,7 +25,7 @@ import net.minecraft.server.level.ServerPlayer;
 
 /**
  * Composition-root bridge from each ship's Tactical seat to the {@code voidcraft:tactical_picture}
- * channel: ADR-0065's bridge tactical picture, which the main viewscreen draws its reticle, lock and
+ * channel: ADR-0066's bridge tactical picture, which the main viewscreen draws its reticle, lock and
  * target read-out from.
  *
  * <p>Nothing here is a rule. Whose picture a ship shows and who may read it are

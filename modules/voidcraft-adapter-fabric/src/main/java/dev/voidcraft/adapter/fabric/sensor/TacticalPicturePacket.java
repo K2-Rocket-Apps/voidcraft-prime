@@ -8,7 +8,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Wire form of ADR-0065's bridge tactical picture: the engine id of the ship whose screens show it, and
+ * Wire form of ADR-0066's bridge tactical picture: the engine id of the ship whose screens show it, and
  * either the picture or a clear.
  *
  * <p>A clear is sent once to a reader who has left the screens' range, so the client stops drawing a

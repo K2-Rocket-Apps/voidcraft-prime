@@ -123,7 +123,7 @@ public final class ViewscreenRenderTargets {
             }
             try {
                 // The picture's own pose and field of view: the reticle is part of the image, so it is on
-                // the ship in the image wherever and however large the image is shown (ADR-0065 D3).
+                // the ship in the image wherever and however large the image is shown (ADR-0066 D3).
                 ViewscreenTacticalOverlay.draw(slot.target, slot.overlay, candidate.pose, fov, zoom,
                         candidate.shipId);
             } finally {

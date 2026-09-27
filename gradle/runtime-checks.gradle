@@ -72,7 +72,7 @@ tasks.register("verifyClientOnlyPackaging") {
         clientClassDirs.each { dir ->
             if (dir.directory) {
                 dir.traverse(type: groovy.io.FileType.FILES) { file ->
-                    // The client mixin config's refmap (ADR-0064 D1) is written by the mixin annotation
+                    // The client mixin config's refmap (ADR-0065 D1) is written by the mixin annotation
                     // processor into the client compile output, beside the classes it maps, and Loom
                     // marks it client-only with them.
                     if (file.name.endsWith(".class") || file.name.endsWith("-refmap.json")) {

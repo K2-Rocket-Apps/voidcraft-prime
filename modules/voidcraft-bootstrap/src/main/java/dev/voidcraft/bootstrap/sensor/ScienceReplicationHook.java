@@ -247,7 +247,7 @@ public final class ScienceReplicationHook {
             }
         }
         notifyRetired(cadence, active, online::get, ScienceReportSend::report);
-        // ADR-0065: each ship's screens show its Tactical seat's own report, the one just built, so
+        // ADR-0066: each ship's screens show its Tactical seat's own report, the one just built, so
         // the console and the screens are the same picture under the same tokens by construction.
         Map<ShipKey, ObserverContext> sources = TacticalPictures.sources(contexts);
         tacticalPictures = Map.copyOf(TacticalPictures.pictures(sources.keySet(), sources, built::get));

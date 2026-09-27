@@ -6,7 +6,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * What a ship's main viewscreen shows of the Tactical station's picture: ADR-0064's bridge tactical
+ * What a ship's main viewscreen shows of the Tactical station's picture: ADR-0065's bridge tactical
  * picture.
  *
  * <p>It is the Tactical seat's own Science report — its contacts under its own tokens, its own scan

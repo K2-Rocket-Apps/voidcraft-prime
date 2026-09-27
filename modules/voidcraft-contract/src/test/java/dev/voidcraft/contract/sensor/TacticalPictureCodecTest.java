@@ -14,7 +14,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** ADR-0065's wire format: the Tactical seat's own report, embedded, and nothing more. */
+/** ADR-0066's wire format: the Tactical seat's own report, embedded, and nothing more. */
 class TacticalPictureCodecTest {
 
     private final TacticalPictureCodec codec = new TacticalPictureCodec();

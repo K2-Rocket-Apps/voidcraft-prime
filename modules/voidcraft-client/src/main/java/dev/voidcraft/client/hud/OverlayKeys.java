@@ -114,7 +114,7 @@ public final class OverlayKeys {
     /** The gap is not changing by as much as a metre per second. */
     public static final String TAG_STEADY = "voidcraft.overlay.tag.steady";
 
-    /** Said over a view whose marks are seen through something solid (ADR-0065 D5). */
+    /** Said over a view whose marks are seen through something solid (ADR-0066 D5). */
     public static final String THROUGH_HULL = "voidcraft.overlay.through_hull";
 
     /** The view's magnification, shown whenever it is not 1x. */

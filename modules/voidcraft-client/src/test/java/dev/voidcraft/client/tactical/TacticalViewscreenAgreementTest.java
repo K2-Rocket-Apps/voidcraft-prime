@@ -31,7 +31,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0065's invariant: the Tactical console and the main viewscreen agree on which contact is
+ * ADR-0066's invariant: the Tactical console and the main viewscreen agree on which contact is
  * designated and locked, the lock's state and quality, where the contact is believed to be and what it is
  * believed to be — because the viewscreen's picture is the Tactical seat's own report, through the
  * picture's own wire format, under the same tokens.

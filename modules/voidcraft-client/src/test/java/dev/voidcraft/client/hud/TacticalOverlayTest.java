@@ -269,7 +269,7 @@ class TacticalOverlayTest {
         assertTrue(later.pip());
         assertEquals(aim.screenX(), later.pipX(), 1e-6);
         assertEquals(aim.screenY(), later.pipY(), 1e-6);
-        // ADR-0065 D5: the bracket is carried forward with the pip, so it sits where the contact is
+        // ADR-0066 D5: the bracket is carried forward with the pip, so it sits where the contact is
         // believed to be now rather than trailing it by the age of the fix.
         assertEquals(aim.screenX(), later.x(), 1e-6, "the bracket is carried forward over the fix's age too");
         assertEquals(aim.screenY(), later.y(), 1e-6);

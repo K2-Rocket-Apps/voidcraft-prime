@@ -122,7 +122,7 @@ and the tube cannot know whether this seat has designated anything.
 designate the seat's next contact, and the lock follows the designation (`LockSystem` opens a lock on
 the designated contact the next tick). So what the console calls the target, what the overlay emphasises
 with doubled corners, what the plot rings and what the main viewscreen names are all the same field,
-`solution.contact`, under the same contact number (ADR-0065 D4).
+`solution.contact`, under the same contact number (ADR-0066 D4).
 
 - **Order.** Next target steps to the next higher contact number, wrapping to the lowest: the numbers
   printed on every tag and read-out, so the order is visible and does not depend on list position. Only

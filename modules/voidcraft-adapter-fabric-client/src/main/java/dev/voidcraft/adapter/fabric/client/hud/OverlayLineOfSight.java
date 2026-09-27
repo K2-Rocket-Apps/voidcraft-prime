@@ -9,7 +9,7 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * The seated Tactical view's line of sight: whether the eye can see a believed position directly, or
- * whether something solid — most often the operator's own hull — is in the way (ADR-0065 D5).
+ * whether something solid — most often the operator's own hull — is in the way (ADR-0066 D5).
  *
  * <p>It is a short ray through the client's own already-loaded level, the same test the game uses to
  * decide what the crosshair is on. Valkyrien Skies replaces {@code Level.clip} with a version that also

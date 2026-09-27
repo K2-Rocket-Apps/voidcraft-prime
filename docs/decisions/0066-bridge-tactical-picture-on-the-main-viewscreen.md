@@ -1,4 +1,4 @@
-# ADR-0065: The bridge tactical picture on the main viewscreen, and one target read-out
+# ADR-0066: The bridge tactical picture on the main viewscreen, and one target read-out
 
 - **Status:** **Proposed** — a new per-reader disclosure channel and the presentation built on it.
 - **Decision date:** 2026-09-27
@@ -11,7 +11,7 @@
   [ADR-0046](0046-main-viewscreen-exterior-camera-pass.md),
   [ADR-0052](0052-conformal-tactical-overlay-and-iff-bucket-meaning.md),
   [ADR-0056](0056-ship-alerts-aggregation-relevance-and-combat-hud.md),
-  [ADR-0064](0064-viewscreen-secondary-pass-isolation.md)
+  [ADR-0065](0065-viewscreen-secondary-pass-isolation.md)
 - **Verification:** `TacticalPicturesTest`, `TacticalPictureCodecTest`, `ViewscreenDisplayIndexTest`,
   `TacticalPictureReachTest`, `TacticalViewscreenAgreementTest`, `TargetStatusTest`,
   `TacticalOverlayLineOfSightTest`, `ViewscreenOverlayProjectionTest`, `ViewZoomTest`, and the updated
@@ -133,7 +133,7 @@ In the Tactical console's View mode the overlay stays in eye space, and:
   marks are behind the hull; the main viewscreen shows them on target*. Suppressing them outright was
   rejected: they still tell the operator which way to turn.
 - **The real field of view.** The FOV is read as `GameRenderer.getFov` returns it each frame
-  (`PlayerViewFov`, ADR-0064 D1), so the eased modifier and the zoom are included exactly.
+  (`PlayerViewFov`, ADR-0065 D1), so the eased modifier and the zoom are included exactly.
 
 ## Decision D6 — Zoom narrows the camera that draws the picture
 

@@ -60,7 +60,7 @@ anywhere a player has been.
 ## Keeping the exterior pass off the player's own image
 
 The exterior pass is a nested `LevelRenderer.renderLevel`, and until
-[ADR-0064](decisions/0064-viewscreen-secondary-pass-isolation.md) it leaked into the player's frame: a
+[ADR-0065](decisions/0065-viewscreen-secondary-pass-isolation.md) it leaked into the player's frame: a
 dark slab of clouds in the sky, terrain and water from the hull camera's angle painted over the sky,
 sections popping, and a first-person hand whose lighting flickered. What the pass now does:
 
@@ -82,7 +82,7 @@ view says *Exterior view unavailable under Fabulous graphics*. Use Fancy or Fast
 ## The tactical picture on the screen
 
 The main viewscreen shows the ship's **Tactical seat's own picture**
-([ADR-0065](decisions/0065-bridge-tactical-picture-on-the-main-viewscreen.md)), drawn *into* the image
+([ADR-0066](decisions/0066-bridge-tactical-picture-on-the-main-viewscreen.md)), drawn *into* the image
 with the image's own pose and field of view, so the reticle sits on the ship in the picture on the panel,
 in the full-screen view, and at every zoom:
 

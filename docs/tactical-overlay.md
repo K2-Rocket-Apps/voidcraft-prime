@@ -100,7 +100,7 @@ to the eye, and a round leaving at speed *s*, the round meets the target at the 
     `TacticalOverlay.MAXIMUM_REPORT_HOLD_TICKS`, 40 ticks.
   - **Hitscan.** For a hitscan weapon that carried-forward position *is* the pip. An immediate intercept
     needs no relative velocity, so a view whose own velocity is unknown still gets it.
-  - **The bracket moves on too.** Since ADR-0065 D5 the bracket, the range and the closing rate are all
+  - **The bracket moves on too.** Since ADR-0066 D5 the bracket, the range and the closing rate are all
     measured from the same carried-forward position (`TacticalOverlay.carryTicks`), so a fast contact's box
     does not trail it by the age of its fix. A degraded or stale track is not carried: its dashed box stays
     on what was disclosed.
@@ -216,7 +216,7 @@ Seated at a console, the eye is inside the hull, and a contact is usually visibl
 viewscreen — a picture taken by a hull camera somewhere else, facing another way, with its own field of
 view. An eye-space bracket is still geometrically right (the contact is in that direction, behind the
 bulkhead), but drawn over the viewscreen's picture it reads as a bracket on the wrong ship. So
-(ADR-0065 D5):
+(ADR-0066 D5):
 
 - **Line of sight.** Each positioned mark asks whether a short ray from the eye (from 1.5 m, past the
   console; to 64 m, past any hull; visual shapes, so a glass window does not block) hits a block —

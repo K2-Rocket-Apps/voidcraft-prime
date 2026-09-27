@@ -382,7 +382,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         // The pip leads for the mount this console's fire control commands (Issue #224), read from the
         // seat's own readiness report, until #211 lets the crew select another.
         double roundSpeed = FireControlMount.roundSpeed(currentShip().flatMap(TacticalReadinessClientState::report));
-        // ADR-0065 D5: from inside the hull, a believed position the eye cannot see directly is drawn
+        // ADR-0066 D5: from inside the hull, a believed position the eye cannot see directly is drawn
         // ghosted, so a bracket over a bulkhead — or over the main viewscreen's picture — is never read as
         // one on a ship in plain sight. The viewscreen's own picture carries the reticle on target.
         lineOfSight.from(minecraft.gameRenderer.getMainCamera().getPosition());

@@ -12,7 +12,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Client-thread store of the one bridge tactical picture this player is currently shown (ADR-0065):
+ * Client-thread store of the one bridge tactical picture this player is currently shown (ADR-0066):
  * the Tactical seat's picture for the ship whose screens the player stands near, keyed by that ship's
  * engine id so a screen on another hull never draws it.
  *

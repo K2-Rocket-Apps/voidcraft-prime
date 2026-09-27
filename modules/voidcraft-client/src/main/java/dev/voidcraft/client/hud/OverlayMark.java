@@ -228,7 +228,7 @@ public final class OverlayMark {
      * Whether the view cannot see the believed position directly: something solid — most often the
      * viewer's own hull — lies between the eye and it. The mark is still where the contact is believed
      * to be, but it is drawn ghosted, so a bracket seen through a bulkhead is not mistaken for one on
-     * a ship the viewer can actually see (ADR-0065 D5).
+     * a ship the viewer can actually see (ADR-0066 D5).
      *
      * @return true when the line of sight to the believed position is blocked
      */

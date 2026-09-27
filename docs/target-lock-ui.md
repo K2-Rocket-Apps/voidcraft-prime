@@ -98,7 +98,7 @@ own causes.
 
 ### Which contact the lock is on
 
-The lock indicator's heading names the contact by its number (`Lock 4 — locked`). Since ADR-0065 D4 the
+The lock indicator's heading names the contact by its number (`Lock 4 — locked`). Since ADR-0066 D4 the
 console's lock section also opens with **On `> #4`** — the designated contact, labelled exactly as every
 tag, plot entry and viewscreen labels it — and the one-line `TargetStatus` read-out (`> #4 HOSTILE ·
 locked 80% · 1.2 km  bearing 45°  closing 20 m/s`) appears in the Tactical View mode and on the main

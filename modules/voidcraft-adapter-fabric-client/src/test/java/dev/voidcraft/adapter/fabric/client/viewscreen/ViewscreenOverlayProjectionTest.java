@@ -20,7 +20,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0065 D3: the viewscreen's reticle is drawn with exactly the projection the exterior pass drew the
+ * ADR-0066 D3: the viewscreen's reticle is drawn with exactly the projection the exterior pass drew the
  * world with, so it is on the ship in the picture — at every zoom, for every hull attitude.
  *
  * <p>The "world pass" pixel is computed the way {@link ViewscreenWorldRenderer} sets the pass up: the

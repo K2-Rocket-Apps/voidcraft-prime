@@ -233,7 +233,7 @@ sourceSets {
         ])
         resources.setSrcDirs([
             file("modules/voidcraft-client/src/main/resources"),
-            // The client mixin config lives beside the mixins it names (ADR-0064 D1), so the
+            // The client mixin config lives beside the mixins it names (ADR-0065 D1), so the
             // module that owns them is the one the architecture gate attributes it to.
             file("modules/voidcraft-adapter-fabric-client/src/main/resources")
         ])

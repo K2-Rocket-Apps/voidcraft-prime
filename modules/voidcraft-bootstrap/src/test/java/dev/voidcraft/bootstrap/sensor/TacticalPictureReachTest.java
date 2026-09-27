@@ -8,7 +8,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0065 D2: the server discloses a ship's tactical picture to exactly the players whose client would
+ * ADR-0066 D2: the server discloses a ship's tactical picture to exactly the players whose client would
  * draw one of its screens. The two numbers live on opposite sides of the wire (the dedicated server has
  * no client classes), so this pins them equal.
  */

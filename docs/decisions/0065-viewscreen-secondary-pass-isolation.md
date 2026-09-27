@@ -1,4 +1,4 @@
-# ADR-0064: Isolating the viewscreen's nested world render from the player's own
+# ADR-0065: Isolating the viewscreen's nested world render from the player's own
 
 - **Status:** **Proposed** — fixes live defects in the exterior pass of
   [ADR-0046](0046-main-viewscreen-exterior-camera-pass.md) and implements the `SECONDARY` pass kind of
@@ -58,7 +58,7 @@ named, and no `permit` line changes. The mixins are:
 | `LevelRendererSecondaryPassMixin` | `LevelRenderer.shouldShowEntityOutlines`, `renderClouds` | outlines off; clouds not drawn |
 | `LevelRendererAccessor` | `LevelRenderer` fields | read/write access for D3 |
 | `RenderSystemAccessor` | `RenderSystem.shaderLightDirections` | read access for D2 |
-| `GameRendererFovMixin` | `GameRenderer.getFov` | records the world's real FOV and applies the Tactical view's zoom (ADR-0065 D6); main pass only |
+| `GameRendererFovMixin` | `GameRenderer.getFov` | records the world's real FOV and applies the Tactical view's zoom (ADR-0066 D6); main pass only |
 
 Redirecting `getMainRenderTarget` at the method every caller asks — rather than each call site inside
 `renderLevel` — also catches the render-state shards and any other mod's code that rebinds "the main

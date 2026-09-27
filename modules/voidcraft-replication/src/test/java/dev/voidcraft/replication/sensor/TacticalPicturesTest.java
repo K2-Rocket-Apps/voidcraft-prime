@@ -25,7 +25,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** ADR-0065 D1 and D2: whose picture a ship's screens show, and who is shown it. */
+/** ADR-0066 D1 and D2: whose picture a ship's screens show, and who is shown it. */
 class TacticalPicturesTest {
 
     private static final ShipKey ENDEAVOUR = new ShipKey(1L);

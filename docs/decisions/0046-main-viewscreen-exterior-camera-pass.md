@@ -1,8 +1,8 @@
 # ADR-0046: Main viewscreen exterior-camera pass
 
 - **Status:** **Proposed** — Issue #215's physical hull camera and multi-block main viewscreen.
-- **Amended:** [ADR-0064](0064-viewscreen-secondary-pass-isolation.md) isolates the exterior pass from
-  the player's own frame; [ADR-0065](0065-bridge-tactical-picture-on-the-main-viewscreen.md) draws the
+- **Amended:** [ADR-0065](0065-viewscreen-secondary-pass-isolation.md) isolates the exterior pass from
+  the player's own frame; [ADR-0066](0066-bridge-tactical-picture-on-the-main-viewscreen.md) draws the
   Tactical seat's picture into the image, pushed by the server to players who can read the screen — the
   screen itself still requests nothing.
 - **Decision date:** 2026-09-22

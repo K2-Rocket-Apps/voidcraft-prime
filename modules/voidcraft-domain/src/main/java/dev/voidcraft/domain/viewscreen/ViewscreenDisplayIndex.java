@@ -13,7 +13,7 @@ import java.util.Set;
 
 /**
  * Which main viewscreens are showing a picture on each ship, as their own server ticks last reported
- * it: the physical displays ADR-0065's bridge tactical picture is disclosed through.
+ * it: the physical displays ADR-0066's bridge tactical picture is disclosed through.
  *
  * <p>Every viewscreen tile resolves its camera link on its own server tick ({@code ViewscreenBlockEntity
  * .serverTick}); the status source records each tile whose resolved signal is {@code LIVE} or

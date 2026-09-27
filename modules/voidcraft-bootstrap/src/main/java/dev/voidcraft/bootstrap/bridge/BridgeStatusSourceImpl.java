@@ -305,14 +305,14 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     public ViewscreenCameraStatus viewscreenStatus(
             ShipKey ship, BlockCell viewscreenCell, long linkedCamera) {
         ViewscreenCameraStatus status = viewscreens.status(ship, viewscreenCell, linkedCamera);
-        // ADR-0065: a screen showing a picture is a display the bridge tactical picture can be read
+        // ADR-0066: a screen showing a picture is a display the bridge tactical picture can be read
         // from; the tile's own tick is the one place that knows it exists.
         displays.observe(ship, viewscreenCell, status.signal());
         return status;
     }
 
     /**
-     * Which screens on each ship last resolved to a picture: the displays ADR-0065's bridge tactical
+     * Which screens on each ship last resolved to a picture: the displays ADR-0066's bridge tactical
      * picture is disclosed through.
      *
      * @return the live index this source records into

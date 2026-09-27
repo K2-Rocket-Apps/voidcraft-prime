@@ -10,7 +10,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** ADR-0065 D2: only a screen showing a picture discloses one, and a screen that stops reporting drops out. */
+/** ADR-0066 D2: only a screen showing a picture discloses one, and a screen that stops reporting drops out. */
 class ViewscreenDisplayIndexTest {
 
     private static final ShipKey SHIP = new ShipKey(7L);

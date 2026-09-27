@@ -35,7 +35,7 @@ import org.lwjgl.opengl.GL11;
 
 /**
  * Draws the bridge tactical picture into a viewscreen's own image, right after the exterior pass and with
- * the same pose and field of view (ADR-0065 D3): the reticle is part of the picture, so it sits on the
+ * the same pose and field of view (ADR-0066 D3): the reticle is part of the picture, so it sits on the
  * ship in the picture on the physical panel, in the full-screen view, and at every zoom level alike.
  *
  * <p>What is drawn is the ship's Tactical seat's picture ({@link TacticalPictureClientState}), through the

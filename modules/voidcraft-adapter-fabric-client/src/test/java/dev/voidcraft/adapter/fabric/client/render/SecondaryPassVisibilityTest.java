@@ -12,7 +12,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0064 D3: a secondary pass reads the main view's visibility graph and leaves every field it touched
+ * ADR-0065 D3: a secondary pass reads the main view's visibility graph and leaves every field it touched
  * as the main view had it — except the rotation, which is left unequal to anything so the main view
  * re-applies its own frustum on its next frame.
  */

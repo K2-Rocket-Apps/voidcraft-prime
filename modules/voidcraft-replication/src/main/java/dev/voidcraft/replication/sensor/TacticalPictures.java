@@ -14,7 +14,7 @@ import java.util.function.Function;
 import java.util.function.LongPredicate;
 
 /**
- * ADR-0065's two decisions about the bridge tactical picture, as pure functions: whose picture a
+ * ADR-0066's two decisions about the bridge tactical picture, as pure functions: whose picture a
  * ship's screens show, and who is shown it.
  *
  * <p><b>Whose picture.</b> The ship's Tactical seat's: of the observers seated in the Tactical role on
