@@ -59,8 +59,8 @@ class ShieldClassificationGoldenTest {
         @CsvSource({
             "FORWARD,0,0,1",
             "AFT,0,0,-1",
-            "STARBOARD,1,0,0",
-            "PORT,-1,0,0",
+            "PORT,1,0,0",
+            "STARBOARD,-1,0,0",
             "DORSAL,0,1,0",
             "VENTRAL,0,-1,0"
         })
@@ -79,15 +79,21 @@ class ShieldClassificationGoldenTest {
     class Ties {
 
         @Test
-        @DisplayName("a forward-starboard edge is FORWARD because +Z precedes +X in the tie order")
-        void forwardStarboardEdge() {
+        @DisplayName("a forward-port edge is FORWARD because +Z precedes +X in the tie order")
+        void forwardPortEdge() {
             assertEquals(ShieldRegion.FORWARD, classifyLocal(1, 0, 1).region());
         }
 
         @Test
-        @DisplayName("a starboard-aft edge is STARBOARD because +X precedes -Z")
+        @DisplayName("a port-aft edge is PORT because +X precedes -Z")
+        void portAftEdge() {
+            assertEquals(ShieldRegion.PORT, classifyLocal(1, 0, -1).region());
+        }
+
+        @Test
+        @DisplayName("a starboard-aft edge is AFT because -Z precedes -X")
         void starboardAftEdge() {
-            assertEquals(ShieldRegion.STARBOARD, classifyLocal(1, 0, -1).region());
+            assertEquals(ShieldRegion.AFT, classifyLocal(-1, 0, -1).region());
         }
 
         @Test
@@ -110,10 +116,10 @@ class ShieldClassificationGoldenTest {
     class OccupancyCases {
 
         @Test
-        @DisplayName("an interior point without incoming uses the offset, so +X is STARBOARD")
+        @DisplayName("an interior point without incoming uses the offset, so +X is PORT")
         void interiorOffset() {
             ShieldClassification hit = classifyLocal(0.2, 0, 0);
-            assertEquals(ShieldRegion.STARBOARD, hit.region());
+            assertEquals(ShieldRegion.PORT, hit.region());
             assertEquals(ShieldOccupancy.INTERIOR, hit.occupancy());
         }
 
@@ -125,7 +131,7 @@ class ShieldClassificationGoldenTest {
                     new ModelPoint(0.1, 0.1, 0.1),
                     new WorldVector(-1, 0, 0),
                     WorldVector.ZERO);
-            assertEquals(ShieldRegion.STARBOARD, hit.region());
+            assertEquals(ShieldRegion.PORT, hit.region());
             assertEquals(ShieldOccupancy.INTERIOR, hit.occupancy());
         }
 
@@ -133,7 +139,7 @@ class ShieldClassificationGoldenTest {
         @DisplayName("a near-field miss still names the side it sits on")
         void exteriorOffset() {
             ShieldClassification hit = classifyLocal(3, 0, 0);
-            assertEquals(ShieldRegion.STARBOARD, hit.region());
+            assertEquals(ShieldRegion.PORT, hit.region());
             assertEquals(ShieldOccupancy.EXTERIOR, hit.occupancy());
         }
 
@@ -157,7 +163,7 @@ class ShieldClassificationGoldenTest {
                     new ModelPoint(1, 0.3, 0.4),
                     new WorldVector(0, 0, 1),
                     WorldVector.ZERO);
-            assertEquals(ShieldRegion.STARBOARD, hit.region());
+            assertEquals(ShieldRegion.PORT, hit.region());
             assertEquals(ShieldOccupancy.SURFACE, hit.occupancy());
         }
 
@@ -180,7 +186,7 @@ class ShieldClassificationGoldenTest {
                     new ModelPoint(1, 0, 0),
                     WorldVector.ZERO,
                     WorldVector.ZERO);
-            assertEquals(ShieldRegion.STARBOARD, hit.region());
+            assertEquals(ShieldRegion.PORT, hit.region());
             assertTrue(hit.localIncoming().isEmpty());
         }
 

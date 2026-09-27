@@ -111,7 +111,7 @@ class CascadeCompositionTest {
      *
      * <p>{@code SensorPowerPort.ofAllocation} reads the watts the allocator actually delivered, so
      * an array on a hull the power network is not serving is silent. Taking the boat's own
-     * generator out of the world is the cheapest way to prove the sweep is reading that port
+     * generator out of the world is the cheapest way to prove the sweep is reading that starboard
      * rather than assuming every array runs.
      *
      * <p>Losing the array does not erase what the crew already knew, and the case asserts the
@@ -195,8 +195,8 @@ class CascadeCompositionTest {
                 "the compartment topology must not have moved");
         assertEquals(run.powerVersionBefore(), run.powerVersionAfter(),
                 "nor the power graph");
-        assertEquals(8, run.harness.deliveredWatts(run.harness.portThruster),
-                "the port thruster must still be fully served");
+        assertEquals(8, run.harness.deliveredWatts(run.harness.starboardThruster),
+                "the starboard thruster must still be fully served");
         assertFalse(run.decompressionSourceSeen(), "and nothing may have decompressed");
         assertFalse(run.atmosphereAlertSeen(), "nor may the bridge have been told it did");
     }

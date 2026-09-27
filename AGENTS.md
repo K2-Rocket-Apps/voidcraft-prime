@@ -48,7 +48,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `./gradlew test` (`ClientAssetCompletenessTest`) | every registered `voidcraft:` block/item has a resolvable blockstate/model and lang key, and every `CombatCue` has a registered sound event, a `sounds.json` entry, a subtitle, and valid mono Ogg files ([`docs/combat-audio.md`](docs/combat-audio.md)) |
   | `scripts/dedicated-server-smoke.sh` | headless server boots, loads the mod, and shuts down cleanly |
   | `scripts/client-smoke.sh` | development client starts under Xvfb without errors |
-  | `scripts/torpedo-cascade-smoke.sh` | a real torpedo, fired through the Tactical station pipeline on four dedicated-server boots, breaches Issue #31's hull, isolates its aft power run, closes its blast door, and survives restarts — including one mid-cascade — with nothing lost or repeated ([ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md)) |
+  | `scripts/torpedo-cascade-smoke.sh` | a real torpedo, fired through the Tactical station pipeline on four dedicated-server boots, breaches Issue #31's hull, isolates its forward power run, closes its blast door, and survives restarts — including one mid-cascade — with nothing lost or repeated ([ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md)) |
   | `scripts/gate-failure-experiments.sh` | every gate above still fails on a seeded defect |
 
   [`CONTRIBUTING.md`](CONTRIBUTING.md) documents each of these, the dependency-update flow, and troubleshooting. Never pass `--write-locks`, `--refresh-dependencies`, or `--write-verification-metadata` outside the deliberate update flow: those flags rewrite the state the gates exist to protect.
@@ -188,7 +188,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   dedicated server and client; the in-process half is `DogfightScenarioIntegrationTest` and its two
   siblings, which run on every build.
 - `/voidcraftdev scenario shield-stress` fires two beam gunboats' volleys into a shielded target's
-  one-emitter port and two-emitter starboard faces for two minutes and reports every shot in the
+  one-emitter starboard and two-emitter port faces for two minutes and reports every shot in the
   shield system's own numbers (absorbed energy, collapse, charge against capacity); the run fails if
   the hull is touched while every face is up. `/voidcraftdev scenario sandbox` builds the
   *Endeavour* — every console role on one bridge, a main viewscreen, a working airlock the scenario

@@ -82,8 +82,8 @@ class ThrusterPlacementIntegrationTest {
     private static final int ROW_Y = 6;
 
     /** The two columns whose centres straddle the centre of mass in x. */
-    private static final int PORT_COLUMN = 7;
-    private static final int STARBOARD_COLUMN = 8;
+    private static final int STARBOARD_COLUMN = 7;
+    private static final int PORT_COLUMN = 8;
 
     /** Where the forward-pushing pair sits, and where the aft-pushing pair sits. */
     private static final int FORE_Z = 5;
@@ -134,12 +134,12 @@ class ThrusterPlacementIntegrationTest {
     @Test
     @DisplayName("placing a thruster authors an actuator whose thrust axis is the block's facing")
     void placingAuthorsAnActuatorOrientedByItsFacing() {
-        place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
+        place(fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
         drainDiscovery();
 
         ComponentRecord authored = onlyActuator();
         assertEquals(ThrusterTypes.MANEUVERING_THRUSTER, authored.typeId());
-        assertEquals(fore(PORT_COLUMN), authored.placement().cell());
+        assertEquals(fore(STARBOARD_COLUMN), authored.placement().cell());
         assertEquals(new ModelVector(0, 0, 1), authored.placement().forward(),
                 "a nozzle pointing north must push the hull toward +Z");
         assertEquals(1, registry.byCapability(key, ThrusterTypes.PROPULSION_ACTUATOR).size());
@@ -154,7 +154,7 @@ class ThrusterPlacementIntegrationTest {
         // the queue, and a later offer coalesces into it. Draining first is what makes the
         // assertion below about the placement rather than about the reload.
         drainInvalidations();
-        place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
+        place(fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
         drainDiscovery();
 
         List<TopologyInvalidation> raised = discovery.invalidations().snapshot(key, 64);
@@ -170,18 +170,19 @@ class ThrusterPlacementIntegrationTest {
         assertTrue(raised.stream()
                         .filter(entry -> entry.topics().contains(InvalidationTopic.PROPULSION_STATE))
                         .allMatch(entry -> entry.component().isPresent()
-                                || entry.region().filter(region -> region.contains(fore(PORT_COLUMN))).isPresent()),
+                                || entry.region()
+                                        .filter(region -> region.contains(fore(STARBOARD_COLUMN))).isPresent()),
                 "every actuator invalidation must name the cell or the component: " + raised);
     }
 
     @Test
     @DisplayName("rotating a placed thruster re-authors it with the new axis")
     void rotatingChangesTheAuthoredAxis() {
-        place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
+        place(fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
         drainDiscovery();
         ComponentRecord before = onlyActuator();
 
-        place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.DOWN);
+        place(fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.DOWN);
         drainDiscovery();
         ComponentRecord after = onlyActuator();
 
@@ -197,19 +198,19 @@ class ThrusterPlacementIntegrationTest {
     @Test
     @DisplayName("breaking a thruster removes its component and re-solves the feasible set")
     void breakingRemovesTheActuator() {
-        place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
         place(fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
+        place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
         drainDiscovery();
         powerEverything();
         assertEquals(2, feasibleCount(forward()));
 
-        commit(new BlockMutation.RemoveBlock(fore(STARBOARD_COLUMN)));
+        commit(new BlockMutation.RemoveBlock(fore(PORT_COLUMN)));
         drainDiscovery();
         powerEverything();
 
         assertEquals(1, registry.byCapability(key, ThrusterTypes.PROPULSION_ACTUATOR).size());
         assertEquals(1, feasibleCount(forward()));
-        assertTrue(registry.inRegion(key, BlockRegion.of(fore(STARBOARD_COLUMN))).orElseThrow().isEmpty(),
+        assertTrue(registry.inRegion(key, BlockRegion.of(fore(PORT_COLUMN))).orElseThrow().isEmpty(),
                 "the broken block's component outlived the block");
     }
 
@@ -219,7 +220,7 @@ class ThrusterPlacementIntegrationTest {
         // A plan names a type and never a facing, which is exactly the sample a rule must refuse:
         // the fake's commit path clears any facing the cell had, so this is a genuinely
         // facing-less thruster block rather than a contrived one.
-        commit(new BlockMutation.SetBlock(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK));
+        commit(new BlockMutation.SetBlock(fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK));
         drainDiscovery();
 
         assertTrue(registry.byCapability(key, ThrusterTypes.PROPULSION_ACTUATOR).isEmpty(),
@@ -232,11 +233,11 @@ class ThrusterPlacementIntegrationTest {
     @Test
     @DisplayName("a thruster whose facing is lost stops being an actuator rather than keeping one")
     void losingAFacingRetractsTheActuator() {
-        place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
+        place(fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
         drainDiscovery();
         assertEquals(1, registry.byCapability(key, ThrusterTypes.PROPULSION_ACTUATOR).size());
 
-        commit(new BlockMutation.SetBlock(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK));
+        commit(new BlockMutation.SetBlock(fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK));
         drainDiscovery();
 
         assertTrue(registry.byCapability(key, ThrusterTypes.PROPULSION_ACTUATOR).isEmpty(),
@@ -247,10 +248,10 @@ class ThrusterPlacementIntegrationTest {
     @DisplayName("a block-built bank and the equivalent fixture rig allocate identically")
     void blockBuiltMatchesTheFixtureOracle() {
         // Four placed thrusters: a mirrored pair pushing +Z and a mirrored pair pushing -Z.
-        place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
         place(fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
-        place(aft(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.SOUTH);
+        place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
         place(aft(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.SOUTH);
+        place(aft(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.SOUTH);
         drainDiscovery();
         powerEverything();
         PropulsionSolution built = solve(forward());
@@ -292,13 +293,13 @@ class ThrusterPlacementIntegrationTest {
     @Test
     @DisplayName("losing one side's thrusters changes the envelope and the allocator's residual")
     void asymmetricLossChangesTheEnvelopeAndResidual() {
-        place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
         place(fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
+        place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
         drainDiscovery();
         powerEverything();
         PropulsionSolution whole = solve(forward());
 
-        commit(new BlockMutation.RemoveBlock(fore(STARBOARD_COLUMN)));
+        commit(new BlockMutation.RemoveBlock(fore(PORT_COLUMN)));
         drainDiscovery();
         powerEverything();
         PropulsionSolution damaged = solve(forward());
@@ -324,7 +325,7 @@ class ThrusterPlacementIntegrationTest {
                 new BlockMutation.SetBlock(new BlockCell(5, ROW_Y, FORE_Z), PowerTypes.GENERATOR_BLOCK),
                 new BlockMutation.SetBlock(new BlockCell(6, ROW_Y, FORE_Z), PowerTypes.CONDUIT_BLOCK));
         drainDiscovery();
-        place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
+        place(fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
         place(new BlockCell(13, ROW_Y, FORE_Z), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK,
                 BlockFacing.NORTH);
         drainDiscovery();
@@ -333,7 +334,7 @@ class ThrusterPlacementIntegrationTest {
                 "only the attached run is a network; the lone thruster is isolated demand");
 
         PowerAllocationView view = allocation.solve(world.handleOf(key), world.tick()).orElseThrow();
-        ComponentRecord attached = actuatorAt(fore(PORT_COLUMN));
+        ComponentRecord attached = actuatorAt(fore(STARBOARD_COLUMN));
         ComponentRecord isolated = actuatorAt(new BlockCell(13, ROW_Y, FORE_Z));
 
         assertEquals(1.0, view.attachedFraction(attached.key()).orElseThrow());
@@ -347,7 +348,7 @@ class ThrusterPlacementIntegrationTest {
     @Test
     @DisplayName("a freshly placed thruster is unpowered until the allocator says otherwise")
     void aFreshlyPlacedThrusterStartsUnpowered() {
-        place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
+        place(fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
         drainDiscovery();
 
         assertEquals(0.0, extensionOf(onlyActuator().key()).powerFraction(),
@@ -359,7 +360,7 @@ class ThrusterPlacementIntegrationTest {
     @Test
     @DisplayName("a placed main engine is excluded from a demand outside its own cone")
     void aPlacedMainEngineCarriesItsCone() {
-        place(fore(PORT_COLUMN), ThrusterTypes.MAIN_ENGINE_BLOCK, BlockFacing.NORTH);
+        place(fore(STARBOARD_COLUMN), ThrusterTypes.MAIN_ENGINE_BLOCK, BlockFacing.NORTH);
         drainDiscovery();
         powerEverything();
 
@@ -376,7 +377,7 @@ class ThrusterPlacementIntegrationTest {
     @Test
     @DisplayName("a thruster's rated thrust survives an unload and reload of the ship")
     void placedActuatorsSurviveAReload() {
-        place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.WEST);
+        place(fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.WEST);
         drainDiscovery();
         ComponentRecord before = onlyActuator();
 
@@ -399,12 +400,12 @@ class ThrusterPlacementIntegrationTest {
     @Test
     @DisplayName("rotating a thruster re-authors it without repairing or re-enabling it")
     void rotationDoesNotRepairOrReEnable() {
-        place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
+        place(fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
         drainDiscovery();
         ComponentRecord damaged = damage(onlyActuator(), new ComponentHealth(10, 100),
                 ComponentOperatingState.INOPERATIVE);
 
-        place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.DOWN);
+        place(fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.DOWN);
         drainDiscovery();
         ComponentRecord rotated = onlyActuator();
 
@@ -423,12 +424,12 @@ class ThrusterPlacementIntegrationTest {
     @Test
     @DisplayName("a rotated main engine's alignment cone follows its new axis")
     void aRotatedMainEngineConeFollowsTheAxis() {
-        place(fore(PORT_COLUMN), ThrusterTypes.MAIN_ENGINE_BLOCK, BlockFacing.NORTH);
+        place(fore(STARBOARD_COLUMN), ThrusterTypes.MAIN_ENGINE_BLOCK, BlockFacing.NORTH);
         drainDiscovery();
         assertEquals(new ModelVector(0, 0, 1),
                 extensionOf(onlyActuator().key()).alignment().orElseThrow().axis());
 
-        place(fore(PORT_COLUMN), ThrusterTypes.MAIN_ENGINE_BLOCK, BlockFacing.WEST);
+        place(fore(STARBOARD_COLUMN), ThrusterTypes.MAIN_ENGINE_BLOCK, BlockFacing.WEST);
         drainDiscovery();
 
         ComponentRecord rotated = onlyActuator();
@@ -446,17 +447,17 @@ class ThrusterPlacementIntegrationTest {
         // mutates and rebuilds the inverse plan from it, so the facing survives. Before the
         // mutation carried one, a rollback put the thruster back pointing north whatever the
         // player had bolted on, and the allocator then pushed the hull that way.
-        place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.WEST);
+        place(fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.WEST);
         drainDiscovery();
         ComponentPlacement before = onlyActuator().placement();
         assertEquals(new ModelVector(1, 0, 0), before.forward());
 
-        commit(new BlockMutation.RemoveBlock(fore(PORT_COLUMN)));
+        commit(new BlockMutation.RemoveBlock(fore(STARBOARD_COLUMN)));
         drainDiscovery();
         assertTrue(registry.byCapability(key, ThrusterTypes.PROPULSION_ACTUATOR).isEmpty());
 
         commit(BlockMutation.SetBlock.oriented(
-                fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.WEST));
+                fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.WEST));
         drainDiscovery();
 
         assertEquals(before.forward(), onlyActuator().placement().forward(),
@@ -468,7 +469,7 @@ class ThrusterPlacementIntegrationTest {
     @DisplayName("a plan that carries no facing places a default-oriented block, and is refused")
     void anUnorientedPlanIsStillRefused() {
         commit(new BlockMutation.SetBlock(
-                fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK));
+                fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK));
         drainDiscovery();
 
         assertTrue(registry.byCapability(key, ThrusterTypes.PROPULSION_ACTUATOR).isEmpty(),
@@ -511,8 +512,8 @@ class ThrusterPlacementIntegrationTest {
     @Test
     @DisplayName("a block-built ship publishes exactly one actuator frame per tick")
     void oneActuatorFramePerShipPerTick() {
-        place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
         place(fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
+        place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
         drainDiscovery();
         powerEverything();
         solve(forward());
@@ -549,21 +550,21 @@ class ThrusterPlacementIntegrationTest {
      * one dirty region does not change the answer — not that re-placing a block on the same hull
      * converges, which is a different and weaker claim.
      *
-     * @param portFirst whether the port-column thruster is placed first
+     * @param starboardFirst whether the starboard-column thruster is placed first
      * @return one sorted line per actuator, cell and axis
      */
-    private List<String> placeInOrderAndDescribe(boolean portFirst) {
+    private List<String> placeInOrderAndDescribe(boolean starboardFirst) {
         ThrusterPlacementIntegrationTest run = new ThrusterPlacementIntegrationTest();
         run.setUp();
         // The same two (cell, facing) pairs either way round. Only the sequence of the two
         // authored edits changes, which is the whole claim: swapping which pair is placed would
         // be a different input rather than a different order.
-        if (portFirst) {
-            run.place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
-            run.place(fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.SOUTH);
+        if (starboardFirst) {
+            run.place(fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
+            run.place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.SOUTH);
         } else {
-            run.place(fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.SOUTH);
-            run.place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
+            run.place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.SOUTH);
+            run.place(fore(STARBOARD_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
         }
         run.drainDiscovery();
         return run.registry.byCapability(run.key, ThrusterTypes.PROPULSION_ACTUATOR).stream()

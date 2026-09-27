@@ -88,10 +88,10 @@ class ShieldBubbleShapeTest {
         ShieldBubbleShape shape = ShieldBubbleShape.around(field());
         ModelVector bow = shape.direction(shape.surface(0, 0, 1));
         ModelVector stern = shape.direction(shape.surface(0, 0, -1));
-        ModelVector port = shape.direction(shape.surface(-1, 0, 0));
+        ModelVector starboard = shape.direction(shape.surface(-1, 0, 0));
         assertEquals(0.0, ShieldBubbleShape.fractionBetween(bow, bow), EPSILON);
         assertEquals(1.0, ShieldBubbleShape.fractionBetween(bow, stern), EPSILON);
-        assertEquals(0.5, ShieldBubbleShape.fractionBetween(bow, port), EPSILON);
+        assertEquals(0.5, ShieldBubbleShape.fractionBetween(bow, starboard), EPSILON);
     }
 
     @Test

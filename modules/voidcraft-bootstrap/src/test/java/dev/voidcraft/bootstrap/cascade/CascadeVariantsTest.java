@@ -30,7 +30,7 @@ class CascadeVariantsTest {
     private static final double FULL_CHARGE = 4_000.0;
 
     /**
-     * A ship whose one port emitter is built to hold that charge.
+     * A ship whose one starboard emitter is built to hold that charge.
      *
      * <p>The Issue #21 reference tuning this fixture is built to
      * ({@link CascadeHarness#CANONICAL_SHIELDS}) gives an emitter 96 watt-ticks, so a single-emitter
@@ -53,7 +53,7 @@ class CascadeVariantsTest {
     void aFullyChargedShieldStopsTheChainAtItsFirstLink() {
         CascadeRun run = CascadeRun.armed(
                 CascadeShip.FRAME_ANCHOR, HEAVY_SHIELD, CascadeShip.IMPACT_ARMOUR_CELL,
-                harness -> harness.setPortShield(FULL_CHARGE, MISMATCHED_FREQUENCY_DECI_GHZ));
+                harness -> harness.setStarboardShield(FULL_CHARGE, MISMATCHED_FREQUENCY_DECI_GHZ));
 
         assertTrue(run.detonated(), "the round must still reach and detonate against the shield");
         EnergyAccount energy = run.energy();
@@ -62,10 +62,10 @@ class CascadeVariantsTest {
 
         assertTrue(run.solid(CascadeShip.IMPACT_ARMOUR_CELL), "the armour must be untouched");
         assertTrue(run.solid(CascadeShip.CRITICAL_CONDUIT_CELL), "the conduit must be untouched");
-        assertEquals(8, run.harness.deliveredWatts(run.harness.portThruster),
-                "and the port thruster must still be fully served");
-        assertTrue(run.harness.pressureAt(CascadeShip.DECK_6_PORT_SAMPLE) > 90_000.0,
-                "Deck 6 port must still be holding its air");
+        assertEquals(8, run.harness.deliveredWatts(run.harness.starboardThruster),
+                "and the starboard thruster must still be fully served");
+        assertTrue(run.harness.pressureAt(CascadeShip.DECK_6_STARBOARD_SAMPLE) > 90_000.0,
+                "Deck 6 starboard must still be holding its air");
         assertFalse(run.decompressionSourceSeen(), "and nothing must have decompressed at all");
     }
 
@@ -74,7 +74,7 @@ class CascadeVariantsTest {
     void frequencyMatchedEnergyBypassesEvenAFullyChargedRegion() {
         CascadeRun run = CascadeRun.armed(
                 CascadeShip.FRAME_ANCHOR, HEAVY_SHIELD, CascadeShip.IMPACT_ARMOUR_CELL,
-                harness -> harness.setPortShield(
+                harness -> harness.setStarboardShield(
                         FULL_CHARGE, CascadeHarness.neutralFrequencyDeciGhz()));
 
         // Same charge as the case above, and the only difference is that the region is modulated to
@@ -93,7 +93,7 @@ class CascadeVariantsTest {
         // Deliberately not asserted: that this round also vents the compartment. Half its energy
         // still went into the region, so it arrives at the hull with about half of what an
         // unshielded round carries, and it opens the flank without cutting deep enough to join
-        // Deck 6 port to vacuum. Claiming the full cascade here would be claiming that frequency
+        // Deck 6 starboard to vacuum. Claiming the full cascade here would be claiming that frequency
         // matching makes a shield weightless, which is not what the ledger above says.
         assertTrue(energy.shieldAbsorbed() > 0,
                 "the region must still have taken the share that did not bypass it: " + energy);
@@ -116,27 +116,27 @@ class CascadeVariantsTest {
 
         assertEquals(run.powerVersionBefore(), run.powerVersionAfter(),
                 "but a breach that severs nothing must not republish the power graph");
-        assertEquals(8, run.harness.deliveredWatts(run.harness.portThruster),
-                "and the port thruster must keep every watt it had");
+        assertEquals(8, run.harness.deliveredWatts(run.harness.starboardThruster),
+                "and the starboard thruster must keep every watt it had");
     }
 
     @Test
-    @DisplayName("a second feed keeps the aft run powered through the same severed conduit")
+    @DisplayName("a second feed keeps the forward run powered through the same severed conduit")
     void anAlternateRouteKeepsTheThrusterPowered() {
         CascadeRun run = CascadeRun.armed(CascadeShip.IMPACT_ARMOUR_CELL,
                 CascadeVariantsTest::layAlternateRoute);
 
         assertFalse(run.solid(CascadeShip.CRITICAL_CONDUIT_CELL),
                 "the same conduit must still be destroyed");
-        assertEquals(8, run.harness.deliveredWatts(run.harness.portThruster),
+        assertEquals(8, run.harness.deliveredWatts(run.harness.starboardThruster),
                 "but a second path must keep the thruster served");
-        // Against Deck 1's generation rather than against the top of the port trunk, whose fate
+        // Against Deck 1's generation rather than against the top of the starboard trunk, whose fate
         // depends on exactly where the blast lands. Issue #121 composed the production lock
         // provider in place of a constant-quality stand-in, and a round guided by a crew's
-        // believed position landed one cell aft of one guided by the truth, which put
+        // believed position landed one cell forward of one guided by the truth, which put
         // TRUNK_TOP_CELL inside the blast; Issue #174 fixed the flooring quantiser behind that
         // shift and the footprint moved back onto the aim cell, so it is outside the blast again.
-        // Naming the generator instead says what this variant always meant — the aft run is still
+        // Naming the generator instead says what this variant always meant — the forward run is still
         // fed rather than isolated — about a cell five decks from any blast, so it is indifferent
         // to both moves and to the next one.
         // Presence first: networkOf answers empty both for a destroyed block and for a node the
@@ -147,8 +147,8 @@ class CascadeVariantsTest {
         assertEquals(
                 run.harness.networkOf(CascadeShip.DECK_1_GENERATOR_CELL),
                 run.harness.networkOf(CascadeShip.DOWNSTREAM_CONDUIT_CELL),
-                "and the aft run must still share the network its generation sits on");
-        assertTrue(run.harness.exclusionOf(run.harness.portThruster).isEmpty(),
+                "and the forward run must still share the network its generation sits on");
+        assertTrue(run.harness.exclusionOf(run.harness.starboardThruster).isEmpty(),
                 "so the allocator must not exclude the thruster at all");
     }
 
@@ -188,21 +188,21 @@ class CascadeVariantsTest {
     @DisplayName("a thruster already dead before the shot is excluded for that reason, not for power")
     void anAlreadyDamagedThrusterKeepsItsOwnCause() {
         CascadeRun run = CascadeRun.armed(CascadeShip.IMPACT_ARMOUR_CELL,
-                harness -> harness.disable(harness.portThruster));
+                harness -> harness.disable(harness.starboardThruster));
 
         assertEquals(ActuatorExclusionReason.INOPERATIVE,
-                run.harness.exclusionOf(run.harness.portThruster).orElse(null),
+                run.harness.exclusionOf(run.harness.starboardThruster).orElse(null),
                 "a thruster that was already dead must not be relabelled as power-starved by a "
                         + "later cut to the conduit that used to feed it");
         assertEquals(3, run.harness.authority().orElseThrow().feasibleCount(),
                 "Helm must report the same reduced authority either way");
-        assertNotEquals(0, run.harness.deliveredWatts(run.harness.starboardThruster),
+        assertNotEquals(0, run.harness.deliveredWatts(run.harness.portThruster),
                 "and the rest of the ship must be unaffected");
     }
 
     /**
      * Lays the second feed the baseline ship deliberately lacks: a run up the Deck 5 branch and
-     * into the aft end of Deck 6 port, so the compartment is fed from both ends.
+     * into the forward end of Deck 6 starboard, so the compartment is fed from both ends.
      */
     private static void layAlternateRoute(CascadeHarness harness) {
         for (int z = 4; z <= 6; z++) {

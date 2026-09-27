@@ -99,7 +99,7 @@ class CascadeClientPresentationTest {
             ShieldImpactEffects.ImpactCue cue = client.impactCues().get(0);
             assertEquals(committed, cue.severity(),
                     client.name() + " must render the severity the server committed, not its own");
-            assertEquals(ShieldRegion.PORT, cue.region(),
+            assertEquals(ShieldRegion.STARBOARD, cue.region(),
                     "and the region the classifier chose");
             // Written out rather than re-derived through ShieldImpactPresentation. Calling the
             // same function that produced the value proves only that it is deterministic; a
@@ -137,12 +137,12 @@ class CascadeClientPresentationTest {
 
     @Test
     @DisplayName("the committed severity really is the one these expectations are written against")
-    void theCascadeCommitsACollapsingPortImpact() {
+    void theCascadeCommitsACollapsingStarboardImpact() {
         CascadeRun run = CascadeRun.armed();
 
         assertEquals(ShieldImpactSeverity.COLLAPSE, run.impact().orElseThrow().severity(),
                 "the literal expectations in this class are pinned to COLLAPSE: a 2 000-energy"
-                        + " warhead against a single port emitter takes the region down. If the"
+                        + " warhead against a single starboard emitter takes the region down. If the"
                         + " cascade's committed severity changes, the literals must be re-derived"
                         + " rather than relaxed back into calls on the code under test");
         assertTrue(run.impact().orElseThrow().collapsed(),
@@ -162,7 +162,7 @@ class CascadeClientPresentationTest {
                 clients.damageControl().feedbackAtImpact().orElseThrow();
 
         assertEquals(ShieldImpactSeverity.COLLAPSE, committed,
-                "the literals below are pinned to COLLAPSE; see theCascadeCommitsACollapsingPortImpact");
+                "the literals below are pinned to COLLAPSE; see theCascadeCommitsACollapsingStarboardImpact");
         assertTrue(clients.damageControl().accessibility().flashReduced(),
                 "this case is only meaningful if the chief really is a reduced-flash viewer");
 

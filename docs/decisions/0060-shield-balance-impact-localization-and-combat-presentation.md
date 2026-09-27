@@ -1,5 +1,9 @@
 # ADR-0060: Shield balance, field interception, impact localization and combat presentation
 
+> **Amended by [ADR-0062](0062-ship-handedness-port-is-plus-x.md) (2026-09-27):** ship-local `+X` is
+> port and `-X` starboard, the right-handed reading of a bow at `+Z`. Where this record names a
+> side, face or flank, it uses the earlier convention that called `+X` starboard.
+
 - **Status:** **Accepted**
 - **Decision date:** 2026-09-27
 - **Owning request:** the repository owner's direct bug report — screenshots of shield ripples far

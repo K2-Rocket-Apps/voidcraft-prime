@@ -11,6 +11,7 @@ import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -23,17 +24,18 @@ import java.util.List;
  * is real conduit, so every consumer is fed only because a conduit reaches it.
  *
  * <p>Coordinates are relative to the assembler plate's centre: {@code y = 0} is the plate layer the
- * ship stands on, {@code +Z} is the bow, {@code +X} starboard, {@code +Y} up. Deck 1's floor is
+ * ship stands on, {@code +Z} is the bow, {@code +X} port, {@code +Y} up (right-handed: facing the bow,
+ * port is on your left; ADR-0062). Deck 1's floor is
  * {@code y = 1}, so people stand in {@code y = 2..3}.
  *
  * <ul>
  *   <li><b>Bridge</b> ({@code z = 10..18}, four cells of headroom): a seven-by-three main viewscreen
  *       across the front wall, fed by a hull camera on the nose; Helm and Tactical facing it; the
- *       Captain's console behind them on the centreline; Science and Damage Control to port;
- *       Engineering and an instrument viewport to starboard; windows down both sides.
- *   <li><b>Midships</b> ({@code z = 1..8}): the port airlock — a two-by-two lock between an outer and
- *       an inner pressure door, with its controller in the lock's deck — and two life-support units
- *       on the starboard side.
+ *       Captain's console behind them on the centreline; Science and Damage Control to starboard;
+ *       Engineering and an instrument viewport to port; windows down both sides.
+ *   <li><b>Midships</b> ({@code z = 1..8}): the starboard airlock — a two-by-two lock between an outer
+ *       and an inner pressure door, with its controller in the lock's deck — and two life-support units
+ *       on the port side.
  *   <li><b>Engineering</b> ({@code z = -14..-1}): a two-core warp core round a conduit column, the
  *       storage bank behind a breaker, and a second Engineering console.
  *   <li><b>Outside</b>: a tapered nose carrying the beam turret, the torpedo launcher and its two
@@ -67,6 +69,10 @@ public final class EndeavourHull {
     static final int FRONT = 19;
     /** The aft wall, behind which the engines stand. */
     static final int STERN = -15;
+    /** Where the landing skids stand: either side of the centreline, and fore and aft of her centre of mass. */
+    static final int SKID_X = 5;
+    static final int SKID_AFT = 1;
+    static final int SKID_FORE = 7;
     /** The bulkhead between midships and the bridge. */
     static final int BRIDGE_BULKHEAD = 9;
     /** The bulkhead between engineering and midships. */
@@ -123,13 +129,22 @@ public final class EndeavourHull {
     public static final BlockCell SURVEY_ARRAY = new BlockCell(-1, 5, 22);
     public static final BlockCell SEARCH_ARRAY = new BlockCell(1, 5, 22);
     public static final BlockCell POINT_DEFENSE = new BlockCell(0, 7, 5);
+    /** The highest course of the yaw clusters. */
+    static final int YAW_CLUSTER_TOP = 4;
+
+    /**
+     * The yaw clusters: three maneuvering thrusters a side at the bow's shoulders and at the stern's
+     * corners, each against a conduit, exhausting outboard.
+     */
+    public static final List<BlockCell> YAW_CLUSTERS = yawClusters();
+
     public static final List<BlockCell> MAIN_ENGINES = List.of(new BlockCell(-3, 2, STERN - 1),
             new BlockCell(3, 2, STERN - 1), new BlockCell(-3, 4, STERN - 1), new BlockCell(3, 4, STERN - 1));
 
     public static final BlockCell FORWARD_EMITTER = new BlockCell(2, 3, 24);
     public static final BlockCell AFT_EMITTER = new BlockCell(0, 4, STERN - 1);
-    public static final BlockCell PORT_EMITTER = new BlockCell(-8, 3, -4);
-    public static final BlockCell STARBOARD_EMITTER = new BlockCell(8, 3, -4);
+    public static final BlockCell PORT_EMITTER = new BlockCell(8, 3, -4);
+    public static final BlockCell STARBOARD_EMITTER = new BlockCell(-8, 3, -4);
     public static final BlockCell DORSAL_EMITTER = new BlockCell(0, 7, 6);
     public static final BlockCell VENTRAL_EMITTER = new BlockCell(0, 0, 6);
 
@@ -137,6 +152,17 @@ public final class EndeavourHull {
     public static final int CONSOLES = 7;
 
     private EndeavourHull() {
+    }
+
+    private static List<BlockCell> yawClusters() {
+        List<BlockCell> cells = new ArrayList<>();
+        for (int y = 2; y <= YAW_CLUSTER_TOP; y++) {
+            cells.add(new BlockCell(-(halfWidth(FRONT) + 1), y, FRONT));
+            cells.add(new BlockCell(halfWidth(FRONT) + 1, y, FRONT));
+            cells.add(new BlockCell(-(halfWidth(STERN) + 1), y, STERN));
+            cells.add(new BlockCell(halfWidth(STERN) + 1, y, STERN));
+        }
+        return List.copyOf(cells);
     }
 
     /** The main hull's half-width at a row, or -1 where the main hull does not reach. */
@@ -184,10 +210,13 @@ public final class EndeavourHull {
     // ------------------------------------------------------------------ structure
 
     private static void hull(Blueprint ship) {
-        // Skids along the length, level with the plate, so the hull sits level on its pad.
-        for (int z = STERN + 1; z <= 16; z++) {
-            ship.set(new BlockCell(-5, 0, z), HULL_PLATE);
-            ship.set(new BlockCell(5, 0, z), HULL_PLATE);
+        // Landing skids either side of her centre of mass (about z = 4), level with the plate, so the
+        // hull sits level on its pad. Short on purpose: every foot on the ground resists a turn in
+        // proportion to how far it stands from her centre, and skids the length of the hull held her
+        // against the Helm's whole yaw authority (ADR-0062 D5).
+        for (int z = SKID_AFT; z <= SKID_FORE; z++) {
+            ship.set(new BlockCell(-SKID_X, 0, z), HULL_PLATE);
+            ship.set(new BlockCell(SKID_X, 0, z), HULL_PLATE);
         }
         for (int z = STERN; z <= FRONT; z++) {
             int half = halfWidth(z);
@@ -396,12 +425,18 @@ public final class EndeavourHull {
             }
         }
         branch(ship, FRONT, -5, 5);
-        for (int y = 2; y <= 3; y++) {
+        for (int y = 2; y <= YAW_CLUSTER_TOP; y++) {
             ship.set(new BlockCell(-5, y, FRONT), CONDUIT);
             ship.set(new BlockCell(5, y, FRONT), CONDUIT);
         }
         // Engines: across the stern and up the aft wall behind each pair.
         branch(ship, STERN + 1, -3, 3);
+        // The stern's yaw clusters: across the stern's own row and up its two corners.
+        branch(ship, STERN, -6, 6);
+        for (int y = 2; y <= YAW_CLUSTER_TOP; y++) {
+            ship.set(new BlockCell(-6, y, STERN), CONDUIT);
+            ship.set(new BlockCell(6, y, STERN), CONDUIT);
+        }
         for (int x : new int[] {-3, 0, 3}) {
             for (int y = 1; y <= 4; y++) {
                 ship.set(new BlockCell(x, y, STERN), CONDUIT);
@@ -471,6 +506,14 @@ public final class EndeavourHull {
             ship.set(new BlockCell(-8, 3, z), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.WEST);
             ship.set(new BlockCell(8, 3, z), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.EAST);
         }
+        // The yaw clusters: three thrusters a side at each end of the hull, where their lever arm is
+        // longest. The two side pairs alone made 7.5 MN m, less than the grip of her own weight on the
+        // pad, so a full turn command left her where she stood (the sandbox tour measured 0.007
+        // degrees); with these she turns.
+        for (BlockCell cell : YAW_CLUSTERS) {
+            ship.set(cell, ThrusterTypes.MANEUVERING_THRUSTER_BLOCK,
+                    cell.x() < 0 ? BlockFacing.WEST : BlockFacing.EAST);
+        }
         ship.set(new BlockCell(-5, 3, FRONT + 1), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.SOUTH);
         ship.set(new BlockCell(5, 3, FRONT + 1), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.SOUTH);
         for (BlockCell emitter : List.of(FORWARD_EMITTER, AFT_EMITTER, PORT_EMITTER, STARBOARD_EMITTER,
@@ -537,8 +580,8 @@ public final class EndeavourHull {
 
     /**
      * The drone's machinery, in the enemy hulls' industrial style (see {@code IndustrialDressing}):
-     * an armour skirt and weapon ports down its port side, a machinery housing and a lit conduit run
-     * down its starboard side, a tower and a mast on its roof, and an exhaust grid astern. Its face
+     * an armour skirt and weapon ports down its starboard side, a machinery housing and a lit conduit
+     * run down its port side, a tower and a mast on its roof, and an exhaust grid astern. Its face
      * toward the <i>Endeavour</i> stays exactly as it was — the shielded face her gunner drains, the
      * belt armour behind it, the emitter and the turret on it — so nothing is built forward of it.
      */

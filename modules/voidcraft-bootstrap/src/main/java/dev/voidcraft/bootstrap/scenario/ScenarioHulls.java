@@ -44,7 +44,7 @@ public final class ScenarioHulls {
     public static final BlockCell WARSHIP_ENGINEERING = new BlockCell(7, 1, 6);
     public static final BlockCell WARSHIP_DAMAGE_CONTROL = new BlockCell(9, 1, 6);
 
-    /** The port weapons pod: three cores in a conduit plate outside the port armour, high on the flank. */
+    /** The starboard weapons pod: three cores in a conduit plate outside the starboard armour, high on the flank. */
     public static final List<BlockCell> POD_REACTORS =
             List.of(new BlockCell(-1, 16, -1), new BlockCell(-1, 16, 0), new BlockCell(-1, 16, 1));
     public static final BlockCell POD_SPINAL = new BlockCell(-2, 17, 1);
@@ -176,7 +176,7 @@ public final class ScenarioHulls {
      * where a guided round lands on the warship varies by a cell or more, because it steers at a
      * believed position with sensor error, so whether its return fire cut a power run was chance. A
      * spinal mount's ray is geometry: it stands exactly on the line to the warship's Deck 6 aim cell,
-     * and its shot walks through the port armour into the critical conduit Issue #31's hull was
+     * and its shot walks through the starboard armour into the critical conduit Issue #31's hull was
      * designed around. The launcher moves one cell up to make room, fed through the armour. The plant
      * stays at Issue #171's two cores: the mount charges more slowly when the tube and array are
      * drawing too, which is the allocator's decision, and a third core made the raider outlast the
@@ -336,22 +336,22 @@ public final class ScenarioHulls {
     static final int BASTION_ROOF = 9;
 
     /**
-     * Where an attacker's beam is laid to strike each broadside. The two lines are offset — the port
-     * one forward and high, the starboard one aft and low — so a crater one beam digs never opens a
+     * Where an attacker's beam is laid to strike each broadside. The two lines are offset — the starboard
+     * one forward and high, the port one aft and low — so a crater one beam digs never opens a
      * clear line for the other.
      */
-    public static final BlockCell BASTION_PORT_AIM = new BlockCell(-BASTION_HALF_X, 6, 1);
-    public static final BlockCell BASTION_STARBOARD_AIM = new BlockCell(BASTION_HALF_X, 5, -2);
+    public static final BlockCell BASTION_STARBOARD_AIM = new BlockCell(-BASTION_HALF_X, 6, 1);
+    public static final BlockCell BASTION_PORT_AIM = new BlockCell(BASTION_HALF_X, 5, -2);
 
     /**
-     * The light face's one emitter, proud of the port wall. Three cells aft of the beam's line and two
+     * The light face's one emitter, proud of the starboard wall. Three cells aft of the beam's line and two
      * below it, and fed from below, so the crater a breaching beam digs along its line does not cut
      * the emitter's own feed: the face that went down can come back up and go down again.
      */
-    public static final BlockCell BASTION_PORT_EMITTER = new BlockCell(-BASTION_HALF_X - 1, 3, 3);
+    public static final BlockCell BASTION_STARBOARD_EMITTER = new BlockCell(-BASTION_HALF_X - 1, 3, 3);
 
-    /** The heavy face's two emitters, proud of the starboard wall either side of the beam's line. */
-    public static final List<BlockCell> BASTION_STARBOARD_EMITTERS = List.of(
+    /** The heavy face's two emitters, proud of the port wall either side of the beam's line. */
+    public static final List<BlockCell> BASTION_PORT_EMITTERS = List.of(
             new BlockCell(BASTION_HALF_X + 1, 3, 3), new BlockCell(BASTION_HALF_X + 1, 3, -3));
 
     public static final BlockCell BASTION_FORWARD_EMITTER = new BlockCell(0, 3, BASTION_HALF_Z + 1);
@@ -363,8 +363,8 @@ public final class ScenarioHulls {
             new BlockCell(-3, 2, -5), new BlockCell(-2, 2, -5), new BlockCell(2, 2, -5), new BlockCell(3, 2, -5));
 
     /**
-     * The shield-stress target: a thirteen-by-fifteen plated hull with an uneven shield. Its port
-     * face has one emitter and its starboard face two, so the same beam drains one face and not the
+     * The shield-stress target: a thirteen-by-fifteen plated hull with an uneven shield. Its starboard
+     * face has one emitter and its port face two, so the same beam drains one face and not the
      * other; forward, aft and dorsal have one each so every face a watcher flies past is lit.
      *
      * <p>It carries no crew and no weapon. Its power is four auxiliary generators rather than warp
@@ -429,8 +429,8 @@ public final class ScenarioHulls {
             ship.set(generator, PowerTypes.GENERATOR_BLOCK);
         }
         // Each broadside emitter: a riser off the ring, a conduit through the wall, the emitter.
-        List<BlockCell> broadside = new java.util.ArrayList<>(BASTION_STARBOARD_EMITTERS);
-        broadside.add(BASTION_PORT_EMITTER);
+        List<BlockCell> broadside = new java.util.ArrayList<>(BASTION_PORT_EMITTERS);
+        broadside.add(BASTION_STARBOARD_EMITTER);
         for (BlockCell emitter : broadside) {
             int inward = emitter.x() < 0 ? 1 : -1;
             ship.set(new BlockCell(emitter.x() + inward * 2, emitter.y(), emitter.z()), PowerTypes.CONDUIT_BLOCK);
@@ -530,7 +530,7 @@ public final class ScenarioHulls {
         IndustrialDressing dress = new IndustrialDressing(ship, cell -> onMountLine(cell, ly, lz));
         armouredProw(dress, ly, lz, top);
         dress.reskin(new BlockCell(back, top, lz - 3), new BlockCell(-1, top, lz + 3));
-        // Port: a full-height armour skirt with two ports sunk in it. Starboard: machinery and a
+        // Starboard: a full-height armour skirt with two ports sunk in it. Port: machinery and a
         // lit conduit run. Uneven on purpose.
         dress.box(new BlockCell(-8, 1, lz - 4), new BlockCell(-1, top - 1, lz - 4), IndustrialDressing.ARMOUR);
         dress.port(new BlockCell(-3, top - 1, lz - 5), BlockFacing.NORTH);
@@ -623,12 +623,12 @@ public final class ScenarioHulls {
                 || cell.y() == ly && cell.z() == lz && cell.x() < back);
         armouredProw(dress, ly, lz, top);
         dress.reskin(new BlockCell(back, top, lz - 3), new BlockCell(-1, top, lz + 3));
-        // Port: a heavy skirt below the trunk and a machinery block above it, with ports.
+        // Starboard: a heavy skirt below the trunk and a machinery block above it, with ports.
         dress.box(new BlockCell(-8, 1, lz - 4), new BlockCell(-1, ly - 1, lz - 4), IndustrialDressing.ARMOUR);
         dress.housing(new BlockCell(-8, ly + 1, lz - 5), new BlockCell(-5, top, lz - 4));
         dress.port(new BlockCell(-3, ly + 1, lz - 4), BlockFacing.NORTH);
         dress.port(new BlockCell(-2, ly + 1, lz - 4), BlockFacing.NORTH);
-        // Starboard: an exposed conduit run and a green-lit band along the roofline.
+        // Port: an exposed conduit run and a green-lit band along the roofline.
         dress.run(new BlockCell(-8, ly + 1, lz + 4), new BlockCell(-1, ly + 1, lz + 4));
         dress.box(new BlockCell(-7, top, lz + 4), new BlockCell(-2, top, lz + 4), IndustrialDressing.WINDOW);
         // The roof: an off-centre machinery block, a panelled riser and a mast.

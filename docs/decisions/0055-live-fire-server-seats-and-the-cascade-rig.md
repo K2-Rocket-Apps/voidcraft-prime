@@ -1,5 +1,9 @@
 # ADR-0055: Live fire through a server-origin station seat, the cascade rig, and who mints a damage sequence
 
+> **Amended by [ADR-0062](0062-ship-handedness-port-is-plus-x.md) (2026-09-27):** ship-local `+X` is
+> port and `-X` starboard, the right-handed reading of a bow at `+Z`. Where this record names a
+> side, face or flank, it uses the earlier convention that called `+X` starboard.
+
 - **Status:** **Proposed** — Issue #107 adds `/voidcraftdev fire`, `/voidcraftdev door`, and
   `/voidcraftdev fixture cascade`; Issue #108 replaces the contact fuse's end-of-tick point sample
   with a swept test; and Issue #31's live run, `scripts/torpedo-cascade-smoke.sh`, drives the whole

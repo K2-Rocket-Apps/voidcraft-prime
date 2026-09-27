@@ -135,7 +135,7 @@ class ShipLintPropulsionTest {
 
         assertTrue(findings.stream().anyMatch(f ->
                 f.code().equals("propulsion.single_actuator")
-                        && f.message().contains("starboard")
+                        && f.message().contains("port maneuver")
                         && f.cell().equals(Optional.of(new BlockCell(0, 1, 0)))),
                 findings.toString());
     }

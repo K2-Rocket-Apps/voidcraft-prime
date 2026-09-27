@@ -30,7 +30,7 @@ import java.util.UUID;
  * {@code /voidcraftdev scenario fleet [count]}: you, alone on the <i>Endeavour</i>, against a
  * number of corvettes you choose — five unless you say otherwise, one to eight.
  *
- * <p>She is the sandbox's ship with nobody aboard: board her through the port airlock and fight
+ * <p>She is the sandbox's ship with nobody aboard: board her through the starboard airlock and fight
  * her from her own consoles. The corvettes stand round her, each with its beam turret laid on
  * her hull. The first is dead ahead, facing her nose to nose, so her own nose turret bears on it
  * from the start. The rest are off her beams and astern, where she has to turn with Helm to bring
@@ -71,20 +71,20 @@ public final class FleetScenario implements ScenarioDefinition {
      * Where each corvette stands, in the order they are added: its bearing from its aim point on the
      * Endeavour (0 due west, 90 due north, 180 due east, 270 due south), how far off, and the cell
      * of hers it is laid on, in her blueprint's frame. Her bow is {@code +Z}; her port side is
-     * {@code -X}.
+     * {@code +X} (ADR-0062), so the corvettes to the west are on her starboard side.
      */
     record Station(String where, double bearing, double standoff, BlockCell aim) {
     }
 
     static final List<Station> STATIONS = List.of(
             new Station("dead ahead", 270.0, 70.0, new BlockCell(0, 3, 24)),
-            new Station("off her port beam", 0.0, 58.0, new BlockCell(-9, 3, 7)),
-            new Station("off her starboard beam", 180.0, 58.0, new BlockCell(9, 3, 7)),
+            new Station("off her starboard beam", 0.0, 58.0, new BlockCell(-9, 3, 7)),
+            new Station("off her port beam", 180.0, 58.0, new BlockCell(9, 3, 7)),
             new Station("dead astern", 90.0, 64.0, new BlockCell(-2, 3, -15)),
-            new Station("off her port quarter", 0.0, 78.0, new BlockCell(-9, 3, -9)),
-            new Station("off her starboard bow", 180.0, 78.0, new BlockCell(9, 3, 18)),
-            new Station("off her port bow", 0.0, 78.0, new BlockCell(-9, 3, 18)),
-            new Station("off her starboard quarter", 180.0, 78.0, new BlockCell(9, 3, -9)));
+            new Station("off her starboard quarter", 0.0, 78.0, new BlockCell(-9, 3, -9)),
+            new Station("off her port bow", 180.0, 78.0, new BlockCell(9, 3, 18)),
+            new Station("off her starboard bow", 0.0, 78.0, new BlockCell(-9, 3, 18)),
+            new Station("off her port quarter", 180.0, 78.0, new BlockCell(9, 3, -9)));
 
     @Override
     public String id() {
@@ -249,7 +249,7 @@ public final class FleetScenario implements ScenarioDefinition {
         ScenarioShip ship = endeavour.ship(ctx);
         WorldPoint door = read.world(ship, ship.local(EndeavourHull.OUTER_DOOR.get(0)))
                 .orElseThrow(() -> new ScenarioException(ENDEAVOUR + " has no readable frame"));
-        run.beat(String.format(Locale.ROOT, "%s is yours, with nobody else aboard. Board through the port airlock"
+        run.beat(String.format(Locale.ROOT, "%s is yours, with nobody else aboard. Board through the starboard airlock"
                 + " at %.0f %.0f %.0f: walk up to the outer door and the lock cycles you in.", ENDEAVOUR, door.x(),
                 door.y(), door.z()));
         StringBuilder where = new StringBuilder();

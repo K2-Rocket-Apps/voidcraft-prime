@@ -47,7 +47,7 @@ import java.util.UUID;
  * <p>The arena is not guarded, unlike the scripted fights: the point is that you use it.
  *
  * <p><b>Boarding.</b> Her hull is sealed and her life support holds pressure, so the only way in is
- * the port airlock, and a pressure door has no handle — it moves only when an airlock cycles it or
+ * the starboard airlock, and a pressure door has no handle — it moves only when an airlock cycles it or
  * Damage Control commands it. So this scenario keeps the lock for you: walk up to the outer door and
  * it cycles to let you in; step into the lock and it cycles you through; walk up to the inner door
  * from inside and it cycles to let you out. Each of those is one {@code airlock.request_cycle}, the
@@ -90,7 +90,7 @@ public final class SandboxScenario implements ScenarioDefinition {
     @Override
     public String summary() {
         return "the Endeavour, every console on her bridge and nobody at them, with a target drone off her"
-                + " bow: board her through the port airlock and fly and fight her yourself";
+                + " bow: board her through the starboard airlock and fly and fight her yourself";
     }
 
     @Override
@@ -225,11 +225,11 @@ public final class SandboxScenario implements ScenarioDefinition {
         ScenarioShip ship = endeavour.ship(ctx);
         WorldPoint door = read.world(ship, ship.local(EndeavourHull.OUTER_DOOR.get(0)))
                 .orElseThrow(() -> new ScenarioException(ENDEAVOUR + " has no readable frame"));
-        run.beat(String.format(Locale.ROOT, "%s is yours. Board through the port airlock at %.0f %.0f %.0f:"
+        run.beat(String.format(Locale.ROOT, "%s is yours. Board through the starboard airlock at %.0f %.0f %.0f:"
                 + " walk up to the outer door and the lock cycles you in.", ENDEAVOUR, door.x(), door.y(), door.z()));
         run.beat("Bridge, forward: main viewscreen on the front wall; Helm (left) and Tactical (right) facing it;"
-                + " Captain behind them; Science and Damage Control to port; Engineering and a viewport to"
-                + " starboard. A second Engineering console stands by the warp core aft.");
+                + " Captain behind them; Science and Damage Control to starboard; Engineering and a viewport to"
+                + " port. A second Engineering console stands by the warp core aft.");
         run.beat("Helm flies her. Tactical fires the nose beam turret and, once Science or Tactical has"
                 + " designated a contact, launches torpedoes (they arm after about 150 m). Engineering sets the"
                 + " cores and shield allocation. " + DRONE + " stands " + DRONE_RANGE + " m off her bow.");
@@ -240,7 +240,7 @@ public final class SandboxScenario implements ScenarioDefinition {
     }
 
     /**
-     * Where the player stands, relative to the Endeavour's port airlock: outside its outer door,
+     * Where the player stands, relative to the Endeavour's starboard airlock: outside its outer door,
      * inside the lock, inside the ship by its inner door, or elsewhere.
      */
     enum Zone {
@@ -264,7 +264,7 @@ public final class SandboxScenario implements ScenarioDefinition {
     }
 
     /**
-     * Cycles the port airlock for the player as they walk up to it: the scripted equivalent of a
+     * Cycles the starboard airlock for the player as they walk up to it: the scripted equivalent of a
      * door sensor, pressing the one key a crew member at the lock would press. It reads committed
      * state only; the cycle is the production airlock's.
      */
@@ -272,13 +272,13 @@ public final class SandboxScenario implements ScenarioDefinition {
         ComponentKey controller;
 
         /**
-         * The step that finds her port airlock's controller, which this keeper then cycles.
+         * The step that finds her starboard airlock's controller, which this keeper then cycles.
          *
          * @param endeavour her crew record
          * @return the step
          */
         ScenarioStep find(CrewedShip endeavour) {
-            return ScenarioStep.act(ScenarioLifecycle.SETUP, "airlock", "find the port airlock", r -> {
+            return ScenarioStep.act(ScenarioLifecycle.SETUP, "airlock", "find the starboard airlock", r -> {
                 ScenarioContext ctx = r.context();
                 ScenarioShip ship = endeavour.ship(ctx);
                 controller = new ScenarioReadouts(ctx.systems())

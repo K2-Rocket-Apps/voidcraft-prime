@@ -142,7 +142,7 @@ each `component#N`.
 | `/voidcraftdev ship here` | Reports the ship under the invoking player, or refuses if not standing on one. |
 | `/voidcraftdev ship spawnfixture` | Builds a deterministic 7×7 stone plate six blocks in front of the invoking player and assembles it into a real Valkyrien Skies ship. Player-only. See below. |
 | `/voidcraftdev ship spawnfixture <x> <y> <z>` | The same, with the plate's centre block given explicitly, so it works from the server console. |
-| `/voidcraftdev fixture cascade <ship>` | Builds Issue #31's canonical multi-deck cascade hull, as real blocks, on the untouched 7×7 plate `ship spawnfixture` made: six decks, a layered port flank, a Deck 6 centreline bulkhead with a powered blast door, two power trunks off a four-reactor plant, Deck 6 port fed through one critical conduit, and Helm, Engineering, and Damage Control consoles on Deck 1. Committed through `ShipBlockPort.commit`; **no component is registered** — discovery authors all of them. The reply names the shipyard cells of the aim point, critical conduit, thrusters, door, and Deck 6 samples, and the world point a shooter aims at. Refuses (`NOT_A_FRESH_PLATE`) anything but the bare plate, and (`REGION_NOT_RESIDENT`) a plate whose shipyard chunks are not loaded — `forceload` them. See "Firing at a hull on a live server" below. |
+| `/voidcraftdev fixture cascade <ship>` | Builds Issue #31's canonical multi-deck cascade hull, as real blocks, on the untouched 7×7 plate `ship spawnfixture` made: six decks, a layered starboard flank, a Deck 6 centreline bulkhead with a powered blast door, two power trunks off a four-reactor plant, Deck 6 starboard fed through one critical conduit, and Helm, Engineering, and Damage Control consoles on Deck 1. Committed through `ShipBlockPort.commit`; **no component is registered** — discovery authors all of them. The reply names the shipyard cells of the aim point, critical conduit, thrusters, door, and Deck 6 samples, and the world point a shooter aims at. Refuses (`NOT_A_FRESH_PLATE`) anything but the bare plate, and (`REGION_NOT_RESIDENT`) a plate whose shipyard chunks are not loaded — `forceload` them. See "Firing at a hull on a live server" below. |
 | `/voidcraftdev fixture install <ship>` | Registers a deterministic 12-component, 2-station rig on the ship (see below). Refuses if one is already installed. |
 | `/voidcraftdev fixture remove <ship>` | Removes exactly the components and stations `fixture install` created. Refuses if none is installed. |
 | `/voidcraftdev fixture reset <ship>` | `remove` then `install`, minting fresh identities. |
@@ -762,11 +762,11 @@ the exact console lines; by hand, on a flat world with `-Dvoidcraft.devCommands=
    Wait for `inspect atmosphere` to show both Deck 6 rooms pressurised — only Deck 6 has life
    support, so the other decks of a hull built from blocks stay at vacuum.
 6. `fire <attacker> <launcher> <target>`, then `inspect component|power|atmosphere|propulsion|shield
-   <target>`. Expect the critical conduit gone, the aft run on a network with `gen=0`, one room
-   `BREACHED` and venting, the door `closed`, and the port thruster `excluded=POWER_STARVED`.
+   <target>`. Expect the critical conduit gone, the forward run on a network with `gen=0`, one room
+   `BREACHED` and venting, the door `closed`, and the starboard thruster `excluded=POWER_STARVED`.
 
 Two things differ from Issue #31's in-process gate on purpose and are worth knowing: discovery puts
-the Deck 5 emitter on `DORSAL`, so the port hit meets an uncharged `PORT` region and is bypassed;
+the Deck 5 emitter on `DORSAL`, so the starboard hit meets an uncharged `STARBOARD` region and is bypassed;
 and the round is unguided, because nobody holds a lock on a headless server.
 
 ## Fighting the Issue #171 engagement
@@ -813,10 +813,10 @@ By hand, on a flat world:
    `<world>/voidcraft/damage-claims.txt`, write `ship.<raider>=<your UUID>` and
    `ship.<resolute>=actor:1`, then run `/voidcraft protection reload`.
 7. **First volley.** At the Tactical console, press Next Target, then Fire W1, then Launch L1.
-   `inspect shield <raider>` shows the `STARBOARD` region hit and collapsed. Armour is not a
+   `inspect shield <raider>` shows the `PORT` region hit and collapsed. Armour is not a
    component, so check the struck cell with `execute if block <cell> minecraft:air`.
-8. **Return fire and repair.** `fire <raider> <its launcher> <resolute>` is the return fire. The aft
-   run goes to a network with no generation, and a port thruster reports `POWER_STARVED`. Compare
+8. **Return fire and repair.** `fire <raider> <its launcher> <resolute>` is the return fire. The forward
+   run goes to a network with no generation, and a starboard thruster reports `POWER_STARVED`. Compare
    `inspect component <resolute> voidcraft:power/conduit` before and after to find the conduit that
    was destroyed. With the splicer and a conduit in hand, right-click that cell.
 9. **Finish the fight.** Fire and launch again until
@@ -875,9 +875,9 @@ target drone 90 m off her bow, and leaves the arena unguarded, so everything bel
 your own hands. [`docs/quick-combat-scenarios.md`](quick-combat-scenarios.md) ("Sandbox — the
 Endeavour") has the deck plan; this is the walkthrough.
 
-1. Type `/voidcraftdev scenario sandbox`. Wait for `Endeavour is yours. Board through the port
+1. Type `/voidcraftdev scenario sandbox`. Wait for `Endeavour is yours. Board through the starboard
    airlock at x y z` — about ten seconds on a warm world — and fly there.
-2. **Board.** Walk up the two steps to the outer door on her port side. The lock cycles for you
+2. **Board.** Walk up the two steps to the outer door on her starboard side. The lock cycles for you
    (`Airlock: cycling to the exterior for you`): a few seconds of pumping, then the door opens for
    five seconds. Step in; it cycles you through (`... to the interior for you`) and the inner door
    opens. If it does not, `/voidcraftdev inspect airlock <ship>` says why, and the briefing's
@@ -895,7 +895,7 @@ Endeavour") has the deck plan; this is the walkthrough.
    title row, sets her own shield colour — blue, green, amber, violet, round again — for everyone
    who sees her; step 7 shows it when the drone's beam lights her bubble
    ([ADR-0060 D13](decisions/0060-shield-balance-impact-localization-and-combat-presentation.md)).
-6. **Engineering** (starboard, and aft by the warp core): Target − / + moves the cores' output
+6. **Engineering** (port, and aft by the warp core): Target − / + moves the cores' output
    target. Raise it far enough and the cores overheat and SCRAM (#241), which Restart recovers.
    The shield-allocation rows move power between faces.
 7. **Damage control.** Make the drone shoot back: `/voidcraftdev fire <drone> <mount>` (the briefing

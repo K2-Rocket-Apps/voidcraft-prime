@@ -272,7 +272,7 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         //
         // Issue #135's three new sources. The harness already wires a real ShieldSystem
         // (attachTo.shields) for its own shield scenarios, so that one is reused as-is, and it
-        // already carries a real bank for this rig's ship: installMounts() mounts the port shield
+        // already carries a real bank for this rig's ship: installMounts() mounts the starboard shield
         // emitter before this method ever runs, so ShieldSystem.snapshot(ship) is never empty and
         // TacticalStationProjector needs nothing further to answer a seated tactical officer with
         // every region's real state. Hazard and repair work are not reported anywhere else in this
@@ -718,7 +718,7 @@ final class CascadeClients implements Consumer<CascadeHarness> {
 
         @Override
         public void onShieldFailure(ShieldFailureEvent event) {
-            // Only a collapse is rendered, and the cascade's port region does not collapse. Left
+            // Only a collapse is rendered, and the cascade's starboard region does not collapse. Left
             // unimplemented rather than approximated: the shipped hook needs a bank snapshot to
             // anchor a causeless collapse at a face centre, and inventing one here would be
             // presentation this run did not earn.

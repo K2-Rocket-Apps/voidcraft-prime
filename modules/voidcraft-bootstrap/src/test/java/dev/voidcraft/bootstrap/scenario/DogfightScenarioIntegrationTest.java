@@ -43,7 +43,7 @@ class DogfightScenarioIntegrationTest {
         assertEquals(ScenarioLifecycle.COMPLETED, run.lifecycle(), run.failure() + "\n" + transcript);
         assertTrue(run.outcome().contains("Raider DISABLED"), run.outcome());
         assertBeats(stage, "Resolute: at rest after the burn", "Sensors: Resolute resolved Raider to DEEP",
-                "Resolute: target LOCKED on Raider", "Raider STARBOARD shield COLLAPSED",
+                "Resolute: target LOCKED on Raider", "Raider PORT shield COLLAPSED",
                 "Raider: target LOCKED on Resolute", "thruster(s) POWER_STARVED", "damage control repaired conduit",
                 "Resolute: power restored - every thruster is fed again", "power generator destroyed (0 left)",
                 "Fire REJECTED INSUFFICIENT_RESOURCE", "Launch - refused at the console, NO_DESIGNATION");

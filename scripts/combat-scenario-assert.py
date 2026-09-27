@@ -172,7 +172,7 @@ check("beat 8", "the raider's shield reacted to the beam and to the torpedo",
 def regions(lines):
     out = {}
     for l in lines:
-        m = re.search(r"\) (FORWARD|AFT|PORT|STARBOARD|DORSAL|VENTRAL):charge=([0-9.]+)/([0-9.]+):.*collapsed=(\w+)", l)
+        m = re.search(r"\) (FORWARD|AFT|STARBOARD|PORT|DORSAL|VENTRAL):charge=([0-9.]+)/([0-9.]+):.*collapsed=(\w+)", l)
         if m:
             out.setdefault(m.group(1), []).append((float(m.group(2)), float(m.group(3)), m.group(4) == "true"))
     return out
@@ -205,8 +205,8 @@ raider_launcher = state.get("RAIDER_LAUNCHER", "?")
 check("beat 11", "the raider's crew launched through its own Tactical station",
       any_line(b11, r"request_launch for component#%s on ship#%s was APPLIED" % (raider_launcher, raider)))
 b12 = section(server, "BEAT12-13-CONSEQUENCE", "BEAT14-REPAIR")
-check("beat 11", "the Resolute's PORT shield reacted to the return round",
-      any_line(b11 + b12, r"lastHit=ShieldHitResult\[ship=ship#%s@.*region=PORT.*causeRef=projectile:" % resolute))
+check("beat 11", "the Resolute's STARBOARD shield reacted to the return round",
+      any_line(b11 + b12, r"lastHit=ShieldHitResult\[ship=ship#%s@.*region=STARBOARD.*causeRef=projectile:" % resolute))
 alerts = " ".join(l for l in client if re.search(r"CREW REPORT BEAT1[123] alerts=", l))
 for kind in ("TORPEDO_INCOMING", "HULL_BREACH"):
     check("beat 12", "the crew member's client was shown %s" % kind, kind in alerts)

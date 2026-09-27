@@ -695,7 +695,7 @@ class AtmosphereFakeShipIntegrationTest {
         CompartmentPublishedView opened = harness.settle();
 
         assertEquals(1, opened.compartments().size(),
-                "the port room merged with the exterior through the hole");
+                "the starboard room merged with the exterior through the hole");
     }
 
     @Test

@@ -150,11 +150,11 @@ final class DevFixtureRig {
      * {@link #riserConduitCountFor}.
      *
      * <p>Four, and the fourth earns its place rather than padding the rating. On a hull whose
-     * centre of mass sits on a cell boundary the thruster pairs need two rows, and the starboard
+     * centre of mass sits on a cell boundary the thruster pairs need two rows, and the +X
      * members then sit off the trunk's own row — so they need a node under them to be an attached
      * load rather than isolated demand. On a hull that needs only one row that node would land on
      * the trunk itself, so it becomes a plain trunk extension instead and the count stays the same
-     * whatever hull the rig meets. See {@link Anchor#starboardStub}.
+     * whatever hull the rig meets. See {@link Anchor#plusXStub}.
      */
     static final int TRUNK_CONDUIT_COUNT = 4;
 
@@ -250,7 +250,8 @@ final class DevFixtureRig {
     /**
      * The force a thruster puts on the ship, not where its nozzle points — see
      * {@code ActuatorDescriptor}. {@link #FORWARD} pushes the hull toward +Z, matching
-     * {@code HelmIntent}'s axis convention: translation is starboard/up/forward on (x, y, z).
+     * {@code HelmIntent}'s axis convention: translation is port/up/forward on (x, y, z), port being +X
+     * (ADR-0062).
      */
     private static final ModelVector FORWARD = new ModelVector(0, 0, 1);
 
@@ -260,9 +261,9 @@ final class DevFixtureRig {
 
     private static final ModelVector DOWN = new ModelVector(0, -1, 0);
 
-    private static final ModelVector STARBOARD = new ModelVector(1, 0, 0);
+    private static final ModelVector PLUS_X = new ModelVector(1, 0, 0);
 
-    private static final ModelVector PORT = new ModelVector(-1, 0, 0);
+    private static final ModelVector MINUS_X = new ModelVector(-1, 0, 0);
 
     private DevFixtureRig() {
     }
@@ -327,7 +328,7 @@ final class DevFixtureRig {
             ComponentKey breaker = registerPower(ctx, record, ship, PowerTypes.BREAKER,
                     anchor.offset(2, 0, 0), 0, tick);
             registerPower(ctx, record, ship, PowerTypes.CONDUIT, anchor.offset(3, 0, 0), 0, tick);
-            registerPower(ctx, record, ship, PowerTypes.CONDUIT, anchor.starboardStub(), 0, tick);
+            registerPower(ctx, record, ship, PowerTypes.CONDUIT, anchor.plusXStub(), 0, tick);
             // Four columns outboard of the reactor: see Anchor#hub. Every riser the vertical and
             // lateral banks lay branches from here.
             registerPower(ctx, record, ship, PowerTypes.CONDUIT, anchor.hub(), 0, tick);
@@ -367,7 +368,7 @@ final class DevFixtureRig {
                     registerVerticalNearMember(
                             ctx, record, ship, anchor, downFar.rowTwoWaypoint(), DOWN, thrust, tick));
 
-            // The lateral (X) bank: a starboard-push pair and a port-push pair. See
+            // The lateral (X) bank: a +X-push pair and a -X-push pair. See
             // #registerLateralBank.
             List<ComponentKey> lateralThrusters =
                     registerLateralBank(ctx, record, ship, anchor, thrust, tick);
@@ -527,7 +528,7 @@ final class DevFixtureRig {
      * never drift from what actually gets built.
      *
      * <p>Hull-dependent, unlike {@link #TRUNK_CONDUIT_COUNT}: a row or layer correction is one
-     * conduit or none depending on whether {@link Anchor#starboardRowOffset} or
+     * conduit or none depending on whether {@link Anchor#plusXRowOffset} or
      * {@link Anchor#farLayerOffset} happens to be zero for this hull's centre of mass. That is
      * why {@link RigBudget} takes the count as a parameter rather than reading a constant — sizing
      * the reactor against a guess that undercounts the real trunk is exactly the bug ADR-0017
@@ -551,11 +552,11 @@ final class DevFixtureRig {
         int layer = anchor.cell().z();
         int lowSideLayer = layer - 2;
         int highSideLayer = anchor.pairedLayer(lowSideLayer);
-        int starboardFarLayer = anchor.pairedLayer(highSideLayer);
-        int lateral = (Math.abs(lowSideLayer - layer) - 1) // port-near
-                + Math.abs(anchor.starboardRowOffset()) + (Math.abs(highSideLayer - layer) - 1) // port-far
-                + (Math.abs(highSideLayer - layer) - 1) // starboard-near
-                + Math.abs(anchor.starboardRowOffset()) + (Math.abs(starboardFarLayer - layer) - 1); // -far
+        int plusXFarLayer = anchor.pairedLayer(highSideLayer);
+        int lateral = (Math.abs(lowSideLayer - layer) - 1) // -X near
+                + Math.abs(anchor.plusXRowOffset()) + (Math.abs(highSideLayer - layer) - 1) // -X far
+                + (Math.abs(highSideLayer - layer) - 1) // +X near
+                + Math.abs(anchor.plusXRowOffset()) + (Math.abs(plusXFarLayer - layer) - 1); // -far
 
         return hub + vertical + lateral;
     }
@@ -799,7 +800,7 @@ final class DevFixtureRig {
     /**
      * One member of the vertical (Y) bank's far pair: climbs {@link Anchor#hub} three rows toward
      * {@code ySign}, corrects onto {@link Anchor#farLayerOffset}, then walks
-     * {@link Anchor#verticalFarLateralSteps} toward {@link Anchor#starboardX} and settles there.
+     * {@link Anchor#verticalFarLateralSteps} toward {@link Anchor#plusX} and settles there.
      * Face-adjacent at every step, and every cell is on the hub's own column or the row the walk
      * settles on — both of which {@link Anchor#hub}'s Javadoc establishes as untouched by anything
      * else the rig lays down.
@@ -838,7 +839,7 @@ final class DevFixtureRig {
     /**
      * The vertical (Y) bank's near member for one direction: walks
      * {@link Anchor#verticalNearLateralSteps} from the far member's own row-two waypoint in to
-     * {@link Anchor#portX} and settles there. Reusing that waypoint rather than climbing
+     * {@link Anchor#minusX} and settles there. Reusing that waypoint rather than climbing
      * independently is why the near member needs no riser of its own past it: the far member's
      * climb already made that row a conducting node, and a conduit may have as many face-adjacent
      * neighbours as the layout gives it.
@@ -908,11 +909,11 @@ final class DevFixtureRig {
     }
 
     /**
-     * The lateral (X) bank: a starboard-push pair and a port-push pair, each a near member at the
-     * trunk's own row ({@code cell.y()}) and a far member at {@link Anchor#starboardRowOffset}
+     * The lateral (X) bank: a +X-push pair and a -X-push pair, each a near member at the
+     * trunk's own row ({@code cell.y()}) and a far member at {@link Anchor#plusXRowOffset}
      * away from it — the same row split the axial and vertical banks use to cancel roll. Each pair
-     * shares one anchor three columns out — the reactor ({@code offset(-3, 0, 0)}) for starboard,
-     * the trunk's far conduit ({@code offset(3, 0, 0)}) for port — with its two members walking to
+     * shares one anchor three columns out — the reactor ({@code offset(-3, 0, 0)}) for +X,
+     * the trunk's far conduit ({@code offset(3, 0, 0)}) for -X — with its two members walking to
      * opposite z sides of it, so the pairs are true mirror images of each other: same distance
      * from the pivot, same structure, same arm length.
      *
@@ -923,17 +924,17 @@ final class DevFixtureRig {
      * closer anchor was tried for exactly the reason a shorter arm elsewhere in this file always
      * is: it measurably shrinks the boundary hull's off-clamp residual (877 N·m at three columns
      * out, 429 N·m at two, 205 N·m at one, almost exactly linear in distance). Both closer anchors
-     * are wrong, the same way: {@link Anchor#portX} is {@code cell.x() - 1} unconditionally and
-     * {@link Anchor#starboardX} is {@code cell.x()}, {@code + 1}, or {@code + 2} depending only on
+     * are wrong, the same way: {@link Anchor#minusX} is {@code cell.x() - 1} unconditionally and
+     * {@link Anchor#plusX} is {@code cell.x()}, {@code + 1}, or {@code + 2} depending only on
      * the hull — see {@link Anchor#about} — and a lateral member's own walk never moves in
      * {@code x}, so anchoring on any column those two ranges cover puts every riser and the thruster
      * of the pair anchored there on top of an axial-bank member that already lives on that column,
      * on whichever hulls make the two ranges meet. One column out is storage
      * ({@code offset(-1, 0, 0)}) and the consumer ({@code offset(1, 0, 0)}) — storage's column
-     * {@code cell.x() - 1} is {@code portX} on every hull, not just some, so starboard's pair
-     * collided with the axial bank's port members unconditionally. Two out is the next conduit
-     * either way ({@code offset(±2, 0, 0)}) — {@code cell.x() + 2} is one of {@code starboardX}'s
-     * three possible values, so port's pair collided with the axial bank's starboard members
+     * {@code cell.x() - 1} is {@code minusX} on every hull, not just some, so the +X pair
+     * collided with the axial bank's -X members unconditionally. Two out is the next conduit
+     * either way ({@code offset(±2, 0, 0)}) — {@code cell.x() + 2} is one of {@code plusX}'s
+     * three possible values, so the -X pair collided with the axial bank's +X members
      * whenever a hull picked that one. Neither reached a test as a failure at either distance:
      * {@code ComponentRegistry} does not reject two components sharing a cell, each thruster's own
      * torque is still computed correctly from its own cell regardless of what else is on it, and a
@@ -945,7 +946,7 @@ final class DevFixtureRig {
      * own tests use: the kind of sweep this file's geometry claims have always been validated
      * against, but checking every lateral member's own cells against every axial thruster's
      * specifically had not been. Anchoring on the reactor and the trunk's far conduit
-     * ({@code offset(±3, 0, 0)}) clears both {@code portX} and every value {@code starboardX} can
+     * ({@code offset(±3, 0, 0)}) clears both {@code minusX} and every value {@code plusX} can
      * take, by the same three-columns-out reasoning {@link Anchor#hub} already relies on for the
      * vertical bank — see that method's Javadoc — and is the closest column verified collision-free
      * by that same check, zero failures across the full sweep. The boundary hull's off-clamp
@@ -955,9 +956,9 @@ final class DevFixtureRig {
      * <p><b>Both pairs draw their z layers from one shared straddle, not two independent ones.</b>
      * {@code lowSideLayer} and {@code highSideLayer} are computed once, as a single
      * {@link Anchor#pairedLayer} pair, and every one of the four members sits on one of those two
-     * values — port takes low-then-high, starboard high-then-low. A revision that instead gave
-     * each pair its own independent offset ({@code layer - 2} for port, {@code layer + 2} for
-     * starboard) still cancelled each pair's own torque exactly — {@code pairedLayer} straddles
+     * values — -X takes low-then-high, +X high-then-low. A revision that instead gave
+     * each pair its own independent offset ({@code layer - 2} for -X, {@code layer + 2} for
+     * +X) still cancelled each pair's own torque exactly — {@code pairedLayer} straddles
      * whatever layer it is handed — but a fixed cell offset from {@code layer} (an integer) is not
      * the same distance from the pivot (a continuous point) on both sides unless the pivot happens
      * to sit exactly at the trunk's own half-cell centre. On a hull where it does not — the
@@ -978,7 +979,7 @@ final class DevFixtureRig {
      * <p>No riser here is more than a couple of cells from the pivot; see
      * {@link #registerLateralMember}.
      *
-     * @return the four thruster keys, in {@code {starboardNear, starboardFar, portNear, portFar}}
+     * @return the four thruster keys, in {@code {plusXNear, plusXFar, minusXNear, minusXFar}}
      *     order
      */
     private static List<ComponentKey> registerLateralBank(
@@ -994,19 +995,19 @@ final class DevFixtureRig {
         int lowSideLayer = layer - 2;
         int highSideLayer = anchor.pairedLayer(lowSideLayer);
 
-        ComponentKey portNear = registerLateralMember(ctx, record, ship,
-                anchor.offset(3, 0, 0), row, lowSideLayer, PORT, thrust, tick);
-        ComponentKey portFar = registerLateralMember(ctx, record, ship,
-                anchor.offset(3, 0, 0), row + anchor.starboardRowOffset(), highSideLayer,
-                PORT, thrust, tick);
+        ComponentKey minusXNear = registerLateralMember(ctx, record, ship,
+                anchor.offset(3, 0, 0), row, lowSideLayer, MINUS_X, thrust, tick);
+        ComponentKey minusXFar = registerLateralMember(ctx, record, ship,
+                anchor.offset(3, 0, 0), row + anchor.plusXRowOffset(), highSideLayer,
+                MINUS_X, thrust, tick);
 
-        ComponentKey starboardNear = registerLateralMember(ctx, record, ship,
-                anchor.offset(-3, 0, 0), row, highSideLayer, STARBOARD, thrust, tick);
-        ComponentKey starboardFar = registerLateralMember(ctx, record, ship,
-                anchor.offset(-3, 0, 0), row + anchor.starboardRowOffset(),
-                anchor.pairedLayer(highSideLayer), STARBOARD, thrust, tick);
+        ComponentKey plusXNear = registerLateralMember(ctx, record, ship,
+                anchor.offset(-3, 0, 0), row, highSideLayer, PLUS_X, thrust, tick);
+        ComponentKey plusXFar = registerLateralMember(ctx, record, ship,
+                anchor.offset(-3, 0, 0), row + anchor.plusXRowOffset(),
+                anchor.pairedLayer(highSideLayer), PLUS_X, thrust, tick);
 
-        return List.of(starboardNear, starboardFar, portNear, portFar);
+        return List.of(plusXNear, plusXFar, minusXNear, minusXFar);
     }
 
     private static ComponentKey registerEmitter(
@@ -1072,15 +1073,15 @@ final class DevFixtureRig {
      * The cell the rig is laid out around, the two columns its mirrored thruster pairs occupy,
      * and how all three were chosen.
      *
-     * @param cell the trunk's centre cell; the trunk and the port thrusters occupy its row
-     * @param portX the x column left of the pivot
-     * @param starboardX the x column right of it, at the mirrored distance
-     * @param starboardRowOffset how far the starboard thrusters sit from the trunk row so that a
+     * @param cell the trunk's centre cell; the trunk and the -X thrusters occupy its row
+     * @param minusX the x column left of the pivot
+     * @param plusX the x column right of it, at the mirrored distance
+     * @param plusXRowOffset how far the +X thrusters sit from the trunk row so that a
      *     pair's y arms cancel; {@code -1}, {@code 0}, or {@code +1}
      * @param farLayerOffset how far a far bank member sits from the trunk's own z layer so that a
      *     pair's z arms cancel; {@code -1}, {@code 0}, or {@code +1} — the same role
-     *     {@code starboardRowOffset} plays in y, computed the same way, and shared by the vertical
-     *     and lateral banks the way {@code starboardRowOffset} is shared by the axial and lateral
+     *     {@code plusXRowOffset} plays in y, computed the same way, and shared by the vertical
+     *     and lateral banks the way {@code plusXRowOffset} is shared by the axial and lateral
      *     ones. See {@link #thruster} for why the axial (Z) bank does not need it.
      * @param pivot the point every arm in the rig is taken about, kept so a bank whose members
      *     are not at the trunk's own layer can still pair a z-offset exactly — see
@@ -1089,9 +1090,9 @@ final class DevFixtureRig {
      */
     private record Anchor(
             BlockCell cell,
-            int portX,
-            int starboardX,
-            int starboardRowOffset,
+            int minusX,
+            int plusX,
+            int plusXRowOffset,
             int farLayerOffset,
             ModelPoint pivot,
             String description) {
@@ -1102,11 +1103,11 @@ final class DevFixtureRig {
          * <p>A component's force acts at its cell's <i>centre</i>, {@code cell + 0.5}, so the cell
          * whose centre is nearest a coordinate is {@code round(v - 0.5)}: that is what puts the
          * thruster row in the pivot's own plane and takes the pitch arm to zero. The two columns
-         * are chosen so their centres straddle the pivot — {@code port + starboard + 1 == 2 * x} —
+         * are chosen so their centres straddle the pivot — {@code low + high + 1 == 2 * x} —
          * which cancels the pair's yaw torque exactly whenever {@code 2 * x} is an integer, as it
          * is for any uniform hull, and leaves at most a quarter-cell arm when it is not.
          *
-         * <p>{@code port} is always one column left of the trunk's centre and {@code starboard} at
+         * <p>{@code low} is always one column left of the trunk's centre and {@code high} at
          * most two right of it, so both always land on a trunk node and stay face-adjacent to it.
          *
          * @param pivot the point arms are taken about
@@ -1118,22 +1119,22 @@ final class DevFixtureRig {
                     (int) Math.floor(pivot.x()),
                     nearestCentre(pivot.y()),
                     nearestCentre(pivot.z()));
-            int port = straddleBelow(pivot.x());
-            int starboard = straddleAbove(pivot.x(), port);
+            int low = straddleBelow(pivot.x());
+            int high = straddleAbove(pivot.x(), low);
             // The same straddle in y, and it is not optional. A pair sharing one row cancels its
             // yaw but keeps whatever pitch arm that row has, and a uniform hull with an even number
             // of block layers puts its centre of mass exactly on a cell boundary — half a metre from
             // any row's centre. A verifier measured that residual as 10 kN·m and 3.27 rad/s of
-            // accumulated spin. When the two rows differ the starboard members move to the row that
+            // accumulated spin. When the two rows differ the +X members move to the row that
             // makes the pair's arms equal and opposite.
-            int starboardRow = straddleAbove(pivot.y(), cell.y());
+            int plusXRow = straddleAbove(pivot.y(), cell.y());
             // The same straddle again, in z. Nothing in the axial (Z) bank needs it — a z arm
             // produces no torque against a z force, which is the whole reason that bank's two
             // members differ only in z — but the vertical (Y) and lateral (X) banks each thrust
             // along one of the other two axes, and a z arm very much matters to both of them.
             int farLayer = straddleAbove(pivot.z(), cell.z());
             return new Anchor(
-                    cell, port, starboard, starboardRow - cell.y(), farLayer - cell.z(), pivot,
+                    cell, low, high, plusXRow - cell.y(), farLayer - cell.z(), pivot,
                     description);
         }
 
@@ -1181,7 +1182,7 @@ final class DevFixtureRig {
          * allocator's clamp.
          *
          * <p>An earlier revision shifted the aft pair one column outward on both sides when the
-         * layout needed two rows. That kept {@code port + starboard} unchanged, so each pair still
+         * layout needed two rows. That kept {@code low + high} unchanged, so each pair still
          * cancelled its own torque at equal throttles — but it gave the aft pair a ±1.5 m yaw lever
          * against the forward pair's ±0.5 m, and those columns are ill-conditioned enough that
          * {@code AllocationSettings.STANDARD_MAX_SWEEPS} does not converge them. Measured on the
@@ -1190,41 +1191,41 @@ final class DevFixtureRig {
          * hull after install was enough to do it at full deflection too. Same-column members leave
          * 0.0006 N·m.
          *
-         * @param starboardSide true for the starboard member of the pair
+         * @param plusXSide true for the +X member of the pair
          * @param aft true for the pair that pushes the hull backwards
          * @return the cell
          */
-        BlockCell thruster(boolean starboardSide, boolean aft) {
-            return starboardSide
+        BlockCell thruster(boolean plusXSide, boolean aft) {
+            return plusXSide
                     ? new BlockCell(
-                            starboardX, cell.y() + starboardRowOffset, cell.z() + (aft ? 1 : -1))
-                    : new BlockCell(portX, cell.y(), cell.z() + (aft ? 1 : -1));
+                            plusX, cell.y() + plusXRowOffset, cell.z() + (aft ? 1 : -1))
+                    : new BlockCell(minusX, cell.y(), cell.z() + (aft ? 1 : -1));
         }
 
         /**
-         * The trunk node the starboard members hang off, or a plain extension when they do not
+         * The trunk node the +X members hang off, or a plain extension when they do not
          * need one.
          *
-         * <p>On a two-row layout the starboard pair sits one row off the trunk, so nothing on the
+         * <p>On a two-row layout the +X pair sits one row off the trunk, so nothing on the
          * trunk is face-adjacent to it and both members would be isolated demand. This is the node
          * that attaches them. On a one-row layout the same cell is already a trunk node, so the
          * conduit goes on the end of the trunk instead — which keeps
          * {@link #TRUNK_CONDUIT_COUNT} true for every hull, and therefore keeps the ADR-0017
          * rating the rig sizes itself against the trunk it actually built.
          */
-        BlockCell starboardStub() {
-            return starboardRowOffset == 0
+        BlockCell plusXStub() {
+            return plusXRowOffset == 0
                     ? cell.offset(4, 0, 0)
-                    : new BlockCell(starboardX, cell.y() + starboardRowOffset, cell.z());
+                    : new BlockCell(plusX, cell.y() + plusXRowOffset, cell.z());
         }
 
         /**
          * Where the vertical (Y) and lateral (X) banks branch off the trunk: four cells outboard
          * of the reactor along x, so every riser those banks lay is on a column the axial (Z) bank,
-         * the trunk, and the six emitters never touch — {@code portX} is the trunk's own nearest
+         * the trunk, and the six emitters never touch — {@code minusX} is the trunk's own nearest
          * column and the emitters span from three outboard of the trunk to two inboard of it, so
          * four clears both with a cell to spare — and every riser can be laid by single-axis,
-         * face-adjacent steps with no case analysis over where {@code starboardX} or either row/
+         * face-adjacent steps with no case analysis over where {@code plusX} or either row/
          * layer offset happens to land.
          */
         BlockCell hub() {
@@ -1233,18 +1234,18 @@ final class DevFixtureRig {
 
         /**
          * How many face-adjacent {@code +x} steps a vertical bank's far member takes along its own
-         * row, from {@link #hub} to one short of {@link #starboardX} — the same distance the axial
-         * bank's starboard member sits from {@code portX}, just measured from four columns further
+         * row, from {@link #hub} to one short of {@link #plusX} — the same distance the axial
+         * bank's +X member sits from {@code minusX}, just measured from four columns further
          * out.
          */
         int verticalFarLateralSteps() {
-            return starboardX - hub().x() - 1;
+            return plusX - hub().x() - 1;
         }
 
         /**
          * How many face-adjacent {@code +x} steps a vertical bank's near member takes from the
-         * row it shares with the far member's climb back in to {@link #portX}. Fixed at two:
-         * {@code portX} is always exactly three columns inboard of {@link #hub}, and the far
+         * row it shares with the far member's climb back in to {@link #minusX}. Fixed at two:
+         * {@code minusX} is always exactly three columns inboard of {@link #hub}, and the far
          * member's climb passes through the column one short of that.
          */
         static int verticalNearLateralSteps() {
@@ -1252,12 +1253,12 @@ final class DevFixtureRig {
         }
 
         /**
-         * The row the shield emitters occupy: above the trunk, unless the starboard thrusters are
+         * The row the shield emitters occupy: above the trunk, unless the +X thrusters are
          * already there, in which case below it. Emitters must sit directly above or below a trunk
          * node to be fed by it, and no two rig components may share a cell.
          */
         BlockCell emitter(int column) {
-            int row = cell.y() + (starboardRowOffset > 0 ? -1 : 1);
+            int row = cell.y() + (plusXRowOffset > 0 ? -1 : 1);
             return new BlockCell(cell.x() + column, row, cell.z());
         }
 

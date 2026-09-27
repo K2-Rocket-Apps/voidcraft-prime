@@ -159,14 +159,14 @@ class HelmFlightIntegrationTest {
                 .angularVelocityRadiansPerSecond().length();
         assertEquals(0.0, symmetricSpin, 1e-9);
 
-        ComponentRecord starboard = registry.get(pair[1].key(), key).orElseThrow();
+        ComponentRecord port = registry.get(pair[1].key(), key).orElseThrow();
         registry.update(
-                starboard.key(),
+                port.key(),
                 key,
-                starboard.revision(),
+                port.revision(),
                 new ComponentHealth(0, 100),
                 ComponentOperatingState.DESTROYED,
-                starboard.extension(),
+                port.extension(),
                 ComponentCause.EXPLICIT_MUTATION,
                 tick);
         fly(new HelmIntent(
@@ -174,7 +174,7 @@ class HelmFlightIntegrationTest {
                 1.0, AssistFlags.NONE, false), 2L);
         assertTrue(world.state().kinematicsOf(ship).orElseThrow()
                 .angularVelocityRadiansPerSecond().y() > 0.0,
-                "destroying the starboard +Z thruster must yaw positive about +Y");
+                "destroying the port +Z thruster must yaw positive about +Y");
 
         KinematicsSample to = helm.lastSample(key).orElseThrow();
         assertNotEquals(from.position(), to.position());

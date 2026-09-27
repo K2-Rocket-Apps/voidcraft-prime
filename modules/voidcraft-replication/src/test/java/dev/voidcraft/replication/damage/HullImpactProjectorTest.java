@@ -109,8 +109,8 @@ class HullImpactProjectorTest {
         assertEquals(plan.mutationUnits(), summary.mutationUnits());
         assertEquals(plan.energy().residual(), summary.residualEnergy());
         assertTrue(summary.affectedSystem().isEmpty());
-        // Struck at +X with no fitted extent (fallback to standard()): dominant axis is +X.
-        assertEquals(ShieldRegion.STARBOARD, summary.region());
+        // Struck at +X with no fitted extent (fallback to standard()): dominant axis is +X, port.
+        assertEquals(ShieldRegion.PORT, summary.region());
     }
 
     @Test
@@ -118,11 +118,11 @@ class HullImpactProjectorTest {
     void dominantFacePicksEveryFace() {
         assertEquals(ShieldRegion.FORWARD, HullImpactProjector.dominantFace(new ModelVector(0, 0, 1)));
         assertEquals(ShieldRegion.AFT, HullImpactProjector.dominantFace(new ModelVector(0, 0, -1)));
-        assertEquals(ShieldRegion.STARBOARD, HullImpactProjector.dominantFace(new ModelVector(1, 0, 0)));
-        assertEquals(ShieldRegion.PORT, HullImpactProjector.dominantFace(new ModelVector(-1, 0, 0)));
+        assertEquals(ShieldRegion.PORT, HullImpactProjector.dominantFace(new ModelVector(1, 0, 0)));
+        assertEquals(ShieldRegion.STARBOARD, HullImpactProjector.dominantFace(new ModelVector(-1, 0, 0)));
         assertEquals(ShieldRegion.DORSAL, HullImpactProjector.dominantFace(new ModelVector(0, 1, 0)));
         assertEquals(ShieldRegion.VENTRAL, HullImpactProjector.dominantFace(new ModelVector(0, -1, 0)));
-        // A forward/starboard tie must resolve the same way DEFAULT_TIE_ORDER always would.
+        // A forward/port tie must resolve the same way DEFAULT_TIE_ORDER always would.
         assertEquals(ShieldRegion.FORWARD, HullImpactProjector.dominantFace(new ModelVector(1, 0, 1)));
     }
 
@@ -130,7 +130,7 @@ class HullImpactProjectorTest {
     @DisplayName("region classification falls back to the standard field box when the extent is unavailable")
     void classifyFallsBackToStandard() {
         ModelPoint point = new BlockCell(10, 0, 0).centreInModel();
-        assertEquals(ShieldRegion.STARBOARD,
+        assertEquals(ShieldRegion.PORT,
                 HullImpactProjector.classify(point, unavailableBlocks(), fixture().handle));
     }
 

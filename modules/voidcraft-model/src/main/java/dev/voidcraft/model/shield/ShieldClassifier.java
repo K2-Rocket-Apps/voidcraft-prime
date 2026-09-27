@@ -210,8 +210,8 @@ public final class ShieldClassifier {
         return switch (region) {
             case FORWARD -> az == max && vector.z() >= 0.0;
             case AFT -> az == max && vector.z() < 0.0;
-            case STARBOARD -> ax == max && vector.x() >= 0.0;
-            case PORT -> ax == max && vector.x() < 0.0;
+            case PORT -> ax == max && vector.x() >= 0.0;
+            case STARBOARD -> ax == max && vector.x() < 0.0;
             case DORSAL -> ay == max && vector.y() >= 0.0;
             case VENTRAL -> ay == max && vector.y() < 0.0;
         };

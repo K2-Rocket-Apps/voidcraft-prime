@@ -77,8 +77,8 @@ class DevFixtureSixAxisTest {
                 new Object[]{"back", AFT, (ToDoubleFunction<ModelVector>) v -> -v.z()},
                 new Object[]{"up", UP, (ToDoubleFunction<ModelVector>) ModelVector::y},
                 new Object[]{"down", DOWN, (ToDoubleFunction<ModelVector>) v -> -v.y()},
-                new Object[]{"starboard", STARBOARD, (ToDoubleFunction<ModelVector>) ModelVector::x},
-                new Object[]{"port", PORT, (ToDoubleFunction<ModelVector>) v -> -v.x()});
+                new Object[]{"port", PORT, (ToDoubleFunction<ModelVector>) ModelVector::x},
+                new Object[]{"starboard", STARBOARD, (ToDoubleFunction<ModelVector>) v -> -v.x()});
         List<Object[]> hulls = List.of(
                 new Object[]{"default hull", false},
                 new Object[]{"boundary hull", true});
@@ -218,7 +218,7 @@ class DevFixtureSixAxisTest {
                 "the old four-thruster fixture had none of these; Up and Down were structurally"
                         + " unreachable, not merely unsolved");
         assertEquals(DevFixtureRig.X_AXIS_THRUSTER_COUNT, xCapable,
-                "the old four-thruster fixture had none of these; Starboard and Port were"
+                "the old four-thruster fixture had none of these; Port and Starboard were"
                         + " structurally unreachable, not merely unsolved");
     }
 
@@ -242,8 +242,8 @@ class DevFixtureSixAxisTest {
     private static final ModelVector AFT = new ModelVector(0, 0, -1);
     private static final ModelVector UP = new ModelVector(0, 1, 0);
     private static final ModelVector DOWN = new ModelVector(0, -1, 0);
-    private static final ModelVector STARBOARD = new ModelVector(1, 0, 0);
-    private static final ModelVector PORT = new ModelVector(-1, 0, 0);
+    private static final ModelVector PORT = new ModelVector(1, 0, 0);
+    private static final ModelVector STARBOARD = new ModelVector(-1, 0, 0);
 
     private static HelmIntent translate(ModelVector direction) {
         return new HelmIntent(direction, ModelVector.ZERO, Optional.empty(), Optional.empty(),

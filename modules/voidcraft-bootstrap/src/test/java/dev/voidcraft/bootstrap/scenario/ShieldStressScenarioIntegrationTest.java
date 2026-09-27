@@ -17,10 +17,10 @@ class ShieldStressScenarioIntegrationTest {
 
     private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-00000000a060");
 
-    private static final Pattern ABSORBED = Pattern.compile("Hammer beam -> Bastion: PORT shield absorbed (\\d+)");
+    private static final Pattern ABSORBED = Pattern.compile("Hammer beam -> Bastion: STARBOARD shield absorbed (\\d+)");
 
     @Test
-    void thePortFaceAbsorbsSeveralHitsCollapsesAndOnlyThenLetsTheHullBeHit() {
+    void theStarboardFaceAbsorbsSeveralHitsCollapsesAndOnlyThenLetsTheHullBeHit() {
         ScenarioHarness harness = new ScenarioHarness();
         FakeScenarioStage stage = new FakeScenarioStage(harness.world);
         ScenarioManager manager = new ScenarioManager(
@@ -34,12 +34,12 @@ class ShieldStressScenarioIntegrationTest {
         System.out.println(transcript);
         assertEquals(ScenarioLifecycle.COMPLETED, run.lifecycle(), run.failure() + "\n" + transcript);
         DogfightScenarioIntegrationTest.assertBeats(stage, "Bastion shields up:", "OPEN FIRE",
-                "Bastion PORT shield COLLAPSED", "Bastion PORT shield back up", "through to the hull:",
+                "Bastion STARBOARD shield COLLAPSED", "Bastion STARBOARD shield back up", "through to the hull:",
                 "the hull took nothing while every face was up");
 
-        // Several absorptions on the port face before its first collapse, each smaller than a shot.
+        // Several absorptions on the starboard face before its first collapse, each smaller than a shot.
         List<String> said = stage.announcements();
-        int firstCollapse = indexOf(said, "Bastion PORT shield COLLAPSED");
+        int firstCollapse = indexOf(said, "Bastion STARBOARD shield COLLAPSED");
         int absorbedBefore = 0;
         for (String line : said.subList(0, firstCollapse)) {
             Matcher absorbed = ABSORBED.matcher(line);
@@ -48,21 +48,21 @@ class ShieldStressScenarioIntegrationTest {
                 assertTrue(line.contains("no hull damage committed"), line);
             }
         }
-        assertTrue(absorbedBefore >= 3, "the port face absorbed only " + absorbedBefore + " hits before it fell\n"
+        assertTrue(absorbedBefore >= 3, "the starboard face absorbed only " + absorbedBefore + " hits before it fell\n"
                 + transcript);
         // The heavier face holds against the same beam.
-        assertTrue(run.outcome().contains("STARBOARD (2 emitters)") && run.outcome().contains("held at"),
+        assertTrue(run.outcome().contains("PORT (2 emitters)") && run.outcome().contains("held at"),
                 run.outcome());
-        assertTrue(said.stream().noneMatch(line -> line.contains("Bastion STARBOARD shield COLLAPSED")), transcript);
+        assertTrue(said.stream().noneMatch(line -> line.contains("Bastion PORT shield COLLAPSED")), transcript);
         // Status reports every face against its capacity.
         assertTrue(manager.status().stream().anyMatch(line -> line.contains("Bastion shields: FORWARD")
-                && line.contains("| PORT ") && line.contains("| STARBOARD ") && line.contains("hits taken")
+                && line.contains("| STARBOARD ") && line.contains("| PORT ") && line.contains("hits taken")
                 && !line.contains("VENTRAL")), String.join("\n", manager.status()));
-        // Once the port face has been breached and its crater runs clear through, a recovered face
+        // Once the starboard face has been breached and its crater runs clear through, a recovered face
         // still stops the next beam at the field rather than letting it down the crater.
-        int lastCollapse = lastIndexOf(said, "PORT shield absorbed");
+        int lastCollapse = lastIndexOf(said, "STARBOARD shield absorbed");
         assertTrue(lastCollapse > indexOf(said, "went through the downed face"),
-                "a recovered port face absorbs again after the crater opened\n" + transcript);
+                "a recovered starboard face absorbs again after the crater opened\n" + transcript);
 
         List<CrewSeat> seats = run.context().crew().seats();
         manager.stop();

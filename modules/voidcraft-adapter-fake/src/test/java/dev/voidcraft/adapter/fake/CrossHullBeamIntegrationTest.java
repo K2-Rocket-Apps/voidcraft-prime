@@ -288,7 +288,7 @@ class CrossHullBeamIntegrationTest {
         Fixture fixture = fixture(Rotation.IDENTITY, Optional.of(recordingInto(impacts)));
         // Bore the beam's line clean through both layers of the wall: no block stands in its way.
         fixture.boreTargetLine();
-        fixture.fitTargetEmitter(ShieldRegion.STARBOARD);
+        fixture.fitTargetEmitter(ShieldRegion.PORT);
         fixture.chargeTargetShields(ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ);
         fixture.fire(fixture.readyBeam().key());
         List<DamageRequest> requests = fixture.resolveAndCommit();
@@ -296,8 +296,8 @@ class CrossHullBeamIntegrationTest {
         assertEquals(1, requests.size(), "the field is struck even though no block is");
         assertEquals(fixture.target(), requests.get(0).ship().ship());
         assertEquals(1, impacts.size(), "the target's shield records the strike");
-        assertEquals(ShieldRegion.STARBOARD, impacts.get(0).region(),
-                "a beam travelling world -X enters the target's +X face");
+        assertEquals(ShieldRegion.PORT, impacts.get(0).region(),
+                "a beam travelling world -X enters the target's +X face, her port face");
         assertTrue(impacts.get(0).absorbedEnergy() > 0, "the charged face absorbs it: " + impacts.get(0));
         // The beam is drawn to the field, short of the wall's x=2 face at the shooter's x=-38.
         WeaponFireEvent event = fixture.fired().get(0);
@@ -312,7 +312,7 @@ class CrossHullBeamIntegrationTest {
         List<ShieldImpactEvent> impacts = new ArrayList<>();
         Fixture fixture = fixture(Rotation.IDENTITY, Optional.of(recordingInto(impacts)));
         fixture.boreTargetLine();
-        fixture.fitTargetEmitter(ShieldRegion.STARBOARD);
+        fixture.fitTargetEmitter(ShieldRegion.PORT);
         fixture.collapseTargetShields();
         fixture.fire(fixture.readyBeam().key());
         List<DamageRequest> requests = fixture.resolveAndCommit();

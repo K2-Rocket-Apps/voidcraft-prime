@@ -420,8 +420,8 @@ public final class ShieldBubbleGeometry {
         return switch (region) {
             case FORWARD -> new double[] {u, v, 1.0};
             case AFT -> new double[] {-u, v, -1.0};
-            case PORT -> new double[] {-1.0, v, u};
-            case STARBOARD -> new double[] {1.0, v, -u};
+            case PORT -> new double[] {1.0, v, -u};
+            case STARBOARD -> new double[] {-1.0, v, u};
             case DORSAL -> new double[] {u, 1.0, -v};
             case VENTRAL -> new double[] {u, -1.0, v};
         };

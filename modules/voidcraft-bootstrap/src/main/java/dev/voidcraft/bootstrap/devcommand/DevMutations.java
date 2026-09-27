@@ -385,10 +385,11 @@ final class DevMutations {
             case "back" -> translate(0, 0, -1);
             case "up" -> translate(0, 1, 0);
             case "down" -> translate(0, -1, 0);
-            case "port" -> translate(-1, 0, 0);
-            case "starboard" -> translate(1, 0, 0);
-            case "yawleft" -> yaw(-1);
-            case "yawright" -> yaw(1);
+            // Right-handed ship axes with the bow at +Z: port is +X, and a turn to port is +Y (ADR-0062).
+            case "port" -> translate(1, 0, 0);
+            case "starboard" -> translate(-1, 0, 0);
+            case "yawleft" -> yaw(1);
+            case "yawright" -> yaw(-1);
             case "stop" -> HelmIntent.IDLE;
             case "estop" -> new HelmIntent(
                     ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),

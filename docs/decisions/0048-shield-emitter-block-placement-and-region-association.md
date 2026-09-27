@@ -1,5 +1,9 @@
 # ADR-0048: Shield emitter block placement — position-derived region association, not orientation
 
+> **Amended by [ADR-0062](0062-ship-handedness-port-is-plus-x.md) (2026-09-27):** ship-local `+X` is
+> port and `-X` starboard, the right-handed reading of a bow at `+Z`. Where this record names a
+> side, face or flank, it uses the earlier convention that called `+X` starboard.
+
 - **Status:** **Proposed** — the placement path Issue #131 specifies: `ShieldDiscoveryRules`
   authors a bare `voidcraft:shield/emitter` component from a placed `voidcraft:shield_emitter`
   block, and `ShieldSystem` itself — not the discovery rule — derives which of the six

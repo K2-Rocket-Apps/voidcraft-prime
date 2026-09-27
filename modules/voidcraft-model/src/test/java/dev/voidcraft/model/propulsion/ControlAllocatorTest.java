@@ -80,8 +80,8 @@ class ControlAllocatorTest {
         @Test
         @DisplayName("an opposed pair serves a pure yaw demand with zero net force")
         void opposedPairYaws() {
-            // +Z thrust at starboard (x = 10) and −Z thrust at port (x = 6): both torque −Y.
-            // r × F for the starboard unit: (2,0,0) × (0,0,100) = (0, −200, 0) N·m at full throttle.
+            // +Z thrust at port (x = 10) and −Z thrust at starboard (x = 6): both torque −Y.
+            // r × F for the port unit: (2,0,0) × (0,0,100) = (0, −200, 0) N·m at full throttle.
             ActuatorFeasibility feasibility = feasibilityOf(
                     thruster(1, new ModelPoint(10, 8, 8), PLUS_Z, 100.0),
                     thruster(2, new ModelPoint(6, 8, 8), MINUS_Z, 100.0));
@@ -122,10 +122,10 @@ class ControlAllocatorTest {
         @Test
         @DisplayName("moving the centre of mass changes the same layout's answer")
         void movingComChangesTheSolution() {
-            ActuatorDescriptor starboard = thruster(1, new ModelPoint(10, 8, 8), PLUS_Z, 100.0);
-            ActuatorDescriptor port = thruster(2, new ModelPoint(6, 8, 8), PLUS_Z, 100.0);
+            ActuatorDescriptor port = thruster(1, new ModelPoint(10, 8, 8), PLUS_Z, 100.0);
+            ActuatorDescriptor starboard = thruster(2, new ModelPoint(6, 8, 8), PLUS_Z, 100.0);
             Wrench demand = new Wrench(new ModelVector(0, 0, 100.0), ModelVector.ZERO);
-            ActuatorFeasibility feasibility = feasibilityOf(starboard, port);
+            ActuatorFeasibility feasibility = feasibilityOf(port, starboard);
 
             AllocationResult centred = ControlAllocator.allocate(demand, feasibility, COM,
                     AllocationSettings.scaledTo(feasibility.feasible(), COM));
@@ -134,7 +134,7 @@ class ControlAllocatorTest {
                     AllocationSettings.scaledTo(feasibility.feasible(), shifted));
 
             assertEquals(centred.commands().get(0).throttle(), centred.commands().get(1).throttle(), 1e-9);
-            // With the mass moved toward starboard the port thruster has the longer arm, so equal
+            // With the mass moved toward port the starboard thruster has the longer arm, so equal
             // throttles would yaw; the solver must answer differently than the centred case.
             assertNotEquals(
                     offset.commands().get(0).throttle(), offset.commands().get(1).throttle());

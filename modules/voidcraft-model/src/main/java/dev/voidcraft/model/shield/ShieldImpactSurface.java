@@ -133,8 +133,8 @@ public final class ShieldImpactSurface {
         return switch (region) {
             case FORWARD -> new ModelVector(1, 0, 0);
             case AFT -> new ModelVector(-1, 0, 0);
-            case PORT -> new ModelVector(0, 0, 1);
-            case STARBOARD -> new ModelVector(0, 1, 0);
+            case PORT -> new ModelVector(0, 1, 0);
+            case STARBOARD -> new ModelVector(0, 0, 1);
             case DORSAL -> new ModelVector(0, 0, 1);
             case VENTRAL -> new ModelVector(1, 0, 0);
         };
@@ -151,8 +151,8 @@ public final class ShieldImpactSurface {
         return switch (region) {
             case FORWARD -> new ModelVector(0, 1, 0);
             case AFT -> new ModelVector(0, 1, 0);
-            case PORT -> new ModelVector(0, 1, 0);
-            case STARBOARD -> new ModelVector(0, 0, 1);
+            case PORT -> new ModelVector(0, 0, 1);
+            case STARBOARD -> new ModelVector(0, 1, 0);
             case DORSAL -> new ModelVector(1, 0, 0);
             case VENTRAL -> new ModelVector(0, 0, 1);
         };

@@ -126,10 +126,10 @@ class ShieldEmitterPlacementIntegrationTest {
     }
 
     @Test
-    @DisplayName("an emitter on the forward-starboard boundary is FORWARD, matching the hit classifier's tie order")
+    @DisplayName("an emitter on the forward-port boundary is FORWARD, matching the hit classifier's tie order")
     void boundaryEmitterFollowsTheDocumentedTieOrder() {
         // (15, 9, 15): offset (7.5, 1.0, 7.5) normalises to (0.789, 0.5, 0.789) — x and z tie for
-        // the largest axis, and ShieldRegion.DEFAULT_TIE_ORDER picks FORWARD over STARBOARD, the
+        // the largest axis, and ShieldRegion.DEFAULT_TIE_ORDER picks FORWARD over PORT, the
         // exact corner ShieldClassificationGoldenTest#positiveCorner already pins for a hit.
         assertRegionOf(place(new BlockCell(15, 9, 15)), ShieldRegion.FORWARD);
     }
@@ -233,18 +233,18 @@ class ShieldEmitterPlacementIntegrationTest {
     @Test
     @DisplayName("a hull extension that moves the fitted field box reassociates an unmoved emitter correctly")
     void hullExtensionReassociatesToTheGeometryThatMoved() {
-        ComponentRecord emitter = place(starboard());
-        assertRegionOf(emitter, ShieldRegion.STARBOARD);
+        ComponentRecord emitter = place(port());
+        assertRegionOf(emitter, ShieldRegion.PORT);
 
-        // Extending the hull far to starboard recentres the fitted box near the new block, so the
-        // same, unmoved emitter now sits on the box's *port* side relative to the new centre. This
+        // Extending the hull far to port recentres the fitted box near the new block, so the
+        // same, unmoved emitter now sits on the box's *starboard* side relative to the new centre. This
         // is Issue #131's ShipFrame/geometry version-bump interaction: the block never moved, but
         // what region it serves is derived from the box, and the box moved.
         commit(new BlockMutation.SetBlock(new BlockCell(100, 8, 8), FakeShipWorld.STONE));
         drainDiscovery();
         bindFrames();
 
-        assertRegionOf(emitter, ShieldRegion.PORT);
+        assertRegionOf(emitter, ShieldRegion.STARBOARD);
     }
 
     @Test
@@ -441,11 +441,11 @@ class ShieldEmitterPlacementIntegrationTest {
     }
 
     private static BlockCell starboard() {
-        return new BlockCell(15, 9, 8);
+        return new BlockCell(0, 9, 8);
     }
 
     private static BlockCell port() {
-        return new BlockCell(0, 9, 8);
+        return new BlockCell(15, 9, 8);
     }
 
     private static BlockCell dorsal() {

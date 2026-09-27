@@ -161,7 +161,7 @@ final class CascadeCombat {
     static final BlockCell DAMAGE_CONTROL_CONSOLE = new BlockCell(7, 1, 6);
 
     /**
-     * The port weapons pod: outside the port armour so the hull never stands in its line of fire,
+     * The starboard weapons pod: outside the starboard armour so the hull never stands in its line of fire,
      * and high enough on the flank that its nearest cell is more than a torpedo's four-cell blast
      * radius from the Deck 6 impact cell, so the hit that opens Deck 6 does not also take the guns.
      *
@@ -192,11 +192,11 @@ final class CascadeCombat {
     static final BlockCell POD_ARRAY = new BlockCell(-2, 16, 1);
 
     /** Two braking thrusters facing aft, each beside a trunk. */
-    static final BlockCell PORT_BRAKE = new BlockCell(2, 5, 1);
-    static final BlockCell STARBOARD_BRAKE = new BlockCell(10, 5, 1);
+    static final BlockCell STARBOARD_BRAKE = new BlockCell(2, 5, 1);
+    static final BlockCell PORT_BRAKE = new BlockCell(10, 5, 1);
 
-    /** Port, which is where the raider stands. */
-    static final ModelVector PORT = new ModelVector(-1, 0, 0);
+    /** Starboard, which is where the raider stands. */
+    static final ModelVector STARBOARD = new ModelVector(-1, 0, 0);
 
     /** The declared capacity of each weapons-plant generator: the lowest warp-core rating. */
     static final int WEAPONS_PLANT_WATTS = 512;
@@ -251,8 +251,8 @@ final class CascadeCombat {
     ComponentKey resoluteLauncher;
     ComponentKey resoluteMagazine;
     ComponentKey resoluteArray;
-    ComponentKey portBrake;
     ComponentKey starboardBrake;
+    ComponentKey portBrake;
 
     ComponentKey raiderLauncher;
     ComponentKey raiderMagazine;
@@ -510,7 +510,7 @@ final class CascadeCombat {
     // -----------------------------------------------------------------
 
     /**
-     * Fits the {@code Resolute}'s port weapons pod and braking thrusters.
+     * Fits the {@code Resolute}'s starboard weapons pod and braking thrusters.
      *
      * <p>The pod's generator and conduits are placed as blocks, so discovery authors them and the
      * power graph builds their network; the mounts, the magazine, the array, and the brakes are
@@ -528,27 +528,27 @@ final class CascadeCombat {
         harness.run(2);
         harness.widenDiscoveredConduits(ship);
         POD_GENERATORS.forEach(generator -> uprateGeneratorAt(ship, generator));
-        resoluteArray = register(ship, SensorTypes.SURVEY_ARRAY, POD_ARRAY, PORT,
+        resoluteArray = register(ship, SensorTypes.SURVEY_ARRAY, POD_ARRAY, STARBOARD,
                 Optional.of(new SensorExtension(SensorTypes.SURVEY_ARRAY, SensorMode.FOCUSED)));
-        resoluteBeam = register(ship, WeaponTypes.SPINAL_MOUNT, POD_BEAM, PORT,
+        resoluteBeam = register(ship, WeaponTypes.SPINAL_MOUNT, POD_BEAM, STARBOARD,
                 Optional.of(new WeaponExtension(WeaponTypes.SPINAL_MOUNT, WeaponKind.SPINAL,
                         CascadeHarness.neutralFrequencyDeciGhz(), WeaponState.initial())));
-        resoluteLauncher = register(ship, LauncherTypes.LAUNCHER_MOUNT, POD_LAUNCHER, PORT,
+        resoluteLauncher = register(ship, LauncherTypes.LAUNCHER_MOUNT, POD_LAUNCHER, STARBOARD,
                 Optional.of(new LauncherExtension(LauncherTypes.LAUNCHER_MOUNT, MunitionKind.TORPEDO,
                         new LauncherState(0, 0, ThermalAlarmLevel.NOMINAL))));
-        resoluteMagazine = register(ship, LauncherTypes.MAGAZINE, POD_MAGAZINE, PORT,
+        resoluteMagazine = register(ship, LauncherTypes.MAGAZINE, POD_MAGAZINE, STARBOARD,
                 Optional.of(new MagazineExtension(LauncherTypes.MAGAZINE, Optional.of(resoluteLauncher),
                         MunitionKind.TORPEDO, new MagazineState(4, 0, MunitionKind.TORPEDO))));
         ModelVector aft = new ModelVector(0, 0, -1);
-        portBrake = register(ship, ThrusterTypes.MANEUVERING_THRUSTER, PORT_BRAKE, aft, thruster());
         starboardBrake = register(ship, ThrusterTypes.MANEUVERING_THRUSTER, STARBOARD_BRAKE, aft, thruster());
+        portBrake = register(ship, ThrusterTypes.MANEUVERING_THRUSTER, PORT_BRAKE, aft, thruster());
     }
 
     /**
-     * Brings the raider in off the {@code Resolute}'s port beam, crewed and armed.
+     * Brings the raider in off the {@code Resolute}'s starboard beam, crewed and armed.
      *
      * <p>It stands where Issue #31's torpedo boat stood — at the torpedo's arming run, on the bearing
-     * of the Deck 6 port armour cell — so both crews' rounds arm on the tick their paths reach the
+     * of the Deck 6 starboard armour cell — so both crews' rounds arm on the tick their paths reach the
      * other hull, and both beams, which run along their mounts' axes, cross the other hull's face.
      * Measured from wherever the {@code Resolute} actually stopped, not from where it was built.
      */
@@ -583,7 +583,7 @@ final class CascadeCombat {
         raiderEmitter = register(raider, ShieldEmitterTypes.EMITTER, CascadeRaider.EMITTER_CELL,
                 new ModelVector(0, 1, 0), Optional.empty());
         long revision = harness.shields.snapshot(raider).orElseThrow().revision();
-        harness.shields.setEmitters(raider, revision, ShieldRegion.STARBOARD, List.of(raiderEmitter)).orElseThrow();
+        harness.shields.setEmitters(raider, revision, ShieldRegion.PORT, List.of(raiderEmitter)).orElseThrow();
         claimForTheFight();
     }
 

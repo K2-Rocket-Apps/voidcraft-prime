@@ -37,7 +37,7 @@ class ShieldBubbleGeometryTest {
     }
 
     private static ShieldBubbleSpec collapse(double intensity) {
-        return new ShieldBubbleSpec(ShieldBubbleSpec.Kind.COLLAPSE, ShieldRegion.PORT, SHAPE.surface(-1, 0, 0),
+        return new ShieldBubbleSpec(ShieldBubbleSpec.Kind.COLLAPSE, ShieldRegion.PORT, SHAPE.surface(1, 0, 0),
                 0.3, 1.0, intensity, 0.0, 0.0, 0xFFFF4040, FIELD);
     }
 

@@ -56,8 +56,8 @@ public final class FleetGeometry {
     }
 
     /**
-     * The warship's Deck 6 port armour cell, in the world, through its current frame: the point an
-     * enemy on its port beam fires at, and the line its own spinal mount fires along.
+     * The warship's Deck 6 starboard armour cell, in the world, through its current frame: the point an
+     * enemy on its starboard beam fires at, and the line its own spinal mount fires along.
      *
      * @param read the readouts
      * @param warship the warship
@@ -73,7 +73,7 @@ public final class FleetGeometry {
      *
      * @param site the arena
      * @param aim the warship's aim point
-     * @param bearingDegrees 0 is due west (the warship's port beam), positive swings toward {@code -Z}
+     * @param bearingDegrees 0 is due west (the warship's starboard beam), positive swings toward {@code -Z}
      * @return the world cell of the raider's plate centre
      */
     public static BlockCell raiderPlate(ArenaSite site, WorldPoint aim, double bearingDegrees) {

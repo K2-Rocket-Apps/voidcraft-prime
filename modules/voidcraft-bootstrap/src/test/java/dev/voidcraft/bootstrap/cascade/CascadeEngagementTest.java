@@ -141,7 +141,7 @@ class CascadeEngagementTest {
                 (CommandPayload.LauncherFireRequestPayload) launch.payload();
         assertEquals(Optional.of(new TargetRef(fight.harness.attacker)), payload.target(),
                 "the console names the ship the gunner designated");
-        assertEquals(CascadeCombat.PORT, payload.aimDirectionModel(), "and aims the tube along its own axis");
+        assertEquals(CascadeCombat.STARBOARD, payload.aimDirectionModel(), "and aims the tube along its own axis");
         assertEquals(CommandStatus.APPLIED, fight.launchDrain.status(), fight.launchDrain.toString());
         assertNotNull(fight.torpedoAtLaunch, "a real round must be in the registry");
         assertEquals(Optional.of(new TargetRef(fight.harness.attacker)), fight.torpedoAtLaunch.target());
@@ -195,13 +195,13 @@ class CascadeEngagementTest {
     }
 
     @Test
-    @DisplayName("beat 11: the raider returns fire, and the Resolute's port shield reacts")
+    @DisplayName("beat 11: the raider returns fire, and the Resolute's starboard shield reacts")
     void beat11ReturnFire() {
         assertEquals(CommandStatus.APPLIED, fight.returnLaunchDrain.status(), fight.returnLaunchDrain.toString());
         assertEquals(fight.raiderGunner.session(), fight.returnLaunchDrain.session(),
                 "the launch came from the raider's own Tactical seat");
         assertFalse(fight.resoluteShieldImpacts.isEmpty(), "the Resolute's shield must record the hit");
-        assertEquals(ShieldRegion.PORT, fight.resoluteShieldImpacts.get(0).region());
+        assertEquals(ShieldRegion.STARBOARD, fight.resoluteShieldImpacts.get(0).region());
         assertFalse(fight.raiderRounds.isEmpty(), "the raider's round was in flight");
         assertTrue(plansOn(fight.harness.ship).stream()
                         .allMatch(plan -> fight.raiderRounds.contains(plan.causeRef())),
@@ -228,20 +228,20 @@ class CascadeEngagementTest {
     void beat13Consequence() {
         assertEquals(ComponentOperatingState.DESTROYED, fight.conduitAfterHit.orElseThrow().operatingState(),
                 "the critical conduit is struck to zero");
-        assertTrue(fight.portThrusterWattsBefore > 0);
-        assertEquals(0, fight.portThrusterWattsAfterHit, "the port thruster is fed nothing");
-        assertEquals(Optional.of(ActuatorExclusionReason.POWER_STARVED), fight.portThrusterExclusion);
+        assertTrue(fight.starboardThrusterWattsBefore > 0);
+        assertEquals(0, fight.starboardThrusterWattsAfterHit, "the starboard thruster is fed nothing");
+        assertEquals(Optional.of(ActuatorExclusionReason.POWER_STARVED), fight.starboardThrusterExclusion);
         int feasibleBefore = fight.authorityBeforeHit.orElseThrow().feasibleCount();
         int feasibleAfter = fight.authorityAfterHit.orElseThrow().feasibleCount();
         assertEquals(feasibleBefore - 1, feasibleAfter, "Helm loses exactly one actuator");
         assertEquals(1, fight.authorityAfterHit.orElseThrow().exclusions().powerStarved());
-        assertTrue(fight.deck6PortPressureBefore > 90_000.0);
-        assertTrue(fight.deck6PortPressureAfter < 50_000.0,
-                "Deck 6 port vents: " + fight.deck6PortPressureAfter + " Pa");
+        assertTrue(fight.deck6StarboardPressureBefore > 90_000.0);
+        assertTrue(fight.deck6StarboardPressureAfter < 50_000.0,
+                "Deck 6 starboard vents: " + fight.deck6StarboardPressureAfter + " Pa");
     }
 
     @Test
-    @DisplayName("beat 14: Damage Control repairs the conduit, and the port thruster is fed again")
+    @DisplayName("beat 14: Damage Control repairs the conduit, and the starboard thruster is fed again")
     void beat14Repair() {
         assertNotNull(fight.conduitTask, "the damage commit must mint a conduit task");
         assertEquals(RepairKind.CONDUIT, fight.conduitTask.kind());
@@ -249,8 +249,8 @@ class CascadeEngagementTest {
         assertEquals(RepairStatus.STARTED, fight.repairStart.status(), fight.repairStart.toString());
         assertTrue(fight.repairCommittedTick >= 0, "the repair must commit");
         assertEquals(ComponentOperatingState.OPERATIONAL, fight.conduitAfterRepair.orElseThrow().operatingState());
-        assertEquals(fight.portThrusterWattsBefore, fight.portThrusterWattsAfterRepair,
-                "the port thruster is served what it was before the hit");
+        assertEquals(fight.starboardThrusterWattsBefore, fight.starboardThrusterWattsAfterRepair,
+                "the starboard thruster is served what it was before the hit");
         assertEquals(1, fight.combat.kit.consumed(), "the repair consumed exactly the material it reserved");
     }
 

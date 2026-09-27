@@ -21,23 +21,23 @@ import java.util.Optional;
  * {@code /voidcraftdev scenario shield-stress}: a shielded target under controlled, sustained fire
  * on two faces at once, for watching the shield work.
  *
- * <p>The <i>Bastion</i> stands on a pad with an uneven field: one emitter on its port face, two on
- * its starboard face, one each forward, aft and dorsal, fed from four generators. Two gunboats stand
+ * <p>The <i>Bastion</i> stands on a pad with an uneven field: one emitter on its starboard face, two on
+ * its port face, one each forward, aft and dorsal, fed from four generators. Two gunboats stand
  * off either broadside, each with a beam turret laid on the middle of the wall it faces — the
- * <i>Hammer</i> to the west on the one-emitter port face, the <i>Anvil</i> to the east on the
- * two-emitter starboard face. Their gunners fire in volleys, one key at a time, whenever the
+ * <i>Hammer</i> to the west on the one-emitter starboard face, the <i>Anvil</i> to the east on the
+ * two-emitter port face. Their gunners fire in volleys, one key at a time, whenever the
  * turret is ready; the turret's own heat decides how often that is.
  *
- * <p>Everything a watcher sees is the production shield system deciding: the port face absorbs hit
+ * <p>Everything a watcher sees is the production shield system deciding: the starboard face absorbs hit
  * after hit and drains, because one emitter recharges less than the Hammer puts in, and collapses;
  * only then do the Hammer's beams reach the plating behind it; it comes back up after its recovery
- * and is driven down again. The starboard face takes the same beam from the Anvil and holds,
+ * and is driven down again. The port face takes the same beam from the Anvil and holds,
  * because two emitters out-recharge it. Every shot's line says what the face absorbed and where its
  * charge stands against its capacity; {@code scenario status} lists every face.
  *
  * <p>The fight runs for {@link #FIRING_TICKS} — long enough to fly round the Bastion and watch both
  * faces — and ends with the tally. The run fails, rather than reporting a result, if a block ever
- * comes off the Bastion while every face is up, or if the port face never falls.
+ * comes off the Bastion while every face is up, or if the starboard face never falls.
  */
 public final class ShieldStressScenario implements ScenarioDefinition {
 
@@ -53,7 +53,7 @@ public final class ShieldStressScenario implements ScenarioDefinition {
     /** Beam presses per gunboat per volley; the turret's heat trips on about the third. */
     static final int SHOTS_PER_VOLLEY = 3;
 
-    /** How long the fight may run past {@link #FIRING_TICKS} waiting for the port face's first collapse. */
+    /** How long the fight may run past {@link #FIRING_TICKS} waiting for the starboard face's first collapse. */
     static final int COLLAPSE_GRACE_TICKS = 2_400;
 
     static final String BASTION = "Bastion";
@@ -72,7 +72,7 @@ public final class ShieldStressScenario implements ScenarioDefinition {
 
     @Override
     public String summary() {
-        return "two gunboats fire beam volleys into the Bastion's port (1 emitter) and starboard (2 emitters)"
+        return "two gunboats fire beam volleys into the Bastion's starboard (1 emitter) and port (2 emitters)"
                 + " faces: watch one drain, collapse and let hits through while the other holds";
     }
 
@@ -118,8 +118,8 @@ public final class ShieldStressScenario implements ScenarioDefinition {
                         .shieldSummary(bastion.ship(r.context()).key()))));
 
         // The gunboats, one off each broadside, laid on the middle of the wall they face.
-        steps.addAll(gunboat(HAMMER, BASTION, ScenarioHulls.BASTION_PORT_AIM, 0.0, false));
-        steps.addAll(gunboat(ANVIL, BASTION, ScenarioHulls.BASTION_STARBOARD_AIM, 180.0, true));
+        steps.addAll(gunboat(HAMMER, BASTION, ScenarioHulls.BASTION_STARBOARD_AIM, 0.0, false));
+        steps.addAll(gunboat(ANVIL, BASTION, ScenarioHulls.BASTION_PORT_AIM, 180.0, true));
         steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "hammer-board", hammer,
                 EnumSet.of(CombatSteps.Station.TACTICAL, CombatSteps.Station.ENGINEERING)));
         steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "anvil-board", anvil,
@@ -138,8 +138,8 @@ public final class ShieldStressScenario implements ScenarioDefinition {
         // The fight: volleys until the clock runs out.
         steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "open-fire", "open fire", r -> {
             watch.startedAt = r.elapsedTicks();
-            r.beat("OPEN FIRE: " + HAMMER + " on the port face (1 emitter), " + ANVIL
-                    + " on the starboard face (2 emitters), " + SHOTS_PER_VOLLEY + " beams a volley each, for "
+            r.beat("OPEN FIRE: " + HAMMER + " on the starboard face (1 emitter), " + ANVIL
+                    + " on the port face (2 emitters), " + SHOTS_PER_VOLLEY + " beams a volley each, for "
                     + FIRING_TICKS / 20 + " s");
         }));
         steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "volley", "start a volley", r -> {
@@ -163,9 +163,10 @@ public final class ShieldStressScenario implements ScenarioDefinition {
                     if (firing < FIRING_TICKS) {
                         return StepOutcome.goTo("volley");
                     }
-                    if (watch.portHitsAtFirstCollapse < 0) {
+                    if (watch.starboardHitsAtFirstCollapse < 0) {
                         return firing < FIRING_TICKS + COLLAPSE_GRACE_TICKS ? StepOutcome.goTo("volley")
-                                : StepOutcome.fail("the port face never collapsed in " + firing / 20 + " s of fire: "
+                                : StepOutcome.fail("the starboard face never collapsed in " + firing / 20
+                                        + " s of fire: "
                                         + new ScenarioReadouts(ctx.systems()).shieldSummary(bastion.ship(ctx).key()));
                     }
                     r.outcome(outcome(ctx, bastion, watch));
@@ -211,7 +212,7 @@ public final class ShieldStressScenario implements ScenarioDefinition {
                         WeaponTypes.BEAM_MOUNT, 1, PowerTypes.GENERATOR, 2)));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, key + "-built", "announce " + name, r -> r.beat(name
                 + " on station " + Math.round(STANDOFF) + " m off the " + target + "'s "
-                + (mirrored ? "starboard" : "port") + " beam, beam turret laid on the middle of that wall")));
+                + (mirrored ? "port" : "starboard") + " beam, beam turret laid on the middle of that wall")));
         return steps;
     }
 
@@ -241,7 +242,7 @@ public final class ShieldStressScenario implements ScenarioDefinition {
                 .orElseThrow(() -> new ScenarioException(BASTION + " has no readable frame"));
     }
 
-    /** Above and off the Bastion's port quarter, where both beams and both faces are in frame. */
+    /** Above and off the Bastion's starboard quarter, where both beams and both faces are in frame. */
     private static WorldPoint vantage(ScenarioRun run, CrewedShip bastion) {
         WorldPoint centre = centre(run, bastion);
         return new WorldPoint(centre.x() - 18.0, centre.y() + 9.0, centre.z() - 22.0);
@@ -252,36 +253,36 @@ public final class ShieldStressScenario implements ScenarioDefinition {
         ShipKey key = bastion.ship(ctx).key();
         ScenarioDamageLedger.ShieldTally shields = read.shieldTally(key);
         ScenarioDamageLedger.Tally hull = read.damage(key);
-        String starboard = read.region(key, ShieldRegion.STARBOARD)
+        String port = read.region(key, ShieldRegion.PORT)
                 .map(state -> state.collapsed() ? "is DOWN" : String.format(Locale.ROOT, "held at %.0f%%",
                         100.0 * state.charge() / Math.max(1.0, state.capacity())))
                 .orElse("is gone");
         return String.format(Locale.ROOT,
-                "PORT (1 emitter) absorbed %d hits before it COLLAPSED, and went down %d time(s) in %d volleys;"
+                "STARBOARD (1 emitter) absorbed %d hits before it COLLAPSED, and went down %d time(s) in %d volleys;"
                         + " through the downed face the hull lost %d blocks, took %d component strike(s) and had"
                         + " %d cell(s) damaged;"
-                        + " STARBOARD (2 emitters) took %d hits and %s; the hull took nothing while every face was up",
-                watch.portHitsAtFirstCollapse, watch.portCollapses, watch.volleys, hull.blocksRemoved(),
+                        + " PORT (2 emitters) took %d hits and %s; the hull took nothing while every face was up",
+                watch.starboardHitsAtFirstCollapse, watch.starboardCollapses, watch.volleys, hull.blocksRemoved(),
                 hull.componentStrikes(), hull.cellsDamaged(),
-                shields.hitsByRegion().getOrDefault(ShieldRegion.STARBOARD, 0), starboard);
+                shields.hitsByRegion().getOrDefault(ShieldRegion.PORT, 0), port);
     }
 
     /**
-     * Watches the Bastion every tick for the two things the scenario proves: when the port face
+     * Watches the Bastion every tick for the two things the scenario proves: when the starboard face
      * first falls and how many hits it had absorbed by then, and that no block ever comes off the
      * hull while every face is up. Reads committed state only.
      */
     static final class Watch {
         long startedAt;
         int volleys;
-        int portHitsAtFirstCollapse = -1;
-        int portCollapses;
+        int starboardHitsAtFirstCollapse = -1;
+        int starboardCollapses;
         String violation;
         private int blocks;
         private int strikes;
         private int cells;
         private int collapses;
-        private boolean portDown;
+        private boolean starboardDown;
 
         void observe(ScenarioRun run) {
             if (!run.lifecycle().advancing()) {
@@ -297,14 +298,15 @@ public final class ShieldStressScenario implements ScenarioDefinition {
             ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
             ScenarioDamageLedger.ShieldTally shields = read.shieldTally(ship.key());
             ScenarioDamageLedger.Tally hull = read.damage(ship.key());
-            boolean port = read.region(ship.key(), ShieldRegion.PORT).map(ShieldRegionState::collapsed).orElse(false);
-            if (port && !portDown) {
-                portCollapses++;
-                if (portHitsAtFirstCollapse < 0) {
-                    portHitsAtFirstCollapse = shields.hitsByRegion().getOrDefault(ShieldRegion.PORT, 0);
+            boolean starboard = read.region(ship.key(), ShieldRegion.STARBOARD)
+                    .map(ShieldRegionState::collapsed).orElse(false);
+            if (starboard && !starboardDown) {
+                starboardCollapses++;
+                if (starboardHitsAtFirstCollapse < 0) {
+                    starboardHitsAtFirstCollapse = shields.hitsByRegion().getOrDefault(ShieldRegion.STARBOARD, 0);
                 }
             }
-            portDown = port;
+            starboardDown = starboard;
             boolean anyDown = read.shields(ship.key()).map(bank -> bank.regions().values().stream()
                     .anyMatch(ShieldRegionState::collapsed)).orElse(false);
             boolean struck = hull.blocksRemoved() > blocks || hull.componentStrikes() > strikes

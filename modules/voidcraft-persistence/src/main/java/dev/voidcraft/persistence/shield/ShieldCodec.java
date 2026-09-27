@@ -33,12 +33,20 @@ import java.util.zip.CRC32;
  * same migration shape version 2 used for the power stocks. Version 4 appends the crew's bubble
  * colour (ADR-0060 D13) after the regions, as the colour's {@link ShieldColour#wireId()}; a
  * version-1, -2 or -3 file loads as {@link ShieldColour#DEFAULT}, and an id this build does not know
- * is corrupt data rather than a guess.
+ * is corrupt data rather than a guess. Version 5 changes no byte of the layout: it marks a bank
+ * written after ADR-0062 corrected {@link ShieldRegion}'s handedness, when {@code PORT} became the
+ * {@code +X} face and {@code STARBOARD} the {@code -X} one. A version-1 to -4 file stored its
+ * {@code +X} face in the {@code STARBOARD} slot, so on load its two side faces, and their places in
+ * the tie order, are swapped: every face keeps the charge, emitters and settings it had on the same
+ * side of the hull.
  */
 public final class ShieldCodec {
 
     /** The schema version this build writes, and the newest one it will read. */
-    static final int CURRENT_VERSION = 4;
+    static final int CURRENT_VERSION = 5;
+
+    /** ADR-0060 D13's bubble-colour schema, written with the old handedness. */
+    static final int VERSION_COLOUR = 4;
 
     /** Issue #20's base schema, readable with cold power stocks and cold frequency commands. */
     static final int VERSION_BASE = 1;
@@ -69,8 +77,7 @@ public final class ShieldCodec {
      */
     public ShieldBankSnapshot decode(byte[] data) {
         DecodedBody decoded = decodeFramed(data);
-        if (decoded.version() != CURRENT_VERSION && decoded.version() != VERSION_FREQUENCY
-                && decoded.version() != VERSION_POWER && decoded.version() != VERSION_BASE) {
+        if (decoded.version() < VERSION_BASE || decoded.version() > CURRENT_VERSION) {
             throw new UnsupportedShieldSchemaException(
                     "unsupported shield schema " + decoded.version());
         }
@@ -163,14 +170,18 @@ public final class ShieldCodec {
         double maxNorm = in.readDouble();
         ShieldInteriorPolicy interior = ordinal(ShieldInteriorPolicy.values(), in.readInt(), "interior");
         ShieldOutsidePolicy outside = ordinal(ShieldOutsidePolicy.values(), in.readInt(), "outside");
+        boolean mirrored = version < CURRENT_VERSION;
         List<ShieldRegion> tieOrder = new ArrayList<>(ShieldRegion.values().length);
         for (int i = 0; i < ShieldRegion.values().length; i++) {
-            tieOrder.add(ordinal(ShieldRegion.values(), in.readInt(), "tie"));
+            ShieldRegion stored = ordinal(ShieldRegion.values(), in.readInt(), "tie");
+            tieOrder.add(mirrored ? sideSwapped(stored) : stored);
         }
         ShieldFieldGeometry geometry = new ShieldFieldGeometry(
                 origin, halfExtents, epsilon, maxNorm, interior, outside, tieOrder);
         EnumMap<ShieldRegion, ShieldRegionState> regions = new EnumMap<>(ShieldRegion.class);
-        for (ShieldRegion region : ShieldRegion.values()) {
+        for (ShieldRegion slot : ShieldRegion.values()) {
+            // The face this slot's state belongs to on the hull, which an older file names the other side.
+            ShieldRegion region = mirrored ? sideSwapped(slot) : slot;
             double capacity = in.readDouble();
             double charge = in.readDouble();
             boolean enabled = in.readBoolean();
@@ -213,11 +224,23 @@ public final class ShieldCodec {
                         frequencyTargetDeciGhz, modulationPhaseTicks, reinforcementPermille));
             }
         }
-        ShieldColour colour = version == CURRENT_VERSION ? colour(in.readInt()) : ShieldColour.DEFAULT;
+        ShieldColour colour = version >= VERSION_COLOUR ? colour(in.readInt()) : ShieldColour.DEFAULT;
         if (in.available() != 0) {
             throw new CorruptShieldDataException("shield body has trailing bytes");
         }
         return new ShieldBankSnapshot(ship, revision, geometry, regions, colour);
+    }
+
+    /**
+     * The face a pre-version-5 file's slot now names: port and starboard change places, every other
+     * face is itself.
+     */
+    static ShieldRegion sideSwapped(ShieldRegion stored) {
+        return switch (stored) {
+            case PORT -> ShieldRegion.STARBOARD;
+            case STARBOARD -> ShieldRegion.PORT;
+            default -> stored;
+        };
     }
 
     private static ShieldColour colour(int wireId) {

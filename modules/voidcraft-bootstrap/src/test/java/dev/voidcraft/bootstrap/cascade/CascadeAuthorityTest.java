@@ -45,9 +45,9 @@ class CascadeAuthorityTest {
                 second.topologyVersionAfter() - second.topologyVersionBefore(),
                 "the topology must advance by the same number of versions");
         assertEquals(
-                first.harness.deliveredWatts(first.harness.portThruster),
-                second.harness.deliveredWatts(second.harness.portThruster),
-                "and the port thruster must end up served the same watts");
+                first.harness.deliveredWatts(first.harness.starboardThruster),
+                second.harness.deliveredWatts(second.harness.starboardThruster),
+                "and the starboard thruster must end up served the same watts");
         assertEquals(first.taskKindsSeen(), second.taskKindsSeen(),
                 "the same damage-control work must be raised");
     }
@@ -95,8 +95,8 @@ class CascadeAuthorityTest {
     @DisplayName("the vented and the sealed compartments both survive a save and reload")
     void theOutcomeSurvivesASaveAndReload() {
         CascadeRun run = CascadeRun.armed();
-        double ventedBefore = run.harness.pressureAt(CascadeShip.DECK_6_PORT_SAMPLE);
-        double sealedBefore = run.harness.pressureAt(CascadeShip.DECK_6_STARBOARD_SAMPLE);
+        double ventedBefore = run.harness.pressureAt(CascadeShip.DECK_6_STARBOARD_SAMPLE);
+        double sealedBefore = run.harness.pressureAt(CascadeShip.DECK_6_PORT_SAMPLE);
         assertTrue(ventedBefore < 50_000.0, "the run must have left one room venting");
         assertTrue(sealedBefore > 90_000.0, "and one room holding");
 
@@ -114,9 +114,9 @@ class CascadeAuthorityTest {
                 "every saved compartment must rebind to the reloaded topology");
         run.harness.run(4);
 
-        assertEquals(ventedBefore, run.harness.pressureAt(CascadeShip.DECK_6_PORT_SAMPLE), 5_000.0,
+        assertEquals(ventedBefore, run.harness.pressureAt(CascadeShip.DECK_6_STARBOARD_SAMPLE), 5_000.0,
                 "the vented room must come back vented, not refilled");
-        assertEquals(sealedBefore, run.harness.pressureAt(CascadeShip.DECK_6_STARBOARD_SAMPLE), 5_000.0,
+        assertEquals(sealedBefore, run.harness.pressureAt(CascadeShip.DECK_6_PORT_SAMPLE), 5_000.0,
                 "and the sealed room must come back holding its air");
         assertTrue(run.harness.atmosphere.breachCells(run.harness.ship).size() > 0,
                 "the durable breach must still be there after the reload");
@@ -130,10 +130,10 @@ class CascadeAuthorityTest {
 
         run.harness.gas.install(run.harness.ship, saved);
         run.harness.run(2);
-        double once = run.harness.pressureAt(CascadeShip.DECK_6_STARBOARD_SAMPLE);
+        double once = run.harness.pressureAt(CascadeShip.DECK_6_PORT_SAMPLE);
         run.harness.gas.install(run.harness.ship, saved);
         run.harness.run(2);
-        double twice = run.harness.pressureAt(CascadeShip.DECK_6_STARBOARD_SAMPLE);
+        double twice = run.harness.pressureAt(CascadeShip.DECK_6_PORT_SAMPLE);
 
         assertEquals(once, twice, 1_000.0,
                 "a replayed restore must be idempotent, not additive");

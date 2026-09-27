@@ -11,9 +11,9 @@ import java.util.List;
  * {@code /voidcraftdev scenario ambush}: one patrol ship, two raiders, two bearings.
  *
  * <p>The <i>Warden</i> — the same fitted cascade hull as the <i>Resolute</i> — is on patrol when two
- * raiders open fire at once: <i>Raider A</i> on her port beam, whose spinal mount stands on the line
- * to her Deck 6, and <i>Raider B</i> off her port bow, 28 degrees round, whose guided rounds have to
- * turn in. Her array plots both. Her gunner takes A first, then changes target to B and fights it
+ * raiders open fire at once: <i>Raider A</i> on her starboard beam, whose spinal mount stands on the
+ * line to her Deck 6, and <i>Raider B</i> off her starboard quarter, 28 degrees round, whose guided
+ * rounds have to turn in. Her array plots both. Her gunner takes A first, then changes target to B and fights it
  * until B's plant is gone, its array is dark and its Launch key is refused for want of a
  * designation, while both raiders keep firing and several rounds are in the air at once.
  *
@@ -28,9 +28,9 @@ public final class AmbushScenario implements ScenarioDefinition {
     static final String RAIDER_B = "Raider B";
 
     /**
-     * Raider B's bearing off the beam, toward the bow. Inside the survey array's 70-degree arc on
+     * Raider B's bearing off the beam, toward the stern. Inside the survey array's 70-degree arc on
      * both ships, and inside a torpedo's turning envelope at this range: a round leaves the Warden's
-     * port-facing tube and has to come round 28 degrees to reach B, and at 190 m it can.
+     * starboard-facing tube and has to come round 28 degrees to reach B, and at 190 m it can.
      */
     static final double RAIDER_B_BEARING = 28.0;
 
@@ -110,7 +110,8 @@ public final class AmbushScenario implements ScenarioDefinition {
 
         // The ambush: both raiders fire at once, from two bearings.
         steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "ambush", "announce the ambush",
-                r -> r.beat("AMBUSH: Raider A on the port beam and Raider B off the port bow open fire together")));
+                r -> r.beat("AMBUSH: Raider A on the starboard beam and Raider B off the starboard quarter"
+                        + " open fire together")));
         steps.add(CombatSteps.salvo("ambush-a-torpedo", raiderA, warden));
         steps.add(CombatSteps.salvo("ambush-b-torpedo", raiderB, warden));
         steps.add(CombatSteps.fire("ambush-a-beam", raiderA, warden));

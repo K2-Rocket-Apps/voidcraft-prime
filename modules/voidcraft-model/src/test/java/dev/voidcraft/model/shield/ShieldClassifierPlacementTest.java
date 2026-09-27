@@ -31,8 +31,8 @@ class ShieldClassifierPlacementTest {
     @CsvSource({
         "FORWARD,0,0,1",
         "AFT,0,0,-1",
-        "STARBOARD,1,0,0",
-        "PORT,-1,0,0",
+        "PORT,1,0,0",
+        "STARBOARD,-1,0,0",
         "DORSAL,0,1,0",
         "VENTRAL,0,-1,0"
     })
@@ -42,15 +42,15 @@ class ShieldClassifierPlacementTest {
     }
 
     @Test
-    @DisplayName("a forward-starboard boundary emitter is FORWARD, matching the hit classifier's tie order")
-    void forwardStarboardBoundary() {
+    @DisplayName("a forward-port boundary emitter is FORWARD, matching the hit classifier's tie order")
+    void forwardPortBoundary() {
         assertEquals(ShieldRegion.FORWARD, classify(1, 0, 1));
     }
 
     @Test
-    @DisplayName("a starboard-aft boundary emitter is STARBOARD, matching the hit classifier's tie order")
-    void starboardAftBoundary() {
-        assertEquals(ShieldRegion.STARBOARD, classify(1, 0, -1));
+    @DisplayName("a port-aft boundary emitter is PORT, matching the hit classifier's tie order")
+    void portAftBoundary() {
+        assertEquals(ShieldRegion.PORT, classify(1, 0, -1));
     }
 
     @Test
@@ -62,7 +62,7 @@ class ShieldClassifierPlacementTest {
     @Test
     @DisplayName("an interior emitter still names the face its offset leans toward")
     void interiorOffset() {
-        assertEquals(ShieldRegion.STARBOARD, classify(0.2, 0, 0));
+        assertEquals(ShieldRegion.PORT, classify(0.2, 0, 0));
     }
 
     @Test

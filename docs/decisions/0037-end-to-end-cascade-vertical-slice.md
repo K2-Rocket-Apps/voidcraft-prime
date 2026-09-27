@@ -1,5 +1,9 @@
 # ADR-0037: The end-to-end cascade, and what a vertical slice is allowed to assume
 
+> **Amended by [ADR-0062](0062-ship-handedness-port-is-plus-x.md) (2026-09-27):** ship-local `+X` is
+> port and `-X` starboard, the right-handed reading of a bow at `+Z`. Where this record names a
+> side, face or flank, it uses the earlier convention that called `+X` starboard.
+
 - **Status:** **Accepted** (2026-09-25) — Issue #31's live half now runs too:
   `scripts/torpedo-cascade-smoke.sh` fires a real torpedo through the Tactical station pipeline on
   a real dedicated server at the same hull, restarts it twice, and restarts it again in the middle

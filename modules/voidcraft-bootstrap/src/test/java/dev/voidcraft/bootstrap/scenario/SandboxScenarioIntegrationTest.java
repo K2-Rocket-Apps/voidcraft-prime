@@ -47,7 +47,7 @@ class SandboxScenarioIntegrationTest {
         System.out.println(transcript);
         assertEquals(ScenarioLifecycle.RUNNING, run.lifecycle(), run.failure() + "\n" + transcript);
         DogfightScenarioIntegrationTest.assertBeats(stage, "Endeavour built:", "setup engineer stood down",
-                "Board through the port airlock", "Bridge, forward: main viewscreen");
+                "Board through the starboard airlock", "Bridge, forward: main viewscreen");
         assertFalse(stage.observerGuarded(PLAYER), "a sandbox leaves the player's hands free");
 
         ScenarioContext ctx = run.context();

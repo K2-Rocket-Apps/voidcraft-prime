@@ -51,15 +51,15 @@ pre-empts them, and nothing here is a parallel ship simulation for them to reuse
 2. **Helm.** The pilot presses Forward and then All Stop; the ship slides a dozen metres on the ice
    under its own thrusters, and the scenario waits until it is at rest.
 3. **The raider.** A raider — a twelve-layer armoured wall with two warp cores, a spinal mount, a
-   torpedo launcher and a survey array — is assembled 190 m off the Resolute's port beam, with its
+   torpedo launcher and a survey array — is assembled 190 m off the Resolute's starboard beam, with its
    spinal mount on the line to her Deck 6. Its gunner and engineer take their consoles.
 4. **Sensors and lock.** The Resolute's array finds the raider (BASIC), deepens the contact to
    DEEP, her gunner presses Next Target and the lock settles.
-5. **First volley.** Spinal mount, then a torpedo. The raider's starboard shield collapses and
+5. **First volley.** Spinal mount, then a torpedo. The raider's port shield collapses and
    armour, conduit and plating are destroyed.
 6. **Return fire.** The raider finds, designates and locks the Resolute and returns fire with beam
    and torpedo until one of its hits costs the Resolute a real subsystem: conduits destroyed, the
-   aft power run cut off, thrusters `POWER_STARVED`, `PROPULSION_OFFLINE` on her alert strip.
+   forward power run cut off, thrusters `POWER_STARVED`, `PROPULSION_OFFLINE` on her alert strip.
 7. **Damage control.** Her damage controller works the repair orders the damage commit raised —
    conduits and components first — through `RepairSystem`. Discovery re-authors what was rebuilt,
    the power graph rejoins and the thrusters are fed again.
@@ -76,8 +76,8 @@ pre-empts them, and nothing here is a parallel ship simulation for them to reuse
 
 `/voidcraftdev scenario ambush` — three ships.
 
-The *Warden* (the same fitted hull) is on patrol. *Raider A* stands 190 m off her port beam with
-its spinal mount on her Deck 6; *Raider B* stands 190 m out, 28 degrees round toward her bow, where
+The *Warden* (the same fitted hull) is on patrol. *Raider A* stands 190 m off her starboard beam with
+its spinal mount on her Deck 6; *Raider B* stands 190 m out, 28 degrees round toward her stern, where
 its guided rounds have to turn in. Her array plots both contacts. Both raiders lock her and open
 fire together — two torpedoes and a beam in the air at once, from two bearings. She answers Raider
 A with beam and torpedo, repairs whatever the ambush cut, then her gunner presses Next Target until
@@ -90,17 +90,17 @@ knowledge; a designation cycled between them with the console's own Next Target;
 raiders committed against one hull — attributed by the damage pipeline's own cause references, so
 a shot is counted only if the plan it caused committed; and at least two rounds in flight at once.
 The run fails if either raider's hits never land. The outcome names the shield regions each
-raider struck; at 28 degrees both usually strike the Warden's PORT region, and the scenario reports
+raider struck; at 28 degrees both usually strike the Warden's STARBOARD region, and the scenario reports
 that rather than claiming otherwise.
 
 ## Damage Control
 
 `/voidcraftdev scenario damage-control` — the internal cascade and the comeback.
 
-The Resolute is at stations when a raider opens fire from her port beam. Its spinal mount collapses
-her port shield and walks through the Deck 6 armour toward the one conduit that feeds Deck 6 port
+The Resolute is at stations when a raider opens fire from her starboard beam. Its spinal mount collapses
+her starboard shield and walks through the Deck 6 armour toward the one conduit that feeds Deck 6 starboard
 (Issue #31's cascade, designed into this hull), and its torpedo follows. Deck 6 decompresses, the
-aft power run splits off with no generation, and her thrusters on it are starved; her alert strip
+forward power run splits off with no generation, and her thrusters on it are starved; her alert strip
 says `HULL_BREACH`, `DECOMPRESSION`, `PROPULSION_OFFLINE`. Her damage controller
 works the conduit, component and hull-seal orders through `RepairSystem`, the power graph rejoins,
 the pilot presses Forward to prove the repaired thrusters actually take throttle, and her gunner
@@ -111,33 +111,33 @@ starved and the return fire's hull damage on the raider.
 
 `/voidcraftdev scenario shield-stress` — watch a shield work under sustained fire.
 
-The *Bastion* stands on a pad with an uneven field: one emitter on its port face, two on its
-starboard face, one each forward, aft and dorsal, all fed from four generators. Its broadsides are
+The *Bastion* stands on a pad with an uneven field: one emitter on its starboard face, two on its
+port face, one each forward, aft and dorsal, all fed from four generators. Its broadsides are
 hull plating over two layers of belt armour on a solid stone core. The *Hammer* stands 60 m off
-its port beam and the *Anvil* 60 m off its starboard beam, each with a beam turret laid on the middle
+its starboard beam and the *Anvil* 60 m off its port beam, each with a beam turret laid on the middle
 of the wall it faces. Their gunners fire three beams a volley, each whenever the turret is ready —
 the turret's own heat decides how fast that is — for two minutes.
 
 What the chat says, and what you should see from the vantage point it names:
 
-- `Hammer beam -> Bastion: PORT shield absorbed 250 - now 758/1000 (76%); no hull damage committed`
+- `Hammer beam -> Bastion: STARBOARD shield absorbed 250 - now 758/1000 (76%); no hull damage committed`
   — a blue hex-lattice patch lights where the beam met the field, and the charge falls hit by hit:
   76, 58, 41, 27, 17, 8%. One emitter recharges 4 W a tick; a beam every two seconds puts in more.
-- `Bastion PORT shield COLLAPSED` — the red collapse flash at the point the face gave way, and from
+- `Bastion STARBOARD shield COLLAPSED` — the red collapse flash at the point the face gave way, and from
   then on the Hammer's beams reach the plating: `through to the hull: 1 blocks destroyed` or
   `armour chipped, no block destroyed`.
-- `Bastion PORT shield back up (4)` ten seconds later — a green shimmer where it went down — and
+- `Bastion STARBOARD shield back up (4)` ten seconds later — a green shimmer where it went down — and
   the next beam drives it straight back down, because it came back up nearly empty.
-- The starboard face takes the same beam from the Anvil and holds, settling around 88%: two
+- The port face takes the same beam from the Anvil and holds, settling around 88%: two
   emitters recharge 8 W a tick, more than one turret can put in.
-- After each volley, one line lists every face: `FORWARD 1000/1000 (100%) | ... | PORT DOWN, 5.9 s to
-  recovery | STARBOARD 1766/2000 (88%)`. `scenario status` prints the same for every ship.
+- After each volley, one line lists every face: `FORWARD 1000/1000 (100%) | ... | STARBOARD DOWN, 5.9 s to
+  recovery | PORT 1766/2000 (88%)`. `scenario status` prints the same for every ship.
 
-The outcome names how many hits the port face absorbed before it first fell, how often it went
-down, what reached the hull and where the starboard face held. The run **fails** instead if a block
-is damaged while every face is up, or if the port face never falls — so a pass is the proof that
+The outcome names how many hits the starboard face absorbed before it first fell, how often it went
+down, what reached the hull and where the port face held. The run **fails** instead if a block
+is damaged while every face is up, or if the starboard face never falls — so a pass is the proof that
 hull damage only ever came through a downed face. Once the Hammer's beams have dug a crater clean
-through the port armour, a beam fired while the face is down goes down that clear line and hits
+through the starboard armour, a beam fired while the face is down goes down that clear line and hits
 nothing (`the beam went through the downed face and down a clear line`), and one fired after the
 face recovers is stopped by the field itself. That second case is the bug this scenario found:
 until now a shot met a shield only where it struck a block, so a charged face let a beam down a
@@ -158,10 +158,10 @@ system is fed by conduit.
 | Bridge, forward left | **Helm** | Forward, turns, All Stop — she really moves on her ice pad |
 | Bridge, forward right | **Tactical** | fire the nose beam turret; designate (Next Target); launch torpedoes at the designation; point defense; shield overcharge; her shield colour (`Shields: BLUE ▸`, blue by default, then green, amber, violet) |
 | Bridge, centre | **Captain** | the Master Systems Display: her whole hull as a hologram, a mode per system ([`ship-systems-display.md`](ship-systems-display.md)) |
-| Bridge, port | **Science**, **Damage Control** | sensor modes and contacts; damage and repair readout |
-| Bridge, starboard | **Engineering**, instrument **viewport** | reactor target, SCRAM, restart, coolant, shield allocation |
+| Bridge, starboard | **Science**, **Damage Control** | sensor modes and contacts; damage and repair readout |
+| Bridge, port | **Engineering**, instrument **viewport** | reactor target, SCRAM, restart, coolant, shield allocation |
 | Engineering, aft | warp core (two cores), storage bank behind a breaker, a second **Engineering** console | |
-| Midships | port airlock (controller in the lock's deck), two life-support units | |
+| Midships | starboard airlock (controller in the lock's deck), two life-support units | |
 
 **Boarding.** Her hull is sealed and her life support holds pressure, and a pressure door has no
 handle, so the scenario keeps the lock for you: walk up to the outer door and it cycles to let you
@@ -192,15 +192,15 @@ the damage claims, and puts your game mode back.
 from 1 to 8 works. The number after the name is the scenario's own size, and a scenario that takes
 none refuses it.
 
-The *Endeavour* is the sandbox's ship with nobody aboard. Board her through the port airlock, as
+The *Endeavour* is the sandbox's ship with nobody aboard. Board her through the starboard airlock, as
 in the sandbox, and fight her from her own consoles. The corvettes stand round her in this order,
 each with its beam turret laid on her hull:
 
 | # | Where | Facing her from |
 |---|---|---|
 | 1 | dead ahead, 70 m | her bow: nose to nose with her own turret |
-| 2 | off her port beam, 58 m | the west |
-| 3 | off her starboard beam, 58 m | the east |
+| 2 | off her starboard beam, 58 m | the west |
+| 3 | off her port beam, 58 m | the east |
 | 4 | dead astern, 64 m | her stern |
 | 5–8 | off her quarters and bows, 78 m | west and east, further out |
 

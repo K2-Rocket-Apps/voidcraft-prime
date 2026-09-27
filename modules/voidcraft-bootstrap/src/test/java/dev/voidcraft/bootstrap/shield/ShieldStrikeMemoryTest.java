@@ -32,8 +32,8 @@ class ShieldStrikeMemoryTest {
     void theLatestImpactWins() {
         ShieldStrikeMemory memory = new ShieldStrikeMemory(8);
         ShipKey ship = new ShipKey(7L);
-        memory.remember(ship, ShieldRegion.PORT, at(ShieldRegion.PORT, -16.0, 2.0, 3.0));
-        ShieldSurfaceAnchor latest = at(ShieldRegion.PORT, -16.0, -3.0, -9.0);
+        memory.remember(ship, ShieldRegion.PORT, at(ShieldRegion.PORT, 16.0, 2.0, 3.0));
+        ShieldSurfaceAnchor latest = at(ShieldRegion.PORT, 16.0, -3.0, -9.0);
         memory.remember(ship, ShieldRegion.PORT, latest);
         assertEquals(latest, memory.lastStruck(ship, ShieldRegion.PORT).orElseThrow());
         assertTrue(memory.lastStruck(ship, ShieldRegion.STARBOARD).isEmpty(),

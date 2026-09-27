@@ -30,7 +30,8 @@ class DamageControlScenarioIntegrationTest {
         assertEquals(ScenarioLifecycle.COMPLETED, run.lifecycle(), run.failure() + "\n" + transcript);
         assertTrue(run.outcome().contains("RECOVERED"), run.outcome());
         DogfightScenarioIntegrationTest.assertBeats(stage, "Raider: target LOCKED on Resolute",
-                "Resolute PORT shield COLLAPSED", "thruster(s) POWER_STARVED", "Resolute alert: PROPULSION_OFFLINE",
+                "Resolute STARBOARD shield COLLAPSED", "thruster(s) POWER_STARVED",
+                "Resolute alert: PROPULSION_OFFLINE",
                         "damage control repaired conduit", "repaired thruster(s) firing again under the Helm",
                                 "Resolute: RETURNING FIRE");
 

@@ -232,8 +232,8 @@ final class CascadeHarness {
     /** Forward on this hull is {@code +Z}, matching {@code ActuatorDescriptor}'s convention. */
     private static final ModelVector FORWARD = new ModelVector(0, 0, 1);
 
-    /** The torpedo boat's firing bearing: straight at the target's port flank. */
-    private static final ModelVector STARBOARD = new ModelVector(1, 0, 0);
+    /** The torpedo boat's firing bearing: straight at the target's starboard flank. */
+    private static final ModelVector PORT = new ModelVector(1, 0, 0);
 
     /** The torpedo boat's launcher mount. */
     private static final BlockCell LAUNCHER_CELL = new BlockCell(0, 0, 0);
@@ -485,11 +485,11 @@ final class CascadeHarness {
     private long intentSubmittedNanos = -1L;
     private long commandToFrameNanos = -1L;
 
-    ComponentKey portThruster;
     ComponentKey starboardThruster;
-    ComponentKey lowerPortThruster;
+    ComponentKey portThruster;
     ComponentKey lowerStarboardThruster;
-    ComponentKey portEmitter;
+    ComponentKey lowerPortThruster;
+    ComponentKey starboardEmitter;
 
     ShipKey attacker;
     ComponentKey torpedoLauncher;
@@ -510,7 +510,7 @@ final class CascadeHarness {
      * The shield balance Issue #31's canonical ship was designed against: the Issue #21 reference,
      * 96 watt-ticks per emitter, named rather than inherited from whatever the default is.
      *
-     * <p>The fixture is a lightly shielded hull — one emitter on its port face — and its whole causal
+     * <p>The fixture is a lightly shielded hull — one emitter on its starboard face — and its whole causal
      * chain (armour, plating, the critical conduit, Deck 6 to vacuum) is sized for one torpedo that
      * defeats that face and carries about 1900 of its 2000 onward. Under the standard balance a
      * one-emitter face holds 1000, a torpedo leaves 1000, and the chain stops at the armour, which is
@@ -840,11 +840,11 @@ final class CascadeHarness {
      * @param charge stored energy the region holds
      * @param frequencyDeciGhz the frequency the region is currently modulated to
      */
-    void setPortShield(double charge, int frequencyDeciGhz) {
+    void setStarboardShield(double charge, int frequencyDeciGhz) {
         ShieldBankSnapshot bank = shields.snapshot(ship).orElseThrow();
-        ShieldRegionState current = bank.region(ShieldRegion.PORT);
+        ShieldRegionState current = bank.region(ShieldRegion.STARBOARD);
         shields.replaceRegion(ship, bank.revision(), new ShieldRegionState(
-                ShieldRegion.PORT, Math.max(current.capacity(), charge), charge, true, false,
+                ShieldRegion.STARBOARD, Math.max(current.capacity(), charge), charge, true, false,
                 frequencyDeciGhz, current.emitters(), current.heat(), current.overcharge(),
                 current.overchargeStress(), 0, 0, current.overchargeTargetPermille(),
                 frequencyDeciGhz, current.modulationPhaseTicks(), current.reinforcementPermille()))
@@ -948,7 +948,7 @@ final class CascadeHarness {
     }
 
     /**
-     * Stands a torpedo boat off the target's port beam, on the exact bearing of one hull cell.
+     * Stands a torpedo boat off the target's starboard beam, on the exact bearing of one hull cell.
      *
      * <p>The launcher's mount is the projectile's spawn point and the requested aim is its heading
      * ({@code LauncherSystem.resolveLaunches}), so aligning the boat's own frame with the world
@@ -956,7 +956,7 @@ final class CascadeHarness {
      * first tick. Guidance then holds it there rather than fighting it: both shipped munition
      * presets are {@code LOCK_FOLLOWING} and steer at the target's {@code ShipFrame.worldAnchor},
      * which {@link CascadeShip#FRAME_ANCHOR} places at the centre of Deck 6 on this same bearing.
-     * The round therefore flies a straight line down the deck and meets the port flank first, which
+     * The round therefore flies a straight line down the deck and meets the starboard flank first, which
      * is what a real guided torpedo aimed at a hull does. Everything about the shot is the
      * production path — a real magazine round, a real launcher's heat and cooldown, a real lock, and
      * a real spawn into the real registry.
@@ -1006,7 +1006,7 @@ final class CascadeHarness {
         automationActors.register(attackerHandle(), TORPEDO_ACTOR);
         boatArray = registry.register(
                 attacker, SensorTypes.SURVEY_ARRAY,
-                new ComponentPlacement(BOAT_ARRAY_CELL, STARBOARD),
+                new ComponentPlacement(BOAT_ARRAY_CELL, PORT),
                 new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL,
                 Optional.of(new SensorExtension(SensorTypes.SURVEY_ARRAY, SensorMode.FOCUSED)),
                 ComponentCause.EXPLICIT_MUTATION, world.tick()).orElseThrow().key();
@@ -1029,7 +1029,7 @@ final class CascadeHarness {
         upratePlant(attacker);
         torpedoLauncher = registry.register(
                 attacker, LauncherTypes.LAUNCHER_MOUNT,
-                new ComponentPlacement(LAUNCHER_CELL, STARBOARD),
+                new ComponentPlacement(LAUNCHER_CELL, PORT),
                 new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL,
                 Optional.of(new LauncherExtension(
                         LauncherTypes.LAUNCHER_MOUNT, MunitionKind.TORPEDO,
@@ -1037,7 +1037,7 @@ final class CascadeHarness {
                 ComponentCause.EXPLICIT_MUTATION, world.tick()).orElseThrow().key();
         torpedoMagazine = registry.register(
                 attacker, LauncherTypes.MAGAZINE,
-                new ComponentPlacement(MAGAZINE_CELL, STARBOARD),
+                new ComponentPlacement(MAGAZINE_CELL, PORT),
                 new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL,
                 Optional.of(new MagazineExtension(
                         LauncherTypes.MAGAZINE, Optional.of(torpedoLauncher), MunitionKind.TORPEDO,
@@ -1071,26 +1071,26 @@ final class CascadeHarness {
     LauncherResult<Void> fireTorpedo(long sequence) {
         return launchers.requestLaunchAutomation(
                 LauncherCommandOrigin.SERVER, attackerHandle(), torpedoLauncher,
-                Optional.of(new TargetRef(ship)), STARBOARD, sequence, world.tick());
+                Optional.of(new TargetRef(ship)), PORT, sequence, world.tick());
     }
 
     TickStamp tick() {
         return world.tick();
     }
 
-    /** Installs the components no discovery rule authors: thrusters and the port shield emitter. */
+    /** Installs the components no discovery rule authors: thrusters and the starboard shield emitter. */
     void installMounts() {
-        portThruster = registerThruster(CascadeShip.PORT_THRUSTER_CELL);
         starboardThruster = registerThruster(CascadeShip.STARBOARD_THRUSTER_CELL);
-        lowerPortThruster = registerThruster(CascadeShip.LOWER_PORT_THRUSTER_CELL);
+        portThruster = registerThruster(CascadeShip.PORT_THRUSTER_CELL);
         lowerStarboardThruster = registerThruster(CascadeShip.LOWER_STARBOARD_THRUSTER_CELL);
-        portEmitter = register(
-                ShieldEmitterTypes.EMITTER, CascadeShip.PORT_EMITTER_CELL, UP, Optional.empty());
+        lowerPortThruster = registerThruster(CascadeShip.LOWER_PORT_THRUSTER_CELL);
+        starboardEmitter = register(
+                ShieldEmitterTypes.EMITTER, CascadeShip.STARBOARD_EMITTER_CELL, UP, Optional.empty());
         // Issue #109: ShieldSystem fits this hull's field box to CascadeShip.blocks() itself, the
         // moment world.reload(ship) first gives it a bank in the constructor — no explicit fit
         // needed here any more.
         long revision = shields.snapshot(ship).orElseThrow().revision();
-        shields.setEmitters(ship, revision, ShieldRegion.PORT, List.of(portEmitter)).orElseThrow();
+        shields.setEmitters(ship, revision, ShieldRegion.STARBOARD, List.of(starboardEmitter)).orElseThrow();
     }
 
     ComponentKey registerThruster(BlockCell cell) {

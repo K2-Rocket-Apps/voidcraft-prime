@@ -91,7 +91,7 @@ class TimescaleScenarioIntegrationTest {
                 quarter.run.failure() + "\n" + String.join("\n", quarter.stage.announcements()));
         assertTrue(quarter.run.outcome().contains("Raider DISABLED"), quarter.run.outcome());
         DogfightScenarioIntegrationTest.assertBeats(quarter.stage, "Resolute: at rest after the burn",
-                "Raider STARBOARD shield COLLAPSED", "thruster(s) POWER_STARVED",
+                "Raider PORT shield COLLAPSED", "thruster(s) POWER_STARVED",
                 "damage control repaired conduit", "Resolute: power restored - every thruster is fed again",
                 "power generator destroyed (0 left)", "Fire REJECTED INSUFFICIENT_RESOURCE",
                 "Launch - refused at the console, NO_DESIGNATION");

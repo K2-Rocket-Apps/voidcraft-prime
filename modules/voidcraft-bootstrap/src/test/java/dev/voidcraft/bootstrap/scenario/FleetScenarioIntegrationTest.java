@@ -42,7 +42,7 @@ class FleetScenarioIntegrationTest {
         String transcript = String.join("\n", stage.announcements());
         assertEquals(ScenarioLifecycle.RUNNING, run.lifecycle(), run.failure() + "\n" + transcript);
         DogfightScenarioIntegrationTest.assertBeats(stage, "Endeavour built:", "Corvette 1 on station dead ahead",
-                "Corvette 2 on station off her port beam", "Corvette 3 on station off her starboard beam",
+                "Corvette 2 on station off her starboard beam", "Corvette 3 on station off her port beam",
                 "3 corvettes stand round her",
                 "OPEN FIRE: 3 corvettes");
         assertFalse(stage.observerGuarded(PLAYER), "the player's hands are free");

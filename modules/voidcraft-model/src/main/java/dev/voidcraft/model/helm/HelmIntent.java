@@ -13,9 +13,10 @@ import java.util.Optional;
  * turns it into an {@link dev.voidcraft.model.propulsion.AccelerationRequest}, and Issue #12's
  * allocator meets that request with real actuators or reports the residual.
  *
- * <p>Axes are ship-local: translation {@code (x, y, z)} is starboard/up/forward stick in
- * {@code [-1, 1]}; rotation {@code (x, y, z)} is angular stick about those same ship axes
- * (pitch about +X, yaw about +Y, roll about +Z) in {@code [-1, 1]}. Throttle
+ * <p>Axes are ship-local and right-handed: translation {@code (x, y, z)} is port/up/forward stick in
+ * {@code [-1, 1]} (with the bow at +Z and +Y up, +X is the helmsman's left, ADR-0062); rotation
+ * {@code (x, y, z)} is angular stick about those same ship axes (pitch about +X, yaw about +Y — a
+ * positive yaw swings the bow to port — roll about +Z) in {@code [-1, 1]}. Throttle
  * scales translation only, in {@code [0, 1]}. A heading target is a unit world direction the bow
  * should point; a velocity target is a world linear velocity in m/s.
  *
