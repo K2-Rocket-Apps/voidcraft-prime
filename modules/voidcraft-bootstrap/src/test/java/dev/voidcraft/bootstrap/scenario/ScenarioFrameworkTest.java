@@ -234,7 +234,8 @@ class ScenarioFrameworkTest {
         assertEquals(1, first.runNumber());
         assertEquals(2, second.runNumber());
         assertNotEquals(first.scope(), second.scope());
-        assertEquals(0, second.resources().size());
+        assertEquals(List.of("observer game mode (survival)"), second.resources().descriptions(),
+                "only the fresh run's own observer-securing hold, taken at start()");
         assertTrue(second.crew().seats().isEmpty());
         assertEquals(ScenarioLifecycle.SETUP, manager.active().orElseThrow().lifecycle());
     }
@@ -321,6 +322,28 @@ class ScenarioFrameworkTest {
         assertTrue(lines.stream().noneMatch(line -> line.startsWith("Cleanup complete")), lines.toString());
         stage.comeOnline(PLAYER);
         assertTrue(!stage.observerMoved(PLAYER), "put back when they rejoin");
+    }
+
+    @Test
+    void securedGameModeSurvivesADisconnectAndIsRestoredOnRejoin() {
+        ScenarioManager manager = manager(script("secured", run -> List.of(ScenarioBuild.survey(),
+                ScenarioStep.await(ScenarioLifecycle.RUNNING, "wait", "forever", 100, r -> false, r -> ""))));
+        manager.start("secured", request());
+        ScenarioRun run = manager.active().orElseThrow();
+        harness.runUntil(manager, 20, () -> run.context().site().isPresent());
+        assertEquals("creative", stage.gameModeOf(PLAYER));
+        assertTrue(stage.observerGuarded(PLAYER));
+
+        stage.goOffline(PLAYER);
+        List<String> lines = manager.stop();
+        assertTrue(lines.stream().anyMatch(line -> line.contains("the observer is offline")), lines.toString());
+        assertTrue(lines.stream().noneMatch(line -> line.startsWith("Cleanup complete")),
+                "an offline observer's deferred restore must be reported, not claimed complete: " + lines);
+        assertEquals("creative", stage.gameModeOf(PLAYER), "still creative: put back only when they rejoin");
+        assertTrue(!stage.observerGuarded(PLAYER), "the guard lifts immediately even though they are offline");
+
+        stage.comeOnline(PLAYER);
+        assertEquals("survival", stage.gameModeOf(PLAYER), "put back on rejoin");
     }
 
     private void assertFailure(Function<ScenarioRun, StepOutcome> poll, String expected) {

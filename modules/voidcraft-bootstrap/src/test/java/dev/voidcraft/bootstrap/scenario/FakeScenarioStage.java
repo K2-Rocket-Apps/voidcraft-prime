@@ -48,6 +48,14 @@ final class FakeScenarioStage implements ScenarioStage {
     private final Set<BlockRegion> obstructions = new HashSet<>();
     private final Map<UUID, ObserverSnapshot> observers = new HashMap<>();
     private final Map<UUID, WorldPoint> placed = new HashMap<>();
+    private final Map<UUID, String> gameModes = new HashMap<>();
+    private final Map<UUID, ObserverSnapshot> securing = new HashMap<>();
+    private final Map<UUID, ObserverSnapshot> pendingSecureRejoin = new HashMap<>();
+    private Guard guard;
+
+    /** One player kept off one volume, mirroring {@code FabricScenarioStage.Guard}. */
+    private record Guard(UUID player, DimensionKey dimension, BlockRegion volume) {
+    }
     private final Set<Long> operatorForced = new HashSet<>();
     private final Set<Long> unloaded = new HashSet<>();
     private final Map<BlockRegion, String> occupants = new LinkedHashMap<>();
@@ -87,6 +95,10 @@ final class FakeScenarioStage implements ScenarioStage {
         ObserverSnapshot pending = pendingRejoin.remove(player);
         if (pending != null) {
             placed.remove(player);
+        }
+        ObserverSnapshot pendingSecure = pendingSecureRejoin.remove(player);
+        if (pendingSecure != null) {
+            gameModes.put(player, pendingSecure.gameMode());
         }
     }
 
@@ -310,6 +322,42 @@ final class FakeScenarioStage implements ScenarioStage {
     }
 
     @Override
+    public Optional<ObserverSnapshot> secureObserver(UUID player) {
+        if (offline.contains(player)) {
+            return Optional.empty();
+        }
+        String before = gameModes.getOrDefault(player, "survival");
+        ObserverSnapshot snapshot = new ObserverSnapshot(player, FakeShipWorld.OVERWORLD,
+                new WorldPoint(0.5, SURFACE_Y + 1, 0.5), 0f, 0f, before);
+        securing.put(player, snapshot);
+        gameModes.put(player, "creative");
+        return Optional.of(snapshot);
+    }
+
+    @Override
+    public boolean restoreObserverGameMode(ObserverSnapshot snapshot) {
+        if (securing.remove(snapshot.player()) == null) {
+            return true;
+        }
+        if (offline.contains(snapshot.player())) {
+            pendingSecureRejoin.put(snapshot.player(), snapshot);
+            return false;
+        }
+        gameModes.put(snapshot.player(), snapshot.gameMode());
+        return true;
+    }
+
+    @Override
+    public void guardFromObserver(UUID player, DimensionKey dimension, BlockRegion volume) {
+        guard = new Guard(player, dimension, volume);
+    }
+
+    @Override
+    public void clearObserverGuard() {
+        guard = null;
+    }
+
+    @Override
     public void announce(Optional<UUID> player, String line) {
         announcements.add(line);
     }
@@ -350,6 +398,18 @@ final class FakeScenarioStage implements ScenarioStage {
 
     Optional<WorldPoint> observerAt(UUID player) {
         return Optional.ofNullable(placed.get(player));
+    }
+
+    String gameModeOf(UUID player) {
+        return gameModes.getOrDefault(player, "survival");
+    }
+
+    boolean observerGuarded(UUID player) {
+        return guard != null && guard.player().equals(player);
+    }
+
+    Optional<BlockRegion> guardVolume() {
+        return Optional.ofNullable(guard).map(Guard::volume);
     }
 
     List<String> announcements() {
