@@ -12,6 +12,7 @@ import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.thread.TickPhase;
 import java.util.List;
+import java.util.OptionalInt;
 
 /**
  * Authoritative reads of a ship's blocks, and the one way they are allowed to change.
@@ -52,6 +53,14 @@ public interface ShipBlockPort {
      * @return the smallest region known to contain every block of the ship, or a fault
      */
     ShipResult<BlockRegion> extentOf(ShipHandle ship);
+
+    /**
+     * Exact occupied block count when the adapter can answer it from bounded resident indexes.
+     * Empty means no bounded count is available; lint reports that explicitly.
+     */
+    default OptionalInt occupiedBlockCountOf(ShipHandle ship) {
+        return OptionalInt.empty();
+    }
 
     /**
      * The largest region {@link #sampleRegion} will answer for, in cells.

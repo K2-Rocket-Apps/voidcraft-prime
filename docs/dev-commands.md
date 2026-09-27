@@ -186,6 +186,52 @@ each `component#N`.
 | `/voidcraftdev timescale <scale>` | Runs Voidcraft's whole P0–P10 pipeline on only a fraction of server ticks: `0.1` to `1.0`, at most three decimal places (`0.25` = every fourth tick). Takes effect on the next server tick. Values above 1.0, below 0.1, or with more decimals are refused with the reason. Not persisted: every server start is 1.0. |
 | `/voidcraftdev timescale reset` | Back to `1.0x`; the same as `timescale 1`. No restart needed. |
 | `/voidcraftdev smoke run <ship>` | Installs a fixture if one is not already present, then runs ~13 checks across every subsystem and reports `[PASS]`/`[FAIL]` per check plus a summary. Three of them read state the live tick loop produces — the served power fraction, the intact trunk, and the feasible actuator set — so run it a tick or two after the fixture exists, exactly as the `networks=1` check has always needed. The run scrams the reactor and then restarts it, so it leaves the rig recovering rather than dead; the restart countdown means the ship is unpowered for a couple of seconds afterwards. |
+| `/voidcraftdev lint <ship> [ship-class]` | Reads published ship state and reports shipyard function checks as `[PASS]`, `[WARN]`, or `[FAIL]`, followed by a `LINT_JSON` line. Optional class is `ship-patrol`, `ship-capital`, or `ship-mega` from ADR-0003. It does not change the ship. |
+
+### Shipyard lint
+
+Run `/voidcraftdev lint <ship>` after the relevant topology and one normal tick have published.
+The command uses the same `-Dvoidcraft.devCommands=true` and permission-level-4 gate as every
+other developer command. Its report exposes power layout and structural weak points, so it must
+never be sent through an ordinary player-facing inspection path. `here` or a numeric ship id works
+as with `inspect`. Pass an optional ADR-0003 class name to compare its measured counts with the
+canonical benchmark fixture. Lint does not install a fixture, issue a command, or mutate state.
+
+Each line has a stable code and, where a specific component or room is responsible, a ship-local
+block coordinate. `PASS` means that check held on the current published snapshot. `FAIL` names
+an observed functional defect. `WARN` marks a limitation or a concern requiring inspection:
+no furnished interior on the existing `fixture install` rig makes airlock and walking checks
+inapplicable; the ADR-0003 `ship-patrol` target has one reactor, so a reactor distribution rule
+cannot be proved on that class. The installed developer rig is a translation harness with no
+pitch torque on a plate whose centre of mass sits at a cell centre; its missing rotation is
+reported as `WARN` only while every actuator belongs to the fixture ledger. A physically built
+ship with the same gap receives `FAIL`. Dirty or unavailable published state and an exceeded work
+budget also produce `WARN`; the JSON `complete` field is then `false`. A clean result requires zero
+failures and `complete=true`.
+
+| Check | What a failure means |
+|---|---|
+| Power | A consumer has no generator path or cannot receive its declared watts even at top priority; an isolated node or absent usable storage is also reported. Rated cut-link limits are queried through the production allocator. Simultaneous overcommit is a warning because priority shedding may be intentional. |
+| Propulsion | A translation or rotation probe cannot be allocated, or removing one actuator loses an otherwise available maneuver. A powered trunk must be adjacent to each nozzle. Partial-authority warnings report requested and achieved axial force or torque, residual wrench magnitudes, and solver sweeps. |
+| Atmosphere | A built room is breached, lacks life support, or has no door path to another room; a built interior also needs an airlock route to vacuum. |
+| Shields | Every face needs an associated, power-fed emitter, and no face should be starved relative to the others. |
+| Damage survivability | All critical units of one type sharing one room, or all critical units on or beside a solid outer extent face, creates one-hit failure risk. A critical unit outside the published extent fails at its own cell. A single reactor cannot prove room diversity and receives `WARN`. At most 256 ship-local point samples, no farther than two cells from critical units, can prove that at least one unit is behind solid or published interior cells. Unclassified air, unavailable samples, and the probe cap return `WARN`/incomplete. |
+| Station access | A console must have a walking path from a published airlock through the room-door graph. |
+| ADR-0003 class | Compares blocks, components, compartments, and each defined system kind. Missing exact runtime measurements, or measurements from dirty or ownership-invalid topology, are `WARN` rather than invented or stale counts. |
+
+ADR-0003 names three kinds that the current runtime cannot count exactly:
+`thruster-group` has actuators but no canonical group identity, `coolant-loop` has reactor
+coolant quantities but no loop identity, and `bulkhead-controller` has door/airlock state
+but no controller identity. Lint emits a separate `WARN` for each unavailable count and
+keeps the report incomplete. [Issue #245](https://github.com/CrazyMan28/voidcraft-prime/issues/245)
+owns the runtime identity contracts and their eventual exact conformance comparisons;
+Issue #138's no-new-state rule forbids inferring these counts.
+
+The final `LINT_JSON` line is a single JSON object with `schemaVersion`, `ship`, optional
+`fixtureClass`, `elapsedNanos`, `complete`, and ordered `findings`. Each finding has `severity`,
+`code`, `message`, and a nullable ship-local `cell` (`x`, `y`, `z`). Build scripts can parse that
+line without scraping the chat text. `elapsedNanos` reports the on-demand pass duration; a
+budget warning indicates that a bounded check was not completed during this pass.
 
 ### How the test ship is actually created
 

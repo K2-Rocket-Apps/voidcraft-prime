@@ -199,6 +199,9 @@ jobs:
 
       - name: Retain build reports
         if: always()
+        # Retention failures (including GitHub's artifact quota) must not skip the
+        # dedicated-server and client verification jobs that depend on this build.
+        continue-on-error: true
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: build-reports
@@ -211,6 +214,7 @@ jobs:
           if-no-files-found: error
 
       - name: Retain the built mod jar
+        continue-on-error: true
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: voidcraft-prime-jar
@@ -259,8 +263,13 @@ jobs:
         shell: bash
         run: ./scripts/dedicated-server-smoke.sh
 
+      - name: Lint a real fixture ship and a broken hull
+        shell: bash
+        run: bash ./scripts/shipyard-lint-smoke.sh
+
       - name: Retain the dedicated-server log
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: dedicated-server-smoke
@@ -278,9 +287,12 @@ jobs:
   hull-client-evidence:
     name: Issue 134 client smoke and hull evidence
     if: >-
+      !cancelled() && needs.build.result == 'success' &&
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository
-    needs: build
+    # The two listeners share one VM. Run the client after the server's 50 ms
+    # shipyard-lint timing gate so screenshot capture cannot skew that sample.
+    needs: [build, dedicated-server-smoke]
     runs-on: [self-hosted, Linux, X64, voidcraft-prime]
     timeout-minutes: 90
 
@@ -317,6 +329,7 @@ jobs:
 
       - name: Retain client evidence
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: issue-134-hull-client-evidence

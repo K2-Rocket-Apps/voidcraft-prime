@@ -1266,6 +1266,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     // reference rather than the adapter itself, so the dev suite keeps naming no
                     // Valkyrien Skies type.
                     ships::lastFlightProbe,
+                    power,
+                    atmosphere,
+                    atmosphereGas,
+                    propulsion,
                     // Issue #107: `fire` seats, leases, and submits through the same gateway a
                     // physical console uses, so the production bus and handler decide the shot.
                     stationGateway);
