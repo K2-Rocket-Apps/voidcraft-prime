@@ -626,7 +626,7 @@ public final class TacticalConsolePanel {
      * The one conversion from a decided {@link ConsoleText} to something a surface draws: a
      * translatable component whose nested texts are translated in turn.
      */
-    static Component componentOf(ConsoleText text) {
+    public static Component componentOf(ConsoleText text) {
         Object[] args = new Object[text.args().size()];
         for (int index = 0; index < args.length; index++) {
             Object arg = text.args().get(index);

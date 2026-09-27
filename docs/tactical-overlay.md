@@ -55,7 +55,8 @@ draw the same marks.
 | **UNKNOWN** colour | `IFF_RELATION` not disclosed | *Not known.* Never neutral, which would be a claim nobody sent |
 | **Lock ring** | the seat holds a lock | the lock component's own ring, just outside the bracket (at most 28 pixels, where 32 segments still read as a ring): it fills as the acquisition closes, is solid when locked, and is **broken** when lost |
 | **Lead pip**: a diamond joined to the bracket | `ESTIMATED_VELOCITY` disclosed, a known round speed, and a known own velocity (not needed for a hitscan weapon) | *Aim here to hit it.* Missing any one, there is no pip, never a guess |
-| **Tag**: `7 HOS  RNG 4.2k  CLS +120` | always | the contact's number, its relation in words, the distance to the believed position (or the range band alone, `RNG 2/4`, when there is no position), and the closing rate when it is known |
+| **Tag**: `#7 HOSTILE  4.2 km  closing 120 m/s` | always, except on a ghosted mark that is not the target | the contact's number, its relation in words, the distance to the believed position (or `range band 2 of 4` when there is no position), and the closing rate when it is known |
+| **Ghosted** (faint, broken, no pip, no tag) | the line of sight to the believed position is blocked — from inside your own hull | *It is behind the hull, in this direction.* The main viewscreen shows it on target (below) |
 | **Doubled corners and selection ticks** (a **framed** chevron off-screen), others faded | the seat's designated target, when the view can draw it | *This is the target.* Every other mark steps back. A designated contact the view cannot draw (one the server lost) mutes nothing |
 | **Faded**, **dashed** | an old or stale track | *This is a memory.* |
 | **Noise** over the whole view | the seat's suite reports jamming | *The whole picture is degraded; the source is unknown.* |
@@ -99,8 +100,10 @@ to the eye, and a round leaving at speed *s*, the round meets the target at the 
     `TacticalOverlay.MAXIMUM_REPORT_HOLD_TICKS`, 40 ticks.
   - **Hitscan.** For a hitscan weapon that carried-forward position *is* the pip. An immediate intercept
     needs no relative velocity, so a view whose own velocity is unknown still gets it.
-  - **What stays put.** The bracket and the range and closing tag stay on the disclosed position. Only the
-    pip moves on.
+  - **The bracket moves on too.** Since ADR-0065 D5 the bracket, the range and the closing rate are all
+    measured from the same carried-forward position (`TacticalOverlay.carryTicks`), so a fast contact's box
+    does not trail it by the age of its fix. A degraded or stale track is not carried: its dashed box stays
+    on what was disclosed.
 - **Failing tracks.** A degraded or stale track gets no pip. The server has marked its estimate as going
   bad, and leading it for seconds at its last velocity would be a guess.
 - **Inoperative mounts.** An inoperative slot-1 mount fires nothing, so it gets no pip. A charging or
@@ -108,17 +111,21 @@ to the eye, and a round leaving at speed *s*, the round meets the target at the 
 
 ### The tag
 
-A tag is `<number> <relation>  <range>  <closing>`:
+A tag is `<number> <relation>  <range>  <closing>`, every part legible without a legend:
 
-- **Number.** The contact's own opaque per-seat token, the same number the plot and the lock rows show.
-  A designated contact's number reads `> 7`.
-- **Relation.** A three-letter cue: `HOS`, `SUS`, `NEU`, `FRD` or `UNK`. This is so that a relation is
-  never told by colour alone.
-- **Range.** `RNG 850` in tens of metres or `RNG 4.2k` in kilometres, to the believed position. It is
-  never finer than ten metres, because the fix behind it is good to eight metres at the very best. When
-  only a range band was disclosed, it reads `RNG 2/4`: the band, never a number inside it.
-- **Closing rate.** `CLS +120` in metres per second, positive when closing. It needs a believed
-  position, a disclosed velocity and the view's own velocity.
+- **Number.** `#7`: the contact's own opaque per-seat token, the same number the plot, the lock rows,
+  the console and the viewscreen show. A designated contact's reads `> #7`.
+- **Relation.** The word: `HOSTILE`, `SUSPECT`, `NEUTRAL`, `FRIENDLY` or `UNKNOWN`, so a relation is never
+  told by colour alone. The three-letter cues (`HOS`, `NEU`, …) remain only in the viewscreen's compact
+  status strip.
+- **Range.** `850 m` in tens of metres or `4.2 km` in kilometres, the distance from this view's eye to the
+  believed position. It is never finer than ten metres, because the fix behind it is good to eight metres
+  at the very best. Two contacts reading the same range are genuinely at the same believed distance — the
+  shipped scenarios stage their ships about 190 m out, which reads `190 m` or `200 m`. When only a range
+  band was disclosed it reads `range band 2 of 4`: the band, never a number inside it.
+- **Closing rate.** `closing 12 m/s` or `opening 12 m/s`, or `range steady` when the gap changes by less
+  than a metre per second (two stationary ships). It needs a believed position, a disclosed velocity and
+  the view's own velocity; without them there is no closing part at all, never a zero.
 
 ## Declutter
 
@@ -198,11 +205,38 @@ sweep, report and codec to the bracket's colour.
   of the frustum (top and side), a rotating ship sweeping a world-fixed contact across the view, a
   quarter-turned ship, and a uniformly scaled ship frame.
 
-**Field of view.** The seated view rebuilds the field of view the world was rendered with, the way
-`GameRenderer.getFov` does, from public state: the player's own setting, times the player's
-field-of-view modifier (flying, speed and the like), times the narrowing under water or in lava. The
-game eases the modifier over a couple of ticks when it changes, so for those ticks the marks can lead
-the world slightly. With a steady modifier they sit exactly where the world is drawn.
+**Field of view.** The seated view uses the field of view the world was actually rendered with this
+frame, read as `GameRenderer.getFov` returns it (`PlayerViewFov`, a client mixin): the player's setting,
+the eased modifier, the underwater narrowing and the zoom, exactly. Before the first world frame it falls
+back to rebuilding the number from settings.
+
+## From inside your own hull
+
+Seated at a console, the eye is inside the hull, and a contact is usually visible only on the main
+viewscreen — a picture taken by a hull camera somewhere else, facing another way, with its own field of
+view. An eye-space bracket is still geometrically right (the contact is in that direction, behind the
+bulkhead), but drawn over the viewscreen's picture it reads as a bracket on the wrong ship. So
+(ADR-0065 D5):
+
+- **Line of sight.** Each positioned mark asks whether a short ray from the eye (from 1.5 m, past the
+  console; to 64 m, past any hull; visual shapes, so a glass window does not block) hits a block —
+  Valkyrien Skies' `Level.clip` includes ship blocks. A blocked mark is **ghosted**: drawn where the
+  contact is believed to be, at 35 % opacity, broken, with no lead pip, and with no tag unless it is the
+  designated target. The view says *Faint marks are behind the hull; the main viewscreen shows them on
+  target*.
+- **The viewscreen carries the reticle.** The main viewscreen draws the same overlay into its own image
+  with the hull camera's projection, so there the reticle is on the ship in the picture
+  ([viewscreen.md](viewscreen.md#the-tactical-picture-on-the-screen)).
+- **Read-out.** The View mode's bottom-left box shows the target read-out (target, lock, acquisition or
+  quality, range and bearing, reason), the zoom, and the ghosting line.
+
+## Zoom
+
+The View mode's **ZOOM** button (in the Plot button's place) and the scroll wheel step 1×, 2×, 4× and 8×.
+The zoom narrows the player's own world field of view — the world is rendered magnified — and the overlay
+projects with that same field of view, so every mark stays on its target (`ViewZoomTest`). Dragging to
+look around turns proportionally less at a magnification. The zoom returns to 1× when the view or the
+console closes; the first-person hand is never zoomed.
 
 ## Decoys
 
@@ -347,7 +381,7 @@ locks, severe jamming, and 200 frames. Host: a 4-core Intel Xeon at 2.80 GHz wit
 |---|---|
 | Choosing which mount the pip leads for | Mount selection is #211. Until it lands the pip leads for slot 1, the mount fire control commands (Issue #224) |
 | Factions, shared IFF between allied crews, IFF spoofing | Issue #224 uses scoreboard teams and observed conduct only ([ADR-0053](decisions/0053-iff-relation-from-observed-conduct-and-fire-control-lead.md)) |
-| The viewscreen render pass, the glass block and the gunner sight | #214's sibling sub-issues. Each hands the same model its own `ViewPose` (`ViewPose.onShip` for a ship-mounted view) |
+| The glass block and the gunner sight | #214's sibling sub-issues. Each hands the same model its own `ViewPose` (`ViewPose.onShip` for a ship-mounted view). The viewscreen surface is done: [viewscreen.md](viewscreen.md#the-tactical-picture-on-the-screen) |
 | A jammed *sector* | `InterferenceBand` carries no direction, by design |
 | Firing or designating from the overlay | Out of scope. The designation comes from the Tactical console's own buttons, which stay live over the view |
 | Screenshots over a live world with live contacts | No ship can sense anything yet: the fixture rig installs no sensor array, and the array blocks are #133 (open). The server path is proved by `ContactPlotPipelineTest`; the captures use synthetic reports and a synthetic view |

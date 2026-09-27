@@ -1,0 +1,31 @@
+package dev.voidcraft.adapter.fabric.client.mixin;
+
+import dev.voidcraft.adapter.fabric.client.render.PlayerViewFov;
+import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.GameRenderer;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+/**
+ * Reads the world's field of view as {@code GameRenderer.getFov} returns it, and applies the Tactical
+ * view's zoom to it (see {@link PlayerViewFov}). Only the world's own call is touched: the call that
+ * sizes the first-person hand passes {@code useFovSetting = false} and is left alone.
+ */
+@Mixin(GameRenderer.class)
+public abstract class GameRendererFovMixin {
+
+    @Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
+    private void voidcraft$zoomedWorldFov(
+            Camera camera, float partialTick, boolean useFovSetting, CallbackInfoReturnable<Double> answer) {
+        if (!useFovSetting) {
+            return;
+        }
+        double decided = answer.getReturnValueD();
+        double rendered = PlayerViewFov.apply(decided);
+        if (rendered != decided) {
+            answer.setReturnValue(rendered);
+        }
+    }
+}

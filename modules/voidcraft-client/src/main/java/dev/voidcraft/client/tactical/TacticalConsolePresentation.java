@@ -2,6 +2,7 @@ package dev.voidcraft.client.tactical;
 
 import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.client.bridge.ConsoleText;
+import dev.voidcraft.client.hud.OverlayKeys;
 import dev.voidcraft.client.lock.LockIndicatorPresentation;
 import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
 import dev.voidcraft.client.sensor.ScienceHudPresentation;
@@ -30,6 +31,7 @@ import dev.voidcraft.model.sensor.DisclosedValue;
 import dev.voidcraft.model.sensor.DisclosureMatrix;
 import dev.voidcraft.model.sensor.DisclosurePrecision;
 import dev.voidcraft.model.sensor.FieldDisclosure;
+import dev.voidcraft.model.sensor.IffRelation;
 import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.weapon.WeaponFaultCode;
 import java.util.ArrayList;
@@ -136,8 +138,9 @@ public final class TacticalConsolePresentation {
                             ConsoleText.of("voidcraft.tactical.count", held), ConsoleState.NORMAL)))), 0);
         }
         TargetSolutionProjection designated = solution.get();
+        // The same numbered label every tag, the plot, the lock rows and the viewscreens show for it.
         Cell id = Cell.of("voidcraft.tactical.target.contact", TacticalReading.known(
-                ConsoleText.of("voidcraft.tactical.target.token", designated.contact().value()),
+                ConsoleText.of(OverlayKeys.TAG_LABEL_SELECTED, designated.contact().value()),
                 ConsoleState.SELECTED));
         if (contact.isEmpty()) {
             // Designated, but the contact is no longer in the seat's disclosed set: every fact about
@@ -162,7 +165,7 @@ public final class TacticalConsolePresentation {
                 Line.of(Cell.of("voidcraft.tactical.target.range", bandReading(known, KnowledgeField.RANGE_BAND)),
                         Cell.of("voidcraft.tactical.target.bearing", bearingReading(known))),
                 Line.of(Cell.of("voidcraft.tactical.target.size", bandReading(known, KnowledgeField.SIZE_BAND)),
-                        Cell.of("voidcraft.tactical.target.iff", bandReading(known, KnowledgeField.IFF_RELATION))),
+                        Cell.of("voidcraft.tactical.target.iff", relationReading(known))),
                 Line.of(Cell.of("voidcraft.tactical.target.motion", motionReading(known)),
                         Cell.of("voidcraft.tactical.target.confidence", confidenceReading(known))),
                 Line.of(Cell.of("voidcraft.tactical.target.uncertainty", uncertaintyReading(row)))), 0);
@@ -220,6 +223,16 @@ public final class TacticalConsolePresentation {
     private static TacticalReading bandReading(ContactProjection contact, KnowledgeField field) {
         return fieldReading(contact, field, value -> value instanceof DisclosedValue.Bucket bucket
                 ? Optional.of(ConsoleText.of("voidcraft.tactical.band", bucket.index() + 1, bucket.bucketCount()))
+                : Optional.empty());
+    }
+
+    /**
+     * The disclosed relation in words (ADR-0052's bucket meaning), never as a bare {@code n/4}; UNKNOWN
+     * with its reason when it was not disclosed.
+     */
+    private static TacticalReading relationReading(ContactProjection contact) {
+        return fieldReading(contact, KnowledgeField.IFF_RELATION, value -> value instanceof DisclosedValue.Bucket bucket
+                ? IffRelation.of(bucket).map(relation -> ConsoleText.of(OverlayKeys.relationKey(relation)))
                 : Optional.empty());
     }
 
@@ -291,12 +304,23 @@ public final class TacticalConsolePresentation {
         }
         List<Line> lines = new ArrayList<>();
         if (target.isEmpty()) {
+            // NO TARGET, in words, with what to do about it: the number of contacts this seat could
+            // designate with Next target, or that it holds none.
+            int held = science.get().knowledge().contacts().size();
             lines.add(Line.of(Cell.of("voidcraft.tactical.lock.state", TacticalReading.known(
-                    ConsoleText.of("voidcraft.tactical.lock.no_target"), ConsoleState.DISABLED))));
-        } else if (targetLock.isEmpty()) {
+                    held == 0 ? ConsoleText.of(TargetStatus.Keys.NO_TARGET_EMPTY)
+                            : ConsoleText.of(TargetStatus.Keys.NO_TARGET_HELD, held),
+                    ConsoleState.DISABLED))));
+        } else {
+            // Which contact the lock below is on: the designated one, by the same number every other
+            // surface uses, so an operator always knows what the lock is on.
+            lines.add(Line.of(Cell.of("voidcraft.tactical.lock.on", TacticalReading.known(
+                    ConsoleText.of(OverlayKeys.TAG_LABEL_SELECTED, target.get().value()), ConsoleState.SELECTED))));
+        }
+        if (target.isPresent() && targetLock.isEmpty()) {
             lines.add(Line.of(Cell.of("voidcraft.tactical.lock.state", TacticalReading.known(
                     ConsoleText.of("voidcraft.lock.state.unlocked"), ConsoleState.DISABLED))));
-        } else {
+        } else if (target.isPresent()) {
             Readout lock = targetLock.get();
             List<Cell> cells = new ArrayList<>();
             cells.add(Cell.of("voidcraft.tactical.lock.state",

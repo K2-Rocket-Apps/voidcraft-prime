@@ -54,6 +54,7 @@ import dev.voidcraft.bootstrap.power.PowerBlockStatusSourceImpl;
 import dev.voidcraft.bootstrap.projectile.ProjectileBroadcastHook;
 import dev.voidcraft.bootstrap.propulsion.ThrusterPlumeBroadcastHook;
 import dev.voidcraft.bootstrap.sensor.ScienceReplicationHook;
+import dev.voidcraft.bootstrap.sensor.TacticalPictureReplicationHook;
 import dev.voidcraft.bootstrap.sensor.ScoreboardActorTeams;
 import dev.voidcraft.bootstrap.shield.ShieldImpactBroadcastHook;
 import dev.voidcraft.bootstrap.weapon.WeaponFireBroadcastHook;
@@ -452,6 +453,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 active.bridgeReadouts().disconnect(
                         ActorKeys.fromUuid(handler.getPlayer().getUUID()));
                 active.shipAlerts().disconnect(ActorKeys.fromUuid(handler.getPlayer().getUUID()));
+                active.tacticalPictures().disconnect(ActorKeys.fromUuid(handler.getPlayer().getUUID()));
             }
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
@@ -1009,6 +1011,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 server, ships, stationProtocol, shipAlerts,
                 new ShipAlertConditions(bridgeAlerts, propulsion::solutionOf, registry,
                         ship -> interference.field().bandAgainstSuite(ship, ships.tick())));
+        // ADR-0065: each ship's Tactical seat's own picture, shown on its main viewscreens to the
+        // players standing where they can read them.
+        TacticalPictureReplicationHook tacticalPictureReplication =
+                new TacticalPictureReplicationHook(server, ships, bridgeStatus.displays());
 
         // Issue #157: the committed propulsion solution reaches a client as exhaust, and as
         // nothing else. The hook supplies the frame and the addresses; what may be published is
@@ -1200,7 +1206,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 emergencyCables, emergencyCablePersister, repairTaskPersister,
                 sensorDriver, knowledge, scienceReplication, protection,
                 ewar, decoyLaunchers, decoyContacts, interference, spoofOverlay, spoofProjections,
-                locks, iff, shipAlertReplication);
+                locks, iff, shipAlertReplication, tacticalPictureReplication);
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
@@ -1545,6 +1551,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 active.ships().directory().activeShips(), active.ships().tick(), sentScience);
         // Issue #161's alerts, after the commit and beside the readouts they complement.
         active.shipAlerts().publish(active.ships().directory().activeShips(), active.ships().tick());
+        // ADR-0065: the bridge tactical picture, after the Science reports it is taken from, holding
+        // back any reader who was just sent their own report.
+        active.tacticalPictures().publish(active.ships().directory().activeShips(),
+                active.scienceReplication().tacticalPictures(), active.ships().tick(), sentScience);
         active.flight().publish(
                 active.ships().physics(), active.ships().directory(), active.ships().tick());
         // P10, after the actuator frame: a client is told what the tick's committed solution is
@@ -1761,6 +1771,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             SpoofProjectionStore spoofProjections,
             LockSystem locks,
             IffAssessor iff,
-            ShipAlertReplicationHook shipAlerts) {
+            ShipAlertReplicationHook shipAlerts,
+            TacticalPictureReplicationHook tacticalPictures) {
     }
 }

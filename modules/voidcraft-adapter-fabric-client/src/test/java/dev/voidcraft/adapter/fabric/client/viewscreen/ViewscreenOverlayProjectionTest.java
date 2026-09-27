@@ -1,0 +1,157 @@
+package dev.voidcraft.adapter.fabric.client.viewscreen;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.client.hud.ViewPose;
+import dev.voidcraft.client.hud.ViewProjection;
+import dev.voidcraft.client.hud.ViewZoom;
+import dev.voidcraft.client.viewscreen.ViewscreenPanel;
+import dev.voidcraft.client.viewscreen.ViewscreenPose;
+import dev.voidcraft.model.space.BlockCell;
+import org.joml.Matrix4d;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * ADR-0065 D3: the viewscreen's reticle is drawn with exactly the projection the exterior pass drew the
+ * world with, so it is on the ship in the picture — at every zoom, for every hull attitude.
+ *
+ * <p>The "world pass" pixel is computed the way {@link ViewscreenWorldRenderer} sets the pass up: the
+ * camera's view rotation ({@link ViewscreenWorldCamera#viewRotation}) on the pose stack and a JOML
+ * perspective with the zoomed field of view and the target's aspect. The "overlay" pixel is
+ * {@link ViewProjection} through {@link ViewscreenPose#overlayView}, scaled from the overlay's logical
+ * viewport to the image's pixels. They must agree to a fraction of a pixel.
+ */
+class ViewscreenOverlayProjectionTest {
+
+    private static final int IMAGE_WIDTH = ViewscreenRenderTargets.TARGET_WIDTH;
+    private static final int IMAGE_HEIGHT = ViewscreenRenderTargets.TARGET_HEIGHT;
+    private static final int OVERLAY_WIDTH = ViewscreenTacticalOverlay.WIDTH;
+    private static final int OVERLAY_HEIGHT = ViewscreenTacticalOverlay.HEIGHT;
+
+    @Test
+    @DisplayName("the overlay projects a believed position where the exterior pass draws it, at any zoom and attitude")
+    void overlayMatchesTheWorldPass() {
+        Matrix4d[] attitudes = {
+            new Matrix4d().translation(100.0, 70.0, -40.0),
+            new Matrix4d().translation(-30.0, 64.0, 12.0).rotateY(Math.PI / 2.0),
+            new Matrix4d().translation(5.0, 80.0, 5.0).rotateY(Math.toRadians(37.0)).rotateZ(Math.toRadians(12.0)),
+            new Matrix4d().translation(0.0, 90.0, 0.0).rotateX(Math.toRadians(-8.0)).rotateY(Math.toRadians(200.0)),
+        };
+        for (Matrix4d shipToWorld : attitudes) {
+            ViewscreenPose pose =
+                    ViewscreenPose.from(shipToWorld, new BlockCell(2, 3, -7), ViewscreenPanel.Facing.NORTH);
+            for (int zoom = ViewZoom.minimum(); zoom <= ViewZoom.maximum(); zoom *= 2) {
+                double fov = ViewZoom.fovDegrees(ViewscreenPose.VERTICAL_FOV_DEGREES, zoom);
+                // Points the camera sees at this zoom: ahead, and off to the side and up a little.
+                double reach = 300.0;
+                double spread = 60.0 / zoom;
+                double[][] offsets = {{0, 0}, {spread, 0}, {-spread, spread / 2}, {spread / 3, -spread}};
+                for (double[] local : offsets) {
+                    Vector3d world = ahead(pose, reach, local[0], local[1]);
+                    double[] pass = worldPassPixel(pose, fov, world);
+                    ViewPose view = pose.overlayView(fov, OVERLAY_WIDTH, OVERLAY_HEIGHT);
+                    ViewProjection.ViewPoint point = new ViewProjection.ViewPoint();
+                    assertTrue(ViewProjection.toView(view, world.x, world.y, world.z, point),
+                            "on screen at zoom " + zoom);
+                    double scale = IMAGE_WIDTH / (double) OVERLAY_WIDTH;
+                    assertEquals(pass[0], point.screenX() * scale, 0.5, "x at zoom " + zoom);
+                    assertEquals(pass[1], point.screenY() * scale, 0.5, "y at zoom " + zoom);
+                }
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("zooming magnifies about the centre by exactly the zoom: a mark moves with the picture")
+    void zoomMagnifiesAboutTheCentre() {
+        ViewscreenPose pose = ViewscreenPose.from(new Matrix4d(), new BlockCell(0, 0, 0), ViewscreenPanel.Facing.SOUTH);
+        Vector3d target = ahead(pose, 500.0, 12.0, -5.0);
+        ViewProjection.ViewPoint base = new ViewProjection.ViewPoint();
+        assertTrue(ViewProjection.toView(pose.overlayView(ViewscreenPose.VERTICAL_FOV_DEGREES, OVERLAY_WIDTH,
+                OVERLAY_HEIGHT), target.x, target.y, target.z, base));
+        for (int zoom : new int[] {2, 4, 8}) {
+            ViewProjection.ViewPoint zoomed = new ViewProjection.ViewPoint();
+            ViewProjection.toView(pose.overlayView(ViewZoom.fovDegrees(ViewscreenPose.VERTICAL_FOV_DEGREES, zoom),
+                    OVERLAY_WIDTH, OVERLAY_HEIGHT), target.x, target.y, target.z, zoomed);
+            assertEquals(OVERLAY_WIDTH / 2.0 + (base.screenX() - OVERLAY_WIDTH / 2.0) * zoom, zoomed.screenX(), 1e-6);
+            assertEquals(OVERLAY_HEIGHT / 2.0 + (base.screenY() - OVERLAY_HEIGHT / 2.0) * zoom, zoomed.screenY(), 1e-6);
+        }
+    }
+
+    @Test
+    @DisplayName("a point fixed to the hull stays at one pixel as the hull turns; a world-fixed one sweeps across")
+    void shipRotationMovesWorldFixedMarksOnly() {
+        ViewPose[] views = new ViewPose[2];
+        double[] angles = {0.0, Math.toRadians(10.0)};
+        Vector3d worldFixed = null;
+        double[] shipFixedX = new double[2];
+        double[] worldFixedX = new double[2];
+        for (int index = 0; index < 2; index++) {
+            Matrix4d shipToWorld = new Matrix4d().translation(0.0, 64.0, 0.0).rotateY(angles[index]);
+            ViewscreenPose pose =
+                    ViewscreenPose.from(shipToWorld, new BlockCell(0, 0, -10), ViewscreenPanel.Facing.NORTH);
+            views[index] = pose.overlayView(ViewscreenPose.VERTICAL_FOV_DEGREES, OVERLAY_WIDTH, OVERLAY_HEIGHT);
+            Vector3d onHull = shipToWorld.transformPosition(new Vector3d(20.5, 3.5, -200.0));
+            if (worldFixed == null) {
+                worldFixed = new Vector3d(onHull);
+            }
+            ViewProjection.ViewPoint point = new ViewProjection.ViewPoint();
+            ViewProjection.toView(views[index], onHull.x, onHull.y, onHull.z, point);
+            shipFixedX[index] = point.screenX();
+            ViewProjection.toView(views[index], worldFixed.x, worldFixed.y, worldFixed.z, point);
+            worldFixedX[index] = point.screenX();
+        }
+        assertEquals(shipFixedX[0], shipFixedX[1], 1e-6, "a hull-fixed point does not move on its own camera");
+        assertTrue(Math.abs(worldFixedX[1] - worldFixedX[0]) > 5.0, "a world-fixed point sweeps as the hull turns");
+    }
+
+    @Test
+    @DisplayName("a contact behind the hull camera has no place on the picture and is pointed at from the edge")
+    void behindTheCameraIsNotOnScreen() {
+        ViewscreenPose pose = ViewscreenPose.from(new Matrix4d(), new BlockCell(0, 0, 0), ViewscreenPanel.Facing.NORTH);
+        Vector3d behind = ahead(pose, -200.0, 0.0, 0.0);
+        ViewProjection.ViewPoint point = new ViewProjection.ViewPoint();
+        assertFalse(ViewProjection.toView(pose.overlayView(ViewscreenPose.VERTICAL_FOV_DEGREES, OVERLAY_WIDTH,
+                OVERLAY_HEIGHT), behind.x, behind.y, behind.z, point));
+        assertFalse(point.inFront());
+        assertTrue(point.depth() < 0.0);
+    }
+
+    /** A world point {@code forwardMetres} ahead of the camera, offset right and up in its own axes. */
+    private static Vector3d ahead(ViewscreenPose pose, double forwardMetres, double rightMetres, double upMetres) {
+        Vector3d forward = new Vector3d(pose.forward().x(), pose.forward().y(), pose.forward().z());
+        Vector3d up = new Vector3d(pose.up().x(), pose.up().y(), pose.up().z());
+        Vector3d right = new Vector3d(forward).cross(up);
+        return new Vector3d(pose.eye().x(), pose.eye().y(), pose.eye().z())
+                .add(new Vector3d(forward).mul(forwardMetres))
+                .add(new Vector3d(right).mul(rightMetres))
+                .add(new Vector3d(up).mul(upMetres));
+    }
+
+    /** Where the exterior pass draws a world point, in the image's pixels from its top-left. */
+    private static double[] worldPassPixel(ViewscreenPose pose, double fovDegrees, Vector3d world) {
+        Vector3f forward =
+                new Vector3f((float) pose.forward().x(), (float) pose.forward().y(), (float) pose.forward().z());
+        Vector3f up = new Vector3f((float) pose.up().x(), (float) pose.up().y(), (float) pose.up().z());
+        Quaternionf view = ViewscreenWorldCamera.viewRotation(
+                ViewscreenWorldCamera.orientationFor(forward, up), new Quaternionf());
+        Vector3f relative = new Vector3f(
+                (float) (world.x - pose.eye().x()), (float) (world.y - pose.eye().y()),
+                (float) (world.z - pose.eye().z()))
+                .rotate(view);
+        Matrix4f projection = new Matrix4f().setPerspective(
+                (float) Math.toRadians(fovDegrees), IMAGE_WIDTH / (float) IMAGE_HEIGHT, 0.05f, 1024.0f);
+        Vector4f clip = new Vector4f(relative, 1.0f).mul(projection);
+        double ndcX = clip.x / clip.w;
+        double ndcY = clip.y / clip.w;
+        return new double[] {(ndcX + 1.0) / 2.0 * IMAGE_WIDTH, (1.0 - ndcY) / 2.0 * IMAGE_HEIGHT};
+    }
+}

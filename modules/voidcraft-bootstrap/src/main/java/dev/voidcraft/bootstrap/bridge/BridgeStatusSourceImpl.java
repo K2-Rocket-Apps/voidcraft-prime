@@ -12,6 +12,7 @@ import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.viewscreen.HullCameraPowerPort;
 import dev.voidcraft.domain.viewscreen.ViewscreenCameraResolver;
+import dev.voidcraft.domain.viewscreen.ViewscreenDisplayIndex;
 import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.domain.sensor.KnowledgeLedger;
 import dev.voidcraft.domain.sensor.ObserverKnowledge;
@@ -64,6 +65,7 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     private final ComponentRegistry components;
     private final BridgeAlertSystem alerts;
     private final ViewscreenCameraResolver viewscreens;
+    private final ViewscreenDisplayIndex displays = new ViewscreenDisplayIndex();
 
     /**
      * @param reactors the authoritative reactor/thermal system
@@ -302,7 +304,21 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     @Override
     public ViewscreenCameraStatus viewscreenStatus(
             ShipKey ship, BlockCell viewscreenCell, long linkedCamera) {
-        return viewscreens.status(ship, viewscreenCell, linkedCamera);
+        ViewscreenCameraStatus status = viewscreens.status(ship, viewscreenCell, linkedCamera);
+        // ADR-0065: a screen showing a picture is a display the bridge tactical picture can be read
+        // from; the tile's own tick is the one place that knows it exists.
+        displays.observe(ship, viewscreenCell, status.signal());
+        return status;
+    }
+
+    /**
+     * Which screens on each ship last resolved to a picture: the displays ADR-0065's bridge tactical
+     * picture is disclosed through.
+     *
+     * @return the live index this source records into
+     */
+    public ViewscreenDisplayIndex displays() {
+        return displays;
     }
 
     @Override

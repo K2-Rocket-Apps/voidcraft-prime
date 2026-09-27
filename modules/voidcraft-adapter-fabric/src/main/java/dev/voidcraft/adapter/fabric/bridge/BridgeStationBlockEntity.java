@@ -535,7 +535,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                 seated.displayClientMessage(
                         Component.translatable(
                                 "message.voidcraft.console.command_refused",
-                                ack.reason().map(Enum::name).orElse("")),
+                                ack.reason().map(BridgeStationBlockEntity::refusalText).orElse(Component.empty())),
                         true);
             }
         });
@@ -706,6 +706,12 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             case BUTTON_TACTICAL_DESIGNATE_NEXT -> {
                 Optional<Long> token = source.nextDesignationToken(session, ship, role);
                 if (token.isEmpty()) {
+                    // Said out loud: a press that found nothing to designate used to do nothing visible.
+                    BridgeStationDiagnostics.reportLocalRefusal(role, serverLevel, worldPosition, "NO_CANDIDATE");
+                    if (player instanceof ServerPlayer seated) {
+                        seated.displayClientMessage(
+                                Component.translatable("message.voidcraft.console.no_designation_candidate"), true);
+                    }
                     return Optional.empty();
                 }
                 kind = StationCommandKinds.TARGETING_SELECT;
@@ -736,6 +742,18 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                         session, NEXT_SEQUENCE.incrementAndGet(), kind, handle,
                         host.station().orElseThrow(), target, payload),
                 now));
+    }
+
+    /**
+     * A refusal in words: its own translation when it has one, otherwise its code spelled as words
+     * rather than as a constant name.
+     *
+     * @param code the pipeline's refusal
+     * @return the text shown to the operator
+     */
+    static Component refusalText(dev.voidcraft.model.station.StationFaultCode code) {
+        String name = code.name().toLowerCase(java.util.Locale.ROOT);
+        return Component.translatableWithFallback("message.voidcraft.console.refusal." + name, name.replace('_', ' '));
     }
 
     private static dev.voidcraft.model.pointdefense.PointDefenseMode pointDefenseModeOf(int buttonId) {

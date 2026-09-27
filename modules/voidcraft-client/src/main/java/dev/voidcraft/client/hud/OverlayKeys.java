@@ -90,7 +90,70 @@ public final class OverlayKeys {
 
     private static final double METRES_PER_KILOMETRE = 1000.0;
 
+    /** A contact's number on its tag, marked as a number so it is never read as a range. */
+    public static final String TAG_LABEL = "voidcraft.overlay.tag.label";
+
+    /** The designated contact's number on its tag. */
+    public static final String TAG_LABEL_SELECTED = "voidcraft.overlay.tag.label.selected";
+
+    /** A believed distance on a tag, in metres, with its unit. */
+    public static final String TAG_RANGE_METRES = "voidcraft.overlay.tag.range.metres";
+
+    /** A believed distance on a tag, in kilometres, with its unit. */
+    public static final String TAG_RANGE_KILOMETRES = "voidcraft.overlay.tag.range.kilometres";
+
+    /** A range band on a tag, said as a band so it is never read as a distance. */
+    public static final String TAG_RANGE_BAND = "voidcraft.overlay.tag.range.band";
+
+    /** The gap is shrinking, in metres per second. */
+    public static final String TAG_CLOSING = "voidcraft.overlay.tag.closing";
+
+    /** The gap is growing, in metres per second. */
+    public static final String TAG_OPENING = "voidcraft.overlay.tag.opening";
+
+    /** The gap is not changing by as much as a metre per second. */
+    public static final String TAG_STEADY = "voidcraft.overlay.tag.steady";
+
+    /** Said over a view whose marks are seen through something solid (ADR-0065 D5). */
+    public static final String THROUGH_HULL = "voidcraft.overlay.through_hull";
+
+    /** The view's magnification, shown whenever it is not 1x. */
+    public static final String ZOOM = "voidcraft.overlay.zoom";
+
     private OverlayKeys() {
+    }
+
+    /**
+     * The key a believed distance is worded with on a tag, with its unit.
+     *
+     * @param metres the distance
+     * @return {@link #TAG_RANGE_KILOMETRES} from a kilometre out, else {@link #TAG_RANGE_METRES}
+     */
+    public static String tagRangeKey(double metres) {
+        return shownMetres(metres) >= METRES_PER_KILOMETRE ? TAG_RANGE_KILOMETRES : TAG_RANGE_METRES;
+    }
+
+    /**
+     * The key a closing rate is worded with: closing, opening, or steady under a metre per second, so a
+     * tag never reads "0" as though it were a measured value with no meaning.
+     *
+     * @param metresPerSecond the rate, positive when closing
+     * @return the key; its argument is {@link #closingMagnitude}
+     */
+    public static String closingKey(double metresPerSecond) {
+        long rounded = Math.round(metresPerSecond);
+        if (rounded == 0L) {
+            return TAG_STEADY;
+        }
+        return rounded > 0L ? TAG_CLOSING : TAG_OPENING;
+    }
+
+    /**
+     * @param metresPerSecond the rate
+     * @return its whole-metre magnitude
+     */
+    public static long closingMagnitude(double metresPerSecond) {
+        return Math.abs(Math.round(metresPerSecond));
     }
 
     /**

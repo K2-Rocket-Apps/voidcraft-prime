@@ -7,6 +7,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.fabric.weapon.WeaponFireBroadcast;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.adapter.vs.client.weapon.WeaponTracerGeometry;
@@ -18,7 +19,6 @@ import java.util.List;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
@@ -170,7 +170,8 @@ public final class WeaponBeamRenderer {
      */
     private static WeaponTracerGeometry.ScreenSpaceFloor screenSpaceFloor(WorldRenderContext context) {
         double verticalProjectionScale = context.projectionMatrix().m11();
-        int viewportHeightPixels = Minecraft.getInstance().getWindow().getHeight();
+        // The height of what this pass draws into: a viewscreen target, not the window (ADR-0060 D4).
+        int viewportHeightPixels = RenderPass.viewportHeightPixels();
         if (!Double.isFinite(verticalProjectionScale) || verticalProjectionScale <= 0.0
                 || viewportHeightPixels <= 0) {
             return null;

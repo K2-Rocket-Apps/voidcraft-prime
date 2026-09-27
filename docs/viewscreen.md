@@ -57,6 +57,53 @@ The full-screen instrument line now reads the pose the picture was taken from �
 and compass heading — rather than the camera's shipyard cell, which is millions of blocks from
 anywhere a player has been.
 
+## Keeping the exterior pass off the player's own image
+
+The exterior pass is a nested `LevelRenderer.renderLevel`, and until
+[ADR-0064](decisions/0064-viewscreen-secondary-pass-isolation.md) it leaked into the player's frame: a
+dark slab of clouds in the sky, terrain and water from the hull camera's angle painted over the sky,
+sections popping, and a first-person hand whose lighting flickered. What the pass now does:
+
+| Shared state | What leaked | What the pass does now |
+|---|---|---|
+| "The main render target" | every rebind inside `renderLevel` put Minecraft's framebuffer back, so entities, translucent terrain, particles, clouds and every effect were drawn over the player's image | `Minecraft.getMainRenderTarget()` answers with the viewscreen's target while the pass runs (client mixin) |
+| Entity outlines, clouds | the outline target and the cloud mesh are window-sized and camera-cached | not drawn in the pass |
+| Shader lights, fog, clear colour | left in the hull camera's view space; the hand was lit from it | captured before, restored after |
+| Visibility graph (`prevCam*`, pending rebuild, compiled queue, translucency sort, frustum) | two cameras fought over one graph | the pass reads the player's graph through its own frustum and writes nothing; the player's next frame re-applies its own frustum (`SecondaryPassVisibility`) |
+| Cull frustum, compile camera, entity/block-entity dispatcher cameras | left pointing at the hull camera | restored |
+
+**What the picture now shows.** Effects are drawn into the viewscreen from the hull camera: enemy
+beams, your own torpedoes and their trails, impacts, shield ripples, point-defense streaks and ships.
+
+**Fabulous graphics.** The pass does not run: Fabulous composites translucency into the real framebuffer
+through a post chain the redirect cannot reach. The panel shows its status field, and the full-screen
+view says *Exterior view unavailable under Fabulous graphics*. Use Fancy or Fast.
+
+## The tactical picture on the screen
+
+The main viewscreen shows the ship's **Tactical seat's own picture**
+([ADR-0065](decisions/0065-bridge-tactical-picture-on-the-main-viewscreen.md)), drawn *into* the image
+with the image's own pose and field of view, so the reticle sits on the ship in the picture on the panel,
+in the full-screen view, and at every zoom:
+
+- **Marks:** the conformal overlay's brackets, strobes, edge chevrons (off-screen and behind the camera),
+  lock rings, lead pips and tags ([tactical-overlay.md](tactical-overlay.md)), in a compact layout.
+- **Status strip** across the top: `> #7 HOSTILE · locked 80% · 1.2 km  bearing 45°  closing 20 m/s`, or
+  `NO TARGET`, or `TACTICAL UNMANNED` when no one is seated at Tactical.
+- **Full-screen view:** the full read-out under the picture — target, lock state and acquisition or
+  quality, geometry, the reason a lock is not holding, and other locks held.
+- **Who sees it:** a player aboard the ship within 48 m of a screen showing a picture. The server sends
+  it; the panel requests nothing. Walk away, or let the screen lose power, and the picture is cleared.
+- **Same identity as Tactical:** it is the Tactical seat's report under the same contact numbers, so the
+  screen can never show a different designated or locked contact from the console.
+
+## Zoom
+
+The full-screen view has **−** and **+** buttons, and the scroll wheel, for 1×, 2×, 4× and 8×. A zoom
+narrows the hull camera's field of view (optically: the half-angle's tangent divided by the zoom), and
+the overlay is projected with the same field of view, so marks stay on target. The zoom is local: it
+changes only your own client's images of that camera, and returns to 1× when you close the view.
+
 ## Client evidence harness
 
 The client harness intentionally lives beside captures rather than in the shipped mod. It is the

@@ -59,14 +59,15 @@ It never reads server state directly, even on an integrated server.
 
 | Section | Value shown | Projection field |
 |---|---|---|
-| Target | Tgt | SR `solution.contact` (the seat's own designation; the same number the lock indicator shows) |
+| Target | Tgt | SR `solution.contact` (the seat's own designation), shown as `> #7`: the same label every tag, plot entry, lock row and viewscreen uses |
 | Target | Contacts held (no designation) | SR `knowledge.contacts` joined with `progress` (`ScienceHudPresentation.rowsOf`) |
 | Target | Scan tier and progress to next | SR `knowledge.contacts[token].tier`, `progress[token].progressPermille`, `deepestReachable` |
-| Target | Size / IFF / Motion | SR contact field `SIZE_BAND` / `IFF_RELATION` / `MOTION_STATE` (buckets) |
+| Target | Size / IFF / Motion | SR contact field `SIZE_BAND` (band) / `IFF_RELATION` (the relation word, ADR-0052's bucket order; UNKNOWN when not disclosed) / `MOTION_STATE` |
 | Target | Range / Bearing | SR contact field `RANGE_BAND` / `BEARING`; the bearing is shown as that bucket's sector |
 | Target | Confidence and age | SR contact `confidence`, `ageTicks` |
 | Target | Plot uncertainty | SR `progress[token].uncertaintyBand` / `uncertaintyBandCount` |
 | Target | Solution | SR `solution.qualityPermille`, `subsystemClass`, `staleSubsystem` |
+| Lock | On | SR `solution.contact`: which contact the lock line is about, `> #7`; with no designation, `NO TARGET — N contacts held; press Next target` |
 | Lock | State, progress, quality, reason | SR `locks[contact == target]` (`state`, `progressPermille`, `deliveredQualityPermille`, `cause`, `interference`), via the shared `LockTracker` |
 | Lock | +N other (heading row) | SR `locks`: live locks (every state except `RELEASED`) other than the target's |
 | Target shields | Shields | SR contact field `SHIELD_PRESENCE` |
@@ -114,6 +115,31 @@ and nothing is sent. Whether the round then steers well is the lock's business, 
 guidance quality comes from the best lock the ship's crew holds on that target. A launcher with
 nothing blocking it still reads **ARMED** rather than READY, because that word describes the tube,
 and the tube cannot know whether this seat has designated anything.
+
+## Designating and locking
+
+**Selected is designated.** There is no separate selection cursor: **Next target** asks the server to
+designate the seat's next contact, and the lock follows the designation (`LockSystem` opens a lock on
+the designated contact the next tick). So what the console calls the target, what the overlay emphasises
+with doubled corners, what the plot rings and what the main viewscreen names are all the same field,
+`solution.contact`, under the same contact number (ADR-0065 D4).
+
+- **Order.** Next target steps to the next higher contact number, wrapping to the lowest: the numbers
+  printed on every tag and read-out, so the order is visible and does not depend on list position. Only
+  plotted contacts classified beyond presence can be designated.
+- **Nothing to designate.** The press says `NO TARGET: this seat holds no classified contact to
+  designate` on the action bar, and the lock section reads `NO TARGET — N contacts held`.
+- **Refused.** A refusal is worded, not an enum: a designation the server will not accept reads `target
+  unavailable — that contact is no longer held, not classified, or not this seat's to designate`. The
+  three are deliberately indistinguishable: `TargetSelectionHandler` collapses them so a refusal cannot be
+  used to probe contacts the seat does not hold.
+- **Acquisition.** Within one report the lock section shows the lock on that contact acquiring, with its
+  percentage; then locked with its quality and a word; or, when it will not hold, the reason (jammed,
+  contact lost, not classified — scan deeper, track too weak, not designated), from the lock component.
+- **Everywhere else.** The View mode's read-out box, the main viewscreen's status strip and its
+  full-screen view show the same `TargetStatus` read-out: target and relation, lock and acquisition or
+  quality, range (metres or kilometres to the believed position, or the disclosed band), bearing (rounded
+  no finer than the fix allows, or the disclosed sector), closing rate, and the reason.
 
 ## Shield colour
 
