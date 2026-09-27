@@ -30,14 +30,26 @@ public final class LauncherFireHandler implements StationCommandHandler {
 
     private final ComponentRegistry components;
     private final LauncherSystem launchers;
+    private final FireCommandObserver observer;
 
     /**
      * @param components the registry stage 9 resolves against
      * @param launchers the authoritative launcher system
      */
     public LauncherFireHandler(ComponentRegistry components, LauncherSystem launchers) {
+        this(components, launchers, FireCommandObserver.NONE);
+    }
+
+    /**
+     * @param components the registry stage 9 resolves against
+     * @param launchers the authoritative launcher system
+     * @param observer told the launcher system's own answer to every command, with its detail
+     */
+    public LauncherFireHandler(
+            ComponentRegistry components, LauncherSystem launchers, FireCommandObserver observer) {
         this.components = Objects.requireNonNull(components, "components");
         this.launchers = Objects.requireNonNull(launchers, "launchers");
+        this.observer = Objects.requireNonNull(observer, "observer");
     }
 
     @Override
@@ -72,6 +84,8 @@ public final class LauncherFireHandler implements StationCommandHandler {
                 StationAttackPrincipal.from(command),
                 command.envelope().sequence(),
                 command.tick());
+        observer.onLaunchCommand(command.session().key(), command.envelope().sequence(),
+                command.envelope().ship().ship(), launcher, payload.target(), result.fault(), command.tick());
         if (result.isAvailable()) {
             return Optional.empty();
         }

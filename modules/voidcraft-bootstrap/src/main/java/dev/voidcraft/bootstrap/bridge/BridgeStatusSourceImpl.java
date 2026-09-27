@@ -1,12 +1,14 @@
 package dev.voidcraft.bootstrap.bridge;
 
+import dev.voidcraft.domain.firecontrol.ArmamentSlots;
+import dev.voidcraft.model.firecontrol.FireMount;
+
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStatusSource;
 import dev.voidcraft.adapter.fabric.bridge.BridgeViewportBlockEntity;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.helm.HelmSystem;
-import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
@@ -17,7 +19,6 @@ import dev.voidcraft.domain.sensor.KnowledgeLedger;
 import dev.voidcraft.domain.sensor.ObserverKnowledge;
 import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
-import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.helm.AssistFlags;
@@ -309,12 +310,15 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
 
     @Override
     public Optional<Long> primaryWeaponMountComponentKey(ShipKey ship) {
-        return firstComponentKey(ship, WeaponTypes.WEAPON_MOUNT);
+        // W1 as the console labels it: the readiness report's slot 1, by the one shared numbering.
+        return ArmamentSlots.keyOf(components, Objects.requireNonNull(ship, "ship"), FireMount.WEAPON, 1)
+                .map(ComponentKey::value);
     }
 
     @Override
     public Optional<Long> primaryLauncherMountComponentKey(ShipKey ship) {
-        return firstComponentKey(ship, LauncherTypes.LAUNCHER_CAPABILITY);
+        return ArmamentSlots.keyOf(components, Objects.requireNonNull(ship, "ship"), FireMount.LAUNCHER, 1)
+                .map(ComponentKey::value);
     }
 
     @Override

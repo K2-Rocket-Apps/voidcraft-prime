@@ -43,6 +43,14 @@ public interface ProjectileEffectHook {
     }
 
     /**
+     * A round met a hull before its warhead armed and stopped there without detonating.
+     *
+     * @param event the dud
+     */
+    default void onDud(ProjectileDudEvent event) {
+    }
+
+    /**
      * One periodic in-flight trajectory update.
      *
      * @param event what happened

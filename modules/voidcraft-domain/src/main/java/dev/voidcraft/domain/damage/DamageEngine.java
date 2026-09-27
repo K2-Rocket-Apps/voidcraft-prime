@@ -83,12 +83,14 @@ public final class DamageEngine implements ShipLifecycleListener {
     private final List<Resolved> resolved = new ArrayList<>();
     private final List<DamageCommitObserver> commitObservers = new ArrayList<>();
     private final List<DamageSubmitObserver> submitObservers = new ArrayList<>();
+    private final List<DamageOutcomeObserver> outcomeObservers = new ArrayList<>();
     private final Map<ShipKey, dev.voidcraft.model.space.BlockRegion> invalidationReservations =
             new LinkedHashMap<>();
     private TickStamp tick = new TickStamp(0L);
     private long nextBlockPlanId = 1L;
     private long damagePublicationFailures;
     private long submitObserverFailures;
+    private long outcomeObserverFailures;
     private int roundRobinOffset;
 
     public DamageEngine(
@@ -161,6 +163,36 @@ public final class DamageEngine implements ShipLifecycleListener {
     /** @return how many times a submit observer threw, saturating; each failure left the request queued */
     public long submitObserverFailures() {
         return submitObserverFailures;
+    }
+
+    /**
+     * Subscribe to the end of every queued request: a committed plan or a terminal refusal.
+     *
+     * <p>Registration is a composition-root activity and belongs before the first tick. See
+     * {@link DamageOutcomeObserver} for why neither the submit nor the commit observer can answer a
+     * shooter.
+     *
+     * @param observer the subscriber
+     */
+    public void addOutcomeObserver(DamageOutcomeObserver observer) {
+        outcomeObservers.add(Objects.requireNonNull(observer, "observer"));
+    }
+
+    /** @return how many times an outcome observer threw, saturating; a failure changes nothing else */
+    public long outcomeObserverFailures() {
+        return outcomeObserverFailures;
+    }
+
+    private void notifyOutcome(DamageOutcomeObserver.DamageOutcome outcome) {
+        for (DamageOutcomeObserver observer : outcomeObservers) {
+            try {
+                observer.onDamageOutcome(outcome);
+            } catch (RuntimeException failed) {
+                if (outcomeObserverFailures < Long.MAX_VALUE) {
+                    outcomeObserverFailures++;
+                }
+            }
+        }
     }
 
     public Optional<Long> boundFrameVersion(ShipHandle ship) {
@@ -449,6 +481,10 @@ public final class DamageEngine implements ShipLifecycleListener {
             // shield half might still roll back and would act on cells the hull still holds;
             // before the ledger, an observer that threw would take the secondary damage and the
             // commit trace with it. Found by independent review.
+            // The shooter's answer, after the commit observers: it is told only what committed.
+            notifyOutcome(new DamageOutcomeObserver.DamageOutcome(
+                    value.queued(), Optional.of(value.plan()),
+                    value.shieldImpact().map(PlannedShieldImpact::outcome), Optional.empty(), tick));
             notifyCommitObservers(value.plan());
         }
     }
@@ -791,6 +827,11 @@ public final class DamageEngine implements ShipLifecycleListener {
                 tick,
                 stages,
                 Optional.of(code)));
+        if (!transientFault(code)) {
+            // A terminal refusal is the request's end; a transient one leaves it queued to retry.
+            notifyOutcome(new DamageOutcomeObserver.DamageOutcome(
+                    queued, Optional.empty(), Optional.empty(), Optional.of(code), tick));
+        }
     }
 
     private void traceTopologyDeferral(Resolved resolvedValue) {
