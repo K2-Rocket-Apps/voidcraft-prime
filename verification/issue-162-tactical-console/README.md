@@ -26,7 +26,10 @@ plus the report's own scan tiers) and advances it 200 ticks so every eased value
 calls `TacticalConsolePresentation.viewOf` and `TacticalConsolePanel.render` with the real surface.
 The command buttons are added by `TacticalConsoleScreen.init`, not by the panel, so the harness draws
 them itself: vanilla `Button`s at the panel's own `fireSlot()`, `launchSlot()`, `pointDefenseSlot(i)`,
-`overchargeSlot(region, boost)`, `designateSlot()` and `releaseSlot()`, with `init`'s labels.
+`overchargeSlot(region, boost)`, `designateSlot()` and `releaseSlot()`, with `init`'s labels, and —
+since [ADR-0060 D13](../../docs/decisions/0060-shield-balance-impact-localization-and-combat-presentation.md)
+— the shield colour control at `shieldColourSlot()`, labelled by `ShieldColourControl` from the
+scene's own readout, as the screen labels it.
 
 The panel is centred in a 640×360 GUI (1280×720 window, GUI scale 2), which is where a
 `TacticalConsoleScreen` of the same size would put it (`leftPos` 82, `topPos` 47). Each PNG is cropped
@@ -37,6 +40,12 @@ each state, `states.txt` reports text outside the panel or past its section's bo
 other text, a button or the lock row, text the panel had to cut short (`clip`), rows hidden behind a
 "+N more" count, own-shield text off its region's row (the N/B buttons are on that grid), a lock row
 taller than its box, and button labels too wide for their buttons (vanilla buttons scroll those).
+The shield colour control's label is audited twice: as drawn, and at its widest
+(`Shields: VIOLET ▸`), since a crew can choose violet.
+
+The captures were regenerated for ADR-0060 D13. The view each state decides is unchanged, line for
+line (`states.txt`'s `view` lines); what changed is the title row, which now ends in the shield
+colour control, and the audit, which found no defect in any state.
 
 ## What each shot shows
 
@@ -46,7 +55,8 @@ alternatives on. So every value that is not normal carries its cue in front of i
 regions at 100% (idle feed, 100% overcharge), and the armament is W1 and W2 beams READY, W3 spinal
 charging, L1 torpedo 4/4 and L2 missile 12/12 ARMED, and two idle AUTO point-defense mounts —
 except in `under-fire` and `colour-safe`. Exact inputs for every state are the `inputs` lines in
-`states.txt`.
+`states.txt`. Every scene's readout reports the default colour, so every shot shows
+`Shields: BLUE ▸` at the right end of the title row, clear of the ship's condition.
 
 - **`no-target.png`** — Science report with contacts C-3 and C-5 (BASIC) and C-7 (BETTER), no
   solution, no locks, band NONE, PD counts 0 off / 2 auto / 0 manual. Shows `Tgt - none`, `Held 3`,
