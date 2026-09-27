@@ -75,6 +75,12 @@ from the face centre, not merely within `cap` of wherever the anchor landed.
 
 ## Decision D2 — A ship-enclosing bubble is unrepresentable, not merely unimplemented
 
+> **Superseded by [ADR-0060 D10](0060-shield-balance-impact-localization-and-combat-presentation.md)**
+> at the repository owner's request: the shield is now drawn as an ellipsoid around the whole ship,
+> lit only by committed per-region events, starting from the point the shot met it, and the server
+> meets shots at the same ellipsoid. `ShieldRippleGeometry`, which this decision relied on, was
+> removed. The text below is kept as the record of why the first presentation was local.
+
 Issue #22's vision text and this project's shield model both describe six independent regions. A
 whole-ship bubble would be a picture of a model Voidcraft does not have, so the code is arranged so
 that no parameter, tuning value, or bug can produce one:

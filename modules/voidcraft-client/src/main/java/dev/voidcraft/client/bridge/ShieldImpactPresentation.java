@@ -18,7 +18,7 @@ import java.util.Objects;
  * {@link #statusKey}) live here so one severity value drives both, matching the issue's
  * requirement that exterior and interior feedback show the same authoritative outcome. Which
  * engine hook actually renders a ripple mesh, a console flash, or an alarm sample is left to the
- * adapters that own one: {@code ShieldRippleGeometry} in {@code voidcraft-adapter-vs-client} owns
+ * adapters that own one: {@code ShieldBubbleGeometry} in {@code voidcraft-adapter-vs-client} owns
  * the transform and {@code ShieldFieldRenderer} in {@code voidcraft-adapter-fabric-client} owns
  * the buffer, and neither re-decides an intensity or a damping that is decided here.
  *
@@ -453,5 +453,149 @@ public final class ShieldImpactPresentation {
             case OVERLOAD -> 0.85;
             case COLLAPSE -> 1.0;
         };
+    }
+
+    // ------------------------------------------------------------------ the bubble (ADR-0060 D10)
+
+    /** Ticks an impact's ring takes to spread from the hit to its reach. */
+    public static final int BUBBLE_SPREAD_TICKS = 16;
+
+    /** Ticks an impact lights the bubble for, spread and fade together. */
+    public static final int BUBBLE_IMPACT_TICKS = 40;
+
+    /** Ticks a collapse flickers the whole bubble before it has gone. */
+    public static final int BUBBLE_COLLAPSE_TICKS = 60;
+
+    /** Ticks a recovery takes to re-form the bubble outward from the face that fell, and fade. */
+    public static final int BUBBLE_RECOVERY_TICKS = 40;
+
+    /** A strained face's glow on the bubble, as a share of its patch's own pulsing intensity. */
+    public static final double STRAIN_BUBBLE_SHARE = 0.45;
+
+    /**
+     * The collapse flicker, as alternating on and off ticks: steady at first, sputtering out, every
+     * beat at least two ticks so it reads as flickering at any frame rate a client runs at. The last
+     * stretch past the pattern is the bubble fading from its last flash.
+     */
+    private static final int[] COLLAPSE_FLICKER = {5, 3, 4, 3, 5, 4, 3, 5, 2, 6, 2, 8};
+
+    /** How much of the bubble stays lit between flickers: it flickers in and out, not on and off. */
+    private static final double COLLAPSE_FLICKER_FLOOR = 0.12;
+
+    /**
+     * How far round the bubble an impact of a severity spreads before it dies, as a fraction of the
+     * way round: a glancing hit lights a patch, a heavy one a good part of that side, and only a
+     * collapse lights the whole shell. Never 1 for an absorbed hit.
+     *
+     * @param severity the committed severity
+     * @return the reach, {@code (0, 1)}
+     */
+    public static double bubbleReach(ShieldImpactSeverity severity) {
+        Objects.requireNonNull(severity, "severity");
+        return switch (severity) {
+            case NONE -> 0.14;
+            case WEAK -> 0.20;
+            case HEAVY -> 0.32;
+            case OVERLOAD -> 0.42;
+            case COLLAPSE -> 0.60;
+        };
+    }
+
+    /**
+     * How bright an impact lights the bubble at its start, by severity.
+     *
+     * @param severity the committed severity
+     * @param config the viewer's accessibility settings
+     * @return the peak brightness, {@code [0, 1]}
+     */
+    public static double bubblePeak(ShieldImpactSeverity severity, AccessibilityConfig config) {
+        Objects.requireNonNull(severity, "severity");
+        Objects.requireNonNull(config, "config");
+        double peak = switch (severity) {
+            case NONE -> 0.5;
+            case WEAK -> 0.75;
+            case HEAVY -> 0.95;
+            case OVERLOAD, COLLAPSE -> 1.0;
+        };
+        return config.flashReduced() ? peak * 0.6 : peak;
+    }
+
+    /**
+     * How far an impact's ring has travelled, as a share of its reach: fast out of the hit and
+     * slowing as it spreads, like a wave losing energy.
+     *
+     * @param ticks ticks since the hit, with the partial tick
+     * @return {@code [0, 1]}
+     */
+    public static double bubbleSpread(double ticks) {
+        double t = Math.max(0.0, Math.min(1.0, ticks / BUBBLE_SPREAD_TICKS));
+        return 1.0 - (1.0 - t) * (1.0 - t);
+    }
+
+    /**
+     * An impact's brightness on the bubble as it fades.
+     *
+     * @param ticks ticks since the hit
+     * @return {@code [0, 1]} of its peak
+     */
+    public static double bubbleImpactFade(double ticks) {
+        double t = Math.max(0.0, Math.min(1.0, ticks / BUBBLE_IMPACT_TICKS));
+        return Math.pow(1.0 - t, 1.1);
+    }
+
+    /**
+     * The whole bubble's brightness through a collapse: flashing in and out on a fixed, deterministic
+     * pattern that sputters out, then fading. Reduced flash replaces the flicker with one steady fade.
+     *
+     * @param ticks ticks since the face collapsed, with the partial tick
+     * @param config the viewer's accessibility settings
+     * @return {@code [0, 1]}
+     */
+    public static double collapseFlicker(double ticks, AccessibilityConfig config) {
+        Objects.requireNonNull(config, "config");
+        if (ticks < 0.0 || ticks >= BUBBLE_COLLAPSE_TICKS) {
+            return 0.0;
+        }
+        double decay = 1.0 - ticks / BUBBLE_COLLAPSE_TICKS;
+        if (config.flashReduced()) {
+            return 0.6 * decay;
+        }
+        double elapsed = 0.0;
+        boolean on = true;
+        for (int span : COLLAPSE_FLICKER) {
+            if (ticks < elapsed + span) {
+                return on ? decay : COLLAPSE_FLICKER_FLOOR * decay;
+            }
+            elapsed += span;
+            on = !on;
+        }
+        return 0.5 * decay;
+    }
+
+    /**
+     * How far a recovery has re-formed the bubble outward from the face that came back.
+     *
+     * @param ticks ticks since the recovery
+     * @return {@code [0, 1]} of the way round
+     */
+    public static double recoverySpread(double ticks) {
+        double t = Math.max(0.0, Math.min(1.0, ticks / (BUBBLE_RECOVERY_TICKS * 0.6)));
+        return 1.0 - (1.0 - t) * (1.0 - t);
+    }
+
+    /**
+     * The re-forming bubble's brightness: up as it spreads, then away.
+     *
+     * @param ticks ticks since the recovery
+     * @param config the viewer's accessibility settings
+     * @return {@code [0, 1]}
+     */
+    public static double recoveryBubbleFade(double ticks, AccessibilityConfig config) {
+        Objects.requireNonNull(config, "config");
+        if (ticks < 0.0 || ticks >= BUBBLE_RECOVERY_TICKS) {
+            return 0.0;
+        }
+        double level = Math.sin(Math.PI * ticks / BUBBLE_RECOVERY_TICKS);
+        return config.flashReduced() ? 0.45 * level : 0.7 * level;
     }
 }

@@ -99,9 +99,8 @@ public record ThrusterPlumeStyle(
      * <p>Half a block plus a little. An actuator's published position is the centre of its cell —
      * inside an opaque block, once #130 gives thrusters real blocks — and the renderer disables
      * depth <i>writes</i>, not the depth <i>test</i>, so geometry anchored at the cell centre is
-     * occluded by the block's own faces. {@code ShieldFieldRenderer.SURFACE_OFFSET_METRES} exists
-     * for the same reason; this is the propulsion twin of it, sized for a block half-extent rather
-     * than for a field surface.
+     * occluded by the block's own faces. The shield renderer's old face patches were lifted off
+     * their surface for the same reason; this is sized for a block half-extent.
      */
     public static final double NOZZLE_OFFSET_METRES = 0.55;
 

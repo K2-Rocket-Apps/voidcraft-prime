@@ -9,17 +9,20 @@
 - **Amends:** [ADR-0021](0021-shield-power-overcharge-collapse.md)'s default balance
   (`ShieldTuning.defaults()`), keeping its original by name; [ADR-0022](0022-shield-frequency-warfare-and-impact-feedback.md)'s
   default shield frequency; [ADR-0023](0023-client-shield-impact-presentation.md)'s anchor and effect
-  lifetimes; [ADR-0043](0043-point-defense-engagement-presentation.md) D5's beam row (48 → 84 quads);
+  lifetimes, and **supersedes its D2** ("a ship-enclosing bubble is unrepresentable") with D10; [ADR-0043](0043-point-defense-engagement-presentation.md) D5's beam row (48 → 84 quads);
   [ADR-0058](0058-one-command-combat-scenarios.md) by adding two scenarios and a per-scenario arena
   guard.
 - **Developer guide:** [`docs/quick-combat-scenarios.md`](../quick-combat-scenarios.md) ("Shield
   stress", "Sandbox — the Endeavour"); [`docs/dev-commands.md`](../dev-commands.md) ("Shield
   balance profiles", "Flying the Endeavour by hand").
 - **Verification:** `ShieldStressScenarioIntegrationTest`, `SandboxScenarioIntegrationTest`,
-  `CrossHullBeamIntegrationTest` (field interception, both ways), `ShieldImpactSurfaceTest`,
-  `ShieldImpactEffectsTest`, `ShieldStrikeMemoryTest`, `ShieldRippleGeometryTest`,
-  `WeaponTracerGeometryTest`, `WeaponTracerStyleTest`, `EngineeringConsoleLayoutTest`, every build;
-  `verification/shield-beam-upgrade/` and `verification/sandbox-tour/` (real client screenshots).
+  `CrossHullBeamIntegrationTest` (field interception, both ways), `ShieldBubbleShapeTest`,
+  `ShieldBubbleGeometryTest`, `ShieldBubbleTextureTest`, `ShieldImpactRenderBenchmarkTest`,
+  `ShieldImpactSurfaceTest`, `ShieldImpactEffectsTest`, `ShieldStrikeMemoryTest`,
+  `WeaponTracerGeometryTest`, `WeaponTracerStyleTest`, `EngineeringConsoleLayoutTest`,
+  `ConsoleRowFlowTest`, every build; `verification/shield-bubble/` (real client screenshots and a
+  video of the drone's real beams on the Endeavour's bubble) and `verification/sandbox-tour/` (every
+  console, opened and pressed in a real client).
 
 ## Context
 
@@ -83,7 +86,8 @@ line really meets, which may be another ship beyond a clear line through this on
 
 The region is classified by the same `ShieldClassifier` the damage path uses. A path that starts
 inside a field (point blank) finds that ship by its blocks. The unpowered one-unit placeholder every
-bank starts with is not a field.
+bank starts with is not a field. D10 moved the surface a shot meets from the field box to the
+bubble around it; everything else here stands.
 
 ## Decision D4 — Impacts are drawn where they landed
 
@@ -105,11 +109,10 @@ player disconnects. The replicated ship-alert HUD still says whether a face is d
 
 ## Decision D6 — Shields and beams read like the reference art, within a stated budget
 
-Shields: a lit section of blue hex lattice over the struck area (`ShieldRippleGeometry` shell rings),
-concentric rings spreading from a white-hot centre, a trailing ring, an additive under-glow in the
-field colour, and a spark burst (electric sparks with crits), all budgeted: 16 sparks a tick, 32 held,
-halved with reduced flash. Severity and collapse keep their palette; the field itself is blue
-(0x3FA9FF, 0x56B4E9 when colour-safe).
+Shields: first drawn as a lit section of blue hex lattice on the struck face with rings spreading
+from a white-hot centre. The owner rejected that look ("you did not get what I meant by shields")
+with Star Trek references, and D10 replaced it; the spark burst (electric sparks with crits, 16 a
+tick, 32 held, halved with reduced flash) stays.
 
 Beams: a white-hot core, a feathered glow and a wide feathered halo, a muzzle flash and an impact
 flash — seven quads a tracer where there were four. The live cap stays at 12 tracers, so the worst
@@ -157,15 +160,69 @@ defense, six thrusters and four engines, all conduit-fed and all discovered from
   viewscreen, read UNPOWERED on a live client. `SandboxScenarioIntegrationTest` now requires every
   face at full charge and the camera served.
 
+## Decision D10 — The shield is a bubble around the ship, and shots meet it there
+
+The owner asked for the shield of their reference art: a glowing ellipsoid around the whole ship,
+where a hit lights part of it — further round for a heavier hit, never all the way — with a flash
+where the shot met it, and a collapse flickers the whole bubble in and out, then fades. ADR-0023 D2
+had made a bubble unrepresentable, because the model has six independent regions and a bubble
+would hide which one was hit. This decision supersedes D2 and keeps its reason:
+
+- **One shape on both sides.** `ShieldBubbleShape` (model layer) is the ellipsoid: the field box's
+  half-extents scaled evenly until the hull's bounding-box corners are inside
+  (`sqrt(sum((h_i/H_i)^2))`, at most `sqrt(3)`). The server's `ShipSegmentSweep.firstField` meets
+  a shot where it enters that ellipsoid (`segmentSpan`), not the box, and strikes half a metre inside
+  it; the client fits the same record to the same block extent to draw it. So the beam is drawn to
+  the bubble and the bubble glows where the beam stopped. Region classification is unchanged: the
+  same box classifier, at the strike point.
+- **Region fidelity kept.** The bubble is only ever lit by a committed per-region event and never
+  drawn on its own. An impact starts at the point the shot met the bubble
+  (`ShieldBubbleShape.impactPoint`: the committed anchor carried back out along its face's normal,
+  exact except where the face clamped the anchor near a corner) and spreads a fraction of the way
+  round set by severity (0.14 to 0.42, a collapse's front 0.60) over 16 ticks, fading over 40. A collapse flickers the whole
+  bubble in and out for three seconds — beats of two to eight ticks, so the flicker survives any
+  frame rate — and burns brightest over the face that fell. A recovery re-forms it from that face, and a
+  strained face breathes a dim glow over itself (`ShieldBubbleSpec.Kind`). The alert HUD still names
+  the face.
+- **The look.** A cube-sphere grid of 10 × 10 cells a face (600 quads at most) carries a periodic
+  tile of mottled cloud and fine veins (`scripts/render-shield-bubble-texture.py`, 128 × 128,
+  repeating). The bubble is brighter seen edge on, and it swells and sinks by 3 % of its smallest
+  radius as a front passes. It is green, `0x5CF08A` (sky blue `0x56B4E9` for colour-safe viewers),
+  with the hit's severity colour at its origin. A camera-facing halo and a white-hot core
+  (`ShieldBubbleGeometry.flares`) mark the point of impact; they flash and fade faster than the
+  glow, timed by the effect store's existing core layer.
+- **The face patches are gone.** `ShieldRippleGeometry` and its test were removed; nothing draws a
+  flat patch. `ShieldImpactEffects` still keeps one entry per region with the same lifetimes, caps
+  and coalescing; its `ShieldRippleSpec` now feeds the flare and the strain.
+- **Budget.** At most six bubbles a frame, nearest first (`ShieldFieldRenderer.MAX_BUBBLES_PER_FRAME`).
+  Each is one draw and a flare draw: 14,688 vertices at most a frame (`ShieldImpactRenderBenchmarkTest`).
+  Building the worst case (six live events on one ship, one of them a collapse) took p50 0.24 ms,
+  p99 0.64 ms, max 3.0 ms over 400 builds after 100 warm-up ticks, in `ShieldImpactRenderBenchmarkTest`
+  on this session's 4-vCPU cloud container. The unit sphere is laid out once, and a vertex outside
+  an event's reach is skipped before any trigonometry. That halved an earlier build, measured at
+  p50 0.57 ms in the same harness.
+
 ## Consequences and known limitations
 
 - **Torpedoes do not use D3.** A round meets a ship at its swept contact fuse, as before. Detonating a
-  round at the field box would move every torpedo impact 1.5 m out and change Issue #31's canonical
-  cascade; that is a separate decision.
+  round at the bubble would move every torpedo impact out and change Issue #31's canonical
+  cascade; that is a separate decision. The bubble still lights where the round's committed anchor
+  points, so a torpedo's glow is on the bubble while its blast is at the hull.
+- **The bubble is generous for a sparse hull.** It encloses the hull's bounding box, so a hull
+  that does not fill its box (a saucer and nacelles) has empty space inside its bubble. A beam
+  meeting the bubble there strikes half a metre in and walks the empty cells to the hull; a beam's
+  128 cells are ample.
+- **Very long hulls.** A field query grows its search by 48 m, which finds the bubble of any hull up to
+  about 120 m long. A longer hull's bubble tip is met only where the path also comes within 48 m of
+  its bounding box; elsewhere the shot strikes the hull by its blocks and is weighed there, as
+  before D10.
+- **Texture seams.** The tile repeats across each cube face, but faces meet at different
+  orientations, so the cloud pattern has faint seams along the cube's edges.
 - **Interior hits classify by where the shot came from**, as they always did (`CLASSIFY_BY_INCOMING`):
   a beam that entered through the port face and strikes the inside of the starboard wall is charged to
   the port face.
-- **The field is a box**, so a near miss that clips a corner of it is absorbed.
+- **The field is classified as a box** even though it is met as a bubble: which face a strike
+  counts against is decided by the strike point's dominant axis, as it always was.
 - **A face that recovers under fire goes straight back down**: it returns nearly empty and recharges
   at 4 W per emitter. That is the balance working; `shield-stress` shows it.
 - **The sandbox drone is inside torpedo arming range** (about 153 m). Back the Endeavour off first.

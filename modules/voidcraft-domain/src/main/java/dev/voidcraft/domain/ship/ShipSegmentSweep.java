@@ -2,6 +2,7 @@ package dev.voidcraft.domain.ship;
 
 import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.shield.ShieldBubbleShape;
 import dev.voidcraft.model.shield.ShieldClassification;
 import dev.voidcraft.model.shield.ShieldClassifier;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
@@ -89,11 +90,11 @@ public final class ShipSegmentSweep {
     }
 
     /**
-     * Where a segment first enters a ship's shield field.
+     * Where a segment first enters a ship's shield bubble.
      *
      * @param ship the ship whose field it is
-     * @param entry the segment parameter in {@code [0, 1]} at which the path crossed into the box
-     * @param exit the segment parameter at which it would leave the box again
+     * @param entry the segment parameter in {@code [0, 1]} at which the path crossed into the bubble
+     * @param exit the segment parameter at which it would leave the bubble again
      * @param region the face the path entered through, as the shield classifies a strike there
      * @param holding whether that face is up and carries charge
      */
@@ -104,8 +105,9 @@ public final class ShipSegmentSweep {
         }
 
         /**
-         * A point just inside the box on the path — half a metre in, or half-way across a corner the
-         * path only clips — so a frame that moved a hair between two reads still puts it in the field.
+         * A point just inside the bubble on the path — half a metre in, or half-way across an edge
+         * the path only clips — so a frame that moved a hair between two reads still puts it in the
+         * field.
          *
          * @param from the segment start, world space
          * @param to the segment end, world space
@@ -121,15 +123,18 @@ public final class ShipSegmentSweep {
         }
     }
 
-    /** How far inside a field box a strike on it lands; well inside its 1.5 m standoff. */
+    /** How far inside a bubble a strike on it lands. */
     static final double STRIKE_DEPTH_METRES = 0.5;
 
     /**
-     * How far a field query grows each piece's box, in metres: a field stands off its hull by
-     * {@link ShieldFieldGeometry#FIELD_STANDOFF_METRES} and rounds up to whole cells, so a path can
-     * cross a field without coming within the half-metre margin of the hull's bounding box.
+     * How far a field query grows each piece's box, in metres. A bubble encloses its hull's bounding
+     * box ({@link ShieldBubbleShape#around}), so it stands off that box by up to {@code 0.73} of the
+     * hull's half-extent on an axis plus a few metres: 48 m finds the bubble of any hull up to about
+     * 120 m on its longest axis. A longer hull's bubble tip is still met when the path also passes
+     * within 48 m of its bounding box, and a shot that misses the tip strikes the hull by its blocks
+     * and is weighed there, as before ADR-0060 D10.
      */
-    static final double FIELD_MARGIN_METRES = 4.0;
+    static final double FIELD_MARGIN_METRES = 48.0;
 
     private ShipSegmentSweep() {
     }
@@ -172,7 +177,7 @@ public final class ShipSegmentSweep {
             ShieldFieldGeometry box = field.orElseThrow().geometry();
             ModelPoint a = live.toModel(from);
             ModelPoint b = live.toModel(to);
-            Optional<double[]> span = slab(a, b, box);
+            Optional<double[]> span = ShieldBubbleShape.around(box).segmentSpan(a, b);
             if (span.isEmpty() || span.orElseThrow()[0] <= 0.0) {
                 // Missed, or the path starts inside this field.
                 continue;
@@ -194,38 +199,6 @@ public final class ShipSegmentSweep {
                     field.orElseThrow().holding().contains(region));
         }
         return Optional.ofNullable(best);
-    }
-
-    /**
-     * The parameters at which a model-space segment enters and leaves an axis-aligned box.
-     *
-     * @return {@code [entry, exit]} inside {@code [0, 1]}, or empty when the segment misses the box
-     */
-    static Optional<double[]> slab(ModelPoint a, ModelPoint b, ShieldFieldGeometry box) {
-        double[] start = {a.x(), a.y(), a.z()};
-        double[] delta = {b.x() - a.x(), b.y() - a.y(), b.z() - a.z()};
-        double[] centre = {box.origin().x(), box.origin().y(), box.origin().z()};
-        double[] half = {box.halfExtents().x(), box.halfExtents().y(), box.halfExtents().z()};
-        double near = 0.0;
-        double far = 1.0;
-        for (int axis = 0; axis < 3; axis++) {
-            double low = centre[axis] - half[axis];
-            double high = centre[axis] + half[axis];
-            if (Math.abs(delta[axis]) < 1.0e-12) {
-                if (start[axis] < low || start[axis] > high) {
-                    return Optional.empty();
-                }
-                continue;
-            }
-            double t1 = (low - start[axis]) / delta[axis];
-            double t2 = (high - start[axis]) / delta[axis];
-            near = Math.max(near, Math.min(t1, t2));
-            far = Math.min(far, Math.max(t1, t2));
-            if (near > far) {
-                return Optional.empty();
-            }
-        }
-        return Optional.of(new double[] {near, far});
     }
 
     /**

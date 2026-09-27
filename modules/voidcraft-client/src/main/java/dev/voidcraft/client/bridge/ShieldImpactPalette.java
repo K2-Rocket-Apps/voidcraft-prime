@@ -58,6 +58,16 @@ public final class ShieldImpactPalette {
     /** Okabe & Ito's sky blue: the field's colour-safe counterpart, lighter than the safe ramp's blue. */
     private static final int FIELD_SAFE = 0x56B4E9;
 
+    /**
+     * The shield bubble (ADR-0060 D10): the green of the reference art, the colour the whole field
+     * glows when a hit lights it, whatever the severity. The severity is the colour at the point of
+     * the hit, not of the bubble.
+     */
+    private static final int BUBBLE_DEFAULT = 0x5CF08A;
+
+    /** The bubble's colour-safe counterpart: the same sky blue as the safe field. */
+    private static final int BUBBLE_SAFE = 0x56B4E9;
+
     private static final int MIN_ALPHA = 0x18;
 
     /** How far the impact core's colour is pulled toward white, so it reads as hot. */
@@ -163,6 +173,17 @@ public final class ShieldImpactPalette {
      */
     public static int fieldArgb(ShieldImpactSeverity severity, AccessibilityConfig config, double opacity) {
         return (alpha(opacity) << 24) | fieldRgb(severity, config);
+    }
+
+    /**
+     * The shield bubble's colour for this viewer, at full alpha: the renderer sets the brightness.
+     *
+     * @param config the viewer's accessibility settings
+     * @return a packed {@code 0xFFRRGGBB} value
+     */
+    public static int bubbleArgb(AccessibilityConfig config) {
+        Objects.requireNonNull(config, "config");
+        return 0xFF000000 | (config.colorSafePalette() ? BUBBLE_SAFE : BUBBLE_DEFAULT);
     }
 
     /**

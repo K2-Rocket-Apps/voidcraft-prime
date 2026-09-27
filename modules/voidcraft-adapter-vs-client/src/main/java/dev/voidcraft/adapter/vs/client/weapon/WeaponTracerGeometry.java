@@ -13,7 +13,7 @@ import org.joml.Vector3dc;
  * Turns one ship-local beam shot into the world-space geometry a renderer draws, using the ship's
  * current transform and nothing else.
  *
- * <p>Mirrors {@code ShieldRippleGeometry}'s coordinate-space discipline: a <b>point</b> goes
+ * <p>Mirrors {@code ShieldBubbleGeometry}'s coordinate-space discipline: a <b>point</b> goes
  * through {@link Matrix4dc#transformPosition}, a <b>direction</b> goes through
  * {@link Matrix4dc#transformDirection}, and every returned coordinate is measured relative to a
  * caller-supplied viewpoint in {@code double} before a renderer casts to {@code float}, so a tracer

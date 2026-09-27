@@ -3,6 +3,7 @@ package dev.voidcraft.client.shield;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ShieldImpactPalette;
 import dev.voidcraft.client.bridge.ShieldImpactPresentation;
+import dev.voidcraft.model.shield.ShieldBubbleSpec;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldRegion;
@@ -279,11 +280,14 @@ public final class ShieldImpactEffects {
         List<ShipRipples> out = new ArrayList<>(byShip.size());
         for (Map.Entry<Long, Map<ShieldRegion, Effect>> entry : byShip.entrySet()) {
             List<ShieldRippleSpec> specs = new ArrayList<>(entry.getValue().size());
+            List<ShieldBubbleSpec> bubbles = new ArrayList<>(entry.getValue().size());
             for (Effect effect : entry.getValue().values()) {
-                effect.spec(nowTick, partialTick, tuning).ifPresent(specs::add);
+                Optional<ShieldRippleSpec> spec = effect.spec(nowTick, partialTick, tuning);
+                spec.ifPresent(specs::add);
+                effect.bubble(nowTick, partialTick, spec).ifPresent(bubbles::add);
             }
-            if (!specs.isEmpty()) {
-                out.add(new ShipRipples(entry.getKey(), List.copyOf(specs)));
+            if (!specs.isEmpty() || !bubbles.isEmpty()) {
+                out.add(new ShipRipples(entry.getKey(), List.copyOf(specs), List.copyOf(bubbles)));
             }
         }
         return List.copyOf(out);
@@ -449,12 +453,30 @@ public final class ShieldImpactEffects {
         }
     }
 
-    /** One ship's visible ripples this frame. */
-    public record ShipRipples(long shipId, List<ShieldRippleSpec> ripples) {
+    /**
+     * One ship's visible ripples this frame, and what its shield bubble shows.
+     *
+     * @param shipId the ship
+     * @param ripples the local patches, one per region with a live effect
+     * @param bubbles each live event's share of the whole-field bubble (ADR-0060 D10)
+     */
+    public record ShipRipples(long shipId, List<ShieldRippleSpec> ripples, List<ShieldBubbleSpec> bubbles) {
 
         public ShipRipples {
             Objects.requireNonNull(ripples, "ripples");
+            Objects.requireNonNull(bubbles, "bubbles");
             ripples = List.copyOf(ripples);
+            bubbles = List.copyOf(bubbles);
+        }
+
+        /**
+         * Local ripples with no bubble.
+         *
+         * @param shipId the ship
+         * @param ripples the local patches
+         */
+        public ShipRipples(long shipId, List<ShieldRippleSpec> ripples) {
+            this(shipId, ripples, List.of());
         }
     }
 
@@ -533,6 +555,11 @@ public final class ShieldImpactEffects {
         private final AccessibilityConfig config;
         /** Whether this absorption ripple hands its slot back to the strained look when it ends. */
         private final boolean resumeOverload;
+        /**
+         * When the bubble event this effect shows began: the collapse itself for a collapse, which a
+         * later hit through the downed face must not restart; the start for everything else.
+         */
+        private final long bubbleTick;
 
         private Effect(
                 ShieldPresentationKind kind,
@@ -554,6 +581,20 @@ public final class ShieldImpactEffects {
                 long lastHitTick,
                 AccessibilityConfig config,
                 boolean resumeOverload) {
+            this(kind, anchor, severity, collapsed, startTick, lastHitTick, config, resumeOverload, startTick);
+        }
+
+        private Effect(
+                ShieldPresentationKind kind,
+                ShieldSurfaceAnchor anchor,
+                ShieldImpactSeverity severity,
+                boolean collapsed,
+                long startTick,
+                long lastHitTick,
+                AccessibilityConfig config,
+                boolean resumeOverload,
+                long bubbleTick) {
+            this.bubbleTick = bubbleTick;
             this.kind = kind;
             this.anchor = anchor;
             this.severity = severity;
@@ -566,12 +607,13 @@ public final class ShieldImpactEffects {
 
         /** This effect, handing its slot back to the strained look when it ends. */
         private Effect resumingOverload() {
-            return new Effect(kind, anchor, severity, collapsed, startTick, lastHitTick, config, true);
+            return new Effect(kind, anchor, severity, collapsed, startTick, lastHitTick, config, true, bubbleTick);
         }
 
         /** This effect, no longer handing its slot back to the strained look. */
         private Effect withoutOverloadResume() {
-            return new Effect(kind, anchor, severity, collapsed, startTick, lastHitTick, config, false);
+            return new Effect(kind, anchor, severity, collapsed, startTick, lastHitTick, config, false,
+                    bubbleTick);
         }
 
         /**
@@ -580,7 +622,7 @@ public final class ShieldImpactEffects {
          */
         private Effect followedBy(ShieldSurfaceAnchor newAnchor, long hitTick, AccessibilityConfig newConfig) {
             return new Effect(kind, newAnchor, severity, collapsed, startTick, hitTick, newConfig,
-                    resumeOverload);
+                    resumeOverload, bubbleTick);
         }
 
         /**
@@ -664,8 +706,10 @@ public final class ShieldImpactEffects {
             ShieldPresentationKind newKind = stillCollapsed
                     ? ShieldPresentationKind.COLLAPSE
                     : ShieldPresentationKind.ABSORPTION;
+            // The bubble flickers from the moment the face fell, not from the first hit of the run.
+            long newBubbleTick = stillCollapsed && !collapsed ? hitTick : bubbleTick;
             return new Effect(newKind, newAnchor, worst, stillCollapsed, startTick, hitTick, newConfig,
-                    resumeOverload && !stillCollapsed);
+                    resumeOverload && !stillCollapsed, newBubbleTick);
         }
 
         private int glowTicks(ShieldFeedbackTuning tuning) {
@@ -727,6 +771,67 @@ public final class ShieldImpactEffects {
             }
             double elapsed = (nowTick - startTick) + partialTick - tuning.lifetimeTicks();
             return clampUnit(elapsed / tail);
+        }
+
+        /**
+         * This event's share of the whole-field bubble this frame (ADR-0060 D10): an absorbed hit's
+         * glow spreading part of the way round from the newest hit, with a flash where it landed; a
+         * collapse flickering the whole bubble from the moment the face fell; a recovery re-forming
+         * it from the face that came back; a strained face breathing a dim glow over itself. Nothing
+         * is drawn once the event's own window has passed.
+         *
+         * @param ripple this effect's local spec this frame, whose core is the flash of the hit
+         */
+        private Optional<ShieldBubbleSpec> bubble(long nowTick, double partialTick, Optional<ShieldRippleSpec> ripple) {
+            int fieldArgb = ShieldImpactPalette.bubbleArgb(config);
+            double flash = ripple.map(each -> clampUnit(each.layers().coreIntensity())).orElse(0.0);
+            return switch (kind) {
+                case ABSORPTION -> {
+                    double ticks = (nowTick - lastHitTick) + partialTick;
+                    if (ticks >= ShieldImpactPresentation.BUBBLE_IMPACT_TICKS) {
+                        yield Optional.empty();
+                    }
+                    double reach = ShieldImpactPresentation.bubbleReach(severity);
+                    double intensity = clampUnit(ShieldImpactPresentation.bubblePeak(severity, config)
+                            * ShieldImpactPresentation.bubbleImpactFade(ticks));
+                    yield Optional.of(new ShieldBubbleSpec(ShieldBubbleSpec.Kind.IMPACT, anchor.region(),
+                            anchor.point(), reach * ShieldImpactPresentation.bubbleSpread(ticks), reach, intensity,
+                            flash, ShieldImpactPalette.coreArgb(severity, config, 1.0), fieldArgb));
+                }
+                case COLLAPSE -> {
+                    double ticks = (nowTick - bubbleTick) + partialTick;
+                    double intensity = ShieldImpactPresentation.collapseFlicker(ticks, config);
+                    if (intensity <= 0.0) {
+                        yield Optional.empty();
+                    }
+                    double reach = ShieldImpactPresentation.bubbleReach(ShieldImpactSeverity.COLLAPSE);
+                    yield Optional.of(new ShieldBubbleSpec(ShieldBubbleSpec.Kind.COLLAPSE, anchor.region(),
+                            anchor.point(), reach * ShieldImpactPresentation.bubbleSpread(ticks), 1.0,
+                            clampUnit(intensity), ticks < ShieldImpactPresentation.BUBBLE_SPREAD_TICKS ? flash : 0.0,
+                            ShieldImpactPalette.argb(ShieldImpactSeverity.COLLAPSE, config, 1.0), fieldArgb));
+                }
+                case RECOVERY -> {
+                    double ticks = (nowTick - startTick) + partialTick;
+                    double intensity = ShieldImpactPresentation.recoveryBubbleFade(ticks, config);
+                    if (intensity <= 0.0) {
+                        yield Optional.empty();
+                    }
+                    yield Optional.of(new ShieldBubbleSpec(ShieldBubbleSpec.Kind.RECOVERY, anchor.region(),
+                            anchor.point(), ShieldImpactPresentation.recoverySpread(ticks), 1.0,
+                            clampUnit(intensity), 0.0, ShieldImpactPalette.recoveryArgb(config, 1.0), fieldArgb));
+                }
+                case OVERLOAD -> {
+                    double strain = ripple.map(each -> clampUnit(ShieldImpactPresentation.STRAIN_BUBBLE_SHARE
+                            * each.intensity())).orElse(0.0);
+                    if (strain <= 0.0) {
+                        yield Optional.empty();
+                    }
+                    double reach = ShieldImpactPresentation.bubbleReach(ShieldImpactSeverity.OVERLOAD);
+                    yield Optional.of(new ShieldBubbleSpec(ShieldBubbleSpec.Kind.STRAIN, anchor.region(),
+                            anchor.point(), reach, reach, strain, 0.0,
+                            ShieldImpactPalette.argb(ShieldImpactSeverity.OVERLOAD, config, 1.0), fieldArgb));
+                }
+            };
         }
 
         private Optional<ShieldRippleSpec> spec(

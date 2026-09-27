@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ShieldImpactPresentation;
+import dev.voidcraft.model.shield.ShieldBubbleSpec;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
@@ -919,5 +920,141 @@ class ShieldImpactEffectsTest {
         effects.acceptRecovery(9L, anchor(ShieldRegion.VENTRAL), 0L, DEFAULTS);
         assertEquals(ShieldRegion.PORT, ripplesOf(effects, 7L, 0L).get(0).region());
         assertEquals(ShieldRegion.VENTRAL, ripplesOf(effects, 9L, 0L).get(0).region());
+    }
+
+    // ------------------------------------------------------------------ the bubble (ADR-0060 D10)
+
+    private static List<ShieldBubbleSpec> bubblesOf(ShieldImpactEffects effects, long shipId, long tick) {
+        return effects.ripples(tick, 0.0).stream()
+                .filter(ship -> ship.shipId() == shipId)
+                .findFirst()
+                .map(ShieldImpactEffects.ShipRipples::bubbles)
+                .orElse(List.of());
+    }
+
+    @Test
+    @DisplayName("an absorbed hit lights part of the bubble from where it landed, spreads, then is gone")
+    void anAbsorbedHitLightsPartOfTheBubble() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        ShieldSurfaceAnchor hit = anchor(ShieldRegion.PORT);
+        effects.accept(7L, hit, ShieldImpactSeverity.HEAVY, false, 0L, DEFAULTS);
+        List<ShieldBubbleSpec> first = bubblesOf(effects, 7L, 0L);
+        assertEquals(1, first.size());
+        ShieldBubbleSpec at0 = first.get(0);
+        assertEquals(ShieldBubbleSpec.Kind.IMPACT, at0.kind());
+        assertEquals(hit.point(), at0.origin(), "the ring starts where the hit landed");
+        assertTrue(at0.reachFraction() < 1.0, "an absorbed hit never lights the whole bubble");
+        assertEquals(ShieldImpactPresentation.bubbleReach(ShieldImpactSeverity.HEAVY), at0.reachFraction());
+        ShieldBubbleSpec later = bubblesOf(effects, 7L, 6L).get(0);
+        assertTrue(later.frontFraction() > at0.frontFraction(), "the ring spreads");
+        assertTrue(later.frontFraction() <= later.reachFraction(), "and never past its reach");
+        assertTrue(later.intensity() < at0.intensity(), "and fades as it goes");
+        assertTrue(bubblesOf(effects, 7L, ShieldImpactPresentation.BUBBLE_IMPACT_TICKS).isEmpty(),
+                "the bubble is gone once the impact's window has passed, though the patch may glow on");
+    }
+
+    @Test
+    @DisplayName("a heavier hit spreads further round the bubble than a glancing one")
+    void heavierHitsSpreadFurther() {
+        double previous = 0.0;
+        for (ShieldImpactSeverity severity : ShieldImpactSeverity.values()) {
+            double reach = ShieldImpactPresentation.bubbleReach(severity);
+            assertTrue(reach > previous && reach < 1.0, severity + " reaches " + reach);
+            previous = reach;
+        }
+    }
+
+    @Test
+    @DisplayName("a collapse flickers the whole bubble in and out from the moment the face fell, then fades")
+    void aCollapseFlickersTheWholeBubble() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        effects.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.WEAK, false, 0L, DEFAULTS);
+        long fell = 5L;
+        effects.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.COLLAPSE, true, fell, DEFAULTS);
+        int dips = 0;
+        double previous = -1.0;
+        for (long tick = fell; tick < fell + ShieldImpactPresentation.BUBBLE_COLLAPSE_TICKS; tick++) {
+            List<ShieldBubbleSpec> bubbles = bubblesOf(effects, 7L, tick);
+            assertEquals(1, bubbles.size(), "tick " + tick);
+            ShieldBubbleSpec bubble = bubbles.get(0);
+            assertEquals(ShieldBubbleSpec.Kind.COLLAPSE, bubble.kind());
+            assertEquals(1.0, bubble.reachFraction(), "a collapse is the whole bubble");
+            if (previous >= 0.0 && bubble.intensity() < 0.5 * previous) {
+                dips++;
+            }
+            previous = bubble.intensity();
+        }
+        assertTrue(dips >= 4, "it flickers in and out, not one fade: " + dips + " dips");
+        assertEquals(1.0, bubblesOf(effects, 7L, fell).get(0).intensity(), 1e-9,
+                "the first flash is at full brightness the tick the face fell, not the tick of the first hit");
+        assertTrue(bubblesOf(effects, 7L, fell + ShieldImpactPresentation.BUBBLE_COLLAPSE_TICKS).isEmpty(),
+                "then it is gone, though the downed patch is still held");
+        assertEquals(1, ripplesOf(effects, 7L, fell + ShieldImpactPresentation.BUBBLE_COLLAPSE_TICKS).size());
+    }
+
+    @Test
+    @DisplayName("hits through a downed face do not restart the collapse flicker")
+    void hitsThroughADownedFaceDoNotRestartTheFlicker() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        effects.accept(7L, anchor(ShieldRegion.AFT), ShieldImpactSeverity.COLLAPSE, true, 0L, DEFAULTS);
+        for (long tick = 2; tick < ShieldImpactPresentation.BUBBLE_COLLAPSE_TICKS + 20; tick += 3) {
+            effects.accept(7L, anchor(ShieldRegion.AFT), ShieldImpactSeverity.OVERLOAD, false, tick, DEFAULTS);
+        }
+        assertTrue(bubblesOf(effects, 7L, ShieldImpactPresentation.BUBBLE_COLLAPSE_TICKS + 20).isEmpty(),
+                "a face that is already down does not flicker again for every shot through it");
+    }
+
+    @Test
+    @DisplayName("reduced flash turns the collapse flicker into one steady fade")
+    void reducedFlashHasNoFlicker() {
+        AccessibilityConfig damped = new AccessibilityConfig(true, true, true, 1.0, false, true);
+        assertTrue(damped.flashReduced(), "the fixture must actually reduce flash");
+        double previous = Double.MAX_VALUE;
+        for (double tick = 0.0; tick < ShieldImpactPresentation.BUBBLE_COLLAPSE_TICKS; tick += 0.5) {
+            double level = ShieldImpactPresentation.collapseFlicker(tick, damped);
+            assertTrue(level <= previous + 1e-12, "no flash at " + tick);
+            previous = level;
+        }
+    }
+
+    @Test
+    @DisplayName("a recovery re-forms the bubble outward from the face that came back")
+    void aRecoveryReformsTheBubble() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        effects.acceptRecovery(7L, anchor(ShieldRegion.DORSAL), 0L, DEFAULTS);
+        assertTrue(bubblesOf(effects, 7L, 0L).isEmpty(), "it starts dark and brightens");
+        ShieldBubbleSpec early = bubblesOf(effects, 7L, 4L).get(0);
+        ShieldBubbleSpec later = bubblesOf(effects, 7L, 12L).get(0);
+        assertEquals(ShieldBubbleSpec.Kind.RECOVERY, early.kind());
+        assertEquals(ShieldRegion.DORSAL, early.region());
+        assertTrue(later.frontFraction() > early.frontFraction(), "the front travels round the shell");
+        assertTrue(bubblesOf(effects, 7L, ShieldImpactPresentation.BUBBLE_RECOVERY_TICKS).isEmpty());
+    }
+
+    @Test
+    @DisplayName("a strained face breathes a dim glow over itself, part of the way round, with no flash")
+    void overloadStrainsTheBubble() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        effects.acceptOverload(7L, anchor(ShieldRegion.STARBOARD), true, 0L, DEFAULTS);
+        List<ShieldBubbleSpec> bubbles = bubblesOf(effects, 7L, 3L);
+        assertEquals(1, bubbles.size());
+        ShieldBubbleSpec strain = bubbles.get(0);
+        assertEquals(ShieldBubbleSpec.Kind.STRAIN, strain.kind());
+        assertEquals(ShieldRegion.STARBOARD, strain.region());
+        assertTrue(strain.reachFraction() < 1.0, "the strained face, not the whole bubble");
+        assertTrue(strain.intensity() > 0.0 && strain.intensity() < 0.5, "dim: " + strain.intensity());
+        assertEquals(0.0, strain.flare(), "no hit, no flash");
+    }
+
+    @Test
+    @DisplayName("an absorbed hit flashes where it met the bubble, and the flash dies before the glow")
+    void anAbsorbedHitFlashes() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        effects.accept(7L, anchor(ShieldRegion.PORT), ShieldImpactSeverity.HEAVY, false, 0L, DEFAULTS);
+        ShieldBubbleSpec first = bubblesOf(effects, 7L, 0L).get(0);
+        assertTrue(first.flare() > 0.5, "a hard flash on the tick of the hit: " + first.flare());
+        ShieldBubbleSpec later = bubblesOf(effects, 7L, 8L).get(0);
+        assertTrue(later.flare() / first.flare() < later.intensity() / first.intensity(),
+                "the flash fades faster than the glow it leaves");
     }
 }

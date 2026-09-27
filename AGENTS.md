@@ -192,7 +192,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [`docs/dev-commands.md`](docs/dev-commands.md) ("Shield balance profiles", "Flying the Endeavour
   by hand") and
   [ADR-0060](docs/decisions/0060-shield-balance-impact-localization-and-combat-presentation.md);
-  `verification/sandbox-tour/` and `verification/shield-beam-upgrade/` are their real-client
+  `verification/sandbox-tour/` and `verification/shield-bubble/` are their real-client
   screenshot harnesses.
 - `/voidcraftdev timescale <0.1-1.0>|reset` slows **Voidcraft's simulation, not the server**, for
   watching a fight: the whole P0–P10 pipeline runs only on the server ticks an integer accumulator
