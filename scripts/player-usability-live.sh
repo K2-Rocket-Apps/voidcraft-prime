@@ -125,7 +125,7 @@ simulationDistance:10
 narrator:0
 tutorialStep:none
 joinedFirstServer:true
-autoJump:false
+autoJump:true
 OPTIONS
 
 remember() { printf '%s=%s\n' "$1" "$2" >> "${state_file}"; }

@@ -283,11 +283,11 @@ public final class PlayerDriver {
         }
         client.player.setYRot((float) Math.toDegrees(Math.atan2(-dx, dz)));
         client.player.setXRot(10.0f);
+        // Walking, and nothing else: steps are climbed by Minecraft's own auto-jump (on in this
+        // run's options), which checks headroom before it jumps, as a player's client does. A
+        // harness that pressed jump whenever it touched something jumped into door lintels.
         client.options.keyUp.setDown(true);
         client.options.keySprint.setDown(false);
-        // Slow down on the last half metre so the player does not overshoot into a closed door.
-        client.options.keyShift.setDown(distance < 0.6);
-        client.options.keyJump.setDown(client.player.horizontalCollision && client.player.onGround());
         return null;
     }
 
