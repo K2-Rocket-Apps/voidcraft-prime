@@ -262,29 +262,39 @@ public final class TacticalConsolePanel {
 
     // --------------------------------------------------------------------------- command slots
 
+    /*
+     * The command bar fills the right column exactly: 46 + 13 + 18 + 56 + 13 + 20 + 26 + 22 wide with a
+     * two-pixel gap between keys is 228, the column's width. Each key is as wide as its widest label
+     * needs in Minecraft's own font plus the button's two-pixel inset either side (the sixteenth fire key's
+     * label is 42 pixels, the launch key's 52, point defence's automatic mode 22; a Unifont glyph such as
+     * the cycle key's arrow is at most 9): a label wider than that scrolls inside its button, which is how
+     * the launch key lost its first letter at 50 pixels wide. TacticalConsolePanelTest measures every label
+     * against its key with the glyph widths of the shipped ascii.png.
+     */
+
     /** @return the selected weapon's fire button ({@code Fire W1}), first on the right column's command bar */
     public static Slot fireSlot() {
-        return new Slot(RIGHT_X, commandBarY(), 44);
+        return new Slot(RIGHT_X, commandBarY(), 46);
     }
 
     /** @return the button that selects the next weapon for the fire button, beside it */
     public static Slot weaponCycleSlot() {
-        return new Slot(RIGHT_X + 46, commandBarY(), 12);
+        return new Slot(RIGHT_X + 48, commandBarY(), 13);
     }
 
     /** @return the button that fires every ready weapon, beside that */
     public static Slot fireAllSlot() {
-        return new Slot(RIGHT_X + 60, commandBarY(), 24);
+        return new Slot(RIGHT_X + 63, commandBarY(), 18);
     }
 
     /** @return the selected launcher's launch button ({@code Launch L1}) */
     public static Slot launchSlot() {
-        return new Slot(RIGHT_X + 86, commandBarY(), 50);
+        return new Slot(RIGHT_X + 83, commandBarY(), 56);
     }
 
     /** @return the button that selects the next launcher for the launch button, beside it */
     public static Slot launcherCycleSlot() {
-        return new Slot(RIGHT_X + 138, commandBarY(), 12);
+        return new Slot(RIGHT_X + 141, commandBarY(), 13);
     }
 
     /**
@@ -292,8 +302,8 @@ public final class TacticalConsolePanel {
      * @return one point-defense mode button, after the launch controls
      */
     public static Slot pointDefenseSlot(int index) {
-        int[] offsets = {152, 177, 203};
-        int[] widths = {23, 24, 24};
+        int[] offsets = {156, 178, 206};
+        int[] widths = {20, 26, 22};
         return new Slot(RIGHT_X + offsets[index], commandBarY(), widths[index]);
     }
 

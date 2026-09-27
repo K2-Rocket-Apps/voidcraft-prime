@@ -87,6 +87,25 @@ public final class ConsoleChrome {
     }
 
     /**
+     * Fits one line to a width with the panel's own font: unchanged when it fits, otherwise cut and
+     * ended with an ellipsis. Every console line that carries server-sent text is drawn through this or
+     * an equivalent, so a long line is cut at the panel's edge rather than drawn past it.
+     *
+     * @param font the panel's font
+     * @param text the line
+     * @param maxWidth the width it may take, in GUI pixels
+     * @return the line, fitted
+     */
+    public static Component fit(Font font, Component text, int maxWidth) {
+        if (font.width(text) <= maxWidth) {
+            return text;
+        }
+        String ellipsis = String.valueOf('\u2026');
+        String cut = font.plainSubstrByWidth(text.getString(), Math.max(0, maxWidth - font.width(ellipsis)));
+        return Component.literal(cut + ellipsis);
+    }
+
+    /**
      * Draws one labelled bar: the label above, the track and its fill below, banded into a {@link
      * ConsoleState} by {@link ConsoleBar#stateFor}. A colour-safe viewer additionally reads the
      * band's non-colour cue beside the label whenever the bar is not reading {@link

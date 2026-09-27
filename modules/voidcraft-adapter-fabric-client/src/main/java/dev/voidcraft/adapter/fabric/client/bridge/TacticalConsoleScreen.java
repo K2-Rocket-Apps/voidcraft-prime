@@ -11,7 +11,6 @@ import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
 import dev.voidcraft.client.tactical.FireFeedbackPresentation;
-import java.util.function.Supplier;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsolePalette;
@@ -188,7 +187,8 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         add(TacticalConsolePanel.releaseSlot(), "voidcraft.tactical.release_target",
                 "voidcraft.tactical.release_target.tooltip", BridgeStationBlockEntity.BUTTON_TACTICAL_RELEASE_TARGET);
         TacticalConsolePanel.Slot colourSlot = TacticalConsolePanel.shieldColourSlot();
-        shieldColourButton = addRenderableWidget(Button.builder(Component.empty(), button -> requestNextColour())
+        shieldColourButton = addRenderableWidget(ConsoleButton.command(Component.empty(),
+                        button -> requestNextColour())
                 .bounds(leftPos + colourSlot.x(), topPos + colourSlot.y(), colourSlot.width(),
                         TacticalConsolePanel.BUTTON_HEIGHT)
                 .build());
@@ -222,26 +222,20 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     private Button launcherCycleButton;
 
     /**
-     * A key that sends a fire or launch press. It answers the mouse only: a vanilla button keeps focus
-     * after a click and fires again on Space or Enter, so a key pressed with the console open would
-     * re-send the last Fire or Launch — a launch nobody meant, which is how a torpedo seemed to fire on its
-     * own. Every such press now reaches the seat's fire results, named by slot, too.
+     * A key that sends a fire or launch press. Like every command key here it answers the mouse only
+     * ({@link ConsoleButton}): a key pressed with the console open once re-sent the last Fire or Launch —
+     * a launch nobody meant, which is how a torpedo seemed to fire on its own. Every such press now
+     * reaches the seat's fire results, named by slot, too.
      */
     private Button firingButton(TacticalConsolePanel.Slot slot, Component label, Component tooltip,
             java.util.function.IntSupplier buttonId) {
-        Button button = new Button(leftPos + slot.x(), topPos + slot.y(), slot.width(),
-                TacticalConsolePanel.BUTTON_HEIGHT, label, pressed -> {
-                    if (minecraft != null && minecraft.gameMode != null) {
-                        minecraft.gameMode.handleInventoryButtonClick(menu.containerId, buttonId.getAsInt());
-                    }
-                }, Supplier::get) {
-            @Override
-            public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-                return false;
+        return ConsoleButton.command(label, pressed -> {
+            if (minecraft != null && minecraft.gameMode != null) {
+                minecraft.gameMode.handleInventoryButtonClick(menu.containerId, buttonId.getAsInt());
             }
-        };
-        button.setTooltip(Tooltip.create(tooltip));
-        return button;
+        }).bounds(leftPos + slot.x(), topPos + slot.y(), slot.width(), TacticalConsolePanel.BUTTON_HEIGHT)
+                .tooltip(Tooltip.create(tooltip))
+                .build();
     }
 
     /** How many weapon rows the seat's readiness report lists: the slots the fire key can cycle through. */
@@ -393,7 +387,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     }
 
     private Button addButton(TacticalConsolePanel.Slot slot, Component label, Component tooltip, int buttonId) {
-        return addRenderableWidget(Button.builder(label, b -> {
+        return addRenderableWidget(ConsoleButton.command(label, b -> {
             if (minecraft != null && minecraft.gameMode != null) {
                 minecraft.gameMode.handleInventoryButtonClick(menu.containerId, buttonId);
             }
@@ -502,7 +496,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         // ADR-0066 D5: from inside the hull, a believed position the eye cannot see directly is drawn
         // ghosted, so a bracket over a bulkhead — or over the main viewscreen's picture — is never read as
         // one on a ship in plain sight. The viewscreen's own picture carries the reticle on target.
-        lineOfSight.from(minecraft.gameRenderer.getMainCamera().getPosition());
+        lineOfSight.from(minecraft.gameRenderer.getMainCamera().getPosition(), currentShip());
         overlayDrawer.render(graphics, font, 0, 0, pose.get(), ScienceClientState.current(), locks,
                 ScienceClientState.tick(), accessibility, roundSpeed, ScienceClientState.ticksSinceReport(),
                 lineOfSight, -1);

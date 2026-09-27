@@ -26,6 +26,13 @@ import java.util.Objects;
  * or not it is still venting, the doors decompression last decided about with their state now, and
  * the intact equipment that is dark only because of damage upstream.
  *
+ * <p><b>Every cell here is measured from the seat's console.</b> Task, breach, door and unpowered rows
+ * carry the offset of their ship-local cell from the observing seat's own console cell, in whole blocks
+ * along the ship's axes (+Z bow, +X port, +Y dorsal), converted at one boundary
+ * ({@code DamageControlStationProjector.offset}); a shipyard cell means nothing to a crew member. The
+ * task rows share {@link DamageControlTaskProjection}'s shape with the decompression channel, whose
+ * cells are ship-local: the frame belongs to the projection that carries the row.
+ *
  * @param present whether this observer is entitled
  * @param tasks every open damage-control task this ship currently has, bounded
  * @param omittedTasks open tasks past {@link #MAX_TASKS}, counted and not carried

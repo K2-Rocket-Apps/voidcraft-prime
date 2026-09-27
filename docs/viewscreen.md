@@ -67,9 +67,9 @@ sections popping, and a first-person hand whose lighting flickered. What the pas
 | Shared state | What leaked | What the pass does now |
 |---|---|---|
 | "The main render target" | every rebind inside `renderLevel` put Minecraft's framebuffer back, so entities, translucent terrain, particles, clouds and every effect were drawn over the player's image | `Minecraft.getMainRenderTarget()` answers with the viewscreen's target while the pass runs (client mixin) |
-| Entity outlines, clouds | the outline target and the cloud mesh are window-sized and camera-cached | not drawn in the pass |
-| Shader lights, fog, clear colour | left in the hull camera's view space; the hand was lit from it | captured before, restored after |
-| Visibility graph (`prevCam*`, pending rebuild, compiled queue, translucency sort, frustum) | two cameras fought over one graph | the pass reads the player's graph through its own frustum and writes nothing; the player's next frame re-applies its own frustum (`SecondaryPassVisibility`) |
+| Entity outlines, clouds, the crosshair block outline | the outline target and the cloud mesh are window-sized and camera-cached; the block outline is the player's own crosshair target | not drawn in the pass |
+| Shader lights, fog, clear colour, underwater biome-fog easing | left in the hull camera's view space; the hand was lit from it; `FogRenderer.setupColor` reset or restarted the player's underwater fog easing | captured before, restored after (`FogRendererAccessor` for the easing) |
+| Visibility graph (`prevCam*` — vanilla's 8-block camera cell — pending and deferred rebuilds, compiled queue, translucency sort, frustum) | two cameras fought over one graph | the pass reads the player's graph through its own frustum and writes nothing; the player's next frame re-applies its own frustum (`SecondaryPassVisibility`) |
 | Cull frustum, compile camera, entity/block-entity dispatcher cameras | left pointing at the hull camera | restored |
 
 **What the picture now shows.** Effects are drawn into the viewscreen from the hull camera: enemy

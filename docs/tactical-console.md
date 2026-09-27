@@ -121,9 +121,15 @@ or locked — blind fire — and strikes whatever its line meets.
 ready, so each says why). The keys send a slot (`BUTTON_TACTICAL_WEAPON_SLOT_BASE + slot - 1`,
 `BUTTON_TACTICAL_LAUNCHER_SLOT_BASE + slot - 1`, `BUTTON_TACTICAL_FIRE_ALL`), and the server resolves
 it through `ArmamentSlots` — the one numbering the readiness rows use, ordered by component key — so
-the key labelled W2 fires the row labelled W2, before and after a restart. The firing keys answer the
-mouse only: a vanilla button kept focus after a click and pressed itself again on Space or Enter,
-which re-sent the last Launch while the console was open.
+the key labelled W2 fires the row labelled W2, before and after a restart. The firing keys — and every
+other key on a bridge console that sends the ship a command (Next target, Release, point defence,
+overcharge, shield colour, every Helm key including Emergency Stop, Engineering and Science) — answer
+the mouse only (`ConsoleButton`): a vanilla button kept focus after a click and pressed itself again on
+Space or Enter, which re-sent the last Launch, or the last Emergency Stop, while the console was open.
+Tab, the arrow keys, `E` and `Esc` behave as before. Every key on the command bar is as wide as its
+widest label needs in Minecraft's own font (a label wider than its button scrolls inside it, which is
+how Launch once lost its first letter); `TacticalConsolePanelTest` measures each label against its key
+with the glyph widths of the game's own `ascii.png` (`VanillaFontWidths`).
 
 ## Firing feedback
 

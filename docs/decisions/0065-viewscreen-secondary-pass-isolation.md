@@ -78,12 +78,16 @@ image (`ViewscreenWorldRenderer.finish`).
 
 `SecondaryPassVisibility` (engine-free, unit-tested) brackets the nested `renderLevel`:
 
-- **Before:** `prevCamX/Y/Z` are set to the hull camera's own floored position, so it requests no
-  rebuild; a pending rebuild the main view asked for is set aside; `x/y/zTransparentOld` are set to the
+- **Before:** `prevCamX/Y/Z` are set to the hull camera's own 8-block cell — `Math.floor(camera / 8.0)`,
+  which is what 1.20.1's `setupRender` compares, not the floored block position an earlier revision
+  primed (that asked for a full rebuild from the hull camera on every pass) — so it requests no
+  rebuild; a pending rebuild the main view asked for, and any deferred-rebuild deadline
+  (`nextFullUpdateMillis`, which `setupRender` turns into a rebuild once it expires), are set aside; `x/y/zTransparentOld` are set to the
   hull camera's position, so it re-sorts nothing; the compiled-section queue is drained aside; and the
   rotation is made unequal to anything (`NaN`), so the pass applies its own frustum to the **main
   view's** graph.
-- **After:** all of those are put back, the set-aside rebuild request is honoured, the queue refilled,
+- **After:** all of those are put back, the set-aside rebuild request and deadline are honoured (a
+  deadline the pass itself set is dropped), the queue refilled,
   and the rotation again made unequal to anything, so the main view's next `setupRender` re-applies its
   own frustum. Re-applying the frustum clears the in-frustum list, which is what makes Valkyrien Skies
   drop the ship sections it added for the hull camera and add them again for the player's

@@ -15,7 +15,6 @@ import dev.voidcraft.model.propulsion.ActuatorExclusionSummary;
 import dev.voidcraft.model.propulsion.PropulsionFaultCode;
 import java.util.Optional;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -76,7 +75,7 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         attitude(left + 60, top + 3 * pitch, HelmManeuvers.PITCH_DOWN);
         attitude(left + 110, top + 3 * pitch, HelmManeuvers.ROLL_LEFT);
         attitude(left + 160, top + 3 * pitch, HelmManeuvers.ROLL_RIGHT);
-        addRenderableWidget(Button.builder(
+        addRenderableWidget(ConsoleButton.command(
                 Component.translatable(HelmManeuvers.EMERGENCY_STOP.translationKey()), b -> {
                     if (minecraft != null && minecraft.gameMode != null) {
                         minecraft.gameMode.handleInventoryButtonClick(
@@ -94,7 +93,7 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
     }
 
     private void key(int x, int y, int width, HelmManeuvers.Key key) {
-        addRenderableWidget(Button.builder(Component.translatable(key.translationKey()), b -> {
+        addRenderableWidget(ConsoleButton.command(Component.translatable(key.translationKey()), b -> {
             if (minecraft != null && minecraft.gameMode != null) {
                 minecraft.gameMode.handleInventoryButtonClick(menu.containerId, key.buttonId());
             }

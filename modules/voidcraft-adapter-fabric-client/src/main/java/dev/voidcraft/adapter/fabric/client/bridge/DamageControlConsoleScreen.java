@@ -109,7 +109,7 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
             boolean truncated = totalTasks > MAX_DISPLAY_TASKS || tasks.size() < totalTasks;
             int listed = truncated ? Math.min(tasks.size(), MAX_DISPLAY_TASKS - 1) : tasks.size();
             for (int i = 0; i < listed; i++) {
-                ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, taskLine(tasks.get(i)), left,
+                ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, fitted(taskLine(tasks.get(i))), left,
                         topPos + TASKS_START_OFFSET + i * ROW);
             }
             if (truncated) {
@@ -132,11 +132,12 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
 
     private void section(GuiGraphics graphics, AccessibilityConfig accessibility, String titleKey,
             List<DamageControlPresentation.Line> lines, int left, int labelOffset, int startOffset) {
-        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, Component.translatable(titleKey), left,
+        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, fitted(Component.translatable(titleKey)), left,
                 topPos + labelOffset);
         for (int i = 0; i < lines.size(); i++) {
             DamageControlPresentation.Line line = lines.get(i);
-            ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, TacticalConsolePanel.componentOf(line.text()),
+            ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
+                    fitted(TacticalConsolePanel.componentOf(line.text())),
                     left, topPos + startOffset + i * ROW,
                     line.state() == ConsoleState.NORMAL
                             ? ConsolePalette.textArgb(ConsoleTypography.LABEL)
@@ -144,10 +145,18 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
         }
     }
 
+    /** A line cut to the panel's inner width with the client's own font, so nothing runs off its edge. */
+    private Component fitted(Component line) {
+        return ConsoleChrome.fit(font, line, imageWidth - 2 * ConsoleSpacing.PANEL_PADDING);
+    }
+
     private static Component taskLine(DamageControlTaskProjection task) {
         int severityPercent = (int) Math.round(task.severity() * 100.0);
-        return Component.translatable("voidcraft.damagecontrol.task_line",
-                task.kind(), task.cellX(), task.cellY(), task.cellZ(), severityPercent);
+        // The server sends the task's offset from this seat's console; it is worded along the ship's axes.
+        return Component.translatable("voidcraft.damagecontrol.task_line", task.kind(),
+                TacticalConsolePanel.componentOf(
+                        DamageControlPresentation.position(task.cellX(), task.cellY(), task.cellZ())),
+                severityPercent);
     }
 
     private static Optional<BridgeReadoutProjection> currentReadout(Optional<Long> aboard) {

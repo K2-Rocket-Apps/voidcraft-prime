@@ -11,11 +11,14 @@ import dev.voidcraft.contract.component.ObserverRelation;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
 import dev.voidcraft.contract.station.StationSessionProjection;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.station.StationDescriptor;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.replication.station.StationProjector;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Composes one seat's whole bridge readout from the four projectors that already decide what that
@@ -92,9 +95,17 @@ public final class BridgeReadoutProjector {
                 science.project(sources.components(), ship, observer.sensorsPermitted());
         DamageControlStationProjection damageControlProjection;
         try {
-            damageControlProjection = damageControl.project(
-                    sources.hazards(), sources.repairs(), sources.decompression(), sources.breaches(),
-                    sources.condition(), ship, observer.damageControlPermitted());
+            // Damage Control words every position as an offset from the seat's own console. A seat
+            // whose console the registry no longer holds has nowhere to measure from, and is shown no
+            // positions rather than shipyard cells.
+            Optional<BlockCell> console = sources.registry().descriptor(observer.station())
+                    .filter(descriptor -> descriptor.ship().equals(ship))
+                    .map(StationDescriptor::cell);
+            damageControlProjection = console.isEmpty()
+                    ? DamageControlStationProjection.omitted()
+                    : damageControl.project(
+                            sources.hazards(), sources.repairs(), sources.decompression(), sources.breaches(),
+                            sources.condition(), ship, console.get(), observer.damageControlPermitted());
         } catch (RuntimeException refused) {
             // ADR-0068: one member that cannot be projected costs the seat that member, never the
             // whole readout — which carries the ship's condition every console shows.

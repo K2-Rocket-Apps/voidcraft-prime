@@ -6,6 +6,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import com.mojang.blaze3d.shaders.FogShape;
+import dev.voidcraft.adapter.fabric.client.mixin.FogRendererAccessor;
 import dev.voidcraft.adapter.fabric.client.mixin.LevelRendererAccessor;
 import dev.voidcraft.adapter.fabric.client.mixin.RenderSystemAccessor;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
@@ -128,11 +129,13 @@ final class ViewscreenWorldRenderer {
                     SECONDARY_INVERSE_VIEW_ROTATION.set(SECONDARY_POSES.last().normal()).invert());
             client.levelRenderer.prepareCullFrustum(
                     SECONDARY_POSES, SECONDARY_CAMERA.getPosition(), SECONDARY_PROJECTION);
+            // renderBlockOutline is false: the outline is the player's crosshair target, which has no
+            // place in a picture taken by a hull camera.
             client.levelRenderer.renderLevel(
                     SECONDARY_POSES,
                     partialTick,
                     System.nanoTime(),
-                    true,
+                    false,
                     SECONDARY_CAMERA,
                     client.gameRenderer,
                     client.gameRenderer.lightTexture(),
@@ -265,9 +268,11 @@ final class ViewscreenWorldRenderer {
     /**
      * Render-thread state a level render writes and nothing restores: the shader light directions
      * (view space, so the hand drawn after the pass was lit from the hull camera's frame), the shader
-     * fog colour and range, the clear colour, the cull frustum, the chunk compiler's camera (which
-     * orders compiles and sorts newly built translucent geometry), and the entity and block-entity
-     * dispatchers' cameras (name tags and billboards face whichever camera prepared them last).
+     * fog colour and range, {@code FogRenderer}'s underwater biome-fog easing (target, previous and
+     * change time, which {@code setupColor} resets or restarts for the hull camera), the clear colour,
+     * the cull frustum, the chunk compiler's camera (which orders compiles and sorts newly built
+     * translucent geometry), and the entity and block-entity dispatchers' cameras (name tags and
+     * billboards face whichever camera prepared them last).
      */
     private static final class SharedState {
         private final Vector3f light0 = new Vector3f();
@@ -277,6 +282,9 @@ final class ViewscreenWorldRenderer {
         private float fogStart;
         private float fogEnd;
         private FogShape fogShape;
+        private int targetBiomeFog;
+        private int previousBiomeFog;
+        private long biomeChangedTime;
         private Frustum cullingFrustum;
         private Vec3 compileCamera;
 
@@ -289,6 +297,9 @@ final class ViewscreenWorldRenderer {
             fogStart = RenderSystem.getShaderFogStart();
             fogEnd = RenderSystem.getShaderFogEnd();
             fogShape = RenderSystem.getShaderFogShape();
+            targetBiomeFog = FogRendererAccessor.voidcraft$targetBiomeFog();
+            previousBiomeFog = FogRendererAccessor.voidcraft$previousBiomeFog();
+            biomeChangedTime = FogRendererAccessor.voidcraft$biomeChangedTime();
             cullingFrustum = level.voidcraft$cullingFrustum();
             ChunkRenderDispatcher compiler = level.voidcraft$chunkRenderDispatcher();
             compileCamera = compiler == null ? null : compiler.getCameraPosition();
@@ -302,6 +313,9 @@ final class ViewscreenWorldRenderer {
             if (fogShape != null) {
                 RenderSystem.setShaderFogShape(fogShape);
             }
+            FogRendererAccessor.voidcraft$setTargetBiomeFog(targetBiomeFog);
+            FogRendererAccessor.voidcraft$setPreviousBiomeFog(previousBiomeFog);
+            FogRendererAccessor.voidcraft$setBiomeChangedTime(biomeChangedTime);
             RenderSystem.clearColor(clearColour[0], clearColour[1], clearColour[2], clearColour[3]);
             level.voidcraft$setCullingFrustum(cullingFrustum);
             ChunkRenderDispatcher compiler = level.voidcraft$chunkRenderDispatcher();
@@ -367,6 +381,16 @@ final class ViewscreenWorldRenderer {
         @Override
         public void needsFullUpdate(boolean value) {
             level.voidcraft$setNeedsFullRenderChunkUpdate(value);
+        }
+
+        @Override
+        public long nextFullUpdateMillis() {
+            return level.voidcraft$nextFullUpdateMillis().get();
+        }
+
+        @Override
+        public void nextFullUpdateMillis(long value) {
+            level.voidcraft$nextFullUpdateMillis().set(value);
         }
 
         @Override

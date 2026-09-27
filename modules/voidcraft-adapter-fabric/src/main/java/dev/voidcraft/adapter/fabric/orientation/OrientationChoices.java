@@ -30,8 +30,12 @@ import net.minecraft.world.level.block.state.properties.Property;
  */
 public final class OrientationChoices {
 
-    /** How far a player may move from where they opened the dialog before it closes, in metres. */
-    public static final double MAXIMUM_DRIFT_METRES = 6.0;
+    /**
+     * How far a player may be from the block, measured to where the block is <em>now</em>, before the
+     * dialog closes: vanilla's container distance. Aboard a ship the block's current world position
+     * moves with her, so a player standing beside it while she flies stays in reach.
+     */
+    public static final double MAXIMUM_REACH_METRES = 8.0;
 
     private OrientationChoices() {
     }

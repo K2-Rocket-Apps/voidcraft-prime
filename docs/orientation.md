@@ -18,8 +18,10 @@ the helmsman's left (ADR-0062); dorsal is up. On the ground they are compass poi
 directional block's item tooltip says how to open the dialog.
 
 A press is decided by the server: it re-reads the block the dialog opened on, refuses a side the
-block does not allow, and refuses a player who may not build there or has walked more than six
-metres away. It then sets the block state exactly as placing the block that way would have, and
+block does not allow, and refuses a player who may not build there or is more than eight metres
+(vanilla's container distance) from where the block is **now** — aboard a flying ship, the block's
+current world position through her live frame, so the dialog stays open however far she travels
+while you stand beside it. It then sets the block state exactly as placing the block that way would have, and
 discovery re-authors the component's axis (ADR-0046) — so a turned mount fires the new way on its
 next shot, and a turned nozzle pushes the new way on the next solve. Nothing else about the
 component changes: its health, charge and power are its own.

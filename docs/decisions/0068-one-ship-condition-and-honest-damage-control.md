@@ -172,7 +172,13 @@ The derivation never walks a ship's components.
 - **Unpowered:** the intact equipment offline because of damage elsewhere, and why.
 
 The console draws four sections from it: Open Tasks, Hull Breaches, Bulkheads, and "Offline: Damage
-Elsewhere". Wire cost at the caps is about 0.6 KiB more, inside the readout's 12 KiB ceiling
+Elsewhere". **Positions are measured from the seat's console.** Every cell the projection carries is
+converted in `DamageControlStationProjector.offset` into the offset from the observing seat's own
+console cell (resolved from the station registry), along the ship's axes, and the console words it as
+"12 fwd, 3 port, 1 down" (`DamageControlPresentation.position`). An earlier revision printed raw
+shipyard cells — "Breach at (-28671990, 66, 12290046)" — which no crew member can use. A seat whose
+console the registry no longer holds is sent no Damage Control detail rather than shipyard cells. Every
+line is fitted to the panel's width with the client's font (`ConsoleChrome.fit`). Wire cost at the caps is about 0.6 KiB more, inside the readout's 12 KiB ceiling
 (`BridgeReadoutPacketTest`).
 
 **Hardening:**

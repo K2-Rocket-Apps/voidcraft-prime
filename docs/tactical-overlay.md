@@ -219,8 +219,11 @@ bulkhead), but drawn over the viewscreen's picture it reads as a bracket on the 
 (ADR-0066 D5):
 
 - **Line of sight.** Each positioned mark asks whether a short ray from the eye (from 1.5 m, past the
-  console; to 64 m, past any hull; visual shapes, so a glass window does not block) hits a block —
-  Valkyrien Skies' `Level.clip` includes ship blocks. A blocked mark is **ghosted**: drawn where the
+  console; to 64 m, past any hull; visual shapes, so a glass window does not block) hits a block of
+  **your own hull**. Valkyrien Skies' `Level.clip` hits every ship's blocks, so the first block on the
+  ray is checked against the ship carrying you (`OverlayLineOfSight.occludes`): the target's own plating,
+  another ship, or terrain does not ghost a mark, and a ship in plain sight inside 64 m keeps its pip.
+  A blocked mark is **ghosted**: drawn where the
   contact is believed to be, at 35 % opacity, broken, with no lead pip, and with no tag unless it is the
   designated target. The view says *Faint marks are behind the hull; the main viewscreen shows them on
   target*.
