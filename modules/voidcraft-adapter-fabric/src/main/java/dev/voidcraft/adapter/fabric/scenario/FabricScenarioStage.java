@@ -377,6 +377,16 @@ public final class FabricScenarioStage implements ScenarioStage {
         return Optional.of(snapshot);
     }
 
+    @Override
+    public Optional<WorldPoint> observerPosition(UUID player, DimensionKey dimension) {
+        ServerPlayer online = server.getPlayerList().getPlayer(player);
+        ServerLevel level = level(dimension);
+        if (online == null || level == null || online.serverLevel() != level) {
+            return Optional.empty();
+        }
+        return Optional.of(new WorldPoint(online.getX(), online.getY(), online.getZ()));
+    }
+
     private static ObserverSnapshot snapshotOf(ServerPlayer online) {
         ResourceLocation dimension = online.serverLevel().dimension().location();
         return new ObserverSnapshot(online.getUUID(),

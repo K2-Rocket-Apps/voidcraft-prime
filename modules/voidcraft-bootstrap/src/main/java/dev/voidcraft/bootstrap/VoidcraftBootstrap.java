@@ -1271,7 +1271,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             stationGateway, stations, bridgeStatus, registry, power, allocation, reactors,
                             shields, propulsion, projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts,
                             ships.directory(), ships.state(), ships.blocks(), protection, scenarioCrew,
-                            scenarioDamage, ships::tick),
+                            scenarioDamage, airlocks, ships::tick),
                     new FabricScenarioStage(server, new ScenarioShipFactory() {
                         @Override
                         public ScenarioStage.PlateTicket spawnPlate(

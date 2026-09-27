@@ -212,13 +212,17 @@ final class ScenarioHarness {
             ScenarioHulls.HELM_CONSOLE, StationRoles.HELM,
             ScenarioHulls.TACTICAL_CONSOLE, StationRoles.TACTICAL,
             ScenarioHulls.ENGINEERING_CONSOLE, StationRoles.ENGINEERING,
-            ScenarioHulls.DAMAGE_CONTROL_CONSOLE, StationRoles.DAMAGE_CONTROL);
+            ScenarioHulls.DAMAGE_CONTROL_CONSOLE, StationRoles.DAMAGE_CONTROL,
+            EndeavourHull.SCIENCE_CONSOLE, StationRoles.SCIENCE,
+            EndeavourHull.CAPTAIN_CONSOLE, StationRoles.CAPTAIN);
 
     static final Map<StationRole, ControlSharing> SHARING = Map.of(
             StationRoles.HELM, ControlSharing.EXCLUSIVE,
             StationRoles.TACTICAL, ControlSharing.EXCLUSIVE,
             StationRoles.ENGINEERING, ControlSharing.SHARED,
-            StationRoles.DAMAGE_CONTROL, ControlSharing.SHARED);
+            StationRoles.DAMAGE_CONTROL, ControlSharing.SHARED,
+            StationRoles.SCIENCE, ControlSharing.SHARED,
+            StationRoles.CAPTAIN, ControlSharing.EXCLUSIVE);
 
     /**
      * Nobody stands in a scenario's ships: the crews hold server seats and have no bodies, so there
@@ -549,7 +553,7 @@ final class ScenarioHarness {
         systems = new ScenarioSystems(
                 stationGateway, stations, bridgeStatus, registry, power, allocation, reactors, shields, propulsion,
                 projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts, world.directory(), world.state(),
-                world.blocks(), protection, roster, scenarioDamage, world::tick);
+                world.blocks(), protection, roster, scenarioDamage, airlocks, world::tick);
     }
 
     TickStamp tick() {

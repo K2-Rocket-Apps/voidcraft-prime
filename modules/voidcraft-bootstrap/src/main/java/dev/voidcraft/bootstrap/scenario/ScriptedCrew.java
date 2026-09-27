@@ -329,6 +329,29 @@ public final class ScriptedCrew {
         return closed;
     }
 
+    /**
+     * Stands one crew member down: releases their lease, closes their seat and discharges them, so
+     * the console is free for a player to take.
+     *
+     * @param seat the seat
+     * @param now the tick
+     * @return whether the seat was open
+     */
+    public boolean release(CrewSeat seat, dev.voidcraft.model.time.TickStamp now) {
+        Objects.requireNonNull(seat, "seat");
+        if (!seats.remove(seat)) {
+            return false;
+        }
+        if (seat.leased()) {
+            systems.gateway().release(seat.session(), now);
+        }
+        boolean closed = systems.gateway().closeSession(seat.session(), now);
+        systems.roster().discharge(seat.actor());
+        drains.remove(seat.session());
+        record(seat.name() + " stood down from " + seat.station().id());
+        return closed;
+    }
+
     /** @return the last actions, oldest first; bounded */
     public List<String> history() {
         return List.copyOf(history);

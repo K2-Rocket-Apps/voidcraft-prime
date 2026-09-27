@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.bridge.BridgeStatusSource;
 import dev.voidcraft.application.damage.DamageProtectionRuntime;
 import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.domain.alert.ShipAlertSystem;
+import dev.voidcraft.domain.atmosphere.AirlockSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.lock.LockRegistry;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
@@ -52,6 +53,7 @@ import java.util.function.Supplier;
  * @param protection damage claims, where a run scopes its own
  * @param roster the scripted crew physical repair admits
  * @param damage committed damage against the ships a run watches
+ * @param airlocks airlock cycles, which a scenario requests the way {@code /voidcraftdev airlock} does
  * @param clock the current server tick
  */
 public record ScenarioSystems(
@@ -75,6 +77,7 @@ public record ScenarioSystems(
         DamageProtectionRuntime protection,
         ScenarioCrewRoster roster,
         ScenarioDamageLedger damage,
+        AirlockSystem airlocks,
         Supplier<TickStamp> clock) {
 
     public ScenarioSystems {
@@ -98,6 +101,7 @@ public record ScenarioSystems(
         Objects.requireNonNull(protection, "protection");
         Objects.requireNonNull(roster, "roster");
         Objects.requireNonNull(damage, "damage");
+        Objects.requireNonNull(airlocks, "airlocks");
         Objects.requireNonNull(clock, "clock");
     }
 
