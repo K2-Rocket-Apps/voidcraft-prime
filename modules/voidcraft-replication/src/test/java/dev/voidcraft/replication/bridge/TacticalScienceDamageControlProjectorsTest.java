@@ -150,7 +150,8 @@ class TacticalScienceDamageControlProjectorsTest {
         assertEquals(Optional.of(ShieldColour.BLUE), projector.project(shields, Optional.empty(), ship, true).colour());
         long revision = shields.snapshot(ship).orElseThrow().revision();
         shields.setColour(ship, revision, ShieldColour.GREEN).orElseThrow();
-        assertEquals(Optional.of(ShieldColour.GREEN), projector.project(shields, Optional.empty(), ship, true).colour());
+        assertEquals(Optional.of(ShieldColour.GREEN),
+                projector.project(shields, Optional.empty(), ship, true).colour());
         assertEquals(Optional.empty(), projector.project(shields, Optional.empty(), ship, false).colour(),
                 "a seat without SHIELDS is told nothing about the field, its colour included");
     }
