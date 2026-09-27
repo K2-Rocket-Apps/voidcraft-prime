@@ -52,14 +52,17 @@ one gravity straight up in the world, on top of whatever the key asks for, so:
   climb or sink rate out (live: without it one Up press left her climbing at 36 m/s through two
   thousand metres). Horizontal speed still coasts. **Down** lets gravity take her down (nothing pushes
   down); **Emergency Stop** damps her to rest in the air.
-- **Turning keys turn her at a steady rate** (about 14° a second) while held, rather than spinning her
+- **Yaw keys turn her at a steady rate** (about 14° a second) while held, rather than spinning her
   up for as long as the key is down (live: a held Yaw Left reached 42° a second and carried the pilot
   out of reach of the Helm).
+- **Pitch and roll keys tilt her, to 20° at most**, and hold that tilt while the key is down; let go
+  and she levels (live: a rate command held for two seconds put her at 59° nose-up and her pilot
+  slid off the Helm).
 - A pilot who stands up from the Helm leaves a flying ship **holding station** (stick centred,
   velocity damped, weight carried) instead of falling; a ship that never lifted off stays idle.
 - **She keeps herself level.** In hover, every axis you are not pressing is held: pitch and roll are
-  brought back to level (world-up), and yaw is damped. Hold Pitch Up and she pitches; let go and she
-  levels. Without this a climb tipped over on the small torque left between the solve's centre of mass
+  brought back to level (world-up), and yaw is damped. Hold Pitch Up and she pitches to 20°; let go and
+  she levels. Without this a climb tipped over on the small torque left between the solve's centre of mass
   and the one Valkyrien Skies integrates about (live: 37° in a four-second climb, then over on her
   back). When the thrusters cannot give everything at once, attitude comes first, then weight
   support, then the maneuver you asked for.

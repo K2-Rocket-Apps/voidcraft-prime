@@ -80,6 +80,13 @@ allocator correctly returned zero throttle, `INFEASIBLE`. Two further defects sa
   commands a turn rate, `HOVER_TURN_RADIANS_PER_SECOND` = 0.25 rad/s, through the angular damping gain,
   instead of an unbounded acceleration: a held Yaw Left had reached 0.74 rad/s and carried the pilot out
   of the Helm's reach, so the next key was refused `WRONG_CONTEXT`.
+- **D8. Hover pitch and roll fly by angle.** Live run 10 found the rate command still wrong for pitch:
+  a Pitch Up held for two seconds took the Endeavour to 59° nose-up, her pilot slid out of reach, and
+  she went over. Under hover a held pitch or roll key now sets a target tilt,
+  `HOVER_MAX_TILT_RADIANS` = 20°, and the same PD that levels her holds her there; releasing the key
+  sets the target back to level. Yaw keeps D7's rate. `EndeavourLevelFlightTest` holds Pitch Up for
+  four seconds on her own blocks and inertia, and asserts she tilts more than 10° and less than 25°,
+  then levels within fifteen seconds of release with under 4° of overshoot.
 
 ## Consequences
 

@@ -85,8 +85,8 @@ public final class FlightController {
             }
         }
         if (assists.hover() && !assists.damping()) {
-            // Hover flies attitude by rate: the stick's axes turn her at a steady rate, the rest are
-            // held level (see stabilise), replacing the stick's raw acceleration.
+            // Hover flies attitude for the pilot: pitch and roll by angle, yaw by rate, and whatever
+            // is not pressed held level (see stabilise), replacing the stick's raw acceleration.
             angular = stabilise(frame, angularVelocity, intent.rotation(), gains);
             if (intent.translation().y() == 0.0) {
                 linear = linear.plus(holdAltitude(frame, linearVelocity, gains));
@@ -127,9 +127,9 @@ public final class FlightController {
      * Live, the Endeavour went from level to 37 degrees nose-up in a four-second climb and over on her
      * back by the next key, with the allocator asking 20 kN·m against a 0.15 rad/s pitch. So on each
      * of pitch and roll the pilot is not pressing, this asks her ship-up axis back toward the world's
-     * up (proportional on the tilt, derivative on the rate), and on yaw it damps the rate. An axis the
-     * pilot is pressing turns her at {@link #HOVER_TURN_RADIANS_PER_SECOND} in the stick's direction;
-     * release it and she levels.
+     * up (proportional on the tilt, derivative on the rate), and on yaw it damps the rate. A held pitch or
+     * roll key tilts her to {@link #HOVER_MAX_TILT_RADIANS} and holds it; a held yaw key turns her at
+     * {@link #HOVER_TURN_RADIANS_PER_SECOND}. Release a key and she levels, or stops turning.
      *
      * @param frame the tick's frame
      * @param angularVelocity the hull's angular velocity on ship axes
@@ -147,16 +147,24 @@ public final class FlightController {
                 : axis.scaled(angle / sine);
         double kp = gains.headingProportionalPerSecondSquared();
         double kd = gains.dampingAngularPerSecond();
-        double pitch = stick.x() != 0.0
-                ? turn(stick.x(), angularVelocity.x(), kd) : kp * level.x() - kd * angularVelocity.x();
+        // Pitch and roll fly by angle: a held key tilts her to HOVER_MAX_TILT and holds it there, a
+        // released one levels her (the target tilt is zero). Yaw flies by rate.
+        double pitch = kp * (stick.x() * HOVER_MAX_TILT_RADIANS + level.x()) - kd * angularVelocity.x();
         double yaw = stick.y() != 0.0 ? turn(stick.y(), angularVelocity.y(), kd) : -kd * angularVelocity.y();
-        double roll = stick.z() != 0.0
-                ? turn(stick.z(), angularVelocity.z(), kd) : kp * level.z() - kd * angularVelocity.z();
+        double roll = kp * (stick.z() * HOVER_MAX_TILT_RADIANS + level.z()) - kd * angularVelocity.z();
         return new ModelVector(pitch, yaw, roll);
     }
 
     /**
-     * The most a hovering hull is turned by a held key, in rad/s: about fourteen degrees a second.
+     * The most a hovering hull is tilted by a held pitch or roll key: twenty degrees. Live, a rate
+     * command held for two seconds put the Endeavour at 59 degrees nose-up; her pilot slid away from the
+     * Helm, the next key was refused, and she went over. A deck at twenty degrees is still one crew can
+     * stand on.
+     */
+    public static final double HOVER_MAX_TILT_RADIANS = Math.toRadians(20.0);
+
+    /**
+     * The most a hovering hull is turned by a held yaw key, in rad/s: about fourteen degrees a second.
      * A key that asked for acceleration instead spun the Endeavour up to 0.74 rad/s in three seconds
      * live, which carried her pilot out of reach of the Helm (WRONG_CONTEXT on the next key) and took a
      * held Pitch Up past 30 degrees.

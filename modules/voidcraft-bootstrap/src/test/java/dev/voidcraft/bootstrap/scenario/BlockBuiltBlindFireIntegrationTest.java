@@ -109,6 +109,37 @@ class BlockBuiltBlindFireIntegrationTest {
     }
 
     @Test
+    void aBrokenEmittersFieldHoldsWhileItDecaysAndThenTheShotsReachTheHull() {
+        // Live, the first shot after the defender's emitter block was broken was answered HIT SHIELD.
+        // That is ADR-0021 D2: a face that loses its last emitter keeps a residual field that decays,
+        // and the seat is told truthfully what it struck while it lasts.
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey attacker = attacker(harness, BlockFacing.SOUTH);
+        ShipKey defender = defender(harness, true);
+        ScenarioReadouts read = new ScenarioReadouts(harness.systems);
+        harness.runUntil(null, 1_200, () -> faceCharged(read, defender) && beamReady(read, attacker));
+        SessionKey seat = seatAtTactical(harness, attacker);
+
+        BlockCell centre = centreOf(harness, defender);
+        harness.world.authorBlockChange(defender, new dev.voidcraft.model.block.BlockMutation.RemoveBlock(
+                centre.offset(EMITTER.x(), EMITTER.y(), EMITTER.z())));
+        harness.runUntil(null, 2, () -> false);
+        assertTrue(aft(read, defender).emitters().isEmpty(), "the broken emitter left its face: "
+                + read.shieldSummary(defender));
+        double residual = aft(read, defender).charge();
+        assertTrue(residual > 0.0, "the field does not vanish the tick its emitter does");
+        FireResult held = fire(harness, read, attacker, seat);
+        assertEquals(FireOutcome.HIT_SHIELD, held.outcome(), "the residual field still holds: " + held);
+
+        harness.runUntil(null, 2_400, () -> aft(read, defender).charge() <= 0.0);
+        assertEquals(0.0, aft(read, defender).charge(), "with nothing projecting it, the field decays away");
+        // The wait outlasted the idle seat; the gunner sits back down.
+        FireResult result = fire(harness, read, attacker, seatAtTactical(harness, attacker, 2));
+        assertEquals(FireOutcome.HIT_HULL, result.outcome(), "and then the shots reach the hull: " + result);
+        assertEquals(Optional.empty(), result.face(), result.toString());
+    }
+
+    @Test
     void aBlindShotAtAnUnshieldedShipDamagesItsHullDirectly() {
         ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
         ShipKey attacker = attacker(harness, BlockFacing.SOUTH);
@@ -270,9 +301,13 @@ class BlockBuiltBlindFireIntegrationTest {
 
     /** A seat in the player's identity at the ship's Tactical console, as a right-click takes one. */
     private static SessionKey seatAtTactical(ScenarioHarness harness, ShipKey ship) {
+        return seatAtTactical(harness, ship, 1);
+    }
+
+    private static SessionKey seatAtTactical(ScenarioHarness harness, ShipKey ship, int generation) {
         harness.runUntil(null, 40, () -> !harness.stations.stationsOf(ship, StationRoles.TACTICAL).isEmpty());
         var station = harness.stations.stationsOf(ship, StationRoles.TACTICAL).get(0);
-        SessionKey session = new SessionKey(7_331L, 1);
+        SessionKey session = new SessionKey(7_331L, generation);
         harness.stationGateway.openSession(session, ActorKeys.fromUuid(PLAYER), harness.world.handleOf(ship),
                 station.id(), StationAccessMode.SERVER, harness.tick()).orElseThrow();
         harness.stationGateway.acquire(session, harness.tick()).orElseThrow();

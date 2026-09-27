@@ -80,6 +80,47 @@ class EndeavourLevelFlightTest {
                 "and not turning: " + spin);
     }
 
+    @Test
+    void aHeldPitchKeyTiltsHerTwentyDegreesAndNoFurtherAndSheLevelsWhenItIsReleased() {
+        ScenarioHarness harness = new ScenarioHarness();
+        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        ScenarioManager manager = new ScenarioManager(
+                new ScenarioRegistry().register(new SandboxScenario()), harness.systems, stage);
+        harness.step(null);
+        manager.start("sandbox", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER)));
+        ScenarioRun run = manager.active().orElseThrow();
+        harness.runUntil(manager, 6_000, () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());
+        ScenarioContext ctx = run.context();
+        ScenarioShip endeavour = ctx.ship(SandboxScenario.ENDEAVOUR);
+        CrewSeat helm = ctx.crew().seat("player at Helm", endeavour, StationRoles.HELM, true);
+        harness.world.recentreOnBlocks(endeavour.key(), KG_PER_BLOCK);
+        harness.world.setMomentOfInertia(endeavour.key(), inertiaOfBlocks());
+        harness.world.integrateRotation(true);
+        // Live: a two-second Pitch Up took her to 59 degrees, her pilot slid off the Helm, and she
+        // went over. Held for four seconds here, she stops at the tilt limit.
+        ctx.crew().helm(helm, HelmManeuvers.PITCH_UP);
+        double worst = 0.0;
+        for (int tick = 0; tick < 80; tick++) {
+            harness.runUntil(manager, 1, () -> false);
+            worst = Math.max(worst, tiltDegrees(frame(harness, endeavour)));
+        }
+        assertTrue(worst > 10.0, "Pitch Up pitches her: " + worst + " deg");
+        assertTrue(worst < 25.0, "and no further than a deck crew can stand on: " + worst + " deg");
+        // Released, she levels: past one overshoot of a few degrees, within fifteen seconds.
+        ctx.crew().helm(helm, HelmManeuvers.ALL_STOP);
+        double overshoot = 0.0;
+        for (int tick = 0; tick < 300; tick++) {
+            harness.runUntil(manager, 1, () -> false);
+            if (tick > 150) {
+                overshoot = Math.max(overshoot, tiltDegrees(frame(harness, endeavour)));
+            }
+        }
+        assertTrue(overshoot < 4.0, "released, she never swings far past level: " + overshoot);
+        assertTrue(tiltDegrees(frame(harness, endeavour)) < 1.0, "released, she levels: "
+                + tiltDegrees(frame(harness, endeavour)));
+    }
+
     /** Her blocks as point masses about their own centroid: the tensor Valkyrien Skies integrates. */
     private static InertiaTensor inertiaOfBlocks() {
         var cells = EndeavourHull.blueprint().blocks().keySet();

@@ -84,18 +84,25 @@ class FlightControllerTest {
                 .angularRadiansPerSecondSquared();
         assertTrue(damped.x() < still.x(), "and more while she is still pitching: " + damped);
 
-        // Holding Pitch Up, the pilot owns that axis: no levelling fights the key, and she turns at a
-        // steady rate rather than spinning up for as long as the key is held.
+        // Holding Pitch Up tilts her toward twenty degrees nose-up (about -X) and holds her there: the
+        // key asks for tilt, not for a spin that lasts as long as the key is held.
         HelmIntent pitchUp = new HelmIntent(ModelVector.ZERO, new ModelVector(-1, 0, 0), Optional.empty(),
                 Optional.empty(), 1.0, AssistFlags.HOVER, false);
         ModelVector held = FlightController.demand(pitchUp, pitched(tilt, WorldVector.ZERO), GAINS, Optional.empty())
                 .angularRadiansPerSecondSquared();
-        assertEquals(-GAINS.dampingAngularPerSecond() * FlightController.HOVER_TURN_RADIANS_PER_SECOND, held.x(),
-                1e-9);
-        ModelVector atRate = FlightController.demand(pitchUp,
-                pitched(tilt, pitchedWorld(tilt, -FlightController.HOVER_TURN_RADIANS_PER_SECOND)), GAINS,
-                Optional.empty()).angularRadiansPerSecondSquared();
-        assertEquals(0.0, atRate.x(), 1e-9, "at the turn rate the key asks for nothing more");
+        assertEquals(GAINS.headingProportionalPerSecondSquared() * (-FlightController.HOVER_MAX_TILT_RADIANS - tilt),
+                held.x(), 1e-9);
+        ModelVector atTilt = FlightController.demand(pitchUp,
+                pitched(-FlightController.HOVER_MAX_TILT_RADIANS, WorldVector.ZERO), GAINS, Optional.empty())
+                .angularRadiansPerSecondSquared();
+        assertEquals(0.0, atTilt.x(), 1e-9, "at the tilt limit the key asks for nothing more");
+        // A held yaw key turns her at a steady rate.
+        HelmIntent yaw = new HelmIntent(ModelVector.ZERO, new ModelVector(0, 1, 0), Optional.empty(),
+                Optional.empty(), 1.0, AssistFlags.HOVER, false);
+        ModelVector yawing = FlightController.demand(yaw,
+                kinematics(WorldVector.ZERO, new WorldVector(0, FlightController.HOVER_TURN_RADIANS_PER_SECOND, 0)),
+                GAINS, Optional.empty()).angularRadiansPerSecondSquared();
+        assertEquals(0.0, yawing.y(), 1e-9, "at the turn rate the key asks for nothing more");
 
         // Level and still: nothing to correct.
         HelmIntent stop = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
