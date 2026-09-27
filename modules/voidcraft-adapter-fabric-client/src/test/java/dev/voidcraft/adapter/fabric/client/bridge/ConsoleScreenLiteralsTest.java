@@ -51,7 +51,7 @@ class ConsoleScreenLiteralsTest {
                     + "/bridge/TacticalConsoleSurface.java",
             // Issue #162's redesign adds the pure presentation the panel draws from.
             "modules/voidcraft-client/src/main/java/dev/voidcraft/client/tactical/TacticalConsolePresentation.java",
-            // ADR-0060 D13's shield colour control, on the same terms.
+            // ADR-0063 D13's shield colour control, on the same terms.
             "modules/voidcraft-client/src/main/java/dev/voidcraft/client/tactical/ShieldColourControl.java",
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
                     + "/bridge/ScienceConsoleScreen.java",

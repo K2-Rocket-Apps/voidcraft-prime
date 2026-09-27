@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Photographs and films `scenario fleet 5` (ADR-0060 D11) from a real development client: the
+# Photographs and films `scenario fleet 5` (ADR-0063 D11) from a real development client: the
 # Endeavour against five corvettes, fought from her Tactical console until Corvette 1 is out.
 #
 # Evidence tooling, not a gate. It copies FleetBattle.java.txt into the client source tree,

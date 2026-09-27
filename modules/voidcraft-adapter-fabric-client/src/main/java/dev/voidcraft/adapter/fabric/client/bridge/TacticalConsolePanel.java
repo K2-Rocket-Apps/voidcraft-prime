@@ -39,7 +39,7 @@ import net.minecraft.network.chat.Component;
  * does not fit its place is cut short with an ellipsis, so a row never moves another and a button
  * beside a row always commands that row. Weapons, ordnance and own shields are tables whose column
  * headings share the section's heading row; the commands for them sit on one bar under the right
- * column. The ship's shield colour (ADR-0060 D13) is a whole-ship setting rather than a row of any
+ * column. The ship's shield colour (ADR-0063 D13) is a whole-ship setting rather than a row of any
  * section, so its control sits at the right end of the title row, where the ship's condition also
  * reads, and the condition is cut short before it rather than under it.
  *
@@ -285,7 +285,7 @@ public final class TacticalConsolePanel {
     }
 
     /**
-     * The shield colour control (ADR-0060 D13): the right end of the title row. The title row is one
+     * The shield colour control (ADR-0063 D13): the right end of the title row. The title row is one
      * heading row tall, the same height as every command button, and nothing else is drawn there
      * but the title and the ship's condition, which {@link #render} stops short of this slot.
      *

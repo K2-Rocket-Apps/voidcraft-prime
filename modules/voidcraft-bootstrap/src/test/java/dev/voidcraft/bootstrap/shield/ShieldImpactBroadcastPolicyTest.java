@@ -38,7 +38,7 @@ import org.junit.jupiter.api.Test;
  * would look harmless while handing a modified one a "that frequency matched" signal it could
  * binary-search against — the sensor oracle Issue #22's non-goals forbid and Issue #35 owns.
  *
- * <p>Also which failure edges are drawn, and in whose colour (ADR-0060 D13). The hook itself needs a
+ * <p>Also which failure edges are drawn, and in whose colour (ADR-0063 D13). The hook itself needs a
  * running server and is never constructed in a test, so that decision is a pure function it calls,
  * and a collapse that quietly reverted to the default blue would otherwise pass everything.
  */
@@ -84,7 +84,7 @@ class ShieldImpactBroadcastPolicyTest {
         assertFalse(payload.collapsed());
         assertEquals(ShieldPresentationTransition.IMPACT.ordinal(), payload.transitionOrdinal());
         assertEquals(ShieldColour.GREEN.wireId(), payload.colourWireId(),
-                "the struck ship's bubble colour rides every impact (ADR-0060 D13)");
+                "the struck ship's bubble colour rides every impact (ADR-0063 D13)");
         assertEquals(1.5, payload.localX());
         assertEquals(2.5, payload.localY());
         assertEquals(3.5, payload.localZ());
@@ -161,7 +161,7 @@ class ShieldImpactBroadcastPolicyTest {
                     assertEquals(ShieldColour.GREEN.wireId(),
                             ShieldImpactBroadcastHook.payloadFor(981_733L, anchor, shown).colourWireId(),
                             "a " + kind + " edge carries no colour of its own, so its packet must carry"
-                                    + " the bank's (ADR-0060 D13)");
+                                    + " the bank's (ADR-0063 D13)");
                 }));
 
         // An impact carries the colour committed with it, not whatever the bank says by the time

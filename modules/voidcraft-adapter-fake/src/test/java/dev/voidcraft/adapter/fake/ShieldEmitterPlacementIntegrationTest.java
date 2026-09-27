@@ -188,7 +188,7 @@ class ShieldEmitterPlacementIntegrationTest {
                 "the port emitter sits inside the existing extent, so this must be reassociation, not a refit");
         assertRegionOf(second, ShieldRegion.PORT);
         assertEquals(ShieldColour.VIOLET, placed.colour(),
-                "placing an emitter rebuilt the bank and reset the crew's colour (ADR-0060 D13)");
+                "placing an emitter rebuilt the bank and reset the crew's colour (ADR-0063 D13)");
 
         commit(new BlockMutation.RemoveBlock(port()));
         drainDiscovery();
@@ -198,7 +198,7 @@ class ShieldEmitterPlacementIntegrationTest {
         assertFalse(regionContaining(second.key()).isPresent(), "the broken emitter must leave its region");
         assertRegionOf(first, ShieldRegion.STARBOARD);
         assertEquals(ShieldColour.VIOLET, broken.colour(),
-                "breaking an emitter rebuilt the bank and reset the crew's colour (ADR-0060 D13)");
+                "breaking an emitter rebuilt the bank and reset the crew's colour (ADR-0063 D13)");
     }
 
     @Test

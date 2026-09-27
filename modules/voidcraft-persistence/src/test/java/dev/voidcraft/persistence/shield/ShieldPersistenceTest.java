@@ -267,7 +267,7 @@ class ShieldPersistenceTest {
     }
 
     @Test
-    @DisplayName("ADR-0060 D13: the crew's bubble colour round-trips through bytes and the file store")
+    @DisplayName("ADR-0063 D13: the crew's bubble colour round-trips through bytes and the file store")
     void colourRoundTrips(@TempDir Path directory) {
         ShieldCodec codec = new ShieldCodec();
         ShipKey ship = new ShipKey(13L);

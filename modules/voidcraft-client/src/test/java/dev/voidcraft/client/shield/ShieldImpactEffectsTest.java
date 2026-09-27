@@ -924,7 +924,7 @@ class ShieldImpactEffectsTest {
         assertEquals(ShieldRegion.VENTRAL, ripplesOf(effects, 9L, 0L).get(0).region());
     }
 
-    // ------------------------------------------------------------------ the bubble (ADR-0060 D10)
+    // ------------------------------------------------------------------ the bubble (ADR-0063 D10)
 
     private static List<ShieldBubbleSpec> bubblesOf(ShieldImpactEffects effects, long shipId, long tick) {
         return effects.ripples(tick, 0.0).stream()
@@ -1064,7 +1064,7 @@ class ShieldImpactEffectsTest {
     }
 
     @Test
-    @DisplayName("ADR-0060 D13: an impact that carries no colour lights a blue bubble")
+    @DisplayName("ADR-0063 D13: an impact that carries no colour lights a blue bubble")
     void anUncolouredImpactIsBlue() {
         ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
         effects.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.HEAVY, false, 0L, DEFAULTS);

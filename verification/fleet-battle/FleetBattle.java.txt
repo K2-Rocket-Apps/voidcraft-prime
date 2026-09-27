@@ -279,7 +279,7 @@ public final class FleetBattle {
         add("status", 40, () -> command(client, "voidcraftdev scenario status"));
         add("status", 2, () -> grab(client, "10-status"));
 
-        // ADR-0060 D13: her field is blue by default (every frame above). Back at Tactical, the
+        // ADR-0063 D13: her field is blue by default (every frame above). Back at Tactical, the
         // Shields key asks for green, exactly as a player's click does; then outside again, the next
         // hits on her bubble land in green.
         add("colour-creative", 20, () -> {

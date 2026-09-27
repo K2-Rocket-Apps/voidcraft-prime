@@ -13,7 +13,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3dc;
 
 /**
- * The camera-relative mesh of one ship's shield bubble for one frame (ADR-0060 D10).
+ * The camera-relative mesh of one ship's shield bubble for one frame (ADR-0063 D10).
  *
  * <p>The bubble is the {@link ShieldBubbleShape} ellipsoid — the same one the server meets shots
  * at — laid out as the six faces of a cube, each a {@link #GRID} by {@link #GRID} grid, pushed out

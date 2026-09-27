@@ -24,7 +24,7 @@ import java.util.Objects;
  * ship that is moving and rotating, and a renderer that forgets to has an obviously wrong picture
  * rather than a subtly wrong one.
  *
- * <p>The {@code colour} is the struck ship's bubble colour when the impact committed (ADR-0060
+ * <p>The {@code colour} is the struck ship's bubble colour when the impact committed (ADR-0063
  * D13), read from the same bank the impact was resolved against. It rides the event, rather than
  * being looked up by each viewer, so everyone who sees the hit sees the bubble the same colour.
  *

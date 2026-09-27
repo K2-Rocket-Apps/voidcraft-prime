@@ -84,7 +84,7 @@ class TacticalLangKeysTest {
         for (int band = 0; band < 5; band++) {
             keys.add("voidcraft.tactical.uncertainty." + band);
         }
-        // ADR-0060 D13: the shield colour control names every colour, and says UNKNOWN before a report.
+        // ADR-0063 D13: the shield colour control names every colour, and says UNKNOWN before a report.
         for (ShieldColour colour : ShieldColour.values()) {
             keys.add(ShieldColourControl.nameKey(colour));
         }

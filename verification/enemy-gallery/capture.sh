@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Photographs the enemy hulls (ADR-0060 D12) from a real development client: every ship of
+# Photographs the enemy hulls (ADR-0063 D12) from a real development client: every ship of
 # `scenario shield-stress` and `scenario dogfight`, from two sides, by day and by night.
 #
 # Evidence tooling, not a gate. It copies EnemyGallery.java.txt into the client source tree,

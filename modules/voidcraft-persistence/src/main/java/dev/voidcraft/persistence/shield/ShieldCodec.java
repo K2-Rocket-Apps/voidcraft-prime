@@ -31,7 +31,7 @@ import java.util.zip.CRC32;
  * (commanded target, oscillation phase, reinforcement). A version-1 or version-2 file loads with
  * those commands cold: target locked to the stored frequency, no phase, no reinforcement — the
  * same migration shape version 2 used for the power stocks. Version 4 appends the crew's bubble
- * colour (ADR-0060 D13) after the regions, as the colour's {@link ShieldColour#wireId()}; a
+ * colour (ADR-0063 D13) after the regions, as the colour's {@link ShieldColour#wireId()}; a
  * version-1, -2 or -3 file loads as {@link ShieldColour#DEFAULT}, and an id this build does not know
  * is corrupt data rather than a guess. Version 5 changes no byte of the layout: it marks a bank
  * written after ADR-0062 corrected {@link ShieldRegion}'s handedness, when {@code PORT} became the
@@ -45,7 +45,7 @@ public final class ShieldCodec {
     /** The schema version this build writes, and the newest one it will read. */
     static final int CURRENT_VERSION = 5;
 
-    /** ADR-0060 D13's bubble-colour schema, written with the old handedness. */
+    /** ADR-0063 D13's bubble-colour schema, written with the old handedness. */
     static final int VERSION_COLOUR = 4;
 
     /** Issue #20's base schema, readable with cold power stocks and cold frequency commands. */

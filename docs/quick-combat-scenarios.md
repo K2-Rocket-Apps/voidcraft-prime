@@ -141,7 +141,7 @@ through the starboard armour, a beam fired while the face is down goes down that
 nothing (`the beam went through the downed face and down a clear line`), and one fired after the
 face recovers is stopped by the field itself. That second case is the bug this scenario found:
 until now a shot met a shield only where it struck a block, so a charged face let a beam down a
-crater straight through. See [ADR-0060](decisions/0060-shield-balance-impact-localization-and-combat-presentation.md).
+crater straight through. See [ADR-0063](decisions/0063-shield-balance-impact-localization-and-combat-presentation.md).
 
 ## Sandbox — the Endeavour
 

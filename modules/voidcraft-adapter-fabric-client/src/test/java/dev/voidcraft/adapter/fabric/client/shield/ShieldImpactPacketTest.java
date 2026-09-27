@@ -165,7 +165,7 @@ class ShieldImpactPacketTest {
     }
 
     @Test
-    @DisplayName("ADR-0060 D13: the struck ship's bubble colour costs one byte and round-trips, every colour")
+    @DisplayName("ADR-0063 D13: the struck ship's bubble colour costs one byte and round-trips, every colour")
     void everyBubbleColourRoundTripsInOneByte() {
         assertEquals(49, ShieldImpactPacket.ENCODED_BYTES, "one colour byte on top of the 48 an impact cost");
         for (ShieldColour colour : ShieldColour.values()) {

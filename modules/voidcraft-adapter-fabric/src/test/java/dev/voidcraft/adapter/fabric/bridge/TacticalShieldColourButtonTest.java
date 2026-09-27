@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
 /**
- * ADR-0060 D13: the Tactical console's shield colour presses are four button ids of their own. A
+ * ADR-0063 D13: the Tactical console's shield colour presses are four button ids of their own. A
  * press is a vanilla menu button id and nothing else, so an id shared with another Tactical control
  * would silently fire the wrong command.
  */

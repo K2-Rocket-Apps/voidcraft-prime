@@ -59,7 +59,7 @@ import java.util.Optional;
  * rules locally.
  *
  * <p><b>One colour per ship.</b> Every committed event carries the struck ship's bubble colour
- * (ADR-0060 D13), and the newest event's colour is the whole bubble's: a crew that recolours its
+ * (ADR-0063 D13), and the newest event's colour is the whole bubble's: a crew that recolours its
  * shields mid-fight is seen in the new colour from the next hit on, over every face at once, rather
  * than as a bubble patched in two colours. The colour is kept only while the ship has an effect.
  *
@@ -558,7 +558,7 @@ public final class ShieldImpactEffects {
      *
      * @param shipId the ship
      * @param ripples the local patches, one per region with a live effect
-     * @param bubbles each live event's share of the whole-field bubble (ADR-0060 D10)
+     * @param bubbles each live event's share of the whole-field bubble (ADR-0063 D10)
      */
     public record ShipRipples(long shipId, List<ShieldRippleSpec> ripples, List<ShieldBubbleSpec> bubbles) {
 
@@ -874,7 +874,7 @@ public final class ShieldImpactEffects {
         }
 
         /**
-         * This event's share of the whole-field bubble this frame (ADR-0060 D10): an absorbed hit's
+         * This event's share of the whole-field bubble this frame (ADR-0063 D10): an absorbed hit's
          * glow spreading part of the way round from the newest hit, with a flash where it landed; a
          * collapse flickering the whole bubble from the moment the face fell; a recovery re-forming
          * it from the face that came back; a strained face breathing a dim glow over itself. Nothing

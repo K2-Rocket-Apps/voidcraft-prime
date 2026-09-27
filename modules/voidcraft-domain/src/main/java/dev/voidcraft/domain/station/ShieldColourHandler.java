@@ -15,7 +15,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Applies {@code voidcraft:shield.set_colour} through the shield power system (ADR-0060 D13).
+ * Applies {@code voidcraft:shield.set_colour} through the shield power system (ADR-0063 D13).
  *
  * <p>Tactical's bubble-colour control. The pipeline has already proved role (the SHIELDS domain),
  * lease, rate, and context; the ship is the envelope's own, so the only target shape is

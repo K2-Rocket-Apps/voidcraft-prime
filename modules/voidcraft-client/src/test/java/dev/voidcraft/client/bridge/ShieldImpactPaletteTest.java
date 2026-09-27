@@ -214,7 +214,7 @@ class ShieldImpactPaletteTest {
     }
 
     @Test
-    @DisplayName("ADR-0060 D13: each crew colour draws the bubble in its own default-palette colour, blue first")
+    @DisplayName("ADR-0063 D13: each crew colour draws the bubble in its own default-palette colour, blue first")
     void bubbleColoursInTheDefaultPalette() {
         assertEquals(0x4DA6FF, ShieldImpactPalette.bubbleRgb(DEFAULTS, ShieldColour.BLUE));
         assertEquals(0x5CF08A, ShieldImpactPalette.bubbleRgb(DEFAULTS, ShieldColour.GREEN),

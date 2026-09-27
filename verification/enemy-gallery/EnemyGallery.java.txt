@@ -27,7 +27,7 @@ import org.valkyrienskies.core.api.ships.Ship;
 import org.valkyrienskies.mod.api.ValkyrienSkies;
 
 /**
- * TEMPORARY evidence harness for the enemy hulls' industrial dressing (ADR-0060 D12). It must never
+ * TEMPORARY evidence harness for the enemy hulls' industrial dressing (ADR-0063 D12). It must never
  * be committed into the mod source tree; it lives in {@code verification/enemy-gallery/} as a
  * {@code .java.txt} and {@code capture.sh} copies it in for one run and takes it out again.
  *

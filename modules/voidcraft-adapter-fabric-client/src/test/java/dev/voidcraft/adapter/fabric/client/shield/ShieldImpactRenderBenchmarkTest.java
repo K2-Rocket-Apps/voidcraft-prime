@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
  * because no reference machine is registered and an absolute timing gate on unknown hardware is a
  * number nobody can act on.
  *
- * <p>What it pins is the claim Issue #22 made and ADR-0060 D10 keeps — "rendering is profiled by
+ * <p>What it pins is the claim Issue #22 made and ADR-0063 D10 keeps — "rendering is profiled by
  * visible impacts, not ship block count". The flat face patches Issues #22 and #150 budgeted are
  * gone; since D10 a ship's shield is one bubble mesh of at most {@link ShieldBubbleGeometry#MAX_QUADS}
  * quads plus {@link ShieldBubbleGeometry#FLARE_QUADS} quads a live hit, for at most
@@ -99,7 +99,7 @@ class ShieldImpactRenderBenchmarkTest {
     void perFrameVertexWorkIsBounded() {
         long ceiling = 4L * ShieldFieldRenderer.MAX_BUBBLES_PER_FRAME
                 * (ShieldBubbleGeometry.MAX_QUADS + ShieldRegion.values().length * ShieldBubbleGeometry.FLARE_QUADS);
-        assertEquals(14_688L, ceiling, "the per-frame ceiling is the number ADR-0060 D10 records");
+        assertEquals(14_688L, ceiling, "the per-frame ceiling is the number ADR-0063 D10 records");
         ShieldBubbleShape shape = ShieldBubbleShape.around(ShieldFieldGeometry.standard());
         Vector3d right = new Vector3d(1.0, 0.0, 0.0);
         Vector3d up = new Vector3d(0.0, 1.0, 0.0);
@@ -154,7 +154,7 @@ class ShieldImpactRenderBenchmarkTest {
     @DisplayName("the bubble costs at most one shell a ship, for a bounded number of ships a frame")
     void bubbleWorkIsBounded() {
         assertEquals(14_400, ShieldFieldRenderer.MAX_BUBBLES_PER_FRAME * ShieldBubbleGeometry.MAX_QUADS * 4,
-                "the bubble's per-frame ceiling is the number ADR-0060 D10 records");
+                "the bubble's per-frame ceiling is the number ADR-0063 D10 records");
         ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
         ShieldBubbleShape shape = ShieldBubbleShape.around(ShieldFieldGeometry.standard());
         long worstVertices = 0L;

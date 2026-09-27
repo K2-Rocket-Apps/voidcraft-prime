@@ -75,7 +75,7 @@ from the face centre, not merely within `cap` of wherever the anchor landed.
 
 ## Decision D2 — A ship-enclosing bubble is unrepresentable, not merely unimplemented
 
-> **Superseded by [ADR-0060 D10](0060-shield-balance-impact-localization-and-combat-presentation.md)**
+> **Superseded by [ADR-0063 D10](0063-shield-balance-impact-localization-and-combat-presentation.md)**
 > at the repository owner's request: the shield is now drawn as an ellipsoid around the whole ship,
 > lit only by committed per-region events, starting from the point the shot met it, and the server
 > meets shots at the same ellipsoid. `ShieldRippleGeometry`, which this decision relied on, was

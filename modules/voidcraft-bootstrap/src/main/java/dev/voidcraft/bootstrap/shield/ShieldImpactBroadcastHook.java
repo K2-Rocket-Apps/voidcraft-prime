@@ -39,7 +39,7 @@ import net.minecraft.server.MinecraftServer;
  * there is no client ingress for shield impacts at all, and {@code applyTestImpact} remains
  * SERVER-origin only.
  *
- * <p>Every packet carries the struck ship's bubble colour (ADR-0060 D13): an impact the colour its
+ * <p>Every packet carries the struck ship's bubble colour (ADR-0063 D13): an impact the colour its
  * own committed event carries, and a collapse, recovery or strain edge the bank's colour as it is
  * committed when the edge is published — the same tick's committed state either way.
  */

@@ -265,7 +265,7 @@ public final class SandboxTour {
         add("16-tactical-fire", 60, () -> press(client, BridgeStationBlockEntityIds.WEAPON_FIRE));
         add("16-tactical-fire", 6, () -> press(client, BridgeStationBlockEntityIds.WEAPON_FIRE));
         add("16-tactical-fire", 2, () -> grab(client, "16-tactical-console-fired"));
-        // Her field colour, set from this console (ADR-0060 D13): green, then back to blue.
+        // Her field colour, set from this console (ADR-0063 D13): green, then back to blue.
         add("16-tactical-green", 30, () -> press(client, BridgeStationBlockEntityIds.SHIELDS_GREEN));
         add("16-tactical-green", 2, () -> grab(client, "16b-tactical-shields-green"));
         add("16-tactical-blue", 20, () -> press(client, BridgeStationBlockEntityIds.SHIELDS_BLUE));

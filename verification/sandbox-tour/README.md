@@ -1,6 +1,6 @@
 # Sandbox tour — every Endeavour console, opened and pressed in a real client
 
-Evidence for [ADR-0060 D9](../../docs/decisions/0060-shield-balance-impact-localization-and-combat-presentation.md)
+Evidence for [ADR-0063 D9](../../docs/decisions/0063-shield-balance-impact-localization-and-combat-presentation.md)
 (`/voidcraftdev scenario sandbox`).
 
 ```

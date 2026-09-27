@@ -12,7 +12,7 @@ import java.util.Objects;
 
 /**
  * The shield bubble as the schematic draws it: rings of latitude and longitude over the same
- * ellipsoid the server meets shots on (ADR-0060 D10), each short segment tagged with the face it
+ * ellipsoid the server meets shots on (ADR-0063 D10), each short segment tagged with the face it
  * belongs to, so the display can colour the bubble face by face with each face's own charge.
  *
  * <p>A segment's face is the one the server's own classifier gives its midpoint, pulled halfway to

@@ -37,7 +37,7 @@ public final class ShieldImpactPacket {
      *
      * <p>Asserted by a test rather than merely documented, because "compact impact parameters" is
      * an acceptance criterion and a field added without thought is how that stops being true. The
-     * colour byte is ADR-0060 D13's: what the struck ship's crew chose for its bubble, which every
+     * colour byte is ADR-0063 D13's: what the struck ship's crew chose for its bubble, which every
      * viewer must draw alike.
      */
     public static final int ENCODED_BYTES = 49;

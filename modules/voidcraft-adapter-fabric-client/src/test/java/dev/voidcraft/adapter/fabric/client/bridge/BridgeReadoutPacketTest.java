@@ -101,7 +101,7 @@ class BridgeReadoutPacketTest {
     }
 
     @Test
-    @DisplayName("ADR-0060 D13: Tactical's view of the bubble colour crosses the wire in one byte, every colour")
+    @DisplayName("ADR-0063 D13: Tactical's view of the bubble colour crosses the wire in one byte, every colour")
     void everyBubbleColourRoundTrips() {
         for (ShieldColour colour : ShieldColour.values()) {
             BridgeReadoutProjection readout = new BridgeReadoutProjection(

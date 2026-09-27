@@ -132,7 +132,7 @@ public final class ShipSegmentSweep {
      * hull's half-extent on an axis plus a few metres: 48 m finds the bubble of any hull up to about
      * 120 m on its longest axis. A longer hull's bubble tip is still met when the path also passes
      * within 48 m of its bounding box, and a shot that misses the tip strikes the hull by its blocks
-     * and is weighed there, as before ADR-0060 D10.
+     * and is weighed there, as before ADR-0063 D10.
      */
     static final double FIELD_MARGIN_METRES = 48.0;
 

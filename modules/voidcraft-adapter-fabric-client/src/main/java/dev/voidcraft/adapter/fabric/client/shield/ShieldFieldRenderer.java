@@ -30,7 +30,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * Draws every ship's shield bubble a client can currently see a live shield event on (ADR-0060 D10).
+ * Draws every ship's shield bubble a client can currently see a live shield event on (ADR-0063 D10).
  *
  * <p><b>The bubble.</b> A ship's shield is the {@link ShieldBubbleShape} ellipsoid around its hull —
  * the same one the server meets shots at — and it is only ever seen lighting up: an absorbed hit

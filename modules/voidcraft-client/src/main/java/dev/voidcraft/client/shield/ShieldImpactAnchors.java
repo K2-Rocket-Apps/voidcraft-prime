@@ -125,7 +125,7 @@ public final class ShieldImpactAnchors {
     }
 
     /**
-     * The bubble colour a received id names (ADR-0060 D13).
+     * The bubble colour a received id names (ADR-0063 D13).
      *
      * <p>Unlike a region or a severity, an id this client does not know does not drop the event: the
      * impact is still real and still where the server said, and only its colour is unknown, so it is

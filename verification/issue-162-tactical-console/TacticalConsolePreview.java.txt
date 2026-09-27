@@ -245,7 +245,7 @@ public final class TacticalConsolePreview {
         }
         buttons.add(button(left, top, TacticalConsolePanel.designateSlot(), "voidcraft.tactical.designate_next"));
         buttons.add(button(left, top, TacticalConsolePanel.releaseSlot(), "voidcraft.tactical.release_target"));
-        // ADR-0060 D13: the shield colour control, labelled from the scene's own readout as the screen
+        // ADR-0063 D13: the shield colour control, labelled from the scene's own readout as the screen
         // labels it; audited at its widest label too, since a real crew can choose violet.
         ShieldColourControl colour = ShieldColourControl.of(readout);
         buttons.add(button(left, top, TacticalConsolePanel.shieldColourSlot(),

@@ -1,4 +1,8 @@
-# ADR-0060: Shield balance, field interception, impact localization and combat presentation
+# ADR-0063: Shield balance, field interception, impact localization and combat presentation
+
+> **Renumbered.** This record was written as ADR-0060, and the commits that built it cite it that
+> way ("ADR-0060 D13"). It became ADR-0063 when [ADR-0060](0060-client-presentation-pipeline.md),
+> the client presentation pipeline (#265), reached `main` first under the same number.
 
 > **Amended by [ADR-0062](0062-ship-handedness-port-is-plus-x.md) (2026-09-27):** ship-local `+X` is
 > port and `-X` starboard, the right-handed reading of a bow at `+Z`. Where this record names a

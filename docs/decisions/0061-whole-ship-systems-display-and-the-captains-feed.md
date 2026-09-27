@@ -68,7 +68,7 @@ The projection describes the observer's own hull and nothing else:
   allocation share that fed it (demand, served fraction, shed reason), keyed exactly as the solver
   keys it (a node by its node id, an adjacent load such as a beam mount by its component key);
 - the six shield faces (charge, capacity, raised, collapsed, emitter count) and the field colour
-  the crew has set (ADR-0060 D13);
+  the crew has set (ADR-0063 D13);
 - the power budget summed over every network, and each reactor's mode, output against its ceiling,
   heat against the damage threshold and alarm;
 - each compartment's volume, pressure, oxygen, breach and starved-life-support flags, and the box
@@ -287,7 +287,7 @@ Two more reviewers read the finished display before D8, again with different bri
   `SchematicGeometryTest.projectionIsNeverAMirror`, `SystemsDisplayPresentationTest`).
 - **Authority, persistence and documentation.** This reviewer found no functional regression. It
   found records that no longer matched the code:
-  - ADR-0060 D13's statement that only a Shields seat is shown the field colour;
+  - ADR-0063 D13's statement that only a Shields seat is shown the field colour;
   - D5's probe count;
   - D5's re-registration claim — the code now re-measures a new lookup at once
     (`CompartmentBoundsTest.aNewLookupIsMeasuredAtOnce`);

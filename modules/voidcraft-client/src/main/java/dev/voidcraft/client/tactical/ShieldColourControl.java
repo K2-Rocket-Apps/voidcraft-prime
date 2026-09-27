@@ -7,7 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * What the Tactical console's shield colour control says and offers (ADR-0060 D13), decided from
+ * What the Tactical console's shield colour control says and offers (ADR-0063 D13), decided from
  * the seat's own bridge readout and nothing else.
  *
  * <p>The control shows the colour the server reports for the ship's bubble and offers the next one

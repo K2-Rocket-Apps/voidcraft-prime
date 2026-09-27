@@ -13,7 +13,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** ADR-0060 D13: the Tactical console's shield colour control says what the readout reports. */
+/** ADR-0063 D13: the Tactical console's shield colour control says what the readout reports. */
 class ShieldColourControlTest {
 
     private static Optional<BridgeReadoutProjection> readoutIn(ShieldColour colour) {

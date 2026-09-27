@@ -1,6 +1,6 @@
 # Shield bubble — real-client photographs and video
 
-Evidence for [ADR-0060 D10](../../docs/decisions/0060-shield-balance-impact-localization-and-combat-presentation.md):
+Evidence for [ADR-0063 D10](../../docs/decisions/0063-shield-balance-impact-localization-and-combat-presentation.md):
 the shield drawn as a glowing ellipsoid around the ship, met by shots on the server, lit only by
 committed shield events.
 
@@ -30,7 +30,7 @@ geometry, the textures and the renderer.
 
 ## What it does not prove
 
-- **The colour, since ADR-0060 D13.** These captures predate D13 and show D10's fixed green. A
+- **The colour, since ADR-0063 D13.** These captures predate D13 and show D10's fixed green. A
   bubble is now drawn in its ship's crew-chosen colour, blue by default, so a re-run draws both
   ships blue, the staged frames included (they push impacts without a colour, which means the
   default). The captures were not retaken for D13.

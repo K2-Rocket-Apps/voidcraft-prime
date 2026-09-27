@@ -60,7 +60,7 @@ public final class ShieldImpactPalette {
     private static final int FIELD_SAFE = 0x56B4E9;
 
     /*
-     * The shield bubble (ADR-0060 D10, D13): the colour the whole field glows when a hit lights it,
+     * The shield bubble (ADR-0063 D10, D13): the colour the whole field glows when a hit lights it,
      * whatever the severity, chosen per ship by its crew. The severity is the colour at the point of
      * the hit, not of the bubble. Blue is every ship's default; green is the reference art's, and the
      * bubble's only colour before D13.
@@ -73,7 +73,7 @@ public final class ShieldImpactPalette {
     /*
      * The colour-safe bubbles: Okabe & Ito's sky blue, bluish green, orange and reddish purple — hues
      * chosen to stay distinct under the common colour-vision deficiencies. They sit within a few
-     * percent of each other in luma, so they are told apart by hue, not by lightness (ADR-0060 D13).
+     * percent of each other in luma, so they are told apart by hue, not by lightness (ADR-0063 D13).
      */
     private static final int BUBBLE_BLUE_SAFE = 0x56B4E9;
     private static final int BUBBLE_GREEN_SAFE = 0x009E73;
@@ -188,7 +188,7 @@ public final class ShieldImpactPalette {
     }
 
     /**
-     * The opaque RGB a ship's chosen bubble colour reads as for this viewer (ADR-0060 D13).
+     * The opaque RGB a ship's chosen bubble colour reads as for this viewer (ADR-0063 D13).
      *
      * @param config the viewer's accessibility settings
      * @param colour the colour the struck ship's crew chose

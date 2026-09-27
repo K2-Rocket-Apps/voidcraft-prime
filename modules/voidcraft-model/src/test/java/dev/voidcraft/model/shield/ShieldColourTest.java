@@ -14,7 +14,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** ADR-0060 D13: the crew's shield colour, its stable ids, and the command that carries it. */
+/** ADR-0063 D13: the crew's shield colour, its stable ids, and the command that carries it. */
 class ShieldColourTest {
 
     @Test

@@ -12,8 +12,8 @@ import java.util.Objects;
  * crew has chosen for the ship's bubble.
  *
  * <p>The colour is ship-level rather than per region because the bubble is one field around the
- * whole ship (ADR-0060 D10); it is presentation the crew commands, and nothing that classifies,
- * absorbs or collapses reads it (ADR-0060 D13).
+ * whole ship (ADR-0063 D10); it is presentation the crew commands, and nothing that classifies,
+ * absorbs or collapses reads it (ADR-0063 D13).
  *
  * @param ship the owning ship
  * @param revision monotonic mutation counter, non-negative

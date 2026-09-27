@@ -178,7 +178,7 @@ each `component#N`.
 | `/voidcraftdev propulsion setpowerfraction <ship> <actuator> <fraction 0-1>` | Overrides committed actuator power availability — "the server-side override a test or admin uses to starve or restore an actuator". **The override lasts until the next P5 solve**, which is one tick: `PowerAllocationSystem` owns this field and rewrites it from the watts the actuator's network served. To starve a thruster for longer than a tick, cut its supply — `power breaker ... false` — rather than writing the field. |
 | `/voidcraftdev scenario list` | Lists the one-command combat scenarios. See [`docs/quick-combat-scenarios.md`](quick-combat-scenarios.md). |
 | `/voidcraftdev scenario <name>` | Starts one (`dogfight`, `ambush`, `damage-control`, `shield-stress`, `sandbox`, `fleet`) beside the invoking player: surveys an empty arena, builds and fits the ships, seats scripted crews at their consoles through `StationGateway` (`StationAccessMode.SERVER`), switches the player to Creative where they stand, and fights the engagement to an outcome read from committed state. Refuses, with the reason, when no candidate arena is safe or another scenario holds the battlefield. [ADR-0058](decisions/0058-one-command-combat-scenarios.md). |
-| `/voidcraftdev scenario <name> <count>` | The same with the scenario's own size: `scenario fleet 3` fights three corvettes. Only a scenario that takes a size accepts one (`fleet`: 1 to 8, default 5); any other refuses the number. [ADR-0060 D11](decisions/0060-shield-balance-impact-localization-and-combat-presentation.md). |
+| `/voidcraftdev scenario <name> <count>` | The same with the scenario's own size: `scenario fleet 3` fights three corvettes. Only a scenario that takes a size accepts one (`fleet`: 1 to 8, default 5); any other refuses the number. [ADR-0063 D11](decisions/0063-shield-balance-impact-localization-and-combat-presentation.md). |
 | `/voidcraftdev scenario <name> <x> <y> <z> [<count>]` | The same from the server console, staged beside the named position; nobody is moved. |
 | `/voidcraftdev scenario status` | The running scenario's name, run number, lifecycle, elapsed ticks, arena, ships, each crew seat and whether it holds its lease, the step it is waiting on with its watchdog, the outcome or failure, the last eight beats, and the controller's and server's tick cost. |
 | `/voidcraftdev scenario stop` | Cancels the scenario if it is still running and gives back everything it took, newest first: seats, scoped damage claims, damage watches, the observer's game mode, ships, pads and force-loads. Reports any release that failed. |
@@ -860,7 +860,7 @@ logged as a warning and `standard` is used.
 
 `scripts/torpedo-cascade-smoke.sh` and `scripts/combat-scenario-smoke.sh` pass `issue21` so their
 canonical hulls behave as they were designed; nothing else needs it. See
-[ADR-0060](decisions/0060-shield-balance-impact-localization-and-combat-presentation.md) D1.
+[ADR-0063](decisions/0063-shield-balance-impact-localization-and-combat-presentation.md) D1.
 
 `/voidcraftdev scenario shield-stress` is the quickest way to see the standard balance at work:
 two beam gunboats drain, collapse and re-collapse a one-emitter face while a two-emitter face holds,
@@ -894,7 +894,7 @@ Endeavour") has the deck plan; this is the walkthrough.
    back her off with Helm before pressing Launch. `Shields: BLUE ▸`, at the right end of the
    title row, sets her own shield colour — blue, green, amber, violet, round again — for everyone
    who sees her; step 7 shows it when the drone's beam lights her bubble
-   ([ADR-0060 D13](decisions/0060-shield-balance-impact-localization-and-combat-presentation.md)).
+   ([ADR-0063 D13](decisions/0063-shield-balance-impact-localization-and-combat-presentation.md)).
 6. **Engineering** (port, and aft by the warp core): Target − / + moves the cores' output
    target. Raise it far enough and the cores overheat and SCRAM (#241), which Restart recovers.
    The shield-allocation rows move power between faces.

@@ -32,7 +32,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0060 D13 in-process, on the sandbox's Endeavour: her shields start blue; a player at her
+ * ADR-0063 D13 in-process, on the sandbox's Endeavour: her shields start blue; a player at her
  * Tactical console, seated with a server-origin seat exactly as {@code FleetScenarioIntegrationTest}
  * seats one, commands green through the production station pipeline; her Tactical readout reports
  * green; and the next corvette shot her shields take is published carrying green, and reaches a

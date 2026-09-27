@@ -455,7 +455,7 @@ public final class ShieldImpactPresentation {
         };
     }
 
-    // ------------------------------------------------------------------ the bubble (ADR-0060 D10)
+    // ------------------------------------------------------------------ the bubble (ADR-0063 D10)
 
     /** Ticks an impact's ring takes to spread from the hit to its reach. */
     public static final int BUBBLE_SPREAD_TICKS = 12;

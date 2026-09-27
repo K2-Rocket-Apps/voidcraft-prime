@@ -53,7 +53,7 @@ import net.minecraft.world.entity.player.Inventory;
  * designation through its own contacts and releasing it. No new command kind is added. Each button
  * sits beside the section it acts on, at a place {@link TacticalConsolePanel} names.
  *
- * <p>ADR-0060 D13 adds the one control that is a new command, {@code voidcraft:shield.set_colour}:
+ * <p>ADR-0063 D13 adds the one control that is a new command, {@code voidcraft:shield.set_colour}:
  * the ship's shield colour, at the right end of the title row. It reads the colour from this seat's
  * own bridge readout ({@link ShieldColourControl}), shows it on its face, and a press asks for the
  * next colour by button id; the server applies it through the same pipeline as every other button

@@ -751,7 +751,7 @@ class ShieldPowerSystemTest {
     }
 
     @Test
-    @DisplayName("the colour command refuses a CLIENT origin before reading state (ADR-0060 D13)")
+    @DisplayName("the colour command refuses a CLIENT origin before reading state (ADR-0063 D13)")
     void colourCommandRefusesClientOrigin() {
         ShipKey ship = readyShipWithForwardEmitter();
         ShieldBankSnapshot before = shields.snapshot(ship).orElseThrow();

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Photographs and films the shield bubble (ADR-0060 D10) from a real development client.
+# Photographs and films the shield bubble (ADR-0063 D10) from a real development client.
 #
 # Evidence tooling, not a gate. It copies ShieldBubblePreview.java.txt into the client source tree,
 # adds its register() call to the client bootstrap, starts its own Xvfb display, runs

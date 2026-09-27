@@ -27,7 +27,7 @@ calls `TacticalConsolePresentation.viewOf` and `TacticalConsolePanel.render` wit
 The command buttons are added by `TacticalConsoleScreen.init`, not by the panel, so the harness draws
 them itself: vanilla `Button`s at the panel's own `fireSlot()`, `launchSlot()`, `pointDefenseSlot(i)`,
 `overchargeSlot(region, boost)`, `designateSlot()` and `releaseSlot()`, with `init`'s labels, and —
-since [ADR-0060 D13](../../docs/decisions/0060-shield-balance-impact-localization-and-combat-presentation.md)
+since [ADR-0063 D13](../../docs/decisions/0063-shield-balance-impact-localization-and-combat-presentation.md)
 — the shield colour control at `shieldColourSlot()`, labelled by `ShieldColourControl` from the
 scene's own readout, as the screen labels it.
 
@@ -43,7 +43,7 @@ taller than its box, and button labels too wide for their buttons (vanilla butto
 The shield colour control's label is audited twice: as drawn, and at its widest
 (`Shields: VIOLET ▸`), since a crew can choose violet.
 
-The captures were regenerated for ADR-0060 D13. The view each state decides is unchanged, line for
+The captures were regenerated for ADR-0063 D13. The view each state decides is unchanged, line for
 line (`states.txt`'s `view` lines); what changed is the title row, which now ends in the shield
 colour control, and the audit, which found no defect in any state.
 

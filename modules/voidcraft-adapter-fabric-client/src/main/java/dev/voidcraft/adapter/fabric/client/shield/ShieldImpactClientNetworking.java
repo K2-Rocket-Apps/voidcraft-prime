@@ -30,14 +30,14 @@ import org.joml.Vector3d;
  * from a newer server naming an enum constant this client does not have is dropped rather than
  * throwing out of the network thread; a client that silently shows nothing is a far better failure
  * than one that disconnects. The same holds for a payload of the wrong length — a server of another
- * version, since the colour byte (ADR-0060 D13) lengthened it — which is dropped whole, as the
+ * version, since the colour byte (ADR-0063 D13) lengthened it — which is dropped whole, as the
  * readout and systems receivers drop theirs, rather than read into the wrong fields.
  *
  * <p>Nothing here decides an outcome. Severity, region, and the ship-local anchor are all
  * server-committed values; this class rebuilds the exact {@code ShieldSurfaceAnchor} the server
  * computed — from the face basis, which is a pure function of the region, and the face half-extents
  * the payload carries — and hands it to the presentation store unchanged. The struck ship's bubble
- * colour (ADR-0060 D13) rides every payload and is handed over with it; a colour this client does
+ * colour (ADR-0063 D13) rides every payload and is handed over with it; a colour this client does
  * not know is drawn in the default rather than dropping a real impact.
  */
 public final class ShieldImpactClientNetworking {

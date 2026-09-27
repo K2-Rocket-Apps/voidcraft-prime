@@ -22,7 +22,7 @@ import java.util.Optional;
  * ({@code dev.voidcraft.contract.sensor.ScienceProjection}), which this projection does not
  * duplicate.
  *
- * <p>ADR-0060 D13 adds the colour the crew has chosen for the ship's bubble: one value for the
+ * <p>ADR-0063 D13 adds the colour the crew has chosen for the ship's bubble: one value for the
  * ship rather than a per-region field, because the bubble is one field. It is here so the seat that
  * commands the colour can see the setting it is changing.
  *

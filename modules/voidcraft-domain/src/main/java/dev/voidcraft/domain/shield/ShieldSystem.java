@@ -551,7 +551,7 @@ public final class ShieldSystem
     }
 
     /**
-     * Sets the colour the crew has chosen for the ship's bubble (ADR-0060 D13).
+     * Sets the colour the crew has chosen for the ship's bubble (ADR-0063 D13).
      *
      * <p>A bank mutation like any other: the revision advances and the bank is marked dirty, so the
      * choice persists with the bank and the next impact carries it. Nothing that classifies,

@@ -7,7 +7,7 @@ import java.util.Optional;
 
 /**
  * A ship's shield bubble: the ellipsoid around its hull that a shot meets and that a client draws
- * lighting up (ADR-0060 D10), in ship-local space.
+ * lighting up (ADR-0063 D10), in ship-local space.
  *
  * <p>It is fitted to the ship's field box — the same box every hit is classified against — by
  * scaling the box's half-extents evenly until every corner of the hull inside it is enclosed, so no

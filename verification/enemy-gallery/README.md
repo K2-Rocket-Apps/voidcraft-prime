@@ -1,6 +1,6 @@
 # Enemy hulls — real-client gallery
 
-Evidence for [ADR-0060 D12](../../docs/decisions/0060-shield-balance-impact-localization-and-combat-presentation.md):
+Evidence for [ADR-0063 D12](../../docs/decisions/0063-shield-balance-impact-localization-and-combat-presentation.md):
 the enemy hulls' industrial dressing as a real client draws it.
 
 ```

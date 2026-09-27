@@ -46,7 +46,7 @@ import org.valkyrienskies.core.api.ships.Ship;
 import org.valkyrienskies.mod.api.ValkyrienSkies;
 
 /**
- * TEMPORARY evidence harness for the shield bubble (ADR-0060 D10). It must never be committed into
+ * TEMPORARY evidence harness for the shield bubble (ADR-0063 D10). It must never be committed into
  * the mod source tree; it lives in {@code verification/shield-bubble/} as a {@code .java.txt}, and
  * {@code capture.sh} copies it in for one run and takes it out again.
  *

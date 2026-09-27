@@ -548,7 +548,7 @@ class BridgeReadoutCoordinatorTest {
     }
 
     @Test
-    @DisplayName("ADR-0060 D13: a new bubble colour alone is a change a Tactical console draws")
+    @DisplayName("ADR-0063 D13: a new bubble colour alone is a change a Tactical console draws")
     void aColourChangeAloneIsAChange() {
         assertTrue(BridgeReadoutCoordinator.sameDisplay(
                 readoutWithColour(ShieldColour.BLUE), readoutWithColour(ShieldColour.BLUE)));

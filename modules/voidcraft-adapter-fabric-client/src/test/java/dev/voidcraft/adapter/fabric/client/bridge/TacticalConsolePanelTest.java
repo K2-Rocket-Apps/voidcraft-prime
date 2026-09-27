@@ -655,7 +655,7 @@ class TacticalConsolePanelTest {
     }
 
     @Test
-    @DisplayName("ADR-0060 D13: the shield colour control sits on the title row, above the plot view, and fits")
+    @DisplayName("ADR-0063 D13: the shield colour control sits on the title row, above the plot view, and fits")
     void theShieldColourControlFitsTheTitleRow() {
         TacticalConsolePanel.Slot slot = TacticalConsolePanel.shieldColourSlot();
         assertEquals(TacticalConsolePanel.TITLE_Y, slot.y(), "it shares the title row with the ship's condition");

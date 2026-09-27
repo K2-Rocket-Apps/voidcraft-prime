@@ -7,7 +7,7 @@ import dev.voidcraft.model.station.StationCommandKinds;
 import java.util.Optional;
 
 /**
- * What the Tactical console's shield colour keys ask for (ADR-0060 D13).
+ * What the Tactical console's shield colour keys ask for (ADR-0063 D13).
  *
  * <p>Each colour has a button id of its own,
  * {@link BridgeStationBlockEntity#BUTTON_TACTICAL_SHIELD_COLOUR_BASE} plus the colour's

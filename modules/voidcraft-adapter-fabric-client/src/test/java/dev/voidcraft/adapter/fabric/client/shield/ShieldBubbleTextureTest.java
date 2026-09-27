@@ -13,7 +13,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * The bubble's energy tile (ADR-0060 D10) is where the renderer looks for it, white, and seamless:
+ * The bubble's energy tile (ADR-0063 D10) is where the renderer looks for it, white, and seamless:
  * the bubble repeats it across every face, so an edge that did not continue into the opposite edge
  * would draw a visible grid of seams over the whole shell.
  */

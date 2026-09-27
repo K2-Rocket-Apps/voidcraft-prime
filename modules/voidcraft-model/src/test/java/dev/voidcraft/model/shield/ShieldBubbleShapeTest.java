@@ -12,7 +12,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * The shield bubble (ADR-0060 D10): an ellipsoid fitted to the same field box the server classifies
+ * The shield bubble (ADR-0063 D10): an ellipsoid fitted to the same field box the server classifies
  * hits against, enclosing the hull, met by segments where it really is, and measured in fractions of
  * the way round.
  */

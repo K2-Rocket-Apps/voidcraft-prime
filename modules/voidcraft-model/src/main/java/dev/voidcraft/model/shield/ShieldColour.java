@@ -3,7 +3,7 @@ package dev.voidcraft.model.shield;
 import java.util.Optional;
 
 /**
- * The colour a ship's crew has chosen for its shield bubble (ADR-0060 D13).
+ * The colour a ship's crew has chosen for its shield bubble (ADR-0063 D13).
  *
  * <p>A crew setting, not a presentation preference: it belongs to the ship, the server holds it on
  * the shield bank, a Tactical seat changes it through {@code voidcraft:shield.set_colour}, and every
@@ -19,7 +19,7 @@ public enum ShieldColour {
     /** A TNG-style shield blue; what every ship starts with. */
     BLUE(0),
 
-    /** The green of ADR-0060's reference art, the bubble's colour before this setting existed. */
+    /** The green of ADR-0063's reference art, the bubble's colour before this setting existed. */
     GREEN(1),
 
     /** A warm amber. */

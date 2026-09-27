@@ -654,7 +654,7 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
     }
 
     /**
-     * Commands the colour of the ship's shield bubble (ADR-0060 D13). Tactical's control; the whole
+     * Commands the colour of the ship's shield bubble (ADR-0063 D13). Tactical's control; the whole
      * ship has one bubble, so this names no region.
      *
      * <p>A CLIENT origin is refused before any state is read, exactly as every other shield command

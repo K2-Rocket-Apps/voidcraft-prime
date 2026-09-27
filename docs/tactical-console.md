@@ -120,7 +120,7 @@ and the tube cannot know whether this seat has designated anything.
 The button at the right end of the title row reads `Shields: BLUE ▸`. It is the ship's shield
 colour: the colour everyone near the ship sees its shield bubble in when a hit lights it. It is a
 setting of the ship, held by the server and saved with the ship's shields, not a preference of the
-player looking at it ([ADR-0060 D13](decisions/0060-shield-balance-impact-localization-and-combat-presentation.md)).
+player looking at it ([ADR-0063 D13](decisions/0063-shield-balance-impact-localization-and-combat-presentation.md)).
 
 - **What it shows.** The colour this seat's bridge readout reports (BR `tactical.colour`). A new ship
   is `BLUE`. Until a readout has arrived it reads `Shields: UNKNOWN ▸` and does nothing.

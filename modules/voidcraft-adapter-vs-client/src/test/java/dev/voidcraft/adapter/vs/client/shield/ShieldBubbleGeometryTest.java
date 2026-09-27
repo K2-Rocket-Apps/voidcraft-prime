@@ -17,7 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * The shield bubble's mesh (ADR-0060 D10): an impact lights part of the shell around where it
+ * The shield bubble's mesh (ADR-0063 D10): an impact lights part of the shell around where it
  * landed, a collapse lights all of it, the mesh follows the ship's transform, and it never costs
  * more than its stated budget.
  */

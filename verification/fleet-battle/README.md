@@ -1,6 +1,6 @@
 # Fleet battle — real-client photographs and video
 
-Evidence for [ADR-0060 D11](../../docs/decisions/0060-shield-balance-impact-localization-and-combat-presentation.md)
+Evidence for [ADR-0063 D11](../../docs/decisions/0063-shield-balance-impact-localization-and-combat-presentation.md)
 (`/voidcraftdev scenario fleet [count]`) and D12 (the enemy hulls' industrial dressing): the crewless
 *Endeavour* against five scripted corvettes, fought by hand from her own Tactical console.
 
@@ -24,7 +24,7 @@ source files back as they were, whatever happened.
 | `06-tactical-firing-*`, `07-tactical-after` | Real: the harness presses the console's fire button whenever the turret is ready | Her beam turret firing down the line at Corvette 1 |
 | `08-corvette-1-after`, `09-overhead-after` | Real | Corvette 1 out of the fight; the rest still firing |
 | `10-status` | Real | `scenario status` |
-| `11-tactical-shields-blue`, `12-tactical-shields-green` | Real: the harness presses the console's Shields colour key (button 71, GREEN) | The title-row control reading BLUE, then GREEN once the server has applied it (ADR-0060 D13) |
+| `11-tactical-shields-blue`, `12-tactical-shields-green` | Real: the harness presses the console's Shields colour key (button 71, GREEN) | The title-row control reading BLUE, then GREEN once the server has applied it (ADR-0063 D13) |
 | `13-green-bubble-*`, `14-green-overhead-*` | Real | Her bubble, lit green by the corvettes' next hits: the colour travels on each impact packet, so every observer sees the crew's choice |
 
 Nothing is staged: the corvettes are the scenario's scripted crews at their own consoles, the

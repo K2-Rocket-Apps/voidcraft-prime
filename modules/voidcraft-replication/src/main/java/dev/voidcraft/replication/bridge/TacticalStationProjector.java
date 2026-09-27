@@ -29,7 +29,7 @@ import java.util.Optional;
  * is not protecting anything — without the watt figures and shed reasons that are Engineering's
  * {@code POWER}-domain detail.
  *
- * <p>ADR-0060 D13 adds the bank's bubble colour, read from the same committed snapshot, so the seat
+ * <p>ADR-0063 D13 adds the bank's bubble colour, read from the same committed snapshot, so the seat
  * that commands it sees the current setting.
  */
 public final class TacticalStationProjector {

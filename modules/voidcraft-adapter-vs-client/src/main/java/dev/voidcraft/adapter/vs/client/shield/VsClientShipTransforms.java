@@ -88,7 +88,7 @@ public final class VsClientShipTransforms {
     /**
      * The block extent of one client ship, in its own model space: the same cells the server fits
      * the ship's shield field box to, so the bubble a client draws stands where the server's field
-     * is (ADR-0060 D10).
+     * is (ADR-0063 D10).
      *
      * @param level the client level
      * @param shipId the Valkyrien Skies ship id

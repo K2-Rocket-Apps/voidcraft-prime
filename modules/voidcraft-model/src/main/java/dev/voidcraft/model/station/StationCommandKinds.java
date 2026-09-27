@@ -103,7 +103,7 @@ public final class StationCommandKinds {
             CommandDisposition.DESIRED_STATE);
 
     /**
-     * The colour of the ship's shield bubble (ADR-0060 D13). Tactical's, in the SHIELDS domain with
+     * The colour of the ship's shield bubble (ADR-0063 D13). Tactical's, in the SHIELDS domain with
      * the rest of the field's commands, and desired state: a newer colour supersedes an undrained
      * older one. The whole ship has one bubble, so the target is the ship itself
      * ({@link CommandTarget#NONE}), not a region.

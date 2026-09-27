@@ -508,7 +508,7 @@ class ShieldSystemTest {
             system.setColour(key, fitted, ShieldColour.AMBER).orElseThrow();
 
             // Nobody commands anything here: the hull loses its bow, and the next tick's P2 bind
-            // refits the field box on its own. ADR-0060 D13 makes the colour a crew setting, so an
+            // refits the field box on its own. ADR-0063 D13 makes the colour a crew setting, so an
             // unrelated rebuild of the bank must carry it rather than fall back to the default.
             blocks.extent = shrunkHull;
             system.onStructureChanged(new ShipStructureChange(
