@@ -9,6 +9,11 @@
   [#248](https://github.com/CrazyMan28/voidcraft-prime/issues/248); the first implementation issue is
   [#249](https://github.com/CrazyMan28/voidcraft-prime/issues/249).
 - **Decision date:** 2026-09-27
+- **Owner decisions recorded (2026-09-27):** the repository owner decided two questions this record
+  had left open — sustained fire is a true server-authoritative held-beam session, and vanilla plus
+  Sodium are the target supported baselines with a graceful fallback for shader packs. Both are
+  recorded in *Owner decisions* below and applied in D8 and D9. The rest of this record remains
+  Proposed.
 - **Owner:** [#248](https://github.com/CrazyMan28/voidcraft-prime/issues/248)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
   [ADR-0003](0003-scale-tiers-budgets-fixtures-replication-profiling.md),
@@ -114,8 +119,9 @@ change which fact an effect represents (ADR-0043 D4, generalised).
 **A presentation that needs a fact the wire does not carry gets a new narrow channel or field,
 designed with its own disclosure and byte cost — never a client-side inference.** Three follow from
 this at once: a beam that stops at a shield needs a committed, NONE-safe terminus
-([#262](https://github.com/CrazyMan28/voidcraft-prime/issues/262)); a sustained beam needs an
-authoritative emission ([#253](https://github.com/CrazyMan28/voidcraft-prime/issues/253)); and a
+([#262](https://github.com/CrazyMan28/voidcraft-prime/issues/262)); a sustained beam needs a
+server-owned held-beam session, which the owner has decided to build
+([#253](https://github.com/CrazyMan28/voidcraft-prime/issues/253)); and a
 priority class may not be derived from a target the wire deliberately withholds (D6).
 
 ## Decision D2 — One channel per effect family stays; no generic presentation bus
@@ -297,21 +303,23 @@ module rules need no new `permit` line.
 - **Missing transforms.** If a ship an effect is anchored to has no render transform on this client
   this frame, that effect is skipped for the frame, as today. A two-frame effect may fall back to a
   committed single-frame endpoint only if its channel carries one; it never invents one.
-- **Sustained channels on an unreliable class.** A sustained emission (#253, #263) rides
+- **Sustained channels on an unreliable class.** A held-beam session's channel (#253, #263) rides
   `high-rate-presentation`, which drops oldest. It therefore carries full state in every heartbeat, so
   a lost start or update is repaired by the next one, and a lost end is covered by a client stale
   horizon; nothing about the emission may depend on a single packet arriving.
 
-## Decision D9 — Compatibility: a target baseline, an enhanced path, and a graceful fallback
+## Decision D9 — Compatibility: target supported baselines, an enhanced path, and a graceful fallback
 
-- **Target baseline:** the vanilla renderer at Fast and Fancy, and Sodium at or above the 0.5.8 floor
-  Valkyrien Skies 2.4.11 itself declares. Effects should be correct there in every render kind. No CI
-  gate can enforce Sodium — this project deliberately does not put it on the dependency graph — so the
-  baseline is **verified by a manual matrix per release** (#250 now, #50 at release), and is a
-  target until the owner accepts it as a support commitment.
+- **Target supported baselines (owner decision):** the vanilla renderer at Fast and Fancy, and Sodium
+  at or above the 0.5.8 floor Valkyrien Skies 2.4.11 itself declares. Effects must be correct there in
+  every render kind. No CI gate can enforce Sodium — this project deliberately does not put it on the
+  dependency graph — so the baselines are **verified by a manual matrix per release** (#250 now, #50 at
+  release), and a regression found there is a bug in this pipeline.
 - **Enhanced path:** custom materials (D5) and optional post-processing (bloom first), enabled only
   where the baseline is verified and no shader pack is active.
-- **Shader packs (Iris):** best effort. When Iris is present and a pack is active, materials take
+- **Shader packs (Iris):** a graceful fallback, never a hard dependency, and **no claim of
+  shader-pack compatibility** until #250 proves one for a named pack and version. When Iris is present
+  and a pack is active, materials take
   their vanilla fallback — the programs Iris is *expected* to redirect, which #250 must verify —
   post-processing is off, and nothing is drawn in a shadow pass if #250 finds the world-render events
   fire there. Iris is detected with `FabricLoader.isModLoaded("iris")` and a guarded reflective call to
@@ -354,7 +362,8 @@ channel, and the alert and HUD text of ADR-0056 remains the primary one.
    impacts** (#257), **debris** (#258), **component damage** (#259), and exhaust (#157).
 4. **Budgets** (#170): class-aware admission, per-frame grants, the `SECONDARY` share, the measurement,
    and the CI gate.
-5. **Sustained beams:** design and owner decision (#253), implementation (#263), then presentation of
+5. **Sustained beams:** the held-beam session's design (#253, model decided by the owner),
+   implementation (#263), then presentation of
    the held beam and its shield contact (#264).
 6. **Optional post-processing** (#260), and the far-field research (#261).
 
@@ -380,6 +389,23 @@ for Valkyrien Skies' own ship rendering, whose implementation packages this proj
 [#261](https://github.com/CrazyMan28/voidcraft-prime/issues/261) owns the research. Nothing is built
 before it reports.
 
+## Owner decisions
+
+Recorded 2026-09-27 from the repository owner, on the two questions this record had left open.
+
+**Sustained fire is a true server-authoritative held-beam session.** The server owns its start, its
+continuation, the authoritative interaction and damage cadence, resource consumption, and every stop
+condition. The client may render the beam continuously between committed updates, but must not infer
+any gameplay outcome from it. A held beam is **not** modelled as cosmetic repetition of discrete
+one-shot fire — unless #253's investigation proves a held-fire state architecturally impossible, in
+which case #253 reports that finding for a new decision rather than falling back on its own. #253
+designs the session inside this model; #263 implements it; #264 presents it.
+
+**Vanilla and Sodium are the target supported baselines for the presentation pipeline.** Iris and
+shader packs must have a graceful vanilla/fallback path and must never be a hard dependency. No
+universal shader-pack compatibility is claimed; any compatibility claim waits for #250 to prove it
+for a named pack and version.
+
 ## Rejected options
 
 | Option | Reason rejected |
@@ -388,7 +414,7 @@ before it reports.
 | Express every effect as vanilla particles or client-only entities | Best shader-pack compatibility, but a 200 m beam defeats entity frustum culling, particles cannot be welded to a moving Valkyrien Skies hull, and neither offers draw order or a frame budget |
 | A Voidcraft deferred/HDR renderer that owns the main framebuffers | Replaces what Minecraft, Sodium, and Iris each expect to own; unverifiable on the hardware this project can test; the owner's direction for this initiative rules out replacing Minecraft's renderer. (Small auxiliary targets composited onto the main one — the viewscreen's, bloom's — are not this.) |
 | A generic presentation packet or client event bus | Re-opens every channel's disclosure review at once and duplicates the stores that already are the state layer (D2) |
-| Coalescing discrete beam shots into a sustained-looking beam on the client | Draws energy the server never spent (D1) |
+| Coalescing discrete beam shots into a sustained-looking beam on the client | Draws energy the server never spent (D1); ruled out by the owner's held-beam decision |
 | Deriving "incoming" from a target or lock field added to the wire | Hands every client lock and guidance knowledge ADR-0031 and ADR-0040 keep per observer (D6) |
 | A budget arbiter in the foundation with grants equal to today's caps | Scaffolding whose only test proves it does nothing; it lands with its first real consumer in #170 (D6) |
 | One lifecycle for store and GPU resets | F3+A or a resource reload would erase held shield state that no channel resends (D7) |
@@ -415,11 +441,13 @@ before it reports.
 - **No custom shader has ever been compiled in this repository.** Whether llvmpipe under Xvfb — the
   only GPU `scripts/client-smoke.sh` has — compiles and links the planned programs is unknown until
   #251 runs it.
-- **Fabulous, Sodium, and Iris behaviour is inferred, not observed.** D9 is written so #250 can
-  change it.
+- **Fabulous, Sodium, and Iris behaviour is inferred, not observed.** #250 verifies the baselines
+  and the fallback; D9's policy for Fabulous and shader packs may change with what it finds.
 - **No `ref-client` exists** (ADR-0003 D1), so no frame-time number from this project's hosts is a
   budget; CI can prove bounded work and catch regressions against its own baseline, nothing more.
-- **The sustained beam needs an owner decision** on its gameplay model (#253).
+- **The held-beam session's details are still to be designed.** The owner decided the model (see
+  *Owner decisions*); per-kind applicability, costs, cadence, and numbers are #253's ADR, and #253 must
+  report back rather than fall back if it finds a held-fire state architecturally impossible.
 - **Shield state is sent as transitions, not as state.** #151 broadcasts `IMPACT` (a collapse is an
   `IMPACT` with `collapsed` set), `OVERLOAD_ENGAGED`, `OVERLOAD_CLEARED`, and `RECOVERY`, and
   `ShieldImpactEffects` holds collapse and overload until the next transition. An observer who arrives
@@ -453,7 +481,7 @@ Findings acted on in this revision, each re-checked against the code at `ef2f8bc
   role-scoped, not 192 m; the enum is `ShieldPresentationTransition.IMPACT`/`RECOVERY`/`OVERLOAD_*`,
   with collapse as an `IMPACT`; `consumers()` is documented as unavailable rather than being null.
 - D9 presented a Sodium support commitment no gate can enforce as decided → a target baseline
-  verified by a manual matrix, pending the owner.
+  verified by a manual matrix, pending the owner — who has since decided it (*Owner decisions*).
 - Issue structure: the terminus was decided in three issues → #262 owns it; the beam and shield
   issues each had a half blocked on an open owner decision → split into #263 and #264; #253 is now the
   design issue only.

@@ -129,8 +129,11 @@ distinguishable, which is ADR-0023 D5's frequency oracle (#262).
 
 What **cannot** be built until the server models it: any beam that stays on target. A turret fires
 at most once a second and a spinal mount once every five; drawing continuous energy between them
-would be drawing energy the server never spent. That takes the owner's decision on a gameplay model
-(#253), its implementation and channel (#263), and then the held-beam presentation (#264).
+would be drawing energy the server never spent. The owner has decided the model: a **true
+server-authoritative held-beam session** — the server owns start, continuation, interaction and damage
+cadence, resource consumption, and stop conditions; the client renders it continuously between
+committed updates and infers nothing. #253 designs the session inside that model, #263 implements it,
+and #264 presents it.
 
 ### 3.2 Shields
 
@@ -226,7 +229,7 @@ Module placement follows ADR-0023 D3's split, and no new module edge or `permit`
 | D. Projectiles, impacts, exhaust | materials, visibility at range, shield-versus-hull, layered impacts; exhaust interpolation | [#257](https://github.com/CrazyMan28/voidcraft-prime/issues/257), #157 |
 | E. Damage | bounded debris; component-failure effects | [#258](https://github.com/CrazyMan28/voidcraft-prime/issues/258), [#259](https://github.com/CrazyMan28/voidcraft-prime/issues/259) |
 | F. Budgets proved | class-aware admission, per-frame grants, secondary-render share, combat-load measurement, saturation invariance, CI regression | #170 |
-| G. Sustained beams | owner decision and design; implementation and channel; held-beam and shield-contact presentation at 1 s, 5 s, 20 s | [#253](https://github.com/CrazyMan28/voidcraft-prime/issues/253), [#263](https://github.com/CrazyMan28/voidcraft-prime/issues/263), [#264](https://github.com/CrazyMan28/voidcraft-prime/issues/264) |
+| G. Sustained beams | held-beam session design (model decided by the owner); implementation and channel; held-beam and shield-contact presentation at 1 s, 5 s, 20 s | [#253](https://github.com/CrazyMan28/voidcraft-prime/issues/253), [#263](https://github.com/CrazyMan28/voidcraft-prime/issues/263), [#264](https://github.com/CrazyMan28/voidcraft-prime/issues/264) |
 | H. Enhanced and far | bloom, then distortion; beyond 192 m and distant ships | [#260](https://github.com/CrazyMan28/voidcraft-prime/issues/260), [#261](https://github.com/CrazyMan28/voidcraft-prime/issues/261) |
 
 Camera feedback (#169) and the remaining audio cues (#168) keep their own issues and can land at any
@@ -246,7 +249,7 @@ capture comparisons these issues rely on and should be reused where it fits.
       ├─► #258 ◄── #252
       ├─► #259 ◄── #252   (coordinates with #159)
       └─► #170   (class-aware admission, grants, measurement, CI)
-#253 (owner decision) ─► #263 ─► #264 ◄── #254, #255
+#253 (held-beam design) ─► #263 ─► #264 ◄── #254, #255
 #261 (research, independent; informs #38 and #48)
 ```
 
@@ -254,16 +257,17 @@ capture comparisons these issues rely on and should be reused where it fits.
 
 | Environment | Status | Behaviour |
 |---|---|---|
-| Vanilla, Fast / Fancy | **target baseline** | all passes, custom materials |
+| Vanilla, Fast / Fancy | **target supported baseline** (owner decision) | all passes, custom materials |
 | Vanilla, Fabulous | to be measured by #250 | `AFTER_TRANSLUCENT` runs before the Fabulous composite; which target each pass should reach is the open question |
-| Sodium ≥ 0.5.8 (the Valkyrien Skies floor) | **target baseline** | as vanilla; verify that the world-render events and depth behave the same |
+| Sodium ≥ 0.5.8 (the Valkyrien Skies floor) | **target supported baseline** (owner decision) | as vanilla; verify that the world-render events and depth behave the same |
 | Iris, no pack active | enhanced path if verified | as Sodium |
-| Iris, shader pack active | best effort | vanilla fallback materials, no post, nothing drawn in a shadow pass if the events fire there |
+| Iris, shader pack active | graceful fallback; **no compatibility claimed** until #250 proves it for a named pack | vanilla fallback materials, no post, nothing drawn in a shadow pass if the events fire there |
 | Resource packs | supported | may override every effect texture and program by namespaced path |
 
-The baseline is a **target verified by a manual matrix per release** (#250 now, #50 at release),
-because no CI gate can run Sodium without putting it on the dependency graph; it becomes a support
-commitment only when the owner accepts it. Detection is `FabricLoader.isModLoaded` plus a guarded
+The owner decided that vanilla and Sodium are the **target supported baselines**, and that shader
+packs get a graceful fallback, never a hard dependency, with no compatibility claimed until #250 proves
+it. The baselines are **verified by a manual matrix per release** (#250 now, #50 at release), because no
+CI gate can run Sodium without putting it on the dependency graph. Detection is `FabricLoader.isModLoaded` plus a guarded
 reflective call to Iris's public API. There is no compile-time dependency and no mixin into either
 mod. The chosen material path and its reason are logged once and shown by diagnostics.
 
@@ -358,7 +362,7 @@ settling the space coordinate model. Nothing is built before that research repor
 | [#250](https://github.com/CrazyMan28/voidcraft-prime/issues/250) | compatibility study | new |
 | [#251](https://github.com/CrazyMan28/voidcraft-prime/issues/251) | materials, shaders, batching | new |
 | [#252](https://github.com/CrazyMan28/voidcraft-prime/issues/252) | accessibility and the effect palette service | new |
-| [#253](https://github.com/CrazyMan28/voidcraft-prime/issues/253) | sustained beam emission: design and owner decision | new |
+| [#253](https://github.com/CrazyMan28/voidcraft-prime/issues/253) | held-beam session design (model decided by the owner) | new |
 | [#254](https://github.com/CrazyMan28/voidcraft-prime/issues/254) | beam presentation, discrete shots | new |
 | [#255](https://github.com/CrazyMan28/voidcraft-prime/issues/255) | localized shield surface, discrete impacts | new |
 | [#256](https://github.com/CrazyMan28/voidcraft-prime/issues/256) | shield strain, collapse, recovery, and state snapshot | new |
@@ -381,9 +385,12 @@ settling the space coordinate model. Nothing is built before that research repor
 
 ## 13. Risks and open questions
 
-- **Owner decisions needed:** the sustained-fire gameplay model (#253); accepting the Sodium and
-  vanilla target baseline as a support commitment; and, only if anyone proposes one, a graded shield
-  strain level beyond #151's binary overload state.
+- **Owner decisions taken (2026-09-27):** sustained fire is a true server-authoritative held-beam
+  session (#253 designs it, and reports back rather than falling back if a held-fire state proves
+  architecturally impossible); vanilla and Sodium are the target supported baselines, with a graceful
+  fallback and no claimed compatibility for shader packs until #250 proves it.
+- **Owner decisions still open:** accepting ADR-0060 as a whole; and, only if anyone proposes one, a
+  graded shield strain level beyond #151's binary overload state.
 - **Shader compilation on the only GPU CI has** (llvmpipe) is unproven.
 - **Fabulous and Iris behaviour** are inferred until #250 runs.
 - **The foundation moves seven renderers at once.** It is scoped to no visual change beyond the
