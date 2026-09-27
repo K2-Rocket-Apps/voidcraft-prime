@@ -134,7 +134,7 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
     }
 
     private Button button(EngineeringConsoleLayout.Rect rect, String translationKey, int buttonId) {
-        return Button.builder(Component.translatable(translationKey), b -> {
+        return ConsoleButton.command(Component.translatable(translationKey), b -> {
             if (minecraft != null && minecraft.gameMode != null) {
                 minecraft.gameMode.handleInventoryButtonClick(menu.containerId, buttonId);
             }
