@@ -319,6 +319,14 @@ phase_tactical() {
     d shot 34-launched
     d wait 120
     d shot 35-launch-result
+    note "View mode: the same target through the hull, then zoomed"
+    d button View
+    d wait 20
+    d shot 38-view-mode
+    D_TIMEOUT=30 d button ZOOM || true
+    D_TIMEOUT=30 d button ZOOM || true
+    d wait 10
+    d shot 39-view-zoomed
     d close
     d look 0.5 4 18.5
     d wait 20

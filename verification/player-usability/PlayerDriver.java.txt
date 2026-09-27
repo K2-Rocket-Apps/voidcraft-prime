@@ -262,6 +262,23 @@ public final class PlayerDriver {
                 client.gameMode.handleInventoryButtonClick(client.player.containerMenu.containerId, id);
                 return "pressed " + id + " on " + client.screen.getClass().getSimpleName();
             }
+            case "button": {
+                // A client-side widget, found by the start of its label: View mode, zoom and the like,
+                // which change only this client's view and so have no server button id.
+                String label = String.join(" ", Arrays.copyOfRange(parts, 2, parts.length));
+                if (client.screen == null) {
+                    return "FAIL no screen open";
+                }
+                for (net.minecraft.client.gui.components.events.GuiEventListener child : client.screen.children()) {
+                    if (child instanceof net.minecraft.client.gui.components.AbstractButton button
+                            && button.getMessage().getString().startsWith(label)) {
+                        button.onPress();
+                        return "clicked '" + button.getMessage().getString() + "' on "
+                                + client.screen.getClass().getSimpleName();
+                    }
+                }
+                return "FAIL no button starting '" + label + "' on " + client.screen.getClass().getSimpleName();
+            }
             case "close":
                 client.player.closeContainer();
                 return "closed";
