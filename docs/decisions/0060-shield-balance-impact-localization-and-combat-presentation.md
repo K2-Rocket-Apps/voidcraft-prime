@@ -394,11 +394,16 @@ art's green as a client constant, so no crew could choose and no two ships could
   `HEAVY` hit colour (`0xFFB300`), and its colour-safe bubble is the colour-safe `OVERLOAD` colour
   (`0xE69F00`) exactly. On an amber bubble those hits read by brightness — the hot spot burns far
   brighter than the thin field — and by their text status, not by hue. The owner's palette was kept.
-- **The console's button mapping has no automated test of its own.** No Tactical button's
-  block-entity mapping does: it needs a live server level. `TacticalShieldColourButtonTest` pins the
-  id arithmetic and that the four ids collide with no other Tactical control, and
-  `ShieldColourScenarioIntegrationTest` drives the same envelope through the production gateway on the
-  sandbox's Endeavour, from the colour command to the published impact and its decoded packet.
+- **A green bubble's recovery has no colour of its own for colour-safe viewers.** The colour-safe
+  `GREEN` bubble (`0x009E73`) is exactly the colour-safe recovery colour (`RECOVERY_SAFE`), so on a
+  green ship a face coming back up reads by its flash and its text status, not by a change of hue.
+  The palettes were kept.
+- **The button mapping is tested without a level.** Each Tactical colour key's envelope body is
+  decided by `TacticalShieldColourButtons`, which `TacticalShieldColourButtonTest` checks id by id
+  (70..73 each to its own colour, every other id a menu can send to none); the block entity only
+  wraps it with the session, sequence and station. `ShieldColourScenarioIntegrationTest` drives the
+  same envelope through the production gateway on the Endeavour, from the colour command to the
+  published impact and its decoded packet.
 - **The bubble's new colours have not been photographed.** `verification/shield-bubble/`'s captures
   predate D13 and show D10's green. The Tactical console's captures were retaken with the control
   (`verification/issue-162-tactical-console/`).

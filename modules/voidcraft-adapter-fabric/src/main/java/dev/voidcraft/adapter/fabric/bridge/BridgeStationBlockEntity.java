@@ -645,20 +645,19 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * mount per kind exactly as Engineering controls one reactor. Fire and launch aim each mount
      * along its own authored forward, and a launch names the seat's designation
      * ({@link TacticalFirePresets}, Issue #235). ADR-0060 D13 adds the one kind this console has
-     * that Issue #162 did not: the ship's bubble colour, aimed at the ship itself.
+     * that Issue #162 did not: the ship's bubble colour, aimed at the ship itself
+     * ({@link TacticalShieldColourButtons}).
      */
     private Optional<CommandAcknowledgement> handleTacticalButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now,
             Player player, ServerLevel serverLevel) {
-        Optional<ShieldColour> colour = buttonId >= BUTTON_TACTICAL_SHIELD_COLOUR_BASE
-                ? ShieldColour.fromWire(buttonId - BUTTON_TACTICAL_SHIELD_COLOUR_BASE)
-                : Optional.empty();
+        Optional<TacticalFirePresets.Submit> colour = TacticalShieldColourButtons.pressFor(buttonId);
         if (colour.isPresent()) {
+            TacticalFirePresets.Submit press = colour.get();
             return Optional.of(gateway.submit(
                     new CommandEnvelope(
-                            session, NEXT_SEQUENCE.incrementAndGet(), StationCommandKinds.SHIELD_SET_COLOUR,
-                            handle, host.station().orElseThrow(), CommandTarget.NONE,
-                            new CommandPayload.ShieldColourPayload(colour.get())),
+                            session, NEXT_SEQUENCE.incrementAndGet(), press.kind(),
+                            handle, host.station().orElseThrow(), press.target(), press.payload()),
                     now));
         }
         int overchargeOffset = buttonId - BUTTON_TACTICAL_OVERCHARGE_BASE;

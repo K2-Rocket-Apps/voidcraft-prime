@@ -492,6 +492,36 @@ class ShieldSystemTest {
             assertTrue(!after.geometry().equals(beforeLoss));
             assertEquals(revisionBeforeLoss + 1L, after.revision());
         }
+
+        @Test
+        @DisplayName("a refit rebuilds the bank from the tick's own bind and keeps the crew's colour")
+        void refitKeepsTheCrewsColour() {
+            BlockRegion shrunkHull =
+                    BlockRegion.between(new BlockCell(20, 10, 5), new BlockCell(24, 15, 24));
+            FakeBlocks blocks = new FakeBlocks(offOriginHull);
+            ShieldSystem system = new ShieldSystem(
+                    new ComponentRegistry(ShieldEmitterTypes.catalog()),
+                    Optional.empty(),
+                    Optional.of(blocks));
+            system.bindActiveFrames(oneActiveShip(), constantFrame(), new TickStamp(1L));
+            long fitted = system.snapshot(key).orElseThrow().revision();
+            system.setColour(key, fitted, ShieldColour.AMBER).orElseThrow();
+
+            // Nobody commands anything here: the hull loses its bow, and the next tick's P2 bind
+            // refits the field box on its own. ADR-0060 D13 makes the colour a crew setting, so an
+            // unrelated rebuild of the bank must carry it rather than fall back to the default.
+            blocks.extent = shrunkHull;
+            system.onStructureChanged(new ShipStructureChange(
+                    handle, shrunkHull, StructureChangeKind.BLOCKS_REMOVED, new TickStamp(2L),
+                    Optional.empty()));
+            system.bindActiveFrames(oneActiveShip(), constantFrame(), new TickStamp(2L));
+
+            ShieldBankSnapshot after = system.snapshot(key).orElseThrow();
+            assertEquals(ShieldFieldGeometry.fittedTo(shrunkHull, ShieldFieldGeometry.standard()),
+                    after.geometry(), "the refit under test did not happen");
+            assertEquals(fitted + 2L, after.revision(), "the colour change and the refit are one write each");
+            assertEquals(ShieldColour.AMBER, after.colour(), "refitting the field box reset the crew's colour");
+        }
     }
 
     private record Fixture(
