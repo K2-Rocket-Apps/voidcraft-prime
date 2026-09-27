@@ -320,8 +320,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   (copied in for the run and removed afterwards), which acts only through a player's keys and
   clicks — walking with the movement keys, right-clicking consoles, pressing their buttons. Phases
   (`PLAYER_USABILITY_PHASES`): a survival player walks through the Endeavour's airlock to her bridge
-  and back; flies her whole envelope from the Helm while the console records `inspect flight`'s pose
-  line; stages, starts and stops `scenario fleet`. `/voidcraftdev scenario fleet start|status|stop`
+  and back; designates, locks, fires and launches from her Tactical console and photographs the
+  viewscreen under return fire; takes a hull hit, reads `inspect condition`, photographs the MSD and
+  Damage Control, and repairs every task by hand until she is NOMINAL; flies her whole envelope from
+  the Helm while the console records `inspect flight`'s pose line; stages, starts and stops
+  `scenario fleet` with its torpedo boats; and blind-fires between two fixture plates built by hand
+  with `/setblock` (the ghost-ship case: shielded, then unshielded). `/voidcraftdev scenario fleet start|status|stop`
   and the lift-engine/hover Helm are described in
   [`docs/quick-combat-scenarios.md`](docs/quick-combat-scenarios.md) and
   [`docs/helm-console.md`](docs/helm-console.md) ([ADR-0064](docs/decisions/0064-lift-engines-and-weight-support.md));
