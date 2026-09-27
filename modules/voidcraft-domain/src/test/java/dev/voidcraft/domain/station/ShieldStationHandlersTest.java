@@ -33,6 +33,7 @@ import dev.voidcraft.model.damage.DamageTier;
 import dev.voidcraft.model.damage.MaterialCatalog;
 import dev.voidcraft.model.damage.ProtectionPolicy;
 import dev.voidcraft.model.power.PowerPriority;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldFrequencyMath;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldRegion;
@@ -156,6 +157,7 @@ class ShieldStationHandlersTest {
         bus.register(new ShieldOverchargeHandler(stations, shieldPower));
         bus.register(new ShieldFrequencyHandler(shieldPower));
         bus.register(new ShieldReinforcementHandler(shieldPower));
+        bus.register(new ShieldColourHandler(shieldPower));
         // This suite never submits a weapon fire command; the real handler exists only to satisfy
         // start()'s "every declared kind has a handler" invariant now that Issue #25 registers
         // WEAPON_REQUEST_FIRE too, exactly as the shield kinds did for reactor-only suites.
@@ -516,6 +518,77 @@ class ShieldStationHandlersTest {
     }
 
     @Test
+    @DisplayName("a seated tactical lease holder's colour command recolours the whole ship's bubble")
+    void tacticalColourApplies() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        assertEquals(ShieldColour.BLUE, shields.snapshot(ship).orElseThrow().colour(), "shields start blue");
+        TickStamp now = stamp();
+        assertEquals(CommandStatus.ACCEPTED,
+                bus.submit(colourEnvelope(GUNNER_SESSION, 1L, tactical, ShieldColour.GREEN), now).status());
+        assertEquals(CommandStatus.APPLIED, bus.drain(now).get(0).status());
+        assertEquals(ShieldColour.GREEN, shields.snapshot(ship).orElseThrow().colour());
+    }
+
+    @Test
+    @DisplayName("science and engineering seats are refused the colour command by domain")
+    void onlyShieldsSeatsMayRecolour() {
+        seat(SCIENCE_SESSION, SCIENTIST, science);
+        protocol.acquire(SCIENCE_SESSION, stamp()).orElseThrow();
+        seat(CHIEF_SESSION, CHIEF, engineering);
+        protocol.acquire(CHIEF_SESSION, stamp()).orElseThrow();
+        TickStamp now = stamp();
+        bus.submit(colourEnvelope(SCIENCE_SESSION, 1L, science, ShieldColour.AMBER), now);
+        bus.submit(colourEnvelope(CHIEF_SESSION, 1L, engineering, ShieldColour.VIOLET), now);
+        List<CommandAcknowledgement> acknowledged = bus.drain(now);
+        assertEquals(2, acknowledged.size());
+        for (CommandAcknowledgement ack : acknowledged) {
+            assertEquals(StationFaultCode.NO_PERMISSION, ack.reason().orElseThrow(), ack.toString());
+        }
+        assertEquals(ShieldColour.BLUE, shields.snapshot(ship).orElseThrow().colour());
+    }
+
+    @Test
+    @DisplayName("without a lease the colour command changes nothing")
+    void colourWithoutLeaseChangesNothing() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        TickStamp now = stamp();
+        bus.submit(colourEnvelope(GUNNER_SESSION, 1L, tactical, ShieldColour.GREEN), now);
+        assertEquals(StationFaultCode.NO_CONTROL_LEASE, bus.drain(now).get(0).reason().orElseThrow());
+        assertEquals(ShieldColour.BLUE, shields.snapshot(ship).orElseThrow().colour());
+    }
+
+    @Test
+    @DisplayName("a colour aimed at one region is the wrong shape: the ship has one bubble")
+    void colourNamingARegionIsMalformed() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        CommandAcknowledgement refused = bus.submit(new CommandEnvelope(
+                GUNNER_SESSION, 1L, StationCommandKinds.SHIELD_SET_COLOUR, handle(), tactical.id(),
+                new CommandTarget.OnRegion(ShieldRegion.PORT),
+                new CommandPayload.ShieldColourPayload(ShieldColour.GREEN)), stamp());
+        assertEquals(StationFaultCode.MALFORMED, refused.reason().orElseThrow());
+        assertEquals(ShieldColour.BLUE, shields.snapshot(ship).orElseThrow().colour());
+    }
+
+    @Test
+    @DisplayName("two same-tick colours coalesce, the newer winning, without touching region commands")
+    void colourCoalescesAndLeavesRegionCommandsAlone() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        TickStamp now = stamp();
+        bus.submit(colourEnvelope(GUNNER_SESSION, 1L, tactical, ShieldColour.AMBER), now);
+        bus.submit(frequencyEnvelope(GUNNER_SESSION, 2L, tactical, 640), now);
+        bus.submit(colourEnvelope(GUNNER_SESSION, 3L, tactical, ShieldColour.VIOLET), now);
+        List<CommandAcknowledgement> acknowledged = bus.drain(now);
+        assertEquals(1, acknowledged.stream().filter(ack -> ack.status() == CommandStatus.SUPERSEDED).count(),
+                acknowledged.toString());
+        var bank = shields.snapshot(ship).orElseThrow();
+        assertEquals(ShieldColour.VIOLET, bank.colour(), "the newer desired colour wins");
+        assertEquals(640, bank.region(ShieldRegion.FORWARD).targetFrequencyDeciGhz());
+    }
+
+    @Test
     @DisplayName("a privileged test impact absorbs energy and drains the region's charge")
     void privilegedImpactDrainsCharge() {
         double before = shields.snapshot(ship).orElseThrow()
@@ -569,6 +642,13 @@ class ShieldStationHandlersTest {
                 session, sequence, StationCommandKinds.SHIELD_SET_REINFORCEMENT, handle(),
                 station.id(), new CommandTarget.OnRegion(ShieldRegion.FORWARD),
                 new CommandPayload.ShieldReinforcementPayload(permille));
+    }
+
+    private CommandEnvelope colourEnvelope(
+            SessionKey session, long sequence, StationDescriptor station, ShieldColour colour) {
+        return new CommandEnvelope(
+                session, sequence, StationCommandKinds.SHIELD_SET_COLOUR, handle(),
+                station.id(), CommandTarget.NONE, new CommandPayload.ShieldColourPayload(colour));
     }
 
     private void tickShields() {

@@ -158,6 +158,7 @@ import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.station.ShieldAllocationHandler;
+import dev.voidcraft.domain.station.ShieldColourHandler;
 import dev.voidcraft.domain.station.ShieldFrequencyHandler;
 import dev.voidcraft.domain.station.ShieldOverchargeHandler;
 import dev.voidcraft.domain.station.ShieldReinforcementHandler;
@@ -939,6 +940,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new ShieldOverchargeHandler(stations, shieldPower));
         stationBus.register(new ShieldFrequencyHandler(shieldPower));
         stationBus.register(new ShieldReinforcementHandler(shieldPower));
+        stationBus.register(new ShieldColourHandler(shieldPower));
         stationBus.register(new WeaponFireHandler(registry, weapons));
         stationBus.register(new LauncherFireHandler(registry, launchers));
         stationBus.register(new PointDefenseModeHandler(registry, pointDefense));

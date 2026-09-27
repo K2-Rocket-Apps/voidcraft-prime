@@ -28,6 +28,7 @@ import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.projectile.ProjectileKey;
 import dev.voidcraft.model.sensor.ContactToken;
 import dev.voidcraft.model.sensor.ObserverId;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
@@ -230,7 +231,8 @@ class ShipAlertFeedTest {
         ShieldSurfaceAnchor anchor = new ShieldSurfaceAnchor(
                 region, ModelPoint.ORIGIN, outward, tangentU, tangentV, 4.0, 4.0, 1.5);
         int bypass = severity == ShieldImpactSeverity.NONE ? 1000 : 0;
-        return new ShieldImpactEvent(OWN, region, anchor, bypass, 120, severity, collapsed, TICK, 1L);
+        return new ShieldImpactEvent(
+                OWN, region, anchor, bypass, 120, severity, collapsed, ShieldColour.DEFAULT, TICK, 1L);
     }
 
     private static ShieldFailureEvent failure(ShieldRegion region, ShieldFailureEvent.Kind kind) {

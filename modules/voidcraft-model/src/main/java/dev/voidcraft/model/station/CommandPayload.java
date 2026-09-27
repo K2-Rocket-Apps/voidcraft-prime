@@ -197,6 +197,19 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * The colour the crew wants the ship's shield bubble drawn in. The ship is the envelope's own;
+     * the target is {@link CommandTarget#NONE}. Every constant is a legal request, so the shape
+     * check is only that one is named.
+     *
+     * @param colour the commanded colour
+     */
+    record ShieldColourPayload(dev.voidcraft.model.shield.ShieldColour colour) implements CommandPayload {
+        public ShieldColourPayload {
+            Objects.requireNonNull(colour, "colour");
+        }
+    }
+
+    /**
      * A weapon mount's requested fire direction, in the mount's own ship-local space. The mount is
      * named by the envelope's target, not here, matching every other component-targeted payload.
      *
