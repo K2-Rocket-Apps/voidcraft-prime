@@ -30,8 +30,8 @@ the chip of the mode already open goes back to the Overview.
 A label in the margin names each alert, and a line runs from it to the place on the hologram it is
 about. Each mode pins its own:
 
-- the Overview pins breaches, scrams, faces down, destroyed or offline systems and rooms open to
-  space;
+- the Overview pins breaches, scrams, faces down or critically low, damaged, offline or unpowered
+  systems and rooms open to space;
 - Shields pins every face that is down, low or lowered;
 - Power pins every scrammed core, every running core at 65% heat or more, and every system short of
   power;
@@ -54,13 +54,23 @@ Each chip is one system in one figure:
 - **Shields:** mean charge;
 - **Power:** load served;
 - **Weapons:** mounts ready, out of the total;
-- **Hull:** systems nominal;
+- **Hull:** systems nominal; red with a count when blocks were destroyed outright and not yet rebuilt;
 - **Air:** breathable rooms, out of the total;
-- **Sensors:** contacts drawn.
+- **Sensors:** contacts drawn; red when the sensor arrays are down, whatever the plot shows.
 
 Each chip also has a ring gauge and one line saying what matters most. A system the server has
 not described shows a dash, never a healthy figure. The card lists the current mode's own details.
-In the Overview that is the priority alerts.
+
+**The Overview card** lists the priority alerts: the worst marks on the hull, then hull destroyed, a
+short power supply and unpowered systems. It never says "All systems nominal" while the ship's
+condition is not nominal. When nothing on the hull explains the condition, it names the condition and
+the alerts behind it ([ADR-0064](decisions/0064-one-ship-condition-and-honest-damage-control.md)).
+
+**The Shields card** always has a row for all six faces. On a short card the plan shrinks first, then
+the rows go compact. The plan's inner rings are the dorsal (outer) and ventral (inner) faces, labelled
+`D`/`V` with their charge. A raised face at 0% reads "DOWN" and one with no emitters says so.
+
+The header's "Ship condition" is the one every console shows, derived once on the server.
 
 Hover over a mark on the hologram to name it:
 
