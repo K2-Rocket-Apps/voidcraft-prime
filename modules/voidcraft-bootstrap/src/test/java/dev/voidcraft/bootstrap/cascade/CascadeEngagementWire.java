@@ -278,7 +278,7 @@ final class CascadeEngagementWire {
         ShipFrame frame = harness.world.frameOf(event.ship());
         byte[] wire = CascadeWire.encodeImpact(ShieldImpactBroadcastHook.payloadFor(
                 event.ship().value(), event.anchor(), event.severity(), event.collapsed(),
-                dev.voidcraft.model.shield.ShieldPresentationTransition.IMPACT));
+                dev.voidcraft.model.shield.ShieldPresentationTransition.IMPACT, event.colour()));
         world(frame.dimension(), frame.toWorld(event.anchor().point()), wire, Channel.SHIELD_IMPACT);
     }
 

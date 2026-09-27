@@ -8,6 +8,7 @@ import dev.voidcraft.domain.shield.ShieldFailureEvent;
 import dev.voidcraft.domain.shield.ShieldImpactEvent;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldImpactSurface;
@@ -37,6 +38,10 @@ import net.minecraft.server.MinecraftServer;
  * <p>Both entry points are one-way. Nothing a client receives here can come back as an input:
  * there is no client ingress for shield impacts at all, and {@code applyTestImpact} remains
  * SERVER-origin only.
+ *
+ * <p>Every packet carries the struck ship's bubble colour (ADR-0060 D13): an impact the colour its
+ * own committed event carries, and a collapse, recovery or strain edge the bank's colour as it is
+ * committed when the edge is published — the same tick's committed state either way.
  */
 public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook {
 
@@ -78,7 +83,7 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
             return;
         }
         send(event.ship(), event.anchor(), event.severity(), event.collapsed(),
-                ShieldPresentationTransition.IMPACT);
+                ShieldPresentationTransition.IMPACT, event.colour());
     }
 
     /**
@@ -112,6 +117,8 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
      * @param anchor the server-computed ship-local face anchor
      * @param severity the committed severity
      * @param collapsed whether this impact collapsed the region
+     * @param transition which presentation this is
+     * @param colour the struck ship's bubble colour
      * @return the payload, ready to encode
      */
     public static ShieldImpactPacket.Payload payloadFor(
@@ -119,16 +126,19 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
             ShieldSurfaceAnchor anchor,
             ShieldImpactSeverity severity,
             boolean collapsed,
-            ShieldPresentationTransition transition) {
+            ShieldPresentationTransition transition,
+            ShieldColour colour) {
         Objects.requireNonNull(anchor, "anchor");
         Objects.requireNonNull(severity, "severity");
         Objects.requireNonNull(transition, "transition");
+        Objects.requireNonNull(colour, "colour");
         return new ShieldImpactPacket.Payload(
                 engineId,
                 anchor.region().ordinal(),
                 severity.ordinal(),
                 collapsed,
                 transition.ordinal(),
+                colour.wireId(),
                 anchor.point().x(),
                 anchor.point().y(),
                 anchor.point().z(),
@@ -184,7 +194,17 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
             }
         }
         anchorFor(event.ship(), event.region()).ifPresent(anchor ->
-                send(event.ship(), anchor, severity, collapsed, transition));
+                send(event.ship(), anchor, severity, collapsed, transition, colourOf(event.ship())));
+    }
+
+    /**
+     * The ship's committed bubble colour, for an edge that is not an impact and so carries none of
+     * its own; the default when the ship has no bank, which never reaches the wire because such a
+     * ship has no anchor either.
+     */
+    private ShieldColour colourOf(ShipKey ship) {
+        ShieldResult<ShieldBankSnapshot> bank = shields.snapshot(ship);
+        return bank.isAvailable() ? bank.orElseThrow().colour() : ShieldColour.DEFAULT;
     }
 
     /**
@@ -219,7 +239,8 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
             ShieldSurfaceAnchor anchor,
             ShieldImpactSeverity severity,
             boolean collapsed,
-            ShieldPresentationTransition transition) {
+            ShieldPresentationTransition transition,
+            ShieldColour colour) {
         Optional<Long> engineId = ships.engineIdFor(ship);
         if (engineId.isEmpty()) {
             return;
@@ -241,6 +262,6 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
                 world.x(),
                 world.y(),
                 world.z(),
-                payloadFor(engineId.get(), anchor, severity, collapsed, transition));
+                payloadFor(engineId.get(), anchor, severity, collapsed, transition, colour));
     }
 }

@@ -9,6 +9,7 @@ import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.shield.ShieldImpactAnchors;
 import dev.voidcraft.client.shield.ShieldImpactEffects;
 import dev.voidcraft.client.shield.ShieldPresentationKind;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldPresentationTransition;
 import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
@@ -33,7 +34,9 @@ import org.joml.Vector3d;
  * <p>Nothing here decides an outcome. Severity, region, and the ship-local anchor are all
  * server-committed values; this class rebuilds the exact {@code ShieldSurfaceAnchor} the server
  * computed — from the face basis, which is a pure function of the region, and the face half-extents
- * the payload carries — and hands it to the presentation store unchanged.
+ * the payload carries — and hands it to the presentation store unchanged. The struck ship's bubble
+ * colour (ADR-0060 D13) rides every payload and is handed over with it; a colour this client does
+ * not know is drawn in the default rather than dropping a real impact.
  */
 public final class ShieldImpactClientNetworking {
 
@@ -76,6 +79,7 @@ public final class ShieldImpactClientNetworking {
         ShieldImpactEffects effects = ShieldImpactClientState.effects();
         long tick = ShieldImpactClientState.tick();
         AccessibilityConfig config = AccessibilityHolder.get();
+        ShieldColour colour = ShieldImpactAnchors.colour(payload.colourWireId());
         Optional<ShieldImpactEffects.ImpactCue> cue = switch (transition.get()) {
             case IMPACT -> {
                 Optional<ShieldImpactSeverity> severity =
@@ -84,13 +88,13 @@ public final class ShieldImpactClientNetworking {
                         ? Optional.empty()
                         : effects.accept(
                                 payload.shipId(), anchor.get(), severity.get(),
-                                payload.collapsed(), tick, config);
+                                payload.collapsed(), colour, tick, config);
             }
-            case RECOVERY -> effects.acceptRecovery(payload.shipId(), anchor.get(), tick, config);
+            case RECOVERY -> effects.acceptRecovery(payload.shipId(), anchor.get(), colour, tick, config);
             case OVERLOAD_ENGAGED ->
-                    effects.acceptOverload(payload.shipId(), anchor.get(), true, tick, config);
+                    effects.acceptOverload(payload.shipId(), anchor.get(), true, colour, tick, config);
             case OVERLOAD_CLEARED ->
-                    effects.acceptOverload(payload.shipId(), anchor.get(), false, tick, config);
+                    effects.acceptOverload(payload.shipId(), anchor.get(), false, colour, tick, config);
         };
         cue.ifPresent(present -> announce(client, payload, anchor.get(), present));
     }
