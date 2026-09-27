@@ -108,6 +108,20 @@ class CompartmentBoundsTest {
         assertTrue(probes > measured, "a re-registered hull whose version restarted is not handed the old boxes");
     }
 
+    @Test
+    @DisplayName("a hull re-registered inside the throttle is measured at once, not handed the old hull's boxes")
+    void aNewLookupIsMeasuredAtOnce() {
+        CompartmentBounds bounds = new CompartmentBounds();
+        bounds.of(SHIP, view(4L, new BlockCell(0, 1, 0)), 0L);
+        int measured = probes;
+        bounds.of(SHIP, view(4L, new BlockCell(0, 1, 0)), 1L);
+        assertTrue(probes > measured, "one tick later, the same version over a new lookup is walked again");
+        bounds.of(SHIP, view(9L, new BlockCell(0, 1, 0)), 2L);
+        int climbed = probes;
+        bounds.of(SHIP, view(2L, new BlockCell(0, 1, 0)), 3L);
+        assertTrue(probes > climbed, "a version that went back is a restart, walked at once");
+    }
+
     private CompartmentPublishedView view(long version, BlockCell corridorAnchor) {
         CompartmentLookup lookup = cell -> {
             probes++;

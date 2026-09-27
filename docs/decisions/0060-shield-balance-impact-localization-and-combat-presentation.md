@@ -404,8 +404,16 @@ art's green as a client constant, so no crew could choose and no two ships could
   wraps it with the session, sequence and station. `ShieldColourScenarioIntegrationTest` drives the
   same envelope through the production gateway on the Endeavour, from the colour command to the
   published impact and its decoded packet.
-- **The bubble's new colours have not been photographed.** `verification/shield-bubble/`'s captures
-  predate D13 and show D10's green. The Tactical console's captures were retaken with the control
+- **The bubble's new colours were photographed in the fleet battle.** `verification/fleet-battle/`
+  shows her bubble blue by default, the Tactical control pressed to green, and the corvettes' next
+  hits lighting it green; `verification/shield-bubble/`'s captures predate D13 and show D10's green.
+  The Tactical console's captures were retaken with the control
   (`verification/issue-162-tactical-console/`).
-- **Only a SHIELDS seat is shown the setting.** The Captain console does not show it; D13 adds the
-  colour to the readout Tactical already receives and to nothing else.
+- **Only a SHIELDS seat can change the setting.** Tactical's readout carries it with the control;
+  the Captain's systems display (ADR-0061) also carries it on `voidcraft:ship_systems`, to draw her
+  field in the crew's colour and name it, and offers no control. Every observer sees the colour on
+  each impact, as above.
+- **An unknown colour id is handled two ways, on purpose.** An impact naming a colour this client
+  does not know is drawn in the default, because the impact itself is real and the colour only
+  decorates it. A Tactical readout naming one is refused whole, because the control would otherwise
+  show a setting the server does not hold.

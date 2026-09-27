@@ -29,8 +29,8 @@ public final class ShipSystemsPacket {
      * <p>Every list at its ceiling with the longest type ids the projection admits encodes to under
      * 7.5 KiB ({@code ShipSystemsCodecTest} measures it); a real frigate encodes to a fraction of
      * that. It is half of ADR-0003's smallest 16 KiB per-observer tick ceiling, and the coordinator
-     * holds it back on a tick the same seat was sent a Science report, so it is never the packet that
-     * breaks that ceiling.
+     * holds it back on a tick the same seat was sent a Science report or a bridge readout, so it is
+     * never the packet that breaks that ceiling.
      */
     public static final int MAX_ENCODED_BYTES = 8 * 1024;
 

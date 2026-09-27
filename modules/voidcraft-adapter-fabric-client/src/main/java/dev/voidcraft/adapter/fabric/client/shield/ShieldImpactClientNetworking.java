@@ -29,7 +29,9 @@ import org.joml.Vector3d;
  * <p>The decode is deliberately defensive. Region and severity arrive as ordinals, so a payload
  * from a newer server naming an enum constant this client does not have is dropped rather than
  * throwing out of the network thread; a client that silently shows nothing is a far better failure
- * than one that disconnects.
+ * than one that disconnects. The same holds for a payload of the wrong length — a server of another
+ * version, since the colour byte (ADR-0060 D13) lengthened it — which is dropped whole, as the
+ * readout and systems receivers drop theirs, rather than read into the wrong fields.
  *
  * <p>Nothing here decides an outcome. Severity, region, and the ship-local anchor are all
  * server-committed values; this class rebuilds the exact {@code ShieldSurfaceAnchor} the server
@@ -48,7 +50,16 @@ public final class ShieldImpactClientNetworking {
         ClientPlayNetworking.registerGlobalReceiver(
                 ShieldImpactPacket.CHANNEL,
                 (client, handler, buf, responseSender) -> {
-                    ShieldImpactPacket.Payload payload = ShieldImpactPacket.read(buf);
+                    ShieldImpactPacket.Payload payload;
+                    try {
+                        payload = ShieldImpactPacket.read(buf);
+                    } catch (RuntimeException malformed) {
+                        return;
+                    }
+                    if (buf.isReadable()) {
+                        // Longer than this client's layout: a server of another version.
+                        return;
+                    }
                     client.execute(() -> apply(client, payload));
                 });
         // Both resets are handed to the client thread rather than run inline: DISCONNECT can fire

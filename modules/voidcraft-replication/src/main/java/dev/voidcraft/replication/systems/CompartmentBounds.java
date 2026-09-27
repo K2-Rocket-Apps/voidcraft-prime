@@ -24,10 +24,10 @@ import java.util.Set;
  *
  * <p>A published view names each compartment's volume and one anchor cell, not its extent. The
  * extent is measured here by walking the compartment's own members outward from that anchor through
- * the view's immutable lookup — one region probe per cell — so it reads only published state and
- * never the live mirror. The walk covers the compartment's own cells and their faces, not the hull
- * around them, and it runs only when the topology version changes and only for a hull whose
- * Captain's seat is being published.
+ * the view's immutable lookup — the anchor and each visited member's six neighbours, at most seven
+ * probes a member cell — so it reads only published state and never the live mirror. The walk
+ * covers the compartment's own cells and their faces, not the hull around them, and it runs only
+ * when the topology version changes and only for a hull whose Captain's seat is being published.
  *
  * <p>It is budgeted twice. At most {@link #MAXIMUM_CELLS} member cells are visited per measurement,
  * largest compartments first, and a compartment the budget does not reach is reported without a box
@@ -39,7 +39,9 @@ import java.util.Set;
  *
  * <p>A measurement is keyed by the topology version <i>and</i> the published lookup it walked, so a
  * hull that was unregistered and registered again under the same key and a restarted version is
- * measured afresh rather than handed the old ship's boxes.
+ * measured afresh at once rather than handed the old ship's boxes. Within one registration the
+ * version only climbs, so a version that went back, or repeated over a different lookup, is that
+ * restart; a version that climbed is the same hull under fire, and waits for the throttle.
  *
  * <p>Single-threaded by contract, owned by the projector.
  */
@@ -72,7 +74,11 @@ final class CompartmentBounds {
         if (last != null && last.version() == view.topologyVersion() && last.lookup() == view.lookup()) {
             return last.bounds();
         }
-        if (last != null && tick - last.tick() < REMEASURE_TICKS && tick >= last.tick()) {
+        // Within one registration a hull's version only climbs. One that went back, or repeated over
+        // a different lookup, is a hull registered again: its boxes are not the old hull's.
+        boolean restarted = last != null && (view.topologyVersion() < last.version()
+                || view.topologyVersion() == last.version() && last.lookup() != view.lookup());
+        if (last != null && !restarted && tick - last.tick() < REMEASURE_TICKS && tick >= last.tick()) {
             return last.bounds();
         }
         Map<CompartmentId, BlockRegion> bounds = measure(view, MAXIMUM_CELLS);

@@ -71,8 +71,9 @@ public final class ShieldImpactPalette {
     private static final int BUBBLE_VIOLET_DEFAULT = 0xB57CFF;
 
     /*
-     * The colour-safe bubbles: Okabe & Ito's sky blue, bluish green, orange and reddish purple, so the
-     * four stay four for a viewer who separates them by lightness rather than hue.
+     * The colour-safe bubbles: Okabe & Ito's sky blue, bluish green, orange and reddish purple — hues
+     * chosen to stay distinct under the common colour-vision deficiencies. They sit within a few
+     * percent of each other in luma, so they are told apart by hue, not by lightness (ADR-0060 D13).
      */
     private static final int BUBBLE_BLUE_SAFE = 0x56B4E9;
     private static final int BUBBLE_GREEN_SAFE = 0x009E73;
