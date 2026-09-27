@@ -47,6 +47,7 @@ public final class ScenarioRun {
     private long lastTick;
     private String outcome = "";
     private String failure = "";
+    private boolean startRequested;
 
     ScenarioRun(ScenarioDefinition definition, ScenarioContext context, long startTick) {
         this.definition = Objects.requireNonNull(definition, "definition");
@@ -249,6 +250,14 @@ public final class ScenarioRun {
                 return;
             }
             if (outcomeOfPoll instanceof StepOutcome.Continue) {
+                if (step.gate()) {
+                    if (lifecycle != ScenarioLifecycle.STAGED) {
+                        lifecycle = ScenarioLifecycle.STAGED;
+                        beat("STAGED: everything is built, powered and crewed, and nothing will fire until"
+                                + " you start it");
+                    }
+                    return;
+                }
                 if (tick - stepStartTick >= step.timeoutTicks()) {
                     String diagnosis;
                     try {
@@ -264,6 +273,11 @@ public final class ScenarioRun {
             if (outcomeOfPoll instanceof StepOutcome.Fail failed) {
                 fail(step, failed.reason());
                 return;
+            }
+            if (lifecycle == ScenarioLifecycle.STAGED) {
+                // The player said start: back to setup, so the first engagement step takes the run
+                // through READY to RUNNING exactly as an unstaged script does.
+                lifecycle = ScenarioLifecycle.SETUP;
             }
             if (outcomeOfPoll instanceof StepOutcome.GoTo jump) {
                 int target = indexOf(jump.label());
@@ -329,6 +343,25 @@ public final class ScenarioRun {
             lifecycle = ScenarioLifecycle.CANCELLED;
             failure = reason;
         }
+    }
+
+    /** @return whether the player has said start to a staged run */
+    public boolean startRequested() {
+        return startRequested;
+    }
+
+    /**
+     * Says start to a run waiting at its gate. Only a {@link ScenarioLifecycle#STAGED} run takes it,
+     * and only once: a second start, or a start before the battlefield is ready, changes nothing.
+     *
+     * @return whether this call started it
+     */
+    boolean requestStart() {
+        if (lifecycle != ScenarioLifecycle.STAGED || startRequested) {
+            return false;
+        }
+        startRequested = true;
+        return true;
     }
 
     void cleaningUp() {

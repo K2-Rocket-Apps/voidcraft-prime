@@ -141,6 +141,28 @@ class PropulsionSystemTest {
         }
 
         @Test
+        @DisplayName("weight support is dropped where nothing pushes up, and kept where something does")
+        void supportIsAskedOnlyOfActuatorsThatCanGiveIt() {
+            addThruster(1, new ModelPoint(6, 8, 8), PLUS_Z, 100.0);
+            addThruster(2, new ModelPoint(10, 8, 8), PLUS_Z, 100.0);
+            state.centreOfMass = new ModelPoint(8.5, 8.5, 8.5);
+            ModelVector up = new ModelVector(0, 10, 0);
+            system.requestAcceleration(ship, new AccelerationRequest(new ModelVector(0, 0, 0.1), ModelVector.ZERO, up));
+            PropulsionSolution flatOnly = bindAndSolve(nextTick()).orElseThrow();
+            assertEquals(ModelVector.ZERO, flatOnly.request().supportMetresPerSecondSquared(),
+                    "a hull with no upward actuator is not asked to hover");
+            assertEquals(AllocationOutcome.ACHIEVED, flatOnly.allocation().outcome(),
+                    "and its forward burn is judged exactly as before");
+
+            addThruster(3, new ModelPoint(8, 8, 8), new ModelVector(0, 1, 0), 100_000.0);
+            system.requestAcceleration(ship, new AccelerationRequest(new ModelVector(0, 0, 0.1), ModelVector.ZERO, up));
+            PropulsionSolution lifting = bindAndSolve(nextTick()).orElseThrow();
+            assertEquals(up, lifting.request().supportMetresPerSecondSquared());
+            assertEquals(10.0 * 1000.0, lifting.allocation().achieved().forceNewtons().y(), 1e-3,
+                    "the upward actuator carries the weight");
+        }
+
+        @Test
         @DisplayName("a ship with no demand publishes a zero wrench every tick")
         void idleShipPublishesZero() {
             CapturingPhysics physics = new CapturingPhysics();

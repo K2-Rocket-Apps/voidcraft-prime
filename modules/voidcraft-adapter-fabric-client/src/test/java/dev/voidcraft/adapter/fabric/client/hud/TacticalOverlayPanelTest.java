@@ -192,10 +192,13 @@ class TacticalOverlayPanelTest {
                 .select(1).build();
         List<Drawn> tags = draw(report, DEFAULTS).tags();
         assertEquals(3, tags.size());
-        assertTrue(tags.get(0).text().startsWith("> 1 HOS"), tags.get(0).text());
-        assertTrue(tags.get(0).text().contains("RNG 600"), tags.get(0).text());
-        assertTrue(tags.stream().anyMatch(tag -> tag.text().startsWith("2 UNK")), tags.toString());
-        assertTrue(tags.stream().anyMatch(tag -> tag.text().startsWith("3 UNK") && tag.text().contains("RNG 2/4")),
+        // Legible without a legend: the number marked as a number, the relation spelled out, the range
+        // with its unit, and a range band said as a band.
+        assertTrue(tags.get(0).text().startsWith("> #1 HOSTILE"), tags.get(0).text());
+        assertTrue(tags.get(0).text().contains("600 m"), tags.get(0).text());
+        assertTrue(tags.stream().anyMatch(tag -> tag.text().startsWith("#2 UNKNOWN")), tags.toString());
+        assertTrue(tags.stream().anyMatch(tag -> tag.text().startsWith("#3 UNKNOWN")
+                        && tag.text().contains("range band 2 of 4")),
                 "a bearing-only contact's tag gives the band, never a number inside it: " + tags);
     }
 

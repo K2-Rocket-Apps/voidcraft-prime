@@ -39,6 +39,7 @@ import java.util.Optional;
  * @param dampingArmed whether the damping assist is armed
  * @param headingHoldArmed whether the heading-hold assist is armed
  * @param velocityMatchArmed whether the velocity-match assist is armed
+ * @param hoverArmed whether the hover assist (weight support) is armed
  * @param control this seat's station lease state, empty until the {@code bridge_readout} channel
  *     has delivered one
  * @param shipConditionText the ship's ambient alert level in words
@@ -66,6 +67,7 @@ public record HelmConsoleView(
         boolean dampingArmed,
         boolean headingHoldArmed,
         boolean velocityMatchArmed,
+        boolean hoverArmed,
         Optional<ControlLeaseProjection> control,
         ConsoleText shipConditionText,
         int shipAlertOrdinal) {
@@ -115,6 +117,7 @@ public record HelmConsoleView(
                 0,
                 0,
                 0,
+                false,
                 false,
                 false,
                 false,

@@ -58,6 +58,205 @@ class FlightControllerTest {
         assertEquals(0.0, demand.angularRadiansPerSecondSquared().length(), 1e-12);
     }
 
+    private static ShipKinematics pitched(double radians, WorldVector angular) {
+        ShipKinematics level = kinematics(WorldVector.ZERO, angular);
+        ShipFrame tilted = new ShipFrame(level.frame().dimension(), level.frame().modelAnchor(),
+                level.frame().worldAnchor(), Rotation.ofAxisAngle(1, 0, 0, radians), 1.0);
+        return new ShipKinematics(level.ship(), tilted, level.mass(), level.momentOfInertia(),
+                WorldVector.ZERO, angular, level.sourceTick(), level.physTickIndex());
+    }
+
+    @Test
+    @DisplayName("hovering, she levels on the axes nobody is turning her about and damps a spin")
+    void hoverLevelsTheAxesThePilotLeavesAlone() {
+        HelmIntent up = new HelmIntent(new ModelVector(0, 1, 0), ModelVector.ZERO, Optional.empty(),
+                Optional.empty(), 1.0, AssistFlags.HOVER, false);
+        // Pitched +10 degrees about her own +X during a climb, and still pitching that way: the
+        // live failure. Levelling asks for rotation back about -X, harder while she is still turning.
+        double tilt = Math.toRadians(10.0);
+        ModelVector still = FlightController.demand(up, pitched(tilt, WorldVector.ZERO), GAINS, Optional.empty())
+                .angularRadiansPerSecondSquared();
+        assertEquals(-GAINS.headingProportionalPerSecondSquared() * tilt, still.x(), 1e-9);
+        assertEquals(0.0, still.y(), 1e-9);
+        assertEquals(0.0, still.z(), 1e-9);
+        ShipKinematics turning = pitched(tilt, pitchedWorld(tilt, 0.15));
+        ModelVector damped = FlightController.demand(up, turning, GAINS, Optional.empty())
+                .angularRadiansPerSecondSquared();
+        assertTrue(damped.x() < still.x(), "and more while she is still pitching: " + damped);
+
+        // Holding Pitch Up tilts her toward twenty degrees nose-up (about -X) and holds her there: the
+        // key asks for tilt, not for a spin that lasts as long as the key is held.
+        HelmIntent pitchUp = new HelmIntent(ModelVector.ZERO, new ModelVector(-1, 0, 0), Optional.empty(),
+                Optional.empty(), 1.0, AssistFlags.HOVER, false);
+        ModelVector held = FlightController.demand(pitchUp, pitched(tilt, WorldVector.ZERO), GAINS, Optional.empty())
+                .angularRadiansPerSecondSquared();
+        assertEquals(GAINS.headingProportionalPerSecondSquared() * (-FlightController.HOVER_MAX_TILT_RADIANS - tilt),
+                held.x(), 1e-9);
+        ModelVector atTilt = FlightController.demand(pitchUp,
+                pitched(-FlightController.HOVER_MAX_TILT_RADIANS, WorldVector.ZERO), GAINS, Optional.empty())
+                .angularRadiansPerSecondSquared();
+        assertEquals(0.0, atTilt.x(), 1e-9, "at the tilt limit the key asks for nothing more");
+        // A held yaw key turns her at a steady rate.
+        HelmIntent yaw = new HelmIntent(ModelVector.ZERO, new ModelVector(0, 1, 0), Optional.empty(),
+                Optional.empty(), 1.0, AssistFlags.HOVER, false);
+        ModelVector yawing = FlightController.demand(yaw,
+                kinematics(WorldVector.ZERO, new WorldVector(0, FlightController.HOVER_TURN_RADIANS_PER_SECOND, 0)),
+                GAINS, Optional.empty()).angularRadiansPerSecondSquared();
+        assertEquals(0.0, yawing.y(), 1e-9, "at the turn rate the key asks for nothing more");
+
+        // Level and still: nothing to correct.
+        HelmIntent stop = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                0.0, AssistFlags.HOVER, false);
+        assertEquals(0.0, FlightController.demand(stop, kinematics(WorldVector.ZERO, WorldVector.ZERO), GAINS,
+                Optional.empty()).angularRadiansPerSecondSquared().length(), 1e-12);
+        // A yaw spin is damped, not levelled.
+        ModelVector spin = FlightController.demand(stop, kinematics(WorldVector.ZERO, new WorldVector(0, 0.5, 0)),
+                GAINS, Optional.empty()).angularRadiansPerSecondSquared();
+        assertEquals(-GAINS.dampingAngularPerSecond() * 0.5, spin.y(), 1e-9);
+        // No hover, no levelling: a hull without weight support flies exactly as before.
+        HelmIntent bare = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                0.0, AssistFlags.NONE, false);
+        assertEquals(0.0, FlightController.demand(bare, pitched(tilt, WorldVector.ZERO), GAINS, Optional.empty())
+                .angularRadiansPerSecondSquared().length(), 1e-12);
+    }
+
+    @Test
+    @DisplayName("hovering with Up and Down released, she holds altitude; forward speed still coasts")
+    void hoverHoldsAltitudeButCoastsHorizontally() {
+        HelmIntent stop = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                0.0, AssistFlags.HOVER, false);
+        AccelerationRequest rising = FlightController.demand(stop,
+                kinematics(new WorldVector(0, 3, 20), WorldVector.ZERO), GAINS, Optional.empty());
+        assertEquals(G - GAINS.dampingLinearPerSecond() * 3, rising.supportMetresPerSecondSquared().y(), 1e-9,
+                "the climb is damped out by carrying less than her weight");
+        assertEquals(ModelVector.ZERO, rising.linearMetresPerSecondSquared(), "and forward speed is left to coast");
+        // Climbing faster than gravity alone would stop: the lift lets go, it never pushes down.
+        AccelerationRequest soaring = FlightController.demand(stop,
+                kinematics(new WorldVector(0, 36, 0), WorldVector.ZERO), GAINS, Optional.empty());
+        assertEquals(ModelVector.ZERO, soaring.supportMetresPerSecondSquared(), soaring.toString());
+    }
+
+    @Test
+    @DisplayName("hovering, Up and Down command a climb or sink rate of ten metres a second, not an acceleration")
+    void hoverUpAndDownFlyAClimbRate() {
+        assertEquals(10.0, FlightController.HOVER_CLIMB_METRES_PER_SECOND, "the climb rate ADR-0064 D9 names");
+        HelmIntent up = new HelmIntent(new ModelVector(0, 1, 0), ModelVector.ZERO, Optional.empty(),
+                Optional.empty(), 1.0, AssistFlags.HOVER, false);
+        HelmIntent down = new HelmIntent(new ModelVector(0, -1, 0), ModelVector.ZERO, Optional.empty(),
+                Optional.empty(), 1.0, AssistFlags.HOVER, false);
+        double kd = GAINS.dampingLinearPerSecond();
+        assertEquals(G + kd * 10, lift(up, 0), 1e-9, "from rest Up climbs");
+        assertEquals(G, lift(up, 10), 1e-9, "at ten metres a second Up carries her weight and no more");
+        assertTrue(lift(up, 12) < G, "faster than that, Up slows her");
+        assertEquals(G - kd * 10, lift(down, 0), 1e-9, "from rest Down eases the lift");
+        assertEquals(G, lift(down, -10), 1e-9, "and sinks her at ten metres a second on her full weight");
+        assertTrue(lift(down, -50) > G, "and never lets her fall (live she fell at 50 m/s)");
+        for (HelmIntent key : new HelmIntent[] {up, down}) {
+            assertEquals(ModelVector.ZERO, FlightController.demand(key, kinematics(WorldVector.ZERO, WorldVector.ZERO),
+                    GAINS, Optional.empty()).linearMetresPerSecondSquared(), "none of it is a maneuver");
+        }
+    }
+
+    @Test
+    @DisplayName("hovering, Forward stays on the bow while she climbs or sinks, inside the main engines' cone")
+    void forwardWhileClimbingStaysOnTheBow() {
+        HelmIntent forward = new HelmIntent(new ModelVector(0, 0, 1), ModelVector.ZERO, Optional.empty(),
+                Optional.empty(), 1.0, AssistFlags.HOVER, false);
+        for (double vy : new double[] {-10, -7, 7, 10}) {
+            ModelVector maneuver = FlightController.demand(forward,
+                    kinematics(new WorldVector(0, vy, 0), WorldVector.ZERO), GAINS, Optional.empty())
+                    .linearMetresPerSecondSquared();
+            assertEquals(0.0, maneuver.y(), 1e-12, "at " + vy + " m/s: " + maneuver);
+            assertTrue(maneuver.z() > 0.0);
+        }
+    }
+
+    @Test
+    @DisplayName("hover keeps heading hold's yaw and gives velocity match the vertical")
+    void hoverComposesWithHeadingHoldAndVelocityMatch() {
+        WorldVector port = new WorldVector(1, 0, 0);
+        double without = FlightController.demand(new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.of(port),
+                Optional.empty(), 0.0, new AssistFlags(false, true, false, false), false),
+                kinematics(WorldVector.ZERO, WorldVector.ZERO), GAINS, Optional.empty())
+                .angularRadiansPerSecondSquared().y();
+        double with = FlightController.demand(new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.of(port),
+                Optional.empty(), 0.0, new AssistFlags(false, true, false, true), false),
+                kinematics(WorldVector.ZERO, WorldVector.ZERO), GAINS, Optional.empty())
+                .angularRadiansPerSecondSquared().y();
+        assertTrue(without > 0.1, "heading hold turns her toward the target");
+        assertEquals(without, with, 1e-9, "and still does with hover armed");
+
+        WorldVector target = new WorldVector(0, 5, 0);
+        AccelerationRequest matched = FlightController.demand(new HelmIntent(ModelVector.ZERO, ModelVector.ZERO,
+                Optional.empty(), Optional.of(target), 0.0, new AssistFlags(false, false, true, true), false),
+                kinematics(target, WorldVector.ZERO), GAINS, Optional.empty());
+        assertEquals(0.0, matched.linearMetresPerSecondSquared().y(), 1e-9,
+                "at its target velocity match asks nothing");
+        assertEquals(G, matched.supportMetresPerSecondSquared().y(), 1e-9, "and hover's hold does not fight it");
+    }
+
+    @Test
+    @DisplayName("an emergency stop in the air keeps her weight carried and levels her")
+    void emergencyStopInTheAirCarriesAndLevels() {
+        HelmIntent stop = new HelmIntent(new ModelVector(0, 0, 1), new ModelVector(1, 0, 0), Optional.empty(),
+                Optional.empty(), 1.0, AssistFlags.HOVER, true).emergencyStopped();
+        assertTrue(stop.assists().hover(), "the stop keeps hover armed: " + stop.assists());
+        AccelerationRequest tilted = FlightController.demand(stop, pitched(0.3, WorldVector.ZERO), GAINS,
+                Optional.empty());
+        assertEquals(G, tilted.supportMetresPerSecondSquared().length(), 1e-9, "her weight is still carried");
+        assertTrue(tilted.angularRadiansPerSecondSquared().x() < 0.0,
+                "and a hull pitched about +X is turned back about -X: " + tilted);
+        HelmIntent grounded = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                0.0, AssistFlags.NONE, true).emergencyStopped();
+        assertEquals(AssistFlags.DAMPING, grounded.assists(), "a stop with nothing carried only damps");
+    }
+
+    private static double lift(HelmIntent intent, double verticalSpeed) {
+        return FlightController.demand(intent, kinematics(new WorldVector(0, verticalSpeed, 0), WorldVector.ZERO),
+                GAINS, Optional.empty()).supportMetresPerSecondSquared().y();
+    }
+
+    private static final double G = AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED;
+
+    /** A rate about her own +X, expressed in the world for a hull pitched by {@code radians}. */
+    private static WorldVector pitchedWorld(double radians, double rate) {
+        return Rotation.ofAxisAngle(1, 0, 0, radians).rotate(new ModelVector(rate, 0, 0));
+    }
+
+    @Test
+    @DisplayName("hover asks for one gravity straight up in the world, as support and not as a maneuver")
+    void hoverSupportsWeightWhateverHerAttitude() {
+        HelmIntent level = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                0.0, AssistFlags.HOVER, false);
+        AccelerationRequest held = FlightController.demand(
+                level, kinematics(WorldVector.ZERO, WorldVector.ZERO), GAINS, Optional.empty());
+        assertEquals(new ModelVector(0, AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED, 0),
+                held.supportMetresPerSecondSquared());
+        assertEquals(ModelVector.ZERO, held.linearMetresPerSecondSquared(), "support is not a maneuver");
+        MassProperties mass = new MassProperties(1000.0, new ModelPoint(8, 8, 8));
+        assertEquals(ModelVector.ZERO, held.maneuverForce(mass), "so it never admits an alignment cone");
+        assertEquals(AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED * 1000.0,
+                held.demandedWrench(mass, new InertiaTensor(1, 0, 0, 0, 1, 0, 0, 0, 1)).forceNewtons().y(), 1e-9,
+                "but it is force the actuators must find");
+
+        // Rolled onto her port side, "up" in the world is her ship-local -X.
+        ShipKinematics rolled = kinematics(WorldVector.ZERO, WorldVector.ZERO);
+        ShipFrame side = new ShipFrame(rolled.frame().dimension(), rolled.frame().modelAnchor(),
+                rolled.frame().worldAnchor(), Rotation.ofAxisAngle(0, 0, 1, Math.PI / 2), 1.0);
+        rolled = new ShipKinematics(rolled.ship(), side, rolled.mass(), rolled.momentOfInertia(),
+                WorldVector.ZERO, WorldVector.ZERO, rolled.sourceTick(), rolled.physTickIndex());
+        ModelVector support = FlightController.demand(level, rolled, GAINS, Optional.empty())
+                .supportMetresPerSecondSquared();
+        WorldVector inWorld = side.toWorld(support);
+        assertEquals(AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED, inWorld.y(), 1e-9);
+        assertEquals(0.0, Math.hypot(inWorld.x(), inWorld.z()), 1e-9);
+
+        HelmIntent none = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                0.0, AssistFlags.NONE, false);
+        assertEquals(ModelVector.ZERO, FlightController.demand(none, kinematics(WorldVector.ZERO, WorldVector.ZERO),
+                GAINS, Optional.empty()).supportMetresPerSecondSquared(), "no hover, no support");
+    }
+
     @Test
     @DisplayName("emergency stop ignores stick and damps toward rest")
     void emergencyStopIgnoresStick() {

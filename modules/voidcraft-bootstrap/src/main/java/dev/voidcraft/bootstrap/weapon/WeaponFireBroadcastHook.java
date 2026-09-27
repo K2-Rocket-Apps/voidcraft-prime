@@ -58,6 +58,9 @@ public final class WeaponFireBroadcastHook implements WeaponFireEffectHook {
         // moving or rotating ship instead of drawing at the position the ship was in when this
         // packet was sent.
         WorldPoint originWorld = live.toWorld(event.originModel());
+        // ADR-0067: the same two committed points in world space too, for a client that is not
+        // rendering the firing ship — an enemy beyond the range it is sent ships at.
+        WorldPoint endpointWorld = live.toWorld(event.endpointModel());
         WeaponFireBroadcast.broadcast(
                 server,
                 live.dimension().namespace(),
@@ -74,6 +77,12 @@ public final class WeaponFireBroadcastHook implements WeaponFireEffectHook {
                         event.originModel().z(),
                         event.endpointModel().x(),
                         event.endpointModel().y(),
-                        event.endpointModel().z()));
+                        event.endpointModel().z(),
+                        originWorld.x(),
+                        originWorld.y(),
+                        originWorld.z(),
+                        endpointWorld.x(),
+                        endpointWorld.y(),
+                        endpointWorld.z()));
     }
 }

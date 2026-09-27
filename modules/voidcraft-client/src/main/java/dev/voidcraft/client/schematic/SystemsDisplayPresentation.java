@@ -10,6 +10,8 @@ import dev.voidcraft.contract.systems.SystemsComponentRow;
 import dev.voidcraft.contract.systems.SystemsPowerSummary;
 import dev.voidcraft.contract.systems.SystemsReactorRow;
 import dev.voidcraft.contract.systems.SystemsShieldFace;
+import dev.voidcraft.model.alert.ShipAlertKind;
+import dev.voidcraft.model.bridge.AlertLevel;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.shield.ShieldRegion;
@@ -253,6 +255,17 @@ public final class SystemsDisplayPresentation {
     }
 
     /**
+     * Whether a type is a sensor array: a search or survey array, the equipment the Sensors chip's
+     * health is judged by. Electronic-warfare arrays share the family but do not sense.
+     *
+     * @param typeId a component type id
+     * @return true for a sensor array
+     */
+    public static boolean isSensorArray(String typeId) {
+        return typeKey(typeId).startsWith(keyOf("voidcraft.systems.type", Group.SENSOR) + '.');
+    }
+
+    /**
      * Whether a type is a power conduit: plumbing the schematic already draws from its blocks, and
      * marks only when it is hurt.
      *
@@ -433,11 +446,29 @@ public final class SystemsDisplayPresentation {
      */
     public static List<Section> modeSections(SystemsDisplayMode mode, ShipSystemsProjection projection,
             int[] shownCharges, Optional<Integer> contacts) {
+        return modeSections(mode, projection, shownCharges, contacts, ShipStatus.UNKNOWN);
+    }
+
+    /**
+     * The card's sections for the display's current mode, with the ship's condition as every other
+     * console shows it (ADR-0068).
+     *
+     * @param mode the display's mode
+     * @param projection the hull
+     * @param shownCharges each face's charge as the display currently shows it
+     * @param contacts how many contacts the seat's own Science report puts on the display
+     * @param status the ship's condition and the alerts behind it, from the bridge readout and the
+     *     ship-alert channel
+     * @return the sections, in order
+     */
+    public static List<Section> modeSections(SystemsDisplayMode mode, ShipSystemsProjection projection,
+            int[] shownCharges, Optional<Integer> contacts, ShipStatus status) {
         Objects.requireNonNull(mode, "mode");
         Objects.requireNonNull(projection, "projection");
         Objects.requireNonNull(contacts, "contacts");
+        Objects.requireNonNull(status, "status");
         return switch (mode) {
-            case OVERVIEW -> List.of(prioritySection(projection));
+            case OVERVIEW -> List.of(prioritySection(projection, status));
             case SHIELDS -> List.of(shieldsSection(projection, shownCharges));
             case POWER -> List.of(powerSection(projection.power()),
                     reactorSection(projection.reactors(), projection.omittedReactors()));
@@ -505,6 +536,12 @@ public final class SystemsDisplayPresentation {
                 } else if (!face.enabled()) {
                     rows.add(new BarRow(ConsoleText.of("voidcraft.systems.face.off", region), 0,
                             ConsoleState.DISABLED));
+                } else if (face.emitters() == 0 || face.capacity() == 0) {
+                    rows.add(new BarRow(ConsoleText.of("voidcraft.systems.face.no_emitters", region), 0,
+                            ConsoleState.CRITICAL));
+                } else if (shown == 0) {
+                    rows.add(new BarRow(ConsoleText.of("voidcraft.systems.face.empty", region), 0,
+                            ConsoleState.CRITICAL));
                 } else {
                     rows.add(new BarRow(ConsoleText.of("voidcraft.systems.face", region, shown / 10),
                             shown, chargeState(shown)));
@@ -711,21 +748,99 @@ public final class SystemsDisplayPresentation {
         };
     }
 
-    private static Section prioritySection(ShipSystemsProjection projection) {
+    private static Section prioritySection(ShipSystemsProjection projection, ShipStatus status) {
+        // Ship-wide losses the hull marks cannot show: lost hull, a short supply, starved systems.
+        List<Row> summary = new ArrayList<>();
+        if (projection.destroyedBlocks() > 0) {
+            summary.add(new TextRow(ConsoleText.of("voidcraft.systems.priority.blocks_lost",
+                    projection.destroyedBlocks()), ConsoleState.CRITICAL));
+        }
+        if (projection.power().available()) {
+            int served = servedPermille(projection.power());
+            if (supplyState(served) != ConsoleState.NORMAL) {
+                summary.add(new TextRow(ConsoleText.of("voidcraft.systems.priority.supply", served / 10),
+                        supplyState(served)));
+            }
+        }
+        int unfed = 0;
+        for (SystemsComponentRow row : projection.components()) {
+            if (conditionOf(row) == Condition.UNFED) {
+                unfed++;
+            }
+        }
+        if (unfed > 0) {
+            summary.add(new TextRow(ConsoleText.of("voidcraft.systems.priority.unfed", unfed), ConsoleState.WARNING));
+        }
+        if (projection.power().available() && projection.power().isolatedNodes() > 0) {
+            summary.add(new TextRow(ConsoleText.of("voidcraft.systems.power.isolated",
+                    projection.power().isolatedNodes()), ConsoleState.WARNING));
+        }
+        // The worst marks on the hull first, leaving room for every ship-wide line after them.
         List<Row> rows = new ArrayList<>();
-        List<SystemsDisplayCallouts.Callout> alerts =
-                SystemsDisplayCallouts.of(projection, SystemsDisplayMode.OVERVIEW, PRIORITY_ROWS);
+        List<SystemsDisplayCallouts.Callout> alerts = SystemsDisplayCallouts.of(projection,
+                SystemsDisplayMode.OVERVIEW, Math.max(1, PRIORITY_ROWS - summary.size()));
         for (SystemsDisplayCallouts.Callout alert : alerts) {
             rows.add(new TextRow(alert.text(), alert.state()));
         }
-        if (projection.power().available() && projection.power().isolatedNodes() > 0 && rows.size() < PRIORITY_ROWS) {
-            rows.add(new TextRow(ConsoleText.of("voidcraft.systems.power.isolated", projection.power().isolatedNodes()),
-                    ConsoleState.WARNING));
+        for (Row row : summary) {
+            if (rows.size() < PRIORITY_ROWS) {
+                rows.add(row);
+            }
+        }
+        // Whatever this card found, it never reads as all clear while the ship's own
+        // condition — the one every console shows — is not: it says so and names what is behind it.
+        if (status.condition() != AlertLevel.NOMINAL) {
+            rows.add(0, new TextRow(ConsoleText.of("voidcraft.systems.priority.condition",
+                    ConsoleText.of(keyOf("voidcraft.alert", status.condition()))), stateOf(status.condition())));
+            if (rows.size() == 1) {
+                // Nothing on the hull says why: name the alerts that do.
+                for (ShipAlertKind kind : status.alerts()) {
+                    if (rows.size() >= PRIORITY_ROWS) {
+                        break;
+                    }
+                    rows.add(new TextRow(ConsoleText.of(kind.translationKey()), stateOf(status.condition())));
+                }
+            }
+            while (rows.size() > PRIORITY_ROWS) {
+                rows.remove(rows.size() - 1);
+            }
         }
         if (rows.isEmpty()) {
             rows.add(new TextRow(ConsoleText.of("voidcraft.systems.priority.clear"), ConsoleState.NORMAL));
         }
         return new Section(ConsoleText.of("voidcraft.systems.section.priority"), rows);
+    }
+
+    /**
+     * The state an alert level reads in.
+     *
+     * @param level the level
+     * @return normal when nominal, warning for caution and warning, critical for critical
+     */
+    public static ConsoleState stateOf(AlertLevel level) {
+        return switch (Objects.requireNonNull(level, "level")) {
+            case NOMINAL -> ConsoleState.NORMAL;
+            case CAUTION, WARNING -> ConsoleState.WARNING;
+            case CRITICAL -> ConsoleState.CRITICAL;
+        };
+    }
+
+    /**
+     * The ship's condition as the bridge readout carries it, and the alert kinds live behind it, as
+     * the Captain's overview scope of the ship-alert channel carries them.
+     *
+     * @param condition the ship's condition; {@link AlertLevel#NOMINAL} when unknown
+     * @param alerts the live alert kinds, worst first
+     */
+    public record ShipStatus(AlertLevel condition, List<ShipAlertKind> alerts) {
+
+        /** Nothing known beyond the systems projection. */
+        public static final ShipStatus UNKNOWN = new ShipStatus(AlertLevel.NOMINAL, List.of());
+
+        public ShipStatus {
+            Objects.requireNonNull(condition, "condition");
+            alerts = List.copyOf(Objects.requireNonNull(alerts, "alerts"));
+        }
     }
 
     private static Section contactsSection(Optional<Integer> contacts) {

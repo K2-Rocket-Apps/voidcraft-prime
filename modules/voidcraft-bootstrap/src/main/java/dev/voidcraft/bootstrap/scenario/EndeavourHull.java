@@ -39,9 +39,10 @@ import java.util.List;
  *   <li><b>Engineering</b> ({@code z = -14..-1}): a two-core warp core round a conduit column, the
  *       storage bank behind a breaker, and a second Engineering console.
  *   <li><b>Outside</b>: a tapered nose carrying the beam turret, the torpedo launcher and its two
- *       magazines, both sensor arrays and the hull camera; four main engines aft; six maneuvering
- *       thrusters for turning and backing; one shield emitter on each of the six faces; and a
- *       point-defense mount on the dorsal spine.
+ *       magazines, both sensor arrays and the hull camera; four main engines aft; twenty-four lift
+ *       engines in her keel that carry her weight and let her lift straight off her pad; eighteen
+ *       maneuvering thrusters for turning, strafing and backing; one shield emitter on each of the
+ *       six faces; and a point-defense mount on the dorsal spine.
  *   <li><b>The shape</b> ({@code exterior}): the bridge section is a saucer whose top is the bridge's
  *       own roof, windowed round its rim, with a dome over the bridge and impulse engines on its
  *       trailing edge; the engineering hull behind it has its edges cut back and a ridge that runs
@@ -88,6 +89,12 @@ public final class EndeavourHull {
     public static final BlockCell ENGINEERING = new BlockCell(5, 2, 14);
     public static final BlockCell BRIDGE_VIEWPORT = new BlockCell(5, 2, 11);
 
+    /**
+     * Where a player is put aboard for a staged fight: on the bridge's centreline, between Helm and
+     * Tactical ahead and the Captain's console behind, facing the main viewscreen.
+     */
+    public static final BlockCell BRIDGE_STANDING = new BlockCell(0, 2, 14);
+
     /** The main viewscreen: seven tiles wide and three high, one cell in front of the front wall. */
     public static final int SCREEN_Z = FRONT - 1;
     public static final int SCREEN_HALF_WIDTH = 3;
@@ -104,6 +111,12 @@ public final class EndeavourHull {
     public static final List<BlockCell> OUTER_DOOR = List.of(new BlockCell(-7, 2, 4), new BlockCell(-7, 3, 4));
     public static final List<BlockCell> INNER_DOOR = List.of(new BlockCell(-4, 2, 4), new BlockCell(-4, 3, 4));
     public static final BlockCell AIRLOCK_CONTROLLER = new BlockCell(-5, 1, 5);
+    /**
+     * The conduit that feeds the doors' upper leaves: over the outer door, across the lock's
+     * deckhead, over the inner door, and aft into the column in the lock's corner.
+     */
+    public static final List<BlockCell> AIRLOCK_DECKHEAD_RUN = List.of(new BlockCell(-7, 4, 4),
+            new BlockCell(-6, 4, 4), new BlockCell(-5, 4, 4), new BlockCell(-4, 4, 4), new BlockCell(-4, 4, 5));
 
     public static final List<BlockCell> LIFE_SUPPORT = List.of(new BlockCell(6, 2, 4), new BlockCell(6, 2, 5));
 
@@ -138,6 +151,23 @@ public final class EndeavourHull {
      */
     public static final List<BlockCell> YAW_CLUSTERS = yawClusters();
 
+    /**
+     * The ventral lift engines: twenty-four lift-engine blocks set into her keel, nozzles down, in
+     * four rows either side of the conduits that feed them — two under engineering ({@code z = -5}
+     * with eight, {@code z = -3} with six, astride the {@code z = -4} branch) and two under the
+     * bridge ({@code z = 12} with four, {@code z = 14} with six, astride the {@code z = 13} branch),
+     * every row mirrored port and starboard so the allocator can roll her. The counts put the
+     * bank's centre at {@code z = 3.08}, on her centre of mass: Valkyrien Skies weighs her at
+     * 2,499,300 kg with its centre near {@code z = 3.1}, where six even rows ({@code z = 4.5})
+     * flat out made 86 MN m of pitch and put her on her back. At 2.5 MN each they give 60 MN
+     * against a weight of about 24.5 MN: she lifts off briskly and hovers at under half throttle.
+     *
+     * <p>They sit in the deck layer ({@code y = 1}), a block above the pad, so they never touch
+     * the ground: every foot on the pad drags against a turn (ADR-0062 D5), and the skids stay her
+     * only feet.
+     */
+    public static final List<BlockCell> LIFT_ENGINES = liftEngines();
+
     public static final List<BlockCell> MAIN_ENGINES = List.of(new BlockCell(-3, 2, STERN - 1),
             new BlockCell(3, 2, STERN - 1), new BlockCell(-3, 4, STERN - 1), new BlockCell(3, 4, STERN - 1));
 
@@ -152,6 +182,22 @@ public final class EndeavourHull {
     public static final int CONSOLES = 7;
 
     private EndeavourHull() {
+    }
+
+    private static List<BlockCell> liftEngines() {
+        List<BlockCell> cells = new ArrayList<>();
+        int[][] rows = {
+            {-5, -6, -5, -3, -1, 1, 3, 5, 6},
+            {-3, -5, -3, -1, 1, 3, 5},
+            {12, -5, -3, 3, 5},
+            {14, -5, -3, -1, 1, 3, 5},
+        };
+        for (int[] row : rows) {
+            for (int i = 1; i < row.length; i++) {
+                cells.add(new BlockCell(row[i], 1, row[0]));
+            }
+        }
+        return List.copyOf(cells);
     }
 
     private static List<BlockCell> yawClusters() {
@@ -369,6 +415,22 @@ public final class EndeavourHull {
             ship.set(door, AtmosphereTypes.PRESSURE_DOOR);
         }
         ship.set(AIRLOCK_CONTROLLER, AtmosphereTypes.AIRLOCK_CONTROLLER_BLOCK);
+        // Every door block needs its own feed: a pressure door is powered only by a conduit face it
+        // touches, and a door never relays power to the one above it. With conduit only under the
+        // doors, the upper leaf of each stayed shut while the lower one opened, leaving a gap one
+        // block high that no player could walk through. A run along the lock's deckhead feeds both
+        // upper leaves from the conduit column in the lock's aft corner.
+        for (BlockCell cell : AIRLOCK_DECKHEAD_RUN) {
+            ship.set(cell, CONDUIT);
+        }
+        // The outer hatch's frame: dark jambs either side of the door and a lit lintel over it, so
+        // the way in reads as a door from outside.
+        for (int y = 1; y <= 3; y++) {
+            ship.set(new BlockCell(-7, y, 3), HULL_PLATE);
+            ship.set(new BlockCell(-7, y, 5), HULL_PLATE);
+        }
+        ship.set(new BlockCell(-7, 5, 3), LIGHT);
+        ship.set(new BlockCell(-7, 5, 5), LIGHT);
         // Boarding steps up to the outer door's sill.
         ship.set(new BlockCell(-8, 0, 4), HULL_PLATE);
         ship.set(new BlockCell(-8, 1, 4), HULL_PLATE);
@@ -499,6 +561,10 @@ public final class EndeavourHull {
         ship.set(POINT_DEFENSE, PointDefenseTypes.MOUNT_BLOCK, BlockFacing.UP);
         for (BlockCell engine : MAIN_ENGINES) {
             ship.set(engine, ThrusterTypes.MAIN_ENGINE_BLOCK, BlockFacing.NORTH);
+        }
+        // Lift engines exhaust down and push up (ADR-0046: the facing is where the exhaust goes).
+        for (BlockCell engine : LIFT_ENGINES) {
+            ship.set(engine, ThrusterTypes.LIFT_ENGINE_BLOCK, BlockFacing.DOWN);
         }
         // Thrusters exhaust along their facing and push the other way (ADR-0046): the side pairs
         // turn her, the forward pair backs her.

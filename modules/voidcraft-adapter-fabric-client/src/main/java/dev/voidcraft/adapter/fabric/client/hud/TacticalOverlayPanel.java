@@ -198,6 +198,35 @@ public final class TacticalOverlayPanel {
         // The text column goes down first, so every mark is drawn over it rather than under its backing,
         // and its rectangle is kept free of tags.
         int columnBottom = drawText(surface, left, top, width, height, frame, prepared, config);
+        drawMarks(surface, left, top, frame, locks, tick, config);
+        drawTags(surface, left, top, width, height, frame, prepared, columnLeft(width) - PAD, columnBottom);
+    }
+
+    /**
+     * Draws one frame without the text column: the compact form a viewscreen's picture carries, whose
+     * caller draws its own status strip across the top of the view. Tags keep clear of that strip.
+     *
+     * @param surface what to draw onto
+     * @param left the viewport's left edge
+     * @param top the viewport's top edge
+     * @param width the viewport's width, the same the frame's view was built with
+     * @param height the viewport's height
+     * @param frame the decided marks
+     * @param prepared the text, from {@link #prepare}
+     * @param locks the lock tracker the rings are drawn from
+     * @param tick the client tick
+     * @param config the viewer's accessibility settings
+     * @param reservedTop how many pixels at the top of the view the caller's strip occupies
+     */
+    public static void renderCompact(Surface surface, int left, int top, int width, int height, OverlayFrame frame,
+            Prepared prepared, LockTracker locks, long tick, AccessibilityConfig config, int reservedTop) {
+        drawNoise(surface, left, top, width, height, frame);
+        drawMarks(surface, left, top, frame, locks, tick, config);
+        drawTags(surface, left, top, width, height, frame, prepared, 0, Math.max(0, reservedTop));
+    }
+
+    private static void drawMarks(Surface surface, int left, int top, OverlayFrame frame, LockTracker locks,
+            long tick, AccessibilityConfig config) {
         for (int index = 0; index < frame.size(); index++) {
             OverlayMark mark = frame.mark(index);
             int colour = LockPalette.scaleAlpha(mark.argb(), mark.opacity());
@@ -222,7 +251,6 @@ public final class TacticalOverlayPanel {
                 }
             }
         }
-        drawTags(surface, left, top, width, height, frame, prepared, columnLeft(width) - PAD, columnBottom);
     }
 
     /** Where the text column starts, relative to the viewport. */
@@ -239,8 +267,11 @@ public final class TacticalOverlayPanel {
         int half = Math.max(1, (int) Math.round(mark.halfSize()));
         int arm = Math.max(3, half / 2);
         // A loose fix is drawn in dots, a stale one dashed: the box says how much to trust it.
-        int on = mark.fuzzy() ? 1 : mark.dashed() ? 2 : arm + 1;
-        int off = mark.fuzzy() ? (mark.dashed() ? 3 : 1) : mark.dashed() ? 2 : 0;
+        // A bracket seen through something solid is broken as a stale one is, as well as faint: it says
+        // where the contact is believed to be, not that it is in sight.
+        boolean broken = mark.dashed() || mark.occluded();
+        int on = mark.fuzzy() ? 1 : broken ? 2 : arm + 1;
+        int off = mark.fuzzy() ? (broken ? 3 : 1) : broken ? 2 : 0;
         boolean selected = mark.emphasis() == OverlayMark.Emphasis.SELECTED;
         int thickness = selected ? 2 : 1;
         for (int sx = -1; sx <= 1; sx += 2) {
@@ -415,6 +446,11 @@ public final class TacticalOverlayPanel {
         OverlayTagStacker.stack(frame, prepared.tagWidths, LINE, width, height, columnLeft, 0, width, columnBottom);
         for (int index = 0; index < frame.size(); index++) {
             OverlayMark mark = frame.mark(index);
+            if (mark.occluded() && mark.emphasis() != OverlayMark.Emphasis.SELECTED) {
+                // Behind the hull, only the designated target keeps its words; the rest would be labels
+                // floating over bulkheads.
+                continue;
+            }
             int colour = LockPalette.scaleAlpha(mark.argb(), Math.max(0.5, mark.opacity()));
             surface.text(prepared.tags[index], left + (int) Math.round(mark.tagX()),
                     top + (int) Math.round(mark.tagY()), colour);
@@ -442,18 +478,21 @@ public final class TacticalOverlayPanel {
 
     static Component tagOf(OverlayMark mark) {
         Component label = Component.translatable(
-                mark.emphasis() == OverlayMark.Emphasis.SELECTED ? OverlayKeys.LABEL_SELECTED : OverlayKeys.LABEL,
+                mark.emphasis() == OverlayMark.Emphasis.SELECTED
+                        ? OverlayKeys.TAG_LABEL_SELECTED
+                        : OverlayKeys.TAG_LABEL,
                 mark.token().value());
-        Component relation = Component.translatable(OverlayKeys.relationShortKey(mark.relationOrNull()));
+        Component relation = Component.translatable(OverlayKeys.relationKey(mark.relationOrNull()));
         Component range = switch (mark.range()) {
-            case METRES -> Component.translatable(OverlayKeys.rangeKey(mark.rangeMetres()),
+            case METRES -> Component.translatable(OverlayKeys.tagRangeKey(mark.rangeMetres()),
                     OverlayKeys.rangeValue(mark.rangeMetres()));
-            case BAND -> Component.translatable(OverlayKeys.RANGE_BAND, mark.rangeBucket() + 1,
+            case BAND -> Component.translatable(OverlayKeys.TAG_RANGE_BAND, mark.rangeBucket() + 1,
                     mark.rangeBucketCount());
             case NONE -> Component.empty();
         };
         Component closing = mark.closing()
-                ? Component.translatable(OverlayKeys.CLOSING, OverlayKeys.closingValue(mark.closingMetresPerSecond()))
+                ? Component.translatable(OverlayKeys.closingKey(mark.closingMetresPerSecond()),
+                        OverlayKeys.closingMagnitude(mark.closingMetresPerSecond()))
                 : Component.empty();
         return Component.translatable(OverlayKeys.TAG, label, relation, range, closing);
     }

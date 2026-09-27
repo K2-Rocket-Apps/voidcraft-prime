@@ -1,5 +1,6 @@
 package dev.voidcraft.client.viewscreen;
 
+import dev.voidcraft.client.hud.ViewPose;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
@@ -21,6 +22,13 @@ import org.joml.Vector3d;
 public record ViewscreenPose(WorldPoint eye, WorldVector forward, WorldVector up) {
 
     private static final double FACE_OFFSET_METRES = 0.51;
+
+    /**
+     * The exterior camera's vertical field of view. The world pass is projected with it and the
+     * viewscreen's tactical overlay is projected with it, so the two can never disagree about where
+     * a believed position lies in the picture.
+     */
+    public static final double VERTICAL_FOV_DEGREES = 70.0;
 
     public ViewscreenPose {
         Objects.requireNonNull(eye, "eye");
@@ -57,6 +65,21 @@ public record ViewscreenPose(WorldPoint eye, WorldVector forward, WorldVector up
                         worldCentre.z + worldForward.z * FACE_OFFSET_METRES),
                 new WorldVector(worldForward.x, worldForward.y, worldForward.z),
                 new WorldVector(worldUp.x, worldUp.y, worldUp.z));
+    }
+
+    /**
+     * The conformal overlay's view of this image: the same eye, axes and field of view the exterior pass
+     * projected the world with, over a viewport of the overlay's own size. Drawing the overlay through
+     * this, into the image, is what keeps a reticle on the ship in the picture (ADR-0066 D3).
+     *
+     * @param verticalFovDegrees the field of view the image was rendered with, zoom included
+     * @param width the overlay viewport's width, in the image's aspect
+     * @param height the overlay viewport's height
+     * @return the view, with no observer velocity yet
+     */
+    public ViewPose overlayView(double verticalFovDegrees, int width, int height) {
+        return ViewPose.looking(eye.x(), eye.y(), eye.z(), forward.x(), forward.y(), forward.z(),
+                up.x(), up.y(), up.z(), verticalFovDegrees, width, height);
     }
 
     private static Vector3d localFacing(ViewscreenPanel.Facing facing) {

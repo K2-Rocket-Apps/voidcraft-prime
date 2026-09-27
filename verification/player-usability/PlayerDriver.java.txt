@@ -1,0 +1,461 @@
+package dev.voidcraft.adapter.fabric.client;
+
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Deque;
+import java.util.Locale;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4d;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY live-acceptance harness. It must never be committed into the mod source tree; it lives
+ * in {@code verification/player-usability/} as a {@code .java.txt} and
+ * {@code scripts/player-usability-live.sh} copies it in for one run and restores the tree after.
+ *
+ * <p>It is a pair of hands on a real client connected to a real dedicated server: everything it
+ * does is something a player does from a keyboard and mouse — walk with the movement keys (and jump
+ * when a step is in the way), turn the head, right-click a block, press a console's buttons, type a
+ * command. It never teleports through a hull and never writes game state; {@code tpship} is used
+ * only to stand somewhere to start from, and says so in the log.
+ *
+ * <p>Control file lines are {@code <sequence> <verb> [args...]}, executed one at a time in order;
+ * each is acknowledged in the log as {@code DRIVER <sequence> OK|FAIL <verb> <detail>}. Positions are
+ * in the Endeavour's blueprint frame (bow +Z, port +X, deck floor y = 1), resolved through her
+ * current render transform, so they stay right while she flies.
+ */
+public final class PlayerDriver {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/player-driver");
+    private static final String TAG = "DRIVER";
+    // EndeavourHull's blueprint reaches x -13..13 and z -21..26 from the plate centre.
+    private static final int BLUEPRINT_MIN_X = -13;
+    private static final int BLUEPRINT_MIN_Z = -21;
+
+    private static Path controlFile;
+    private static long fingerprint = Long.MIN_VALUE;
+    private static long highestExecuted;
+    private static final Deque<String[]> pending = new ArrayDeque<>();
+    private static boolean joined;
+
+    private static Long shipId;
+    private static int originX;
+    private static int originY;
+    private static int originZ;
+
+    /** The command in progress, when it takes more than one tick. */
+    private static Running running;
+
+    private record Running(String[] parts, long sequence, int deadline, Continuation step) {
+    }
+
+    @FunctionalInterface
+    private interface Continuation {
+        /** @return null while still running, else the acknowledgement detail ("FAIL ..." to fail) */
+        String tick(Minecraft client);
+    }
+
+    private static int clientTicks;
+
+    private PlayerDriver() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(PlayerDriver::tick);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) ->
+                LOGGER.info("{} MESSAGE overlay={} {}", TAG, overlay, message.getString()));
+    }
+
+    private static void tick(Minecraft client) {
+        clientTicks++;
+        if (client.player == null || client.level == null || client.getConnection() == null) {
+            return;
+        }
+        if (!joined) {
+            joined = true;
+            controlFile = client.gameDirectory.toPath().toAbsolutePath().resolve("driver-control.txt");
+            LOGGER.info("{} JOINED as {} control={}", TAG, client.player.getGameProfile().getName(), controlFile);
+        }
+        if (running != null) {
+            String detail;
+            try {
+                detail = clientTicks > running.deadline() ? "FAIL timed out " + where(client)
+                        : running.step().tick(client);
+            } catch (RuntimeException broken) {
+                detail = "FAIL " + broken;
+            }
+            if (detail == null) {
+                return;
+            }
+            release(client);
+            acknowledge(running.sequence(), running.parts(), detail);
+            running = null;
+        }
+        read();
+        while (running == null && !pending.isEmpty()) {
+            String[] parts = pending.removeFirst();
+            long sequence;
+            try {
+                sequence = Long.parseLong(parts[0]);
+            } catch (NumberFormatException malformed) {
+                continue;
+            }
+            if (sequence <= highestExecuted) {
+                continue;
+            }
+            highestExecuted = sequence;
+            String detail;
+            try {
+                detail = start(client, sequence, parts);
+            } catch (RuntimeException broken) {
+                detail = "FAIL " + broken;
+            }
+            if (detail != null) {
+                acknowledge(sequence, parts, detail);
+            }
+        }
+    }
+
+    private static void acknowledge(long sequence, String[] parts, String detail) {
+        boolean failed = detail.startsWith("FAIL");
+        LOGGER.info("{} {} {} {} {}", TAG, sequence, failed ? "FAIL" : "OK", parts.length > 1 ? parts[1] : "?",
+                failed ? detail.substring(4).trim() : detail);
+    }
+
+    private static void read() {
+        try {
+            if (!Files.isRegularFile(controlFile)) {
+                return;
+            }
+            long now = Files.getLastModifiedTime(controlFile).toMillis() * 31 + Files.size(controlFile);
+            if (now == fingerprint) {
+                return;
+            }
+            fingerprint = now;
+            pending.clear();
+            for (String line : Files.readAllLines(controlFile, StandardCharsets.UTF_8)) {
+                if (!line.isBlank() && !line.startsWith("#")) {
+                    pending.addLast(line.trim().split("\\s+"));
+                }
+            }
+        } catch (IOException ignored) {
+        }
+    }
+
+    /** @return the acknowledgement now, or null when the verb keeps running */
+    private static String start(Minecraft client, long sequence, String[] parts) {
+        String verb = parts[1];
+        switch (verb) {
+            case "cmd": {
+                String command = String.join(" ", Arrays.copyOfRange(parts, 2, parts.length));
+                client.getConnection().sendCommand(command);
+                return "sent /" + command;
+            }
+            case "find":
+                return find(client);
+            case "origin": {
+                // Re-anchors blueprint coordinates on a shipyard cell the server named, for ships
+                // that are not the Endeavour (a fixture plate someone built on by hand).
+                double[] v = numbers(parts, 2, 3);
+                Vec3 at = client.player.position();
+                for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                        new AABBd(at.x - 300, at.y - 64, at.z - 300, at.x + 300, at.y + 64, at.z + 300))) {
+                    AABBic box = ship.getShipAABB();
+                    if (box != null && v[0] >= box.minX() - 1 && v[0] <= box.maxX() + 1 && v[2] >= box.minZ() - 1
+                            && v[2] <= box.maxZ() + 1) {
+                        shipId = ship.getId();
+                        originX = (int) v[0];
+                        originY = (int) v[1];
+                        originZ = (int) v[2];
+                        return "ship " + shipId + " origin " + originX + " " + originY + " " + originZ;
+                    }
+                }
+                return "FAIL no ship holds shipyard cell " + v[0] + " " + v[1] + " " + v[2];
+            }
+            case "inject": {
+                // A developer hull hit at a blueprint cell, sent as the world point the server needs.
+                double[] v = numbers(parts, 2, 4);
+                Vector3d at = world(v[0] + 0.5, v[1] + 0.5, v[2] + 0.5);
+                String command = String.format(Locale.ROOT, "voidcraftdev damage inject here %.2f %.2f %.2f %d",
+                        at.x, at.y, at.z, (int) v[3]);
+                client.getConnection().sendCommand(command);
+                return "sent /" + command;
+            }
+            case "slot":
+                client.player.getInventory().selected = Integer.parseInt(parts[2]);
+                return "slot " + parts[2];
+            case "tpship": {
+                double[] v = numbers(parts, 2, 6);
+                Vector3d feet = world(v[0], v[1], v[2]);
+                Vector3d look = world(v[3], v[4], v[5]);
+                double[] angles = angles(feet.x, feet.y + 1.62, feet.z, look);
+                client.getConnection().sendCommand(String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f",
+                        feet.x, feet.y, feet.z, angles[0], angles[1]));
+                return "setup teleport to blueprint (" + v[0] + ", " + v[1] + ", " + v[2] + ")";
+            }
+            case "look": {
+                double[] v = numbers(parts, 2, 3);
+                Vector3d at = world(v[0], v[1], v[2]);
+                double[] angles = angles(client.player.getX(), client.player.getEyeY(), client.player.getZ(), at);
+                client.player.setYRot((float) angles[0]);
+                client.player.setXRot((float) angles[1]);
+                return "looking at " + v[0] + " " + v[1] + " " + v[2];
+            }
+            case "walk": {
+                double[] v = numbers(parts, 2, 2);
+                int timeout = parts.length > 4 ? Integer.parseInt(parts[4]) : 400;
+                running = new Running(parts, sequence, clientTicks + timeout, c -> walkStep(c, v[0], v[1]));
+                return null;
+            }
+            case "use":
+            case "useabs":
+            case "sneakuse": {
+                double[] v = numbers(parts, 2, 3);
+                Direction face = Direction.byName(parts[5]);
+                BlockPos pos = "useabs".equals(verb) ? new BlockPos((int) v[0], (int) v[1], (int) v[2])
+                        : new BlockPos(originX + (int) v[0], originY + (int) v[1], originZ + (int) v[2]);
+                Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5,
+                        face.getStepZ() * 0.5);
+                client.options.keyShift.setDown("sneakuse".equals(verb));
+                client.player.setShiftKeyDown("sneakuse".equals(verb));
+                InteractionResult result = client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND,
+                        new BlockHitResult(hit, face, pos, false));
+                client.player.swing(InteractionHand.MAIN_HAND);
+                running = new Running(parts, sequence, clientTicks + 40, c -> {
+                    c.options.keyShift.setDown(false);
+                    c.player.setShiftKeyDown(false);
+                    return result + " screen " + (c.screen == null ? "none" : c.screen.getClass().getSimpleName());
+                });
+                return null;
+            }
+            case "press": {
+                if (client.player.containerMenu == null || client.screen == null) {
+                    return "FAIL no console open";
+                }
+                int id = Integer.parseInt(parts[2]);
+                client.gameMode.handleInventoryButtonClick(client.player.containerMenu.containerId, id);
+                return "pressed " + id + " on " + client.screen.getClass().getSimpleName();
+            }
+            case "button": {
+                // A client-side widget, found by the start of its label: View mode, zoom and the like,
+                // which change only this client's view and so have no server button id.
+                String label = String.join(" ", Arrays.copyOfRange(parts, 2, parts.length));
+                if (client.screen == null) {
+                    return "FAIL no screen open";
+                }
+                for (net.minecraft.client.gui.components.events.GuiEventListener child : client.screen.children()) {
+                    if (child instanceof net.minecraft.client.gui.components.AbstractButton button
+                            && button.getMessage().getString().startsWith(label)) {
+                        button.onPress();
+                        return "clicked '" + button.getMessage().getString() + "' on "
+                                + client.screen.getClass().getSimpleName();
+                    }
+                }
+                return "FAIL no button starting '" + label + "' on " + client.screen.getClass().getSimpleName();
+            }
+            case "close":
+                client.player.closeContainer();
+                return "closed";
+            case "shot": {
+                String name = parts[2];
+                Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+                return "shot " + name;
+            }
+            case "hud":
+                client.options.hideGui = "off".equals(parts[2]);
+                return "hud " + parts[2];
+            case "pos":
+                return where(client);
+            case "doors":
+                return doors(client);
+            case "waitdoors": {
+                boolean outer = "outer".equals(parts[2]);
+                boolean open = "open".equals(parts[3]);
+                int timeout = parts.length > 4 ? Integer.parseInt(parts[4]) : 600;
+                running = new Running(parts, sequence, clientTicks + timeout, c -> {
+                    int[][] cells = outer ? new int[][] {{-7, 2, 4}, {-7, 3, 4}} : new int[][] {{-4, 2, 4}, {-4, 3, 4}};
+                    for (int[] cell : cells) {
+                        if (doorOpen(c, cell) != open) {
+                            return null;
+                        }
+                    }
+                    return (outer ? "outer" : "inner") + " door " + (open ? "open" : "shut") + ": " + doors(c);
+                });
+                return null;
+            }
+            case "wait": {
+                int ticks = Integer.parseInt(parts[2]);
+                int until = clientTicks + ticks;
+                running = new Running(parts, sequence, until + 20, c -> clientTicks >= until ? "waited " + ticks : null);
+                return null;
+            }
+            default:
+                return "FAIL unknown verb";
+        }
+    }
+
+    private static String walkStep(Minecraft client, double x, double z) {
+        Vector3d target = world(x, 1.0, z);
+        double dx = target.x - client.player.getX();
+        double dz = target.z - client.player.getZ();
+        double distance = Math.sqrt(dx * dx + dz * dz);
+        if (distance < 0.3) {
+            return "arrived " + where(client);
+        }
+        if (client.screen != null) {
+            client.player.closeContainer();
+        }
+        client.player.setYRot((float) Math.toDegrees(Math.atan2(-dx, dz)));
+        client.player.setXRot(10.0f);
+        // Minecraft's auto-jump cannot see a ship's blocks (it looks in the world where the player
+        // stands, and a ship's blocks live in the shipyard), so on a ship a player jumps a step by
+        // hand. This jumps exactly when a player would: the block ahead at the feet is solid, and
+        // there is headroom over it and overhead. Jumping at every bump jumped into door lintels.
+        client.options.keyUp.setDown(true);
+        client.options.keySprint.setDown(false);
+        boolean jump = false;
+        Optional<Vector3d> here = blueprint(client);
+        if (client.player.onGround() && client.player.horizontalCollision && here.isPresent()) {
+            Vector3d at = here.orElseThrow();
+            double ax = x - at.x;
+            double az = z - at.z;
+            double length = Math.max(1e-6, Math.sqrt(ax * ax + az * az));
+            int fx = (int) Math.floor(at.x + ax / length * 0.7);
+            int fz = (int) Math.floor(at.z + az / length * 0.7);
+            int fy = (int) Math.floor(at.y + 0.01);
+            int cx = (int) Math.floor(at.x);
+            int cz = (int) Math.floor(at.z);
+            jump = solid(client, fx, fy, fz) && !solid(client, fx, fy + 1, fz) && !solid(client, fx, fy + 2, fz)
+                    && !solid(client, cx, fy + 2, cz);
+        }
+        client.options.keyJump.setDown(jump);
+        return null;
+    }
+
+    private static boolean solid(Minecraft client, int x, int y, int z) {
+        BlockPos pos = new BlockPos(originX + x, originY + y, originZ + z);
+        return !client.level.getBlockState(pos).getCollisionShape(client.level, pos).isEmpty();
+    }
+
+    private static void release(Minecraft client) {
+        client.options.keyUp.setDown(false);
+        client.options.keyJump.setDown(false);
+        client.options.keyShift.setDown(false);
+    }
+
+    private static String find(Minecraft client) {
+        Vec3 at = client.player.position();
+        Ship biggest = null;
+        long biggestVolume = -1;
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 300, at.y - 64, at.z - 300, at.x + 300, at.y + 64, at.z + 300))) {
+            AABBic box = ship.getShipAABB();
+            if (box == null) {
+                continue;
+            }
+            long volume = (long) (box.maxX() - box.minX()) * (box.maxY() - box.minY()) * (box.maxZ() - box.minZ());
+            if (volume > biggestVolume) {
+                biggest = ship;
+                biggestVolume = volume;
+            }
+        }
+        if (biggest == null) {
+            return "FAIL no ship near the player";
+        }
+        AABBic box = biggest.getShipAABB();
+        shipId = biggest.getId();
+        originX = box.minX() - BLUEPRINT_MIN_X;
+        originY = box.minY();
+        originZ = box.minZ() - BLUEPRINT_MIN_Z;
+        return "ship " + shipId + " origin " + originX + " " + originY + " " + originZ + " aabb " + box;
+    }
+
+    private static Vector3d world(double x, double y, double z) {
+        if (shipId == null) {
+            throw new IllegalStateException("find first");
+        }
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(Minecraft.getInstance().level,
+                shipId);
+        return transform.orElseThrow(() -> new IllegalStateException("no transform for ship " + shipId))
+                .transformPosition(new Vector3d(originX + x, originY + y, originZ + z));
+    }
+
+    private static Optional<Vector3d> blueprint(Minecraft client) {
+        if (shipId == null) {
+            return Optional.empty();
+        }
+        return VsClientShipTransforms.renderShipToWorld(client.level, shipId).map(matrix -> {
+            Vector3d local = new Matrix4d(matrix).invert().transformPosition(
+                    new Vector3d(client.player.getX(), client.player.getY(), client.player.getZ()));
+            return local.sub(originX, originY, originZ);
+        });
+    }
+
+    private static String where(Minecraft client) {
+        String local = blueprint(client).map(v -> String.format(Locale.ROOT, "blueprint (%.2f, %.2f, %.2f)",
+                v.x, v.y, v.z)).orElse("blueprint ?");
+        return String.format(Locale.ROOT, "world (%.2f, %.2f, %.2f) %s mode %s onGround %s screen %s",
+                client.player.getX(), client.player.getY(), client.player.getZ(), local,
+                client.gameMode.getPlayerMode().getName(), client.player.onGround(),
+                client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+    }
+
+    private static boolean doorOpen(Minecraft client, int[] cell) {
+        BlockState state = client.level.getBlockState(
+                new BlockPos(originX + cell[0], originY + cell[1], originZ + cell[2]));
+        for (Property<?> property : state.getProperties()) {
+            if ("open".equals(property.getName())) {
+                return Boolean.TRUE.equals(state.getValue(property));
+            }
+        }
+        return false;
+    }
+
+    private static String doors(Minecraft client) {
+        return String.format(Locale.ROOT, "outer lower=%s upper=%s inner lower=%s upper=%s",
+                doorOpen(client, new int[] {-7, 2, 4}), doorOpen(client, new int[] {-7, 3, 4}),
+                doorOpen(client, new int[] {-4, 2, 4}), doorOpen(client, new int[] {-4, 3, 4}));
+    }
+
+    private static double[] numbers(String[] parts, int from, int count) {
+        double[] values = new double[count];
+        for (int i = 0; i < count; i++) {
+            values[i] = Double.parseDouble(parts[from + i]);
+        }
+        return values;
+    }
+
+    private static double[] angles(double x, double y, double z, Vector3d look) {
+        double dx = look.x - x;
+        double dy = look.y - y;
+        double dz = look.z - z;
+        return new double[] {Math.toDegrees(Math.atan2(-dx, dz)),
+                Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)))};
+    }
+}

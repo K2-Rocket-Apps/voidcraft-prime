@@ -84,6 +84,7 @@ public final class OverlayMark {
     double opacity;
     boolean dashed;
     boolean fuzzy;
+    boolean occluded;
     double x;
     double y;
     double halfSize;
@@ -135,6 +136,7 @@ public final class OverlayMark {
         opacity = 0.0;
         dashed = false;
         fuzzy = false;
+        occluded = false;
         x = 0.0;
         y = 0.0;
         halfSize = 0.0;
@@ -220,6 +222,18 @@ public final class OverlayMark {
     /** @return whether the bracket is loose enough to be drawn broken rather than crisp */
     public boolean fuzzy() {
         return fuzzy;
+    }
+
+    /**
+     * Whether the view cannot see the believed position directly: something solid — most often the
+     * viewer's own hull — lies between the eye and it. The mark is still where the contact is believed
+     * to be, but it is drawn ghosted, so a bracket seen through a bulkhead is not mistaken for one on
+     * a ship the viewer can actually see (ADR-0066 D5).
+     *
+     * @return true when the line of sight to the believed position is blocked
+     */
+    public boolean occluded() {
+        return occluded;
     }
 
     /** @return the mark's centre (bracket), label anchor (strobe) or tip (chevron), pixels from the left */
@@ -415,6 +429,7 @@ public final class OverlayMark {
                 && same(opacity, other.opacity)
                 && dashed == other.dashed
                 && fuzzy == other.fuzzy
+                && occluded == other.occluded
                 && same(x, other.x)
                 && same(y, other.y)
                 && same(halfSize, other.halfSize)
@@ -468,6 +483,7 @@ public final class OverlayMark {
         opacity = other.opacity;
         dashed = other.dashed;
         fuzzy = other.fuzzy;
+        occluded = other.occluded;
         x = other.x;
         y = other.y;
         halfSize = other.halfSize;
@@ -514,7 +530,8 @@ public final class OverlayMark {
     public String toString() {
         return "OverlayMark[" + kind + " " + token + " relation=" + relation + " colour=" + colourState
                 + " emphasis=" + emphasis + " opacity=" + round(opacity) + (dashed ? " dashed" : "")
-                + (fuzzy ? " fuzzy" : "") + " at=(" + round(x) + "," + round(y) + ") half=" + round(halfSize)
+                + (fuzzy ? " fuzzy" : "") + (occluded ? " occluded" : "")
+                + " at=(" + round(x) + "," + round(y) + ") half=" + round(halfSize)
                 + (kind == Kind.STROBE ? " edges=" + fromEdgeVisible + "/" + toEdgeVisible : "")
                 + (kind == Kind.CHEVRON ? " angle=" + round(Math.toDegrees(chevronAngle))
                         + (chevronPositional ? " positional" : " bearing") + (chevronBehind ? " behind" : "") : "")

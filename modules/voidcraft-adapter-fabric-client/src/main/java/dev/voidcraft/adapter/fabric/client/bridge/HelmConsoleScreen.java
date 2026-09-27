@@ -15,7 +15,6 @@ import dev.voidcraft.model.propulsion.ActuatorExclusionSummary;
 import dev.voidcraft.model.propulsion.PropulsionFaultCode;
 import java.util.Optional;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -72,21 +71,33 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         maneuver(left + 10, top + 2 * pitch, HelmManeuvers.UP);
         maneuver(left + 78, top + 2 * pitch, HelmManeuvers.ALL_STOP);
         maneuver(left + 146, top + 2 * pitch, HelmManeuvers.DOWN);
-        addRenderableWidget(Button.builder(
+        attitude(left + 10, top + 3 * pitch, HelmManeuvers.PITCH_UP);
+        attitude(left + 60, top + 3 * pitch, HelmManeuvers.PITCH_DOWN);
+        attitude(left + 110, top + 3 * pitch, HelmManeuvers.ROLL_LEFT);
+        attitude(left + 160, top + 3 * pitch, HelmManeuvers.ROLL_RIGHT);
+        addRenderableWidget(ConsoleButton.command(
                 Component.translatable(HelmManeuvers.EMERGENCY_STOP.translationKey()), b -> {
                     if (minecraft != null && minecraft.gameMode != null) {
                         minecraft.gameMode.handleInventoryButtonClick(
                                 menu.containerId, HelmManeuvers.EMERGENCY_STOP.buttonId());
                     }
-                }).bounds(left + 10, top + 3 * pitch, 196, HelmConsolePanel.BUTTON_HEIGHT).build());
+                }).bounds(left + 10, top + 4 * pitch, 196, HelmConsolePanel.BUTTON_HEIGHT).build());
     }
 
     private void maneuver(int x, int y, HelmManeuvers.Key key) {
-        addRenderableWidget(Button.builder(Component.translatable(key.translationKey()), b -> {
+        key(x, y, 60, key);
+    }
+
+    private void attitude(int x, int y, HelmManeuvers.Key key) {
+        key(x, y, 46, key);
+    }
+
+    private void key(int x, int y, int width, HelmManeuvers.Key key) {
+        addRenderableWidget(ConsoleButton.command(Component.translatable(key.translationKey()), b -> {
             if (minecraft != null && minecraft.gameMode != null) {
                 minecraft.gameMode.handleInventoryButtonClick(menu.containerId, key.buttonId());
             }
-        }).bounds(x, y, 60, HelmConsolePanel.BUTTON_HEIGHT).build());
+        }).bounds(x, y, width, HelmConsolePanel.BUTTON_HEIGHT).build());
     }
 
     @Override
@@ -143,7 +154,7 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
                 in.achievedPermille(),
                 exclusions,
                 in.feasibleCount(), in.excludedCount(), in.degradedCount(),
-                (assists & 0x1) != 0, (assists & 0x2) != 0, (assists & 0x4) != 0,
+                (assists & 0x1) != 0, (assists & 0x2) != 0, (assists & 0x4) != 0, (assists & 0x8) != 0,
                 in.control(),
                 in.shipAlertOrdinal());
     }

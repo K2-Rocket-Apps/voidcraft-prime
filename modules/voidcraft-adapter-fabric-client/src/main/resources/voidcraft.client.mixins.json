@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "package": "dev.voidcraft.adapter.fabric.client.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "client": [
+    "FogRendererAccessor",
+    "GameRendererFovMixin",
+    "LevelRendererAccessor",
+    "LevelRendererSecondaryPassMixin",
+    "MinecraftMainTargetMixin",
+    "RenderSystemAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

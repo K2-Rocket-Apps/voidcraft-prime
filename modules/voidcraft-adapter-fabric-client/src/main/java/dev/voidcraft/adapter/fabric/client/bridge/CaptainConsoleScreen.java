@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import dev.voidcraft.adapter.fabric.bridge.CaptainConsoleMenu;
+import dev.voidcraft.adapter.fabric.client.alert.ShipAlertClientState;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.systems.ShipSystemsClientState;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
@@ -12,6 +13,7 @@ import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.client.bridge.ConsoleTypography;
 import dev.voidcraft.client.bridge.ShieldImpactPalette;
 import dev.voidcraft.client.schematic.DisplayTransition;
+import dev.voidcraft.client.schematic.ShieldCardLayout;
 import dev.voidcraft.client.schematic.SystemsDisplayCallouts;
 import dev.voidcraft.client.schematic.SystemsDisplayChanges;
 import dev.voidcraft.client.schematic.SystemsDisplayChips;
@@ -26,11 +28,14 @@ import dev.voidcraft.client.schematic.SystemsDisplayPresentation.TextRow;
 import dev.voidcraft.client.sensor.ContactPlot;
 import dev.voidcraft.client.sensor.ContactPlotLayout;
 import dev.voidcraft.client.sensor.ScienceHudPresentation;
+import dev.voidcraft.contract.alert.ShipAlertProjection;
 import dev.voidcraft.contract.bridge.BridgeAlertProjection;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.contract.systems.ShipSystemsProjection;
 import dev.voidcraft.contract.systems.SystemsShieldFace;
+import dev.voidcraft.model.alert.ShipAlertKind;
+import dev.voidcraft.model.bridge.AlertLevel;
 import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.space.ModelVector;
@@ -77,6 +82,11 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
     private ShipSystemsProjection sectionsProjection;
     private int[] sectionsCharges = NO_CHARGES;
     private Optional<Integer> sectionsContacts = Optional.empty();
+    private SystemsDisplayPresentation.ShipStatus sectionsStatus = SystemsDisplayPresentation.ShipStatus.UNKNOWN;
+    /** The ship's condition and the alerts behind it, this frame (ADR-0068). */
+    private SystemsDisplayPresentation.ShipStatus status = SystemsDisplayPresentation.ShipStatus.UNKNOWN;
+    /** The height of one bar row this frame: compact on a Shields card too short for six full rows. */
+    private int barRow = BAR_ROW;
 
     /** The mode the display was last left in, kept for as long as the client runs. */
     private static SystemsDisplayMode lastMode = SystemsDisplayMode.OVERVIEW;
@@ -147,6 +157,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
                 .filter(BridgeReadoutProjection::available)
                 .map(BridgeReadoutProjection::alerts);
         int shipAlert = alerts.map(a -> a.shipLevel().ordinal()).orElse(0);
+        status = statusOf(ship, alerts);
         Rect panel = layout.panel();
         ConsoleChrome.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height(), PANEL_BORDER, shipAlert);
         // Opaque, unlike the smaller consoles: the display fills most of the screen, and chat or the
@@ -297,6 +308,19 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
     // ---------------------------------------------------------------------------------------------
     // The title bar, the chips, the card and the tabs.
 
+    /**
+     * The ship's condition the bridge readout carries, and the alert kinds the Captain's overview of
+     * the ship-alert channel holds: one source for the title bar and the Overview card (ADR-0068).
+     */
+    private static SystemsDisplayPresentation.ShipStatus statusOf(
+            Optional<Long> ship, Optional<BridgeAlertProjection> alerts) {
+        AlertLevel level = alerts.map(BridgeAlertProjection::shipLevel).orElse(AlertLevel.NOMINAL);
+        List<ShipAlertKind> kinds = new ArrayList<>();
+        ship.flatMap(id -> ShipAlertClientState.display(id, ShipAlertProjection.MAX_ENTRIES))
+                .ifPresent(display -> display.rows().forEach(row -> kinds.add(row.kind())));
+        return new SystemsDisplayPresentation.ShipStatus(level, kinds);
+    }
+
     private void drawTitleBar(GuiGraphics graphics, boolean hasAlerts, int shipAlert, int bubbleRgb,
             AccessibilityConfig accessibility) {
         Rect bar = layout.titleBar();
@@ -424,9 +448,15 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
             return;
         }
         ShipSystemsProjection projection = systems.get();
-        if (view.mode() == SystemsDisplayMode.SHIELDS && !projection.shields().isEmpty()
-                && card.bottom() - y > 80) {
-            y = rosette(graphics, projection, shown, card.x() + card.width() / 2, y, width, bubbleRgb, accessibility);
+        barRow = BAR_ROW;
+        if (view.mode() == SystemsDisplayMode.SHIELDS && !projection.shields().isEmpty()) {
+            // Every face gets its row: the plan shrinks, then the rows go compact, before one is lost.
+            ShieldCardLayout fit = ShieldCardLayout.plan(card.bottom() - 4 - y, width, projection.shields().size());
+            barRow = fit.rowHeight();
+            if (fit.rosetteRadius() > 0) {
+                y = rosette(graphics, projection, shown, card.x() + card.width() / 2, y, fit.rosetteRadius(), bubbleRgb,
+                        accessibility);
+            }
         }
         List<Section> sections = sectionsOf(projection, shown, contacts);
         y = drawSections(graphics, sections, x, y, card.bottom() - 4, width, bubbleRgb, accessibility);
@@ -440,8 +470,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
      * its charge and colour round a hull outline, and the dorsal and ventral faces as the inner rings.
      */
     private int rosette(GuiGraphics graphics, ShipSystemsProjection projection, int[] shown, int cx, int top,
-            int width, int bubbleRgb, AccessibilityConfig accessibility) {
-        int radius = Math.max(14, Math.min(28, width / 2 - 8));
+            int radius, int bubbleRgb, AccessibilityConfig accessibility) {
         int cy = top + radius + 4;
         Matrix4f pose = graphics.pose().last().pose();
         HoloDraw.normal();
@@ -476,7 +505,23 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         }
         HoloDraw.end();
         HoloDraw.restore();
-        return cy + radius + 8;
+        // The dorsal and ventral faces are the inner rings; a plan cannot place them by bearing, so it
+        // names them and their charge under the plan, where the side faces' arcs cannot be confused
+        // with them.
+        int labelY = cy + radius + 6;
+        for (int index = 0; index < projection.shields().size(); index++) {
+            SystemsShieldFace face = projection.shields().get(index);
+            if (face.region() != ShieldRegion.DORSAL && face.region() != ShieldRegion.VENTRAL) {
+                continue;
+            }
+            int charge = index < shown.length ? shown[index] : face.chargePermille();
+            Component label = Component.translatable(face.region() == ShieldRegion.DORSAL
+                    ? "voidcraft.systems.rosette.dorsal" : "voidcraft.systems.rosette.ventral",
+                    face.holding() ? charge / 10 : 0);
+            int labelX = face.region() == ShieldRegion.DORSAL ? cx - radius - 4 : cx + radius + 4 - font.width(label);
+            graphics.drawString(font, label, labelX, labelY, faceColour(face, charge, bubbleRgb, accessibility), false);
+        }
+        return labelY + 10;
     }
 
     private static int faceColour(SystemsShieldFace face, int charge, int bubbleRgb,
@@ -516,19 +561,19 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
                             x + 6, y, dot);
                     y += LINE;
                 } else if (row instanceof BarRow bar) {
-                    if (y + BAR_ROW > bottom) {
+                    if (y + barRow > bottom) {
                         return y;
                     }
                     ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
                             ShipSchematicView.fit(font, TacticalConsolePanel.componentOf(bar.label()), width), x, y,
                             textColour(bar.state(), accessibility));
-                    int barY = y + 9;
+                    int barY = barRow == BAR_ROW ? y + 9 : y + 8;
                     graphics.fill(x, barY, x + width, barY + 2, ConsolePalette.BAR_TRACK);
                     int fill = shields && bar.state() == ConsoleState.NORMAL ? 0xFF000000 | bubbleRgb
                             : bar.state() == ConsoleState.NORMAL ? ConsolePalette.INFO_FILL
                                     : ConsolePalette.stateArgb(bar.state(), accessibility);
                     graphics.fill(x, barY, x + width * bar.permille() / 1_000, barY + 2, fill);
-                    y += BAR_ROW;
+                    y += barRow;
                 }
             }
             y += 4;
@@ -712,12 +757,14 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
     /** The mode card's sections, rebuilt only when the mode, the projection, a charge or the contacts change. */
     private List<Section> sectionsOf(ShipSystemsProjection projection, int[] shown, Optional<Integer> contacts) {
         if (view.mode() != sectionsMode || projection != sectionsProjection
-                || !java.util.Arrays.equals(shown, sectionsCharges) || !contacts.equals(sectionsContacts)) {
+                || !java.util.Arrays.equals(shown, sectionsCharges) || !contacts.equals(sectionsContacts)
+                || !status.equals(sectionsStatus)) {
+            sectionsStatus = status;
             sectionsMode = view.mode();
             sectionsProjection = projection;
             sectionsCharges = shown.clone();
             sectionsContacts = contacts;
-            sections = SystemsDisplayPresentation.modeSections(view.mode(), projection, shown, contacts);
+            sections = SystemsDisplayPresentation.modeSections(view.mode(), projection, shown, contacts, status);
         }
         return sections;
     }

@@ -80,7 +80,9 @@ public final class WeaponSystem {
     private final ServerAutomationActors automationActors;
     private final ShieldFieldLookup fields;
     private final Map<ShipKey, List<PendingFire>> pendingFires = new LinkedHashMap<>();
+    private final List<WeaponShotObserver> shotObservers = new ArrayList<>();
     private long fireHookFailures;
+    private long shotObserverFailures;
 
     /**
      * @param components the mount registry
@@ -142,6 +144,21 @@ public final class WeaponSystem {
         this.locator = Objects.requireNonNull(locator, "locator");
         this.hook = Objects.requireNonNull(hook, "hook");
         this.automationActors = Objects.requireNonNull(automationActors, "automationActors");
+    }
+
+    /**
+     * Subscribes to every resolved shot, for the seat that fired it (ADR-0067). Registration is a
+     * composition-root activity and belongs before the first tick.
+     *
+     * @param observer the subscriber
+     */
+    public void addShotObserver(WeaponShotObserver observer) {
+        shotObservers.add(Objects.requireNonNull(observer, "observer"));
+    }
+
+    /** @return how many times a shot observer threw, saturating */
+    public long shotObserverFailures() {
+        return shotObserverFailures;
     }
 
     @CalledIn(TickPhase.P3_INGEST_COMMANDS)
@@ -316,11 +333,13 @@ public final class WeaponSystem {
         }
         ShipResult<ShipFrame> frameResult = shipState.frameOf(ship);
         if (!frameResult.isAvailable()) {
+            queued.forEach(fire -> notifyLost(ship, fire, tick));
             return List.of();
         }
         ShipFrame frame = frameResult.orElseThrow();
         Optional<Long> frameVersion = damage.boundFrameVersion(ship);
         if (frameVersion.isEmpty()) {
+            queued.forEach(fire -> notifyLost(ship, fire, tick));
             return List.of();
         }
         List<DamageResult<QueuedDamage>> submitted = new ArrayList<>();
@@ -330,6 +349,7 @@ public final class WeaponSystem {
             }
             ComponentResult<ComponentRecord> lookup = components.get(fire.weapon(), ship.ship());
             if (!lookup.isAvailable()) {
+                notifyLost(ship, fire, tick);
                 continue;
             }
             ComponentRecord record = lookup.orElseThrow();
@@ -338,6 +358,7 @@ public final class WeaponSystem {
                 // The mount that queued this shot in P3 was destroyed or went inoperative before
                 // P7 — most commonly this tick's own P6 overheat self-damage. The resource cost
                 // was already spent when the shot was queued; it is not refunded here.
+                notifyLost(ship, fire, tick);
                 continue;
             }
             WeaponExtension extension = extensionOf(record);
@@ -375,13 +396,16 @@ public final class WeaponSystem {
 
             Optional<Strike> strike;
             ModelPoint endpointModel;
+            WeaponShotObserver.End end;
             if (field.isPresent()) {
+                end = WeaponShotObserver.End.FOREIGN_FIELD;
                 ShipSegmentSweep.FieldContact contact = field.orElseThrow();
                 strike = Optional.of(new Strike(contact.ship(), damage.boundFrameVersion(contact.ship()),
                         contact.strikePoint(pathFrom, pathTo)));
                 // The beam is drawn to the field it stopped at.
                 endpointModel = lerp(originModel, ownEndpointModel, contact.entry());
             } else if (foreign.isPresent()) {
+                end = WeaponShotObserver.End.FOREIGN_HULL;
                 ShipSegmentSweep.Contact contact = foreign.orElseThrow();
                 strike = Optional.of(new Strike(
                         contact.ship(), damage.boundFrameVersion(contact.ship()), contact.point()));
@@ -391,13 +415,21 @@ public final class WeaponSystem {
                 // its parameter means the same thing here.
                 endpointModel = lerp(originModel, ownEndpointModel, contact.entry());
             } else {
+                end = ownHit.isPresent() ? WeaponShotObserver.End.OWN_HULL : WeaponShotObserver.End.MISS;
                 strike = ownHit.map(hit -> new Strike(ship, frameVersion, hit.worldImpact()));
                 endpointModel = ownEndpointModel;
             }
             notifyFire(new WeaponFireEvent(
                     ship.ship(), fire.weapon(), extension.kind(), originModel, endpointModel,
                     strike.isPresent(), tick, fire.sequence()));
+            Optional<WorldPoint> muzzle = Optional.of(pathFrom);
+            Optional<dev.voidcraft.model.space.WorldVector> axis =
+                    Optional.of(frame.toWorld(record.placement().forward()));
             if (strike.isEmpty() || strike.orElseThrow().frameVersion().isEmpty()) {
+                notifyShot(new WeaponShotObserver.Shot(
+                        ship.ship(), fire.weapon(), fire.sequence(), fire.provenance(), end,
+                        strike.map(value -> value.ship().ship()), Optional.empty(), muzzle, axis,
+                        fire.maxRangeCells(), tick));
                 continue;
             }
             Strike resolved = strike.orElseThrow();
@@ -410,9 +442,32 @@ public final class WeaponSystem {
                     // DamageState.mintRequestSequence.
                     damage.mintRequestSequence(resolved.ship()),
                     fire.provenance());
-            submitted.add(damage.submit(DamageOrigin.SERVER, request));
+            DamageResult<QueuedDamage> result = damage.submit(DamageOrigin.SERVER, request);
+            submitted.add(result);
+            notifyShot(new WeaponShotObserver.Shot(
+                    ship.ship(), fire.weapon(), fire.sequence(), fire.provenance(), end,
+                    Optional.of(resolved.ship().ship()), Optional.of(result), muzzle, axis,
+                    fire.maxRangeCells(), tick));
         }
         return submitted;
+    }
+
+    private void notifyLost(ShipHandle ship, PendingFire fire, TickStamp tick) {
+        notifyShot(new WeaponShotObserver.Shot(
+                ship.ship(), fire.weapon(), fire.sequence(), fire.provenance(), WeaponShotObserver.End.LOST,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), fire.maxRangeCells(), tick));
+    }
+
+    private void notifyShot(WeaponShotObserver.Shot shot) {
+        for (WeaponShotObserver observer : shotObservers) {
+            try {
+                observer.onShotResolved(shot);
+            } catch (RuntimeException failed) {
+                if (shotObserverFailures < Long.MAX_VALUE) {
+                    shotObserverFailures++;
+                }
+            }
+        }
     }
 
     private static ModelPoint lerp(ModelPoint from, ModelPoint to, double fraction) {

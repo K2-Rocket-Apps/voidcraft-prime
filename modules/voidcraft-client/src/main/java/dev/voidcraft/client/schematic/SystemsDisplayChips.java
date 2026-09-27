@@ -67,7 +67,7 @@ public final class SystemsDisplayChips {
         Objects.requireNonNull(projection, "projection");
         Objects.requireNonNull(contacts, "contacts");
         return List.of(shields(projection, shownCharges), power(projection), weapons(projection), hull(projection),
-                air(projection), sensors(contacts));
+                air(projection), sensors(projection, contacts));
     }
 
     private static Chip shields(ShipSystemsProjection projection, int[] shownCharges) {
@@ -176,9 +176,13 @@ public final class SystemsDisplayChips {
             }
         }
         int breaches = projection.breaches().size() + projection.omittedBreaches();
-        ConsoleState state = breaches > 0 || lost ? ConsoleState.CRITICAL
+        // ADR-0068: a block destroyed outright is hull the ship no longer has — worse than any scratch,
+        // and not counted by partial integrity, so it is its own reason the chip is not nominal.
+        int destroyed = projection.destroyedBlocks();
+        ConsoleState state = breaches > 0 || lost || destroyed > 0 ? ConsoleState.CRITICAL
                 : hurt || projection.damagedBlocks() > 0 ? ConsoleState.WARNING : ConsoleState.NORMAL;
         ConsoleText detail = breaches > 0 ? ConsoleText.of("voidcraft.systems.chip.breaches", breaches)
+                : destroyed > 0 ? ConsoleText.of("voidcraft.systems.chip.blocks_lost", destroyed)
                 : projection.damagedBlocks() > 0
                         ? ConsoleText.of("voidcraft.systems.chip.hits", projection.damagedBlocks())
                 : ConsoleText.of("voidcraft.systems.hull.intact");
@@ -219,11 +223,38 @@ public final class SystemsDisplayChips {
                 rooms.size()), detail, SystemsDisplayPresentation.permille(breathable, rooms.size()), worst);
     }
 
-    private static Chip sensors(Optional<Integer> contacts) {
+    private static Chip sensors(ShipSystemsProjection projection, Optional<Integer> contacts) {
+        // ADR-0068: the figure is the contacts drawn, but the chip's state is the arrays' health too:
+        // an empty plot from a ship whose arrays are gone does not mean nothing is out there.
+        int arrays = 0;
+        int lost = 0;
+        int impaired = 0;
+        for (SystemsComponentRow row : projection.components()) {
+            if (!SystemsDisplayPresentation.isSensorArray(projection.typeOf(row))) {
+                continue;
+            }
+            arrays++;
+            Condition condition = SystemsDisplayPresentation.conditionOf(row);
+            if (condition == Condition.DESTROYED || condition == Condition.OFFLINE) {
+                lost++;
+            } else if (condition != Condition.NOMINAL) {
+                impaired++;
+            }
+        }
+        if (arrays > 0 && lost == arrays) {
+            return new Chip(SystemsDisplayMode.SENSORS, ConsoleText.of("voidcraft.systems.chip.dash"),
+                    ConsoleText.of("voidcraft.systems.chip.arrays_lost", lost, arrays), 0, ConsoleState.CRITICAL);
+        }
         if (contacts.isEmpty()) {
             return none(SystemsDisplayMode.SENSORS, ConsoleText.of("voidcraft.systems.contacts.no_report"));
         }
         int count = contacts.get();
+        if (lost > 0 || impaired > 0) {
+            return new Chip(SystemsDisplayMode.SENSORS, ConsoleText.of("voidcraft.systems.chip.count", count),
+                    ConsoleText.of("voidcraft.systems.chip.arrays_lost", lost + impaired, arrays),
+                    Math.min(ShipSystemsProjection.FULL_PERMILLE, count * 125),
+                    lost > 0 ? ConsoleState.CRITICAL : ConsoleState.WARNING);
+        }
         return new Chip(SystemsDisplayMode.SENSORS, ConsoleText.of("voidcraft.systems.chip.count", count),
                 count == 0 ? ConsoleText.of("voidcraft.systems.contacts.none")
                         : ConsoleText.of("voidcraft.systems.chip.contacts", count),

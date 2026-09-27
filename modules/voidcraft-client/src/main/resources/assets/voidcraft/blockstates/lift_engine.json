@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "facing=north": { "model": "voidcraft:block/lift_engine" },
+    "facing=east": { "model": "voidcraft:block/lift_engine", "y": 90 },
+    "facing=south": { "model": "voidcraft:block/lift_engine", "y": 180 },
+    "facing=west": { "model": "voidcraft:block/lift_engine", "y": 270 },
+    "facing=up": { "model": "voidcraft:block/lift_engine", "x": 270 },
+    "facing=down": { "model": "voidcraft:block/lift_engine", "x": 90 }
+  }
+}

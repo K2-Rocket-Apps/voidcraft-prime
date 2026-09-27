@@ -102,8 +102,14 @@ public final class ScenarioManager {
         lines.add("Starting scenario: " + definition.title()
                 + definition.size().map(allowed -> " (" + size + " " + allowed.noun() + ")").orElse(""));
         lines.add(definition.summary());
-        lines.add("Phase: " + run.lifecycle() + ". Progress is announced as it happens;"
-                + " /voidcraftdev scenario status for detail, /voidcraftdev scenario stop to end it.");
+        if (definition.staged()) {
+            lines.add("State: STAGING. Everything is built and crewed first and nothing fires; once it says STAGED,"
+                    + " /voidcraftdev scenario " + definition.id() + " start begins the fight ("
+                    + definition.id() + " status, " + definition.id() + " stop).");
+        } else {
+            lines.add("Phase: " + run.lifecycle() + ". Progress is announced as it happens;"
+                    + " /voidcraftdev scenario status for detail, /voidcraftdev scenario stop to end it.");
+        }
         return lines;
     }
 
@@ -145,6 +151,92 @@ public final class ScenarioManager {
                                     + String.join(" ", lines.subList(1, lines.size())).trim()));
             lines.forEach(line -> LOGGER.info("scenario auto-cleanup: {}", line));
         }
+    }
+
+    /**
+     * Says start to a staged scenario: {@code STAGED -> ACTIVE}. The engagement begins on the next
+     * tick through the run's own script, so a second start — or a start typed before the battlefield
+     * is ready — is refused rather than starting anything twice.
+     *
+     * @param id the scenario the player named, such as {@code fleet}
+     * @return the lines to show
+     * @throws ScenarioException when there is nothing staged under that name to start
+     */
+    public List<String> startStaged(String id) {
+        Objects.requireNonNull(id, "id");
+        ScenarioDefinition definition = registry.find(id).orElseThrow(() -> new ScenarioException(
+                "no scenario called " + id + "; /voidcraftdev scenario list"));
+        if (!definition.staged()) {
+            throw new ScenarioException(id + " starts as soon as it is built; there is nothing to start by hand");
+        }
+        ScenarioRun run = active;
+        if (run == null) {
+            throw new ScenarioException("no " + id + " is staged; /voidcraftdev scenario " + id
+                    + " [count] stages one first");
+        }
+        if (!run.definition().id().equals(id)) {
+            throw new ScenarioException("scenario " + run.definition().id() + " holds the battlefield, not " + id
+                    + "; /voidcraftdev scenario stop first");
+        }
+        String phase = phaseOf(run);
+        if (run.lifecycle() == ScenarioLifecycle.SETUP) {
+            throw new ScenarioException(id + " is still being built (" + run.currentStep()
+                    .map(ScenarioStep::description).orElse("setup") + "); start it once status says STAGED");
+        }
+        if (!run.requestStart()) {
+            throw new ScenarioException(id + " is already " + phase + "; nothing was started twice");
+        }
+        LOGGER.info("scenario {} run {}: start requested; STAGED -> ACTIVE", id, run.context().runNumber());
+        return List.of("Starting " + definition.title() + ": STAGED -> ACTIVE. The enemy engages on the next tick.");
+    }
+
+    /**
+     * The status of a scenario the player named, refusing when another holds the battlefield.
+     *
+     * @param id the scenario named
+     * @return the lines to show
+     */
+    public List<String> status(String id) {
+        ScenarioRun run = active;
+        if (run != null && !run.definition().id().equals(id)) {
+            throw new ScenarioException("no " + id + " is running; scenario " + run.definition().id()
+                    + " holds the battlefield (/voidcraftdev scenario status)");
+        }
+        return run == null ? List.of("no " + id + " is running; /voidcraftdev scenario " + id + " [count] stages one")
+                : status();
+    }
+
+    /**
+     * Stops a scenario the player named, refusing when another holds the battlefield.
+     *
+     * @param id the scenario named
+     * @return the lines to show
+     */
+    public List<String> stop(String id) {
+        ScenarioRun run = active;
+        if (run != null && !run.definition().id().equals(id)) {
+            throw new ScenarioException("no " + id + " is running; scenario " + run.definition().id()
+                    + " holds the battlefield (/voidcraftdev scenario stop ends it)");
+        }
+        return stop();
+    }
+
+    /**
+     * What a staged scenario's player calls the run's state: {@code STAGING} while it is built,
+     * {@code STAGED} while it waits for start, {@code ACTIVE} once the enemy engages, and
+     * {@code ENDED} once it has an outcome.
+     *
+     * @param run the run
+     * @return the state's name
+     */
+    static String phaseOf(ScenarioRun run) {
+        return switch (run.lifecycle()) {
+            case SETUP -> "STAGING";
+            case STAGED -> "STAGED";
+            case READY, RUNNING -> "ACTIVE";
+            case COMPLETED, FAILED, CANCELLED -> "ENDED";
+            case CLEANUP, CLEANED -> "STOPPED";
+        };
     }
 
     /**
@@ -207,6 +299,15 @@ public final class ScenarioManager {
         lines.add("Scenario " + run.definition().title() + " (" + run.definition().id() + ", run "
                 + ctx.runNumber() + "): " + run.lifecycle()
                 + String.format(Locale.ROOT, ", %d ticks (%.1f s)", run.elapsedTicks(), run.elapsedTicks() / 20.0));
+        if (run.definition().staged()) {
+            lines.add("State: " + phaseOf(run) + switch (run.lifecycle()) {
+                case SETUP -> " - building; /voidcraftdev scenario " + run.definition().id()
+                        + " start is accepted once it is STAGED";
+                case STAGED -> " - nothing fires until /voidcraftdev scenario " + run.definition().id() + " start";
+                case READY, RUNNING -> " - the enemy is engaging";
+                default -> "";
+            });
+        }
         ctx.site().ifPresent(site -> lines.add("Arena: " + site));
         if (!ctx.ships().isEmpty()) {
             lines.add("Ships: " + String.join(", ", ctx.ships().stream().map(ScenarioShip::toString).toList()));

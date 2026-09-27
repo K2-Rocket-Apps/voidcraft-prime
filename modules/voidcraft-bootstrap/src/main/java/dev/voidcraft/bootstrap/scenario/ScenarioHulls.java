@@ -582,6 +582,29 @@ public final class ScenarioHulls {
      * @return the blueprint, relative to the plate centre
      */
     public static Blueprint corvette(RaiderLayout layout) {
+        return corvette(layout, false);
+    }
+
+    /**
+     * The fleet scenario's torpedo boat: the {@link #corvette} hull with a torpedo tube beside its
+     * turret, the tube's magazine under it and a search array over the trunk to find what the tube
+     * is launched at.
+     *
+     * <p>The tube asks 400 W and the array 64 W, and a single seven-conduit trunk is rated 224 W
+     * (32 W a conduit, no breaker): flat out, the unprotected overload rule burned out its feed
+     * within seconds of the corvette being built, and the tube read isolated before it ever
+     * launched. So the torpedo boat runs a bus of three conduits side by side down its cabin,
+     * rated 544 W. It is still cut the same way: a beam down its line or across its middle
+     * reaches the bus.
+     *
+     * @param layout where the turret stands, plate-relative
+     * @return the torpedo boat's blocks
+     */
+    public static Blueprint torpedoBoat(RaiderLayout layout) {
+        return corvette(layout, true);
+    }
+
+    private static Blueprint corvette(RaiderLayout layout, boolean tube) {
         int ly = Math.max(2, layout.launcherY());
         int lz = layout.launcherZ();
         int top = ly + 2;
@@ -613,12 +636,27 @@ public final class ScenarioHulls {
         }
         ship.set(new BlockCell(1, ly, lz), WeaponTypes.BEAM_MOUNT_BLOCK, BlockFacing.EAST);
         ship.set(new BlockCell(0, ly, lz + 1), ShieldEmitterTypes.EMITTER_BLOCK);
+        if (tube) {
+            // The tube beside the turret, laid the same way, its magazine under it and a search
+            // array over the trunk; the trunk doubled either side into a three-conduit bus.
+            for (int x = -5; x <= -1; x++) {
+                ship.set(new BlockCell(x, ly, lz - 1), PowerTypes.CONDUIT_BLOCK);
+                ship.set(new BlockCell(x, ly, lz + 1), PowerTypes.CONDUIT_BLOCK);
+            }
+            ship.set(new BlockCell(0, ly, lz - 1), PowerTypes.CONDUIT_BLOCK);
+            ship.set(new BlockCell(1, ly, lz - 1), LauncherTypes.LAUNCHER_MOUNT_BLOCK, BlockFacing.EAST);
+            ship.set(new BlockCell(1, ly - 1, lz - 1), LauncherTypes.MAGAZINE_BLOCK);
+            ship.set(new BlockCell(0, ly + 1, lz), SensorTypes.SEARCH_ARRAY_BLOCK, BlockFacing.EAST);
+        }
         ship.set(new BlockCell(-3, 2, lz - 2), TACTICAL_CONSOLE, BlockFacing.EAST);
         ship.set(new BlockCell(-7, 2, lz + 2), ENGINEERING_CONSOLE, BlockFacing.WEST);
-        // Dressing stays off the mount's line, off the trunk's height outside both side walls, and
-        // off the centre line astern, so a beam down the line, across the cabin or up the stern
-        // still reaches the trunk through what it did before: cutting it is how a corvette stops.
+        // Dressing stays off the mount's line (and a torpedo boat's tube and array lines), off the
+        // trunk's height outside both side walls, and off the centre line astern, so a beam down the
+        // line, across the cabin or up the stern still reaches the trunk through what it did before:
+        // cutting it is how a corvette stops.
         IndustrialDressing dress = new IndustrialDressing(ship, cell -> onMountLine(cell, ly, lz)
+                || tube && cell.y() == ly && cell.z() == lz - 1 && cell.x() >= 2
+                || tube && cell.y() == ly + 1 && cell.z() == lz && cell.x() >= 1
                 || cell.y() == ly && Math.abs(cell.z() - lz) >= 4
                 || cell.y() == ly && cell.z() == lz && cell.x() < back);
         armouredProw(dress, ly, lz, top);

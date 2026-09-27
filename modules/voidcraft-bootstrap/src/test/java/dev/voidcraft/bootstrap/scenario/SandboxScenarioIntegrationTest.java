@@ -116,6 +116,39 @@ class SandboxScenarioIntegrationTest {
                         + read.world(drone, drone.local(new dev.voidcraft.model.space.BlockCell(0, 3, -3))));
         assertEquals(ShieldRegion.AFT, read.shieldTally(drone.key()).last().orElseThrow().region(),
                 "the drone's face toward her is its aft face");
+        // ADR-0067: the seat that pressed Fire is told, from the committed damage plan, what its shot
+        // did: the drone's shield took it on the face toward her.
+        harness.runUntil(manager, 5, () -> latestResult(harness, tactical)
+                .filter(result -> !result.outcome().interim()).isPresent());
+        dev.voidcraft.model.firecontrol.FireResult shot = latestResult(harness, tactical).orElseThrow();
+        assertEquals(1L, shot.sequence(), "the result answers the press: " + shot);
+        assertEquals(dev.voidcraft.model.firecontrol.FireOutcome.HIT_SHIELD, shot.outcome(), shot.toString());
+        assertEquals(Optional.of(ShieldRegion.AFT), shot.face(), shot.toString());
+        assertTrue(shot.absorbed() > 0, shot.toString());
+
+        // Designated, the same shot is named as a hit on the designated contact, by the seat's own token.
+        harness.runUntil(manager, 200, () -> harness.bridgeStatus
+                .nextDesignationToken(tactical, endeavour.key(), StationRoles.TACTICAL).isPresent());
+        Optional<Long> token =
+                harness.bridgeStatus.nextDesignationToken(tactical, endeavour.key(), StationRoles.TACTICAL);
+        assertTrue(token.isPresent(), "her Tactical seat holds a contact on the drone to designate");
+        submit(harness, ctx, endeavour, tactical, 2L, dev.voidcraft.model.station.StationCommandKinds.TARGETING_SELECT,
+                dev.voidcraft.model.station.CommandTarget.NONE,
+                new dev.voidcraft.model.station.CommandPayload.TargetSelectionPayload(
+                        token.orElseThrow(), java.util.OptionalInt.empty()));
+        harness.runUntil(manager, 400, () -> read.weaponReady(endeavour.key(), beam));
+        var press = (dev.voidcraft.adapter.fabric.bridge.TacticalFirePresets.Submit)
+                dev.voidcraft.adapter.fabric.bridge.TacticalFirePresets.weaponFire(ctx.systems().bridge(),
+                        endeavour.key(), 1);
+        submit(harness, ctx, endeavour, tactical, 3L, press.kind(), press.target(), press.payload());
+        harness.runUntil(manager, 10, () -> latestResult(harness, tactical)
+                .filter(result -> result.sequence() == 3L && !result.outcome().interim()).isPresent());
+        dev.voidcraft.model.firecontrol.FireResult designated = latestResult(harness, tactical).orElseThrow();
+        assertEquals(3L, designated.sequence(), designated.toString());
+        assertEquals(dev.voidcraft.model.firecontrol.FireTargetRelation.DESIGNATED, designated.relation(),
+                "the struck drone is the designated contact: " + designated);
+        assertEquals(Optional.of(new dev.voidcraft.model.sensor.ContactToken(token.orElseThrow())),
+                designated.contact(), "named by the same token the seat designated");
 
         // Helm flies her.
         WorldPoint before = read.frame(endeavour).orElseThrow().worldAnchor();
@@ -155,6 +188,22 @@ class SandboxScenarioIntegrationTest {
         var ack = harness.stationGateway.submit(new dev.voidcraft.model.station.CommandEnvelope(session, 1L,
                 press.kind(), ship.handle(ctx.systems().directory()).orElseThrow(), station.id(), press.target(),
                 press.payload()), ctx.now());
+        assertEquals(dev.voidcraft.model.station.CommandStatus.ACCEPTED, ack.status(), ack.toString());
+    }
+
+    private static Optional<dev.voidcraft.model.firecontrol.FireResult> latestResult(
+            ScenarioHarness harness, dev.voidcraft.model.station.SessionKey seat) {
+        List<dev.voidcraft.model.firecontrol.FireResult> results = harness.fireResults.resultsOf(seat);
+        return results.isEmpty() ? Optional.empty() : Optional.of(results.get(results.size() - 1));
+    }
+
+    private static void submit(ScenarioHarness harness, ScenarioContext ctx, ScenarioShip ship,
+            dev.voidcraft.model.station.SessionKey session, long sequence,
+            dev.voidcraft.model.station.StationCommandKind kind, dev.voidcraft.model.station.CommandTarget target,
+            dev.voidcraft.model.station.CommandPayload payload) {
+        var station = ctx.systems().stations().stationsOf(ship.key(), StationRoles.TACTICAL).get(0);
+        var ack = harness.stationGateway.submit(new dev.voidcraft.model.station.CommandEnvelope(session, sequence,
+                kind, ship.handle(ctx.systems().directory()).orElseThrow(), station.id(), target, payload), ctx.now());
         assertEquals(dev.voidcraft.model.station.CommandStatus.ACCEPTED, ack.status(), ack.toString());
     }
 

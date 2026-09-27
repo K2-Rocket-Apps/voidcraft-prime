@@ -54,9 +54,13 @@ import dev.voidcraft.bootstrap.power.PowerBlockStatusSourceImpl;
 import dev.voidcraft.bootstrap.projectile.ProjectileBroadcastHook;
 import dev.voidcraft.bootstrap.propulsion.ThrusterPlumeBroadcastHook;
 import dev.voidcraft.bootstrap.sensor.ScienceReplicationHook;
+import dev.voidcraft.bootstrap.sensor.TacticalPictureReplicationHook;
 import dev.voidcraft.bootstrap.sensor.ScoreboardActorTeams;
 import dev.voidcraft.bootstrap.shield.ShieldImpactBroadcastHook;
+import dev.voidcraft.bootstrap.weapon.FireResultReplicationHook;
 import dev.voidcraft.bootstrap.weapon.WeaponFireBroadcastHook;
+import dev.voidcraft.domain.firecontrol.FireResultLedger;
+import dev.voidcraft.domain.firecontrol.SeatContacts;
 import dev.voidcraft.adapter.fabric.devcommand.DevCommandBridge;
 import dev.voidcraft.adapter.fabric.devcommand.DevCommands;
 import dev.voidcraft.bootstrap.devcommand.DevCommandContext;
@@ -98,6 +102,8 @@ import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
 import dev.voidcraft.domain.atmosphere.RegionGraphEngine;
 import dev.voidcraft.domain.atmosphere.ThreadPoolCompartmentJobExecutor;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
+import dev.voidcraft.domain.condition.ComponentConditionLedger;
+import dev.voidcraft.domain.condition.ShipConditionSystem;
 import dev.voidcraft.domain.hazard.CompartmentHazardEnvironment;
 import dev.voidcraft.domain.hazard.HazardFuelCatalog;
 import dev.voidcraft.domain.hazard.ShipBlockHazardBlockDamagePort;
@@ -429,6 +435,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         PowerRegistrations.registerAll();
         AtmosphereRegistrations.registerAll();
         WeaponRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.registerAll();
         LauncherRegistrations.registerAll();
         PointDefenseRegistrations.registerAll();
         VoidcraftCreativeTab.register();
@@ -451,6 +458,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 active.bridgeReadouts().disconnect(
                         ActorKeys.fromUuid(handler.getPlayer().getUUID()));
                 active.shipAlerts().disconnect(ActorKeys.fromUuid(handler.getPlayer().getUUID()));
+                active.tacticalPictures().disconnect(ActorKeys.fromUuid(handler.getPlayer().getUUID()));
+                active.fireResults().disconnect(ActorKeys.fromUuid(handler.getPlayer().getUUID()));
             }
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
@@ -589,12 +598,28 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(shieldPower);
         ShieldTickDriver shieldDriver = new ShieldTickDriver(shieldPower);
         DamageState damageState = new DamageState(DamageRuntimeConfig.defaults());
+        // ADR-0067 D6: a ship no claim names can be fought unless the operator says otherwise
+        // (-Dvoidcraft.damage.unclaimed=protected). A claim always decides for the ship it names.
         DamageProtectionRuntime protection = new DamageProtectionRuntime(
-                server.getWorldPath(LevelResource.ROOT).resolve("voidcraft/damage-claims.txt"));
+                server.getWorldPath(LevelResource.ROOT).resolve("voidcraft/damage-claims.txt"),
+                dev.voidcraft.application.damage.UnclaimedShips.fromSystemProperty());
+        LOGGER.info("Voidcraft damage protection: unclaimed ships are {} ({}={})",
+                protection.unclaimed() == dev.voidcraft.application.damage.UnclaimedShips.OPEN
+                        ? "open to any attributed attacker" : "protected",
+                dev.voidcraft.application.damage.UnclaimedShips.PROPERTY,
+                protection.unclaimed().name().toLowerCase(java.util.Locale.ROOT));
+        String unclaimedSetting = System.getProperty(dev.voidcraft.application.damage.UnclaimedShips.PROPERTY);
+        if (unclaimedSetting != null && !unclaimedSetting.isBlank()
+                && dev.voidcraft.application.damage.UnclaimedShips.named(unclaimedSetting).isEmpty()) {
+            LOGGER.warn("-D{}={} is neither 'open' nor 'protected'; unclaimed ships are protected",
+                    dev.voidcraft.application.damage.UnclaimedShips.PROPERTY, unclaimedSetting);
+        }
         try {
             protection.reload();
         } catch (IllegalArgumentException invalid) {
-            LOGGER.error("Damage claims invalid at startup; damage remains protected", invalid);
+            LOGGER.error("Damage claims invalid at startup; every hit is refused ({}) until"
+                    + " /voidcraft protection reload loads a valid file",
+                    dev.voidcraft.application.damage.DamageProtectionRuntime.INVALID_FILE_REASON, invalid);
         }
         DamageEngine damage = new DamageEngine(
                 ships.directory(),
@@ -675,13 +700,23 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 AirlockTuning.defaults(),
                 DecompressionTuning.defaults().pressureInterlockThresholdPascals());
         ships.lifecycle().addLifecycleListener(airlocks);
+        // ADR-0068: a block a fire burns through is owed a rebuild like a block a hit destroyed. The
+        // repair system is built below, so the burn observer reaches it through this holder.
+        java.util.concurrent.atomic.AtomicReference<RepairSystem> burnRepairs =
+                new java.util.concurrent.atomic.AtomicReference<>();
         HazardSystem hazards = new HazardSystem(
                 HazardTuning.defaults(),
                 new CompartmentHazardEnvironment(atmosphere, atmosphereGas),
                 new ShipBlockHazardSpreadPort(ships.blocks(), HazardFuelCatalog.defaults()),
                 Optional.of(registry),
                 Optional.of(new ShipBlockHazardBlockDamagePort(
-                        ships.blocks(), HazardFuelCatalog.defaults(), damage::nextBlockPlanId)));
+                        ships.blocks(), HazardFuelCatalog.defaults(), damage::nextBlockPlanId,
+                        Optional.of((ship, burned) -> {
+                            RepairSystem owed = burnRepairs.get();
+                            if (owed != null) {
+                                owed.reportDestroyedBlocks(ship, burned, "hazard:fire", ships.tick());
+                            }
+                        }))));
         ships.lifecycle().addLifecycleListener(hazards);
         damage.addCommitObserver(hazards);
         registry.addListener(hazards);
@@ -741,6 +776,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         RepairInteractionBridge.install(repairGateway);
         damage.addCommitObserver(repairs);
         ships.lifecycle().addLifecycleListener(repairs);
+        // ADR-0068: every committed component change and every rebuilt cell, not only a damage
+        // plan, decides what work is owed; both are noted here and settled at the next P3.
+        registry.addCommitListener(repairs);
+        ships.blocks().addStructureListener(repairs);
+        burnRepairs.set(repairs);
         // No automation principal is registered until trusted server automation state exists.
         ServerAutomationActors automationActors = new ServerAutomationActors(ships.directory());
         ships.lifecycle().addLifecycleListener(automationActors);
@@ -892,8 +932,20 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ProjectileBroadcastHook projectileBroadcast = new ProjectileBroadcastHook(server);
         // Issue #161: a launch is also an alert on the hull it was aimed at.
         launchers.addEffectHook(HookFanout.projectiles(projectileBroadcast, shipAlertFeed));
-        projectiles.addEffectHook(projectileBroadcast);
-        pointDefense.addEffectHook(projectileBroadcast);
+        // ADR-0067: the one record of what became of each seat's fire and launch presses. It hears
+        // every owner's own answer — stage 10, the shot's P7 geometry, the damage pipeline's end of
+        // each request, and each round's end — and decides nothing itself.
+        FireResultLedger fireResultLedger = new FireResultLedger(
+                registry, SeatContacts.of(knowledge, targetDesignations),
+                (ship, mount) -> allocation.last(ship)
+                        .map(view -> view.attached().get(mount))
+                        .map(share -> share.served() == 0)
+                        .orElse(true));
+        weapons.addShotObserver(fireResultLedger);
+        damage.addSubmitObserver(fireResultLedger);
+        damage.addOutcomeObserver(fireResultLedger);
+        projectiles.addEffectHook(HookFanout.projectiles(projectileBroadcast, fireResultLedger));
+        pointDefense.addEffectHook(HookFanout.projectiles(projectileBroadcast, fireResultLedger));
         // Firing is announced apart from interception: a miss is fired all the same, and until this
         // hook existed a mount's fire had no client-visible event at all. It needs the ship adapter
         // the intercept hook above does not, because a volley is ship-local geometry.
@@ -943,8 +995,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new ShieldFrequencyHandler(shieldPower));
         stationBus.register(new ShieldReinforcementHandler(shieldPower));
         stationBus.register(new ShieldColourHandler(shieldPower));
-        stationBus.register(new WeaponFireHandler(registry, weapons));
-        stationBus.register(new LauncherFireHandler(registry, launchers));
+        stationBus.register(new WeaponFireHandler(registry, weapons, fireResultLedger));
+        stationBus.register(new LauncherFireHandler(registry, launchers, fireResultLedger));
         stationBus.register(new PointDefenseModeHandler(registry, pointDefense));
         stationBus.register(new SensorModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetSelectionHandler(
@@ -968,8 +1020,38 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(stationDriver);
         StationGateway stationGateway = new StationGateway(
                 stations, stationProtocol, stationBus, ships.locator(), ships.state());
-        BridgeAlertSystem bridgeAlerts = new BridgeAlertSystem(
+        BridgeAlertSystem bridgeAlertEntries = new BridgeAlertSystem(
                 reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
+        // ADR-0068: the one ship condition every surface shows. Its per-family component tallies are
+        // kept by registry commit events rather than by walking a ship's components.
+        ComponentConditionLedger conditionLedger = new ComponentConditionLedger(registry);
+        registry.addCommitListener(conditionLedger);
+        ships.lifecycle().addLifecycleListener(conditionLedger);
+        ShipConditionSystem.BreachCells breachCells = new ShipConditionSystem.BreachCells() {
+            @Override
+            public java.util.List<dev.voidcraft.model.space.BlockCell> first(
+                    dev.voidcraft.model.ship.ShipKey ship, int limit) {
+                return atmosphere.breachCells(ship, limit);
+            }
+
+            @Override
+            public int count(dev.voidcraft.model.ship.ShipKey ship) {
+                return atmosphere.breachCount(ship);
+            }
+        };
+        ShipConditionSystem shipConditions = new ShipConditionSystem(new ShipConditionSystem.Sources(
+                bridgeAlertEntries,
+                propulsion::solutionOf,
+                registry,
+                Optional.of(conditionLedger),
+                allocation::last,
+                breachCells,
+                shieldPower::last,
+                reactors::last,
+                repairs::destroyedBlockCells,
+                ship -> interference.field().bandAgainstSuite(ship, ships.tick())),
+                () -> ships.tick().tick());
+        BridgeAlertSystem bridgeAlerts = bridgeAlertEntries.withConditionLevel(shipConditions::level);
         BridgeStatusSourceImpl bridgeStatus = new BridgeStatusSourceImpl(
                 reactors,
                 helm,
@@ -980,6 +1062,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 targetDesignations);
         BridgeStationBridge.install(stationGateway, bridgeStatus);
         BridgeStationBridge.installClock(clock);
+        // The orientation dialog measures reach to where a ship's block is now, through her live frame,
+        // not to where the player stood when it opened: she may have flown a kilometre since.
+        dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.installLocator(
+                (dimension, placement) -> stationGateway.siteOfPlacedBlock(dimension, placement)
+                        .flatMap(site -> {
+                            var frame = ships.state().frameOf(site.ship());
+                            return frame.isAvailable()
+                                    ? Optional.of(frame.orElseThrow().toWorld(site.cell().centreInModel()))
+                                    : Optional.empty();
+                        }));
+        FireResultReplicationHook fireResults =
+                new FireResultReplicationHook(server, ships, stationProtocol, fireResultLedger);
+        BridgeStationBridge.installFireFeedback(fireResults);
         // Issue #127: the breaker is the one placed power block whose presentation is not fixed
         // at placement, so its block entity needs the same kind of bootstrap-supplied read
         // callback a physical console does (ADR-0002 D1) — this is that seam for the registry.
@@ -998,16 +1093,21 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // projected from the systems the server already holds and nothing computed for it.
         ShipSystemsSources shipSystems = ShipSystemsWiring.sources(
                 registry, shields, power, allocation, reactors, atmosphereGas, atmosphere,
-                ships.directory(), ships.blocks(), damageState);
+                ships.directory(), ships.blocks(), damageState,
+                ship -> repairs.destroyedBlockCells(ship).size());
         BridgeReadoutReplicationHook bridgeReadouts = new BridgeReadoutReplicationHook(
                 server, ships, stationProtocol, bridgeAlerts, helm, registry, reactors, stations,
-                shields, hazards, repairs, shieldPower, allocation, shipSystems);
+                shields, hazards, repairs, shieldPower, allocation, shipSystems,
+                Optional.of(decompression), breachCells, Optional.of(shipConditions));
         // Issue #161: the typed ship alerts, aggregated before they are projected, routed by the
         // station permission table, and delivered to seated crew and to crew standing aboard.
         ShipAlertReplicationHook shipAlertReplication = new ShipAlertReplicationHook(
                 server, ships, stationProtocol, shipAlerts,
-                new ShipAlertConditions(bridgeAlerts, propulsion::solutionOf, registry,
-                        ship -> interference.field().bandAgainstSuite(ship, ships.tick())));
+                new ShipAlertConditions(shipConditions));
+        // ADR-0066: each ship's Tactical seat's own picture, shown on its main viewscreens to the
+        // players standing where they can read them.
+        TacticalPictureReplicationHook tacticalPictureReplication =
+                new TacticalPictureReplicationHook(server, ships, bridgeStatus.displays());
 
         // Issue #157: the committed propulsion solution reaches a client as exhaust, and as
         // nothing else. The hook supplies the frame and the addresses; what may be published is
@@ -1199,7 +1299,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 emergencyCables, emergencyCablePersister, repairTaskPersister,
                 sensorDriver, knowledge, scienceReplication, protection,
                 ewar, decoyLaunchers, decoyContacts, interference, spoofOverlay, spoofProjections,
-                locks, iff, shipAlertReplication);
+                locks, iff, shipAlertReplication, tacticalPictureReplication, fireResults);
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
@@ -1273,6 +1373,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     // Issue #107: `fire` seats, leases, and submits through the same gateway a
                     // physical console uses, so the production bus and handler decide the shot.
                     stationGateway);
+            devContext.attachCondition(shipConditions, repairs);
             // ADR-0058: one-command developer scenarios. The manager drives scripted crews through
             // the same gateway and console keys a player uses; the stage is the few world
             // operations no Voidcraft system owns.
@@ -1380,6 +1481,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // acknowledgement, so this list is the only place those refusals exist at all.
         var drained = active.stationDriver().ingest(active.ships().tick());
         active.stationCommandDiagnostics().report(drained);
+        // ADR-0067: a fire or launch the pipeline refused at stages 5 to 9 is answered to its seat.
+        active.fireResults().ledger().observeDrain(drained, active.ships().tick());
         DevCommandContext dev = devContext;
         if (dev != null) {
             // Issue #107: a developer fire command learns here what stages 5 to 10 and the handler
@@ -1486,7 +1589,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.spoofProjections().expire(active.ships().tick());
         for (var ship : active.ships().directory().activeShips()) {
             active.weapons().resolveFire(ship, active.ships().tick());
-            active.launchers().resolveLaunches(ship, active.ships().tick());
+            active.fireResults().ledger().launched(
+                    active.launchers().resolveLaunches(ship, active.ships().tick()), active.ships().tick());
         }
         // Dimension-scoped, not ship-scoped, and once per tick: ProjectileRegistry's own javadoc is
         // explicit that a live projectile carries no owning ship's frame to key off, so every loaded
@@ -1504,6 +1608,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         active.damageDriver().resolve();
         active.damageDriver().commit();
+        // After the commit, so a hit resolved this tick is answered before its correlation expires.
+        active.fireResults().ledger().endTick(active.ships().tick());
         for (var ship : active.ships().directory().activeShips()) {
             active.decompression().commit(ship, active.ships().tick());
             active.airlocks().commit(ship, active.ships().tick());
@@ -1544,6 +1650,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 active.ships().directory().activeShips(), active.ships().tick(), sentScience);
         // Issue #161's alerts, after the commit and beside the readouts they complement.
         active.shipAlerts().publish(active.ships().directory().activeShips(), active.ships().tick());
+        // ADR-0066: the bridge tactical picture, after the Science reports it is taken from, holding
+        // back any reader who was just sent their own report.
+        active.tacticalPictures().publish(active.ships().directory().activeShips(),
+                active.scienceReplication().tacticalPictures(), active.ships().tick(), sentScience);
         active.flight().publish(
                 active.ships().physics(), active.ships().directory(), active.ships().tick());
         // P10, after the actuator frame: a client is told what the tick's committed solution is
@@ -1554,6 +1664,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // P10, after the damage commit above: a hull hit reaches a client as a located spark, once,
         // the tick it first appears in DamagePipeline#lastCommit().
         active.hullImpactReplication().publish(active.ships().directory().activeShips());
+        // ADR-0067: each seat's fire results, change-only, the tick they were decided.
+        active.fireResults().publish(active.ships().directory().activeShips());
     }
 
     private void stopRuntime(MinecraftServer server) {
@@ -1760,6 +1872,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             SpoofProjectionStore spoofProjections,
             LockSystem locks,
             IffAssessor iff,
-            ShipAlertReplicationHook shipAlerts) {
+            ShipAlertReplicationHook shipAlerts,
+            TacticalPictureReplicationHook tacticalPictures,
+            FireResultReplicationHook fireResults) {
     }
 }

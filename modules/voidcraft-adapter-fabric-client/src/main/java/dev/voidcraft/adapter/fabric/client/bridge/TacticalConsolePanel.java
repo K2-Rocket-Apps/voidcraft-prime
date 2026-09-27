@@ -10,6 +10,7 @@ import dev.voidcraft.client.bridge.ConsoleText;
 import dev.voidcraft.client.bridge.ConsoleTypography;
 import dev.voidcraft.client.lock.LockIndicatorLayout;
 import dev.voidcraft.client.lock.LockTracker;
+import dev.voidcraft.client.tactical.FireFeedbackPresentation;
 import dev.voidcraft.client.tactical.TacticalConsoleView;
 import dev.voidcraft.client.tactical.TacticalReading;
 import dev.voidcraft.client.tactical.TacticalSection;
@@ -109,6 +110,12 @@ public final class TacticalConsolePanel {
 
     /** Own-shield table: region, charge, feed, overcharge target; the preset buttons follow. */
     static final int[] REGION_COLUMNS = {0, 44, 90, 146};
+
+    /** Weapon rows the weapons table shows before it counts the rest as {@code +N more}. */
+    static final int WEAPON_ROWS = 3;
+
+    /** The gap between the weapons table and the firing-feedback line under it. */
+    static final int FEEDBACK_GAP = 1;
 
     /** Every section's fixed box, in the order it is drawn. */
     static final List<Box> BOXES = boxes();
@@ -231,10 +238,12 @@ public final class TacticalConsolePanel {
                 COLUMN_WIDTH, 4, ROW, list);
         Box ewar = new Box(TacticalSection.Id.EWAR, LEFT_X, targetShields.bottom() + SECTION_GAP,
                 COLUMN_WIDTH, 1, ROW, list);
-        Box weapons = new Box(TacticalSection.Id.WEAPONS, RIGHT_X, COLUMNS_TOP, COLUMN_WIDTH, 4, ROW,
+        // Three weapon rows, not four: the fourth row's height is the firing-feedback line under the
+        // table (ADR-0067), which a gunner needs on every press and a fourth mount only on some hulls.
+        Box weapons = new Box(TacticalSection.Id.WEAPONS, RIGHT_X, COLUMNS_TOP, COLUMN_WIDTH, WEAPON_ROWS, ROW,
                 MOUNT_COLUMNS);
-        Box ordnance = new Box(TacticalSection.Id.ORDNANCE, RIGHT_X, weapons.bottom() + SECTION_GAP,
-                COLUMN_WIDTH, 2, ROW, MOUNT_COLUMNS);
+        Box ordnance = new Box(TacticalSection.Id.ORDNANCE, RIGHT_X, weapons.bottom() + FEEDBACK_GAP + ROW
+                + SECTION_GAP, COLUMN_WIDTH, 2, ROW, MOUNT_COLUMNS);
         Box pointDefense = new Box(TacticalSection.Id.POINT_DEFENSE, RIGHT_X, ordnance.bottom() + SECTION_GAP,
                 COLUMN_WIDTH, 2, ROW, list);
         Box ownShields = new Box(TacticalSection.Id.OWN_SHIELDS, RIGHT_X, pointDefense.bottom() + SECTION_GAP,
@@ -253,24 +262,58 @@ public final class TacticalConsolePanel {
 
     // --------------------------------------------------------------------------- command slots
 
-    /** @return the primary weapon's fire button, first on the right column's command bar */
+    /*
+     * The command bar fills the right column exactly: 46 + 13 + 18 + 56 + 13 + 20 + 26 + 22 wide with a
+     * two-pixel gap between keys is 228, the column's width. Each key is as wide as its widest label
+     * needs in Minecraft's own font plus the button's two-pixel inset either side (the sixteenth fire key's
+     * label is 42 pixels, the launch key's 52, point defence's automatic mode 22; a Unifont glyph such as
+     * the cycle key's arrow is at most 9): a label wider than that scrolls inside its button, which is how
+     * the launch key lost its first letter at 50 pixels wide. TacticalConsolePanelTest measures every label
+     * against its key with the glyph widths of the shipped ascii.png.
+     */
+
+    /** @return the selected weapon's fire button ({@code Fire W1}), first on the right column's command bar */
     public static Slot fireSlot() {
-        return new Slot(RIGHT_X, commandBarY(), 48);
+        return new Slot(RIGHT_X, commandBarY(), 46);
     }
 
-    /** @return the primary launcher's launch button, beside it */
+    /** @return the button that selects the next weapon for the fire button, beside it */
+    public static Slot weaponCycleSlot() {
+        return new Slot(RIGHT_X + 48, commandBarY(), 13);
+    }
+
+    /** @return the button that fires every ready weapon, beside that */
+    public static Slot fireAllSlot() {
+        return new Slot(RIGHT_X + 63, commandBarY(), 18);
+    }
+
+    /** @return the selected launcher's launch button ({@code Launch L1}) */
     public static Slot launchSlot() {
-        return new Slot(RIGHT_X + 50, commandBarY(), 60);
+        return new Slot(RIGHT_X + 83, commandBarY(), 56);
+    }
+
+    /** @return the button that selects the next launcher for the launch button, beside it */
+    public static Slot launcherCycleSlot() {
+        return new Slot(RIGHT_X + 141, commandBarY(), 13);
     }
 
     /**
      * @param index 0 for off, 1 for auto, 2 for manual
-     * @return one point-defense mode button, after the launch button
+     * @return one point-defense mode button, after the launch controls
      */
     public static Slot pointDefenseSlot(int index) {
-        int[] offsets = {114, 146, 180};
-        int[] widths = {30, 32, 30};
+        int[] offsets = {156, 178, 206};
+        int[] widths = {20, 26, 22};
         return new Slot(RIGHT_X + offsets[index], commandBarY(), widths[index]);
+    }
+
+    /**
+     * Where the firing-feedback line is drawn: one row under the weapons table, across the column.
+     *
+     * @return its place, relative to the panel; {@code width} is the line's full width
+     */
+    public static Slot feedbackSlot() {
+        return new Slot(RIGHT_X, box(TacticalSection.Id.WEAPONS).bottom() + FEEDBACK_GAP, COLUMN_WIDTH);
     }
 
     /**
@@ -610,6 +653,43 @@ public final class TacticalConsolePanel {
         return surface.width(Component.translatable(MORE_ROWS_KEY, hidden));
     }
 
+    /** The key of the feedback line's label. */
+    public static final String FEEDBACK_LABEL_KEY = "voidcraft.fire.label";
+
+    /**
+     * Draws the firing-feedback line (ADR-0067): the server's answer to the seat's last fire or
+     * launch press, in its outcome's colour, with its age right-aligned. One row, never wrapped: the
+     * answer is cut short before the age rather than pushing anything else.
+     *
+     * @param surface what to draw onto
+     * @param left the panel's left edge
+     * @param top the panel's top edge
+     * @param line the decided line
+     * @param config the viewer's accessibility settings
+     */
+    public static void renderFireFeedback(
+            Surface surface, int left, int top, FireFeedbackPresentation.Line line, AccessibilityConfig config) {
+        Objects.requireNonNull(surface, "surface");
+        Objects.requireNonNull(line, "line");
+        Objects.requireNonNull(config, "config");
+        Slot slot = feedbackSlot();
+        int x = left + slot.x();
+        int y = top + slot.y();
+        int limit = x + slot.width();
+        Component label = Component.translatable(FEEDBACK_LABEL_KEY);
+        surface.text(ConsoleTypography.LABEL, label, x, y, ConsoleAccent.TACTICAL.headingArgb());
+        int valueX = x + surface.width(label) + ConsoleSpacing.GUTTER;
+        if (line.age().isPresent()) {
+            Component age = componentOf(line.age().get());
+            int ageX = limit - surface.width(age);
+            surface.text(ConsoleTypography.UNIT, age, ageX, y, ConsolePalette.textArgb(ConsoleTypography.UNIT));
+            limit = ageX - CELL_GAP;
+        }
+        TacticalReading reading = TacticalReading.known(line.text(), line.state());
+        Component value = surface.clip(valueOf(reading, config), Math.max(0, limit - valueX));
+        surface.text(ConsoleTypography.VALUE, value, valueX, y, ConsolePalette.stateArgb(line.state(), config));
+    }
+
     /**
      * A value as drawn: with its state's cue in front when the viewer asked for text alternatives and
      * the state is anything but normal, so no state is carried by colour alone.
@@ -626,7 +706,7 @@ public final class TacticalConsolePanel {
      * The one conversion from a decided {@link ConsoleText} to something a surface draws: a
      * translatable component whose nested texts are translated in turn.
      */
-    static Component componentOf(ConsoleText text) {
+    public static Component componentOf(ConsoleText text) {
         Object[] args = new Object[text.args().size()];
         for (int index = 0; index < args.length; index++) {
             Object arg = text.args().get(index);

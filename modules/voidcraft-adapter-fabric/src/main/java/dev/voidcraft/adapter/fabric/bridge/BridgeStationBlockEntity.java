@@ -5,6 +5,8 @@ import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.firecontrol.FireMount;
+import dev.voidcraft.model.firecontrol.FireRefusal;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.station.CommandAcknowledgement;
@@ -176,6 +178,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int BUTTON_HELM_MANEUVER_BASE = 10;
     /** Helm emergency stop, button id 19. */
     public static final int BUTTON_HELM_EMERGENCY_STOP = 19;
+    /** Helm attitude presets — pitch up, pitch down, roll left, roll right — button ids 80..83. */
+    public static final int BUTTON_HELM_ATTITUDE_BASE = 80;
 
     /**
      * One region's overcharge presets start here: {@code BASE + region.ordinal() * 2} is nominal
@@ -211,6 +215,24 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * offers the colour after the one its own readout shows.
      */
     public static final int BUTTON_TACTICAL_SHIELD_COLOUR_BASE = 70;
+    /**
+     * {@code voidcraft:weapon.request_fire} on one weapon slot: {@code BASE + slot - 1} fires the
+     * mount the console labels {@code W<slot>}, button ids 80..95 (ADR-0067). The server resolves the
+     * slot through the same numbering the readiness rows use, so the id never carries an identity the
+     * client could not know. Button 32 stays the W1 alias.
+     */
+    public static final int BUTTON_TACTICAL_WEAPON_SLOT_BASE = 80;
+    /** How many weapon slots have their own fire key: the readiness report's row ceiling. */
+    public static final int TACTICAL_WEAPON_SLOTS = 16;
+    /** {@code voidcraft:launcher.request_launch} on one launcher slot, button ids 96..103. */
+    public static final int BUTTON_TACTICAL_LAUNCHER_SLOT_BASE = 96;
+    /** How many launcher slots have their own launch key: the readiness report's row ceiling. */
+    public static final int TACTICAL_LAUNCHER_SLOTS = 8;
+    /**
+     * Fire every weapon slot whose mount would fire now, one command per mount, button id 104. With
+     * none ready it fires them all, so each mount's own refusal reaches the console.
+     */
+    public static final int BUTTON_TACTICAL_FIRE_ALL = 104;
 
     /** One preset overcharge target, no overcharge: {@link CommandPayload.ShieldOverchargePayload}. */
     private static final int OVERCHARGE_NOMINAL_PERMILLE = 1000;
@@ -529,11 +551,12 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         // that the pipeline refused indistinguishable from one it applied to no effect.
         acknowledgement.ifPresent(ack -> {
             BridgeStationDiagnostics.reportCommand(role, serverLevel, worldPosition, ack);
+            host.ship().ifPresent(ship -> reportSubmitRefusal(ack, ship, now));
             if (ack.status() == CommandStatus.REJECTED && player instanceof ServerPlayer seated) {
                 seated.displayClientMessage(
                         Component.translatable(
                                 "message.voidcraft.console.command_refused",
-                                ack.reason().map(Enum::name).orElse("")),
+                                ack.reason().map(BridgeStationBlockEntity::refusalText).orElse(Component.empty())),
                         true);
             }
         });
@@ -681,29 +704,27 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         StationCommandKind kind;
         CommandTarget target;
         CommandPayload payload;
+        if (buttonId == BUTTON_TACTICAL_FIRE_ALL) {
+            return fireAll(gateway, session, handle, ship, source, now, player, serverLevel);
+        }
+        int weaponSlot = weaponSlotOf(buttonId);
+        int launcherSlot = launcherSlotOf(buttonId);
         switch (buttonId) {
             case BUTTON_TACTICAL_WEAPON_FIRE, BUTTON_TACTICAL_LAUNCHER_FIRE -> {
-                TacticalFirePresets.Press press = buttonId == BUTTON_TACTICAL_WEAPON_FIRE
-                        ? TacticalFirePresets.weaponFire(source, ship)
-                        : TacticalFirePresets.launch(source, session, ship, role);
-                if (press instanceof TacticalFirePresets.Refused refused) {
-                    BridgeStationDiagnostics.reportLocalRefusal(role, serverLevel, worldPosition, refused.reason());
-                    if (player instanceof ServerPlayer seated) {
-                        seated.displayClientMessage(
-                                Component.translatable(
-                                        "message.voidcraft.console.command_refused", refused.reason()),
-                                true);
-                    }
-                    return Optional.empty();
-                }
-                TacticalFirePresets.Submit submit = (TacticalFirePresets.Submit) press;
-                kind = submit.kind();
-                target = submit.target();
-                payload = submit.payload();
+                return firePress(gateway, session, handle, ship, now, player, serverLevel,
+                        buttonId == BUTTON_TACTICAL_WEAPON_FIRE
+                                ? TacticalFirePresets.weaponFire(source, ship, 1)
+                                : TacticalFirePresets.launch(source, session, ship, role, 1));
             }
             case BUTTON_TACTICAL_DESIGNATE_NEXT -> {
                 Optional<Long> token = source.nextDesignationToken(session, ship, role);
                 if (token.isEmpty()) {
+                    // Said out loud: a press that found nothing to designate used to do nothing visible.
+                    BridgeStationDiagnostics.reportLocalRefusal(role, serverLevel, worldPosition, "NO_CANDIDATE");
+                    if (player instanceof ServerPlayer seated) {
+                        seated.displayClientMessage(
+                                Component.translatable("message.voidcraft.console.no_designation_candidate"), true);
+                    }
                     return Optional.empty();
                 }
                 kind = StationCommandKinds.TARGETING_SELECT;
@@ -726,6 +747,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                 payload = new CommandPayload.PointDefenseModeRequestPayload(pointDefenseModeOf(buttonId));
             }
             default -> {
+                if (weaponSlot > 0) {
+                    return firePress(gateway, session, handle, ship, now, player, serverLevel,
+                            TacticalFirePresets.weaponFire(source, ship, weaponSlot));
+                }
+                if (launcherSlot > 0) {
+                    return firePress(gateway, session, handle, ship, now, player, serverLevel,
+                            TacticalFirePresets.launch(source, session, ship, role, launcherSlot));
+                }
                 return Optional.empty();
             }
         }
@@ -734,6 +763,124 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                         session, NEXT_SEQUENCE.incrementAndGet(), kind, handle,
                         host.station().orElseThrow(), target, payload),
                 now));
+    }
+
+    /**
+     * A refusal in words: its own translation when it has one, otherwise its code spelled as words
+     * rather than as a constant name.
+     *
+     * @param code the pipeline's refusal
+     * @return the text shown to the operator
+     */
+    static Component refusalText(dev.voidcraft.model.station.StationFaultCode code) {
+        String name = code.name().toLowerCase(java.util.Locale.ROOT);
+        return Component.translatableWithFallback("message.voidcraft.console.refusal." + name, name.replace('_', ' '));
+    }
+
+    /**
+     * The weapon slot a button fires.
+     *
+     * @param buttonId the button
+     * @return the slot, 0 when it is not a weapon slot key
+     */
+    public static int weaponSlotOf(int buttonId) {
+        int offset = buttonId - BUTTON_TACTICAL_WEAPON_SLOT_BASE;
+        return offset >= 0 && offset < TACTICAL_WEAPON_SLOTS ? offset + 1 : 0;
+    }
+
+    /**
+     * The launcher slot a button launches from.
+     *
+     * @param buttonId the button
+     * @return the slot, 0 when it is not a launcher slot key
+     */
+    public static int launcherSlotOf(int buttonId) {
+        int offset = buttonId - BUTTON_TACTICAL_LAUNCHER_SLOT_BASE;
+        return offset >= 0 && offset < TACTICAL_LAUNCHER_SLOTS ? offset + 1 : 0;
+    }
+
+    /**
+     * One fire or launch key's press: submitted, or refused here with the refusal reported to the
+     * seat's fire-result channel (ADR-0067) as well as to the action bar, which an open console
+     * screen hides.
+     */
+    private Optional<CommandAcknowledgement> firePress(
+            StationGateway gateway, SessionKey session, ShipHandle handle, ShipKey ship,
+            TickStamp now, Player player, ServerLevel serverLevel, TacticalFirePresets.Press press) {
+        if (press instanceof TacticalFirePresets.Refused refused) {
+            BridgeStationDiagnostics.reportLocalRefusal(role, serverLevel, worldPosition, refused.reason());
+            FireMount mount = refused.reason().equals(TacticalFirePresets.NO_WEAPON_MOUNT)
+                    ? FireMount.WEAPON
+                    : FireMount.LAUNCHER;
+            FireRefusal reason = refused.reason().equals(TacticalFirePresets.NO_DESIGNATION)
+                    ? FireRefusal.NO_DESIGNATION
+                    : FireRefusal.NO_MOUNT;
+            BridgeStationBridge.fireFeedback().ifPresent(feedback ->
+                    feedback.pressRefused(session, ship, mount, reason, now));
+            if (player instanceof ServerPlayer seated) {
+                seated.displayClientMessage(
+                        Component.translatable("message.voidcraft.console.command_refused",
+                                Component.translatable("voidcraft.fire.refusal."
+                                        + reason.name().toLowerCase(java.util.Locale.ROOT))),
+                        true);
+            }
+            return Optional.empty();
+        }
+        TacticalFirePresets.Submit submit = (TacticalFirePresets.Submit) press;
+        return Optional.of(gateway.submit(
+                new CommandEnvelope(
+                        session, NEXT_SEQUENCE.incrementAndGet(), submit.kind(), handle,
+                        host.station().orElseThrow(), submit.target(), submit.payload()),
+                now));
+    }
+
+    /**
+     * Fire all: one fire command per weapon slot whose mount would fire now, or per slot when none
+     * would, so each mount's own refusal reaches the console. Each command is an ordinary press, and
+     * each is answered on its own.
+     */
+    private Optional<CommandAcknowledgement> fireAll(
+            StationGateway gateway, SessionKey session, ShipHandle handle, ShipKey ship, BridgeStatusSource source,
+            TickStamp now, Player player, ServerLevel serverLevel) {
+        java.util.List<Integer> slots = source.readyWeaponSlots(ship);
+        if (slots.isEmpty()) {
+            java.util.List<Integer> every = new java.util.ArrayList<>();
+            for (int slot = 1; slot <= TACTICAL_WEAPON_SLOTS
+                    && source.weaponMountComponentKey(ship, slot).isPresent(); slot++) {
+                every.add(slot);
+            }
+            slots = every.isEmpty() ? java.util.List.of(1) : every;
+        }
+        Optional<CommandAcknowledgement> last = Optional.empty();
+        for (int slot : slots) {
+            Optional<CommandAcknowledgement> ack = firePress(gateway, session, handle, ship, now, player,
+                    serverLevel, TacticalFirePresets.weaponFire(source, ship, slot));
+            if (ack.isPresent()) {
+                // Every answer but the last is reported here; handleButton reports the last.
+                if (last.isPresent()) {
+                    reportSubmitRefusal(last.orElseThrow(), ship, now);
+                }
+                last = ack;
+            }
+        }
+        return last;
+    }
+
+    /** A fire or launch press the pipeline's submit refused, reported to the seat's fire results. */
+    private static void reportSubmitRefusal(CommandAcknowledgement ack, ShipKey ship, TickStamp now) {
+        if (ack.status() != CommandStatus.REJECTED || ack.reason().isEmpty()) {
+            return;
+        }
+        FireMount mount;
+        if (ack.kind().equals(StationCommandKinds.WEAPON_REQUEST_FIRE)) {
+            mount = FireMount.WEAPON;
+        } else if (ack.kind().equals(StationCommandKinds.LAUNCHER_REQUEST_LAUNCH)) {
+            mount = FireMount.LAUNCHER;
+        } else {
+            return;
+        }
+        BridgeStationBridge.fireFeedback().ifPresent(feedback -> feedback.submitRejected(
+                ack.session(), ack.sequence(), ship, mount, ack.reason().orElseThrow(), now));
     }
 
     private static dev.voidcraft.model.pointdefense.PointDefenseMode pointDefenseModeOf(int buttonId) {

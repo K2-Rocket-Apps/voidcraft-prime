@@ -23,6 +23,7 @@ public final class BridgeStationBridge {
     private static volatile StationGateway gateway;
     private static volatile BridgeStatusSource statusSource;
     private static volatile SimulationClock clock;
+    private static volatile TacticalFireFeedback fireFeedback;
 
     private BridgeStationBridge() {
     }
@@ -49,6 +50,25 @@ public final class BridgeStationBridge {
     }
 
     /**
+     * Installs where a Tactical console reports the presses it answered itself (ADR-0067). Called
+     * once per server start.
+     *
+     * @param installedFeedback the feedback sink
+     */
+    public static void installFireFeedback(TacticalFireFeedback installedFeedback) {
+        fireFeedback = Objects.requireNonNull(installedFeedback, "installedFeedback");
+    }
+
+    /**
+     * The live fire-feedback sink, when a server is running.
+     *
+     * @return the sink, empty between server runs
+     */
+    public static Optional<TacticalFireFeedback> fireFeedback() {
+        return Optional.ofNullable(fireFeedback);
+    }
+
+    /**
      * The Voidcraft tick a console acting now stamps its press, seat or unbind with.
      *
      * <p>ADR-0059: while {@code /voidcraftdev timescale} has slowed the simulation, the Voidcraft
@@ -70,6 +90,7 @@ public final class BridgeStationBridge {
         gateway = null;
         statusSource = null;
         clock = null;
+        fireFeedback = null;
         // The diagnostics suppressor remembers each console's last reported cause so a re-derived
         // binding does not log twenty identical lines a second. Those memories belong to one server
         // run: an integrated client starts a second world in the same JVM, and a console whose

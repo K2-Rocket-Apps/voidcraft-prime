@@ -42,7 +42,7 @@ class HelmManeuversTest {
                 "FlightController multiplies translation by throttle, so a zero throttle is a zero"
                         + " demand however far the stick is pushed");
         assertFalse(forward.emergencyStop());
-        assertEquals(AssistFlags.NONE, forward.assists());
+        assertEquals(AssistFlags.HOVER, forward.assists(), "every console maneuver carries her weight");
     }
 
     @Test
@@ -75,16 +75,19 @@ class HelmManeuversTest {
     }
 
     @Test
-    @DisplayName("Stop is idle and Emergency Stop latches, and neither is a maneuver")
+    @DisplayName("Stop centres the stick but keeps her weight carried, and Emergency Stop latches")
     void stopKeysAreNotManeuvers() {
         HelmIntent stop = intent(BridgeStationBlockEntity.BUTTON_HELM_MANEUVER_BASE + 8);
-        assertEquals(HelmIntent.IDLE, stop);
+        assertEquals(ModelVector.ZERO, stop.translation());
+        assertEquals(ModelVector.ZERO, stop.rotation());
+        assertEquals(AssistFlags.HOVER, stop.assists(), "a ship in the air holds altitude on All Stop");
         assertFalse(stop.emergencyStop());
 
         HelmIntent emergency = intent(BridgeStationBlockEntity.BUTTON_HELM_EMERGENCY_STOP);
         assertTrue(emergency.emergencyStop());
         assertEquals(ModelVector.ZERO, emergency.translation());
         assertEquals(0.0, emergency.throttle());
+        assertTrue(emergency.assists().hover(), "an emergency stop in the air stops her, not drops her");
     }
 
     @Test
@@ -104,7 +107,12 @@ class HelmManeuversTest {
                 new ModelVector(-FULL, 0, 0), intent(HelmManeuvers.STARBOARD.buttonId()).translation());
         assertEquals(new ModelVector(0, FULL, 0), intent(HelmManeuvers.YAW_LEFT.buttonId()).rotation());
         assertEquals(new ModelVector(0, -FULL, 0), intent(HelmManeuvers.YAW_RIGHT.buttonId()).rotation());
-        assertEquals(HelmIntent.IDLE, intent(HelmManeuvers.ALL_STOP.buttonId()));
+        // Pitch is about +X, whose positive turn drops the bow; roll about +Z lifts the port side.
+        assertEquals(new ModelVector(-FULL, 0, 0), intent(HelmManeuvers.PITCH_UP.buttonId()).rotation());
+        assertEquals(new ModelVector(FULL, 0, 0), intent(HelmManeuvers.PITCH_DOWN.buttonId()).rotation());
+        assertEquals(new ModelVector(0, 0, -FULL), intent(HelmManeuvers.ROLL_LEFT.buttonId()).rotation());
+        assertEquals(new ModelVector(0, 0, FULL), intent(HelmManeuvers.ROLL_RIGHT.buttonId()).rotation());
+        assertEquals(ModelVector.ZERO, intent(HelmManeuvers.ALL_STOP.buttonId()).translation());
         assertTrue(intent(HelmManeuvers.EMERGENCY_STOP.buttonId()).emergencyStop());
     }
 
@@ -114,7 +122,8 @@ class HelmManeuversTest {
         HelmManeuvers.Key[] keys = {
             HelmManeuvers.FORWARD, HelmManeuvers.BACK, HelmManeuvers.UP, HelmManeuvers.DOWN,
             HelmManeuvers.PORT, HelmManeuvers.STARBOARD, HelmManeuvers.YAW_LEFT,
-            HelmManeuvers.YAW_RIGHT, HelmManeuvers.ALL_STOP, HelmManeuvers.EMERGENCY_STOP,
+            HelmManeuvers.YAW_RIGHT, HelmManeuvers.PITCH_UP, HelmManeuvers.PITCH_DOWN, HelmManeuvers.ROLL_LEFT,
+            HelmManeuvers.ROLL_RIGHT, HelmManeuvers.ALL_STOP, HelmManeuvers.EMERGENCY_STOP,
         };
         Set<String> labels = new HashSet<>();
         Set<Integer> ids = new HashSet<>();
@@ -134,11 +143,15 @@ class HelmManeuversTest {
                     "maneuver key " + offset + " duplicates another key's intent");
         }
         assertTrue(distinct.add(intent(BridgeStationBlockEntity.BUTTON_HELM_EMERGENCY_STOP)));
+        for (int offset = 0; offset <= 3; offset++) {
+            assertTrue(distinct.add(intent(BridgeStationBlockEntity.BUTTON_HELM_ATTITUDE_BASE + offset)),
+                    "attitude key " + offset + " duplicates another key's intent");
+        }
 
         // Reactor ids and anything past the maneuver block are not Helm keys, and the block entity
         // relies on that: an unmapped id must submit nothing rather than an idle stick, which
         // would silently cancel whatever the pilot was holding.
-        for (int id : new int[]{-1, 0, 1, 7, 9, 20, 1000}) {
+        for (int id : new int[]{-1, 0, 1, 7, 9, 20, 79, 84, 1000}) {
             assertTrue(HelmManeuvers.forButton(id).isEmpty(),
                     "button id " + id + " must not map to a Helm maneuver");
         }

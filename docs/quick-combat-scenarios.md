@@ -13,7 +13,10 @@ pasting or scripting.
 /voidcraftdev scenario damage-control   a hull cascade, the repair, and the comeback
 /voidcraftdev scenario shield-stress    two gunboats drain, collapse and re-collapse a shielded target
 /voidcraftdev scenario sandbox          the Endeavour, every console on her bridge, nobody aboard: fly her yourself
-/voidcraftdev scenario fleet [count]    you alone on the Endeavour against 1-8 corvettes (5 if you give no count)
+/voidcraftdev scenario fleet [count]    stage you, alone on the Endeavour's bridge, against 1-8 corvettes (5 by default)
+/voidcraftdev scenario fleet start      begin the staged fleet battle (STAGED -> ACTIVE)
+/voidcraftdev scenario fleet status     STAGING / STAGED / ACTIVE / ENDED, shields, crews, what it waits on
+/voidcraftdev scenario fleet stop       end it, remove everything, put you back where you stood
 /voidcraftdev scenario status           name, elapsed time, phase, the step it is waiting on, crews, cost
 /voidcraftdev scenario stop             ends it and removes everything it built
 /voidcraftdev scenario <name> <x> <y> <z> [count]   from the server console: stage it beside a position
@@ -164,7 +167,10 @@ system is fed by conduit.
 | Midships | starboard airlock (controller in the lock's deck), two life-support units | |
 
 **Boarding.** Her hull is sealed and her life support holds pressure, and a pressure door has no
-handle, so the scenario keeps the lock for you: walk up to the outer door and it cycles to let you
+handle, so the scenario keeps the lock for you. Both doors are two blocks tall, and both leaves of
+each are powered (a pressure door is powered only by a conduit it touches, and until this pass the
+upper leaves were not, which left a one-block crawlway); a survival player walks up the two boarding
+steps, through the lock and on to the bridge: walk up to the outer door and it cycles to let you
 in (a few seconds of pumping, then the door opens for five seconds); step into the lock and it
 cycles you through to the ship; walk up to the inner door from inside and it cycles to let you out.
 Each is the production `airlock.request_cycle` — the pump, the pressure interlock and the doors are
@@ -179,7 +185,11 @@ guarded, unlike the scripted fights: you can use every console and break or buil
 **The drone.** A shielded target drone stands on her beam turret's line, 90 m off her bow: one
 emitter on its face toward her, belt armour behind it. From Tactical, fire until its face collapses,
 then keep firing into the armour. Torpedoes arm after about 150 m, so back her off with Helm before
-launching. To give her damage control work, make the drone shoot back:
+launching: a torpedo that meets the drone before it arms stops there as a **dud** — no warhead —
+rather than flying through it, and her Tactical console says `L1 DUD (hit unarmed)`. Her turret is
+fixed along her bow, so once Helm has turned her it fires wherever her bow points; the console's
+firing line says `MISS` and how far off her axis the drone is. To give her damage control work, make
+the drone shoot back:
 `/voidcraftdev fire <drone> <mount>` (the briefing prints both ids). For this run you — and only
 you — may damage either ship.
 
@@ -192,20 +202,48 @@ the damage claims, and puts your game mode back.
 from 1 to 8 works. The number after the name is the scenario's own size, and a scenario that takes
 none refuses it.
 
-The *Endeavour* is the sandbox's ship with nobody aboard. Board her through the starboard airlock, as
-in the sandbox, and fight her from her own consoles. The corvettes stand round her in this order,
-each with its beam turret laid on her hull:
+**It stages first, and waits for you.** The command builds the *Endeavour* and every corvette, caps
+their warp cores, seats the corvettes' gunners and engineers, charges her shields, and then puts
+**you on her bridge** — between Helm and Tactical ahead and the Captain's console behind, facing the
+main viewscreen — and stops at **STAGED**. Nothing fires, no battle clock runs, and the corvettes
+never move (they have no helm): walk her, open any console, look through the viewscreen, designate
+and lock a target, lift her off with Helm. When you are ready:
 
-| # | Where | Facing her from |
+```
+/voidcraftdev scenario fleet start     STAGED -> ACTIVE: the corvettes open fire
+```
+
+A start before the fleet is staged, a second start, or a start with no fleet staged is refused by
+name, and never starts a second fire loop. `fleet status` reports `STAGING`, `STAGED`, `ACTIVE` or
+`ENDED` with every ship's shields; `fleet stop` removes everything and puts you back where you stood
+when you typed the command (you are never left in the sky where she was).
+
+The *Endeavour* is the sandbox's ship with nobody aboard but you; fight her from her own consoles.
+The corvettes stand round her in this order, each with its beam turret laid on her hull:
+
+| # | Where | What |
 |---|---|---|
-| 1 | dead ahead, 70 m | her bow: nose to nose with her own turret |
-| 2 | off her starboard beam, 58 m | the west |
-| 3 | off her port beam, 58 m | the east |
-| 4 | dead astern, 64 m | her stern |
-| 5–8 | off her quarters and bows, 78 m | west and east, further out |
+| 1 | dead ahead, 70 m | gunship: nose to nose with her own turret |
+| 2 | off her starboard bow, 150 m | torpedo boat |
+| 3 | off her port beam, 58 m | gunship |
+| 4 | off her port quarter, 150 m | torpedo boat |
+| 5 | off her starboard beam, 58 m | gunship |
+| 6 | off her port bow, 150 m | torpedo boat |
+| 7 | dead astern, 64 m | gunship |
+| 8 | off her starboard quarter, 150 m | torpedo boat |
 
-Their gunners fire in turn, one shot every 1.5 s across the fleet: with five, each fires about every
-eight seconds. Her shields take it face by face. `scenario status` lists every face, and Engineering's
+Every corvette carries a beam turret. A **gunship** stands inside her beam's reach with its turret
+laid on her hull and fires it. A **torpedo boat** also carries a torpedo tube with its magazine, a
+search array, and a three-conduit power bus (the tube's 400 W would burn out a gunship's single
+224 W trunk), and stands on one of her diagonals 150 m out — past the ~145 m a torpedo flies before
+its warhead arms, so its rounds arrive armed — and out of her beam's 128 m reach. Its gunner finds
+her with the corvette's own array, designates her with Next Target and launches through the same
+Tactical pipeline a player uses; the rounds are guided by the production projectile system, her
+point defense engages them, and her shields and hull take what gets through.
+
+Their gunners fire in turn, one shot (a beam, or a torpedo launch) every 1.5 s across the fleet:
+with five, each fires about every eight seconds. Her shields take it face by face. `scenario status`
+lists every face, and Engineering's
 allocation rows move power to the faces under fire.
 
 **Fighting back.** Her beam turret is fixed on her nose and fires along it, so it bears on Corvette 1

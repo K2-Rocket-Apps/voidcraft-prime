@@ -112,7 +112,7 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
     }
 
     private Button commandButton(int x, int y, int width, String translationKey, int buttonId) {
-        return Button.builder(Component.translatable(translationKey), b -> {
+        return ConsoleButton.command(Component.translatable(translationKey), b -> {
             if (minecraft != null && minecraft.gameMode != null) {
                 minecraft.gameMode.handleInventoryButtonClick(menu.containerId, buttonId);
             }

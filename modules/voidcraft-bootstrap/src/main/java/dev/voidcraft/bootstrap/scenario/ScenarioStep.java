@@ -26,6 +26,9 @@ import java.util.function.Predicate;
  * @param diagnose what to report when the watchdog fires
  * @param staging whether the step builds the stage — surveying, laying pads, assembling and fitting
  *     ships — whose one-off world work is measured apart from the engagement's per-tick cost
+ * @param gate whether this is the step a staged scenario waits at for the player to say start
+ *     ({@link #gate}): it has no watchdog, and the run reports {@link ScenarioLifecycle#STAGED}
+ *     while it waits
  */
 public record ScenarioStep(
         String label,
@@ -35,7 +38,8 @@ public record ScenarioStep(
         Consumer<ScenarioRun> enter,
         Function<ScenarioRun, StepOutcome> poll,
         Function<ScenarioRun, String> diagnose,
-        boolean staging) {
+        boolean staging,
+        boolean gate) {
 
     /** The longest any single step may wait: five minutes of server time. */
     public static final int MAX_TIMEOUT_TICKS = 6_000;
@@ -57,6 +61,32 @@ public record ScenarioStep(
             throw new IllegalArgumentException("timeout must be 1.." + MAX_TIMEOUT_TICKS + " ticks, got "
                     + timeoutTicks);
         }
+        if (gate && phase != ScenarioLifecycle.SETUP) {
+            throw new IllegalArgumentException("a gate holds the engagement back, so it belongs to SETUP");
+        }
+    }
+
+    /** A step that is not a gate. */
+    public ScenarioStep(String label, String description, ScenarioLifecycle phase, int timeoutTicks,
+            Consumer<ScenarioRun> enter, Function<ScenarioRun, StepOutcome> poll,
+            Function<ScenarioRun, String> diagnose, boolean staging) {
+        this(label, description, phase, timeoutTicks, enter, poll, diagnose, staging, false);
+    }
+
+    /**
+     * The step a staged scenario waits at: the battlefield is built, powered and crewed, and nothing
+     * happens until the player says start ({@link ScenarioRun#requestStart}). It has no watchdog —
+     * a player looking round a staged ship for an hour is not a hung script — and the run reports
+     * {@link ScenarioLifecycle#STAGED} for as long as it waits.
+     *
+     * @param label its label
+     * @param description what it waits for
+     * @param enter run once when the battlefield is ready, such as walking the player aboard
+     * @return the step
+     */
+    public static ScenarioStep gate(String label, String description, Consumer<ScenarioRun> enter) {
+        return new ScenarioStep(label, description, ScenarioLifecycle.SETUP, 1, enter,
+                run -> run.startRequested() ? StepOutcome.DONE : StepOutcome.CONTINUE, run -> "", false, true);
     }
 
     /**
@@ -120,6 +150,6 @@ public record ScenarioStep(
 
     /** @return this step, marked as building the stage */
     public ScenarioStep asStaging() {
-        return new ScenarioStep(label, description, phase, timeoutTicks, enter, poll, diagnose, true);
+        return new ScenarioStep(label, description, phase, timeoutTicks, enter, poll, diagnose, true, gate);
     }
 }

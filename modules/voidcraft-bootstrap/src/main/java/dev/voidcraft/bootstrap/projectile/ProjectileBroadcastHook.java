@@ -81,6 +81,19 @@ public final class ProjectileBroadcastHook implements ProjectileEffectHook {
                 Optional.empty());
     }
 
+    /**
+     * A dud ends its round where it met the hull, with no blast: to a client that is exactly the
+     * end a miss draws — the body and its trail stop at the last committed point — so it rides the
+     * miss event rather than a new kind on the wire.
+     */
+    @Override
+    public void onDud(dev.voidcraft.domain.projectile.ProjectileDudEvent event) {
+        Objects.requireNonNull(event, "event");
+        sendEvent(
+                event.dimension(), event.point(), ProjectileEventKind.MISS, event.key().value(),
+                Optional.empty());
+    }
+
     @Override
     public void onIntercept(ProjectileInterceptEvent event) {
         Objects.requireNonNull(event, "event");

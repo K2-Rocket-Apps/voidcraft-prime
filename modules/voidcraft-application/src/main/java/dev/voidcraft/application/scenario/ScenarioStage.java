@@ -223,6 +223,31 @@ public interface ScenarioStage {
     Optional<ObserverSnapshot> secureObserver(UUID player);
 
     /**
+     * Walks a player aboard: moves them to stand at a point, facing another, and changes nothing
+     * else about them — not their game mode, not their inventory. Unlike {@link #placeObserver} this
+     * never makes them a spectator: they arrive as a crew member who can walk, sit at a console and
+     * use it, which is the point of putting them there.
+     *
+     * @param player the player
+     * @param dimension the dimension the ship is in
+     * @param feet where their feet go
+     * @param lookAt what they face
+     * @return where they stood before, to hand back to {@link #returnPlayer}; empty when they are
+     *     offline or in another dimension, and so were not moved
+     */
+    Optional<ObserverSnapshot> boardPlayer(UUID player, DimensionKey dimension, WorldPoint feet, WorldPoint lookAt);
+
+    /**
+     * Puts a player {@link #boardPlayer} moved back where they stood, without touching their game
+     * mode. A player who is offline, or has gone to another dimension, is left where they are: the
+     * position is a courtesy so a stopped scenario does not drop them from the sky, not a promise.
+     *
+     * @param snapshot what {@link #boardPlayer} returned
+     * @return whether they were moved back
+     */
+    boolean returnPlayer(ObserverSnapshot snapshot);
+
+    /**
      * Puts back only the game mode a snapshot recorded, and never moves the player. A player who is
      * offline now is put back when they rejoin, exactly as {@link #restoreObserver} does for its own
      * bookkeeping; the two are independent and a player may be tracked by at most one of them at a

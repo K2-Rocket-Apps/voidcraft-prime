@@ -196,6 +196,7 @@ public final class DevCommands {
                 .then(inspectNode("atmosphere"))
                 .then(inspectNode("airlock"))
                 .then(inspectNode("hazard"))
+                .then(inspectNode("condition"))
                 .then(inspectNode("power"))
                 .then(inspectNode("reactor"))
                 .then(inspectNode("shield"))
@@ -648,13 +649,14 @@ public final class DevCommands {
     // -----------------------------------------------------------------
 
     /**
-     * {@code scenario list|status|stop|<name> [<count>]|<name> <x> <y> <z> [<count>]}.
+     * {@code scenario list|status|stop|<name> [<count>]|<name> <x> <y> <z> [<count>]|<name> start|status|stop}.
      *
      * <p>A player's {@code scenario <name>} is the one-command experience: the arena is surveyed
      * beside them and they become its observer. From the console the arena is surveyed beside the
      * named position and nobody is moved. A number after the name — {@code scenario fleet 5} — is
      * the scenario's own size, such as how many enemy ships it fields; a scenario that takes none
-     * refuses it. One number alone is that size; three are a position.
+     * refuses it. One number alone is that size; three are a position. A staged scenario ({@code fleet})
+     * waits after it is built for {@code scenario fleet start}.
      */
     private static LiteralArgumentBuilder<CommandSourceStack> scenarioCommands() {
         RequiredArgumentBuilder<CommandSourceStack, Integer> countArg =
@@ -673,6 +675,14 @@ public final class DevCommands {
                             return builder.buildFuture();
                         })
                         .executes(ctx -> runLines(ctx, () -> startScenarioHere(ctx, OptionalInt.empty())))
+                        // A staged scenario's own verbs: "scenario fleet start|status|stop". A literal
+                        // beats the number argument beside it, so "scenario fleet 5" still stages five.
+                        .then(Commands.literal("start").executes(ctx -> runLines(ctx, () -> requireGateway()
+                                .scenarioStartStaged(StringArgumentType.getString(ctx, "name")))))
+                        .then(Commands.literal("status").executes(ctx -> runLines(ctx, () -> requireGateway()
+                                .scenarioStatus(StringArgumentType.getString(ctx, "name")))))
+                        .then(Commands.literal("stop").executes(ctx -> runLines(ctx, () -> requireGateway()
+                                .scenarioStop(StringArgumentType.getString(ctx, "name")))))
                         .then(Commands.argument("x", IntegerArgumentType.integer())
                                 // One number alone is the scenario's size: "scenario fleet 5".
                                 .executes(ctx -> runLines(ctx, () -> startScenarioHere(ctx,

@@ -45,7 +45,7 @@ public record ThrusterExtension(
         Objects.requireNonNull(typeId, "typeId");
         Objects.requireNonNull(controlState, "controlState");
         Objects.requireNonNull(alignment, "alignment");
-        if (!typeId.equals(ThrusterTypes.MANEUVERING_THRUSTER) && !typeId.equals(ThrusterTypes.MAIN_ENGINE)) {
+        if (!ThrusterTypes.isActuatorType(typeId)) {
             throw new IllegalArgumentException(typeId + " is not a propulsion actuator type");
         }
         if (!Double.isFinite(maxThrustNewtons) || maxThrustNewtons <= 0.0) {

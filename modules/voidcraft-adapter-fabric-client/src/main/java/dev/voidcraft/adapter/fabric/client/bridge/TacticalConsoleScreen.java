@@ -3,12 +3,21 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.TacticalConsoleMenu;
 import dev.voidcraft.adapter.fabric.client.hud.CameraViewPose;
+import dev.voidcraft.adapter.fabric.client.hud.OverlayLineOfSight;
+import dev.voidcraft.adapter.fabric.client.render.PlayerViewFov;
 import dev.voidcraft.adapter.fabric.client.hud.TacticalOverlayView;
 import dev.voidcraft.adapter.fabric.client.sensor.ContactPlotPaging;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
+import dev.voidcraft.client.tactical.FireFeedbackPresentation;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.ConsolePalette;
+import dev.voidcraft.client.bridge.ConsoleText;
+import dev.voidcraft.client.hud.OverlayKeys;
+import dev.voidcraft.client.hud.ViewZoom;
+import dev.voidcraft.client.tactical.TargetStatus;
 import dev.voidcraft.client.hud.FireControlMount;
 import dev.voidcraft.client.hud.ViewPose;
 import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
@@ -84,6 +93,10 @@ import net.minecraft.world.entity.player.Inventory;
 public final class TacticalConsoleScreen extends AbstractContainerScreen<TacticalConsoleMenu> {
 
     private final ConsoleAlertStrip alertStrip = new ConsoleAlertStrip();
+    /** The top of the overlay view's read-out as last drawn, which the alert strip keeps clear of. */
+    private int viewStatusTop;
+    /** The height kept clear above the view's read-out for its command row. */
+    private static final int VIEW_COMMAND_ROW = 18;
 
     private Inputs lastInputs;
     private TacticalConsoleView lastView;
@@ -100,6 +113,11 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     private Button viewButton;
     private final List<Button> coveredByOverlay = new ArrayList<>();
     private final TacticalOverlayView overlayDrawer = new TacticalOverlayView();
+
+    /** The view's magnification, applied to the player's own field of view while the view shows. */
+    private int zoom = ViewZoom.minimum();
+    private Button zoomButton;
+    private final OverlayLineOfSight lineOfSight = new OverlayLineOfSight();
 
     /** Whether the left button went down on the view itself, not on a button: a drag then looks around. */
     private boolean lookingAround;
@@ -127,10 +145,28 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         // init runs again on every window resize, after the old widgets were cleared.
         coveredByPlot.clear();
         coveredByOverlay.clear();
-        add(TacticalConsolePanel.fireSlot(), "voidcraft.tactical.fire_primary",
-                "voidcraft.tactical.fire_primary.tooltip", BridgeStationBlockEntity.BUTTON_TACTICAL_WEAPON_FIRE);
-        add(TacticalConsolePanel.launchSlot(), "voidcraft.tactical.launch_primary",
-                "voidcraft.tactical.launch_primary.tooltip", BridgeStationBlockEntity.BUTTON_TACTICAL_LAUNCHER_FIRE);
+        // ADR-0067: every mount can be fired, not only W1 and L1. The fire and launch keys name the
+        // selected slot by button id; the server resolves the slot through the readiness rows' own
+        // numbering, so the id carries nothing the client could not know.
+        fireButton = addRenderableWidget(firingButton(TacticalConsolePanel.fireSlot(), Component.empty(),
+                Component.translatable("voidcraft.tactical.fire_slot.tooltip"),
+                () -> BridgeStationBlockEntity.BUTTON_TACTICAL_WEAPON_SLOT_BASE + weaponSlot - 1));
+        weaponCycleButton = addRenderableWidget(localButton(TacticalConsolePanel.weaponCycleSlot(),
+                Component.translatable("voidcraft.tactical.cycle"),
+                Component.translatable("voidcraft.tactical.cycle_weapon.tooltip"),
+                button -> weaponSlot = weaponSlot % Math.max(1, weaponCount()) + 1));
+        addRenderableWidget(firingButton(TacticalConsolePanel.fireAllSlot(),
+                Component.translatable("voidcraft.tactical.fire_all"),
+                Component.translatable("voidcraft.tactical.fire_all.tooltip"),
+                () -> BridgeStationBlockEntity.BUTTON_TACTICAL_FIRE_ALL));
+        launchButton = addRenderableWidget(firingButton(TacticalConsolePanel.launchSlot(), Component.empty(),
+                Component.translatable("voidcraft.tactical.launch_slot.tooltip"),
+                () -> BridgeStationBlockEntity.BUTTON_TACTICAL_LAUNCHER_SLOT_BASE + launcherSlot - 1));
+        launcherCycleButton = addRenderableWidget(localButton(TacticalConsolePanel.launcherCycleSlot(),
+                Component.translatable("voidcraft.tactical.cycle"),
+                Component.translatable("voidcraft.tactical.cycle_launcher.tooltip"),
+                button -> launcherSlot = launcherSlot % Math.max(1, launcherCount()) + 1));
+        refreshFiringLabels();
         coveredByOverlay.add(add(TacticalConsolePanel.pointDefenseSlot(0),
                 "voidcraft.tactical.point_defense.button.off", "voidcraft.tactical.point_defense.set.tooltip",
                 BridgeStationBlockEntity.BUTTON_TACTICAL_POINT_DEFENSE_OFF));
@@ -155,7 +191,8 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         add(TacticalConsolePanel.releaseSlot(), "voidcraft.tactical.release_target",
                 "voidcraft.tactical.release_target.tooltip", BridgeStationBlockEntity.BUTTON_TACTICAL_RELEASE_TARGET);
         TacticalConsolePanel.Slot colourSlot = TacticalConsolePanel.shieldColourSlot();
-        shieldColourButton = addRenderableWidget(Button.builder(Component.empty(), button -> requestNextColour())
+        shieldColourButton = addRenderableWidget(ConsoleButton.command(Component.empty(),
+                        button -> requestNextColour())
                 .bounds(leftPos + colourSlot.x(), topPos + colourSlot.y(), colourSlot.width(),
                         TacticalConsolePanel.BUTTON_HEIGHT)
                 .build());
@@ -172,7 +209,65 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         viewButton = addRenderableWidget(localButton(TacticalConsolePanel.viewSlot(),
                 Component.translatable(VIEW_SHOW_KEY), Component.translatable("voidcraft.tactical.view.tooltip"),
                 button -> showOverlay(!overlayView)));
+        // The zoom lives in the plot button's place, which the view hides: shown only in the view.
+        zoomButton = addRenderableWidget(localButton(TacticalConsolePanel.plotSlot(), zoomLabel(),
+                Component.translatable("voidcraft.tactical.view.zoom.tooltip"),
+                button -> setZoom(ViewZoom.cycle(zoom))));
         showPlot(plotView);
+    }
+
+    /** The weapon slot the fire key fires, 1-based; local to this screen. */
+    private int weaponSlot = 1;
+    /** The launcher slot the launch key launches from, 1-based; local to this screen. */
+    private int launcherSlot = 1;
+    private Button fireButton;
+    private Button weaponCycleButton;
+    private Button launchButton;
+    private Button launcherCycleButton;
+
+    /**
+     * A key that sends a fire or launch press. Like every command key here it answers the mouse only
+     * ({@link ConsoleButton}): a key pressed with the console open once re-sent the last Fire or Launch —
+     * a launch nobody meant, which is how a torpedo seemed to fire on its own. Every such press now
+     * reaches the seat's fire results, named by slot, too.
+     */
+    private Button firingButton(TacticalConsolePanel.Slot slot, Component label, Component tooltip,
+            java.util.function.IntSupplier buttonId) {
+        return ConsoleButton.command(label, pressed -> {
+            if (minecraft != null && minecraft.gameMode != null) {
+                minecraft.gameMode.handleInventoryButtonClick(menu.containerId, buttonId.getAsInt());
+            }
+        }).bounds(leftPos + slot.x(), topPos + slot.y(), slot.width(), TacticalConsolePanel.BUTTON_HEIGHT)
+                .tooltip(Tooltip.create(tooltip))
+                .build();
+    }
+
+    /** How many weapon rows the seat's readiness report lists: the slots the fire key can cycle through. */
+    private int weaponCount() {
+        return currentShip().flatMap(TacticalReadinessClientState::report)
+                .map(report -> Math.min(BridgeStationBlockEntity.TACTICAL_WEAPON_SLOTS, report.weapons().size()))
+                .orElse(1);
+    }
+
+    /** How many launcher rows the seat's readiness report lists. */
+    private int launcherCount() {
+        return currentShip().flatMap(TacticalReadinessClientState::report)
+                .map(report -> Math.min(BridgeStationBlockEntity.TACTICAL_LAUNCHER_SLOTS, report.launchers().size()))
+                .orElse(1);
+    }
+
+    /** The fire and launch keys say which slot they fire; a slot the hull no longer has falls back to 1. */
+    private void refreshFiringLabels() {
+        if (weaponSlot > weaponCount()) {
+            weaponSlot = 1;
+        }
+        if (launcherSlot > launcherCount()) {
+            launcherSlot = 1;
+        }
+        fireButton.setMessage(Component.translatable("voidcraft.tactical.fire_slot", weaponSlot));
+        launchButton.setMessage(Component.translatable("voidcraft.tactical.launch_slot", launcherSlot));
+        weaponCycleButton.active = weaponCount() > 1;
+        launcherCycleButton.active = launcherCount() > 1;
     }
 
     private static final String VIEW_SHOW_KEY = "voidcraft.tactical.view.show";
@@ -196,7 +291,40 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         if (show) {
             plotView = false;
         }
+        PlayerViewFov.zoom(overlayView ? zoom : ViewZoom.minimum());
         refreshButtons();
+    }
+
+    /**
+     * Zooms the view: the player's own field of view narrows (the world is rendered magnified) and the
+     * overlay is projected with the same narrowed field of view, so every mark stays on its target.
+     */
+    private void setZoom(int magnification) {
+        zoom = magnification;
+        PlayerViewFov.zoom(overlayView ? zoom : ViewZoom.minimum());
+        if (zoomButton != null) {
+            zoomButton.setMessage(zoomLabel());
+        }
+    }
+
+    private Component zoomLabel() {
+        return TacticalConsolePanel.componentOf(ConsoleText.of(OverlayKeys.ZOOM, zoom));
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (overlayView && delta != 0.0) {
+            setZoom(delta > 0.0 ? ViewZoom.in(zoom) : ViewZoom.out(zoom));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, delta);
+    }
+
+    @Override
+    public void removed() {
+        // The zoom belongs to this view: leaving the console gives the player their own eyes back.
+        PlayerViewFov.zoom(ViewZoom.minimum());
+        super.removed();
     }
 
     /**
@@ -209,6 +337,9 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         viewButton.setMessage(Component.translatable(overlayView ? VIEW_HIDE_KEY : VIEW_SHOW_KEY));
         pageButton.visible = false;
         plotButton.visible = !overlayView;
+        if (zoomButton != null) {
+            zoomButton.visible = overlayView;
+        }
         viewButton.visible = !plotView;
         for (Button covered : coveredByPlot) {
             covered.visible = !plotView && !overlayView;
@@ -260,7 +391,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     }
 
     private Button addButton(TacticalConsolePanel.Slot slot, Component label, Component tooltip, int buttonId) {
-        return addRenderableWidget(Button.builder(label, b -> {
+        return addRenderableWidget(ConsoleButton.command(label, b -> {
             if (minecraft != null && minecraft.gameMode != null) {
                 minecraft.gameMode.handleInventoryButtonClick(menu.containerId, buttonId);
             }
@@ -273,9 +404,11 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         AccessibilityConfig accessibility = AccessibilityHolder.get();
         LockTracker locks = ScienceClientState.locks();
+        refreshFiringLabels();
         if (overlayView) {
             if (menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0) {
                 drawOverlay(graphics, locks, accessibility);
+                drawFireFeedback(graphics, accessibility);
             }
             return;
         }
@@ -312,7 +445,41 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
             drawPlot(graphics, locks, accessibility);
         } else {
             pageButton.visible = false;
+            if (menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0) {
+                drawFireFeedback(graphics, accessibility);
+            }
         }
+    }
+
+    /**
+     * The firing-feedback line (ADR-0067): the server's answer to this seat's last fire or launch
+     * press, from {@code voidcraft:fire_result} and nothing else.
+     */
+    private void drawFireFeedback(GuiGraphics graphics, AccessibilityConfig accessibility) {
+        Optional<Long> ship = currentShip();
+        long now = ScienceClientState.tick();
+        FireFeedbackPresentation.Line line = FireFeedbackPresentation.lineOf(
+                ship.flatMap(FireResultClientState::latest),
+                ship.map(id -> FireResultClientState.ageOfLatest(id, now)).orElse(0L));
+        TacticalConsolePanel.renderFireFeedback(
+                new TacticalConsoleSurface(graphics, font), leftPos, topPos, line, accessibility);
+        lastFeedback = line;
+    }
+
+    /** The feedback line last drawn, whose whole text the hover tooltip shows when the row cuts it short. */
+    private FireFeedbackPresentation.Line lastFeedback;
+
+    /** The whole feedback line under the pointer, since its row may cut the detail short. */
+    private void feedbackTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
+        TacticalConsolePanel.Slot slot = TacticalConsolePanel.feedbackSlot();
+        if (lastFeedback == null || lastFeedback.age().isEmpty() || plotView
+                || mouseX < leftPos + slot.x() || mouseX >= leftPos + slot.x() + slot.width()
+                || mouseY < topPos + slot.y() || mouseY >= topPos + slot.y() + TacticalConsolePanel.BUTTON_HEIGHT) {
+            return;
+        }
+        graphics.renderTooltip(font, Component.translatable("voidcraft.fire.tooltip",
+                TacticalConsolePanel.componentOf(lastFeedback.age().get()),
+                TacticalConsolePanel.componentOf(lastFeedback.text())), mouseX, mouseY);
     }
 
     /**
@@ -330,8 +497,56 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         // The pip leads for the mount this console's fire control commands (Issue #224), read from the
         // seat's own readiness report, until #211 lets the crew select another.
         double roundSpeed = FireControlMount.roundSpeed(currentShip().flatMap(TacticalReadinessClientState::report));
+        // ADR-0066 D5: from inside the hull, a believed position the eye cannot see directly is drawn
+        // ghosted, so a bracket over a bulkhead — or over the main viewscreen's picture — is never read as
+        // one on a ship in plain sight. The viewscreen's own picture carries the reticle on target.
+        lineOfSight.from(minecraft.gameRenderer.getMainCamera().getPosition(), currentShip());
         overlayDrawer.render(graphics, font, 0, 0, pose.get(), ScienceClientState.current(), locks,
-                ScienceClientState.tick(), accessibility, roundSpeed, ScienceClientState.ticksSinceReport());
+                ScienceClientState.tick(), accessibility, roundSpeed, ScienceClientState.ticksSinceReport(),
+                lineOfSight, -1);
+        drawViewStatus(graphics, pose.get(), locks);
+    }
+
+    /**
+     * The view's own read-out along its bottom edge: the target, the lock on it and why, where it is —
+     * the same {@link TargetStatus} the panel and the viewscreens show — plus the zoom and, when any mark
+     * is ghosted, what that means.
+     */
+    private void drawViewStatus(GuiGraphics graphics, ViewPose pose, LockTracker locks) {
+        List<Readout> readouts = new ArrayList<>(locks.size());
+        for (int index = 0; index < locks.size(); index++) {
+            readouts.add(locks.track(index).readout());
+        }
+        TargetStatus status = TargetStatus.of(ScienceClientState.current(), readouts,
+                Optional.of(new TargetStatus.Viewpoint(pose.eyeX(), pose.eyeY(), pose.eyeZ(),
+                        pose.observerVelocityKnown(), pose.observerVelocityX(), pose.observerVelocityY(),
+                        pose.observerVelocityZ())),
+                ScienceClientState.ticksSinceReport());
+        List<Component> lines = new ArrayList<>();
+        for (ConsoleText text : status.lines()) {
+            lines.add(TacticalConsolePanel.componentOf(text));
+        }
+        boolean ghosted = false;
+        for (int index = 0; index < overlayDrawer.frame().size(); index++) {
+            ghosted |= overlayDrawer.frame().mark(index).occluded();
+        }
+        if (ghosted) {
+            lines.add(TacticalConsolePanel.componentOf(ConsoleText.of(OverlayKeys.THROUGH_HULL)));
+        }
+        if (zoom > ViewZoom.minimum()) {
+            lines.add(zoomLabel());
+        }
+        int y = height - 8 - lines.size() * 11;
+        viewStatusTop = y - 3;
+        int widest = 0;
+        for (Component line : lines) {
+            widest = Math.max(widest, font.width(line));
+        }
+        graphics.fill(4, y - 3, 10 + widest, height - 5, ConsolePalette.BACKGROUND);
+        for (Component line : lines) {
+            graphics.drawString(font, line, 7, y, ConsolePalette.TEXT_PRIMARY, true);
+            y += 11;
+        }
     }
 
     /**
@@ -379,7 +594,9 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         if (overlayView && lookingAround && button == 0 && minecraft != null && minecraft.player != null) {
             double scale = minecraft.getWindow().getGuiScale();
             double sensitivity = minecraft.options.sensitivity().get() * 0.6 + 0.2;
-            double perPixel = sensitivity * sensitivity * sensitivity * 8.0;
+            // At a magnification the same drag turns the head proportionally less, so a target under the
+            // cursor stays under it.
+            double perPixel = sensitivity * sensitivity * sensitivity * 8.0 / zoom;
             double invert = minecraft.options.invertYMouse().get() ? -1.0 : 1.0;
             minecraft.player.turn(dragX * scale * perPixel, dragY * scale * perPixel * invert);
             return true;
@@ -438,6 +655,15 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
             renderBackground(graphics);
         }
         super.render(graphics, mouseX, mouseY, partialTick);
-        alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
+        if (overlayView) {
+            // The panel is hidden, so its rectangle would put the strip over the view's own read-out
+            // (live: the ship condition line ran through the target line). Keep it clear of the
+            // read-out and the command row above it instead.
+            int reserved = viewStatusTop - VIEW_COMMAND_ROW;
+            alertStrip.draw(graphics, minecraft, 4, reserved, width - 8, height - reserved);
+        } else {
+            alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
+        }
+        feedbackTooltip(graphics, mouseX, mouseY);
     }
 }

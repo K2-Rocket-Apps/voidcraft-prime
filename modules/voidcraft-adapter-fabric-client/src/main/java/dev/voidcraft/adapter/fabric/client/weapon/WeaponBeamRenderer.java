@@ -7,6 +7,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.fabric.weapon.WeaponFireBroadcast;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.adapter.vs.client.weapon.WeaponTracerGeometry;
@@ -18,7 +19,6 @@ import java.util.List;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
@@ -96,22 +96,19 @@ public final class WeaponBeamRenderer {
         List<Prepared> prepared = new ArrayList<>();
         boolean anyFlashQuads = false;
         for (WeaponTracerEffects.Tracer tracer : tracers) {
-            double beamAlpha = tracer.remainingFraction(tick, partialTick);
+            double beamAlpha = tracer.beamBrightness(tick, partialTick);
             if (beamAlpha <= 0.0) {
                 continue;
             }
-            Optional<Matrix4dc> shipToWorld =
-                    VsClientShipTransforms.renderShipToWorld(context.world(), tracer.shipId());
-            if (shipToWorld.isEmpty()) {
+            Optional<WeaponTracerGeometry.Layered> resolved = geometryOf(context, tracer, viewpoint, screenSpaceFloor);
+            if (resolved.isEmpty()) {
                 // Skipped for this frame only, matching ShieldFieldRenderer: a ship absent for one
                 // frame during a client-side load loses nothing, since the tracer keeps expiring on
                 // its own tuned lifetime regardless.
                 continue;
             }
             WeaponTracerStyle style = WeaponTracerStyle.forOrdinal(tracer.weaponKindOrdinal());
-            WeaponTracerGeometry.Layered geometry = WeaponTracerGeometry.buildLayered(
-                    shipToWorld.get(), tracer.origin(), tracer.endpoint(), style, viewpoint,
-                    screenSpaceFloor);
+            WeaponTracerGeometry.Layered geometry = resolved.get();
             // Both ends, not the nearer one: the level of detail follows the nearer end, but a
             // coordinate that cannot be drawn is usually the far one, and selectForSpan is what
             // stops it reaching the float cast below as an infinity.
@@ -161,16 +158,44 @@ public final class WeaponBeamRenderer {
     }
 
     /**
+     * One tracer's geometry: through the firing ship's own render transform when this client is
+     * rendering that ship, so the beam stays welded to a moving hull; otherwise through the identity
+     * from the world-space span the server resolved the shot at (ADR-0067), which is how a shot from a
+     * ship beyond the range this client is sent ships at is still drawn. Both are the one committed
+     * geometry; empty only when the ship is not rendered and no span was sent.
+     */
+    static Optional<WeaponTracerGeometry.Layered> geometryOf(
+            WorldRenderContext context, WeaponTracerEffects.Tracer tracer, Vector3d viewpoint,
+            WeaponTracerGeometry.ScreenSpaceFloor screenSpaceFloor) {
+        WeaponTracerStyle style = WeaponTracerStyle.forOrdinal(tracer.weaponKindOrdinal());
+        Optional<Matrix4dc> shipToWorld =
+                VsClientShipTransforms.renderShipToWorld(context.world(), tracer.shipId());
+        if (shipToWorld.isPresent()) {
+            return Optional.of(WeaponTracerGeometry.buildLayered(
+                    shipToWorld.get(), tracer.origin(), tracer.endpoint(), style, viewpoint, screenSpaceFloor));
+        }
+        return tracer.worldSpan().map(span -> WeaponTracerGeometry.buildLayered(
+                new org.joml.Matrix4d(),
+                new dev.voidcraft.model.space.ModelPoint(span.origin().x(), span.origin().y(), span.origin().z()),
+                new dev.voidcraft.model.space.ModelPoint(
+                        span.endpoint().x(), span.endpoint().y(), span.endpoint().z()),
+                style, viewpoint, screenSpaceFloor));
+    }
+
+    /**
      * The camera parameters {@link WeaponTracerGeometry.ScreenSpaceFloor} needs, read straight from
      * this frame rather than from a settings FOV, so a zoom effect or any other FOV change is
-     * already accounted for. {@code null} — drawing the far-field ribbon at exactly its unwidened
+     * already accounted for. The height is the viewport this pass is drawing into, not the window:
+     * inside the main viewscreen's 512-by-288 pass the window's height made every floor about four
+     * times too thin (ADR-0067). {@code null} — drawing the far-field ribbon at exactly its unwidened
      * width, as before Issue #187 — only if either reading is degenerate, which a real frame never
      * produces; the check exists so a pathological one cannot throw out of the render thread instead
      * of just drawing a thinner ribbon.
      */
     private static WeaponTracerGeometry.ScreenSpaceFloor screenSpaceFloor(WorldRenderContext context) {
         double verticalProjectionScale = context.projectionMatrix().m11();
-        int viewportHeightPixels = Minecraft.getInstance().getWindow().getHeight();
+        // The height of what this pass draws into: a viewscreen target, not the window (ADR-0060 D4).
+        int viewportHeightPixels = RenderPass.viewportHeightPixels();
         if (!Double.isFinite(verticalProjectionScale) || verticalProjectionScale <= 0.0
                 || viewportHeightPixels <= 0) {
             return null;

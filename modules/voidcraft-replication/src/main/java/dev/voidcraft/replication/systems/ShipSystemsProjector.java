@@ -141,7 +141,9 @@ public final class ShipSystemsProjector {
                 saturate(breachTotal - breaches.size()),
                 damage,
                 damagedBlocks,
-                colourOf(sources, ship));
+                colourOf(sources, ship),
+                Math.min(ShipSystemsProjection.MAXIMUM_COUNT,
+                        Math.max(0, sources.destroyedBlocks().applyAsInt(ship))));
     }
 
     /**
@@ -182,7 +184,7 @@ public final class ShipSystemsProjector {
         return new SystemsPowerFeed(
                 significant(share.demand()),
                 share.demand() == 0
-                        ? ShipSystemsProjection.FULL_PERMILLE
+                        ? share.fraction() > 0.0 ? ShipSystemsProjection.FULL_PERMILLE : 0
                         : permille(share.served(), share.demand(), ShipSystemsProjection.DISPLAY_STEP_PERMILLE),
                 share.reason());
     }

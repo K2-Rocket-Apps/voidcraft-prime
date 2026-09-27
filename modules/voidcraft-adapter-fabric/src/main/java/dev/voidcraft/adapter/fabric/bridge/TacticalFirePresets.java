@@ -80,9 +80,22 @@ public final class TacticalFirePresets {
      * @return the envelope body, or a named refusal
      */
     public static Press weaponFire(BridgeStatusSource source, ShipKey ship) {
+        return weaponFire(source, ship, 1);
+    }
+
+    /**
+     * One weapon slot's fire key: the mount the console labels {@code W<slot>}, by the readiness
+     * report's own numbering, aimed along its own forward.
+     *
+     * @param source the server's bridge status
+     * @param ship the ship the console is on
+     * @param slot the slot, 1-based
+     * @return the envelope body, or a named refusal
+     */
+    public static Press weaponFire(BridgeStatusSource source, ShipKey ship, int slot) {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(ship, "ship");
-        Optional<Long> mount = source.primaryWeaponMountComponentKey(ship);
+        Optional<Long> mount = source.weaponMountComponentKey(ship, slot);
         Optional<ModelVector> forward = mount.flatMap(key -> source.mountForward(ship, key));
         if (forward.isEmpty()) {
             return new Refused(NO_WEAPON_MOUNT);
@@ -104,11 +117,26 @@ public final class TacticalFirePresets {
      * @return the envelope body, or a named refusal
      */
     public static Press launch(BridgeStatusSource source, SessionKey session, ShipKey ship, StationRole role) {
+        return launch(source, session, ship, role, 1);
+    }
+
+    /**
+     * One launcher slot's launch key: the launcher the console labels {@code L<slot>}.
+     *
+     * @param source the server's bridge status
+     * @param session the seat's session
+     * @param ship the ship the console is on
+     * @param role the seat's role
+     * @param slot the slot, 1-based
+     * @return the envelope body, or a named refusal
+     */
+    public static Press launch(
+            BridgeStatusSource source, SessionKey session, ShipKey ship, StationRole role, int slot) {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(role, "role");
-        Optional<Long> mount = source.primaryLauncherMountComponentKey(ship);
+        Optional<Long> mount = source.launcherMountComponentKey(ship, slot);
         Optional<ModelVector> forward = mount.flatMap(key -> source.mountForward(ship, key));
         if (forward.isEmpty()) {
             return new Refused(NO_LAUNCHER_MOUNT);

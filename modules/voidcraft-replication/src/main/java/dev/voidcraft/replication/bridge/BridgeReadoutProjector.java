@@ -11,11 +11,14 @@ import dev.voidcraft.contract.component.ObserverRelation;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
 import dev.voidcraft.contract.station.StationSessionProjection;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.station.StationDescriptor;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.replication.station.StationProjector;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Composes one seat's whole bridge readout from the four projectors that already decide what that
@@ -41,6 +44,12 @@ public final class BridgeReadoutProjector {
     private final TacticalStationProjector tactical = new TacticalStationProjector();
     private final ScienceStationProjector science = new ScienceStationProjector();
     private final DamageControlStationProjector damageControl = new DamageControlStationProjector();
+    private long damageControlFailures;
+
+    /** @return how many Damage Control projections failed and were sent omitted, for diagnostics */
+    public long damageControlFailures() {
+        return damageControlFailures;
+    }
 
     /**
      * Projects one ship's bridge readout for one seated observer.
@@ -84,8 +93,25 @@ public final class BridgeReadoutProjector {
                         sources.shields(), sources.shieldPower().apply(ship), ship, observer.shieldsPermitted());
         ScienceStationProjection scienceProjection =
                 science.project(sources.components(), ship, observer.sensorsPermitted());
-        DamageControlStationProjection damageControlProjection = damageControl.project(
-                sources.hazards(), sources.repairs(), ship, observer.damageControlPermitted());
+        DamageControlStationProjection damageControlProjection;
+        try {
+            // Damage Control words every position as an offset from the seat's own console. A seat
+            // whose console the registry no longer holds has nowhere to measure from, and is shown no
+            // positions rather than shipyard cells.
+            Optional<BlockCell> console = sources.registry().descriptor(observer.station())
+                    .filter(descriptor -> descriptor.ship().equals(ship))
+                    .map(StationDescriptor::cell);
+            damageControlProjection = console.isEmpty()
+                    ? DamageControlStationProjection.omitted()
+                    : damageControl.project(
+                            sources.hazards(), sources.repairs(), sources.decompression(), sources.breaches(),
+                            sources.condition(), ship, console.get(), observer.damageControlPermitted());
+        } catch (RuntimeException refused) {
+            // ADR-0068: one member that cannot be projected costs the seat that member, never the
+            // whole readout — which carries the ship's condition every console shows.
+            damageControlFailures++;
+            damageControlProjection = DamageControlStationProjection.omitted();
+        }
         List<StationSessionProjection> roster =
                 stations.projectCrew(sources.stations(), ship, relation, sources.names());
         List<StationSessionProjection> crew = new ArrayList<>();

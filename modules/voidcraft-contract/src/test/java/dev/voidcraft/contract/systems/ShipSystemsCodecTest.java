@@ -132,7 +132,9 @@ class ShipSystemsCodecTest {
         // The origin's x is the four bytes after the version; push it to the top of the int range so the
         // breach cell's offset carries it past.
         java.nio.ByteBuffer.wrap(encoded, 1, 4).putInt(Integer.MAX_VALUE);
-        int breachOffsetX = encoded.length - 4 - 1 - 6;
+        // The trailer after the breach cell: the damage count (1), the damaged-block total (4) and, from
+        // codec version 2 (ADR-0068), the destroyed-block count (2).
+        int breachOffsetX = encoded.length - 2 - 4 - 1 - 6;
         encoded[breachOffsetX] = 0;
         encoded[breachOffsetX + 1] = 5;
         assertThrows(MalformedShipSystemsException.class, () -> codec.decode(encoded));

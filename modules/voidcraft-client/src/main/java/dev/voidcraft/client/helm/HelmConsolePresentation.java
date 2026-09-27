@@ -78,6 +78,40 @@ public final class HelmConsolePresentation {
             boolean velocityMatchArmed,
             Optional<ControlLeaseProjection> control,
             int shipAlertOrdinal) {
+        return viewOf(present, status, tokenHeld, velocityXMetresPerSecond, velocityYMetresPerSecond,
+                velocityZMetresPerSecond, attitude, allocatorFault, requestedXNewtons, requestedYNewtons,
+                requestedZNewtons, achievedPermille, exclusions, feasibleCount, excludedCount, degradedCount,
+                dampingArmed, headingHoldArmed, velocityMatchArmed, false, control, shipAlertOrdinal);
+    }
+
+    /**
+     * The same, with the hover assist's state.
+     *
+     * @return the view
+     */
+    public static HelmConsoleView viewOf(
+            boolean present,
+            HelmStatus status,
+            boolean tokenHeld,
+            double velocityXMetresPerSecond,
+            double velocityYMetresPerSecond,
+            double velocityZMetresPerSecond,
+            Optional<ShipAttitude> attitude,
+            Optional<PropulsionFaultCode> allocatorFault,
+            double requestedXNewtons,
+            double requestedYNewtons,
+            double requestedZNewtons,
+            int achievedPermille,
+            ActuatorExclusionSummary exclusions,
+            int feasibleCount,
+            int excludedCount,
+            int degradedCount,
+            boolean dampingArmed,
+            boolean headingHoldArmed,
+            boolean velocityMatchArmed,
+            boolean hoverArmed,
+            Optional<ControlLeaseProjection> control,
+            int shipAlertOrdinal) {
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(attitude, "attitude");
         Objects.requireNonNull(allocatorFault, "allocatorFault");
@@ -109,6 +143,7 @@ public final class HelmConsolePresentation {
                 dampingArmed,
                 headingHoldArmed,
                 velocityMatchArmed,
+                hoverArmed,
                 control,
                 alertText(shipAlertOrdinal),
                 clampAlert(shipAlertOrdinal));

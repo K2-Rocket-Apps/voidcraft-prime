@@ -97,6 +97,8 @@ public final class DevCommandContext {
     private final StationGateway stationGateway;
     private final DevFixtureRegistry fixtures = new DevFixtureRegistry();
     private final DevStationCommands stationCommands = new DevStationCommands();
+    private dev.voidcraft.domain.condition.ShipConditionSystem conditions;
+    private dev.voidcraft.domain.repair.RepairSystem repairs;
 
     public DevCommandContext(
             ComponentRegistry registry,
@@ -178,6 +180,29 @@ public final class DevCommandContext {
         this.compartmentGas = Objects.requireNonNull(compartmentGas, "compartmentGas");
         this.propulsion = Objects.requireNonNull(propulsion, "propulsion");
         this.stationGateway = Objects.requireNonNull(stationGateway, "stationGateway");
+    }
+
+    /**
+     * Attaches ADR-0068's one ship condition and the repair system for {@code inspect condition}.
+     * Built after this context in the composition root, so attached once rather than passed in.
+     *
+     * @param conditions the ship condition every surface reads
+     * @param repairs the repair system Damage Control's task list comes from
+     */
+    public void attachCondition(dev.voidcraft.domain.condition.ShipConditionSystem conditions,
+            dev.voidcraft.domain.repair.RepairSystem repairs) {
+        this.conditions = Objects.requireNonNull(conditions, "conditions");
+        this.repairs = Objects.requireNonNull(repairs, "repairs");
+    }
+
+    /** @return the attached ship condition, if the composition root attached one */
+    public java.util.Optional<dev.voidcraft.domain.condition.ShipConditionSystem> conditions() {
+        return java.util.Optional.ofNullable(conditions);
+    }
+
+    /** @return the attached repair system, if the composition root attached one */
+    public java.util.Optional<dev.voidcraft.domain.repair.RepairSystem> repairs() {
+        return java.util.Optional.ofNullable(repairs);
     }
 
     /**

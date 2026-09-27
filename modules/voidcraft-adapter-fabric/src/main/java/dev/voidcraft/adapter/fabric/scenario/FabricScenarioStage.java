@@ -416,6 +416,42 @@ public final class FabricScenarioStage implements ScenarioStage {
     }
 
     @Override
+    public Optional<ObserverSnapshot> boardPlayer(UUID player, DimensionKey dimension, WorldPoint feet,
+            WorldPoint lookAt) {
+        ServerPlayer online = server.getPlayerList().getPlayer(player);
+        ServerLevel level = level(dimension);
+        if (online == null || level == null || online.serverLevel() != level) {
+            return Optional.empty();
+        }
+        ObserverSnapshot before = snapshotOf(online);
+        double eyeY = feet.y() + online.getEyeHeight();
+        double dx = lookAt.x() - feet.x();
+        double dy = lookAt.y() - eyeY;
+        double dz = lookAt.z() - feet.z();
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        online.stopRiding();
+        online.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+        online.fallDistance = 0.0f;
+        online.teleportTo(level, feet.x(), feet.y(), feet.z(), yaw, pitch);
+        return Optional.of(before);
+    }
+
+    @Override
+    public boolean returnPlayer(ObserverSnapshot snapshot) {
+        ServerPlayer online = server.getPlayerList().getPlayer(snapshot.player());
+        ServerLevel level = level(snapshot.dimension());
+        if (online == null || level == null || online.serverLevel() != level) {
+            return false;
+        }
+        online.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+        online.fallDistance = 0.0f;
+        online.teleportTo(level, snapshot.position().x(), snapshot.position().y(), snapshot.position().z(),
+                snapshot.yaw(), snapshot.pitch());
+        return true;
+    }
+
+    @Override
     public boolean restoreObserver(ObserverSnapshot snapshot) {
         if (observing.remove(snapshot.player()) == null) {
             // Put back already, when they left.

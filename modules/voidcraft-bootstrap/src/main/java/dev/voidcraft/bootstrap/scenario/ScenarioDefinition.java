@@ -36,6 +36,16 @@ public interface ScenarioDefinition {
     }
 
     /**
+     * Whether the scenario stages its battlefield and then waits for the player to say start
+     * ({@code /voidcraftdev scenario <name> start}): its script has a {@link ScenarioStep#gate}.
+     *
+     * @return true for a staged scenario
+     */
+    default boolean staged() {
+        return false;
+    }
+
+    /**
      * How many of something a starter may choose, typed after the scenario's name; a scenario with
      * none refuses a number.
      *

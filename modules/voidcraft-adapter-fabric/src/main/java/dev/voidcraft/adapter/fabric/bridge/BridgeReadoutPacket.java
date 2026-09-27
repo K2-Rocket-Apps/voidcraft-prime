@@ -3,7 +3,10 @@ package dev.voidcraft.adapter.fabric.bridge;
 import dev.voidcraft.contract.atmosphere.DamageControlTaskProjection;
 import dev.voidcraft.contract.bridge.BridgeAlertProjection;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
+import dev.voidcraft.contract.bridge.DamageControlBreachRow;
+import dev.voidcraft.contract.bridge.DamageControlBulkheadRow;
 import dev.voidcraft.contract.bridge.DamageControlStationProjection;
+import dev.voidcraft.contract.bridge.DamageControlUnpoweredRow;
 import dev.voidcraft.contract.bridge.EngineeringStationProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
 import dev.voidcraft.contract.bridge.PowerNetworkDetailProjection;
@@ -16,6 +19,7 @@ import dev.voidcraft.contract.station.ControlLeaseProjection;
 import dev.voidcraft.contract.station.StationSessionProjection;
 import dev.voidcraft.contract.tactical.PowerFeed;
 import dev.voidcraft.model.atmosphere.ConnectionId;
+import dev.voidcraft.model.atmosphere.BulkheadOutcome;
 import dev.voidcraft.model.atmosphere.DamageControlTaskKind;
 import dev.voidcraft.model.bridge.AlertLevel;
 import dev.voidcraft.model.bridge.AlertSource;
@@ -33,6 +37,7 @@ import dev.voidcraft.model.propulsion.AllocationOutcome;
 import dev.voidcraft.model.sensor.SensorMode;
 import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
@@ -285,6 +290,7 @@ public final class BridgeReadoutPacket {
         buf.writeBoolean(authority.assists().damping());
         buf.writeBoolean(authority.assists().headingHold());
         buf.writeBoolean(authority.assists().velocityMatch());
+        buf.writeBoolean(authority.assists().hover());
         buf.writeBoolean(authority.tokenHeld());
     }
 
@@ -298,7 +304,8 @@ public final class BridgeReadoutPacket {
         boolean saturated = buf.readBoolean();
         int feasible = buf.readInt();
         int excluded = buf.readInt();
-        AssistFlags assists = new AssistFlags(buf.readBoolean(), buf.readBoolean(), buf.readBoolean());
+        AssistFlags assists = new AssistFlags(buf.readBoolean(), buf.readBoolean(), buf.readBoolean(),
+                buf.readBoolean());
         boolean tokenHeld = buf.readBoolean();
         return new ControlAuthorityProjection(
                 present, status, outcome, residual, saturated, feasible, excluded, assists, tokenHeld);
@@ -524,6 +531,26 @@ public final class BridgeReadoutPacket {
             buf.writeUtf(task.accessibility(), MAX_CAUSE_KEY_CHARS);
             buf.writeUtf(task.recommendedAction(), MAX_CAUSE_KEY_CHARS);
         }
+        buf.writeVarInt(damageControl.omittedTasks());
+        buf.writeByte(damageControl.breaches().size());
+        for (DamageControlBreachRow breach : damageControl.breaches()) {
+            writeCell(buf, new BlockCell(breach.cellX(), breach.cellY(), breach.cellZ()));
+            buf.writeBoolean(breach.venting());
+        }
+        buf.writeVarInt(damageControl.breachTotal());
+        buf.writeByte(damageControl.bulkheads().size());
+        for (DamageControlBulkheadRow door : damageControl.bulkheads()) {
+            writeCell(buf, new BlockCell(door.cellX(), door.cellY(), door.cellZ()));
+            buf.writeBoolean(door.open());
+            buf.writeByte(door.outcome().ordinal());
+        }
+        buf.writeByte(damageControl.unpowered().size());
+        for (DamageControlUnpoweredRow row : damageControl.unpowered()) {
+            buf.writeUtf(row.type(), DamageControlUnpoweredRow.MAX_TYPE_CHARS);
+            writeCell(buf, new BlockCell(row.cellX(), row.cellY(), row.cellZ()));
+            buf.writeByte(row.reason().ordinal());
+        }
+        buf.writeVarInt(damageControl.unpoweredTotal());
     }
 
     private static DamageControlStationProjection readDamageControl(FriendlyByteBuf buf) {
@@ -548,7 +575,40 @@ public final class BridgeReadoutPacket {
                     buf.readUtf(MAX_CAUSE_KEY_CHARS),
                     buf.readUtf(MAX_CAUSE_KEY_CHARS)));
         }
-        return new DamageControlStationProjection(true, tasks);
+        int omittedTasks = nonNegative(buf.readVarInt());
+        int breachCount = boundedCount(buf, DamageControlStationProjection.MAX_BREACHES);
+        List<DamageControlBreachRow> breaches = new ArrayList<>(breachCount);
+        for (int index = 0; index < breachCount; index++) {
+            BlockCell cell = readCell(buf);
+            breaches.add(new DamageControlBreachRow(cell.x(), cell.y(), cell.z(), buf.readBoolean()));
+        }
+        int breachTotal = nonNegative(buf.readVarInt());
+        int doorCount = boundedCount(buf, DamageControlStationProjection.MAX_BULKHEADS);
+        List<DamageControlBulkheadRow> doors = new ArrayList<>(doorCount);
+        for (int index = 0; index < doorCount; index++) {
+            BlockCell cell = readCell(buf);
+            boolean open = buf.readBoolean();
+            doors.add(new DamageControlBulkheadRow(cell.x(), cell.y(), cell.z(), open,
+                    value(BulkheadOutcome.values(), buf.readUnsignedByte())));
+        }
+        int unpoweredCount = boundedCount(buf, DamageControlStationProjection.MAX_UNPOWERED);
+        List<DamageControlUnpoweredRow> unpowered = new ArrayList<>(unpoweredCount);
+        for (int index = 0; index < unpoweredCount; index++) {
+            String type = buf.readUtf(DamageControlUnpoweredRow.MAX_TYPE_CHARS);
+            BlockCell cell = readCell(buf);
+            unpowered.add(new DamageControlUnpoweredRow(type, cell.x(), cell.y(), cell.z(),
+                    value(PowerShedReason.values(), buf.readUnsignedByte())));
+        }
+        int unpoweredTotal = nonNegative(buf.readVarInt());
+        return new DamageControlStationProjection(
+                true, tasks, omittedTasks, breaches, breachTotal, doors, unpowered, unpoweredTotal);
+    }
+
+    private static int nonNegative(int value) {
+        if (value < 0) {
+            throw new IllegalArgumentException("count must not be negative");
+        }
+        return value;
     }
 
     private static void writeTaskStrings(FriendlyByteBuf buf, List<String> values) {
@@ -662,6 +722,25 @@ public final class BridgeReadoutPacket {
      * @param shipId the id the receiving client holds for the ship
      * @param readout the readout, empty when the observer's entitlement was withdrawn
      */
+    /**
+     * The same readout with Damage Control's detail left out, for a readout that would not encode
+     * whole: the ship condition and every other console's detail still reach the seat (ADR-0068).
+     *
+     * @param payload a payload
+     * @return the reduced payload, empty when there is nothing to reduce
+     */
+    public static Optional<Payload> withoutDamageControl(Payload payload) {
+        Objects.requireNonNull(payload, "payload");
+        if (payload.readout().isEmpty() || !payload.readout().get().damageControl().present()) {
+            return Optional.empty();
+        }
+        BridgeReadoutProjection full = payload.readout().get();
+        return Optional.of(Payload.readout(payload.shipId(), new BridgeReadoutProjection(
+                true, full.stateVersion(), full.alerts(), full.helm(), full.engineering(), full.crew(),
+                full.omittedCrewCount(), full.control(), full.tactical(), full.science(),
+                DamageControlStationProjection.omitted())));
+    }
+
     public record Payload(long shipId, Optional<BridgeReadoutProjection> readout) {
 
         public Payload {

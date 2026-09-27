@@ -19,6 +19,7 @@ public final class PropulsionIds {
 
     public static final ResourceLocation THRUSTER = id("thruster");
     public static final ResourceLocation MAIN_ENGINE = id("main_engine");
+    public static final ResourceLocation LIFT_ENGINE = id("lift_engine");
 
     private PropulsionIds() {
     }

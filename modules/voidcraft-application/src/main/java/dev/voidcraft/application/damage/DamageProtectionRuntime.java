@@ -1,6 +1,7 @@
 package dev.voidcraft.application.damage;
 
 import dev.voidcraft.model.damage.ProtectionPolicy;
+import dev.voidcraft.model.damage.ProtectionVerdict;
 import java.nio.file.Path;
 import java.util.Objects;
 
@@ -10,10 +11,42 @@ public final class DamageProtectionRuntime {
     private final Path file;
     private final DamageClaimRegistry claims = new DamageClaimRegistry();
     private final ScopedDamageClaims scoped = new ScopedDamageClaims();
-    private final ProtectionPolicy policy = DamageProtectionPolicies.configured(claims, scoped);
+    private final UnclaimedShips unclaimed;
+    private final ProtectionPolicy policy;
+    /**
+     * True while the operator's file exists but has never parsed: every hit is refused until a
+     * reload succeeds. Without it an unparseable file left the registry unconfigured, which under
+     * {@link UnclaimedShips#OPEN} is "anyone may hit anything" — including the ships the file was
+     * written to protect.
+     */
+    private volatile boolean invalidFile;
 
+    /** The refusal reason while {@link #invalidFile} holds. */
+    public static final String INVALID_FILE_REASON = "CLAIMS_FILE_INVALID";
+
+    /**
+     * A runtime that protects every unclaimed ship, as Issue #23 first composed it.
+     *
+     * @param file the operator's claim file
+     */
     public DamageProtectionRuntime(Path file) {
+        this(file, UnclaimedShips.PROTECTED);
+    }
+
+    /**
+     * @param file the operator's claim file
+     * @param unclaimed what a ship no claim names answers (ADR-0067 D6)
+     */
+    public DamageProtectionRuntime(Path file, UnclaimedShips unclaimed) {
         this.file = Objects.requireNonNull(file, "file");
+        this.unclaimed = Objects.requireNonNull(unclaimed, "unclaimed");
+        ProtectionPolicy configured = DamageProtectionPolicies.configured(claims, scoped, unclaimed);
+        this.policy = hit -> invalidFile ? ProtectionVerdict.deny(INVALID_FILE_REASON) : configured.evaluate(hit);
+    }
+
+    /** @return what a ship no claim names answers */
+    public UnclaimedShips unclaimed() {
+        return unclaimed;
     }
 
     public ProtectionPolicy policy() {
@@ -42,7 +75,29 @@ public final class DamageProtectionRuntime {
         return scoped;
     }
 
+    /**
+     * Reloads the operator's file. A file that does not parse keeps the previous claims when there
+     * were any; when there never were (a bad file at startup), damage fails closed — every hit is
+     * refused as {@link #INVALID_FILE_REASON} — until a reload succeeds.
+     *
+     * @return what {@link DamageClaimFile#reload} answers
+     * @throws IllegalArgumentException when the file does not parse
+     */
     public boolean reload() {
-        return DamageClaimFile.reload(file, claims);
+        try {
+            boolean loaded = DamageClaimFile.reload(file, claims);
+            invalidFile = false;
+            return loaded;
+        } catch (IllegalArgumentException invalid) {
+            if (!claims.snapshot().configured()) {
+                invalidFile = true;
+            }
+            throw invalid;
+        }
+    }
+
+    /** @return whether every hit is being refused because the file never parsed */
+    public boolean failedClosed() {
+        return invalidFile;
     }
 }

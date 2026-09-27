@@ -8,6 +8,23 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.bridge.ViewscreenBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.ViewscreenMenu;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.bridge.TacticalConsolePanel;
+import dev.voidcraft.adapter.fabric.client.sensor.TacticalPictureClientState;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.bridge.ConsoleText;
+import dev.voidcraft.client.hud.OverlayKeys;
+import dev.voidcraft.client.hud.ViewZoom;
+import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
+import dev.voidcraft.client.lock.LockTracker;
+import dev.voidcraft.client.tactical.TargetStatus;
+import dev.voidcraft.contract.sensor.TacticalPictureProjection;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
+import org.joml.Vector3d;
 import dev.voidcraft.client.viewscreen.ViewscreenPresentation;
 import dev.voidcraft.model.viewscreen.ViewscreenSignalState;
 import java.util.OptionalInt;
@@ -26,14 +43,61 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
     private static final int FRAME = 0xFF6D8CA0;
     private static final int VIEW_WIDTH = 288;
     private static final int VIEW_HEIGHT = 162;
+    private static final int ZOOM_BUTTON = 16;
 
     /** @param menu synced, server-owned viewscreen data */
     public ViewscreenFullscreenScreen(ViewscreenMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, Component.translatable("screen.voidcraft.viewscreen.title"));
         imageWidth = 320;
-        imageHeight = 220;
+        imageHeight = 262;
         inventoryLabelY = Integer.MIN_VALUE;
         titleLabelY = Integer.MIN_VALUE;
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        int y = topPos + 28 + VIEW_HEIGHT + 4;
+        int x = leftPos + (imageWidth - VIEW_WIDTH) / 2 + VIEW_WIDTH - 2 * ZOOM_BUTTON - 2;
+        addRenderableWidget(Button.builder(Component.translatable("voidcraft.viewscreen.zoom_out"),
+                        button -> setZoom(ViewZoom.out(zoom())))
+                .bounds(x, y, ZOOM_BUTTON, 14)
+                .tooltip(Tooltip.create(Component.translatable("voidcraft.viewscreen.zoom.tooltip")))
+                .build());
+        addRenderableWidget(Button.builder(Component.translatable("voidcraft.viewscreen.zoom_in"),
+                        button -> setZoom(ViewZoom.in(zoom())))
+                .bounds(x + ZOOM_BUTTON + 2, y, ZOOM_BUTTON, 14)
+                .tooltip(Tooltip.create(Component.translatable("voidcraft.viewscreen.zoom.tooltip")))
+                .build());
+    }
+
+    private int zoom() {
+        return ViewscreenRenderer.zoomFor(menu.cameraKey());
+    }
+
+    /** Zooms this camera's image: the hull camera renders narrower, and its reticles with it. */
+    private void setZoom(int magnification) {
+        ViewscreenRenderer.zoom(menu.cameraKey(), magnification);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (delta > 0.0) {
+            setZoom(ViewZoom.in(zoom()));
+            return true;
+        }
+        if (delta < 0.0) {
+            setZoom(ViewZoom.out(zoom()));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, delta);
+    }
+
+    @Override
+    public void removed() {
+        // A zoom is this view's, not the panel's: closing the view puts the bridge's picture back to 1x.
+        ViewscreenRenderer.zoom(0L, ViewZoom.minimum());
+        super.removed();
     }
 
     @Override
@@ -57,9 +121,17 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
             graphics.fill(x, y, x + VIEW_WIDTH, y + VIEW_HEIGHT, ViewscreenPresentation.statusArgb(signal));
             drawStaticNoise(graphics, x, y, menu.cameraKey());
         }
-        Component state = Component.translatable(ViewscreenPresentation.textKey(signal));
-        graphics.drawCenteredString(font, state, leftPos + imageWidth / 2, y + VIEW_HEIGHT / 2 - 4,
-                statusTextColor(signal));
+        if (!ViewscreenRenderer.supported() && !staticTreatment) {
+            // Fabulous graphics: no exterior pass can be kept off the player's own image (ADR-0065 D4).
+            graphics.drawCenteredString(font, Component.translatable("voidcraft.viewscreen.fabulous"),
+                    leftPos + imageWidth / 2, y + VIEW_HEIGHT / 2 + 8, 0xFFFFC060);
+        }
+        if (texture.isEmpty()) {
+            Component state = Component.translatable(ViewscreenPresentation.textKey(signal));
+            graphics.drawCenteredString(font, state, leftPos + imageWidth / 2, y + VIEW_HEIGHT / 2 - 4,
+                    statusTextColor(signal));
+        }
+        drawTargetLines(graphics, x, y + VIEW_HEIGHT + 4);
         graphics.drawString(font, Component.translatable("voidcraft.viewscreen.instrument.camera"),
                 x + 6, y + 6, 0xFFB6D2DF, false);
         // Where the picture was taken from, when there is a picture. The synced camera cell is a
@@ -68,6 +140,50 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
             ViewscreenRenderer.poseForCamera(menu.cameraKey()).ifPresent(pose -> graphics.drawString(font,
                     ViewscreenPresentation.instrumentLine(pose), x + 6, y + VIEW_HEIGHT - 14, 0xFFC4DDE8, false));
         }
+    }
+
+    /**
+     * The full target read-out under the picture: the same {@link TargetStatus} the Tactical console
+     * shows, from the bridge tactical picture of the ship the panel is on — the ship the image's own
+     * overlay was drawn for, not whichever ship the viewer stands on — measured from the hull camera.
+     */
+    private void drawTargetLines(GuiGraphics graphics, int x, int y) {
+        Minecraft minecraft = Minecraft.getInstance();
+        Optional<Long> ship = ViewscreenRenderer.shipForCamera(menu.cameraKey());
+        Optional<TacticalPictureProjection> picture = ship.flatMap(TacticalPictureClientState::pictureFor);
+        TargetStatus status;
+        if (picture.isEmpty()) {
+            status = TargetStatus.NO_PICTURE;
+        } else if (!picture.get().manned()) {
+            status = TargetStatus.UNMANNED;
+        } else {
+            LockTracker locks = TacticalPictureClientState.locks();
+            List<Readout> readouts = new ArrayList<>(locks.size());
+            for (int index = 0; index < locks.size(); index++) {
+                readouts.add(locks.track(index).readout());
+            }
+            Optional<TargetStatus.Viewpoint> viewpoint = ViewscreenRenderer.poseForCamera(menu.cameraKey())
+                    .map(pose -> {
+                        Optional<Vector3d> velocity = VsClientShipTransforms.worldVelocityAt(minecraft.level,
+                                ship.orElseThrow(), pose.eye().x(), pose.eye().y(), pose.eye().z());
+                        return new TargetStatus.Viewpoint(pose.eye().x(), pose.eye().y(), pose.eye().z(),
+                                velocity.isPresent(), velocity.map(v -> v.x).orElse(0.0),
+                                velocity.map(v -> v.y).orElse(0.0), velocity.map(v -> v.z).orElse(0.0));
+                    });
+            status = TargetStatus.of(Optional.of(picture.get().picture()), readouts, viewpoint,
+                    TacticalPictureClientState.ticksSincePicture());
+        }
+        int line = y;
+        for (ConsoleText text : status.lines()) {
+            if (line > topPos + imageHeight - 12) {
+                break;
+            }
+            graphics.drawString(font, TacticalConsolePanel.componentOf(text), x, line, 0xFFD6E6EE, false);
+            line += 11;
+        }
+        Component zoomText = TacticalConsolePanel.componentOf(ConsoleText.of(OverlayKeys.ZOOM, zoom()));
+        graphics.drawString(font, zoomText, x + VIEW_WIDTH - 2 * ZOOM_BUTTON - 6 - font.width(zoomText), y + 3,
+                0xFF9FD8FF, false);
     }
 
     @Override

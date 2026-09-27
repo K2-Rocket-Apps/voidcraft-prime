@@ -20,10 +20,37 @@ import java.util.Objects;
  * happens through direct physical tool interaction with the damaged block, not a station command,
  * so this projection has no corresponding {@code StationCommandKind} and none is added for it.
  *
+ * <p>ADR-0068 widens it from "the tasks" to everything a Damage Control officer needs to see the
+ * ship's damage whole: the one merged task list (fires, repair work orders, and the decompression
+ * system's seal and bulkhead tasks, each counted when it does not fit), every durable breach whether
+ * or not it is still venting, the doors decompression last decided about with their state now, and
+ * the intact equipment that is dark only because of damage upstream.
+ *
+ * <p><b>Every cell here is measured from the seat's console.</b> Task, breach, door and unpowered rows
+ * carry the offset of their ship-local cell from the observing seat's own console cell, in whole blocks
+ * along the ship's axes (+Z bow, +X port, +Y dorsal), converted at one boundary
+ * ({@code DamageControlStationProjector.offset}); a shipyard cell means nothing to a crew member. The
+ * task rows share {@link DamageControlTaskProjection}'s shape with the decompression channel, whose
+ * cells are ship-local: the frame belongs to the projection that carries the row.
+ *
  * @param present whether this observer is entitled
  * @param tasks every open damage-control task this ship currently has, bounded
+ * @param omittedTasks open tasks past {@link #MAX_TASKS}, counted and not carried
+ * @param breaches durable breach cells, at most {@link #MAX_BREACHES}
+ * @param breachTotal how many durable breach cells the ship carries in all
+ * @param bulkheads doors decompression last decided about, at most {@link #MAX_BULKHEADS}
+ * @param unpowered intact equipment not being fed, at most {@link #MAX_UNPOWERED}
+ * @param unpoweredTotal how many pieces of intact equipment are unfed in all
  */
-public record DamageControlStationProjection(boolean present, List<DamageControlTaskProjection> tasks) {
+public record DamageControlStationProjection(
+        boolean present,
+        List<DamageControlTaskProjection> tasks,
+        int omittedTasks,
+        List<DamageControlBreachRow> breaches,
+        int breachTotal,
+        List<DamageControlBulkheadRow> bulkheads,
+        List<DamageControlUnpoweredRow> unpowered,
+        int unpoweredTotal) {
 
     /**
      * The most task rows one projection carries.
@@ -35,15 +62,45 @@ public record DamageControlStationProjection(boolean present, List<DamageControl
      */
     public static final int MAX_TASKS = 12;
 
+    /** The most breach rows one projection carries. */
+    public static final int MAX_BREACHES = 6;
+
+    /** The most door rows one projection carries. */
+    public static final int MAX_BULKHEADS = 4;
+
+    /** The most unpowered-equipment rows one projection carries. */
+    public static final int MAX_UNPOWERED = 6;
+
     public DamageControlStationProjection {
         Objects.requireNonNull(tasks, "tasks");
         tasks = List.copyOf(tasks);
+        breaches = List.copyOf(Objects.requireNonNull(breaches, "breaches"));
+        bulkheads = List.copyOf(Objects.requireNonNull(bulkheads, "bulkheads"));
+        unpowered = List.copyOf(Objects.requireNonNull(unpowered, "unpowered"));
         if (tasks.size() > MAX_TASKS) {
             throw new IllegalArgumentException("task rows must not exceed " + MAX_TASKS);
         }
-        if (!present && !tasks.isEmpty()) {
+        if (breaches.size() > MAX_BREACHES || bulkheads.size() > MAX_BULKHEADS
+                || unpowered.size() > MAX_UNPOWERED) {
+            throw new IllegalArgumentException("damage control rows exceed their wire bounds");
+        }
+        if (omittedTasks < 0 || breachTotal < breaches.size() || unpoweredTotal < unpowered.size()) {
+            throw new IllegalArgumentException("counts must cover the rows they count");
+        }
+        if (!present && (!tasks.isEmpty() || omittedTasks != 0 || breachTotal != 0 || !bulkheads.isEmpty()
+                || unpoweredTotal != 0)) {
             throw new IllegalArgumentException("an omitted projection cannot carry any field");
         }
+    }
+
+    /**
+     * Tasks only, as before ADR-0068.
+     *
+     * @param present whether this observer is entitled
+     * @param tasks the task rows
+     */
+    public DamageControlStationProjection(boolean present, List<DamageControlTaskProjection> tasks) {
+        this(present, tasks, 0, List.of(), 0, List.of(), List.of(), 0);
     }
 
     /**

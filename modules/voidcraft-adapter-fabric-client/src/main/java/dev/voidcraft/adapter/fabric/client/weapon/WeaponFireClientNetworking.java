@@ -8,6 +8,7 @@ import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.weapon.WeaponTracerEffects;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.weapon.WeaponKind;
 import dev.voidcraft.model.weapon.WeaponTracerStyle;
 import java.util.Optional;
@@ -73,21 +74,43 @@ public final class WeaponFireClientNetworking {
                 new ModelPoint(payload.endpointX(), payload.endpointY(), payload.endpointZ()),
                 payload.hit(),
                 kind.get().ordinal(),
-                WeaponFireClientState.tick());
+                WeaponFireClientState.tick(),
+                worldSpanOf(payload));
         announce(client, payload, kind.get());
+    }
+
+    /** The server's world-space span for the shot, when it sent one (ADR-0067). */
+    static Optional<WeaponTracerEffects.WorldSpan> worldSpanOf(WeaponFirePacket.Payload payload) {
+        if (!payload.hasWorldSpan()) {
+            return Optional.empty();
+        }
+        return Optional.of(new WeaponTracerEffects.WorldSpan(
+                new WorldPoint(payload.worldOriginX(), payload.worldOriginY(), payload.worldOriginZ()),
+                new WorldPoint(payload.worldEndpointX(), payload.worldEndpointY(), payload.worldEndpointZ())));
     }
 
     private static void announce(
             Minecraft client, WeaponFirePacket.Payload payload, WeaponKind kind) {
-        Optional<Matrix4dc> transform =
-                VsClientShipTransforms.renderShipToWorld(client.level, payload.shipId());
-        if (transform.isEmpty() || client.level == null) {
+        if (client.level == null) {
             return;
         }
-        Vector3d endpoint = transform.get().transformPosition(new Vector3d(
-                payload.endpointX(), payload.endpointY(), payload.endpointZ()));
-        Vector3d muzzle = transform.get().transformPosition(new Vector3d(
-                payload.originX(), payload.originY(), payload.originZ()));
+        Optional<Matrix4dc> transform =
+                VsClientShipTransforms.renderShipToWorld(client.level, payload.shipId());
+        Vector3d endpoint;
+        Vector3d muzzle;
+        if (transform.isPresent()) {
+            endpoint = transform.get().transformPosition(new Vector3d(
+                    payload.endpointX(), payload.endpointY(), payload.endpointZ()));
+            muzzle = transform.get().transformPosition(new Vector3d(
+                    payload.originX(), payload.originY(), payload.originZ()));
+        } else if (payload.hasWorldSpan()) {
+            // The firing ship is not rendered here: the sound and sparks go where the server resolved
+            // the shot, exactly as the tracer does.
+            endpoint = new Vector3d(payload.worldEndpointX(), payload.worldEndpointY(), payload.worldEndpointZ());
+            muzzle = new Vector3d(payload.worldOriginX(), payload.worldOriginY(), payload.worldOriginZ());
+        } else {
+            return;
+        }
         // Two cues, each at the authoritative point it happened: the discharge at the muzzle, the
         // impact — for a hit and only a hit — at the cell it struck. Both follow the one committed
         // flag the packet carries, and neither is re-derived here.

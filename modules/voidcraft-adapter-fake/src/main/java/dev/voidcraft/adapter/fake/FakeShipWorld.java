@@ -130,8 +130,10 @@ public final class FakeShipWorld {
     private TickStamp tick = new TickStamp(100L);
     private long nextShipKey = 1L;
     private long publishedFrameVersions;
+    private boolean integrateRotation;
     private boolean integratePublishedWrenches;
     private double linearDampingPerSecond;
+    private double gravityMetresPerSecondSquared;
 
     // -----------------------------------------------------------------
     // Construction
@@ -640,6 +642,32 @@ public final class FakeShipWorld {
                 snapshotOf(ship, incarnation.ship())), System.nanoTime());
     }
 
+    /**
+     * Opts this world's wrench integration into a downward world acceleration, standing in for the
+     * gravity Valkyrien Skies integrates every ship under. Off (zero) by default, which is the world
+     * every earlier test was written against. Only meaningful with {@link #integratePublishedWrenches}.
+     *
+     * @param metresPerSecondSquared the downward acceleration
+     */
+    public void gravity(double metresPerSecondSquared) {
+        if (!(metresPerSecondSquared >= 0.0) || !Double.isFinite(metresPerSecondSquared)) {
+            throw new IllegalArgumentException("gravity must be finite and non-negative, got "
+                    + metresPerSecondSquared);
+        }
+        this.gravityMetresPerSecondSquared = metresPerSecondSquared;
+    }
+
+    /**
+     * Also turns a ship by its angular velocity each integrated step, where it otherwise holds its
+     * attitude whatever torque it is given. Off by default, so fixtures that aim a fixed turret by the
+     * hull's built attitude keep it; a test of attitude control turns it on.
+     *
+     * @param enabled whether integration turns hulls
+     */
+    public void integrateRotation(boolean enabled) {
+        integrateRotation = enabled;
+    }
+
     /** One explicit-Euler step of the held wrench; see {@link #integratePublishedWrenches}. */
     private void integrate(FakeShip ship, Wrench wrench) {
         double step = PHYSICS_STEP_SECONDS;
@@ -647,6 +675,7 @@ public final class FakeShipWorld {
         Rotation rotation = ship.frame().rotation();
         WorldVector forceInWorld = rotation.rotate(wrench.forceNewtons());
         WorldVector linear = ship.linearVelocity().plus(forceInWorld.scaled(step / mass))
+                .plus(new WorldVector(0.0, -gravityMetresPerSecondSquared * step, 0.0))
                 .scaled(Math.exp(-linearDampingPerSecond * step));
         ModelVector angularDeltaInModel =
                 inverseTimes(ship.momentOfInertia(), wrench.torqueNewtonMetres()).scaled(step);
@@ -657,8 +686,27 @@ public final class FakeShipWorld {
                 frame.dimension(),
                 frame.modelAnchor(),
                 frame.worldAnchor().plus(linear.scaled(step)),
-                frame.rotation(),
+                integrateRotation ? turned(frame.rotation(), angular, step) : frame.rotation(),
                 frame.scale()));
+    }
+
+    /** {@code rotation} turned by a world-axis angular velocity for one step: {@code dq · q}. */
+    private static Rotation turned(Rotation rotation, WorldVector angular, double step) {
+        double rate = Math.sqrt(angular.x() * angular.x() + angular.y() * angular.y() + angular.z() * angular.z());
+        if (rate < 1e-12) {
+            return rotation;
+        }
+        double half = rate * step / 2.0;
+        double sine = Math.sin(half) / rate;
+        double dx = angular.x() * sine;
+        double dy = angular.y() * sine;
+        double dz = angular.z() * sine;
+        double dw = Math.cos(half);
+        return Rotation.normalized(
+                dw * rotation.x() + dx * rotation.w() + dy * rotation.z() - dz * rotation.y(),
+                dw * rotation.y() - dx * rotation.z() + dy * rotation.w() + dz * rotation.x(),
+                dw * rotation.z() + dx * rotation.y() - dy * rotation.x() + dz * rotation.w(),
+                dw * rotation.w() - dx * rotation.x() - dy * rotation.y() - dz * rotation.z());
     }
 
     /** {@code I⁻¹ · v} by the adjugate; a fixture tensor whose determinant vanishes is a defect. */

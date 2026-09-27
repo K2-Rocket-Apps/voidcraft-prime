@@ -47,6 +47,19 @@ public record HelmIntent(
             AssistFlags.NONE,
             false);
 
+    /**
+     * Station keeping: stick centred, velocity damped, weight carried. What a helm nobody holds
+     * keeps a ship in once she was carrying her own weight.
+     */
+    public static final HelmIntent HOLD = new HelmIntent(
+            ModelVector.ZERO,
+            ModelVector.ZERO,
+            Optional.empty(),
+            Optional.empty(),
+            0.0,
+            AssistFlags.HOLD,
+            false);
+
     private static final double AXIS_LIMIT = 1.0;
     private static final double UNIT_TOLERANCE = 1.0e-9;
     /** Maximum admitted world-velocity target length, in m/s. */
@@ -102,7 +115,7 @@ public record HelmIntent(
     }
 
     /**
-     * This intent with e-stop set, stick zeroed, damping armed.
+     * This intent with e-stop set, stick zeroed, damping armed, and weight support kept if it was armed.
      *
      * @return an emergency-stop intent
      */
@@ -113,7 +126,9 @@ public record HelmIntent(
                 Optional.empty(),
                 Optional.empty(),
                 0.0,
-                AssistFlags.DAMPING,
+                // In the air the stop keeps her weight carried, and a pilot who then walks away
+                // leaves her holding station rather than falling (ADR-0064 D10).
+                assists.hover() ? AssistFlags.HOLD : AssistFlags.DAMPING,
                 true);
     }
 

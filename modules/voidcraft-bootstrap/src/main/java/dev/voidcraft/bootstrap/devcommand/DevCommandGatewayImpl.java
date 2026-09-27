@@ -89,6 +89,21 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
+    public List<String> scenarioStartStaged(String id) {
+        return translating(() -> scenarios.startStaged(id));
+    }
+
+    @Override
+    public List<String> scenarioStatus(String id) {
+        return translating(() -> scenarios.status(id));
+    }
+
+    @Override
+    public List<String> scenarioStop(String id) {
+        return translating(() -> scenarios.stop(id));
+    }
+
+    @Override
     public ShipHandle resolveShip(String token, DimensionKey dimension, WorldPoint point) {
         return translating(() -> {
             if ("here".equals(token)) {
@@ -165,6 +180,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "atmosphere" -> DevInspections.atmosphere(ctx, ship.ship());
             case "airlock" -> DevInspections.airlock(ctx, ship.ship());
             case "hazard" -> DevInspections.hazard(ctx, ship.ship());
+            case "condition" -> DevInspections.condition(ctx, ship.ship());
             case "power" -> DevInspections.power(ctx, ship.ship());
             case "reactor" -> DevInspections.reactor(ctx, ship.ship());
             case "shield" -> DevInspections.shield(ctx, ship.ship());

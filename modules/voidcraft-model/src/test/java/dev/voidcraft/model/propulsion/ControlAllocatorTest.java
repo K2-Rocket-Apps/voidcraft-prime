@@ -120,6 +120,65 @@ class ControlAllocatorTest {
         }
 
         @Test
+        @DisplayName("a saturated lift bank off the centre of mass holds attitude before force")
+        void saturatedOffCentreBankHoldsAttitudeFirst() {
+            // The Endeavour's live failure in miniature: four +Y lift nozzles whose centre is
+            // 1.5 m forward of the centre of mass, asked for far more lift than they have.
+            ModelVector up = new ModelVector(0, 1, 0);
+            ActuatorFeasibility feasibility = feasibilityOf(
+                    thruster(1, new ModelPoint(8, 6, 8 - 10.5), up, 100.0),
+                    thruster(2, new ModelPoint(8, 6, 8 - 8.5), up, 100.0),
+                    thruster(3, new ModelPoint(8, 6, 8 + 11.5), up, 100.0),
+                    thruster(4, new ModelPoint(8, 6, 8 + 13.5), up, 100.0));
+            Wrench demand = new Wrench(new ModelVector(0, 1000.0, 0), ModelVector.ZERO);
+            AllocationSettings settings = AllocationSettings.scaledTo(feasibility.feasible(), COM);
+
+            AllocationResult traded = ControlAllocator.allocate(demand, feasibility, COM, settings);
+            AllocationResult held =
+                    ControlAllocator.allocateAttitudeFirst(demand, feasibility, COM, settings);
+
+            // The plain trade keeps every nozzle at full and accepts the pitch torque.
+            assertTrue(Math.abs(traded.achieved().torqueNewtonMetres().x()) > 500.0,
+                    "plain trade torque " + traded.achieved().torqueNewtonMetres());
+            // Attitude first: the aft pair at full, the forward pair backed off to u = 0.76,
+            // which is 352 N of lift and no torque.
+            assertEquals(0.0, held.achieved().torqueNewtonMetres().length(), 5.0);
+            assertEquals(352.0, held.achieved().forceNewtons().y(), 6.0);
+            assertEquals(AllocationOutcome.SATURATED, held.outcome());
+            assertEquals(demand, held.requested());
+            assertEquals(1000.0 - held.achieved().forceNewtons().y(),
+                    held.residual().forceNewtons().y(), 1e-9);
+        }
+
+        @Test
+        @DisplayName("a layout that cannot push without turning still pushes when saturated")
+        void singleOffCentreNozzleKeepsThePlainTrade() {
+            ActuatorFeasibility feasibility = feasibilityOf(
+                    thruster(1, new ModelPoint(10, 8, 8), PLUS_Z, 100.0));
+            Wrench demand = new Wrench(new ModelVector(0, 0, 1000.0), ModelVector.ZERO);
+            AllocationSettings settings = AllocationSettings.scaledTo(feasibility.feasible(), COM);
+
+            AllocationResult held =
+                    ControlAllocator.allocateAttitudeFirst(demand, feasibility, COM, settings);
+
+            assertEquals(ControlAllocator.allocate(demand, feasibility, COM, settings), held);
+            assertEquals(1.0, held.commands().get(0).throttle(), 1e-9);
+        }
+
+        @Test
+        @DisplayName("a demand the bank can meet is answered exactly as the plain allocator does")
+        void unsaturatedDemandIsUnchanged() {
+            ActuatorFeasibility feasibility = feasibilityOf(
+                    thruster(1, new ModelPoint(10, 8, 8), PLUS_Z, 100.0),
+                    thruster(2, new ModelPoint(6, 8, 8), PLUS_Z, 100.0));
+            Wrench demand = new Wrench(new ModelVector(0, 0, 100.0), ModelVector.ZERO);
+            AllocationSettings settings = AllocationSettings.scaledTo(feasibility.feasible(), COM);
+
+            assertEquals(ControlAllocator.allocate(demand, feasibility, COM, settings),
+                    ControlAllocator.allocateAttitudeFirst(demand, feasibility, COM, settings));
+        }
+
+        @Test
         @DisplayName("moving the centre of mass changes the same layout's answer")
         void movingComChangesTheSolution() {
             ActuatorDescriptor port = thruster(1, new ModelPoint(10, 8, 8), PLUS_Z, 100.0);

@@ -326,6 +326,44 @@ final class FakeScenarioStage implements ScenarioStage {
         return true;
     }
 
+    /** Where {@link #boardPlayer} last put each player, and where they return to. */
+    private final Map<UUID, WorldPoint> boarded = new HashMap<>();
+    private final Map<UUID, WorldPoint> returned = new HashMap<>();
+
+    @Override
+    public Optional<ObserverSnapshot> boardPlayer(UUID player, DimensionKey dimension, WorldPoint feet,
+            WorldPoint lookAt) {
+        if (offline.contains(player)) {
+            return Optional.empty();
+        }
+        WorldPoint before = standing.getOrDefault(player, new WorldPoint(0.5, SURFACE_Y + 1, 0.5));
+        boarded.put(player, feet);
+        standing.put(player, feet);
+        return Optional.of(new ObserverSnapshot(player, dimension, before, 0f, 0f,
+                gameModes.getOrDefault(player, "survival")));
+    }
+
+    @Override
+    public boolean returnPlayer(ObserverSnapshot snapshot) {
+        if (offline.contains(snapshot.player())) {
+            return false;
+        }
+        boarded.remove(snapshot.player());
+        standing.put(snapshot.player(), snapshot.position());
+        returned.put(snapshot.player(), snapshot.position());
+        return true;
+    }
+
+    /** @return where {@link #boardPlayer} put a player, while they are still aboard */
+    Optional<WorldPoint> boardedAt(UUID player) {
+        return Optional.ofNullable(boarded.get(player));
+    }
+
+    /** @return where {@link #returnPlayer} last put a player back */
+    Optional<WorldPoint> returnedTo(UUID player) {
+        return Optional.ofNullable(returned.get(player));
+    }
+
     @Override
     public boolean restoreObserver(ObserverSnapshot snapshot) {
         if (observers.remove(snapshot.player()) == null) {

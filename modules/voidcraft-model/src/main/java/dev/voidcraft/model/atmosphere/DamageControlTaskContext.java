@@ -24,6 +24,24 @@ public record DamageControlTaskContext(
         recommendedAction = requireText(recommendedAction, "recommended action");
     }
 
+    /**
+     * A free-text field fitted to this context's bound: blank becomes {@code "unspecified"}, and a
+     * longer one keeps its head and is marked cut. A damage plan's cause reference may run to 256
+     * characters and a secondary's grows with every generation, so a producer that copies one in
+     * fits it here rather than throwing — which, before ADR-0068, cost a tick's fire tasks or a
+     * seat's whole bridge readout.
+     *
+     * @param value the text
+     * @return a value this context accepts
+     */
+    public static String fit(String value) {
+        if (value == null || value.isBlank()) {
+            return "unspecified";
+        }
+        String trimmed = value.strip();
+        return trimmed.length() <= MAX_TEXT ? trimmed : trimmed.substring(0, MAX_TEXT - 1) + "~";
+    }
+
     /** Compatibility context for task producers that have no more specific causal state. */
     public static DamageControlTaskContext unspecified() {
         return new DamageControlTaskContext(

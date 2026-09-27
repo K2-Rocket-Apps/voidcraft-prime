@@ -24,6 +24,9 @@ public final class FlightController {
     /** Ship-local forward: the bow direction heading hold aligns. */
     public static final ModelVector FORWARD = new ModelVector(0, 0, 1);
 
+    /** Ship-local up: the axis a hovering hull keeps on the world's up. */
+    public static final ModelVector SHIP_UP = new ModelVector(0, 1, 0);
+
     private static final double MAX_LINEAR_METRES_PER_SECOND_SQUARED = 50.0;
     private static final double MAX_ANGULAR_RADIANS_PER_SECOND_SQUARED = 8.0;
 
@@ -52,14 +55,26 @@ public final class FlightController {
         ModelVector linearVelocity = frame.toModel(kinematics.linearVelocityMetresPerSecond());
         ModelVector angularVelocity = frame.toModel(kinematics.angularVelocityRadiansPerSecond());
 
+        ModelVector support = intent.assists().hover() ? support(frame) : ModelVector.ZERO;
         if (intent.emergencyStop()) {
+            // In the air an emergency stop keeps her weight carried and levels her as it damps every
+            // rate (ADR-0064 D10); without hover it only damps.
+            ModelVector angular = intent.assists().hover()
+                    ? stabilise(frame, angularVelocity, ModelVector.ZERO, gains)
+                    : angularVelocity.scaled(-gains.dampingAngularPerSecond());
             return new AccelerationRequest(
-                    linearVelocity.scaled(-gains.dampingLinearPerSecond()),
-                    angularVelocity.scaled(-gains.dampingAngularPerSecond()));
+                    linearVelocity.scaled(-gains.dampingLinearPerSecond()), angular, support);
         }
 
+        AssistFlags assists = intent.assists();
+        boolean hovering = assists.hover() && !assists.damping();
+        boolean matching = assists.velocityMatch() && intent.velocityTarget().isPresent();
+        // Under hover Up and Down command a climb rate (see climb), not an acceleration.
+        ModelVector stickTranslation = hovering
+                ? new ModelVector(intent.translation().x(), 0.0, intent.translation().z())
+                : intent.translation();
         ModelVector linear = clamp(
-                intent.translation().scaled(intent.throttle() * gains.stickLinearMetresPerSecondSquared()),
+                stickTranslation.scaled(intent.throttle() * gains.stickLinearMetresPerSecondSquared()),
                 MAX_LINEAR_METRES_PER_SECOND_SQUARED);
         ModelVector angular = clamp(new ModelVector(
                 intent.rotation().x() * gains.stickAngularRadiansPerSecondSquared(),
@@ -67,10 +82,22 @@ public final class FlightController {
                 intent.rotation().z() * gains.stickAngularRadiansPerSecondSquared()),
                 MAX_ANGULAR_RADIANS_PER_SECOND_SQUARED);
 
-        AssistFlags assists = intent.assists();
         if (assists.damping()) {
             linear = linear.plus(linearVelocity.scaled(-gains.dampingLinearPerSecond()));
             angular = angular.plus(angularVelocity.scaled(-gains.dampingAngularPerSecond()));
+        }
+        if (hovering) {
+            // Hover flies attitude for the pilot: pitch and roll by angle, yaw by rate, and whatever
+            // is not pressed held level (see stabilise), replacing the stick's raw acceleration.
+            angular = stabilise(frame, angularVelocity, intent.rotation(), gains);
+            if (!matching) {
+                // Vertically it flies a climb rate, which with Up and Down released holds altitude.
+                // It rides with the weight support, not the maneuver: it is not a direction the
+                // pilot asked to go, and in the maneuver it tipped a Forward press out of the main
+                // engines' alignment cone whenever she was climbing or sinking (ADR-0064 D10).
+                support = carried(frame, climb(
+                        frame, linearVelocity, intent.translation().y() * intent.throttle(), gains));
+            }
         }
         if (assists.headingHold()) {
             Optional<WorldVector> heading = intent.headingTarget().or(() -> lockedHeading);
@@ -79,14 +106,130 @@ public final class FlightController {
                         frame, heading.get(), angularVelocity, gains));
             }
         }
-        if (assists.velocityMatch() && intent.velocityTarget().isPresent()) {
+        if (matching) {
             ModelVector desired = frame.toModel(intent.velocityTarget().get());
             linear = linear.plus(desired.minus(linearVelocity).scaled(
                     gains.velocityProportionalPerSecond()));
         }
         return new AccelerationRequest(
                 clamp(linear, MAX_LINEAR_METRES_PER_SECOND_SQUARED),
-                clamp(angular, MAX_ANGULAR_RADIANS_PER_SECOND_SQUARED));
+                clamp(angular, MAX_ANGULAR_RADIANS_PER_SECOND_SQUARED),
+                support);
+    }
+
+    /**
+     * One gravity straight up in the world, on ship axes: the acceleration that exactly carries the
+     * hull's weight whatever her attitude. Valkyrien Skies integrates every ship under Minecraft's
+     * own gravity ({@link AssistGains#GRAVITY_METRES_PER_SECOND_SQUARED}); this is the feed-forward
+     * that cancels it, so a centred stick holds altitude and UP and DOWN are symmetric about a
+     * hover rather than about a fall.
+     *
+     * @param frame the tick's frame
+     * @return the support acceleration on ship axes
+     */
+    static ModelVector support(ShipFrame frame) {
+        return frame.toModel(new WorldVector(0.0, AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED, 0.0));
+    }
+
+    /**
+     * The attitude a hovering hull keeps on the axes nobody is turning her about: level in pitch and
+     * roll, and not spinning in yaw.
+     *
+     * <p>Weight support carries a hull but holds nothing about how she sits, and a hull in the air
+     * with only that tips on whatever torque is left — the few metres between the centre of mass the
+     * solve takes arms about and the one Valkyrien Skies integrates about, a pad she scraped leaving.
+     * Live, the Endeavour went from level to 37 degrees nose-up in a four-second climb and over on her
+     * back by the next key, with the allocator asking 20 kN·m against a 0.15 rad/s pitch. So on each
+     * of pitch and roll the pilot is not pressing, this asks her ship-up axis back toward the world's
+     * up (proportional on the tilt, derivative on the rate), and on yaw it damps the rate. A held pitch or
+     * roll key tilts her to {@link #HOVER_MAX_TILT_RADIANS} and holds it; a held yaw key turns her at
+     * {@link #HOVER_TURN_RADIANS_PER_SECOND}. Release a key and she levels, or stops turning.
+     *
+     * @param frame the tick's frame
+     * @param angularVelocity the hull's angular velocity on ship axes
+     * @param stick the rotation stick; a non-zero component is the pilot's axis
+     * @param gains heading proportional gain levels, angular damping gain damps
+     * @return the stabilising angular acceleration on ship axes
+     */
+    static ModelVector stabilise(ShipFrame frame, ModelVector angularVelocity, ModelVector stick, AssistGains gains) {
+        ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
+        ModelVector axis = SHIP_UP.cross(up);
+        double sine = axis.length();
+        double angle = Math.atan2(sine, SHIP_UP.dot(up));
+        ModelVector level = sine < 1.0e-12
+                ? (angle > 1.0 ? new ModelVector(angle, 0, 0) : ModelVector.ZERO)
+                : axis.scaled(angle / sine);
+        double kp = gains.headingProportionalPerSecondSquared();
+        double kd = gains.dampingAngularPerSecond();
+        // Pitch and roll fly by angle: a held key tilts her to HOVER_MAX_TILT and holds it there, a
+        // released one levels her (the target tilt is zero). Yaw flies by rate.
+        double pitch = kp * (stick.x() * HOVER_MAX_TILT_RADIANS + level.x()) - kd * angularVelocity.x();
+        double yaw = stick.y() != 0.0 ? turn(stick.y(), angularVelocity.y(), kd) : -kd * angularVelocity.y();
+        double roll = kp * (stick.z() * HOVER_MAX_TILT_RADIANS + level.z()) - kd * angularVelocity.z();
+        return new ModelVector(pitch, yaw, roll);
+    }
+
+    /**
+     * The most a hovering hull is tilted by a held pitch or roll key: twenty degrees. Live, a rate
+     * command held for two seconds put the Endeavour at 59 degrees nose-up; her pilot slid away from the
+     * Helm, the next key was refused, and she went over. A deck at twenty degrees is still one crew can
+     * stand on.
+     */
+    public static final double HOVER_MAX_TILT_RADIANS = Math.toRadians(20.0);
+
+    /**
+     * The most a hovering hull is turned by a held yaw key, in rad/s: about fourteen degrees a second.
+     * A key that asked for acceleration instead spun the Endeavour up to 0.74 rad/s in three seconds
+     * live, which carried her pilot out of reach of the Helm (WRONG_CONTEXT on the next key) and took a
+     * held Pitch Up past 30 degrees.
+     */
+    public static final double HOVER_TURN_RADIANS_PER_SECOND = 0.25;
+
+    private static double turn(double stick, double rate, double kd) {
+        return kd * (stick * HOVER_TURN_RADIANS_PER_SECOND - rate);
+    }
+
+    /**
+     * The most a hovering hull climbs or sinks on a held Up or Down key: ten metres a second.
+     * Live, Up asked for an acceleration and she climbed at 51 m/s; Down released her weight and she
+     * fell at 50 m/s, too fast for the server to keep her pilot within reach of the Helm, so the All
+     * Stop that followed was refused and she struck the ground.
+     */
+    public static final double HOVER_CLIMB_METRES_PER_SECOND = 10.0;
+
+    /**
+     * Hover's vertical: the world-vertical speed the stick's Up/Down axis commands, reached through
+     * the linear damping gain. A released key commands zero, which is the altitude hold.
+     *
+     * <p>Weight support cancels gravity, so a hull that was climbing kept climbing: live, one UP press
+     * and All Stop left the Endeavour rising at 36 m/s through two thousand metres. Horizontal motion
+     * still coasts, as All Stop documents; Emergency Stop damps everything.
+     *
+     * @param frame the tick's frame
+     * @param linearVelocity the hull's velocity on ship axes
+     * @param stick the Up/Down stick, throttle applied: +1 climbs, -1 sinks
+     * @param gains linear damping gain
+     * @return the linear acceleration on ship axes
+     */
+    static ModelVector climb(ShipFrame frame, ModelVector linearVelocity, double stick, AssistGains gains) {
+        ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
+        return up.scaled(gains.dampingLinearPerSecond()
+                * (stick * HOVER_CLIMB_METRES_PER_SECOND - up.dot(linearVelocity)));
+    }
+
+    /**
+     * Weight support with hover's climb term on top, along the world's vertical and never pointing
+     * down: lift engines only push up, and slowing a climb faster than gravity would is not a thing
+     * they can be asked for — cutting the lift and letting gravity take it is.
+     *
+     * @param frame the tick's frame
+     * @param climb {@link #climb}'s acceleration on ship axes
+     * @return the support to ask for on ship axes
+     */
+    static ModelVector carried(ShipFrame frame, ModelVector climb) {
+        ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
+        double lift = AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED + up.dot(climb);
+        return lift <= 0.0 ? ModelVector.ZERO : up.scaled(lift);
     }
 
     private static ModelVector headingDemand(

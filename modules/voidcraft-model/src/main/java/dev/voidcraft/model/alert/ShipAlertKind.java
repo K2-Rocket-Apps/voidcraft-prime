@@ -30,7 +30,10 @@ import java.util.Set;
  */
 public enum ShipAlertKind {
 
-    /** The hull has been opened by committed damage. */
+    /**
+     * The hull has been opened by committed damage: raised as an event when a plan removes hull, and
+     * held as a condition for as long as the ship carries a durable breach cell.
+     */
     HULL_BREACH(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.CELL, 200, Visibility.ANNOUNCED,
             CommandDomain.DAMAGE_CONTROL),
 
@@ -61,6 +64,51 @@ public enum ShipAlertKind {
     /** Thrust has been lost from one or more actuators, or from all of them. */
     PROPULSION_OFFLINE(AlertLevel.WARNING, AlertLevel.CRITICAL, SubjectType.COMPONENT, 0, Visibility.SEATED,
             CommandDomain.FLIGHT, CommandDomain.POWER),
+
+    /**
+     * The power networks are serving less than their load: short, starved, or with nothing left to
+     * serve it from. Critical when almost nothing demanded is served.
+     */
+    POWER_SUPPLY_LOW(AlertLevel.CAUTION, AlertLevel.CRITICAL, SubjectType.NONE, 0, Visibility.LIGHTS,
+            CommandDomain.POWER, CommandDomain.DAMAGE_CONTROL),
+
+    /**
+     * Reactors, generators, storage, breakers or conduits are physically damaged; critical when no
+     * generator is left able to produce.
+     */
+    POWER_DAMAGED(AlertLevel.CAUTION, AlertLevel.CRITICAL, SubjectType.COMPONENT, 0, Visibility.LIGHTS,
+            CommandDomain.POWER, CommandDomain.DAMAGE_CONTROL),
+
+    /** Weapon mounts, launchers or point defense are physically damaged; critical when no weapon is left. */
+    WEAPONS_DAMAGED(AlertLevel.CAUTION, AlertLevel.CRITICAL, SubjectType.COMPONENT, 0, Visibility.LIGHTS,
+            CommandDomain.WEAPONS, CommandDomain.DAMAGE_CONTROL),
+
+    /** Shield emitters are physically damaged; critical when none is left. */
+    SHIELD_EMITTERS_DAMAGED(AlertLevel.CAUTION, AlertLevel.CRITICAL, SubjectType.COMPONENT, 0, Visibility.LIGHTS,
+            CommandDomain.SHIELDS, CommandDomain.DAMAGE_CONTROL),
+
+    /** Sensor or electronic-warfare arrays are physically damaged; critical when no array is left. */
+    SENSORS_DAMAGED(AlertLevel.CAUTION, AlertLevel.CRITICAL, SubjectType.COMPONENT, 0, Visibility.LIGHTS,
+            CommandDomain.SENSORS, CommandDomain.DAMAGE_CONTROL),
+
+    /** Life support, airlock controllers or doors are physically damaged; critical when no life support is left. */
+    LIFE_SUPPORT_DAMAGED(AlertLevel.CAUTION, AlertLevel.CRITICAL, SubjectType.COMPONENT, 0, Visibility.LIGHTS,
+            CommandDomain.DAMAGE_CONTROL),
+
+    /** Hull, console, conduit or coolant blocks were destroyed and have not been rebuilt. */
+    HULL_DAMAGED(AlertLevel.CAUTION, AlertLevel.WARNING, SubjectType.CELL, 0, Visibility.LIGHTS,
+            CommandDomain.DAMAGE_CONTROL),
+
+    /** Any other system — a hull camera, a fixture — is physically damaged. */
+    SYSTEMS_DAMAGED(AlertLevel.CAUTION, AlertLevel.WARNING, SubjectType.COMPONENT, 0, Visibility.LIGHTS,
+            CommandDomain.DAMAGE_CONTROL),
+
+    /**
+     * Healthy equipment is not being fed because of something upstream of it — a cut conduit, a
+     * lost generator, a saturated cable. No repair is owed to the equipment itself.
+     */
+    SYSTEMS_UNPOWERED(AlertLevel.CAUTION, AlertLevel.WARNING, SubjectType.COMPONENT, 0, Visibility.LIGHTS,
+            CommandDomain.POWER, CommandDomain.DAMAGE_CONTROL),
 
     /** A conduit network is carrying more than its rating. */
     POWER_OVERLOAD(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.NETWORK, 0, Visibility.LIGHTS,

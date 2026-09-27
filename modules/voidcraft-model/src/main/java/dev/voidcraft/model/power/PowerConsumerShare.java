@@ -32,13 +32,20 @@ public record PowerConsumerShare(
     }
 
     /**
-     * The fraction of demanded watts that were served, or {@code 1.0} when demand is zero.
+     * The fraction of demanded watts that were served. At zero demand it is whether the load could
+     * have been fed: {@code 1.0} when the allocation named no shed reason for it, {@code 0.0} when it
+     * did — an idle thruster on a network with no supply left, or on no network at all, is starved
+     * whether or not it happens to be asking this tick.
+     *
+     * <p>Before ADR-0068 a zero-demand share always read {@code 1.0}, so an idle, isolated thruster
+     * read as fed; the propulsion solve admitted it, it asked for thrust, was refused, and dropped out
+     * again the next tick — which is why PROPULSION OFFLINE flickered with the stick.
      *
      * @return a value in {@code [0, 1]}
      */
     public double fraction() {
         if (demand == 0) {
-            return 1.0;
+            return reason == PowerShedReason.NONE ? 1.0 : 0.0;
         }
         return served / (double) demand;
     }

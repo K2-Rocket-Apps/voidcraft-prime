@@ -160,6 +160,24 @@ class ThrusterDiscoveryRulesTest {
     }
 
     @Test
+    @DisplayName("a lift engine nozzle-down pushes up at a main engine's rating, with no cone")
+    void liftEngineCarriesWeightWithoutACone() {
+        ComponentDiscoveryCatalog catalog = catalog();
+        assertEquals(ThrusterTypes.LIFT_ENGINE, entry(catalog, ThrusterTypes.LIFT_ENGINE_BLOCK).componentType());
+        assertTrue(entry(catalog, ThrusterTypes.LIFT_ENGINE_BLOCK).topics().contains(InvalidationTopic.POWER_TOPOLOGY));
+        DiscoveredComponent authored = discover(catalog, ThrusterTypes.LIFT_ENGINE_BLOCK, BlockFacing.DOWN);
+        ThrusterExtension extension = extensionOf(authored);
+        assertEquals(new dev.voidcraft.model.space.ModelVector(0, 1, 0), authored.placement().forward(),
+                "exhaust down, push up");
+        assertEquals(ThrusterDiscoveryRules.LIFT_ENGINE_MAX_THRUST_NEWTONS, extension.maxThrustNewtons());
+        assertTrue(extension.alignment().isEmpty(),
+                "a lift engine answers weight support under any maneuver, so it has no cone to leave");
+        assertTrue(ThrusterTypes.catalog().contains(ThrusterTypes.LIFT_ENGINE));
+        assertTrue(ThrusterDiscoveryRules.isActuatorBlock(ThrusterTypes.LIFT_ENGINE_BLOCK));
+        assertTrue(ThrusterTypes.isActuatorType(ThrusterTypes.LIFT_ENGINE));
+    }
+
+    @Test
     @DisplayName("a thruster block sampled with no facing is refused, not given a default axis")
     void aSampleWithNoFacingIsRefused() {
         ComponentDiscoveryCatalog catalog = catalog();

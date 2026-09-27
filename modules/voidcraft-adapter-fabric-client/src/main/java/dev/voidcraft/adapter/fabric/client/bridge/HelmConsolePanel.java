@@ -35,8 +35,8 @@ public final class HelmConsolePanel {
     public static final int BUTTON_HEIGHT = 20;
     public static final int BUTTON_ROW_PITCH = 22;
 
-    /** Three rows of maneuvers, then the emergency stop across the whole width. */
-    public static final int BUTTON_ROWS = 4;
+    /** Three rows of maneuvers, a row of pitch and roll, then the emergency stop across the whole width. */
+    public static final int BUTTON_ROWS = 5;
 
     /**
      * Tall enough for the whole button grid, emergency stop included, and a margin under it. It was a
@@ -184,7 +184,8 @@ public final class HelmConsolePanel {
     }
 
     private static void drawAssists(Surface surface, int x, int y, HelmConsoleView view, AccessibilityConfig config) {
-        Component value = view.dampingArmed() || view.headingHoldArmed() || view.velocityMatchArmed()
+        boolean any = view.dampingArmed() || view.headingHoldArmed() || view.velocityMatchArmed() || view.hoverArmed();
+        Component value = any
                 ? assistsValue(view)
                 : Component.translatable("voidcraft.helm.assists.none");
         Component line = Component.translatable("voidcraft.console.label_value",
@@ -193,9 +194,10 @@ public final class HelmConsolePanel {
     }
 
     private static Component assistsValue(HelmConsoleView view) {
-        Component value = null;
+        Component value = view.hoverArmed() ? Component.translatable("voidcraft.helm.assists.hover") : null;
         if (view.dampingArmed()) {
-            value = Component.translatable("voidcraft.helm.assists.damping");
+            Component one = Component.translatable("voidcraft.helm.assists.damping");
+            value = value == null ? one : value.copy().append(" ").append(one);
         }
         if (view.headingHoldArmed()) {
             Component one = Component.translatable("voidcraft.helm.assists.heading_hold");

@@ -1,10 +1,13 @@
 package dev.voidcraft.adapter.fabric.client.viewscreen;
 
 import com.mojang.blaze3d.pipeline.TextureTarget;
+import dev.voidcraft.adapter.fabric.client.hud.TacticalOverlayView;
+import dev.voidcraft.client.hud.ViewZoom;
 import dev.voidcraft.client.viewscreen.ViewscreenPose;
 import dev.voidcraft.client.viewscreen.ViewscreenRenderPlan;
 import dev.voidcraft.model.viewscreen.ViewscreenSignalState;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import net.minecraft.client.Minecraft;
 
@@ -26,6 +29,8 @@ public final class ViewscreenRenderTargets {
     // First visible distant panel renders on frame zero rather than waiting two frames for an
     // arbitrary cadence boundary.
     private long frame = -1L;
+    private long zoomedCamera;
+    private int zoom = ViewZoom.minimum();
 
     public ViewscreenRenderTargets() {
         for (int index = 0; index < candidates.length; index++) {
@@ -45,9 +50,24 @@ public final class ViewscreenRenderTargets {
             double distanceMetres,
             ViewscreenSignalState signal,
             ViewscreenPose pose) {
+        submit(panelId, cameraKey, 0L, distanceMetres, signal, pose);
+    }
+
+    /**
+     * Retains the nearest tile observation for one validated panel identity in this frame, with the
+     * engine id of the ship the panel is on, whose bridge tactical picture its image carries.
+     */
+    public void submit(
+            long panelId,
+            long cameraKey,
+            long shipId,
+            double distanceMetres,
+            ViewscreenSignalState signal,
+            ViewscreenPose pose) {
         Candidate candidate = findCandidate(panelId);
         if (candidate.frame != frame || distanceMetres < candidate.distanceMetres) {
             candidate.set(frame, panelId, cameraKey, distanceMetres, signal, pose);
+            candidate.shipId = shipId;
         }
     }
 
@@ -73,6 +93,7 @@ public final class ViewscreenRenderTargets {
             if (!retained) {
                 slot.panelId = 0L;
                 slot.cameraKey = 0L;
+                slot.shipId = 0L;
                 slot.pose = null;
                 slot.ready = false;
             }
@@ -93,8 +114,25 @@ public final class ViewscreenRenderTargets {
         // bytes left by a previous lease. Its first lease therefore renders immediately.
         if (freshLease || scheduled) {
             slot.ensureTarget();
-            ViewscreenWorldRenderer.render(slot.target, candidate.pose, partialTick);
+            int zoom = zoomFor(candidate.cameraKey);
+            double fov = ViewZoom.fovDegrees(ViewscreenPose.VERTICAL_FOV_DEGREES, zoom);
+            if (!ViewscreenWorldRenderer.render(slot.target, candidate.pose, fov, partialTick)) {
+                // Nothing was drawn (Fabulous graphics, or no level): the panel shows its status field
+                // rather than an image left over from before.
+                slot.ready = false;
+                return;
+            }
+            try {
+                // The picture's own pose and field of view: the reticle is part of the image, so it is on
+                // the ship in the image wherever and however large the image is shown (ADR-0066 D3).
+                ViewscreenTacticalOverlay.draw(slot.target, slot.overlay, candidate.pose, fov, zoom,
+                        candidate.shipId);
+            } finally {
+                ViewscreenWorldRenderer.finish(slot.target);
+            }
             slot.pose = candidate.pose;
+            slot.shipId = candidate.shipId;
+            slot.fovDegrees = fov;
             slot.ready = true;
         }
     }
@@ -144,6 +182,22 @@ public final class ViewscreenRenderTargets {
         return Optional.empty();
     }
 
+    /**
+     * The ship whose bridge tactical picture the full-screen view's current image of a camera carries:
+     * the ship the panel is on, which drew the image's overlay, not whichever ship the viewer stands on.
+     *
+     * @param cameraKey the server-selected camera
+     * @return the engine id of the last completed image's ship, or empty
+     */
+    public Optional<Long> shipForCamera(long cameraKey) {
+        for (Slot slot : slots) {
+            if (slot.cameraKey == cameraKey && slot.ready && slot.shipId != 0L) {
+                return Optional.of(slot.shipId);
+            }
+        }
+        return Optional.empty();
+    }
+
     /** @return eligible physical panels observed in the just-finished frame */
     int eligiblePanelCount() {
         return lastEligibleCandidateCount;
@@ -158,6 +212,43 @@ public final class ViewscreenRenderTargets {
             }
         }
         return active;
+    }
+
+    /**
+     * The magnification the full-screen view has asked for on one camera; 1x for every other camera.
+     *
+     * @param cameraKey the camera
+     * @return the zoom
+     */
+    public int zoomFor(long cameraKey) {
+        return cameraKey != 0L && cameraKey == zoomedCamera ? zoom : ViewZoom.minimum();
+    }
+
+    /**
+     * Zooms one camera's image while its full-screen view is open. Only this client's own images change:
+     * every client renders its own panels.
+     *
+     * @param cameraKey the camera, or zero to put every camera back to 1x
+     * @param magnification the zoom
+     */
+    public void zoom(long cameraKey, int magnification) {
+        zoomedCamera = cameraKey;
+        zoom = Math.max(ViewZoom.minimum(), Math.min(ViewZoom.maximum(), magnification));
+    }
+
+    /**
+     * The field of view the full-screen view's current image of a camera was rendered with.
+     *
+     * @param cameraKey the server-selected camera
+     * @return degrees, or empty before a completed image
+     */
+    public OptionalDouble fovForCamera(long cameraKey) {
+        for (Slot slot : slots) {
+            if (slot.cameraKey == cameraKey && slot.ready && slot.pose != null) {
+                return OptionalDouble.of(slot.fovDegrees);
+            }
+        }
+        return OptionalDouble.empty();
     }
 
     /** Destroys GPU buffers at client shutdown or world reset. */
@@ -230,6 +321,7 @@ public final class ViewscreenRenderTargets {
         private long frame = Long.MIN_VALUE;
         private long panelId;
         private long cameraKey;
+        private long shipId;
         private double distanceMetres;
         private ViewscreenSignalState signal = ViewscreenSignalState.NO_SIGNAL;
         private ViewscreenPose pose;
@@ -260,6 +352,7 @@ public final class ViewscreenRenderTargets {
             frame = Long.MIN_VALUE;
             panelId = 0L;
             cameraKey = 0L;
+            shipId = 0L;
             distanceMetres = 0.0;
             signal = ViewscreenSignalState.NO_SIGNAL;
             pose = null;
@@ -269,9 +362,12 @@ public final class ViewscreenRenderTargets {
     private static final class Slot {
         private long panelId;
         private long cameraKey;
+        private long shipId;
         private TextureTarget target;
         private ViewscreenPose pose;
+        private double fovDegrees = ViewscreenPose.VERTICAL_FOV_DEGREES;
         private boolean ready;
+        private final TacticalOverlayView overlay = new TacticalOverlayView();
 
         /** @return true if this assignment displaced a prior panel image */
         private boolean assign(long nextPanelId, long nextCameraKey) {
@@ -279,6 +375,7 @@ public final class ViewscreenRenderTargets {
             if (changed) {
                 ready = false;
                 pose = null;
+                shipId = 0L;
             }
             panelId = nextPanelId;
             cameraKey = nextCameraKey;

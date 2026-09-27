@@ -62,7 +62,9 @@ class ShipAlertPolicyTest {
         board.accept(SHIP, sent, 1_000L);
         ShipAlertBoard.Display hud = board.display(SHIP, 1_000L, ShipAlertBoard.HUD_DISPLAY_CAP).orElseThrow();
 
-        assertEquals(AlertLevel.CRITICAL, hud.shipLevel());
+        // ADR-0068: the ship level is the condition — the worst held condition — and an event (the
+        // breach, the torpedo) is a row with its own severity that never moves it.
+        assertEquals(AlertLevel.WARNING, hud.shipLevel());
         assertEquals(List.of(ShipAlertKind.HULL_BREACH, ShipAlertKind.TORPEDO_INCOMING,
                 ShipAlertKind.REACTOR_WARNING, ShipAlertKind.WEAPON_OVERHEATED),
                 hud.rows().stream().map(ShipAlertEntry::kind).toList());

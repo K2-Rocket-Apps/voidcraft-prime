@@ -1,7 +1,11 @@
 package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.application.damage.DamageClaim;
+import dev.voidcraft.application.scenario.ScenarioStage;
+import dev.voidcraft.application.scenario.ScenarioStageException;
+import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.actor.ActorKey;
@@ -14,6 +18,8 @@ import dev.voidcraft.model.shield.ShieldRegionState;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.StationRoles;
 import java.util.ArrayList;
@@ -73,18 +79,26 @@ public final class FleetScenario implements ScenarioDefinition {
      * of hers it is laid on, in her blueprint's frame. Her bow is {@code +Z}; her port side is
      * {@code +X} (ADR-0062), so the corvettes to the west are on her starboard side.
      */
-    record Station(String where, double bearing, double standoff, BlockCell aim) {
+    record Station(String where, double bearing, double standoff, BlockCell aim, boolean torpedoBoat) {
     }
 
+    /**
+     * How far off a torpedo boat stands: past the distance a torpedo covers before its warhead arms
+     * ({@link FleetGeometry#armingRunMetres}, about 145 m), so its rounds arrive armed. A gunship
+     * stands inside her beam's reach instead; every corvette carries both, and fights with the one
+     * that reaches from where it stands.
+     */
+    static final double TORPEDO_STANDOFF = 150.0;
+
     static final List<Station> STATIONS = List.of(
-            new Station("dead ahead", 270.0, 70.0, new BlockCell(0, 3, 24)),
-            new Station("off her starboard beam", 0.0, 58.0, new BlockCell(-9, 3, 7)),
-            new Station("off her port beam", 180.0, 58.0, new BlockCell(9, 3, 7)),
-            new Station("dead astern", 90.0, 64.0, new BlockCell(-2, 3, -15)),
-            new Station("off her starboard quarter", 0.0, 78.0, new BlockCell(-9, 3, -9)),
-            new Station("off her port bow", 180.0, 78.0, new BlockCell(9, 3, 18)),
-            new Station("off her starboard bow", 0.0, 78.0, new BlockCell(-9, 3, 18)),
-            new Station("off her port quarter", 180.0, 78.0, new BlockCell(9, 3, -9)));
+            new Station("dead ahead", 270.0, 70.0, new BlockCell(0, 3, 24), false),
+            new Station("off her starboard bow", 315.0, TORPEDO_STANDOFF, new BlockCell(-9, 3, 18), true),
+            new Station("off her port beam", 180.0, 58.0, new BlockCell(9, 3, 7), false),
+            new Station("off her port quarter", 135.0, TORPEDO_STANDOFF, new BlockCell(9, 3, -9), true),
+            new Station("off her starboard beam", 0.0, 58.0, new BlockCell(-9, 3, 7), false),
+            new Station("off her port bow", 225.0, TORPEDO_STANDOFF, new BlockCell(9, 3, 18), true),
+            new Station("dead astern", 90.0, 64.0, new BlockCell(-2, 3, -15), false),
+            new Station("off her starboard quarter", 45.0, TORPEDO_STANDOFF, new BlockCell(-9, 3, -9), true));
 
     @Override
     public String id() {
@@ -104,12 +118,18 @@ public final class FleetScenario implements ScenarioDefinition {
 
     @Override
     public ArenaPlan arena() {
-        return new ArenaPlan(-112, 112, -104, 120, 28);
+        // Wide enough for the torpedo boats on the diagonals, 150 m out, and their pads.
+        return new ArenaPlan(-136, 136, -136, 142, 28);
     }
 
     @Override
     public boolean guardsArena() {
         return false;
+    }
+
+    @Override
+    public boolean staged() {
+        return true;
     }
 
     @Override
@@ -151,6 +171,8 @@ public final class FleetScenario implements ScenarioDefinition {
                 r -> new ScenarioReadouts(r.context().systems()).shieldSummary(endeavour.ship(r.context()).key())));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "briefing", "tell the player where everything is",
                 r -> briefing(r, endeavour, count)));
+        steps.add(ScenarioStep.gate("staged", "you to say /voidcraftdev scenario fleet start",
+                r -> aboard(r, endeavour)));
 
         steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "open-fire", "open fire", r -> {
             battle.startedAt = r.elapsedTicks();
@@ -175,7 +197,9 @@ public final class FleetScenario implements ScenarioDefinition {
         Station station = STATIONS.get(index);
         String name = name(index);
         String key = ScenarioShip.keyOf(name);
-        BlockFacing facing = FleetGeometry.facingFrom(station.bearing());
+        // A gunship's fixed turret aims with its hull, so it faces her square on; a torpedo boat on a
+        // diagonal faces the nearer quarter and its guided rounds turn in the rest of the way.
+        BlockFacing facing = FleetGeometry.facingFrom(90.0 * Math.round(station.bearing() / 90.0 - 1e-9));
         BlockCell[] plate = new BlockCell[1];
         WorldPoint[] aim = new WorldPoint[1];
         List<ScenarioStep> steps = new ArrayList<>();
@@ -194,14 +218,24 @@ public final class FleetScenario implements ScenarioDefinition {
                 (r, ship) -> {
                     var frame = new ScenarioReadouts(r.context().systems()).frame(ship)
                             .orElseThrow(() -> new ScenarioException(name + " has no frame"));
-                    return ScenarioHulls.corvette(FleetGeometry.corvetteLayout(frame, ship.plateCentre(), aim[0],
-                            facing)).turned(facing);
+                    ScenarioHulls.RaiderLayout laid = FleetGeometry.corvetteLayout(frame, ship.plateCentre(), aim[0],
+                            facing);
+                    // Off her diagonal there is no line to lay a turret on; the tube's rounds steer.
+                    return (station.torpedoBoat()
+                            ? ScenarioHulls.torpedoBoat(new ScenarioHulls.RaiderLayout(laid.launcherY(), 0))
+                            : ScenarioHulls.corvette(laid)).turned(facing);
                 },
-                ScenarioBuild.fitted(List.of(StationRoles.TACTICAL, StationRoles.ENGINEERING),
-                        WeaponTypes.BEAM_MOUNT, 1, PowerTypes.GENERATOR, 2, ShieldEmitterTypes.EMITTER, 1)));
+                station.torpedoBoat()
+                        ? ScenarioBuild.fitted(List.of(StationRoles.TACTICAL, StationRoles.ENGINEERING),
+                                WeaponTypes.BEAM_MOUNT, 1, PowerTypes.GENERATOR, 2, ShieldEmitterTypes.EMITTER, 1,
+                                LauncherTypes.LAUNCHER_MOUNT, 1, LauncherTypes.MAGAZINE, 1,
+                                SensorTypes.SEARCH_ARRAY, 1)
+                        : ScenarioBuild.fitted(List.of(StationRoles.TACTICAL, StationRoles.ENGINEERING),
+                                WeaponTypes.BEAM_MOUNT, 1, PowerTypes.GENERATOR, 2, ShieldEmitterTypes.EMITTER, 1)));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, key + "-built", "announce " + name, r -> r.beat(name
-                + " on station " + station.where() + ", " + Math.round(station.standoff()) + " m off, turret laid on"
-                + " the " + ENDEAVOUR)));
+                + " on station " + station.where() + ", " + Math.round(station.standoff()) + " m off, "
+                + (station.torpedoBoat() ? "a torpedo boat: it launches at the " + ENDEAVOUR + " from outside her"
+                        + " beam's reach" : "turret laid on the " + ENDEAVOUR))));
         return steps;
     }
 
@@ -249,9 +283,6 @@ public final class FleetScenario implements ScenarioDefinition {
         ScenarioShip ship = endeavour.ship(ctx);
         WorldPoint door = read.world(ship, ship.local(EndeavourHull.OUTER_DOOR.get(0)))
                 .orElseThrow(() -> new ScenarioException(ENDEAVOUR + " has no readable frame"));
-        run.beat(String.format(Locale.ROOT, "%s is yours, with nobody else aboard. Board through the starboard airlock"
-                + " at %.0f %.0f %.0f: walk up to the outer door and the lock cycles you in.", ENDEAVOUR, door.x(),
-                door.y(), door.z()));
         StringBuilder where = new StringBuilder();
         for (int i = 0; i < count; i++) {
             where.append(i == 0 ? "" : "; ").append(name(i)).append(' ').append(STATIONS.get(i).where());
@@ -260,8 +291,48 @@ public final class FleetScenario implements ScenarioDefinition {
         run.beat("Her nose turret bears on " + name(0) + " from the start. For the others, turn her with Helm's yaw"
                 + " keys until her nose points at one, then designate it and fire from Tactical. A corvette is out"
                 + " when its turret loses power: cut the power line down its middle.");
-        run.beat("Engineering moves shield power between faces as they take fire. /voidcraftdev scenario status"
-                + " lists every ship's shields.");
+        if (count > 1) {
+            run.beat("The corvettes on her diagonals are torpedo boats, 150 m out beyond her beam's reach: their"
+                    + " rounds arm on the way in, and her point defense engages them. Close with Helm to bring the"
+                    + " beam to bear, or answer with her own torpedoes.");
+        }
+        run.beat(String.format(Locale.ROOT, "Engineering moves shield power between faces as they take fire."
+                + " Her starboard airlock is at %.0f %.0f %.0f if you want to step outside.", door.x(), door.y(),
+                door.z()));
+    }
+
+    /**
+     * Puts the player on her bridge, between Helm, Tactical and the Captain's console, facing the
+     * main viewscreen, and says the fight is theirs to start. They go back where they stood when
+     * the scenario is stopped, so a stop does not drop them from the sky where she was.
+     */
+    private static void aboard(ScenarioRun run, CrewedShip endeavour) {
+        ScenarioContext ctx = run.context();
+        Optional<UUID> player = ctx.request().player();
+        if (player.isPresent()) {
+            ScenarioShip ship = endeavour.ship(ctx);
+            ShipFrame frame = new ScenarioReadouts(ctx.systems()).frame(ship)
+                    .orElseThrow(() -> new ScenarioException(ENDEAVOUR + " has no readable frame"));
+            BlockCell standing = ship.local(EndeavourHull.BRIDGE_STANDING);
+            BlockCell screen = ship.local(new BlockCell(0, EndeavourHull.SCREEN_LOW + 1, EndeavourHull.SCREEN_Z));
+            WorldPoint feet = frame.toWorld(new ModelPoint(standing.x() + 0.5, standing.y(), standing.z() + 0.5));
+            WorldPoint look = frame.toWorld(screen.centreInModel());
+            Optional<ScenarioStage.ObserverSnapshot> before = ctx.stage().boardPlayer(player.orElseThrow(),
+                    ctx.dimension(), feet, look);
+            if (before.isPresent()) {
+                ctx.resources().hold("the player back where they stood before boarding", () -> {
+                    if (!ctx.stage().returnPlayer(before.orElseThrow())) {
+                        throw new ScenarioStageException("the player is offline or elsewhere; left where they are");
+                    }
+                });
+                run.beat(ENDEAVOUR + ": you are on her bridge. Helm is ahead on your left, Tactical ahead on your"
+                        + " right, the Captain's console behind you.");
+            } else {
+                run.beat("You are not online in this dimension, so you were not put aboard the " + ENDEAVOUR + ".");
+            }
+        }
+        run.beat("STAGED. Nothing fires until you say so: walk her, open any console, lock a target. Type"
+                + " /voidcraftdev scenario fleet start to begin; /voidcraftdev scenario fleet status or stop.");
     }
 
     // ------------------------------------------------------------------ the battle
@@ -275,6 +346,7 @@ public final class FleetScenario implements ScenarioDefinition {
         long lastShot = Long.MIN_VALUE / 2;
         int next;
         int shots;
+        int torpedoes;
         String lastScore = "";
 
         Battle(int count) {
@@ -293,7 +365,8 @@ public final class FleetScenario implements ScenarioDefinition {
 
         String standing() {
             return disabled() + " of " + count + " corvettes disabled, " + shots + " shots fired at the "
-                    + ENDEAVOUR + (lastScore.isEmpty() ? "" : "; " + lastScore);
+                    + ENDEAVOUR + " (" + torpedoes + " torpedo launches)"
+                    + (lastScore.isEmpty() ? "" : "; " + lastScore);
         }
     }
 
@@ -307,7 +380,7 @@ public final class FleetScenario implements ScenarioDefinition {
                 if (battle.out[i]) {
                     continue;
                 }
-                Optional<String> why = outOfTheFight(ctx, corvettes.get(i));
+                Optional<String> why = outOfTheFight(ctx, corvettes.get(i), STATIONS.get(i).torpedoBoat());
                 battle.starved[i] = why.isPresent() ? battle.starved[i] + 1 : 0;
                 boolean gone = why.isPresent() && why.orElseThrow().contains("destroyed");
                 if (why.isPresent() && (battle.starved[i] >= STARVED_CHECKS || gone)) {
@@ -342,9 +415,27 @@ public final class FleetScenario implements ScenarioDefinition {
                 if (battle.out[index]) {
                     continue;
                 }
+                if (STATIONS.get(index).torpedoBoat() && !tubeReady(ctx, corvettes.get(index))) {
+                    // A tube that is cycling or reloading is not pressed: the turn passes on, as a
+                    // gunner would not press Launch at a tube that says it is not ready.
+                    continue;
+                }
                 battle.next = index + 1;
                 battle.lastShot = now;
-                CrewAction press = ctx.crew().fire(corvettes.get(index).gunner());
+                CrewSeat gunner = corvettes.get(index).gunner();
+                CrewAction press;
+                if (STATIONS.get(index).torpedoBoat()) {
+                    // A torpedo boat launches at what its own array has found and its gunner
+                    // designated: Next Target first, until the designation holds, then Launch.
+                    press = ctx.crew().launch(gunner);
+                    if (press.refusedLocally().isPresent()) {
+                        press = ctx.crew().nextTarget(gunner);
+                    } else {
+                        battle.torpedoes++;
+                    }
+                } else {
+                    press = ctx.crew().fire(gunner);
+                }
                 if (press.refusedLocally().isEmpty()) {
                     battle.shots++;
                 }
@@ -355,6 +446,12 @@ public final class FleetScenario implements ScenarioDefinition {
         return run.stepElapsedTicks() >= HOLD_TICKS ? StepOutcome.goTo("battle") : StepOutcome.CONTINUE;
     }
 
+    private static boolean tubeReady(ScenarioContext ctx, CrewedShip corvette) {
+        return corvette.launcher(ctx)
+                .map(tube -> new ScenarioReadouts(ctx.systems()).launcherReady(corvette.ship(ctx).key(), tube))
+                .orElse(false);
+    }
+
     /**
      * Why a corvette's turret cannot fight right now, read from committed state: it is gone, or it
      * has spent its charge and asks for power that the allocation serves none of. A full turret asks
@@ -363,17 +460,18 @@ public final class FleetScenario implements ScenarioDefinition {
      *
      * @return the reason, or empty while it can still fight
      */
-    static Optional<String> outOfTheFight(ScenarioContext ctx, CrewedShip corvette) {
+    static Optional<String> outOfTheFight(ScenarioContext ctx, CrewedShip corvette, boolean torpedoBoat) {
         ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
         ShipKey ship = corvette.ship(ctx).key();
         if (!read.allocationReadable(ship)) {
             return Optional.empty();
         }
-        Optional<ComponentKey> turret = corvette.weapon(ctx);
+        Optional<ComponentKey> turret = torpedoBoat ? corvette.launcher(ctx) : corvette.weapon(ctx);
         if (turret.isEmpty()) {
-            return Optional.of("its beam turret is destroyed");
+            return Optional.of(torpedoBoat ? "its torpedo tube is destroyed" : "its beam turret is destroyed");
         }
-        if (read.weaponReady(ship, turret.orElseThrow()) || read.weaponCooling(ship, turret.orElseThrow())) {
+        if (!torpedoBoat
+                && (read.weaponReady(ship, turret.orElseThrow()) || read.weaponCooling(ship, turret.orElseThrow()))) {
             return Optional.empty();
         }
         Optional<PowerConsumerShare> share = read.share(ship, turret.orElseThrow());

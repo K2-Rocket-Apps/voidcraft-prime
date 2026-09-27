@@ -206,6 +206,15 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   screenshot harnesses; `verification/fleet-battle/` films `scenario fleet 5` fought from the
   Endeavour's Tactical console, and `verification/enemy-gallery/` photographs the enemy hulls'
   industrial dressing (ADR-0063 D12) in `shield-stress` and `dogfight`.
+- **Fire results** (ADR-0067): every Tactical fire or launch press is answered to its seat on
+  `voidcraft:fire_result` — HIT SHIELD/HULL/OWN HULL, MISS, NOT AUTHORISED, REFUSED with its reason,
+  LAUNCHED, DUD — and logged with server ship keys by `voidcraft/fire-result` (DEBUG, or INFO with
+  `-Dvoidcraft.bridgeDiagnostics=true`). It is the first thing to read when "the weapon fired and
+  nothing happened". `-Dvoidcraft.damage.unclaimed=open|protected` (default `open`) decides whether a
+  ship no claim names can be damaged. See [`docs/tactical-console.md`](docs/tactical-console.md)
+  ("Firing feedback"), [`docs/damage-protection.md`](docs/damage-protection.md) and
+  [ADR-0067](docs/decisions/0067-fire-result-channel.md); `BlockBuiltBlindFireIntegrationTest` is
+  the in-process proof on two hand-built ships.
 - `/voidcraftdev timescale <0.1-1.0>|reset` slows **Voidcraft's simulation, not the server**, for
   watching a fight: the whole P0–P10 pipeline runs only on the server ticks an integer accumulator
   admits, and the Voidcraft tick is the server tick minus the ticks skipped, so every cooldown,
@@ -249,6 +258,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [ADR-0049](docs/decisions/0049-pressure-interlock-airlock-cycle-and-exterior-access.md) records the
   interlock's rating, the cycle, the exterior-access policy, and what the manual override cannot
   bypass.
+- `/voidcraftdev inspect condition <ship>` prints ADR-0068's one ship condition as every bridge
+  surface reads it: level, causes, intact-but-unfed equipment and Damage Control's task list. It is
+  how a live run proves a hull went NOMINAL → CRITICAL under damage and back after repair. See
+  [`docs/dev-commands.md`](docs/dev-commands.md) and
+  [ADR-0068](docs/decisions/0068-one-ship-condition-and-honest-damage-control.md).
 - `/voidcraftdev inspect lock <ship>` reports every target lock the crew of one hull are holding:
   the lock's state and the cause that last moved it, what it delivers to guidance, how far an
   acquisition has got, its grace and retention clocks, the interference against it, and the ship
@@ -301,6 +315,21 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [`verification/issue-215-main-viewscreen/`](verification/issue-215-main-viewscreen/README.md).
   It records the real hull-camera/panel states and exactly what a capture can and cannot establish;
   see [`docs/viewscreen.md`](docs/viewscreen.md) for operating limits.
+- `scripts/player-usability-live.sh` is the player-usability acceptance run: a real dedicated server
+  and a real development client driven by `verification/player-usability/PlayerDriver.java.txt`
+  (copied in for the run and removed afterwards), which acts only through a player's keys and
+  clicks — walking with the movement keys, right-clicking consoles, pressing their buttons. Phases
+  (`PLAYER_USABILITY_PHASES`): a survival player walks through the Endeavour's airlock to her bridge
+  and back; designates, locks, fires and launches from her Tactical console and photographs the
+  viewscreen under return fire; takes a hull hit, reads `inspect condition`, photographs the MSD and
+  Damage Control, and repairs every task by hand until she is NOMINAL; flies her whole envelope from
+  the Helm while the console records `inspect flight`'s pose line; stages, starts and stops
+  `scenario fleet` with its torpedo boats; and blind-fires between two fixture plates built by hand
+  with `/setblock` (the ghost-ship case: shielded, then unshielded). `/voidcraftdev scenario fleet start|status|stop`
+  and the lift-engine/hover Helm are described in
+  [`docs/quick-combat-scenarios.md`](docs/quick-combat-scenarios.md) and
+  [`docs/helm-console.md`](docs/helm-console.md) ([ADR-0064](docs/decisions/0064-lift-engines-and-weight-support.md));
+  the block orientation dialog in [`docs/orientation.md`](docs/orientation.md).
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.

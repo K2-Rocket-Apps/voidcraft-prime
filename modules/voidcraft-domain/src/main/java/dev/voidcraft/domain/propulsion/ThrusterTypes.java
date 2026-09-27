@@ -30,6 +30,15 @@ public final class ThrusterTypes {
     public static final ComponentTypeId MAIN_ENGINE =
             new ComponentTypeId("voidcraft", "thruster/main_engine");
 
+    /**
+     * A ventral lift engine: a main engine's thrust with no alignment cone, mounted to carry a
+     * hull's weight. A main engine is admitted only when the maneuver points along it, which is
+     * right for a spinal engine and wrong for one whose whole job is holding the ship up under
+     * every maneuver, so the lift engine is its own type rather than a main engine turned over.
+     */
+    public static final ComponentTypeId LIFT_ENGINE =
+            new ComponentTypeId("voidcraft", "thruster/lift_engine");
+
     /** Declared by every propulsion actuator; the allocator's capability query. */
     public static final CapabilityId PROPULSION_ACTUATOR =
             new CapabilityId("voidcraft", "propulsion/actuator");
@@ -48,6 +57,10 @@ public final class ThrusterTypes {
     /** The block a placed main engine is. */
     public static final BlockTypeId MAIN_ENGINE_BLOCK =
             new BlockTypeId("voidcraft", "main_engine");
+
+    /** The block a placed lift engine is; its nozzle faces where the exhaust goes, usually down. */
+    public static final BlockTypeId LIFT_ENGINE_BLOCK =
+            new BlockTypeId("voidcraft", "lift_engine");
 
     private ThrusterTypes() {
     }
@@ -77,7 +90,29 @@ public final class ThrusterTypes {
     }
 
     /**
-     * A catalog containing both actuator types.
+     * The lift-engine descriptor: required extension, locatable by the same capability query.
+     *
+     * @return the descriptor
+     */
+    public static ComponentTypeDescriptor liftEngineDescriptor() {
+        return ComponentTypeDescriptor.withRequiredExtension(
+                LIFT_ENGINE,
+                Set.of(PROPULSION_ACTUATOR),
+                new ThrusterExtensionCodec(LIFT_ENGINE));
+    }
+
+    /**
+     * Whether a component type is one of the propulsion actuators this package authors.
+     *
+     * @param type the type
+     * @return true for a maneuvering thruster, a main engine or a lift engine
+     */
+    public static boolean isActuatorType(ComponentTypeId type) {
+        return MANEUVERING_THRUSTER.equals(type) || MAIN_ENGINE.equals(type) || LIFT_ENGINE.equals(type);
+    }
+
+    /**
+     * A catalog containing every actuator type.
      *
      * @return a new catalog
      */
@@ -88,12 +123,13 @@ public final class ThrusterTypes {
     }
 
     /**
-     * Registers both actuator types into an existing catalog.
+     * Registers every actuator type into an existing catalog.
      *
      * @param catalog the catalog to extend
      */
     public static void registerInto(ComponentTypeCatalog catalog) {
         catalog.register(maneuveringDescriptor());
         catalog.register(mainEngineDescriptor());
+        catalog.register(liftEngineDescriptor());
     }
 }

@@ -48,4 +48,31 @@ public final class ScenarioControl implements DevScenarioControl {
     public List<String> status() {
         return manager.status();
     }
+
+    @Override
+    public List<String> startStaged(String id) {
+        try {
+            return manager.startStaged(id);
+        } catch (ScenarioException refused) {
+            throw new DevCommandException("refused: " + refused.getMessage());
+        }
+    }
+
+    @Override
+    public List<String> status(String id) {
+        try {
+            return manager.status(id);
+        } catch (ScenarioException refused) {
+            throw new DevCommandException("refused: " + refused.getMessage());
+        }
+    }
+
+    @Override
+    public List<String> stop(String id) {
+        try {
+            return manager.stop(id);
+        } catch (ScenarioException refused) {
+            throw new DevCommandException("refused: " + refused.getMessage());
+        }
+    }
 }

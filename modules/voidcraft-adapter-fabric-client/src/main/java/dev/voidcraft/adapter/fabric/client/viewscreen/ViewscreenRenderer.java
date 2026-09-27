@@ -10,6 +10,8 @@ import dev.voidcraft.model.space.BlockCell;
 import java.util.Optional;
 import java.util.OptionalInt;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
+import net.fabricmc.fabric.api.event.Event;
+import net.minecraft.resources.ResourceLocation;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -37,11 +39,47 @@ public final class ViewscreenRenderer {
     /** Registers the frame boundaries for the shared render-target pool. */
     public static void registerAll() {
         WorldRenderEvents.START.register(ViewscreenRenderer::beginFrame);
-        WorldRenderEvents.END.register(context -> {
+        // In a phase after every default END listener: the nested pass re-prepares Fabric's shared
+        // world-render context for the hull camera, so anything reading it after this listener would
+        // read the hull camera's. Running last leaves nobody after it (ADR-0065 D5).
+        WorldRenderEvents.END.addPhaseOrdering(Event.DEFAULT_PHASE, AFTER_EVERYTHING);
+        WorldRenderEvents.END.register(AFTER_EVERYTHING, context -> {
             if (!ViewscreenWorldRenderer.isSecondaryPass()) {
                 TARGETS.finishFrame(context.tickDelta());
             }
         });
+    }
+
+    private static final ResourceLocation AFTER_EVERYTHING = new ResourceLocation("voidcraft", "viewscreen_pass");
+
+    /**
+     * The magnification a camera's image is rendered at.
+     *
+     * @param cameraKey the camera
+     * @return the zoom
+     */
+    public static int zoomFor(long cameraKey) {
+        return TARGETS.zoomFor(cameraKey);
+    }
+
+    /**
+     * Zooms one camera's image while its full-screen view is open; zero puts every camera back to 1x.
+     *
+     * @param cameraKey the camera
+     * @param magnification the zoom
+     */
+    public static void zoom(long cameraKey, int magnification) {
+        TARGETS.zoom(cameraKey, magnification);
+    }
+
+    /** @return the field of view a camera's current image was rendered with */
+    public static java.util.OptionalDouble fovForCamera(long cameraKey) {
+        return TARGETS.fovForCamera(cameraKey);
+    }
+
+    /** @return whether exterior images can be rendered under the current graphics setting */
+    public static boolean supported() {
+        return ViewscreenWorldRenderer.supported();
     }
 
     /**
@@ -85,7 +123,7 @@ public final class ViewscreenRenderer {
             return Optional.empty();
         }
         long panelId = panelId(shipId.get(), screen.linkedCamera(), panel.orElseThrow().panel());
-        TARGETS.submit(panelId, screen.linkedCamera(), distance, screen.signal(), pose);
+        TARGETS.submit(panelId, screen.linkedCamera(), shipId.get(), distance, screen.signal(), pose);
         return panel.map(tile -> new SubmittedPanel(panelId, tile));
     }
 
@@ -105,6 +143,11 @@ public final class ViewscreenRenderer {
     /** @return where the full-screen view's current image of a camera was taken from */
     public static Optional<ViewscreenPose> poseForCamera(long cameraKey) {
         return TARGETS.poseForCamera(cameraKey);
+    }
+
+    /** @return the ship whose tactical picture the full-screen view's current image of a camera carries */
+    public static Optional<Long> shipForCamera(long cameraKey) {
+        return TARGETS.shipForCamera(cameraKey);
     }
 
     /** Package-local scheduler evidence for the capture harness and renderer tests. */

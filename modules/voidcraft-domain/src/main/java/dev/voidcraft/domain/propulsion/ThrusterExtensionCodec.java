@@ -39,8 +39,7 @@ public final class ThrusterExtensionCodec implements ComponentExtensionCodec {
      */
     public ThrusterExtensionCodec(ComponentTypeId typeId) {
         this.typeId = Objects.requireNonNull(typeId, "typeId");
-        if (!typeId.equals(ThrusterTypes.MANEUVERING_THRUSTER)
-                && !typeId.equals(ThrusterTypes.MAIN_ENGINE)) {
+        if (!ThrusterTypes.isActuatorType(typeId)) {
             throw new IllegalArgumentException(typeId + " is not a propulsion actuator type");
         }
     }

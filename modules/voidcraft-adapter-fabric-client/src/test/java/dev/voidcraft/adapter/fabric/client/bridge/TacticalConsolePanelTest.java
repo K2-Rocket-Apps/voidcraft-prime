@@ -7,11 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.client.sensor.ContactPlotPanel;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.client.bridge.ConsoleTypography;
+import dev.voidcraft.client.hud.OverlayKeys;
+import dev.voidcraft.client.hud.ViewZoom;
 import dev.voidcraft.client.lock.LockCueSink;
 import dev.voidcraft.client.lock.LockIndicatorLayout;
 import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
@@ -317,6 +320,34 @@ class TacticalConsolePanelTest {
     // --------------------------------------------------------------------------------- tests
 
     @Test
+    @DisplayName("ADR-0067: the firing-feedback line sits between the weapons table and ordnance, inside its column")
+    void theFireFeedbackLineHasItsOwnRow() {
+        dev.voidcraft.model.firecontrol.FireResult hit = new dev.voidcraft.model.firecontrol.FireResult(9L,
+                dev.voidcraft.model.firecontrol.FireMount.WEAPON, 1,
+                dev.voidcraft.model.firecontrol.FireOutcome.HIT_SHIELD,
+                Optional.empty(), 0, dev.voidcraft.model.firecontrol.FireTargetRelation.DESIGNATED,
+                Optional.of(new ContactToken(TARGET)), Optional.of(ShieldRegion.AFT), 250, true, 0, 0, 0,
+                Optional.empty(), -1, -1, 128);
+        Recorder recorder = new Recorder();
+        TacticalConsolePanel.renderFireFeedback(recorder, LEFT, TOP,
+                dev.voidcraft.client.tactical.FireFeedbackPresentation.lineOf(Optional.of(hit), 60L), CONFIG);
+        TacticalConsolePanel.Slot slot = TacticalConsolePanel.feedbackSlot();
+        assertTrue(slot.y() >= TacticalConsolePanel.box(TacticalSection.Id.WEAPONS).bottom(), slot.toString());
+        assertTrue(slot.y() + TacticalConsolePanel.ROW <= TacticalConsolePanel.box(TacticalSection.Id.ORDNANCE).y(),
+                slot.toString());
+        Drawn value = recorder.lines.stream().filter(line -> line.role() == ConsoleTypography.VALUE)
+                .findFirst().orElseThrow(() -> new AssertionError(recorder.lines.toString()));
+        assertTrue(value.text().startsWith("W1 HIT SHIELD Tgt " + TARGET), value.text());
+        Drawn age = recorder.lines.stream().filter(line -> line.keys().contains("voidcraft.fire.age"))
+                .findFirst().orElseThrow();
+        assertEquals(TOP + slot.y(), value.y());
+        assertTrue(value.x() + value.width() <= age.x(), "the answer is cut short before its age, never under it");
+        assertTrue(age.x() + age.width() <= LEFT + slot.x() + slot.width(), "and the age ends inside the column");
+        assertEquals(ConsolePalette.stateArgb(ConsoleState.NORMAL, CONFIG), value.color(),
+                "a shield hit on the designated contact is drawn as the normal case");
+    }
+
+    @Test
     @DisplayName("the designated contact's lock is drawn by the shared lock indicator, and no other lock is")
     void theTargetLockIsDrawnByTheSharedIndicator() {
         LockTracker locks = tracker(
@@ -440,6 +471,8 @@ class TacticalConsolePanelTest {
     void buttonsFitAndDoNotOverlap() {
         List<TacticalConsolePanel.Slot> slots = new ArrayList<>(List.of(
                 TacticalConsolePanel.fireSlot(), TacticalConsolePanel.launchSlot(),
+                TacticalConsolePanel.weaponCycleSlot(), TacticalConsolePanel.fireAllSlot(),
+                TacticalConsolePanel.launcherCycleSlot(),
                 TacticalConsolePanel.pointDefenseSlot(0), TacticalConsolePanel.pointDefenseSlot(1),
                 TacticalConsolePanel.pointDefenseSlot(2), TacticalConsolePanel.designateSlot(),
                 TacticalConsolePanel.releaseSlot(), TacticalConsolePanel.plotSlot(),
@@ -463,6 +496,73 @@ class TacticalConsolePanelTest {
     }
 
     @Test
+    @DisplayName("every command button's widest label is drawn whole in Minecraft's own font, never scrolled")
+    void everyButtonLabelFitsItsButton() {
+        VanillaFontWidths font = VanillaFontWidths.load();
+        assertEquals(52, font.width("Launch L1"), "the measured font is the game's: 'Launch L1' is 52 pixels");
+        List<String> misfits = new ArrayList<>();
+        for (int slot = 1; slot <= BridgeStationBlockEntity.TACTICAL_WEAPON_SLOTS; slot++) {
+            fit(font, TacticalConsolePanel.fireSlot(),
+                    Component.translatable("voidcraft.tactical.fire_slot", slot), misfits);
+        }
+        for (int slot = 1; slot <= BridgeStationBlockEntity.TACTICAL_LAUNCHER_SLOTS; slot++) {
+            fit(font, TacticalConsolePanel.launchSlot(),
+                    Component.translatable("voidcraft.tactical.launch_slot", slot), misfits);
+        }
+        fit(font, TacticalConsolePanel.weaponCycleSlot(), Component.translatable("voidcraft.tactical.cycle"), misfits);
+        fit(font, TacticalConsolePanel.launcherCycleSlot(), Component.translatable("voidcraft.tactical.cycle"),
+                misfits);
+        fit(font, TacticalConsolePanel.fireAllSlot(), Component.translatable("voidcraft.tactical.fire_all"), misfits);
+        String[] modes = {"off", "auto", "manual"};
+        for (int index = 0; index < modes.length; index++) {
+            fit(font, TacticalConsolePanel.pointDefenseSlot(index),
+                    Component.translatable("voidcraft.tactical.point_defense.button." + modes[index]), misfits);
+        }
+        fit(font, TacticalConsolePanel.designateSlot(), Component.translatable("voidcraft.tactical.designate_next"),
+                misfits);
+        fit(font, TacticalConsolePanel.releaseSlot(), Component.translatable("voidcraft.tactical.release_target"),
+                misfits);
+        for (String key : List.of("voidcraft.tactical.plot.show", "voidcraft.tactical.plot.hide")) {
+            fit(font, TacticalConsolePanel.plotSlot(), Component.translatable(key), misfits);
+        }
+        for (int zoom = ViewZoom.minimum(); zoom <= ViewZoom.maximum(); zoom = ViewZoom.in(zoom)) {
+            fit(font, TacticalConsolePanel.plotSlot(), Component.translatable(OverlayKeys.ZOOM, zoom), misfits);
+            if (zoom == ViewZoom.maximum()) {
+                break;
+            }
+        }
+        for (String key : List.of("voidcraft.tactical.plot.page", "voidcraft.tactical.view.show",
+                "voidcraft.tactical.view.hide")) {
+            fit(font, TacticalConsolePanel.viewSlot(), Component.translatable(key), misfits);
+        }
+        for (ShieldRegion region : ShieldRegion.values()) {
+            fit(font, TacticalConsolePanel.overchargeSlot(region, false),
+                    Component.translatable("voidcraft.tactical.overcharge.nominal_short"), misfits);
+            fit(font, TacticalConsolePanel.overchargeSlot(region, true),
+                    Component.translatable("voidcraft.tactical.overcharge.boost_short"), misfits);
+        }
+        for (ShieldColour colour : ShieldColour.values()) {
+            fit(font, TacticalConsolePanel.shieldColourSlot(), Component.translatable(ShieldColourControl.LABEL_KEY,
+                    Component.translatable(ShieldColourControl.nameKey(colour))), misfits);
+        }
+        fit(font, TacticalConsolePanel.shieldColourSlot(), Component.translatable(ShieldColourControl.LABEL_KEY,
+                Component.translatable(ShieldColourControl.UNKNOWN_KEY)), misfits);
+        assertTrue(misfits.isEmpty(), "labels that would scroll inside their buttons: " + misfits);
+
+        TacticalConsolePanel.Slot last = TacticalConsolePanel.pointDefenseSlot(2);
+        assertTrue(last.x() + last.width() <= TacticalConsolePanel.RIGHT_X + TacticalConsolePanel.COLUMN_WIDTH,
+                "the command bar ends inside the right column");
+    }
+
+    private static void fit(VanillaFontWidths font, TacticalConsolePanel.Slot slot, Component label,
+            List<String> misfits) {
+        String text = resolve(label);
+        if (!font.fits(text, slot.width())) {
+            misfits.add("'" + text + "' is " + font.width(text) + " px in a " + slot.width() + " px button");
+        }
+    }
+
+    @Test
     @DisplayName("Issue #164's plot view covers every section, and its content ends above every command button")
     void thePlotViewFits() {
         TacticalConsolePanel.PlotRegion region = TacticalConsolePanel.plotRegion();
@@ -474,6 +574,8 @@ class TacticalConsolePanelTest {
                 "a full legend page fits: " + region);
         List<TacticalConsolePanel.Slot> live = List.of(
                 TacticalConsolePanel.fireSlot(), TacticalConsolePanel.launchSlot(),
+                TacticalConsolePanel.weaponCycleSlot(), TacticalConsolePanel.fireAllSlot(),
+                TacticalConsolePanel.launcherCycleSlot(),
                 TacticalConsolePanel.pointDefenseSlot(0), TacticalConsolePanel.pointDefenseSlot(1),
                 TacticalConsolePanel.pointDefenseSlot(2), TacticalConsolePanel.designateSlot(),
                 TacticalConsolePanel.releaseSlot(), TacticalConsolePanel.plotSlot(),
@@ -622,6 +724,8 @@ class TacticalConsolePanelTest {
     void textAvoidsButtonsAndTheLockRow() {
         List<TacticalConsolePanel.Slot> slots = new ArrayList<>(List.of(
                 TacticalConsolePanel.fireSlot(), TacticalConsolePanel.launchSlot(),
+                TacticalConsolePanel.weaponCycleSlot(), TacticalConsolePanel.fireAllSlot(),
+                TacticalConsolePanel.launcherCycleSlot(),
                 TacticalConsolePanel.pointDefenseSlot(0), TacticalConsolePanel.pointDefenseSlot(1),
                 TacticalConsolePanel.pointDefenseSlot(2), TacticalConsolePanel.designateSlot(),
                 TacticalConsolePanel.releaseSlot(), TacticalConsolePanel.plotSlot(),

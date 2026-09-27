@@ -388,28 +388,38 @@ final class DevMutations {
             // Right-handed ship axes with the bow at +Z: port is +X, and a turn to port is +Y (ADR-0062).
             case "port" -> translate(1, 0, 0);
             case "starboard" -> translate(-1, 0, 0);
-            case "yawleft" -> yaw(1);
-            case "yawright" -> yaw(-1);
-            case "stop" -> HelmIntent.IDLE;
+            case "yawleft" -> rotate(0, 1, 0);
+            case "yawright" -> rotate(0, -1, 0);
+            // Right-handed: a positive turn about +X drops the bow, about +Z lifts the port side.
+            case "pitchup" -> rotate(-1, 0, 0);
+            case "pitchdown" -> rotate(1, 0, 0);
+            case "rollleft" -> rotate(0, 0, -1);
+            case "rollright" -> rotate(0, 0, 1);
+            case "stop" -> new HelmIntent(
+                    ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                    0.0, AssistFlags.HOVER, false);
             case "estop" -> new HelmIntent(
                     ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
-                    0.0, AssistFlags.NONE, true);
+                    0.0, AssistFlags.HOVER, true);
+            // Not a console key: the stick released with weight support off, as a helm nobody has
+            // touched is. A hull that is flying falls; one on the ground settles onto it.
+            case "idle" -> HelmIntent.IDLE;
             default -> throw new DevCommandException("unknown maneuver '" + maneuver
                     + "'; expected forward, back, up, down, port, starboard, yawleft, yawright,"
-                    + " stop, or estop");
+                    + " pitchup, pitchdown, rollleft, rollright, stop, estop, or idle");
         };
     }
 
     private static HelmIntent translate(double x, double y, double z) {
         return new HelmIntent(
                 new ModelVector(x, y, z), ModelVector.ZERO, Optional.empty(), Optional.empty(),
-                1.0, AssistFlags.NONE, false);
+                1.0, AssistFlags.HOVER, false);
     }
 
-    private static HelmIntent yaw(double amount) {
+    private static HelmIntent rotate(double pitch, double yaw, double roll) {
         return new HelmIntent(
-                ModelVector.ZERO, new ModelVector(0, amount, 0), Optional.empty(), Optional.empty(),
-                1.0, AssistFlags.NONE, false);
+                ModelVector.ZERO, new ModelVector(pitch, yaw, roll), Optional.empty(), Optional.empty(),
+                1.0, AssistFlags.HOVER, false);
     }
 
     private static String describe(PowerResult<?> result) {

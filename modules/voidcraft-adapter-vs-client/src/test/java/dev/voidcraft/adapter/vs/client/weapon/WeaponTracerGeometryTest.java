@@ -842,4 +842,51 @@ class WeaponTracerGeometryTest {
             }
         }
     }
+
+    @Test
+    @DisplayName("ADR-0067: a shot from a ship this client does not render is drawn from the server's world span")
+    void aWorldSpanIsDrawnThroughTheIdentity() {
+        WeaponTracerStyle style = WeaponTracerStyle.beamDefaults();
+        Vector3d viewpoint = new Vector3d(10.0, 70.0, 0.0);
+        WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(new Matrix4d(),
+                new ModelPoint(0.5, 71.5, 3.5), new ModelPoint(0.5, 71.5, 38.0), style, viewpoint, null);
+        assertEquals(new Vector3d(-9.5, 1.5, 3.5), layered.core().origin(), "the muzzle, where the server fired from");
+        assertEquals(new Vector3d(-9.5, 1.5, 38.0), layered.core().endpoint(),
+                "the terminus, where the server resolved the shot to: the beam ends there, not at its reach");
+    }
+
+    @Test
+    @DisplayName("ADR-0067: at 90 m through a 512x288 viewscreen the near-field layers hold pixel floors")
+    void nearFieldLayersHoldAPixelFloorInASmallTarget() {
+        WeaponTracerStyle style = WeaponTracerStyle.beamDefaults();
+        // A 70-degree vertical field of view, drawn into the viewscreen's 288-pixel-high target.
+        double m11 = 1.0 / Math.tan(Math.toRadians(35.0));
+        WeaponTracerGeometry.ScreenSpaceFloor viewscreen =
+                new WeaponTracerGeometry.ScreenSpaceFloor(
+                        m11, 288, WeaponTracerStyle.MIN_DISTANT_RIBBON_HALF_WIDTH_PIXELS);
+        Vector3d viewpoint = new Vector3d(0.0, 0.0, 0.0);
+        ModelPoint origin = new ModelPoint(0.0, -2.0, 4.0);
+        ModelPoint endpoint = new ModelPoint(0.0, -2.0, 94.0);
+        WeaponTracerGeometry.Layered floored = WeaponTracerGeometry.buildLayered(
+                new Matrix4d(), origin, endpoint, style, viewpoint, viewscreen);
+        WeaponTracerGeometry.Layered natural = WeaponTracerGeometry.buildLayered(
+                new Matrix4d(), origin, endpoint, style, viewpoint, null);
+        double far = new Vector3d(0.0, -2.0, 94.0).length();
+        double metresPerPixel = viewscreen.minHalfWidthMetres(far);
+        double glowPixels = floored.glow().right().length() / metresPerPixel;
+        assertTrue(glowPixels >= WeaponTracerStyle.MIN_GLOW_HALF_WIDTH_PIXELS - 1e-9,
+                "the glow is at least " + WeaponTracerStyle.MIN_GLOW_HALF_WIDTH_PIXELS
+                        + " px either side at the far end,"
+                        + " got " + glowPixels);
+        assertTrue(floored.glow().right().length() >= natural.glow().right().length(), "a floor only ever widens");
+        double impactPixels = floored.impactFlash().right().length() / metresPerPixel;
+        assertTrue(impactPixels >= WeaponTracerStyle.MIN_FLASH_HALF_SIZE_PIXELS - 1e-9, "impact flare " + impactPixels);
+        // In a full-height window at the same range the natural glow already exceeds the floor, so
+        // nothing changes there: the floor is a property of the target drawn into, not a restyle.
+        WeaponTracerGeometry.ScreenSpaceFloor window =
+                new WeaponTracerGeometry.ScreenSpaceFloor(
+                        m11, 2160, WeaponTracerStyle.MIN_DISTANT_RIBBON_HALF_WIDTH_PIXELS);
+        assertEquals(natural.glow().right().length(), WeaponTracerGeometry.buildLayered(
+                new Matrix4d(), origin, endpoint, style, viewpoint, window).glow().right().length(), 1e-12);
+    }
 }

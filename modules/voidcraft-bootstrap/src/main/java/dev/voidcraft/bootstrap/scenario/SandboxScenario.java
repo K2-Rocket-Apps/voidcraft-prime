@@ -212,10 +212,11 @@ public final class SandboxScenario implements ScenarioDefinition {
                 SensorTypes.SEARCH_ARRAY, 1,
                 PointDefenseTypes.MOUNT, 1,
                 ThrusterTypes.MAIN_ENGINE, EndeavourHull.MAIN_ENGINES.size(),
-                ThrusterTypes.MANEUVERING_THRUSTER, 6,
+                ThrusterTypes.MANEUVERING_THRUSTER, 18,
+                ThrusterTypes.LIFT_ENGINE, EndeavourHull.LIFT_ENGINES.size(),
                 AtmosphereTypes.LIFE_SUPPORT, EndeavourHull.LIFE_SUPPORT.size(),
                 AtmosphereTypes.AIRLOCK_CONTROLLER, 1,
-                AtmosphereTypes.DOOR, 2,
+                AtmosphereTypes.DOOR, EndeavourHull.OUTER_DOOR.size() + EndeavourHull.INNER_DOOR.size(),
                 HullCameraTypes.HULL_CAMERA, 1);
     }
 
@@ -253,7 +254,9 @@ public final class SandboxScenario implements ScenarioDefinition {
             if (z >= 4.0 && z < 6.0 && y >= 1.5 && y < 4.0 && x >= -6.0 && x < -4.0) {
                 return LOCK;
             }
-            if (z >= 2.0 && z < 7.0 && y >= -1.0 && y < 4.5 && x >= -11.0 && x < -7.0) {
+            // Each doorway counts as the side it opens from: a player standing in the outer door
+            // is still outside, and one standing in the inner door is still inside.
+            if (z >= 2.0 && z < 7.0 && y >= -1.0 && y < 4.5 && x >= -11.0 && x < -6.0) {
                 return OUTSIDE;
             }
             if (z >= 3.0 && z < 7.0 && y >= 1.5 && y < 4.5 && x >= -4.0 && x < -1.0) {
@@ -291,12 +294,13 @@ public final class SandboxScenario implements ScenarioDefinition {
         }
 
         private Zone last = Zone.ELSEWHERE;
+        private AirlockSide destination;
         private long lastRequest = Long.MIN_VALUE / 2;
         private AirlockSide lastSide;
 
         void observe(ScenarioRun run) {
-            if (controller == null || run.lifecycle() != ScenarioLifecycle.RUNNING
-                    || run.elapsedTicks() % KEEPER_PERIOD != 0) {
+            boolean live = run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle() == ScenarioLifecycle.STAGED;
+            if (controller == null || !live || run.elapsedTicks() % KEEPER_PERIOD != 0) {
                 return;
             }
             ScenarioContext ctx = run.context();
@@ -315,23 +319,34 @@ public final class SandboxScenario implements ScenarioDefinition {
                     local.z() - ship.hullOrigin().z()));
             Zone before = last;
             last = now;
+            if (now == Zone.LOCK && before != Zone.LOCK) {
+                // Where someone stepping into the lock is going is decided the moment they step in,
+                // and kept while they stand there: it is the side they did not come from.
+                destination = before == Zone.OUTSIDE ? AirlockSide.INTERIOR
+                        : before == Zone.INSIDE ? AirlockSide.EXTERIOR : null;
+            }
             AirlockSide wanted = switch (now) {
                 case OUTSIDE -> AirlockSide.EXTERIOR;
                 case INSIDE -> AirlockSide.INTERIOR;
-                case LOCK -> before == Zone.OUTSIDE ? AirlockSide.INTERIOR
-                        : before == Zone.INSIDE ? AirlockSide.EXTERIOR : null;
+                case LOCK -> destination;
                 case ELSEWHERE -> null;
             };
             if (wanted == null) {
                 return;
             }
             boolean entered = now != before;
-            boolean idleAgain = !entered && now != Zone.LOCK && idle(ctx, ship)
+            boolean idleAgain = !entered && idle(ctx, ship)
                     && run.elapsedTicks() - lastRequest >= KEEPER_RETRY_TICKS;
-            if (!entered && !idleAgain) {
+            // A door sensor holds a door open while someone stands at it: asking again for the side
+            // it is already open to restarts the airlock's own unlocked hold. Without this the door
+            // resealed five seconds after opening, before a player had climbed the boarding steps.
+            boolean holding = !entered && openTo(ctx, ship, wanted);
+            if (!entered && !idleAgain && !holding) {
                 return;
             }
-            if (!entered && wanted == lastSide && openTo(ctx, ship, wanted)) {
+            if (holding) {
+                Optional<ShipHandle> held = ship.handle(ctx.systems().directory());
+                held.ifPresent(handle -> ctx.systems().airlocks().requestCycle(handle, controller, wanted, ctx.now()));
                 return;
             }
             Optional<ShipHandle> handle = ship.handle(ctx.systems().directory());
