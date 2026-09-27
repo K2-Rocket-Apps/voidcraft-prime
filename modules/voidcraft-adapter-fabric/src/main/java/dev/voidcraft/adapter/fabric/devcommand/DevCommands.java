@@ -196,6 +196,7 @@ public final class DevCommands {
                 .then(inspectNode("atmosphere"))
                 .then(inspectNode("airlock"))
                 .then(inspectNode("hazard"))
+                .then(inspectNode("condition"))
                 .then(inspectNode("power"))
                 .then(inspectNode("reactor"))
                 .then(inspectNode("shield"))

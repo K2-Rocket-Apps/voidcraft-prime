@@ -180,6 +180,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "atmosphere" -> DevInspections.atmosphere(ctx, ship.ship());
             case "airlock" -> DevInspections.airlock(ctx, ship.ship());
             case "hazard" -> DevInspections.hazard(ctx, ship.ship());
+            case "condition" -> DevInspections.condition(ctx, ship.ship());
             case "power" -> DevInspections.power(ctx, ship.ship());
             case "reactor" -> DevInspections.reactor(ctx, ship.ship());
             case "shield" -> DevInspections.shield(ctx, ship.ship());

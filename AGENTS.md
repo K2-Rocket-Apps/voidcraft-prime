@@ -258,6 +258,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [ADR-0049](docs/decisions/0049-pressure-interlock-airlock-cycle-and-exterior-access.md) records the
   interlock's rating, the cycle, the exterior-access policy, and what the manual override cannot
   bypass.
+- `/voidcraftdev inspect condition <ship>` prints ADR-0068's one ship condition as every bridge
+  surface reads it: level, causes, intact-but-unfed equipment and Damage Control's task list. It is
+  how a live run proves a hull went NOMINAL → CRITICAL under damage and back after repair. See
+  [`docs/dev-commands.md`](docs/dev-commands.md) and
+  [ADR-0068](docs/decisions/0068-one-ship-condition-and-honest-damage-control.md).
 - `/voidcraftdev inspect lock <ship>` reports every target lock the crew of one hull are holding:
   the lock's state and the cause that last moved it, what it delivers to guidance, how far an
   acquisition has got, its grace and retention clocks, the interference against it, and the ship

@@ -179,6 +179,37 @@ public final class PlayerDriver {
             }
             case "find":
                 return find(client);
+            case "origin": {
+                // Re-anchors blueprint coordinates on a shipyard cell the server named, for ships
+                // that are not the Endeavour (a fixture plate someone built on by hand).
+                double[] v = numbers(parts, 2, 3);
+                Vec3 at = client.player.position();
+                for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                        new AABBd(at.x - 300, at.y - 64, at.z - 300, at.x + 300, at.y + 64, at.z + 300))) {
+                    AABBic box = ship.getShipAABB();
+                    if (box != null && v[0] >= box.minX() - 1 && v[0] <= box.maxX() + 1 && v[2] >= box.minZ() - 1
+                            && v[2] <= box.maxZ() + 1) {
+                        shipId = ship.getId();
+                        originX = (int) v[0];
+                        originY = (int) v[1];
+                        originZ = (int) v[2];
+                        return "ship " + shipId + " origin " + originX + " " + originY + " " + originZ;
+                    }
+                }
+                return "FAIL no ship holds shipyard cell " + v[0] + " " + v[1] + " " + v[2];
+            }
+            case "inject": {
+                // A developer hull hit at a blueprint cell, sent as the world point the server needs.
+                double[] v = numbers(parts, 2, 4);
+                Vector3d at = world(v[0] + 0.5, v[1] + 0.5, v[2] + 0.5);
+                String command = String.format(Locale.ROOT, "voidcraftdev damage inject here %.2f %.2f %.2f %d",
+                        at.x, at.y, at.z, (int) v[3]);
+                client.getConnection().sendCommand(command);
+                return "sent /" + command;
+            }
+            case "slot":
+                client.player.getInventory().selected = Integer.parseInt(parts[2]);
+                return "slot " + parts[2];
             case "tpship": {
                 double[] v = numbers(parts, 2, 6);
                 Vector3d feet = world(v[0], v[1], v[2]);
@@ -203,10 +234,12 @@ public final class PlayerDriver {
                 return null;
             }
             case "use":
+            case "useabs":
             case "sneakuse": {
                 double[] v = numbers(parts, 2, 3);
                 Direction face = Direction.byName(parts[5]);
-                BlockPos pos = new BlockPos(originX + (int) v[0], originY + (int) v[1], originZ + (int) v[2]);
+                BlockPos pos = "useabs".equals(verb) ? new BlockPos((int) v[0], (int) v[1], (int) v[2])
+                        : new BlockPos(originX + (int) v[0], originY + (int) v[1], originZ + (int) v[2]);
                 Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5,
                         face.getStepZ() * 0.5);
                 client.options.keyShift.setDown("sneakuse".equals(verb));

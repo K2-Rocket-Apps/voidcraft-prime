@@ -77,6 +77,43 @@ final class DevInspections {
         return ctx.airlockInspector().describe(ship);
     }
 
+    /** The most causes and tasks {@link #condition} lists; the rest are counted. */
+    static final int CONDITION_LIST_CAP = 24;
+
+    /**
+     * ADR-0068's one ship condition, read exactly as every bridge surface reads it (the cached
+     * derivation), with the Damage Control task list and the intact equipment left unfed beside it.
+     * It is the command that says why a ship is not NOMINAL, and whether a repair brought it back.
+     */
+    static List<String> condition(DevCommandContext ctx, ShipKey ship) {
+        var conditions = ctx.conditions()
+                .orElseThrow(() -> new DevCommandException("no ship condition is attached on this server"));
+        var condition = conditions.current(ship);
+        List<String> lines = new ArrayList<>();
+        lines.add("condition: " + condition.level() + " at tick " + condition.computedAt() + ", "
+                + condition.causes().size() + " cause(s)");
+        condition.causes().stream().limit(CONDITION_LIST_CAP).forEach(cause -> lines.add("  " + cause.level()
+                + " " + cause.kind() + cause.subject().map(subject -> " " + subject).orElse("")));
+        if (condition.causes().size() > CONDITION_LIST_CAP) {
+            lines.add("  ... " + (condition.causes().size() - CONDITION_LIST_CAP) + " more");
+        }
+        lines.add("unpowered (intact, not fed; no repair task): " + condition.unpowered().size()
+                + (condition.unpoweredOmitted() > 0 ? " (+" + condition.unpoweredOmitted() + " not listed)" : ""));
+        condition.unpowered().forEach(unfed -> lines.add("  " + unfed.type() + " " + unfed.component() + " at "
+                + unfed.cell() + ": " + unfed.reason()));
+        ctx.repairs().ifPresent(repairs -> {
+            var tasks = repairs.damageControlTasks(ship);
+            lines.add("damage control tasks: " + tasks.size());
+            tasks.stream().limit(CONDITION_LIST_CAP).forEach(task -> lines.add("  " + task.kind() + " at "
+                    + task.cell() + task.component().map(key -> " " + key).orElse("")
+                    + String.format(Locale.ROOT, " severity %.2f", task.severity())));
+            if (tasks.size() > CONDITION_LIST_CAP) {
+                lines.add("  ... " + (tasks.size() - CONDITION_LIST_CAP) + " more");
+            }
+        });
+        return lines;
+    }
+
     /** Retained authoritative fires, their causal source, and the derived control tasks. */
     static List<String> hazard(DevCommandContext ctx, ShipKey ship) {
         return ctx.hazardInspector().describe(ship);
