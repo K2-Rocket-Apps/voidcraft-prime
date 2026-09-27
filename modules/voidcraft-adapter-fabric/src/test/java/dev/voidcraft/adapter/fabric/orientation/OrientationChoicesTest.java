@@ -2,7 +2,6 @@ package dev.voidcraft.adapter.fabric.orientation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import dev.voidcraft.domain.propulsion.ThrusterDiscoveryRules;
 import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.BlockFacingAxes;
 import dev.voidcraft.model.space.ModelVector;
@@ -34,7 +33,8 @@ class OrientationChoicesTest {
     @Test
     @DisplayName("a nozzle turned to exhaust astern pushes her toward the bow, as the dialog says")
     void exhaustAsternPushesTowardTheBow() {
-        assertEquals(new ModelVector(0, 0, 1), ThrusterDiscoveryRules.thrustAxisOf(BlockFacing.NORTH));
+        // The exhaust goes where the nozzle faces and the push is opposed (ThrusterDiscoveryRules).
+        assertEquals(new ModelVector(0, 0, 1), BlockFacingAxes.opposedShipLocalAxis(BlockFacing.NORTH));
         assertEquals("stern", OrientationChoices.sideKey(Direction.NORTH, true));
         assertEquals("bow", OrientationChoices.sideKey(Direction.NORTH.getOpposite(), true));
     }
