@@ -254,7 +254,9 @@ public final class SandboxScenario implements ScenarioDefinition {
             if (z >= 4.0 && z < 6.0 && y >= 1.5 && y < 4.0 && x >= -6.0 && x < -4.0) {
                 return LOCK;
             }
-            if (z >= 2.0 && z < 7.0 && y >= -1.0 && y < 4.5 && x >= -11.0 && x < -7.0) {
+            // Each doorway counts as the side it opens from: a player standing in the outer door
+            // is still outside, and one standing in the inner door is still inside.
+            if (z >= 2.0 && z < 7.0 && y >= -1.0 && y < 4.5 && x >= -11.0 && x < -6.0) {
                 return OUTSIDE;
             }
             if (z >= 3.0 && z < 7.0 && y >= 1.5 && y < 4.5 && x >= -4.0 && x < -1.0) {
@@ -329,10 +331,16 @@ public final class SandboxScenario implements ScenarioDefinition {
             boolean entered = now != before;
             boolean idleAgain = !entered && now != Zone.LOCK && idle(ctx, ship)
                     && run.elapsedTicks() - lastRequest >= KEEPER_RETRY_TICKS;
-            if (!entered && !idleAgain) {
+            // A door sensor holds a door open while someone stands at it: asking again for the side
+            // it is already open to restarts the airlock's own unlocked hold. Without this the door
+            // resealed five seconds after opening, before a player had climbed the boarding steps.
+            boolean holding = !entered && now != Zone.LOCK && openTo(ctx, ship, wanted);
+            if (!entered && !idleAgain && !holding) {
                 return;
             }
-            if (!entered && wanted == lastSide && openTo(ctx, ship, wanted)) {
+            if (holding) {
+                Optional<ShipHandle> held = ship.handle(ctx.systems().directory());
+                held.ifPresent(handle -> ctx.systems().airlocks().requestCycle(handle, controller, wanted, ctx.now()));
                 return;
             }
             Optional<ShipHandle> handle = ship.handle(ctx.systems().directory());
