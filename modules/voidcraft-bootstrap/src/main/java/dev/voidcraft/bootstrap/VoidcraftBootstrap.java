@@ -573,12 +573,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ShipAlertFeed.detectedTargets(key -> projectileRegistry.get(key).value(), knowledge),
                 observer -> knowledge.knowledgeOf(observer).map(held -> held.context().ship()));
         ShieldFeedbackTuning shieldFeedback = ShieldFeedbackTuning.defaults();
+        // ADR-0058: what committed damage and shield impacts did to the ships a developer scenario
+        // watches. It records nothing about a ship no run is watching.
+        ScenarioDamageLedger scenarioDamage = new ScenarioDamageLedger();
         ShieldPowerSystem shieldPower = new ShieldPowerSystem(
                 registry, shields, allocation, power, shieldTuning(),
                 ShieldFrequencyTuning.defaults(), shieldFeedback,
                 Optional.of(discovery.journal()),
                 Optional.of(HookFanout.shields(
-                        new ShieldImpactBroadcastHook(server, ships, shields, shieldFeedback), shipAlertFeed)));
+                        new ShieldImpactBroadcastHook(server, ships, shields, shieldFeedback), shipAlertFeed,
+                        scenarioDamage)));
         ships.lifecycle().addLifecycleListener(shieldPower);
         ShieldTickDriver shieldDriver = new ShieldTickDriver(shieldPower);
         DamageState damageState = new DamageState(DamageRuntimeConfig.defaults());
@@ -739,7 +743,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(automationActors);
         WeaponSystem weapons = new WeaponSystem(
                 registry, allocation, damage, ships.state(), ships.blocks(), ships.locator(),
-                Optional.of(new WeaponFireBroadcastHook(server, ships)), automationActors);
+                Optional.of(new WeaponFireBroadcastHook(server, ships)), automationActors, shields.fieldLookup());
         // Issue #26 composes launchers, world-space projectiles, and point defense as three more
         // consumers of the same registry/allocation/damage collaborators WeaponSystem already uses;
         // see the constructors of LauncherSystem (Task 8), ProjectileSystem (Task 9), and
@@ -1259,7 +1263,6 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // ADR-0058: one-command developer scenarios. The manager drives scripted crews through
             // the same gateway and console keys a player uses; the stage is the few world
             // operations no Voidcraft system owns.
-            ScenarioDamageLedger scenarioDamage = new ScenarioDamageLedger();
             damage.addCommitObserver(scenarioDamage);
             VsTestShipFixture scenarioShips = VsTestShipFixture.attachedTo(server);
             ScenarioManager scenarios = new ScenarioManager(

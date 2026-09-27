@@ -638,7 +638,7 @@ final class CascadeHarness {
                 registry, allocation, projectiles, world.state(), automationActors);
         weapons = new WeaponSystem(
                 registry, allocation, damage, world.state(), world.blocks(), world.locator(),
-                Optional.of(weaponFireEvents::add), automationActors);
+                Optional.of(weaponFireEvents::add), automationActors, shields.fieldLookup());
         // Issue #35 and #36's chain, in VoidcraftBootstrap's own order and with its own tunings.
         // Nothing here is a fixture value: the budget, the decay policy, the sweep budget, the
         // scan thresholds, the emission tuning, and the lock tuning are the ones the dedicated

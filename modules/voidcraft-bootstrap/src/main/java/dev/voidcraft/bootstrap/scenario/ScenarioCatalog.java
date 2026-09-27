@@ -11,6 +11,7 @@ public final class ScenarioCatalog {
         return new ScenarioRegistry()
                 .register(new DogfightScenario())
                 .register(new AmbushScenario())
-                .register(new DamageControlScenario());
+                .register(new DamageControlScenario())
+                .register(new ShieldStressScenario());
     }
 }

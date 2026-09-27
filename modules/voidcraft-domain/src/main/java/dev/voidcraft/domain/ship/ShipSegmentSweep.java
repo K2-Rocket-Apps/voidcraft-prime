@@ -2,13 +2,20 @@ package dev.voidcraft.domain.ship;
 
 import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.shield.ShieldClassification;
+import dev.voidcraft.model.shield.ShieldClassifier;
+import dev.voidcraft.model.shield.ShieldFieldGeometry;
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.shield.ShieldResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -81,7 +88,189 @@ public final class ShipSegmentSweep {
         }
     }
 
+    /**
+     * Where a segment first enters a ship's shield field.
+     *
+     * @param ship the ship whose field it is
+     * @param entry the segment parameter in {@code [0, 1]} at which the path crossed into the box
+     * @param exit the segment parameter at which it would leave the box again
+     * @param region the face the path entered through, as the shield classifies a strike there
+     * @param holding whether that face is up and carries charge
+     */
+    public record FieldContact(ShipHandle ship, double entry, double exit, ShieldRegion region, boolean holding) {
+        public FieldContact {
+            Objects.requireNonNull(ship, "ship");
+            Objects.requireNonNull(region, "region");
+        }
+
+        /**
+         * A point just inside the box on the path — half a metre in, or half-way across a corner the
+         * path only clips — so a frame that moved a hair between two reads still puts it in the field.
+         *
+         * @param from the segment start, world space
+         * @param to the segment end, world space
+         * @return the strike point, world space
+         */
+        public WorldPoint strikePoint(WorldPoint from, WorldPoint to) {
+            double length = Math.sqrt(Math.pow(to.x() - from.x(), 2) + Math.pow(to.y() - from.y(), 2)
+                    + Math.pow(to.z() - from.z(), 2));
+            double inside = length <= 0.0 ? 0.0 : Math.min(STRIKE_DEPTH_METRES / length, (exit - entry) / 2.0);
+            double t = entry + inside;
+            return new WorldPoint(from.x() + (to.x() - from.x()) * t, from.y() + (to.y() - from.y()) * t,
+                    from.z() + (to.z() - from.z()) * t);
+        }
+    }
+
+    /** How far inside a field box a strike on it lands; well inside its 1.5 m standoff. */
+    static final double STRIKE_DEPTH_METRES = 0.5;
+
+    /**
+     * How far a field query grows each piece's box, in metres: a field stands off its hull by
+     * {@link ShieldFieldGeometry#FIELD_STANDOFF_METRES} and rounds up to whole cells, so a path can
+     * cross a field without coming within the half-metre margin of the hull's bounding box.
+     */
+    static final double FIELD_MARGIN_METRES = 4.0;
+
     private ShipSegmentSweep() {
+    }
+
+    /**
+     * The first shield field a world-space segment enters, across every ship it passes near.
+     *
+     * <p>A path that starts inside a ship's field — point blank — does not meet that field on the
+     * way out; it finds the ship by its blocks, as it always did.
+     *
+     * @param locator the world-to-ship lookup
+     * @param state each candidate's live frame
+     * @param fields each candidate's field
+     * @param dimension the dimension both endpoints were measured in
+     * @param from the segment start, world space
+     * @param to the segment end, world space
+     * @param consider which ships may be struck at all
+     * @return the first field entry in path order, or empty when the path enters none
+     */
+    public static Optional<FieldContact> firstField(
+            ShipLocatorPort locator,
+            ShipStatePort state,
+            ShieldFieldLookup fields,
+            DimensionKey dimension,
+            WorldPoint from,
+            WorldPoint to,
+            Predicate<ShipKey> consider) {
+        Objects.requireNonNull(fields, "fields");
+        FieldContact best = null;
+        for (ShipHandle handle : candidates(locator, dimension, from, to, FIELD_MARGIN_METRES, consider).values()) {
+            Optional<ShieldFieldLookup.Field> field = fields.fieldOf(handle.ship());
+            if (field.isEmpty()) {
+                continue;
+            }
+            ShipResult<ShipFrame> frame = state.frameOf(handle);
+            if (!frame.isAvailable() || !frame.orElseThrow().isUnitScale()) {
+                continue;
+            }
+            ShipFrame live = frame.orElseThrow();
+            ShieldFieldGeometry box = field.orElseThrow().geometry();
+            ModelPoint a = live.toModel(from);
+            ModelPoint b = live.toModel(to);
+            Optional<double[]> span = slab(a, b, box);
+            if (span.isEmpty() || span.orElseThrow()[0] <= 0.0) {
+                // Missed, or the path starts inside this field.
+                continue;
+            }
+            double entry = span.orElseThrow()[0];
+            if (best != null && best.entry() <= entry) {
+                continue;
+            }
+            WorldVector incoming = new WorldVector(to.x() - from.x(), to.y() - from.y(), to.z() - from.z());
+            WorldPoint at = new WorldPoint(from.x() + incoming.x() * entry, from.y() + incoming.y() * entry,
+                    from.z() + incoming.z() * entry);
+            ShieldResult<ShieldClassification> classified =
+                    ShieldClassifier.classify(box, live, at, Optional.of(incoming), Optional.empty());
+            if (!classified.isAvailable()) {
+                continue;
+            }
+            ShieldRegion region = classified.orElseThrow().region();
+            best = new FieldContact(handle, entry, span.orElseThrow()[1], region,
+                    field.orElseThrow().holding().contains(region));
+        }
+        return Optional.ofNullable(best);
+    }
+
+    /**
+     * The parameters at which a model-space segment enters and leaves an axis-aligned box.
+     *
+     * @return {@code [entry, exit]} inside {@code [0, 1]}, or empty when the segment misses the box
+     */
+    static Optional<double[]> slab(ModelPoint a, ModelPoint b, ShieldFieldGeometry box) {
+        double[] start = {a.x(), a.y(), a.z()};
+        double[] delta = {b.x() - a.x(), b.y() - a.y(), b.z() - a.z()};
+        double[] centre = {box.origin().x(), box.origin().y(), box.origin().z()};
+        double[] half = {box.halfExtents().x(), box.halfExtents().y(), box.halfExtents().z()};
+        double near = 0.0;
+        double far = 1.0;
+        for (int axis = 0; axis < 3; axis++) {
+            double low = centre[axis] - half[axis];
+            double high = centre[axis] + half[axis];
+            if (Math.abs(delta[axis]) < 1.0e-12) {
+                if (start[axis] < low || start[axis] > high) {
+                    return Optional.empty();
+                }
+                continue;
+            }
+            double t1 = (low - start[axis]) / delta[axis];
+            double t2 = (high - start[axis]) / delta[axis];
+            near = Math.max(near, Math.min(t1, t2));
+            far = Math.min(far, Math.max(t1, t2));
+            if (near > far) {
+                return Optional.empty();
+            }
+        }
+        return Optional.of(new double[] {near, far});
+    }
+
+    /**
+     * Every ship whose bounding box meets a segment, grown by a margin.
+     *
+     * @param locator the world-to-ship lookup
+     * @param dimension the dimension
+     * @param from the segment start
+     * @param to the segment end
+     * @param margin metres each piece's box is grown by
+     * @param consider which ships count
+     * @return the candidates, in the order they were met
+     */
+    static Map<ShipKey, ShipHandle> candidates(ShipLocatorPort locator, DimensionKey dimension, WorldPoint from,
+            WorldPoint to, double margin, Predicate<ShipKey> consider) {
+        double pathX = to.x() - from.x();
+        double pathY = to.y() - from.y();
+        double pathZ = to.z() - from.z();
+        double length = Math.sqrt(pathX * pathX + pathY * pathY + pathZ * pathZ);
+        double pieceLength = Math.max(1.0, locator.maxIntersectionEdgeMetres() - 2.0 * margin);
+        int pieces = Math.max(1, (int) Math.ceil(length / pieceLength));
+        Map<ShipKey, ShipHandle> candidates = new LinkedHashMap<>();
+        for (int index = 0; index < pieces; index++) {
+            double start = (double) index / pieces;
+            double end = (double) (index + 1) / pieces;
+            WorldAabb box = new WorldAabb(dimension,
+                    new WorldPoint(
+                            Math.min(from.x() + pathX * start, from.x() + pathX * end) - margin,
+                            Math.min(from.y() + pathY * start, from.y() + pathY * end) - margin,
+                            Math.min(from.z() + pathZ * start, from.z() + pathZ * end) - margin),
+                    new WorldPoint(
+                            Math.max(from.x() + pathX * start, from.x() + pathX * end) + margin,
+                            Math.max(from.y() + pathY * start, from.y() + pathY * end) + margin,
+                            Math.max(from.z() + pathZ * start, from.z() + pathZ * end) + margin));
+            ShipResult<List<ShipHandle>> met = locator.shipsIntersecting(box);
+            if (!met.isAvailable()) {
+                continue;
+            }
+            for (ShipHandle ship : met.orElseThrow()) {
+                if (consider.test(ship.ship())) {
+                    candidates.putIfAbsent(ship.ship(), ship);
+                }
+            }
+        }
+        return candidates;
     }
 
     /**
@@ -113,35 +302,9 @@ public final class ShipSegmentSweep {
         Objects.requireNonNull(from, "from");
         Objects.requireNonNull(to, "to");
         Objects.requireNonNull(consider, "consider");
-        double pathX = to.x() - from.x();
-        double pathY = to.y() - from.y();
-        double pathZ = to.z() - from.z();
-        double length = Math.sqrt(pathX * pathX + pathY * pathY + pathZ * pathZ);
-        double pieceLength = Math.max(1.0, locator.maxIntersectionEdgeMetres() - 2.0 * PIECE_MARGIN_METRES);
-        int pieces = Math.max(1, (int) Math.ceil(length / pieceLength));
-        Map<ShipKey, ShipHandle> candidates = new LinkedHashMap<>();
-        for (int index = 0; index < pieces; index++) {
-            double start = (double) index / pieces;
-            double end = (double) (index + 1) / pieces;
-            WorldAabb box = new WorldAabb(dimension,
-                    new WorldPoint(
-                            Math.min(from.x() + pathX * start, from.x() + pathX * end) - PIECE_MARGIN_METRES,
-                            Math.min(from.y() + pathY * start, from.y() + pathY * end) - PIECE_MARGIN_METRES,
-                            Math.min(from.z() + pathZ * start, from.z() + pathZ * end) - PIECE_MARGIN_METRES),
-                    new WorldPoint(
-                            Math.max(from.x() + pathX * start, from.x() + pathX * end) + PIECE_MARGIN_METRES,
-                            Math.max(from.y() + pathY * start, from.y() + pathY * end) + PIECE_MARGIN_METRES,
-                            Math.max(from.z() + pathZ * start, from.z() + pathZ * end) + PIECE_MARGIN_METRES));
-            ShipResult<List<ShipHandle>> met = locator.shipsIntersecting(box);
-            if (!met.isAvailable()) {
-                continue;
-            }
-            for (ShipHandle ship : met.orElseThrow()) {
-                if (consider.test(ship.ship())) {
-                    candidates.putIfAbsent(ship.ship(), ship);
-                }
-            }
-        }
+        double length = Math.sqrt(Math.pow(to.x() - from.x(), 2) + Math.pow(to.y() - from.y(), 2)
+                + Math.pow(to.z() - from.z(), 2));
+        Map<ShipKey, ShipHandle> candidates = candidates(locator, dimension, from, to, PIECE_MARGIN_METRES, consider);
         int cap = SegmentCellWalk.cellCapFor(length);
         Contact best = null;
         for (ShipHandle handle : candidates.values()) {

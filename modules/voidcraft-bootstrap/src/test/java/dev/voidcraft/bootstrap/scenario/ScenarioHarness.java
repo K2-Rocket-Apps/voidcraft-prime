@@ -370,7 +370,8 @@ final class ScenarioHarness {
                 observer -> knowledge.knowledgeOf(observer).map(held -> held.context().ship()));
         shieldPower = new ShieldPowerSystem(
                 registry, shields, allocation, power, ShieldTuning.defaults(),
-                ShieldFrequencyTuning.defaults(), Optional.of(journal), Optional.of(alertFeed));
+                ShieldFrequencyTuning.defaults(), Optional.of(journal),
+                Optional.of(dev.voidcraft.bootstrap.alert.HookFanout.shields(alertFeed, scenarioDamage)));
         world.lifecycle().addLifecycleListener(shieldPower);
         shieldDriver = new ShieldTickDriver(shieldPower);
         try {
@@ -452,7 +453,7 @@ final class ScenarioHarness {
         automationActors = new ServerAutomationActors(world.directory());
         world.lifecycle().addLifecycleListener(automationActors);
         weapons = new WeaponSystem(registry, allocation, damage, world.state(), world.blocks(), world.locator(),
-                Optional.empty(), automationActors);
+                Optional.empty(), automationActors, shields.fieldLookup());
 
         ShieldSnapshotSource shieldSnapshots = ShieldSnapshotSource.of(shields);
         ComponentTruthContributor componentTruth = new ComponentTruthContributor(registry, SubsystemCatalog.builtIn());

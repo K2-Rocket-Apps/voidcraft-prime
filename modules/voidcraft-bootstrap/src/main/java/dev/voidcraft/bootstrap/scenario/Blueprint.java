@@ -88,6 +88,32 @@ public final class Blueprint {
         return this;
     }
 
+    /**
+     * This blueprint reflected across its origin's {@code x = 0} plane, as its mirror image: every
+     * cell's x negated and every east- or west-facing block turned to face the other way. A ship
+     * built facing {@code +X} becomes the same ship facing {@code -X}.
+     *
+     * @return a new blueprint; this one is unchanged
+     */
+    public Blueprint mirroredX() {
+        Blueprint mirror = new Blueprint();
+        for (Map.Entry<BlockCell, Placement> block : blocks.entrySet()) {
+            BlockCell cell = block.getKey();
+            Placement placement = block.getValue();
+            mirror.blocks.put(new BlockCell(-cell.x(), cell.y(), cell.z()),
+                    new Placement(placement.type(), placement.facing().map(Blueprint::mirrorX)));
+        }
+        return mirror;
+    }
+
+    private static BlockFacing mirrorX(BlockFacing facing) {
+        return switch (facing) {
+            case EAST -> BlockFacing.WEST;
+            case WEST -> BlockFacing.EAST;
+            default -> facing;
+        };
+    }
+
     /** @return every block, in placement order */
     public Map<BlockCell, Placement> blocks() {
         return Collections.unmodifiableMap(blocks);

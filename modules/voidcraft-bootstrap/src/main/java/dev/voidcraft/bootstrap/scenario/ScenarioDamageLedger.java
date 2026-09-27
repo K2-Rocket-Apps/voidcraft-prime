@@ -1,10 +1,15 @@
 package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.domain.damage.DamageCommitObserver;
+import dev.voidcraft.domain.shield.ShieldFailureEffectHook;
+import dev.voidcraft.domain.shield.ShieldFailureEvent;
+import dev.voidcraft.domain.shield.ShieldImpactEvent;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.damage.DamagePlan;
+import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -17,8 +22,13 @@ import java.util.Optional;
  * as a commit observer, told about each plan after it committed. It records counts, never
  * decides anything, and records nothing about a ship no run asked it to watch, so it is bounded by
  * the scenario's own fleet.
+ *
+ * <p>It is also a shield effect hook, beside the alert feed and the impact broadcast, so a scenario
+ * can say what each shot did to a shield in the shield system's own numbers — how much a face
+ * absorbed and whether that hit collapsed it — instead of inferring it from two charge readings a
+ * recharge tick or a recovery may sit between.
  */
-public final class ScenarioDamageLedger implements DamageCommitObserver {
+public final class ScenarioDamageLedger implements DamageCommitObserver, ShieldFailureEffectHook {
 
     /** The most ships watched at once. */
     static final int MAX_WATCHED = 64;
@@ -29,11 +39,46 @@ public final class ScenarioDamageLedger implements DamageCommitObserver {
      * @param plans plans committed
      * @param blocksRemoved cells the plans removed
      * @param componentStrikes components the plans struck
+     * @param cellsDamaged cells whose integrity a plan lowered, destroyed or not; a plan a shield
+     *     absorbed in full commits with none
      * @param lastCause the last plan's cause reference
      * @param lastTick the tick the last plan committed
      */
-    public record Tally(int plans, int blocksRemoved, int componentStrikes, String lastCause, long lastTick) {
-        static final Tally NONE = new Tally(0, 0, 0, "", -1L);
+    public record Tally(int plans, int blocksRemoved, int componentStrikes, int cellsDamaged, String lastCause,
+            long lastTick) {
+        static final Tally NONE = new Tally(0, 0, 0, 0, "", -1L);
+
+        /** @return whether any cell or component has been damaged */
+        public boolean hullTouched() {
+            return blocksRemoved > 0 || componentStrikes > 0 || cellsDamaged > 0;
+        }
+    }
+
+    /**
+     * Committed shield impacts on one ship.
+     *
+     * @param hits impacts the shield system committed
+     * @param absorbed energy the faces absorbed across them
+     * @param collapses impacts that collapsed the face they struck
+     * @param hitsByRegion impacts per face
+     * @param last the most recent impact
+     */
+    public record ShieldTally(int hits, long absorbed, int collapses, Map<ShieldRegion, Integer> hitsByRegion,
+            Optional<ShieldImpactEvent> last) {
+        static final ShieldTally NONE = new ShieldTally(0, 0L, 0, Map.of(), Optional.empty());
+
+        public ShieldTally {
+            hitsByRegion = Map.copyOf(hitsByRegion);
+            Objects.requireNonNull(last, "last");
+        }
+
+        ShieldTally plus(ShieldImpactEvent event) {
+            Map<ShieldRegion, Integer> regions = new EnumMap<>(ShieldRegion.class);
+            regions.putAll(hitsByRegion);
+            regions.merge(event.region(), 1, Integer::sum);
+            return new ShieldTally(hits + 1, absorbed + event.absorbedEnergy(), collapses + (event.collapsed() ? 1 : 0),
+                    regions, Optional.of(event));
+        }
     }
 
     /** The most distinct hit causes remembered per watched ship. */
@@ -41,6 +86,7 @@ public final class ScenarioDamageLedger implements DamageCommitObserver {
 
     private final Map<ShipKey, Tally> watched = new LinkedHashMap<>();
     private final Map<ShipKey, java.util.Set<String>> causes = new LinkedHashMap<>();
+    private final Map<ShipKey, ShieldTally> shieldHits = new LinkedHashMap<>();
 
     /**
      * Starts watching a ship.
@@ -63,6 +109,7 @@ public final class ScenarioDamageLedger implements DamageCommitObserver {
     public void forget(ShipKey ship) {
         watched.remove(Objects.requireNonNull(ship, "ship"));
         causes.remove(ship);
+        shieldHits.remove(ship);
     }
 
     /**
@@ -82,6 +129,27 @@ public final class ScenarioDamageLedger implements DamageCommitObserver {
      */
     public java.util.Set<String> causesOn(ShipKey ship) {
         return java.util.Set.copyOf(causes.getOrDefault(ship, java.util.Set.of()));
+    }
+
+    /**
+     * @param ship a watched ship
+     * @return the shield impacts committed on it since it was first watched; none when unwatched
+     */
+    public ShieldTally shieldTally(ShipKey ship) {
+        return shieldHits.getOrDefault(Objects.requireNonNull(ship, "ship"), ShieldTally.NONE);
+    }
+
+    @Override
+    public void onShieldImpact(ShieldImpactEvent event) {
+        if (watched.containsKey(event.ship())) {
+            shieldHits.merge(event.ship(), ShieldTally.NONE.plus(event), (was, ignored) -> was.plus(event));
+        }
+    }
+
+    @Override
+    public void onShieldFailure(ShieldFailureEvent event) {
+        // Collapses are counted from the impact that caused them; a failure from heat or overcharge
+        // is already announced by the narrator from the committed region state.
     }
 
     /** @return how many ships are watched */
@@ -107,6 +175,7 @@ public final class ScenarioDamageLedger implements DamageCommitObserver {
             seen.add(plan.causeRef());
         }
         watched.put(plan.ship().ship(), new Tally(before.plans() + 1, before.blocksRemoved() + removed,
-                before.componentStrikes() + plan.componentStrikes().size(), plan.causeRef(), tick.tick()));
+                before.componentStrikes() + plan.componentStrikes().size(),
+                before.cellsDamaged() + plan.integrityChanges().size(), plan.causeRef(), tick.tick()));
     }
 }

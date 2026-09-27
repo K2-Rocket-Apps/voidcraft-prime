@@ -24,6 +24,7 @@ import dev.voidcraft.domain.power.PowerTopologyScheduler;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.power.SpanningForestEngine;
 import dev.voidcraft.domain.sensor.KnowledgeLedger;
+import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.shield.ShieldFailureEffectHook;
 import dev.voidcraft.domain.shield.ShieldFailureEvent;
 import dev.voidcraft.domain.shield.ShieldImpactEvent;
@@ -281,6 +282,60 @@ class CrossHullBeamIntegrationTest {
     }
 
     @Test
+    @DisplayName("a charged field stops a beam whose line runs through a hole in the hull")
+    void aChargedFieldStopsABeamDownAHoleInTheHull() {
+        List<ShieldImpactEvent> impacts = new ArrayList<>();
+        Fixture fixture = fixture(Rotation.IDENTITY, Optional.of(recordingInto(impacts)));
+        // Bore the beam's line clean through both layers of the wall: no block stands in its way.
+        fixture.boreTargetLine();
+        fixture.fitTargetEmitter(ShieldRegion.STARBOARD);
+        fixture.chargeTargetShields(ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ);
+        fixture.fire(fixture.readyBeam().key());
+        List<DamageRequest> requests = fixture.resolveAndCommit();
+
+        assertEquals(1, requests.size(), "the field is struck even though no block is");
+        assertEquals(fixture.target(), requests.get(0).ship().ship());
+        assertEquals(1, impacts.size(), "the target's shield records the strike");
+        assertEquals(ShieldRegion.STARBOARD, impacts.get(0).region(),
+                "a beam travelling world -X enters the target's +X face");
+        assertTrue(impacts.get(0).absorbedEnergy() > 0, "the charged face absorbs it: " + impacts.get(0));
+        // The beam is drawn to the field, short of the wall's x=2 face at the shooter's x=-38.
+        WeaponFireEvent event = fixture.fired().get(0);
+        assertTrue(event.hit());
+        assertTrue(event.endpointModel().x() > -38.0, "the tracer stops at the field: " + event.endpointModel());
+        assertTrue(fixture.targetSolid(new BlockCell(1, 2, 2)), "nothing beside the hole is touched");
+    }
+
+    @Test
+    @DisplayName("a face that is down stops nothing: a beam down a hole still passes through")
+    void aDownedFaceLetsABeamThroughAHole() {
+        List<ShieldImpactEvent> impacts = new ArrayList<>();
+        Fixture fixture = fixture(Rotation.IDENTITY, Optional.of(recordingInto(impacts)));
+        fixture.boreTargetLine();
+        fixture.fitTargetEmitter(ShieldRegion.STARBOARD);
+        fixture.collapseTargetShields();
+        fixture.fire(fixture.readyBeam().key());
+        List<DamageRequest> requests = fixture.resolveAndCommit();
+
+        assertTrue(requests.isEmpty(), "no field holds and no block stands on the line: " + requests);
+        assertTrue(impacts.isEmpty());
+        assertFalse(fixture.fired().get(0).hit(), "the beam goes on past the target");
+    }
+
+    private static ShieldFailureEffectHook recordingInto(List<ShieldImpactEvent> impacts) {
+        return new ShieldFailureEffectHook() {
+            @Override
+            public void onShieldFailure(ShieldFailureEvent event) {
+            }
+
+            @Override
+            public void onShieldImpact(ShieldImpactEvent event) {
+                impacts.add(event);
+            }
+        };
+    }
+
+    @Test
     @DisplayName("the struck crew reads the shooter as hostile through the real engine")
     void theStruckCrewReadsTheShooterAsHostile() {
         Fixture fixture = fixture(Rotation.IDENTITY, Optional.empty());
@@ -351,6 +406,7 @@ class CrossHullBeamIntegrationTest {
         ComponentTypeCatalog types = new ComponentTypeCatalog();
         PowerTypes.registerInto(types);
         WeaponTypes.registerInto(types);
+        types.register(ShieldEmitterTypes.emitterDescriptor());
         ComponentRegistry registry = new ComponentRegistry(types);
         PowerNetworkSystem topology = new PowerNetworkSystem(
                 registry, new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
@@ -378,7 +434,7 @@ class CrossHullBeamIntegrationTest {
         List<WeaponFireEvent> fired = new ArrayList<>();
         WeaponSystem weapons = new WeaponSystem(
                 registry, allocation, engine, world.state(), world.blocks(), world.locator(),
-                Optional.of(fired::add), automationActors);
+                Optional.of(fired::add), automationActors, shields.fieldLookup());
         registry.addListener(topology);
         registry.addListener(allocation);
         for (var listener : List.of(topology, allocation, shields, shieldPower, engine)) {
@@ -486,6 +542,40 @@ class CrossHullBeamIntegrationTest {
             BlockCell cell = world.frameOf(request.ship().ship()).toModel(request.impact()).containingCell();
             BlockCell yard = request.ship().ship().equals(target) ? targetYard : shooterYard;
             return cell.offset(-yard.x(), -yard.y(), -yard.z());
+        }
+
+        /** An emitter on the target, associated with one face as a fixture installs it. */
+        void fitTargetEmitter(ShieldRegion region) {
+            ComponentRecord emitter = registry.register(target, ShieldEmitterTypes.EMITTER,
+                    new ComponentPlacement(yard(targetYard, new BlockCell(1, 4, 4)), new ModelVector(1, 0, 0)),
+                    new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL, Optional.empty(),
+                    ComponentCause.FIXTURE, world.tick()).orElseThrow();
+            ShieldBankSnapshot bank = shields.snapshot(target).orElseThrow();
+            shields.setEmitters(target, bank.revision(), region, List.of(emitter.key())).orElseThrow();
+        }
+
+        /** Every face of the target down, as a collapse leaves it. */
+        void collapseTargetShields() {
+            ShieldBankSnapshot bank = shields.snapshot(target).orElseThrow();
+            Map<ShieldRegion, ShieldRegionState> down = new EnumMap<>(ShieldRegion.class);
+            for (ShieldRegion region : ShieldRegion.values()) {
+                ShieldRegionState current = bank.region(region);
+                down.put(region, new ShieldRegionState(
+                        region, 1_000.0, 0.0, true, true, current.frequency(), current.emitters(),
+                        current.heat(), current.overcharge(), current.overchargeStress(), 0, 200,
+                        current.overchargeTargetPermille(), current.targetFrequencyDeciGhz(), 0, 0));
+            }
+            shields.replaceRegions(target, bank.revision(), down).orElseThrow();
+        }
+
+        /** Removes both wall cells on the beam's identity-rotation line, model y=2, z=3. */
+        void boreTargetLine() {
+            world.blocks().commit(new dev.voidcraft.model.block.BlockMutationPlan(handle(target),
+                    new dev.voidcraft.model.block.PlanId(9_001L), List.of(
+                            new dev.voidcraft.model.block.BlockMutation.RemoveBlock(
+                                    yard(targetYard, new BlockCell(0, 2, 3))),
+                            new dev.voidcraft.model.block.BlockMutation.RemoveBlock(
+                                    yard(targetYard, new BlockCell(1, 2, 3)))))).orElseThrow();
         }
 
         boolean targetSolid(BlockCell cell) {

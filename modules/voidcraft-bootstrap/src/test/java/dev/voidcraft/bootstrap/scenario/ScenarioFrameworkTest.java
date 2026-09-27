@@ -180,7 +180,7 @@ class ScenarioFrameworkTest {
         for (String bad : List.of("stop", "list", "status", "Dogfight", "x", "has space", "-lead")) {
             assertThrows(IllegalArgumentException.class, () -> registry.register(script(bad, run -> List.of())), bad);
         }
-        assertEquals(List.of("dogfight", "ambush", "damage-control"),
+        assertEquals(List.of("dogfight", "ambush", "damage-control", "shield-stress"),
                 ScenarioCatalog.builtIn().all().stream().map(ScenarioDefinition::id).toList());
     }
 

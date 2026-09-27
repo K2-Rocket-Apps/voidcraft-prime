@@ -565,6 +565,39 @@ public final class ShieldSystem
     }
 
     /**
+     * Where each ship's field stands and which of its faces would absorb a strike now, for a shot
+     * deciding what its path meets first. A face holds while it has an emitter, is enabled, is not
+     * collapsed and carries charge; a ship with no bank, or with no emitter on any face, has no field
+     * a shot can meet.
+     *
+     * @return the lookup, reading the live banks each time it is asked
+     */
+    public dev.voidcraft.domain.ship.ShieldFieldLookup fieldLookup() {
+        return ship -> {
+            ShieldBankSnapshot bank = banks.get(ship);
+            if (bank == null) {
+                return Optional.empty();
+            }
+            java.util.EnumSet<ShieldRegion> holding = java.util.EnumSet.noneOf(ShieldRegion.class);
+            boolean shielded = false;
+            for (ShieldRegionState state : bank.regions().values()) {
+                // A face without an emitter is the unpowered placeholder every bank starts with,
+                // not a field; it is neither met nor holding.
+                if (state.emitters().isEmpty()) {
+                    continue;
+                }
+                shielded = true;
+                if (state.enabled() && !state.collapsed() && state.charge() > 0.0) {
+                    holding.add(state.region());
+                }
+            }
+            return shielded
+                    ? Optional.of(new dev.voidcraft.domain.ship.ShieldFieldLookup.Field(bank.geometry(), holding))
+                    : Optional.empty();
+        };
+    }
+
+    /**
      * Derived debug faces from the bound frame. Not a source of region assignment.
      *
      * @param ship the incarnation

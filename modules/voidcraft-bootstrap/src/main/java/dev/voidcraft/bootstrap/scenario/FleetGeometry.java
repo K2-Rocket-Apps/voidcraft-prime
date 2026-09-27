@@ -77,11 +77,27 @@ public final class FleetGeometry {
      * @return the world cell of the raider's plate centre
      */
     public static BlockCell raiderPlate(ArenaSite site, WorldPoint aim, double bearingDegrees) {
+        return plateOnBearing(site, aim, bearingDegrees, STANDOFF, RAIDER_SHIFT);
+    }
+
+    /**
+     * Where a ship's plate goes to stand a distance off a point on a bearing.
+     *
+     * @param site the arena
+     * @param aim the point it faces
+     * @param bearingDegrees 0 is due west of the point, 180 due east; positive swings toward
+     *     {@code -Z}
+     * @param standoff metres from the point to the plate
+     * @param shiftZ how far along {@code +Z} to move the plate off that line
+     * @return the world cell of the plate centre
+     */
+    public static BlockCell plateOnBearing(ArenaSite site, WorldPoint aim, double bearingDegrees, double standoff,
+            int shiftZ) {
         double radians = Math.toRadians(bearingDegrees);
-        double dx = -Math.cos(radians) * (STANDOFF + 1.0);
-        double dz = -Math.sin(radians) * (STANDOFF + 1.0);
+        double dx = -Math.cos(radians) * (standoff + 1.0);
+        double dz = -Math.sin(radians) * (standoff + 1.0);
         return new BlockCell((int) Math.floor(aim.x() + dx), site.padY() + 1,
-                (int) Math.floor(aim.z() + dz) + RAIDER_SHIFT);
+                (int) Math.floor(aim.z() + dz) + shiftZ);
     }
 
     /**
@@ -93,6 +109,21 @@ public final class FleetGeometry {
     public static BlockRegion raiderPad(BlockCell plate) {
         return BlockRegion.between(new BlockCell(plate.x() - 15, plate.y() - 1, plate.z() - 18),
                 new BlockCell(plate.x() + 3, plate.y() - 1, plate.z() + 15));
+    }
+
+    /**
+     * The pad a gunboat stands on, around its plate: its hull runs back from its bow mount, so the
+     * pad reaches further behind the plate than ahead of it.
+     *
+     * @param plate the plate's centre cell
+     * @param facingWest whether the gunboat faces {@code -X} (a mirrored hull) rather than {@code +X}
+     * @return the pad volume, one layer under the plate
+     */
+    public static BlockRegion gunboatPad(BlockCell plate, boolean facingWest) {
+        int back = facingWest ? 12 : -12;
+        int ahead = facingWest ? -4 : 4;
+        return BlockRegion.between(new BlockCell(plate.x() + Math.min(back, ahead), plate.y() - 1, plate.z() - 7),
+                new BlockCell(plate.x() + Math.max(back, ahead), plate.y() - 1, plate.z() + 7));
     }
 
     /**

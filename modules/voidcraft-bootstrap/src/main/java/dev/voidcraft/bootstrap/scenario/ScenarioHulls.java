@@ -248,6 +248,192 @@ public final class ScenarioHulls {
         return ship;
     }
 
+    // ------------------------------------------------------------------ the shield-stress rig
+
+    static final BlockTypeId LIGHT_STRIP = new BlockTypeId("voidcraft", "light_strip");
+    static final BlockTypeId STRUCTURAL_RIB = new BlockTypeId("voidcraft", "structural_rib");
+    static final BlockTypeId BELT_ARMOR = new BlockTypeId("voidcraft", "belt_armor");
+
+    /** The Bastion's box: x and z half-widths of its walls, and its roof, relative to its origin. */
+    static final int BASTION_HALF_X = 6;
+    static final int BASTION_HALF_Z = 7;
+    static final int BASTION_ROOF = 9;
+
+    /**
+     * Where an attacker's beam is laid to strike each broadside. The two lines are offset — the port
+     * one forward and high, the starboard one aft and low — so a crater one beam digs never opens a
+     * clear line for the other.
+     */
+    public static final BlockCell BASTION_PORT_AIM = new BlockCell(-BASTION_HALF_X, 6, 1);
+    public static final BlockCell BASTION_STARBOARD_AIM = new BlockCell(BASTION_HALF_X, 5, -2);
+
+    /**
+     * The light face's one emitter, proud of the port wall. Three cells aft of the beam's line and two
+     * below it, and fed from below, so the crater a breaching beam digs along its line does not cut
+     * the emitter's own feed: the face that went down can come back up and go down again.
+     */
+    public static final BlockCell BASTION_PORT_EMITTER = new BlockCell(-BASTION_HALF_X - 1, 3, 3);
+
+    /** The heavy face's two emitters, proud of the starboard wall either side of the beam's line. */
+    public static final List<BlockCell> BASTION_STARBOARD_EMITTERS = List.of(
+            new BlockCell(BASTION_HALF_X + 1, 3, 3), new BlockCell(BASTION_HALF_X + 1, 3, -3));
+
+    public static final BlockCell BASTION_FORWARD_EMITTER = new BlockCell(0, 3, BASTION_HALF_Z + 1);
+    public static final BlockCell BASTION_AFT_EMITTER = new BlockCell(0, 3, -BASTION_HALF_Z - 1);
+    public static final BlockCell BASTION_DORSAL_EMITTER = new BlockCell(0, BASTION_ROOF + 1, 0);
+
+    /** Four auxiliary generators aft, well off both beams' lines: 256 W for six emitters' 24 W. */
+    public static final List<BlockCell> BASTION_GENERATORS = List.of(
+            new BlockCell(-3, 2, -5), new BlockCell(-2, 2, -5), new BlockCell(2, 2, -5), new BlockCell(3, 2, -5));
+
+    /**
+     * The shield-stress target: a thirteen-by-fifteen plated hull with an uneven shield. Its port
+     * face has one emitter and its starboard face two, so the same beam drains one face and not the
+     * other; forward, aft and dorsal have one each so every face a watcher flies past is lit.
+     *
+     * <p>It carries no crew and no weapon. Its power is four auxiliary generators rather than warp
+     * cores, so nothing has to cap them (#241) and nobody has to sit aboard: whatever the field does
+     * under fire is the shield system recharging from a steady supply. The walls are hull plating,
+     * which a beam that has come through a downed face breaches, so the only way a block comes off
+     * this hull is through a face that has collapsed.
+     *
+     * <p>Its broadsides are Issue #134's armour stack — hull plating over two layers of belt armour —
+     * and its core is solid stone rather than a room. A shot is weighed against the shield where it
+     * first strikes a block, so a hollow or thinly built hull lets a beam that breached one wall
+     * bore through the whole ship (a 250 beam clears plating and nine cells of stone), and every
+     * later beam then passes down that clear line without striking anything, shield included. Belt
+     * armour costs 520 a cell to defeat, so each beam that comes through the downed face chips the
+     * crater a little deeper instead, which is also what a watcher expects to see.
+     *
+     * @return the blueprint, relative to the plate centre: {@code y = 0} is the plate layer
+     */
+    public static Blueprint bastion() {
+        int hx = BASTION_HALF_X;
+        int hz = BASTION_HALF_Z;
+        Blueprint ship = new Blueprint();
+        for (int x : new int[] {-hx, hx}) {
+            for (int z : new int[] {-hz, hz}) {
+                ship.set(new BlockCell(x, 0, z), STONE);
+            }
+        }
+        ship.fill(new BlockCell(-hx, 1, -hz), new BlockCell(hx, BASTION_ROOF, hz), PLATING);
+        for (int x = -hx + 1; x <= hx - 1; x++) {
+            for (int y = 2; y <= BASTION_ROOF - 1; y++) {
+                for (int z = -hz + 1; z <= hz - 1; z++) {
+                    ship.clear(new BlockCell(x, y, z));
+                }
+            }
+        }
+        ship.fill(new BlockCell(-hx + 3, 3, -hz + 2), new BlockCell(hx - 3, BASTION_ROOF - 2, hz - 2), STONE);
+        for (int x : new int[] {-hx + 1, -hx + 2, hx - 2, hx - 1}) {
+            ship.fill(new BlockCell(x, 3, -hz + 1), new BlockCell(x, BASTION_ROOF - 1, hz - 1), BELT_ARMOR);
+        }
+        // Ribs up each corner and a light band round the roofline, so the hull reads as built.
+        for (int x : new int[] {-hx, hx}) {
+            for (int z : new int[] {-hz, hz}) {
+                ship.fill(new BlockCell(x, 1, z), new BlockCell(x, BASTION_ROOF, z), STRUCTURAL_RIB);
+            }
+        }
+        for (int x = -hx + 1; x <= hx - 1; x++) {
+            ship.set(new BlockCell(x, BASTION_ROOF - 1, -hz), LIGHT_STRIP);
+            ship.set(new BlockCell(x, BASTION_ROOF - 1, hz), LIGHT_STRIP);
+        }
+        // A conduit ring on the deck just inside the walls, which every emitter's feed rises from.
+        int rx = hx - 1;
+        int rz = hz - 1;
+        for (int x = -rx; x <= rx; x++) {
+            ship.set(new BlockCell(x, 2, -rz), PowerTypes.CONDUIT_BLOCK);
+            ship.set(new BlockCell(x, 2, rz), PowerTypes.CONDUIT_BLOCK);
+        }
+        for (int z = -rz; z <= rz; z++) {
+            ship.set(new BlockCell(-rx, 2, z), PowerTypes.CONDUIT_BLOCK);
+            ship.set(new BlockCell(rx, 2, z), PowerTypes.CONDUIT_BLOCK);
+        }
+        for (BlockCell generator : BASTION_GENERATORS) {
+            ship.set(generator, PowerTypes.GENERATOR_BLOCK);
+        }
+        // Each broadside emitter: a riser off the ring, a conduit through the wall, the emitter.
+        List<BlockCell> broadside = new java.util.ArrayList<>(BASTION_STARBOARD_EMITTERS);
+        broadside.add(BASTION_PORT_EMITTER);
+        for (BlockCell emitter : broadside) {
+            int inward = emitter.x() < 0 ? 1 : -1;
+            ship.set(new BlockCell(emitter.x() + inward * 2, emitter.y(), emitter.z()), PowerTypes.CONDUIT_BLOCK);
+            ship.set(new BlockCell(emitter.x() + inward, emitter.y(), emitter.z()), PowerTypes.CONDUIT_BLOCK);
+            ship.set(emitter, ShieldEmitterTypes.EMITTER_BLOCK);
+        }
+        for (BlockCell emitter : List.of(BASTION_FORWARD_EMITTER, BASTION_AFT_EMITTER)) {
+            int inward = emitter.z() < 0 ? 1 : -1;
+            ship.set(new BlockCell(0, emitter.y(), emitter.z() + inward * 2), PowerTypes.CONDUIT_BLOCK);
+            ship.set(new BlockCell(0, emitter.y(), emitter.z() + inward), PowerTypes.CONDUIT_BLOCK);
+            ship.set(emitter, ShieldEmitterTypes.EMITTER_BLOCK);
+        }
+        // The dorsal emitter's feed: up from the aft ring to the deckhead, forward, and through the
+        // roof — clear of both broadside beams' line at y = 5.
+        for (int y = 3; y <= BASTION_ROOF - 1; y++) {
+            ship.set(new BlockCell(0, y, -rz), PowerTypes.CONDUIT_BLOCK);
+        }
+        for (int z = -rz; z <= 0; z++) {
+            ship.set(new BlockCell(0, BASTION_ROOF - 1, z), PowerTypes.CONDUIT_BLOCK);
+        }
+        ship.set(new BlockCell(0, BASTION_ROOF, 0), PowerTypes.CONDUIT_BLOCK);
+        ship.set(BASTION_DORSAL_EMITTER, ShieldEmitterTypes.EMITTER_BLOCK);
+        return ship;
+    }
+
+    /**
+     * A gunboat that faces {@code +X}: a beam turret on its bow, two warp cores, and a Tactical and
+     * an Engineering console in a plated cabin. {@link Blueprint#mirroredX()} turns it to face
+     * {@code -X}.
+     *
+     * <p>The turret stands where {@link FleetGeometry#raiderLayout} says its line meets the aim
+     * point, so its fixed axis runs through the middle of the broadside it is laid on. A beam is a
+     * ray along that axis; a torpedo would steer, and a spinal shot (4000) would take a whole face at
+     * once. A beam's 250 is a quarter of an emitter, and its own heat limits it to about one shot
+     * every two seconds once hot, which is the controlled rate the stress test wants.
+     *
+     * @param layout where the turret stands, plate-relative
+     * @return the blueprint, relative to the plate centre
+     */
+    public static Blueprint gunboat(RaiderLayout layout) {
+        int ly = layout.launcherY();
+        int lz = layout.launcherZ();
+        int top = Math.max(ly + 1, 5);
+        int back = -9;
+        Blueprint ship = new Blueprint();
+        for (int x : new int[] {back, 0}) {
+            for (int z : new int[] {lz - 3, lz + 3}) {
+                ship.set(new BlockCell(x, 0, z), STONE);
+            }
+        }
+        ship.fill(new BlockCell(back, 1, lz - 3), new BlockCell(0, top, lz + 3), PLATING);
+        for (int x = back + 1; x <= -1; x++) {
+            for (int y = 2; y <= top - 1; y++) {
+                for (int z = lz - 2; z <= lz + 2; z++) {
+                    ship.clear(new BlockCell(x, y, z));
+                }
+            }
+        }
+        // A tapered nose below and above the turret, and a light band down each flank.
+        ship.fill(new BlockCell(1, 1, lz - 1), new BlockCell(1, ly - 1, lz + 1), PLATING);
+        for (int x = back + 1; x <= -1; x++) {
+            ship.set(new BlockCell(x, top - 1, lz - 3), LIGHT_STRIP);
+            ship.set(new BlockCell(x, top - 1, lz + 3), LIGHT_STRIP);
+        }
+        ship.set(new BlockCell(-6, 2, lz), PowerTypes.REACTOR_CORE_BLOCK);
+        ship.set(new BlockCell(-6, 2, lz + 1), PowerTypes.REACTOR_CORE_BLOCK);
+        for (int x = -5; x <= -1; x++) {
+            ship.set(new BlockCell(x, 2, lz), PowerTypes.CONDUIT_BLOCK);
+        }
+        for (int y = 3; y <= ly; y++) {
+            ship.set(new BlockCell(-1, y, lz), PowerTypes.CONDUIT_BLOCK);
+        }
+        ship.set(new BlockCell(0, ly, lz), PowerTypes.CONDUIT_BLOCK);
+        ship.set(new BlockCell(1, ly, lz), WeaponTypes.BEAM_MOUNT_BLOCK, BlockFacing.EAST);
+        ship.set(new BlockCell(-3, 2, lz - 2), TACTICAL_CONSOLE, BlockFacing.EAST);
+        ship.set(new BlockCell(-7, 2, lz - 2), ENGINEERING_CONSOLE, BlockFacing.WEST);
+        return ship;
+    }
+
     private ScenarioHulls() {
     }
 }

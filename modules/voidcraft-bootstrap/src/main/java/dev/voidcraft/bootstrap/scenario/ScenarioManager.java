@@ -202,6 +202,10 @@ public final class ScenarioManager {
         ctx.site().ifPresent(site -> lines.add("Arena: " + site));
         if (!ctx.ships().isEmpty()) {
             lines.add("Ships: " + String.join(", ", ctx.ships().stream().map(ScenarioShip::toString).toList()));
+            ScenarioReadouts read = new ScenarioReadouts(systems);
+            for (ScenarioShip ship : ctx.ships()) {
+                lines.add("  " + ship.name() + " shields: " + read.shieldSummary(ship.key()));
+            }
         }
         for (CrewSeat seat : ctx.crew().seats()) {
             lines.add("  crew " + seat + (ctx.crew().seated(seat) ? " seated" : " NOT SEATED")

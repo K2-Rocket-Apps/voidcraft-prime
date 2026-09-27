@@ -552,9 +552,8 @@ public final class CombatSteps {
         Holder<Set<ProjectileKey>> inFlight = new Holder<>();
         Holder<Long> resolvedAt = new Holder<>();
         Holder<Double> launchRange = new Holder<>();
-        String weapon = torpedo ? "torpedo" : "spinal mount";
         return ScenarioStep.of(ScenarioLifecycle.RUNNING, label,
-                side + "'s gunner to " + (torpedo ? "launch a torpedo at " : "fire the spinal mount at ") + target,
+                side + "'s gunner to " + (torpedo ? "launch a torpedo at " : "fire the primary weapon at ") + target,
                 READY_TIMEOUT + FLIGHT_TIMEOUT,
                 run -> {
                     press.value = null;
@@ -593,7 +592,7 @@ public final class CombatSteps {
                             return StepOutcome.CONTINUE;
                         }
                         if (drained.orElseThrow().status() != CommandStatus.APPLIED) {
-                            return StepOutcome.fail(side + "'s " + weapon + " press was "
+                            return StepOutcome.fail(side + "'s " + weaponName(ctx, side, torpedo) + " press was "
                                     + drained.orElseThrow().status()
                                     + drained.orElseThrow().reason().map(code -> " " + code).orElse(""));
                         }
@@ -614,7 +613,8 @@ public final class CombatSteps {
                                     side, target, launchRange.value));
                         } else {
                             side.weapon(ctx).ifPresent(mount -> side.causes.add("weapon:" + mount));
-                            run.beat(side + ": spinal mount FIRED at " + target);
+                            // The shot's result line names the shooter, so the press is a log line.
+                            run.note(side + ": " + weaponName(ctx, side, false) + " FIRED at " + target);
                         }
                         resolvedAt.value = run.elapsedTicks();
                         return follow ? StepOutcome.CONTINUE : StepOutcome.DONE;
@@ -633,18 +633,28 @@ public final class CombatSteps {
                         return StepOutcome.CONTINUE;
                     }
                     Impact after = Impact.read(read, victim);
-                    String line = before.value.describe(target.name(), after);
+                    String line = side + " " + weaponName(ctx, side, torpedo) + " -> "
+                            + before.value.describe(target.name(), after);
                     if (!after.touched(before.value)) {
-                        // Say what the frames can: a fixed mount's line leaves its target when
-                        // either hull has turned or slid since the geometry was laid out. With no
-                        // drift, a beam has usually gone down the tunnel an earlier shot cut.
-                        List<String> drift = new ArrayList<>();
-                        for (CrewedShip each : List.of(side, target)) {
-                            ScenarioShip built = each.ship(ctx);
-                            read.frame(built).flatMap(built::driftSinceFitted).ifPresent(drift::add);
+                        // A face that is down stops nothing, so a beam whose line runs down a
+                        // crater earlier shots cut through that face meets nothing at all. A charged
+                        // face would have stopped it at the field.
+                        boolean faceDown = after.regions().values().stream()
+                                .anyMatch(state -> state.collapsed() && !state.emitters().isEmpty());
+                        if (faceDown && !torpedo) {
+                            line += " - the beam went through the downed face and down a clear line earlier hits"
+                                    + " cut through the hull";
+                        } else {
+                            // Say what the frames can: a fixed mount's line leaves its target when
+                            // either hull has turned or slid since the geometry was laid out.
+                            List<String> drift = new ArrayList<>();
+                            for (CrewedShip each : List.of(side, target)) {
+                                ScenarioShip built = each.ship(ctx);
+                                read.frame(built).flatMap(built::driftSinceFitted).ifPresent(drift::add);
+                            }
+                            line += " - the shot touched nothing on its line"
+                                    + (drift.isEmpty() ? "" : " (" + String.join("; ", drift) + ")");
                         }
-                        line += " - the shot touched nothing on its line"
-                                + (drift.isEmpty() ? "" : " (" + String.join("; ", drift) + ")");
                     }
                     run.beat(line);
                     return StepOutcome.DONE;
@@ -668,19 +678,39 @@ public final class CombatSteps {
     }
 
     /**
+     * What a ship fires, as a watcher would name it.
+     *
+     * @param ctx the context
+     * @param side the firing ship
+     * @param torpedo whether it is the launcher rather than the primary weapon
+     * @return {@code torpedo}, {@code beam} or {@code spinal mount}
+     */
+    static String weaponName(ScenarioContext ctx, CrewedShip side, boolean torpedo) {
+        if (torpedo) {
+            return "torpedo";
+        }
+        return side.weapon(ctx)
+                .flatMap(mount -> new ScenarioReadouts(ctx.systems()).component(side.ship(ctx).key(), mount))
+                .map(record -> record.typeId().equals(dev.voidcraft.domain.weapon.WeaponTypes.BEAM_MOUNT) ? "beam"
+                        : "spinal mount")
+                .orElse("weapon");
+    }
+
+    /**
      * A target's shield bank and hull at one moment, to report what a shot changed.
      *
      * @param regions every region
      * @param lastHit the bank's last committed hit
+     * @param shieldTally the shield impacts committed so far, with what each face absorbed
      * @param tally committed damage so far
      */
     record Impact(Map<ShieldRegion, ShieldRegionState> regions, Optional<ShieldHitResult> lastHit,
-            ScenarioDamageLedger.Tally tally) {
+            ScenarioDamageLedger.ShieldTally shieldTally, ScenarioDamageLedger.Tally tally) {
 
         static Impact read(ScenarioReadouts read, ShipKey ship) {
             Map<ShieldRegion, ShieldRegionState> regions = new EnumMap<>(ShieldRegion.class);
             read.shields(ship).ifPresent(bank -> regions.putAll(bank.regions()));
-            return new Impact(regions, read.lastShieldHit(ship), read.damage(ship));
+            return new Impact(regions, read.lastShieldHit(ship), read.shieldTally(ship), read.damage(ship));
         }
 
         /**
@@ -690,34 +720,84 @@ public final class CombatSteps {
         boolean touched(Impact before) {
             return !lastHit.equals(before.lastHit)
                     || tally.blocksRemoved() != before.tally.blocksRemoved()
-                    || tally.componentStrikes() != before.tally.componentStrikes();
+                    || tally.componentStrikes() != before.tally.componentStrikes()
+                    || tally.cellsDamaged() != before.tally.cellsDamaged();
         }
 
+        /**
+         * What a shot did, in the shield system's and damage engine's own numbers: which face took
+         * it, how much that face absorbed, whether the hit collapsed it, where its charge stands as
+         * a share of its capacity, and whether anything reached the hull.
+         */
         String describe(String target, Impact after) {
             StringBuilder line = new StringBuilder(target).append(": ");
             Optional<ShieldHitResult> hit = after.lastHit.filter(result -> !after.lastHit.equals(lastHit));
+            int hits = after.shieldTally.hits() - shieldTally.hits();
+            long absorbed = after.shieldTally.absorbed() - shieldTally.absorbed();
+            int collapses = after.shieldTally.collapses() - shieldTally.collapses();
             if (hit.isPresent()) {
                 ShieldRegion region = hit.orElseThrow().region();
                 ShieldRegionState was = regions.get(region);
                 ShieldRegionState now = after.regions.get(region);
-                line.append(region).append(" shield hit");
-                if (was != null && now != null) {
-                    line.append(String.format(Locale.ROOT, " (%.0f -> %.0f", was.charge(), now.charge()));
-                    line.append(now.collapsed() && !was.collapsed() ? ", COLLAPSED)"
-                            : now.collapsed() ? ", already down)" : ")");
+                line.append(region).append(" shield");
+                if (hits > 1) {
+                    line.append(" took ").append(hits).append(" hits,");
+                }
+                if (absorbed > 0) {
+                    line.append(" absorbed ").append(absorbed);
+                } else {
+                    line.append(" absorbed nothing");
+                }
+                if (collapses > 0) {
+                    line.append(" and COLLAPSED");
+                } else if (was != null && was.collapsed()) {
+                    line.append(" (face already down)");
+                }
+                if (now != null) {
+                    line.append(state(now));
                 }
             } else {
                 line.append("no shield contact");
             }
             int blocks = after.tally.blocksRemoved() - tally.blocksRemoved();
             int strikes = after.tally.componentStrikes() - tally.componentStrikes();
+            int chipped = after.tally.cellsDamaged() - tally.cellsDamaged();
             if (blocks > 0 || strikes > 0) {
-                line.append("; hull damage: ").append(blocks).append(" blocks destroyed, ")
+                line.append("; through to the hull: ").append(blocks).append(" blocks destroyed, ")
                         .append(strikes).append(" components struck");
+            } else if (chipped > 0) {
+                line.append("; through to the hull: armour chipped, no block destroyed");
             } else {
                 line.append("; no hull damage committed");
             }
             return line.toString();
+        }
+
+        /**
+         * One face's standing after a shot, as a watcher reads it.
+         *
+         * @param state the face
+         * @return {@code " - now 750/1000 (75%)"}, or that it is down and how long until it recovers
+         */
+        static String state(ShieldRegionState state) {
+            return (state.collapsed() || state.capacity() <= 0.0 ? " - " : " - now ") + standing(state);
+        }
+
+        /**
+         * One face's standing: its charge against its capacity, or that it is down.
+         *
+         * @param state the face
+         * @return {@code "750/1000 (75%)"}, {@code "DOWN, 7.5 s to recovery"} or {@code "no emitters"}
+         */
+        static String standing(ShieldRegionState state) {
+            if (state.collapsed()) {
+                return String.format(Locale.ROOT, "DOWN, %.1f s to recovery", state.recoveryTicksRemaining() / 20.0);
+            }
+            if (state.capacity() <= 0.0) {
+                return "no emitters";
+            }
+            return String.format(Locale.ROOT, "%.0f/%.0f (%.0f%%)", state.charge(), state.capacity(),
+                    100.0 * state.charge() / state.capacity());
         }
     }
 
