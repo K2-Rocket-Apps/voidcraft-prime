@@ -47,7 +47,7 @@ one gravity straight up in the world, on top of whatever the key asks for, so:
 
 - **Up** from rest on a pad lifts her straight off — no forward speed needed — as long as she has
   something that pushes up (the Endeavour has twenty-four ventral lift engines in her keel,
-  `voidcraft:lift_engine`, 60 MN against about 31 MN of weight).
+  `voidcraft:lift_engine`, 60 MN against about 24.5 MN of weight).
 - **All Stop** centres the stick and holds her altitude; **Down** lets gravity take her down (nothing
   pushes down); **Emergency Stop** damps her to rest in the air.
 - A pilot who stands up from the Helm leaves a flying ship **holding station** (stick centred,

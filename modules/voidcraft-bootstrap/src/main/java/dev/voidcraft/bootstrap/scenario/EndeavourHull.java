@@ -39,7 +39,7 @@ import java.util.List;
  *   <li><b>Engineering</b> ({@code z = -14..-1}): a two-core warp core round a conduit column, the
  *       storage bank behind a breaker, and a second Engineering console.
  *   <li><b>Outside</b>: a tapered nose carrying the beam turret, the torpedo launcher and its two
- *       magazines, both sensor arrays and the hull camera; four main engines aft; sixteen lift
+ *       magazines, both sensor arrays and the hull camera; four main engines aft; twenty-four lift
  *       engines in her keel that carry her weight and let her lift straight off her pad; eighteen
  *       maneuvering thrusters for turning, strafing and backing; one shield emitter on each of the
  *       six faces; and a point-defense mount on the dorsal spine.
@@ -153,13 +153,14 @@ public final class EndeavourHull {
 
     /**
      * The ventral lift engines: twenty-four lift-engine blocks set into her keel, nozzles down, in
-     * four rows of six either side of the conduits that feed them — two rows under engineering
-     * ({@code z = -5, -3}, astride the {@code z = -4} branch) and two under the bridge ({@code z =
-     * 12, 14}, astride the {@code z = 13} branch), at {@code x = ±1, ±3, ±5}. The rows sit either
-     * side of her centre of mass (about {@code z = 4}) so the allocator can hold her level, and
-     * spread port and starboard so it can roll her. At 2.5 MN each they give 60 MN against a weight
-     * of about 31 MN (her 2,370 blocks at the 1.3 t a block Valkyrien Skies weighs them): she lifts
-     * off at about nine metres per second squared and hovers at about half throttle.
+     * four rows either side of the conduits that feed them — two under engineering ({@code z = -5}
+     * with eight, {@code z = -3} with six, astride the {@code z = -4} branch) and two under the
+     * bridge ({@code z = 12} with four, {@code z = 14} with six, astride the {@code z = 13} branch),
+     * every row mirrored port and starboard so the allocator can roll her. The counts put the
+     * bank's centre at {@code z = 3.08}, on her centre of mass: Valkyrien Skies weighs her at
+     * 2,499,300 kg with its centre near {@code z = 3.1}, where six even rows ({@code z = 4.5})
+     * flat out made 86 MN m of pitch and put her on her back. At 2.5 MN each they give 60 MN
+     * against a weight of about 24.5 MN: she lifts off briskly and hovers at under half throttle.
      *
      * <p>They sit in the deck layer ({@code y = 1}), a block above the pad, so they never touch
      * the ground: every foot on the pad drags against a turn (ADR-0062 D5), and the skids stay her
@@ -185,9 +186,15 @@ public final class EndeavourHull {
 
     private static List<BlockCell> liftEngines() {
         List<BlockCell> cells = new ArrayList<>();
-        for (int z : new int[] {-5, -3, 12, 14}) {
-            for (int x : new int[] {-5, -3, -1, 1, 3, 5}) {
-                cells.add(new BlockCell(x, 1, z));
+        int[][] rows = {
+            {-5, -6, -5, -3, -1, 1, 3, 5, 6},
+            {-3, -5, -3, -1, 1, 3, 5},
+            {12, -5, -3, 3, 5},
+            {14, -5, -3, -1, 1, 3, 5},
+        };
+        for (int[] row : rows) {
+            for (int i = 1; i < row.length; i++) {
+                cells.add(new BlockCell(row[i], 1, row[0]));
             }
         }
         return List.copyOf(cells);

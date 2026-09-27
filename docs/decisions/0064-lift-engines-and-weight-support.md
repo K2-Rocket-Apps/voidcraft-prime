@@ -26,10 +26,24 @@ allocator correctly returned zero throttle, `INFEASIBLE`. Two further defects sa
   2.5 MN, no alignment cone, facing = exhaust (ADR-0046). Its family is `MAIN_ENGINE` for plume and
   presentation. It is a separate type rather than a main engine turned over, because a cone is exactly
   wrong for an engine whose job is holding the hull up under every maneuver.
-- **D2. The Endeavour carries twenty-four** in her keel, in four rows of six astride the branch
-  conduits either side of her centre of mass (`EndeavourHull.LIFT_ENGINES`): 60 MN against about
-  31 MN, flush in the deck layer so they never touch the pad (ADR-0062 D5: feet on the pad resist
-  turns).
+- **D2. The Endeavour carries twenty-four** in her keel, in four rows astride the branch conduits
+  either side of her centre of mass (`EndeavourHull.LIFT_ENGINES`): 60 MN against about 24.5 MN,
+  flush in the deck layer so they never touch the pad (ADR-0062 D5: feet on the pad resist turns).
+  The rows carry 8 and 6 engines aft and 4 and 6 forward, mirrored port and starboard, so the bank's
+  centre is `z = 3.08`, on her centre of mass as Valkyrien Skies weighs her (2,499,300 kg, centre
+  near `z = 3.1`). The first layout, four even rows of six, centred at `z = 4.5`; flat out on a live
+  server that was 86 MN·m of pitch, and she went over on her back and fell. The in-process test now
+  weighs her by her own blocks at the measured 1,055 kg a block instead of the fake engine's plate.
+- **D2a. A saturated demand holds attitude before force.** `ControlAllocator.allocateAttitudeFirst`
+  (what `PropulsionSystem` now calls) answers a `SATURATED` demand by scaling its force back along
+  its own direction, torque untouched, to the largest share whose torque error is no worse than
+  holding attitude alone leaves (eight bisection steps). The plain least-squares residual weighs a
+  newton-metre against the hull's summed thrust × arm, which on a 40 m hull makes an unwanted pitch
+  cheap next to a missing newton, so it kept every engine at full and tipped her over. A layout that
+  cannot push without turning at all (one off-centre nozzle) would be scaled to nothing, so when the
+  attitude-holding force is under a quarter of what the plain trade delivers the plain trade is
+  answered, and such ships fly as before. Demands that are met, or unmet without saturating, are
+  answered exactly as before.
 - **D3. Weight support is an assist, carried apart from the maneuver.** `AssistFlags.hover` asks for
   one gravity straight up in the world (converted onto ship axes each tick) as
   `AccelerationRequest.supportMetresPerSecondSquared`. It is force the actuators must find — it is in

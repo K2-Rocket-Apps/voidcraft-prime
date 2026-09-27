@@ -236,7 +236,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         Wrench demand = request.demandedWrench(kinematics.mass(), kinematics.momentOfInertia());
         AllocationSettings settings = AllocationSettings.scaledTo(
                 feasibility.feasible(), kinematics.mass().centreOfMassInModel());
-        AllocationResult allocation = ControlAllocator.allocate(
+        AllocationResult allocation = ControlAllocator.allocateAttitudeFirst(
                 demand, feasibility, kinematics.mass().centreOfMassInModel(), settings);
         PropulsionSolution solution = new PropulsionSolution(
                 ship, tick, request, demand, feasibility, allocation, generation);

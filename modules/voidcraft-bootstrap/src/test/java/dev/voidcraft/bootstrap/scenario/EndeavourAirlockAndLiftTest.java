@@ -47,11 +47,12 @@ class EndeavourAirlockAndLiftTest {
     private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-00000000a1f7");
 
     /**
-     * What Valkyrien Skies weighs her blocks at, in kilograms a block: the saucer commit measured the
-     * Helm's demand at about 49 MN for 20 m/s² on about 1,900 blocks. The fake engine weighs a block
-     * at 500 kg, so the lift budget is checked against the real figure here, not the fake's.
+     * What Valkyrien Skies weighs her blocks at, in kilograms a block: a dedicated server's
+     * {@code inspect flight} reported the built Endeavour at 2,499,300 kg for her 2,368 blocks. The
+     * fake engine weighs a block at 500 kg about a plate's centre, so the lift budget, and the mass
+     * and centre the allocator solves about, are set to the real figure here, not the fake's.
      */
-    private static final double MEASURED_KG_PER_BLOCK = 1_300.0;
+    private static final double MEASURED_KG_PER_BLOCK = 2_499_300.0 / 2_368;
 
     // ------------------------------------------------------------------ the blueprint
 
@@ -105,8 +106,13 @@ class EndeavourAirlockAndLiftTest {
             sumZ += engine.z();
         }
         assertEquals(0.0, sumX, 1e-9, "balanced port and starboard");
+        // Centred on her centre of mass as Valkyrien Skies weighs her: every block about the same
+        // mass (2,499,300 kg over 2,368 blocks, measured live), so the mass centre is the blocks'
+        // centroid. The first bank sat 1.4 m forward of it; flat out, that was 86 MN m of pitch and
+        // she went over on her back.
+        double centroidZ = blocks.keySet().stream().mapToDouble(BlockCell::z).average().orElseThrow();
         double meanZ = sumZ / EndeavourHull.LIFT_ENGINES.size();
-        assertTrue(Math.abs(meanZ - 4.0) <= 1.0, "centred fore and aft on her centre of mass: " + meanZ);
+        assertEquals(centroidZ, meanZ, 0.25, "centred fore and aft on her centre of mass");
         double weight = hull.size() * MEASURED_KG_PER_BLOCK * AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED;
         double lift = EndeavourHull.LIFT_ENGINES.size() * ThrusterDiscoveryRules.LIFT_ENGINE_MAX_THRUST_NEWTONS;
         assertTrue(lift >= 1.4 * weight, String.format("lift %.1f MN against a weight of %.1f MN", lift / 1e6,
@@ -166,6 +172,11 @@ class EndeavourAirlockAndLiftTest {
         List<ComponentRecord> lifters = read.components(endeavour.key(), ThrusterTypes.LIFT_ENGINE);
         assertEquals(EndeavourHull.LIFT_ENGINES.size(), lifters.size(), "every lift engine was discovered");
         CrewSeat helm = ctx.crew().seat("player at Helm", endeavour, StationRoles.HELM, true);
+        // Weigh her as the engine does: her own blocks' mass about their own centre. The plate's
+        // centre and 500 kg a block let a lift bank 1.4 m off her real centre pass here and put her
+        // on her back on a live server.
+        harness.world.recentreOnBlocks(endeavour.key(), MEASURED_KG_PER_BLOCK);
+        harness.runUntil(manager, 3, () -> false);
 
         // UP from rest: straight up, at full lift, with no torque she did not ask for.
         ctx.crew().helm(helm, HelmManeuvers.UP);
