@@ -156,7 +156,7 @@ system is fed by conduit.
 |---|---|---|
 | Bridge, front wall | main viewscreen (7 × 3) | shows the nose hull camera's view; right-click it for full screen |
 | Bridge, forward left | **Helm** | Forward, turns, All Stop — she really moves on her ice pad |
-| Bridge, forward right | **Tactical** | fire the nose beam turret; designate (Next Target); launch torpedoes at the designation; point defense; shield overcharge |
+| Bridge, forward right | **Tactical** | fire the nose beam turret; designate (Next Target); launch torpedoes at the designation; point defense; shield overcharge; her shield colour (`Shields: BLUE ▸`, blue by default, then green, amber, violet) |
 | Bridge, centre | **Captain** | the command readout of every station |
 | Bridge, port | **Science**, **Damage Control** | sensor modes and contacts; damage and repair readout |
 | Bridge, starboard | **Engineering**, instrument **viewport** | reactor target, SCRAM, restart, coolant, shield allocation |

@@ -30,6 +30,10 @@ geometry, the textures and the renderer.
 
 ## What it does not prove
 
+- **The colour, since ADR-0060 D13.** These captures predate D13 and show D10's fixed green. A
+  bubble is now drawn in its ship's crew-chosen colour, blue by default, so a re-run draws both
+  ships blue, the staged frames included (they push impacts without a colour, which means the
+  default). The captures were not retaken for D13.
 - **The collapse flicker is in the video, not the stills.** Under Xvfb the client renders with
   Mesa's software rasteriser at a few frames a second, so a screenshot taken on a given tick shows a
   frame drawn some ticks earlier. The `15-port-collapse-t7` still was meant to catch an off beat and

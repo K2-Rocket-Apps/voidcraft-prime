@@ -5,23 +5,33 @@
 - **Owning request:** the repository owner's direct bug report — screenshots of shield ripples far
   from the hit, shields that collapsed on the first hit, a red-then-green patch that never went
   away, a clipped Engineering console, and a request for a shield stress test, a physical console
-  ship and a crewless sandbox. There is no separate GitHub issue.
+  ship and a crewless sandbox; and, for D13, the owner's request for blue shields by default with
+  green available and the colour changeable from a console. There is no separate GitHub issue.
 - **Amends:** [ADR-0021](0021-shield-power-overcharge-collapse.md)'s default balance
   (`ShieldTuning.defaults()`), keeping its original by name; [ADR-0022](0022-shield-frequency-warfare-and-impact-feedback.md)'s
   default shield frequency; [ADR-0023](0023-client-shield-impact-presentation.md)'s anchor and effect
   lifetimes, and **supersedes its D2** ("a ship-enclosing bubble is unrepresentable") with D10;
   [ADR-0043](0043-point-defense-engagement-presentation.md) D5's beam row (48 → 84 quads);
   [ADR-0058](0058-one-command-combat-scenarios.md) by adding three scenarios, a per-scenario arena
-  guard and a per-scenario size.
+  guard and a per-scenario size; and, by D13, [ADR-0047](0047-tactical-science-captain-damage-control-consoles.md)'s
+  `TacticalStationProjection` (a colour) and [ADR-0050](0050-tactical-console-information-design-and-readiness-channel.md)'s
+  Tactical console (a title-row control that submits a new command kind).
 - **Developer guide:** [`docs/quick-combat-scenarios.md`](../quick-combat-scenarios.md) ("Shield
   stress", "Sandbox — the Endeavour", "Fleet action"); [`docs/dev-commands.md`](../dev-commands.md)
-  ("Shield balance profiles", "Flying the Endeavour by hand").
+  ("Shield balance profiles", "Flying the Endeavour by hand"); [`docs/tactical-console.md`](../tactical-console.md)
+  (the shield colour control, D13).
 - **Verification:** `ShieldStressScenarioIntegrationTest`, `SandboxScenarioIntegrationTest`,
   `CrossHullBeamIntegrationTest` (field interception, both ways), `ShieldBubbleShapeTest`,
   `ShieldBubbleGeometryTest`, `ShieldBubbleTextureTest`, `ShieldImpactRenderBenchmarkTest`,
   `ShieldImpactSurfaceTest`, `ShieldImpactEffectsTest`, `ShieldStrikeMemoryTest`,
   `WeaponTracerGeometryTest`, `WeaponTracerStyleTest`, `EngineeringConsoleLayoutTest`,
   `ConsoleRowFlowTest`, `FleetScenarioIntegrationTest`, `FleetGeometryCorvetteTest`, every build;
+  for D13, `ShieldColourTest`, `ShieldPowerSystemTest`, `ShieldSystemTest`, `ShieldStationHandlersTest`,
+  `ShieldPersistenceTest`, `TacticalScienceDamageControlProjectorsTest`, `BridgeReadoutCoordinatorTest`,
+  `BridgeReadoutPacketTest`, `ShieldImpactPacketTest`, `ShieldImpactBroadcastPolicyTest`,
+  `ShieldImpactPaletteTest`, `ShieldImpactEffectsTest`, `ShieldColourControlTest`,
+  `TacticalConsolePanelTest`, `TacticalShieldColourButtonTest` and
+  `ShieldColourScenarioIntegrationTest`, every build;
   `verification/shield-bubble/` (real client screenshots and a video of the drone's real beams on
   the Endeavour's bubble) and `verification/sandbox-tour/` (every console, opened and pressed in a
   real client).
@@ -206,6 +216,7 @@ would hide which one was hit. This decision supersedes D2 and keeps its reason:
   tile of mottled cloud and fine veins (`scripts/render-shield-bubble-texture.py`, 128 × 128,
   repeating). The bubble is brighter seen edge on, and it swells and sinks by 3 % of its smallest
   radius as a front passes. It is green, `0x5CF08A` (sky blue `0x56B4E9` for colour-safe viewers).
+  **D13 amends this: the colour is now the ship's crew setting, blue by default.**
   The field itself is kept **thin and transparent**: an impact lights the field around it only to
   its severity's peak (0.35 to 1.0 of a low ceiling). The point of impact burns separately and far
   brighter, as a **hot spot** (`ShieldBubbleSpec.hotSpot`, 0.5 to 1.0) within 45 % of the impact's
@@ -279,6 +290,79 @@ outcome where it was (`EnemyHullDressingTest`, and every scenario's in-process e
   grid with grated seams and green panels, swapped only for other Voidcraft hull blocks, which both
   engines weigh as plating. The raider's back changes only above its plant.
 
+## Decision D13 — Shield colour is a crew setting, blue by default
+
+The owner asked: "Make my shields blue by default, and enable green — more iconic Star Trek — and
+also allow us to change shield colour in the console." D10 had fixed the bubble at the reference
+art's green as a client constant, so no crew could choose and no two ships could differ.
+
+- **Per ship, held by the server.** `ShieldColour` (model layer: `BLUE`, `GREEN`, `AMBER`, `VIOLET`)
+  is a field of the ship's `ShieldBankSnapshot`, not a viewer preference. A viewer preference would
+  let one ship look blue to one player and green to the next; a colour on the bank is one fact that
+  every viewer is shown. It is the ship's appearance as its crew present it, so the crew set it, the
+  server keeps it, and the ship keeps it across restarts. Nothing that classifies, absorbs or
+  collapses reads it: it is presentation the crew command, not a simulation input.
+- **Commanded from Tactical, through the pipeline.** `voidcraft:shield.set_colour` is a SHIELDS-domain
+  desired-state kind whose target is `CommandTarget.NONE` — the ship itself, because it has one
+  bubble — and whose payload is `ShieldColourPayload(colour)`. `ShieldColourHandler` applies it as a
+  SERVER-origin command to `ShieldPowerSystem.setColour`, which refuses a CLIENT origin before
+  reading state exactly as the frequency and overcharge commands do, and that calls
+  `ShieldSystem.setColour`, a revision-checked bank write that marks the bank dirty. Role, lease and
+  rate are the pipeline's, so under the standard table only a Tactical seat may change it; two colours
+  queued in one tick coalesce and the newer wins. The handler is registered in `VoidcraftBootstrap`,
+  the scenario and cascade harnesses, and every bench that builds a bus from the registered kinds.
+- **The console control.** The Tactical console's title row ends in a button reading
+  `Shields: BLUE ▸` (`TacticalConsolePanel.shieldColourSlot()`, 114 × 12 at the right end of the
+  title row; the ship's condition, which shares the row, is cut short before it). It shows the colour
+  this seat's own bridge readout reports — `TacticalStationProjection.colour`, one byte after the
+  region rows, present exactly when the seat is sent SHIELDS detail — and a press asks for the next
+  colour (`ShieldColour.next()`: blue, green, amber, violet, blue). The press is a vanilla menu button,
+  id 70 + the colour's wire id (vanilla sends the id as one signed byte), and the server builds the
+  envelope, as for every console button. One id per colour rather than one "next" id makes a press an
+  explicit desired state and means the server reads nothing to work out what a press meant. Until a
+  readout has reported a colour the button reads `Shields: UNKNOWN ▸` and does nothing, because a
+  "next" colour after an unreported one would be a guess sent as a command. It stays live in the plot
+  view, which does not cover the title row, and hides with the panel in the overlay view.
+- **An impact carries it.** Each committed `ShieldImpactEvent` carries the struck bank's colour at
+  commit. `ShieldImpactBroadcastHook` writes it into `ShieldImpactPacket` as one byte
+  (`ENCODED_BYTES` 48 → 49); a collapse, recovery or strain edge, which is not an impact, carries the
+  bank's committed colour when it is published. It rides the event rather than a colour channel of its
+  own because the bubble is only ever drawn for an event (D10's region-fidelity rule): the event is
+  where a viewer needs the colour, a viewer who arrives late learns it with the first hit they see, no
+  per-ship state stream is added, and there is no second channel whose ordering against impacts could
+  disagree with them. `ShieldImpactEffects` keeps the colour of each ship's newest event and draws
+  that ship's whole bubble in it, so a crew that recolours mid-fight is seen in the new colour from
+  the next hit on, over every face, rather than as a bubble in two colours. It forgets the colour with
+  the ship's last effect, so the store stays bounded by its existing caps. A colour id the client
+  does not know draws the impact in the default colour rather than dropping a real impact.
+- **Persistence, schema version 4.** `ShieldCodec` appends the colour's wire id after the regions.
+  Version 1 to 3 files load as `BLUE`, the same migration shape versions 2 and 3 used; a version-4
+  file naming an id this build does not know is refused as corrupt rather than guessed. The wire id
+  is fixed per constant (`BLUE` 0, `GREEN` 1, `AMBER` 2, `VIOLET` 3) and never the Java ordinal, so
+  reordering the enum cannot turn a saved blue shield amber.
+- **The palettes.** Severity colours at the point of a hit are unchanged; only the field is the
+  crew's colour.
+
+  | Colour | Default | Colour-safe (Okabe–Ito) |
+  |---|---|---|
+  | `BLUE` (every ship's default) | `0x4DA6FF` | `0x56B4E9` sky blue |
+  | `GREEN` (D10's green) | `0x5CF08A` | `0x009E73` bluish green |
+  | `AMBER` | `0xFFB347` | `0xE69F00` orange |
+  | `VIOLET` | `0xB57CFF` | `0xCC79A7` reddish purple |
+
+  A viewer with the colour-safe palette on sees a ship's chosen colour through the Okabe–Ito set:
+  four hues chosen to stay distinct under the common colour-vision deficiencies. They are not
+  separated by lightness — sky blue, orange and reddish purple measure 158, 162 and 151 in Rec. 601
+  luma, within seven percent of each other, and only bluish green (106) is darker — so the four stay
+  apart by hue class, not brightness. That is enough because the colour carries no
+  meaning a player has to read: it says whose crew chose what, and every hit's severity is still drawn
+  in its own colour where it landed, with its text status.
+- **What it costs.** One byte per impact packet; one byte per Tactical readout that carries SHIELDS
+  detail, sent only when the readout changes (a colour change alone republishes it). The widest legal
+  bridge readout now measures 11 207 bytes against its 12 288-byte ceiling (`BridgeReadoutPacketTest`).
+  No new channel, no per-tick work, and no new client state beyond one colour per ship with a live
+  effect.
+
 ## Consequences and known limitations
 
 - **Torpedoes do not use D3.** A round meets a ship at its swept contact fuse, as before. Detonating a
@@ -306,3 +390,17 @@ outcome where it was (`EnemyHullDressingTest`, and every scenario's in-process e
   Valkyrien Skies sends ships to a client only within 128 m.
 - **Fixed mounts aim with the hull.** Once the Endeavour has moved, the drone is on her turret's line
   only if her pilot puts it there.
+- **An amber bubble is close to two severity colours.** `AMBER`'s bubble sits near the default
+  `HEAVY` hit colour (`0xFFB300`), and its colour-safe bubble is the colour-safe `OVERLOAD` colour
+  (`0xE69F00`) exactly. On an amber bubble those hits read by brightness — the hot spot burns far
+  brighter than the thin field — and by their text status, not by hue. The owner's palette was kept.
+- **The console's button mapping has no automated test of its own.** No Tactical button's
+  block-entity mapping does: it needs a live server level. `TacticalShieldColourButtonTest` pins the
+  id arithmetic and that the four ids collide with no other Tactical control, and
+  `ShieldColourScenarioIntegrationTest` drives the same envelope through the production gateway on the
+  sandbox's Endeavour, from the colour command to the published impact and its decoded packet.
+- **The bubble's new colours have not been photographed.** `verification/shield-bubble/`'s captures
+  predate D13 and show D10's green. The Tactical console's captures were retaken with the control
+  (`verification/issue-162-tactical-console/`).
+- **Only a SHIELDS seat is shown the setting.** The Captain console does not show it; D13 adds the
+  colour to the readout Tactical already receives and to nothing else.
