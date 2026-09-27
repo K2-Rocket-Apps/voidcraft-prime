@@ -93,6 +93,10 @@ import net.minecraft.world.entity.player.Inventory;
 public final class TacticalConsoleScreen extends AbstractContainerScreen<TacticalConsoleMenu> {
 
     private final ConsoleAlertStrip alertStrip = new ConsoleAlertStrip();
+    /** The top of the overlay view's read-out as last drawn, which the alert strip keeps clear of. */
+    private int viewStatusTop;
+    /** The height kept clear above the view's read-out for its command row. */
+    private static final int VIEW_COMMAND_ROW = 18;
 
     private Inputs lastInputs;
     private TacticalConsoleView lastView;
@@ -533,6 +537,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
             lines.add(zoomLabel());
         }
         int y = height - 8 - lines.size() * 11;
+        viewStatusTop = y - 3;
         int widest = 0;
         for (Component line : lines) {
             widest = Math.max(widest, font.width(line));
@@ -650,7 +655,15 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
             renderBackground(graphics);
         }
         super.render(graphics, mouseX, mouseY, partialTick);
-        alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
+        if (overlayView) {
+            // The panel is hidden, so its rectangle would put the strip over the view's own read-out
+            // (live: the ship condition line ran through the target line). Keep it clear of the
+            // read-out and the command row above it instead.
+            int reserved = viewStatusTop - VIEW_COMMAND_ROW;
+            alertStrip.draw(graphics, minecraft, 4, reserved, width - 8, height - reserved);
+        } else {
+            alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
+        }
         feedbackTooltip(graphics, mouseX, mouseY);
     }
 }
