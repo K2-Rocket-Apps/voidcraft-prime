@@ -4,6 +4,7 @@ import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
@@ -91,6 +92,7 @@ public final class ShipSystemsCodec {
                 out.writeByte((face.enabled() ? FLAG_ENABLED : 0) | (face.collapsed() ? FLAG_COLLAPSED : 0));
                 out.writeByte(face.emitters());
             }
+            out.writeByte(projection.shieldColour().wireId());
             SystemsPowerSummary power = projection.power();
             out.writeByte(power.available() ? 1 : 0);
             if (power.available()) {
@@ -199,6 +201,8 @@ public final class ShipSystemsCodec {
                         region, charge, capacity, (flags & FLAG_ENABLED) != 0, (flags & FLAG_COLLAPSED) != 0,
                         in.readUnsignedByte()));
             }
+            ShieldColour shieldColour = ShieldColour.fromWire(in.readUnsignedByte())
+                    .orElseThrow(() -> new IllegalArgumentException("unknown shield colour"));
             SystemsPowerSummary power = SystemsPowerSummary.unavailable();
             if (readFlag(in)) {
                 power = new SystemsPowerSummary(
@@ -264,7 +268,8 @@ public final class ShipSystemsCodec {
             }
             return new ShipSystemsProjection(
                     types, components, omittedComponents, shields, power, reactors, omittedReactors,
-                    compartments, omittedCompartments, breaches, omittedBreaches, damage, damagedBlocks);
+                    compartments, omittedCompartments, breaches, omittedBreaches, damage, damagedBlocks,
+                    shieldColour);
         } catch (IOException | IllegalArgumentException failure) {
             throw new MalformedShipSystemsException("ship systems projection is not decodable", failure);
         }

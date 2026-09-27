@@ -27,6 +27,7 @@ import dev.voidcraft.model.power.ReactorProfile;
 import dev.voidcraft.model.power.ReactorStatus;
 import dev.voidcraft.model.power.ReactorThermalView;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
@@ -140,7 +141,8 @@ public final class ShipSystemsProjector {
                 breaches,
                 saturate(allBreaches.size() - breachCount),
                 damageOf(sources, ship, damagedBlocks),
-                damagedBlocks);
+                damagedBlocks,
+                colourOf(sources, ship));
     }
 
     /**
@@ -204,6 +206,12 @@ public final class ShipSystemsProjector {
                     Math.min(ShipSystemsProjection.MAXIMUM_EMITTERS, state.emitters().size())));
         }
         return faces;
+    }
+
+    /** The colour the crew set the field to; the default for a hull with no bank. */
+    private static ShieldColour colourOf(ShipSystemsSources sources, ShipKey ship) {
+        var snapshot = sources.shields().snapshot(ship);
+        return snapshot.isAvailable() ? snapshot.orElseThrow().colour() : ShieldColour.DEFAULT;
     }
 
     private static SystemsPowerSummary powerOf(

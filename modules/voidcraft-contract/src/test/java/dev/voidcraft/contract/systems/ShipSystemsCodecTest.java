@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.space.BlockCell;
 import java.util.Arrays;
 import java.util.List;
@@ -105,6 +106,20 @@ class ShipSystemsCodecTest {
         byte[] badFlag = encoded.clone();
         badFlag[state + 1] = 2;
         assertThrows(MalformedShipSystemsException.class, () -> codec.decode(badFlag));
+    }
+
+    @Test
+    @DisplayName("the field's colour crosses the wire by its fixed id, and an unknown id is refused")
+    void shieldColourCrosses() {
+        ShipSystemsProjection frigate = ShipSystemsFixtures.frigate();
+        assertEquals(ShieldColour.GREEN, codec.decode(codec.encode(frigate)).shieldColour());
+        assertEquals(ShieldColour.DEFAULT, codec.decode(codec.encode(ShipSystemsProjection.empty())).shieldColour());
+        byte[] encoded = codec.encode(ShipSystemsProjection.empty());
+        // version 1, origin 12, type count 1, component count 1, omitted 2, shield count 1, then the colour.
+        int colour = 1 + 12 + 1 + 1 + 2 + 1;
+        assertEquals(ShieldColour.DEFAULT.wireId(), encoded[colour]);
+        encoded[colour] = (byte) ShieldColour.values().length;
+        assertThrows(MalformedShipSystemsException.class, () -> codec.decode(encoded));
     }
 
     @Test

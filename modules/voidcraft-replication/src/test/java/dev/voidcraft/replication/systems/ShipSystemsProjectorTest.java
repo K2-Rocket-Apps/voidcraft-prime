@@ -18,6 +18,7 @@ import dev.voidcraft.model.power.PowerDegradeReason;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldRegionState;
@@ -127,7 +128,7 @@ class ShipSystemsProjectorTest {
     }
 
     @Test
-    @DisplayName("shield faces are the bank's own snapshot: charge against capacity, raised, collapsed")
+    @DisplayName("shield faces and colour are the bank's own snapshot: charge against capacity, raised, collapsed")
     void shieldFacesAreTheBanks() {
         ShipKey ship = fixture.admit(6);
         assertTrue(projector.project(fixture.sources(), ship).shields().isEmpty(), "no bank, no faces");
@@ -136,9 +137,13 @@ class ShipSystemsProjectorTest {
             regions.put(region, new ShieldRegionState(region, 400.0, region.ordinal() == 0 ? 130.0 : 400.0,
                     true, region.ordinal() == 1, 5.0, List.of()));
         }
-        fixture.shields.install(new ShieldBankSnapshot(ship, 0L, ShieldFieldGeometry.standard(), regions));
+        assertEquals(ShieldColour.DEFAULT, projector.project(fixture.sources(), ship).shieldColour());
+        fixture.shields.install(
+                new ShieldBankSnapshot(ship, 0L, ShieldFieldGeometry.standard(), regions, ShieldColour.GREEN));
 
-        List<SystemsShieldFace> faces = projector.project(fixture.sources(), ship).shields();
+        ShipSystemsProjection projection = projector.project(fixture.sources(), ship);
+        assertEquals(ShieldColour.GREEN, projection.shieldColour(), "the display draws the colour the crew set");
+        List<SystemsShieldFace> faces = projection.shields();
         assertEquals(ShieldRegion.values().length, faces.size());
         assertEquals(320, faces.get(0).chargePermille(), "130 of 400 is 325 permille, to the nearest display step");
         assertEquals(400, faces.get(0).capacity());

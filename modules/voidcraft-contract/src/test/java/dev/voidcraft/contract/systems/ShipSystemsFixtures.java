@@ -4,6 +4,7 @@ import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
@@ -55,7 +56,8 @@ final class ShipSystemsFixtures {
                 List.of(at(4, 2, -3)),
                 0,
                 List.of(new SystemsHullDamage(at(4, 2, -2), 420), new SystemsHullDamage(at(5, 2, -3), 20)),
-                17);
+                17,
+                ShieldColour.GREEN);
     }
 
     /** Every list at its ceiling, every row as wide as the wire allows. */
@@ -98,6 +100,6 @@ final class ShipSystemsFixtures {
                 reactors, ShipSystemsProjection.MAXIMUM_COUNT,
                 compartments, ShipSystemsProjection.MAXIMUM_COUNT,
                 breaches, ShipSystemsProjection.MAXIMUM_COUNT,
-                damage, Integer.MAX_VALUE);
+                damage, Integer.MAX_VALUE, ShieldColour.VIOLET);
     }
 }

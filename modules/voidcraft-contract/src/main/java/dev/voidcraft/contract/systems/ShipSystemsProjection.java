@@ -1,5 +1,6 @@
 package dev.voidcraft.contract.systems;
 
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.space.BlockCell;
 import java.util.HashSet;
@@ -53,6 +54,8 @@ import java.util.Set;
  *     at most {@link #MAXIMUM_DAMAGE}
  * @param damagedBlocks how many hull blocks on the ship hold partial integrity, at least
  *     {@code damage.size()}
+ * @param shieldColour the colour the crew has set the ship's field to, which the display draws its
+ *     bubble in; {@link ShieldColour#DEFAULT} when the hull has no shield bank
  */
 public record ShipSystemsProjection(
         List<String> types,
@@ -67,7 +70,8 @@ public record ShipSystemsProjection(
         List<BlockCell> breaches,
         int omittedBreaches,
         List<SystemsHullDamage> damage,
-        int damagedBlocks) {
+        int damagedBlocks,
+        ShieldColour shieldColour) {
 
     /** The most distinct component types one projection names. */
     public static final int MAXIMUM_TYPES = 32;
@@ -126,6 +130,7 @@ public record ShipSystemsProjection(
         Objects.requireNonNull(compartments, "compartments");
         Objects.requireNonNull(breaches, "breaches");
         Objects.requireNonNull(damage, "damage");
+        Objects.requireNonNull(shieldColour, "shieldColour");
         types = List.copyOf(types);
         components = List.copyOf(components);
         shields = List.copyOf(shields);
@@ -171,6 +176,41 @@ public record ShipSystemsProjection(
                 || omittedBreaches > 0 && breaches.size() < MAXIMUM_BREACHES) {
             throw new IllegalArgumentException("a list only omits rows once it is full");
         }
+    }
+
+    /**
+     * A projection of a hull whose field is the default colour.
+     *
+     * @param types the component type ids the rows name
+     * @param components the hull's components
+     * @param omittedComponents components this projection did not carry
+     * @param shields the six shield faces, or none
+     * @param power the hull's power budget
+     * @param reactors the hull's reactors
+     * @param omittedReactors reactors this projection did not carry
+     * @param compartments the hull's compartments
+     * @param omittedCompartments compartments beyond the ceiling
+     * @param breaches cells open to vacuum
+     * @param omittedBreaches breach cells beyond the ceiling
+     * @param damage hit hull blocks still standing
+     * @param damagedBlocks how many hull blocks hold partial integrity
+     */
+    public ShipSystemsProjection(
+            List<String> types,
+            List<SystemsComponentRow> components,
+            int omittedComponents,
+            List<SystemsShieldFace> shields,
+            SystemsPowerSummary power,
+            List<SystemsReactorRow> reactors,
+            int omittedReactors,
+            List<SystemsCompartmentRow> compartments,
+            int omittedCompartments,
+            List<BlockCell> breaches,
+            int omittedBreaches,
+            List<SystemsHullDamage> damage,
+            int damagedBlocks) {
+        this(types, components, omittedComponents, shields, power, reactors, omittedReactors, compartments,
+                omittedCompartments, breaches, omittedBreaches, damage, damagedBlocks, ShieldColour.DEFAULT);
     }
 
     /**

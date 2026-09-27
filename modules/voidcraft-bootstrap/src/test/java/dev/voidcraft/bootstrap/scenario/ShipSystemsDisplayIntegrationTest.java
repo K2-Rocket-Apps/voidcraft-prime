@@ -11,6 +11,7 @@ import dev.voidcraft.contract.systems.ShipSystemsProjection;
 import dev.voidcraft.contract.systems.SystemsComponentRow;
 import dev.voidcraft.contract.systems.SystemsHullDamage;
 import dev.voidcraft.contract.systems.SystemsReactorRow;
+import dev.voidcraft.domain.shield.ShieldCommandOrigin;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentCause;
@@ -22,6 +23,7 @@ import dev.voidcraft.model.damage.BlockIntegrityChange;
 import dev.voidcraft.model.power.PowerNodeId;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
+import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldRegionState;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -45,8 +47,8 @@ import org.junit.jupiter.api.Test;
  * ADR-0061 end to end in-process: the crewless Endeavour from {@code scenario sandbox}, a Captain
  * seated at her own Captain's console through the production station protocol, and the whole-ship
  * systems display following her authoritative state as it changes — a hit component's health, a
- * drained shield face, a scrammed reactor, and a hit hull block — through the production
- * entitlement rule, coordinator and codec.
+ * drained shield face, the field's colour set green, a scrammed reactor, and a hit hull block —
+ * through the production entitlement rule, coordinator and codec.
  */
 class ShipSystemsDisplayIntegrationTest {
 
@@ -141,6 +143,12 @@ class ShipSystemsDisplayIntegrationTest {
                 fore.capacity() / 3.0, fore.enabled(), false, fore.frequency(), fore.emitters())).orElseThrow();
         assertEquals(1, publish(coordinator, sources, harness, ship));
         assertEquals(340, last().shields().get(0).chargePermille(), last().shields().get(0).toString());
+
+        // Her field is blue until Tactical sets it green; the display's bubble follows.
+        assertEquals(ShieldColour.BLUE, last().shieldColour());
+        harness.shieldPower.setColour(ShieldCommandOrigin.SERVER, handle, ShieldColour.GREEN).orElseThrow();
+        assertEquals(1, publish(coordinator, sources, harness, ship));
+        assertEquals(ShieldColour.GREEN, last().shieldColour());
 
         // A hull block takes a hit and stands.
         BlockCell struck = endeavour.local(new BlockCell(0, 0, 0));
