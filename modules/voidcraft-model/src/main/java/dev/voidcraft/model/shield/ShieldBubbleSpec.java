@@ -24,6 +24,8 @@ import java.util.Objects;
  *     switching on and off
  * @param flare how bright the flash is at the point the shot met the bubble, {@code [0, 1]}: the
  *     hit itself, which flashes and dies faster than the glow it leaves
+ * @param hotSpot how bright the bubble burns right where the shot met it, {@code [0, 1]}: a small
+ *     concentrated patch far brighter than the thin field around it, lasting as long as the glow
  * @param originArgb the colour at the origin: the event's severity
  * @param fieldArgb the colour across the rest of the lit shell: the field's own
  */
@@ -35,6 +37,7 @@ public record ShieldBubbleSpec(
         double reachFraction,
         double intensity,
         double flare,
+        double hotSpot,
         int originArgb,
         int fieldArgb) {
 
@@ -58,6 +61,7 @@ public record ShieldBubbleSpec(
         requireUnit(reachFraction, "reach");
         requireUnit(intensity, "intensity");
         requireUnit(flare, "flare");
+        requireUnit(hotSpot, "hot spot");
         if ((kind == Kind.IMPACT || kind == Kind.STRAIN) && reachFraction >= 1.0) {
             throw new IllegalArgumentException(kind + " lights part of the shell, never all of it");
         }

@@ -32,8 +32,8 @@ CLOUD_OCTAVES = (4, 8, 16, 32)
 VEIN_OCTAVES = (4, 8)
 VEIN_SHARPNESS = 9.0
 
-FLOOR = 0.34
-CLOUD_WEIGHT = 0.45
+FLOOR = 0.22
+CLOUD_WEIGHT = 0.5
 VEIN_WEIGHT = 0.55
 
 OUTPUT = (Path(__file__).resolve().parent.parent / "modules" / "voidcraft-client" / "src" / "main"

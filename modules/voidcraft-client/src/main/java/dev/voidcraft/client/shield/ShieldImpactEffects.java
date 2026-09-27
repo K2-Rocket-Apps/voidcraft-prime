@@ -792,11 +792,12 @@ public final class ShieldImpactEffects {
                         yield Optional.empty();
                     }
                     double reach = ShieldImpactPresentation.bubbleReach(severity);
-                    double intensity = clampUnit(ShieldImpactPresentation.bubblePeak(severity, config)
-                            * ShieldImpactPresentation.bubbleImpactFade(ticks));
+                    double fade = ShieldImpactPresentation.bubbleImpactFade(ticks);
+                    double intensity = clampUnit(ShieldImpactPresentation.bubblePeak(severity, config) * fade);
+                    double hotSpot = clampUnit(ShieldImpactPresentation.bubbleHotSpot(severity, config) * fade);
                     yield Optional.of(new ShieldBubbleSpec(ShieldBubbleSpec.Kind.IMPACT, anchor.region(),
                             anchor.point(), reach * ShieldImpactPresentation.bubbleSpread(ticks), reach, intensity,
-                            flash, ShieldImpactPalette.coreArgb(severity, config, 1.0), fieldArgb));
+                            flash, hotSpot, ShieldImpactPalette.coreArgb(severity, config, 1.0), fieldArgb));
                 }
                 case COLLAPSE -> {
                     double ticks = (nowTick - bubbleTick) + partialTick;
@@ -808,7 +809,7 @@ public final class ShieldImpactEffects {
                     yield Optional.of(new ShieldBubbleSpec(ShieldBubbleSpec.Kind.COLLAPSE, anchor.region(),
                             anchor.point(), reach * ShieldImpactPresentation.bubbleSpread(ticks), 1.0,
                             clampUnit(intensity), ticks < ShieldImpactPresentation.BUBBLE_SPREAD_TICKS ? flash : 0.0,
-                            ShieldImpactPalette.argb(ShieldImpactSeverity.COLLAPSE, config, 1.0), fieldArgb));
+                            0.0, ShieldImpactPalette.argb(ShieldImpactSeverity.COLLAPSE, config, 1.0), fieldArgb));
                 }
                 case RECOVERY -> {
                     double ticks = (nowTick - startTick) + partialTick;
@@ -818,7 +819,7 @@ public final class ShieldImpactEffects {
                     }
                     yield Optional.of(new ShieldBubbleSpec(ShieldBubbleSpec.Kind.RECOVERY, anchor.region(),
                             anchor.point(), ShieldImpactPresentation.recoverySpread(ticks), 1.0,
-                            clampUnit(intensity), 0.0, ShieldImpactPalette.recoveryArgb(config, 1.0), fieldArgb));
+                            clampUnit(intensity), 0.0, 0.0, ShieldImpactPalette.recoveryArgb(config, 1.0), fieldArgb));
                 }
                 case OVERLOAD -> {
                     double strain = ripple.map(each -> clampUnit(ShieldImpactPresentation.STRAIN_BUBBLE_SHARE
@@ -828,7 +829,7 @@ public final class ShieldImpactEffects {
                     }
                     double reach = ShieldImpactPresentation.bubbleReach(ShieldImpactSeverity.OVERLOAD);
                     yield Optional.of(new ShieldBubbleSpec(ShieldBubbleSpec.Kind.STRAIN, anchor.region(),
-                            anchor.point(), reach, reach, strain, 0.0,
+                            anchor.point(), reach, reach, strain, 0.0, 0.0,
                             ShieldImpactPalette.argb(ShieldImpactSeverity.OVERLOAD, config, 1.0), fieldArgb));
                 }
             };

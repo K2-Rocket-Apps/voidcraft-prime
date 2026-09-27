@@ -58,7 +58,7 @@ public final class ShieldBubbleGeometry {
     static final float TILES_PER_CELL = 0.3f;
 
     /** How much brighter the bubble is seen edge on than face on. */
-    static final double RIM_GAIN = 1.2;
+    static final double RIM_GAIN = 1.6;
 
     /** A flare's core half-width at full brightness, metres; its halo is {@link #HALO_SCALE} times that. */
     static final double FLARE_METRES = 1.4;
@@ -70,7 +70,13 @@ public final class ShieldBubbleGeometry {
     static final float DARK = 0.01f;
 
     /** The brightest the bubble itself gets, before its texture thins it. */
-    static final float MAX_ALPHA = 0.9f;
+    static final float MAX_ALPHA = 0.85f;
+
+    /** How far round from the hit the hot spot reaches, as a share of the impact's reach. */
+    static final double HOT_SPOT_SHARE = 0.45;
+
+    /** How much brighter the hot spot burns than its spec's brightness alone, before the cap. */
+    static final double HOT_SPOT_GAIN = 1.4;
 
     private ShieldBubbleGeometry() {
     }
@@ -294,8 +300,11 @@ public final class ShieldBubbleGeometry {
                     double reach = Math.max(1e-6, spec.reachFraction());
                     double taper = 1.0 - smoothstep(0.6 * reach, reach, f);
                     double near = Math.pow(Math.max(0.0, 1.0 - f / reach), 1.5);
-                    double behind = f < spec.frontFraction() ? 0.55 : 0.2;
-                    light = spec.intensity() * taper * (0.8 * front + behind * near + 0.7 * near * near);
+                    double behind = f < spec.frontFraction() ? 0.45 : 0.15;
+                    // The thin field lit around the hit, and the hot spot burning at the hit itself.
+                    double spot = Math.max(0.0, 1.0 - f / (HOT_SPOT_SHARE * reach));
+                    light = spec.intensity() * taper * (0.7 * front + behind * near + 0.5 * near * near)
+                            + spec.hotSpot() * HOT_SPOT_GAIN * spot * spot;
                     originShare = near * near;
                     rimShare = 0.4;
                 }
@@ -304,7 +313,7 @@ public final class ShieldBubbleGeometry {
                     double toward = Math.max(0.0, dx * each.faceAxis().x() + dy * each.faceAxis().y()
                             + dz * each.faceAxis().z());
                     double weight = toward * toward;
-                    light = spec.intensity() * (0.6 + 0.5 * weight + 0.5 * front);
+                    light = spec.intensity() * (0.35 + 0.5 * weight + 0.5 * front);
                     originShare = 0.6 * weight;
                     rimShare = 1.0;
                 }
@@ -321,7 +330,7 @@ public final class ShieldBubbleGeometry {
                 }
                 default -> throw new IllegalStateException("unknown bubble kind " + spec.kind());
             }
-            light *= (1.0 - rimShare) + rimShare * (0.6 + RIM_GAIN * rim * rim);
+            light *= (1.0 - rimShare) + rimShare * (0.35 + RIM_GAIN * rim * rim);
             if (light <= 0.0) {
                 continue;
             }

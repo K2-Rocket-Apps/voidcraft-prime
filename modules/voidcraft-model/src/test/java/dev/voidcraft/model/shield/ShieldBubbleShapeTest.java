@@ -157,11 +157,11 @@ class ShieldBubbleShapeTest {
     void specValidation() {
         ModelPoint at = new ModelPoint(0, 0, 0);
         assertThrows(IllegalArgumentException.class, () -> new ShieldBubbleSpec(ShieldBubbleSpec.Kind.IMPACT,
-                ShieldRegion.PORT, at, 0.5, 1.0, 1.0, 0.0, 0, 0));
+                ShieldRegion.PORT, at, 0.5, 1.0, 1.0, 0.0, 0.0, 0, 0));
         assertThrows(IllegalArgumentException.class, () -> new ShieldBubbleSpec(ShieldBubbleSpec.Kind.COLLAPSE,
-                ShieldRegion.PORT, at, 1.5, 1.0, 1.0, 0.0, 0, 0));
+                ShieldRegion.PORT, at, 1.5, 1.0, 1.0, 0.0, 0.0, 0, 0));
         assertThrows(IllegalArgumentException.class, () -> new ShieldBubbleSpec(ShieldBubbleSpec.Kind.COLLAPSE,
-                ShieldRegion.PORT, at, 0.5, 1.0, Double.NaN, 0.0, 0, 0));
-        new ShieldBubbleSpec(ShieldBubbleSpec.Kind.COLLAPSE, ShieldRegion.PORT, at, 0.5, 1.0, 1.0, 0.0, 0, 0);
+                ShieldRegion.PORT, at, 0.5, 1.0, Double.NaN, 0.0, 0.0, 0, 0));
+        new ShieldBubbleSpec(ShieldBubbleSpec.Kind.COLLAPSE, ShieldRegion.PORT, at, 0.5, 1.0, 1.0, 0.0, 0.0, 0, 0);
     }
 }

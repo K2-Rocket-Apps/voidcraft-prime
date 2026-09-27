@@ -33,12 +33,12 @@ class ShieldBubbleGeometryTest {
         // A hit on the bow.
         ModelPoint origin = SHAPE.surface(0.1, 0.0, 1.0);
         return new ShieldBubbleSpec(ShieldBubbleSpec.Kind.IMPACT, ShieldRegion.FORWARD, origin, front, reach,
-                intensity, 0.0, ORIGIN, FIELD);
+                intensity, 0.0, 0.0, ORIGIN, FIELD);
     }
 
     private static ShieldBubbleSpec collapse(double intensity) {
         return new ShieldBubbleSpec(ShieldBubbleSpec.Kind.COLLAPSE, ShieldRegion.PORT, SHAPE.surface(-1, 0, 0),
-                0.3, 1.0, intensity, 0.0, 0xFFFF4040, FIELD);
+                0.3, 1.0, intensity, 0.0, 0.0, 0xFFFF4040, FIELD);
     }
 
     private static int quads(List<ShieldBubbleGeometry.Vertex> vertices) {
@@ -71,6 +71,35 @@ class ShieldBubbleGeometryTest {
             double away = ShieldBubbleShape.fractionBetween(from, SHAPE.direction(at));
             assertTrue(away <= reachWithRing, "a lit vertex " + away + " of the way round, reach " + reachWithRing);
         }
+    }
+
+    @Test
+    @DisplayName("the field stays thin and the hit itself burns: the hot spot is far brighter than the glow")
+    void theHotSpotBurnsAtTheHit() {
+        ModelPoint origin = SHAPE.surface(0.1, 0.0, 1.0);
+        ShieldBubbleSpec hit = new ShieldBubbleSpec(ShieldBubbleSpec.Kind.IMPACT, ShieldRegion.FORWARD, origin, 0.2,
+                0.27, 0.3, 0.0, 0.95, ORIGIN, FIELD);
+        ShieldBubbleSpec noSpot = new ShieldBubbleSpec(ShieldBubbleSpec.Kind.IMPACT, ShieldRegion.FORWARD, origin,
+                0.2, 0.27, 0.3, 0.0, 0.0, ORIGIN, FIELD);
+        Vector3d camera = new Vector3d(100.0, 64.0, 200.0);
+        double withSpot = brightestNear(ShieldBubbleGeometry.build(new Matrix4d(), SHAPE, List.of(hit), camera),
+                origin, camera);
+        double without = brightestNear(ShieldBubbleGeometry.build(new Matrix4d(), SHAPE, List.of(noSpot), camera),
+                origin, camera);
+        assertTrue(withSpot > 2.0 * without, "hot spot " + withSpot + " against the thin glow " + without);
+    }
+
+    private static double brightestNear(List<ShieldBubbleGeometry.Vertex> vertices, ModelPoint at, Vector3d camera) {
+        double best = 0.0;
+        for (ShieldBubbleGeometry.Vertex vertex : vertices) {
+            double dx = vertex.x() + camera.x - at.x();
+            double dy = vertex.y() + camera.y - at.y();
+            double dz = vertex.z() + camera.z - at.z();
+            if (dx * dx + dy * dy + dz * dz < 36.0) {
+                best = Math.max(best, ((vertex.argb() >>> 24) & 0xFF) / 255.0);
+            }
+        }
+        return best;
     }
 
     @Test
@@ -171,7 +200,7 @@ class ShieldBubbleGeometryTest {
     void flaresSitOnTheBubble() {
         ModelPoint origin = SHAPE.surface(0.2, 0.1, 1.0);
         ShieldBubbleSpec hit = new ShieldBubbleSpec(ShieldBubbleSpec.Kind.IMPACT, ShieldRegion.FORWARD, origin, 0.1,
-                0.3, 1.0, 0.8, ORIGIN, FIELD);
+                0.3, 1.0, 0.8, 0.0, ORIGIN, FIELD);
         Vector3d right = new Vector3d(1.0, 0.0, 0.0);
         Vector3d up = new Vector3d(0.0, 1.0, 0.0);
         List<ShieldBubbleGeometry.Vertex> flares = ShieldBubbleGeometry.flares(
@@ -203,7 +232,7 @@ class ShieldBubbleGeometryTest {
         for (ShieldRegion region : ShieldRegion.values()) {
             specs.add(new ShieldBubbleSpec(ShieldBubbleSpec.Kind.IMPACT, region,
                     SHAPE.surface(region.outwardAxis().x(), region.outwardAxis().y(), region.outwardAxis().z()),
-                    0.35, 0.4, 1.0, 1.0, ORIGIN, FIELD));
+                    0.35, 0.4, 1.0, 1.0, 1.0, ORIGIN, FIELD));
         }
         specs.set(0, collapse(1.0));
         List<ShieldBubbleGeometry.Vertex> vertices =

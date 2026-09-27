@@ -1053,6 +1053,9 @@ class ShieldImpactEffectsTest {
         effects.accept(7L, anchor(ShieldRegion.PORT), ShieldImpactSeverity.HEAVY, false, 0L, DEFAULTS);
         ShieldBubbleSpec first = bubblesOf(effects, 7L, 0L).get(0);
         assertTrue(first.flare() > 0.5, "a hard flash on the tick of the hit: " + first.flare());
+        assertTrue(first.hotSpot() > first.intensity(),
+                "the hit itself burns brighter than the thin field it lights: " + first.hotSpot() + " against "
+                        + first.intensity());
         ShieldBubbleSpec later = bubblesOf(effects, 7L, 8L).get(0);
         assertTrue(later.flare() / first.flare() < later.intensity() / first.intensity(),
                 "the flash fades faster than the glow it leaves");

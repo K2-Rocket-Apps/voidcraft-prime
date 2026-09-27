@@ -458,16 +458,16 @@ public final class ShieldImpactPresentation {
     // ------------------------------------------------------------------ the bubble (ADR-0060 D10)
 
     /** Ticks an impact's ring takes to spread from the hit to its reach. */
-    public static final int BUBBLE_SPREAD_TICKS = 16;
+    public static final int BUBBLE_SPREAD_TICKS = 12;
 
     /** Ticks an impact lights the bubble for, spread and fade together. */
-    public static final int BUBBLE_IMPACT_TICKS = 40;
+    public static final int BUBBLE_IMPACT_TICKS = 26;
 
     /** Ticks a collapse flickers the whole bubble before it has gone. */
     public static final int BUBBLE_COLLAPSE_TICKS = 60;
 
     /** Ticks a recovery takes to re-form the bubble outward from the face that fell, and fade. */
-    public static final int BUBBLE_RECOVERY_TICKS = 40;
+    public static final int BUBBLE_RECOVERY_TICKS = 34;
 
     /** A strained face's glow on the bubble, as a share of its patch's own pulsing intensity. */
     public static final double STRAIN_BUBBLE_SHARE = 0.45;
@@ -493,22 +493,43 @@ public final class ShieldImpactPresentation {
     public static double bubbleReach(ShieldImpactSeverity severity) {
         Objects.requireNonNull(severity, "severity");
         return switch (severity) {
-            case NONE -> 0.14;
-            case WEAK -> 0.20;
-            case HEAVY -> 0.32;
-            case OVERLOAD -> 0.42;
-            case COLLAPSE -> 0.60;
+            case NONE -> 0.10;
+            case WEAK -> 0.15;
+            case HEAVY -> 0.27;
+            case OVERLOAD -> 0.40;
+            case COLLAPSE -> 0.55;
         };
     }
 
     /**
-     * How bright an impact lights the bubble at its start, by severity.
+     * How bright an impact lights the field around it at its start, by severity: kept low, so the
+     * bubble reads as a thin energy field rather than a glowing dome.
      *
      * @param severity the committed severity
      * @param config the viewer's accessibility settings
      * @return the peak brightness, {@code [0, 1]}
      */
     public static double bubblePeak(ShieldImpactSeverity severity, AccessibilityConfig config) {
+        Objects.requireNonNull(severity, "severity");
+        Objects.requireNonNull(config, "config");
+        double peak = switch (severity) {
+            case NONE -> 0.35;
+            case WEAK -> 0.55;
+            case HEAVY -> 0.8;
+            case OVERLOAD, COLLAPSE -> 1.0;
+        };
+        return config.flashReduced() ? peak * 0.6 : peak;
+    }
+
+    /**
+     * How bright the bubble burns right at the point of impact, by severity: well above the field
+     * around it, so the hit itself is unmistakable while the rest of the shell stays thin.
+     *
+     * @param severity the committed severity
+     * @param config the viewer's accessibility settings
+     * @return the peak brightness, {@code [0, 1]}
+     */
+    public static double bubbleHotSpot(ShieldImpactSeverity severity, AccessibilityConfig config) {
         Objects.requireNonNull(severity, "severity");
         Objects.requireNonNull(config, "config");
         double peak = switch (severity) {
@@ -540,7 +561,7 @@ public final class ShieldImpactPresentation {
      */
     public static double bubbleImpactFade(double ticks) {
         double t = Math.max(0.0, Math.min(1.0, ticks / BUBBLE_IMPACT_TICKS));
-        return Math.pow(1.0 - t, 1.1);
+        return Math.pow(1.0 - t, 1.3);
     }
 
     /**
