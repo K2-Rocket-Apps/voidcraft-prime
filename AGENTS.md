@@ -196,7 +196,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   by hand") and
   [ADR-0060](docs/decisions/0060-shield-balance-impact-localization-and-combat-presentation.md);
   `verification/sandbox-tour/` and `verification/shield-bubble/` are their real-client
-  screenshot harnesses.
+  screenshot harnesses; `verification/fleet-battle/` films `scenario fleet 5` fought from the
+  Endeavour's Tactical console, and `verification/enemy-gallery/` photographs the enemy hulls'
+  industrial dressing (ADR-0060 D12) in `shield-stress` and `dogfight`.
 - `/voidcraftdev timescale <0.1-1.0>|reset` slows **Voidcraft's simulation, not the server**, for
   watching a fight: the whole P0–P10 pipeline runs only on the server ticks an integer accumulator
   admits, and the Voidcraft tick is the server tick minus the ticks skipped, so every cooldown,
