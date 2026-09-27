@@ -531,7 +531,38 @@ public final class EndeavourHull {
         drone.set(DRONE_EMITTER, ShieldEmitterTypes.EMITTER_BLOCK);
         drone.set(DRONE_BEAM, WeaponTypes.BEAM_MOUNT_BLOCK, BlockFacing.NORTH);
         drone.set(DRONE_TACTICAL, ScenarioHulls.TACTICAL_CONSOLE, BlockFacing.SOUTH);
+        dressDrone(drone);
         return drone;
+    }
+
+    /**
+     * The drone's machinery, in the enemy hulls' industrial style (see {@code IndustrialDressing}):
+     * an armour skirt and weapon ports down its port side, a machinery housing and a lit conduit run
+     * down its starboard side, a tower and a mast on its roof, and an exhaust grid astern. Its face
+     * toward the <i>Endeavour</i> stays exactly as it was — the shielded face her gunner drains, the
+     * belt armour behind it, the emitter and the turret on it — so nothing is built forward of it.
+     */
+    private static void dressDrone(Blueprint drone) {
+        IndustrialDressing dress = new IndustrialDressing(drone, cell -> cell.z() < -3);
+        dress.reskin(new BlockCell(-4, 9, -2), new BlockCell(4, 9, 3));
+        dress.reskin(new BlockCell(-5, 2, 3), new BlockCell(5, 9, 3));
+        dress.box(new BlockCell(-6, 1, -3), new BlockCell(-6, 5, 2), IndustrialDressing.ARMOUR);
+        dress.box(new BlockCell(-6, 6, -1), new BlockCell(-6, 9, 2), IndustrialDressing.PANEL);
+        dress.port(new BlockCell(-6, 6, -2), BlockFacing.WEST);
+        dress.port(new BlockCell(-6, 8, -2), BlockFacing.WEST);
+        dress.housing(new BlockCell(6, 2, -2), new BlockCell(7, 6, 2));
+        dress.run(new BlockCell(6, 8, -3), new BlockCell(6, 8, 3));
+        dress.box(new BlockCell(6, 7, -1), new BlockCell(6, 7, 1), IndustrialDressing.WINDOW);
+        dress.housing(new BlockCell(1, 10, -2), new BlockCell(4, 11, 1));
+        dress.mast(new BlockCell(-3, 10, 2), 4);
+        dress.box(new BlockCell(-4, 10, -2), new BlockCell(-2, 10, 0), IndustrialDressing.PANEL);
+        for (int x = -4; x <= 4; x++) {
+            for (int y = 1; y <= 7; y++) {
+                boolean glow = y == 3 && Math.abs(x) == 3;
+                dress.put(new BlockCell(x, y, 4), glow ? IndustrialDressing.GLOW
+                        : Math.abs(x) == 4 ? IndustrialDressing.PANEL : IndustrialDressing.VENT);
+            }
+        }
     }
 
     // ------------------------------------------------------------------ the exterior

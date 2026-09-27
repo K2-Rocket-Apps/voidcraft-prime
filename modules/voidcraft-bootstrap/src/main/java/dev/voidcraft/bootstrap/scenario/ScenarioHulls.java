@@ -12,6 +12,7 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 
 /**
  * The scenarios' ships, as blocks: Issue #171's live rig, taken out of
@@ -185,6 +186,19 @@ public final class ScenarioHulls {
      * @return the blueprint, relative to the plate centre
      */
     public static Blueprint raider(RaiderLayout layout) {
+        Blueprint ship = raiderHull(layout);
+        dressRaider(ship, layout.launcherY() + 8, layout.launcherZ() - 10, layout.launcherZ() + 19);
+        return ship;
+    }
+
+    /**
+     * The raider without its machinery: the wall, the plant, the trunk, the mounts and the crew, as
+     * Issue #171 measured it.
+     *
+     * @param layout where the launcher stands
+     * @return the blueprint, relative to the plate centre
+     */
+    static Blueprint raiderHull(RaiderLayout layout) {
         int ly = layout.launcherY();
         int lz = layout.launcherZ();
         int top = ly + 8;
@@ -246,6 +260,68 @@ public final class ScenarioHulls {
         ship.set(new BlockCell(BACK_RUN_X - 1, 5, plantZ), TACTICAL_CONSOLE);
         ship.set(new BlockCell(BACK_RUN_X, 5, plantZ + 2), ENGINEERING_CONSOLE);
         return ship;
+    }
+
+    /**
+     * The raider's machinery: both end faces of the wall, each the other turned through the plant.
+     *
+     * <p>A guided round steers at the centre of mass, and the plant is laid on the raider's measured
+     * one, so the dressing must not move it — under Valkyrien Skies' block masses, where stone and
+     * armour weigh far more than plating, and under the uniform masses the in-process world uses.
+     * One rule holds under any masses: every cell is paired with its reflection through the plant's
+     * centre, of the same block. The dressing's own centre of mass is then the plant, so adding it
+     * can only pull the ship's centre toward the plant, never away. The roof cannot be dressed that
+     * way (its reflections fall inside the ballast), so the ends carry it: armour pillars, a
+     * machinery block, weapon ports, a lit window band and glow nodes, the far end the near end
+     * turned upside down and back to front. Nothing goes on the front, where the mounts stand, or
+     * behind the back run.
+     */
+    private static void dressRaider(Blueprint ship, int top, int zLow, int zHigh) {
+        IndustrialDressing dress = new IndustrialDressing(ship,
+                cell -> cell.x() > WALL_FRONT - 1 || cell.x() < WALL_BACK);
+        // The pairing needs both y and its reflection 2 * PLANT_Y - y on the face, above the plate.
+        int low = Math.max(1, 2 * PLANT_Y - top);
+        int high = Math.min(top, 2 * PLANT_Y - 1);
+        int face = zLow - 1;
+        BiConsumer<BlockCell, BlockTypeId> pair = (cell, type) -> {
+            dress.put(cell, type);
+            dress.put(throughPlant(cell, zLow, zHigh), type);
+        };
+        for (int y = low; y <= high; y++) {
+            pair.accept(new BlockCell(-8, y, face), IndustrialDressing.ARMOUR);
+            pair.accept(new BlockCell(-1, y, face), IndustrialDressing.ARMOUR);
+        }
+        int third = Math.max(1, (high - low + 1) / 3);
+        for (int x = -7; x <= -5; x++) {
+            for (int y = low; y < low + third; y++) {
+                boolean rim = y == low + third - 1;
+                pair.accept(new BlockCell(x, y, face), rim ? IndustrialDressing.VENT : IndustrialDressing.CASING);
+            }
+        }
+        for (int x = -6; x <= -3; x++) {
+            pair.accept(new BlockCell(x, high - 1, face), IndustrialDressing.WINDOW);
+        }
+        pair.accept(new BlockCell(-4, low + 1, face), IndustrialDressing.GLOW);
+        pair.accept(new BlockCell(-2, high - 2, face), IndustrialDressing.GLOW);
+        for (int y = low + third; y < high - 2; y++) {
+            pair.accept(new BlockCell(-3, y, face), IndustrialDressing.VENT);
+        }
+        // The roof and the back above the plant, re-skinned rather than built on.
+        dress.reskin(new BlockCell(WALL_BACK, top, zLow), new BlockCell(WALL_FRONT - 1, top, zHigh));
+        dress.reskin(new BlockCell(WALL_BACK, PLANT_Y + 3, zLow), new BlockCell(WALL_BACK, top - 1, zHigh));
+        int ports = Math.min(high - 3, low + third + 1);
+        for (BlockCell port : List.of(new BlockCell(-6, ports, face), new BlockCell(-2, ports + 2, face))) {
+            dress.port(port, BlockFacing.NORTH);
+            dress.port(throughPlant(port, zLow, zHigh), BlockFacing.SOUTH);
+        }
+    }
+
+    /**
+     * A cell's reflection through the centre of the raider's plant: across its {@code x} and its
+     * {@code y}, and from one end of the wall to the other.
+     */
+    static BlockCell throughPlant(BlockCell cell, int zLow, int zHigh) {
+        return new BlockCell(2 * PLANT_X - cell.x(), 2 * PLANT_Y - cell.y(), zLow + zHigh - cell.z());
     }
 
     // ------------------------------------------------------------------ the shield-stress rig
@@ -377,7 +453,27 @@ public final class ScenarioHulls {
         }
         ship.set(new BlockCell(0, BASTION_ROOF, 0), PowerTypes.CONDUIT_BLOCK);
         ship.set(BASTION_DORSAL_EMITTER, ShieldEmitterTypes.EMITTER_BLOCK);
+        dressBastion(ship);
         return ship;
+    }
+
+    /**
+     * The Bastion's machinery: roof housings off both beams' lines and away from the dorsal emitter,
+     * armour at its corners, and a lit run round its roofline. Its broadsides stay bare, because the
+     * stress test's beams are laid on them and its emitters stand proud of them.
+     */
+    private static void dressBastion(Blueprint ship) {
+        int hx = BASTION_HALF_X;
+        int hz = BASTION_HALF_Z;
+        IndustrialDressing dress = new IndustrialDressing(ship,
+                cell -> Math.abs(cell.x()) > hx || (cell.y() <= BASTION_ROOF && Math.abs(cell.z()) > hz)
+                        || Math.abs(cell.x()) <= 1 && Math.abs(cell.z()) <= 1);
+        dress.reskin(new BlockCell(-hx + 1, BASTION_ROOF, -hz + 1), new BlockCell(hx - 1, BASTION_ROOF, hz - 1));
+        dress.housing(new BlockCell(-hx + 1, BASTION_ROOF + 1, -hz + 1), new BlockCell(-2, BASTION_ROOF + 2, -3));
+        dress.housing(new BlockCell(3, BASTION_ROOF + 1, 2), new BlockCell(hx - 1, BASTION_ROOF + 1, hz - 1));
+        dress.mast(new BlockCell(hx - 1, BASTION_ROOF + 1, -hz + 1), 5);
+        dress.run(new BlockCell(-hx, BASTION_ROOF + 1, hz), new BlockCell(hx, BASTION_ROOF + 1, hz));
+        dress.run(new BlockCell(-hx, BASTION_ROOF + 1, -hz), new BlockCell(-hx, BASTION_ROOF + 1, 0));
     }
 
     /**
@@ -431,7 +527,44 @@ public final class ScenarioHulls {
         ship.set(new BlockCell(1, ly, lz), WeaponTypes.BEAM_MOUNT_BLOCK, BlockFacing.EAST);
         ship.set(new BlockCell(-3, 2, lz - 2), TACTICAL_CONSOLE, BlockFacing.EAST);
         ship.set(new BlockCell(-7, 2, lz - 2), ENGINEERING_CONSOLE, BlockFacing.WEST);
+        IndustrialDressing dress = new IndustrialDressing(ship, cell -> onMountLine(cell, ly, lz));
+        armouredProw(dress, ly, lz, top);
+        dress.reskin(new BlockCell(back, top, lz - 3), new BlockCell(-1, top, lz + 3));
+        // Port: a full-height armour skirt with two ports sunk in it. Starboard: machinery and a
+        // lit conduit run. Uneven on purpose.
+        dress.box(new BlockCell(-8, 1, lz - 4), new BlockCell(-1, top - 1, lz - 4), IndustrialDressing.ARMOUR);
+        dress.port(new BlockCell(-3, top - 1, lz - 5), BlockFacing.NORTH);
+        dress.port(new BlockCell(-6, top - 1, lz - 5), BlockFacing.NORTH);
+        dress.housing(new BlockCell(-8, 2, lz + 4), new BlockCell(-5, top, lz + 5));
+        dress.run(new BlockCell(-4, top - 1, lz + 4), new BlockCell(-1, top - 1, lz + 4));
+        dress.housing(new BlockCell(-6, top + 1, lz - 2), new BlockCell(-3, top + 2, lz));
+        dress.mast(new BlockCell(-8, top + 1, lz + 2), 3);
+        stern(dress, back, ly, lz, top);
         return ship;
+    }
+
+    /** Whether a cell lies on a bow mount's line of fire, ahead of it: the one place never to build. */
+    static boolean onMountLine(BlockCell cell, int mountY, int lz) {
+        return cell.y() == mountY && cell.z() == lz && cell.x() >= 2;
+    }
+
+    /** An armoured prow the bow mount sits sunk into, with a weapon port beside it. */
+    private static void armouredProw(IndustrialDressing dress, int mountY, int lz, int top) {
+        dress.box(new BlockCell(1, mountY + 1, lz - 1), new BlockCell(2, top, lz + 1), IndustrialDressing.ARMOUR);
+        dress.box(new BlockCell(2, 1, lz - 1), new BlockCell(2, mountY - 1, lz + 1), IndustrialDressing.PANEL);
+        dress.port(new BlockCell(1, mountY, lz - 1), BlockFacing.EAST);
+        dress.port(new BlockCell(1, mountY, lz - 2), BlockFacing.EAST);
+    }
+
+    /** A lit exhaust grid across the stern, open where the centre line runs out through it. */
+    private static void stern(IndustrialDressing dress, int back, int mountY, int lz, int top) {
+        for (int y = 1; y <= top - 1; y++) {
+            for (int z = lz - 2; z <= lz + 2; z++) {
+                boolean glow = y == 2 && Math.abs(z - lz) == 1;
+                dress.put(new BlockCell(back - 1, y, z), glow ? IndustrialDressing.GLOW
+                        : Math.abs(z - lz) == 2 ? IndustrialDressing.PANEL : IndustrialDressing.VENT);
+            }
+        }
     }
 
     /**
@@ -482,6 +615,27 @@ public final class ScenarioHulls {
         ship.set(new BlockCell(0, ly, lz + 1), ShieldEmitterTypes.EMITTER_BLOCK);
         ship.set(new BlockCell(-3, 2, lz - 2), TACTICAL_CONSOLE, BlockFacing.EAST);
         ship.set(new BlockCell(-7, 2, lz + 2), ENGINEERING_CONSOLE, BlockFacing.WEST);
+        // Dressing stays off the mount's line, off the trunk's height outside both side walls, and
+        // off the centre line astern, so a beam down the line, across the cabin or up the stern
+        // still reaches the trunk through what it did before: cutting it is how a corvette stops.
+        IndustrialDressing dress = new IndustrialDressing(ship, cell -> onMountLine(cell, ly, lz)
+                || cell.y() == ly && Math.abs(cell.z() - lz) >= 4
+                || cell.y() == ly && cell.z() == lz && cell.x() < back);
+        armouredProw(dress, ly, lz, top);
+        dress.reskin(new BlockCell(back, top, lz - 3), new BlockCell(-1, top, lz + 3));
+        // Port: a heavy skirt below the trunk and a machinery block above it, with ports.
+        dress.box(new BlockCell(-8, 1, lz - 4), new BlockCell(-1, ly - 1, lz - 4), IndustrialDressing.ARMOUR);
+        dress.housing(new BlockCell(-8, ly + 1, lz - 5), new BlockCell(-5, top, lz - 4));
+        dress.port(new BlockCell(-3, ly + 1, lz - 4), BlockFacing.NORTH);
+        dress.port(new BlockCell(-2, ly + 1, lz - 4), BlockFacing.NORTH);
+        // Starboard: an exposed conduit run and a green-lit band along the roofline.
+        dress.run(new BlockCell(-8, ly + 1, lz + 4), new BlockCell(-1, ly + 1, lz + 4));
+        dress.box(new BlockCell(-7, top, lz + 4), new BlockCell(-2, top, lz + 4), IndustrialDressing.WINDOW);
+        // The roof: an off-centre machinery block, a panelled riser and a mast.
+        dress.housing(new BlockCell(-7, top + 1, lz - 2), new BlockCell(-4, top + 2, lz));
+        dress.box(new BlockCell(-8, top + 1, lz + 1), new BlockCell(-8, top + 1, lz + 2), IndustrialDressing.PANEL);
+        dress.mast(new BlockCell(-1, top + 1, lz + 2), 4);
+        stern(dress, back, ly, lz, top);
         return ship;
     }
 

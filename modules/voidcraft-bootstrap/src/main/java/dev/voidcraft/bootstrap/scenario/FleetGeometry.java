@@ -121,15 +121,16 @@ public final class FleetGeometry {
 
     /**
      * The pad a corvette stands on, around its plate: its hull runs back from its bow mount, so the
-     * pad reaches further behind the plate than ahead of it, whichever way it faces.
+     * pad reaches further behind the plate than ahead of it, whichever way it faces. It is wide
+     * enough for the machinery either side of the cabin and the exhaust grid astern.
      *
      * @param plate the plate's centre cell
      * @param facing which way the corvette faces
      * @return the pad volume, one layer under the plate
      */
     public static BlockRegion corvettePad(BlockCell plate, dev.voidcraft.model.space.BlockFacing facing) {
-        BlockCell a = Blueprint.turn(new BlockCell(-12, 0, -7), facing);
-        BlockCell b = Blueprint.turn(new BlockCell(4, 0, 7), facing);
+        BlockCell a = Blueprint.turn(new BlockCell(-13, 0, -10), facing);
+        BlockCell b = Blueprint.turn(new BlockCell(4, 0, 10), facing);
         return BlockRegion.between(
                 new BlockCell(plate.x() + Math.min(a.x(), b.x()), plate.y() - 1, plate.z() + Math.min(a.z(), b.z())),
                 new BlockCell(plate.x() + Math.max(a.x(), b.x()), plate.y() - 1, plate.z() + Math.max(a.z(), b.z())));

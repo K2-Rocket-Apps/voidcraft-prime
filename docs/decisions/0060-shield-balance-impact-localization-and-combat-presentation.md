@@ -253,6 +253,32 @@ its turret is destroyed, or when it has spent its charge and the allocation serv
 scores in a row (`PowerShedReason.ISOLATED` when the line is cut). Scripted gunners press Fire in
 turn and do nothing else; they are not enemy AI.
 
+## Decision D12 — The enemy hulls are industrial, and their dressing changes nothing the fight reads
+
+The owner asked for the enemies to be the *Endeavour*'s opposite: chunky and uneven, exposed
+machinery and conduit, green-lit sections, heavy armour and weapons sunk into it, built on their
+brick proportions rather than smoothed. `IndustrialDressing` does it over the corvette, the
+gunboats, the raider, the Bastion and the target drone, with three rules that keep every scenario's
+outcome where it was (`EnemyHullDressingTest`, and every scenario's in-process engagement):
+
+- **It only adds to empty cells a hull has not reserved**, and it is never a component or a
+  conduit: weapon ports are dispensers, conduit runs are grating, the green light is froglight and
+  viewport panelling. Each hull reserves its mounts' lines of fire (a ship's own hull stops its own
+  shots); the corvette also reserves its trunk's height outside both side walls and its centre
+  line astern, so a beam across the cabin or up the stern still meets the trunk through one wall;
+  the drone reserves everything forward of its shielded face. The corvette's pad grew by three
+  cells either side and one aft to stand under its machinery.
+- **The raider's centre of mass does not move.** Its guided rounds steer at it and its plant is
+  laid on it. Masses differ by engine (Valkyrien Skies weighs stone at 2.5 times plating; the
+  in-process world weighs every block the same), so the raider is dressed only in pairs reflected
+  through the plant's centre, of the same block: the dressing's own centre is the plant, so it can
+  only pull the ship's centre toward it. The first draft dressed the roof in pairs mirrored along
+  the wall only, passed its own Valkyrien Skies mass check, and lifted the in-process centroid off
+  the plant, so the dogfight's torpedoes stopped finding it; that is why the rule is stated this way.
+- **Faces are re-skinned, not rebuilt.** A roof or back face of plain plating becomes a dark panel
+  grid with grated seams and green panels, swapped only for other Voidcraft hull blocks, which both
+  engines weigh as plating. The raider's back changes only above its plant.
+
 ## Consequences and known limitations
 
 - **Torpedoes do not use D3.** A round meets a ship at its swept contact fuse, as before. Detonating a
