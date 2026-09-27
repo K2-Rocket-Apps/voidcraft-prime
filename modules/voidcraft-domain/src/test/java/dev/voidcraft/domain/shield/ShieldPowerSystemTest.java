@@ -27,6 +27,7 @@ import dev.voidcraft.model.power.PowerPublishedView;
 import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.shield.ShieldFaultCode;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
+import dev.voidcraft.model.shield.ShieldFrequencyMath;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldImpactSurface;
 import dev.voidcraft.model.shield.ShieldPowerView;
@@ -276,7 +277,8 @@ class ShieldPowerSystemTest {
         assertEquals(ShieldFaultCode.UNAUTHORIZED_ORIGIN, shieldPower.setFrequencyTarget(
                 ShieldCommandOrigin.CLIENT, handle(ship), ShieldRegion.FORWARD, 800)
                 .fault().orElseThrow().code());
-        assertEquals(500, bankRegion(ship, ShieldRegion.FORWARD).targetFrequencyDeciGhz(),
+        assertEquals(ShieldFrequencyMath.toDeciGhz(ShieldRegionState.DEFAULT_FREQUENCY_GHZ),
+                bankRegion(ship, ShieldRegion.FORWARD).targetFrequencyDeciGhz(),
                 "a refused CLIENT command must not change the commanded target");
 
         assertEquals(ShieldFaultCode.UNAUTHORIZED_ORIGIN, shieldPower.setReinforcement(

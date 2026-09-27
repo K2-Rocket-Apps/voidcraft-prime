@@ -396,6 +396,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     private static final String DEV_COMMANDS_PROPERTY = "voidcraft.devCommands";
 
+    /**
+     * Selects the shield balance by profile name ({@link ShieldTuning#named}): {@code standard}, the
+     * default, or {@code issue21}, the light Issue #21 reference Issue #31's cascade was designed
+     * against. An operator rebalances a server with it rather than with a code change, which is what
+     * {@link ShieldTuning} has always said it is for.
+     */
+    static final String SHIELD_TUNING_PROPERTY = "voidcraft.shieldTuning";
+
     private RuntimeState runtime;
     private volatile DevCommandContext devContext;
     private volatile ScenarioManager scenarioManager;
@@ -566,7 +574,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 observer -> knowledge.knowledgeOf(observer).map(held -> held.context().ship()));
         ShieldFeedbackTuning shieldFeedback = ShieldFeedbackTuning.defaults();
         ShieldPowerSystem shieldPower = new ShieldPowerSystem(
-                registry, shields, allocation, power, ShieldTuning.defaults(),
+                registry, shields, allocation, power, shieldTuning(),
                 ShieldFrequencyTuning.defaults(), shieldFeedback,
                 Optional.of(discovery.journal()),
                 Optional.of(HookFanout.shields(
@@ -1630,6 +1638,26 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private static DimensionKey dimensionKeyOf(ServerLevel level) {
         ResourceLocation location = level.dimension().location();
         return new DimensionKey(location.getNamespace(), location.getPath());
+    }
+
+    /**
+     * The shield balance this server runs, chosen by {@value #SHIELD_TUNING_PROPERTY}.
+     *
+     * <p>An unknown name falls back to the standard balance and says so, rather than refusing to
+     * start a server over a typo in a balance setting.
+     */
+    static ShieldTuning shieldTuning() {
+        String requested = System.getProperty(SHIELD_TUNING_PROPERTY, ShieldTuning.STANDARD_PROFILE);
+        Optional<ShieldTuning> named = ShieldTuning.named(requested);
+        if (named.isEmpty()) {
+            LOGGER.warn("Unknown shield tuning profile '{}' (-D{}); using '{}'. Known profiles: {}, {}",
+                    requested, SHIELD_TUNING_PROPERTY, ShieldTuning.STANDARD_PROFILE,
+                    ShieldTuning.STANDARD_PROFILE, ShieldTuning.ISSUE_21_PROFILE);
+            return ShieldTuning.defaults();
+        }
+        LOGGER.info("Shield tuning profile '{}': {} watt-ticks and {} W of recharge per emitter",
+                requested, named.get().perEmitterCapacityWattTicks(), named.get().perEmitterRechargeWatts());
+        return named.get();
     }
 
     private static RepairInventoryPort inventoryPort(FabricRepairInventory inventory) {

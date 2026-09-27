@@ -137,10 +137,66 @@ public record ShieldTuning(
         }
     }
 
-    /** The shipped default balance. Tests build stricter tunings to reach thresholds quickly. */
+    /** The name {@link #named} knows {@link #defaults()} by. */
+    public static final String STANDARD_PROFILE = "standard";
+
+    /** The name {@link #named} knows {@link #issue21Reference()} by. */
+    public static final String ISSUE_21_PROFILE = "issue21";
+
+    /**
+     * The shipped default balance: a field worth fighting through.
+     *
+     * <p>Each operational emitter holds 1000 watt-ticks, so a face absorbs real weapons before it
+     * gives way: one emitter half a torpedo (2000), two emitters a whole one, four emitters two
+     * torpedoes or one spinal shot (4000), and a beam shot (250) is a quarter of one emitter. Every
+     * other value is {@link #issue21Reference()}'s, so recharge (8 W per emitter per tick), heat,
+     * trips, overcharge and the ten-second collapse recovery behave exactly as Issue #21 proved them;
+     * only how much a face can hold changed. At 8 W an emptied face refills in 125 ticks whatever its
+     * emitter count, and a face under fire from more than its own recharge rate (8 W per emitter)
+     * drains, strains and collapses; below it, it holds.
+     *
+     * <p>Issue #21 chose 96 watt-ticks before any weapon existed. Issues #25 and #26 then tuned the
+     * weapons against hull armour — 250 a beam shot, 2000 a torpedo, 4000 a spinal shot — and nothing
+     * went back to the shields, so every real hit collapsed a face outright. Tests that exercise a
+     * threshold still build stricter tunings of their own.
+     *
+     * @return the default balance
+     */
     public static ShieldTuning defaults() {
+        return new ShieldTuning(
+                1000, 8, 1500, 25, 30, 2, 1, 60, 120, 200, true,
+                40, 10, 25, 2_000, 4_000, 100, 200, 4, 2, 10, 6, 8);
+    }
+
+    /**
+     * Issue #21's original balance, 96 watt-ticks per emitter, kept by name.
+     *
+     * <p>A face this light is defeated by any single weapon hit, which is exactly what Issue #31's
+     * canonical cascade fixture was designed against: one torpedo through a one-emitter port face
+     * leaves about 1900 of its 2000 to carry through the armour, the conduit and Deck 6. That fixture
+     * names this profile rather than depending on whatever the default happens to be, and a server
+     * can select it with {@code -Dvoidcraft.shieldTuning=issue21}.
+     *
+     * @return the Issue #21 reference balance
+     */
+    public static ShieldTuning issue21Reference() {
         return new ShieldTuning(
                 96, 8, 1500, 25, 30, 2, 1, 60, 120, 200, true,
                 40, 10, 25, 2_000, 4_000, 100, 200, 4, 2, 10, 6, 8);
+    }
+
+    /**
+     * A balance by its profile name, so an operator rebalances a server without a code change.
+     *
+     * @param name {@value #STANDARD_PROFILE} or {@value #ISSUE_21_PROFILE}, case-insensitive
+     * @return the tuning, empty for a name no profile has
+     */
+    public static java.util.Optional<ShieldTuning> named(String name) {
+        java.util.Objects.requireNonNull(name, "name");
+        return switch (name.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case STANDARD_PROFILE -> java.util.Optional.of(defaults());
+            case ISSUE_21_PROFILE -> java.util.Optional.of(issue21Reference());
+            default -> java.util.Optional.empty();
+        };
     }
 }

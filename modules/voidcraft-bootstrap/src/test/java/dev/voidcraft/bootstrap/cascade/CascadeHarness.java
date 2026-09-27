@@ -505,8 +505,21 @@ final class CascadeHarness {
      */
     private boolean crewTorpedoBoat = true;
 
+    /**
+     * The shield balance Issue #31's canonical ship was designed against: the Issue #21 reference,
+     * 96 watt-ticks per emitter, named rather than inherited from whatever the default is.
+     *
+     * <p>The fixture is a lightly shielded hull — one emitter on its port face — and its whole causal
+     * chain (armour, plating, the critical conduit, Deck 6 to vacuum) is sized for one torpedo that
+     * defeats that face and carries about 1900 of its 2000 onward. Under the standard balance a
+     * one-emitter face holds 1000, a torpedo leaves 1000, and the chain stops at the armour, which is
+     * the rebalance working rather than this fixture breaking. A live server reproduces it with
+     * {@code -Dvoidcraft.shieldTuning=issue21}, as {@code scripts/torpedo-cascade-smoke.sh} does.
+     */
+    static final ShieldTuning CANONICAL_SHIELDS = ShieldTuning.issue21Reference();
+
     CascadeHarness() {
-        this(CascadeShip.FRAME_ANCHOR, ShieldTuning.defaults());
+        this(CascadeShip.FRAME_ANCHOR, CANONICAL_SHIELDS);
     }
 
     /**
@@ -524,7 +537,7 @@ final class CascadeHarness {
      * @return a harness in engagement mode, before either crew has boarded
      */
     static CascadeHarness engagement() {
-        return new CascadeHarness(CascadeShip.FRAME_ANCHOR, ShieldTuning.defaults(), true);
+        return new CascadeHarness(CascadeShip.FRAME_ANCHOR, CANONICAL_SHIELDS, true);
     }
 
     /**

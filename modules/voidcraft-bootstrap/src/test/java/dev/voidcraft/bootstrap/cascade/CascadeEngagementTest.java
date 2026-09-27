@@ -174,12 +174,16 @@ class CascadeEngagementTest {
     }
 
     @Test
-    @DisplayName("beat 9: the raider's shield collapses, and energy is bypassed onto the hull")
+    @DisplayName("beat 9: the raider's shield collapses, and what it could not hold carries onto the hull")
     void beat09CollapseOrBypass() {
         assertTrue(fight.raiderShieldImpacts.stream().anyMatch(ShieldImpactEvent::collapsed),
                 "a spinal shot overflows what a one-emitter region holds: " + fight.raiderShieldImpacts);
-        assertTrue(fight.raiderShieldImpacts.stream().allMatch(event -> event.bypassPermille() > 0),
-                "and the neutral-frequency rounds bypass part of it");
+        // The neutral-frequency rounds used to bypass half of every hit here, because the default
+        // shield sat 0.5 GHz from them, inside the excellent-match band. A shield that nobody tuned
+        // is now out of range of a weapon that nobody tuned, so the hull is reached only through
+        // what the collapsing region could not hold.
+        assertTrue(fight.raiderShieldImpacts.stream().allMatch(event -> event.bypassPermille() == 0),
+                "untuned rounds against an untuned shield bypass nothing: " + fight.raiderShieldImpacts);
     }
 
     @Test

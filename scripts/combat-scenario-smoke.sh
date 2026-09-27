@@ -755,8 +755,10 @@ echo "==> dedicated server: build, connect the crew, fight"
 set +e
 # In the background and waited on, so Ctrl-C or TERM reaches the trap at once instead of after the
 # whole fight: bash defers a trap until a foreground pipeline finishes.
+# Issue #171's rig is Issue #31's hull, and its in-process twin (CascadeEngagementTest) runs the
+# Issue #21 reference shield balance that hull was designed against; the live run names it too.
 drive | ./gradlew runServer --no-daemon --console=plain -Dvoidcraft.devCommands=true \
-    -Dvoidcraft.bridgeDiagnostics=true 2>&1 | tee -a "${server_log}" > /dev/null &
+    -Dvoidcraft.bridgeDiagnostics=true -Dvoidcraft.shieldTuning=issue21 2>&1 | tee -a "${server_log}" > /dev/null &
 wait $!
 set -e
 

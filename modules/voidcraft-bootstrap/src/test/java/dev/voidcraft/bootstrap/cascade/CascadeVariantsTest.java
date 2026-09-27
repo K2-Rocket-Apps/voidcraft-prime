@@ -32,13 +32,14 @@ class CascadeVariantsTest {
     /**
      * A ship whose one port emitter is built to hold that charge.
      *
-     * <p>The shipped tuning gives an emitter 96 watt-ticks, so a single-emitter flank cannot absorb
-     * a 2 000-energy warhead no matter how long it charges — the baseline run's ledger shows it
-     * absorbing exactly 96 and passing the rest on. Reaching 2 000 through the shipped tuning would
-     * take twenty-one emitters; building this variant's ship to a heavier emitter instead is the
-     * same fact about capacity with none of the incidental wiring, and it is the ship that differs,
-     * not the shield code. Everything else — the recharge law, the frequency maths, the impact
-     * resolution — is the shipped one.
+     * <p>The Issue #21 reference tuning this fixture is built to
+     * ({@link CascadeHarness#CANONICAL_SHIELDS}) gives an emitter 96 watt-ticks, so a single-emitter
+     * flank cannot absorb a 2 000-energy warhead no matter how long it charges — the baseline run's
+     * ledger shows it absorbing exactly 96 and passing the rest on. Reaching 2 000 through that
+     * tuning would take twenty-one emitters; building this variant's ship to a heavier emitter
+     * instead is the same fact about capacity with none of the incidental wiring, and it is the ship
+     * that differs, not the shield code. Everything else — the recharge law, the frequency maths,
+     * the impact resolution — is the shipped one.
      */
     private static final ShieldTuning HEAVY_SHIELD = new ShieldTuning(
             (int) FULL_CHARGE, 8, 1500, 25, 30, 2, 1, 60, 120, 200, true,
@@ -102,7 +103,7 @@ class CascadeVariantsTest {
     @DisplayName("a hit that misses every conduit breaches the hull and leaves the power graph alone")
     void aBreachThatMissesTheConduitLeavesPowerIntact() {
         CascadeRun run = CascadeRun.armed(
-                CascadeShip.DECK_4_ANCHOR, ShieldTuning.defaults(),
+                CascadeShip.DECK_4_ANCHOR, CascadeHarness.CANONICAL_SHIELDS,
                 CascadeShip.CONDUIT_FREE_IMPACT_CELL, harness -> { });
 
         assertFalse(run.solid(CascadeShip.CONDUIT_FREE_IMPACT_CELL),

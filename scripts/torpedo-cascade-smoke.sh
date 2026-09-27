@@ -6,6 +6,9 @@
 #
 # WHAT RUNS, IN ORDER
 #
+#   Every boot runs -Dvoidcraft.shieldTuning=issue21, the balance the canonical hull was designed
+#   against (see the note above the boots below).
+#
 #   Boot 1, with -Dvoidcraft.devCommands=true:
 #     1. a fresh flat world; a Valkyrien Skies plate assembled with `ship spawnfixture`;
 #     2. `fixture cascade` commits Issue #31's hull onto it — the same DevCascadeHull map the
@@ -487,14 +490,21 @@ boot() {
     return "${status}"
 }
 
+# Issue #31's canonical hull is a lightly shielded ship — one emitter on its port face — and its
+# whole cascade is sized for one torpedo that defeats that face and carries about 1900 of its 2000
+# onward. That is the Issue #21 reference balance (96 watt-ticks per emitter). The standard balance
+# gives an emitter 1000, which stops the same torpedo at the armour, so every boot names the profile
+# the fixture was designed against rather than depending on whatever the default happens to be.
+shields="-Dvoidcraft.shieldTuning=issue21"
+
 echo "==> boot 1: build, arm, fire, and stop while venting"
-boot "${log_one}" drive_boot_one -Dvoidcraft.devCommands=true || true
+boot "${log_one}" drive_boot_one -Dvoidcraft.devCommands=true "${shields}" || true
 echo "==> boot 2: restart without the developer flag"
-boot "${log_two}" drive_boot_two || true
+boot "${log_two}" drive_boot_two "${shields}" || true
 echo "==> boot 3: restart with the flag, read the outcome back, fire again, and stop mid-cascade"
-boot "${log_three}" drive_boot_three -Dvoidcraft.devCommands=true || true
+boot "${log_three}" drive_boot_three -Dvoidcraft.devCommands=true "${shields}" || true
 echo "==> boot 4: resume the cascade the last boot was stopped in the middle of"
-boot "${log_four}" drive_boot_four -Dvoidcraft.devCommands=true || true
+boot "${log_four}" drive_boot_four -Dvoidcraft.devCommands=true "${shields}" || true
 
 echo "==> asserting"
 python3 scripts/torpedo-cascade-assert.py \

@@ -129,7 +129,7 @@ final class CascadeRun {
             Consumer<CascadeTickProfile> tickProfileSink) {
         return armed(
                 CascadeShip.FRAME_ANCHOR,
-                ShieldTuning.defaults(),
+                CascadeHarness.CANONICAL_SHIELDS,
                 CascadeShip.IMPACT_ARMOUR_CELL,
                 prepare,
                 tickProfileSink);
@@ -156,7 +156,7 @@ final class CascadeRun {
             Consumer<CascadeTickProfile> tickProfileSink) {
         return armed(
                 CascadeShip.FRAME_ANCHOR,
-                ShieldTuning.defaults(),
+                CascadeHarness.CANONICAL_SHIELDS,
                 aimCell,
                 prepare,
                 tickProfileSink);
@@ -195,7 +195,7 @@ final class CascadeRun {
     static CascadeRun offBearing(boolean crewed) {
         return armed(
                 CascadeShip.FRAME_ANCHOR,
-                ShieldTuning.defaults(),
+                CascadeHarness.CANONICAL_SHIELDS,
                 CascadeShip.IMPACT_ARMOUR_CELL,
                 harness -> { },
                 null,
@@ -216,7 +216,7 @@ final class CascadeRun {
     static CascadeRun unprotected() {
         return armed(
                 CascadeShip.FRAME_ANCHOR,
-                ShieldTuning.defaults(),
+                CascadeHarness.CANONICAL_SHIELDS,
                 CascadeShip.IMPACT_ARMOUR_CELL,
                 harness -> { },
                 null,

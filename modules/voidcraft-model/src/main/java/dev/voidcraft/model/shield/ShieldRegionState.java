@@ -71,6 +71,21 @@ public record ShieldRegionState(
     /** The absolute structural ceiling; a server's tuned maximum may sit below this. */
     public static final int MAX_REINFORCEMENT_PERMILLE = 1000;
 
+    /**
+     * The frequency a fresh region radiates, in GHz: a quarter of the way up the design band.
+     *
+     * <p>Not the band's midpoint, and that is the whole point. Every freshly placed weapon mount and
+     * every torpedo fires at the midpoint, 50.5 GHz ({@code WeaponDiscoveryRules} and
+     * {@code ProjectileSystem} each chose it as the one frequency with no built-in bias). A shield
+     * that also started at the midpoint — this used to be 50.0 GHz — sat 0.5 GHz from every default
+     * weapon, inside {@link ShieldFrequencyTuning#excellentMatchDeciGhz()}, so every untuned hit on
+     * every untuned shield was an excellent match and half of it skipped the field while the field
+     * was up. At 25.0 GHz an untuned weapon is out of range of an untuned shield and bypasses
+     * nothing; a crew earns a bypass by tuning toward the other ship's frequency, which is what
+     * Issue #22's match curve exists to reward.
+     */
+    public static final double DEFAULT_FREQUENCY_GHZ = 25.0;
+
     public ShieldRegionState {
         Objects.requireNonNull(region, "region");
         Objects.requireNonNull(emitters, "emitters");
@@ -195,15 +210,17 @@ public record ShieldRegionState(
     }
 
     /**
-     * A fully charged, enabled, intact region with no emitters, cold power stocks, and a
-     * mid-band frequency target with no oscillation phase and no reinforcement.
+     * A fully charged, enabled, intact region with no emitters, cold power stocks, and the
+     * {@linkplain #DEFAULT_FREQUENCY_GHZ default frequency} target with no oscillation phase and no
+     * reinforcement.
      *
      * @param region the face
      * @param capacity the capacity and initial charge
      * @return the state
      */
     public static ShieldRegionState charged(ShieldRegion region, double capacity) {
-        return new ShieldRegionState(region, capacity, capacity, true, false, 50.0, List.of());
+        return new ShieldRegionState(
+                region, capacity, capacity, true, false, DEFAULT_FREQUENCY_GHZ, List.of());
     }
 
     /**

@@ -33,8 +33,10 @@ import dev.voidcraft.model.damage.DamageTier;
 import dev.voidcraft.model.damage.MaterialCatalog;
 import dev.voidcraft.model.damage.ProtectionPolicy;
 import dev.voidcraft.model.power.PowerPriority;
+import dev.voidcraft.model.shield.ShieldFrequencyMath;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.shield.ShieldRegionState;
 import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.ShipEpoch;
@@ -351,8 +353,8 @@ class ShieldStationHandlersTest {
         bus.submit(frequencyEnvelope(GUNNER_SESSION, 1L, tactical, 800), now);
         assertEquals(StationFaultCode.NO_CONTROL_LEASE,
                 bus.drain(now).get(0).reason().orElseThrow());
-        assertEquals(500, shields.snapshot(ship).orElseThrow()
-                .region(ShieldRegion.FORWARD).targetFrequencyDeciGhz());
+        assertEquals(ShieldFrequencyMath.toDeciGhz(ShieldRegionState.DEFAULT_FREQUENCY_GHZ),
+                shields.snapshot(ship).orElseThrow().region(ShieldRegion.FORWARD).targetFrequencyDeciGhz());
     }
 
     @Test
