@@ -230,9 +230,19 @@ public final class ControlAllocator {
                 || demand.forceNewtons().length() == 0.0) {
             return full;
         }
+        // The best attitude on offer: with no force at all, or carrying the held force. A bank that
+        // only pushes one way (lift engines) makes a torque couple only by pushing unevenly, so for
+        // it the second is far better — and measuring against the first alone let a climb that
+        // could hold her level pass with half the pitch torque asked for.
         Wrench attitudeOnly = new Wrench(ModelVector.ZERO, demand.torqueNewtonMetres());
         double floorError = torqueError(
                 allocate(attitudeOnly, feasibility, centreOfMass, settings), attitudeOnly);
+        Wrench held = new Wrench(heldForce, demand.torqueNewtonMetres());
+        AllocationResult heldOnly = heldForce.length() > 0.0
+                ? allocate(held, feasibility, centreOfMass, settings) : null;
+        if (heldOnly != null) {
+            floorError = Math.min(floorError, torqueError(heldOnly, held));
+        }
         double tolerance = floorError
                 + Math.max(0.05 * demand.torqueNewtonMetres().length(),
                         1e-3 * settings.torqueScaleNewtonMetres());
@@ -242,9 +252,7 @@ public final class ControlAllocator {
         // The maneuver first, down to nothing with the held force kept; then, only if attitude
         // still cannot be held, the held force too.
         AllocationResult best = null;
-        if (heldForce.length() > 0.0) {
-            Wrench held = new Wrench(heldForce, demand.torqueNewtonMetres());
-            AllocationResult heldOnly = allocate(held, feasibility, centreOfMass, settings);
+        if (heldOnly != null) {
             if (torqueError(heldOnly, held) <= tolerance) {
                 best = scaledBack(demand, heldForce, feasibility, centreOfMass, settings, tolerance, heldOnly);
             }

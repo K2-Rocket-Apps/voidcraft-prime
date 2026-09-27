@@ -58,6 +58,60 @@ class FlightControllerTest {
         assertEquals(0.0, demand.angularRadiansPerSecondSquared().length(), 1e-12);
     }
 
+    private static ShipKinematics pitched(double radians, WorldVector angular) {
+        ShipKinematics level = kinematics(WorldVector.ZERO, angular);
+        ShipFrame tilted = new ShipFrame(level.frame().dimension(), level.frame().modelAnchor(),
+                level.frame().worldAnchor(), Rotation.ofAxisAngle(1, 0, 0, radians), 1.0);
+        return new ShipKinematics(level.ship(), tilted, level.mass(), level.momentOfInertia(),
+                WorldVector.ZERO, angular, level.sourceTick(), level.physTickIndex());
+    }
+
+    @Test
+    @DisplayName("hovering, she levels on the axes nobody is turning her about and damps a spin")
+    void hoverLevelsTheAxesThePilotLeavesAlone() {
+        HelmIntent up = new HelmIntent(new ModelVector(0, 1, 0), ModelVector.ZERO, Optional.empty(),
+                Optional.empty(), 1.0, AssistFlags.HOVER, false);
+        // Pitched +10 degrees about her own +X during a climb, and still pitching that way: the
+        // live failure. Levelling asks for rotation back about -X, harder while she is still turning.
+        double tilt = Math.toRadians(10.0);
+        ModelVector still = FlightController.demand(up, pitched(tilt, WorldVector.ZERO), GAINS, Optional.empty())
+                .angularRadiansPerSecondSquared();
+        assertEquals(-GAINS.headingProportionalPerSecondSquared() * tilt, still.x(), 1e-9);
+        assertEquals(0.0, still.y(), 1e-9);
+        assertEquals(0.0, still.z(), 1e-9);
+        ShipKinematics turning = pitched(tilt, pitchedWorld(tilt, 0.15));
+        ModelVector damped = FlightController.demand(up, turning, GAINS, Optional.empty())
+                .angularRadiansPerSecondSquared();
+        assertTrue(damped.x() < still.x(), "and more while she is still pitching: " + damped);
+
+        // Holding Pitch Up, the pilot owns that axis: no levelling fights the key.
+        HelmIntent pitchUp = new HelmIntent(ModelVector.ZERO, new ModelVector(-1, 0, 0), Optional.empty(),
+                Optional.empty(), 1.0, AssistFlags.HOVER, false);
+        ModelVector held = FlightController.demand(pitchUp, pitched(tilt, WorldVector.ZERO), GAINS, Optional.empty())
+                .angularRadiansPerSecondSquared();
+        assertEquals(-GAINS.stickAngularRadiansPerSecondSquared(), held.x(), 1e-9);
+
+        // Level and still: nothing to correct.
+        HelmIntent stop = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                0.0, AssistFlags.HOVER, false);
+        assertEquals(0.0, FlightController.demand(stop, kinematics(WorldVector.ZERO, WorldVector.ZERO), GAINS,
+                Optional.empty()).angularRadiansPerSecondSquared().length(), 1e-12);
+        // A yaw spin is damped, not levelled.
+        ModelVector spin = FlightController.demand(stop, kinematics(WorldVector.ZERO, new WorldVector(0, 0.5, 0)),
+                GAINS, Optional.empty()).angularRadiansPerSecondSquared();
+        assertEquals(-GAINS.dampingAngularPerSecond() * 0.5, spin.y(), 1e-9);
+        // No hover, no levelling: a hull without weight support flies exactly as before.
+        HelmIntent bare = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                0.0, AssistFlags.NONE, false);
+        assertEquals(0.0, FlightController.demand(bare, pitched(tilt, WorldVector.ZERO), GAINS, Optional.empty())
+                .angularRadiansPerSecondSquared().length(), 1e-12);
+    }
+
+    /** A rate about her own +X, expressed in the world for a hull pitched by {@code radians}. */
+    private static WorldVector pitchedWorld(double radians, double rate) {
+        return Rotation.ofAxisAngle(1, 0, 0, radians).rotate(new ModelVector(rate, 0, 0));
+    }
+
     @Test
     @DisplayName("hover asks for one gravity straight up in the world, as support and not as a maneuver")
     void hoverSupportsWeightWhateverHerAttitude() {

@@ -24,6 +24,9 @@ public final class FlightController {
     /** Ship-local forward: the bow direction heading hold aligns. */
     public static final ModelVector FORWARD = new ModelVector(0, 0, 1);
 
+    /** Ship-local up: the axis a hovering hull keeps on the world's up. */
+    public static final ModelVector SHIP_UP = new ModelVector(0, 1, 0);
+
     private static final double MAX_LINEAR_METRES_PER_SECOND_SQUARED = 50.0;
     private static final double MAX_ANGULAR_RADIANS_PER_SECOND_SQUARED = 8.0;
 
@@ -81,6 +84,9 @@ public final class FlightController {
                         frame, heading.get(), angularVelocity, gains));
             }
         }
+        if (assists.hover() && !assists.damping()) {
+            angular = angular.plus(stabilise(frame, angularVelocity, intent.rotation(), gains));
+        }
         if (assists.velocityMatch() && intent.velocityTarget().isPresent()) {
             ModelVector desired = frame.toModel(intent.velocityTarget().get());
             linear = linear.plus(desired.minus(linearVelocity).scaled(
@@ -104,6 +110,41 @@ public final class FlightController {
      */
     static ModelVector support(ShipFrame frame) {
         return frame.toModel(new WorldVector(0.0, AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED, 0.0));
+    }
+
+    /**
+     * The attitude a hovering hull keeps on the axes nobody is turning her about: level in pitch and
+     * roll, and not spinning in yaw.
+     *
+     * <p>Weight support carries a hull but holds nothing about how she sits, and a hull in the air
+     * with only that tips on whatever torque is left — the few metres between the centre of mass the
+     * solve takes arms about and the one Valkyrien Skies integrates about, a pad she scraped leaving.
+     * Live, the Endeavour went from level to 37 degrees nose-up in a four-second climb and over on her
+     * back by the next key, with the allocator asking 20 kN·m against a 0.15 rad/s pitch. So on each
+     * of pitch and roll the pilot is not pressing, this asks her ship-up axis back toward the world's
+     * up (proportional on the tilt, derivative on the rate), and on yaw it damps the rate. An axis the
+     * pilot is pressing is left entirely to the stick; release it and she levels.
+     *
+     * @param frame the tick's frame
+     * @param angularVelocity the hull's angular velocity on ship axes
+     * @param stick the rotation stick; a non-zero component is the pilot's axis
+     * @param gains heading proportional gain levels, angular damping gain damps
+     * @return the stabilising angular acceleration on ship axes
+     */
+    static ModelVector stabilise(ShipFrame frame, ModelVector angularVelocity, ModelVector stick, AssistGains gains) {
+        ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
+        ModelVector axis = SHIP_UP.cross(up);
+        double sine = axis.length();
+        double angle = Math.atan2(sine, SHIP_UP.dot(up));
+        ModelVector level = sine < 1.0e-12
+                ? (angle > 1.0 ? new ModelVector(angle, 0, 0) : ModelVector.ZERO)
+                : axis.scaled(angle / sine);
+        double kp = gains.headingProportionalPerSecondSquared();
+        double kd = gains.dampingAngularPerSecond();
+        return new ModelVector(
+                stick.x() != 0.0 ? 0.0 : kp * level.x() - kd * angularVelocity.x(),
+                stick.y() != 0.0 ? 0.0 : -kd * angularVelocity.y(),
+                stick.z() != 0.0 ? 0.0 : kp * level.z() - kd * angularVelocity.z());
     }
 
     private static ModelVector headingDemand(
