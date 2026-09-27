@@ -142,7 +142,7 @@ quads and derived from the cap:
 
 | | Live cap | Quads each | Worst case per frame |
 |---|---:|---:|---:|
-| Beams (`WeaponTracerStyle`, unchanged) | 12 | 4 | 48 |
+| Beams (`WeaponTracerStyle`; [ADR-0060](0060-shield-balance-impact-localization-and-combat-presentation.md) D6 raised it from 4 quads each, 48) | 12 | 7 | 84 |
 | Point-defense bursts | 32 | 9 (4 streaks × 2, one muzzle flash) | 288 |
 | Kill flashes | 16 | 4 | 64 |
 

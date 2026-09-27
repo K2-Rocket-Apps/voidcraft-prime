@@ -148,12 +148,16 @@ public record ShieldTuning(
      *
      * <p>Each operational emitter holds 1000 watt-ticks, so a face absorbs real weapons before it
      * gives way: one emitter half a torpedo (2000), two emitters a whole one, four emitters two
-     * torpedoes or one spinal shot (4000), and a beam shot (250) is a quarter of one emitter. Every
-     * other value is {@link #issue21Reference()}'s, so recharge (8 W per emitter per tick), heat,
-     * trips, overcharge and the ten-second collapse recovery behave exactly as Issue #21 proved them;
-     * only how much a face can hold changed. At 8 W an emptied face refills in 125 ticks whatever its
-     * emitter count, and a face under fire from more than its own recharge rate (8 W per emitter)
-     * drains, strains and collapses; below it, it holds.
+     * torpedoes or one spinal shot (4000), and a beam shot (250) is a quarter of one emitter.
+     *
+     * <p>Each emitter recharges its face at up to 4 W per tick, so an emptied face refills in 250
+     * ticks whatever its emitter count. That rate is what makes sustained fire matter: a beam firing
+     * every 20 ticks puts 12.5 W per tick into a face, which a one-emitter face (4 W) loses in about
+     * six shots and a two-emitter face (8 W) in about twenty; a launcher cycling every 100 ticks
+     * puts 20 W per tick in, which even a three-emitter face (12 W) loses by its third round. At
+     * Issue #21's 8 W a three-emitter face refilled between every round and a lone launcher could
+     * never bring it down. Every other value is {@link #issue21Reference()}'s, so heat, trips,
+     * overcharge and the ten-second collapse recovery behave exactly as Issue #21 proved them.
      *
      * <p>Issue #21 chose 96 watt-ticks before any weapon existed. Issues #25 and #26 then tuned the
      * weapons against hull armour — 250 a beam shot, 2000 a torpedo, 4000 a spinal shot — and nothing
@@ -164,7 +168,7 @@ public record ShieldTuning(
      */
     public static ShieldTuning defaults() {
         return new ShieldTuning(
-                1000, 8, 1500, 25, 30, 2, 1, 60, 120, 200, true,
+                1000, 4, 1500, 25, 30, 2, 1, 60, 120, 200, true,
                 40, 10, 25, 2_000, 4_000, 100, 200, 4, 2, 10, 6, 8);
     }
 
