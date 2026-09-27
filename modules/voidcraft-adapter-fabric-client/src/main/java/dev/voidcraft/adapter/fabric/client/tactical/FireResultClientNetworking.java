@@ -29,7 +29,8 @@ public final class FireResultClientNetworking {
                         return;
                     }
                     client.execute(() -> payload.results().ifPresentOrElse(
-                            results -> FireResultClientState.accept(payload.shipId(), results, ScienceClientState.tick()),
+                            results -> FireResultClientState.accept(
+                                    payload.shipId(), results, ScienceClientState.tick()),
                             () -> FireResultClientState.clear(payload.shipId())));
                 });
         ClientPlayConnectionEvents.JOIN.register(

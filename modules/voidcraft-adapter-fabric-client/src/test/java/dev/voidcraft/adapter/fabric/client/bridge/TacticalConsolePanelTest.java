@@ -320,7 +320,8 @@ class TacticalConsolePanelTest {
     @DisplayName("ADR-0064: the firing-feedback line sits between the weapons table and ordnance, inside its column")
     void theFireFeedbackLineHasItsOwnRow() {
         dev.voidcraft.model.firecontrol.FireResult hit = new dev.voidcraft.model.firecontrol.FireResult(9L,
-                dev.voidcraft.model.firecontrol.FireMount.WEAPON, 1, dev.voidcraft.model.firecontrol.FireOutcome.HIT_SHIELD,
+                dev.voidcraft.model.firecontrol.FireMount.WEAPON, 1,
+                dev.voidcraft.model.firecontrol.FireOutcome.HIT_SHIELD,
                 Optional.empty(), 0, dev.voidcraft.model.firecontrol.FireTargetRelation.DESIGNATED,
                 Optional.of(new ContactToken(TARGET)), Optional.of(ShieldRegion.AFT), 250, true, 0, 0, 0,
                 Optional.empty(), -1, -1, 128);

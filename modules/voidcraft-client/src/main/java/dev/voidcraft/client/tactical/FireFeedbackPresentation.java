@@ -94,7 +94,8 @@ public final class FireFeedbackPresentation {
     }
 
     private static ConsoleText mountOf(FireResult result) {
-        String key = result.mount() == FireMount.WEAPON ? "voidcraft.fire.mount.weapon" : "voidcraft.fire.mount.launcher";
+        String key = result.mount() == FireMount.WEAPON
+                ? "voidcraft.fire.mount.weapon" : "voidcraft.fire.mount.launcher";
         return result.slot() > 0
                 ? ConsoleText.of(key, result.slot())
                 : ConsoleText.of(key + ".unknown");

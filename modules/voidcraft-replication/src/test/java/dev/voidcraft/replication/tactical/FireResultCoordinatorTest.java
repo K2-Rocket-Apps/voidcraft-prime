@@ -46,7 +46,7 @@ class FireResultCoordinatorTest {
     }
 
     @Test
-    @DisplayName("a seat is sent its results once per change, never an empty first delivery, and cleared when it stands up")
+    @DisplayName("a seat is sent its results once per change, never empty first, and cleared when it stands up")
     void changeOnlyAndClearedOnLeave() {
         FireResultCoordinator coordinator = new FireResultCoordinator();
         assertEquals(0, publish(coordinator, true), "nothing to say yet");

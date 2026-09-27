@@ -143,7 +143,8 @@ public record FireResult(
      * @param cooldownSeconds whole seconds left, for a cooldown; 0 otherwise
      * @return the result
      */
-    public static FireResult refused(long sequence, FireMount mount, int slot, FireRefusal refusal, int cooldownSeconds) {
+    public static FireResult refused(
+            long sequence, FireMount mount, int slot, FireRefusal refusal, int cooldownSeconds) {
         return new FireResult(sequence, mount, slot, FireOutcome.REFUSED, Optional.of(refusal),
                 refusal == FireRefusal.COOLDOWN ? saturate(cooldownSeconds) : 0,
                 FireTargetRelation.NONE, Optional.empty(), Optional.empty(), 0, false, 0, 0, 0,

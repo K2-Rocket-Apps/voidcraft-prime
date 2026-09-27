@@ -265,7 +265,8 @@ public final class FireResultLedger implements FireCommandObserver, WeaponShotOb
                 case INOPERATIVE -> FireRefusal.INOPERATIVE;
                 case OUT_OF_ARC -> FireRefusal.OUT_OF_ARC;
                 case ON_COOLDOWN -> FireRefusal.COOLDOWN;
-                case INSUFFICIENT_CHARGE -> power.unpowered(ship, weapon) ? FireRefusal.NO_POWER : FireRefusal.NO_CHARGE;
+                case INSUFFICIENT_CHARGE -> power.unpowered(ship, weapon)
+                        ? FireRefusal.NO_POWER : FireRefusal.NO_CHARGE;
                 case OVERHEATED -> FireRefusal.OVERHEATED;
             };
             int cooldown = reason == FireRefusal.COOLDOWN ? weaponCooldownSeconds(ship, weapon) : 0;

@@ -179,7 +179,11 @@ guarded, unlike the scripted fights: you can use every console and break or buil
 **The drone.** A shielded target drone stands on her beam turret's line, 90 m off her bow: one
 emitter on its face toward her, belt armour behind it. From Tactical, fire until its face collapses,
 then keep firing into the armour. Torpedoes arm after about 150 m, so back her off with Helm before
-launching. To give her damage control work, make the drone shoot back:
+launching: a torpedo that meets the drone before it arms stops there as a **dud** — no warhead —
+rather than flying through it, and her Tactical console says `L1 DUD (hit unarmed)`. Her turret is
+fixed along her bow, so once Helm has turned her it fires wherever her bow points; the console's
+firing line says `MISS` and how far off her axis the drone is. To give her damage control work, make
+the drone shoot back:
 `/voidcraftdev fire <drone> <mount>` (the briefing prints both ids). For this run you — and only
 you — may damage either ship.
 

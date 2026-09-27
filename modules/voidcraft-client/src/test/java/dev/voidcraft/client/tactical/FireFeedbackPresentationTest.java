@@ -89,7 +89,8 @@ class FireFeedbackPresentationTest {
         FireResult far = new FireResult(6L, FireMount.WEAPON, 1, FireOutcome.MISS, Optional.empty(), 0,
                 FireTargetRelation.NONE, Optional.empty(), Optional.empty(), 0, false, 0, 0, 0,
                 Optional.of(ShieldRegion.FORWARD), 1, 300, 128);
-        assertTrue(line(FireFeedbackPresentation.lineOf(Optional.of(far), 0L)).contains("voidcraft.fire.detail.miss_range"));
+        assertTrue(line(FireFeedbackPresentation.lineOf(Optional.of(far), 0L))
+                .contains("voidcraft.fire.detail.miss_range"));
     }
 
     @Test

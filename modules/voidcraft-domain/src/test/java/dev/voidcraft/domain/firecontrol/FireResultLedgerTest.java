@@ -40,7 +40,7 @@ class FireResultLedgerTest {
             new ComponentRegistry(new ComponentTypeCatalog()), SeatContacts.NONE, FireResultLedger.PowerProbe.NONE);
 
     @Test
-    @DisplayName("a refusal at stages 5 to 9 is answered in a gunner's words; one stage 10 already answered is not repeated")
+    @DisplayName("a stage 5 to 9 refusal is answered in a gunner's words; a stage 10 answer is not repeated")
     void drainRefusalsAreAnsweredOnce() {
         ledger.onWeaponFireCommand(SEAT, 5L, SHIP, new ComponentKey(9L),
                 Optional.of(new WeaponFault(WeaponFaultCode.OVERHEATED, "")), NOW);

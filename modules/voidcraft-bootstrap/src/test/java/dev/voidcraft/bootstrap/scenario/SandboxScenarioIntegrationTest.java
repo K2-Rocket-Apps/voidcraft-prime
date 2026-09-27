@@ -129,7 +129,8 @@ class SandboxScenarioIntegrationTest {
         // Designated, the same shot is named as a hit on the designated contact, by the seat's own token.
         harness.runUntil(manager, 200, () -> harness.bridgeStatus
                 .nextDesignationToken(tactical, endeavour.key(), StationRoles.TACTICAL).isPresent());
-        Optional<Long> token = harness.bridgeStatus.nextDesignationToken(tactical, endeavour.key(), StationRoles.TACTICAL);
+        Optional<Long> token =
+                harness.bridgeStatus.nextDesignationToken(tactical, endeavour.key(), StationRoles.TACTICAL);
         assertTrue(token.isPresent(), "her Tactical seat holds a contact on the drone to designate");
         submit(harness, ctx, endeavour, tactical, 2L, dev.voidcraft.model.station.StationCommandKinds.TARGETING_SELECT,
                 dev.voidcraft.model.station.CommandTarget.NONE,
