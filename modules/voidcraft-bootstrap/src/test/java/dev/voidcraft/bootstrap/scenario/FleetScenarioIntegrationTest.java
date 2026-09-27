@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.space.WorldPoint;
@@ -81,7 +82,7 @@ class FleetScenarioIntegrationTest {
         ScenarioException again = assertThrows(ScenarioException.class, () -> manager.startStaged("fleet"));
         assertTrue(again.getMessage().contains("already ACTIVE"), again.getMessage());
         DogfightScenarioIntegrationTest.assertBeats(stage, "Endeavour built:", "Corvette 1 on station dead ahead",
-                "Corvette 2 on station off her starboard beam", "Corvette 3 on station off her port beam",
+                "Corvette 2 on station off her starboard bow", "Corvette 3 on station off her port beam",
                 "3 corvettes stand round her",
                 "OPEN FIRE: 3 corvettes");
         assertFalse(stage.observerGuarded(PLAYER), "the player's hands are free");
@@ -103,6 +104,15 @@ class FleetScenarioIntegrationTest {
         assertTrue(read.shieldTally(endeavour.key()).hits() >= 3,
                 "the corvettes' beams reached her shields: " + read.shieldSummary(endeavour.key()) + "\n"
                         + String.join("\n", stage.announcements()));
+
+        // Corvette 2 is a torpedo boat, 150 m out on her bow: its gunner designates her from its own
+        // array and launches, and a torpedo it owns is in flight in the authoritative registry.
+        ScenarioShip torpedoBoat = ctx.ship(FleetScenario.name(1));
+        assertEquals(1, read.components(torpedoBoat.key(), LauncherTypes.LAUNCHER_MOUNT).size(),
+                torpedoBoat + " tube");
+        harness.runUntil(manager, 1_600, () -> !ctx.systems().projectiles().ownedByShip(torpedoBoat.key()).isEmpty());
+        assertFalse(ctx.systems().projectiles().ownedByShip(torpedoBoat.key()).isEmpty(),
+                "the torpedo boat launched at her\n" + String.join("\n", stage.announcements()));
 
         // The player takes her Tactical console and fights Corvette 1, dead ahead on her turret's line.
         dev.voidcraft.model.station.SessionKey tactical = playerAtTactical(harness, ctx, endeavour);

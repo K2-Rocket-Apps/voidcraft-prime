@@ -217,16 +217,29 @@ when you typed the command (you are never left in the sky where she was).
 The *Endeavour* is the sandbox's ship with nobody aboard but you; fight her from her own consoles.
 The corvettes stand round her in this order, each with its beam turret laid on her hull:
 
-| # | Where | Facing her from |
+| # | Where | What |
 |---|---|---|
-| 1 | dead ahead, 70 m | her bow: nose to nose with her own turret |
-| 2 | off her starboard beam, 58 m | the west |
-| 3 | off her port beam, 58 m | the east |
-| 4 | dead astern, 64 m | her stern |
-| 5–8 | off her quarters and bows, 78 m | west and east, further out |
+| 1 | dead ahead, 70 m | gunship: nose to nose with her own turret |
+| 2 | off her starboard bow, 150 m | torpedo boat |
+| 3 | off her port beam, 58 m | gunship |
+| 4 | off her port quarter, 150 m | torpedo boat |
+| 5 | off her starboard beam, 58 m | gunship |
+| 6 | off her port bow, 150 m | torpedo boat |
+| 7 | dead astern, 64 m | gunship |
+| 8 | off her starboard quarter, 150 m | torpedo boat |
 
-Their gunners fire in turn, one shot every 1.5 s across the fleet: with five, each fires about every
-eight seconds. Her shields take it face by face. `scenario status` lists every face, and Engineering's
+Every corvette carries a beam turret. A **gunship** stands inside her beam's reach with its turret
+laid on her hull and fires it. A **torpedo boat** also carries a torpedo tube with its magazine, a
+search array, and a three-conduit power bus (the tube's 400 W would burn out a gunship's single
+224 W trunk), and stands on one of her diagonals 150 m out — past the ~145 m a torpedo flies before
+its warhead arms, so its rounds arrive armed — and out of her beam's 128 m reach. Its gunner finds
+her with the corvette's own array, designates her with Next Target and launches through the same
+Tactical pipeline a player uses; the rounds are guided by the production projectile system, her
+point defense engages them, and her shields and hull take what gets through.
+
+Their gunners fire in turn, one shot (a beam, or a torpedo launch) every 1.5 s across the fleet:
+with five, each fires about every eight seconds. Her shields take it face by face. `scenario status`
+lists every face, and Engineering's
 allocation rows move power to the faces under fire.
 
 **Fighting back.** Her beam turret is fixed on her nose and fires along it, so it bears on Corvette 1
