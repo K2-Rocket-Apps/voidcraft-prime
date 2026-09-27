@@ -171,7 +171,36 @@ final class DevInspections {
                 ? String.format(Locale.ROOT, "%.4f m/s", kinematics.orElseThrow()
                         .linearVelocityMetresPerSecond().length())
                 : kinematics.fault().orElseThrow().code()));
+        if (kinematics.isAvailable()) {
+            lines.add("9 " + pose(kinematics.orElseThrow()));
+        }
         return lines;
+    }
+
+    /**
+     * Where the body is and which way it points, in the world: what line 7's speeds and line 8's
+     * kinematics do not say. A ship that "does not climb" and one that climbs while pitching over
+     * look the same by speed alone; attitude and angular velocity tell them apart.
+     */
+    static String pose(ShipKinematics kinematics) {
+        dev.voidcraft.model.space.ShipFrame frame = kinematics.frame();
+        dev.voidcraft.model.space.WorldPoint at = frame.worldAnchor();
+        dev.voidcraft.model.space.WorldVector bow = frame.toWorld(new dev.voidcraft.model.space.ModelVector(0, 0, 1));
+        dev.voidcraft.model.space.WorldVector up = frame.toWorld(new dev.voidcraft.model.space.ModelVector(0, 1, 0));
+        dev.voidcraft.model.space.WorldVector port =
+                frame.toWorld(new dev.voidcraft.model.space.ModelVector(1, 0, 0));
+        // Compass heading of the bow (0 = south, the +Z every blueprint's bow is built along; 90 =
+        // west), its elevation, and how far her port side has risen: all three in degrees.
+        double heading = Math.toDegrees(Math.atan2(-bow.x(), bow.z()));
+        double pitch = Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, bow.y()))));
+        double roll = Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, port.y()))));
+        dev.voidcraft.model.space.WorldVector v = kinematics.linearVelocityMetresPerSecond();
+        dev.voidcraft.model.space.WorldVector w = kinematics.angularVelocityRadiansPerSecond();
+        dev.voidcraft.model.space.ModelVector wShip = frame.toModel(w);
+        return String.format(Locale.ROOT, "pose: at (%.2f, %.2f, %.2f) heading %.1f pitch %+.2f roll %+.2f deg"
+                + " (up.y %.4f) | v (%+.3f, %+.3f, %+.3f) m/s | omega ship (pitch %+.4f, yaw %+.4f, roll %+.4f)"
+                + " rad/s | mass %.0f kg", at.x(), at.y(), at.z(), heading, pitch, roll, up.y(), v.x(), v.y(), v.z(),
+                wShip.x(), wShip.y(), wShip.z(), kinematics.mass().massKg());
     }
 
     private static String cell(BlockCell at) {

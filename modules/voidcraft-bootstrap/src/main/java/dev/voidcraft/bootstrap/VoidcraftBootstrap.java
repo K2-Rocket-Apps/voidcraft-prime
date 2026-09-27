@@ -429,6 +429,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         PowerRegistrations.registerAll();
         AtmosphereRegistrations.registerAll();
         WeaponRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.registerAll();
         LauncherRegistrations.registerAll();
         PointDefenseRegistrations.registerAll();
         VoidcraftCreativeTab.register();
