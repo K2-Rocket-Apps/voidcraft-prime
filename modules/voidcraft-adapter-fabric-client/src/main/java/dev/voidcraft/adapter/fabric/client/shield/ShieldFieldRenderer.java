@@ -19,7 +19,9 @@ import java.util.List;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4dc;
@@ -50,6 +52,11 @@ import org.joml.Vector3f;
  * extent of the ship, one lookup, not a block walk. A ship's block count and hit rate do not appear
  * in the cost; {@code ShieldImpactRenderBenchmarkTest} pins it.
  *
+ * <p>A ship resting on the ground — the scenarios' ice pads stand in for space — has part of her
+ * bubble below the surface, and the ground would slice it flat. The renderer finds that ground with
+ * a short probe under her keel, and the bubble fades out just above it instead
+ * ({@link ShieldBubbleGeometry#build(Matrix4dc, ShieldBubbleShape, List, Vector3d, double)}).
+ *
  * <p>Runs after translucent geometry with depth writes disabled and additive blending, so the bubble
  * adds light over the hull it encloses and over other bubbles without ordering artefacts, and never
  * occludes the ship.
@@ -72,6 +79,9 @@ public final class ShieldFieldRenderer {
      * watching a fleet engagement pays for at most this many bubbles, nearest first.
      */
     static final int MAX_BUBBLES_PER_FRAME = 6;
+
+    /** How far below a ship's keel the renderer looks for ground she is resting on, in blocks. */
+    static final int GROUND_PROBE_DEPTH = 12;
 
     private ShieldFieldRenderer() {
     }
@@ -116,16 +126,17 @@ public final class ShieldFieldRenderer {
                     ShieldFieldGeometry.fittedTo(extent.get(), ShieldFieldGeometry.standard()));
             Vector3d centre = shipToWorld.get().transformPosition(
                     new Vector3d(shape.centre().x(), shape.centre().y(), shape.centre().z()));
-            bubbles.add(new Bubble(ship, shipToWorld.get(), shape, centre.distanceSquared(viewpoint)));
+            bubbles.add(new Bubble(ship, shipToWorld.get(), shape, centre.distanceSquared(viewpoint),
+                    groundUnder(context.world(), shipToWorld.get(), extent.get())));
         }
         bubbles.sort(Comparator.comparingDouble(Bubble::distanceSquared));
         List<ShieldBubbleGeometry.Vertex> shells = new ArrayList<>();
         List<ShieldBubbleGeometry.Vertex> flares = new ArrayList<>();
         for (Bubble bubble : bubbles.subList(0, Math.min(MAX_BUBBLES_PER_FRAME, bubbles.size()))) {
             shells.addAll(ShieldBubbleGeometry.build(
-                    bubble.shipToWorld(), bubble.shape(), bubble.ship().bubbles(), viewpoint));
-            flares.addAll(ShieldBubbleGeometry.flares(
-                    bubble.shipToWorld(), bubble.shape(), bubble.ship().bubbles(), viewpoint, right, up));
+                    bubble.shipToWorld(), bubble.shape(), bubble.ship().bubbles(), viewpoint, bubble.ground()));
+            flares.addAll(ShieldBubbleGeometry.flares(bubble.shipToWorld(), bubble.shape(), bubble.ship().bubbles(),
+                    viewpoint, right, up, bubble.ground()));
         }
         if (shells.isEmpty() && flares.isEmpty()) {
             return;
@@ -160,10 +171,48 @@ public final class ShieldFieldRenderer {
         }
     }
 
-    /** One ship's bubble this frame, and how far it is from the camera, for choosing the nearest. */
+    /**
+     * One ship's bubble this frame, how far it is from the camera, for choosing the nearest, and the
+     * ground under her, if she is resting on any.
+     */
     private record Bubble(
             ShieldImpactEffects.ShipRipples ship, Matrix4dc shipToWorld, ShieldBubbleShape shape,
-            double distanceSquared) {
+            double distanceSquared, double ground) {
+    }
+
+    /**
+     * The top of the ground a ship is resting on, world y: the highest solid block found straight
+     * below five points of her keel — its middle and near its four corners — within
+     * {@link #GROUND_PROBE_DEPTH}. The world under a Valkyrien Skies ship holds only terrain; her own
+     * blocks live in the shipyard. At most sixty block reads, and none for a ship with open air
+     * under her keel for the whole depth, which is {@link ShieldBubbleGeometry#NO_GROUND}.
+     */
+    private static double groundUnder(ClientLevel level, Matrix4dc shipToWorld, BlockRegion extent) {
+        double keel = extent.min().y();
+        double midX = (extent.min().x() + extent.max().x() + 1) / 2.0;
+        double midZ = (extent.min().z() + extent.max().z() + 1) / 2.0;
+        double[][] points = {
+            {midX, midZ},
+            {extent.min().x() + 1.5, extent.min().z() + 1.5}, {extent.max().x() - 0.5, extent.min().z() + 1.5},
+            {extent.min().x() + 1.5, extent.max().z() - 0.5}, {extent.max().x() - 0.5, extent.max().z() - 0.5},
+        };
+        double ground = ShieldBubbleGeometry.NO_GROUND;
+        Vector3d at = new Vector3d();
+        BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
+        for (double[] point : points) {
+            shipToWorld.transformPosition(at.set(point[0], keel, point[1]));
+            int x = (int) Math.floor(at.x);
+            int z = (int) Math.floor(at.z);
+            int top = (int) Math.floor(at.y - 0.01);
+            for (int y = top; y > top - GROUND_PROBE_DEPTH; y--) {
+                probe.set(x, y, z);
+                if (!level.getBlockState(probe).getCollisionShape(level, probe).isEmpty()) {
+                    ground = Math.max(ground, y + 1.0);
+                    break;
+                }
+            }
+        }
+        return ground;
     }
 
     /**

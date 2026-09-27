@@ -226,6 +226,37 @@ class ShieldBubbleGeometryTest {
     }
 
     @Test
+    @DisplayName("a ship resting on the ground: the bubble fades out just above it instead of being sliced by it")
+    void fadesIntoTheGround() {
+        // The bubble's centre is at y 64 with a vertical radius of 6: its bottom is at 58.
+        double ground = 61.0;
+        List<ShieldBubbleGeometry.Vertex> vertices = ShieldBubbleGeometry.build(new Matrix4d(), SHAPE,
+                List.of(collapse(1.0)), new Vector3d(), ground);
+        assertTrue(quads(vertices) < ShieldBubbleGeometry.MAX_QUADS, "the underground part is not drawn");
+        double brightestLow = 0.0;
+        double brightestHigh = 0.0;
+        for (ShieldBubbleGeometry.Vertex vertex : vertices) {
+            double alpha = ((vertex.argb() >>> 24) & 0xFF) / 255.0;
+            if (vertex.y() <= ground + ShieldBubbleGeometry.GROUND_FADE_FLOOR) {
+                brightestLow = Math.max(brightestLow, alpha);
+            }
+            double full = ground + ShieldBubbleGeometry.GROUND_FADE_FLOOR + ShieldBubbleGeometry.GROUND_FADE_HEIGHT;
+            if (vertex.y() >= full) {
+                brightestHigh = Math.max(brightestHigh, alpha);
+            }
+        }
+        assertEquals(0.0, brightestLow, 1.0e-9, "dark at and below the ground");
+        assertTrue(brightestHigh > 0.3, "full strength above it: " + brightestHigh);
+        assertEquals(ShieldBubbleGeometry.MAX_QUADS, quads(ShieldBubbleGeometry.build(new Matrix4d(), SHAPE,
+                List.of(collapse(1.0)), new Vector3d(), ShieldBubbleGeometry.NO_GROUND)),
+                "in open space the whole bubble is drawn");
+        ShieldBubbleSpec low = new ShieldBubbleSpec(ShieldBubbleSpec.Kind.IMPACT, ShieldRegion.VENTRAL,
+                SHAPE.surface(0, -1, 0), 0.1, 0.3, 1.0, 1.0, 1.0, ORIGIN, FIELD);
+        assertTrue(ShieldBubbleGeometry.flares(new Matrix4d(), SHAPE, List.of(low), new Vector3d(),
+                new Vector3d(1, 0, 0), new Vector3d(0, 1, 0), ground).isEmpty(), "no flash in the ground");
+    }
+
+    @Test
     @DisplayName("six live events on one ship never cost more than one shell's budget")
     void boundedByOneShell() {
         List<ShieldBubbleSpec> specs = new ArrayList<>();

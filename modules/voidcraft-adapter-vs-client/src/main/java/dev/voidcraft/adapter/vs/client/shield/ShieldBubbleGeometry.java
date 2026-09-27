@@ -72,6 +72,16 @@ public final class ShieldBubbleGeometry {
     /** The brightest the bubble itself gets, before its texture thins it. */
     static final float MAX_ALPHA = 0.85f;
 
+    /** No ground under the ship: the whole bubble is drawn. */
+    public static final double NO_GROUND = Double.NEGATIVE_INFINITY;
+
+    /**
+     * How far above the ground under a resting ship the bubble has faded out entirely, and how far
+     * above that it is at full strength, metres.
+     */
+    static final double GROUND_FADE_FLOOR = 0.2;
+    static final double GROUND_FADE_HEIGHT = 1.4;
+
     /** How far round from the hit the hot spot reaches, as a share of the impact's reach. */
     static final double HOT_SPOT_SHARE = 0.45;
 
@@ -106,6 +116,28 @@ public final class ShieldBubbleGeometry {
      */
     public static List<Vertex> build(
             Matrix4dc shipToWorld, ShieldBubbleShape shape, List<ShieldBubbleSpec> specs, Vector3d viewpoint) {
+        return build(shipToWorld, shape, specs, viewpoint, NO_GROUND);
+    }
+
+    /**
+     * Builds one ship's bubble for a ship that may be resting on the ground.
+     *
+     * <p>A ship at rest on solid ground — a scenario's ice pad, a landing site — has part of her
+     * bubble below the surface. Drawn as it is, the ground slices it flat and what is left above the
+     * surface reads as a glowing puddle round her keel. So below {@code groundWorldY} plus
+     * {@link #GROUND_FADE_FLOOR} the bubble is dark, and it rises to full strength over
+     * {@link #GROUND_FADE_HEIGHT}: it meets the ground rather than being cut by it. A ship with
+     * nothing under her passes {@link #NO_GROUND} and keeps her whole bubble.
+     *
+     * @param shipToWorld the ship's render transform
+     * @param shape the bubble
+     * @param specs every live event on this ship
+     * @param viewpoint the camera, world space
+     * @param groundWorldY the top of the ground under her, world y, or {@link #NO_GROUND}
+     * @return the lit quads' vertices, four per quad, wound in grid order; empty when nothing is lit
+     */
+    public static List<Vertex> build(Matrix4dc shipToWorld, ShieldBubbleShape shape, List<ShieldBubbleSpec> specs,
+            Vector3d viewpoint, double groundWorldY) {
         Objects.requireNonNull(shipToWorld, "shipToWorld");
         Objects.requireNonNull(shape, "shape");
         Objects.requireNonNull(specs, "specs");
@@ -133,7 +165,7 @@ public final class ShieldBubbleGeometry {
             for (int j = 0; j < side; j++) {
                 for (int i = 0; i < side; i++) {
                     grid[j * side + i] = sample(shipToWorld, shape, (face * side + j) * side + i, prepared,
-                            amplitude, viewpoint, scratch);
+                            amplitude, viewpoint, groundWorldY, scratch);
                 }
             }
             for (int j = 0; j < GRID; j++) {
@@ -176,6 +208,24 @@ public final class ShieldBubbleGeometry {
      */
     public static List<Vertex> flares(Matrix4dc shipToWorld, ShieldBubbleShape shape, List<ShieldBubbleSpec> specs,
             Vector3d viewpoint, Vector3dc right, Vector3dc up) {
+        return flares(shipToWorld, shape, specs, viewpoint, right, up, NO_GROUND);
+    }
+
+    /**
+     * The flashes, for a ship that may be resting on the ground: a flash below the ground's fade is
+     * dimmed with the bubble it sits on. See {@link #build(Matrix4dc, ShieldBubbleShape, List, Vector3d, double)}.
+     *
+     * @param shipToWorld the ship's render transform
+     * @param shape the bubble
+     * @param specs every live event on this ship; only those with a flare draw one
+     * @param viewpoint the camera, world space
+     * @param right the camera's right axis, world space, unit length
+     * @param up the camera's up axis, world space, unit length
+     * @param groundWorldY the top of the ground under her, world y, or {@link #NO_GROUND}
+     * @return four vertices a quad, halo then core for each flare
+     */
+    public static List<Vertex> flares(Matrix4dc shipToWorld, ShieldBubbleShape shape, List<ShieldBubbleSpec> specs,
+            Vector3d viewpoint, Vector3dc right, Vector3dc up, double groundWorldY) {
         Objects.requireNonNull(shipToWorld, "shipToWorld");
         Objects.requireNonNull(shape, "shape");
         Objects.requireNonNull(specs, "specs");
@@ -188,10 +238,15 @@ public final class ShieldBubbleGeometry {
                 continue;
             }
             ModelPoint at = shape.impactPoint(spec.origin(), spec.region());
-            Vector3d centre = shipToWorld.transformPosition(new Vector3d(at.x(), at.y(), at.z())).sub(viewpoint);
+            Vector3d world = shipToWorld.transformPosition(new Vector3d(at.x(), at.y(), at.z()));
+            double fade = groundFade(world.y, groundWorldY);
+            if (fade <= 0.0) {
+                continue;
+            }
+            Vector3d centre = world.sub(viewpoint);
             double core = FLARE_METRES * (0.5 + 0.5 * spec.flare());
-            quad(out, centre, right, up, core * HALO_SCALE, withAlpha(spec.fieldArgb(), 0.55 * spec.flare()));
-            quad(out, centre, right, up, core, withAlpha(whiten(spec.originArgb()), spec.flare()));
+            quad(out, centre, right, up, core * HALO_SCALE, withAlpha(spec.fieldArgb(), 0.55 * spec.flare() * fade));
+            quad(out, centre, right, up, core, withAlpha(whiten(spec.originArgb()), spec.flare() * fade));
         }
         return out;
     }
@@ -254,7 +309,7 @@ public final class ShieldBubbleGeometry {
     }
 
     private static Sample sample(Matrix4dc shipToWorld, ShieldBubbleShape shape, int vertex, Prepared[] prepared,
-            double amplitude, Vector3d viewpoint, Scratch scratch) {
+            double amplitude, Vector3d viewpoint, double groundWorldY, Scratch scratch) {
         int index = 3 * vertex;
         double dx = UNIT_DIRECTIONS[index];
         double dy = UNIT_DIRECTIONS[index + 1];
@@ -354,6 +409,7 @@ public final class ShieldBubbleGeometry {
             rgb = ((int) Math.round(red / alpha) << 16) | ((int) Math.round(green / alpha) << 8)
                     | (int) Math.round(blue / alpha);
         }
+        alpha *= groundFade(world.y, groundWorldY);
         return new Sample((float) (world.x - viewpoint.x), (float) (world.y - viewpoint.y),
                 (float) (world.z - viewpoint.z), (float) Math.min(MAX_ALPHA, alpha), rgb);
     }
@@ -369,6 +425,15 @@ public final class ShieldBubbleGeometry {
             case DORSAL -> new double[] {u, 1.0, -v};
             case VENTRAL -> new double[] {u, -1.0, v};
         };
+    }
+
+    /** How much of the bubble shows at a world height, over the ground under a resting ship. */
+    static double groundFade(double worldY, double groundWorldY) {
+        if (groundWorldY == NO_GROUND) {
+            return 1.0;
+        }
+        return smoothstep(groundWorldY + GROUND_FADE_FLOOR, groundWorldY + GROUND_FADE_FLOOR + GROUND_FADE_HEIGHT,
+                worldY);
     }
 
     private static double smoothstep(double from, double to, double x) {
