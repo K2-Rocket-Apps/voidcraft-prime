@@ -39,14 +39,31 @@ public final class DamageProtectionPolicies {
      * @return the policy
      */
     public static ProtectionPolicy configured(DamageClaimRegistry claims, ScopedDamageClaims scoped) {
+        return configured(claims, scoped, UnclaimedShips.PROTECTED);
+    }
+
+    /**
+     * As {@link #configured(DamageClaimRegistry, ScopedDamageClaims)}, with the operator's choice
+     * for a ship neither the file nor any scope claims (ADR-0064 D6). A claim, where one exists,
+     * always decides; {@link UnclaimedShips#OPEN} changes only the answer for a ship nobody claims,
+     * from a refusal to "any attributed attacker may hit it".
+     *
+     * @param claims the operator's configured claims
+     * @param scoped claims server state registered for ships it created
+     * @param unclaimed what an unclaimed ship answers
+     * @return the policy
+     */
+    public static ProtectionPolicy configured(
+            DamageClaimRegistry claims, ScopedDamageClaims scoped, UnclaimedShips unclaimed) {
         Objects.requireNonNull(claims, "claims");
         Objects.requireNonNull(scoped, "scoped");
+        Objects.requireNonNull(unclaimed, "unclaimed");
         return hit -> {
             var snapshot = claims.snapshot();
             var claim = snapshot.configured() ? snapshot.claims().get(hit.ship().ship()) : null;
             if (claim == null) {
                 claim = scoped.claimOf(hit.ship().ship()).orElse(null);
-                if (claim == null && !snapshot.configured()) {
+                if (claim == null && !snapshot.configured() && unclaimed == UnclaimedShips.PROTECTED) {
                     return ProtectionVerdict.deny(UNCONFIGURED_REASON);
                 }
             }
@@ -54,7 +71,9 @@ public final class DamageProtectionPolicies {
                 return ProtectionVerdict.deny(UNKNOWN_ATTACKER_REASON);
             }
             if (claim == null) {
-                return ProtectionVerdict.deny(UNKNOWN_CLAIM_REASON);
+                return unclaimed == UnclaimedShips.OPEN
+                        ? ProtectionVerdict.ALLOW
+                        : ProtectionVerdict.deny(UNKNOWN_CLAIM_REASON);
             }
             return claim.entitles(hit.provenance().orElseThrow().actor())
                     ? ProtectionVerdict.ALLOW

@@ -316,6 +316,38 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     }
 
     @Override
+    public Optional<Long> weaponMountComponentKey(ShipKey ship, int slot) {
+        return ArmamentSlots.keyOf(components, Objects.requireNonNull(ship, "ship"), FireMount.WEAPON, slot)
+                .map(ComponentKey::value);
+    }
+
+    @Override
+    public Optional<Long> launcherMountComponentKey(ShipKey ship, int slot) {
+        return ArmamentSlots.keyOf(components, Objects.requireNonNull(ship, "ship"), FireMount.LAUNCHER, slot)
+                .map(ComponentKey::value);
+    }
+
+    @Override
+    public List<Integer> readyWeaponSlots(ShipKey ship) {
+        List<Integer> ready = new ArrayList<>();
+        List<dev.voidcraft.model.component.ComponentRecord> mounts =
+                ArmamentSlots.weapons(components, Objects.requireNonNull(ship, "ship"));
+        for (int index = 0; index < mounts.size(); index++) {
+            var record = mounts.get(index);
+            boolean operational = record.operatingState() == ComponentOperatingState.OPERATIONAL
+                    || record.operatingState() == ComponentOperatingState.DEGRADED;
+            var extension = (dev.voidcraft.model.weapon.WeaponExtension) record.extension().orElseThrow();
+            // The fire path's own check against the same committed state: what would fire now.
+            if (operational && dev.voidcraft.model.weapon.WeaponPowerHeatMath.fire(
+                    extension.state(), dev.voidcraft.model.weapon.WeaponTuning.forKind(extension.kind()))
+                    .isAvailable()) {
+                ready.add(index + 1);
+            }
+        }
+        return List.copyOf(ready);
+    }
+
+    @Override
     public Optional<Long> primaryLauncherMountComponentKey(ShipKey ship) {
         return ArmamentSlots.keyOf(components, Objects.requireNonNull(ship, "ship"), FireMount.LAUNCHER, 1)
                 .map(ComponentKey::value);

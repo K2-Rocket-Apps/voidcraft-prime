@@ -182,4 +182,38 @@ public interface BridgeStatusSource {
      */
     Optional<ShipKey> designatedTarget(SessionKey session, ShipKey ship, StationRole role);
 
+
+    /**
+     * The weapon mount in one slot, by the one numbering the readiness report labels its rows with
+     * (W1 is slot 1). A console's per-mount Fire key names a slot; this is the mount it fires.
+     *
+     * @param ship the ship
+     * @param slot the slot, 1-based
+     * @return the mount's component key, empty when the ship has no such slot
+     */
+    default Optional<Long> weaponMountComponentKey(ShipKey ship, int slot) {
+        return slot == 1 ? primaryWeaponMountComponentKey(ship) : Optional.empty();
+    }
+
+    /**
+     * The launcher in one slot (L1 is slot 1), by the readiness report's numbering.
+     *
+     * @param ship the ship
+     * @param slot the slot, 1-based
+     * @return the launcher's component key, empty when the ship has no such slot
+     */
+    default Optional<Long> launcherMountComponentKey(ShipKey ship, int slot) {
+        return slot == 1 ? primaryLauncherMountComponentKey(ship) : Optional.empty();
+    }
+
+    /**
+     * Every weapon slot whose mount would fire right now, by the same pure check the fire path runs
+     * against committed state — what "Fire all" fires.
+     *
+     * @param ship the ship
+     * @return the ready slots, ascending
+     */
+    default java.util.List<Integer> readyWeaponSlots(ShipKey ship) {
+        return primaryWeaponMountComponentKey(ship).isPresent() ? java.util.List.of(1) : java.util.List.of();
+    }
 }
