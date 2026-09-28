@@ -23,6 +23,13 @@ package dev.voidcraft.model.tractor;
  * @param maxAccelerationMetresPerSecondSquared the most the beam may accelerate the lighter ship
  * @param naturalFrequencyRadiansPerSecond ω of the spring; one settles in five to six seconds
  * @param dampingRatio ζ of the spring; one is critically damped
+ * @param loadIntegralPerSecondCubed κ of the load integral along the beam (ADR-0072 D13): how fast the
+ *     beam takes up a steady load it is holding against, per second cubed, on the spring's own
+ *     effective mass; zero is the bare spring
+ * @param loadDeadbandMetres how far along the beam the target may stand from its rest point before the
+ *     load integral takes up anything
+ * @param loadLeakPerSecond how fast the load integral lets go, per second, once the target stands within
+ *     the deadband
  * @param angularDampingPerSecond how fast the relative spin of the two hulls is damped, per second
  * @param torqueArmMetres the lever the angular damping may use, times the force cap, as its cap
  * @param latchRampTicks how many ticks the force takes to ramp in after a latch
@@ -59,6 +66,9 @@ public record TractorBehaviour(
         double maxAccelerationMetresPerSecondSquared,
         double naturalFrequencyRadiansPerSecond,
         double dampingRatio,
+        double loadIntegralPerSecondCubed,
+        double loadDeadbandMetres,
+        double loadLeakPerSecond,
         double angularDampingPerSecond,
         double torqueArmMetres,
         int latchRampTicks,
@@ -95,6 +105,10 @@ public record TractorBehaviour(
      * never out-accelerates what a pilot can command. The heat thresholds are ordered warning,
      * damage, trip: past 800 an emitter holding its full force loses a health point a tick for the
      * dozen ticks it takes to reach its 900 trip, which is what holding on too long costs.
+     *
+     * <p>The load integral (κ = 0.2 s⁻³, a 0.25 m deadband, a 1/s leak inside it) is ADR-0072 D13's:
+     * without it a grounded hull whose static friction exceeds what the spring asks at the reel's whole
+     * travel, {@code μω²·(ℓ − standoff)}, is never moved at all, whatever the emitter is rated for.
      */
     public static final TractorBehaviour DEFAULT = new TractorBehaviour(
             40, 200,
@@ -102,6 +116,7 @@ public record TractorBehaviour(
             12.0, 2.0,
             20.0,
             1.0, 1.0,
+            0.2, 0.25, 1.0,
             1.0, 4.0,
             20,
             0.5, 0.4, 1.1, 0.9,
@@ -124,6 +139,16 @@ public record TractorBehaviour(
         requirePositive(maxAccelerationMetresPerSecondSquared, "maxAccelerationMetresPerSecondSquared");
         requirePositive(naturalFrequencyRadiansPerSecond, "naturalFrequencyRadiansPerSecond");
         requirePositive(dampingRatio, "dampingRatio");
+        requireNonNegative(loadIntegralPerSecondCubed, "loadIntegralPerSecondCubed");
+        // Routh-Hurwitz for s^3 + 2ζωr·s^2 + ω²r·s + κr, the load integral's closed loop along the beam,
+        // where r <= 1 is the spring's effective mass over the moving body's: stable while κ < 2ζω³r.
+        // TractorStabilityTest proves the shipped κ down to r = 1/4, a pull at the tip of a long hull.
+        if (!(loadIntegralPerSecondCubed < 0.5 * dampingRatio * Math.pow(naturalFrequencyRadiansPerSecond, 3))) {
+            throw new IllegalArgumentException("loadIntegralPerSecondCubed must stay below ζω³/2, got "
+                    + loadIntegralPerSecondCubed);
+        }
+        requireNonNegative(loadDeadbandMetres, "loadDeadbandMetres");
+        requireNonNegative(loadLeakPerSecond, "loadLeakPerSecond");
         requireNonNegative(angularDampingPerSecond, "angularDampingPerSecond");
         requireNonNegative(torqueArmMetres, "torqueArmMetres");
         requirePositive(latchRampTicks, "latchRampTicks");

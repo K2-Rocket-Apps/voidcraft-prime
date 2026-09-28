@@ -140,6 +140,9 @@ public final class FakeShipWorld {
     private boolean integratePublishedWrenches;
     private double linearDampingPerSecond;
     private double gravityMetresPerSecondSquared;
+    private double groundFrictionCoefficient;
+    /** Zero unless {@link #restOnGround} was asked for: the ground stand-in is off. */
+    private double groundGravity;
 
     // -----------------------------------------------------------------
     // Construction
@@ -270,6 +273,42 @@ public final class FakeShipWorld {
         ship.frame(new ShipFrame(current.dimension(), centre, current.toWorld(centre), current.rotation(),
                 current.scale()));
         ship.mass(new MassProperties(kilogramsPerBlock * count, centre));
+    }
+
+    /**
+     * {@link #recentreOnBlocks(ShipKey, double)} with each block weighed by its type, as Valkyrien Skies
+     * weighs them from its {@code vs_mass} data (stone 2,500 kg, a block it does not list 1,000 kg): the
+     * mass is the sum and the centre of mass is mass-weighted.
+     *
+     * <p>A fixed thrust rating or a ground-friction force only means what it means live against a hull
+     * weighed the way the engine weighs it; the uniform overload is kept, unchanged, for every test
+     * tuned against it.
+     *
+     * @param key the ship
+     * @param kilogramsPerBlock the mass of one block of each type
+     */
+    public void recentreOnBlocks(ShipKey key, java.util.function.ToDoubleFunction<BlockTypeId> kilogramsPerBlock) {
+        Objects.requireNonNull(kilogramsPerBlock, "kilogramsPerBlock");
+        FakeShip ship = require(key);
+        if (ship.blocks().isEmpty()) {
+            return;
+        }
+        double total = 0;
+        double x = 0;
+        double y = 0;
+        double z = 0;
+        for (Map.Entry<BlockCell, BlockTypeId> block : ship.blocks().entrySet()) {
+            double m = kilogramsPerBlock.applyAsDouble(block.getValue());
+            total += m;
+            x += m * (block.getKey().x() + 0.5);
+            y += m * (block.getKey().y() + 0.5);
+            z += m * (block.getKey().z() + 0.5);
+        }
+        ModelPoint centre = new ModelPoint(x / total, y / total, z / total);
+        ShipFrame current = ship.frame();
+        ship.frame(new ShipFrame(current.dimension(), centre, current.toWorld(centre), current.rotation(),
+                current.scale()));
+        ship.mass(new MassProperties(total, centre));
     }
 
     /**
@@ -481,6 +520,87 @@ public final class FakeShipWorld {
             iyz -= m * ry * rz;
         }
         ship.momentOfInertia(new InertiaTensor(ixx, ixy, ixz, ixy, iyy, iyz, ixz, iyz, izz));
+    }
+
+    /**
+     * {@link #inertiaFromBlocks(ShipKey, double)} with each block weighed by its type, about the
+     * mass-weighted centre {@link #recentreOnBlocks(ShipKey, java.util.function.ToDoubleFunction)} gives.
+     *
+     * @param key the ship
+     * @param kilogramsPerBlock the mass of one block of each type
+     */
+    public void inertiaFromBlocks(ShipKey key, java.util.function.ToDoubleFunction<BlockTypeId> kilogramsPerBlock) {
+        Objects.requireNonNull(kilogramsPerBlock, "kilogramsPerBlock");
+        FakeShip ship = require(key);
+        if (ship.blocks().isEmpty()) {
+            return;
+        }
+        double total = 0;
+        double cx = 0;
+        double cy = 0;
+        double cz = 0;
+        for (Map.Entry<BlockCell, BlockTypeId> block : ship.blocks().entrySet()) {
+            double m = kilogramsPerBlock.applyAsDouble(block.getValue());
+            total += m;
+            cx += m * (block.getKey().x() + 0.5);
+            cy += m * (block.getKey().y() + 0.5);
+            cz += m * (block.getKey().z() + 0.5);
+        }
+        cx /= total;
+        cy /= total;
+        cz /= total;
+        double ixx = 0;
+        double iyy = 0;
+        double izz = 0;
+        double ixy = 0;
+        double ixz = 0;
+        double iyz = 0;
+        for (Map.Entry<BlockCell, BlockTypeId> block : ship.blocks().entrySet()) {
+            double m = kilogramsPerBlock.applyAsDouble(block.getValue());
+            double own = m / 6.0;
+            double rx = block.getKey().x() + 0.5 - cx;
+            double ry = block.getKey().y() + 0.5 - cy;
+            double rz = block.getKey().z() + 0.5 - cz;
+            ixx += m * (ry * ry + rz * rz) + own;
+            iyy += m * (rx * rx + rz * rz) + own;
+            izz += m * (rx * rx + ry * ry) + own;
+            ixy -= m * rx * ry;
+            ixz -= m * rx * rz;
+            iyz -= m * ry * rz;
+        }
+        ship.momentOfInertia(new InertiaTensor(ixx, ixy, ixz, ixy, iyy, iyz, ixz, iyz, izz));
+    }
+
+    /**
+     * Opts this world's wrench integration into resting every hull on the ground, standing in for a
+     * hull on a pad under Valkyrien Skies' gravity: the ground bears the hull's weight (it never sinks,
+     * and rises only if the force on it lifts more than its weight), holds its attitude (its angular
+     * velocity is zero), and brakes it with Coulomb friction in the world's horizontal plane — each
+     * step, the horizontal velocity the step's force would leave is reduced by at most {@code μ·g·dt}
+     * and never reversed. A hull at rest therefore stays at rest until the horizontal force on it
+     * exceeds {@code μ·m·g}, and a sliding hull is braked at {@code μ·g}.
+     *
+     * <p>{@link #linearDamping} is a viscous stand-in: any force, however small, moves a hull through
+     * it. The engine's contact is not like that, and a force that never exceeds a grounded hull's
+     * static friction moves it not at all — which is the difference between the in-process tow and
+     * the first live one (ADR-0072 D13). The coefficient is the pair's combined one: the physics engine
+     * under Valkyrien Skies averages the two blocks' own ({@code vs_mass}: stone 0.6, packed ice
+     * 0.02). The fake has no terrain, so "the ground" is wherever each hull stands; the friction is
+     * taken from the full weight, whatever the force's vertical part. Off (zero) by default. Only
+     * meaningful with {@link #integratePublishedWrenches}.
+     *
+     * @param coefficient the combined friction coefficient, non-negative
+     * @param gravity the hull's weight per kilogram, m/s², positive
+     */
+    public void restOnGround(double coefficient, double gravity) {
+        if (!(coefficient >= 0.0) || !Double.isFinite(coefficient)) {
+            throw new IllegalArgumentException("friction must be finite and non-negative, got " + coefficient);
+        }
+        if (!(gravity > 0.0) || !Double.isFinite(gravity)) {
+            throw new IllegalArgumentException("gravity must be finite and positive, got " + gravity);
+        }
+        this.groundFrictionCoefficient = coefficient;
+        this.groundGravity = gravity;
     }
 
     /**
@@ -732,14 +852,16 @@ public final class FakeShipWorld {
         double mass = ship.mass().massKg();
         Rotation rotation = ship.frame().rotation();
         WorldVector forceInWorld = rotation.rotate(wrench.forceNewtons());
-        WorldVector linear = ship.linearVelocity().plus(forceInWorld.scaled(step / mass))
-                .plus(new WorldVector(0.0, -gravityMetresPerSecondSquared * step, 0.0))
+        WorldVector linear = grounded(ship.linearVelocity().plus(forceInWorld.scaled(step / mass))
+                .plus(new WorldVector(0.0, -gravityMetresPerSecondSquared * step, 0.0)), step)
                 .scaled(Math.exp(-linearDampingPerSecond * step));
         // One shared adjugate inverse (InertiaTensor#inverseTimes), the same one the tractor beam's
         // effective mass uses (ADR-0072); a fixture tensor whose determinant vanishes is a defect.
         ModelVector angularDeltaInModel =
                 ship.momentOfInertia().inverseTimes(wrench.torqueNewtonMetres()).scaled(step);
-        WorldVector angular = ship.angularVelocity().plus(rotation.rotate(angularDeltaInModel));
+        WorldVector angular = groundGravity > 0.0
+                ? WorldVector.ZERO
+                : ship.angularVelocity().plus(rotation.rotate(angularDeltaInModel));
         ship.velocities(linear, angular);
         ShipFrame frame = ship.frame();
         ship.frame(new ShipFrame(
@@ -748,6 +870,26 @@ public final class FakeShipWorld {
                 frame.worldAnchor().plus(linear.scaled(step)),
                 integrateRotation ? turned(frame.rotation(), angular, step) : frame.rotation(),
                 frame.scale()));
+    }
+
+    /**
+     * {@link #restOnGround}: the ground bears the weight — the vertical velocity loses {@code g·dt} and
+     * never goes below zero — and the horizontal part is reduced by at most {@code μ·g·dt} and never
+     * reversed. A hull at rest whose applied force would give it less than that stays put (static
+     * friction); a sliding hull loses exactly that (kinetic friction).
+     */
+    private WorldVector grounded(WorldVector velocity, double step) {
+        if (!(groundGravity > 0.0)) {
+            return velocity;
+        }
+        double vertical = Math.max(0.0, velocity.y() - groundGravity * step);
+        double brake = groundFrictionCoefficient * groundGravity * step;
+        double horizontal = Math.hypot(velocity.x(), velocity.z());
+        if (horizontal <= brake) {
+            return new WorldVector(0.0, vertical, 0.0);
+        }
+        double kept = (horizontal - brake) / horizontal;
+        return new WorldVector(velocity.x() * kept, vertical, velocity.z() * kept);
     }
 
     /** {@code rotation} turned by a world-axis angular velocity for one step: {@code dq · q}. */

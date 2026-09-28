@@ -347,6 +347,27 @@ final class ScenarioHarness {
      */
     boolean blockInertia;
 
+    /**
+     * How each block type is weighed when a ship is re-anchored, or null for the uniform 500 kg every
+     * scenario test was tuned against. {@link #ENGINE_MASSES} weighs them as Valkyrien Skies does, which
+     * a test needs when a fixed thrust rating or a friction force must mean what it means live.
+     */
+    java.util.function.ToDoubleFunction<BlockTypeId> blockMass;
+
+    /**
+     * Physics steps per server tick. One by default, which every earlier test was tuned against; the
+     * engine takes three (ADR-0011: 1/60 s steps under a 1/20 s tick), so a hull covers three times the
+     * ground per tick live that it covers here by default.
+     */
+    int physicsStepsPerTick = 1;
+
+    /**
+     * Valkyrien Skies' own block masses ({@code vs_mass}): stone 2,500 kg, and 1,000 kg for a block it
+     * does not list, which every Voidcraft block is. The masses {@code EnemyHullDressingTest} uses.
+     */
+    static final java.util.function.ToDoubleFunction<BlockTypeId> ENGINE_MASSES =
+            type -> type.equals(ScenarioHulls.STONE) ? 2_500.0 : 1_000.0;
+
     ScenarioHarness() {
         this(dev.voidcraft.application.damage.UnclaimedShips.PROTECTED);
     }
@@ -770,9 +791,7 @@ final class ScenarioHarness {
         flight.commit(world.directory(), tick);
         refreshAlerts(tick);
         flight.publish(world.physics(), world.directory(), tick);
-        for (ShipHandle active : world.directory().activeShips()) {
-            world.simulatePhysicsTick(active.ship());
-        }
+        simulatePhysics();
         recentreChangedShips();
         world.advanceTick();
     }
@@ -795,11 +814,18 @@ final class ScenarioHarness {
             return true;
         }
         if (hullMotionInRealTime) {
+            simulatePhysics();
+        }
+        return false;
+    }
+
+    /** One server tick's physics steps for every active ship: {@link #physicsStepsPerTick} of them. */
+    private void simulatePhysics() {
+        for (int substep = 0; substep < physicsStepsPerTick; substep++) {
             for (ShipHandle active : world.directory().activeShips()) {
                 world.simulatePhysicsTick(active.ship());
             }
         }
-        return false;
     }
 
     /**
@@ -858,6 +884,13 @@ final class ScenarioHarness {
             int count = blockCountOf(ship.ship());
             Integer before = blockCounts.put(ship.ship(), count);
             if (before == null || before != count) {
+                if (blockMass != null) {
+                    world.recentreOnBlocks(ship.ship(), blockMass);
+                    if (blockInertia) {
+                        world.inertiaFromBlocks(ship.ship(), blockMass);
+                    }
+                    continue;
+                }
                 world.recentreOnBlocks(ship.ship(), 500.0);
                 if (blockInertia) {
                     world.inertiaFromBlocks(ship.ship(), 500.0);

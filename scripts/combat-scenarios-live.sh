@@ -30,6 +30,20 @@
 #     second run is therefore fought at 1.0. The wall-clock seconds from the player's command to
 #     each outcome are recorded as DURATION_1 and DURATION_2.
 #
+# SERVER PROPERTIES
+#
+#   * COMBAT_SCENARIOS_SERVER_ARGS is appended, word by word, to the `./gradlew runServer` line after
+#     -Dvoidcraft.devCommands=true, for a rerun that needs more said about what the server decided —
+#     COMBAT_SCENARIOS_SERVER_ARGS=-Dvoidcraft.bridgeDiagnostics=true raises every station command the
+#     pipeline refuses at stages 5 to 10 (StationCommandDiagnostics; an APPLIED command is not logged)
+#     and the console binding lines to INFO in server.log. A scenario step that times out waiting on a
+#     press names that press's drain answer itself, flag or no flag. Empty by default, so a run is
+#     unchanged. A -D on the Gradle line reaches the game JVM only when gradle/runtime-checks.gradle
+#     forwards that property by name (voidcraft.devCommands, voidcraft.bridgeDiagnostics,
+#     voidcraft.scenario.buildMutationsPerTick, voidcraft.runJfr, voidcraft.runHeap); anything else
+#     lands on the Gradle JVM and does nothing. What was passed is recorded as SERVER_ARGS in
+#     state.txt.
+#
 # TOW (issue #278, ADR-0072)
 #
 #   * `tow` is the tractor beam scenario. Valkyrien Skies moves hulls only with a player connected,
@@ -70,6 +84,8 @@ display_number="${COMBAT_SCENARIOS_DISPLAY:-:98}"
 player="Watcher"
 timeout_seconds="${COMBAT_SCENARIOS_TIMEOUT:-1800}"
 timescale="${COMBAT_SCENARIOS_TIMESCALE:-}"
+# Split on whitespace into an array, so each property is one argument and an empty value is none.
+read -r -a server_args <<< "${COMBAT_SCENARIOS_SERVER_ARGS:-}"
 title="$(printf '%s' "${scenario}" | tr 'a-z-' 'A-Z_')"
 [ "${scenario}" = "damage-control" ] && title="DAMAGE CONTROL"
 
@@ -306,9 +322,11 @@ drive() {
 }
 
 echo "==> dedicated server + client: one command, then hands off"
+remember SERVER_ARGS "${server_args[*]+${server_args[*]}}"
 started_server=1
 set +e
 drive | ./gradlew runServer --no-daemon --console=plain -Dvoidcraft.devCommands=true \
+    ${server_args[@]+"${server_args[@]}"} \
     2>&1 | tee -a "${server_log}" > /dev/null &
 wait $!
 set -e

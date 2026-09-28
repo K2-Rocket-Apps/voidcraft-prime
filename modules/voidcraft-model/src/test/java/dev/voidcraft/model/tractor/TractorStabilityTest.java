@@ -116,6 +116,130 @@ class TractorStabilityTest {
         assertTrue(worst < 1e-2, "residual error " + worst + " m after 90 s");
     }
 
+    @ParameterizedTest(name = "masses {0}:{1}, T = {2} s")
+    @CsvSource({
+        "10000, 10000, 0.05", "10000, 10000, 0.25", "10000, 10000, 0.5",
+        "1000, 100000, 0.05", "1000, 100000, 0.5", "100000, 1000, 0.05", "100000, 1000, 0.5"
+    })
+    @DisplayName("with its load integral (D13) the shipped spring still settles two free bodies, to its deadband")
+    void loadIntegralSettlesTwoBodies(double sourceMass, double targetMass, double period) {
+        double[] outcome = pull(sourceMass, targetMass, period, false, 0.0, true, 120.0);
+        // Free bodies carry no load, so what the integral took up on the way in it gives back: the target
+        // comes to rest no further out than the deadband, and nothing pulls on it there.
+        assertTrue(outcome[0] <= TractorBehaviour.DEFAULT.loadDeadbandMetres() + 1e-2,
+                "residual error " + outcome[0] + " m after 120 s");
+        assertTrue(outcome[1] < 1e-3 * Math.min(sourceMass, targetMass), "net force " + outcome[1] + " N at rest");
+    }
+
+    @ParameterizedTest(name = "T = {0} s")
+    @CsvSource({"0.05, 120", "0.25, 240", "0.5, 480"})
+    @DisplayName("a grounded target the bare spring cannot move is reeled in by the load integral, which then"
+            + " lets go")
+    void groundedTargetIsReeledIn(double period, double seconds) {
+        // A 10 t target the ground holds with 7 m/s² (70 kN), 10 m beyond its rest point, from a source held
+        // where it is: the bare spring asks μω²·10 m = 5 t × 10 m/s² = 50 kN at most — the first live tow's
+        // Drone in miniature — and the target does not move at all.
+        double[] bare = pull(10_000, 10_000, period, true, 7.0, false, seconds);
+        assertEquals(10.0, bare[0], 1e-9, "the bare spring never moves it");
+        double[] loaded = pull(10_000, 10_000, period, true, 7.0, true, seconds);
+        assertTrue(loaded[0] <= TractorBehaviour.DEFAULT.loadDeadbandMetres() + 0.1,
+                "reeled to " + loaded[0] + " m from the rest point");
+        assertTrue(loaded[1] < 0.1 * 70_000, "and the load let go: " + loaded[1] + " N");
+    }
+
+    @ParameterizedTest(name = "r = {0}, T = {1} s")
+    @CsvSource({"1.0, 0.05", "1.0, 0.5", "0.5, 0.05", "0.5, 0.5", "0.25, 0.05", "0.25, 0.25", "0.25, 0.5"})
+    @DisplayName("the load integral's loop is stable down to a quarter of the moving body's mass (Routh κ < 2ζω³r)")
+    void loadIntegralLoopIsStableDownToAQuarter(double ratio, double period) {
+        TractorBehaviour behaviour = TractorBehaviour.DEFAULT;
+        assertTrue(behaviour.loadIntegralPerSecondCubed() < 2 * ZETA * Math.pow(OMEGA, 3) * 0.25,
+                "the shipped κ inside the r = 1/4 envelope");
+        // The relative coordinate of a pull whose effective mass is r times the moving body's: the spring
+        // and the load integral recomputed every hold from the state one physics step old, the integral
+        // advanced by the shipped step once per Voidcraft tick, as TractorSystem advances it.
+        int stepsPerHold = (int) Math.round(period / PHYSICS_STEP);
+        double x = 10.0;
+        double v = 0.0;
+        double laggedX = x;
+        double laggedV = v;
+        double z = 0.0;
+        double acceleration = 0.0;
+        double worstLate = 0.0;
+        int steps = (int) (300.0 / PHYSICS_STEP);
+        for (int step = 0; step < steps; step++) {
+            if (step % stepsPerHold == 0) {
+                z = TractorSpringMath.loadIntegralStep(z, laggedX, behaviour);
+                acceleration = ratio * (-OMEGA * OMEGA * laggedX - 2 * ZETA * OMEGA * laggedV
+                        - behaviour.loadIntegralPerSecondCubed() * z);
+            }
+            laggedX = x;
+            laggedV = v;
+            v += acceleration * PHYSICS_STEP;
+            x += v * PHYSICS_STEP;
+            if (step > steps * 9 / 10) {
+                worstLate = Math.max(worstLate, Math.abs(x) + Math.abs(v));
+            }
+        }
+        assertTrue(worstLate <= behaviour.loadDeadbandMetres() + 1e-2,
+                "r = " + ratio + " at T = " + period + " did not settle: |x| + |v| = " + worstLate);
+    }
+
+    /**
+     * {@link #simulate}'s two bodies, 30 m apart with a hold at 20 m, solved with or without the load
+     * integral carried from hold to hold as {@code TractorSystem} carries it; the source optionally held
+     * where it is and the target optionally held by Coulomb friction. Returns the worst error over the
+     * last tenth of the run and the magnitude of the last force on the target.
+     */
+    private static double[] pull(double sourceMass, double targetMass, double period, boolean sourceHeld,
+            double targetFriction, boolean loaded, double seconds) {
+        ModelPoint cell = new ModelPoint(0.5, 0.5, 0.5);
+        int stepsPerHold = (int) Math.round(period / PHYSICS_STEP);
+        double sourceX = 0.0;
+        double targetX = 30.0;
+        double sourceV = 0.0;
+        double targetV = 0.0;
+        double laggedSourceX = sourceX;
+        double laggedTargetX = targetX;
+        double laggedSourceV = sourceV;
+        double laggedTargetV = targetV;
+        double forceOnTarget = 0.0;
+        double loadIntegral = 0.0;
+        double worst = 0.0;
+        int steps = (int) (seconds / PHYSICS_STEP);
+        TractorSpringMath.Link link = new TractorSpringMath.Link(cell, new ModelVector(1, 0, 0), 20.0, cell);
+        for (int step = 0; step < steps; step++) {
+            if (step % stepsPerHold == 0) {
+                TractorSpringMath.Body source = body(laggedSourceX, laggedSourceV, sourceMass);
+                TractorSpringMath.Body target = body(laggedTargetX, laggedTargetV, targetMass);
+                TractorSpringMath.Result result = loaded
+                        ? TractorSpringMath.solve(source, target, link, loadIntegral, 1e12, TractorBehaviour.DEFAULT)
+                        : TractorSpringMath.solve(source, target, link, 1e12, TractorBehaviour.DEFAULT);
+                assertTrue(result.finite());
+                forceOnTarget = result.force().x();
+                loadIntegral = result.loadIntegral();
+            }
+            laggedSourceX = sourceX;
+            laggedTargetX = targetX;
+            laggedSourceV = sourceV;
+            laggedTargetV = targetV;
+            if (!sourceHeld) {
+                sourceV += -forceOnTarget / sourceMass * PHYSICS_STEP;
+                sourceX += sourceV * PHYSICS_STEP;
+            }
+            targetV = coulomb(targetV + forceOnTarget / targetMass * PHYSICS_STEP, targetFriction * PHYSICS_STEP);
+            targetX += targetV * PHYSICS_STEP;
+            if (step > steps * 9 / 10) {
+                worst = Math.max(worst, Math.abs((targetX - sourceX) - 20.0));
+            }
+        }
+        return new double[] {worst, Math.abs(forceOnTarget)};
+    }
+
+    /** Coulomb friction on a velocity: reduced by at most {@code brake}, never reversed. */
+    private static double coulomb(double velocity, double brake) {
+        return Math.abs(velocity) <= brake ? 0.0 : velocity - Math.copySign(brake, velocity);
+    }
+
     /**
      * Two bodies 30 m apart on world X, a hold commanded at 20 m, both at rest: a 10 m initial error.
      * The spring is recomputed every hold period from the state one physics step old, and applied

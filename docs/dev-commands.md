@@ -891,6 +891,15 @@ the server a stale scenario catalog and then a `NoClassDefFoundError`, which a p
 reports as nothing at all. The script refuses to start while one is running, or while any other
 development server from this checkout is up.
 
+`COMBAT_SCENARIOS_SERVER_ARGS` is appended, word by word, to the script's `./gradlew runServer` line,
+and recorded as `SERVER_ARGS` in `state.txt`: `COMBAT_SCENARIOS_SERVER_ARGS=-Dvoidcraft.bridgeDiagnostics=true
+scripts/combat-scenarios-live.sh tow` reruns the tow with every station command the pipeline refuses
+logged at INFO. Only the properties `gradle/runtime-checks.gradle` forwards by name reach the game JVM
+(`voidcraft.devCommands`, `voidcraft.bridgeDiagnostics`, `voidcraft.scenario.buildMutationsPerTick`,
+`voidcraft.runJfr`, `voidcraft.runHeap`). A `scenario tow` step, or any scenario's Helm burn, that times
+out waiting on a press already names that press's drain answer in its failure line, with or without the
+flag (`ScriptedCrew.drainReport`).
+
 ## Shield balance profiles (`-Dvoidcraft.shieldTuning`)
 
 A server's shield balance is `standard` unless it starts with `-Dvoidcraft.shieldTuning=issue21`.
