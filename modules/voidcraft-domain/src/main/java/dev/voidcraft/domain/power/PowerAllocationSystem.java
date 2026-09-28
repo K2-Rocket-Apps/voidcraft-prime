@@ -12,6 +12,7 @@ import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
+import dev.voidcraft.domain.gravity.GravityGeneratorTypes;
 import dev.voidcraft.domain.viewscreen.HullCameraTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.component.ComponentCause;
@@ -581,6 +582,27 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 continue;
             }
             int demand = HullCameraTypes.tuningOf(record.typeId())
+                    .map(tuning -> tuning.powerDrawWatts() + extra.getOrDefault(
+                            PowerNodeId.ofComponent(record.key()), 0))
+                    .orElse(0);
+            if (demand == 0) {
+                continue;
+            }
+            loads.add(new PowerAttachedLoad(
+                    record.key(),
+                    record.placement().cell(),
+                    demand,
+                    ranks.getOrDefault(PowerNodeId.ofComponent(record.key()), PowerPriority.NORMAL)));
+        }
+        // A gravity generator is a continuous load for the same reason (ADR-0079): its field is on
+        // only while it is served, so a brown-out that drops it is a crew that loses the deck.
+        for (ComponentRecord record
+                : components.byCapability(ship, GravityGeneratorTypes.GENERATOR_CAPABILITY)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED) {
+                continue;
+            }
+            int demand = GravityGeneratorTypes.tuningOf(record.typeId())
                     .map(tuning -> tuning.powerDrawWatts() + extra.getOrDefault(
                             PowerNodeId.ofComponent(record.key()), 0))
                     .orElse(0);

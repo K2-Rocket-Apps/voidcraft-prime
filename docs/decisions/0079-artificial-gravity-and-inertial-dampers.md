@@ -1,0 +1,121 @@
+# ADR-0079: Artificial gravity and inertial dampers — the crew stands on the deck at any attitude
+
+- **Status:** **Accepted** (live verification pending; see Consequences)
+- **Decision date:** 2026-09-28
+- **Owning request:** the repository owner: "the thing in Star Trek that, if the ship rolls or
+  turns, keeps the people upright", for the USS Cosco program. There is no separate GitHub issue
+  yet.
+- **Verification:**
+  - `CrewGravityTest`: the fake world's real frame and block ports, a real `ComponentRegistry`, and a
+    ship rolled 70°.
+  - `ShipSpaceMotionTest`: the geometry at 0°, 30°, 90°, 135° and −170° of roll.
+  - `CrewGravityPacketTest`.
+  - `ClientAssetCompletenessTest`, `checkArchitectureSources` and `checkArchitectureBytecode`.
+  - `scripts/client-smoke.sh`: every mixin applies at launch.
+  - The live roll/pitch run is part of the Cosco live verification (M9), and is not yet done.
+
+## Context
+
+Valkyrien Skies carries a standing player with a ship only partly:
+
+- `EntityDragger` moves the player's position with the hull each tick and turns them with its yaw.
+  It never applies the hull's pitch or roll, and gravity stays world-down.
+- A player on a banking deck therefore slides across it and off. That is what ADR-0064 D6/D8
+  recorded as "her pilot slid off the Helm", and what the HOVER assist caps attitude at 20° to
+  prevent.
+- A hard acceleration throws the crew about.
+- Only a player *mounted* on a vehicle gets VS's full ship-frame camera. Voidcraft has no seat
+  entity, so that never applies.
+
+Star Trek's answer is deck plating that makes "down" the deck, plus inertial dampers that cancel
+the ship's own accelerations. Voidcraft's answer has to be server-authoritative, keep VS behind the
+Ship API, and cost nothing when nobody is aboard.
+
+## Decision
+
+**D1. A generator is a powered component.**
+- The block `voidcraft:gravity_generator` authors `voidcraft:gravity/generator` through ordinary
+  discovery (topic `POWER_TOPOLOGY`).
+- It is a continuous attached load in `PowerAllocationSystem`, like a sensor array: 10 W for a field
+  48 blocks in radius (`GravityGeneratorTypes.TUNING`).
+- A point is inside the ship's field when an in-service generator of that ship, served watts in
+  the last allocation, is within its radius (`ArtificialGravity.sourceAt`).
+- Answering that is one pass over that ship's generators, capped at 256. Nothing is scanned or
+  kept.
+- Brown-out, damage and destruction all take the field away. A second generator covers for a lost
+  one.
+
+**D2. The server decides who is held.** `CrewGravityService.held` holds a player when both are true:
+- their feet are in a live field;
+- a solid block of that ship lies within three cells under those feet, along the *ship's* down.
+
+The second condition is ADR-0006's claim-is-not-occupancy rule: a player beside the hull, inside a
+generator's reach but over nothing, is not aboard.
+
+The feet are found from the eye, `eyeHeight` along the ship's down, because a held player stands
+along the ship's up.
+
+`CrewGravityHook` (bootstrap) evaluates every online player every 2 server ticks, using the
+existing `VsShipAdapter.shipCarrying` aboard lookup. It tells each player's own client on change
+(`voidcraft:crew_gravity`: held flag plus VS ship id), shows an action-bar message, and clears
+held players' fall distance every tick. It runs on server ticks, ahead of ADR-0059's slow-motion
+gate, because players move at full speed.
+
+**D3. A held player moves in the ship's frame.** On the client (`CrewGravityClient`, reached from
+a mixin at the head of `Player.travel`), the local player's feet, velocity and look live in
+ship-local coordinates.
+- **Collision.** A ship's blocks are stored unrotated in her shipyard, so the tick is ordinary
+  Minecraft movement against exact axis-aligned blocks:
+  - vanilla's own impulse, friction, jump, sprint-jump and slow-falling numbers;
+  - creative flight;
+  - ladders;
+  - vanilla's 0.6-block step, run through `Entity.collideBoundingBox`.
+- **Placement.** The result is carried out through the ship's live tick transform. The entity is
+  placed so its eye (and so every ray it casts, and every reach the server measures) is `eyeHeight`
+  along the ship's up from the feet.
+- **Inertial damping.** The ship's own motion never enters the simulation, so her roll, pitch, turns
+  and accelerations never reach the player. That is the damper.
+- **Boarding** converts world velocity and look into the ship's frame, lifting the player out of a
+  deck they were half inside.
+- **Release** (field withdrawn, walked out, generator lost) hands the player back to vanilla with
+  their real world velocity: their own motion plus the hull's at that point.
+
+**D4. The camera stands on the deck.** A `Camera.setup` mixin places a held player's first-person
+eye and gives the camera the local look. A `GameRenderer.renderLevel` mixin, after vanilla
+publishes the inverse view rotation, then turns the view by the inverse of the ship's render
+rotation and republishes it. This is the composition VS itself uses for a *mounted* player. The
+horizon tilts past a level deck. The mouse turns the look within the ship's frame (an
+`Entity.turn` mixin), and the entity's world yaw and pitch are kept equal to where that look points.
+
+**D5. Why not the alternatives.**
+- **Pushing the player server-side, as decompression does**, only nudges a client-simulated player
+  and cannot make "down" the deck.
+- **Disabling VS dragging** needs `mod.common`, which ADR-0002 forbids.
+- **Mounting players on seat entities** gives VS's camera only to the seated, and moves nobody who
+  walks.
+
+The ship-space simulation needs only the VS API's client transforms (`ClientShip.getTransform`/
+`getRenderTransform`, through `VsClientShipTransforms`). The server's acceptance of client-computed
+positions is VS's default (`enableMovementChecks = false`), exactly as for any player on a VS deck.
+
+## Consequences
+
+- A crew walks, jumps, climbs stairs and fights on a deck at any attitude, and the camera shows the
+  deck level. The Helm's hover assist no longer has to cap tilt for the crew's sake. That cap stays
+  until the live run measures the field.
+- Losing gravity is a damage consequence: a hit on a generator, or a brown-out, drops the crew back
+  under world gravity, sliding on a banked deck.
+- **Stated limits:**
+  - Other players see a held crewmate's model world-upright, at the right deck point. Rotating
+    remote models is follow-up work.
+  - Mobs, items and projectiles keep world physics.
+  - Fluids aboard are treated as air by the held simulation.
+  - The third-person camera stays world-upright.
+  - **VS drag.** VS's own drag still runs at the end of the client tick for up to 25 ticks after
+    boarding. The camera is placed from the ship-space state, so first person is smooth, but the
+    third-person model can stutter in that window.
+  - A very fast roll can rubber-band, because the server evaluates membership only every other
+    tick.
+- **Cost.** Per online player: one aboard lookup and at most four block samples every other tick,
+  plus one pass over that ship's generators. Client: one AABB collision per tick for the local
+  player. None of it runs for a player not aboard.

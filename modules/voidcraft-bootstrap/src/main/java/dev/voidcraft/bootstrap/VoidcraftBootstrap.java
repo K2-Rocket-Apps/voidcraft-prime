@@ -423,6 +423,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
      * which Voidcraft tick they stamp. One per server run, at 1.0 until a developer changes it.
      */
     private volatile SimulationClock simulationClock;
+    private volatile dev.voidcraft.bootstrap.gravity.CrewGravityHook crewGravity;
     private volatile SimulationTimescaleBroadcast timescaleBroadcast;
 
     @Override
@@ -439,6 +440,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         WeaponRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.gravity.GravityRegistrations.registerAll();
         LauncherRegistrations.registerAll();
         PointDefenseRegistrations.registerAll();
         VoidcraftCreativeTab.register();
@@ -463,6 +465,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 active.shipAlerts().disconnect(ActorKeys.fromUuid(handler.getPlayer().getUUID()));
                 active.tacticalPictures().disconnect(ActorKeys.fromUuid(handler.getPlayer().getUUID()));
                 active.fireResults().disconnect(ActorKeys.fromUuid(handler.getPlayer().getUUID()));
+            }
+            dev.voidcraft.bootstrap.gravity.CrewGravityHook gravityHook = crewGravity;
+            if (gravityHook != null) {
+                gravityHook.disconnect(handler.getPlayer());
             }
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
@@ -521,6 +527,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         EwarTypes.registerInto(componentTypes);
         HullCameraTypes.registerInto(componentTypes);
         dev.voidcraft.domain.transit.TurboliftTypes.registerInto(componentTypes);
+        dev.voidcraft.domain.gravity.GravityGeneratorTypes.registerInto(componentTypes);
         ComponentRegistry registry = new ComponentRegistry(componentTypes);
         PropulsionSystem propulsion = new PropulsionSystem(registry);
         PropulsionCommands propulsionCommands = new PropulsionCommands(propulsion, registry);
@@ -546,6 +553,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         EwarDiscoveryRules.registerInto(discoveryCatalog);
         HullCameraDiscoveryRules.registerInto(discoveryCatalog);
         dev.voidcraft.domain.transit.TurboliftDiscoveryRules.registerInto(discoveryCatalog);
+        dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules.registerInto(discoveryCatalog);
         ThrusterDiscoveryRules.registerInto(discoveryCatalog);
         ShieldDiscoveryRules.registerInto(discoveryCatalog);
         SensorDiscoveryRules.registerInto(discoveryCatalog);
@@ -1089,6 +1097,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         ships.blocks(), ships.proximity(), registry,
                         (ship, dimension, cell) -> dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations
                                 .labelAt(server, dimension, cell)));
+        // ADR-0079: artificial gravity holds the crew to the deck while a served generator's field
+        // reaches them; the rule is CrewGravityService's, the hook tells each client its own state.
+        crewGravity = new dev.voidcraft.bootstrap.gravity.CrewGravityHook(ships,
+                new dev.voidcraft.application.gravity.CrewGravityService(ships.state(), ships.blocks(),
+                        new dev.voidcraft.domain.gravity.ArtificialGravity(registry,
+                                dev.voidcraft.domain.gravity.GravityPowerPort.ofAllocation(allocation))));
         FireResultReplicationHook fireResults =
                 new FireResultReplicationHook(server, ships, stationProtocol, fireResultLedger);
         BridgeStationBridge.installFireFeedback(fireResults);
@@ -1547,6 +1561,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (active == null || active.server() != server) {
             return;
         }
+        // Every server tick, ahead of the slow-motion gate: players move at full speed under
+        // ADR-0059, and the field that holds them has to follow them at the same speed.
+        dev.voidcraft.bootstrap.gravity.CrewGravityHook gravityHook = crewGravity;
+        if (gravityHook != null) {
+            gravityHook.tick(server);
+        }
         SimulationClock clock = simulationClock;
         if (clock != null && !clock.steppedThisTick()) {
             return;
@@ -1697,6 +1717,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             PowerBlockBridge.uninstall();
             RepairInteractionBridge.uninstall();
             dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
+            crewGravity = null;
             return;
         }
         try {
@@ -1769,6 +1790,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             PowerBlockBridge.uninstall();
             RepairInteractionBridge.uninstall();
             dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
+            crewGravity = null;
             simulationClock = null;
             timescaleBroadcast = null;
             runtime = null;

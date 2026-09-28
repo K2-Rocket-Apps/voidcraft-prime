@@ -1,0 +1,386 @@
+package dev.voidcraft.adapter.fabric.client.gravity;
+
+import dev.voidcraft.adapter.fabric.gravity.CrewGravityPacket;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.gravity.ShipSpaceMotion;
+import java.util.List;
+import java.util.Optional;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4d;
+import org.joml.Matrix4dc;
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
+
+/**
+ * The local player's side of ADR-0079: while the server says a ship's artificial gravity holds
+ * them, their movement is resolved in that ship's own frame, and their camera stands on its deck.
+ *
+ * <p>A ship's blocks sit unrotated in her shipyard, so walking there is ordinary Minecraft walking
+ * against exact, axis-aligned blocks, with "down" always the deck. Each tick the result is carried
+ * out to the world through her live transform. Because the ship's own motion never enters the
+ * simulation, her roll, pitch, turns and accelerations never reach the player: that is the
+ * inertial damper. The entity is placed so its eye (and so every ray it casts, and every reach the
+ * server measures) is exactly where the camera is.
+ *
+ * <p>The server decides membership; this only follows it. When it is withdrawn (the generator
+ * lost power, was destroyed, or the player walked out of range) the player is handed back to
+ * vanilla physics carrying their real world velocity.
+ *
+ * <p>Client-thread confined.
+ */
+public final class CrewGravityClient {
+
+    /** How far a boarding player may be lifted to clear a deck they were standing half inside. */
+    static final double BOARDING_LIFT_LIMIT = 1.5;
+    /** How far below their boarding point a held player may fall, in ship space, before they are let go. */
+    static final double FALL_LIMIT = 64.0;
+    /** Minecraft's own walking step, used for stairs and slabs on the deck. */
+    static final double STEP_HEIGHT = 0.6;
+
+    private static long serverShip;
+    private static boolean serverHeld;
+
+    private static boolean active;
+    private static long ship;
+    private static final Vector3d feet = new Vector3d();
+    private static final Vector3d feetOld = new Vector3d();
+    private static final Vector3d velocity = new Vector3d();
+    private static double boardingY;
+    private static double yaw;
+    private static double pitch;
+    private static boolean onGround;
+    private static int jumpCooldown;
+    private static boolean cameraPlaced;
+
+    private CrewGravityClient() {
+    }
+
+    /**
+     * The server's word on whether a field holds this player.
+     *
+     * @param payload the state
+     */
+    public static void onServerState(CrewGravityPacket.Payload payload) {
+        serverHeld = payload.held();
+        serverShip = payload.shipId();
+    }
+
+    /** Forgets everything, on disconnect. */
+    public static void reset() {
+        serverHeld = false;
+        serverShip = 0L;
+        active = false;
+        cameraPlaced = false;
+    }
+
+    /**
+     * @param entity an entity
+     * @return true when it is the local player and a field is holding them this tick
+     */
+    public static boolean holds(Entity entity) {
+        return active && entity instanceof LocalPlayer;
+    }
+
+    /**
+     * One tick of the local player's movement, in place of {@code Player.travel}.
+     *
+     * @param player the local player
+     * @param input the travel input: strafe, vertical, forward
+     * @return true when this handled the tick and vanilla travel must not run
+     */
+    public static boolean travel(LocalPlayer player, Vec3 input) {
+        Level level = player.level();
+        boolean wanted = serverHeld && !player.isPassenger() && !player.isSpectator() && !player.isFallFlying();
+        Optional<Matrix4dc> transform = wanted
+                ? VsClientShipTransforms.tickShipToWorld(level, serverShip)
+                : Optional.empty();
+        if (transform.isEmpty()) {
+            if (active) {
+                release(player);
+            }
+            return false;
+        }
+        Matrix4dc shipToWorld = transform.get();
+        if (!active || ship != serverShip) {
+            board(player, shipToWorld);
+        }
+        simulate(player, level, input);
+        if (feet.y() < boardingY - FALL_LIMIT) {
+            release(player);
+            return false;
+        }
+        place(player, shipToWorld);
+        return true;
+    }
+
+    /**
+     * A mouse turn, applied to the look in the ship's frame rather than the world's.
+     *
+     * @param entity the turning entity
+     * @param yawDelta the raw yaw input
+     * @param pitchDelta the raw pitch input
+     * @return true when this handled the turn
+     */
+    public static boolean turn(Entity entity, double yawDelta, double pitchDelta) {
+        if (!holds(entity)) {
+            return false;
+        }
+        yaw += yawDelta * 0.15;
+        pitch = Mth.clamp(pitch + pitchDelta * 0.15, -90.0, 90.0);
+        Optional<Matrix4dc> render = VsClientShipTransforms.renderShipToWorld(entity.level(), ship);
+        if (render.isPresent()) {
+            faceWorld(entity, render.get());
+        }
+        return true;
+    }
+
+    /**
+     * Where the first-person camera stands this frame, when a field holds the player.
+     *
+     * @param entity the camera entity
+     * @param partialTick the frame's partial tick
+     * @param detached whether the camera is in third person, which vanilla keeps placing
+     * @return the eye position and orientation, empty when vanilla should place the camera
+     */
+    public static Optional<CameraPose> camera(Entity entity, float partialTick, boolean detached) {
+        cameraPlaced = false;
+        if (detached || !holds(entity)) {
+            return Optional.empty();
+        }
+        Optional<Matrix4dc> render = VsClientShipTransforms.renderShipToWorld(entity.level(), ship);
+        if (render.isEmpty()) {
+            return Optional.empty();
+        }
+        Vector3d localFeet = new Vector3d(feetOld).lerp(feet, partialTick);
+        Vector3d eye = ShipSpaceMotion.eye(render.get(), localFeet, entity.getEyeHeight());
+        ShipSpaceMotion.YawPitch look = new ShipSpaceMotion.YawPitch(yaw, pitch);
+        Quaterniond rotation = ShipSpaceMotion.cameraRotation(render.get(), look);
+        Quaterniond shipRotation = render.get().getNormalizedRotation(new Quaterniond());
+        cameraPlaced = true;
+        return Optional.of(new CameraPose(eye, (float) yaw, (float) pitch, rotation, shipRotation));
+    }
+
+    /**
+     * The ship rotation the view matrix has to be turned by this frame, when the camera was placed
+     * by {@link #camera}.
+     *
+     * @param entity the camera entity
+     * @return the ship's render rotation, empty when vanilla placed the camera
+     */
+    public static Optional<Quaterniond> viewShipRotation(Entity entity) {
+        if (!cameraPlaced || !holds(entity)) {
+            return Optional.empty();
+        }
+        return VsClientShipTransforms.renderShipToWorld(entity.level(), ship)
+                .map(render -> render.getNormalizedRotation(new Quaterniond()));
+    }
+
+    /**
+     * A first-person camera placement.
+     *
+     * @param eye the eye, in the world
+     * @param localYaw the look's yaw in the ship's frame
+     * @param localPitch the look's pitch in the ship's frame
+     * @param rotation the camera's world orientation
+     * @param shipRotation the ship's render rotation
+     */
+    public record CameraPose(Vector3d eye, float localYaw, float localPitch, Quaterniond rotation,
+            Quaterniond shipRotation) {
+    }
+
+    private static void board(LocalPlayer player, Matrix4dc shipToWorld) {
+        ship = serverShip;
+        Vector3d worldEye = new Vector3d(player.getX(), player.getEyeY(), player.getZ());
+        Vector3d localEye = ShipSpaceMotion.toLocalPoint(shipToWorld, worldEye);
+        feet.set(localEye.x(), localEye.y() - player.getEyeHeight(), localEye.z());
+        Level level = player.level();
+        for (double lift = 0; lift <= BOARDING_LIFT_LIMIT; lift += 0.125) {
+            if (level.noCollision(box(player, feet.x(), feet.y() + lift, feet.z()))) {
+                feet.y += lift;
+                break;
+            }
+        }
+        feetOld.set(feet);
+        boardingY = feet.y();
+        Matrix4d worldToShip = new Matrix4d(shipToWorld).invert();
+        Vec3 delta = player.getDeltaMovement();
+        worldToShip.transformDirection(new Vector3d(delta.x, delta.y, delta.z), velocity);
+        ShipSpaceMotion.YawPitch local = ShipSpaceMotion.toLocal(shipToWorld,
+                new ShipSpaceMotion.YawPitch(player.getYRot(), player.getXRot()));
+        yaw = local.yawDegrees();
+        pitch = local.pitchDegrees();
+        onGround = false;
+        jumpCooldown = 0;
+        active = true;
+    }
+
+    private static void release(LocalPlayer player) {
+        active = false;
+        cameraPlaced = false;
+        Optional<Matrix4dc> transform = VsClientShipTransforms.tickShipToWorld(player.level(), ship);
+        if (transform.isEmpty()) {
+            return;
+        }
+        Vector3d world = transform.get().transformDirection(new Vector3d(velocity), new Vector3d());
+        Optional<Vector3d> carried = VsClientShipTransforms.worldVelocityAt(player.level(), ship,
+                player.getX(), player.getEyeY(), player.getZ());
+        carried.ifPresent(perSecond -> world.add(perSecond.x() / 20.0, perSecond.y() / 20.0, perSecond.z() / 20.0));
+        player.setDeltaMovement(world.x(), world.y(), world.z());
+    }
+
+    private static void simulate(LocalPlayer player, Level level, Vec3 input) {
+        feetOld.set(feet);
+        boolean flying = player.getAbilities().flying;
+        BlockState below = level.getBlockState(BlockPos.containing(feet.x(), feet.y() - 0.5000001, feet.z()));
+        float slipperiness = onGround ? below.getBlock().getFriction() : 1.0f;
+        float friction = slipperiness * 0.91f;
+        float walk = (float) player.getAttributeValue(Attributes.MOVEMENT_SPEED);
+        float speed;
+        if (onGround && !flying) {
+            speed = walk * (0.21600002f / (friction * friction * friction));
+        } else if (flying) {
+            speed = player.getAbilities().getFlyingSpeed() * (player.isSprinting() ? 2.0f : 1.0f);
+        } else {
+            speed = player.isSprinting() ? 0.025999999f : 0.02f;
+        }
+        velocity.add(ShipSpaceMotion.inputVector(input.x, input.z, speed, yaw));
+        if (jumpCooldown > 0) {
+            jumpCooldown--;
+        }
+        if (flying) {
+            int climb = (player.input.jumping ? 1 : 0) - (player.input.shiftKeyDown ? 1 : 0);
+            velocity.y += climb * player.getAbilities().getFlyingSpeed() * 3.0;
+        } else if (player.input.jumping && onGround && jumpCooldown == 0) {
+            double jump = 0.42;
+            if (player.hasEffect(MobEffects.JUMP)) {
+                jump += 0.1 * (player.getEffect(MobEffects.JUMP).getAmplifier() + 1);
+            }
+            velocity.y = jump;
+            if (player.isSprinting()) {
+                double radians = Math.toRadians(yaw);
+                velocity.add(-Math.sin(radians) * 0.2, 0, Math.cos(radians) * 0.2);
+            }
+            jumpCooldown = 10;
+        }
+        boolean climbing = !flying && level.getBlockState(BlockPos.containing(feet.x(), feet.y(), feet.z()))
+                .is(BlockTags.CLIMBABLE);
+        if (climbing) {
+            velocity.x = Mth.clamp(velocity.x, -0.15, 0.15);
+            velocity.z = Mth.clamp(velocity.z, -0.15, 0.15);
+            velocity.y = Math.max(velocity.y, player.isShiftKeyDown() ? 0.0 : -0.15);
+        }
+        Vec3 wanted = new Vec3(velocity.x, velocity.y, velocity.z);
+        AABB box = box(player, feet.x(), feet.y(), feet.z());
+        Vec3 moved = collide(level, box, wanted, onGround);
+        boolean blockedX = !Mth.equal(wanted.x, moved.x);
+        boolean blockedZ = !Mth.equal(wanted.z, moved.z);
+        boolean blockedY = wanted.y != moved.y;
+        feet.add(moved.x, moved.y, moved.z);
+        onGround = blockedY && wanted.y < 0.0;
+        player.horizontalCollision = blockedX || blockedZ;
+        player.verticalCollision = blockedY;
+        player.verticalCollisionBelow = onGround;
+        if (blockedX) {
+            velocity.x = 0;
+        }
+        if (blockedZ) {
+            velocity.z = 0;
+        }
+        if (blockedY) {
+            velocity.y = 0;
+        }
+        if (climbing && (player.horizontalCollision || player.input.jumping)) {
+            velocity.y = 0.2;
+        }
+        if (flying) {
+            velocity.y *= 0.6;
+            velocity.x *= 0.91;
+            velocity.z *= 0.91;
+        } else {
+            double gravity = player.hasEffect(MobEffects.SLOW_FALLING) && velocity.y <= 0 ? 0.01 : 0.08;
+            velocity.y = (velocity.y - gravity) * 0.98;
+            velocity.x *= friction;
+            velocity.z *= friction;
+        }
+    }
+
+    /**
+     * Minecraft's own collision, including its step up onto a stair or slab, run against the ship's
+     * blocks where they are stored: unrotated, in her shipyard.
+     */
+    static Vec3 collide(Level level, AABB box, Vec3 movement, boolean grounded) {
+        Vec3 moved = movement.lengthSqr() == 0.0
+                ? movement
+                : Entity.collideBoundingBox(null, movement, box, level, List.of());
+        boolean blockedX = movement.x != moved.x;
+        boolean blockedZ = movement.z != moved.z;
+        boolean landing = grounded || (movement.y != moved.y && movement.y < 0.0);
+        if (!landing || !(blockedX || blockedZ)) {
+            return moved;
+        }
+        Vec3 stepped = Entity.collideBoundingBox(null, new Vec3(movement.x, STEP_HEIGHT, movement.z), box, level,
+                List.of());
+        Vec3 lifted = Entity.collideBoundingBox(null, new Vec3(0.0, STEP_HEIGHT, 0.0),
+                box.expandTowards(movement.x, 0.0, movement.z), level, List.of());
+        if (lifted.y < STEP_HEIGHT) {
+            Vec3 across = Entity.collideBoundingBox(null, new Vec3(movement.x, 0.0, movement.z), box.move(lifted),
+                    level, List.of()).add(lifted);
+            if (across.horizontalDistanceSqr() > stepped.horizontalDistanceSqr()) {
+                stepped = across;
+            }
+        }
+        if (stepped.horizontalDistanceSqr() > moved.horizontalDistanceSqr()) {
+            return stepped.add(Entity.collideBoundingBox(null, new Vec3(0.0, -stepped.y + movement.y, 0.0),
+                    box.move(stepped), level, List.of()));
+        }
+        return moved;
+    }
+
+    private static AABB box(LocalPlayer player, double x, double y, double z) {
+        double half = player.getBbWidth() / 2.0;
+        return new AABB(x - half, y, z - half, x + half, y + player.getBbHeight(), z + half);
+    }
+
+    /**
+     * Puts the entity where the held player really is: its eye on the ship's up from their feet,
+     * its position the world point below that eye, and its look the world direction of theirs.
+     */
+    private static void place(LocalPlayer player, Matrix4dc shipToWorld) {
+        Vector3d eye = ShipSpaceMotion.eye(shipToWorld, feet, player.getEyeHeight());
+        double x = eye.x();
+        double y = eye.y() - player.getEyeHeight();
+        double z = eye.z();
+        Vec3 before = player.position();
+        player.setPos(x, y, z);
+        player.setDeltaMovement(x - before.x, y - before.y, z - before.z);
+        player.setOnGround(onGround);
+        player.resetFallDistance();
+        faceWorld(player, shipToWorld);
+        player.calculateEntityAnimation(false);
+    }
+
+    private static void faceWorld(Entity entity, Matrix4dc shipToWorld) {
+        ShipSpaceMotion.YawPitch world = ShipSpaceMotion.toWorld(shipToWorld,
+                new ShipSpaceMotion.YawPitch(yaw, pitch));
+        float oldYaw = entity.getYRot();
+        float oldPitch = entity.getXRot();
+        float newYaw = (float) ShipSpaceMotion.unwrapNear(oldYaw, world.yawDegrees());
+        float newPitch = (float) Mth.clamp(world.pitchDegrees(), -90.0, 90.0);
+        entity.setYRot(newYaw);
+        entity.setXRot(newPitch);
+        entity.yRotO += newYaw - oldYaw;
+        entity.xRotO += newPitch - oldPitch;
+        entity.setYHeadRot(newYaw);
+    }
+
+}

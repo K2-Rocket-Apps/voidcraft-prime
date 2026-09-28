@@ -126,6 +126,9 @@ public final class ProductionMaterialCatalog {
         // Issue #281: a turbolift pad is a ship fitting like any console, and damage that breaks
         // it takes its stop out of service (ADR-0075).
         catalog.register(new BlockTypeId("voidcraft", "turbolift"), system);
+        // ADR-0079: a gravity generator is a ship system like any other, and losing it to a hit is
+        // how a crew loses the deck.
+        catalog.register(new BlockTypeId("voidcraft", "gravity_generator"), system);
     }
 
     private static void register(
