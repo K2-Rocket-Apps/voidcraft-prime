@@ -231,7 +231,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   carrier, and a launch builds her as a new ship with the assembler item. `HangarSite` is how a
   generator lane declares a bay. See [`docs/hangars-and-shuttles.md`](docs/hangars-and-shuttles.md) and
   [ADR-0076](docs/decisions/0076-hangars-shuttles-and-escape-pods.md); `HangarServiceTest` is the
-  in-process proof, and there is no live run yet.
+  in-process proof. `verification/hangar-tour/capture.sh` is the real-client live check: it boards,
+  flies back and recovers the shuttle, and launches the pod. It is written and compile-checked but has
+  not been run yet.
 - `/voidcraftdev timescale <0.1-1.0>|reset` slows **Voidcraft's simulation, not the server**, for
   watching a fight: the whole P0–P10 pipeline runs only on the server ticks an integer accumulator
   admits, and the Voidcraft tick is the server tick minus the ticks skipped, so every cooldown,

@@ -122,6 +122,14 @@ ship-local cells the hull was committed at. `HangarService.register` registers i
 scope, and the scope's stop releases it. Put a Hangar Console within 12 blocks of the bay; it needs
 no other wiring. `TenderHull` is the worked example.
 
+## Live check
+
+`verification/hangar-tour/capture.sh` runs this whole procedure in a real development client, as a
+player would. It boards the shuttle with Launch & Board, flies her back in with `/helm goto`, walks
+out through her hatch and recovers her. It then launches her again, is refused a recovery while she
+is outside, and launches the pod once its hatch is open. Its README lists what it asserts. It has not
+been run yet.
+
 ## Limits
 
 - The shuttle bay has no door: a hangar door block is follow-up work.

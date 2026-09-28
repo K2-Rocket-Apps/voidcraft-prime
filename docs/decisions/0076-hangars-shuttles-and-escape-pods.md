@@ -6,9 +6,12 @@
   Cosco's hangars carry shuttles and escape pods, and "shuttles do all".
 - **Player guide:** [`docs/hangars-and-shuttles.md`](../hangars-and-shuttles.md)
 - **Verification:**
-  - `HangarServiceTest` (8 cases): `scenario hangar` built in-process over the fake adapter with every
+  - `HangarServiceTest` (10 cases): `scenario hangar` built in-process over the fake adapter with every
     production system composed (`ScenarioHarness`), and both bays launched from, recovered into,
-    refused and cleaned up through the real `HangarService`.
+    refused and cleaned up through the real `HangarService`. `SERVER_LIMIT` is reached on a service
+    built to allow one craft out.
+  - [`verification/hangar-tour/`](../../verification/hangar-tour/README.md): the real-client live
+    check of the whole procedure. It is written and compile-checked, but has not been run.
   - `HangarPanelLayoutTest` (6 cases): the console's panel with no game running.
   - `ClientAssetCompletenessTest`, which now reads `HangarIds`/`HangarRegistrations`.
   - `checkFormat`, `checkArchitectureSources`, `checkArchitectureBytecode`, every `./gradlew build`.
@@ -175,9 +178,11 @@ agent context. The seeded-defect check above was run by the author.
 
 - No live run. Nothing here has been started on a dedicated server or a client: the assembler plate
   in mid-air, VS's weighing and hover of the shuttle, the console screen, the pod's beacon and the
-  `vs delete` path have been exercised only through the fake adapter.
+  `vs delete` path have been exercised only through the fake adapter. `verification/hangar-tour/` is
+  the harness for that run, and it has not been run yet.
 - The shuttle's hover and flight have not been measured. Eight light lift engines give 8 MN, but no
   in-process flight test weighs her.
 - Her lift estimate uses a hull of about 200 blocks. Valkyrien Skies weighed the Endeavour at
   1,055 kg a block, so the lift engines should carry her at about four times her weight.
-- `SERVER_LIMIT` has no test. Two bays cannot reach eight craft.
+- Eight craft out has not been reached. Two bays cannot reach it, so `HangarServiceTest` reaches
+  `SERVER_LIMIT` on a service built to allow one craft out, through a package-private constructor.
