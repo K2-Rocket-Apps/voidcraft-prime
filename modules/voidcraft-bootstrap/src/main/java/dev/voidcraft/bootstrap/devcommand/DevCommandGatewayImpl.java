@@ -209,6 +209,16 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
+    public String helmThrottle(ShipHandle ship, ActorKey actor, int percent) {
+        return translating(() -> DevMutations.helmThrottle(ctx, ship, actor, percent));
+    }
+
+    @Override
+    public String helmAutopilot(ShipHandle ship, ActorKey actor, String mode, Optional<WorldPoint> waypoint) {
+        return translating(() -> DevMutations.helmAutopilot(ctx, ship, actor, mode, waypoint));
+    }
+
+    @Override
     public String fire(ShipHandle ship, ActorKey actor, ComponentKey mount, Optional<ShipHandle> target) {
         return translating(() -> ctx.stationCommands().fire(ctx, ship, actor, mount, target));
     }

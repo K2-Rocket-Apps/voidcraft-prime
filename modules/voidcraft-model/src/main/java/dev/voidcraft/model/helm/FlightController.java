@@ -47,10 +47,40 @@ public final class FlightController {
             ShipKinematics kinematics,
             AssistGains gains,
             Optional<WorldVector> lockedHeading) {
+        return demand(intent, kinematics, gains, lockedHeading, 1.0);
+    }
+
+    /**
+     * Compute the acceleration request for one tick with the Helm's throttle on the stick.
+     *
+     * <p>The throttle ({@link HelmThrottle}, Issue #283) scales what the <i>pilot</i> asks for and
+     * nothing else: the translation stick, the rotation stick, and the climb rate Up and Down
+     * command under hover. Weight support, hover's levelling and altitude hold, damping, heading
+     * hold, velocity match and an emergency stop are assists, and are the same at any throttle — a
+     * hull at ten per cent still hovers, holds her altitude and stops as she does at full
+     * (ADR-0077). A scale of {@code 1} is exactly {@link #demand(HelmIntent, ShipKinematics,
+     * AssistGains, Optional)}.
+     *
+     * @param intent the last admitted intent; idle when none
+     * @param kinematics the tick's bound physics view
+     * @param gains configurable scales
+     * @param lockedHeading world heading captured when heading-hold armed without a target
+     * @param stickScale the Helm's throttle as a fraction, {@code [0, 1]}
+     * @return the demand fed to {@code PropulsionCommands}
+     */
+    public static AccelerationRequest demand(
+            HelmIntent intent,
+            ShipKinematics kinematics,
+            AssistGains gains,
+            Optional<WorldVector> lockedHeading,
+            double stickScale) {
         Objects.requireNonNull(intent, "intent");
         Objects.requireNonNull(kinematics, "kinematics");
         Objects.requireNonNull(gains, "gains");
         Objects.requireNonNull(lockedHeading, "lockedHeading");
+        if (!Double.isFinite(stickScale) || stickScale < 0.0 || stickScale > 1.0) {
+            throw new IllegalArgumentException("stick scale must be in [0, 1], got " + stickScale);
+        }
         ShipFrame frame = kinematics.frame();
         ModelVector linearVelocity = frame.toModel(kinematics.linearVelocityMetresPerSecond());
         ModelVector angularVelocity = frame.toModel(kinematics.angularVelocityRadiansPerSecond());
@@ -73,13 +103,16 @@ public final class FlightController {
         ModelVector stickTranslation = hovering
                 ? new ModelVector(intent.translation().x(), 0.0, intent.translation().z())
                 : intent.translation();
+        // The throttle is on the stick alone: every term below that is not the stick is unscaled.
+        ModelVector stickRotation = intent.rotation().scaled(stickScale);
         ModelVector linear = clamp(
-                stickTranslation.scaled(intent.throttle() * gains.stickLinearMetresPerSecondSquared()),
+                stickTranslation.scaled(
+                        intent.throttle() * stickScale * gains.stickLinearMetresPerSecondSquared()),
                 MAX_LINEAR_METRES_PER_SECOND_SQUARED);
         ModelVector angular = clamp(new ModelVector(
-                intent.rotation().x() * gains.stickAngularRadiansPerSecondSquared(),
-                intent.rotation().y() * gains.stickAngularRadiansPerSecondSquared(),
-                intent.rotation().z() * gains.stickAngularRadiansPerSecondSquared()),
+                stickRotation.x() * gains.stickAngularRadiansPerSecondSquared(),
+                stickRotation.y() * gains.stickAngularRadiansPerSecondSquared(),
+                stickRotation.z() * gains.stickAngularRadiansPerSecondSquared()),
                 MAX_ANGULAR_RADIANS_PER_SECOND_SQUARED);
 
         if (assists.damping()) {
@@ -89,14 +122,14 @@ public final class FlightController {
         if (hovering) {
             // Hover flies attitude for the pilot: pitch and roll by angle, yaw by rate, and whatever
             // is not pressed held level (see stabilise), replacing the stick's raw acceleration.
-            angular = stabilise(frame, angularVelocity, intent.rotation(), gains);
+            angular = stabilise(frame, angularVelocity, stickRotation, gains);
             if (!matching) {
                 // Vertically it flies a climb rate, which with Up and Down released holds altitude.
                 // It rides with the weight support, not the maneuver: it is not a direction the
                 // pilot asked to go, and in the maneuver it tipped a Forward press out of the main
                 // engines' alignment cone whenever she was climbing or sinking (ADR-0064 D10).
                 support = carried(frame, climb(
-                        frame, linearVelocity, intent.translation().y() * intent.throttle(), gains));
+                        frame, linearVelocity, intent.translation().y() * intent.throttle() * stickScale, gains));
             }
         }
         if (assists.headingHold()) {

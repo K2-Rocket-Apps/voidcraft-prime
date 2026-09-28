@@ -1,15 +1,18 @@
 package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
+import dev.voidcraft.adapter.fabric.bridge.HelmNavKeys;
 import dev.voidcraft.adapter.fabric.bridge.TacticalFirePresets;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.helm.AutopilotOrder;
 import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.repair.RepairActionKey;
 import dev.voidcraft.model.repair.RepairRequest;
 import dev.voidcraft.model.repair.RepairResult;
 import dev.voidcraft.model.repair.RepairTask;
 import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.CommandStatus;
 import dev.voidcraft.model.station.CommandEnvelope;
@@ -34,6 +37,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 
 /**
  * The scripted crews of one scenario run: who sits where, and the keys they press.
@@ -222,6 +226,53 @@ public final class ScriptedCrew {
                 .orElseThrow(() -> new IllegalArgumentException("not a Helm key: " + key));
         return submit(pilot, "pressed " + keyName(key), StationCommandKinds.HELM_SET_INTENT, CommandTarget.NONE,
                 new CommandPayload.HelmIntentPayload(intent));
+    }
+
+    /**
+     * One of the Helm's Issue #283 keys that needs nothing typed — a throttle step, or the
+     * autopilot's Off, Hold, Approach or Follow — sent as the console sends it.
+     *
+     * @param pilot the Helm seat
+     * @param key the key
+     * @return what the press came to
+     */
+    public CrewAction helm(CrewSeat pilot, HelmNavKeys.Key key) {
+        OptionalInt step = HelmNavKeys.throttleStep(key.buttonId());
+        if (step.isPresent()) {
+            return submit(pilot, "pressed " + key.translationKey(), StationCommandKinds.HELM_SET_THROTTLE,
+                    CommandTarget.NONE, new CommandPayload.HelmThrottlePayload(step.getAsInt(), true));
+        }
+        AutopilotOrder order = HelmNavKeys.fixedOrder(key.buttonId())
+                .orElseThrow(() -> new IllegalArgumentException("not a Helm key that needs nothing typed: " + key));
+        return submit(pilot, "pressed " + key.translationKey(), StationCommandKinds.NAV_SET_AUTOPILOT,
+                CommandTarget.NONE, new CommandPayload.AutopilotPayload(order));
+    }
+
+    /**
+     * The Helm's Go To key with a waypoint typed on its keypad, or given to {@code /helm goto}.
+     *
+     * @param pilot the Helm seat
+     * @param waypoint the world waypoint
+     * @return what the press came to
+     */
+    public CrewAction goTo(CrewSeat pilot, WorldPoint waypoint) {
+        return submit(pilot, "pressed Go To " + waypoint, StationCommandKinds.NAV_SET_AUTOPILOT, CommandTarget.NONE,
+                new CommandPayload.AutopilotPayload(AutopilotOrder.goTo(waypoint)));
+    }
+
+    /**
+     * The Helm's Next Contact key: the server picks the seat's next navigable contact.
+     *
+     * @param pilot the Helm seat
+     * @return what the press came to; refused locally when the seat can navigate by nothing
+     */
+    public CrewAction nextNavTarget(CrewSeat pilot) {
+        Optional<Long> token = systems.bridge().nextNavTargetToken(pilot.session(), pilot.ship(), pilot.role());
+        if (token.isEmpty()) {
+            return refused(pilot, "pressed Next Contact", "NO_CONTACT");
+        }
+        return submit(pilot, "pressed Next Contact", StationCommandKinds.NAV_SET_TARGET, CommandTarget.NONE,
+                new CommandPayload.NavTargetPayload(OptionalLong.of(token.orElseThrow())));
     }
 
     /**

@@ -10,7 +10,6 @@ import dev.voidcraft.model.station.CommandTarget;
 import dev.voidcraft.model.station.StationCommandKind;
 import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationFault;
-import dev.voidcraft.model.station.StationFaultCode;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import java.util.Objects;
@@ -68,19 +67,6 @@ public final class HelmIntentHandler implements StationCommandHandler {
         }
         HelmFaultCode code = result.fault().orElseThrow().code();
         return Optional.of(StationFault.of(
-                translate(code), command.session().ship(), command.session().station()));
-    }
-
-    private static StationFaultCode translate(HelmFaultCode code) {
-        return switch (code) {
-            case SHIP_UNKNOWN, SHIP_UNLOADED -> StationFaultCode.SHIP_NOT_LOADED;
-            case EPOCH_SUPERSEDED -> StationFaultCode.LIFECYCLE_INVALIDATED;
-            case NO_CONTROL_TOKEN, TOKEN_MISMATCH, NOT_TOKEN_HOLDER, UNAUTHORIZED_ORIGIN ->
-                    StationFaultCode.NO_CONTROL_LEASE;
-            case STALE_SEQUENCE, REPLAYED_SEQUENCE -> StationFaultCode.REPLAY_OR_SEQUENCE;
-            case RATE_LIMITED -> StationFaultCode.RATE_LIMITED;
-            case INVALID_INTENT -> StationFaultCode.MALFORMED;
-            case ALLOCATOR_FAILED -> StationFaultCode.COMPONENT_UNAVAILABLE;
-        };
+                HelmFaultTranslation.translate(code), command.session().ship(), command.session().station()));
     }
 }
