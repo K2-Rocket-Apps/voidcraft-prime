@@ -2,7 +2,9 @@ package dev.voidcraft.domain.atmosphere;
 
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.DiscoveredComponent;
+import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
@@ -26,8 +28,12 @@ import java.util.Set;
  */
 public final class AtmosphereDiscoveryRules {
 
-    /** Structural hit points every freshly placed door starts with. */
-    public static final ComponentHealth DEFAULT_HEALTH = new ComponentHealth(100, 100);
+    /**
+     * Structural hit points every freshly placed door, standard life-support unit and airlock
+     * controller starts with; a light or capital life-support unit starts at its class's
+     * {@link ComponentGrade#freshHealth()}.
+     */
+    public static final ComponentHealth DEFAULT_HEALTH = ComponentGrade.STANDARD.freshHealth();
 
     private static final ModelVector DEFAULT_FORWARD = new ModelVector(0, 1, 0);
     private static final Set<InvalidationTopic> TOPICS =
@@ -72,16 +78,19 @@ public final class AtmosphereDiscoveryRules {
      * a compartment whose volume is stale prices its own pressure wrongly.
      */
     private static void registerLifeSupport(ComponentDiscoveryCatalog catalog) {
-        catalog.register(
+        GradedBlocks.register(
+                catalog,
                 AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK,
+                AtmosphereTypes.LIFE_SUPPORT_GRADES,
                 AtmosphereTypes.LIFE_SUPPORT,
                 TOPICS,
-                sample -> Optional.of(new DiscoveredComponent(
+                (sample, grade) -> Optional.of(new DiscoveredComponent(
                         AtmosphereTypes.LIFE_SUPPORT,
                         new ComponentPlacement(sample.cell(), DEFAULT_FORWARD),
-                        DEFAULT_HEALTH,
+                        grade.freshHealth(),
                         ComponentOperatingState.OPERATIONAL,
-                        Optional.of(LifeSupportExtension.ENABLED))));
+                        Optional.of(LifeSupportExtension.ENABLED),
+                        grade)));
     }
 
     /**

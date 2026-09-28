@@ -293,6 +293,10 @@ public final class FireResultLedger implements FireCommandObserver, WeaponShotOb
                 case OVERHEATED -> FireRefusal.OVERHEATED;
                 case MAGAZINE_EMPTY -> FireRefusal.MAGAZINE_EMPTY;
                 case NO_TARGET_FOR_GUIDED_ROUND -> FireRefusal.LOCK_REQUIRED;
+                // A class that cannot fire the loaded round (Issue #271). No refusal on the wire
+                // names it more precisely, and adding one would be a channel change this issue
+                // does not need: the launcher's class is on its own readout.
+                case MUNITION_UNSUPPORTED -> FireRefusal.REJECTED;
             };
             int cooldown = reason == FireRefusal.COOLDOWN ? launcherCooldownSeconds(ship, launcher) : 0;
             publish(session, FireResult.refused(sequence, FireMount.LAUNCHER, slot, reason, cooldown));
@@ -603,9 +607,9 @@ public final class FireResultLedger implements FireCommandObserver, WeaponShotOb
 
     private int weaponRange(ShipKey ship, ComponentKey weapon) {
         return components.get(weapon, ship).value()
-                .flatMap(ComponentRecord::extension)
-                .filter(WeaponExtension.class::isInstance)
-                .map(extension -> WeaponTuning.forKind(((WeaponExtension) extension).kind()).maxRangeCells())
+                .filter(record -> record.extension().filter(WeaponExtension.class::isInstance).isPresent())
+                .map(record -> WeaponTuning.forKind(
+                        ((WeaponExtension) record.extension().orElseThrow()).kind(), record.grade()).maxRangeCells())
                 .map(FireResult::saturate)
                 .orElse(0);
     }

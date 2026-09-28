@@ -1,5 +1,8 @@
 package dev.voidcraft.model.pointdefense;
 
+import dev.voidcraft.model.component.ComponentGrade;
+import java.util.Objects;
+
 /**
  * Fixed balance constants shared by every point-defense mount. Not persisted, exactly like
  * {@link dev.voidcraft.model.weapon.WeaponTuning}.
@@ -72,6 +75,61 @@ public record PointDefenseTuning(
      */
     public static PointDefenseTuning defaults() {
         return new PointDefenseTuning(64, 75000, 10, 30, 2, 100, 200, 300, 400, 600);
+    }
+
+    /**
+     * A light point-defense mount (Issue #271): a 60-degree field of fire and six tenths of the
+     * standard rate of fire, which is a 17-tick cycle rather than 10. At that cycle two per tick of
+     * cooling sheds more than one engagement's 30 heat, so a light mount never climbs to WARNING.
+     *
+     * @return the light tuning
+     */
+    public static PointDefenseTuning light() {
+        return new PointDefenseTuning(64, 60000, 17, 30, 2, 100, 200, 300, 400, 600);
+    }
+
+    /**
+     * A capital point-defense mount (Issue #271): a 90-degree field of fire and 1.8 times the
+     * standard rate of fire, a 6-tick cycle (10 / 1.8 = 5.6, rounded to the nearest whole tick,
+     * which is 1.67 times the rate). Its cooling doubles to 4 per tick so that sustained fire
+     * heats it at the standard mount's one net heat per tick rather than nearly twice that — a
+     * faster gun on the same barrel would otherwise overheat itself out of the fight sooner than
+     * the standard one it is meant to outclass.
+     *
+     * @return the capital tuning
+     */
+    public static PointDefenseTuning capital() {
+        return new PointDefenseTuning(64, 90000, 6, 30, 4, 100, 200, 300, 400, 600);
+    }
+
+    /**
+     * The tuning every mount of one class shares. {@link ComponentGrade#STANDARD} is exactly
+     * {@link #defaults()}.
+     *
+     * @param grade the mount's class
+     * @return the tuning
+     */
+    public static PointDefenseTuning forGrade(ComponentGrade grade) {
+        Objects.requireNonNull(grade, "grade");
+        return switch (grade) {
+            case LIGHT -> light();
+            case STANDARD -> defaults();
+            case CAPITAL -> capital();
+        };
+    }
+
+    /**
+     * Whether a mount of this class can be set to this mode. A light mount is automatic only: it
+     * can be switched off, but it has no manual fire control to hand to an operator.
+     *
+     * @param mode the requested mode
+     * @param grade the mount's class
+     * @return false only for a light mount asked for {@link PointDefenseMode#MANUAL}
+     */
+    public static boolean modeSupported(PointDefenseMode mode, ComponentGrade grade) {
+        Objects.requireNonNull(mode, "mode");
+        Objects.requireNonNull(grade, "grade");
+        return !(grade == ComponentGrade.LIGHT && mode == PointDefenseMode.MANUAL);
     }
 
     private static void requirePositive(int value, String name) {

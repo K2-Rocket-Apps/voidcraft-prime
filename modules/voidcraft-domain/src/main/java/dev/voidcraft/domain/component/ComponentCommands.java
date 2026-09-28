@@ -4,6 +4,7 @@ import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentExtension;
 import dev.voidcraft.model.component.ComponentFault;
 import dev.voidcraft.model.component.ComponentFaultCode;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
@@ -76,6 +77,40 @@ public final class ComponentCommands {
         }
         return registry.register(
                 ship, typeId, placement, health, operatingState, extension, cause, tick);
+    }
+
+    /**
+     * Registers a component of an explicit class if {@code origin} is allowed to mutate.
+     *
+     * @param origin where the command came from
+     * @param ship the owning ship
+     * @param typeId the catalog type
+     * @param grade the class (Issue #271)
+     * @param placement ship-local placement
+     * @param health initial health
+     * @param operatingState initial operating state
+     * @param extension type-owned extra state
+     * @param cause why it is being registered
+     * @param tick the committing tick
+     * @return the live record, or a named fault
+     */
+    public ComponentResult<ComponentRecord> registerGraded(
+            ComponentCommandOrigin origin,
+            ShipKey ship,
+            ComponentTypeId typeId,
+            ComponentGrade grade,
+            ComponentPlacement placement,
+            ComponentHealth health,
+            ComponentOperatingState operatingState,
+            Optional<ComponentExtension> extension,
+            ComponentCause cause,
+            TickStamp tick) {
+        Optional<ComponentFault> refusal = refusal(origin);
+        if (refusal.isPresent()) {
+            return ComponentResult.unavailable(refusal.get());
+        }
+        return registry.registerGraded(
+                ship, typeId, grade, placement, health, operatingState, extension, cause, tick);
     }
 
     /**

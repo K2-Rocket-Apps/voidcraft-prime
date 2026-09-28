@@ -87,4 +87,70 @@ public record InertiaTensor(
                 iyx * vector.x() + iyy * vector.y() + iyz * vector.z(),
                 izx * vector.x() + izy * vector.y() + izz * vector.z());
     }
+
+    /**
+     * The determinant of this tensor, row-major.
+     *
+     * @return {@code det(I)}, in (kg·m²)³
+     */
+    public double determinant() {
+        return ixx * (iyy * izz - iyz * izy)
+                - ixy * (iyx * izz - iyz * izx)
+                + ixz * (iyx * izy - iyy * izx);
+    }
+
+    /**
+     * Whether {@link #inverseTimes} can answer: the determinant is finite and not vanishingly small
+     * relative to the tensor's own scale.
+     *
+     * <p>The threshold is relative, {@code |det| > 1e-12 · (trace/3)³}, because a hull's tensor spans
+     * ten orders of magnitude between a one-block drone and a capital ship, and an absolute threshold
+     * would call the drone singular or the capital ship invertible when it is not.
+     *
+     * @return true when the inverse exists and is usable
+     */
+    public boolean invertible() {
+        double determinant = determinant();
+        double scale = Math.abs(trace()) / 3.0;
+        return Double.isFinite(determinant) && scale > 0.0
+                && Math.abs(determinant) > 1e-12 * scale * scale * scale;
+    }
+
+    /**
+     * The inverse of this tensor applied to a vector on the same axes: {@code I⁻¹ · v}, by the
+     * adjugate.
+     *
+     * <p>This is the one inverse the repository uses. It was private to {@code FakeShipWorld}'s
+     * wrench integration until the tractor beam's effective mass (ADR-0072) needed exactly the same
+     * operation, and two copies of an adjugate are two places for a transposition error; both now
+     * call this one, and {@code InertiaTensorInverseTest} pins it against a known inverse, a rotated
+     * tensor, and {@code I · (I⁻¹ · v) = v}.
+     *
+     * @param vector the vector to transform, on the tensor's axes
+     * @return {@code I⁻¹ · v}, on the same axes
+     * @throws IllegalStateException when the tensor is not {@link #invertible()}
+     */
+    public ModelVector inverseTimes(ModelVector vector) {
+        Objects.requireNonNull(vector, "vector");
+        double determinant = determinant();
+        if (!invertible()) {
+            throw new IllegalStateException("inertia tensor is not invertible; determinant " + determinant);
+        }
+        double a = ixx;
+        double b = ixy;
+        double c = ixz;
+        double d = iyx;
+        double e = iyy;
+        double f = iyz;
+        double g = izx;
+        double h = izy;
+        double i = izz;
+        double x = vector.x();
+        double y = vector.y();
+        double z = vector.z();
+        double outX = (e * i - f * h) * x + (c * h - b * i) * y + (b * f - c * e) * z;
+        double outY = (f * g - d * i) * x + (a * i - c * g) * y + (c * d - a * f) * z;
+        double outZ = (d * h - e * g) * x + (b * g - a * h) * y + (a * e - b * d) * z;
+        return new ModelVector(outX / determinant, outY / determinant, outZ / determinant);
+    }
 }

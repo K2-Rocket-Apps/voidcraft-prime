@@ -99,6 +99,9 @@ public final class DevCommandContext {
     private final DevStationCommands stationCommands = new DevStationCommands();
     private dev.voidcraft.domain.condition.ShipConditionSystem conditions;
     private dev.voidcraft.domain.repair.RepairSystem repairs;
+    private dev.voidcraft.domain.tractor.TractorSystem tractors;
+    private dev.voidcraft.diagnostics.tractor.PermissionedTractorInspector tractorInspector;
+    private dev.voidcraft.domain.navigation.NavigableContacts navigation;
 
     public DevCommandContext(
             ComponentRegistry registry,
@@ -195,6 +198,29 @@ public final class DevCommandContext {
         this.repairs = Objects.requireNonNull(repairs, "repairs");
     }
 
+    /**
+     * Attaches ADR-0072's tractor system and its permissioned inspector for {@code inspect tractor}
+     * and the {@code inspect flight} 4b line. Built after this context, so attached once.
+     *
+     * @param tractors the authoritative tractor system
+     * @param inspector the permissioned, rate-limited, audited reader of it
+     */
+    public void attachTractors(dev.voidcraft.domain.tractor.TractorSystem tractors,
+            dev.voidcraft.diagnostics.tractor.PermissionedTractorInspector inspector) {
+        this.tractors = Objects.requireNonNull(tractors, "tractors");
+        this.tractorInspector = Objects.requireNonNull(inspector, "inspector");
+    }
+
+    /** @return the attached tractor system, if the composition root attached one */
+    public java.util.Optional<dev.voidcraft.domain.tractor.TractorSystem> tractors() {
+        return java.util.Optional.ofNullable(tractors);
+    }
+
+    /** @return the attached tractor inspector, if the composition root attached one */
+    public java.util.Optional<dev.voidcraft.diagnostics.tractor.PermissionedTractorInspector> tractorInspector() {
+        return java.util.Optional.ofNullable(tractorInspector);
+    }
+
     /** @return the attached ship condition, if the composition root attached one */
     public java.util.Optional<dev.voidcraft.domain.condition.ShipConditionSystem> conditions() {
         return java.util.Optional.ofNullable(conditions);
@@ -203,6 +229,21 @@ public final class DevCommandContext {
     /** @return the attached repair system, if the composition root attached one */
     public java.util.Optional<dev.voidcraft.domain.repair.RepairSystem> repairs() {
         return java.util.Optional.ofNullable(repairs);
+    }
+
+    /**
+     * Attaches Issue #283's navigation targets, which the developer autopilot's approach and follow
+     * read from the ship's own Helm seat.
+     *
+     * @param navigation the seats' navigation targets
+     */
+    public void attachNavigation(dev.voidcraft.domain.navigation.NavigableContacts navigation) {
+        this.navigation = Objects.requireNonNull(navigation, "navigation");
+    }
+
+    /** @return the attached navigation targets, if the composition root attached them */
+    public java.util.Optional<dev.voidcraft.domain.navigation.NavigableContacts> navigation() {
+        return java.util.Optional.ofNullable(navigation);
     }
 
     /**

@@ -1,6 +1,7 @@
 package dev.voidcraft.diagnostics.helm;
 
 import dev.voidcraft.domain.helm.HelmSystem;
+import dev.voidcraft.model.helm.AutopilotView;
 import dev.voidcraft.model.helm.ControlAuthoritySnapshot;
 import dev.voidcraft.model.helm.ControlToken;
 import dev.voidcraft.model.helm.HelmIntent;
@@ -64,7 +65,37 @@ public final class HelmInspector {
                 residual,
                 authority.map(ControlAuthoritySnapshot::saturated).orElse(false),
                 authority.map(ControlAuthoritySnapshot::feasibleCount).orElse(0),
-                authority.map(ControlAuthoritySnapshot::excludedCount).orElse(0));
+                authority.map(ControlAuthoritySnapshot::excludedCount).orElse(0),
+                system.throttleOf(ship).permille(),
+                autopilotLine(system.autopilotOf(ship)));
+    }
+
+    /**
+     * The autopilot as one phrase (Issue #283): what it is doing, where to, how far, and why it
+     * last let go — the questions a ship that "flies itself somewhere odd" or "will not stay
+     * engaged" raises. Every value is the autopilot's own last step; nothing is re-solved here.
+     *
+     * @param view the ship's autopilot
+     * @return the phrase
+     */
+    static String autopilotLine(AutopilotView view) {
+        Objects.requireNonNull(view, "view");
+        StringBuilder line = new StringBuilder("autopilot=").append(view.mode());
+        if (view.engaged()) {
+            line.append('/').append(view.status());
+            view.destination().ifPresent(point -> line.append(String.format(Locale.ROOT,
+                    " dest=(%.1f,%.1f,%.1f)", point.x(), point.y(), point.z())));
+            view.distanceMetres().ifPresent(metres -> line.append(String.format(Locale.ROOT,
+                    " distance=%.1fm", metres)));
+            view.bearingDegrees().ifPresent(degrees -> line.append(String.format(Locale.ROOT,
+                    " bearing=%.0f", degrees)));
+            view.etaSeconds().ifPresent(seconds -> line.append(String.format(Locale.ROOT, " eta=%.0fs", seconds)));
+            view.target().ifPresent(target -> line.append(" target=").append(target.contact().value())
+                    .append(String.format(Locale.ROOT, " standoff=%.0fm", view.standoffMetres())));
+            line.append(String.format(Locale.ROOT, " braking=%.2fm/s2", view.brakingMetresPerSecondSquared()));
+        }
+        line.append(" lastRelease=").append(view.lastRelease().map(Enum::name).orElse("none"));
+        return line.toString();
     }
 
     /**
@@ -112,6 +143,8 @@ public final class HelmInspector {
      * @param saturated whether any actuator was pinned
      * @param feasibleCount actuators the solver saw
      * @param excludedCount actuators removed before solving
+     * @param throttlePermille the Helm throttle lever, in thousandths (Issue #283)
+     * @param autopilot the autopilot phrase (Issue #283)
      */
     public record ShipInspection(
             ShipKey ship,
@@ -127,7 +160,9 @@ public final class HelmInspector {
             String residual,
             boolean saturated,
             int feasibleCount,
-            int excludedCount) {
+            int excludedCount,
+            int throttlePermille,
+            String autopilot) {
 
         public ShipInspection {
             Objects.requireNonNull(ship, "ship");
@@ -137,6 +172,7 @@ public final class HelmInspector {
             Objects.requireNonNull(stick, "stick");
             Objects.requireNonNull(outcome, "outcome");
             Objects.requireNonNull(residual, "residual");
+            Objects.requireNonNull(autopilot, "autopilot");
         }
     }
 }

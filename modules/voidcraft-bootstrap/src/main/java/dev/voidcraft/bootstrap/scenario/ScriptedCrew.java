@@ -1,15 +1,19 @@
 package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
+import dev.voidcraft.adapter.fabric.bridge.HelmNavKeys;
 import dev.voidcraft.adapter.fabric.bridge.TacticalFirePresets;
+import dev.voidcraft.adapter.fabric.bridge.TractorPresets;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.helm.AutopilotOrder;
 import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.repair.RepairActionKey;
 import dev.voidcraft.model.repair.RepairRequest;
 import dev.voidcraft.model.repair.RepairResult;
 import dev.voidcraft.model.repair.RepairTask;
 import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.CommandStatus;
 import dev.voidcraft.model.station.CommandEnvelope;
@@ -34,6 +38,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 
 /**
  * The scripted crews of one scenario run: who sits where, and the keys they press.
@@ -47,6 +52,8 @@ import java.util.OptionalInt;
  *       the Tactical console block does, and submits {@code targeting.select_target}.
  *   <li>Fire and Launch resolve through {@link TacticalFirePresets}, exactly as the console keys do,
  *       including Launch's refusal when the seat has designated nothing it can still see.
+ *   <li>Tactical's tractor keys resolve through {@link TractorPresets} and submit
+ *       {@code tractor.set_mode} and {@code tractor.set_strength} (ADR-0072).
  *   <li>Engineering's reactor keys submit {@code reactor.set_target} and {@code reactor.restart}.
  *   <li>Damage Control starts work through {@code RepairSystem.start}, the call the Fabric repair
  *       gateway makes when a player uses a repair tool, against a work order the damage commit
@@ -225,6 +232,53 @@ public final class ScriptedCrew {
     }
 
     /**
+     * One of the Helm's Issue #283 keys that needs nothing typed — a throttle step, or the
+     * autopilot's Off, Hold, Approach or Follow — sent as the console sends it.
+     *
+     * @param pilot the Helm seat
+     * @param key the key
+     * @return what the press came to
+     */
+    public CrewAction helm(CrewSeat pilot, HelmNavKeys.Key key) {
+        OptionalInt step = HelmNavKeys.throttleStep(key.buttonId());
+        if (step.isPresent()) {
+            return submit(pilot, "pressed " + key.translationKey(), StationCommandKinds.HELM_SET_THROTTLE,
+                    CommandTarget.NONE, new CommandPayload.HelmThrottlePayload(step.getAsInt(), true));
+        }
+        AutopilotOrder order = HelmNavKeys.fixedOrder(key.buttonId())
+                .orElseThrow(() -> new IllegalArgumentException("not a Helm key that needs nothing typed: " + key));
+        return submit(pilot, "pressed " + key.translationKey(), StationCommandKinds.NAV_SET_AUTOPILOT,
+                CommandTarget.NONE, new CommandPayload.AutopilotPayload(order));
+    }
+
+    /**
+     * The Helm's Go To key with a waypoint typed on its keypad, or given to {@code /helm goto}.
+     *
+     * @param pilot the Helm seat
+     * @param waypoint the world waypoint
+     * @return what the press came to
+     */
+    public CrewAction goTo(CrewSeat pilot, WorldPoint waypoint) {
+        return submit(pilot, "pressed Go To " + waypoint, StationCommandKinds.NAV_SET_AUTOPILOT, CommandTarget.NONE,
+                new CommandPayload.AutopilotPayload(AutopilotOrder.goTo(waypoint)));
+    }
+
+    /**
+     * The Helm's Next Contact key: the server picks the seat's next navigable contact.
+     *
+     * @param pilot the Helm seat
+     * @return what the press came to; refused locally when the seat can navigate by nothing
+     */
+    public CrewAction nextNavTarget(CrewSeat pilot) {
+        Optional<Long> token = systems.bridge().nextNavTargetToken(pilot.session(), pilot.ship(), pilot.role());
+        if (token.isEmpty()) {
+            return refused(pilot, "pressed Next Contact", "NO_CONTACT");
+        }
+        return submit(pilot, "pressed Next Contact", StationCommandKinds.NAV_SET_TARGET, CommandTarget.NONE,
+                new CommandPayload.NavTargetPayload(OptionalLong.of(token.orElseThrow())));
+    }
+
+    /**
      * Tactical's Next Target key: the server picks the seat's next designatable contact.
      *
      * @param gunner the Tactical seat
@@ -259,6 +313,35 @@ public final class ScriptedCrew {
     public CrewAction launch(CrewSeat gunner) {
         return press(gunner, "pressed Launch", TacticalFirePresets.launch(
                 systems.bridge(), gunner.session(), gunner.ship(), gunner.role()));
+    }
+
+    /**
+     * One of Tactical's tractor keys (ADR-0072), resolved through {@link TractorPresets} exactly as
+     * the console's tractor view resolves it: Hold, Pull and Push at the seat's designation when it has
+     * one it can still see, down the emitter's axis otherwise; Release lets go.
+     *
+     * @param gunner the Tactical seat
+     * @param slot the emitter slot, 1-based
+     * @param mode the key
+     * @return what the press came to; refused locally with {@code NO_TRACTOR_EMITTER} when the ship
+     *     has no emitter in that slot
+     */
+    public CrewAction tractor(CrewSeat gunner, int slot, dev.voidcraft.model.tractor.TractorMode mode) {
+        return press(gunner, "pressed Tractor " + mode.name().toLowerCase(java.util.Locale.ROOT) + " T" + slot,
+                TractorPresets.mode(systems.bridge(), gunner.session(), gunner.ship(), gunner.role(), slot, mode));
+    }
+
+    /**
+     * Tactical's tractor strength for one emitter slot.
+     *
+     * @param gunner the Tactical seat
+     * @param slot the emitter slot, 1-based
+     * @param permille the strength; clamped into the emitter's range
+     * @return what the press came to
+     */
+    public CrewAction tractorStrength(CrewSeat gunner, int slot, int permille) {
+        return press(gunner, "set Tractor T" + slot + " strength " + permille,
+                TractorPresets.strength(systems.bridge(), gunner.ship(), slot, permille));
     }
 
     /**

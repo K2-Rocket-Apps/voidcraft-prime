@@ -2,8 +2,10 @@ package dev.voidcraft.domain.pointdefense;
 
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.DiscoveredComponent;
+import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
@@ -31,7 +33,7 @@ import java.util.Set;
 public final class PointDefenseDiscoveryRules {
 
     /** Structural hit points every freshly placed mount starts with. */
-    public static final ComponentHealth DEFAULT_HEALTH = new ComponentHealth(100, 100);
+    public static final ComponentHealth DEFAULT_HEALTH = ComponentGrade.STANDARD.freshHealth();
 
     /**
      * What a placed or broken mount invalidates. See {@code WeaponDiscoveryRules}' own note:
@@ -51,8 +53,10 @@ public final class PointDefenseDiscoveryRules {
      * @param catalog the catalog to extend
      */
     public static void registerInto(ComponentDiscoveryCatalog catalog) {
-        catalog.register(
+        GradedBlocks.register(
+                catalog,
                 PointDefenseTypes.MOUNT_BLOCK,
+                PointDefenseTypes.GRADES,
                 PointDefenseTypes.MOUNT,
                 TOPICS,
                 PointDefenseDiscoveryRules::discover);
@@ -79,7 +83,7 @@ public final class PointDefenseDiscoveryRules {
         return new PointDefenseExtension(PointDefenseTypes.MOUNT, PointDefenseState.initial());
     }
 
-    private static Optional<DiscoveredComponent> discover(BlockSample sample) {
+    private static Optional<DiscoveredComponent> discover(BlockSample sample, ComponentGrade grade) {
         Optional<BlockFacing> facing = sample.facing();
         if (facing.isEmpty()) {
             return Optional.empty();
@@ -88,9 +92,10 @@ public final class PointDefenseDiscoveryRules {
         return Optional.of(new DiscoveredComponent(
                 PointDefenseTypes.MOUNT,
                 new ComponentPlacement(sample.cell(), forward),
-                DEFAULT_HEALTH,
+                grade.freshHealth(),
                 ComponentOperatingState.OPERATIONAL,
-                Optional.of(defaultExtension())));
+                Optional.of(defaultExtension()),
+                grade));
     }
 
     /**
@@ -100,6 +105,6 @@ public final class PointDefenseDiscoveryRules {
      * @return true when placing it authors a point-defense mount
      */
     public static boolean isPointDefenseBlock(BlockTypeId block) {
-        return PointDefenseTypes.MOUNT_BLOCK.equals(block);
+        return GradedBlocks.isVariantOf(block, PointDefenseTypes.MOUNT_BLOCK, PointDefenseTypes.GRADES);
     }
 }

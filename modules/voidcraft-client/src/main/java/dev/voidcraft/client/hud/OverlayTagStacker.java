@@ -52,19 +52,53 @@ public final class OverlayTagStacker {
      */
     public static void stack(OverlayFrame frame, int[] widths, int lineHeight, int width, int height,
             int reservedLeft, int reservedTop, int reservedRight, int reservedBottom) {
+        stack(frame, widths, null, lineHeight, width, height, reservedLeft, reservedTop, reservedRight,
+                reservedBottom, 0, 0, 0, 0);
+    }
+
+    /**
+     * Places every tag in a frame, where a tag may be taller than one line — the designated target's card
+     * (ADR-0078 D5) — and two rectangles are kept clear: the caller's text or strip, and its range ladder.
+     *
+     * @param frame the frame whose marks' tag positions are adjusted in place
+     * @param widths each mark's tag width in pixels, by index; zero for a mark drawn with no tag
+     * @param heights each mark's tag height in pixels, by index, or null for one line each
+     * @param lineHeight one line's height, in pixels
+     * @param width the view's width in pixels
+     * @param height the view's height in pixels
+     * @param reservedLeft the first reserved rectangle's left edge
+     * @param reservedTop its top edge
+     * @param reservedRight its right edge, exclusive; equal to its left edge for none
+     * @param reservedBottom its bottom edge, exclusive
+     * @param secondLeft the second reserved rectangle's left edge
+     * @param secondTop its top edge
+     * @param secondRight its right edge, exclusive; equal to its left edge for none
+     * @param secondBottom its bottom edge, exclusive
+     */
+    public static void stack(OverlayFrame frame, int[] widths, int[] heights, int lineHeight, int width,
+            int height, int reservedLeft, int reservedTop, int reservedRight, int reservedBottom, int secondLeft,
+            int secondTop, int secondRight, int secondBottom) {
         Objects.requireNonNull(frame, "frame");
         Objects.requireNonNull(widths, "widths");
         if (widths.length < frame.size()) {
             throw new IllegalArgumentException("one width per mark, got " + widths.length + " for " + frame.size());
         }
+        if (heights != null && heights.length < frame.size()) {
+            throw new IllegalArgumentException("one height per mark, got " + heights.length + " for " + frame.size());
+        }
         // The layout's inputs live on the pooled frame, so stacking a frame allocates nothing.
         frame.stackWidths = widths;
+        frame.stackHeights = heights;
         frame.stackLineHeight = lineHeight;
         frame.stackHeight = height;
         frame.reservedLeft = reservedLeft;
         frame.reservedTop = reservedTop;
         frame.reservedRight = reservedRight;
         frame.reservedBottom = reservedBottom;
+        frame.secondReservedLeft = secondLeft;
+        frame.secondReservedTop = secondTop;
+        frame.secondReservedRight = secondRight;
+        frame.secondReservedBottom = secondBottom;
         for (int index = 0; index < frame.size(); index++) {
             if (widths[index] <= 0) {
                 continue;
@@ -72,7 +106,7 @@ public final class OverlayTagStacker {
             OverlayMark mark = frame.mark(index);
             double left = mark.tagRightAligned ? mark.tagX - widths[index] : mark.tagX;
             double x = clamp(left, 0.0, width - widths[index]);
-            double wanted = clamp(mark.tagY, 0.0, height - lineHeight);
+            double wanted = clamp(mark.tagY, 0.0, height - heightOf(frame, index));
             double placed = place(frame, index, x, wanted);
             // The other side of the mark, used when its own side is full, or when the other side is
             // nearer to where the tag belongs.
@@ -81,8 +115,8 @@ public final class OverlayTagStacker {
                     : mark.x - mark.footprint() - SIDE_GAP - widths[index];
             double otherX = clamp(other, 0.0, width - widths[index]);
             double otherPlaced = place(frame, index, otherX, wanted);
-            boolean ownFits = fits(frame, placed);
-            boolean otherFits = fits(frame, otherPlaced);
+            boolean ownFits = fits(frame, index, placed);
+            boolean otherFits = fits(frame, index, otherPlaced);
             if (otherFits && (!ownFits || Math.abs(otherPlaced - wanted) < Math.abs(placed - wanted))) {
                 x = otherX;
                 placed = otherPlaced;
@@ -115,7 +149,12 @@ public final class OverlayTagStacker {
     /** The nearest free place in one column: below the wanted place, else above it; outside the view if none. */
     private static double place(OverlayFrame frame, int index, double x, double wanted) {
         double placed = settle(frame, index, x, wanted, true);
-        return fits(frame, placed) ? placed : settle(frame, index, x, wanted, false);
+        return fits(frame, index, placed) ? placed : settle(frame, index, x, wanted, false);
+    }
+
+    /** One tag's height: its own when the caller gave heights, one line otherwise. */
+    private static int heightOf(OverlayFrame frame, int index) {
+        return frame.stackHeights == null ? frame.stackLineHeight : frame.stackHeights[index];
     }
 
     /*
@@ -124,8 +163,8 @@ public final class OverlayTagStacker {
      * obstacle up allocates nothing.
      */
 
-    private static boolean fits(OverlayFrame frame, double top) {
-        return top >= 0.0 && top + frame.stackLineHeight <= frame.stackHeight;
+    private static boolean fits(OverlayFrame frame, int index, double top) {
+        return top >= 0.0 && top + heightOf(frame, index) <= frame.stackHeight;
     }
 
     /**
@@ -136,14 +175,14 @@ public final class OverlayTagStacker {
      */
     private static double settle(OverlayFrame frame, int index, double x, double y, boolean downwards) {
         double placed = y;
-        int obstacles = index + frame.size() + 1;
+        int obstacles = index + frame.size() + 2;
         for (int pass = 0; pass <= obstacles; pass++) {
             int hit = firstOverlap(frame, index, x, placed, obstacles);
             if (hit < 0) {
                 return placed;
             }
-            placed = downwards ? bottom(frame, hit, index) : top(frame, hit, index) - frame.stackLineHeight;
-            if (!fits(frame, placed)) {
+            placed = downwards ? bottom(frame, hit, index) : top(frame, hit, index) - heightOf(frame, index);
+            if (!fits(frame, index, placed)) {
                 return placed;
             }
         }
@@ -157,7 +196,7 @@ public final class OverlayTagStacker {
             }
             double left = left(frame, obstacle, index);
             double top = top(frame, obstacle, index);
-            if (overlaps(x, y, frame.stackWidths[index], frame.stackLineHeight, left, top,
+            if (overlaps(x, y, frame.stackWidths[index], heightOf(frame, index), left, top,
                     right(frame, obstacle, index) - left, bottom(frame, obstacle, index) - top)) {
                 return obstacle;
             }
@@ -170,7 +209,10 @@ public final class OverlayTagStacker {
             return frame.mark(obstacle).tagX;
         }
         int mark = obstacle - index;
-        return mark < frame.size() ? frame.mark(mark).x - frame.mark(mark).footprint() : frame.reservedLeft;
+        if (mark < frame.size()) {
+            return frame.mark(mark).x - frame.mark(mark).footprint();
+        }
+        return mark == frame.size() ? frame.reservedLeft : frame.secondReservedLeft;
     }
 
     private static double right(OverlayFrame frame, int obstacle, int index) {
@@ -178,7 +220,10 @@ public final class OverlayTagStacker {
             return frame.mark(obstacle).tagX + frame.stackWidths[obstacle];
         }
         int mark = obstacle - index;
-        return mark < frame.size() ? frame.mark(mark).x + frame.mark(mark).footprint() : frame.reservedRight;
+        if (mark < frame.size()) {
+            return frame.mark(mark).x + frame.mark(mark).footprint();
+        }
+        return mark == frame.size() ? frame.reservedRight : frame.secondReservedRight;
     }
 
     private static double top(OverlayFrame frame, int obstacle, int index) {
@@ -186,14 +231,20 @@ public final class OverlayTagStacker {
             return frame.mark(obstacle).tagY;
         }
         int mark = obstacle - index;
-        return mark < frame.size() ? frame.mark(mark).y - frame.mark(mark).footprint() : frame.reservedTop;
+        if (mark < frame.size()) {
+            return frame.mark(mark).y - frame.mark(mark).footprint();
+        }
+        return mark == frame.size() ? frame.reservedTop : frame.secondReservedTop;
     }
 
     private static double bottom(OverlayFrame frame, int obstacle, int index) {
         if (obstacle < index) {
-            return frame.mark(obstacle).tagY + frame.stackLineHeight;
+            return frame.mark(obstacle).tagY + heightOf(frame, obstacle);
         }
         int mark = obstacle - index;
-        return mark < frame.size() ? frame.mark(mark).y + frame.mark(mark).footprint() : frame.reservedBottom;
+        if (mark < frame.size()) {
+            return frame.mark(mark).y + frame.mark(mark).footprint();
+        }
+        return mark == frame.size() ? frame.reservedBottom : frame.secondReservedBottom;
     }
 }

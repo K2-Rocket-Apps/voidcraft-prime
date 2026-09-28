@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.launcher.LauncherMountBlock;
 import dev.voidcraft.adapter.fabric.pointdefense.PointDefenseMountBlock;
 import dev.voidcraft.adapter.fabric.propulsion.ThrusterBlock;
 import dev.voidcraft.adapter.fabric.sensor.SensorArrayBlock;
+import dev.voidcraft.adapter.fabric.tractor.TractorEmitterBlock;
 import dev.voidcraft.adapter.fabric.weapon.WeaponMountBlock;
 import java.util.ArrayList;
 import java.util.List;
@@ -87,6 +88,8 @@ public final class OrientationChoices {
         LOOKS,
         /** A point-defense mount: it covers this side. */
         COVERS,
+        /** A tractor emitter: its beam reaches out this way (ADR-0072). */
+        PROJECTS,
         /** A console, screen or viewport: its face turns this way. */
         FACES;
 
@@ -114,6 +117,9 @@ public final class OrientationChoices {
         }
         if (block instanceof PointDefenseMountBlock) {
             return Meaning.COVERS;
+        }
+        if (block instanceof TractorEmitterBlock) {
+            return Meaning.PROJECTS;
         }
         if (block instanceof SensorArrayBlock
                 || block instanceof dev.voidcraft.adapter.fabric.bridge.HullCameraBlock) {

@@ -8,6 +8,12 @@ public final class SensorIds {
     public static final ResourceLocation SEARCH_ARRAY = id("search_array");
     public static final ResourceLocation SURVEY_ARRAY = id("survey_array");
 
+    /** Issue #271's class variants: {@code GradedBlocks.variant} of the ids above. */
+    public static final ResourceLocation SEARCH_ARRAY_LIGHT = id("search_array_light");
+    public static final ResourceLocation SEARCH_ARRAY_CAPITAL = id("search_array_capital");
+    public static final ResourceLocation SURVEY_ARRAY_LIGHT = id("survey_array_light");
+    public static final ResourceLocation SURVEY_ARRAY_CAPITAL = id("survey_array_capital");
+
     private SensorIds() {
     }
 

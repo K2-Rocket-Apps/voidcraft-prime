@@ -94,6 +94,7 @@ class ComponentFaultCodeTest {
         for (ComponentFaultCode code : ComponentFaultCode.values()) {
             org.junit.jupiter.api.Assertions.assertNotNull(code.faultClass(), code.name());
         }
-        assertEquals(8, ComponentFaultCode.values().length);
+        // Nine since Issue #271 added UNSUPPORTED_GRADE, which register and restore both produce.
+        assertEquals(9, ComponentFaultCode.values().length);
     }
 }

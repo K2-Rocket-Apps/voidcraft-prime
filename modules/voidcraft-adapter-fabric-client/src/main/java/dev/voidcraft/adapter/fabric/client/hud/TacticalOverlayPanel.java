@@ -10,6 +10,7 @@ import dev.voidcraft.client.hud.OverlayKeys;
 import dev.voidcraft.client.hud.OverlayListing;
 import dev.voidcraft.client.hud.OverlayMark;
 import dev.voidcraft.client.hud.OverlayTagStacker;
+import dev.voidcraft.client.hud.RangeLadder;
 import dev.voidcraft.client.hud.TacticalOverlay;
 import dev.voidcraft.client.lock.LockPalette;
 import dev.voidcraft.client.lock.LockTracker;
@@ -43,6 +44,14 @@ import net.minecraft.network.chat.Component;
  *   <li><b>Lead pip</b> — a small diamond where to aim, joined to its bracket by a dotted line.</li>
  * </ul>
  *
+ * <p><b>Lock-on v2</b> (ADR-0078 D5) draws the same decisions with depth: a bracket's corners are
+ * heavier and brighter near and lighter far ({@link OverlayMark#depthCue}); the designated target's
+ * disclosed hull size is drawn as a box in the world around it, in perspective; an acquiring lock ring
+ * closes in on the bracket as the acquisition fills and snaps when the lock is made; the lead pip is
+ * joined to the bracket's edge; the designated target's tag is a card, pinned beside it with a leader,
+ * that adds the lock line; and a range ladder down the left edge ticks every believed range. Reduced
+ * motion holds the ring at its settled radius; reduced flashing drops the snap.
+ *
  * <p><b>Cost.</b> Every piece of text is built when what it says changes — the listing once per
  * report, a tag when its own values change — and kept in {@link Prepared}; a frame whose tags say what
  * they said last frame builds none. Drawing is O(marks) plus the fixed jamming wash, and the caller
@@ -73,6 +82,21 @@ public final class TacticalOverlayPanel {
 
     /** The most contacts the text alternative lists before it says how many more there are. */
     static final int MAX_LISTED = 12;
+
+    /** The target card's padding inside its border. */
+    static final int CARD_PAD = 2;
+
+    /** The range ladder's width, graduation labels included. */
+    static final int LADDER_WIDTH = 22;
+
+    /** How far in from the view's left edge the ladder's scale line sits. */
+    private static final int LADDER_LINE = 4;
+
+    /** The card's backing and the ladder's. */
+    private static final int CARD_BACKING = 0xC0081018;
+
+    /** A dark rim under a bracket's corners, so they read against a bright picture. */
+    private static final int SHADOW = 0x90000000;
 
     private TacticalOverlayPanel() {
     }
@@ -136,6 +160,13 @@ public final class TacticalOverlayPanel {
         private int hiddenCount = -1;
         private Component more;
         private int moreCount = -1;
+        private final Component[] ladderLabels = new Component[RangeLadder.graduations()];
+        private final Component ladderCaption;
+        private Component cardLock;
+        private int cardLockKey = -1;
+        private int cardLockWidth;
+        private final int[] tagHeights = new int[OverlayFrame.DRAW_CAP];
+        private final int[] boxWidths = new int[OverlayFrame.DRAW_CAP];
 
         private Prepared(OverlayContacts contacts, boolean textAlternatives, Surface surface) {
             this.contacts = contacts;
@@ -149,6 +180,11 @@ public final class TacticalOverlayPanel {
                     TEXT_WIDTH);
             this.listing = textAlternatives ? listingOf(contacts, surface) : List.of();
             this.listingTotal = textAlternatives ? contacts.contacts().size() + 1 : 0;
+            for (int index = 0; index < ladderLabels.length; index++) {
+                ladderLabels[index] = Component.translatable(RangeLadder.graduationKey(index),
+                        RangeLadder.graduationValue(index));
+            }
+            this.ladderCaption = Component.translatable(OverlayKeys.LADDER);
         }
 
         /** @return how many lines the text alternative has, heading included; zero when it is off */
@@ -198,8 +234,10 @@ public final class TacticalOverlayPanel {
         // The text column goes down first, so every mark is drawn over it rather than under its backing,
         // and its rectangle is kept free of tags.
         int columnBottom = drawText(surface, left, top, width, height, frame, prepared, config);
+        int ladderBottom = drawLadder(surface, left, top, height, frame, prepared, config, 0);
         drawMarks(surface, left, top, frame, locks, tick, config);
-        drawTags(surface, left, top, width, height, frame, prepared, columnLeft(width) - PAD, columnBottom);
+        drawTags(surface, left, top, width, height, frame, prepared, locks, columnLeft(width) - PAD, columnBottom,
+                ladderBottom, config);
     }
 
     /**
@@ -221,15 +259,17 @@ public final class TacticalOverlayPanel {
     public static void renderCompact(Surface surface, int left, int top, int width, int height, OverlayFrame frame,
             Prepared prepared, LockTracker locks, long tick, AccessibilityConfig config, int reservedTop) {
         drawNoise(surface, left, top, width, height, frame);
+        int ladderBottom = drawLadder(surface, left, top, height, frame, prepared, config, Math.max(0, reservedTop));
         drawMarks(surface, left, top, frame, locks, tick, config);
-        drawTags(surface, left, top, width, height, frame, prepared, 0, Math.max(0, reservedTop));
+        drawTags(surface, left, top, width, height, frame, prepared, locks, 0, Math.max(0, reservedTop), ladderBottom,
+                config);
     }
 
     private static void drawMarks(Surface surface, int left, int top, OverlayFrame frame, LockTracker locks,
             long tick, AccessibilityConfig config) {
         for (int index = 0; index < frame.size(); index++) {
             OverlayMark mark = frame.mark(index);
-            int colour = LockPalette.scaleAlpha(mark.argb(), mark.opacity());
+            int colour = LockPalette.scaleAlpha(mark.argb(), mark.drawnOpacity());
             switch (mark.kind()) {
                 case BRACKET -> drawBracket(surface, left, top, mark, colour, config);
                 case STROBE -> drawStrobe(surface, left, top, mark, colour);
@@ -243,10 +283,12 @@ public final class TacticalOverlayPanel {
                 LockTracker.Track track = trackOf(locks, mark.token());
                 if (track != null) {
                     // Around a bracket, just outside it; never so large that 32 segments stop reading as a ring.
-                    int radius = mark.kind() == OverlayMark.Kind.BRACKET
+                    int settled = mark.kind() == OverlayMark.Kind.BRACKET
                             ? Math.min(MAX_RING_RADIUS, (int) Math.round(mark.halfSize()) + 5)
                             : CHEVRON_RING_RADIUS;
-                    surface.lockRing(left + (int) Math.round(mark.x()), top + (int) Math.round(mark.y()), radius,
+                    // v2: the ring closes in on the bracket as it fills and snaps when the lock is made; both
+                    // are the lock component's own animation (ADR-0078 D5).
+                    surface.lockRing(left + (int) Math.round(mark.x()), top + (int) Math.round(mark.y()), settled,
                             track, tick, config);
                 }
             }
@@ -273,22 +315,67 @@ public final class TacticalOverlayPanel {
         int on = mark.fuzzy() ? 1 : broken ? 2 : arm + 1;
         int off = mark.fuzzy() ? (broken ? 3 : 1) : broken ? 2 : 0;
         boolean selected = mark.emphasis() == OverlayMark.Emphasis.SELECTED;
-        int thickness = selected ? 2 : 1;
+        // Depth: a near bracket is heavier than a far one (ADR-0078 D5), the designated one heaviest.
+        int thickness = selected
+                ? 1 + (int) Math.round(2.0 * mark.depthCue())
+                : 1 + (mark.depthCue() >= 0.5 ? 1 : 0);
+        if (selected && mark.hullBox() && !mark.occluded()) {
+            drawHullBox(surface, left, top, mark, LockPalette.scaleAlpha(colour, 0.75));
+        }
+        int shadow = LockPalette.scaleAlpha(SHADOW, mark.drawnOpacity());
         for (int sx = -1; sx <= 1; sx += 2) {
             for (int sy = -1; sy <= 1; sy += 2) {
                 int cornerX = cx + sx * half;
                 int cornerY = cy + sy * half;
+                // The rim goes down first, one pixel outboard, so the corner reads against sky and hull.
+                horizontal(surface, cornerX + sx, cornerX - sx * arm + sx, cornerY + sy, thickness, sy, on, off,
+                        shadow);
+                vertical(surface, cornerX + sx, cornerY + sy, cornerY - sy * arm + sy, thickness, sx, on, off,
+                        shadow);
                 horizontal(surface, cornerX, cornerX - sx * arm, cornerY, thickness, sy, on, off, colour);
                 vertical(surface, cornerX, cornerY, cornerY - sy * arm, thickness, sx, on, off, colour);
             }
         }
         if (selected) {
-            int tick = LockPalette.scaleAlpha(ConsolePalette.stateArgb(ConsoleState.SELECTED, config), mark.opacity());
+            int tick = LockPalette.scaleAlpha(ConsolePalette.stateArgb(ConsoleState.SELECTED, config),
+                    mark.drawnOpacity());
             int reach = half + 3;
             surface.fill(cx - 1, cy - reach - SELECTION_TICK, cx + 1, cy - reach, tick);
             surface.fill(cx - 1, cy + reach, cx + 1, cy + reach + SELECTION_TICK, tick);
             surface.fill(cx - reach - SELECTION_TICK, cy - 1, cx - reach, cy + 1, tick);
             surface.fill(cx + reach, cy - 1, cx + reach + SELECTION_TICK, cy + 1, tick);
+        }
+    }
+
+    /**
+     * The hull box: at each of the projected cube's eight corners, its three edges drawn a third of the way
+     * toward the neighbouring corners. Perspective does the rest — the near face is larger, and the box
+     * turns as the view does — which is what lifts the mark off the glass into the world.
+     */
+    private static void drawHullBox(Surface surface, int left, int top, OverlayMark mark, int colour) {
+        for (int corner = 0; corner < 8; corner++) {
+            double x = left + mark.hullCornerX(corner);
+            double y = top + mark.hullCornerY(corner);
+            for (int bit = 1; bit <= 4; bit <<= 1) {
+                int neighbour = corner ^ bit;
+                double nx = left + mark.hullCornerX(neighbour);
+                double ny = top + mark.hullCornerY(neighbour);
+                line(surface, x, y, x + (nx - x) / 3.0, y + (ny - y) / 3.0, colour);
+            }
+        }
+    }
+
+    /** A solid one-pixel line. */
+    private static void line(Surface surface, double x1, double y1, double x2, double y2, int colour) {
+        int steps = (int) Math.ceil(Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)));
+        if (steps > 512) {
+            return;
+        }
+        for (int step = 0; step <= steps; step++) {
+            double through = steps == 0 ? 0.0 : step / (double) steps;
+            int x = (int) Math.round(x1 + (x2 - x1) * through);
+            int y = (int) Math.round(y1 + (y2 - y1) * through);
+            surface.fill(x, y, x + 1, y + 1, colour);
         }
     }
 
@@ -386,6 +473,17 @@ public final class TacticalOverlayPanel {
     private static void drawPip(Surface surface, int left, int top, OverlayMark mark, int colour) {
         int px = left + (int) Math.round(mark.pipX());
         int py = top + (int) Math.round(mark.pipY());
+        if (mark.kind() == OverlayMark.Kind.BRACKET && mark.emphasis() == OverlayMark.Emphasis.SELECTED) {
+            // The designated target's pip is ringed as well: it is where the gun goes.
+            int ring = LockPalette.scaleAlpha(colour, 0.5);
+            for (int step = 0; step <= PIP_REACH + 2; step++) {
+                int across = PIP_REACH + 2 - step;
+                surface.fill(px - across, py - step, px - across + 1, py - step + 1, ring);
+                surface.fill(px + across, py - step, px + across + 1, py - step + 1, ring);
+                surface.fill(px - across, py + step, px - across + 1, py + step + 1, ring);
+                surface.fill(px + across, py + step, px + across + 1, py + step + 1, ring);
+            }
+        }
         for (int step = 0; step <= PIP_REACH; step++) {
             int across = PIP_REACH - step;
             surface.fill(px - across, py - step, px - across + 1, py - step + 1, colour);
@@ -395,7 +493,15 @@ public final class TacticalOverlayPanel {
         }
         surface.fill(px, py, px + 1, py + 1, colour);
         if (mark.kind() == OverlayMark.Kind.BRACKET) {
-            dotted(surface, left + mark.x(), top + mark.y(), px, py, 4, LockPalette.scaleAlpha(colour, 0.6));
+            // v2: joined from the bracket's edge, not its centre, so the line never crosses the target.
+            double dx = px - (left + mark.x());
+            double dy = py - (top + mark.y());
+            double reach = Math.max(Math.abs(dx), Math.abs(dy));
+            if (reach > mark.halfSize() + PIP_REACH) {
+                double edge = mark.halfSize() / reach;
+                dotted(surface, left + mark.x() + dx * edge, top + mark.y() + dy * edge, px, py, 2,
+                        LockPalette.scaleAlpha(colour, 0.7));
+            }
         }
     }
 
@@ -431,7 +537,8 @@ public final class TacticalOverlayPanel {
     // ------------------------------------------------------------------------------------------- text
 
     private static void drawTags(Surface surface, int left, int top, int width, int height, OverlayFrame frame,
-            Prepared prepared, int columnLeft, int columnBottom) {
+            Prepared prepared, LockTracker locks, int columnLeft, int columnBottom, int ladderBottom,
+            AccessibilityConfig config) {
         for (int index = 0; index < frame.size(); index++) {
             OverlayMark mark = frame.mark(index);
             long key = tagKey(mark);
@@ -442,8 +549,17 @@ public final class TacticalOverlayPanel {
                 prepared.tagTokens[index] = mark.token();
                 prepared.tagWidths[index] = surface.width(prepared.tags[index]);
             }
+            prepared.boxWidths[index] = prepared.tagWidths[index];
+            prepared.tagHeights[index] = LINE;
+            if (carded(mark)) {
+                // The designated target's tag is a card: its tag line, and the lock line under it.
+                prepareCardLock(surface, prepared, mark);
+                prepared.boxWidths[index] = Math.max(prepared.tagWidths[index], prepared.cardLockWidth) + 2 * CARD_PAD;
+                prepared.tagHeights[index] = 2 * LINE + 2 * CARD_PAD;
+            }
         }
-        OverlayTagStacker.stack(frame, prepared.tagWidths, LINE, width, height, columnLeft, 0, width, columnBottom);
+        OverlayTagStacker.stack(frame, prepared.boxWidths, prepared.tagHeights, LINE, width, height, columnLeft, 0,
+                width, columnBottom, 0, 0, ladderBottom > 0 ? LADDER_WIDTH : 0, ladderBottom);
         for (int index = 0; index < frame.size(); index++) {
             OverlayMark mark = frame.mark(index);
             if (mark.occluded() && mark.emphasis() != OverlayMark.Emphasis.SELECTED) {
@@ -452,9 +568,128 @@ public final class TacticalOverlayPanel {
                 continue;
             }
             int colour = LockPalette.scaleAlpha(mark.argb(), Math.max(0.5, mark.opacity()));
-            surface.text(prepared.tags[index], left + (int) Math.round(mark.tagX()),
-                    top + (int) Math.round(mark.tagY()), colour);
+            int x = left + (int) Math.round(mark.tagX());
+            int y = top + (int) Math.round(mark.tagY());
+            if (carded(mark)) {
+                drawCard(surface, left, top, mark, x, y, prepared.boxWidths[index], prepared.tagHeights[index],
+                        colour, config);
+                surface.text(prepared.tags[index], x + CARD_PAD, y + CARD_PAD, colour);
+                surface.text(prepared.cardLock, x + CARD_PAD, y + CARD_PAD + LINE, lockColour(mark, colour, config));
+            } else {
+                surface.text(prepared.tags[index], x, y, colour);
+            }
         }
+    }
+
+    /** Whether a mark's tag is drawn as the target card: the designated contact, in view or off it. */
+    private static boolean carded(OverlayMark mark) {
+        return mark.emphasis() == OverlayMark.Emphasis.SELECTED;
+    }
+
+    /** Builds the card's lock line when what it says changes: the lock's state, and its percentage. */
+    private static void prepareCardLock(Surface surface, Prepared prepared, OverlayMark mark) {
+        LockState state = mark.lockOrNull();
+        int percent = mark.lockProgressPermille() / 10;
+        int key = (state == null ? 7 : state.ordinal()) * 1_000 + (state == LockState.ACQUIRING ? percent : 0);
+        if (prepared.cardLock == null || prepared.cardLockKey != key) {
+            prepared.cardLock = state == LockState.ACQUIRING
+                    ? Component.translatable(OverlayKeys.cardLockKey(state), percent)
+                    : Component.translatable(OverlayKeys.cardLockKey(state));
+            prepared.cardLockKey = key;
+            prepared.cardLockWidth = surface.width(prepared.cardLock);
+        }
+    }
+
+    /** The lock line's colour: the selection colour once locked, a warning once lost. */
+    private static int lockColour(OverlayMark mark, int colour, AccessibilityConfig config) {
+        LockState state = mark.lockOrNull();
+        if (state == LockState.LOCKED) {
+            return ConsolePalette.stateArgb(ConsoleState.SELECTED, config);
+        }
+        if (state == LockState.BROKEN || state == LockState.DEGRADED) {
+            return ConsolePalette.stateArgb(ConsoleState.WARNING, config);
+        }
+        return colour;
+    }
+
+    /**
+     * The target card's backing, border and leader: the border in the contact's own colour, so the card is
+     * tied to its mark by colour as well as by the line from the bracket's nearest corner.
+     */
+    private static void drawCard(Surface surface, int left, int top, OverlayMark mark, int x, int y, int cardWidth,
+            int cardHeight, int colour, AccessibilityConfig config) {
+        surface.fill(x, y, x + cardWidth, y + cardHeight, CARD_BACKING);
+        int border = LockPalette.scaleAlpha(colour, 0.9);
+        surface.fill(x, y, x + cardWidth, y + 1, border);
+        surface.fill(x, y + cardHeight - 1, x + cardWidth, y + cardHeight, border);
+        surface.fill(x, y, x + 1, y + cardHeight, border);
+        surface.fill(x + cardWidth - 1, y, x + cardWidth, y + cardHeight, border);
+        if (mark.kind() != OverlayMark.Kind.BRACKET) {
+            return;
+        }
+        double markX = left + mark.x();
+        double markY = top + mark.y();
+        double half = mark.halfSize();
+        double cornerX = x + cardWidth / 2.0 < markX ? markX - half : markX + half;
+        double cornerY = y + cardHeight / 2.0 < markY ? markY - half : markY + half;
+        double anchorX = cornerX < x ? x : cornerX > x + cardWidth ? x + cardWidth - 1 : cornerX;
+        double anchorY = cornerY < y ? y : cornerY > y + cardHeight ? y + cardHeight - 1 : cornerY;
+        if (Math.hypot(anchorX - cornerX, anchorY - cornerY) > 3.0) {
+            line(surface, cornerX, cornerY, anchorX, anchorY, LockPalette.scaleAlpha(colour, 0.6));
+        }
+    }
+
+    /**
+     * The range ladder down the left edge (ADR-0078 D5): a log scale from 50 m to 10 km with its
+     * graduations, a tick at the believed range of every mark that has one in its own colour, and a caret
+     * for the designated contact. Drawn only while some mark has a believed range.
+     *
+     * @return the ladder's bottom edge relative to the viewport, which tags keep clear of, or zero when
+     *     no ladder was drawn
+     */
+    private static int drawLadder(Surface surface, int left, int top, int height, OverlayFrame frame,
+            Prepared prepared, AccessibilityConfig config, int reservedTop) {
+        boolean any = false;
+        for (int index = 0; index < frame.size(); index++) {
+            if (frame.mark(index).range() == OverlayMark.Range.METRES) {
+                any = true;
+                break;
+            }
+        }
+        int ladderTop = reservedTop + LINE + 4;
+        int ladderBottom = height - LINE;
+        if (!any || ladderBottom - ladderTop < 4 * LINE) {
+            return 0;
+        }
+        int lineX = left + LADDER_LINE;
+        surface.fill(left, top + ladderTop - LINE - 2, left + LADDER_WIDTH, top + ladderBottom + 2, CARD_BACKING);
+        surface.text(prepared.ladderCaption, left + 1, top + ladderTop - LINE, ConsolePalette.TEXT_INFO);
+        surface.fill(lineX, top + ladderTop, lineX + 1, top + ladderBottom, ConsolePalette.TEXT_INFO);
+        int span = ladderBottom - ladderTop;
+        for (int graduation = 0; graduation < RangeLadder.graduations(); graduation++) {
+            int y = top + ladderBottom - (int) Math.round(span * RangeLadder.fraction(
+                    RangeLadder.graduationMetres(graduation)));
+            surface.fill(lineX - 2, y, lineX + 3, y + 1, ConsolePalette.TEXT_INFO);
+            surface.text(prepared.ladderLabels[graduation], lineX + 4, Math.max(top + ladderTop, y - 4),
+                    ConsolePalette.TEXT_UNIT);
+        }
+        for (int index = frame.size() - 1; index >= 0; index--) {
+            OverlayMark mark = frame.mark(index);
+            if (mark.range() != OverlayMark.Range.METRES) {
+                continue;
+            }
+            int y = top + ladderBottom - (int) Math.round(span * RangeLadder.fraction(mark.rangeMetres()));
+            int colour = LockPalette.scaleAlpha(mark.argb(), Math.max(0.6, mark.opacity()));
+            if (mark.emphasis() == OverlayMark.Emphasis.SELECTED) {
+                int caret = ConsolePalette.stateArgb(ConsoleState.SELECTED, config);
+                for (int step = 0; step <= 3; step++) {
+                    surface.fill(lineX - 3 - step, y - step, lineX - 2 - step, y + step + 1, caret);
+                }
+            } else {
+                surface.fill(lineX - 2, y, lineX + 1, y + 1, colour);
+            }
+        }
+        return ladderBottom + 2;
     }
 
     /**

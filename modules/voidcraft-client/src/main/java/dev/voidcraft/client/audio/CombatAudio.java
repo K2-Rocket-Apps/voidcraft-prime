@@ -145,6 +145,35 @@ public final class CombatAudio {
     }
 
     /**
+     * A tractor beam latching onto a hull (ADR-0072).
+     *
+     * @param config the viewer's accessibility settings
+     * @return the latch to play, or empty when the viewer has muted audio
+     */
+    public static Optional<CuePlay> tractorEngage(AccessibilityConfig config) {
+        return play(CombatCue.TRACTOR_ENGAGE, 1.0, NATURAL_PITCH, config);
+    }
+
+    /**
+     * A tractor beam ending.
+     *
+     * <p>Only a beam that <em>broke</em> — overload, range, occlusion, a shield, power, heat, a
+     * destroyed emitter or target — snaps. A crew releasing its own beam, or a push carrying its
+     * target clear, is a deliberate end and is silent, for the reason a lock-lost cue is not raised
+     * for a crew's own undesignation: an alarm that also sounds for what the crew just chose to do is
+     * one they learn to ignore.
+     *
+     * @param broke whether the server ended the link on a fault, rather than on its crew's release
+     *     or a completed push
+     * @param config the viewer's accessibility settings
+     * @return the snap to play, or empty for a deliberate end or when the viewer has muted audio
+     */
+    public static Optional<CuePlay> tractorEnd(boolean broke, AccessibilityConfig config) {
+        Objects.requireNonNull(config, "config");
+        return broke ? play(CombatCue.TRACTOR_BREAK, 1.0, NATURAL_PITCH, config) : Optional.empty();
+    }
+
+    /**
      * Whether a cue whose source is this far from the listener could be heard at all.
      *
      * <p>Asked before a play spends any rate-limit budget: a shield collapse on a ship out of earshot

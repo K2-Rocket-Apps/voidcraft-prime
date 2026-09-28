@@ -222,6 +222,69 @@ public final class DevStationCommands {
     }
 
     /**
+     * Commands one tractor emitter's mode through the Tactical station path, from a server seat
+     * (ADR-0072, following ADR-0055 D1/D2): the shipped {@code TractorModeHandler} decides it on the
+     * next drain, and the engage itself is resolved in that tick's P7.
+     *
+     * @param ctx the dev command context
+     * @param ship the ship the emitter is on
+     * @param actor the actor the seat is opened for
+     * @param emitter the emitter component
+     * @param mode what to ask of it
+     * @param aim how an engage finds its target
+     * @return the submission-stage outcome
+     * @throws DevCommandException when the component is not a tractor emitter or no station may command it
+     */
+    public String tractorMode(DevCommandContext ctx, ShipHandle ship, ActorKey actor, ComponentKey emitter,
+            dev.voidcraft.model.tractor.TractorMode mode, dev.voidcraft.model.tractor.TractorAim aim) {
+        Objects.requireNonNull(ctx, "ctx");
+        requireEmitter(ctx.registry(), ship, emitter);
+        return submit(ctx.stationGateway(), ctx.stations(), ctx.stationProtocol().permissions(), ctx.tick(),
+                ship, actor, StationCommandKinds.TRACTOR_SET_MODE, emitter,
+                new CommandPayload.TractorModePayload(mode, aim),
+                "refused, NO_FIRE_CONTROL_STATION", "voidcraft:tactical_console", " (" + mode + " " + aim + ")");
+    }
+
+    /**
+     * Commands one tractor emitter's strength through the Tactical station path, from a server seat.
+     *
+     * @param ctx the dev command context
+     * @param ship the ship the emitter is on
+     * @param actor the actor the seat is opened for
+     * @param emitter the emitter component
+     * @param permille 100..1000
+     * @return the submission-stage outcome
+     * @throws DevCommandException when the component is not a tractor emitter, the strength is out of
+     *     range, or no station may command it
+     */
+    public String tractorStrength(DevCommandContext ctx, ShipHandle ship, ActorKey actor, ComponentKey emitter,
+            int permille) {
+        Objects.requireNonNull(ctx, "ctx");
+        requireEmitter(ctx.registry(), ship, emitter);
+        CommandPayload.TractorStrengthPayload payload;
+        try {
+            payload = new CommandPayload.TractorStrengthPayload(permille);
+        } catch (IllegalArgumentException outOfRange) {
+            throw new DevCommandException("refused, MALFORMED: " + outOfRange.getMessage());
+        }
+        return submit(ctx.stationGateway(), ctx.stations(), ctx.stationProtocol().permissions(), ctx.tick(),
+                ship, actor, StationCommandKinds.TRACTOR_SET_STRENGTH, emitter, payload,
+                "refused, NO_FIRE_CONTROL_STATION", "voidcraft:tactical_console", " (strength " + permille + ")");
+    }
+
+    private static void requireEmitter(ComponentRegistry registry, ShipHandle ship, ComponentKey emitter) {
+        ComponentResult<ComponentRecord> found = registry.get(emitter, ship.ship());
+        if (!found.isAvailable()) {
+            throw new DevCommandException("refused, EMITTER_NOT_FOUND: ship#" + ship.ship().value()
+                    + " has no component#" + emitter.value());
+        }
+        if (!dev.voidcraft.domain.tractor.TractorTypes.isEmitter(found.orElseThrow().typeId())) {
+            throw new DevCommandException("refused, NOT_A_TRACTOR_EMITTER: component#" + emitter.value()
+                    + " is " + found.orElseThrow().typeId());
+        }
+    }
+
+    /**
      * Seats, leases, and submits one envelope at the lowest-numbered station on the ship whose role
      * the role table lets issue {@code kind}'s domain.
      */

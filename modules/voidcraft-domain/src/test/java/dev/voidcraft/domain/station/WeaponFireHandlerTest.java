@@ -186,6 +186,8 @@ class WeaponFireHandlerTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TARGETING_SELECT));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.EWAR_SET_MODE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TARGETING_RELEASE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_MODE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_STRENGTH));
         // This suite never submits a launcher or point-defense command; both real handlers exist
         // only to satisfy start()'s "every declared kind has a handler" invariant now that
         // Issue #26 registers those two kinds too, exactly as the shield handlers do above for
@@ -199,6 +201,12 @@ class WeaponFireHandlerTest {
                 new dev.voidcraft.domain.pointdefense.PointDefenseSystem(
                         components, allocation, projectiles, ports);
         bus.register(new PointDefenseModeHandler(components, pointDefense));
+        bus.register(new ViewerRequestHandler(new dev.voidcraft.domain.viewscreen.ViewerSelectionBook()));
+        // Issue #283 declares the Helm's throttle and two NAVIGATION kinds; this suite submits none,
+        // so these stand in only to satisfy start()'s "every declared kind has a handler" invariant.
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.HELM_SET_THROTTLE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_AUTOPILOT));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_TARGET));
         bus.start();
 
         protocol.observe(handle);

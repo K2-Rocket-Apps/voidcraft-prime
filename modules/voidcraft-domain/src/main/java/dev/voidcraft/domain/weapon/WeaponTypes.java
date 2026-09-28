@@ -4,6 +4,7 @@ import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.ComponentTypeDescriptor;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.CapabilityId;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentTypeId;
 import java.util.Set;
 
@@ -28,17 +29,25 @@ public final class WeaponTypes {
     /** The block a placed spinal mount is. */
     public static final BlockTypeId SPINAL_MOUNT_BLOCK = new BlockTypeId("voidcraft", "spinal_mount");
 
+    /** The classes a beam mount is built in (Issue #271): all three. */
+    public static final Set<ComponentGrade> BEAM_GRADES = ComponentGrade.all();
+
+    /** The classes a spinal mount is built in (Issue #271): standard and capital; no light hull carries one. */
+    public static final Set<ComponentGrade> SPINAL_GRADES = ComponentGrade.standardAndCapital();
+
     private WeaponTypes() {
     }
 
     public static ComponentTypeDescriptor beamDescriptor() {
         return ComponentTypeDescriptor.withRequiredExtension(
-                BEAM_MOUNT, Set.of(WEAPON_MOUNT), new WeaponExtensionCodec(BEAM_MOUNT));
+                BEAM_MOUNT, Set.of(WEAPON_MOUNT), new WeaponExtensionCodec(BEAM_MOUNT))
+                .withSupportedGrades(BEAM_GRADES);
     }
 
     public static ComponentTypeDescriptor spinalDescriptor() {
         return ComponentTypeDescriptor.withRequiredExtension(
-                SPINAL_MOUNT, Set.of(WEAPON_MOUNT), new WeaponExtensionCodec(SPINAL_MOUNT));
+                SPINAL_MOUNT, Set.of(WEAPON_MOUNT), new WeaponExtensionCodec(SPINAL_MOUNT))
+                .withSupportedGrades(SPINAL_GRADES);
     }
 
     public static ComponentTypeCatalog catalog() {

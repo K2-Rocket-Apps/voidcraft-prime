@@ -30,6 +30,18 @@ public final class HullRegistrations {
             .lightLevel(state -> 12)
             .requiresCorrectToolForDrops());
 
+    /**
+     * Issue #271's capital armour. Mining strength follows the damage material the way the rest of
+     * this family does: capital armour is the hardest block here to cut out, a capital hull plate
+     * sits between belt armour and hull plate.
+     */
+    public static final Block CAPITAL_ARMOR_BLOCK = block(MapColor.COLOR_GRAY, 18.0f, 36.0f);
+    public static final Block CAPITAL_HULL_PLATE_BLOCK = block(MapColor.COLOR_LIGHT_GRAY, 8.0f, 18.0f);
+
+    /** Issue #271's lettering paint: {@code hull_plate}'s strength, near-black and off-white. */
+    public static final Block HULL_MARKING_BLOCK = block(MapColor.COLOR_BLACK, 5.0f, 12.0f);
+    public static final Block HULL_MARKING_LIGHT_BLOCK = block(MapColor.SNOW, 5.0f, 12.0f);
+
     private HullRegistrations() {
     }
 
@@ -46,6 +58,10 @@ public final class HullRegistrations {
         register(HullIds.CATWALK, CATWALK_BLOCK);
         register(HullIds.WALL_PANEL, WALL_PANEL_BLOCK);
         register(HullIds.LIGHT_STRIP, LIGHT_STRIP_BLOCK);
+        register(HullIds.CAPITAL_ARMOR, CAPITAL_ARMOR_BLOCK);
+        register(HullIds.CAPITAL_HULL_PLATE, CAPITAL_HULL_PLATE_BLOCK);
+        register(HullIds.HULL_MARKING, HULL_MARKING_BLOCK);
+        register(HullIds.HULL_MARKING_LIGHT, HULL_MARKING_LIGHT_BLOCK);
     }
 
     private static void register(ResourceLocation id, Block block) {

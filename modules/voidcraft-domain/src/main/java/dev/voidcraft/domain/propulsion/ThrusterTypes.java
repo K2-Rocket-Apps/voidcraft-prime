@@ -4,7 +4,11 @@ import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.ComponentTypeDescriptor;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.CapabilityId;
+import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.propulsion.ThrusterRatings;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -62,6 +66,12 @@ public final class ThrusterTypes {
     public static final BlockTypeId LIFT_ENGINE_BLOCK =
             new BlockTypeId("voidcraft", "lift_engine");
 
+    /**
+     * The classes every actuator family is built in (Issue #271): all three. Each family's light
+     * and capital blocks are {@code GradedBlocks.variant} of its standard block.
+     */
+    public static final Set<ComponentGrade> GRADES = ComponentGrade.all();
+
     private ThrusterTypes() {
     }
 
@@ -74,7 +84,7 @@ public final class ThrusterTypes {
         return ComponentTypeDescriptor.withRequiredExtension(
                 MANEUVERING_THRUSTER,
                 Set.of(PROPULSION_ACTUATOR),
-                new ThrusterExtensionCodec(MANEUVERING_THRUSTER));
+                new ThrusterExtensionCodec(MANEUVERING_THRUSTER)).withSupportedGrades(GRADES);
     }
 
     /**
@@ -86,7 +96,7 @@ public final class ThrusterTypes {
         return ComponentTypeDescriptor.withRequiredExtension(
                 MAIN_ENGINE,
                 Set.of(PROPULSION_ACTUATOR),
-                new ThrusterExtensionCodec(MAIN_ENGINE));
+                new ThrusterExtensionCodec(MAIN_ENGINE)).withSupportedGrades(GRADES);
     }
 
     /**
@@ -98,7 +108,45 @@ public final class ThrusterTypes {
         return ComponentTypeDescriptor.withRequiredExtension(
                 LIFT_ENGINE,
                 Set.of(PROPULSION_ACTUATOR),
-                new ThrusterExtensionCodec(LIFT_ENGINE));
+                new ThrusterExtensionCodec(LIFT_ENGINE)).withSupportedGrades(GRADES);
+    }
+
+    /**
+     * Which rating family an actuator type is.
+     *
+     * @param type one of the three actuator types
+     * @return its family
+     * @throws IllegalArgumentException for any other type
+     */
+    public static ThrusterRatings.Family familyOf(ComponentTypeId type) {
+        Objects.requireNonNull(type, "type");
+        if (MANEUVERING_THRUSTER.equals(type)) {
+            return ThrusterRatings.Family.MANEUVERING_THRUSTER;
+        }
+        if (MAIN_ENGINE.equals(type)) {
+            return ThrusterRatings.Family.MAIN_ENGINE;
+        }
+        if (LIFT_ENGINE.equals(type)) {
+            return ThrusterRatings.Family.LIFT_ENGINE;
+        }
+        throw new IllegalArgumentException(type + " is not a propulsion actuator");
+    }
+
+    /**
+     * The watts one operational actuator draws (Issue #271): {@link ThrusterRatings#demandWatts} by
+     * its family and class. Every standard actuator draws the 8 W every actuator drew before
+     * classes, and so does any actuator type this package does not author, rather than failing a
+     * power solve over a record it cannot classify.
+     *
+     * @param record an actuator's live record
+     * @return watts
+     */
+    public static int demandWatts(ComponentRecord record) {
+        Objects.requireNonNull(record, "record");
+        if (record.grade() == ComponentGrade.STANDARD || !isActuatorType(record.typeId())) {
+            return ThrusterRatings.demandWatts(ThrusterRatings.Family.MANEUVERING_THRUSTER, ComponentGrade.STANDARD);
+        }
+        return ThrusterRatings.demandWatts(familyOf(record.typeId()), record.grade());
     }
 
     /**

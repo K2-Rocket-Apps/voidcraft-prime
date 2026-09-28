@@ -13,6 +13,10 @@ public final class AtmosphereIds {
     public static final ResourceLocation ATMOSPHERE_VENT = id("atmosphere_vent");
     public static final ResourceLocation AIRLOCK_CONTROLLER = id("airlock_controller");
 
+    /** Issue #271's class variants: {@code GradedBlocks.variant} of {@link #LIFE_SUPPORT_UNIT}. */
+    public static final ResourceLocation LIFE_SUPPORT_UNIT_LIGHT = id("life_support_unit_light");
+    public static final ResourceLocation LIFE_SUPPORT_UNIT_CAPITAL = id("life_support_unit_capital");
+
     private AtmosphereIds() {
     }
 

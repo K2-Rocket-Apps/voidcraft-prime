@@ -117,6 +117,15 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   is what that smoke flies with: it takes the stick with a server-origin grant, bypassing
   the station lease a console would hold and nothing else, because a headless server has no
   player to stand at a console block.
+- `/voidcraftdev helm <ship> throttle <0-100>` and `/voidcraftdev helm <ship> autopilot
+  <off|hold|goto x y z|approach|follow>` drive Issue #283's throttle lever and autopilot with the
+  same server grant; `approach`/`follow` use the target a seat at the ship's Helm console selected.
+  `inspect flight` line `1a nav:` (and `inspect helm`) reports the lever and what the autopilot is
+  doing and why it last let go. Players use `/helm goto x y z` and `/helm autopilot …` from a seated
+  Helm console instead — not a dev command, lease-checked. See
+  [`docs/helm-console.md`](docs/helm-console.md), [`docs/dev-commands.md`](docs/dev-commands.md) and
+  [ADR-0077](docs/decisions/0077-helm-throttle-autopilot-and-navigation-target.md);
+  `EndeavourAutopilotTest` is the in-process flight to a waypoint.
 - `scripts/block-built-flight-smoke.sh` is the same chain for a hull nobody installed a fixture on.
   It assembles a real Valkyrien Skies ship, asserts the hull has **no** actuators, places
   `voidcraft:thruster` and `voidcraft:main_engine` blocks in the ship's own shipyard region with
@@ -159,6 +168,20 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1` for `scripts/gate-failure-experiments.sh` to prove it fails on
   a seeded defect. See [`docs/dev-commands.md`](docs/dev-commands.md) ("Firing at a hull on a live
   server") and [ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md).
+- `/voidcraftdev tractor <ship> <emitter> <hold|pull|push|release> [boresight|designated]` (and
+  `... strength <permille>`) commands a tractor emitter through the same Tactical station pipeline
+  and server seat as `fire`; `/voidcraftdev inspect tractor <ship>` (permissioned, like `inspect
+  lock`) shows each emitter's link, strain, power, heat and last fault by name, and `inspect flight`'s
+  line **4b** is the tractor wrench folded into that ship's one actuator frame.
+  `scripts/block-built-tractor-smoke.sh` places an emitter on one of two hand-built hulls and
+  asserts the boresight latch and equal and opposite 4b lines. See
+  [`docs/tractor-beams.md`](docs/tractor-beams.md), [`docs/dev-commands.md`](docs/dev-commands.md)
+  ("Towing with a tractor beam") and
+  [ADR-0072](docs/decisions/0072-tractor-beam-simulation.md). `/voidcraftdev scenario tow` plays a
+  shield refusal, an overstrain and a whole tow (HOLD, PULL, a Helm burn, PUSH) through the Tactical
+  keys; `TractorScenarioIntegrationTest` runs it in process (1.0, 0.25x and a restart) and
+  `scripts/combat-scenarios-live.sh tow` is its live run — see
+  [`docs/quick-combat-scenarios.md`](docs/quick-combat-scenarios.md) ("Tow").
 - `scripts/combat-scenario-smoke.sh` fights Issue #171's whole two-ship engagement on one dedicated
   server with one real development client under Xvfb, and records it to video. The player is put
   aboard with `/tp`. The client then flies the Helm and locks, fires and launches from the Tactical
@@ -309,12 +332,24 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   authoritative state
   ([`docs/ship-systems-display.md`](docs/ship-systems-display.md),
   [ADR-0061](docs/decisions/0061-whole-ship-systems-display-and-the-captains-feed.md)).
+  `verification/tractor-beam-vfx/` assembles two fixture plates and photographs the real tractor beam
+  renderer between them in every mode, band 3's flicker, each accessibility switch, at 120 m and
+  through a break's fade ([`docs/tractor-beams.md`](docs/tractor-beams.md),
+  [ADR-0073](docs/decisions/0073-tractor-beam-presentation.md)); it was written with the change and
+  has not been run yet.
   Reach for one when an issue says its acceptance is judged from screenshots — and read what each one
   says it does *not* prove.
 - The main viewscreen capture matrix and 0/1/2-target timing record live in
   [`verification/issue-215-main-viewscreen/`](verification/issue-215-main-viewscreen/README.md).
   It records the real hull-camera/panel states and exactly what a capture can and cannot establish;
   see [`docs/viewscreen.md`](docs/viewscreen.md) for operating limits.
+- `verification/issue-286-viewscreen/` is ADR-0078's real-client harness for the one-click external
+  views: it presses every key on the Endeavour's `voidcraft:viewscreen_console` and the Captain's Viewer
+  page in `scenario sandbox`, photographs the main viewscreen in the AFT and CHASE views and Tactical's
+  View while a lock is made (lock-on v2), and logs the viewer keys' label widths in the client's own font
+  and frame-time percentiles per view. It was written with the change and has not been run yet; see
+  [`docs/viewscreen.md`](docs/viewscreen.md) and
+  [ADR-0078](docs/decisions/0078-one-click-external-views-and-lock-on-overlay-v2.md).
 - `scripts/player-usability-live.sh` is the player-usability acceptance run: a real dedicated server
   and a real development client driven by `verification/player-usability/PlayerDriver.java.txt`
   (copied in for the run and removed afterwards), which acts only through a player's keys and
@@ -330,6 +365,18 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [`docs/quick-combat-scenarios.md`](docs/quick-combat-scenarios.md) and
   [`docs/helm-console.md`](docs/helm-console.md) ([ADR-0064](docs/decisions/0064-lift-engines-and-weight-support.md));
   the block orientation dialog in [`docs/orientation.md`](docs/orientation.md).
+- `verification/artificial-gravity/capture.sh` is ADR-0079's live check. It builds
+  `scenario sandbox` in a real development client, stands the player on the Endeavour's bridge,
+  and rolls, pitches and turns her with `/voidcraftdev helm`, filming the run with ffmpeg. It
+  asserts from the client's own `GRAVITYTOUR SAMPLE` lines that the player's feet stay on the deck
+  in her frame and that the camera stands on her deck. It then removes both gravity generators and
+  asserts the player is released. See [`docs/artificial-gravity.md`](docs/artificial-gravity.md).
+- `verification/cosco-program-tour/capture.sh` is the live check for the Cosco program's player-facing
+  pieces on the Endeavour. It opens the ship picker (ADR-0074) and rides a turbolift between two
+  `/setblock` pads and back (ADR-0075). It flies the Helm's throttle, NAV page and autopilot `goto`
+  (ADR-0077), then takes one more ride while she flies at speed, asserting the held rider lands on the
+  pad in her own frame (ADR-0079). Its README records the last run and one intermittent integrated-server
+  crash that is not yet explained.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.

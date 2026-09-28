@@ -175,6 +175,8 @@ class ShipAlertBookTest {
             }
             conditions.add(new ShipAlertCondition(ShipAlertKind.JAMMING_DETECTED, Optional.empty(),
                     AlertLevel.WARNING));
+            // ADR-0072's held condition names nothing: which hull holds the beam is not the crew's to know.
+            conditions.add(new ShipAlertCondition(ShipAlertKind.TRACTOR_HELD, Optional.empty(), AlertLevel.WARNING));
             // ADR-0068's damage, supply and breach conditions, one subject each, so every kind is live.
             for (ShipAlertKind kind : List.of(ShipAlertKind.POWER_SUPPLY_LOW, ShipAlertKind.POWER_DAMAGED,
                     ShipAlertKind.WEAPONS_DAMAGED, ShipAlertKind.SHIELD_EMITTERS_DAMAGED, ShipAlertKind.SENSORS_DAMAGED,

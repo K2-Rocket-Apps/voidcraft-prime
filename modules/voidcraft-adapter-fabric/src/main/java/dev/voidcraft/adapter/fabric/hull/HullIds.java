@@ -17,6 +17,21 @@ public final class HullIds {
     public static final ResourceLocation WALL_PANEL = id("wall_panel");
     public static final ResourceLocation LIGHT_STRIP = id("light_strip");
 
+    /**
+     * Issue #271's capital hull, both component-free: a gunmetal armour belt and a light Starfleet-grey
+     * skin plate. Neither carries a class band; they are hull, not components.
+     */
+    public static final ResourceLocation CAPITAL_ARMOR = id("capital_armor");
+    public static final ResourceLocation CAPITAL_HULL_PLATE = id("capital_hull_plate");
+
+    /**
+     * Issue #271's hull markings: flat paint to lay out lettering in, near-black for the light hull
+     * and off-white for dark areas. Pure dressing — {@code hull_plate}'s material, no component.
+     * {@code hull_marking_light} is a paint colour, not a component class; no discovery rule reads it.
+     */
+    public static final ResourceLocation HULL_MARKING = id("hull_marking");
+    public static final ResourceLocation HULL_MARKING_LIGHT = id("hull_marking_light");
+
     private HullIds() {
     }
 

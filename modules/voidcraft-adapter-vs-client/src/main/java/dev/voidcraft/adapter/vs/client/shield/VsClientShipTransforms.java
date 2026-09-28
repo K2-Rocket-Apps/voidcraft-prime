@@ -52,6 +52,26 @@ public final class VsClientShipTransforms {
     }
 
     /**
+     * The tick-rate model-to-world transform of one client ship: where she is this client tick, the
+     * transform a standing player's movement is resolved against (ADR-0079), as opposed to the
+     * per-frame render transform a camera is placed with.
+     *
+     * @param level the client level
+     * @param shipId the Valkyrien Skies ship id
+     * @return the tick transform, empty when the id names no loaded client ship
+     */
+    public static Optional<Matrix4dc> tickShipToWorld(Level level, long shipId) {
+        if (level == null) {
+            return Optional.empty();
+        }
+        Ship ship = ValkyrienSkies.getShipById(level, shipId);
+        if (!(ship instanceof ClientShip clientShip)) {
+            return Optional.empty();
+        }
+        return Optional.of(clientShip.getTransform().getShipToWorld());
+    }
+
+    /**
      * How fast one point carried by a client ship is moving through the world: the velocity an eye on
      * that ship moves with, which Issue #216's overlay needs for a closing rate and a lead pip.
      *

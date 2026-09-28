@@ -109,13 +109,13 @@ run_gate() {
     fi
 }
 
-echo "==> 1/19 formatting gate"
+echo "==> 1/20 formatting gate"
 copy="${workspace}/format"; fresh_copy "${copy}"
 printf 'package dev.voidcraft.model;\n\nfinal class SeededDefect {   \n}\n' \
     > "${copy}/modules/voidcraft-model/src/main/java/dev/voidcraft/model/SeededDefect.java"
 run_gate "format" fail "${copy}" "TRAILING_WHITESPACE" checkFormat
 
-echo "==> 2/19 compiler lint gate (-Werror on an inward module)"
+echo "==> 2/20 compiler lint gate (-Werror on an inward module)"
 copy="${workspace}/lint"; fresh_copy "${copy}"
 cat > "${copy}/modules/voidcraft-model/src/main/java/dev/voidcraft/model/SeededDefect.java" <<'JAVA'
 package dev.voidcraft.model;
@@ -134,7 +134,7 @@ final class SeededDefect {
 JAVA
 run_gate "lint" fail "${copy}" "warnings found and -Werror specified" :voidcraft-model:compileJava
 
-echo "==> 3/19 unit test gate"
+echo "==> 3/20 unit test gate"
 copy="${workspace}/unit"; fresh_copy "${copy}"
 mkdir -p "${copy}/build-tools/src/test/java/dev/voidcraft/buildtools/seeded"
 cat > "${copy}/build-tools/src/test/java/dev/voidcraft/buildtools/seeded/SeededFailureTest.java" <<'JAVA'
@@ -153,7 +153,7 @@ final class SeededFailureTest {
 JAVA
 run_gate "unit-test" fail "${copy}" "SeededFailureTest" :voidcraft-build-tools:test
 
-echo "==> 4/19 architecture gate, source scan"
+echo "==> 4/20 architecture gate, source scan"
 copy="${workspace}/arch-source"; fresh_copy "${copy}"
 cat > "${copy}/modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/SeededDefect.java" <<'JAVA'
 package dev.voidcraft.domain;
@@ -177,7 +177,7 @@ run_gate "architecture-source" fail "${copy}" "MINECRAFT_OUTSIDE_PLATFORM" check
 # If the source scan ever starts failing this case, the pair below stops being
 # evidence and this script says so.
 # ---------------------------------------------------------------------------
-echo "==> 5/19 architecture gate, bytecode-only leak"
+echo "==> 5/20 architecture gate, bytecode-only leak"
 copy="${workspace}/arch-bytecode"; fresh_copy "${copy}"
 
 # Run the gate clean first, so it is genuinely UP-TO-DATE when the defect is
@@ -240,7 +240,7 @@ run_gate "architecture-bytecode-incremental" fail "${copy}" "TRANSPORT_IN_COMPOS
 # eight inward modules ordinary Java subprojects: their dependency rule is their
 # compile classpath, so the boundary holds even if every checker is deleted.
 # ---------------------------------------------------------------------------
-echo "==> 6/19 Ship API: a domain port naming a Valkyrien Skies package"
+echo "==> 6/20 Ship API: a domain port naming a Valkyrien Skies package"
 copy="${workspace}/shipapi-vs-in-domain"; fresh_copy "${copy}"
 cat > "${copy}/modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/ship/SeededLeakingPort.java" <<'JAVA'
 package dev.voidcraft.domain.ship;
@@ -254,7 +254,7 @@ public interface SeededLeakingPort {
 JAVA
 run_gate "shipapi-vs-in-domain" fail "${copy}" "VS_OUTSIDE_ADAPTER" checkArchitectureSources
 
-echo "==> 7/19 Ship API: an adapter returning a raw Valkyrien Skies object"
+echo "==> 7/20 Ship API: an adapter returning a raw Valkyrien Skies object"
 copy="${workspace}/shipapi-vs-signature"; fresh_copy "${copy}"
 mkdir -p "${copy}/modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs"
 cat > "${copy}/modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/SeededRawShipAccess.java" <<'JAVA'
@@ -275,7 +275,7 @@ public final class SeededRawShipAccess {
 JAVA
 run_gate "shipapi-vs-public-signature" fail "${copy}" "VS_IN_PUBLIC_SIGNATURE" checkArchitectureSources
 
-echo "==> 8/19 Ship API: the compiler refuses an inward module reaching an adapter"
+echo "==> 8/20 Ship API: the compiler refuses an inward module reaching an adapter"
 copy="${workspace}/shipapi-module-edge"; fresh_copy "${copy}"
 cat > "${copy}/modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/ship/SeededAdapterReach.java" <<'JAVA'
 package dev.voidcraft.domain.ship;
@@ -297,7 +297,7 @@ run_gate "shipapi-inward-module-edge" fail "${copy}" "package dev.voidcraft.adap
 # naming the engine at all, and an approved adapter reaching past the public
 # surface into an implementation package.
 # ---------------------------------------------------------------------------
-echo "==> 9/19 Ship API: the fake adapter importing Valkyrien Skies"
+echo "==> 9/20 Ship API: the fake adapter importing Valkyrien Skies"
 copy="${workspace}/adapter-fake-vs-import"; fresh_copy "${copy}"
 cat > "${copy}/modules/voidcraft-adapter-fake/src/main/java/dev/voidcraft/adapter/fake/SeededEngineLeak.java" <<'JAVA'
 package dev.voidcraft.adapter.fake;
@@ -314,7 +314,7 @@ final class SeededEngineLeak {
 JAVA
 run_gate "adapter-fake-vs-import" fail "${copy}" "VS_OUTSIDE_ADAPTER" checkArchitectureSources
 
-echo "==> 10/19 Ship API: the VS adapter reaching a Valkyrien Skies implementation package"
+echo "==> 10/20 Ship API: the VS adapter reaching a Valkyrien Skies implementation package"
 copy="${workspace}/adapter-vs-internal"; fresh_copy "${copy}"
 cat > "${copy}/modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/SeededInternalReach.java" <<'JAVA'
 package dev.voidcraft.adapter.vs;
@@ -359,7 +359,7 @@ run_gate "adapter-vs-internal-package" fail "${copy}" "VS_IMPLEMENTATION_PACKAGE
 # real, so this exercises the gate's actual "empty expectation" branch instead
 # of an unrelated compile failure.
 # ---------------------------------------------------------------------------
-echo "==> 11/19 client-only packaging gate"
+echo "==> 11/20 client-only packaging gate"
 copy="${workspace}/packaging"; fresh_copy "${copy}"
 python3 - "${copy}/gradle/runtime-checks.gradle" <<'PY'
 import sys
@@ -387,7 +387,7 @@ PY
 run_gate "client-only-packaging" fail "${copy}" \
     "the client source set produced no classes" verifyClientOnlyPackaging
 
-echo "==> 12/19 dependency verification gate"
+echo "==> 12/20 dependency verification gate"
 copy="${workspace}/verification"; fresh_copy "${copy}"
 python3 - "${copy}/gradle/verification-metadata.xml" <<'PY'
 import re, sys
@@ -418,7 +418,7 @@ run_gate "dependency-verification" fail "${copy}" "Dependency verification faile
 # version disagree. The second message is the one a reviewer can act on, which is
 # why the gate asserts on it rather than on a lock-state error.
 # ---------------------------------------------------------------------------
-echo "==> 13/19 dependency pin gate"
+echo "==> 13/20 dependency pin gate"
 copy="${workspace}/pins"; fresh_copy "${copy}"
 sed -i 's/^vs_version=2\.4\.11$/vs_version=2.4.10/' "${copy}/gradle.properties"
 grep -q '^vs_version=2.4.10$' "${copy}/gradle.properties" || {
@@ -435,7 +435,7 @@ run_gate "dependency-pins" fail "${copy}" "ADR-0001 dependency pins are not sati
 # cheapest way to make that evidence dishonest: the run still looks complete,
 # but nothing in it says the server ever stopped cleanly.
 # ---------------------------------------------------------------------------
-echo "==> 14/19 lifecycle evidence gate"
+echo "==> 14/20 lifecycle evidence gate"
 copy="${workspace}/lifecycle-evidence"; fresh_copy "${copy}"
 evidence="${copy}/verification/issue-5-vs-lifecycle/evidence/conservative-krunch-classic-full/evidence-server.jsonl"
 test -s "${evidence}" || {
@@ -458,7 +458,7 @@ run_gate "lifecycle-evidence" fail "${copy}" "NO_CLEAN_SHUTDOWN" checkLifecycleE
 # is not that a restart happened, it is that the committed *evidence* of one
 # cannot be silently edited into a false claim without the gate noticing.
 # ---------------------------------------------------------------------------
-echo "==> 15/19 identity persistence evidence gate"
+echo "==> 15/20 identity persistence evidence gate"
 copy="${workspace}/identity-persistence-evidence"; fresh_copy "${copy}"
 evidence="${copy}/verification/issue-8-ship-identity/evidence/identity-restart/evidence-server.jsonl"
 test -s "${evidence}" || {
@@ -501,7 +501,7 @@ run_gate "identity-persistence-evidence" fail "${copy}" "IDENTITY_NOT_STABLE_ACR
 # it. Same shape as the lifecycle and identity experiments: the point is that
 # the committed *evidence* cannot be silently edited into a false claim.
 # ---------------------------------------------------------------------------
-echo "==> 16/19 force evidence gate"
+echo "==> 16/20 force evidence gate"
 copy="${workspace}/force-evidence"; fresh_copy "${copy}"
 evidence="${copy}/verification/issue-11-force-backends/evidence/conservative-krunch-classic/evidence-server.jsonl"
 test -s "${evidence}" || {
@@ -534,7 +534,7 @@ run_gate "force-evidence" fail "${copy}" "TRANSLATE_YAWED" checkForceEvidence
 # being refused cannot be silently edited into a false claim without the gate
 # noticing.
 # ---------------------------------------------------------------------------
-echo "==> 17/19 weapon combat evidence gate"
+echo "==> 17/20 weapon combat evidence gate"
 copy="${workspace}/weapon-combat-evidence"; fresh_copy "${copy}"
 evidence="${copy}/verification/issue-25-weapon-combat/evidence/weapon-combat/evidence-server.jsonl"
 test -s "${evidence}" || {
@@ -569,7 +569,7 @@ run_gate "weapon-combat-evidence" fail "${copy}" "UNAUTHORIZED_FIRE_NOT_REFUSED"
 # not that a file went missing, it is that the gate actually notices when one
 # does.
 # ---------------------------------------------------------------------------
-echo "==> 18/19 client asset-completeness gate"
+echo "==> 18/20 client asset-completeness gate"
 copy="${workspace}/asset-completeness"; fresh_copy "${copy}"
 asset="${copy}/modules/voidcraft-client/src/main/resources/assets/voidcraft/blockstates/hull_plating.json"
 test -f "${asset}" || {
@@ -602,7 +602,7 @@ run_gate "item-texture-completeness" fail "${copy}" \
 # registered but never given a sounds.json entry, a sample that outruns the duration its
 # rate-limit budget was sized for, and a stray sample nothing plays.
 # ---------------------------------------------------------------------------
-echo "==> 19/19 client sound-completeness gate"
+echo "==> 19/20 client sound-completeness gate"
 copy="${workspace}/sound-file-completeness"; fresh_copy "${copy}"
 sound="${copy}/modules/voidcraft-client/src/main/resources/assets/voidcraft/sounds/combat/shield_collapse.ogg"
 test -f "${sound}" || {
@@ -643,6 +643,43 @@ sounds="${copy}/modules/voidcraft-client/src/main/resources/assets/voidcraft/sou
 cp "${sounds}/explosion.ogg" "${sounds}/stray_unreferenced.ogg"
 run_gate "sound-orphan-file" fail "${copy}" "Unreferenced sound file assets/voidcraft/sounds/combat/stray_unreferenced.ogg" \
     test --tests "dev.voidcraft.bootstrap.assets.ClientAssetCompletenessTest"
+
+# ---------------------------------------------------------------------------
+# Issue #278 (ADR-0072): the tractor beam's two load-bearing invariants each have a unit gate, and
+# each gate must fail when the invariant is broken. A reaction applied with the wrong sign makes a
+# beam a perpetual-motion machine — both ships pushed the same way — and must fail the spring's
+# momentum test; a publisher that ignores the external-wrench ledger drops every beam's force
+# silently — the frame looks healthy and nothing is towed — and must fail the published-wrench test.
+# ---------------------------------------------------------------------------
+echo "==> 20/20 tractor beam gates"
+copy="${workspace}/tractor-reaction-sign"; fresh_copy "${copy}"
+python3 - "${copy}/modules/voidcraft-model/src/main/java/dev/voidcraft/model/tractor/TractorSpringMath.java" <<'PYTHON'
+import sys
+
+path = sys.argv[1]
+source = open(path, encoding="utf-8").read()
+seed = "ModelVector forceOnSourceModel = source.frame().toModel(force.scaled(-1.0));"
+if seed not in source:
+    raise SystemExit("seed site not found in TractorSpringMath")
+open(path, "w", encoding="utf-8").write(
+    source.replace(seed, "ModelVector forceOnSourceModel = source.frame().toModel(force);", 1))
+PYTHON
+run_gate "tractor-reaction-sign" fail "${copy}" "linear momentum is conserved exactly FAILED" \
+    :voidcraft-model:test --tests "dev.voidcraft.model.tractor.TractorSpringMathTest"
+
+copy="${workspace}/tractor-external-dropped"; fresh_copy "${copy}"
+python3 - "${copy}/modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/propulsion/PropulsionSystem.java" <<'PYTHON'
+import sys
+
+path = sys.argv[1]
+source = open(path, encoding="utf-8").read()
+seed = "            Wrench wrench = achieved.plus(externalWrench);\n"
+if seed not in source:
+    raise SystemExit("seed site not found in PropulsionSystem")
+open(path, "w", encoding="utf-8").write(source.replace(seed, "            Wrench wrench = achieved;\n", 1))
+PYTHON
+run_gate "tractor-external-dropped" fail "${copy}" "published = achieved + external when both are fresh FAILED" \
+    :voidcraft-adapter-fake:test --tests "dev.voidcraft.adapter.fake.TractorPublishedWrenchTest"
 
 # Issue #107: the live torpedo cascade smoke fails when the cascade is broken, rather than passing
 # on any output. The seeded defect makes LauncherFireHandler report every launch as applied

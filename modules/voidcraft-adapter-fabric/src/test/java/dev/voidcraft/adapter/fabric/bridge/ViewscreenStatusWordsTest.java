@@ -2,6 +2,11 @@ package dev.voidcraft.adapter.fabric.bridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import dev.voidcraft.model.viewscreen.ViewerSectorState;
+import dev.voidcraft.model.viewscreen.ViewerStatus;
+import dev.voidcraft.model.viewscreen.ViewerView;
+import dev.voidcraft.model.viewscreen.ViewscreenSignalState;
+import java.util.Optional;
 import net.minecraft.world.inventory.SimpleContainerData;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -10,13 +15,21 @@ import org.junit.jupiter.api.Test;
 class ViewscreenStatusWordsTest {
 
     @Test
-    @DisplayName("camera coordinates and component key survive signed-short menu transport")
+    @DisplayName("camera coordinates and the viewer's words survive signed-short menu transport")
     void preservesWideValues() {
         SimpleContainerData server = new SimpleContainerData(ViewscreenBlockEntity.STATUS_SIZE);
         ViewscreenStatusWords.writeInt(server, ViewscreenBlockEntity.IDX_CAMERA_X_LOW, -2_000_000_000);
         ViewscreenStatusWords.writeInt(server, ViewscreenBlockEntity.IDX_CAMERA_Y_LOW, 1_750_000_000);
         ViewscreenStatusWords.writeInt(server, ViewscreenBlockEntity.IDX_CAMERA_Z_LOW, -123_456_789);
-        ViewscreenStatusWords.writeLong(server, ViewscreenBlockEntity.IDX_CAMERA_KEY_WORD_0, 0xFEDCBA9876543210L);
+        ViewerSectorState[] sectors = {
+            ViewerSectorState.LIVE, ViewerSectorState.DEGRADED, ViewerSectorState.UNPOWERED,
+            ViewerSectorState.NO_SIGNAL, ViewerSectorState.ABSENT, ViewerSectorState.LIVE};
+        ViewerStatus viewer =
+                new ViewerStatus(ViewerView.CHASE, true, true, 8, ViewscreenSignalState.DEGRADED, sectors);
+        int[] words = viewer.words();
+        for (int index = 0; index < words.length; index++) {
+            server.set(ViewscreenBlockEntity.IDX_VIEWER + index, words[index]);
+        }
 
         SimpleContainerData client = new SimpleContainerData(ViewscreenBlockEntity.STATUS_SIZE);
         for (int index = 0; index < ViewscreenBlockEntity.STATUS_SIZE; index++) {
@@ -29,7 +42,7 @@ class ViewscreenStatusWordsTest {
                 ViewscreenStatusWords.readInt(client, ViewscreenBlockEntity.IDX_CAMERA_Y_LOW));
         assertEquals(-123_456_789,
                 ViewscreenStatusWords.readInt(client, ViewscreenBlockEntity.IDX_CAMERA_Z_LOW));
-        assertEquals(0xFEDCBA9876543210L,
-                ViewscreenStatusWords.readLong(client, ViewscreenBlockEntity.IDX_CAMERA_KEY_WORD_0));
+        assertEquals(Optional.of(viewer), ViewerStatus.read(client.get(ViewscreenBlockEntity.IDX_VIEWER),
+                client.get(ViewscreenBlockEntity.IDX_VIEWER + 1), client.get(ViewscreenBlockEntity.IDX_VIEWER + 2)));
     }
 }

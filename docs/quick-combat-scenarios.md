@@ -17,10 +17,19 @@ pasting or scripting.
 /voidcraftdev scenario fleet start      begin the staged fleet battle (STAGED -> ACTIVE)
 /voidcraftdev scenario fleet status     STAGING / STAGED / ACTIVE / ENDED, shields, crews, what it waits on
 /voidcraftdev scenario fleet stop       end it, remove everything, put you back where you stood
+/voidcraftdev scenario tow              a tug's tractor beams: refused, torn off, then a tow held, pulled, flown and pushed
 /voidcraftdev scenario status           name, elapsed time, phase, the step it is waiting on, crews, cost
 /voidcraftdev scenario stop             ends it and removes everything it built
 /voidcraftdev scenario <name> <x> <y> <z> [count]   from the server console: stage it beside a position
+/voidcraftdev scenario <name> ship <id> [...]       name the ship you command and skip the picker
 ```
+
+`sandbox` and `fleet` ask which ship is yours before they build anything: typed by a player without
+a ship, they open a picker with the default selected (today the Endeavour, the only ship they offer;
+the USS Cosco joins as the default when her generator lands). Launch starts it; Cancel, or a minute
+without a choice, starts nothing. Scripts name the ship instead — `scenario sandbox ship endeavour`
+— and the server console always gets the default. See
+[ADR-0074](decisions/0074-scenario-ship-picker.md).
 
 The suite needs permission level 4 (`/op`). One scenario runs at a time. A finished or failed
 scenario leaves its battlefield standing so you can look at it with the rest of `/voidcraftdev` —
@@ -146,6 +155,36 @@ face recovers is stopped by the field itself. That second case is the bug this s
 until now a shot met a shield only where it struck a block, so a charged face let a beam down a
 crater straight through. See [ADR-0063](decisions/0063-shield-balance-impact-localization-and-combat-presentation.md).
 
+## Tow — tractor beams
+
+`/voidcraftdev scenario tow` — a tug's tractor beams, end to end ([ADR-0072](decisions/0072-tractor-beam-simulation.md),
+issue #278).
+
+The *Tug* is a one-deck hull with three placed `voidcraft:tractor_emitter` blocks — astern, ahead and to
+port — two reactor cores its engineer caps at 450 W, maneuvering thrusters fore and aft, and Helm,
+Tactical and Engineering consoles. Around her: the *Drone*, a dead block of stone 30 m astern; the
+*Corvette*, a light hull with one main engine and a pilot at its Helm, 32 m ahead; and the *Bastion*
+(the shield-stress target) 34 m to port with its shields up. Her gunner works Tactical's tractor keys
+exactly as a player would (`ScriptedCrew.tractor`, through `TractorPresets` and the station pipeline):
+
+1. **Port, at the Bastion: `REFUSED TARGET_SHIELDED`.** A beam does not reach through a holding face.
+2. **Ahead, at the Corvette:** the gunner eases the forward beam to 10 % strength, it latches, the
+   corvette's pilot runs on the main engine, and the beam **breaks `OVERSTRAINED`**; the Tug's board
+   shows `TRACTOR BEAM LOST`. Why a light hold: at full strength a standard beam's force cap is the
+   lighter hull's mass at the Helm stick's own 20 m/s², so it can hold anything a pilot can accelerate —
+   a runner at full strength leaves by range (`OUT_OF_RANGE` at 105.6 m) before the soft spring asks
+   more than the cap. Both ships then brake and come to rest.
+3. **Astern, the tow:** HOLD latches the Drone; PULL reels it in to the 12 m standoff; the Tug's pilot
+   flies a Helm burn with it held and the Drone follows; PUSH reels it out until the beam lets go
+   **`PUSHED_CLEAR`** at the push range (86.4 m).
+
+The outcome line names the corvette's break distance, the standoff the pull reached, how far the Drone
+was towed and where the push let go. Watch it from above the Tug's port quarter (the chat names the
+point): each beam is drawn and sounds as [`tractor-beams.md`](tractor-beams.md) describes. In process,
+`TractorScenarioIntegrationTest` runs the same scenario at 1.0 and at 0.25x and proves a restart leaves
+no link; live, `scripts/combat-scenarios-live.sh tow` is what records the hulls moving, because
+Valkyrien Skies moves nothing with no player connected.
+
 ## Sandbox — the Endeavour
 
 `/voidcraftdev scenario sandbox` — a real ship, every console on its bridge, nobody at any of them.
@@ -202,8 +241,8 @@ the damage claims, and puts your game mode back.
 from 1 to 8 works. The number after the name is the scenario's own size, and a scenario that takes
 none refuses it.
 
-**It stages first, and waits for you.** The command builds the *Endeavour* and every corvette, caps
-their warp cores, seats the corvettes' gunners and engineers, charges her shields, and then puts
+**It stages first, and waits for you.** The command builds the *Endeavour* and every corvette,
+seats the corvettes' gunners and engineers, charges her shields, and then puts
 **you on her bridge** — between Helm and Tactical ahead and the Captain's console behind, facing the
 main viewscreen — and stops at **STAGED**. Nothing fires, no battle clock runs, and the corvettes
 never move (they have no helm): walk her, open any console, look through the viewscreen, designate
@@ -231,6 +270,14 @@ The corvettes stand round her in this order, each with its beam turret laid on h
 | 6 | off her port bow, 150 m | torpedo boat |
 | 7 | dead astern, 64 m | gunship |
 | 8 | off her starboard quarter, 150 m | torpedo boat |
+
+**The corvettes are light hulls** (Issue #271, [`component-classes.md`](component-classes.md)): their two
+warp cores, beam turret and shield emitter are the light class — `reactor_core_light`,
+`beam_mount_light`, `shield_emitter_light`. A light core declares 384 W and can shed all of it, so
+unlike every other scenario's cores theirs are not capped against #241. A light turret hits for 150
+rather than 250 and reaches 96 blocks rather than 128, and a light emitter holds half a standard
+emitter's field and cannot overcharge. A torpedo boat's tube, magazine and search array stay
+standard: a light launcher is a missile rack, and the array has to find her from 150 m.
 
 Every corvette carries a beam turret. A **gunship** stands inside her beam's reach with its turret
 laid on her hull and fires it. A **torpedo boat** also carries a torpedo tube with its magazine, a
@@ -336,7 +383,7 @@ Things worth knowing before you type it in a world you care about:
 | Repairs through `RepairSystem`: its work orders, hazard gate, durations, revision-fenced commit and material consume/refund | The damage controller has no body, so `ScenarioCrewRoster` admits scenario crew without holding the recipe's tool (of any kind), without the reach check and without a player's permission level, only for the ship they crew. Their material comes from a locker the script restocks before every order, so material is never the constraint it is for a player |
 | Discovery authors every component from placed blocks | Hull blocks are committed with `ShipBlockPort.commit` (the path `fixture cascade` uses), not placed by a player |
 | The damage protection policy judges every hit | Scenario ships are claimed in memory (`ScopedDamageClaims`) for the run instead of in the operator's `damage-claims.txt`, which a scenario must not rewrite; the file still speaks first and a scoped claim never covers a ship the file names |
-| The warp cores' own thermal model | The engineer caps each core at 450 W through the Engineering station, because a placed core cannot shed its declared 1024 W (#241) |
+| The warp cores' own thermal model | The engineer caps each core at 450 W through the Engineering station, because a placed standard core cannot shed its declared 1024 W (#241). `fleet`'s corvettes are the exception: their cores are light-class, coolable at their whole 384 W (Issue #271), and run uncapped |
 | — | Ships are created with the Valkyrien Skies assembler item on a stone plate and deleted with `vs delete` by slug, because 2.4.11 publishes no creation or deletion API. Ships are placed once when they are created and never moved by the scenario afterwards |
 | — | You stay in Creative where you already are; nothing about you is used by the fight |
 | — | Damage claims let each side's gunners hit only the other side's ships, never their own side's; in `sandbox`, only you may damage either ship |

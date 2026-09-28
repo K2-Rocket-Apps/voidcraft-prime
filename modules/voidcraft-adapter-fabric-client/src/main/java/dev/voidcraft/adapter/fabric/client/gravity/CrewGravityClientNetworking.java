@@ -1,0 +1,23 @@
+package dev.voidcraft.adapter.fabric.client.gravity;
+
+import dev.voidcraft.adapter.fabric.gravity.CrewGravityPacket;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+
+/** Receives ADR-0079's gravity state for the local player. */
+public final class CrewGravityClientNetworking {
+
+    private CrewGravityClientNetworking() {
+    }
+
+    /** Called once from the client entry point. */
+    public static void registerAll() {
+        ClientPlayNetworking.registerGlobalReceiver(CrewGravityPacket.CHANNEL,
+                (client, handler, buf, responseSender) -> {
+                    CrewGravityPacket.Payload payload = CrewGravityPacket.read(buf);
+                    client.execute(() -> CrewGravityClient.onServerState(payload));
+                });
+        ClientPlayConnectionEvents.DISCONNECT.register(
+                (handler, client) -> client.execute(CrewGravityClient::reset));
+    }
+}

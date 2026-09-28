@@ -10,6 +10,7 @@ import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionVentingRender
 import dev.voidcraft.adapter.fabric.client.bridge.BridgeReadoutClientNetworking;
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
 import dev.voidcraft.adapter.fabric.client.audio.ThrusterLoopClient;
+import dev.voidcraft.adapter.fabric.client.audio.TractorLoopClient;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.BridgeClientRegistrations;
 import dev.voidcraft.adapter.fabric.client.damage.HullImpactClientNetworking;
@@ -37,6 +38,9 @@ import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactHud;
 import dev.voidcraft.adapter.fabric.client.systems.ShipSystemsClientNetworking;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientNetworking;
+import dev.voidcraft.adapter.fabric.client.tractor.TractorBeamClientNetworking;
+import dev.voidcraft.adapter.fabric.client.tractor.TractorBeamClientState;
+import dev.voidcraft.adapter.fabric.client.tractor.TractorBeamRenderer;
 import dev.voidcraft.adapter.fabric.client.weapon.WeaponBeamRenderer;
 import dev.voidcraft.adapter.fabric.client.weapon.WeaponFireClientNetworking;
 import dev.voidcraft.adapter.fabric.client.weapon.WeaponFireClientState;
@@ -75,6 +79,11 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         AccessibilityHolder.load();
         BridgeClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.orientation.OrientationClientRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.client.transit.TurboliftClientRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClientNetworking.registerAll();
+        net.minecraft.client.gui.screens.MenuScreens.register(
+                dev.voidcraft.adapter.fabric.devcommand.ScenarioPickerMenu.menuType(),
+                dev.voidcraft.adapter.fabric.client.scenario.ScenarioPickerScreen::new);
         ViewscreenRenderer.registerAll();
         // Issue #110's bridge readout channel. The alert list and the station detail a seat is
         // entitled to now arrive as server-scoped bytes rather than being derived here; the
@@ -104,6 +113,10 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // the renderer draws it; neither derives a burn from this client's own velocity or input.
         ThrusterPlumeClientNetworking.registerAll();
         ThrusterPlumeRenderer.registerAll();
+        // ADR-0073's tractor beam channel: the receiver holds each ship's authoritative beams and plays
+        // the latch and break cues the store reports; the renderer draws the same store.
+        TractorBeamClientNetworking.registerAll();
+        TractorBeamRenderer.registerAll();
         // Issue #26's guided-weapon channels. ProjectileBroadcast gates every send on
         // ServerPlayNetworking.canSend, which is true only once a client has declared a receiver on
         // the channel, so this registration is what makes the server-side presentation chain reach
@@ -141,6 +154,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // loop, which reads the same plume store the exhaust renderer draws from.
         CombatAudioClient.registerAll();
         ThrusterLoopClient.registerAll();
+        TractorLoopClient.registerAll();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.level == null) {
                 ViewscreenRenderer.close();
@@ -174,6 +188,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
             }
             PointDefenseClientState.advanceTick();
             ThrusterPlumeClientState.advanceTick();
+            TractorBeamClientState.advanceTick();
             // Issue #163's lock animation: eases displayed values towards published ones and
             // nothing else. It cannot change a lock; only a received report does.
             ScienceClientState.advanceTick();
@@ -188,6 +203,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
                         : ShieldImpactClientState.aboard(client.player));
             }
             ThrusterLoopClient.tick(client);
+            TractorLoopClient.tick(client);
             // Issue #160's venting presentation: advances the particle budget's own tick clock and
             // spawns this tick's directional venting particles for every ship with known
             // decompression state, reading DecompressionClientState fresh each tick so a sealed or

@@ -139,6 +139,52 @@ public final class LockIndicatorLayout {
         return baseRadius + ringRadius(settle) - RING_RADIUS;
     }
 
+    /** How far outside its settled radius an acquiring lock ring starts, in pixels (ADR-0078 D5). */
+    public static final int CLOSE_REACH_PIXELS = 12;
+
+    /**
+     * The lock-on ring's radius as it closes (ADR-0078 D5): an acquiring ring starts
+     * {@link #CLOSE_REACH_PIXELS} outside its settled radius and closes in as the acquisition fills, so
+     * the ring visibly tightens on the target; at {@code LOCKED} it is at its settled radius, where the
+     * lock's own settle snaps it. A viewer who reduced motion sees the settled ring throughout, filling.
+     *
+     * @param baseRadius the settled radius in pixels, positive
+     * @param state the lock's state
+     * @param shownProgress the acquisition as drawn, {@code [0, 1]}; clamped, NaN is none
+     * @param motionReduced whether the viewer reduced motion
+     * @return the radius to draw the ring at, before the lock's own settle
+     */
+    public static int closingRadius(int baseRadius, dev.voidcraft.model.lock.LockState state, double shownProgress,
+            boolean motionReduced) {
+        if (baseRadius < 1) {
+            throw new IllegalArgumentException("radius must be positive, got " + baseRadius);
+        }
+        if (motionReduced || state != dev.voidcraft.model.lock.LockState.ACQUIRING) {
+            return baseRadius;
+        }
+        double progress = Double.isNaN(shownProgress) ? 0.0 : Math.max(0.0, Math.min(1.0, shownProgress));
+        return baseRadius + (int) Math.round(CLOSE_REACH_PIXELS * (1.0 - progress));
+    }
+
+    /**
+     * How strongly to draw the flash a lock-on ring snaps with when the lock is made: the lock's own
+     * settle, and nothing for a viewer who reduced motion or flashing.
+     *
+     * @param state the lock's state
+     * @param settle {@code 1} at the moment of acquisition, falling to {@code 0}
+     * @param motionReduced whether the viewer reduced motion
+     * @param flashReduced whether the viewer reduced flashing
+     * @return 0 to 1
+     */
+    public static double snapFlash(dev.voidcraft.model.lock.LockState state, double settle, boolean motionReduced,
+            boolean flashReduced) {
+        if (motionReduced || flashReduced || state != dev.voidcraft.model.lock.LockState.LOCKED
+                || Double.isNaN(settle)) {
+            return 0.0;
+        }
+        return Math.max(0.0, Math.min(1.0, settle));
+    }
+
     /**
      * How many pixels of the quality meter are filled.
      *

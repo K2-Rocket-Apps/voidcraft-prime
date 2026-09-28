@@ -13,6 +13,8 @@ import dev.voidcraft.adapter.fabric.bridge.BridgeIds;
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.ewar.EwarIds;
 import dev.voidcraft.adapter.fabric.ewar.EwarRegistrations;
+import dev.voidcraft.adapter.fabric.gravity.GravityIds;
+import dev.voidcraft.adapter.fabric.gravity.GravityRegistrations;
 import dev.voidcraft.adapter.fabric.launcher.LauncherIds;
 import dev.voidcraft.adapter.fabric.launcher.LauncherRegistrations;
 import dev.voidcraft.adapter.fabric.hull.HullIds;
@@ -29,6 +31,10 @@ import dev.voidcraft.adapter.fabric.shield.ShieldIds;
 import dev.voidcraft.adapter.fabric.shield.ShieldRegistrations;
 import dev.voidcraft.adapter.fabric.sensor.SensorIds;
 import dev.voidcraft.adapter.fabric.sensor.SensorRegistrations;
+import dev.voidcraft.adapter.fabric.tractor.TractorIds;
+import dev.voidcraft.adapter.fabric.tractor.TractorRegistrations;
+import dev.voidcraft.adapter.fabric.transit.TurboliftIds;
+import dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations;
 import dev.voidcraft.adapter.fabric.weapon.WeaponIds;
 import dev.voidcraft.adapter.fabric.weapon.WeaponRegistrations;
 import dev.voidcraft.client.audio.CombatCueProfile;
@@ -98,9 +104,9 @@ final class ClientAssetCompletenessTest {
     /**
      * The most audio {@code assets/voidcraft/sounds} may hold, in bytes.
      *
-     * <p>Issue #168: "audio assets must not bloat the jar unreasonably". The eight shipped cues are
-     * about 109 KiB, so this leaves room for the three cues still to come while making a careless
-     * uncompressed drop-in fail rather than ship.
+     * <p>Issue #168: "audio assets must not bloat the jar unreasonably". The eight Issue #168 cues are
+     * about 109 KiB and the three tractor cues (ADR-0072) another 37 KiB, so this leaves room for the
+     * cues still to come while making a careless uncompressed drop-in fail rather than ship.
      */
     private static final long MAX_TOTAL_SOUND_BYTES = 256 * 1024;
 
@@ -119,6 +125,9 @@ final class ClientAssetCompletenessTest {
         LauncherIds.class,
         HullIds.class,
         PointDefenseIds.class,
+        TractorIds.class,
+        TurboliftIds.class,
+        GravityIds.class,
     };
     private static final Class<?>[] REGISTRATION_CLASSES = {
         RepairRegistrations.class,
@@ -133,6 +142,9 @@ final class ClientAssetCompletenessTest {
         LauncherRegistrations.class,
         HullRegistrations.class,
         PointDefenseRegistrations.class,
+        TractorRegistrations.class,
+        TurboliftRegistrations.class,
+        GravityRegistrations.class,
     };
 
     @Test

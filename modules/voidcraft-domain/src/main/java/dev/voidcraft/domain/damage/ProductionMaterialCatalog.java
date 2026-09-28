@@ -74,6 +74,30 @@ public final class ProductionMaterialCatalog {
         for (String path : List.of("grate", "catwalk", "wall_panel", "light_strip")) {
             registerVoidcraft(catalog, path, trim);
         }
+        registerCapitalArmour(catalog, slag, hull);
+    }
+
+    /**
+     * Issue #271's capital armour, extending ADR-0054's layered doctrine rather than replacing it.
+     *
+     * <p>{@code capital_armor} (96/24/64, destroy cost 2,368) is a belt no turret and no standard
+     * torpedo cuts through in one hit: the merged beam's 250 energy spends 64 on its armour and
+     * removes 7 of 96 integrity before it stops, a capital beam's 625 removes 23, and a standard
+     * torpedo's 2,000 removes 80 and leaves 16. A heavy torpedo's 3,200 and a spinal mount's 4,000
+     * defeat a fresh cell in one strike: the weapons built to open a capital hull. A defeated cell
+     * leaves slag, exactly like an ablative plate, so a breach must still clear that cell.
+     * {@code capital_hull_plate} (24/8/20, destroy cost 212) is the skin of a capital hull: about
+     * three times a hull plate's 72, still cut by one standard beam shot with 38 to spare, cheap
+     * enough to be the outer layer of a whole ship. The worked numbers are
+     * {@code CapitalArmourMaterialTest}'s. {@code hull_marking} and {@code hull_marking_light} are
+     * hull plate painted for lettering: the same material, a different colour.
+     */
+    private static void registerCapitalArmour(MaterialCatalog catalog, BlockTypeId slag, MaterialProfile hull) {
+        registerVoidcraft(catalog, "capital_armor", new MaterialProfile(
+                new MaterialId("voidcraft", "capital_armor"), 96, 24, 64, slag));
+        registerVoidcraft(catalog, "capital_hull_plate", inert("capital_hull_plate", 24, 8, 20));
+        registerVoidcraft(catalog, "hull_marking", hull);
+        registerVoidcraft(catalog, "hull_marking_light", hull);
     }
 
     private static void registerVoidcraft(MaterialCatalog catalog, String path, MaterialProfile profile) {
@@ -112,7 +136,40 @@ public final class ProductionMaterialCatalog {
                 "spinal_mount",
                 "launcher_mount",
                 "launcher_magazine",
-                "pointdefense_mount")) {
+                "pointdefense_mount",
+                // ADR-0072: the tractor emitter is equipment like a weapon mount, priced the same.
+                "tractor_emitter",
+                // Issue #271's class variants of every family above. A variant is the same
+                // machine built smaller or larger, so its block takes the material its standard
+                // block does: the class shows up in the component's hit points, not in the block
+                // cell a beam has to cut through. Families whose standard block is not listed
+                // here (life support, jammer, decoy launcher) keep the structural default for
+                // their variants too, for the same reason.
+                "power_storage_light",
+                "power_storage_capital",
+                "reactor_core_light",
+                "reactor_core_capital",
+                "shield_emitter_light",
+                "shield_emitter_capital",
+                "search_array_light",
+                "search_array_capital",
+                "survey_array_light",
+                "survey_array_capital",
+                "thruster_light",
+                "thruster_capital",
+                "main_engine_light",
+                "main_engine_capital",
+                "lift_engine_light",
+                "lift_engine_capital",
+                "beam_mount_light",
+                "beam_mount_capital",
+                "spinal_mount_capital",
+                "launcher_mount_light",
+                "launcher_mount_capital",
+                "launcher_magazine_light",
+                "launcher_magazine_capital",
+                "pointdefense_mount_light",
+                "pointdefense_mount_capital")) {
             catalog.register(new BlockTypeId("voidcraft", path), system);
         }
         // A hull camera carries a 100-point component health record and remains physically
@@ -123,6 +180,12 @@ public final class ProductionMaterialCatalog {
         catalog.register(
                 new BlockTypeId("voidcraft", "hull_camera"),
                 inert("viewscreen_camera", 100, 1, 0));
+        // Issue #281: a turbolift pad is a ship fitting like any console, and damage that breaks
+        // it takes its stop out of service (ADR-0075).
+        catalog.register(new BlockTypeId("voidcraft", "turbolift"), system);
+        // ADR-0079: a gravity generator is a ship system like any other, and losing it to a hit is
+        // how a crew loses the deck.
+        catalog.register(new BlockTypeId("voidcraft", "gravity_generator"), system);
     }
 
     private static void register(

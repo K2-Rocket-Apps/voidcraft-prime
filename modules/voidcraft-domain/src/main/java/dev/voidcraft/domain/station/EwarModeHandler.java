@@ -90,6 +90,15 @@ public final class EwarModeHandler implements StationCommandHandler {
                     command.session().ship(),
                     command.session().station()));
         }
+        if (!EwarTypes.modeSupported(emitter.typeId(), emitter.grade(), mode)) {
+            // A light jammer is a noise jammer (Issue #271): it has no TARGETED mode. The emitter
+            // exists and can still be set to a mode it has, so this is the component refusing, not
+            // the target being unknown.
+            return Optional.of(StationFault.of(
+                    StationFaultCode.COMPONENT_UNAVAILABLE,
+                    command.session().ship(),
+                    command.session().station()));
+        }
         if (ewar.mode() == mode) {
             // Already in the commanded mode. Acknowledging APPLIED without a mutation is honest
             // here: the desired state the operator asked for is the state the emitter is in, and

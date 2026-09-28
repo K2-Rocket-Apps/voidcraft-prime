@@ -71,7 +71,8 @@ class ComponentCodecTest {
     void encodedSizeOfOneProbeIsMeasuredAndStable() {
         ComponentCodec codec = codec();
         byte[] bytes = codec.encodeShip(new ComponentShipSnapshot(SHIP, List.of(probe())));
-        assertEquals(130, bytes.length);
+        // 130 at version 2; version 3 (Issue #271) adds exactly one class byte per record.
+        assertEquals(131, bytes.length);
     }
 
     @Test
@@ -90,7 +91,8 @@ class ComponentCodecTest {
                     new TickStamp(0L)).orElseThrow();
         }
         int size = codec().encodeShip(new ComponentShipSnapshot(SHIP, registry.recordsOf(SHIP))).length;
-        assertEquals(15_924, size);
+        // 15,924 at version 2; version 3 (Issue #271) adds one class byte to each of the 150.
+        assertEquals(16_074, size);
         assertTrue(size < 96 * 1024);
     }
 

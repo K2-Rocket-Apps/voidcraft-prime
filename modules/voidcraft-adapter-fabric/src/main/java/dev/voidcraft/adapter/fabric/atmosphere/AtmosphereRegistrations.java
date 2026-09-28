@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.fabric.atmosphere;
 
+import dev.voidcraft.adapter.fabric.content.ComponentClassBlock;
+import dev.voidcraft.adapter.fabric.content.ComponentClassStats;
+import dev.voidcraft.model.component.ComponentGrade;
 import net.fabricmc.fabric.api.item.v1.FabricItemSettings;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.core.Registry;
@@ -19,8 +22,11 @@ public final class AtmosphereRegistrations {
             blockProperties(MapColor.COLOR_LIGHT_BLUE, 3.0f, 9.0f, SoundType.METAL));
     public static final Block BLAST_DOOR_BLOCK = new AtmosphereDoorBlock(
             blockProperties(MapColor.COLOR_GRAY, 5.0f, 12.0f, SoundType.METAL));
-    public static final Block LIFE_SUPPORT_UNIT_BLOCK = block(
-            MapColor.COLOR_GREEN, 3.0f, 9.0f, SoundType.METAL);
+    public static final Block LIFE_SUPPORT_UNIT_BLOCK = lifeSupport(3.0f, 9.0f, ComponentGrade.STANDARD);
+
+    /** Issue #271's classes: half and four times a standard unit's gas and watts. */
+    public static final Block LIFE_SUPPORT_UNIT_LIGHT_BLOCK = lifeSupport(2.25f, 7.0f, ComponentGrade.LIGHT);
+    public static final Block LIFE_SUPPORT_UNIT_CAPITAL_BLOCK = lifeSupport(4.5f, 13.5f, ComponentGrade.CAPITAL);
     public static final Block BULKHEAD_PLATING_BLOCK = block(
             MapColor.COLOR_GRAY, 5.0f, 12.0f, SoundType.METAL);
     public static final Block VIEWPORT_PANEL_BLOCK = block(
@@ -51,6 +57,8 @@ public final class AtmosphereRegistrations {
         registerBlock(AtmosphereIds.VIEWPORT_PANEL, VIEWPORT_PANEL_BLOCK);
         registerBlock(AtmosphereIds.ATMOSPHERE_VENT, ATMOSPHERE_VENT_BLOCK);
         registerBlock(AtmosphereIds.AIRLOCK_CONTROLLER, AIRLOCK_CONTROLLER_BLOCK);
+        registerBlock(AtmosphereIds.LIFE_SUPPORT_UNIT_LIGHT, LIFE_SUPPORT_UNIT_LIGHT_BLOCK);
+        registerBlock(AtmosphereIds.LIFE_SUPPORT_UNIT_CAPITAL, LIFE_SUPPORT_UNIT_CAPITAL_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
             entries.accept(PRESSURE_DOOR_BLOCK);
             entries.accept(BLAST_DOOR_BLOCK);
@@ -59,6 +67,8 @@ public final class AtmosphereRegistrations {
             entries.accept(VIEWPORT_PANEL_BLOCK);
             entries.accept(ATMOSPHERE_VENT_BLOCK);
             entries.accept(AIRLOCK_CONTROLLER_BLOCK);
+            entries.accept(LIFE_SUPPORT_UNIT_LIGHT_BLOCK);
+            entries.accept(LIFE_SUPPORT_UNIT_CAPITAL_BLOCK);
         });
     }
 
@@ -69,6 +79,12 @@ public final class AtmosphereRegistrations {
 
     private static Block block(MapColor color, float strength, float resistance, SoundType sound) {
         return new Block(blockProperties(color, strength, resistance, sound));
+    }
+
+    private static Block lifeSupport(float strength, float resistance, ComponentGrade grade) {
+        return new ComponentClassBlock(
+                blockProperties(MapColor.COLOR_GREEN, strength, resistance, SoundType.METAL),
+                ComponentClassStats.lifeSupport(grade));
     }
 
     private static BlockBehaviour.Properties blockProperties(

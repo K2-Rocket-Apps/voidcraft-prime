@@ -41,7 +41,8 @@ class DevFixtureRigTest {
                 + DevFixtureRig.totalConduitCountFor(harness.context(), harness.ship())
                 + DevFixtureRig.THRUSTER_COUNT
                 + ShieldRegion.values().length
-                + DevFixtureRig.ORDNANCE_FIXTURE_COMPONENT_COUNT;
+                + DevFixtureRig.ORDNANCE_FIXTURE_COMPONENT_COUNT
+                + DevFixtureRig.TRACTOR_FIXTURE_COMPONENT_COUNT;
     }
 
     @Test

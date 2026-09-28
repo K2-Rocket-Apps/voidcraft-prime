@@ -30,7 +30,15 @@
 #     second run is therefore fought at 1.0. The wall-clock seconds from the player's command to
 #     each outcome are recorded as DURATION_1 and DURATION_2.
 #
-# Usage: scripts/combat-scenarios-live.sh <dogfight|ambush|damage-control> [--stop-restart]
+# TOW (issue #278, ADR-0072)
+#
+#   * `tow` is the tractor beam scenario. Valkyrien Skies moves hulls only with a player connected,
+#     which is why its motion is proven here and not by the headless smoke: beyond COMPLETED, the
+#     checks below require the beats that are measured from the hulls' own frames — the Tug came to
+#     rest after a burn it flew with the Drone held, the Drone followed it, and the push carried the
+#     Drone out until the beam let go — and the video records the same.
+#
+# Usage: scripts/combat-scenarios-live.sh <dogfight|ambush|damage-control|tow> [--stop-restart]
 # Needs: JDK 17, Xvfb, ffmpeg.
 # Exit:  0 when the scenario COMPLETED (and, with --stop-restart, the second run from the same
 #        server COMPLETED too); 1 otherwise. What each stop left behind is in the server log: the
@@ -39,6 +47,12 @@
 set -euo pipefail
 
 scenario="${1:?usage: $0 <scenario> [--stop-restart]}"
+# ADR-0074: sandbox and fleet ask a player which ship to command; name the Endeavour so the run is
+# the same one it always was, instead of stopping at the picker.
+start_args="${scenario}"
+case "${scenario}" in
+    sandbox|fleet) start_args="${scenario} ship endeavour" ;;
+esac
 stop_restart="${2:-}"
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${repository_root}"
@@ -250,7 +264,7 @@ drive() {
     # THE command. Everything after this line only reads.
     local began outcome
     began="$(date +%s)"
-    witness command "voidcraftdev scenario ${scenario}" || { echo stop; return 0; }
+    witness command "voidcraftdev scenario ${start_args}" || { echo stop; return 0; }
     outcome="$(await_outcome 0 0)"
     remember OUTCOME_1 "${outcome}"
     remember DURATION_1 "$(( $(date +%s) - began ))"
@@ -272,7 +286,7 @@ drive() {
         sleep 4
         witness report AFTER-STOP
         began="$(date +%s)"
-        witness command "voidcraftdev scenario ${scenario}" || { echo stop; return 0; }
+        witness command "voidcraftdev scenario ${start_args}" || { echo stop; return 0; }
         outcome="$(await_outcome "$(count_server "\[${title}\] COMPLETED")" "$(count_server "\[${title}\] FAILED")")"
         remember OUTCOME_2 "${outcome}"
         remember DURATION_2 "$(( $(date +%s) - began ))"
@@ -318,6 +332,18 @@ first="$(grep -E '^OUTCOME_1=' "${state_file}" | cut -d= -f2 || true)"
 echo "==> checks"
 check "the scenario COMPLETED from the player's one command" '[ "${first}" = "COMPLETED" ]'
 check "the witness acknowledged every command it was given" '! grep -q "^WITNESS_LOST=" "${state_file}"'
+if [ "${scenario}" = "tow" ]; then
+    check "the port beam was refused by the Bastion's raised face" \
+        '[ "$(count_server "\[TOW\] Tug: port beam REFUSED TARGET_SHIELDED")" -ge 1 ]'
+    check "the running Corvette tore the forward beam off" \
+        '[ "$(count_server "\[TOW\] Tug: forward beam BROKE OVERSTRAINED")" -ge 1 ]'
+    check "the Tug flew a Helm burn with the Drone held and came to rest" \
+        '[ "$(count_server "\[TOW\] Tug: at rest after the burn")" -ge 1 ]'
+    check "the Drone moved with the Tug under tow" \
+        '[ "$(count_server "\[TOW\] Tug: Drone followed under tow")" -ge 1 ]'
+    check "the push carried the Drone out until the beam let go" \
+        '[ "$(count_server "\[TOW\] Tug: stern beam LET GO PUSHED_CLEAR")" -ge 1 ]'
+fi
 if [ -n "${timescale}" ] && [ "${timescale}" != "1" ] && [ "${timescale}" != "1.0" ]; then
     check "the console slowed the simulation before the command" \
         '[ "$(count_server "Voidcraft simulation timescale: [0-9.]+x \(was 1\.0x\)")" -ge 1 ]'

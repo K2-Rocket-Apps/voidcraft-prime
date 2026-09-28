@@ -1,24 +1,76 @@
 # Main viewscreen
 
 Issue #215 adds a physical `voidcraft:hull_camera` and `voidcraft:viewscreen`. Place a powered
-camera on a ship hull, face it toward the exterior direction to show, then place adjacent screens
-with the same face. A contiguous solid rectangle from 1×1 through 8×5 becomes one panel; any hole,
-mixed face, ninth column, or sixth row is intentionally refused rather than partly rendered.
-Right-click a panel for the full-screen view and its instrument overlay.
+camera on a ship's hull — it looks out from the face you place it against, in any of six directions —
+then place adjacent screens with the same face. A contiguous solid rectangle from 1×1 through 8×5
+becomes one panel; any hole, mixed face, ninth column, or sixth row is intentionally refused rather than
+partly rendered. Right-click a panel for the full-screen view and its instrument overlay.
 
-The server selects and persists the same-ship camera link. A panel does not accept a component key
-from another ship and a client does not choose the link, discover a ship, load a chunk, or request
-entities. The panel's state is therefore a useful diagnostic:
+Every screen on a ship shows that ship's **main viewer**
+([ADR-0078](decisions/0078-one-click-external-views-and-lock-on-overlay-v2.md)): one of six hull views or
+the chase view, chosen from a viewscreen console or the Captain's Viewer page. A screen does not hold a
+camera link of its own any more, and a client never names a camera, a component or a ship.
 
 | State | Meaning | Display |
 |---|---|---|
 | `LIVE` | healthy selected camera with served power | current exterior target |
 | `DEGRADED` | served camera below 50% health | amber scanlines and exterior target |
 | `UNPOWERED` | selected camera has no served allocation | steady static with `UNPOWERED` text |
-| `NO SIGNAL` | no same-ship camera, destroyed/missing/inoperative link, or invalid panel | steady static with `NO SIGNAL` text |
+| `NO SIGNAL` | no camera looks that way, the camera is destroyed, missing or inoperative, or the panel is invalid | steady static with `NO SIGNAL` text |
 
 The camera load is 4 W. Power topology convergence is asynchronous, so a new camera can report
 `UNPOWERED` for a tick after a conduit edit before the allocator publishes its next result.
+
+## One-click external views
+
+A camera looks into one of six **sectors** of the ship's own frame (`+Z` the bow, `+X` port, `+Y` up;
+[ADR-0062](decisions/0062-ship-handedness-port-is-plus-x.md)), decided on the server from the face it was
+placed on: **FWD**, **AFT**, **PORT**, **STBD**, **UP**, **DOWN**. The seventh view, **CHASE**, is taken
+from behind and above the ship, far enough back to show the whole hull; it needs one working camera
+aboard. Looking up, the stern is at the top of the picture; looking down, the bow — starboard stays on
+the right either way.
+
+| Control | Key | What it does |
+|---|---|---|
+| FWD AFT PORT STBD UP DOWN | `1`–`6` | every screen aboard shows that sector's best camera |
+| CHASE | `C` | the chase view |
+| TRACK TARGET | `T` | turn the view toward the Tactical seat's designated contact: a hull camera turns up to 45° off its axis, and says so when the target is beyond that; the chase camera swings round the ship to put it in the middle of the picture |
+| ZOOM − / ZOOM + | `-` / `+` | 1×, 2×, 4×, 8×, for every screen aboard |
+| RESET | `R` | the ship's default view (FWD when she has a forward camera), 1×, no tracking |
+
+A key for a view with no working camera is greyed out, and says why under its label and on hover:
+*no camera*, *camera lost* (destroyed, missing or inoperative), or *no power*. The selected view is lit,
+with a bar along its foot so it does not depend on colour.
+
+**Where the controls are.**
+
+- **`voidcraft:viewscreen_console`** — the main viewer's own station, in the bridge creative tab. Right-click
+  it to sit at it; several officers may sit at viewer consoles at once. It shows the keys around a ship
+  outline, a live preview of what the screens show, and **FULL VIEW** (`F`, `Esc` to come back), which
+  puts the picture across the window with the same keys.
+- **The Captain's console** — the **Viewer** tab after the display's seven modes (`8` or `V`).
+- **Every other bridge console** accepts the same button ids, so the Helm and Tactical screens can host
+  the same panel (`ViewerControlPanel`) when their own lanes add it.
+
+**Who may change it.** The press goes to the server like any console command: the seat must be open, its
+role must hold the `VIEWSCREEN` command domain (every bridge role does), and the seat must hold its
+station's lease. A refusal is said on the action bar. The full-screen view you get by right-clicking a
+screen seats nobody, so it cannot change what the ship's screens show: its − and + zoom only your own
+image, and it says where to change the view.
+
+**After a restart** the screens show what they showed before: each saves the view it was showing, and
+the first to load puts it back.
+
+## Placing cameras for a clean picture
+
+A camera sees across a 70° by 102° field from just outside its face. Anything of the ship inside that
+field is in the picture — put a camera behind a nose, under a saucer's rim or beside a nacelle and the
+view shows plating. Put each camera where its field is clear of the hull: at the tip of the nose, on the
+widest point of a rim, on the spine clear of whatever stands on it. `HullCameraFraming` casts the
+camera's rays over the ship's cells and reports how much of the picture is hull; the Endeavour's six
+cameras are placed where it reports none (`EndeavourCameraFramingTest`), and none stands in a weapon's
+arc, the point-defense cone or a thruster's exhaust. The renderer does not hide your own ship: a crew
+should see its nacelle in a PORT view of a hull built that way.
 
 ## Render budget
 
@@ -88,7 +140,7 @@ in the full-screen view, and at every zoom:
 
 - **Marks:** the conformal overlay's brackets, strobes, edge chevrons (off-screen and behind the camera),
   lock rings, lead pips and tags ([tactical-overlay.md](tactical-overlay.md)), in a compact layout.
-- **Status strip** across the top: `> #7 HOSTILE · locked 80% · 1.2 km  bearing 45°  closing 20 m/s`, or
+- **Status strip** across the top, under the line naming the view (see *The header*): `> #7 HOSTILE · locked 80% · 1.2 km  bearing 45°  closing 20 m/s`, or
   `NO TARGET`, or `TACTICAL UNMANNED` when no one is seated at Tactical.
 - **Full-screen view:** the full read-out under the picture — target, lock state and acquisition or
   quality, geometry, the reason a lock is not holding, and other locks held.
@@ -99,10 +151,17 @@ in the full-screen view, and at every zoom:
 
 ## Zoom
 
-The full-screen view has **−** and **+** buttons, and the scroll wheel, for 1×, 2×, 4× and 8×. A zoom
+The ship's zoom (1×, 2×, 4×, 8×) is part of the main viewer and changes every screen aboard. A zoom
 narrows the hull camera's field of view (optically: the half-angle's tangent divided by the zoom), and
-the overlay is projected with the same field of view, so marks stay on target. The zoom is local: it
-changes only your own client's images of that camera, and returns to 1× when you close the view.
+the overlay is projected with the same field of view, so marks stay on target. The unseated full-screen
+view also has **−** and **+** buttons, the `-`/`+` keys and the scroll wheel: they zoom only your own
+client's image of the screen, starting from the ship's zoom, and are dropped when you close the view.
+
+## The header
+
+The picture's top strip says what it is on its first line — the camera or `CHASE VIEW`, the zoom when
+above 1×, and `· TRACK` (or why tracking cannot follow) — and whether Tactical is manned; the Tactical
+seat's target read-out is on the second line.
 
 ## Client evidence harness
 
@@ -112,3 +171,8 @@ and 0/1/2-target timing evidence. See
 [`verification/issue-215-main-viewscreen/README.md`](../verification/issue-215-main-viewscreen/README.md)
 for its setup, host record, measurements, and limits. It must be copied into the client source tree
 only for the run and reverted afterwards.
+
+ADR-0078's one-click views, the viewscreen console, the Captain's Viewer page and the lock-on v2 marks
+have their own harness, [`verification/issue-286-viewscreen/`](../verification/issue-286-viewscreen/README.md),
+which also records the viewer keys' label widths in the client's font and frame-time percentiles per
+view. It was written with the change and has not yet been run.

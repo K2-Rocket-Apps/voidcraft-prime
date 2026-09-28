@@ -11,8 +11,9 @@ import java.util.List;
  * owns it.
  *
  * <p>Issue #35 adds the first two SENSORS- and targeting-domain kinds, each with its real handler:
- * Science commands an array's mode and Tactical designates a contact and subsystem. The remaining
- * operator surface — navigation and Captain orders — arrives with its own handler in its own issue,
+ * Science commands an array's mode and Tactical designates a contact and subsystem. Issue #283 adds
+ * the Helm's throttle (FLIGHT) and the first two NAVIGATION kinds, the autopilot and the Helm's own
+ * navigation target. Captain orders still arrive with their own handler in their own issue,
  * through {@link CommandDomain}'s declared extension points. A domain with no kind registered
  * grants nothing.
  */
@@ -172,6 +173,59 @@ public final class StationCommandKinds {
             "voidcraft", "targeting.release_target", CommandDomain.WEAPONS,
             CommandDisposition.DESIRED_STATE);
 
+    /**
+     * One tractor emitter's commanded mode (ADR-0072). Tactical's WEAPONS-domain control, and desired
+     * state: a newer mode for the same emitter supersedes an undrained older one, since the bus
+     * coalesces per {@code (kind, target)} and the target is the emitter.
+     */
+    public static final StationCommandKind TRACTOR_SET_MODE = new StationCommandKind(
+            "voidcraft", "tractor.set_mode", CommandDomain.WEAPONS,
+            CommandDisposition.DESIRED_STATE);
+
+    /** One tractor emitter's strength setting. Desired state, like the mode it shapes. */
+    public static final StationCommandKind TRACTOR_SET_STRENGTH = new StationCommandKind(
+            "voidcraft", "tractor.set_strength", CommandDomain.WEAPONS,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
+     * One press on the main viewer's controls (ADR-0078 D3): show a sector or the chase view, track,
+     * zoom, reset. An action, not desired state: two zoom steps pressed in one tick are two steps, and
+     * coalescing them would lose one.
+     */
+    public static final StationCommandKind VIEWSCREEN_REQUEST_VIEW = new StationCommandKind(
+            "voidcraft", "viewscreen.request_view", CommandDomain.VIEWSCREEN, CommandDisposition.ACTION);
+
+    /**
+     * The Helm's throttle lever (Issue #283, ADR-0077): how much of a full key the stick asks for.
+     *
+     * <p>FLIGHT, beside the stick it scales, and an action rather than desired state: the console's
+     * −10/−1/+1/+10 keys are steps, and two steps pressed inside one tick are two steps. Coalescing
+     * would keep only the last and lose the other, which is the difference between 80 % and 90 %.
+     */
+    public static final StationCommandKind HELM_SET_THROTTLE = new StationCommandKind(
+            "voidcraft", "helm.set_throttle", CommandDomain.FLIGHT, CommandDisposition.ACTION);
+
+    /**
+     * An order to the Helm's autopilot: off, hold, go to a waypoint, approach or follow the Helm's
+     * target (Issue #283, ADR-0077). The first kind in NAVIGATION, the domain {@link CommandDomain}
+     * reserved for autopilot and that the Helm role already holds. Desired state: a newer order
+     * replaces an undrained older one, as a newer stick does.
+     */
+    public static final StationCommandKind NAV_SET_AUTOPILOT = new StationCommandKind(
+            "voidcraft", "nav.set_autopilot", CommandDomain.NAVIGATION, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * The Helm seat's own navigation target: a contact it holds, or none (Issue #283, ADR-0077).
+     *
+     * <p>A NAVIGATION kind of its own rather than Tactical's {@link #TARGETING_SELECT}, which is in
+     * WEAPONS and which the Helm does not and should not hold: choosing what to fly toward is not
+     * choosing what to shoot, and granting the Helm WEAPONS to reach it would also grant it every
+     * fire key. Desired state, like a designation: selecting and clearing in one tick leaves the
+     * last one standing, which is the state the pilot asked for.
+     */
+    public static final StationCommandKind NAV_SET_TARGET = new StationCommandKind(
+            "voidcraft", "nav.set_target", CommandDomain.NAVIGATION, CommandDisposition.DESIRED_STATE);
+
     private StationCommandKinds() {
     }
 
@@ -204,6 +258,12 @@ public final class StationCommandKinds {
                 SENSOR_SET_MODE,
                 TARGETING_SELECT,
                 EWAR_SET_MODE,
-                TARGETING_RELEASE);
+                TARGETING_RELEASE,
+                TRACTOR_SET_MODE,
+                TRACTOR_SET_STRENGTH,
+                VIEWSCREEN_REQUEST_VIEW,
+                HELM_SET_THROTTLE,
+                NAV_SET_AUTOPILOT,
+                NAV_SET_TARGET);
     }
 }

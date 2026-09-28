@@ -7,8 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.domain.launcher.LauncherTypes;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.space.BlockCell;
@@ -97,6 +101,13 @@ class FleetScenarioIntegrationTest {
         for (int i = 0; i < 3; i++) {
             ScenarioShip corvette = ctx.ship(FleetScenario.name(i));
             assertEquals(1, read.components(corvette.key(), WeaponTypes.BEAM_MOUNT).size(), corvette + " turret");
+            // Issue #271: a corvette is a light hull. Its turret, both cores and its emitter were
+            // discovered from light-class blocks, and the registry holds them as light components.
+            for (ComponentTypeId type : List.of(WeaponTypes.BEAM_MOUNT, PowerTypes.GENERATOR,
+                    ShieldEmitterTypes.EMITTER)) {
+                assertTrue(read.components(corvette.key(), type).stream()
+                        .allMatch(record -> record.grade() == ComponentGrade.LIGHT), corvette + " " + type);
+            }
         }
 
         // They fire in turn, and her shields take it.
@@ -110,6 +121,11 @@ class FleetScenarioIntegrationTest {
         ScenarioShip torpedoBoat = ctx.ship(FleetScenario.name(1));
         assertEquals(1, read.components(torpedoBoat.key(), LauncherTypes.LAUNCHER_MOUNT).size(),
                 torpedoBoat + " tube");
+        // Its tube and magazine stay standard: a light launcher is a missile rack, and it launches torpedoes.
+        assertEquals(ComponentGrade.STANDARD,
+                read.components(torpedoBoat.key(), LauncherTypes.LAUNCHER_MOUNT).get(0).grade());
+        assertEquals(ComponentGrade.STANDARD,
+                read.components(torpedoBoat.key(), LauncherTypes.MAGAZINE).get(0).grade());
         harness.runUntil(manager, 1_600, () -> !ctx.systems().projectiles().ownedByShip(torpedoBoat.key()).isEmpty());
         assertFalse(ctx.systems().projectiles().ownedByShip(torpedoBoat.key()).isEmpty(),
                 "the torpedo boat launched at her\n" + String.join("\n", stage.announcements()));

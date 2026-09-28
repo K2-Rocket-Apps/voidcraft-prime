@@ -312,12 +312,14 @@ public final class ScenarioReadouts {
     public boolean weaponReady(ShipKey ship, ComponentKey mount) {
         return component(ship, mount)
                 .filter(record -> record.operatingState() != ComponentOperatingState.DESTROYED)
-                .flatMap(record -> record.extension())
-                .filter(WeaponExtension.class::isInstance)
-                .map(WeaponExtension.class::cast)
-                .map(weapon -> weapon.state().capacitorCharge() >= WeaponTuning.forKind(weapon.kind()).shotEnergyCost()
-                        && weapon.state().cooldownRemainingTicks() == 0
-                        && weapon.state().alarmLevel() == ThermalAlarmLevel.NOMINAL)
+                .filter(record -> record.extension().filter(WeaponExtension.class::isInstance).isPresent())
+                .map(record -> {
+                    WeaponExtension weapon = (WeaponExtension) record.extension().orElseThrow();
+                    return weapon.state().capacitorCharge()
+                                    >= WeaponTuning.forKind(weapon.kind(), record.grade()).shotEnergyCost()
+                            && weapon.state().cooldownRemainingTicks() == 0
+                            && weapon.state().alarmLevel() == ThermalAlarmLevel.NOMINAL;
+                })
                 .orElse(false);
     }
 

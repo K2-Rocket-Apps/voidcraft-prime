@@ -186,7 +186,7 @@ ensure_sandbox() {
         : > "${out_dir}/.sandbox-mark"
         local before
         before="$(count_server '\[SANDBOX\] .*Bridge, forward')"
-        d cmd voidcraftdev scenario sandbox
+        d cmd voidcraftdev scenario sandbox ship endeavour
         local waited=0
         until [ "$(count_server '\[SANDBOX\] .*Bridge, forward')" -gt "${before}" ] || [ "${waited}" -ge 600 ]; do
             sleep 1; waited=$((waited + 1))
@@ -233,7 +233,7 @@ start_recording() {
 
 phase_airlock() {
     note "PHASE airlock"
-    d cmd voidcraftdev scenario sandbox
+    d cmd voidcraftdev scenario sandbox ship endeavour
     wait_server "\[SANDBOX\] .*Bridge, forward" 600 || { note "sandbox never became ready"; return; }
     sleep 3
     d find || return
@@ -426,7 +426,7 @@ phase_condition() {
 phase_flight() {
     note "PHASE flight"
     if ! grep -q "Endeavour=ship#" "${server_log}"; then
-        d cmd voidcraftdev scenario sandbox
+        d cmd voidcraftdev scenario sandbox ship endeavour
         wait_server "\[SANDBOX\] .*Bridge, forward" 600 || return
         sleep 3
         d find || return
@@ -467,7 +467,7 @@ phase_fleet() {
     sleep 2
     local staged
     staged="$(count_server '\[FLEET ACTION\] STAGED:')"
-    d cmd voidcraftdev scenario fleet 2
+    d cmd voidcraftdev scenario fleet ship endeavour 2
     local waited=0
     until [ "$(count_server '\[FLEET ACTION\] STAGED:')" -gt "${staged}" ] || [ "${waited}" -ge 900 ]; do
         sleep 1; waited=$((waited + 1))
@@ -492,7 +492,7 @@ phase_fleet() {
     d cmd voidcraftdev scenario fleet stop
     sleep 10
     staged="$(count_server '\[FLEET ACTION\] STAGED:')"
-    d cmd voidcraftdev scenario fleet 8
+    d cmd voidcraftdev scenario fleet ship endeavour 8
     waited=0
     until [ "$(count_server '\[FLEET ACTION\] STAGED:')" -gt "${staged}" ] || [ "${waited}" -ge 1500 ]; do
         sleep 1; waited=$((waited + 1))

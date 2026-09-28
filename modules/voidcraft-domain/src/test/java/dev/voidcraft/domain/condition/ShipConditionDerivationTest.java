@@ -201,6 +201,29 @@ class ShipConditionDerivationTest {
         }
     }
 
+    @Test
+    @DisplayName("a hull held by a tractor beam is a caution, a warning past half strain, and never names who")
+    void tractorHeldIsAConditionThatNamesNoSource() {
+        assertEquals(AlertLevel.NOMINAL, held(Optional.empty()).level(), "nobody holding it is nothing");
+        ShipCondition light = held(Optional.of(0.1));
+        assertEquals(AlertLevel.CAUTION, light.level());
+        assertEquals(AlertLevel.CAUTION, light.levelOf(ShipAlertKind.TRACTOR_HELD));
+        assertEquals(AlertLevel.WARNING,
+                held(Optional.of(ShipConditionDerivation.TRACTOR_HELD_WARNING_STRAIN))
+                        .levelOf(ShipAlertKind.TRACTOR_HELD));
+        assertEquals(AlertLevel.WARNING, held(Optional.of(0.95)).level());
+        for (ShipAlertCondition cause : held(Optional.of(0.95)).causes()) {
+            assertTrue(cause.subject().isEmpty(), "the held crew is not told which hull holds it: " + cause);
+        }
+    }
+
+    private static ShipCondition held(Optional<Double> strain) {
+        return ShipConditionDerivation.derive(new ShipConditionDerivation.Inputs(SHIP, 1L,
+                dev.voidcraft.model.bridge.BridgeAlertView.nominal(), Optional.empty(), Map.of(), Optional.empty(),
+                key -> Optional.empty(), List.of(), 0, Optional.empty(), Optional.empty(), List.of(), List.of(),
+                InterferenceBand.NONE, strain));
+    }
+
     private static ShipCondition shields(Map<ShieldRegion, ShieldQuadrantStatus> regions) {
         return ShipConditionDerivation.derive(new ShipConditionDerivation.Inputs(SHIP, 1L,
                 dev.voidcraft.model.bridge.BridgeAlertView.nominal(), Optional.empty(), Map.of(), Optional.empty(),

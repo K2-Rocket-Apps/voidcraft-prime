@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.scenario;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
+import dev.voidcraft.domain.gravity.GravityGeneratorTypes;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.sensor.SensorTypes;
@@ -30,8 +31,8 @@ import java.util.List;
  *
  * <ul>
  *   <li><b>Bridge</b> ({@code z = 10..18}, four cells of headroom): a seven-by-three main viewscreen
- *       across the front wall, fed by a hull camera on the nose; Helm and Tactical facing it; the
- *       Captain's console behind them on the centreline; Science and Damage Control to starboard;
+ *       across the front wall; Helm and Tactical facing it; the Captain's console behind them on the
+ *       centreline with the viewscreen console beside it; Science and Damage Control to starboard;
  *       Engineering and an instrument viewport to port; windows down both sides.
  *   <li><b>Midships</b> ({@code z = 1..8}): the starboard airlock — a two-by-two lock between an outer
  *       and an inner pressure door, with its controller in the lock's deck — and two life-support units
@@ -39,7 +40,8 @@ import java.util.List;
  *   <li><b>Engineering</b> ({@code z = -14..-1}): a two-core warp core round a conduit column, the
  *       storage bank behind a breaker, and a second Engineering console.
  *   <li><b>Outside</b>: a tapered nose carrying the beam turret, the torpedo launcher and its two
- *       magazines, both sensor arrays and the hull camera; four main engines aft; twenty-four lift
+ *       magazines and both sensor arrays; a hull camera on each of her six faces (ADR-0078), each
+ *       where none of her is in its picture and nothing fires through it; four main engines aft; twenty-four lift
  *       engines in her keel that carry her weight and let her lift straight off her pad; eighteen
  *       maneuvering thrusters for turning, strafing and backing; one shield emitter on each of the
  *       six faces; and a point-defense mount on the dorsal spine.
@@ -65,6 +67,7 @@ public final class EndeavourHull {
     static final BlockTypeId VIEWPORT = new BlockTypeId("voidcraft", "viewport");
     static final BlockTypeId VIEWSCREEN = new BlockTypeId("voidcraft", "viewscreen");
     static final BlockTypeId HULL_CAMERA = new BlockTypeId("voidcraft", "hull_camera");
+    static final BlockTypeId VIEWSCREEN_CONSOLE = new BlockTypeId("voidcraft", "viewscreen_console");
 
     /** The front wall of the bridge, and the last row of the main hull. */
     static final int FRONT = 19;
@@ -88,6 +91,8 @@ public final class EndeavourHull {
     public static final BlockCell DAMAGE_CONTROL = new BlockCell(-5, 2, 11);
     public static final BlockCell ENGINEERING = new BlockCell(5, 2, 14);
     public static final BlockCell BRIDGE_VIEWPORT = new BlockCell(5, 2, 11);
+    /** The viewscreen console (ADR-0078): beside the Captain's, facing the main viewscreen. */
+    public static final BlockCell VIEWER = new BlockCell(2, 2, 12);
 
     /**
      * Where a player is put aboard for a staged fight: on the bridge's centreline, between Helm and
@@ -101,7 +106,44 @@ public final class EndeavourHull {
     public static final int SCREEN_LOW = 3;
     public static final int SCREEN_HIGH = 5;
 
-    public static final BlockCell CAMERA = new BlockCell(0, 6, 21);
+    // ------------------------------------------------------------------ the hull cameras (ADR-0078 D6)
+    //
+    // One on each face, each placed so that no block of hers is in its 70° by 102° picture
+    // (EndeavourCameraFramingTest casts the rays) and none stands in a line of fire. The first bow camera
+    // sat on the saucer behind the nose, at (0, 6, 21): the arrays and the nose filled the bottom of its
+    // picture. It now sits on the beam turret's back at the very tip of the nose, behind the muzzle, where
+    // the beam's 5° arc cannot reach it and everything of hers is behind its eye.
+
+    /** Bow: on the beam turret, behind its muzzle, at the tip of the nose. */
+    public static final BlockCell CAMERA_FWD = new BlockCell(0, 4, 26);
+    /** Stern: under the aft emitter, between the main engines, on the aft wall's conduit column. */
+    public static final BlockCell CAMERA_AFT = new BlockCell(0, 3, STERN - 1);
+    /** Port: on the saucer's widest rim, outboard of every nacelle and pylon. */
+    public static final BlockCell CAMERA_PORT = new BlockCell(12, 5, 13);
+    /** Starboard: the port camera's mirror. */
+    public static final BlockCell CAMERA_STBD = new BlockCell(-12, 5, 13);
+    /** Dorsal: on the spine aft of the point-defense mount, below its 15° field-of-fire floor. */
+    public static final BlockCell CAMERA_DORSAL = new BlockCell(0, 7, 2);
+    /** Ventral: set into the keel beside the trunk, clear of every lift engine's exhaust. */
+    public static final BlockCell CAMERA_VENTRAL = new BlockCell(1, 1, 3);
+
+    /** The six cameras and the way each looks. */
+    public static final List<CameraMount> CAMERAS = List.of(
+            new CameraMount(CAMERA_FWD, BlockFacing.SOUTH),
+            new CameraMount(CAMERA_AFT, BlockFacing.NORTH),
+            new CameraMount(CAMERA_PORT, BlockFacing.EAST),
+            new CameraMount(CAMERA_STBD, BlockFacing.WEST),
+            new CameraMount(CAMERA_DORSAL, BlockFacing.UP),
+            new CameraMount(CAMERA_VENTRAL, BlockFacing.DOWN));
+
+    /**
+     * One hull camera: where it is and which way it looks.
+     *
+     * @param cell its cell
+     * @param facing its optical axis
+     */
+    public record CameraMount(BlockCell cell, BlockFacing facing) {
+    }
 
     // ------------------------------------------------------------------ midships
 
@@ -178,8 +220,16 @@ public final class EndeavourHull {
     public static final BlockCell DORSAL_EMITTER = new BlockCell(0, 7, 6);
     public static final BlockCell VENTRAL_EMITTER = new BlockCell(0, 0, 6);
 
-    /** How many consoles of each role the bridge and engineering carry, by role. */
-    public static final int CONSOLES = 7;
+    /**
+     * Her two artificial-gravity generators (ADR-0079), set into the keel under the conduit trunk
+     * that feeds them: one under engineering, one under the bridge. Either one's 48-block field
+     * covers her whole deck, so losing one to a hit or a brown-out leaves the crew standing.
+     */
+    public static final List<BlockCell> GRAVITY_GENERATORS =
+            List.of(new BlockCell(0, 0, -1), new BlockCell(0, 0, 16));
+
+    /** How many consoles the bridge and engineering carry: seven station consoles and the viewer's. */
+    public static final int CONSOLES = 8;
 
     private EndeavourHull() {
     }
@@ -367,6 +417,7 @@ public final class EndeavourHull {
         ship.set(DAMAGE_CONTROL, ScenarioHulls.DAMAGE_CONTROL_CONSOLE, BlockFacing.EAST);
         ship.set(ENGINEERING, ScenarioHulls.ENGINEERING_CONSOLE, BlockFacing.WEST);
         ship.set(BRIDGE_VIEWPORT, VIEWPORT, BlockFacing.WEST);
+        ship.set(VIEWER, VIEWSCREEN_CONSOLE, BlockFacing.NORTH);
         for (int x = -SCREEN_HALF_WIDTH; x <= SCREEN_HALF_WIDTH; x++) {
             for (int y = SCREEN_LOW; y <= SCREEN_HIGH; y++) {
                 ship.set(new BlockCell(x, y, SCREEN_Z), VIEWSCREEN, BlockFacing.NORTH);
@@ -471,6 +522,9 @@ public final class EndeavourHull {
         for (int z = STERN; z <= FRONT; z++) {
             ship.set(new BlockCell(0, 1, z), CONDUIT);
         }
+        for (BlockCell generator : GRAVITY_GENERATORS) {
+            ship.set(generator, GravityGeneratorTypes.GENERATOR_BLOCK);
+        }
         // The nose spine: up the front wall behind the screen and out to the beam turret.
         for (int y = 2; y <= 3; y++) {
             ship.set(new BlockCell(0, y, FRONT), CONDUIT);
@@ -530,15 +584,37 @@ public final class EndeavourHull {
         }
         ship.set(new BlockCell(0, 6, 6), CONDUIT);
         ship.set(new BlockCell(0, 6, 5), CONDUIT);
-        // Nose fittings: the launcher, the arrays and the camera off the spine.
+        // Nose fittings: the launcher and the arrays off the spine.
         ship.set(new BlockCell(-2, 3, 23), CONDUIT);
         ship.set(new BlockCell(-1, 3, 23), CONDUIT);
         for (int x = -1; x <= 1; x++) {
             ship.set(new BlockCell(x, 4, 22), CONDUIT);
         }
-        ship.set(new BlockCell(0, 4, 21), CONDUIT);
-        ship.set(new BlockCell(0, 5, 21), CONDUIT);
         ship.set(new BlockCell(1, 3, 24), CONDUIT);
+        cameraFeeds(ship);
+    }
+
+    /**
+     * The hull cameras' feeds: each camera is an attached load, fed only by a conduit on one of its faces
+     * (ADR-0078 D6). The stern and keel cameras sit on the trunk already.
+     */
+    private static void cameraFeeds(Blueprint ship) {
+        // Bow: up the nose spine's last cell to the camera on the turret.
+        ship.set(new BlockCell(0, 4, 25), CONDUIT);
+        // Port and starboard: up the bridge wall's branch at z = 13 and out along the saucer's underside
+        // to its rim.
+        for (int side : new int[] {-1, 1}) {
+            for (int y = 4; y <= 5; y++) {
+                ship.set(new BlockCell(side * 7, y, 13), CONDUIT);
+            }
+            for (int x = 8; x <= 11; x++) {
+                ship.set(new BlockCell(side * x, 5, 13), CONDUIT);
+            }
+        }
+        // Dorsal: aft along the spine from the point-defense mount's feed.
+        for (int z = 2; z <= 4; z++) {
+            ship.set(new BlockCell(0, 6, z), CONDUIT);
+        }
     }
 
     private static void branch(Blueprint ship, int z, int fromX, int toX) {
@@ -557,7 +633,9 @@ public final class EndeavourHull {
         }
         ship.set(SURVEY_ARRAY, SensorTypes.SURVEY_ARRAY_BLOCK, BlockFacing.SOUTH);
         ship.set(SEARCH_ARRAY, SensorTypes.SEARCH_ARRAY_BLOCK, BlockFacing.SOUTH);
-        ship.set(CAMERA, HULL_CAMERA, BlockFacing.SOUTH);
+        for (CameraMount camera : CAMERAS) {
+            ship.set(camera.cell(), HULL_CAMERA, camera.facing());
+        }
         ship.set(POINT_DEFENSE, PointDefenseTypes.MOUNT_BLOCK, BlockFacing.UP);
         for (BlockCell engine : MAIN_ENGINES) {
             ship.set(engine, ThrusterTypes.MAIN_ENGINE_BLOCK, BlockFacing.NORTH);
