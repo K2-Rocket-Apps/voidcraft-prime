@@ -139,6 +139,25 @@ public final class AirlockModule implements CoscoFeature {
         return at(2, 0, 1);
     }
 
+    /**
+     * Where a hull-relative point stands in this lock's own frame: {@code u} outward from the middle of
+     * the outer door's leaves, {@code v} along the hull from the middle of the lock's first column, and
+     * {@code w} up from the top of the lock's deck — so the feet of someone standing in the lock, on
+     * the boarding pad or at the inner threshold are at {@code w = 0}, and a cell's {@code (u, v)} is
+     * its centre.
+     *
+     * @param x hull-relative x
+     * @param y hull-relative y
+     * @param z hull-relative z
+     * @return {@code {u, v, w}}
+     */
+    public double[] frameOf(double x, double y, double z) {
+        double dx = x - (anchor.x() + 0.5);
+        double dz = z - (anchor.z() + 0.5);
+        return new double[] {dx * out.stepX() + dz * out.stepZ(), dx * along.stepX() + dz * along.stepZ(),
+            y - (anchor.y() + 1.0)};
+    }
+
     /** @return the pad's cells */
     public List<BlockCell> pad() {
         List<BlockCell> cells = new ArrayList<>();

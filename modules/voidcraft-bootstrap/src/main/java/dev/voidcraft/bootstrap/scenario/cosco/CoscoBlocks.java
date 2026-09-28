@@ -14,6 +14,10 @@ import dev.voidcraft.domain.viewscreen.HullCameraTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.component.ComponentTypeId;
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.Optional;
 
 /**
  * Every block the USS Cosco generator places, in one place, with the mass Valkyrien Skies gives it.
@@ -228,6 +232,51 @@ public final class CoscoBlocks {
 
     private static BlockTypeId vanilla(String path) {
         return new BlockTypeId("minecraft", path);
+    }
+
+    /**
+     * The component type the production discovery rules author from each palette block that authors
+     * one. A scenario promises its fitting from this ({@code CoscoHull#componentCounts}), and
+     * {@code CoscoComponentTypesTest} holds every entry, and every absence, to the production rules.
+     *
+     * <p>A holder of its own: {@link Block}'s constants call this class's statics while they are made,
+     * so a map keyed by {@link Block} in this class's own initialiser would be built before them.
+     */
+    private static final class Components {
+        static final Map<Block, ComponentTypeId> MAP = new EnumMap<>(Block.class);
+
+        static {
+            MAP.put(Block.PRESSURE_DOOR, AtmosphereTypes.DOOR);
+            MAP.put(Block.BLAST_DOOR, AtmosphereTypes.DOOR);
+            MAP.put(Block.AIRLOCK_CONTROLLER, AtmosphereTypes.AIRLOCK_CONTROLLER);
+            MAP.put(Block.LIFE_SUPPORT, AtmosphereTypes.LIFE_SUPPORT);
+            MAP.put(Block.CONDUIT, PowerTypes.CONDUIT);
+            MAP.put(Block.REACTOR_CORE, PowerTypes.GENERATOR);
+            MAP.put(Block.GRAVITY_GENERATOR, GravityGeneratorTypes.GENERATOR);
+            MAP.put(Block.SHIELD_EMITTER, ShieldEmitterTypes.EMITTER);
+            MAP.put(Block.BEAM_MOUNT, WeaponTypes.BEAM_MOUNT);
+            MAP.put(Block.POINT_DEFENSE, PointDefenseTypes.MOUNT);
+            MAP.put(Block.POINT_DEFENSE_CAPITAL, PointDefenseTypes.MOUNT);
+            MAP.put(Block.LAUNCHER, LauncherTypes.LAUNCHER_MOUNT);
+            MAP.put(Block.MAGAZINE, LauncherTypes.MAGAZINE);
+            MAP.put(Block.SEARCH_ARRAY, SensorTypes.SEARCH_ARRAY);
+            MAP.put(Block.SURVEY_ARRAY, SensorTypes.SURVEY_ARRAY);
+            MAP.put(Block.MAIN_ENGINE, ThrusterTypes.MAIN_ENGINE);
+            MAP.put(Block.LIFT_ENGINE, ThrusterTypes.LIFT_ENGINE);
+            MAP.put(Block.THRUSTER, ThrusterTypes.MANEUVERING_THRUSTER);
+            MAP.put(Block.HULL_CAMERA, HullCameraTypes.HULL_CAMERA);
+            MAP.put(Block.TURBOLIFT, TurboliftTypes.TURBOLIFT);
+        }
+    }
+
+    /**
+     * The component discovery authors from a palette block.
+     *
+     * @param block the block
+     * @return its component type, or empty for a block that authors none
+     */
+    public static Optional<ComponentTypeId> componentOf(Block block) {
+        return Optional.ofNullable(Components.MAP.get(block));
     }
 
     /**

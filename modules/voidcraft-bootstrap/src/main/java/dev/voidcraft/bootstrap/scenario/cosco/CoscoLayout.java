@@ -247,6 +247,16 @@ public final class CoscoLayout {
         return Collections.unmodifiableList(airlocks);
     }
 
+    /**
+     * The great doors set into her skin — the shuttle bay's and the hangars' — each as the box its
+     * leaves fill. They open onto space, and nothing feeds their motors ({@link CoscoSystems}).
+     *
+     * @return the doors
+     */
+    public List<BlockRegion> hullDoors() {
+        return Collections.unmodifiableList(hullDoors);
+    }
+
     /** @return the stairwells, the neck's tower first */
     public List<StairwellView> stairwells() {
         return stairwells.stream().map(s -> new StairwellView(s.name(), s.lowFloor(), s.highFloor(),

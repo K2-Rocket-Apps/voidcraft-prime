@@ -1,12 +1,14 @@
 package dev.voidcraft.bootstrap.scenario.cosco;
 
 import dev.voidcraft.bootstrap.scenario.HullSource;
+import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.BlockRegion;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -29,6 +31,16 @@ import java.util.Optional;
  * systems pass routes its grid through, and dropped once the grid is planned.
  */
 public final class CoscoHull implements HullSource {
+
+    /**
+     * One block the systems pass placed.
+     *
+     * @param cell where, hull-relative
+     * @param block what
+     * @param facing which way it was placed facing, if it has a facing
+     */
+    public record SystemBlock(BlockCell cell, CoscoBlocks.Block block, Optional<BlockFacing> facing) {
+    }
 
     /**
      * A cell a drydock pylon can rise to: the world block directly beneath her hull there.
@@ -213,6 +225,41 @@ public final class CoscoHull implements HullSource {
     /** @return how many of each block she is built of */
     public Map<CoscoBlocks.Block, Long> blockCounts() {
         return Map.copyOf(counts);
+    }
+
+    /**
+     * How many components of each type the production discovery rules will author from her blocks
+     * ({@link CoscoBlocks#componentOf}): what a scenario that streams her in may wait for discovery to
+     * bring up.
+     *
+     * @return the counts, by component type
+     */
+    public Map<ComponentTypeId, Long> componentCounts() {
+        Map<ComponentTypeId, Long> byType = new LinkedHashMap<>();
+        for (CoscoBlocks.Block block : CoscoBlocks.Block.values()) {
+            long n = counts.getOrDefault(block, 0L);
+            if (n > 0) {
+                CoscoBlocks.componentOf(block).ifPresent(type -> byType.merge(type, n, Long::sum));
+            }
+        }
+        return byType;
+    }
+
+    /**
+     * Every block of one kind the systems pass placed: consoles, mounts, engines, the grid.
+     *
+     * @param block the kind
+     * @return where each one is, in the order the pass placed them
+     */
+    public List<SystemBlock> systemBlocks(CoscoBlocks.Block block) {
+        List<SystemBlock> found = new ArrayList<>();
+        for (CoscoSystems.Placed p : systems.placed()) {
+            if (p.block() == block) {
+                found.add(new SystemBlock(new BlockCell(p.x(), p.y(), p.z()), p.block(),
+                        Optional.ofNullable(p.facing())));
+            }
+        }
+        return found;
     }
 
     /**
