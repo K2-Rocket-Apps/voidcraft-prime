@@ -70,6 +70,11 @@ final class FakeScenarioStage implements ScenarioStage {
         occupants.put(region, what);
     }
 
+    /** Whatever {@link #occupy} put in a region walks off. */
+    void vacate(BlockRegion region) {
+        occupants.remove(region);
+    }
+
     /** A chunk the operator force-loaded before the scenario; a release must leave it forced. */
     void operatorForces(int chunkX, int chunkZ) {
         long packed = pack(chunkX, chunkZ);
@@ -166,6 +171,12 @@ final class FakeScenarioStage implements ScenarioStage {
             }
         }
         return Optional.empty();
+    }
+
+    @Override
+    public Optional<String> occupant(DimensionKey dimension, BlockRegion region, Optional<UUID> except) {
+        // The fake has no ships to find here either: occupants are exactly what a test put down.
+        return obstruction(dimension, region, except);
     }
 
     @Override

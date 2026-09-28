@@ -80,6 +80,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         BridgeClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.orientation.OrientationClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.transit.TurboliftClientRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.client.hangar.HangarClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClientNetworking.registerAll();
         net.minecraft.client.gui.screens.MenuScreens.register(
                 dev.voidcraft.adapter.fabric.devcommand.ScenarioPickerMenu.menuType(),

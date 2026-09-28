@@ -34,6 +34,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
 
     private final DevCommandContext ctx;
     private final DevScenarioControl scenarios;
+    private final DevHangarControl hangars;
     private final SimulationClock clock;
 
     /**
@@ -42,9 +43,31 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
      * @param clock the server run's simulation clock, which {@code timescale} reads and changes
      */
     public DevCommandGatewayImpl(DevCommandContext ctx, DevScenarioControl scenarios, SimulationClock clock) {
+        this(ctx, scenarios, DevHangarControl.NONE, clock);
+    }
+
+    /**
+     * @param ctx the live systems
+     * @param scenarios the scenario manager, which lives outside this package
+     * @param hangars the hangar service (ADR-0076), which lives outside this package
+     * @param clock the server run's simulation clock, which {@code timescale} reads and changes
+     */
+    public DevCommandGatewayImpl(DevCommandContext ctx, DevScenarioControl scenarios, DevHangarControl hangars,
+            SimulationClock clock) {
         this.ctx = Objects.requireNonNull(ctx, "ctx");
         this.scenarios = Objects.requireNonNull(scenarios, "scenarios");
+        this.hangars = Objects.requireNonNull(hangars, "hangars");
         this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    @Override
+    public List<String> hangarStatus() {
+        return translating(hangars::status);
+    }
+
+    @Override
+    public List<String> hangarAct(int bay, String action, Optional<UUID> player) {
+        return translating(() -> hangars.act(bay, action, player));
     }
 
     @Override

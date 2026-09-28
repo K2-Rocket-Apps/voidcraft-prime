@@ -191,6 +191,8 @@ public final class ProductionMaterialCatalog {
         // ADR-0079: a gravity generator is a ship system like any other, and losing it to a hit is
         // how a crew loses the deck.
         catalog.register(new BlockTypeId("voidcraft", "gravity_generator"), system);
+        // ADR-0076: a hangar console is a bridge fitting like any other console.
+        catalog.register(new BlockTypeId("voidcraft", "hangar_console"), system);
     }
 
     private static void register(

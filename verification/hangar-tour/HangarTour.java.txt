@@ -1,0 +1,1352 @@
+package dev.voidcraft.adapter.fabric.client.hangar;
+
+import dev.voidcraft.adapter.fabric.hangar.HangarMenu;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.model.hangar.HangarAction;
+import dev.voidcraft.model.hangar.HangarBayState;
+import dev.voidcraft.model.hangar.HangarPanel;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4d;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for ADR-0076's hangar procedure, from a real development client. It
+ * lives in {@code verification/hangar-tour/} as a {@code .java.txt}; {@code capture.sh} copies it in
+ * for one run and takes it out again.
+ *
+ * <p>It acts as a player. It types {@code /voidcraftdev scenario hangar}, finds the Tender's two
+ * hangar consoles from the coordinates the briefing gives, and opens them with {@code useItemOn}.
+ * It presses their keys with {@code handleInventoryButtonClick}, and only a key the panel has enabled.
+ * It boards the shuttle with LAUNCH &amp; BOARD and opens her Helm. It flies her back into the bay with
+ * the seated pilot's own {@code /helm goto} and {@code /helm autopilot hold}, then closes the Helm.
+ * It walks out through her rear hatch with the movement keys and recovers her at the console. It
+ * launches her again, is refused a recovery while she stands outside, and launches the pod once its
+ * hatch is open. Chat commands are used only where a player has no other way: the developer
+ * {@code hangar} and {@code door} commands, and {@code /helm} at the Helm. The server decides
+ * everything; the harness reads what it said, and what the client can see.
+ *
+ * <p>Every wait is bounded. A step that runs out of time says so and the tour goes on, except where
+ * nothing after it can work, in which case it stops the scenario and ends with FAILED.
+ */
+public final class HangarTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/hangar-tour");
+    private static final String TAG = "HANGARTOUR";
+    private static final String WORLD = "hangar-tour";
+
+    // The Tender (TenderHull), in her blueprint's cells: origin at the plate centre, y = 0 her deck,
+    // +Z her bow, +X port. Her shuttle bay opens astern (-Z); her pod bay is a blister to starboard.
+    private static final int[] SHUTTLE_CONSOLE = {4, 1, 3};
+    private static final int[] POD_CONSOLE = {-12, 1, 3};
+    private static final int[] SHUTTLE_DOCK = {0, 1, -8};
+    private static final int[][] POD_HATCH = {{-14, 1, 0}, {-14, 2, 0}};
+    /** Where a player stands to use each console: on the deck in front of it (its screen faces -Z). */
+    private static final double[] SHUTTLE_CONSOLE_STAND = {4.5, 1.0, 1.5};
+    private static final double[] POD_CONSOLE_STAND = {-11.5, 1.0, 2.5};
+
+    // The shuttle (ShuttleHull) is launched and docked bow out of the bay, north (-Z): her own cells
+    // (x, y, z) are turned to (-x, y, -z). These are the turned cells, relative to her hull origin.
+    private static final int[] SHUTTLE_HELM = {0, 1, -3};
+    private static final int[][] SHUTTLE_INNER_HATCH = {{0, 1, 2}, {0, 2, 2}};
+    private static final int[][] SHUTTLE_OUTER_HATCH = {{0, 1, 4}, {0, 2, 4}};
+    private static final double[] SHUTTLE_COCKPIT = {0.5, 1.0, -1.5};
+    /** In the cabin by the inner hatch: the hatch keeper's INSIDE zone. */
+    private static final double[] SHUTTLE_BY_INNER_HATCH = {0.5, 1.0, 1.5};
+    /**
+     * The lock's one cell, between the two hatches: aimed past its centre, toward the closed outer
+     * hatch, so a player who stops within 0.3 m of it stands clear of the inner hatch as it shuts.
+     */
+    private static final double[] SHUTTLE_LOCK = {0.5, 1.0, 3.6};
+    /** Astern of her outer hatch: the keeper's OUTSIDE zone, clear of her hull. */
+    private static final double[] SHUTTLE_ASTERN = {0.5, 1.0, 6.5};
+
+    // Where the camera flies for the exterior frames, in the Tender's blueprint cells.
+    private static final double[] EXTERIOR_AT = {-18, 14, -44};
+    private static final double[] EXTERIOR_LOOK = {-2, 3, -8};
+    private static final double[] INTO_THE_BAY_AT = {0.5, 6, -34};
+    private static final double[] INTO_THE_BAY_LOOK = {0.5, 3, -8};
+    private static final double[] SHUTTLE_OUTSIDE_AT = {12, 9, -48};
+    private static final double[] SHUTTLE_OUTSIDE_LOOK = {0, 2, -26};
+    private static final double[] POD_OUTSIDE_AT = {-12, 8, 18};
+    private static final double[] POD_OUTSIDE_LOOK = {-24, 1, 0};
+    /** About where a pod launched from the Tender's hatch comes down, to tell her from other ships. */
+    private static final double[] POD_EXPECTED = {-25.5, 2, 0.5};
+
+    /** How high over her docked place the shuttle is flown, so she never scrapes the deck's edge. */
+    private static final double HOVER_CLEARANCE = 1.0;
+    /**
+     * How far astern of her dock the first waypoint is. Both legs are shorter than the 20 m beyond
+     * which GO TO turns her to face her travel, so she keeps her bow out of the bay the whole way in.
+     */
+    private static final double APPROACH_LEG = 14.0;
+    /** The autopilot's own arrival: within 3 m and under 0.5 m/s (AutopilotGuidance). */
+    private static final double ARRIVAL_METRES = 3.0;
+    private static final double ARRIVAL_SPEED = 0.5;
+
+    private static final Pattern SHUTTLE_BRIEF = Pattern.compile(
+            "hangar console is against the bay's forward wall at (-?\\d+) (-?\\d+) (-?\\d+)");
+    private static final Pattern POD_BRIEF = Pattern.compile(
+            "its console is at (-?\\d+) (-?\\d+) (-?\\d+)\\..*/voidcraftdev door (\\d+) <door> open for each of doors"
+                    + " \\[([\\d, ]+)\\]");
+    private static final Pattern STATUS = Pattern.compile("bay (\\d+) '([^']+)' on ship#(\\d+): (\\w+)");
+    private static final Pattern LAUNCHED = Pattern.compile("(Shuttle|Escape Pod) launched from [^:]+: ship#(\\d+)");
+    /** What a hangar console says above the hotbar when it refuses (voidcraft.hangar.refused.* in en_us.json). */
+    private static final List<String> REFUSALS = List.of(
+            "Hangar control is offline",
+            "Hangars run only with developer commands switched on",
+            "You may not use developer hangars",
+            "This hangar console is out of service",
+            "Stand at the hangar console to use it",
+            "No hangar bay is registered near this console",
+            "The carrier cannot be read right now",
+            "This bay does not offer that",
+            "The bay's craft is not docked",
+            "The bay's craft is not out",
+            "The bay is busy",
+            "Too many craft are out on this server",
+            "The carrier is moving too fast to launch",
+            "The bay's exterior door is closed",
+            "Something is in the way outside the bay",
+            "The launch site is not loaded",
+            "The craft cannot be read right now",
+            "The craft is not inside the bay",
+            "The craft is moving too fast to recover",
+            "Someone holds the craft's Helm",
+            "Someone is aboard or standing where the shell goes",
+            "Something stands where the shell goes");
+
+    private static final List<Step> STEPS = new ArrayList<>();
+    private static final List<Reply> REPLIES = new ArrayList<>();
+    /** Where a step added now resumes if it fails: the next section that can still work without it. */
+    private static String section = "cleanup";
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int stepIndex;
+    private static boolean entered;
+    private static int stepTicks;
+    private static int mark;
+    private static int scenarioMark;
+    private static int shots;
+    private static String abort;
+
+    private static Vector3d briefShuttleConsole;
+    private static Vector3d briefPodConsole;
+    private static long carrierKey = -1;
+    private static long[] podDoors = new long[0];
+    private static int shuttleBay = -1;
+    private static int podBay = -1;
+    private static long shuttleKey = -1;
+
+    private static Frame tender;
+    private static Frame shuttle;
+    private static long podShip = -1;
+    private static Vector3d podFirst;
+
+    private static String legName = "";
+    private static Vector3d legTarget;
+    private static Vector3d lastCom;
+    private static double lastDistance = Double.NaN;
+    private static double lastSpeed = Double.NaN;
+    private static int calm;
+    private static int sends;
+    private static int sentAt;
+    private static int sentReply;
+
+    private static String exitFailure;
+    private static boolean pressed;
+    /** The reply count when a panel key was last pressed: a launch is answered over the steps after it. */
+    private static int pressMark;
+    private static int presses;
+    private static int retryAt = -1;
+    private static int pressReply;
+
+    private HangarTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(HangarTour::tick);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            String text = message.getString();
+            synchronized (REPLIES) {
+                REPLIES.add(new Reply(overlay, text));
+            }
+            for (String line : text.split("\\n")) {
+                LOGGER.info("{} reply overlay={}: {}", TAG, overlay, line);
+            }
+        });
+    }
+
+    private enum Phase { TITLE, JOIN, RUN, DONE }
+
+    private record Reply(boolean overlay, String text) {
+    }
+
+    /**
+     * One thing to do, then optionally a condition to wait for, bounded, then a pause. A critical step
+     * that fails, or any step that aborts, skips ahead to its section's {@code resume} step.
+     */
+    private record Step(String label, Consumer<Minecraft> action, Predicate<Minecraft> until, int timeout,
+            int settle, boolean critical, Consumer<Minecraft> onTimeout, String resume) {
+    }
+
+    /** Thrown by a step whose outcome leaves nothing after it able to work. */
+    private static final class Abort extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        Abort(String message) {
+            super(message);
+        }
+    }
+
+    /**
+     * A ship's blueprint frame on this client: its Valkyrien Skies id and the shipyard cell its
+     * blueprint origin sits at, so a blueprint cell is {@code origin + cell} in the level.
+     */
+    private record Frame(String name, long shipId, int ox, int oy, int oz) {
+
+        BlockPos pos(int[] cell) {
+            return new BlockPos(ox + cell[0], oy + cell[1], oz + cell[2]);
+        }
+
+        /** A blueprint point in the world, through the transform the client draws her with. */
+        Optional<Vector3d> world(Minecraft client, double x, double y, double z) {
+            return VsClientShipTransforms.renderShipToWorld(client.level, shipId)
+                    .map(matrix -> matrix.transformPosition(new Vector3d(ox + x, oy + y, oz + z)));
+        }
+
+        /** A world point in her blueprint cells, through the transform the client draws her with. */
+        Optional<Vector3d> local(Minecraft client, double x, double y, double z) {
+            return VsClientShipTransforms.renderShipToWorld(client.level, shipId)
+                    .map(matrix -> new Matrix4d(matrix).invert().transformPosition(new Vector3d(x, y, z))
+                            .sub(ox, oy, oz));
+        }
+
+        /** A world point in her blueprint cells, through her tick transform. */
+        Optional<Vector3d> localTick(Minecraft client, Vector3dc point) {
+            Ship ship = ValkyrienSkies.getShipById(client.level, shipId);
+            return ship == null ? Optional.empty()
+                    : Optional.of(ship.getWorldToShip().transformPosition(new Vector3d(point)).sub(ox, oy, oz));
+        }
+    }
+
+    /** A block found in a ship's shipyard. */
+    private record Found(long shipId, BlockPos pos) {
+    }
+
+    // ------------------------------------------------------------------ the tick
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case RUN -> {
+                if (client.player != null && client.level != null) {
+                    runStep(client);
+                }
+            }
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        log("creating a superflat creative world");
+        client.createWorldOpenFlows().createFreshLevel(WORLD,
+                new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(282L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set noon");
+        command(client, "tp @s 0 -60 0 0 0");
+        script();
+        phase = Phase.RUN;
+        waitTicks = 80;
+    }
+
+    private static void runStep(Minecraft client) {
+        if (stepIndex >= STEPS.size()) {
+            finish(client);
+            return;
+        }
+        Step step = STEPS.get(stepIndex);
+        if (!entered) {
+            entered = true;
+            stepTicks = 0;
+            mark = replyCount();
+            log("step {}", step.label());
+            try {
+                step.action().accept(client);
+            } catch (Abort stop) {
+                fail(step, stop.getMessage());
+                return;
+            } catch (RuntimeException broken) {
+                LOGGER.error("{} step {} threw", TAG, step.label(), broken);
+                fail(step, "threw " + broken);
+                return;
+            }
+            if (step.until() == null) {
+                next(client, step.settle());
+            }
+            return;
+        }
+        stepTicks++;
+        boolean done;
+        try {
+            done = step.until().test(client);
+        } catch (Abort stop) {
+            fail(step, stop.getMessage());
+            return;
+        } catch (RuntimeException broken) {
+            LOGGER.error("{} step {} threw while waiting", TAG, step.label(), broken);
+            fail(step, "threw " + broken);
+            return;
+        }
+        if (done) {
+            log("step {} done in {} ticks", step.label(), stepTicks);
+            next(client, step.settle());
+        } else if (stepTicks >= step.timeout()) {
+            log("TIMEOUT {} after {} ticks", step.label(), stepTicks);
+            if (step.onTimeout() != null) {
+                step.onTimeout().accept(client);
+            }
+            if (step.critical()) {
+                fail(step, "timed out after " + stepTicks + " ticks");
+            } else {
+                next(client, step.settle());
+            }
+        }
+    }
+
+    private static void next(Minecraft client, int settle) {
+        release(client);
+        stepIndex++;
+        entered = false;
+        waitTicks = settle;
+    }
+
+    /** Nothing more in this step's section can work: skip to where the tour can go on, and end FAILED. */
+    private static void fail(Step step, String why) {
+        release(Minecraft.getInstance());
+        if (abort == null) {
+            abort = step.label() + ": " + why;
+        }
+        int resume = indexOf(step.resume());
+        log("ABORT {}: {}; resuming at {}", step.label(), why, resume > stepIndex ? step.resume() : "the next step");
+        stepIndex = resume > stepIndex ? resume : stepIndex + 1;
+        entered = false;
+        waitTicks = 20;
+    }
+
+    private static void finish(Minecraft client) {
+        client.options.hideGui = false;
+        release(client);
+        if (abort == null) {
+            log("DONE {} shots", shots);
+        } else {
+            LOGGER.error("{} FAILED {} ({} shots)", TAG, abort, shots);
+        }
+        phase = Phase.DONE;
+    }
+
+    private static int indexOf(String label) {
+        for (int i = 0; i < STEPS.size(); i++) {
+            if (STEPS.get(i).label().equals(label)) {
+                return i;
+            }
+        }
+        return STEPS.size();
+    }
+
+    private static void act(String label, int settle, Consumer<Minecraft> action) {
+        STEPS.add(new Step(label, action, null, 0, settle, false, null, section));
+    }
+
+    private static void await(String label, int timeout, int settle, boolean critical, Consumer<Minecraft> action,
+            Predicate<Minecraft> until) {
+        await(label, timeout, settle, critical, action, until, null);
+    }
+
+    private static void await(String label, int timeout, int settle, boolean critical, Consumer<Minecraft> action,
+            Predicate<Minecraft> until, Consumer<Minecraft> onTimeout) {
+        STEPS.add(new Step(label, action, until, timeout, settle, critical, onTimeout, section));
+    }
+
+    private static void nothing(Minecraft client) {
+    }
+
+    // ------------------------------------------------------------------ the tour
+
+    private static void script() {
+        // 1. The scenario starts at once: the hangar offers no ship to pick.
+        await("scenario", 400, 60, true, client -> {
+            scenarioMark = replyCount();
+            command(client, "voidcraftdev scenario hangar");
+        }, client -> seen("Starting scenario: HANGAR").isPresent());
+        act("no-picker", 0, HangarTour::picker);
+
+        // 2. The briefing names both consoles and the pod hatch's doors; status names the bays.
+        await("briefing", 3_000, 20, true, HangarTour::nothing,
+                client -> seenSince(scenarioMark, "hangar console is against").isPresent()
+                        && seenSince(scenarioMark, "for each of doors").isPresent());
+        act("parse-briefing", 0, HangarTour::parseBriefing);
+        await("locate-tender", 400, 20, true, HangarTour::nothing, HangarTour::locateTender);
+        await("status-initial", 100, 0, false, client -> command(client, "voidcraftdev hangar status"),
+                client -> status("initial"));
+
+        // 3. The Tender from astern, both bays docked.
+        act("fly-exterior", 60, client -> camera(client, EXTERIOR_AT, EXTERIOR_LOOK));
+        shot("01-tender-exterior");
+
+        // 4. The shuttle console: LAUNCH & BOARD puts the player at her Helm once she is ready. If her
+        // round trip breaks down, the tour goes on with her second launch, which still shows the
+        // NOT_IN_BAY refusals whether she is out or not.
+        section = "round-2";
+        act("stand-shuttle-console", 40, client -> standAtConsole(client, SHUTTLE_CONSOLE_STAND, SHUTTLE_CONSOLE));
+        await("open-shuttle-console", 60, 10, true, client -> use(client, tender, SHUTTLE_CONSOLE),
+                HangarTour::hangarPanelOpen);
+        act("02-shuttle-console", 5, client -> {
+            panel(client, "shuttle-docked");
+            grab(client, "02-shuttle-console");
+        });
+        await("launch-and-board", 3_000, 20, true, client -> press(client, HangarAction.LAUNCH_AND_BOARD),
+                client -> launchSettled("Shuttle"));
+        act("launch-and-board-outcome", 0, client -> launched("Shuttle", true));
+        await("find-shuttle", 400, 20, true, HangarTour::nothing, HangarTour::locateShuttle);
+        act("where-boarded", 0, client -> where(client, "boarded", SHUTTLE_COCKPIT));
+        act("03-aboard", 5, client -> grab(client, "03-aboard"));
+
+        // 5. Her Helm: two GO TO legs, each under 20 m so she keeps her heading, then HOLD.
+        await("open-helm", 100, 60, true, client -> use(client, shuttle, SHUTTLE_HELM), HangarTour::helmOpen);
+        act("04-shuttle-helm", 10, client -> grab(client, "04-shuttle-helm"));
+        await("goto-leg-1", 400, 0, true, client -> startLeg(client, "leg-1", APPROACH_LEG),
+                client -> ordered(client, "GO TO"));
+        await("fly-leg-1", 1_800, 0, false, HangarTour::nothing, HangarTour::flying, HangarTour::legTimedOut);
+        await("goto-leg-2", 400, 0, true, client -> startLeg(client, "leg-2", 0.0),
+                client -> ordered(client, "GO TO"));
+        await("fly-leg-2", 2_400, 20, false, HangarTour::nothing, HangarTour::flying, HangarTour::legTimedOut);
+        act("05-in-the-bay-from-her-helm", 5, client -> grab(client, "05-in-the-bay-from-her-helm"));
+        await("hold", 200, 40, false, client -> {
+            sends = 0;
+            order(client, "helm autopilot hold");
+        }, client -> ordered(client, "HOLD"));
+        act("inspect-flight", 60, client -> command(client, "voidcraftdev inspect flight " + shuttleKey));
+        act("close-helm", 40, client -> close(client));
+
+        // 6. Out through her rear hatch on foot; the hatch keeper cycles the lock as she is walked up to.
+        await("walk-to-inner-hatch", 200, 0, false, HangarTour::nothing,
+                client -> walk(client, shuttle, SHUTTLE_BY_INNER_HATCH),
+                client -> exitFailed("the walk to her inner hatch did not arrive in 10 s"));
+        await("inner-hatch-open", 400, 10, false, HangarTour::nothing,
+                client -> exitFailure != null || doorsOpen(client, shuttle, SHUTTLE_INNER_HATCH),
+                client -> exitFailed("her inner hatch did not open in 20 s: " + doors(client, shuttle)));
+        await("walk-into-the-lock", 160, 0, false, HangarTour::nothing,
+                client -> exitFailure != null || walk(client, shuttle, SHUTTLE_LOCK),
+                client -> exitFailed("the walk into her lock did not arrive in 8 s"));
+        await("outer-hatch-open", 800, 10, false, HangarTour::nothing,
+                client -> exitFailure != null || doorsOpen(client, shuttle, SHUTTLE_OUTER_HATCH),
+                client -> exitFailed("her outer hatch did not open in 40 s: " + doors(client, shuttle)));
+        await("walk-out-astern", 200, 10, false, HangarTour::nothing,
+                client -> exitFailure != null || walk(client, shuttle, SHUTTLE_ASTERN),
+                client -> exitFailed("the walk out of her outer hatch did not arrive in 10 s"));
+        act("exit", 20, HangarTour::exitVerdict);
+        act("look-at-the-shuttle", 5, HangarTour::lookAtShuttle);
+        act("06-shuttle-in-the-bay", 5, client -> grab(client, "06-shuttle-in-the-bay"));
+
+        // 7. RECOVER at the bay console, once she is at rest; DOCKED again.
+        await("shuttle-at-rest", 400, 0, false, client -> {
+            lastCom = null;
+            calm = 0;
+        }, HangarTour::atRest);
+        await("walk-to-shuttle-console", 300, 20, false, HangarTour::nothing,
+                client -> exitFailure != null || walk(client, tender, SHUTTLE_CONSOLE_STAND),
+                client -> standAtConsole(client, SHUTTLE_CONSOLE_STAND, SHUTTLE_CONSOLE));
+        act("face-shuttle-console", 10, client -> lookAt(client, tender, centre(SHUTTLE_CONSOLE)));
+        await("open-shuttle-console-out", 60, 10, false, client -> use(client, tender, SHUTTLE_CONSOLE),
+                HangarTour::hangarPanelOpen);
+        act("07-shuttle-console-out", 5, client -> {
+            panel(client, "shuttle-out");
+            grab(client, "07-shuttle-console-out");
+        });
+        await("recover", 1_200, 20, false, client -> {
+            presses = 0;
+            retryAt = -1;
+            pressRecover(client);
+        }, HangarTour::recovered);
+        act("08-recovered", 5, client -> {
+            panel(client, "recovered");
+            grab(client, "08-recovered");
+        });
+        await("status-recovered", 100, 0, false, client -> command(client, "voidcraftdev hangar status"),
+                client -> status("recovered"));
+        act("close-console", 10, client -> close(client));
+        act("fly-into-the-bay", 60, client -> camera(client, INTO_THE_BAY_AT, INTO_THE_BAY_LOOK));
+        shot("09-shell-back");
+
+        // 8. LAUNCH again, and recovery is refused while she stands outside.
+        section = "pod";
+        act("round-2", 0, HangarTour::nothing);
+        act("stand-shuttle-console-again", 40,
+                client -> standAtConsole(client, SHUTTLE_CONSOLE_STAND, SHUTTLE_CONSOLE));
+        await("open-shuttle-console-again", 60, 10, false, client -> use(client, tender, SHUTTLE_CONSOLE),
+                HangarTour::hangarPanelOpen);
+        await("launch", 3_000, 20, false, client -> press(client, HangarAction.LAUNCH),
+                client -> launchSettled("Shuttle"));
+        act("launch-outcome", 0, client -> launched("Shuttle", false));
+        await("recover-outside-console", 100, 10, false, client -> press(client, HangarAction.RECOVER),
+                client -> seenOverlay("The craft is not inside the bay").isPresent());
+        act("close-shuttle-console", 10, client -> close(client));
+        await("recover-outside-command", 100, 10, false,
+                client -> command(client, "voidcraftdev hangar recover " + shuttleBay),
+                client -> seen("refused, NOT_IN_BAY").isPresent());
+        act("fly-shuttle-outside", 60, client -> camera(client, SHUTTLE_OUTSIDE_AT, SHUTTLE_OUTSIDE_LOOK));
+        shot("10-shuttle-outside");
+
+        // 9. The pod: refused with her hatch closed, launched once both leaves are open.
+        section = "cleanup";
+        act("pod", 0, HangarTour::nothing);
+        act("stand-pod-console", 40, client -> standAtConsole(client, POD_CONSOLE_STAND, POD_CONSOLE));
+        await("open-pod-console", 60, 10, true, client -> use(client, tender, POD_CONSOLE),
+                HangarTour::hangarPanelOpen);
+        act("11-pod-console-hatch-closed", 5, client -> {
+            panel(client, "pod-hatch-closed");
+            grab(client, "11-pod-console-hatch-closed");
+        });
+        await("launch-pod-hatch-closed", 100, 10, false, client -> press(client, HangarAction.LAUNCH_POD),
+                client -> seenOverlay("The bay's exterior door is closed").isPresent());
+        act("close-pod-console", 10, client -> close(client));
+        act("open-hatch-leaf-1", 20, client -> openLeaf(client, 0));
+        act("open-hatch-leaf-2", 0, client -> openLeaf(client, 1));
+        await("hatch-open", 400, 20, false, HangarTour::nothing,
+                client -> doorsOpen(client, tender, POD_HATCH),
+                client -> log("DOORS pod hatch not open after 20 s: {}", podHatch(client)));
+        act("hatch-verdict", 0, client -> log("DOORS pod hatch {}", podHatch(client)));
+        await("open-pod-console-again", 60, 10, false, client -> use(client, tender, POD_CONSOLE),
+                HangarTour::hangarPanelOpen);
+        act("12-pod-console-hatch-open", 5, client -> {
+            panel(client, "pod-hatch-open");
+            grab(client, "12-pod-console-hatch-open");
+        });
+        await("launch-pod", 3_000, 20, false, client -> press(client, HangarAction.LAUNCH_POD),
+                client -> launchSettled("Escape Pod"));
+        act("launch-pod-outcome", 0, client -> launched("Escape Pod", false));
+        act("close-pod-console-again", 10, client -> close(client));
+        await("find-pod", 200, 0, false, HangarTour::nothing, HangarTour::locatePod);
+        act("fly-pod-outside", 60, client -> camera(client, POD_OUTSIDE_AT, POD_OUTSIDE_LOOK));
+        act("pod-drift-1", 60, client -> podAt(client, "first"));
+        act("pod-drift-2", 0, client -> podAt(client, "three-seconds-later"));
+        shot("13-pod-outside");
+
+        // 10. Stop: the Tender and every craft she has out are deleted.
+        act("cleanup", 0, HangarTour::nothing);
+        await("status-before-stop", 100, 0, false, client -> command(client, "voidcraftdev hangar status"),
+                client -> status("before-stop"));
+        await("stop", 600, 60, false, client -> command(client, "voidcraftdev scenario stop"),
+                client -> seen("Cleanup complete").isPresent() || seen("Cleanup finished with").isPresent()
+                        || seen("no scenario is running").isPresent());
+        await("status-after-stop", 100, 100, false, client -> command(client, "voidcraftdev hangar status"),
+                client -> status("after-stop"));
+        act("ships-after-stop", 5, HangarTour::shipsLeft);
+        act("14-after-stop", 5, client -> grab(client, "14-after-stop"));
+    }
+
+    // ------------------------------------------------------------------ 1-2: the scenario and the briefing
+
+    private static void picker(Minecraft client) {
+        String screen = client.screen == null ? "none" : client.screen.getClass().getSimpleName();
+        String menu = client.player.containerMenu.getClass().getSimpleName();
+        boolean picker = screen.contains("ScenarioPicker") || menu.contains("ScenarioPicker");
+        log("PICKER {} screen={} menu={}", picker ? "opened" : "none", screen, menu);
+    }
+
+    private static void parseBriefing(Minecraft client) {
+        Matcher shuttleLine = seenSince(scenarioMark, "hangar console is against").map(SHUTTLE_BRIEF::matcher)
+                .filter(Matcher::find).orElseThrow(() -> new Abort("no shuttle console in the briefing"));
+        Matcher podLine = seenSince(scenarioMark, "for each of doors").map(POD_BRIEF::matcher)
+                .filter(Matcher::find).orElseThrow(() -> new Abort("no pod console or hatch in the briefing"));
+        briefShuttleConsole = new Vector3d(Double.parseDouble(shuttleLine.group(1)),
+                Double.parseDouble(shuttleLine.group(2)), Double.parseDouble(shuttleLine.group(3)));
+        briefPodConsole = new Vector3d(Double.parseDouble(podLine.group(1)), Double.parseDouble(podLine.group(2)),
+                Double.parseDouble(podLine.group(3)));
+        carrierKey = Long.parseLong(podLine.group(4));
+        String[] doors = podLine.group(5).split(",\\s*");
+        podDoors = new long[doors.length];
+        for (int i = 0; i < doors.length; i++) {
+            podDoors[i] = Long.parseLong(doors[i].trim());
+        }
+        log("BRIEFING shuttleConsole={} podConsole={} carrier=ship#{} doors={}", fmt(briefShuttleConsole),
+                fmt(briefPodConsole), carrierKey, java.util.Arrays.toString(podDoors));
+    }
+
+    /**
+     * Finds the Tender on this client: the ship whose shipyard holds a hangar console where the
+     * briefing said each one is. Her blueprint origin is then the console's cell less its blueprint
+     * cell, and both consoles must agree on it.
+     */
+    private static boolean locateTender(Minecraft client) {
+        Optional<Found> shuttleConsole = findBlock(client, briefShuttleConsole, "voidcraft:hangar_console", 2, -1);
+        Optional<Found> podConsole = findBlock(client, briefPodConsole, "voidcraft:hangar_console", 2, -1);
+        if (shuttleConsole.isEmpty() || podConsole.isEmpty()) {
+            return false;
+        }
+        Found a = shuttleConsole.get();
+        Found b = podConsole.get();
+        int[] fromShuttle = {a.pos().getX() - SHUTTLE_CONSOLE[0], a.pos().getY() - SHUTTLE_CONSOLE[1],
+                a.pos().getZ() - SHUTTLE_CONSOLE[2]};
+        int[] fromPod = {b.pos().getX() - POD_CONSOLE[0], b.pos().getY() - POD_CONSOLE[1],
+                b.pos().getZ() - POD_CONSOLE[2]};
+        Ship ship = ValkyrienSkies.getShipById(client.level, a.shipId());
+        AABBic box = ship == null ? null : ship.getShipAABB();
+        log("CARRIER vs={} shuttleConsole={} podConsole={} (vs={}) originFromShuttleConsole={} originFromPodConsole={}"
+                        + " originFromAabb={} agree={}", a.shipId(), a.pos().toShortString(), b.pos().toShortString(),
+                b.shipId(), java.util.Arrays.toString(fromShuttle), java.util.Arrays.toString(fromPod),
+                box == null ? "?" : "[" + (box.minX() + 14) + ", " + box.minY() + ", " + (box.minZ() + 18) + "]",
+                a.shipId() == b.shipId() && java.util.Arrays.equals(fromShuttle, fromPod));
+        if (a.shipId() != b.shipId() || !java.util.Arrays.equals(fromShuttle, fromPod)) {
+            throw new Abort("the two hangar consoles the briefing named are not on one hull at the Tender's cells");
+        }
+        tender = new Frame("Tender", a.shipId(), fromShuttle[0], fromShuttle[1], fromShuttle[2]);
+        return true;
+    }
+
+    /** Parses the status lines since this step began; true once both bays, or none, are listed. */
+    private static boolean status(String label) {
+        if (seen("no hangar bays are registered").isPresent()) {
+            log("STATUS {} none registered", label);
+            return true;
+        }
+        List<String> lines = new ArrayList<>();
+        boolean shuttleSeen = false;
+        boolean podSeen = false;
+        for (Reply reply : repliesSince(mark)) {
+            Matcher matcher = STATUS.matcher(reply.text());
+            if (matcher.find()) {
+                lines.add(matcher.group(1) + "|" + matcher.group(2) + "|" + matcher.group(4));
+                shuttleSeen |= "Shuttle Bay".equals(matcher.group(2));
+                podSeen |= "Pod Bay".equals(matcher.group(2));
+            }
+        }
+        if (!shuttleSeen || !podSeen) {
+            return false;
+        }
+        for (String line : lines) {
+            String[] parts = line.split("\\|");
+            int bay = Integer.parseInt(parts[0]);
+            if ("Shuttle Bay".equals(parts[1])) {
+                shuttleBay = bay;
+            } else if ("Pod Bay".equals(parts[1])) {
+                podBay = bay;
+            }
+            log("STATUS {} bay {} '{}' {}", label, bay, parts[1], parts[2]);
+        }
+        return true;
+    }
+
+    // ------------------------------------------------------------------ 4: launching and boarding
+
+    /** True once the launch last pressed for has reported: launched, failed, or refused at the console. */
+    private static boolean launchSettled(String craft) {
+        return !pressed || seenSince(pressMark, craft + " launched from").isPresent()
+                || seenSince(pressMark, "the launch failed").isPresent() || refusalSince(pressMark).isPresent();
+    }
+
+    /** What the launch last pressed for came to; the key it was answered under is the craft's. */
+    private static void launched(String craft, boolean mustBoard) {
+        Optional<String> line = seenSince(pressMark, craft + " launched from");
+        if (line.isEmpty()) {
+            String why = seenSince(pressMark, "the launch failed").or(() -> refusalSince(pressMark))
+                    .orElse(pressed ? "no answer" : "its key was not pressed");
+            log("LAUNCH {} did not launch: {}", craft, why);
+            if (mustBoard) {
+                throw new Abort("the " + craft + " did not launch: " + why);
+            }
+            return;
+        }
+        Matcher matcher = LAUNCHED.matcher(line.get());
+        long key = matcher.find() ? Long.parseLong(matcher.group(2)) : -1;
+        if ("Shuttle".equals(craft)) {
+            shuttleKey = key;
+        }
+        boolean aboard = seenSince(pressMark, "You are aboard the Shuttle at her Helm").isPresent();
+        log("LAUNCH {} out as ship#{} boarded={}", craft, key, aboard);
+        if (mustBoard && !aboard) {
+            throw new Abort("the Shuttle launched but the player was not moved aboard: "
+                    + seenSince(pressMark, "not moved aboard").orElse("no boarding line"));
+        }
+    }
+
+    /**
+     * Finds the shuttle the player was moved aboard: the ship other than the Tender with a Helm
+     * console beside the player. Her origin is the Helm's cell less its turned blueprint cell.
+     */
+    private static boolean locateShuttle(Minecraft client) {
+        Vector3d eye = new Vector3d(client.player.getX(), client.player.getEyeY(), client.player.getZ());
+        Optional<Found> helm = findBlock(client, eye, "voidcraft:helm_console", 3, tender.shipId());
+        if (helm.isEmpty()) {
+            return false;
+        }
+        Found found = helm.get();
+        shuttle = new Frame("Shuttle", found.shipId(), found.pos().getX() - SHUTTLE_HELM[0],
+                found.pos().getY() - SHUTTLE_HELM[1], found.pos().getZ() - SHUTTLE_HELM[2]);
+        Ship ship = ValkyrienSkies.getShipById(client.level, found.shipId());
+        AABBic box = ship == null ? null : ship.getShipAABB();
+        log("SHUTTLE vs={} ship#{} helm={} origin=[{}, {}, {}] aabbMinFromOrigin={}", found.shipId(), shuttleKey,
+                found.pos().toShortString(), shuttle.ox(), shuttle.oy(), shuttle.oz(), box == null ? "?"
+                        : "[" + (box.minX() - shuttle.ox()) + ", " + (box.minY() - shuttle.oy()) + ", "
+                        + (box.minZ() - shuttle.oz()) + "]");
+        return true;
+    }
+
+    // ------------------------------------------------------------------ 5: flying her back in
+
+    /**
+     * Sends her Helm a GO TO for where her centre of mass stands when she is docked, lifted by the
+     * hover clearance and moved {@code astern} metres out of the bay along its axis. Her centre of
+     * mass is what the autopilot flies to (ShipFrame.worldAnchor); docked, her hull origin sits on the
+     * bay's dock cell, so the point is the dock cell's corner plus her centre of mass from her own.
+     */
+    private static void startLeg(Minecraft client, String name, double astern) {
+        Ship craft = ValkyrienSkies.getShipById(client.level, shuttle.shipId());
+        Ship carrier = ValkyrienSkies.getShipById(client.level, tender.shipId());
+        if (craft == null || carrier == null) {
+            throw new Abort("no " + name + " waypoint: shuttle loaded=" + (craft != null) + ", Tender loaded="
+                    + (carrier != null));
+        }
+        Vector3dc com = craft.getTransform().getPositionInShip();
+        double cx = com.x() - shuttle.ox();
+        double cy = com.y() - shuttle.oy();
+        double cz = com.z() - shuttle.oz();
+        Vector3d inTender = new Vector3d(SHUTTLE_DOCK[0] + cx, SHUTTLE_DOCK[1] + cy + HOVER_CLEARANCE,
+                SHUTTLE_DOCK[2] + cz - astern);
+        legTarget = carrier.getShipToWorld().transformPosition(
+                new Vector3d(tender.ox() + inTender.x, tender.oy() + inTender.y, tender.oz() + inTender.z));
+        legName = name;
+        lastCom = null;
+        calm = 0;
+        sends = 0;
+        log("TARGET {} world={} inTender={} comFromHerOrigin={}", name, fmt(legTarget), fmt(inTender),
+                fmt(new Vector3d(cx, cy, cz)));
+        order(client, String.format(Locale.ROOT, "helm goto %.2f %.2f %.2f", legTarget.x, legTarget.y, legTarget.z));
+    }
+
+    private static String lastOrder = "";
+
+    private static void order(Minecraft client, String line) {
+        lastOrder = line;
+        sends++;
+        sentAt = stepTicks;
+        sentReply = replyCount();
+        command(client, line);
+    }
+
+    /**
+     * True once the Helm acknowledged the order. A seat that had not taken the Helm's lease yet is
+     * told so; the order is sent again a couple of seconds later, three times at most.
+     */
+    private static boolean ordered(Minecraft client, String mode) {
+        if (seenSince(sentReply, "Autopilot order sent to the Helm: " + mode).isPresent()) {
+            log("ORDER {} acknowledged after {} send(s)", lastOrder, sends);
+            return true;
+        }
+        Optional<String> refused = seenSince(sentReply, "do not hold this Helm")
+                .or(() -> seenSince(sentReply, "Sit at a Helm console"))
+                .or(() -> seenSince(sentReply, "Command refused"));
+        if (refused.isPresent() && stepTicks - sentAt >= 40 && sends < 3) {
+            log("ORDER {} refused ({}); sending it again", lastOrder, refused.get());
+            order(client, lastOrder);
+        }
+        return false;
+    }
+
+    /** Samples her once a second: distance to the leg's point, and speed over the last second. */
+    private static boolean flying(Minecraft client) {
+        if (stepTicks % 20 != 0 || legTarget == null) {
+            return false;
+        }
+        Ship craft = ValkyrienSkies.getShipById(client.level, shuttle.shipId());
+        if (craft == null) {
+            log("FLY {} t={}s the shuttle is not loaded on this client", legName, stepTicks / 20);
+            return false;
+        }
+        Vector3d com = new Vector3d(craft.getTransform().getPositionInWorld());
+        lastSpeed = lastCom == null ? Double.NaN : com.distance(lastCom);
+        lastCom = com;
+        lastDistance = com.distance(legTarget);
+        String inTender = tender.localTick(client, com).map(HangarTour::fmt).orElse("?");
+        log("FLY {} t={}s distance={} speed={} comInTender={}", legName, stepTicks / 20, num(lastDistance),
+                num(lastSpeed), inTender);
+        calm = lastDistance <= ARRIVAL_METRES && lastSpeed <= ARRIVAL_SPEED ? calm + 1 : 0;
+        if (calm >= 3) {
+            log("FLY {} ARRIVED distance={} speed={} comInTender={}", legName, num(lastDistance), num(lastSpeed),
+                    inTender);
+            return true;
+        }
+        return false;
+    }
+
+    private static void legTimedOut(Minecraft client) {
+        log("FLY {} TIMEOUT distance={} speed={}", legName, num(lastDistance), num(lastSpeed));
+    }
+
+    // ------------------------------------------------------------------ 6: out through her hatch
+
+    private static void exitFailed(String why) {
+        if (exitFailure == null) {
+            exitFailure = why;
+        }
+    }
+
+    private static void exitVerdict(Minecraft client) {
+        if (exitFailure == null) {
+            Vector3d at = shuttle.local(client, client.player.getX(), client.player.getY(), client.player.getZ())
+                    .orElse(new Vector3d(Double.NaN));
+            log("EXIT walked out through her rear hatch: now {} in her cells; hatch lines interior={} exterior={}",
+                    fmt(at), seenSince(0, "hatch: cycling to the interior for you").isPresent(),
+                    seenSince(0, "hatch: cycling to the exterior for you").isPresent());
+            return;
+        }
+        log("EXIT teleported off: {}", exitFailure);
+        standAtConsole(client, SHUTTLE_CONSOLE_STAND, SHUTTLE_CONSOLE);
+    }
+
+    private static void lookAtShuttle(Minecraft client) {
+        Ship craft = ValkyrienSkies.getShipById(client.level, shuttle.shipId());
+        if (craft != null) {
+            Vector3dc com = craft.getTransform().getPositionInWorld();
+            lookAtWorld(client, new Vector3d(com));
+        }
+    }
+
+    /** True once she has moved less than 0.1 m in a second, twice running. */
+    private static boolean atRest(Minecraft client) {
+        if (stepTicks % 20 != 0) {
+            return false;
+        }
+        Ship craft = ValkyrienSkies.getShipById(client.level, shuttle.shipId());
+        if (craft == null) {
+            return false;
+        }
+        Vector3d com = new Vector3d(craft.getTransform().getPositionInWorld());
+        double moved = lastCom == null ? Double.NaN : com.distance(lastCom);
+        lastCom = com;
+        calm = moved <= 0.1 ? calm + 1 : 0;
+        if (calm >= 2) {
+            log("REST the shuttle is at rest at {} in the Tender's cells",
+                    tender.localTick(client, com).map(HangarTour::fmt).orElse("?"));
+            return true;
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------------ 7: recovering her
+
+    private static void pressRecover(Minecraft client) {
+        presses++;
+        pressReply = replyCount();
+        press(client, HangarAction.RECOVER);
+        retryAt = pressed ? -1 : stepTicks + 20;
+    }
+
+    /**
+     * True once the recovery reported, or was refused for something waiting cannot change. A refusal
+     * a moment can clear — her Helm's lease still held, her still settling, the bay busy — is pressed
+     * again three seconds later, up to six presses, as a player would.
+     */
+    private static boolean recovered(Minecraft client) {
+        if (seen("Shuttle recovered:").isPresent()) {
+            log("RECOVER done after {} press(es)", presses);
+            return true;
+        }
+        if (retryAt >= 0) {
+            if (stepTicks < retryAt) {
+                return false;
+            }
+            if (presses >= 6) {
+                log("RECOVER gave up after {} presses", presses);
+                return true;
+            }
+            if (!(client.player.containerMenu instanceof HangarMenu)) {
+                use(client, tender, SHUTTLE_CONSOLE);
+                retryAt = stepTicks + 20;
+                return false;
+            }
+            pressRecover(client);
+            return false;
+        }
+        Optional<String> refusal = seenSince(pressReply, "the recovery failed").or(() -> refusalSince(pressReply));
+        if (refusal.isEmpty()) {
+            return false;
+        }
+        String why = refusal.get();
+        if (why.startsWith("The craft is not inside the bay") || why.startsWith("Something stands where")
+                || why.contains("the recovery failed after")) {
+            log("RECOVER refused for good after {} press(es): {}", presses, why);
+            return true;
+        }
+        log("RECOVER refused after {} press(es) ({}); pressing again in 3 s", presses, why);
+        retryAt = stepTicks + 60;
+        return false;
+    }
+
+    // ------------------------------------------------------------------ 9: the pod
+
+    private static void openLeaf(Minecraft client, int leaf) {
+        if (leaf >= podDoors.length || carrierKey < 0) {
+            log("DOORS no leaf {} to open: the briefing named {}", leaf + 1, java.util.Arrays.toString(podDoors));
+            return;
+        }
+        command(client, "voidcraftdev door " + carrierKey + " " + podDoors[leaf] + " open");
+    }
+
+    private static String podHatch(Minecraft client) {
+        int open = 0;
+        for (int[] leaf : POD_HATCH) {
+            if (doorOpen(client, tender, leaf)) {
+                open++;
+            }
+        }
+        return "open=" + open + " of " + POD_HATCH.length;
+    }
+
+    private static boolean locatePod(Minecraft client) {
+        Optional<Vector3d> expected = tender.world(client, POD_EXPECTED[0], POD_EXPECTED[1], POD_EXPECTED[2]);
+        if (expected.isEmpty()) {
+            return false;
+        }
+        Ship nearest = null;
+        double best = 20.0;
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level, box(expected.get(), 24))) {
+            if (ship.getId() == tender.shipId()) {
+                continue;
+            }
+            double distance = ship.getTransform().getPositionInWorld().distance(expected.get());
+            if (distance < best) {
+                nearest = ship;
+                best = distance;
+            }
+        }
+        if (nearest == null) {
+            return false;
+        }
+        podShip = nearest.getId();
+        log("POD vs={} {} m from where a pod comes down", podShip, num(best));
+        return true;
+    }
+
+    private static void podAt(Minecraft client, String label) {
+        Ship ship = podShip < 0 ? null : ValkyrienSkies.getShipById(client.level, podShip);
+        if (ship == null) {
+            log("POD {} not loaded on this client", label);
+            return;
+        }
+        Vector3d at = new Vector3d(ship.getTransform().getPositionInWorld());
+        String inTender = tender.localTick(client, at).map(HangarTour::fmt).orElse("?");
+        if (podFirst == null) {
+            podFirst = at;
+            log("POD {} at world={} inTender={}", label, fmt(at), inTender);
+        } else {
+            log("POD {} at world={} inTender={} moved={} m", label, fmt(at), inTender, num(at.distance(podFirst)));
+        }
+    }
+
+    // ------------------------------------------------------------------ 10: after the stop
+
+    private static void shipsLeft(Minecraft client) {
+        int count = 0;
+        Vector3d at = new Vector3d(client.player.getX(), client.player.getY(), client.player.getZ());
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level, box(at, 160))) {
+            count++;
+        }
+        log("SHIPS after stop: {} within 160 m", count);
+    }
+
+    // ------------------------------------------------------------------ what a player does
+
+    /** Right-clicks a block of a ship, on the face toward the player, as the mouse would. */
+    private static void use(Minecraft client, Frame frame, int[] cell) {
+        close(client);
+        BlockPos pos = frame.pos(cell);
+        Optional<Vector3d> eye = frame.local(client, client.player.getX(), client.player.getEyeY(),
+                client.player.getZ());
+        Direction face = Direction.NORTH;
+        if (eye.isPresent()) {
+            double dx = eye.get().x - (cell[0] + 0.5);
+            double dz = eye.get().z - (cell[2] + 0.5);
+            face = Math.abs(dx) >= Math.abs(dz) ? (dx >= 0 ? Direction.EAST : Direction.WEST)
+                    : (dz >= 0 ? Direction.SOUTH : Direction.NORTH);
+        }
+        lookAt(client, frame, centre(cell));
+        Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+        InteractionResult result = client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND,
+                new BlockHitResult(hit, face, pos, false));
+        client.player.swing(InteractionHand.MAIN_HAND);
+        log("use {} {} {} face={} block={} -> {}", frame.name(), java.util.Arrays.toString(cell), pos.toShortString(),
+                face, blockId(client, pos), result);
+    }
+
+    /** Presses one of the open hangar panel's keys, if the panel shows it enabled. */
+    private static void press(Minecraft client, HangarAction action) {
+        pressed = false;
+        pressMark = replyCount();
+        if (!(client.player.containerMenu instanceof HangarMenu menu)) {
+            log("PRESS {} no hangar panel is open", action);
+            return;
+        }
+        int index = menu.panel().actions().indexOf(action);
+        if (index < 0) {
+            log("PRESS {} is not on the '{}' panel: {}", action, menu.panel().bay(), menu.panel().actions());
+            return;
+        }
+        HangarBayState live = menu.liveState();
+        boolean enabled = action.launches() ? live == HangarBayState.DOCKED : live == HangarBayState.OUT;
+        if (!enabled) {
+            log("PRESS {} not pressed: its key is disabled while the bay is {}", action, live);
+            return;
+        }
+        client.gameMode.handleInventoryButtonClick(menu.containerId, index);
+        pressed = true;
+        log("PRESS {} (key {}) on '{}' while {}", action, index, menu.panel().bay(), live);
+    }
+
+    private static boolean hangarPanelOpen(Minecraft client) {
+        return client.player.containerMenu instanceof HangarMenu;
+    }
+
+    private static boolean helmOpen(Minecraft client) {
+        return client.screen != null && client.screen.getClass().getSimpleName().startsWith("Helm");
+    }
+
+    private static void panel(Minecraft client, String label) {
+        if (client.player.containerMenu instanceof HangarMenu menu) {
+            HangarPanel shown = menu.panel();
+            log("PANEL {} bay='{}' kind={} state={} live={} actions={} lines={}", label, shown.bay(), shown.kind(),
+                    shown.state(), menu.liveState(), shown.actions(), shown.lines());
+        } else {
+            log("PANEL {} none open: menu={} screen={}", label, client.player.containerMenu.getClass().getSimpleName(),
+                    client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+        }
+    }
+
+    private static void close(Minecraft client) {
+        if (client.screen != null || client.player.containerMenu != client.player.inventoryMenu) {
+            client.player.closeContainer();
+        }
+    }
+
+    /** Stands on the Tender's deck in front of a console, facing it. */
+    private static void standAtConsole(Minecraft client, double[] feet, int[] console) {
+        close(client);
+        land(client);
+        tp(client, tender, feet, centre(console));
+    }
+
+    /** Flies up to a camera point outside the Tender, as a creative player can. */
+    private static void camera(Minecraft client, double[] at, double[] look) {
+        close(client);
+        client.player.getAbilities().flying = true;
+        client.player.onUpdateAbilities();
+        tp(client, tender, at, look);
+    }
+
+    private static void land(Minecraft client) {
+        if (client.player.getAbilities().flying) {
+            client.player.getAbilities().flying = false;
+            client.player.onUpdateAbilities();
+        }
+    }
+
+    /** Three steps: the HUD off, the frame, the HUD back on. */
+    private static void shot(String name) {
+        act("hud-off-" + name, 5, client -> client.options.hideGui = true);
+        act(name, 5, client -> grab(client, name));
+        act("hud-on-" + name, 5, client -> client.options.hideGui = false);
+    }
+
+    private static void tp(Minecraft client, Frame frame, double[] feet, double[] look) {
+        Optional<Vector3d> from = frame.world(client, feet[0], feet[1], feet[2]);
+        Optional<Vector3d> to = frame.world(client, look[0], look[1], look[2]);
+        if (from.isEmpty() || to.isEmpty()) {
+            log("no transform for the {}", frame.name());
+            return;
+        }
+        double[] angles = angles(from.get().x, from.get().y + 1.62, from.get().z, to.get());
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", from.get().x, from.get().y,
+                from.get().z, angles[0], angles[1]));
+    }
+
+    private static void lookAt(Minecraft client, Frame frame, double[] point) {
+        frame.world(client, point[0], point[1], point[2]).ifPresent(at -> lookAtWorld(client, at));
+    }
+
+    private static void lookAtWorld(Minecraft client, Vector3d at) {
+        double[] angles = angles(client.player.getX(), client.player.getEyeY(), client.player.getZ(), at);
+        client.player.setYRot((float) angles[0]);
+        client.player.setXRot((float) angles[1]);
+    }
+
+    /**
+     * One tick of walking toward a point on a ship's deck with the movement keys; true on arrival.
+     * Auto-jump cannot see a ship's blocks, so a step is jumped by hand when the block ahead is solid
+     * and there is headroom over it, as PlayerDriver does.
+     */
+    private static boolean walk(Minecraft client, Frame frame, double[] target) {
+        Optional<Vector3d> to = frame.world(client, target[0], target[1], target[2]);
+        if (to.isEmpty()) {
+            return false;
+        }
+        double dx = to.get().x - client.player.getX();
+        double dz = to.get().z - client.player.getZ();
+        if (Math.sqrt(dx * dx + dz * dz) < 0.3) {
+            release(client);
+            Vector3d at = frame.local(client, client.player.getX(), client.player.getY(), client.player.getZ())
+                    .orElse(new Vector3d(Double.NaN));
+            log("WALK arrived at {} in the {}'s cells (target {})", fmt(at), frame.name(),
+                    java.util.Arrays.toString(target));
+            return true;
+        }
+        close(client);
+        client.player.setYRot((float) Math.toDegrees(Math.atan2(-dx, dz)));
+        client.player.setXRot(10.0f);
+        client.options.keyUp.setDown(true);
+        client.options.keySprint.setDown(false);
+        boolean jump = false;
+        Optional<Vector3d> here = frame.local(client, client.player.getX(), client.player.getY(), client.player.getZ());
+        if (client.player.onGround() && client.player.horizontalCollision && here.isPresent()) {
+            Vector3d at = here.get();
+            double ax = target[0] - at.x;
+            double az = target[2] - at.z;
+            double length = Math.max(1e-6, Math.sqrt(ax * ax + az * az));
+            int fx = (int) Math.floor(at.x + ax / length * 0.7);
+            int fz = (int) Math.floor(at.z + az / length * 0.7);
+            int fy = (int) Math.floor(at.y + 0.01);
+            int cx = (int) Math.floor(at.x);
+            int cz = (int) Math.floor(at.z);
+            jump = solid(client, frame, fx, fy, fz) && !solid(client, frame, fx, fy + 1, fz)
+                    && !solid(client, frame, fx, fy + 2, fz) && !solid(client, frame, cx, fy + 2, cz);
+        }
+        client.options.keyJump.setDown(jump);
+        return false;
+    }
+
+    private static void release(Minecraft client) {
+        if (client == null || client.options == null) {
+            return;
+        }
+        client.options.keyUp.setDown(false);
+        client.options.keyJump.setDown(false);
+        client.options.keyShift.setDown(false);
+    }
+
+    private static boolean solid(Minecraft client, Frame frame, int x, int y, int z) {
+        BlockPos pos = frame.pos(new int[] {x, y, z});
+        return !client.level.getBlockState(pos).getCollisionShape(client.level, pos).isEmpty();
+    }
+
+    private static boolean doorOpen(Minecraft client, Frame frame, int[] cell) {
+        BlockState state = client.level.getBlockState(frame.pos(cell));
+        return state.hasProperty(BlockStateProperties.OPEN) && state.getValue(BlockStateProperties.OPEN);
+    }
+
+    private static boolean doorsOpen(Minecraft client, Frame frame, int[][] cells) {
+        for (int[] cell : cells) {
+            if (!doorOpen(client, frame, cell)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String doors(Minecraft client, Frame frame) {
+        return String.format(Locale.ROOT, "inner %s/%s outer %s/%s (%s)", doorOpen(client, frame, SHUTTLE_INNER_HATCH[0]),
+                doorOpen(client, frame, SHUTTLE_INNER_HATCH[1]), doorOpen(client, frame, SHUTTLE_OUTER_HATCH[0]),
+                doorOpen(client, frame, SHUTTLE_OUTER_HATCH[1]), blockId(client, frame.pos(SHUTTLE_OUTER_HATCH[0])));
+    }
+
+    /** Logs where the player stands in a ship's blueprint cells, against where they should be. */
+    private static void where(Minecraft client, String label, double[] expected) {
+        Optional<Vector3d> at = shuttle.local(client, client.player.getX(), client.player.getY(), client.player.getZ());
+        if (at.isEmpty()) {
+            log("WHERE {} no transform for the Shuttle", label);
+            return;
+        }
+        double dx = at.get().x - expected[0];
+        double dz = at.get().z - expected[2];
+        log("WHERE {} inShuttle={} expected={} horizontalOffset={} heightOffset={}", label, fmt(at.get()),
+                java.util.Arrays.toString(expected), num(Math.sqrt(dx * dx + dz * dz)), num(at.get().y - expected[1]));
+    }
+
+    // ------------------------------------------------------------------ plumbing
+
+    /**
+     * The block with a given id in any ship's shipyard near a world point, other than one ship: the
+     * cell nearest the point, within {@code radius} cells of where the point lands in each shipyard.
+     */
+    private static Optional<Found> findBlock(Minecraft client, Vector3dc near, String id, int radius, long except) {
+        Found best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level, box(near, 24))) {
+            if (ship.getId() == except) {
+                continue;
+            }
+            Vector3d inShip = ship.getWorldToShip().transformPosition(new Vector3d(near));
+            BlockPos centre = BlockPos.containing(inShip.x, inShip.y, inShip.z);
+            for (BlockPos pos : BlockPos.betweenClosed(centre.offset(-radius, -radius, -radius),
+                    centre.offset(radius, radius, radius))) {
+                if (!id.equals(blockId(client, pos))) {
+                    continue;
+                }
+                double distance = Vec3.atCenterOf(pos).distanceToSqr(inShip.x, inShip.y, inShip.z);
+                if (distance < bestDistance) {
+                    best = new Found(ship.getId(), pos.immutable());
+                    bestDistance = distance;
+                }
+            }
+        }
+        return Optional.ofNullable(best);
+    }
+
+    private static AABBd box(Vector3dc at, double half) {
+        return new AABBd(at.x() - half, at.y() - half, at.z() - half, at.x() + half, at.y() + half, at.z() + half);
+    }
+
+    private static String blockId(Minecraft client, BlockPos pos) {
+        return BuiltInRegistries.BLOCK.getKey(client.level.getBlockState(pos).getBlock()).toString();
+    }
+
+    private static double[] centre(int[] cell) {
+        return new double[] {cell[0] + 0.5, cell[1] + 0.5, cell[2] + 0.5};
+    }
+
+    private static double[] angles(double x, double y, double z, Vector3dc look) {
+        double dx = look.x() - x;
+        double dy = look.y() - y;
+        double dz = look.z() - z;
+        return new double[] {Math.toDegrees(Math.atan2(-dx, dz)),
+                Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)))};
+    }
+
+    private static int replyCount() {
+        synchronized (REPLIES) {
+            return REPLIES.size();
+        }
+    }
+
+    private static List<Reply> repliesSince(int index) {
+        synchronized (REPLIES) {
+            return new ArrayList<>(REPLIES.subList(Math.min(index, REPLIES.size()), REPLIES.size()));
+        }
+    }
+
+    /** The first reply since this step began that contains a piece of text. */
+    private static Optional<String> seen(String needle) {
+        return seenSince(mark, needle);
+    }
+
+    private static Optional<String> seenSince(int index, String needle) {
+        return repliesSince(index).stream().map(Reply::text).filter(text -> text.contains(needle)).findFirst();
+    }
+
+    /** The first message above the hotbar since this step began that starts with a piece of text. */
+    private static Optional<String> seenOverlay(String prefix) {
+        return repliesSince(mark).stream().filter(Reply::overlay).map(Reply::text)
+                .filter(text -> text.startsWith(prefix)).findFirst();
+    }
+
+    /** The first console refusal shown above the hotbar since a reply index. */
+    private static Optional<String> refusalSince(int index) {
+        return repliesSince(index).stream().filter(Reply::overlay).map(Reply::text)
+                .filter(text -> REFUSALS.stream().anyMatch(text::startsWith)).findFirst();
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+            log("command /{}", command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shots++;
+        log("shot {}", name);
+    }
+
+    private static void log(String format, Object... args) {
+        LOGGER.info(TAG + " " + format, args);
+    }
+
+    private static String fmt(Vector3dc v) {
+        return String.format(Locale.ROOT, "(%.2f, %.2f, %.2f)", v.x(), v.y(), v.z());
+    }
+
+    private static String num(double value) {
+        return Double.isNaN(value) ? "?" : String.format(Locale.ROOT, "%.2f", value);
+    }
+}
