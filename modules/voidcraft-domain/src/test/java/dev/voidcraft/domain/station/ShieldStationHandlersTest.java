@@ -207,6 +207,7 @@ class ShieldStationHandlersTest {
                 new dev.voidcraft.domain.pointdefense.PointDefenseSystem(
                         components, allocation, projectiles, weaponPorts);
         bus.register(new PointDefenseModeHandler(components, pointDefense));
+        bus.register(new ViewerRequestHandler(new dev.voidcraft.domain.viewscreen.ViewerSelectionBook()));
         bus.start();
 
         ship = admit();

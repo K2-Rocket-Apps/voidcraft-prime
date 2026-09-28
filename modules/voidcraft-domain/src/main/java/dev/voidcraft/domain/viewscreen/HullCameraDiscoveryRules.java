@@ -5,6 +5,7 @@ import dev.voidcraft.domain.component.DiscoveredComponent;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
+import dev.voidcraft.model.space.BlockFacingAxes;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.topology.InvalidationTopic;
 import java.util.Optional;
@@ -17,9 +18,10 @@ public final class HullCameraDiscoveryRules {
     public static final ComponentHealth DEFAULT_HEALTH = new ComponentHealth(100, 100);
 
     /**
-     * The discovery sample contract deliberately has no block-state payload, so this is only the
-     * component record's stable fallback. The placed block's synchronized {@code FACING} property
-     * remains the renderer's actual ship-local view axis; see ADR-0046.
+     * The axis a camera sampled without a facing is authored with. A placed camera always has one
+     * ({@code BlockSample.facing}, ADR-0046 D1): its six-way {@code FACING} is its optical axis, and
+     * that axis names the hull sector the viewer files it under (ADR-0078 D1). Only a fixture that
+     * places the block with no state reaches this.
      */
     public static final ModelVector DEFAULT_FORWARD = new ModelVector(0, 0, -1);
 
@@ -37,7 +39,8 @@ public final class HullCameraDiscoveryRules {
         catalog.register(HullCameraTypes.HULL_CAMERA_BLOCK, HullCameraTypes.HULL_CAMERA, TOPICS,
                 sample -> Optional.of(new DiscoveredComponent(
                         HullCameraTypes.HULL_CAMERA,
-                        new ComponentPlacement(sample.cell(), DEFAULT_FORWARD),
+                        new ComponentPlacement(sample.cell(),
+                                sample.facing().map(BlockFacingAxes::shipLocalAxis).orElse(DEFAULT_FORWARD)),
                         DEFAULT_HEALTH,
                         ComponentOperatingState.OPERATIONAL,
                         Optional.empty())));

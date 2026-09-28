@@ -254,6 +254,9 @@ final class ScenarioHarness {
             };
 
     final FakeShipWorld world = new FakeShipWorld();
+    /** The main viewer's per-ship selections, as the live server composes them (ADR-0078). */
+    final dev.voidcraft.domain.viewscreen.ViewerSelectionBook viewerSelections =
+            new dev.voidcraft.domain.viewscreen.ViewerSelectionBook();
     final BoundedCausalJournal journal = new BoundedCausalJournal(CausalJournalLimits.patrol());
     final ComponentRegistry registry;
     final IncrementalComponentDiscovery discovery;
@@ -571,6 +574,7 @@ final class ScenarioHarness {
                 ObserverDirectory.ofLedger(knowledge), targetSolutions, targetDesignations));
         stationBus.register(new EwarModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetReleaseHandler(ObserverDirectory.ofLedger(knowledge), targetDesignations));
+        stationBus.register(new dev.voidcraft.domain.station.ViewerRequestHandler(viewerSelections));
         stationBus.start();
         SensorObserverSync observers = new SensorObserverSync(
                 knowledge, stationProtocol, world.directory(), SharePolicy.CREW);
@@ -606,7 +610,7 @@ final class ScenarioHarness {
                 ship -> InterferenceBand.NONE), () -> world.tick().tick());
         bridgeAlerts = bridgeAlertEntries.withConditionLevel(shipConditions::level);
         bridgeStatus = new BridgeStatusSourceImpl(reactors, helm, registry, bridgeAlerts,
-                HullCameraPowerPort.ofAllocation(allocation), knowledge, targetDesignations);
+                HullCameraPowerPort.ofAllocation(allocation), knowledge, targetDesignations, viewerSelections);
         alertConditions = new ShipAlertConditions(shipConditions);
 
         systems = new ScenarioSystems(

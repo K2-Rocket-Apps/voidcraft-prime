@@ -27,6 +27,8 @@ import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.viewscreen.ViewerRequest;
+import dev.voidcraft.model.viewscreen.ViewerStatus;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
@@ -77,13 +79,23 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     /** Tactical's status array size: this console's readout is per observer, not per hull. */
     public static final int TACTICAL_STATUS_SIZE = 2;
     /**
-     * The width of the one status array every console's menu syncs, sized to the widest role.
+     * The width of the one status array every console's menu syncs: the widest role's words, then the
+     * main viewer's ({@link #VIEWER_IDX}).
      *
-     * <p>One array serves all three roles because one block entity class does, and a menu must add
-     * as many data slots as the array it is handed really has: a client menu with fewer would be
-     * asked to set a slot it does not own the first time a trailing field changed.
+     * <p>One array serves every role because one block entity class does, and a menu must add as many
+     * data slots as the array it is handed really has: a client menu with fewer would be asked to set a
+     * slot it does not own the first time a trailing field changed.
      */
-    public static final int STATUS_SIZE = HELM_STATUS_SIZE;
+    public static final int STATUS_SIZE = HELM_STATUS_SIZE + ViewerStatus.WORDS;
+
+    /**
+     * Where the ship's main-viewer status starts, on every console (ADR-0078 D4): the
+     * {@link ViewerStatus#WORDS} words after the widest role's own. Every console carries them, so any
+     * console page can host the viewer's controls — the viewscreen console and the Captain's Viewer page
+     * today, Helm and Tactical when they adopt the panel — and read what the screens show from its own
+     * menu. They name views and sectors, never a component or a ship.
+     */
+    public static final int VIEWER_IDX = HELM_STATUS_SIZE;
 
     public static final int IDX_PRESENT = 0;
     public static final int ENG_IDX_MODE = 1;
@@ -349,8 +361,18 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                         // block-state replication to every nearby player, crew or not.
                         updateAlertLight(source.shipAlertLevel(shipKey));
                     }
+                    writeViewer(source, shipKey);
                 }),
                 this::clearData);
+    }
+
+    /** The ship's main viewer, on every console (ADR-0078 D4). */
+    private void writeViewer(BridgeStatusSource source, ShipKey shipKey) {
+        int[] words = new int[ViewerStatus.WORDS];
+        source.viewerStatus(shipKey).write(words, 0);
+        for (int index = 0; index < words.length; index++) {
+            data.set(VIEWER_IDX + index, words[index]);
+        }
     }
 
     private void writeEngineering(BridgeStatusSource source, ShipKey shipKey) {
@@ -392,7 +414,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         for (int index = 0; index < TACTICAL_STATUS_SIZE && index < values.length; index++) {
             data.set(index, values[index]);
         }
-        for (int index = TACTICAL_STATUS_SIZE; index < STATUS_SIZE; index++) {
+        for (int index = TACTICAL_STATUS_SIZE; index < HELM_STATUS_SIZE; index++) {
             data.set(index, 0);
         }
         updateAlertLight(values.length > TAC_IDX_SHIP_ALERT ? values[TAC_IDX_SHIP_ALERT] : 0);
@@ -530,7 +552,17 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         }
         TickStamp now = tick(serverLevel);
         Optional<CommandAcknowledgement> acknowledgement;
-        if (role.equals(StationRoles.ENGINEERING)) {
+        Optional<ViewerRequest> viewerRequest = ViewerButtons.requestOf(buttonId);
+        if (viewerRequest.isPresent()) {
+            // The main viewer's controls are the same ids on every console (ADR-0078 D3). The pipeline
+            // decides whether this seat may use them: its role's VIEWSCREEN domain and its own lease.
+            acknowledgement = Optional.of(gateway.submit(
+                    new CommandEnvelope(
+                            session.get(), NEXT_SEQUENCE.incrementAndGet(), StationCommandKinds.VIEWSCREEN_REQUEST_VIEW,
+                            handle.get(), host.station().orElseThrow(), CommandTarget.NONE,
+                            new CommandPayload.ViewerRequestPayload(viewerRequest.orElseThrow())),
+                    now));
+        } else if (role.equals(StationRoles.ENGINEERING)) {
             acknowledgement = handleReactorButton(gateway, session.get(), handle.get(), buttonId, now);
         } else if (role.equals(StationRoles.HELM)) {
             acknowledgement = handleHelmButton(gateway, session.get(), handle.get(), buttonId, now);
@@ -936,6 +968,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return "block.voidcraft.captain_console";
         } else if (role.equals(StationRoles.DAMAGE_CONTROL)) {
             return "block.voidcraft.damage_control_console";
+        } else if (role.equals(StationRoles.VIEWSCREEN)) {
+            return "block.voidcraft.viewscreen_console";
         }
         return "block.voidcraft.helm_console";
     }
@@ -952,6 +986,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return new CaptainConsoleMenu(syncId, inventory, data, this);
         } else if (role.equals(StationRoles.DAMAGE_CONTROL)) {
             return new DamageControlConsoleMenu(syncId, inventory, data, this);
+        } else if (role.equals(StationRoles.VIEWSCREEN)) {
+            return new ViewscreenConsoleMenu(syncId, inventory, data, this);
         }
         return new HelmConsoleMenu(syncId, inventory, data, this);
     }

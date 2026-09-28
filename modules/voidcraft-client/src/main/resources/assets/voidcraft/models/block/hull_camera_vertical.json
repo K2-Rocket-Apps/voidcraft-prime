@@ -1,0 +1,7 @@
+{
+  "parent": "block/orientable_vertical",
+  "textures": {
+    "front": "voidcraft:block/viewport_front",
+    "side": "voidcraft:block/viewport_side"
+  }
+}

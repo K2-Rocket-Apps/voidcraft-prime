@@ -210,6 +210,19 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * One press on the main viewer's controls (ADR-0078 D3). The ship is the envelope's own and the
+     * target is {@link CommandTarget#NONE}: a ship has one main viewer. Every constant is a legal
+     * request, so the shape check is only that one is named.
+     *
+     * @param request the press
+     */
+    record ViewerRequestPayload(dev.voidcraft.model.viewscreen.ViewerRequest request) implements CommandPayload {
+        public ViewerRequestPayload {
+            Objects.requireNonNull(request, "request");
+        }
+    }
+
+    /**
      * A weapon mount's requested fire direction, in the mount's own ship-local space. The mount is
      * named by the envelope's target, not here, matching every other component-targeted payload.
      *

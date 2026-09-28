@@ -36,7 +36,7 @@ public final class TruthReduction {
     public static final double RANGE_SCALE_METRES = 4096.0;
 
     /** Top of the size scale a size band is bucketed against, in metres. */
-    public static final double SIZE_SCALE_METRES = 512.0;
+    public static final double SIZE_SCALE_METRES = DisclosureMatrix.SIZE_SCALE_METRES;
 
     private TruthReduction() {
     }

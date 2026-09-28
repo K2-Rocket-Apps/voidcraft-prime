@@ -142,6 +142,14 @@ public final class DisclosureMatrix {
         return "a " + value.getClass().getSimpleName();
     }
 
+    /**
+     * The top of the scale {@link KnowledgeField#SIZE_BAND} is bucketed against, in metres of largest
+     * hull dimension: bucket {@code b} of {@code n} is {@code [b, b + 1) × 512 / n} metres. Named here, in
+     * the contract every reader shares, so a client that sizes a bracket from the band reads the same
+     * scale the server bucketed with (ADR-0078 D5).
+     */
+    public static final double SIZE_SCALE_METRES = 512.0;
+
     /** Buckets a wide, sort-a-contact-list disclosure uses. */
     public static final int COARSE_BUCKETS = 4;
 

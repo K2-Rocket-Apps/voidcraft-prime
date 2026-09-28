@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 class ViewscreenBlockRegistrationTest {
 
     @Test
-    @DisplayName("hull camera and viewscreen have stable content ids and block declarations")
+    @DisplayName("hull camera, viewscreen and viewscreen console have stable content ids and block declarations")
     void physicalViewContentIsDeclared() {
         assertEquals("voidcraft:hull_camera", BridgeIds.HULL_CAMERA.toString());
         assertEquals("voidcraft:viewscreen", BridgeIds.VIEWSCREEN.toString());
@@ -36,6 +36,13 @@ class ViewscreenBlockRegistrationTest {
                 "the physical camera must be registered as a placeable block");
         assertTrue(registrations.contains("Registry.register(BuiltInRegistries.BLOCK, BridgeIds.VIEWSCREEN,"),
                 "the physical screen must be registered as a placeable block");
+        // ADR-0078 D8: the main viewer's own console.
+        assertEquals("voidcraft:viewscreen_console", BridgeIds.VIEWSCREEN_CONSOLE.toString());
+        assertTrue(registrations.contains(
+                "Registry.register(BuiltInRegistries.BLOCK, BridgeIds.VIEWSCREEN_CONSOLE, VIEWSCREEN_CONSOLE_BLOCK);"),
+                "the viewscreen console must be registered as a placeable block");
+        assertTrue(registrations.contains("BridgeIds.VIEWSCREEN_CONSOLE, ViewscreenConsoleMenu::new"),
+                "the viewscreen console must open its own menu");
         assertTrue(sourceOf(
                 "modules", "voidcraft-bootstrap", "src", "main", "java",
                 "dev", "voidcraft", "bootstrap", "VoidcraftBootstrap.java")

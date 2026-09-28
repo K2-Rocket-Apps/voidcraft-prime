@@ -27,6 +27,7 @@ public final class ConsoleScreens {
                 || screen instanceof ScienceConsoleScreen
                 || screen instanceof CaptainConsoleScreen
                 || screen instanceof DamageControlConsoleScreen
-                || screen instanceof BridgeViewportScreen;
+                || screen instanceof BridgeViewportScreen
+                || screen instanceof dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenConsoleScreen;
     }
 }
