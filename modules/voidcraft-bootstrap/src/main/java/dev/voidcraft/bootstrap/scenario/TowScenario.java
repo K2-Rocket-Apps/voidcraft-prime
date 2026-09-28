@@ -34,7 +34,8 @@ import java.util.function.Predicate;
  * (ADR-0072, issue #278).
  *
  * <p>The <i>Tug</i> carries three placed tractor emitters — astern, ahead and to port — two reactor
- * cores, maneuvering thrusters fore and aft, and Helm, Tactical and Engineering consoles. Around it
+ * cores, two main engines and maneuvering thrusters astern and a pair at the bow, and Helm, Tactical
+ * and Engineering consoles. Around it
  * stand the three things a beam meets:
  *
  * <ol>
@@ -132,7 +133,8 @@ public final class TowScenario implements ScenarioDefinition {
         steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, TUG, r -> r.context().requireSite().cell(0, 1, 0),
                 (r, ship) -> ship.plateCentre(), (r, ship) -> tug(),
                 ScenarioBuild.fitted(List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING),
-                        TractorTypes.EMITTER, 3, PowerTypes.GENERATOR, 2, ThrusterTypes.MANEUVERING_THRUSTER, 6)));
+                        TractorTypes.EMITTER, 3, PowerTypes.GENERATOR, 2, ThrusterTypes.MANEUVERING_THRUSTER, 6,
+                        ThrusterTypes.MAIN_ENGINE, 2)));
         steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, DRONE,
                 r -> r.context().requireSite().cell(0, 1, DRONE_DZ),
                 (r, ship) -> ship.plateCentre(), (r, ship) -> drone(), ScenarioBuild.fitted(List.of())));
@@ -217,8 +219,9 @@ public final class TowScenario implements ScenarioDefinition {
                             100.0 * link.get().strain() / link.get().strainLimit()));
                     return StepOutcome.DONE;
                 },
-                r -> String.format(Locale.ROOT, "%s has moved %.1f m", DRONE,
-                        CombatSteps.distance(anchor(r, drone), mark.at))));
+                r -> String.format(Locale.ROOT, "%s has moved %.1f m; %s", DRONE,
+                        CombatSteps.distance(anchor(r, drone), mark.at),
+                        describe(r.context(), tug, TUG_STERN_EMITTER))));
         steps.add(engage("tow-push", tug, TUG_STERN_EMITTER, "stern", TractorMode.PUSH, drone,
                 Expect.ended(TractorFaultCode.PUSHED_CLEAR), tally));
         steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "outcome", "tally the tow", r -> r.outcome(
@@ -320,7 +323,7 @@ public final class TowScenario implements ScenarioDefinition {
                     }
                     return StepOutcome.CONTINUE;
                 },
-                r -> describe(r.context(), side, emitterCell));
+                r -> describe(r.context(), side, emitterCell) + "; " + r.context().crew().drainReport(press.value));
     }
 
     private static void recordEnd(ScenarioRun r, CrewedShip side, CrewedShip target, String which, Expect expect,
@@ -362,7 +365,7 @@ public final class TowScenario implements ScenarioDefinition {
                     r.beat(side + ": gunner sets the " + which + " beam to " + permille / 10 + " % strength");
                     return StepOutcome.DONE;
                 },
-                r -> describe(r.context(), side, emitterCell));
+                r -> describe(r.context(), side, emitterCell) + "; " + r.context().crew().drainReport(press.value));
     }
 
     /**
@@ -414,17 +417,20 @@ public final class TowScenario implements ScenarioDefinition {
                             + " pilot presses ALL STOP", tug, corvette, tally.brokeAtMetres));
                     return StepOutcome.DONE;
                 },
-                r -> describe(r.context(), tug, TUG_BOW_EMITTER));
+                r -> describe(r.context(), tug, TUG_BOW_EMITTER) + "; "
+                        + r.context().crew().drainReport(forward.value));
     }
 
     /** The ship's pilot presses All Stop and the step waits for the hull to come to rest. */
     static ScenarioStep settle(String label, CrewedShip side) {
+        ScenarioBuild.Holder<CrewAction> stop = new ScenarioBuild.Holder<>();
         return ScenarioStep.of(ScenarioLifecycle.RUNNING, label, side + " to come to rest", 1_200,
-                r -> r.context().crew().helm(side.pilot(), HelmManeuvers.ALL_STOP),
+                r -> stop.value = r.context().crew().helm(side.pilot(), HelmManeuvers.ALL_STOP),
                 r -> new ScenarioReadouts(r.context().systems()).speed(side.ship(r.context())) < 0.3
                         ? StepOutcome.DONE : StepOutcome.CONTINUE,
-                r -> String.format(Locale.ROOT, "%s is still moving at %.2f m/s", side,
-                        new ScenarioReadouts(r.context().systems()).speed(side.ship(r.context()))));
+                r -> String.format(Locale.ROOT, "%s is still moving at %.2f m/s; %s", side,
+                        new ScenarioReadouts(r.context().systems()).speed(side.ship(r.context())),
+                        r.context().crew().drainReport(stop.value)));
     }
 
     // ------------------------------------------------------------------ reads
@@ -459,11 +465,21 @@ public final class TowScenario implements ScenarioDefinition {
         return emitter(ctx, side, cell).flatMap(TractorViews.Emitter::link);
     }
 
+    /**
+     * One emitter as a timed-out step reports it: its power and heat, any engage still pending, and its
+     * link — the beam's own length beside the length the reel commands, and the force the beam is
+     * pulling with beside the most it may, which together tell a reel that has finished with a hull
+     * that did not follow (ADR-0072 D13) from a mode that never changed.
+     */
     private static String describe(ScenarioContext ctx, CrewedShip side, BlockCell cell) {
         return emitter(ctx, side, cell).map(emitter -> "emitter " + emitter.state() + ", served "
                 + emitter.servedWatts() + "/" + emitter.demandWatts() + " W, heat " + Math.round(emitter.heat())
-                + emitter.link().map(link -> String.format(Locale.ROOT, ", %s %s at %.1f m, strain %.1f/%.0f",
-                        link.mode(), link.target(), link.beamLength(), link.strain(), link.strainLimit()))
+                + emitter.pendingMode().map(mode -> ", " + mode + " pending").orElse("")
+                + emitter.link().map(link -> String.format(Locale.ROOT,
+                        ", %s %s at %.1f m (commanded %.1f m), force %.0f of %.0f kN, strain %.1f/%.0f",
+                        link.mode(), link.target(), link.beamLength(), link.holdLength(),
+                        link.force().length() / 1_000.0, link.forceCap() / 1_000.0, link.strain(),
+                        link.strainLimit()))
                         .orElse(", no link")
                 + emitter.lastFault().map(code -> ", last " + code + " at tick " + emitter.lastFaultTick())
                         .orElse(""))
@@ -514,9 +530,16 @@ public final class TowScenario implements ScenarioDefinition {
 
     /**
      * The Tug: a one-deck hull on its plate with a conduit spine fed by two reactor cores, a tractor
-     * emitter at each end of the spine and one on a run out to port, four maneuvering thrusters astern
-     * pushing her ahead and two at the bow for All Stop, and Helm, Tactical and Engineering consoles on
-     * deck. Every emitter stands proud of the hull, so nothing of hers is on its line.
+     * emitter at each end of the spine and one on a run out to port, two main engines and four
+     * maneuvering thrusters astern pushing her ahead and two at the bow for All Stop, and Helm, Tactical
+     * and Engineering consoles on deck. Every emitter stands proud of the hull, so nothing of hers is on
+     * its line.
+     *
+     * <p><b>Why main engines.</b> Weighed as Valkyrien Skies weighs her (stone 2,500 kg a block, a
+     * Voidcraft block 1,000 kg) she is 326 t, and on a packed-ice pad her static friction is about
+     * 0.31 × 10 m/s² × 326 t ≈ 1.0 MN — what four 250 kN maneuvering thrusters give. She could
+     * not start a burn at all, let alone with the Drone in tow (ADR-0072 D13). The two 2.5 MN engines
+     * stand either side of the stern emitter, symmetric about her centre line.
      *
      * @return the blueprint, relative to the plate centre ({@code y = 0} is the plate layer)
      */
@@ -526,7 +549,7 @@ public final class TowScenario implements ScenarioDefinition {
         for (int z = -6; z <= 6; z++) {
             ship.set(new BlockCell(0, 1, z), PowerTypes.CONDUIT_BLOCK);
         }
-        for (int x = -2; x <= 2; x++) {
+        for (int x = -3; x <= 3; x++) {
             ship.set(new BlockCell(x, 1, -6), PowerTypes.CONDUIT_BLOCK);
         }
         ship.set(new BlockCell(-1, 1, 6), PowerTypes.CONDUIT_BLOCK);
@@ -543,6 +566,9 @@ public final class TowScenario implements ScenarioDefinition {
         // north and push her ahead (+Z), the bow pair faces south to stop her.
         for (int x : new int[] {-2, -1, 1, 2}) {
             ship.set(new BlockCell(x, 1, -7), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
+        }
+        for (int x : new int[] {-3, 3}) {
+            ship.set(new BlockCell(x, 1, -7), ThrusterTypes.MAIN_ENGINE_BLOCK, BlockFacing.NORTH);
         }
         for (int x : new int[] {-1, 1}) {
             ship.set(new BlockCell(x, 1, 7), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.SOUTH);

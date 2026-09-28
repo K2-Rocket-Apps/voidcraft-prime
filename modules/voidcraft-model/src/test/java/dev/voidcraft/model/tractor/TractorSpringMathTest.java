@@ -204,6 +204,63 @@ class TractorSpringMathTest {
         assertEquals(0.0, TractorSpringMath.strainStep(0.01, 0.0, BEHAVIOUR), 0.0);
     }
 
+    @Test
+    @DisplayName("the load integral takes up the axial error outside its deadband, and leaks away within it")
+    void loadIntegralStepsOutsideTheDeadbandAndLeaksWithin() {
+        double dt = TractorBehaviour.TICK_SECONDS;
+        // 10 m beyond the rest point: 10 m for one 0.05 s tick, on top of what was taken up.
+        assertEquals(10.0 * dt, TractorSpringMath.loadIntegralStep(0.0, 10.0, BEHAVIOUR), 1e-12);
+        assertEquals(1.0 + 0.3 * dt, TractorSpringMath.loadIntegralStep(1.0, 0.3, BEHAVIOUR), 1e-12);
+        // Short of it with a load still pushing it out: that load is dropped, never carried past the rest point.
+        assertEquals(-2.0 * dt, TractorSpringMath.loadIntegralStep(1.0, -2.0, BEHAVIOUR), 1e-12);
+        // In place: it lets go at the leak rate, whatever its sign, and never reverses.
+        assertEquals(4.0 * Math.exp(-BEHAVIOUR.loadLeakPerSecond() * dt),
+                TractorSpringMath.loadIntegralStep(4.0, 0.1, BEHAVIOUR), 1e-12);
+        assertEquals(-4.0 * Math.exp(-BEHAVIOUR.loadLeakPerSecond() * dt),
+                TractorSpringMath.loadIntegralStep(-4.0, -0.2, BEHAVIOUR), 1e-12);
+    }
+
+    @Test
+    @DisplayName("the load integral pulls along the beam only, adds to the spring, and is carried in the result")
+    void theLoadIntegralPullsAlongTheBeam() {
+        TractorSpringMath.Body source = TractorBodies.still(SOURCE, 1e4, CELL, TractorBodies.diagonal(1e5));
+        TractorSpringMath.Body target = TractorBodies.still(TARGET, 1e4, CELL, TractorBodies.diagonal(1e5));
+        TractorSpringMath.Link link = new TractorSpringMath.Link(CELL, PLUS_X, 20.0, CELL);
+        TractorSpringMath.Result bare = TractorSpringMath.solve(source, target, link, 1e9, BEHAVIOUR);
+        TractorSpringMath.Result loaded = TractorSpringMath.solve(source, target, link, 50.0, 1e9, BEHAVIOUR);
+
+        double z = 50.0 + 10.0 * TractorBehaviour.TICK_SECONDS;
+        assertEquals(z, loaded.loadIntegral(), 1e-12);
+        double load = loaded.effectiveMass() * BEHAVIOUR.loadIntegralPerSecondCubed() * z;
+        assertEquals(-load, loaded.loadForce().x(), 1e-6, "toward the source, along the beam");
+        assertEquals(0.0, Math.hypot(loaded.loadForce().y(), loaded.loadForce().z()), 1e-12);
+        assertEquals(bare.force().x() - load, loaded.force().x(), 1e-6, "the spring's pull plus the load");
+        assertEquals(0.0, bare.loadIntegral(), 0.0, "the bare spring carries nothing");
+        assertEquals(WorldVector.ZERO, bare.loadForce());
+        // Momentum is still conserved exactly: the source takes the load's reaction.
+        WorldVector sum = SOURCE.toWorld(loaded.onSource().forceNewtons())
+                .plus(TARGET.toWorld(loaded.onTarget().forceNewtons()));
+        assertEquals(0.0, sum.length(), 1e-6);
+    }
+
+    @Test
+    @DisplayName("the load integral winds up no further than the cap, and strain is still the spring's own ask")
+    void theLoadIntegralIsHeldToTheCap() {
+        TractorSpringMath.Body source = TractorBodies.still(SOURCE, 1e4, CELL, TractorBodies.diagonal(1e5));
+        TractorSpringMath.Body target = TractorBodies.still(TARGET, 1e4, CELL, TractorBodies.diagonal(1e5));
+        TractorSpringMath.Link link = new TractorSpringMath.Link(CELL, PLUS_X, 20.0, CELL);
+        double cap = 20_000.0;
+        TractorSpringMath.Result result = TractorSpringMath.solve(source, target, link, 1e9, cap, BEHAVIOUR);
+        double gain = result.effectiveMass() * BEHAVIOUR.loadIntegralPerSecondCubed();
+        assertEquals(cap / gain, result.loadIntegral(), 1e-9, "anti-windup: |μκz| is at most the cap");
+        assertEquals(cap, result.force().length(), 1e-6);
+        assertEquals(cap, result.loadForce().length(), 1e-6);
+        // The spring alone asks μω²·10 m = 50 kN of this pair: past a 20 kN cap by 1.5, load or no load.
+        TractorSpringMath.Result bare = TractorSpringMath.solve(source, target, link, cap, BEHAVIOUR);
+        assertEquals(bare.overload(cap), result.overload(cap), 1e-12);
+        assertEquals(1.5, result.overload(cap), 1e-9);
+    }
+
     private static TractorSpringMath.Result solveStill(double holdLength, double cap) {
         TractorSpringMath.Body source = TractorBodies.still(SOURCE, 1e4, CELL, TractorBodies.diagonal(1e5));
         TractorSpringMath.Body target = TractorBodies.still(TARGET, 1e4, CELL, TractorBodies.diagonal(1e5));

@@ -162,8 +162,10 @@ crater straight through. See [ADR-0063](decisions/0063-shield-balance-impact-loc
 issue #278).
 
 The *Tug* is a one-deck hull with three placed `voidcraft:tractor_emitter` blocks — astern, ahead and to
-port — two reactor cores its engineer caps at 450 W, maneuvering thrusters fore and aft, and Helm,
-Tactical and Engineering consoles. Around her: the *Drone*, a dead block of stone 30 m astern; the
+port — two reactor cores its engineer caps at 450 W, two main engines and maneuvering thrusters astern
+and a pair at the bow, and Helm, Tactical and Engineering consoles. (The main engines are there because,
+weighed as Valkyrien Skies weighs her, her grip on the pad is about 1 MN — all her four maneuvering
+thrusters give; [ADR-0072](decisions/0072-tractor-beam-simulation.md) D13.) Around her: the *Drone*, a dead block of stone 30 m astern; the
 *Corvette*, a light hull with one main engine and a pilot at its Helm, 32 m ahead; and the *Bastion*
 (the shield-stress target) 34 m to port with its shields up. Her gunner works Tactical's tractor keys
 exactly as a player would (`ScriptedCrew.tractor`, through `TractorPresets` and the station pipeline):
@@ -183,8 +185,17 @@ The outcome line names the corvette's break distance, the standoff the pull reac
 was towed and where the push let go. Watch it from above the Tug's port quarter (the chat names the
 point): each beam is drawn and sounds as [`tractor-beams.md`](tractor-beams.md) describes. In process,
 `TractorScenarioIntegrationTest` runs the same scenario at 1.0 and at 0.25x and proves a restart leaves
-no link; live, `scripts/combat-scenarios-live.sh tow` is what records the hulls moving, because
-Valkyrien Skies moves nothing with no player connected.
+no link, and `TowOnTheGroundTest` runs it on hulls weighed and grounded as Valkyrien Skies grounds them
+(Coulomb friction on the pad, three physics steps a tick) — the difference that let the first live run
+reel the stern beam in while the Drone never moved (ADR-0072 D13). Live,
+`scripts/combat-scenarios-live.sh tow` is what records the hulls moving, because Valkyrien Skies moves
+nothing with no player connected.
+
+When a step times out, its failure line says what became of the press it was waiting on — refused at
+the console, refused at submission, not yet drained, or drained with its status and reason — and, for a
+beam, the commanded length beside the beam's own and the force beside the cap. For more from the server,
+`COMBAT_SCENARIOS_SERVER_ARGS=-Dvoidcraft.bridgeDiagnostics=true scripts/combat-scenarios-live.sh tow`
+also logs every station command the pipeline refuses at INFO.
 
 ## Sandbox — the Endeavour
 

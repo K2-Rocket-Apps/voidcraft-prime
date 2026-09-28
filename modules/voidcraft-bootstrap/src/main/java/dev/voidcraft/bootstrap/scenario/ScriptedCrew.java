@@ -213,6 +213,39 @@ public final class ScriptedCrew {
                 : Optional.of(ack));
     }
 
+    /**
+     * What became of a press, in one line, for a step that timed out waiting on it: refused at the
+     * console, refused at submission (stages 0 to 3), accepted and not yet drained, or drained with the
+     * status and reason stages 5 to 10 and the handler gave it — each with its sequence and tick. A
+     * live failure then names whether the command ever reached its system, without
+     * {@code -Dvoidcraft.bridgeDiagnostics=true}.
+     *
+     * @param action the press, or null when the step never made one
+     * @return the account
+     */
+    public String drainReport(CrewAction action) {
+        if (action == null) {
+            return "no press was made";
+        }
+        if (action.refusedLocally().isPresent()) {
+            return action.describe();
+        }
+        CommandAcknowledgement submitted = action.submitted().orElseThrow();
+        String press = action.seat().name() + " " + action.what() + " (seq " + submitted.sequence() + ", submitted at"
+                + " tick " + submitted.tick() + ")";
+        if (submitted.status() != CommandStatus.ACCEPTED) {
+            return press + ": " + submitted.status() + " at submission"
+                    + submitted.reason().map(code -> " " + code.name()).orElse("");
+        }
+        Optional<CommandAcknowledgement> drained = drainOf(action);
+        if (drained.isEmpty()) {
+            return press + ": accepted, no drain answer yet";
+        }
+        CommandAcknowledgement answer = drained.orElseThrow();
+        return press + ": drained " + answer.status() + answer.reason().map(code -> " " + code.name()).orElse("")
+                + " at tick " + answer.tick();
+    }
+
     // -----------------------------------------------------------------
     // Keys
     // -----------------------------------------------------------------
