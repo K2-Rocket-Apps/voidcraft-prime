@@ -7,9 +7,19 @@ Evidence harness for [ADR-0078](../../docs/decisions/0078-one-click-external-vie
 JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 verification/issue-286-viewscreen/capture.sh [output-dir]
 ```
 
-**Status: written, not yet run.** It was added with the change while no development client could be
-launched on the build machine, so there are no captures, `audit.txt` or `frames.txt` beside it yet. The
-first run's output belongs in this directory, with the host it ran on.
+**Status: run live, 2026-09-28, PASS.** Host: the cloud build container (Linux, 16 GB, no GPU), with
+Xvfb and Mesa llvmpipe. All 23 frames were captured.
+- `audit.txt`: every viewer key fits (11 keys, 0 clipped). Every "AUDIT strip" line is ok: the
+  header ends before its badge. The "AUDIT view" lines for frames 13 and 14 are ok: 9 keys on one row
+  at y 344–356, and the read-out at y 280–341 above them.
+
+The first valid capture of frames 13–14 found three overlaps:
+- the header ran under TAC MANNED;
+- the HUD drew a second target tag over the viewscreen's own tag;
+- the View's keys sat across its read-out.
+
+All three were fixed, and the re-capture shows them gone. Before that, frames 09–14 had been invalid,
+because a gravity bug kept the player where their ship-space feet were (ADR-0079).
 
 It copies `ViewerTour.java.txt` into the client source tree (package
 `dev.voidcraft.adapter.fabric.client.viewscreen`, so it can read the render-target pool's counters), adds

@@ -347,7 +347,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   views: it presses every key on the Endeavour's `voidcraft:viewscreen_console` and the Captain's Viewer
   page in `scenario sandbox`, photographs the main viewscreen in the AFT and CHASE views and Tactical's
   View while a lock is made (lock-on v2), and logs the viewer keys' label widths in the client's own font
-  and frame-time percentiles per view. It was written with the change and has not been run yet; see
+  and frame-time percentiles per view. Its "AUDIT strip" and "AUDIT view" lines check that the
+  header clears its badge and that the View's keys clear its read-out. It was last run live on
+  2026-09-28 and passed, with all 23 frames and the audits ok; see
   [`docs/viewscreen.md`](docs/viewscreen.md) and
   [ADR-0078](docs/decisions/0078-one-click-external-views-and-lock-on-overlay-v2.md).
 - `scripts/player-usability-live.sh` is the player-usability acceptance run: a real dedicated server
