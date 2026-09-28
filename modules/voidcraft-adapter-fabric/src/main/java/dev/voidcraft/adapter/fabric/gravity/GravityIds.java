@@ -12,6 +12,10 @@ public final class GravityIds {
     /** The generator: {@code voidcraft:gravity_generator}. */
     public static final ResourceLocation GRAVITY_GENERATOR = new ResourceLocation("voidcraft", "gravity_generator");
 
+    /** The capital generator (ADR-0070): {@code voidcraft:gravity_generator_capital}. */
+    public static final ResourceLocation GRAVITY_GENERATOR_CAPITAL =
+            new ResourceLocation("voidcraft", "gravity_generator_capital");
+
     private GravityIds() {
     }
 }

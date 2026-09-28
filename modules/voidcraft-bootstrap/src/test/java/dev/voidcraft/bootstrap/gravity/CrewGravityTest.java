@@ -6,14 +6,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.application.gravity.CrewGravityService;
+import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.component.DiscoveredComponent;
+import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.domain.gravity.ArtificialGravity;
 import dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules;
 import dev.voidcraft.domain.gravity.GravityGeneratorTypes;
 import dev.voidcraft.domain.gravity.GravityPowerPort;
+import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
@@ -163,6 +168,30 @@ class CrewGravityTest {
         assertTrue(service.heldAt(handle(), new ModelPoint(10.5, 11.05, 8.5)));
         assertFalse(service.heldAt(handle(), new ModelPoint(10.5, 11.05, 30.5)), "off her deck");
         assertFalse(service.heldAt(handle(), new ModelPoint(10.5 + 200, 11.05, 8.5)), "out of the field");
+    }
+
+    @Test
+    void aCapitalGeneratorReachesTwiceAsFarForFourTimesTheWatts() {
+        // The block a capital hull places, discovered by the production rule.
+        ComponentDiscoveryCatalog discovery = new ComponentDiscoveryCatalog();
+        GravityGeneratorDiscoveryRules.registerInto(discovery);
+        BlockTypeId block = GradedBlocks.variant(GravityGeneratorTypes.GENERATOR_BLOCK, ComponentGrade.CAPITAL);
+        BlockCell off = new BlockCell(-40, 11, 8);
+        DiscoveredComponent found = discovery.find(block).orElseThrow().rule()
+                .discover(new BlockSample(off, block, true)).orElseThrow();
+        assertEquals(ComponentGrade.CAPITAL, found.grade());
+        assertEquals(ComponentGrade.CAPITAL.freshHealth(), found.health());
+        ComponentRecord capital = registry.registerGraded(ship, GravityGeneratorTypes.GENERATOR, found.grade(),
+                found.placement(), found.health(), ComponentOperatingState.OPERATIONAL, Optional.empty(),
+                ComponentCause.EXPLICIT_MUTATION, new TickStamp(1L)).orElseThrow();
+        assertEquals(96, GravityGeneratorTypes.tuningOf(capital).orElseThrow().radiusBlocks());
+        assertEquals(40, GravityGeneratorTypes.tuningOf(capital).orElseThrow().powerDrawWatts());
+
+        // Eighty-eight blocks out: inside the capital field, twice past a standard one's reach.
+        assertTrue(service.held(handle(), eyeStandingOn(48, 8), EYE));
+        unpowered.add(capital.key());
+        generatorAt(off);
+        assertFalse(service.held(handle(), eyeStandingOn(48, 8), EYE), "a standard generator there does not reach");
     }
 
     @Test

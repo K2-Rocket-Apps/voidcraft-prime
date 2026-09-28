@@ -46,6 +46,7 @@ freshly placed.
 | Life support unit | gas moved and watts ×0.5 | as configured | gas moved and watts ×4 |
 | Jammer array | strength ×0.5, noise only (no TARGETED) | as configured | strength ×2 (capped at full strength), draw ×3 |
 | Decoy launcher | strength ×0.5 | as configured | strength ×2 (capped at full strength), draw ×3, launches twice as often |
+| Artificial gravity generator (`gravity_generator`) | — (no light class) | 48-block field, 10 W (ADR-0079) | 96-block field, 40 W |
 
 Where the table says "as configured", the standard hardware is configured in the domain and the
 class is a factor of it; every other number is absolute.

@@ -627,7 +627,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
             }
-            int demand = GravityGeneratorTypes.tuningOf(record.typeId())
+            int demand = GravityGeneratorTypes.tuningOf(record)
                     .map(tuning -> tuning.powerDrawWatts() + extra.getOrDefault(
                             PowerNodeId.ofComponent(record.key()), 0))
                     .orElse(0);

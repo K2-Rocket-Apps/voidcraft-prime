@@ -13,6 +13,9 @@ Design and authority rules are in
 - Place the generator inside the hull and wire it to the power network like any other load. It
   draws **10 W**.
 - Its field reaches **48 blocks** in every direction from the block.
+- A capital hull fits the **Capital Artificial Gravity Generator**
+  (`voidcraft:gravity_generator_capital`, ADR-0070's class rule): its field reaches **96 blocks**
+  for **40 W**. The USS Cosco carries sixty, two in each pressure zone.
 - Fit two or more on a long ship, on different power buses. If one is destroyed or browns out,
   another still covers the deck.
 - A player is held only while standing over the ship's own deck, within three blocks of it, inside

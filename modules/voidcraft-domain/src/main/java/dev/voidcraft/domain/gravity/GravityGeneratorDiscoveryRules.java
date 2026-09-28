@@ -2,6 +2,8 @@ package dev.voidcraft.domain.gravity;
 
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.DiscoveredComponent;
+import dev.voidcraft.domain.component.GradedBlocks;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
@@ -13,8 +15,11 @@ import java.util.Set;
 /** Registers the discovery rule for a placed gravity generator (ADR-0079). */
 public final class GravityGeneratorDiscoveryRules {
 
-    /** A generator starts with the same integrity as other hull fittings. */
-    public static final ComponentHealth DEFAULT_HEALTH = new ComponentHealth(100, 100);
+    /**
+     * A standard generator starts with the same integrity as other hull fittings; a capital one with its
+     * class's {@link ComponentGrade#freshHealth()}.
+     */
+    public static final ComponentHealth DEFAULT_HEALTH = ComponentGrade.STANDARD.freshHealth();
 
     /** A generator's field is a sphere; it has no facing. */
     public static final ModelVector UP = new ModelVector(0, 1, 0);
@@ -31,12 +36,14 @@ public final class GravityGeneratorDiscoveryRules {
      * @param catalog the physical component catalog
      */
     public static void registerInto(ComponentDiscoveryCatalog catalog) {
-        catalog.register(GravityGeneratorTypes.GENERATOR_BLOCK, GravityGeneratorTypes.GENERATOR, TOPICS,
-                sample -> Optional.of(new DiscoveredComponent(
+        GradedBlocks.register(catalog, GravityGeneratorTypes.GENERATOR_BLOCK, GravityGeneratorTypes.GRADES,
+                GravityGeneratorTypes.GENERATOR, TOPICS,
+                (sample, grade) -> Optional.of(new DiscoveredComponent(
                         GravityGeneratorTypes.GENERATOR,
                         new ComponentPlacement(sample.cell(), UP),
-                        DEFAULT_HEALTH,
+                        grade.freshHealth(),
                         ComponentOperatingState.OPERATIONAL,
-                        Optional.empty())));
+                        Optional.empty(),
+                        grade)));
     }
 }

@@ -42,7 +42,7 @@ CAPITAL = "capital"
 BOTH = (LIGHT, CAPITAL)
 
 # Every graded family's standard block id and the classes it is built in beyond standard. Mirrors
-# the *Types.GRADES constants in the domain; spinal mounts have no light class.
+# the *Types.GRADES constants in the domain; spinal mounts and gravity generators have no light class.
 FAMILIES = {
     "beam_mount": BOTH,
     "spinal_mount": (CAPITAL,),
@@ -60,6 +60,7 @@ FAMILIES = {
     "life_support_unit": BOTH,
     "jammer_array": BOTH,
     "decoy_launcher": BOTH,
+    "gravity_generator": (CAPITAL,),
 }
 
 BLUE_GREY = (118, 150, 196)

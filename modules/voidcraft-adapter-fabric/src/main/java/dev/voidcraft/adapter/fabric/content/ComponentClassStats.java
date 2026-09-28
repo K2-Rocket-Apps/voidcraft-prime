@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.content;
 import dev.voidcraft.model.atmosphere.LifeSupportMath;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.ewar.EwarEmitterTuning;
+import dev.voidcraft.model.gravity.GravityFieldRatings;
 import dev.voidcraft.model.launcher.LauncherTuning;
 import dev.voidcraft.model.launcher.MagazineTuning;
 import dev.voidcraft.model.pointdefense.PointDefenseMode;
@@ -150,6 +151,12 @@ public final class ComponentClassStats {
             stats.add(stat("tooltip.voidcraft.stat.life_support", factor(LifeSupportMath.capacityPermille(grade))));
         }
         return tooltip(grade, stats);
+    }
+
+    /** An artificial-gravity generator: its field's reach and its draw (ADR-0079). */
+    public static ComponentClassTooltip gravityGenerator(ComponentGrade grade) {
+        return tooltip(grade, stat("tooltip.voidcraft.stat.gravity_field", GravityFieldRatings.radiusBlocks(grade),
+                GravityFieldRatings.powerDrawWatts(grade)));
     }
 
     /** A jammer: strength and draw against the standard jammer, and whether it is noise-only. */

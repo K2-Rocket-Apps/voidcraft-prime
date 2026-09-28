@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereIds;
 import dev.voidcraft.adapter.fabric.ewar.EwarIds;
+import dev.voidcraft.adapter.fabric.gravity.GravityIds;
 import dev.voidcraft.adapter.fabric.hull.HullIds;
 import dev.voidcraft.adapter.fabric.launcher.LauncherIds;
 import dev.voidcraft.adapter.fabric.pointdefense.PointDefenseIds;
@@ -22,6 +23,8 @@ import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.ewar.EwarDiscoveryRules;
 import dev.voidcraft.domain.ewar.EwarTypes;
+import dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules;
+import dev.voidcraft.domain.gravity.GravityGeneratorTypes;
 import dev.voidcraft.domain.launcher.LauncherDiscoveryRules;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseDiscoveryRules;
@@ -78,7 +81,7 @@ class ComponentClassAssetsTest {
     /** The Fabric id classes that declare a class variant. */
     private static final List<Class<?>> ID_CLASSES = List.of(WeaponIds.class, LauncherIds.class,
             PointDefenseIds.class, PropulsionIds.class, PowerIds.class, ShieldIds.class, SensorIds.class,
-            AtmosphereIds.class, EwarIds.class, HullIds.class);
+            AtmosphereIds.class, EwarIds.class, HullIds.class, GravityIds.class);
 
     private static Map<BlockTypeId, Set<ComponentGrade>> families() {
         Map<BlockTypeId, Set<ComponentGrade>> families = new LinkedHashMap<>();
@@ -98,6 +101,7 @@ class ComponentClassAssetsTest {
         families.put(AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK, AtmosphereTypes.LIFE_SUPPORT_GRADES);
         families.put(EwarTypes.JAMMER_ARRAY_BLOCK, EwarTypes.GRADES);
         families.put(EwarTypes.DECOY_LAUNCHER_BLOCK, EwarTypes.GRADES);
+        families.put(GravityGeneratorTypes.GENERATOR_BLOCK, GravityGeneratorTypes.GRADES);
         return families;
     }
 
@@ -126,7 +130,8 @@ class ComponentClassAssetsTest {
                 .filter(path -> !path.equals(HullIds.HULL_MARKING_LIGHT.getPath()))
                 .collect(Collectors.toCollection(TreeSet::new));
         assertEquals(expectedVariants, declaredVariants);
-        assertEquals(31, expectedVariants.size(), "fifteen families in two classes, spinal mounts in one");
+        assertEquals(32, expectedVariants.size(),
+                "fifteen families in two classes, spinal mounts and gravity generators in one");
     }
 
     @Test
@@ -142,6 +147,7 @@ class ComponentClassAssetsTest {
         WeaponDiscoveryRules.registerInto(discovery);
         LauncherDiscoveryRules.registerInto(discovery);
         PointDefenseDiscoveryRules.registerInto(discovery);
+        GravityGeneratorDiscoveryRules.registerInto(discovery);
         MaterialCatalog materials = ProductionMaterialCatalog.create();
         for (Map.Entry<BlockTypeId, Set<ComponentGrade>> family : FAMILIES.entrySet()) {
             BlockTypeId standard = family.getKey();

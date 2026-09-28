@@ -67,7 +67,7 @@ public final class ArtificialGravity {
             if (considered++ >= MAX_GENERATORS_CONSIDERED) {
                 break;
             }
-            Optional<GravityGeneratorTuning> tuning = GravityGeneratorTypes.tuningOf(generator.typeId());
+            Optional<GravityGeneratorTuning> tuning = GravityGeneratorTypes.tuningOf(generator);
             if (tuning.isEmpty() || !inService(generator)) {
                 continue;
             }

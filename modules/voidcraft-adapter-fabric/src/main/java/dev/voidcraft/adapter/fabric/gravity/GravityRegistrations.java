@@ -1,9 +1,13 @@
 package dev.voidcraft.adapter.fabric.gravity;
 
+import dev.voidcraft.adapter.fabric.content.ComponentClassBlock;
+import dev.voidcraft.adapter.fabric.content.ComponentClassStats;
+import dev.voidcraft.model.component.ComponentGrade;
 import net.fabricmc.fabric.api.item.v1.FabricItemSettings;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.level.block.Block;
@@ -19,22 +23,37 @@ import net.minecraft.world.level.material.MapColor;
 public final class GravityRegistrations {
 
     /** The generator block. */
-    public static final Block GRAVITY_GENERATOR_BLOCK = new Block(BlockBehaviour.Properties.of()
-            .mapColor(MapColor.COLOR_PURPLE)
-            .strength(3.0f, 9.0f)
-            .sound(SoundType.METAL)
-            .lightLevel(state -> 5)
-            .requiresCorrectToolForDrops());
+    public static final Block GRAVITY_GENERATOR_BLOCK = new ComponentClassBlock(properties(3.0f, 9.0f),
+            ComponentClassStats.gravityGenerator(ComponentGrade.STANDARD));
+
+    /** The capital generator (ADR-0070): twice the reach for four times the watts. */
+    public static final Block GRAVITY_GENERATOR_CAPITAL_BLOCK = new ComponentClassBlock(properties(4.5f, 13.5f),
+            ComponentClassStats.gravityGenerator(ComponentGrade.CAPITAL));
 
     private GravityRegistrations() {
     }
 
-    /** Registers the block, its item and its creative-tab entry, once. */
+    /** Registers both blocks, their items and their creative-tab entries, once. */
     public static void registerAll() {
-        Registry.register(BuiltInRegistries.BLOCK, GravityIds.GRAVITY_GENERATOR, GRAVITY_GENERATOR_BLOCK);
-        Registry.register(BuiltInRegistries.ITEM, GravityIds.GRAVITY_GENERATOR,
-                new BlockItem(GRAVITY_GENERATOR_BLOCK, new FabricItemSettings()));
-        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS)
-                .register(entries -> entries.accept(GRAVITY_GENERATOR_BLOCK));
+        register(GravityIds.GRAVITY_GENERATOR, GRAVITY_GENERATOR_BLOCK);
+        register(GravityIds.GRAVITY_GENERATOR_CAPITAL, GRAVITY_GENERATOR_CAPITAL_BLOCK);
+        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS).register(entries -> {
+            entries.accept(GRAVITY_GENERATOR_BLOCK);
+            entries.accept(GRAVITY_GENERATOR_CAPITAL_BLOCK);
+        });
+    }
+
+    private static void register(ResourceLocation id, Block block) {
+        Registry.register(BuiltInRegistries.BLOCK, id, block);
+        Registry.register(BuiltInRegistries.ITEM, id, new BlockItem(block, new FabricItemSettings()));
+    }
+
+    private static BlockBehaviour.Properties properties(float strength, float resistance) {
+        return BlockBehaviour.Properties.of()
+                .mapColor(MapColor.COLOR_PURPLE)
+                .strength(strength, resistance)
+                .sound(SoundType.METAL)
+                .lightLevel(state -> 5)
+                .requiresCorrectToolForDrops();
     }
 }

@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": { "model": "voidcraft:block/gravity_generator_capital" }
+  }
+}

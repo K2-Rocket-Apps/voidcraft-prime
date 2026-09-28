@@ -186,6 +186,8 @@ public final class ProductionMaterialCatalog {
         // ADR-0079: a gravity generator is a ship system like any other, and losing it to a hit is
         // how a crew loses the deck.
         catalog.register(new BlockTypeId("voidcraft", "gravity_generator"), system);
+        // Its capital class (Issue #279) is priced like it, as every class variant is its family's.
+        catalog.register(new BlockTypeId("voidcraft", "gravity_generator_capital"), system);
     }
 
     private static void register(
