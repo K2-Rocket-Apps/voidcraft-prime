@@ -4,6 +4,7 @@ import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
+import dev.voidcraft.model.space.BlockRegion;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 
 /**
  * A ship as ordinary blocks, relative to its own origin.
@@ -167,6 +169,62 @@ public final class Blueprint {
     /** @return how many blocks */
     public int size() {
         return blocks.size();
+    }
+
+    /**
+     * This blueprint as a {@link HullSource}, so a small hull and a capital one take the same
+     * streamed build. The view is a snapshot: later placements on this blueprint do not show.
+     *
+     * @return the source
+     */
+    public HullSource asSource() {
+        TreeMap<HullSource.SectionKey, List<Map.Entry<BlockCell, Placement>>> bySection = new TreeMap<>();
+        int minX = Integer.MAX_VALUE;
+        int minY = Integer.MAX_VALUE;
+        int minZ = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int maxY = Integer.MIN_VALUE;
+        int maxZ = Integer.MIN_VALUE;
+        for (Map.Entry<BlockCell, Placement> block : blocks.entrySet()) {
+            BlockCell cell = block.getKey();
+            bySection.computeIfAbsent(HullSource.SectionKey.containing(cell.x(), cell.y(), cell.z()),
+                    key -> new ArrayList<>()).add(Map.entry(cell, block.getValue()));
+            minX = Math.min(minX, cell.x());
+            minY = Math.min(minY, cell.y());
+            minZ = Math.min(minZ, cell.z());
+            maxX = Math.max(maxX, cell.x());
+            maxY = Math.max(maxY, cell.y());
+            maxZ = Math.max(maxZ, cell.z());
+        }
+        BlockRegion bounds = blocks.isEmpty()
+                ? BlockRegion.of(new BlockCell(0, 0, 0))
+                : BlockRegion.between(new BlockCell(minX, minY, minZ), new BlockCell(maxX, maxY, maxZ));
+        List<HullSource.SectionKey> sections = List.copyOf(bySection.keySet());
+        long count = blocks.size();
+        return new HullSource() {
+            @Override
+            public BlockRegion bounds() {
+                return bounds;
+            }
+
+            @Override
+            public List<SectionKey> sections() {
+                return sections;
+            }
+
+            @Override
+            public void fillSection(SectionKey section, Sink sink) {
+                for (Map.Entry<BlockCell, Placement> block : bySection.getOrDefault(section, List.of())) {
+                    BlockCell cell = block.getKey();
+                    sink.place(cell.x(), cell.y(), cell.z(), block.getValue().type(), block.getValue().facing());
+                }
+            }
+
+            @Override
+            public long blockCount() {
+                return count;
+            }
+        };
     }
 
     /**

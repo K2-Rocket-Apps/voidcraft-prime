@@ -24,6 +24,7 @@ import dev.voidcraft.model.atmosphere.DecompressionEntitySnapshot;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.BlockSection;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.block.CommittedPlan;
 import dev.voidcraft.model.block.ShipStructureChange;
@@ -2016,6 +2017,71 @@ public final class VsShipAdapter {
                 }
             }
             return ShipResult.of(List.copyOf(samples));
+        }
+
+        @Override
+        public boolean supportsSectionReads() {
+            return true;
+        }
+
+        @Override
+        public ShipResult<BlockSection> readSection(ShipHandle handle, int sectionX, int sectionY, int sectionZ) {
+            Optional<ShipFault> refusal = blockReadRefusalFor(handle);
+            if (refusal.isPresent()) {
+                return ShipResult.unavailable(refusal.get());
+            }
+            VsShipRecord record = byKey.get(handle.ship());
+            ServerLevel level = levelOf(record.dimension());
+            if (level == null) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
+            }
+            BlockCell min = new BlockCell(sectionX * BlockSection.EDGE, sectionY * BlockSection.EDGE,
+                    sectionZ * BlockSection.EDGE);
+            // The same residency rule sampleRegion applies, answered once for the whole section: a
+            // shipyard chunk is either loaded or not, and an unloaded one is refused, never guessed.
+            LevelChunk chunk = level.getChunkSource().getChunkNow(sectionX, sectionZ);
+            if (chunk == null) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
+            }
+            int index = sectionY - level.getMinSection();
+            LevelChunkSection[] sections = chunk.getSections();
+            // Outside the dimension's build height nothing can be placed, which sampleRegion reads as
+            // air cell by cell; so does this, all at once.
+            if (index < 0 || index >= sections.length || sections[index] == null
+                    || sections[index].hasOnlyAir()) {
+                return ShipResult.of(BlockSection.empty(min));
+            }
+            LevelChunkSection section = sections[index];
+            java.util.IdentityHashMap<BlockState, Short> seen = new java.util.IdentityHashMap<>();
+            List<BlockSection.Entry> palette = new ArrayList<>();
+            short[] indices = new short[BlockSection.CELLS];
+            for (int dx = 0; dx < BlockSection.EDGE; dx++) {
+                for (int dy = 0; dy < BlockSection.EDGE; dy++) {
+                    for (int dz = 0; dz < BlockSection.EDGE; dz++) {
+                        // LevelChunkSection takes coordinates within the section, which is exactly
+                        // what dx, dy, dz are: the shipyard grid is the ship's model grid.
+                        BlockState state = section.getBlockState(dx, dy, dz);
+                        Short known = seen.get(state);
+                        if (known == null) {
+                            known = (short) palette.size();
+                            seen.put(state, known);
+                            palette.add(entryOf(state));
+                        }
+                        indices[BlockSection.index(dx, dy, dz)] = known;
+                    }
+                }
+            }
+            return ShipResult.of(BlockSection.of(min, palette, indices));
+        }
+
+        /** What {@link #sampleAt} would answer for a state, less the cell. */
+        private BlockSection.Entry entryOf(BlockState state) {
+            if (state.isAir()) {
+                return BlockSection.Entry.AIR;
+            }
+            ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+            return new BlockSection.Entry(new BlockTypeId(id.getNamespace(), id.getPath()), true,
+                    VsBlockFacings.facingOf(state));
         }
 
         @Override

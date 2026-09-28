@@ -25,6 +25,17 @@ public interface ScenarioDefinition {
     ArenaPlan arena();
 
     /**
+     * The room one run needs, which may depend on what the starter chose: a hull sized by the
+     * number typed after the scenario's name needs an arena sized to match.
+     *
+     * @param run the run being surveyed for
+     * @return the room it needs; {@link #arena()} unless the scenario says otherwise
+     */
+    default ArenaPlan arena(ScenarioRun run) {
+        return arena();
+    }
+
+    /**
      * Whether the observer is kept from breaking, placing or using anything in the arena while the
      * run stands. A scripted fight keeps its watcher's hands off the ships it is proving things
      * about; a scenario built for the player to operate by hand does not.

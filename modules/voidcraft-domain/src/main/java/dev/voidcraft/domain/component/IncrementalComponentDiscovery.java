@@ -5,6 +5,7 @@ import dev.voidcraft.domain.ship.ShipLifecycleListener;
 import dev.voidcraft.domain.ship.ShipLifecyclePort;
 import dev.voidcraft.domain.ship.ShipStructureListener;
 import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.BlockSection;
 import dev.voidcraft.model.block.ShipStructureChange;
 import dev.voidcraft.model.block.StructureChangeKind;
 import dev.voidcraft.model.component.ComponentCause;
@@ -286,6 +287,31 @@ public final class IncrementalComponentDiscovery
                 }
                 continue;
             }
+            if (blocks.supportsSectionReads()) {
+                SectionProgress progress = advanceBySection(job, cellBudget - examined, tick);
+                if (progress.units() == 0) {
+                    rotate(job.ship());
+                    deferred++;
+                    if (++attemptsWithoutProgress >= discoveryJobs.size()) {
+                        break;
+                    }
+                    continue;
+                }
+                attemptsWithoutProgress = 0;
+                examined += progress.units();
+                mutations += progress.mutations();
+                if (progress.finished()) {
+                    discoveryJobs.remove(job.ship());
+                    if (!overflowDiscoveryJobs.containsKey(job.ship())) {
+                        discoveryDegraded.remove(job.ship());
+                    }
+                    completed++;
+                    promoteOverflow();
+                } else {
+                    rotate(job.ship());
+                }
+                continue;
+            }
             int remainingBudget = cellBudget - examined;
             int zRemaining = job.region().orElseThrow().max().z() - job.nextZ() + 1;
             int batchSize = (int) Math.min(
@@ -562,6 +588,25 @@ public final class IncrementalComponentDiscovery
         return current.isAvailable()
                 ? journal.explain(component, current.orElseThrow().ship(), limit)
                 : journal.explain(component, limit);
+    }
+
+    /**
+     * How many block cells discovery still has to examine before a ship's index is current.
+     *
+     * <p>Zero when the ship has no queued job. A job not yet started counts its whole region, or
+     * {@code -1} when it will walk the ship's extent and has not asked for it yet. A read for
+     * diagnostics and scenario progress; it samples nothing.
+     *
+     * @param ship the ship
+     * @return the cells remaining, or {@code -1} when not yet known
+     */
+    public long pendingCells(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        DiscoveryJob job = discoveryJobs.get(ship);
+        if (job == null) {
+            job = overflowDiscoveryJobs.get(ship);
+        }
+        return job == null ? 0L : job.remainingCells();
     }
 
     @Override
@@ -863,6 +908,116 @@ public final class IncrementalComponentDiscovery
         return mutations;
     }
 
+    /** What one section-read advance did: budget units spent, registry mutations, and whether the job is done. */
+    private record SectionProgress(int units, int mutations, boolean finished) {
+    }
+
+    /**
+     * Advances a job along z-runs read from whole sections, in exactly the per-cell path's order.
+     *
+     * <p>Section reads change how the blocks are fetched, never the order they are reconciled in:
+     * the cursor still walks x, then y, then z across the whole region, so components are registered
+     * in the same order and get the same keys as a cell-at-a-time walk would give them. The sections
+     * of the current 16-wide x slab are read once and kept until the cursor leaves the slab.
+     *
+     * <p>A run of cells is skipped outright when its section is empty and discovery manages nothing
+     * there, and a cell whose block no rule claims is skipped when discovery manages nothing at it.
+     * Everything else goes through {@link #reconcile}, unchanged. Budget units track that work: a row
+     * of consecutive skipped runs is one unit, scanning a run is one, and each cell reconciled is one
+     * more.
+     *
+     * @return the progress; zero units when the first section needed could not be read
+     */
+    private SectionProgress advanceBySection(DiscoveryJob job, int budget, TickStamp tick) {
+        BlockRegion work = job.region().orElseThrow();
+        int units = 0;
+        int mutations = 0;
+        // A row (one x, one y) of consecutive skippable runs costs one unit however many sections it
+        // crosses: nothing along it can author or remove anything, so crossing it is not work.
+        long skippingRow = Long.MIN_VALUE;
+        while (units < budget) {
+            int x = job.nextX();
+            int y = job.nextY();
+            int z = job.nextZ();
+            SectionCache cached = job.section(x, y, z);
+            if (cached == null) {
+                int sx = Math.floorDiv(x, BlockSection.EDGE);
+                int sy = Math.floorDiv(y, BlockSection.EDGE);
+                int sz = Math.floorDiv(z, BlockSection.EDGE);
+                ShipResult<BlockSection> read = blocks.readSection(job.handle(), sx, sy, sz);
+                if (!read.isAvailable()) {
+                    break;
+                }
+                BlockSection section = read.orElseThrow();
+                BlockRegion box = BlockRegion.between(section.min(), new BlockCell(section.min().x() + 15,
+                        section.min().y() + 15, section.min().z() + 15));
+                ComponentResult<List<ComponentRecord>> there = registry.inRegion(job.ship(), box);
+                if (!there.isAvailable()) {
+                    throw new IllegalStateException("a one-section component query exceeded its configured bound");
+                }
+                Set<BlockCell> managed = new java.util.HashSet<>();
+                for (ComponentRecord record : there.orElseThrow()) {
+                    if (discoveryManaged(record)) {
+                        managed.add(record.placement().cell());
+                    }
+                }
+                boolean[] ruled = new boolean[section.palette().size()];
+                for (int i = 0; i < ruled.length; i++) {
+                    BlockSection.Entry entry = section.palette().get(i);
+                    ruled[i] = !entry.isAir() && catalog.find(entry.type()).isPresent();
+                }
+                cached = new SectionCache(section, managed, ruled);
+                job.cache(sx, sy, sz, cached);
+            }
+            BlockSection section = cached.section();
+            int runEnd = Math.min(work.max().z(), section.min().z() + BlockSection.EDGE - 1);
+            int run = runEnd - z + 1;
+            if (cached.managed().isEmpty() && (section.isEmpty() || cached.ruleless())) {
+                long row = ((long) x << 32) ^ (y & 0xffffffffL);
+                if (row != skippingRow) {
+                    units++;
+                    skippingRow = row;
+                }
+            } else {
+                skippingRow = Long.MIN_VALUE;
+                int dx = x - section.min().x();
+                int dy = y - section.min().y();
+                // Scanning the run's palette indices is one unit; each cell reconciled is one more.
+                units++;
+                for (int cz = z; cz <= runEnd; cz++) {
+                    int dz = cz - section.min().z();
+                    int index = section.paletteIndex(dx, dy, dz);
+                    if (!cached.ruled()[index] && !cached.managed().contains(new BlockCell(x, y, cz))) {
+                        continue;
+                    }
+                    units++;
+                    mutations += reconcile(job, section.sample(dx, dy, dz), tick);
+                }
+                // The cached managed set stays true for every cell still ahead: reconcile only ever
+                // registers or removes at the cell it was given, and the walk never returns to one.
+                // A new structure event restarts the job (merge), which empties the slab cache.
+            }
+            if (job.advance(run)) {
+                return new SectionProgress(Math.max(units, 1), mutations, true);
+            }
+        }
+        return new SectionProgress(units, mutations, false);
+    }
+
+    /** One section of the current slab, and what discovery manages inside it. */
+    private record SectionCache(BlockSection section, Set<BlockCell> managed, boolean[] ruled) {
+
+        /** @return true when no block in the section is one a rule claims */
+        boolean ruleless() {
+            for (boolean rule : ruled) {
+                if (rule) {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
     private int removeManaged(DiscoveryJob job, List<ComponentRecord> managed, TickStamp tick) {
         int mutations = 0;
         for (ComponentRecord record : managed) {
@@ -987,6 +1142,8 @@ public final class IncrementalComponentDiscovery
         private int nextX;
         private int nextY;
         private int nextZ;
+        private int slabSectionX = Integer.MIN_VALUE;
+        private final Map<Long, SectionCache> slab = new java.util.HashMap<>();
 
         DiscoveryJob(
                 ShipHandle handle,
@@ -1020,7 +1177,31 @@ public final class IncrementalComponentDiscovery
             initialized = false;
         }
 
+        SectionCache section(int x, int y, int z) {
+            int sx = Math.floorDiv(x, BlockSection.EDGE);
+            if (sx != slabSectionX) {
+                slab.clear();
+                slabSectionX = sx;
+                return null;
+            }
+            return slab.get(sectionKey(Math.floorDiv(y, BlockSection.EDGE), Math.floorDiv(z, BlockSection.EDGE)));
+        }
+
+        void cache(int sx, int sy, int sz, SectionCache section) {
+            if (sx != slabSectionX) {
+                slab.clear();
+                slabSectionX = sx;
+            }
+            slab.put(sectionKey(sy, sz), section);
+        }
+
+        private static long sectionKey(int sy, int sz) {
+            return ((long) sy << 32) ^ (sz & 0xffffffffL);
+        }
+
         void initialize(BlockRegion workRegion) {
+            slab.clear();
+            slabSectionX = Integer.MIN_VALUE;
             region = Optional.of(workRegion);
             nextX = workRegion.min().x();
             nextY = workRegion.min().y();
@@ -1030,6 +1211,22 @@ public final class IncrementalComponentDiscovery
 
         void rebind(ShipHandle currentHandle) {
             handle = currentHandle;
+        }
+
+        long remainingCells() {
+            if (region.isEmpty()) {
+                return -1L;
+            }
+            BlockRegion work = region.orElseThrow();
+            if (!initialized) {
+                return work.cellCount();
+            }
+            long zSpan = (long) work.max().z() - work.min().z() + 1;
+            long ySpan = (long) work.max().y() - work.min().y() + 1;
+            long wholeColumnsLeft = (long) work.max().x() - nextX;
+            long rowsLeftInColumn = (long) work.max().y() - nextY;
+            long cellsLeftInRow = (long) work.max().z() - nextZ + 1;
+            return Math.max(0L, wholeColumnsLeft * ySpan * zSpan + rowsLeftInColumn * zSpan + cellsLeftInRow);
         }
 
         /** Advances along z, then y, then x; returns true when the inclusive region is complete. */

@@ -16,6 +16,7 @@ import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.thread.TickPhase;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -34,6 +35,7 @@ import java.util.function.Supplier;
 public final class CompartmentTopologyScheduler {
 
     private final CompartmentTopologyBudgets budgets;
+    private final List<CompartmentTopologyBudgets> tiers;
     private final Supplier<CompartmentEngine> engines;
     private final String algorithm;
     private final Map<ShipKey, ShipAtmosphere> ships = new LinkedHashMap<>();
@@ -43,7 +45,33 @@ public final class CompartmentTopologyScheduler {
 
     public CompartmentTopologyScheduler(
             CompartmentTopologyBudgets budgets, Supplier<CompartmentEngine> engines) {
-        this.budgets = Objects.requireNonNull(budgets, "budgets");
+        this(List.of(Objects.requireNonNull(budgets, "budgets")), engines);
+    }
+
+    /**
+     * A scheduler that gives each ship the smallest budget tier its grid fits (Issue #270, ADR-0069).
+     *
+     * <p>The first tier is every ship's starting tier and sets the per-tick ship count and the worker
+     * count; a ship moves up a tier only when its occupied regions outgrow the one it is on, and back
+     * down only when it has shrunk well inside the tier below. A scheduler of one tier behaves exactly
+     * as before.
+     *
+     * @param tiers budget tiers, smallest first by {@link CompartmentTopologyBudgets#maxInput()}
+     * @param engines the compartment engine factory
+     */
+    public CompartmentTopologyScheduler(
+            List<CompartmentTopologyBudgets> tiers, Supplier<CompartmentEngine> engines) {
+        Objects.requireNonNull(tiers, "tiers");
+        if (tiers.isEmpty()) {
+            throw new IllegalArgumentException("a scheduler needs at least one budget tier");
+        }
+        for (int i = 1; i < tiers.size(); i++) {
+            if (tiers.get(i).maxInput() <= tiers.get(i - 1).maxInput()) {
+                throw new IllegalArgumentException("budget tiers must grow in maxInput");
+            }
+        }
+        this.tiers = List.copyOf(tiers);
+        this.budgets = this.tiers.get(0);
         this.engines = Objects.requireNonNull(engines, "engines");
         this.algorithm = engines.get().name();
         this.shipCapacity = Math.addExact(budgets.dirtyRegionsPerTick(), budgets.workers());
@@ -55,6 +83,29 @@ public final class CompartmentTopologyScheduler {
 
     public CompartmentTopologyBudgets budgets() {
         return budgets;
+    }
+
+    /**
+     * The budget tier a ship is on now.
+     *
+     * @param ship the ship
+     * @return its tier, or the first tier for a ship not registered
+     */
+    public CompartmentTopologyBudgets budgetsFor(ShipKey ship) {
+        ShipAtmosphere state = ships.get(Objects.requireNonNull(ship, "ship"));
+        return state == null ? budgets : tiers.get(state.tier);
+    }
+
+    /** Re-picks a ship's tier from its grid's occupied regions, with hysteresis, and returns it. */
+    private CompartmentTopologyBudgets tierFor(ShipAtmosphere state) {
+        long size = state.grid.occupiedRegionCount();
+        while (state.tier < tiers.size() - 1 && size > tiers.get(state.tier).maxInput()) {
+            state.tier++;
+        }
+        while (state.tier > 0 && size * 10L < tiers.get(state.tier - 1).maxInput() * 9L) {
+            state.tier--;
+        }
+        return tiers.get(state.tier);
     }
 
     public String algorithm() {
@@ -263,12 +314,12 @@ public final class CompartmentTopologyScheduler {
                 state.dirty = false;
                 continue;
             }
-            if (state.grid.occupiedRegionCount() > budgets.maxInput()) {
+            CompartmentTopologyBudgets tier = tierFor(state);
+            if (state.grid.occupiedRegionCount() > tier.maxInput()) {
                 state.dirty = true;
                 continue;
             }
-            CompartmentSnapshot snapshot = state.grid.snapshot();
-            syncVisits += drainSync(state, budgets.syncVisitBudget());
+            syncVisits += drainSync(state, tier.syncVisitBudget());
             if (!state.engine.hasPendingWork() && state.ownershipValid) {
                 state.published = withDirty(state.engine.view(), false);
                 state.dirty = false;
@@ -278,13 +329,16 @@ public final class CompartmentTopologyScheduler {
             if (state.inFlight != null && !state.inFlight.cancelled()) {
                 continue;
             }
+            // Copied only once a job is actually needed: on a capital grid the copy is the cost, and a
+            // drain that finished the work or a job already in flight makes it waste.
+            CompartmentSnapshot snapshot = state.grid.snapshot();
             CompartmentTopologyJob job = new CompartmentTopologyJob(
                     state.staleness(),
                     snapshot,
                     algorithm,
-                    budgets.maxInput(),
-                    budgets.maxOutput(),
-                    budgets.jobWallNanos(),
+                    tier.maxInput(),
+                    tier.maxOutput(),
+                    tier.jobWallNanos(),
                     state.engine.view(),
                     state.engine.mintWatermark());
             if (active.submit(job)) {
@@ -441,6 +495,8 @@ public final class CompartmentTopologyScheduler {
         private CompartmentTopologyJob inFlight;
         private boolean dirty;
         private boolean ownershipValid = true;
+        /** Index of the budget tier this ship's grid is solved under. */
+        private int tier;
 
         private ShipAtmosphere(
                 ShipHandle handle, CompartmentGrid grid, CompartmentEngine engine) {

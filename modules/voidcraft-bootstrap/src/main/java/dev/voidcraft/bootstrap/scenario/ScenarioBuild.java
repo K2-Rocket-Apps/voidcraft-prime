@@ -2,6 +2,7 @@ package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.application.scenario.ScenarioStage;
 import dev.voidcraft.application.scenario.ScenarioStageException;
+import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.block.PlanId;
@@ -11,6 +12,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.StationRole;
 import java.util.ArrayList;
@@ -59,26 +61,26 @@ public final class ScenarioBuild {
     public static ScenarioStep survey() {
         Holder<List<int[]>> candidates = new Holder<>();
         Holder<Integer> index = new Holder<>();
-        Holder<ScenarioStage.ForcedChunks> loading = new Holder<>();
+        Holder<List<ScenarioStage.ForcedChunks>> loading = new Holder<>();
         List<String> refusals = new ArrayList<>();
         return ScenarioStep.of(ScenarioLifecycle.SETUP, "survey", "find an empty arena and keep it loaded",
                 SURVEY_TIMEOUT,
                 run -> {
                     ScenarioContext ctx = run.context();
-                    candidates.value = ArenaSurveyor.candidates(ctx.request(), run.definition().arena());
+                    candidates.value = ArenaSurveyor.candidates(ctx.request(), run.definition().arena(run));
                     index.value = 0;
                     refusals.clear();
                     loading.value = null;
                     // Whatever candidate is loading when the run stops is released with it.
                     ctx.resources().hold("arena force-load", () -> {
                         if (loading.value != null) {
-                            ctx.stage().release(loading.value);
+                            loading.value.forEach(ctx.stage()::release);
                         }
                     });
                 },
                 run -> {
                     ScenarioContext ctx = run.context();
-                    ArenaPlan plan = run.definition().arena();
+                    ArenaPlan plan = run.definition().arena(run);
                     if (index.value >= candidates.value.size()) {
                         return StepOutcome.fail("no safe arena near you: " + String.join("; ", refusals)
                                 + ". Move somewhere with open sky and try again.");
@@ -90,7 +92,7 @@ public final class ScenarioBuild {
                     int maxZ = origin[1] + plan.maxDz();
                     if (loading.value == null) {
                         try {
-                            loading.value = ctx.stage().forceLoad(ctx.dimension(), minX, minZ, maxX, maxZ);
+                            loading.value = forceLoadSliced(ctx.stage(), ctx.dimension(), minX, minZ, maxX, maxZ);
                         } catch (ScenarioStageException refused) {
                             refusals.add("arena at x=" + origin[0] + " z=" + origin[1] + ": " + refused.getMessage());
                             index.value++;
@@ -103,7 +105,7 @@ public final class ScenarioBuild {
                     Optional<ArenaSite> site = ArenaSurveyor.evaluate(ctx.stage(), ctx.request(), plan, origin,
                             refusals);
                     if (site.isEmpty()) {
-                        ctx.stage().release(loading.value);
+                        loading.value.forEach(ctx.stage()::release);
                         loading.value = null;
                         index.value++;
                         return StepOutcome.CONTINUE;
@@ -116,7 +118,8 @@ public final class ScenarioBuild {
                         });
                     }
                     run.beat("Arena: " + site.orElseThrow() + " (" + plan.spanX() + " x " + plan.spanZ()
-                            + " blocks, pads at y=" + site.orElseThrow().padY() + "; " + loading.value.chunks().size()
+                            + " blocks, pads at y=" + site.orElseThrow().padY() + "; "
+                            + loading.value.stream().mapToInt(forced -> forced.chunks().size()).sum()
                             + " chunks kept loaded)");
                     return StepOutcome.DONE;
                 },
@@ -328,6 +331,344 @@ public final class ScenarioBuild {
                 },
                 run -> "still missing " + missing(run.context(), name, fitted)).asStaging());
         return steps;
+    }
+
+    /**
+     * The most block mutations a streamed build commits in one server tick, unless the server was
+     * started with {@code -Dvoidcraft.scenario.buildMutationsPerTick=N}. One plan is always
+     * committed whole, so a tick may run over by at most one plan.
+     */
+    static final int DEFAULT_BUILD_MUTATIONS_PER_TICK = 16_384;
+
+    /** The most mutations one streamed plan carries: a plan is sections grouped up to this size. */
+    static final int STREAMED_PLAN_MUTATIONS = 4_096;
+
+    /** How long a streamed build may go without progress before it fails. */
+    static final int STREAMED_STALL_TICKS = 600;
+
+    /** Extra shipyard force-loaded around a streamed hull's own bounds. */
+    static final int STREAMED_SHIPYARD_MARGIN = 16;
+
+    /**
+     * Force-loads a box in slices no larger than the stage allows in one call.
+     *
+     * <p>All or nothing: a slice the stage refuses releases every slice already forced before the
+     * refusal is rethrown, so a caller never holds half an area it did not ask for.
+     *
+     * @param stage the world
+     * @param dimension where
+     * @param minX lowest block x
+     * @param minZ lowest block z
+     * @param maxX highest block x
+     * @param maxZ highest block z
+     * @return the forced slices, each to be released
+     */
+    static List<ScenarioStage.ForcedChunks> forceLoadSliced(
+            ScenarioStage stage, DimensionKey dimension,
+            int minX, int minZ, int maxX, int maxZ) {
+        int minChunkX = minX >> 4;
+        int maxChunkX = maxX >> 4;
+        int minChunkZ = minZ >> 4;
+        int maxChunkZ = maxZ >> 4;
+        int zChunks = maxChunkZ - minChunkZ + 1;
+        int zStrip = Math.min(zChunks, MAX_CHUNKS_PER_FORCE_LOAD);
+        int xStrip = Math.max(1, MAX_CHUNKS_PER_FORCE_LOAD / zStrip);
+        List<ScenarioStage.ForcedChunks> slices = new ArrayList<>();
+        try {
+            for (int cx = minChunkX; cx <= maxChunkX; cx += xStrip) {
+                for (int cz = minChunkZ; cz <= maxChunkZ; cz += zStrip) {
+                    int toX = Math.min(maxChunkX, cx + xStrip - 1);
+                    int toZ = Math.min(maxChunkZ, cz + zStrip - 1);
+                    slices.add(stage.forceLoad(dimension, cx << 4, cz << 4, (toX << 4) + 15, (toZ << 4) + 15));
+                }
+            }
+        } catch (RuntimeException refused) {
+            slices.forEach(stage::release);
+            throw refused;
+        }
+        return slices;
+    }
+
+    /** The most chunks one {@link ScenarioStage#forceLoad} call may cover, on every stage. */
+    static final int MAX_CHUNKS_PER_FORCE_LOAD = 512;
+
+    /**
+     * Assembles a ship on a plate and streams a {@link HullSource} into it a slab at a time, then
+     * waits until discovery has authored what the hull promises.
+     *
+     * <p>{@link #ship} commits one plan in one tick and force-loads {@value #SHIPYARD_MARGIN}
+     * blocks around the plate, which is right for a patrol hull and cannot hold a capital one: the
+     * shipyard it needs is not resident, and a plan of hundreds of thousands of blocks would be one
+     * tick of hundreds of thousands of block writes. Here the hull's whole shipyard footprint is
+     * force-loaded in slices ({@link #forceLoadSliced}), and sections are committed in keel-up order
+     * as plans of up to {@value #STREAMED_PLAN_MUTATIONS} blocks, at most
+     * {@link #buildMutationsPerTick()} a tick. Every plan still commits whole or not at all, through
+     * the same Ship API block commit damage and repair use, so discovery authors the ship from its
+     * blocks exactly as it would a hand-built one. The fit and discovery watchdogs measure time
+     * without progress ({@link StepOutcome#PROGRESS}), not time since the step began.
+     *
+     * @param phase setup or running
+     * @param name the ship's scenario name
+     * @param plate the world cell of the plate's centre
+     * @param origin where the hull origin goes, from the assembled ship's plate centre
+     * @param hull the blocks, which may depend on where the ship ended up
+     * @param fitted what discovery must author
+     * @return the steps
+     */
+    public static List<ScenarioStep> streamedShip(
+            ScenarioLifecycle phase,
+            String name,
+            Function<ScenarioRun, BlockCell> plate,
+            BiFunction<ScenarioRun, ScenarioShip, BlockCell> origin,
+            BiFunction<ScenarioRun, ScenarioShip, HullSource> hull,
+            Fitted fitted) {
+        String key = ScenarioShip.keyOf(name);
+        Holder<ScenarioStage.PlateTicket> ticket = new Holder<>();
+        Holder<HullSource> source = new Holder<>();
+        Holder<BlockCell> at = new Holder<>();
+        StreamCursor cursor = new StreamCursor();
+        List<ScenarioStep> steps = new ArrayList<>();
+        steps.add(ScenarioStep.of(phase, key + "-assemble", "Valkyrien Skies to assemble " + name
+                + "'s plate and Voidcraft to discover it", 600,
+                run -> {
+                    ScenarioContext ctx = run.context();
+                    BlockCell cell = plate.apply(run);
+                    try {
+                        ticket.value = ctx.stage().spawnPlate(ctx.dimension(), cell.x(), cell.y(), cell.z());
+                    } catch (ScenarioStageException refused) {
+                        throw new ScenarioException(name + ": " + refused.getMessage());
+                    }
+                    ScenarioStage.PlateTicket held = ticket.value;
+                    ctx.resources().hold(name + " (engine ship " + held.engineShipId() + ")", () -> {
+                        if (!ctx.stage().deleteShip(held)) {
+                            throw new ScenarioStageException("still present after /vs delete @v[id="
+                                    + held.engineShipId() + "]");
+                        }
+                    });
+                },
+                run -> {
+                    ScenarioContext ctx = run.context();
+                    Optional<ScenarioShip> built = assembled(ctx, name, ticket.value);
+                    if (built.isEmpty()) {
+                        return StepOutcome.CONTINUE;
+                    }
+                    ScenarioShip ship = built.orElseThrow();
+                    at.value = origin.apply(run, ship);
+                    ship.hullOrigin(at.value);
+                    source.value = hull.apply(run, ship);
+                    BlockRegion bounds = source.value.bounds();
+                    List<ScenarioStage.ForcedChunks> forced;
+                    try {
+                        forced = forceLoadSliced(ctx.stage(), ctx.dimension(),
+                                at.value.x() + bounds.min().x() - STREAMED_SHIPYARD_MARGIN,
+                                at.value.z() + bounds.min().z() - STREAMED_SHIPYARD_MARGIN,
+                                at.value.x() + bounds.max().x() + STREAMED_SHIPYARD_MARGIN,
+                                at.value.z() + bounds.max().z() + STREAMED_SHIPYARD_MARGIN);
+                    } catch (ScenarioStageException refused) {
+                        return StepOutcome.fail(name + "'s shipyard could not be kept loaded: " + refused.getMessage());
+                    }
+                    int chunks = forced.stream().mapToInt(slice -> slice.chunks().size()).sum();
+                    ctx.resources().hold(name + " shipyard force-load (" + chunks + " chunks)",
+                            () -> forced.forEach(ctx.stage()::release));
+                    cursor.start(source.value);
+                    run.note(name + " assembled as " + ship + ", plate centre " + ship.plateCentre()
+                            + "; streaming " + source.value.blockCount() + " blocks in "
+                            + source.value.sections().size() + " sections, " + chunks + " shipyard chunks forced");
+                    return StepOutcome.DONE;
+                },
+                run -> "engine ship " + (ticket.value == null ? "?" : ticket.value.engineShipId())
+                        + " has not become an active Voidcraft ship").asStaging());
+        steps.add(new ScenarioStep(key + "-fit", "stream " + name + "'s blocks into her shipyard", phase,
+                STREAMED_STALL_TICKS,
+                run -> cursor.startTick = run.context().now().tick(),
+                run -> {
+                    ScenarioContext ctx = run.context();
+                    Optional<ShipHandle> handle = handle(ctx, ctx.ship(name).key());
+                    if (handle.isEmpty()) {
+                        return StepOutcome.CONTINUE;
+                    }
+                    int budget = buildMutationsPerTick();
+                    int committedThisTick = 0;
+                    while (committedThisTick < budget && cursor.hasNext()) {
+                        List<BlockMutation> mutations = cursor.peekPlan(at.value);
+                        long started = System.nanoTime();
+                        var committed = ctx.systems().blocks().commit(new BlockMutationPlan(
+                                handle.orElseThrow(), new PlanId(PLAN_ID - ctx.runNumber()), mutations));
+                        long nanos = System.nanoTime() - started;
+                        if (!committed.isAvailable()) {
+                            FaultCode code = committed.fault().orElseThrow().code();
+                            if (code == FaultCode.REGION_NOT_RESIDENT) {
+                                cursor.stalls++;
+                                break;
+                            }
+                            return StepOutcome.fail(name + "'s blocks were refused: " + code + " at section "
+                                    + cursor.currentSection());
+                        }
+                        cursor.accept(mutations.size(), nanos);
+                        committedThisTick += mutations.size();
+                    }
+                    if (!cursor.hasNext()) {
+                        run.beat(name + " built: " + cursor.summary(ctx.now().tick()));
+                        return StepOutcome.DONE;
+                    }
+                    return committedThisTick > 0 ? StepOutcome.PROGRESS : StepOutcome.CONTINUE;
+                },
+                run -> "committed " + cursor.blocks + " of " + (source.value == null ? "?" : source.value.blockCount())
+                        + " blocks; the next section's shipyard was never resident (" + cursor.stalls + " waits)",
+                true));
+        steps.add(new ScenarioStep(key + "-discovered", "discovery to author " + name + "'s components and consoles",
+                phase, STREAMED_STALL_TICKS,
+                run -> cursor.lastMissing = null,
+                run -> {
+                    List<String> missing = missing(run.context(), name, fitted);
+                    if (missing.isEmpty()) {
+                        ScenarioShip ship = run.context().ship(name);
+                        new ScenarioReadouts(run.context().systems()).frame(ship).ifPresent(ship::fitted);
+                        return StepOutcome.DONE;
+                    }
+                    String summary = String.join(", ", missing);
+                    if (!summary.equals(cursor.lastMissing)) {
+                        cursor.lastMissing = summary;
+                        return StepOutcome.PROGRESS;
+                    }
+                    return StepOutcome.CONTINUE;
+                },
+                run -> "still missing " + missing(run.context(), name, fitted), true));
+        return steps;
+    }
+
+    /**
+     * The per-tick mutation budget of a streamed build: {@value #DEFAULT_BUILD_MUTATIONS_PER_TICK}, or
+     * {@code -Dvoidcraft.scenario.buildMutationsPerTick} when it is a positive number.
+     *
+     * @return the budget
+     */
+    static int buildMutationsPerTick() {
+        String configured = System.getProperty("voidcraft.scenario.buildMutationsPerTick");
+        if (configured != null) {
+            try {
+                int value = Integer.parseInt(configured.trim());
+                if (value > 0) {
+                    return value;
+                }
+            } catch (NumberFormatException ignored) {
+                // Fall through to the default: a typo must not make a build unbounded.
+            }
+        }
+        return DEFAULT_BUILD_MUTATIONS_PER_TICK;
+    }
+
+    /**
+     * The ship a plate became, once the engine has assembled it and Voidcraft has made it active:
+     * named, recorded on the context, and with its plate centre known.
+     */
+    private static Optional<ScenarioShip> assembled(
+            ScenarioContext ctx, String name, ScenarioStage.PlateTicket ticket) {
+        Optional<ShipKey> discovered = ctx.stage().shipOf(ticket);
+        if (discovered.isEmpty()) {
+            return Optional.empty();
+        }
+        ShipKey ship = discovered.orElseThrow();
+        Optional<ShipHandle> handle = handle(ctx, ship);
+        if (handle.isEmpty()) {
+            return Optional.empty();
+        }
+        var extent = ctx.systems().blocks().extentOf(handle.orElseThrow());
+        if (!extent.isAvailable()) {
+            return Optional.empty();
+        }
+        BlockRegion plateExtent = extent.orElseThrow();
+        BlockCell centre = new BlockCell(plateExtent.min().x() + (plateExtent.max().x() - plateExtent.min().x()) / 2,
+                plateExtent.min().y(),
+                plateExtent.min().z() + (plateExtent.max().z() - plateExtent.min().z()) / 2);
+        ScenarioShip built = new ScenarioShip(name, ship, centre);
+        ctx.addShip(built);
+        ctx.stage().nameShip(ship, "voidcraft-" + ctx.scope() + "-" + ScenarioShip.keyOf(name));
+        return Optional.of(built);
+    }
+
+    /** Where a streamed build has got to, and what its commits cost. */
+    static final class StreamCursor {
+        private List<HullSource.SectionKey> sections = List.of();
+        private HullSource source;
+        private int next;
+        private int planSections;
+        private final List<Long> commitNanos = new ArrayList<>();
+        long blocks;
+        int plans;
+        int stalls;
+        long startTick;
+        String lastMissing;
+
+        void start(HullSource hull) {
+            source = hull;
+            sections = hull.sections();
+            next = 0;
+            planSections = 0;
+            blocks = 0;
+            plans = 0;
+            stalls = 0;
+            commitNanos.clear();
+        }
+
+        boolean hasNext() {
+            return next < sections.size();
+        }
+
+        HullSource.SectionKey currentSection() {
+            return next < sections.size() ? sections.get(next) : null;
+        }
+
+        /**
+         * The next plan's mutations: whole sections from the cursor until the plan would pass
+         * {@value #STREAMED_PLAN_MUTATIONS} blocks. Not consumed until {@link #accept}.
+         */
+        List<BlockMutation> peekPlan(BlockCell origin) {
+            List<BlockMutation> mutations = new ArrayList<>();
+            int taken = 0;
+            int index = next;
+            while (index < sections.size()) {
+                List<BlockMutation> section = new ArrayList<>();
+                source.fillSection(sections.get(index), (x, y, z, type, facing) -> section.add(
+                        new BlockMutation.SetBlock(
+                                new BlockCell(origin.x() + x, origin.y() + y, origin.z() + z), type, facing)));
+                if (taken > 0 && mutations.size() + section.size() > STREAMED_PLAN_MUTATIONS) {
+                    break;
+                }
+                mutations.addAll(section);
+                taken++;
+                index++;
+            }
+            planSections = taken;
+            return mutations;
+        }
+
+        void accept(int mutations, long nanos) {
+            next += planSections;
+            planSections = 0;
+            blocks += mutations;
+            plans++;
+            commitNanos.add(nanos);
+        }
+
+        String summary(long nowTick) {
+            List<Long> sorted = new ArrayList<>(commitNanos);
+            java.util.Collections.sort(sorted);
+            return String.format(Locale.ROOT,
+                    "%d blocks in %d plans over %d ticks; commit ms per plan p50 %.1f, p95 %.1f, max %.1f;"
+                            + " %d residency waits",
+                    blocks, plans, nowTick - startTick, percentile(sorted, 0.50) / 1e6,
+                    percentile(sorted, 0.95) / 1e6, sorted.isEmpty() ? 0.0 : sorted.get(sorted.size() - 1) / 1e6,
+                    stalls);
+        }
+
+        private static double percentile(List<Long> sorted, double p) {
+            if (sorted.isEmpty()) {
+                return 0.0;
+            }
+            int index = (int) Math.min(sorted.size() - 1, Math.max(0, Math.ceil(p * sorted.size()) - 1));
+            return sorted.get(index);
+        }
     }
 
     /**

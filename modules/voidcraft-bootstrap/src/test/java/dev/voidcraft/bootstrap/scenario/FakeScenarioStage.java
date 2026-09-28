@@ -251,7 +251,9 @@ final class FakeScenarioStage implements ScenarioStage {
         }
         ShipFrame frame = new ShipFrame(FakeShipWorld.OVERWORLD, centre.centreInModel(),
                 new WorldPoint(centreX + 0.5, centreY + 0.5, centreZ + 0.5), Rotation.IDENTITY, 1.0);
-        BlockRegion claim = BlockRegion.between(centre.offset(-64, -128, -64), centre.offset(63, 191, 63));
+        // Room for a capital hull either side of the plate, as a real shipyard claim (4096 blocks
+        // square, full height) has; plates are 4096 apart, so neighbouring claims never overlap.
+        BlockRegion claim = BlockRegion.between(centre.offset(-1_024, -128, -1_024), centre.offset(1_023, 383, 1_023));
         ShipKey ship = world.addShip(frame, new MassProperties(49 * 500.0, new ModelPoint(
                 centre.x() + 0.5, centre.y() + 0.5, centre.z() + 0.5)), plate, claim);
         world.suspend(ship);

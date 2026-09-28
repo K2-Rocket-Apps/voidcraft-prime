@@ -2,6 +2,7 @@ package dev.voidcraft.domain.ship;
 
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.BlockSection;
 import dev.voidcraft.model.block.CommittedPlan;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -120,6 +121,34 @@ public interface ShipBlockPort {
      */
     @CalledIn(TickPhase.P8_COMMIT)
     ShipResult<CommittedPlan> commitWithoutStructureNotification(BlockMutationPlan plan);
+
+    /**
+     * Whether {@link #readSection} answers on this port. A port that cannot read a section whole is
+     * read a cell at a time through {@link #sampleRegion}, exactly as before (Issue #270).
+     *
+     * @return true when section reads are supported
+     */
+    default boolean supportsSectionReads() {
+        return false;
+    }
+
+    /**
+     * Reads one 16-cube section of a ship's block space whole: an empty section without touching its
+     * cells, and any other as a palette and an index per cell.
+     *
+     * <p>Answers exactly what {@link #sampleRegion} would for the same 4,096 cells, and refuses the
+     * same way: {@code REGION_NOT_RESIDENT} when the section is not loaded, never a guess.
+     *
+     * @param ship the ship
+     * @param sectionX section x (cell x floor-divided by 16)
+     * @param sectionY section y
+     * @param sectionZ section z
+     * @return the section, or the reason it could not be read
+     * @throws UnsupportedOperationException when {@link #supportsSectionReads()} is false
+     */
+    default ShipResult<BlockSection> readSection(ShipHandle ship, int sectionX, int sectionY, int sectionZ) {
+        throw new UnsupportedOperationException("this block port reads cells, not sections");
+    }
 
     /**
      * Subscribe to structural changes.

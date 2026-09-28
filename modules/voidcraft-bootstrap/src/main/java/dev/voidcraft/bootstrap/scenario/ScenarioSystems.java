@@ -78,7 +78,8 @@ public record ScenarioSystems(
         ScenarioCrewRoster roster,
         ScenarioDamageLedger damage,
         AirlockSystem airlocks,
-        Supplier<TickStamp> clock) {
+        Supplier<TickStamp> clock,
+        ShipBuildProgress build) {
 
     public ScenarioSystems {
         Objects.requireNonNull(gateway, "gateway");
@@ -103,6 +104,7 @@ public record ScenarioSystems(
         Objects.requireNonNull(damage, "damage");
         Objects.requireNonNull(airlocks, "airlocks");
         Objects.requireNonNull(clock, "clock");
+        Objects.requireNonNull(build, "build");
     }
 
     /** @return the current server tick */

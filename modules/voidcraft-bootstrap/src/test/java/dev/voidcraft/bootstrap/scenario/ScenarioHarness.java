@@ -371,6 +371,8 @@ final class ScenarioHarness {
         WeaponDiscoveryRules.registerInto(rules);
         LauncherDiscoveryRules.registerInto(rules);
         PointDefenseDiscoveryRules.registerInto(rules);
+        // The live block port reads whole sections (ADR-0069); the in-process stand-in does too.
+        world.sectionReads(true);
         discovery = new IncrementalComponentDiscovery(registry, rules, world.blocks(), world.lifecycle());
         components = new ComponentTickDriver(discovery, 8_192, 512);
 
@@ -379,7 +381,8 @@ final class ScenarioHarness {
         world.lifecycle().addLifecycleListener(shields);
         world.blocks().addStructureListener(shields);
         power = new PowerNetworkSystem(
-                registry, new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new),
+                registry, new PowerTopologyScheduler(java.util.List.of(PowerTopologyBudgets.tierS(),
+                        PowerTopologyBudgets.tierL(), PowerTopologyBudgets.tierM()), SpanningForestEngine::new),
                 Optional.of(journal));
         allocation = new PowerAllocationSystem(registry, power, Optional.of(journal));
         reactors = new ReactorThermalSystem(registry, power, allocation, ReactorTuning.defaults(),
@@ -414,7 +417,9 @@ final class ScenarioHarness {
         damage.addCommitObserver(scenarioDamage);
 
         atmosphere = new CompartmentTopologySystem(
-                new CompartmentTopologyScheduler(CompartmentTopologyBudgets.tierS(), RegionGraphEngine::new),
+                new CompartmentTopologyScheduler(java.util.List.of(CompartmentTopologyBudgets.tierS(),
+                        CompartmentTopologyBudgets.tierL(), CompartmentTopologyBudgets.tierM()),
+                        RegionGraphEngine::new),
                 ProductionSealCatalog.create(), world.blocks(), registry, Optional.of(journal),
                 CompartmentTopologySystem.DEFAULT_LOOSE_CELL_CAPACITY,
                 CompartmentTopologySystem.DEFAULT_PENDING_REGION_CAPACITY);
@@ -612,7 +617,8 @@ final class ScenarioHarness {
         systems = new ScenarioSystems(
                 stationGateway, stations, bridgeStatus, registry, power, allocation, reactors, shields, propulsion,
                 projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts, world.directory(), world.state(),
-                world.blocks(), protection, roster, scenarioDamage, airlocks, world::tick);
+                world.blocks(), protection, roster, scenarioDamage, airlocks, world::tick,
+                new ShipBuildProgress(discovery, atmosphere, power));
     }
 
     TickStamp tick() {

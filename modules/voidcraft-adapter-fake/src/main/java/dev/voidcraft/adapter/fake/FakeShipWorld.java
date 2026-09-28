@@ -18,6 +18,7 @@ import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.BlockSection;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.block.CommittedPlan;
 import dev.voidcraft.model.block.ShipStructureChange;
@@ -116,6 +117,11 @@ public final class FakeShipWorld {
 
     /** Ships whose block reads refuse every cell outside their own block extent. */
     private final Set<ShipKey> residentOnlyWithinHull = new HashSet<>();
+    /**
+     * Off by default: most tests here pin the cell-at-a-time path's exact budgets. A harness that
+     * stands in for the live server, whose block port reads sections, switches it on.
+     */
+    private boolean sectionReads;
     private final List<ShipLifecycleListener> lifecycleListeners = new ArrayList<>();
     private final List<ShipStructureListener> structureListeners = new ArrayList<>();
 
@@ -1076,6 +1082,16 @@ public final class FakeShipWorld {
         }
     }
 
+    /**
+     * Switches whole-section reads ({@link ShipBlockPort#readSection}) on or off, so a test can run
+     * the same ship through both read paths and compare what they author (Issue #270).
+     *
+     * @param enabled true to answer section reads, false to be read a cell at a time
+     */
+    public void sectionReads(boolean enabled) {
+        this.sectionReads = enabled;
+    }
+
     private final class Blocks implements ShipBlockPort {
 
         @Override
@@ -1151,6 +1167,55 @@ public final class FakeShipWorld {
                 }
             }
             return ShipResult.of(List.copyOf(samples));
+        }
+
+        @Override
+        public boolean supportsSectionReads() {
+            return sectionReads;
+        }
+
+        @Override
+        public ShipResult<BlockSection> readSection(ShipHandle handle, int sectionX, int sectionY, int sectionZ) {
+            if (!sectionReads) {
+                throw new UnsupportedOperationException("section reads are switched off on this fake world");
+            }
+            Optional<ShipFault> refusal = blockReadRefusalFor(handle);
+            if (refusal.isPresent()) {
+                return refuse(refusal.get());
+            }
+            FakeShip ship = ships.get(handle.ship());
+            if (!ship.regionResident()) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
+            }
+            BlockCell min = new BlockCell(sectionX * BlockSection.EDGE, sectionY * BlockSection.EDGE,
+                    sectionZ * BlockSection.EDGE);
+            Map<BlockSection.Entry, Short> seen = new LinkedHashMap<>();
+            seen.put(BlockSection.Entry.AIR, (short) 0);
+            short[] indices = new short[BlockSection.CELLS];
+            boolean any = false;
+            for (int dx = 0; dx < BlockSection.EDGE; dx++) {
+                for (int dy = 0; dy < BlockSection.EDGE; dy++) {
+                    for (int dz = 0; dz < BlockSection.EDGE; dz++) {
+                        BlockCell cell = new BlockCell(min.x() + dx, min.y() + dy, min.z() + dz);
+                        Optional<BlockTypeId> type = ship.blockAt(cell);
+                        if (type.isEmpty()) {
+                            continue;
+                        }
+                        any = true;
+                        BlockSection.Entry entry = new BlockSection.Entry(type.get(), true, ship.facingAt(cell));
+                        Short index = seen.get(entry);
+                        if (index == null) {
+                            index = (short) seen.size();
+                            seen.put(entry, index);
+                        }
+                        indices[BlockSection.index(dx, dy, dz)] = index;
+                    }
+                }
+            }
+            if (!any) {
+                return ShipResult.of(BlockSection.empty(min));
+            }
+            return ShipResult.of(BlockSection.of(min, List.copyOf(seen.keySet()), indices));
         }
 
         @Override

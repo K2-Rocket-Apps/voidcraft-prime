@@ -71,6 +71,7 @@ import dev.voidcraft.bootstrap.scenario.ScenarioCrewRoster;
 import dev.voidcraft.bootstrap.scenario.ScenarioDamageLedger;
 import dev.voidcraft.bootstrap.scenario.ScenarioManager;
 import dev.voidcraft.bootstrap.scenario.ScenarioSystems;
+import dev.voidcraft.bootstrap.scenario.ShipBuildProgress;
 import dev.voidcraft.adapter.fabric.scenario.FabricScenarioStage;
 import dev.voidcraft.application.scenario.ScenarioShipFactory;
 import dev.voidcraft.application.scenario.ScenarioStage;
@@ -301,6 +302,7 @@ import dev.voidcraft.persistence.shield.FileShieldStore;
 import dev.voidcraft.persistence.shield.ShieldCodec;
 import dev.voidcraft.persistence.shield.ShieldPersister;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -523,8 +525,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         HelmSystem helm = new HelmSystem(propulsion, propulsionCommands);
         PhysicsResultIngestor ingest = new PhysicsResultIngestor(propulsion);
         FlightTickDriver flight = new FlightTickDriver(helm, propulsion, ingest);
+        // ADR-0069: each ship is solved under the smallest ADR-0003 tier its graph fits, so a patrol
+        // hull keeps exactly the tier-S budgets it always had and a capital hull is not refused.
         PowerTopologyScheduler powerScheduler = new PowerTopologyScheduler(
-                PowerTopologyBudgets.tierS(), SpanningForestEngine::new);
+                List.of(PowerTopologyBudgets.tierS(), PowerTopologyBudgets.tierL(), PowerTopologyBudgets.tierM()),
+                SpanningForestEngine::new);
         ThreadPoolJobExecutor powerExecutor =
                 new ThreadPoolJobExecutor(PowerTopologyBudgets.tierS().workers());
         powerScheduler.setExecutor(powerExecutor);
@@ -641,7 +646,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // lifecycle, and committed damage plans — damage commits its blocks without publishing a
         // structure event, so the plan is how atmosphere learns a hull opened.
         CompartmentTopologyScheduler compartmentScheduler = new CompartmentTopologyScheduler(
-                CompartmentTopologyBudgets.tierS(), RegionGraphEngine::new);
+                List.of(CompartmentTopologyBudgets.tierS(), CompartmentTopologyBudgets.tierL(),
+                        CompartmentTopologyBudgets.tierM()),
+                RegionGraphEngine::new);
         ThreadPoolCompartmentJobExecutor compartmentExecutor =
                 new ThreadPoolCompartmentJobExecutor(
                         CompartmentTopologyBudgets.tierS().workers());
@@ -1385,7 +1392,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             stationGateway, stations, bridgeStatus, registry, power, allocation, reactors,
                             shields, propulsion, projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts,
                             ships.directory(), ships.state(), ships.blocks(), protection, scenarioCrew,
-                            scenarioDamage, airlocks, ships::tick),
+                            scenarioDamage, airlocks, ships::tick,
+                            new ShipBuildProgress(discovery, atmosphere, power)),
                     new FabricScenarioStage(server, new ScenarioShipFactory() {
                         @Override
                         public ScenarioStage.PlateTicket spawnPlate(
