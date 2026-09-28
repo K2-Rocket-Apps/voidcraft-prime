@@ -40,6 +40,28 @@ public final class ScenarioControl implements DevScenarioControl {
     }
 
     @Override
+    public List<String> start(String id, DimensionKey dimension, WorldPoint origin, float yaw, Optional<UUID> player,
+            OptionalInt size, Optional<String> ship) {
+        try {
+            return manager.start(id, new ScenarioStartRequest(dimension, origin, yaw, player, size, ship));
+        } catch (ScenarioException refused) {
+            throw new DevCommandException("refused: " + refused.getMessage());
+        }
+    }
+
+    @Override
+    public List<dev.voidcraft.application.devcommand.ScenarioShipOption> ships(String id) {
+        try {
+            return manager.ships(id).stream()
+                    .map(option -> new dev.voidcraft.application.devcommand.ScenarioShipOption(
+                            option.id(), option.name(), option.description()))
+                    .toList();
+        } catch (ScenarioException unknown) {
+            return List.of();
+        }
+    }
+
+    @Override
     public List<String> stop() {
         return manager.stop();
     }

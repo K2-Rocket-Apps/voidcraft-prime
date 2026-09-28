@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.gravity;
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPacket;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.gravity.ShipSpaceMotion;
+import dev.voidcraft.model.space.ModelPoint;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.player.LocalPlayer;
@@ -46,6 +47,8 @@ public final class CrewGravityClient {
     static final double FALL_LIMIT = 64.0;
     /** Minecraft's own walking step, used for stairs and slabs on the deck. */
     static final double STEP_HEIGHT = 0.6;
+    /** How far below the feet a boarding player's deck is looked for: the server's own rule. */
+    static final int DECK_SEARCH_CELLS = 3;
 
     private static long serverShip;
     private static boolean serverHeld;
@@ -61,6 +64,9 @@ public final class CrewGravityClient {
     private static boolean onGround;
     private static int jumpCooldown;
     private static boolean cameraPlaced;
+    /** Where the server last put the player's feet in a ship's own frame, until they board there. */
+    private static Optional<ModelPoint> placedAt = Optional.empty();
+    private static long placedOn;
 
     private CrewGravityClient() {
     }
@@ -73,6 +79,24 @@ public final class CrewGravityClient {
     public static void onServerState(CrewGravityPacket.Payload payload) {
         serverHeld = payload.held();
         serverShip = payload.shipId();
+        if (payload.placedAt().isPresent()) {
+            placedAt = payload.placedAt();
+            placedOn = payload.shipId();
+            onServerTeleport();
+        } else if (!payload.held()) {
+            placedAt = Optional.empty();
+        }
+    }
+
+    /**
+     * The server moved the local player: a {@code /tp}, a turbolift ride, a respawn. The ship-space
+     * feet this client was carrying no longer describe where they are, so the hold is dropped
+     * without handing any velocity back, and the next tick re-boards from where the server put
+     * them, facing where it faced them, if a field still holds them there.
+     */
+    public static void onServerTeleport() {
+        active = false;
+        cameraPlaced = false;
     }
 
     /** Forgets everything, on disconnect. */
@@ -81,6 +105,7 @@ public final class CrewGravityClient {
         serverShip = 0L;
         active = false;
         cameraPlaced = false;
+        placedAt = Optional.empty();
     }
 
     /**
@@ -89,6 +114,32 @@ public final class CrewGravityClient {
      */
     public static boolean holds(Entity entity) {
         return active && entity instanceof LocalPlayer;
+    }
+
+    /**
+     * What the field is doing to the local player, for diagnostics and evidence harnesses.
+     *
+     * @param ship the ship whose field holds them
+     * @param feetX their feet, ship-local x
+     * @param feetY their feet, ship-local y
+     * @param feetZ their feet, ship-local z
+     * @param onGround whether they are standing on the deck
+     * @param yawDegrees their look's yaw in the ship's frame
+     * @param pitchDegrees their look's pitch in the ship's frame
+     */
+    public record Status(long ship, double feetX, double feetY, double feetZ, boolean onGround, double yawDegrees,
+            double pitchDegrees) {
+    }
+
+    /** @return the field's hold on the local player this tick, empty when none holds them */
+    public static Optional<Status> status() {
+        return active ? Optional.of(new Status(ship, feet.x(), feet.y(), feet.z(), onGround, yaw, pitch))
+                : Optional.empty();
+    }
+
+    /** @return whether the server last said a field holds the local player */
+    public static boolean serverHolds() {
+        return serverHeld;
     }
 
     /**
@@ -111,8 +162,8 @@ public final class CrewGravityClient {
             return false;
         }
         Matrix4dc shipToWorld = transform.get();
-        if (!active || ship != serverShip) {
-            board(player, shipToWorld);
+        if ((!active || ship != serverShip) && !board(player, shipToWorld)) {
+            return false;
         }
         simulate(player, level, input);
         if (feet.y() < boardingY - FALL_LIMIT) {
@@ -198,18 +249,40 @@ public final class CrewGravityClient {
             Quaterniond shipRotation) {
     }
 
-    private static void board(LocalPlayer player, Matrix4dc shipToWorld) {
-        ship = serverShip;
-        Vector3d worldEye = new Vector3d(player.getX(), player.getEyeY(), player.getZ());
-        Vector3d localEye = ShipSpaceMotion.toLocalPoint(shipToWorld, worldEye);
-        feet.set(localEye.x(), localEye.y() - player.getEyeHeight(), localEye.z());
+    /**
+     * Takes the player into the ship's frame, if they are standing over her deck. The server holds
+     * a player only over her deck; right after the server moves them (a {@code /tp} off her, say)
+     * its word can be a tick or two behind, and boarding somewhere with no deck under them would
+     * drop them through her shipyard until it caught up.
+     *
+     * <p>When the server named the point in her own frame (a turbolift arrival), that point is
+     * where they board. The world point the move carried was hers on the tick the server decided
+     * it; a ship under way has since carried her deck on past it.
+     */
+    private static boolean board(LocalPlayer player, Matrix4dc shipToWorld) {
+        Vector3d boarding;
+        if (placedAt.isPresent() && placedOn == serverShip) {
+            ModelPoint placed = placedAt.get();
+            boarding = new Vector3d(placed.x(), placed.y(), placed.z());
+        } else {
+            Vector3d worldEye = new Vector3d(player.getX(), player.getEyeY(), player.getZ());
+            Vector3d localEye = ShipSpaceMotion.toLocalPoint(shipToWorld, worldEye);
+            boarding = new Vector3d(localEye.x(), localEye.y() - player.getEyeHeight(), localEye.z());
+        }
+        placedAt = Optional.empty();
         Level level = player.level();
         for (double lift = 0; lift <= BOARDING_LIFT_LIMIT; lift += 0.125) {
-            if (level.noCollision(box(player, feet.x(), feet.y() + lift, feet.z()))) {
-                feet.y += lift;
+            if (level.noCollision(box(player, boarding.x(), boarding.y() + lift, boarding.z()))) {
+                boarding.y += lift;
                 break;
             }
         }
+        if (!overDeck(level, boarding)) {
+            active = false;
+            return false;
+        }
+        ship = serverShip;
+        feet.set(boarding);
         feetOld.set(feet);
         boardingY = feet.y();
         Matrix4d worldToShip = new Matrix4d(shipToWorld).invert();
@@ -222,6 +295,20 @@ public final class CrewGravityClient {
         onGround = false;
         jumpCooldown = 0;
         active = true;
+        return true;
+    }
+
+    private static boolean overDeck(Level level, Vector3d localFeet) {
+        int x = Mth.floor(localFeet.x());
+        int y = Mth.floor(localFeet.y());
+        int z = Mth.floor(localFeet.z());
+        for (int below = 0; below <= DECK_SEARCH_CELLS; below++) {
+            BlockPos cell = new BlockPos(x, y - below, z);
+            if (!level.getBlockState(cell).getCollisionShape(level, cell).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void release(LocalPlayer player) {

@@ -174,7 +174,7 @@ public final class TurboliftGateway {
         BlockCell cell = stop.cell();
         ModelPoint top = new ModelPoint(cell.x() + 0.5, cell.y() + 1.0 + ARRIVAL_CLEARANCE, cell.z() + 0.5);
         remember(actor, tick);
-        return new TurboliftRide.Arrived(live.dimension(), live.toWorld(top), stop);
+        return new TurboliftRide.Arrived(live.dimension(), live.toWorld(top), stop, ship.ship(), top);
     }
 
     private Optional<TurboliftFault> reachFault(ActorKey actor, ShipBlockSite site) {

@@ -1,11 +1,13 @@
 package dev.voidcraft.adapter.fabric.transit;
 
 import dev.voidcraft.application.transit.TurboliftGateway;
+import dev.voidcraft.application.transit.TurboliftRide;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.transit.TurboliftStop;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import net.fabricmc.fabric.api.item.v1.FabricItemSettings;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
@@ -18,6 +20,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
@@ -50,6 +53,7 @@ public final class TurboliftRegistrations {
     private static BlockEntityType<TurboliftPadBlockEntity> padBlockEntityType;
     private static MenuType<TurboliftMenu> menuType;
     private static volatile TurboliftGateway gateway;
+    private static volatile BiConsumer<ServerPlayer, TurboliftRide.Arrived> arrivals = (rider, arrived) -> { };
 
     private TurboliftRegistrations() {
     }
@@ -75,9 +79,24 @@ public final class TurboliftRegistrations {
         gateway = Objects.requireNonNull(installed, "installed");
     }
 
+    /**
+     * Installs what is told of each rider who has just been moved, after the move: ADR-0079's
+     * artificial gravity lands a held rider on the pad in the ship's own frame.
+     *
+     * @param listener told of each arrival, on the server thread
+     */
+    public static void onArrival(BiConsumer<ServerPlayer, TurboliftRide.Arrived> listener) {
+        arrivals = Objects.requireNonNull(listener, "listener");
+    }
+
     /** Forgets the gateway when the server stops. */
     public static void clear() {
         gateway = null;
+        arrivals = (rider, arrived) -> { };
+    }
+
+    static void arrived(ServerPlayer rider, TurboliftRide.Arrived arrived) {
+        arrivals.accept(rider, arrived);
     }
 
     /** @return the live gateway, empty between server runs */

@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.voidcraft.model.helm.AutopilotMode;
+import dev.voidcraft.model.helm.AutopilotRelease;
+import dev.voidcraft.model.helm.AutopilotStatus;
 import dev.voidcraft.model.helm.HelmStatus;
 import dev.voidcraft.model.propulsion.ActuatorExclusionReason;
 import dev.voidcraft.model.propulsion.PropulsionFaultCode;
@@ -82,6 +85,27 @@ class HelmLangKeysTest {
     }
 
     @Test
+    @DisplayName("Issue #283: every autopilot mode, status and release reason resolves to a distinct string")
+    void everyAutopilotValueHasAString() throws IOException {
+        JsonObject lang = lang();
+        distinct(lang, "AutopilotMode", java.util.Arrays.stream(AutopilotMode.values())
+                .map(mode -> HelmConsolePresentation.modeText(mode).key()).toList());
+        distinct(lang, "AutopilotStatus", java.util.Arrays.stream(AutopilotStatus.values())
+                .map(status -> HelmConsolePresentation.statusText(status).key()).toList());
+        distinct(lang, "AutopilotRelease", java.util.Arrays.stream(AutopilotRelease.values())
+                .map(release -> HelmConsolePresentation.releaseText(release).key()).toList());
+    }
+
+    private static void distinct(JsonObject lang, String type, List<String> keys) {
+        Set<String> texts = new TreeSet<>();
+        for (String key : keys) {
+            assertTrue(lang.has(key), type + " has no string for " + key);
+            texts.add(lang.get(key).getAsString());
+        }
+        assertTrue(texts.size() == keys.size(), "every " + type + " must read as distinct text, got: " + texts);
+    }
+
+    @Test
     @DisplayName("every direction, and the remaining Helm presentation keys, resolve")
     void remainingKeysResolve() throws IOException {
         JsonObject lang = lang();
@@ -96,8 +120,21 @@ class HelmLangKeysTest {
                 "voidcraft.helm.assists", "voidcraft.helm.assists.none", "voidcraft.helm.assists.damping",
                 "voidcraft.helm.assists.heading_hold", "voidcraft.helm.assists.velocity_match",
                 "voidcraft.helm.token", "voidcraft.helm.token.held", "voidcraft.helm.token.free",
-                "voidcraft.helm.control.held_by", "voidcraft.helm.status", "voidcraft.helm.status_with_reason",
+                "voidcraft.helm.control.held_by", "voidcraft.helm.status", "voidcraft.helm.fault",
                 "voidcraft.helm.degraded",
+                "voidcraft.unit.newtons", "voidcraft.unit.kilonewtons", "voidcraft.unit.meganewtons",
+                "voidcraft.unit.giganewtons", "voidcraft.unit.metres", "voidcraft.unit.kilometres",
+                "voidcraft.helm.signed.positive", "voidcraft.helm.signed.negative", "voidcraft.helm.signed.zero",
+                "voidcraft.helm.altitude", "voidcraft.helm.altitude_line", "voidcraft.helm.throttle",
+                "voidcraft.helm.autopilot", "voidcraft.helm.autopilot.line", "voidcraft.helm.autopilot.released",
+                "voidcraft.helm.destination", "voidcraft.helm.destination_line", "voidcraft.helm.route",
+                "voidcraft.helm.route_line", "voidcraft.helm.bearing", "voidcraft.helm.eta.seconds",
+                "voidcraft.helm.eta.minutes", "voidcraft.helm.eta.hours", "voidcraft.helm.target",
+                "voidcraft.helm.target.none", "voidcraft.helm.target_line", "voidcraft.helm.target_lost",
+                "voidcraft.helm.keypad.heading", "voidcraft.helm.keypad.line", "voidcraft.helm.keypad.line.selected",
+                "voidcraft.helm.keypad.value.positive", "voidcraft.helm.keypad.value.negative",
+                "voidcraft.helm.keypad.minus_only", "voidcraft.helm.keypad.chat_hint",
+                "voidcraft.helm.page.flight", "voidcraft.helm.page.nav",
                 "voidcraft.bridge.ship_condition", "voidcraft.viewport.no_signal",
                 "voidcraft.alert.nominal", "voidcraft.alert.caution", "voidcraft.alert.warning",
                 "voidcraft.alert.critical");

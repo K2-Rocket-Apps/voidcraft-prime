@@ -78,6 +78,16 @@ public interface ScenarioDefinition {
     }
 
     /**
+     * The ships this scenario can give the player to command, the default first (ADR-0074). A
+     * player who starts it without naming one is asked to choose; the console gets the first.
+     *
+     * @return the choices; empty when the scenario has no command ship to choose
+     */
+    default List<ShipOption> ships() {
+        return List.of();
+    }
+
+    /**
      * The steps one run follows, in order.
      *
      * @param run the run, whose context the steps act through

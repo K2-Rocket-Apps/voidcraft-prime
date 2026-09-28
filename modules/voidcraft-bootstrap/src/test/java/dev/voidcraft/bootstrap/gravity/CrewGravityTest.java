@@ -156,6 +156,16 @@ class CrewGravityTest {
     }
 
     @Test
+    void aPlayerTheServerPutOnTheDeckIsHeldThereByTheSameRule() {
+        generatorAt(GENERATOR);
+
+        // A turbolift names the arrival in her own frame; the rule is the same one walking uses.
+        assertTrue(service.heldAt(handle(), new ModelPoint(10.5, 11.05, 8.5)));
+        assertFalse(service.heldAt(handle(), new ModelPoint(10.5, 11.05, 30.5)), "off her deck");
+        assertFalse(service.heldAt(handle(), new ModelPoint(10.5 + 200, 11.05, 8.5)), "out of the field");
+    }
+
+    @Test
     void aFixtureWithNoPowerSimulationTreatsEveryGeneratorAsServed() {
         assertTrue(GravityPowerPort.ALWAYS_POWERED.powered(ship, new ComponentKey(1L)));
     }

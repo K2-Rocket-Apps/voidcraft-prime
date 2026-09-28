@@ -255,6 +255,30 @@ public interface DevCommandGateway {
     String helmManeuver(ShipHandle ship, ActorKey actor, String maneuver);
 
     /**
+     * Sets the Helm throttle lever with the same server-origin grant as {@link #helmManeuver}
+     * (Issue #283).
+     *
+     * @param ship the incarnation
+     * @param actor the invoking operator
+     * @param percent the lever's position, 0 to 100
+     * @return what happened
+     */
+    String helmThrottle(ShipHandle ship, ActorKey actor, int percent);
+
+    /**
+     * Engages or releases the autopilot with the same server-origin grant as {@link #helmManeuver}
+     * (Issue #283). {@code approach} and {@code follow} use the navigation target a seat at the
+     * ship's Helm console has selected.
+     *
+     * @param ship the incarnation
+     * @param actor the invoking operator
+     * @param mode off, hold, goto, approach or follow
+     * @param waypoint the world waypoint, for goto only
+     * @return what happened
+     */
+    String helmAutopilot(ShipHandle ship, ActorKey actor, String mode, Optional<WorldPoint> waypoint);
+
+    /**
      * Fires one installed launcher or weapon mount through the station command pipeline.
      *
      * <p>Issue #107. Seats the actor at a station on the firing ship whose role may issue weapon
@@ -396,8 +420,38 @@ public interface DevCommandGateway {
      * @throws DevCommandGatewayException when the name is unknown, the number is out of range, or
      *     another scenario is running
      */
+    default List<String> scenarioStart(String id, DimensionKey dimension, WorldPoint origin, float yawDegrees,
+            Optional<UUID> player, java.util.OptionalInt size) {
+        return scenarioStart(id, dimension, origin, yawDegrees, player, size, Optional.empty());
+    }
+
+    /**
+     * Starts a developer scenario with the ship the player will command (ADR-0074).
+     *
+     * @param id the scenario's name
+     * @param dimension the dimension to stage it in
+     * @param origin where the asker stands, or the position the console named
+     * @param yawDegrees which way the asker faces
+     * @param player the player who asked; empty from the console
+     * @param size the number typed after the name, if any
+     * @param ship the ship to command, one of {@link #scenarioShips}; empty for the scenario's default
+     * @return the lines to show
+     * @throws DevCommandGatewayException when the scenario or the ship is unknown, the number is out of
+     *     range, or another scenario is running
+     */
     List<String> scenarioStart(String id, DimensionKey dimension, WorldPoint origin, float yawDegrees,
-            Optional<UUID> player, java.util.OptionalInt size);
+            Optional<UUID> player, java.util.OptionalInt size, Optional<String> ship);
+
+    /**
+     * The ships a scenario offers the player to command, the default first. A player who starts one
+     * of these scenarios without naming a ship is shown a picker (ADR-0074).
+     *
+     * @param id the scenario's name
+     * @return the choices; empty when the scenario has none, or there is no such scenario
+     */
+    default List<ScenarioShipOption> scenarioShips(String id) {
+        return List.of();
+    }
 
     /**
      * Stops the running scenario and gives back everything it took from the world.

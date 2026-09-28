@@ -163,7 +163,8 @@ public final class TurboliftDirectory {
         double dx = cell.x() - cx / deckPads.size();
         double dz = cell.z() - cz / deckPads.size();
         if (Math.abs(dz) >= Math.abs(dx) && Math.abs(dz) >= QUALIFY_METRES) {
-            return dz < 0 ? "Fore" : "Aft";
+            // The bow is +Z (ADR-0062), as the Endeavour's nose, bridge and bow camera are.
+            return dz > 0 ? "Fore" : "Aft";
         }
         if (Math.abs(dx) >= QUALIFY_METRES) {
             return dx > 0 ? "Port" : "Starboard";

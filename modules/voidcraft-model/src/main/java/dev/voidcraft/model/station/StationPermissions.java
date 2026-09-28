@@ -60,12 +60,17 @@ public record StationPermissions(
      */
     public static StationPermissions standard() {
         Map<StationRole, Set<CommandDomain>> table = new LinkedHashMap<>();
-        table.put(StationRoles.CAPTAIN, Set.of(CommandDomain.COMMAND));
-        table.put(StationRoles.HELM, Set.of(CommandDomain.FLIGHT, CommandDomain.NAVIGATION));
-        table.put(StationRoles.TACTICAL, Set.of(CommandDomain.SHIELDS, CommandDomain.WEAPONS));
-        table.put(StationRoles.ENGINEERING, Set.of(CommandDomain.POWER));
-        table.put(StationRoles.SCIENCE, Set.of(CommandDomain.SENSORS));
-        table.put(StationRoles.DAMAGE_CONTROL, Set.of(CommandDomain.DAMAGE_CONTROL));
+        // Every bridge role may ask the shared main viewer to change what it shows (ADR-0078 D3): the
+        // screen is on the wall for the whole bridge, and the request still needs the seat's own lease.
+        table.put(StationRoles.CAPTAIN, Set.of(CommandDomain.COMMAND, CommandDomain.VIEWSCREEN));
+        table.put(StationRoles.HELM,
+                Set.of(CommandDomain.FLIGHT, CommandDomain.NAVIGATION, CommandDomain.VIEWSCREEN));
+        table.put(StationRoles.TACTICAL,
+                Set.of(CommandDomain.SHIELDS, CommandDomain.WEAPONS, CommandDomain.VIEWSCREEN));
+        table.put(StationRoles.ENGINEERING, Set.of(CommandDomain.POWER, CommandDomain.VIEWSCREEN));
+        table.put(StationRoles.SCIENCE, Set.of(CommandDomain.SENSORS, CommandDomain.VIEWSCREEN));
+        table.put(StationRoles.DAMAGE_CONTROL, Set.of(CommandDomain.DAMAGE_CONTROL, CommandDomain.VIEWSCREEN));
+        table.put(StationRoles.VIEWSCREEN, Set.of(CommandDomain.VIEWSCREEN));
         return new StationPermissions(
                 table, Set.of(StationRoles.CAPTAIN), Set.of(StationRoles.DAMAGE_CONTROL));
     }

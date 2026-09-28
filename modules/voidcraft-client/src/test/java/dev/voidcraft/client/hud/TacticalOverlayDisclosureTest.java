@@ -52,9 +52,10 @@ import org.junit.jupiter.params.provider.EnumSource;
  */
 class TacticalOverlayDisclosureTest {
 
-    /** The fields the overlay draws from. */
+    /** The fields the overlay draws from. ADR-0078 D5 added the size band, which sizes the hull box. */
     private static final Set<KnowledgeField> READ = EnumSet.of(KnowledgeField.BEARING, KnowledgeField.RANGE_BAND,
-            KnowledgeField.ESTIMATED_POSITION, KnowledgeField.ESTIMATED_VELOCITY, KnowledgeField.IFF_RELATION);
+            KnowledgeField.ESTIMATED_POSITION, KnowledgeField.ESTIMATED_VELOCITY, KnowledgeField.IFF_RELATION,
+            KnowledgeField.SIZE_BAND);
 
     private static final Set<CommandDomain> EVERY_DOMAIN = EnumSet.allOf(CommandDomain.class);
     private static final AccessibilityConfig DEFAULTS = AccessibilityConfig.defaults();
@@ -163,6 +164,15 @@ class TacticalOverlayDisclosureTest {
                 assertTrue(full.sameAppearance(without), "a position still gives the range without a band");
                 assertFalse(line.ranged(), "the listing says the band is unknown");
             }
+            case SIZE_BAND -> {
+                assertTrue(full.hullBox(), "the richest contact's hull is boxed");
+                assertFalse(without.hullBox(), "no size, no hull box");
+                assertEquals(OverlayMark.Kind.BRACKET, without.kind(), "the position still brackets it");
+                assertEquals(full.x(), without.x(), 1e-9);
+                assertEquals(full.y(), without.y(), 1e-9);
+                assertTrue(without.halfSize() <= full.halfSize(), "without a size the bracket is the error radius");
+                assertEquals(listed(richest), line, "the listing never said the size");
+            }
             default -> {
                 assertFalse(READ.contains(field));
                 assertTrue(full.sameAppearance(without), field + " is not drawn, so withholding it changes no mark");
@@ -211,11 +221,13 @@ class TacticalOverlayDisclosureTest {
                             tier + ": unknown without a relation");
                     case BEARING -> assertFalse(line.bearing(), tier.name());
                     case RANGE_BAND -> assertFalse(line.ranged(), tier.name());
+                    case SIZE_BAND -> assertTrue(marks.isEmpty() || !marks.get(0).hullBox(),
+                            tier + ": no hull box without a size");
                     default -> throw new IllegalStateException(field.name());
                 }
             }
         }
-        assertEquals(8, negatives, "NONE withholds all five read fields, BASIC withholds position, velocity and IFF, "
+        assertEquals(9, negatives, "NONE withholds all six read fields, BASIC withholds position, velocity and IFF, "
                 + "BETTER and DEEP withhold none");
     }
 }

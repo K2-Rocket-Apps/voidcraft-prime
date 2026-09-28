@@ -70,6 +70,20 @@ public final class CrewGravityService {
         ModelPoint localEye = frame.orElseThrow().toModel(eye);
         ModelPoint feet = new ModelPoint(localEye.x(), localEye.y() - eyeHeight / frame.orElseThrow().scale(),
                 localEye.z());
+        return heldAt(ship, feet);
+    }
+
+    /**
+     * Whether a crew member whose feet the server has just put at a point of the ship's own frame
+     * (a turbolift arrival) stands in its gravity there.
+     *
+     * @param ship the ship
+     * @param feet their feet, in the ship's own frame
+     * @return true when those feet are in a live field and over that ship's deck
+     */
+    public boolean heldAt(ShipHandle ship, ModelPoint feet) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(feet, "feet");
         if (gravity.sourceAt(ship.ship(), feet).isEmpty()) {
             return false;
         }

@@ -2,13 +2,16 @@ package dev.voidcraft.model.station;
 
 import dev.voidcraft.model.atmosphere.AirlockSide;
 import dev.voidcraft.model.atmosphere.DoorControlCommand;
+import dev.voidcraft.model.helm.AutopilotOrder;
 import dev.voidcraft.model.helm.HelmIntent;
+import dev.voidcraft.model.helm.HelmThrottle;
 import dev.voidcraft.model.lock.TargetRef;
 import dev.voidcraft.model.pointdefense.PointDefenseMode;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.space.ModelVector;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 
 /**
  * The arguments of one command, one variant per registered kind.
@@ -210,6 +213,19 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * One press on the main viewer's controls (ADR-0078 D3). The ship is the envelope's own and the
+     * target is {@link CommandTarget#NONE}: a ship has one main viewer. Every constant is a legal
+     * request, so the shape check is only that one is named.
+     *
+     * @param request the press
+     */
+    record ViewerRequestPayload(dev.voidcraft.model.viewscreen.ViewerRequest request) implements CommandPayload {
+        public ViewerRequestPayload {
+            Objects.requireNonNull(request, "request");
+        }
+    }
+
+    /**
      * A weapon mount's requested fire direction, in the mount's own ship-local space. The mount is
      * named by the envelope's target, not here, matching every other component-targeted payload.
      *
@@ -310,6 +326,56 @@ public sealed interface CommandPayload {
             if (subsystemIndex.isPresent() && subsystemIndex.getAsInt() < 0) {
                 throw new IllegalArgumentException(
                         "subsystem index must not be negative, got " + subsystemIndex.getAsInt());
+            }
+        }
+    }
+
+    /**
+     * The Helm's throttle lever, set outright or stepped (Issue #283).
+     *
+     * <p>A console key is a step, and a step is only meaningful against where the lever is, which
+     * is server state: so the payload says which it is and the handler reads the lever, rather
+     * than the console guessing an absolute value from a readout that may be a tick old.
+     *
+     * @param permille the absolute position {@code [0, 1000]}, or the step {@code [-1000, 1000]}
+     * @param relative true for a step from the current position
+     */
+    record HelmThrottlePayload(int permille, boolean relative) implements CommandPayload {
+        public HelmThrottlePayload {
+            int min = relative ? -HelmThrottle.MAX_PERMILLE : HelmThrottle.MIN_PERMILLE;
+            if (permille < min || permille > HelmThrottle.MAX_PERMILLE) {
+                throw new IllegalArgumentException("throttle " + (relative ? "step" : "setting")
+                        + " must be in [" + min + ", " + HelmThrottle.MAX_PERMILLE + "] permille, got "
+                        + permille);
+            }
+        }
+    }
+
+    /**
+     * An order to the Helm's autopilot. Already validated by {@link AutopilotOrder}: a waypoint
+     * inside the world, a standoff inside its range, and nothing a mode does not take.
+     *
+     * @param order the order
+     */
+    record AutopilotPayload(AutopilotOrder order) implements CommandPayload {
+        public AutopilotPayload {
+            Objects.requireNonNull(order, "order");
+        }
+    }
+
+    /**
+     * The Helm seat's navigation target: the raw value of the seat's own contact token, or none to
+     * clear it. Resolved against the submitting seat, exactly as {@link TargetSelectionPayload} is,
+     * so a token from anybody else's plot names nothing.
+     *
+     * @param contactToken the seat's own contact token value, positive; empty to clear
+     */
+    record NavTargetPayload(OptionalLong contactToken) implements CommandPayload {
+        public NavTargetPayload {
+            Objects.requireNonNull(contactToken, "contactToken");
+            if (contactToken.isPresent() && contactToken.getAsLong() <= 0L) {
+                throw new IllegalArgumentException(
+                        "contact token must be positive, got " + contactToken.getAsLong());
             }
         }
     }

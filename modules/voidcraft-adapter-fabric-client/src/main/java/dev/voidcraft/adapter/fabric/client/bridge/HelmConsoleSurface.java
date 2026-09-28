@@ -39,4 +39,14 @@ public record HelmConsoleSurface(GuiGraphics graphics, Font font) implements Hel
     public void rect(int x, int y, int width, int height, int colorArgb) {
         graphics.fill(x, y, x + width, y + height, colorArgb);
     }
+
+    @Override
+    public int width(Component text) {
+        return font.width(text);
+    }
+
+    @Override
+    public Component clip(Component text, int maxWidth) {
+        return ConsoleChrome.fit(font, text, maxWidth);
+    }
 }

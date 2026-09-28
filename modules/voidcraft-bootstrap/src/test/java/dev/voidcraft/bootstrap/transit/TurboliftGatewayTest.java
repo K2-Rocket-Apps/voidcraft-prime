@@ -51,8 +51,9 @@ class TurboliftGatewayTest {
     private static final BlockTypeId PAD = TurboliftTypes.TURBOLIFT_BLOCK;
     private static final ActorKey RIDER = new ActorKey(41L);
     private static final BlockCell BRIDGE = new BlockCell(8, 20, 4);
-    private static final BlockCell FORE = new BlockCell(8, 15, 2);
-    private static final BlockCell AFT = new BlockCell(8, 15, 28);
+    // The bow is +Z (ADR-0062).
+    private static final BlockCell FORE = new BlockCell(8, 15, 28);
+    private static final BlockCell AFT = new BlockCell(8, 15, 2);
     private static final BlockCell ENGINEERING = new BlockCell(8, 10, 16);
 
     private FakeShipWorld world;
@@ -135,12 +136,16 @@ class TurboliftGatewayTest {
         TurboliftRide ride = rideTo(BRIDGE, fore.padKey());
 
         TurboliftRide.Arrived arrived = assertInstanceOf(TurboliftRide.Arrived.class, ride);
-        WorldPoint expected = world.frameOf(ship).toWorld(new ModelPoint(8.5, 16.05, 2.5));
+        WorldPoint expected = world.frameOf(ship).toWorld(new ModelPoint(8.5, 16.05, 28.5));
         assertEquals(expected.x(), arrived.feet().x(), 1e-9);
         assertEquals(expected.y(), arrived.feet().y(), 1e-9);
         assertEquals(expected.z(), arrived.feet().z(), 1e-9);
         assertEquals(FakeShipWorld.OVERWORLD, arrived.dimension());
         assertEquals(fore, arrived.stop());
+        // The same point in her own frame, which a held rider's client lands on (ADR-0079): she
+        // keeps flying in the ticks the move takes to arrive.
+        assertEquals(ship, arrived.ship());
+        assertEquals(new ModelPoint(8.5, 16.05, 28.5), arrived.shipFeet());
     }
 
     @Test

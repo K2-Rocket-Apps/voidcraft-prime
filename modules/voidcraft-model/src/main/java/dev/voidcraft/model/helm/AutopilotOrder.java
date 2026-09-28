@@ -1,0 +1,112 @@
+package dev.voidcraft.model.helm;
+
+import dev.voidcraft.model.space.WorldPoint;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * One order to the Helm's autopilot: the mode, and the arguments that mode takes.
+ *
+ * <p>This is what a command carries, so it is validated here rather than trusted: a waypoint is a
+ * finite world point inside the world a ship can reach, only {@link AutopilotMode#GOTO} names one,
+ * and only {@link AutopilotMode#APPROACH} and {@link AutopilotMode#FOLLOW} name a standoff. The
+ * target those two fly relative to is deliberately <i>not</i> here: it is the seat's own Helm
+ * target, resolved on the server from the seat's own knowledge, so an order can never name a
+ * contact somebody else holds.
+ *
+ * <p>{@link AutopilotMode#HOLD} names no point either. The point she holds is where she is when it
+ * engages, read on the server from her own kinematics; an order carrying one would be a
+ * {@code GOTO} under another name.
+ *
+ * @param mode what to fly
+ * @param waypoint the world point to fly to, present exactly for {@code GOTO}
+ * @param standoffMetres the distance to keep from the target, positive exactly for {@code APPROACH}
+ *     and {@code FOLLOW}, zero otherwise
+ */
+public record AutopilotOrder(AutopilotMode mode, Optional<WorldPoint> waypoint, double standoffMetres) {
+
+    /** How far east-west or north-south a waypoint may lie: the vanilla world border. */
+    public static final double MAX_HORIZONTAL_METRES = 30_000_000.0;
+
+    /** How far above or below the world origin a waypoint may lie. */
+    public static final double MAX_VERTICAL_METRES = 20_000.0;
+
+    /** The closest standoff an order may ask for: inside this, two hulls are touching. */
+    public static final double MIN_STANDOFF_METRES = 10.0;
+
+    /** The farthest standoff an order may ask for. */
+    public static final double MAX_STANDOFF_METRES = 2_000.0;
+
+    /**
+     * The standoff a console key asks for, which has no way to type one: sixty metres, clear of the
+     * Endeavour's own forty-metre hull with room to turn.
+     */
+    public static final double DEFAULT_STANDOFF_METRES = 60.0;
+
+    /** Turn the autopilot off. */
+    public static final AutopilotOrder OFF = new AutopilotOrder(AutopilotMode.OFF, Optional.empty(), 0.0);
+
+    /** Hold position where she is. */
+    public static final AutopilotOrder HOLD = new AutopilotOrder(AutopilotMode.HOLD, Optional.empty(), 0.0);
+
+    public AutopilotOrder {
+        Objects.requireNonNull(mode, "mode");
+        Objects.requireNonNull(waypoint, "waypoint");
+        if (mode == AutopilotMode.GOTO) {
+            WorldPoint point = waypoint.orElseThrow(
+                    () -> new IllegalArgumentException("a GOTO order must name a waypoint"));
+            if (!Double.isFinite(point.x()) || !Double.isFinite(point.y()) || !Double.isFinite(point.z())) {
+                throw new IllegalArgumentException("waypoint must be finite, got " + point);
+            }
+            if (Math.abs(point.x()) > MAX_HORIZONTAL_METRES || Math.abs(point.z()) > MAX_HORIZONTAL_METRES) {
+                throw new IllegalArgumentException("waypoint must lie inside the world border, got " + point);
+            }
+            if (Math.abs(point.y()) > MAX_VERTICAL_METRES) {
+                throw new IllegalArgumentException(
+                        "waypoint height must be within " + MAX_VERTICAL_METRES + " m, got " + point.y());
+            }
+        } else if (waypoint.isPresent()) {
+            throw new IllegalArgumentException("only a GOTO order names a waypoint, not " + mode);
+        }
+        if (mode.needsTarget()) {
+            if (!Double.isFinite(standoffMetres)
+                    || standoffMetres < MIN_STANDOFF_METRES
+                    || standoffMetres > MAX_STANDOFF_METRES) {
+                throw new IllegalArgumentException("standoff must be in [" + MIN_STANDOFF_METRES + ", "
+                        + MAX_STANDOFF_METRES + "] m, got " + standoffMetres);
+            }
+        } else if (standoffMetres != 0.0) {
+            throw new IllegalArgumentException("only APPROACH and FOLLOW name a standoff, not " + mode);
+        }
+    }
+
+    /**
+     * Fly to a world waypoint and stop there.
+     *
+     * @param waypoint the world point
+     * @return the order
+     */
+    public static AutopilotOrder goTo(WorldPoint waypoint) {
+        return new AutopilotOrder(AutopilotMode.GOTO, Optional.of(Objects.requireNonNull(waypoint, "waypoint")), 0.0);
+    }
+
+    /**
+     * Close on the Helm's target to a standoff and stop there.
+     *
+     * @param standoffMetres the distance to stop at
+     * @return the order
+     */
+    public static AutopilotOrder approach(double standoffMetres) {
+        return new AutopilotOrder(AutopilotMode.APPROACH, Optional.empty(), standoffMetres);
+    }
+
+    /**
+     * Keep station at a standoff from the Helm's target as it moves.
+     *
+     * @param standoffMetres the distance to keep
+     * @return the order
+     */
+    public static AutopilotOrder follow(double standoffMetres) {
+        return new AutopilotOrder(AutopilotMode.FOLLOW, Optional.empty(), standoffMetres);
+    }
+}

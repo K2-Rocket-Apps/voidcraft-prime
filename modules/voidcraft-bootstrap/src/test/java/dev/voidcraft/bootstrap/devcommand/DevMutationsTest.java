@@ -121,6 +121,55 @@ class DevMutationsTest {
     }
 
     @Test
+    @DisplayName("Issue #283: the developer throttle moves the Helm's own lever, and refuses a value past 100")
+    void helmThrottleMovesTheLever() {
+        DevFixtureRig.install(harness.context(), harness.ship());
+        ShipHandle handle = harness.handle();
+
+        String result = DevMutations.helmThrottle(harness.context(), handle, harness.actor(), 35);
+        assertTrue(result.startsWith("ok, throttle 35%"), result);
+        assertEquals(350, harness.context().helmCommands().throttleOf(harness.ship()).permille());
+        assertThrows(DevCommandException.class,
+                () -> DevMutations.helmThrottle(harness.context(), handle, harness.actor(), 101));
+    }
+
+    @Test
+    @DisplayName("Issue #283: the developer autopilot engages Go To and Hold, and turns off; the inspection says so")
+    void helmAutopilotEngagesAndReleases() {
+        DevFixtureRig.install(harness.context(), harness.ship());
+        ShipHandle handle = harness.handle();
+
+        String goTo = DevMutations.helmAutopilot(harness.context(), handle, harness.actor(), "goto",
+                java.util.Optional.of(new WorldPoint(100, 90, -40)));
+        assertTrue(goTo.startsWith("ok, autopilot GOTO"), goTo);
+        assertTrue(harness.context().helmInspector().inspect(harness.ship()).autopilot().startsWith("autopilot=GOTO/"),
+                harness.context().helmInspector().inspect(harness.ship()).autopilot());
+        String off = DevMutations.helmAutopilot(harness.context(), handle, harness.actor(), "off",
+                java.util.Optional.empty());
+        assertTrue(off.startsWith("ok, autopilot OFF"), off);
+        assertTrue(harness.context().helmInspector().inspect(harness.ship()).autopilot()
+                .contains("autopilot=OFF lastRelease=COMMANDED_OFF"),
+                harness.context().helmInspector().inspect(harness.ship()).autopilot());
+    }
+
+    @Test
+    @DisplayName("negative: approach with no Helm seat's target, goto with no waypoint or past the border, are refused")
+    void helmAutopilotRefusals() {
+        DevFixtureRig.install(harness.context(), harness.ship());
+        ShipHandle handle = harness.handle();
+
+        String approach = DevMutations.helmAutopilot(harness.context(), handle, harness.actor(), "approach",
+                java.util.Optional.empty());
+        assertTrue(approach.startsWith("refused, no Helm seat aboard"), approach);
+        assertThrows(DevCommandException.class, () -> DevMutations.helmAutopilot(
+                harness.context(), handle, harness.actor(), "goto", java.util.Optional.empty()));
+        assertThrows(DevCommandException.class, () -> DevMutations.helmAutopilot(harness.context(), handle,
+                harness.actor(), "goto", java.util.Optional.of(new WorldPoint(40_000_000, 90, 0))));
+        assertThrows(DevCommandException.class, () -> DevMutations.helmAutopilot(
+                harness.context(), handle, harness.actor(), "sideways", java.util.Optional.empty()));
+    }
+
+    @Test
     @DisplayName("setActuatorPowerFraction changes the fixture thruster's committed power availability")
     void setActuatorPowerFractionReachesPropulsion() {
         DevFixtureRig.install(harness.context(), harness.ship());
