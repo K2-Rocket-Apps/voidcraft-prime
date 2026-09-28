@@ -1,0 +1,192 @@
+package dev.voidcraft.bootstrap.scenario.cosco;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.bootstrap.scenario.HullSource;
+import dev.voidcraft.model.space.BlockRegion;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The USS Cosco at her design length, counted from what the generator actually emits: about a million
+ * blocks, inside her bounds and under the build limit, every cell emitted once, section by section the
+ * same every time, from one palette, with her deck grid numbered from the bridge down and her shell laid
+ * plate over armour over liner.
+ */
+class CoscoHullDimensionsTest {
+
+    private static CoscoRaster raster() {
+        return CoscoRaster.of(CoscoSpec.LENGTH);
+    }
+
+    @Test
+    void theDesignLengthGivesAboutAMillionBlocksEachEmittedOnce() {
+        CoscoRaster raster = raster();
+        assertEquals(0L, raster.duplicates, "no cell is emitted by two sections or twice by one");
+        assertEquals(raster.hull.blockCount(), raster.emitted, "the count she reports is the count she emits");
+        assertTrue(raster.emitted >= CoscoSpec.BLOCKS_LOW && raster.emitted <= CoscoSpec.BLOCKS_HIGH,
+                "length " + CoscoSpec.LENGTH + " emits " + raster.emitted + " blocks, outside "
+                        + CoscoSpec.BLOCKS_LOW + ".." + CoscoSpec.BLOCKS_HIGH);
+        long counted = raster.hull.blockCounts().values().stream().mapToLong(Long::longValue).sum();
+        assertEquals(raster.emitted, counted, "the per-block tally adds up to the blocks emitted");
+    }
+
+    @Test
+    void sheFitsHerBoundsTheBuildHeightAndHerLength() {
+        CoscoRaster raster = raster();
+        BlockRegion bounds = raster.hull.bounds();
+        long outside = 0;
+        for (int x = raster.minX; x <= raster.maxX(); x++) {
+            for (int y = raster.minY; y <= raster.maxY(); y++) {
+                for (int z = raster.minZ; z <= raster.maxZ(); z++) {
+                    if (raster.at(x, y, z) != null && !CoscoLayout.contains(bounds, x, y, z)) {
+                        outside++;
+                    }
+                }
+            }
+        }
+        assertEquals(0L, outside, "every block lies inside the bounds she declares");
+        assertTrue(bounds.min().y() >= 1, "her keel stands on the plate, not in it: " + bounds);
+        assertTrue(CoscoSpec.TYPICAL_PAD_Y + bounds.max().y() < CoscoSpec.BUILD_LIMIT_Y,
+                "assembled at y=" + CoscoSpec.TYPICAL_PAD_Y + " her top " + bounds.max().y()
+                        + " stays under the build limit");
+        int length = bounds.max().z() - bounds.min().z() + 1;
+        assertTrue(Math.abs(length - CoscoSpec.LENGTH) <= CoscoSpec.LENGTH * 0.02,
+                "bow to stern is " + length + ", not about " + CoscoSpec.LENGTH);
+        // Mirror-symmetric about x = −0.5: her port and starboard extremes are one cell apart.
+        assertTrue(Math.abs(bounds.min().x() + bounds.max().x() + 1) <= 1, "her beam is symmetric: " + bounds);
+    }
+
+    @Test
+    void everySectionIsTheSameEveryTime() {
+        CoscoHull first = raster().hull;
+        CoscoHull second = new CoscoHull(CoscoSpec.LENGTH);
+        assertEquals(first.sections(), second.sections(), "the same sections, in the same order");
+        List<HullSource.SectionKey> keys = first.sections();
+        for (int i = 0; i < keys.size(); i += 11) {
+            HullSource.SectionKey key = keys.get(i);
+            assertEquals(emitted(first, key), emitted(second, key), "section " + key + " differs between builds");
+        }
+        assertEquals(first.blockCount(), second.blockCount());
+        assertEquals(first.massKg(), second.massKg());
+    }
+
+    private static List<String> emitted(CoscoHull hull, HullSource.SectionKey key) {
+        List<String> out = new ArrayList<>();
+        hull.fillSection(key, (x, y, z, type, facing) -> out.add(x + "," + y + "," + z + "=" + type + facing));
+        return out;
+    }
+
+    @Test
+    void everyBlockIsFromThePaletteAndTheCapitalSwitchHolds() {
+        // The raster refuses any block outside the palette as it is built, so building it is the check.
+        Map<CoscoBlocks.Block, Long> counts = raster().hull.blockCounts();
+        for (CoscoBlocks.Block block : counts.keySet()) {
+            assertNotNull(CoscoBlocks.of(block.id()), block + " resolves");
+            if (!CoscoBlocks.CAPITAL_BLOCKS_REGISTERED) {
+                assertFalse(block.id().path().startsWith("capital_") || block.id().path().startsWith("hull_marking"),
+                        block + " names a capital block the game does not register yet: " + block.id());
+            }
+        }
+        for (CoscoBlocks.Block needed : List.of(CoscoBlocks.Block.HULL_PLATE, CoscoBlocks.Block.ARMOUR,
+                CoscoBlocks.Block.SPALL_LINER, CoscoBlocks.Block.BULKHEAD, CoscoBlocks.Block.BLAST_DOOR,
+                CoscoBlocks.Block.PRESSURE_DOOR, CoscoBlocks.Block.VIEWPORT, CoscoBlocks.Block.MARKING,
+                CoscoBlocks.Block.QUARTZ_STAIRS, CoscoBlocks.Block.CHEST)) {
+            assertTrue(counts.getOrDefault(needed, 0L) > 0, "she has " + needed);
+        }
+    }
+
+    @Test
+    void decksAreNumberedFromTheBridgeDown() {
+        CoscoLayout layout = raster().hull.layout();
+        List<CoscoLayout.Deck> decks = layout.decks();
+        assertTrue(decks.size() >= 20, "a capital ship has at least twenty decks: " + decks.size());
+        assertEquals(1, decks.get(0).number());
+        assertEquals(layout.shape().bridgeFloor(), decks.get(0).floor(), "deck 1 is the main bridge's");
+        assertTrue(decks.get(0).parts().contains(CoscoShape.Region.BRIDGE), "deck 1 holds the bridge");
+        for (int i = 0; i < decks.size(); i++) {
+            CoscoLayout.Deck deck = decks.get(i);
+            assertEquals(i + 1, deck.number(), "decks run 1, 2, 3 … with none skipped");
+            assertEquals(layout.shape().bridgeFloor() - i * CoscoSpec.DECK_PITCH, deck.floor());
+            assertTrue(CoscoSpec.isFloor(deck.floor()));
+        }
+        assertEquals(CoscoSpec.FLOOR_PHASE, decks.get(decks.size() - 1).floor(), "the last deck stands on the keel");
+        assertTrue(layout.omissions().isEmpty(), "nothing is left out at the design length: " + layout.omissions());
+    }
+
+    @Test
+    void theShellIsPlateOverArmourOverLinerWhereItIsBelted() {
+        CoscoRaster raster = raster();
+        CoscoShape shape = raster.hull.shape();
+        // Straight down through the bridge dome's crown: skin, the armour belt, the liner, then the bridge.
+        int x = -1;
+        int crownZ = (int) Math.floor(shape.bridgeDome().cz());
+        List<CoscoBlocks.Block> down = columnFromAbove(raster, x, crownZ, 3);
+        assertEquals(CoscoBlocks.Role.HULL, down.get(0).role(), "the bridge's skin: " + down);
+        assertTrue(down.get(0) == CoscoBlocks.Block.HULL_PLATE || down.get(0) == CoscoBlocks.Block.STRUCTURAL_RIB,
+                "the bridge is plated, not bare armour: " + down);
+        assertEquals(CoscoBlocks.Block.ARMOUR, down.get(1), "the belt under the bridge's plate: " + down);
+        assertEquals(CoscoBlocks.Block.SPALL_LINER, down.get(2), "the liner inside the belt: " + down);
+        // Up through the keel wherever no belt runs: plate, then liner — and armour wherever one does.
+        CoscoLayout layout = raster.hull.layout();
+        int plain = 0;
+        int armoured = 0;
+        for (int z = raster.minZ; z <= raster.maxZ(); z++) {
+            int skin = firstFromBelow(raster, 0, z);
+            if (skin < 0 || raster.at(0, skin, z) != CoscoBlocks.Block.HULL_PLATE
+                    || layout.shape().regionOf(0, skin, z) != CoscoShape.Region.SECONDARY) {
+                continue;
+            }
+            CoscoBlocks.Block second = raster.at(0, skin + 1, z);
+            if (layout.belted(0, skin, z)) {
+                assertEquals(CoscoBlocks.Block.ARMOUR, second, "armour behind the plate under a belt at z=" + z);
+                armoured++;
+            } else if (layout.interiorAt(0, skin + 2, z)) {
+                assertTrue(second == CoscoBlocks.Block.SPALL_LINER || second == CoscoBlocks.Block.LIGHT_STRIP,
+                        "liner straight behind the plate at z=" + z + ": " + second);
+                plain++;
+            }
+        }
+        assertTrue(plain > 50, "the keel has plain stretches: " + plain);
+        assertTrue(armoured > 20, "and belted ones, under engineering and the plants: " + armoured);
+    }
+
+    private static int firstFromBelow(CoscoRaster raster, int x, int z) {
+        for (int y = raster.minY; y <= raster.maxY(); y++) {
+            if (raster.at(x, y, z) != null) {
+                return y;
+            }
+        }
+        return -1;
+    }
+
+    private static List<CoscoBlocks.Block> columnFromAbove(CoscoRaster raster, int x, int z, int n) {
+        List<CoscoBlocks.Block> out = new ArrayList<>();
+        for (int y = raster.maxY(); y >= raster.minY && out.size() < n; y--) {
+            CoscoBlocks.Block block = raster.at(x, y, z);
+            if (block != null || !out.isEmpty()) {
+                out.add(block);
+            }
+        }
+        return out;
+    }
+
+    @Test
+    void herCentreOfMassSitsOnHerCentrelineOverHerSupports() {
+        CoscoHull hull = raster().hull;
+        double[] com = hull.centreOfMass();
+        assertTrue(Math.abs(com[0] + 0.5) < 1.0, "the centre of mass is on the centreline: x=" + com[0]);
+        assertTrue(hull.massKg() > raster().emitted * 500.0, "she weighs what her blocks weigh: " + hull.massKg());
+        List<CoscoHull.SupportColumn> supports = hull.supportColumns();
+        assertFalse(supports.isEmpty(), "she declares where a cradle holds her");
+        double minZ = supports.stream().mapToInt(s -> s.top().z()).min().orElseThrow();
+        double maxZ = supports.stream().mapToInt(s -> s.top().z()).max().orElseThrow();
+        assertTrue(com[2] > minZ && com[2] < maxZ, "her centre of mass z=" + com[2] + " lies between her supports "
+                + minZ + ".." + maxZ);
+    }
+}

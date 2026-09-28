@@ -42,9 +42,14 @@ public final class ScaleProbeScenario implements ScenarioDefinition {
     /** Room left round the hull's bounds in the arena. */
     static final int ARENA_MARGIN = 24;
 
-    /** The calibration the size is turned into a length by: blocks ≈ 169k × (length / 300)^2.68. */
+    /**
+     * The calibration the size is turned into a length by: blocks ≈ 216k × (length / 300)^2.61, fitted to
+     * {@link ScaleProbeHull}'s own counts over the Cosco's final silhouette (300 → 215,879; 400 → 442,833;
+     * 500 → 793,484; 600 → 1,317,685). The first silhouette, which the live probe of ADR-0069 measured,
+     * was thinner: 169k × (length / 300)^2.68, so its 1,000k run was 582 long and 1,059,324 blocks.
+     */
     static int lengthFor(int thousandBlocks) {
-        double length = 300.0 * Math.pow(thousandBlocks / 169.0, 1.0 / 2.68);
+        double length = 300.0 * Math.pow(thousandBlocks / 216.0, 1.0 / 2.61);
         return (int) Math.max(150, Math.min(900, Math.round(length)));
     }
 
