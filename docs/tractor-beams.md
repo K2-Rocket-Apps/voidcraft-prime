@@ -148,8 +148,8 @@ flickers. Each end is welded to its own hull, so the beam follows both ships as 
   power, heat or fault code leaves the server, and an idle emitter is not mentioned at all.
 - Beyond 96 m from the viewer a beam is drawn as a single ribbon, and a client draws at most eight
   beams at once (the brightest).
-- `verification/tractor-beam-vfx/` is the capture harness for all of the above; it has not been run
-  yet, so no captures are recorded.
+- `verification/tractor-beam-vfx/` is the capture harness for all of the above. Its last run, on
+  2026-09-28, took all 16 shots; its README says what each one shows.
 
 ## Trying it: `scenario tow`
 

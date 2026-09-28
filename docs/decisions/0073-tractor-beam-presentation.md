@@ -1,6 +1,6 @@
 # ADR-0073: Tractor beam presentation — a beam packet that discloses nothing, its cadence, two-transform geometry, and cues from transitions
 
-- **Status:** **Accepted** (captures outstanding — see Consequences)
+- **Status:** **Accepted**
 - **Decision date:** 2026-09-28
 - **Owning issue:** #277 (Tractor T5), child of #269. The simulation it presents is
   [ADR-0072](0072-tractor-beam-simulation.md) (#273–#275).
@@ -12,8 +12,8 @@
   `TractorLoopControllerTest` (the hum), `TractorBeamGeometryTest` (two transforms, six quads, the
   48-quad frame, accessibility), `TractorBeamStyleTest`, `TractorBeamClientStateTimescaleTest`,
   `ClientAssetCompletenessTest` (the three cues' assets, unchanged from ADR-0072 D11). Captures:
-  [`verification/tractor-beam-vfx/`](../../verification/tractor-beam-vfx/README.md) is written and
-  compile-checked but **has not been run**.
+  [`verification/tractor-beam-vfx/`](../../verification/tractor-beam-vfx/README.md) was run live on
+  2026-09-28 in a real development client, and all 16 shots were taken and looked at.
 
 ## Context
 
@@ -148,9 +148,8 @@ the audio system can sound is now 26 one-shots + 6 engine loops + 4 hums = 36 vo
 
 ## Consequences and limits
 
-- **Captures are not recorded.** Issue #277's "Captures are recorded" is open: the harness could not
-  be run where this was written (no client launches). What the beam looks like has been judged by no
-  one; its geometry, colours and budgets are unit-tested only.
+- **Captures are recorded** (2026-09-28): all 16 shots, under llvmpipe software rendering. The
+  harness's README says what each frame shows and how the paired frames were compared.
 - The harness writes to the store directly, so a capture will show what a client does with a beam it
   was told about, not that the server told it; the wire and the server side are the tests above plus
   `scripts/block-built-tractor-smoke.sh`, which asserts the frames, not the pixels.

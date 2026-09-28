@@ -246,8 +246,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   generator lane declares a bay. See [`docs/hangars-and-shuttles.md`](docs/hangars-and-shuttles.md) and
   [ADR-0076](docs/decisions/0076-hangars-shuttles-and-escape-pods.md); `HangarServiceTest` is the
   in-process proof. `verification/hangar-tour/capture.sh` is the real-client live check: it boards,
-  flies back and recovers the shuttle, and launches the pod. It is written and compile-checked but has
-  not been run yet.
+  flies back and recovers the shuttle, and launches the pod. It passed live on 2026-09-28 (40/40).
 - `/voidcraftdev timescale <0.1-1.0>|reset` slows **Voidcraft's simulation, not the server**, for
   watching a fight: the whole P0–P10 pipeline runs only on the server ticks an integer accumulator
   admits, and the Voidcraft tick is the server tick minus the ticks skipped, so every cooldown,
@@ -345,8 +344,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `verification/tractor-beam-vfx/` assembles two fixture plates and photographs the real tractor beam
   renderer between them in every mode, band 3's flicker, each accessibility switch, at 120 m and
   through a break's fade ([`docs/tractor-beams.md`](docs/tractor-beams.md),
-  [ADR-0073](docs/decisions/0073-tractor-beam-presentation.md)); it was written with the change and
-  has not been run yet.
+  [ADR-0073](docs/decisions/0073-tractor-beam-presentation.md)). It was run live on 2026-09-28, and all
+  16 shots were taken.
   `verification/hangar-tour/` flies ADR-0076's whole hangar procedure in a real client: launch and
   board, fly her back in by autopilot, walk out through her hatch, recover, relaunch, both refusals,
   and the escape pod. It passed live on 2026-09-28 (40/40).

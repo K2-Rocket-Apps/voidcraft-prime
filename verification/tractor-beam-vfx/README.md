@@ -1,12 +1,24 @@
 # Tractor beam presentation — capture harness (issue #277, ADR-0073)
 
-**Status: written, compile-checked, not yet run. No captures are recorded here.** Issue #277's
-acceptance criterion "Captures are recorded" is therefore still open. The harness was written in an
-environment where launching a Minecraft client was not permitted; the run below is what closes it.
+**Status: run live, 2026-09-28: all 16 shots taken and looked at.** Host: the cloud build container
+(Linux, 16 GB, no GPU), with Xvfb and Mesa llvmpipe software rendering; the run was filmed. Issue
+#277's "Captures are recorded" is met by this run, within the limits below.
 
-What was checked without a client: `TractorBeamPreview.java.txt` was copied into the source tree
-with its `register()` call installed and `./gradlew compileClientJava` compiled it, and both changes
-were then reverted. Nothing it would photograph has been looked at.
+What the frames show:
+- **Direction.** PULL's chevron points at the emitter and PUSH's at the target; HOLD draws none.
+- **Near-break flicker.** Band 3's two frames three ticks apart differ (53,071 pixels by more than 8 grey levels).
+- **Reduced motion.** The two frames ten ticks apart are identical, except for 1 pixel.
+- **Reduced flash.** Band 3 with reduced flash does not flicker. Its two frames differ in 2,613 pixels, which is the sweep, not a dark frame.
+- **Colour-safe palette.** The beam turns sky blue and the chevron stays the same.
+- **Range.** At 120 m, `shots.txt` records one quad: the single ribbon.
+- **Break.** The fade takes six ticks, and the last frame draws nothing (`drawn beams: 0`).
+
+The first attempt refused to start because the Java check read only the first line of
+`java -version`. When `JAVA_TOOL_OPTIONS` is set, that line is a notice. The check now matches the
+version line wherever it appears, as the other capture scripts do.
+
+What was checked earlier without a client: `TractorBeamPreview.java.txt` compiled against the source
+tree with its `register()` call installed.
 
 ## What the harness does
 
