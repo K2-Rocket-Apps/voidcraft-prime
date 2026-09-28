@@ -300,10 +300,11 @@ accepted.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs three jobs in sequence on the self-hosted pool:
-`repository-integrity` (plan documents, the 50 issue links, and the module set
-matching ADR-0002), `build` (the command above, with reports and the mod jar
-retained), and `dedicated-server-smoke`.
+`.github/workflows/ci.yml` runs repository integrity, the full build, and the
+dedicated-server smoke on the self-hosted pool. Internal pull requests then run
+the real-client hull evidence and Issue #267's live two-ship TNT shield-boundary
+acceptance in sequence; the latter retains its server, client, visual, and
+accounting evidence as `issue-267-shield-boundary-tnt`.
 
 Fork pull requests do not run on this pool, no job uses a repository secret, and
 every job wipes its workspace and its job-local Gradle home before and after
