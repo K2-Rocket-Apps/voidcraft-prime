@@ -26,6 +26,7 @@ run_dir="run"
 level_name="voidcraft-shield-boundary-tnt"
 environment_actor="9223372036854775807"
 client_dir="${run_dir}/shield-boundary-observer"
+client_game_dir="${repository_root}/${client_dir}"
 client_log="${report_dir}/shield-boundary-tnt-client.log"
 control_file="${client_dir}/shield-boundary-control.txt"
 player="ShieldWitness"
@@ -202,6 +203,26 @@ wait_for_client_line() {
     return 1
 }
 
+wait_for_client_join() {
+    local pattern="$1"
+    local timeout_seconds="$2"
+    local waited=0
+    while [ "${waited}" -lt "${timeout_seconds}" ]; do
+        if grep -qE -- "${pattern}" "${log_file}"; then
+            return 0
+        fi
+        # `runClient` owns the Minecraft process for its complete lifetime. If it has already
+        # exited, waiting for a server join cannot reveal new evidence and would delay the real
+        # client log diagnostic by the whole connection allowance.
+        if ! kill -0 "${client_pid}" 2>/dev/null; then
+            return 2
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+    return 1
+}
+
 stop_for_client_failure() {
     local detail="$1"
     printf 'CLIENT_START_FAILURE=%s\n' "${detail}" >> "${summary_file}"
@@ -227,7 +248,7 @@ start_client() {
     xvfb_pid=$!
     sleep 2
     DISPLAY="${display_number}" setsid ./gradlew runClient --no-daemon --console=plain \
-        --args="--gameDir ${client_dir} --width 1280 --height 720 --username ${player} --quickPlayMultiplayer 127.0.0.1:${server_port}" \
+        --args="--gameDir ${client_game_dir} --width 1280 --height 720 --username ${player} --quickPlayMultiplayer 127.0.0.1:${server_port}" \
         > "${client_log}" 2>&1 < /dev/null &
     client_pid=$!
     sleep 1
@@ -330,8 +351,18 @@ PY
     # established two-ship client rigs.  The regular client smoke alone takes more than two
     # minutes to boot on the self-hosted runner, so a three-minute cap can terminate a healthy
     # client before its multiplayer handshake begins.
-    wait_for_line "${player} joined the game" 900 \
-        || { stop_for_client_failure "the real client did not join the server within 900 seconds"; return 0; }
+    local client_join_status
+    if wait_for_client_join "${player} joined the game" 900; then
+        :
+    else
+        client_join_status=$?
+        if [ "${client_join_status}" -eq 2 ]; then
+            stop_for_client_failure "the real client exited before joining the server"
+        else
+            stop_for_client_failure "the real client did not join the server within 900 seconds"
+        fi
+        return 0
+    fi
     wait_for_client_line "SHIELD-BOUNDARY-OBSERVER joined" 120 \
         || { stop_for_client_failure "the joined client did not initialise the shield observer within 120 seconds"; return 0; }
     echo "op ${player}"
