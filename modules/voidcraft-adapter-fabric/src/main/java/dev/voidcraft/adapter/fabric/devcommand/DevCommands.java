@@ -319,7 +319,40 @@ public final class DevCommands {
                                     actorFor(ctx),
                                     StringArgumentType.getString(ctx, "maneuver"));
                         }));
-        return Commands.literal("helm").then(shipArgument("ship", maneuverArg));
+        // Issue #283: the throttle lever and the autopilot, with the same grant and nothing more.
+        LiteralArgumentBuilder<CommandSourceStack> throttle = Commands.literal("throttle")
+                .then(Commands.argument("percent", IntegerArgumentType.integer(0, 100))
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.helmThrottle(
+                                    handle, actorFor(ctx), IntegerArgumentType.getInteger(ctx, "percent"));
+                        })));
+        LiteralArgumentBuilder<CommandSourceStack> autopilot = Commands.literal("autopilot");
+        for (String mode : List.of("off", "hold", "approach", "follow")) {
+            autopilot.then(Commands.literal(mode).executes(ctx -> runReporting(ctx, () -> {
+                DevCommandGateway gateway = requireGateway();
+                ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                return gateway.helmAutopilot(handle, actorFor(ctx), mode, Optional.empty());
+            })));
+        }
+        autopilot.then(Commands.literal("goto")
+                .then(Commands.argument("x", DoubleArgumentType.doubleArg())
+                        .then(Commands.argument("y", DoubleArgumentType.doubleArg())
+                                .then(Commands.argument("z", DoubleArgumentType.doubleArg())
+                                        .executes(ctx -> runReporting(ctx, () -> {
+                                            DevCommandGateway gateway = requireGateway();
+                                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                                            return gateway.helmAutopilot(handle, actorFor(ctx), "goto",
+                                                    Optional.of(new WorldPoint(
+                                                            DoubleArgumentType.getDouble(ctx, "x"),
+                                                            DoubleArgumentType.getDouble(ctx, "y"),
+                                                            DoubleArgumentType.getDouble(ctx, "z"))));
+                                        }))))));
+        return Commands.literal("helm").then(Commands.argument("ship", StringArgumentType.word())
+                .then(throttle)
+                .then(autopilot)
+                .then(maneuverArg));
     }
 
     // -----------------------------------------------------------------

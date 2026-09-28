@@ -255,6 +255,30 @@ public interface DevCommandGateway {
     String helmManeuver(ShipHandle ship, ActorKey actor, String maneuver);
 
     /**
+     * Sets the Helm throttle lever with the same server-origin grant as {@link #helmManeuver}
+     * (Issue #283).
+     *
+     * @param ship the incarnation
+     * @param actor the invoking operator
+     * @param percent the lever's position, 0 to 100
+     * @return what happened
+     */
+    String helmThrottle(ShipHandle ship, ActorKey actor, int percent);
+
+    /**
+     * Engages or releases the autopilot with the same server-origin grant as {@link #helmManeuver}
+     * (Issue #283). {@code approach} and {@code follow} use the navigation target a seat at the
+     * ship's Helm console has selected.
+     *
+     * @param ship the incarnation
+     * @param actor the invoking operator
+     * @param mode off, hold, goto, approach or follow
+     * @param waypoint the world waypoint, for goto only
+     * @return what happened
+     */
+    String helmAutopilot(ShipHandle ship, ActorKey actor, String mode, Optional<WorldPoint> waypoint);
+
+    /**
      * Fires one installed launcher or weapon mount through the station command pipeline.
      *
      * <p>Issue #107. Seats the actor at a station on the firing ship whose role may issue weapon

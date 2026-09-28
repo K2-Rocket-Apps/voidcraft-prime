@@ -1396,6 +1396,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     // physical console uses, so the production bus and handler decide the shot.
                     stationGateway);
             devContext.attachCondition(shipConditions, repairs);
+            devContext.attachNavigation(navigableContacts);
             // ADR-0058: one-command developer scenarios. The manager drives scripted crews through
             // the same gateway and console keys a player uses; the stage is the few world
             // operations no Voidcraft system owns.

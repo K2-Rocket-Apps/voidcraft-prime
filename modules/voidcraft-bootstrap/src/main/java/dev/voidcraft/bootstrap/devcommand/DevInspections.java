@@ -158,6 +158,9 @@ final class DevInspections {
         lines.add("1 helm: status=" + helm.status() + " token=" + helm.tokenId()
                 + " holder=" + helm.holderId() + " " + helm.stick()
                 + " eStop=" + helm.emergencyStop());
+        // Issue #283: the lever scales line 1's stick before line 2 sees it, and the autopilot is
+        // what moves the stick when nobody is pressing a key.
+        lines.add("1a nav: lever=" + helm.throttlePermille() / 10.0 + "% " + helm.autopilot());
         ctx.propulsionInspector().inspect(ship).ifPresentOrElse(propulsion -> {
             lines.add("2 demand: " + propulsion.requested() + " (tick " + propulsion.tick() + ")");
             lines.add("3 allocation: outcome=" + propulsion.outcome()
@@ -366,7 +369,8 @@ final class DevInspections {
         return List.of("helm: status=" + inspection.status() + " token=" + inspection.tokenId()
                 + " holder=" + inspection.holderId() + " eStop=" + inspection.emergencyStop()
                 + " outcome=" + inspection.outcome() + " residual=" + inspection.residual()
-                + " saturated=" + inspection.saturated());
+                + " saturated=" + inspection.saturated(),
+                "helm nav: lever=" + inspection.throttlePermille() / 10.0 + "% " + inspection.autopilot());
     }
 
     /**
