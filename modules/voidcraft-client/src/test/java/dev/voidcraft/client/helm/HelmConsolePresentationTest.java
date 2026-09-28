@@ -6,7 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.client.bridge.ConsoleText;
+import dev.voidcraft.contract.bridge.NavTargetProjection;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
+import dev.voidcraft.model.helm.AutopilotMode;
+import dev.voidcraft.model.helm.AutopilotRelease;
+import dev.voidcraft.model.helm.AutopilotStatus;
 import dev.voidcraft.model.helm.HelmStatus;
 import dev.voidcraft.model.propulsion.ActuatorExclusionReason;
 import dev.voidcraft.model.propulsion.ActuatorExclusionSummary;
@@ -16,6 +20,8 @@ import dev.voidcraft.model.station.StationRole;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -210,5 +216,114 @@ class HelmConsolePresentationTest {
                 0);
         assertEquals("voidcraft.helm.allocator_fault.physics_view_unavailable",
                 view.allocatorFaultText().orElseThrow().key());
+    }
+
+    @Test
+    @DisplayName("Issue #283: thrust reads with an SI prefix to three significant figures, not as raw newtons")
+    void thrustReadsWithAnSiPrefix() {
+        assertEquals(ConsoleText.of("voidcraft.unit.meganewtons", 25.4),
+                HelmConsolePresentation.newtonsText(25_410_221.0), "the owner's 25410221 N");
+        assertEquals(ConsoleText.of("voidcraft.unit.newtons", 840L), HelmConsolePresentation.newtonsText(840.0));
+        assertEquals(ConsoleText.of("voidcraft.unit.kilonewtons", 8.4), HelmConsolePresentation.newtonsText(8_400.0));
+        assertEquals(ConsoleText.of("voidcraft.unit.kilonewtons", 250L),
+                HelmConsolePresentation.newtonsText(250_000.0));
+        assertEquals(ConsoleText.of("voidcraft.unit.meganewtons", 1.0),
+                HelmConsolePresentation.newtonsText(999_600.0), "rounding up crosses into the next prefix");
+        assertEquals(ConsoleText.of("voidcraft.unit.giganewtons", 1.2), HelmConsolePresentation.newtonsText(1.2e9));
+        assertEquals(ConsoleText.of("voidcraft.unit.newtons", 0L), HelmConsolePresentation.newtonsText(Double.NaN));
+        HelmConsoleView view = HelmConsolePresentation.viewOf(
+                true, HelmStatus.ACHIEVED, true, 0, 0, 0, Optional.empty(), Optional.empty(),
+                0, 25_410_221.0, 0, 1000, ActuatorExclusionSummary.EMPTY, 1, 0, 0,
+                false, false, false, true, Optional.empty(), 0, HelmNavReadings.NONE);
+        assertEquals(ConsoleText.of("voidcraft.unit.meganewtons", 25.4), view.thrustText());
+        assertEquals("voidcraft.helm.up", view.thrustDirection().key());
+    }
+
+    @Test
+    @DisplayName("Issue #283: throttle, altitude and vertical speed read from the Helm's own slots")
+    void throttleAndAltitude() {
+        HelmNavView nav = HelmConsolePresentation.navViewOf(new HelmNavReadings(350, 96.54, -1.46,
+                HelmNavReadings.Autopilot.OFF, HelmNavReadings.Keypad.EMPTY, Optional.empty()));
+        assertEquals(ConsoleText.of("voidcraft.console.permille_percent", 35), nav.throttleText());
+        assertEquals(350, nav.throttlePermille());
+        assertEquals(ConsoleText.of("voidcraft.helm.altitude_line", 96.5,
+                ConsoleText.of("voidcraft.helm.signed.negative", 1.5)), nav.altitudeText());
+        assertEquals(ConsoleText.of("voidcraft.helm.signed.positive", 0.3),
+                HelmConsolePresentation.signedTenths(0.26));
+        assertEquals(ConsoleText.of("voidcraft.helm.signed.zero", 0.0), HelmConsolePresentation.signedTenths(-0.04));
+    }
+
+    @Test
+    @DisplayName("Issue #283: an engaged autopilot reads its mode, status, destination, distance, bearing and ETA")
+    void engagedAutopilot() {
+        HelmNavView nav = HelmConsolePresentation.navViewOf(new HelmNavReadings(1000, 0, 0,
+                new HelmNavReadings.Autopilot(AutopilotMode.GOTO, AutopilotStatus.EN_ROUTE, Optional.empty(),
+                        Optional.of(new HelmNavReadings.Destination(1200, 96, -3400)), OptionalDouble.of(1520.0),
+                        OptionalInt.of(212), OptionalInt.of(125)),
+                HelmNavReadings.Keypad.EMPTY, Optional.empty()));
+        assertEquals(ConsoleText.of("voidcraft.helm.autopilot.line",
+                ConsoleText.of("voidcraft.helm.autopilot.mode.goto"),
+                ConsoleText.of("voidcraft.helm.autopilot.status.en_route")), nav.autopilotText());
+        assertEquals(ConsoleState.SELECTED, nav.autopilotState());
+        assertEquals(ConsoleText.of("voidcraft.helm.destination_line", 1200L, 96L, -3400L), nav.destinationText());
+        assertEquals(ConsoleText.of("voidcraft.helm.route_line",
+                ConsoleText.of("voidcraft.unit.kilometres", 1.52), ConsoleText.of("voidcraft.helm.bearing", 212),
+                ConsoleText.of("voidcraft.helm.eta.minutes", 3)), nav.routeText());
+    }
+
+    @Test
+    @DisplayName("Issue #283: a released autopilot says why it let go, and a stalled one reads as a warning")
+    void releasedAndStalledAutopilot() {
+        HelmNavView released = HelmConsolePresentation.navViewOf(new HelmNavReadings(1000, 0, 0,
+                new HelmNavReadings.Autopilot(AutopilotMode.OFF, AutopilotStatus.OFF,
+                        Optional.of(AutopilotRelease.MANUAL_INPUT), Optional.empty(), OptionalDouble.empty(),
+                        OptionalInt.empty(), OptionalInt.empty()),
+                HelmNavReadings.Keypad.EMPTY, Optional.empty()));
+        assertEquals(ConsoleText.of("voidcraft.helm.autopilot.released",
+                ConsoleText.of("voidcraft.helm.autopilot.release.manual_input")), released.autopilotText());
+        assertEquals(ConsoleState.NORMAL, released.autopilotState());
+        assertEquals("voidcraft.helm.direction.none", released.destinationText().key());
+        assertEquals("voidcraft.helm.direction.none", released.routeText().key());
+        for (AutopilotStatus stalled : List.of(AutopilotStatus.TARGET_LOST, AutopilotStatus.NO_THRUST)) {
+            HelmNavView nav = HelmConsolePresentation.navViewOf(new HelmNavReadings(1000, 0, 0,
+                    new HelmNavReadings.Autopilot(AutopilotMode.FOLLOW, stalled, Optional.empty(), Optional.empty(),
+                            OptionalDouble.empty(), OptionalInt.empty(), OptionalInt.empty()),
+                    HelmNavReadings.Keypad.EMPTY, Optional.empty()));
+            assertEquals(ConsoleState.WARNING, nav.autopilotState(), stalled.toString());
+        }
+    }
+
+    @Test
+    @DisplayName("Issue #283: the Helm target reads as its token and range, LOST once lost, NONE when unset")
+    void helmTarget() {
+        HelmNavView none = HelmConsolePresentation.navViewOf(HelmNavReadings.NONE);
+        assertEquals("voidcraft.helm.target.none", none.targetText().key());
+        HelmNavView held = HelmConsolePresentation.navViewOf(new HelmNavReadings(1000, 0, 0,
+                HelmNavReadings.Autopilot.OFF, HelmNavReadings.Keypad.EMPTY,
+                Optional.of(new NavTargetProjection(7L, 840))));
+        assertEquals(ConsoleText.of("voidcraft.helm.target_line", 7L, ConsoleText.of("voidcraft.unit.metres", 840.0)),
+                held.targetText());
+        assertEquals(ConsoleState.SELECTED, held.targetState());
+        HelmNavView lost = HelmConsolePresentation.navViewOf(new HelmNavReadings(1000, 0, 0,
+                HelmNavReadings.Autopilot.OFF, HelmNavReadings.Keypad.EMPTY,
+                Optional.of(new NavTargetProjection(7L, NavTargetProjection.UNRESOLVED))));
+        assertEquals(ConsoleText.of("voidcraft.helm.target_lost", 7L), lost.targetText());
+        assertEquals(ConsoleState.WARNING, lost.targetState());
+    }
+
+    @Test
+    @DisplayName("Issue #283: the keypad shows each axis, its sign and which one is selected")
+    void keypadLines() {
+        HelmNavView nav = HelmConsolePresentation.navViewOf(new HelmNavReadings(1000, 0, 0,
+                HelmNavReadings.Autopilot.OFF, new HelmNavReadings.Keypad(2, List.of(
+                        new HelmNavReadings.Axis(true, false, 1200L), HelmNavReadings.Axis.BLANK,
+                        new HelmNavReadings.Axis(false, true, 0L))), Optional.empty()));
+        assertEquals(ConsoleText.of("voidcraft.helm.keypad.line", ConsoleText.of("voidcraft.helm.keypad.x"),
+                ConsoleText.of("voidcraft.helm.keypad.value.positive", 1200L)), nav.keypadLines().get(0));
+        assertEquals(ConsoleText.of("voidcraft.helm.keypad.line", ConsoleText.of("voidcraft.helm.keypad.y"),
+                ConsoleText.of("voidcraft.helm.direction.none")), nav.keypadLines().get(1));
+        assertEquals(ConsoleText.of("voidcraft.helm.keypad.line.selected", ConsoleText.of("voidcraft.helm.keypad.z"),
+                ConsoleText.of("voidcraft.helm.keypad.minus_only")), nav.keypadLines().get(2));
+        assertEquals(2, nav.keypadSelected());
     }
 }

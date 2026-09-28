@@ -181,7 +181,12 @@ import dev.voidcraft.model.repair.RepairMaterial;
 import dev.voidcraft.model.repair.RepairReservation;
 import dev.voidcraft.model.repair.RepairToolId;
 import dev.voidcraft.domain.station.EwarModeHandler;
+import dev.voidcraft.domain.station.AutopilotHandler;
 import dev.voidcraft.domain.station.HelmIntentHandler;
+import dev.voidcraft.domain.station.HelmThrottleHandler;
+import dev.voidcraft.domain.station.NavTargetHandler;
+import dev.voidcraft.domain.navigation.NavTargetRegistry;
+import dev.voidcraft.domain.navigation.NavigableContacts;
 import dev.voidcraft.domain.station.TargetReleaseHandler;
 import dev.voidcraft.domain.station.AirlockCycleHandler;
 import dev.voidcraft.domain.station.AirlockOverrideHandler;
@@ -489,6 +494,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 "Damage claims invalid; prior policy retained: " + invalid.getMessage());
                     }
                 }));
+        // Issue #283: /helm goto and /helm autopilot, for a player seated at a Helm console holding its
+        // lease. Not a developer command: the station pipeline gates it exactly as it gates a key.
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                dev.voidcraft.adapter.fabric.bridge.HelmChatCommands.register(dispatcher));
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     DevCommands.register(dispatcher));
@@ -520,7 +529,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ComponentRegistry registry = new ComponentRegistry(componentTypes);
         PropulsionSystem propulsion = new PropulsionSystem(registry);
         PropulsionCommands propulsionCommands = new PropulsionCommands(propulsion, registry);
-        HelmSystem helm = new HelmSystem(propulsion, propulsionCommands);
+        // The knowledge ledger is built this early because the Helm's autopilot asks it, through the
+        // seat's own navigation target, where an APPROACH or FOLLOW target is believed to be (ADR-0077);
+        // its constructor takes nothing else.
+        KnowledgeLedger knowledge = new KnowledgeLedger(SENSOR_BUDGET, DecayPolicy.DEFAULT);
+        NavTargetRegistry navTargets = new NavTargetRegistry();
+        NavigableContacts navigableContacts = new NavigableContacts(knowledge, navTargets);
+        HelmSystem helm = new HelmSystem(propulsion, propulsionCommands, Optional.empty(), navigableContacts);
         PhysicsResultIngestor ingest = new PhysicsResultIngestor(propulsion);
         FlightTickDriver flight = new FlightTickDriver(helm, propulsion, ingest);
         PowerTopologyScheduler powerScheduler = new PowerTopologyScheduler(
@@ -578,7 +593,6 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // guided-weapon and sensor systems below because the feed resolves a launch's committed
         // target and a lock's owning ship through them; both constructors take nothing else.
         ProjectileRegistry projectileRegistry = new ProjectileRegistry();
-        KnowledgeLedger knowledge = new KnowledgeLedger(SENSOR_BUDGET, DecayPolicy.DEFAULT);
         ShipAlertSystem shipAlerts = new ShipAlertSystem();
         ShipAlertFeed shipAlertFeed = new ShipAlertFeed(
                 shipAlerts,
@@ -1004,6 +1018,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new EwarModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetReleaseHandler(
                 ObserverDirectory.ofLedger(knowledge), targetDesignations));
+        // Issue #283 (ADR-0077): the Helm's throttle lever, its autopilot, and its own navigation target.
+        stationBus.register(new HelmThrottleHandler(helmCommands));
+        stationBus.register(new AutopilotHandler(
+                helmCommands, ObserverDirectory.ofLedger(knowledge), navigableContacts));
+        stationBus.register(new NavTargetHandler(ObserverDirectory.ofLedger(knowledge), navigableContacts));
         stationBus.start();
         // Observers are reconciled against open station sessions every tick, and retiring one has
         // to clear every store keyed by it — not only the ledger. Both of these are server-side
@@ -1012,6 +1031,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 knowledge, stationProtocol, ships.directory(), SharePolicy.CREW);
         sensorObservers.addRetirementHook(discoveredSubsystems::forgetObserver);
         sensorObservers.addRetirementHook(targetDesignations::clear);
+        sensorObservers.addRetirementHook(navTargets::clear);
         sensorObservers.addRetirementHook(observer -> locks.retire(observer, ships.tick()));
         sensorObservers.addRetirementHook(spoofProjections::retire);
         SensorTickDriver sensorDriver =
@@ -1059,7 +1079,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 bridgeAlerts,
                 HullCameraPowerPort.ofAllocation(allocation),
                 knowledge,
-                targetDesignations);
+                targetDesignations,
+                Optional.of(navigableContacts));
         BridgeStationBridge.install(stationGateway, bridgeStatus);
         BridgeStationBridge.installClock(clock);
         // The orientation dialog measures reach to where a ship's block is now, through her live frame,
@@ -1098,7 +1119,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         BridgeReadoutReplicationHook bridgeReadouts = new BridgeReadoutReplicationHook(
                 server, ships, stationProtocol, bridgeAlerts, helm, registry, reactors, stations,
                 shields, hazards, repairs, shieldPower, allocation, shipSystems,
-                Optional.of(decompression), breachCells, Optional.of(shipConditions));
+                Optional.of(decompression), breachCells, Optional.of(shipConditions),
+                Optional.of(navigableContacts));
         // Issue #161: the typed ship alerts, aggregated before they are projected, routed by the
         // station permission table, and delivered to seated crew and to crew standing aboard.
         ShipAlertReplicationHook shipAlertReplication = new ShipAlertReplicationHook(

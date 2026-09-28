@@ -12,6 +12,7 @@ import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.bridge.DamageControlStationProjection;
 import dev.voidcraft.contract.bridge.EngineeringStationProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
+import dev.voidcraft.contract.bridge.NavTargetProjection;
 import dev.voidcraft.contract.bridge.PowerNetworkDetailProjection;
 import dev.voidcraft.contract.bridge.ReactorNodeProjection;
 import dev.voidcraft.contract.bridge.ScienceStationProjection;
@@ -153,6 +154,25 @@ class BridgeReadoutPacketTest {
                 DamageControlStationProjection.omitted());
 
         assertEquals(readout, roundTrip(readout));
+    }
+
+    @Test
+    @DisplayName("Issue #283: the seat's Helm target crosses the wire whether it is resolved, lost or unset")
+    void helmTargetRoundTrips() {
+        for (Optional<NavTargetProjection> target : List.of(Optional.<NavTargetProjection>empty(),
+                Optional.of(new NavTargetProjection(7L, 840)),
+                Optional.of(new NavTargetProjection(12L, NavTargetProjection.UNRESOLVED)))) {
+            HelmStationProjection widest = widestHelm();
+            HelmStationProjection helm = new HelmStationProjection(true, widest.kinematics(), widest.authority(),
+                    widest.degradedActuators(), target);
+            BridgeReadoutProjection readout = new BridgeReadoutProjection(
+                    true, 3L, new BridgeAlertProjection(true, AlertLevel.NOMINAL, List.of()),
+                    helm, EngineeringStationProjection.omitted(),
+                    List.of(), 0, ControlLeaseProjection.omitted(),
+                    TacticalStationProjection.omitted(), ScienceStationProjection.omitted(),
+                    DamageControlStationProjection.omitted());
+            assertEquals(target, roundTrip(readout).helm().navTarget());
+        }
     }
 
     @Test
@@ -331,7 +351,8 @@ class BridgeReadoutPacketTest {
                 8,
                 new AssistFlags(true, true, true),
                 true);
-        return new HelmStationProjection(true, Optional.of(kinematics), authority, degraded);
+        return new HelmStationProjection(true, Optional.of(kinematics), authority, degraded,
+                Optional.of(new NavTargetProjection(Long.MAX_VALUE, Integer.MAX_VALUE)));
     }
 
     private static EngineeringStationProjection widestEngineering() {

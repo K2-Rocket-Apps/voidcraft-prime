@@ -110,7 +110,12 @@ import dev.voidcraft.domain.station.AirlockCycleHandler;
 import dev.voidcraft.domain.station.AirlockOverrideHandler;
 import dev.voidcraft.domain.station.AtmosphereDoorHandler;
 import dev.voidcraft.domain.station.EwarModeHandler;
+import dev.voidcraft.domain.navigation.NavTargetRegistry;
+import dev.voidcraft.domain.navigation.NavigableContacts;
+import dev.voidcraft.domain.station.AutopilotHandler;
 import dev.voidcraft.domain.station.HelmIntentHandler;
+import dev.voidcraft.domain.station.HelmThrottleHandler;
+import dev.voidcraft.domain.station.NavTargetHandler;
 import dev.voidcraft.domain.station.HelmLeaseBridge;
 import dev.voidcraft.domain.station.LauncherFireHandler;
 import dev.voidcraft.domain.station.PointDefenseModeHandler;
@@ -289,6 +294,8 @@ final class ScenarioHarness {
     final ServerAutomationActors automationActors;
     final WeaponSystem weapons;
     final TargetDesignationRegistry targetDesignations = new TargetDesignationRegistry();
+    final NavTargetRegistry navTargets = new NavTargetRegistry();
+    final NavigableContacts navigableContacts = new NavigableContacts(knowledge, navTargets);
     final LockRegistry lockRegistry = new LockRegistry(LockTuning.DEFAULT);
     final IffAssessor iff;
     final DiscoveredSubsystems discoveredSubsystems =
@@ -353,7 +360,8 @@ final class ScenarioHarness {
         HullCameraTypes.registerInto(types);
         registry = new ComponentRegistry(types);
         propulsion = new PropulsionSystem(registry, Optional.of(journal));
-        helm = new HelmSystem(propulsion, new PropulsionCommands(propulsion, registry));
+        helm = new HelmSystem(propulsion, new PropulsionCommands(propulsion, registry), Optional.empty(),
+                navigableContacts);
         flight = new FlightTickDriver(helm, propulsion, new PhysicsResultIngestor(propulsion));
         registry.addListener(propulsion);
         world.lifecycle().addLifecycleListener(propulsion);
@@ -571,11 +579,16 @@ final class ScenarioHarness {
                 ObserverDirectory.ofLedger(knowledge), targetSolutions, targetDesignations));
         stationBus.register(new EwarModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetReleaseHandler(ObserverDirectory.ofLedger(knowledge), targetDesignations));
+        stationBus.register(new HelmThrottleHandler(helmCommands));
+        stationBus.register(new AutopilotHandler(
+                helmCommands, ObserverDirectory.ofLedger(knowledge), navigableContacts));
+        stationBus.register(new NavTargetHandler(ObserverDirectory.ofLedger(knowledge), navigableContacts));
         stationBus.start();
         SensorObserverSync observers = new SensorObserverSync(
                 knowledge, stationProtocol, world.directory(), SharePolicy.CREW);
         observers.addRetirementHook(discoveredSubsystems::forgetObserver);
         observers.addRetirementHook(targetDesignations::clear);
+        observers.addRetirementHook(navTargets::clear);
         observers.addRetirementHook(observer -> locks.retire(observer, world.tick()));
         sensorDriver = new SensorTickDriver(observers, spoofOverlay, sensorSweep, knowledge);
         stationDriver = new StationTickDriver(stationProtocol, stationBus);
@@ -606,7 +619,8 @@ final class ScenarioHarness {
                 ship -> InterferenceBand.NONE), () -> world.tick().tick());
         bridgeAlerts = bridgeAlertEntries.withConditionLevel(shipConditions::level);
         bridgeStatus = new BridgeStatusSourceImpl(reactors, helm, registry, bridgeAlerts,
-                HullCameraPowerPort.ofAllocation(allocation), knowledge, targetDesignations);
+                HullCameraPowerPort.ofAllocation(allocation), knowledge, targetDesignations,
+                Optional.of(navigableContacts));
         alertConditions = new ShipAlertConditions(shipConditions);
 
         systems = new ScenarioSystems(

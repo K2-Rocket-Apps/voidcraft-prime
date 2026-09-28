@@ -184,6 +184,34 @@ public interface BridgeStatusSource {
 
 
     /**
+     * The contact a Helm seat's "Next contact" key selects as its navigation target (Issue #283):
+     * the seat's own next contact it can navigate by — still plotted, and classified far enough that
+     * its position was disclosed to the seat — after the one it has selected, wrapping round.
+     *
+     * <p>Tactical's {@link #nextDesignationToken} in NAVIGATION's terms, and the same rule: the answer
+     * is only the raw value of a token this seat already holds, which the console submits as an
+     * ordinary {@code nav.set_target} command, and the pipeline's stage 9 still decides it.
+     *
+     * @param session the seat's station session
+     * @param ship the ship the pressed console belongs to
+     * @param role the pressed console's role
+     * @return the next token value, empty when the seat can navigate by nothing
+     */
+    default Optional<Long> nextNavTargetToken(SessionKey session, ShipKey ship, StationRole role) {
+        return Optional.empty();
+    }
+
+    /**
+     * Where a ship is, in world space: what the Helm's Mark Here key puts in the waypoint keypad.
+     *
+     * @param ship the ship
+     * @return her position ({@code WaypointGeometry.shipPosition}), empty before her first sample
+     */
+    default Optional<dev.voidcraft.model.space.WorldPoint> shipPosition(ShipKey ship) {
+        return Optional.empty();
+    }
+
+    /**
      * The weapon mount in one slot, by the one numbering the readiness report labels its rows with
      * (W1 is slot 1). A console's per-mount Fire key names a slot; this is the mount it fires.
      *

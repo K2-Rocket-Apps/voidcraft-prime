@@ -1,50 +1,82 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
+import dev.voidcraft.adapter.fabric.bridge.HelmChatCommands;
 import dev.voidcraft.adapter.fabric.bridge.HelmConsoleMenu;
+import dev.voidcraft.adapter.fabric.bridge.HelmKeypad;
 import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
+import dev.voidcraft.adapter.fabric.bridge.HelmNavKeys;
+import dev.voidcraft.adapter.fabric.bridge.HelmStatusWords;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.helm.HelmConsolePresentation;
 import dev.voidcraft.client.helm.HelmConsoleView;
+import dev.voidcraft.client.helm.HelmNavReadings;
 import dev.voidcraft.client.helm.ShipAttitude;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
+import dev.voidcraft.contract.bridge.HelmStationProjection;
+import dev.voidcraft.contract.bridge.NavTargetProjection;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
+import dev.voidcraft.model.helm.AutopilotMode;
+import dev.voidcraft.model.helm.AutopilotRelease;
+import dev.voidcraft.model.helm.AutopilotStatus;
 import dev.voidcraft.model.helm.HelmStatus;
 import dev.voidcraft.model.propulsion.ActuatorExclusionSummary;
 import dev.voidcraft.model.propulsion.PropulsionFaultCode;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import org.joml.Matrix4dc;
 
 /**
- * The Helm console: Issue #166's redesign so a pilot can fly the ship by the instruments — speed
- * and heading, attitude, commanded-versus-achieved thrust, named propulsion problems, and who
- * holds the stick — rather than a velocity triple and two actuator counts.
+ * The Helm console: Issue #166's instruments, and Issue #283's throttle, autopilot, waypoint keypad
+ * and Helm target.
  *
  * <p>This class gathers and wires; it decides nothing. What the console says is
  * {@link HelmConsolePresentation}'s, built from the physical console's own vanilla
- * {@code ContainerData} (status, velocity, commanded/achieved thrust, named exclusion counts,
- * assists — everything {@code HelmSystem} already commits every tick), plus two inputs no
- * {@code ContainerData} slot can carry: this seat's own render transform for the ship it is
- * aboard ({@link #attitudeOf}, never a new per-tick server cost — see {@code ShipAttitude}), and
- * this seat's own station-lease state off {@code voidcraft:bridge_readout}
- * ({@link BridgeReadoutClientState}), already the per-observer channel Tactical and Captain read.
+ * {@code ContainerData} (status, velocity, thrust, exclusions, assists, throttle, altitude, the
+ * autopilot, and this console's own keypad — two slots for every wide value, see
+ * {@link HelmStatusWords}), plus three inputs no {@code ContainerData} slot carries: this seat's own
+ * render transform for the ship it is aboard ({@link #attitudeOf}), and this seat's station-lease
+ * state and navigation target off {@code voidcraft:bridge_readout}, the per-observer channel.
  * Where it is drawn is {@link HelmConsolePanel}'s.
  *
- * <p>Every maneuver and the emergency stop still submit through the unchanged ten-stage station
- * pipeline by button id, exactly as before this issue — see {@link HelmManeuvers}. No new command
- * kind is added; nothing here reads a station permission Helm does not hold, and nothing reaches
- * into Tactical's or Science's own projections for a target or navigation indicator this station
- * has no entitled path to.
+ * <p>Every key submits through the station pipeline by menu-button id, as before: a maneuver as
+ * {@code helm.set_intent}, a throttle step as {@code helm.set_throttle}, an autopilot key as
+ * {@code nav.set_autopilot}, Next contact and Clear target as {@code nav.set_target}. Keypad keys
+ * change only the console's own waypoint display on the server. The FLIGHT/NAV tabs are this
+ * screen's own and send nothing.
+ *
+ * <p>The chat and command keys open a chat line over the console ({@link HelmCommandScreen}) that
+ * comes back here when it is sent or dismissed, without closing the console's menu, so a pilot can
+ * type {@code /helm goto x y z} and keep the seat — and the lease — the command is checked against.
  */
 public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsoleMenu> {
 
+    /** The page the last Helm screen was left on, so reopening the console keeps the pilot's place. */
+    private static HelmConsolePanel.Page lastPage = HelmConsolePanel.Page.FLIGHT;
+
+    private static final Map<Integer, String> TOOLTIPS = Map.of(
+            HelmNavKeys.AUTOPILOT_GOTO, "voidcraft.helm.autopilot.goto.tooltip",
+            HelmNavKeys.AUTOPILOT_HOLD, "voidcraft.helm.autopilot.hold.tooltip",
+            HelmNavKeys.AUTOPILOT_APPROACH, "voidcraft.helm.autopilot.approach.tooltip",
+            HelmNavKeys.AUTOPILOT_FOLLOW, "voidcraft.helm.autopilot.follow.tooltip",
+            HelmNavKeys.AUTOPILOT_OFF, "voidcraft.helm.autopilot.off.tooltip",
+            HelmNavKeys.TARGET_NEXT, "voidcraft.helm.target.next.tooltip",
+            HelmNavKeys.KEYPAD_MARK, "voidcraft.helm.keypad.mark.tooltip",
+            HelmNavKeys.THROTTLE_BASE, "voidcraft.helm.throttle.tooltip",
+            HelmNavKeys.THROTTLE_BASE + 3, "voidcraft.helm.throttle.tooltip");
+
     private final ConsoleAlertStrip alertStrip = new ConsoleAlertStrip();
 
+    private HelmConsolePanel.Page page = lastPage;
     private Inputs lastInputs;
     private HelmConsoleView lastView;
 
@@ -59,45 +91,53 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
     @Override
     protected void init() {
         super.init();
-        int left = leftPos;
-        int top = topPos + HelmConsolePanel.BUTTONS_TOP_OFFSET;
-        int pitch = HelmConsolePanel.BUTTON_ROW_PITCH;
-        maneuver(left + 78, top, HelmManeuvers.FORWARD);
-        maneuver(left + 78, top + pitch, HelmManeuvers.BACK);
-        maneuver(left + 10, top, HelmManeuvers.PORT);
-        maneuver(left + 146, top, HelmManeuvers.STARBOARD);
-        maneuver(left + 10, top + pitch, HelmManeuvers.YAW_LEFT);
-        maneuver(left + 146, top + pitch, HelmManeuvers.YAW_RIGHT);
-        maneuver(left + 10, top + 2 * pitch, HelmManeuvers.UP);
-        maneuver(left + 78, top + 2 * pitch, HelmManeuvers.ALL_STOP);
-        maneuver(left + 146, top + 2 * pitch, HelmManeuvers.DOWN);
-        attitude(left + 10, top + 3 * pitch, HelmManeuvers.PITCH_UP);
-        attitude(left + 60, top + 3 * pitch, HelmManeuvers.PITCH_DOWN);
-        attitude(left + 110, top + 3 * pitch, HelmManeuvers.ROLL_LEFT);
-        attitude(left + 160, top + 3 * pitch, HelmManeuvers.ROLL_RIGHT);
-        addRenderableWidget(ConsoleButton.command(
-                Component.translatable(HelmManeuvers.EMERGENCY_STOP.translationKey()), b -> {
-                    if (minecraft != null && minecraft.gameMode != null) {
-                        minecraft.gameMode.handleInventoryButtonClick(
-                                menu.containerId, HelmManeuvers.EMERGENCY_STOP.buttonId());
-                    }
-                }).bounds(left + 10, top + 4 * pitch, 196, HelmConsolePanel.BUTTON_HEIGHT).build());
+        for (HelmConsolePanel.Page each : HelmConsolePanel.Page.values()) {
+            HelmConsolePanel.Slot slot = HelmConsolePanel.tab(each);
+            ConsoleButton tab = ConsoleButton.command(Component.translatable(each == HelmConsolePanel.Page.FLIGHT
+                    ? "voidcraft.helm.page.flight" : "voidcraft.helm.page.nav"), b -> showPage(each))
+                    .bounds(leftPos + slot.x(), topPos + slot.y(), slot.width(), slot.height()).build();
+            // The page that is up is the one that cannot be pressed: the tab reads as selected.
+            tab.active = each != page;
+            addRenderableWidget(tab);
+        }
+        for (HelmConsolePanel.Placed key : HelmConsolePanel.commonKeys()) {
+            addKey(key);
+        }
+        for (HelmConsolePanel.Placed key : HelmConsolePanel.pageKeys(page)) {
+            addKey(key);
+        }
     }
 
-    private void maneuver(int x, int y, HelmManeuvers.Key key) {
-        key(x, y, 60, key);
+    private void showPage(HelmConsolePanel.Page next) {
+        page = next;
+        lastPage = next;
+        rebuildWidgets();
     }
 
-    private void attitude(int x, int y, HelmManeuvers.Key key) {
-        key(x, y, 46, key);
-    }
-
-    private void key(int x, int y, int width, HelmManeuvers.Key key) {
-        addRenderableWidget(ConsoleButton.command(Component.translatable(key.translationKey()), b -> {
+    private void addKey(HelmConsolePanel.Placed key) {
+        ConsoleButton.Builder builder = ConsoleButton.command(Component.translatable(key.translationKey()), b -> {
             if (minecraft != null && minecraft.gameMode != null) {
                 minecraft.gameMode.handleInventoryButtonClick(menu.containerId, key.buttonId());
             }
-        }).bounds(x, y, width, HelmConsolePanel.BUTTON_HEIGHT).build());
+        }).bounds(leftPos + key.slot().x(), topPos + key.slot().y(), key.slot().width(), key.slot().height());
+        String tooltip = TOOLTIPS.get(key.buttonId());
+        if (tooltip != null) {
+            builder.tooltip(Tooltip.create(Component.translatable(tooltip)));
+        }
+        addRenderableWidget(builder.build());
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (minecraft != null && minecraft.options.keyChat.matches(keyCode, scanCode)) {
+            minecraft.setScreen(new HelmCommandScreen(this, HelmChatCommands.CHAT_PREFIX));
+            return true;
+        }
+        if (minecraft != null && minecraft.options.keyCommand.matches(keyCode, scanCode)) {
+            minecraft.setScreen(new HelmCommandScreen(this, "/"));
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
@@ -105,18 +145,20 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         AccessibilityConfig accessibility = AccessibilityHolder.get();
         boolean present = menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0;
         Optional<Long> ship = currentShip();
+        Optional<BridgeReadoutProjection> readout = ship.flatMap(BridgeReadoutClientState::readout)
+                .filter(BridgeReadoutProjection::available);
         Inputs inputs = new Inputs(
                 present,
                 present ? statusOf(menu.status(BridgeStationBlockEntity.HELM_IDX_STATUS)) : HelmStatus.IDLE,
                 present && menu.status(BridgeStationBlockEntity.HELM_IDX_TOKEN_HELD) != 0,
-                menu.status(BridgeStationBlockEntity.HELM_IDX_VEL_X) / 100.0,
-                menu.status(BridgeStationBlockEntity.HELM_IDX_VEL_Y) / 100.0,
-                menu.status(BridgeStationBlockEntity.HELM_IDX_VEL_Z) / 100.0,
+                word(BridgeStationBlockEntity.HELM_IDX_VEL_X) / 100.0,
+                word(BridgeStationBlockEntity.HELM_IDX_VEL_Y) / 100.0,
+                word(BridgeStationBlockEntity.HELM_IDX_VEL_Z) / 100.0,
                 ship.flatMap(this::attitudeOf),
                 allocatorFaultOf(present ? menu.status(BridgeStationBlockEntity.HELM_IDX_ALLOCATOR_FAULT) : 0),
-                menu.status(BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_X),
-                menu.status(BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_Y),
-                menu.status(BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_Z),
+                word(BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_X),
+                word(BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_Y),
+                word(BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_Z),
                 menu.status(BridgeStationBlockEntity.HELM_IDX_THRUST_ACHIEVED_PERMILLE),
                 menu.status(BridgeStationBlockEntity.HELM_IDX_EXCL_DESTROYED),
                 menu.status(BridgeStationBlockEntity.HELM_IDX_EXCL_INOPERATIVE),
@@ -128,16 +170,65 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
                 menu.status(BridgeStationBlockEntity.HELM_IDX_EXCLUDED),
                 menu.status(BridgeStationBlockEntity.HELM_IDX_DEGRADED_COUNT),
                 menu.status(BridgeStationBlockEntity.HELM_IDX_ASSISTS),
-                ship.flatMap(BridgeReadoutClientState::readout)
-                        .filter(BridgeReadoutProjection::available)
-                        .map(BridgeReadoutProjection::control),
-                menu.status(BridgeStationBlockEntity.HELM_IDX_SHIP_ALERT));
+                readout.map(BridgeReadoutProjection::control),
+                menu.status(BridgeStationBlockEntity.HELM_IDX_SHIP_ALERT),
+                present ? navReadings(readout.map(BridgeReadoutProjection::helm)
+                        .flatMap(HelmStationProjection::navTarget)) : HelmNavReadings.NONE);
         if (!inputs.equals(lastInputs)) {
             lastInputs = inputs;
             lastView = viewOf(inputs);
         }
-        HelmConsolePanel.render(
-                new HelmConsoleSurface(graphics, font), leftPos, topPos, title, lastView, accessibility);
+        HelmConsolePanel.render(new HelmConsoleSurface(graphics, font), leftPos, topPos, title, lastView, page,
+                accessibility);
+    }
+
+    private int word(int index) {
+        return HelmStatusWords.readInt(menu::status, index);
+    }
+
+    /** Issue #283's readings, off the console's own slots and this seat's readout. */
+    private HelmNavReadings navReadings(Optional<NavTargetProjection> navTarget) {
+        boolean hasDestination = menu.status(BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_HAS_DESTINATION) != 0;
+        int distanceDecimetres = word(BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_DISTANCE_DM);
+        int bearing = menu.status(BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_BEARING);
+        int eta = menu.status(BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_ETA_S);
+        int release = menu.status(BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_RELEASE);
+        HelmNavReadings.Autopilot autopilot = new HelmNavReadings.Autopilot(
+                of(AutopilotMode.values(), menu.status(BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_MODE)),
+                of(AutopilotStatus.values(), menu.status(BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_STATUS)),
+                release > 0 && release <= AutopilotRelease.values().length
+                        ? Optional.of(AutopilotRelease.values()[release - 1])
+                        : Optional.empty(),
+                hasDestination
+                        ? Optional.of(new HelmNavReadings.Destination(
+                                word(BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_DEST_X),
+                                word(BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_DEST_Y),
+                                word(BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_DEST_Z)))
+                        : Optional.empty(),
+                distanceDecimetres >= 0 ? OptionalDouble.of(distanceDecimetres / 10.0) : OptionalDouble.empty(),
+                bearing >= 0 ? OptionalInt.of(bearing) : OptionalInt.empty(),
+                eta >= 0 ? OptionalInt.of(eta) : OptionalInt.empty());
+        int flags = menu.status(BridgeStationBlockEntity.HELM_IDX_KEYPAD_FLAGS);
+        HelmNavReadings.Keypad keypad = new HelmNavReadings.Keypad(HelmKeypad.selectedOf(flags), List.of(
+                axis(flags, HelmKeypad.X, BridgeStationBlockEntity.HELM_IDX_KEYPAD_X),
+                axis(flags, HelmKeypad.Y, BridgeStationBlockEntity.HELM_IDX_KEYPAD_Y),
+                axis(flags, HelmKeypad.Z, BridgeStationBlockEntity.HELM_IDX_KEYPAD_Z)));
+        return new HelmNavReadings(
+                menu.status(BridgeStationBlockEntity.HELM_IDX_THROTTLE_PERMILLE),
+                word(BridgeStationBlockEntity.HELM_IDX_ALTITUDE_CM) / 100.0,
+                word(BridgeStationBlockEntity.HELM_IDX_VERTICAL_SPEED_CM) / 100.0,
+                autopilot,
+                keypad,
+                navTarget);
+    }
+
+    private HelmNavReadings.Axis axis(int flags, int axis, int index) {
+        return new HelmNavReadings.Axis(HelmKeypad.enteredOf(flags, axis), HelmKeypad.negativeOf(flags, axis),
+                Integer.toUnsignedLong(word(index)));
+    }
+
+    private static <E> E of(E[] values, int ordinal) {
+        return values[Math.max(0, Math.min(ordinal, values.length - 1))];
     }
 
     private static HelmConsoleView viewOf(Inputs in) {
@@ -151,12 +242,13 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
                 in.attitude(),
                 in.allocatorFault(),
                 in.requestedX(), in.requestedY(), in.requestedZ(),
-                in.achievedPermille(),
+                Math.max(0, Math.min(1000, in.achievedPermille())),
                 exclusions,
                 in.feasibleCount(), in.excludedCount(), in.degradedCount(),
                 (assists & 0x1) != 0, (assists & 0x2) != 0, (assists & 0x4) != 0, (assists & 0x8) != 0,
                 in.control(),
-                in.shipAlertOrdinal());
+                in.shipAlertOrdinal(),
+                in.nav());
     }
 
     private static HelmStatus statusOf(int ordinal) {
@@ -228,13 +320,15 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
             int degradedCount,
             int assistsBitmask,
             Optional<ControlLeaseProjection> control,
-            int shipAlertOrdinal) {
+            int shipAlertOrdinal,
+            HelmNavReadings nav) {
     }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
+        renderTooltip(graphics, mouseX, mouseY);
         alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
     }
 }

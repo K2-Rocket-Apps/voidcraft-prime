@@ -72,8 +72,12 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
 
     /** Engineering's status array size. */
     public static final int ENGINEERING_STATUS_SIZE = 10;
-    /** Helm's status array size. */
-    public static final int HELM_STATUS_SIZE = 23;
+    /**
+     * Helm's status array size: the fields {@link BridgeStatusSource#helmStatus} fills, then this
+     * console's own keypad ({@link #HELM_IDX_KEYPAD_FLAGS} onward), which is per console rather than
+     * per hull and so is written by the console itself.
+     */
+    public static final int HELM_STATUS_SIZE = 55;
     /** Tactical's status array size: this console's readout is per observer, not per hull. */
     public static final int TACTICAL_STATUS_SIZE = 2;
     /**
@@ -96,48 +100,87 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int ENG_IDX_NETWORK_OVERLOADED = 8;
     public static final int ENG_IDX_QUEUED_TRIPS = 9;
 
+    /*
+     * Helm's layout. Every field that can leave a signed short's range — velocities, forces,
+     * positions, distances — rides in two slots, low word first (HelmStatusWords): vanilla carries a
+     * menu slot as a short on a dedicated server, and a single slot turned the Endeavour's 25 MN of
+     * weight support into noise there (Issue #283).
+     */
     public static final int HELM_IDX_TOKEN_HELD = 1;
     public static final int HELM_IDX_STATUS = 2;
     public static final int HELM_IDX_SATURATED = 3;
     public static final int HELM_IDX_FEASIBLE = 4;
     public static final int HELM_IDX_EXCLUDED = 5;
+    /** Ship-local velocity, centimetres a second, two slots each. */
     public static final int HELM_IDX_VEL_X = 6;
-    public static final int HELM_IDX_VEL_Y = 7;
-    public static final int HELM_IDX_VEL_Z = 8;
-    public static final int HELM_IDX_DEGRADED_COUNT = 9;
-    public static final int HELM_IDX_SHIP_ALERT = 10;
-    /** The last commanded wrench's force on ship axes, in newtons (Issue #166). */
-    public static final int HELM_IDX_THRUST_REQUESTED_X = 11;
-    public static final int HELM_IDX_THRUST_REQUESTED_Y = 12;
-    public static final int HELM_IDX_THRUST_REQUESTED_Z = 13;
+    public static final int HELM_IDX_VEL_Y = 8;
+    public static final int HELM_IDX_VEL_Z = 10;
+    public static final int HELM_IDX_DEGRADED_COUNT = 12;
+    public static final int HELM_IDX_SHIP_ALERT = 13;
+    /** The last commanded wrench's force on ship axes, in newtons (Issue #166), two slots each. */
+    public static final int HELM_IDX_THRUST_REQUESTED_X = 14;
+    public static final int HELM_IDX_THRUST_REQUESTED_Y = 16;
+    public static final int HELM_IDX_THRUST_REQUESTED_Z = 18;
     /**
      * How much of the requested force's magnitude the allocator delivered, in thousandths;
      * {@code 1000} when nothing was requested. The gap {@code 1000 - this} is what a saturated or
      * starved maneuver costs, read as a bar rather than the {@link #HELM_IDX_SATURATED} boolean
      * alone.
      */
-    public static final int HELM_IDX_THRUST_ACHIEVED_PERMILLE = 14;
-    /** Bitmask: bit 0 damping, bit 1 heading hold, bit 2 velocity match ({@code AssistFlags}). */
-    public static final int HELM_IDX_ASSISTS = 15;
+    public static final int HELM_IDX_THRUST_ACHIEVED_PERMILLE = 20;
+    /** Bitmask: bit 0 damping, bit 1 heading hold, bit 2 velocity match, bit 3 hover ({@code AssistFlags}). */
+    public static final int HELM_IDX_ASSISTS = 21;
     /** Actuators excluded for {@code ActuatorExclusionReason.DESTROYED}. */
-    public static final int HELM_IDX_EXCL_DESTROYED = 16;
+    public static final int HELM_IDX_EXCL_DESTROYED = 22;
     /** Actuators excluded for {@code ActuatorExclusionReason.INOPERATIVE}. */
-    public static final int HELM_IDX_EXCL_INOPERATIVE = 17;
+    public static final int HELM_IDX_EXCL_INOPERATIVE = 23;
     /** Actuators excluded for {@code ActuatorExclusionReason.DISABLED}. */
-    public static final int HELM_IDX_EXCL_DISABLED = 18;
+    public static final int HELM_IDX_EXCL_DISABLED = 24;
     /** Actuators excluded for {@code ActuatorExclusionReason.HEAT_LOCKED}. */
-    public static final int HELM_IDX_EXCL_HEAT_LOCKED = 19;
+    public static final int HELM_IDX_EXCL_HEAT_LOCKED = 25;
     /** Actuators excluded for {@code ActuatorExclusionReason.POWER_STARVED}. */
-    public static final int HELM_IDX_EXCL_POWER_STARVED = 20;
+    public static final int HELM_IDX_EXCL_POWER_STARVED = 26;
     /** Actuators excluded for {@code ActuatorExclusionReason.ALIGNMENT_EXCLUDED}. */
-    public static final int HELM_IDX_EXCL_ALIGNMENT_EXCLUDED = 21;
+    public static final int HELM_IDX_EXCL_ALIGNMENT_EXCLUDED = 27;
     /**
      * Why the last solve could not run at all, when {@code HELM_IDX_STATUS} reads
      * {@code HelmStatus.ALLOCATOR_FAILED}: {@code PropulsionFaultCode.ordinal() + 1}, or {@code 0}
      * when there is no fault to report (any other status, or a status carried over from a tick this
      * session could not re-derive one for).
      */
-    public static final int HELM_IDX_ALLOCATOR_FAULT = 22;
+    public static final int HELM_IDX_ALLOCATOR_FAULT = 28;
+    /** The Helm's throttle lever, in thousandths (Issue #283). */
+    public static final int HELM_IDX_THROTTLE_PERMILLE = 29;
+    /** Her world height — the world y of her position — in centimetres, two slots. */
+    public static final int HELM_IDX_ALTITUDE_CM = 30;
+    /** Her world vertical speed, centimetres a second, two slots. */
+    public static final int HELM_IDX_VERTICAL_SPEED_CM = 32;
+    /** {@code AutopilotMode.ordinal()}. */
+    public static final int HELM_IDX_AUTOPILOT_MODE = 34;
+    /** {@code AutopilotStatus.ordinal()}. */
+    public static final int HELM_IDX_AUTOPILOT_STATUS = 35;
+    /** Why the autopilot last let go: {@code AutopilotRelease.ordinal() + 1}, or {@code 0} for never. */
+    public static final int HELM_IDX_AUTOPILOT_RELEASE = 36;
+    /** Whether a destination is being reported at all: {@code 1} or {@code 0}. */
+    public static final int HELM_IDX_AUTOPILOT_HAS_DESTINATION = 37;
+    /** The autopilot's destination, whole world metres, two slots each. */
+    public static final int HELM_IDX_AUTOPILOT_DEST_X = 38;
+    public static final int HELM_IDX_AUTOPILOT_DEST_Y = 40;
+    public static final int HELM_IDX_AUTOPILOT_DEST_Z = 42;
+    /** Distance to it in decimetres, two slots; {@code -1} when there is none. */
+    public static final int HELM_IDX_AUTOPILOT_DISTANCE_DM = 44;
+    /** Compass bearing to it in whole degrees, {@code [0, 359]}; {@code -1} when there is none. */
+    public static final int HELM_IDX_AUTOPILOT_BEARING = 46;
+    /** Time to it in whole seconds, capped at 32 767; {@code -1} when she is not closing. */
+    public static final int HELM_IDX_AUTOPILOT_ETA_S = 47;
+    /** This console's own keypad: flags ({@link HelmKeypad#flags()}). Written by the console, not the source. */
+    public static final int HELM_IDX_KEYPAD_FLAGS = 48;
+    /** The keypad's X, Y, Z magnitudes, two slots each. */
+    public static final int HELM_IDX_KEYPAD_X = 49;
+    public static final int HELM_IDX_KEYPAD_Y = 51;
+    public static final int HELM_IDX_KEYPAD_Z = 53;
+    /** How many Helm slots the status source fills; the keypad follows. */
+    public static final int HELM_SOURCE_SIZE = HELM_IDX_KEYPAD_FLAGS;
 
     /**
      * The ship's own alert level, for the Tactical console's border and its block light.
@@ -270,6 +313,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     private final StationRole role;
     private final PhysicalStationHost host;
     private final SimpleContainerData data = statusData();
+    /** A Helm console's waypoint keypad: this console's own display, never ship state (Issue #283). */
+    private final HelmKeypad keypad = new HelmKeypad();
 
     private Optional<Long> reactorTargetWatts = Optional.empty();
     private long lastAlertLevel = -1L;
@@ -376,10 +421,23 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return;
         }
         int[] values = status.get();
-        for (int index = 0; index < HELM_STATUS_SIZE && index < values.length; index++) {
-            data.set(index, values[index]);
+        for (int index = 0; index < HELM_SOURCE_SIZE; index++) {
+            data.set(index, index < values.length ? values[index] : 0);
         }
+        writeKeypad();
         updateAlertLight(values.length > HELM_IDX_SHIP_ALERT ? values[HELM_IDX_SHIP_ALERT] : 0);
+    }
+
+    /** This console's own keypad into its menu slots: per console, so never the status source's. */
+    private void writeKeypad() {
+        int[] words = new int[HELM_STATUS_SIZE];
+        words[HELM_IDX_KEYPAD_FLAGS] = keypad.flags();
+        HelmStatusWords.writeInt(words, HELM_IDX_KEYPAD_X, Math.abs(keypad.value(HelmKeypad.X)));
+        HelmStatusWords.writeInt(words, HELM_IDX_KEYPAD_Y, Math.abs(keypad.value(HelmKeypad.Y)));
+        HelmStatusWords.writeInt(words, HELM_IDX_KEYPAD_Z, Math.abs(keypad.value(HelmKeypad.Z)));
+        for (int index = HELM_IDX_KEYPAD_FLAGS; index < HELM_STATUS_SIZE; index++) {
+            data.set(index, words[index]);
+        }
     }
 
     private void writeTactical(BridgeStatusSource source, ShipKey shipKey) {
@@ -533,7 +591,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (role.equals(StationRoles.ENGINEERING)) {
             acknowledgement = handleReactorButton(gateway, session.get(), handle.get(), buttonId, now);
         } else if (role.equals(StationRoles.HELM)) {
-            acknowledgement = handleHelmButton(gateway, session.get(), handle.get(), buttonId, now);
+            acknowledgement = handleHelmButton(
+                    gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);
         } else if (role.equals(StationRoles.TACTICAL)) {
             acknowledgement = handleTacticalButton(
                     gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);
@@ -648,17 +707,143 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     private Optional<CommandAcknowledgement> handleHelmButton(
-            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
+            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now,
+            Player player, ServerLevel serverLevel) {
         Optional<dev.voidcraft.model.helm.HelmIntent> intent = HelmManeuvers.forButton(buttonId);
-        if (intent.isEmpty()) {
+        if (intent.isPresent()) {
+            return Optional.of(submit(gateway, session, handle, now, StationCommandKinds.HELM_SET_INTENT,
+                    new CommandPayload.HelmIntentPayload(intent.get())));
+        }
+        // Issue #283 (ADR-0077): the throttle lever, the autopilot, the Helm's own navigation target
+        // and the waypoint keypad. Every one that changes the ship is an ordinary envelope through the
+        // same pipeline; the keypad changes only this console's own display.
+        java.util.OptionalInt step = HelmNavKeys.throttleStep(buttonId);
+        if (step.isPresent()) {
+            return Optional.of(submit(gateway, session, handle, now, StationCommandKinds.HELM_SET_THROTTLE,
+                    new CommandPayload.HelmThrottlePayload(step.getAsInt(), true)));
+        }
+        Optional<dev.voidcraft.model.helm.AutopilotOrder> order = HelmNavKeys.fixedOrder(buttonId);
+        if (order.isPresent()) {
+            return Optional.of(submit(gateway, session, handle, now, StationCommandKinds.NAV_SET_AUTOPILOT,
+                    new CommandPayload.AutopilotPayload(order.get())));
+        }
+        switch (buttonId) {
+            case HelmNavKeys.AUTOPILOT_GOTO -> {
+                Optional<dev.voidcraft.model.space.WorldPoint> waypoint = keypad.waypoint();
+                if (waypoint.isEmpty()) {
+                    return localHelmRefusal(player, serverLevel, "NO_WAYPOINT", "message.voidcraft.helm.no_waypoint");
+                }
+                return Optional.of(submit(gateway, session, handle, now, StationCommandKinds.NAV_SET_AUTOPILOT,
+                        new CommandPayload.AutopilotPayload(
+                                dev.voidcraft.model.helm.AutopilotOrder.goTo(waypoint.get()))));
+            }
+            case HelmNavKeys.TARGET_NEXT -> {
+                Optional<Long> token = BridgeStationBridge.statusSource()
+                        .flatMap(source -> host.ship().flatMap(ship -> source.nextNavTargetToken(session, ship, role)));
+                if (token.isEmpty()) {
+                    return localHelmRefusal(player, serverLevel, "NO_NAV_TARGET",
+                            "message.voidcraft.helm.no_nav_target_candidate");
+                }
+                return Optional.of(submit(gateway, session, handle, now, StationCommandKinds.NAV_SET_TARGET,
+                        new CommandPayload.NavTargetPayload(java.util.OptionalLong.of(token.get()))));
+            }
+            case HelmNavKeys.TARGET_CLEAR -> {
+                return Optional.of(submit(gateway, session, handle, now, StationCommandKinds.NAV_SET_TARGET,
+                        new CommandPayload.NavTargetPayload(java.util.OptionalLong.empty())));
+            }
+            case HelmNavKeys.KEYPAD_MARK -> {
+                Optional<dev.voidcraft.model.space.WorldPoint> here = BridgeStationBridge.statusSource()
+                        .flatMap(source -> host.ship().flatMap(source::shipPosition));
+                if (here.isEmpty()) {
+                    return localHelmRefusal(player, serverLevel, "NO_POSITION", "message.voidcraft.helm.no_position");
+                }
+                keypad.mark(here.get());
+                writeKeypad();
+                return Optional.empty();
+            }
+            default -> {
+                if (HelmNavKeys.applyKeypad(buttonId, keypad)) {
+                    writeKeypad();
+                }
+                return Optional.empty();
+            }
+        }
+    }
+
+    /**
+     * Submits one Helm-console command for a player seated here, as the {@code /helm} chat command
+     * does (Issue #283). It is the same envelope a key press builds, under the same session and
+     * station, so the station pipeline — lease, role, context — decides it exactly as it decides a
+     * key; nothing here checks authority itself.
+     *
+     * @param player the player
+     * @param kind the command kind
+     * @param payload its payload
+     * @return the submission's answer, empty when this is not a Helm console the player is seated at
+     */
+    public Optional<CommandAcknowledgement> submitAsHelm(
+            Player player, StationCommandKind kind, CommandPayload payload) {
+        if (!role.equals(StationRoles.HELM) || !(level instanceof ServerLevel serverLevel)
+                || host.station().isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(gateway.submit(
-                new CommandEnvelope(
-                        session, NEXT_SEQUENCE.incrementAndGet(), StationCommandKinds.HELM_SET_INTENT,
-                        handle, host.station().orElseThrow(), CommandTarget.NONE,
-                        new CommandPayload.HelmIntentPayload(intent.get())),
-                now));
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        Optional<SessionKey> session = sessionOf(player);
+        if (gateway == null || session.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+        if (handle.isEmpty()) {
+            return Optional.empty();
+        }
+        CommandAcknowledgement ack = submit(gateway, session.get(), handle.get(), tick(serverLevel), kind, payload);
+        BridgeStationDiagnostics.reportCommand(role, serverLevel, worldPosition, ack);
+        return Optional.of(ack);
+    }
+
+    /**
+     * Whether the player seated here holds this console's control lease: what the {@code /helm}
+     * command checks first, so a player who does not is told so rather than having the pipeline
+     * refuse them out of sight a tick later. The pipeline still decides.
+     *
+     * @param player the player
+     * @return true when their seat's session holds a live lease on this station
+     */
+    public boolean holdsHelmLease(Player player) {
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        Optional<SessionKey> session = sessionOf(player);
+        return gateway != null && session.isPresent() && host.station().isPresent()
+                && gateway.leaseOf(session.get())
+                        .filter(lease -> lease.station().equals(host.station().orElseThrow()))
+                        .isPresent();
+    }
+
+    /**
+     * The role this console serves.
+     *
+     * @return the role
+     */
+    public StationRole role() {
+        return role;
+    }
+
+    private CommandAcknowledgement submit(
+            StationGateway gateway, SessionKey session, ShipHandle handle, TickStamp now,
+            StationCommandKind kind, CommandPayload payload) {
+        return gateway.submit(
+                new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(), kind, handle,
+                        host.station().orElseThrow(), CommandTarget.NONE, payload),
+                now);
+    }
+
+    /** A Helm key the console answered itself, said aloud like Tactical's "no candidate". */
+    private Optional<CommandAcknowledgement> localHelmRefusal(
+            Player player, ServerLevel serverLevel, String reason, String messageKey) {
+        BridgeStationDiagnostics.reportLocalRefusal(role, serverLevel, worldPosition, reason);
+        if (player instanceof ServerPlayer seated) {
+            seated.displayClientMessage(Component.translatable(messageKey), true);
+        }
+        return Optional.empty();
     }
 
     /**
