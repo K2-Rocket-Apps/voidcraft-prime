@@ -8,10 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.firecontrol.BankFamily;
 import dev.voidcraft.model.firecontrol.BankSector;
+import dev.voidcraft.model.firecontrol.FireTargetRelation;
 import dev.voidcraft.model.firecontrol.WeaponBank;
 import dev.voidcraft.model.launcher.LauncherFaultCode;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.projectile.MunitionKind;
+import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.tractor.TractorMode;
 import dev.voidcraft.model.weapon.WeaponFaultCode;
 import dev.voidcraft.model.weapon.WeaponKind;
 import java.util.List;
@@ -136,5 +139,53 @@ class TacticalReadinessProjectionTest {
                 phasers, 0, 0, 0, 0, ComponentGrade.STANDARD, BankHold.NONE, 0, 0, 0), "an empty bank is not a row");
         assertThrows(IllegalArgumentException.class, () -> new BankReadiness(
                 phasers, 4, 3, 0, 0, ComponentGrade.STANDARD, BankHold.COOLING, 0, 256, 0), "past a byte of seconds");
+    }
+
+    @Test
+    @DisplayName("tractor rows are slots 1 up, two at most, and name the held hull only by the seat's own token")
+    void tractorRowInvariants() {
+        TractorEmitterReadiness designated = TacticalReadinessFixtures.pulling(1, FireTargetRelation.DESIGNATED, 7L);
+        TractorEmitterReadiness idle = TacticalReadinessFixtures.idleTractor(2);
+        TacticalReadinessProjection report =
+                TacticalReadinessProjection.unarmed().withTractors(List.of(designated, idle), 4);
+        assertEquals(4, report.omittedTractors());
+        assertThrows(IllegalArgumentException.class, () -> TacticalReadinessProjection.unarmed()
+                .withTractors(List.of(TacticalReadinessFixtures.idleTractor(2)), 0), "a gap before slot 2");
+        assertThrows(IllegalArgumentException.class, () -> TacticalReadinessProjection.unarmed()
+                .withTractors(List.of(designated), 1), "an omitted count on a list that is not full");
+        assertThrows(IllegalArgumentException.class, () -> TacticalReadinessProjection.unarmed()
+                .withTractors(List.of(designated, idle), 256), "past a byte of omitted emitters");
+        assertEquals(3, TacticalReadinessProjection.unarmed().withTractors(List.of(designated, idle), 4, 3)
+                .omittedTractorsHolding());
+        assertThrows(IllegalArgumentException.class, () -> TacticalReadinessProjection.unarmed()
+                .withTractors(List.of(designated, idle), 4, 5), "more omitted emitters holding than omitted");
+        assertThrows(IllegalArgumentException.class, () -> TacticalReadinessProjection.unarmed()
+                .withTractors(List.of(designated, idle), 4, -1), "a negative holding count");
+        assertThrows(IllegalArgumentException.class, () -> TacticalReadinessFixtures.idleTractor(3),
+                "no third row");
+        assertThrows(IllegalArgumentException.class, () -> new TractorEmitterReadiness(1, ComponentGrade.STANDARD,
+                true, false, Optional.of(TractorMode.HOLD), 500, PowerFeed.FED, ThermalAlarmLevel.NOMINAL,
+                FireTargetRelation.UNIDENTIFIED, Optional.of(new ContactToken(3L)), 10, 0, Optional.empty()),
+                "a token for a hull the seat holds no contact on");
+        assertThrows(IllegalArgumentException.class, () -> new TractorEmitterReadiness(1, ComponentGrade.STANDARD,
+                true, false, Optional.empty(), 500, PowerFeed.FED, ThermalAlarmLevel.NOMINAL,
+                FireTargetRelation.OTHER_CONTACT, Optional.of(new ContactToken(3L)), 0, 0, Optional.empty()),
+                "a held hull on a beam that holds nothing");
+        assertThrows(IllegalArgumentException.class, () -> new TractorEmitterReadiness(1, ComponentGrade.STANDARD,
+                true, false, Optional.of(TractorMode.RELEASE), 500, PowerFeed.FED, ThermalAlarmLevel.NOMINAL,
+                FireTargetRelation.UNIDENTIFIED, Optional.empty(), 0, 0, Optional.empty()),
+                "a beam holding by RELEASE");
+        assertThrows(IllegalArgumentException.class, () -> new TractorEmitterReadiness(1, ComponentGrade.STANDARD,
+                true, false, Optional.empty(), 505, PowerFeed.FED, ThermalAlarmLevel.NOMINAL,
+                FireTargetRelation.NONE, Optional.empty(), 0, 0, Optional.empty()), "strength off its step");
+        assertThrows(IllegalArgumentException.class, () -> new TractorEmitterReadiness(1, ComponentGrade.STANDARD,
+                true, false, Optional.empty(), 500, PowerFeed.FED, ThermalAlarmLevel.NOMINAL,
+                FireTargetRelation.NONE, Optional.empty(), 12, 0, Optional.empty()),
+                "a length on a beam holding nothing");
+        assertEquals(560, TractorEmitterReadiness.quantiseStrength(557));
+        assertEquals(100, TractorEmitterReadiness.quantiseStrength(20));
+        assertEquals(300, TractorEmitterReadiness.quantiseStrain(0.26));
+        assertEquals(1000, TractorEmitterReadiness.quantiseStrain(Double.NaN));
+        assertEquals(255, TractorEmitterReadiness.quantiseMetres(400.0));
     }
 }

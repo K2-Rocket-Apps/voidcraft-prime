@@ -20,6 +20,8 @@ import java.util.Objects;
  * @param targetState how the target line reads
  * @param keypadLines the keypad's three axes as the NAV page shows them
  * @param keypadSelected which of them digits go to
+ * @param towText whether the hull is towing or held, or a dash (Issue #276)
+ * @param towState how the tow line reads
  */
 public record HelmNavView(
         ConsoleText throttleText,
@@ -32,7 +34,9 @@ public record HelmNavView(
         ConsoleText targetText,
         ConsoleState targetState,
         List<ConsoleText> keypadLines,
-        int keypadSelected) {
+        int keypadSelected,
+        ConsoleText towText,
+        ConsoleState towState) {
 
     public HelmNavView {
         Objects.requireNonNull(throttleText, "throttleText");
@@ -44,6 +48,8 @@ public record HelmNavView(
         Objects.requireNonNull(targetText, "targetText");
         Objects.requireNonNull(targetState, "targetState");
         Objects.requireNonNull(keypadLines, "keypadLines");
+        Objects.requireNonNull(towText, "towText");
+        Objects.requireNonNull(towState, "towState");
         keypadLines = List.copyOf(keypadLines);
         if (keypadLines.size() != 3) {
             throw new IllegalArgumentException("three keypad lines, got " + keypadLines.size());

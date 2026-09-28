@@ -94,7 +94,13 @@ class ConsoleScreenLiteralsTest {
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
                     + "/bridge/TacticalBanksControls.java",
             // ... and the view selector's pages, whose names are the selector key's labels.
-            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/tactical/TacticalPage.java");
+            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/tactical/TacticalPage.java",
+            // Issue #276's Tractor page: the pure presentation, the panel that places it and its keys.
+            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/tactical/TacticalTractorPresentation.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/TacticalTractorPanel.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/TacticalTractorControls.java");
 
     private static final Pattern STRING_LITERAL = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"");
     private static final Pattern TRANSLATION_KEY = Pattern.compile("^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$");
@@ -174,7 +180,12 @@ class ConsoleScreenLiteralsTest {
                     + "/bridge/TacticalBanksPanel.java",
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
                     + "/bridge/TacticalBanksControls.java",
-            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/tactical/TacticalBanksPresentation.java");
+            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/tactical/TacticalBanksPresentation.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/TacticalTractorPanel.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/TacticalTractorControls.java",
+            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/tactical/TacticalTractorPresentation.java");
 
     private static final Pattern ARGB_LITERAL = Pattern.compile("0x[0-9A-Fa-f]{6,8}");
 

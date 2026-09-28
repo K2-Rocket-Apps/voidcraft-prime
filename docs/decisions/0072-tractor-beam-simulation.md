@@ -3,8 +3,8 @@
 - **Status:** **Accepted**
 - **Decision date:** 2026-09-28
 - **Owning issues:** #273 (Tractor T1), #274 (Tractor T2), #275 (Tractor T3), #278 (Tractor T6),
-  children of #269. The presentation (T5, #277) is [ADR-0073](0073-tractor-beam-presentation.md); the
-  Tactical view (T4, #276) is not built (see Consequences).
+  children of #269. The presentation (T5, #277) is [ADR-0073](0073-tractor-beam-presentation.md), and so
+  is the console (T4, #276: the Tactical Tractor page, readiness v3 and the Helm tow row, its D6).
 - **Plan:** [`docs/superpowers/plans/2026-09-27-tractor-beams.md`](../superpowers/plans/2026-09-27-tractor-beams.md),
   written against `3c567d3` and re-verified against `6d2739f` (PR #268: lift engines, ADR-0064; the
   fire-result channel, ADR-0067; multi-mount Tactical fire). The plan named this record ADR-0061;
@@ -15,7 +15,7 @@
   several emitters' forces add; boresight grabs are allowed; non-damaging interactions are allowed
   when protection is unconfigured; an active beam is not hostile IFF conduct; terrain, entity
   targets, persistence and gravity feed-forward are out of scope; the Plot button becomes the view
-  selector (T4, not here).
+  selector (T4: ADR-0073 D6).
 - **Verification:** `TractorSpringMathTest`, `TractorStabilityTest`, `TractorPowerHeatMathTest`,
   `InertiaTensorInverseTest`, `TractorCoordinateGoldenTest`, `TractorPublishedWrenchTest`,
   `TractorFakeShipIntegrationTest`, `PermissionedTractorInspectorTest`, `DevStationCommandsTest`
@@ -240,7 +240,8 @@ client-origin call is `UNAUTHORIZED_ORIGIN`; and a designated engage is `NO_DESI
 designated, `NO_LOCK` while the seat's lock is still acquiring, and latches once it guides.
 `TractorPresets` (adapter-fabric) maps a key to the envelope — Hold/Pull/Push at the seat's
 designation when it has one, down the axis otherwise — for the T4 console view and `ScriptedCrew`
-alike.
+alike. The T4 page's keys (ADR-0073 D6) go through it, and `TacticalTractorKeysAuthorityTest` repeats
+the pressing-seat checks through those keys.
 
 ## Decision D11 — The placed emitter (issue #274)
 
@@ -418,14 +419,9 @@ step's failure line would carry.
 - A static target discards its force; the reaction still applies, so a beam on a pinned station
   pulls the source to it.
 - Terrain and entity targets, persistence of links and gravity feed-forward are out of scope.
-- The Tactical tractor view and readiness v2 (T4, #276) are not built: they depend on the weapon-bank
-  work (#272 — the view selector and readiness codec v2, with `TacticalReadinessCodec.VERSION` still 1
-  here) and overlap #285's Tactical console changes. A crew commands tractors today through the
-  Tactical station commands (`TractorPresets`, `/voidcraftdev tractor`) and reads them with `inspect
-  tractor`. The beam packet, renderer and audio playback (T5) are
-  [ADR-0073](0073-tractor-beam-presentation.md)'s.
-- Both of T4's prerequisites from #272 now exist
-  ([ADR-0071](0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md)). The view selector is
-  `TacticalPage`, stepping Sections → Plot → Banks, and T4 appends `TRACTOR` after `BANKS`.
-  `TacticalReadinessCodec.VERSION` is 2, so T4's tractor rows make it 3. Tactical button ids
-  `-109..-128` are unassigned for T4's keys.
+- The Tactical tractor view (T4, #276) is built on #272's view selector and readiness codec
+  ([ADR-0071](0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md)) and recorded in
+  [ADR-0073](0073-tractor-beam-presentation.md) D6: `TacticalPage.TRACTOR` after `BANKS`, readiness
+  version 3 with two tractor rows per seat, keys `-109..-120`, and a tow row on the Helm. It has not yet
+  been drawn by a client. An emitter past T2 has no key on the page and is still operated with
+  `/voidcraftdev tractor`. The beam packet, renderer and audio playback (T5) are ADR-0073 D1–D5.

@@ -28,6 +28,7 @@ import dev.voidcraft.contract.tactical.MagazineReadiness;
 import dev.voidcraft.contract.tactical.PointDefenseMountReadiness;
 import dev.voidcraft.contract.tactical.PowerFeed;
 import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
+import dev.voidcraft.contract.tactical.TractorEmitterReadiness;
 import dev.voidcraft.contract.tactical.WeaponMountReadiness;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.bridge.AlertLevel;
@@ -37,6 +38,7 @@ import dev.voidcraft.model.bridge.BridgeReadoutCadence;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.firecontrol.BankFamily;
 import dev.voidcraft.model.firecontrol.BankSector;
+import dev.voidcraft.model.firecontrol.FireTargetRelation;
 import dev.voidcraft.model.firecontrol.WeaponBank;
 import dev.voidcraft.model.ewar.InterferenceBand;
 import dev.voidcraft.model.launcher.LauncherFaultCode;
@@ -65,6 +67,8 @@ import dev.voidcraft.model.station.ControlSharing;
 import dev.voidcraft.model.station.SessionState;
 import dev.voidcraft.model.station.StationAccessMode;
 import dev.voidcraft.model.station.StationRole;
+import dev.voidcraft.model.tractor.TractorFaultCode;
+import dev.voidcraft.model.tractor.TractorMode;
 import dev.voidcraft.model.weapon.WeaponFaultCode;
 import dev.voidcraft.model.weapon.WeaponKind;
 import io.netty.buffer.Unpooled;
@@ -295,10 +299,21 @@ class TacticalBandwidthBudgetTest {
             banks.add(new BankReadiness(bank, 255, 254, 255, 254, ComponentGrade.CAPITAL, BankHold.OVERHEATED, 2000,
                     BankReadiness.MAXIMUM_SECONDS, bank.family() == BankFamily.LAUNCHER ? 255 : 0));
         }
+        // Version 3 (Issue #276): both tractor rows hold a hull the seat names by its own token, the widest a
+        // row rides, and the hull has the most emitters beyond them a byte can count, every one holding.
+        List<TractorEmitterReadiness> tractors = new ArrayList<>();
+        for (int slot = 1; slot <= TacticalReadinessProjection.MAXIMUM_TRACTORS; slot++) {
+            tractors.add(new TractorEmitterReadiness(slot, ComponentGrade.CAPITAL, true, true,
+                    Optional.of(TractorMode.PUSH), 1000, PowerFeed.SHORT, ThermalAlarmLevel.DAMAGING,
+                    FireTargetRelation.OTHER_CONTACT, Optional.of(new ContactToken(Long.MAX_VALUE)),
+                    TractorEmitterReadiness.MAXIMUM_METRES, 1000, Optional.of(TractorFaultCode.OVERSTRAINED)));
+        }
         TacticalReadinessProjection report = new TacticalReadinessProjection(
                 weapons, TacticalReadinessProjection.MAXIMUM_OMITTED,
                 launchers, TacticalReadinessProjection.MAXIMUM_OMITTED,
-                pointDefense, TacticalReadinessProjection.MAXIMUM_OMITTED, true, banks);
+                pointDefense, TacticalReadinessProjection.MAXIMUM_OMITTED, true, banks, tractors,
+                TacticalReadinessProjection.MAXIMUM_OMITTED_TRACTORS,
+                TacticalReadinessProjection.MAXIMUM_OMITTED_TRACTORS);
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         TacticalReadinessPacket.write(buf, TacticalReadinessPacket.Payload.report(Long.MAX_VALUE, report));
         return buf.readableBytes();

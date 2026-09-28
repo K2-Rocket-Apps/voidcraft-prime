@@ -112,8 +112,9 @@ scan, no solution, no lock, no interference and no point-defense readout
 
 ## The Tactical console's plot view
 
-The Tactical console's view selector on its designation row steps Sections → Plot → Banks
-([ADR-0071](decisions/0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md)); on **Plot** it swaps
+The Tactical console's view selector on its designation row steps Sections → Plot → Banks → Tractor
+([ADR-0071](decisions/0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md),
+[ADR-0073](decisions/0073-tractor-beam-presentation.md) D6); on **Plot** it swaps
 the section boxes for the same plot (`TacticalPlotView`, drawing the same `ContactPlotPanel` from the same report and lock
 tracker), over `TacticalConsolePanel.plotRegion()`.
 

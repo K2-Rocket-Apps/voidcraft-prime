@@ -15,9 +15,11 @@ import java.util.Objects;
  * pattern: a record here, a projector in {@code voidcraft-replication}, one codec
  * ({@link TacticalReadinessCodec}), one channel ({@code voidcraft:tactical_readiness}).
  *
- * <p><b>It describes the observer's own hull and nothing else.</b> There is no field here an
- * enemy's hull could fill — no contact token, no target — and the projector reads only the ship the
- * seat is bound to. It is published only to a seat whose role holds the {@code WEAPONS} command
+ * <p><b>It describes the observer's own hull.</b> No field here names another hull by any server
+ * identity, and the projector reads only the ship the seat is bound to. The one field that concerns
+ * another hull at all is a tractor row's held hull, and that names it only by this seat's own contact
+ * token — what the seat's Science report already told it — or not at all. It is published only to a
+ * seat whose role holds the {@code WEAPONS} command
  * domain, which is the domain every fire, launch and point-defense command requires: what a seat
  * may read is what it may ask for, the rule {@code PointDefenseProjection} already follows.
  *
@@ -48,8 +50,19 @@ import java.util.Objects;
  * @param targetKnown whether this seat holds a designation the server could solve for, so that
  *     every {@code bearing} flag and bank count means something (Issue #272, ADR-0071); when false
  *     nothing bears
+ * <p><b>Tractor emitters</b> (version 3; Issue #276, tractor T4). The hull's first
+ * {@link #MAXIMUM_TRACTORS} tractor emitters in slot order — the ones the console's Tractor page has keys
+ * for — how many more it has, and how many of those hold a hull, so the page's engaged cue covers every
+ * beam. A held hull is named only by this seat's own contact token for it, so the tractor rows, like the
+ * bearings, are per seat.
+ *
  * @param banks every non-empty weapon bank on the hull, in bank-index order, at most
  *     {@link WeaponBank#COUNT}
+ * @param tractors the hull's first tractor emitters, slots 1 up without a gap, at most
+ *     {@link #MAXIMUM_TRACTORS}
+ * @param omittedTractors emitters beyond those, saturating at {@link #MAXIMUM_OMITTED_TRACTORS}
+ * @param omittedTractorsHolding how many of those omitted emitters hold a hull, at most
+ *     {@code omittedTractors}
  */
 public record TacticalReadinessProjection(
         List<WeaponMountReadiness> weapons,
@@ -59,7 +72,10 @@ public record TacticalReadinessProjection(
         List<PointDefenseMountReadiness> pointDefense,
         int omittedPointDefense,
         boolean targetKnown,
-        List<BankReadiness> banks) {
+        List<BankReadiness> banks,
+        List<TractorEmitterReadiness> tractors,
+        int omittedTractors,
+        int omittedTractorsHolding) {
 
     /** The most weapon rows one report carries. */
     public static final int MAXIMUM_WEAPONS = 16;
@@ -85,15 +101,37 @@ public record TacticalReadinessProjection(
     /** The step heat and capacitor charge are quantised to before publication, in permille. */
     public static final int DISPLAY_STEP_PERMILLE = 50;
 
+    /**
+     * The most tractor rows one report carries: the emitters the Tractor page has keys for. Two, as the
+     * tractor plan's view shows, and as the armament channel's per-observer budget leaves room for.
+     */
+    public static final int MAXIMUM_TRACTORS = 2;
+
+    /** The largest omitted tractor count: the byte it rides as. */
+    public static final int MAXIMUM_OMITTED_TRACTORS = 255;
+
     public TacticalReadinessProjection {
         Objects.requireNonNull(weapons, "weapons");
         Objects.requireNonNull(launchers, "launchers");
         Objects.requireNonNull(pointDefense, "pointDefense");
         Objects.requireNonNull(banks, "banks");
+        Objects.requireNonNull(tractors, "tractors");
         weapons = List.copyOf(weapons);
         launchers = List.copyOf(launchers);
         pointDefense = List.copyOf(pointDefense);
         banks = List.copyOf(banks);
+        tractors = List.copyOf(tractors);
+        requireRange(tractors.size(), 0, MAXIMUM_TRACTORS, "tractor rows");
+        for (int index = 0; index < tractors.size(); index++) {
+            if (tractors.get(index).slot() != index + 1) {
+                throw new IllegalArgumentException("tractor rows are slots 1 up, in order, without a gap");
+            }
+        }
+        requireRange(omittedTractors, 0, MAXIMUM_OMITTED_TRACTORS, "omittedTractors");
+        if (omittedTractors > 0 && tractors.size() < MAXIMUM_TRACTORS) {
+            throw new IllegalArgumentException("a list only omits rows once it is full");
+        }
+        requireRange(omittedTractorsHolding, 0, omittedTractors, "omittedTractorsHolding");
         requireRange(banks.size(), 0, WeaponBank.COUNT, "bank rows");
         for (int index = 1; index < banks.size(); index++) {
             if (banks.get(index).bank().index() <= banks.get(index - 1).bank().index()) {
@@ -125,6 +163,60 @@ public record TacticalReadinessProjection(
     }
 
     /**
+     * A report with no tractor emitters, as a version-2 report described a hull.
+     *
+     * @param weapons the weapon rows, bearing first
+     * @param omittedWeapons weapon rows not carried
+     * @param launchers the launcher rows, bearing first
+     * @param omittedLaunchers launcher rows not carried
+     * @param pointDefense the point-defense rows, in slot order
+     * @param omittedPointDefense point-defense rows not carried
+     * @param targetKnown whether the seat holds a solvable designation
+     * @param banks the bank rows
+     */
+    public TacticalReadinessProjection(
+            List<WeaponMountReadiness> weapons,
+            int omittedWeapons,
+            List<LauncherReadiness> launchers,
+            int omittedLaunchers,
+            List<PointDefenseMountReadiness> pointDefense,
+            int omittedPointDefense,
+            boolean targetKnown,
+            List<BankReadiness> banks) {
+        this(weapons, omittedWeapons, launchers, omittedLaunchers, pointDefense, omittedPointDefense, targetKnown,
+                banks, List.of(), 0, 0);
+    }
+
+    /**
+     * A report whose omitted tractor emitters, if any, hold nothing.
+     *
+     * @param weapons the weapon rows, bearing first
+     * @param omittedWeapons weapon rows not carried
+     * @param launchers the launcher rows, bearing first
+     * @param omittedLaunchers launcher rows not carried
+     * @param pointDefense the point-defense rows, in slot order
+     * @param omittedPointDefense point-defense rows not carried
+     * @param targetKnown whether the seat holds a solvable designation
+     * @param banks the bank rows
+     * @param tractors the first tractor emitters, slots 1 up
+     * @param omittedTractors emitters beyond them
+     */
+    public TacticalReadinessProjection(
+            List<WeaponMountReadiness> weapons,
+            int omittedWeapons,
+            List<LauncherReadiness> launchers,
+            int omittedLaunchers,
+            List<PointDefenseMountReadiness> pointDefense,
+            int omittedPointDefense,
+            boolean targetKnown,
+            List<BankReadiness> banks,
+            List<TractorEmitterReadiness> tractors,
+            int omittedTractors) {
+        this(weapons, omittedWeapons, launchers, omittedLaunchers, pointDefense, omittedPointDefense, targetKnown,
+                banks, tractors, omittedTractors, 0);
+    }
+
+    /**
      * A report with no target and no bank rows, as a pre-bank report described a hull. Kept for
      * fixtures that exercise only the mount rows.
      *
@@ -143,7 +235,7 @@ public record TacticalReadinessProjection(
             List<PointDefenseMountReadiness> pointDefense,
             int omittedPointDefense) {
         this(weapons, omittedWeapons, launchers, omittedLaunchers, pointDefense, omittedPointDefense, false,
-                List.of());
+                List.of(), List.of(), 0, 0);
     }
 
     /**
@@ -153,6 +245,31 @@ public record TacticalReadinessProjection(
      */
     public static TacticalReadinessProjection unarmed() {
         return new TacticalReadinessProjection(List.of(), 0, List.of(), 0, List.of(), 0);
+    }
+
+    /**
+     * This report with the hull's tractor rows in place of whatever it carried.
+     *
+     * @param rows the first emitters, slots 1 up
+     * @param omitted emitters beyond them
+     * @return the report
+     */
+    public TacticalReadinessProjection withTractors(List<TractorEmitterReadiness> rows, int omitted) {
+        return withTractors(rows, omitted, 0);
+    }
+
+    /**
+     * This report with the hull's tractor rows in place of whatever it carried.
+     *
+     * @param rows the first emitters, slots 1 up
+     * @param omitted emitters beyond them
+     * @param omittedHolding how many of those omitted emitters hold a hull
+     * @return the report
+     */
+    public TacticalReadinessProjection withTractors(List<TractorEmitterReadiness> rows, int omitted,
+            int omittedHolding) {
+        return new TacticalReadinessProjection(weapons, omittedWeapons, launchers, omittedLaunchers, pointDefense,
+                omittedPointDefense, targetKnown, banks, rows, omitted, omittedHolding);
     }
 
     /**

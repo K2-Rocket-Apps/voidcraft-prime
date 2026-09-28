@@ -56,6 +56,18 @@ class TacticalButtonIdTest {
         }
         ids.add(BridgeStationBlockEntity.BUTTON_TACTICAL_FIRE_ALL);
         ids.addAll(bankIds());
+        ids.addAll(tractorIds());
+        return ids;
+    }
+
+    /** The Tractor page's keys (Issue #276): six for each of T1 and T2. */
+    private static List<Integer> tractorIds() {
+        List<Integer> ids = new ArrayList<>();
+        for (int slot = 1; slot <= TacticalTractorButtons.SLOTS; slot++) {
+            for (TacticalTractorButtons.Key key : TacticalTractorButtons.Key.values()) {
+                ids.add(TacticalTractorButtons.id(slot, key));
+            }
+        }
         return ids;
     }
 
@@ -149,11 +161,15 @@ class TacticalButtonIdTest {
     void olderKeysAreNotBankKeys() {
         List<Integer> older = new ArrayList<>(everyTacticalId());
         older.removeAll(bankIds());
+        older.removeAll(tractorIds());
         for (int id : older) {
             assertEquals(Optional.empty(), TacticalBankButtons.pressFor(id, SHIP), id + " is an older key");
         }
         for (int id = Byte.MIN_VALUE; id < TacticalBankButtons.LOWEST; id++) {
-            assertEquals(Optional.empty(), TacticalBankButtons.pressFor(id, SHIP), id + " is no key");
+            assertEquals(Optional.empty(), TacticalBankButtons.pressFor(id, SHIP), id + " is no bank key");
+        }
+        for (int id = Byte.MIN_VALUE; id < TacticalTractorButtons.LOWEST; id++) {
+            assertEquals(Optional.empty(), TacticalTractorButtons.keyOf(id), id + " is no key");
         }
         assertEquals(Optional.empty(), TacticalBankButtons.pressFor(0, SHIP));
     }
@@ -164,8 +180,31 @@ class TacticalButtonIdTest {
         for (int id : everyTacticalId()) {
             assertEquals(Optional.empty(), ViewerButtons.requestOf(id), id + " would be read as a viewer key");
         }
-        // Below the lowest bank key, -109..-128 are left free for the next Tactical page's keys.
-        assertEquals(20, TacticalBankButtons.LOWEST - Byte.MIN_VALUE);
+        // Below the lowest tractor key, -121..-128 are left free for the next Tactical page's keys.
+        assertEquals(8, TacticalTractorButtons.LOWEST - Byte.MIN_VALUE);
+    }
+
+    @Test
+    @DisplayName("the tractor keys are pinned: T1 hold -109 to T1 stronger -114, T2 hold -115 to T2 stronger -120")
+    void tractorIdsArePinned() {
+        assertEquals(TacticalBankButtons.LOWEST - 1, TacticalTractorButtons.FIRST, "right below the bank keys");
+        assertEquals(-109, TacticalTractorButtons.id(1, TacticalTractorButtons.Key.HOLD));
+        assertEquals(-110, TacticalTractorButtons.id(1, TacticalTractorButtons.Key.PULL));
+        assertEquals(-111, TacticalTractorButtons.id(1, TacticalTractorButtons.Key.PUSH));
+        assertEquals(-112, TacticalTractorButtons.id(1, TacticalTractorButtons.Key.RELEASE));
+        assertEquals(-113, TacticalTractorButtons.id(1, TacticalTractorButtons.Key.WEAKER));
+        assertEquals(-114, TacticalTractorButtons.id(1, TacticalTractorButtons.Key.STRONGER));
+        assertEquals(-115, TacticalTractorButtons.id(2, TacticalTractorButtons.Key.HOLD));
+        assertEquals(-120, TacticalTractorButtons.id(2, TacticalTractorButtons.Key.STRONGER));
+        assertEquals(-120, TacticalTractorButtons.LOWEST);
+        for (int id : tractorIds()) {
+            TacticalTractorButtons.Pressed pressed = TacticalTractorButtons.keyOf(id).orElseThrow();
+            assertEquals(id, TacticalTractorButtons.id(pressed.slot(), pressed.key()), "an id reads back as itself");
+            assertEquals(Optional.empty(), TacticalBankButtons.pressFor(id, SHIP), id + " is no bank key");
+        }
+        for (int id : bankIds()) {
+            assertEquals(Optional.empty(), TacticalTractorButtons.keyOf(id), id + " is no tractor key");
+        }
     }
 
     private static CommandPayload.BankFirePayload bankFire(int id) {

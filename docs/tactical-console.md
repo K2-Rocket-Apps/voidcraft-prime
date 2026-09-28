@@ -47,13 +47,18 @@ buttons.
 **Commands.** Every button submits a command through ADR-0018's pipeline. Issue #162 added no
 command kind; the shield colour control (below) submits `voidcraft:shield.set_colour`, and the
 Banks page (below, [ADR-0071](decisions/0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md))
-submits `voidcraft:weapon.request_bank_fire` and `voidcraft:pointdefense.set_mode_all`.
+submits `voidcraft:weapon.request_bank_fire` and `voidcraft:pointdefense.set_mode_all`, and the
+Tractor page (below, [ADR-0072](decisions/0072-tractor-beam-simulation.md)) submits
+`voidcraft:tractor.set_mode` and `voidcraft:tractor.set_strength`.
 
 **Pages.** The view selector on the designation row (the Plot button's place) steps what shows over
-the section boxes: **Sections → Plot → Banks**, then back to Sections. Its label names the page a
-press shows next, and its tooltip names the page showing. Choosing a page sends nothing to the
-server. The pages are `TacticalPage`'s constants in order, so the tractor beams' Tractor view
-(Issue #276) is one more constant after Banks.
+the section boxes: **Sections → Plot → Banks → Tractor**, then back to Sections. Its label names the
+page a press shows next, and its tooltip names the page showing. Choosing a page sends nothing to the
+server. The pages are `TacticalPage`'s constants in order. While any of this hull's tractor beams
+holds a hull, the selector's label carries `TOW` after the page name (`Sections TOW`) on every page,
+and its tooltip says why, so a beam left holding is never out of sight behind another page; the cue
+is text, not only colour. The selector is 70 px wide, the designation row's Next target and Release
+keys 64 and 48, so the widest cued label (`Sections TOW`) fits whole.
 
 ## Where every value comes from
 
@@ -101,6 +106,12 @@ It never reads server state directly, even on an integrated server.
 | Alerts | Condition | BR `alerts.shipLevel` |
 | Alerts | Each entry | BR `alerts.entries[*]` (`region` or `source`, `causeKey`, `level`) |
 | (chrome) | Bound / border alert | `TacticalConsoleMenu` status slots `IDX_PRESENT`, `TAC_IDX_SHIP_ALERT` |
+| Tractor | State (IDLE / ENGAGING / HOLDING / PULLING / PUSHING / OVERHEATED / OFFLINE) | TR `tractors[i].operational`, `engaging`, `linkMode`, `alarm` |
+| Tractor | What it holds | TR `tractors[i].relation` + `contact`: this seat's own contact token, or `UNKNOWN (no contact)` |
+| Tractor | Range / strain / strength / power / heat | TR `tractors[i].beamMetres`, `strainPermille`, `strengthPermille`, `power`, `alarm` |
+| Tractor | Last | TR `tractors[i].lastFault` |
+| Tractor | `+N more`, and how many of them hold a hull | TR `omittedTractors`, `omittedTractorsHolding` |
+| (selector) | `TOW` cue | TR `tractors[*].linkMode` present on any row, or `omittedTractorsHolding` > 0 |
 
 ## UNKNOWN
 
@@ -206,6 +217,94 @@ believe it lies; a seat cannot aim at another seat's designation.
 **Button ids** (pinned by `TacticalButtonIdTest`): `-1..-64` fire weapon slot W1..W64, `-65..-80`
 launch from L1..L16, `-81..-104` fire bank 0..23, `-105` fire all bearing, `-106` torpedo salvo,
 `-107` point defense auto on every mount, `-108` off on every mount.
+
+**Live check.** `verification/tactical-banks/capture.sh` drives this page from a real development
+client on the Endeavour and asserts every answer from the server's own fire-result lines and
+`inspect` output; its README lists the beats and what they do not prove.
+
+## Tractor beams
+
+Issue #276 (tractor T4, [ADR-0072](decisions/0072-tractor-beam-simulation.md) D8 and
+[ADR-0073](decisions/0073-tractor-beam-presentation.md)) is the Tractor page: every emitter the
+readiness report carries, and its keys.
+
+```
+┌ Tactical console   Condition ! CAUTION ────────────────────────────────── [Shields: BLUE ▸] ─┐
+│ Port ! overcharge stress                                                    (alert band)    │
+│ Target  > #7 hostile                          LOCK LOCKED · quality 82% good                 │
+│ Aim  Hold, Pull and Push aim at your designation, #7 (a guiding lock is needed)              │
+│ C T1 tractor  PULLING      > #7 (designated)                               42 m              │
+│   Strain 30%    Strength 60%    Power low      Heat warning                                  │
+│   Last: nothing refused or let go                                                            │
+│   [Hold][Pull][Push][Release ][-10%][+10%]                                                   │
+│ S T2 tractor  IDLE         holding nothing                                 no beam           │
+│   Strain -      Strength 100%   Power idle     Heat nominal                                  │
+│   Last: no hull on the line                                                                  │
+│   [Hold][Pull][Push][Release ][-10%][+10%]                                                   │
+│ [Next target] [Release] [Sections TOW] [View]  │ [Fire W1][▸][All][Launch L1][▸][off][auto][man]│
+└──────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Aim.** The row under the target says what Hold, Pull and Push will aim at: this seat's own
+designation when it has one (the server also needs this seat's guiding lock on it), and straight down
+the emitter's axis when it has none. It is the choice the server makes for the press
+(`TractorPresets`), read here only to say it; a key's tooltip says the same.
+
+**Emitter blocks.** One per emitter, T1 and T2 (the report's first two, in component-key order), with
+`+N more` under the second when the hull has more. Each block reads its class glyph and name, one
+state word, what the beam holds and the beam's length; then its strain (against the limit it breaks
+at), its strength setting, its power and its heat; then `Last:`, the reason it last refused or let go,
+in the fault's own words. A held hull is named only as this seat knows it: `> #7 (designated)` when it
+is this seat's designation, `#4` for another contact this seat holds, `UNKNOWN (no contact)` for a hull
+it holds no contact on. Another seat's designation is never shown here.
+
+| Word | Means |
+|---|---|
+| `IDLE` | holding nothing and not reaching for anything |
+| `ENGAGING` | a Hold, Pull or Push is waiting to latch at the next resolve |
+| `HOLDING` / `PULLING` / `PUSHING` | the beam holds a hull in that mode |
+| `OVERHEATED` | too hot to engage; the mode keys are greyed until it cools |
+| `OFFLINE` | destroyed, disabled or unusable |
+
+**Keys.** **Hold**, **Pull** and **Push** engage (or, when the beam already holds a hull, change what
+it does to it: retargeting needs a Release first). **Release** lets go of whatever it holds or is
+reaching for. **-10%** and **+10%** step the emitter's strength by a tenth, from 10% to 100%, from the
+setting the server holds. A greyed key's tooltip says why. Whether a beam latches, and why not, is the
+server's answer, shown on `Last:` when it comes back. Nothing on this page sends a ship, a point, a
+strength or a target: a key sends its id and the server decides the rest for the pressing seat.
+
+**Authority.** A key is a WEAPONS command under the seat's own lease: a seat without the lease is
+refused `NO_CONTROL_LEASE`, a client-origin call `UNAUTHORIZED_ORIGIN`, and a forged designated engage
+from a seat that designated nothing is refused on resolution as `no designation to aim at`
+(`TacticalTractorKeysAuthorityTest`).
+
+**Button ids** (pinned by `TacticalButtonIdTest`): T1's `-109` Hold, `-110` Pull, `-111` Push, `-112`
+Release, `-113` -10%, `-114` +10%; T2's `-115` to `-120` in the same order. `-121..-128` are free.
+
+**Emitters past T2.** A hull with more than two emitters shows `+N more emitters` under T2, and how
+many of them hold a hull; the selector's `TOW` cue counts them too. They have no keys here: operate them
+with `/voidcraftdev tractor` ([`tractor-beams.md`](tractor-beams.md)).
+
+**Live check.** No client has drawn this page yet, and no harness drives it. A live run should, with
+`-Dvoidcraft.bridgeDiagnostics=true`: in `/voidcraftdev scenario tow`, open the Tug's Tactical console and
+step the selector to Tractor while her scripted gunner works (it holds the lease, so this seat watches:
+its own presses are refused `NO_CONTROL_LEASE`). Three emitters read T1, T2 and `+1 more emitters`; the
+port beam's `Last:` reads the Bastion's shield blocking it, the forward beam's `overstrained: the beam
+broke`, and the stern beam `HOLDING` then `PULLING` with the Drone named `UNKNOWN (no contact)` or by
+this seat's own token; the selector reads `… TOW` on every page while the Drone is held (also when the
+stern beam is the unkeyed third: the `+1 more` line then says one of them is holding), and the Tug's
+Helm reads `Tow: TOWING`. Then, from a seat that holds its own lease — the crewless Endeavour in
+`scenario sandbox` with a `voidcraft:tractor_emitter` placed beside a powered conduit — press Pull with
+nothing designated (it aims down the emitter's axis), designate and lock the drone and press Pull again
+(the aim line and the tooltip say it aims at the designation; the sandbox drone's raised shield
+refuses it as `the target's shield blocks the beam`, and an unshielded hull latches and is named
+`> #N (designated)`), step -10% and +10% and watch Strength move, and Release (`Last: released by the
+crew`). Compare every row with `/voidcraftdev inspect tractor <ship>`.
+
+**The wire.** The rows ride `voidcraft:tactical_readiness` version 3, to WEAPONS seats only: five bytes
+each plus an eight-byte token when the held hull is one this seat knows, at most two rows, an omitted
+count and how many of those hold a hull. The widest report is 815 bytes, 4,075 B/s at the interval gate
+(`TacticalBandwidthBudgetTest`).
 
 ## Firing feedback
 

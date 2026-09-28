@@ -16,6 +16,7 @@ import dev.voidcraft.client.helm.ShipAttitude;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
 import dev.voidcraft.contract.bridge.NavTargetProjection;
+import dev.voidcraft.contract.bridge.TowState;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
 import dev.voidcraft.model.helm.AutopilotMode;
 import dev.voidcraft.model.helm.AutopilotRelease;
@@ -172,8 +173,7 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
                 menu.status(BridgeStationBlockEntity.HELM_IDX_ASSISTS),
                 readout.map(BridgeReadoutProjection::control),
                 menu.status(BridgeStationBlockEntity.HELM_IDX_SHIP_ALERT),
-                present ? navReadings(readout.map(BridgeReadoutProjection::helm)
-                        .flatMap(HelmStationProjection::navTarget)) : HelmNavReadings.NONE);
+                present ? navReadings(readout.map(BridgeReadoutProjection::helm)) : HelmNavReadings.NONE);
         if (!inputs.equals(lastInputs)) {
             lastInputs = inputs;
             lastView = viewOf(inputs);
@@ -186,8 +186,10 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         return HelmStatusWords.readInt(menu::status, index);
     }
 
-    /** Issue #283's readings, off the console's own slots and this seat's readout. */
-    private HelmNavReadings navReadings(Optional<NavTargetProjection> navTarget) {
+    /** Issue #283's readings, off the console's own slots and this seat's readout; Issue #276's tow row. */
+    private HelmNavReadings navReadings(Optional<HelmStationProjection> helm) {
+        Optional<NavTargetProjection> navTarget = helm.flatMap(HelmStationProjection::navTarget);
+        TowState tow = helm.map(HelmStationProjection::tow).orElse(TowState.NONE);
         boolean hasDestination = menu.status(BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_HAS_DESTINATION) != 0;
         int distanceDecimetres = word(BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_DISTANCE_DM);
         int bearing = menu.status(BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_BEARING);
@@ -219,7 +221,8 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
                 word(BridgeStationBlockEntity.HELM_IDX_VERTICAL_SPEED_CM) / 100.0,
                 autopilot,
                 keypad,
-                navTarget);
+                navTarget,
+                tow);
     }
 
     private HelmNavReadings.Axis axis(int flags, int axis, int index) {
