@@ -215,6 +215,14 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   ("Firing feedback"), [`docs/damage-protection.md`](docs/damage-protection.md) and
   [ADR-0067](docs/decisions/0067-fire-result-channel.md); `BlockBuiltBlindFireIntegrationTest` is
   the in-process proof on two hand-built ships.
+- `/voidcraftdev scenario hangar` builds the *Tender*, a carrier with a docked shuttle and a docked
+  escape pod, and registers her bays with `HangarService` (ADR-0076). A `voidcraft:hangar_console`
+  beside a bay launches, boards and recovers its craft; `/voidcraftdev hangar status|launch|board|recover|pod
+  <bay>` drives the same checks without a console. A docked craft is an inert shell of blocks in her
+  carrier, and a launch builds her as a new ship with the assembler item. `HangarSite` is how a
+  generator lane declares a bay. See [`docs/hangars-and-shuttles.md`](docs/hangars-and-shuttles.md) and
+  [ADR-0076](docs/decisions/0076-hangars-shuttles-and-escape-pods.md); `HangarServiceTest` is the
+  in-process proof, and there is no live run yet.
 - `/voidcraftdev timescale <0.1-1.0>|reset` slows **Voidcraft's simulation, not the server**, for
   watching a fight: the whole P0–P10 pipeline runs only on the server ticks an integer accumulator
   admits, and the Voidcraft tick is the server tick minus the ticks skipped, so every cooldown,
