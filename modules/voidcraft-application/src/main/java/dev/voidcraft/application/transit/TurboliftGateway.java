@@ -19,6 +19,7 @@ import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.transit.TurboliftFault;
 import dev.voidcraft.model.transit.TurboliftStop;
 import java.util.HashMap;
@@ -34,7 +35,8 @@ import java.util.Optional;
  * <p>A client never names a place. It opens a car on a block it used, and it picks one of the
  * stops the server listed; everything a ride depends on is re-read from authoritative state when
  * the ride is asked for, not when the panel was drawn. The pad ridden from must still be an
- * in-service pad of an active ship with the rider standing at it; the destination must be an
+ * in-service pad of an active ship with the rider standing on it, in the ship's own frame (a
+ * rider beside it, behind a wall or on the hull over it is not in the car); the destination must be an
  * in-service pad of the same ship, with two clear cells above it; and a rider rides at most once
  * every {@value #COOLDOWN_TICKS} ticks. Only then is the destination's cell carried through the
  * ship's live frame to the world point the platform moves the rider to, so a ship that has flown
@@ -46,8 +48,16 @@ public final class TurboliftGateway {
 
     /** Ticks between two rides by one rider. */
     public static final long COOLDOWN_TICKS = 40;
-    /** How far from the pad's centre a rider may stand and still be at it. */
+    /** How far from the pad's centre a rider may stand and still be at it, by the ship's proximity verdict. */
     public static final double REACH_METRES = 4.5;
+    /**
+     * How far past the pad's own cell, across the deck, a rider's feet may be and still stand on it.
+     * A player half a metre past the edge is still standing on the pad with one foot; one on the far
+     * side of a wall a cell thick is not.
+     */
+    static final double STANDING_MARGIN = 0.5;
+    /** How far above the pad's top a rider's feet may be (a jump) and still be standing on it. */
+    static final double STANDING_HEIGHT = 1.5;
     /** How high above the destination pad's top the rider's feet are put, to land rather than clip. */
     static final double ARRIVAL_CLEARANCE = 0.05;
     /** How many riders' last ride is remembered before the stale ones are forgotten. */
@@ -103,32 +113,34 @@ public final class TurboliftGateway {
     }
 
     /**
-     * Whether a rider is standing at a pad, by the ship's own proximity verdict.
+     * Whether a rider is standing on a pad: within {@link #REACH_METRES} of it by the ship's own
+     * proximity verdict, and with their feet on its top in the ship's own frame.
      *
-     * @param actor the rider
+     * @param rider the rider
      * @param dimension the level's dimension
      * @param placement where the level stores the pad
-     * @return true when the rider is within {@link #REACH_METRES} of it
+     * @return true when they are standing on it
      */
-    public boolean withinReach(ActorKey actor, DimensionKey dimension, BlockCell placement) {
+    public boolean standingOn(TurboliftRider rider, DimensionKey dimension, BlockCell placement) {
         Optional<ShipBlockSite> site = locator.shipOwningPlacedBlock(
                 Objects.requireNonNull(dimension, "dimension"), Objects.requireNonNull(placement, "placement"));
-        return site.isPresent() && reachFault(Objects.requireNonNull(actor, "actor"), site.orElseThrow()).isEmpty();
+        return site.isPresent() && reachFault(Objects.requireNonNull(rider, "rider"), site.orElseThrow()).isEmpty();
     }
 
     /**
      * Rides from one pad to a stop.
      *
-     * @param actor the rider
+     * @param rider the rider, where the server has them
      * @param dimension the level's dimension
      * @param placement where the level stores the pad ridden from
      * @param destinationPad the destination pad's component key, one the car listed
      * @param tick the server tick now
      * @return where the rider goes, or why not
      */
-    public TurboliftRide ride(ActorKey actor, DimensionKey dimension, BlockCell placement, long destinationPad,
+    public TurboliftRide ride(TurboliftRider rider, DimensionKey dimension, BlockCell placement, long destinationPad,
             long tick) {
-        Objects.requireNonNull(actor, "actor");
+        Objects.requireNonNull(rider, "rider");
+        ActorKey actor = rider.actor();
         Optional<ShipBlockSite> found = locator.shipOwningPlacedBlock(
                 Objects.requireNonNull(dimension, "dimension"), Objects.requireNonNull(placement, "placement"));
         if (found.isEmpty()) {
@@ -140,12 +152,18 @@ public final class TurboliftGateway {
         if (from.isEmpty() || !TurboliftDirectory.inService(from.orElseThrow())) {
             return refused(TurboliftFault.NOT_A_PAD);
         }
-        Optional<TurboliftFault> reach = reachFault(actor, site);
+        Optional<TurboliftFault> reach = reachFault(rider, site);
         if (reach.isPresent()) {
             return refused(reach.orElseThrow());
         }
         if (from.orElseThrow().key().value() == destinationPad) {
             return refused(TurboliftFault.SAME_PAD);
+        }
+        // Checked before the stop list is rebuilt: a rider pressing again while the car cycles costs
+        // one map lookup, not a read of every pad's name.
+        Long last = lastRide.get(actor);
+        if (last != null && tick >= last && tick - last < COOLDOWN_TICKS) {
+            return refused(TurboliftFault.COOLING_DOWN);
         }
         Optional<TurboliftStop> destination = directory.stops(ship.ship(), dimension, site.cell()).stream()
                 .filter(stop -> stop.padKey() == destinationPad)
@@ -158,10 +176,6 @@ public final class TurboliftGateway {
                     : TurboliftFault.UNKNOWN_DESTINATION);
         }
         TurboliftStop stop = destination.orElseThrow();
-        Long last = lastRide.get(actor);
-        if (last != null && tick >= last && tick - last < COOLDOWN_TICKS) {
-            return refused(TurboliftFault.COOLING_DOWN);
-        }
         Optional<TurboliftFault> headroom = headroomFault(ship, stop.cell());
         if (headroom.isPresent()) {
             return refused(headroom.orElseThrow());
@@ -177,14 +191,35 @@ public final class TurboliftGateway {
         return new TurboliftRide.Arrived(live.dimension(), live.toWorld(top), stop, ship.ship(), top);
     }
 
-    private Optional<TurboliftFault> reachFault(ActorKey actor, ShipBlockSite site) {
+    private Optional<TurboliftFault> reachFault(TurboliftRider rider, ShipBlockSite site) {
         ShipResult<ProximityVerdict> verdict = proximity.evaluate(
-                new ProximityQuery(actor, site.ship(), site.cell(), REACH_METRES));
+                new ProximityQuery(rider.actor(), site.ship(), site.cell(), REACH_METRES));
         if (!verdict.isAvailable()) {
             return Optional.of(TurboliftFault.SHIP_UNAVAILABLE);
         }
-        return verdict.orElseThrow() == ProximityVerdict.WITHIN ? Optional.empty()
+        if (verdict.orElseThrow() != ProximityVerdict.WITHIN) {
+            return Optional.of(TurboliftFault.OUT_OF_REACH);
+        }
+        ShipResult<ShipFrame> frame = state.frameOf(site.ship());
+        if (!frame.isAvailable()) {
+            return Optional.of(TurboliftFault.SHIP_UNAVAILABLE);
+        }
+        // Distance alone is not being in the car: from the hull over a pad, or the far side of a
+        // wall beside it, a stranger is within reach, and a ride from there would carry them past
+        // every airlock and bulkhead between them and any deck (ADR-0049).
+        return standing(frame.orElseThrow(), site.cell(), rider.eye(), rider.eyeHeight()) ? Optional.empty()
                 : Optional.of(TurboliftFault.OUT_OF_REACH);
+    }
+
+    private static boolean standing(ShipFrame frame, BlockCell pad, WorldPoint eye, double eyeHeight) {
+        ModelPoint localEye = frame.toModel(eye);
+        double feetX = localEye.x();
+        double feetY = localEye.y() - eyeHeight / frame.scale();
+        double feetZ = localEye.z();
+        double top = pad.y() + 1.0;
+        return feetX >= pad.x() - STANDING_MARGIN && feetX <= pad.x() + 1.0 + STANDING_MARGIN
+                && feetZ >= pad.z() - STANDING_MARGIN && feetZ <= pad.z() + 1.0 + STANDING_MARGIN
+                && feetY >= top - STANDING_MARGIN && feetY <= top + STANDING_HEIGHT;
     }
 
     private Optional<TurboliftFault> headroomFault(ShipHandle ship, BlockCell pad) {

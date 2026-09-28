@@ -97,16 +97,22 @@ public final class CrewGravityPacket {
     /**
      * Sends one player their state, when their client can receive it.
      *
+     * <p>A client that has not yet registered the channel (it is still joining) is not sent
+     * anything, and the answer says so: the caller must not record the state as told, or a player
+     * who joins standing on a deck would be held by the server and never by their own client.
+     *
      * @param player the player
      * @param payload their state
+     * @return true when the packet went out
      */
-    public static void send(ServerPlayer player, Payload payload) {
+    public static boolean send(ServerPlayer player, Payload payload) {
         if (player == null || !ServerPlayNetworking.canSend(player, CHANNEL)) {
-            return;
+            return false;
         }
         FriendlyByteBuf buf = PacketByteBufs.create();
         write(buf, payload);
         ServerPlayNetworking.send(player, CHANNEL, buf);
+        return true;
     }
 
     /**

@@ -8,9 +8,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.WorldPoint;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -28,9 +26,10 @@ import net.minecraft.server.level.ServerPlayer;
  *
  * <p><b>Cadence and cost.</b> Membership is re-evaluated every {@value #EVALUATE_EVERY_TICKS} server
  * ticks, one aboard lookup and one {@link CrewGravityService#held} per online player, and sent only
- * on change. Fall distance is cleared every tick, for held players only. It runs on server ticks,
- * not Voidcraft ticks: players move at full speed under ADR-0059's slow motion, and so must the
- * field that holds them.
+ * on change, recorded only once it has gone out ({@link CrewGravityLedger}). Fall distance is
+ * cleared every tick, for players settled on a deck only. It runs on server ticks, not Voidcraft
+ * ticks: players move at full speed under ADR-0059's slow motion, and so must the field that holds
+ * them.
  */
 public final class CrewGravityHook {
 
@@ -39,7 +38,7 @@ public final class CrewGravityHook {
 
     private final VsShipAdapter ships;
     private final CrewGravityService service;
-    private final Map<UUID, Long> held = new HashMap<>();
+    private final CrewGravityLedger ledger = new CrewGravityLedger();
     private long ticks;
 
     /**
@@ -64,13 +63,13 @@ public final class CrewGravityHook {
             UUID id = player.getUUID();
             online.add(id);
             if (evaluate) {
-                update(player, id, shipHolding(player));
+                ledger.evaluated(id, shipHolding(player), wire(player));
             }
-            if (held.containsKey(id)) {
+            if (ledger.settled(id)) {
                 player.resetFallDistance();
             }
         }
-        held.keySet().retainAll(online);
+        ledger.retain(online);
     }
 
     /**
@@ -87,17 +86,16 @@ public final class CrewGravityHook {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(feet, "feet");
-        ShipResult<ShipHandle> handle = ships.directory().resolve(ship);
         Optional<Long> engineId = ships.engineIdFor(ship);
-        if (!handle.isAvailable() || engineId.isEmpty() || !service.heldAt(handle.orElseThrow(), feet)) {
+        if (engineId.isEmpty()) {
             // The next evaluation tells them whatever holds them where they now are.
             return;
         }
-        Long before = held.put(player.getUUID(), engineId.get());
-        CrewGravityPacket.send(player, new CrewGravityPacket.Payload(true, engineId.get(), Optional.of(feet)));
-        if (before == null) {
-            CrewGravityPacket.announce(player, true);
-        }
+        ShipResult<ShipHandle> handle = ships.directory().resolve(ship);
+        boolean heldThere = mayBeHeld(player) && handle.isAvailable()
+                && service.heldAt(handle.orElseThrow(), feet);
+        ledger.placed(player.getUUID(), engineId.get(), heldThere ? Optional.of(feet) : Optional.empty(),
+                wire(player));
     }
 
     /**
@@ -106,29 +104,30 @@ public final class CrewGravityHook {
      * @param player the player
      */
     public void disconnect(ServerPlayer player) {
-        held.remove(player.getUUID());
+        ledger.forget(player.getUUID());
     }
 
-    private void update(ServerPlayer player, UUID id, Optional<Long> now) {
-        Long before = held.get(id);
-        if (Objects.equals(before, now.orElse(null))) {
-            return;
-        }
-        if (now.isPresent()) {
-            held.put(id, now.get());
-            CrewGravityPacket.send(player, new CrewGravityPacket.Payload(true, now.get()));
-            if (before == null) {
-                CrewGravityPacket.announce(player, true);
+    private static CrewGravityLedger.Wire wire(ServerPlayer player) {
+        return new CrewGravityLedger.Wire() {
+            @Override
+            public boolean send(CrewGravityPacket.Payload payload) {
+                return CrewGravityPacket.send(player, payload);
             }
-        } else {
-            held.remove(id);
-            CrewGravityPacket.send(player, CrewGravityPacket.Payload.RELEASED);
-            CrewGravityPacket.announce(player, false);
-        }
+
+            @Override
+            public void announce(boolean held) {
+                CrewGravityPacket.announce(player, held);
+            }
+        };
+    }
+
+    /** Whether anything about the player themself keeps a field from holding them. */
+    private static boolean mayBeHeld(ServerPlayer player) {
+        return !player.isSpectator() && !player.isPassenger() && !player.isSleeping() && !player.isFallFlying();
     }
 
     private Optional<Long> shipHolding(ServerPlayer player) {
-        if (player.isSpectator() || player.isPassenger() || player.isSleeping() || player.isFallFlying()) {
+        if (!mayBeHeld(player)) {
             return Optional.empty();
         }
         Optional<ShipKey> aboard = ships.shipCarrying(player);

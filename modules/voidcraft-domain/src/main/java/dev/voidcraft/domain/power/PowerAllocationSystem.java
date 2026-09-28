@@ -867,6 +867,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT)
                 || SensorTypes.tuningOf(record.typeId()).isPresent()
                 || HullCameraTypes.tuningOf(record.typeId()).isPresent()
+                || GravityGeneratorTypes.tuningOf(record.typeId()).isPresent()
                 || EwarTypes.tuningOf(record.typeId()).isPresent()
                 || TractorTypes.isEmitter(record.typeId());
     }
@@ -894,6 +895,11 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
             return PowerPriority.NORMAL;
         }
         if (HullCameraTypes.tuningOf(record.typeId()).isPresent()) {
+            return PowerPriority.NORMAL;
+        }
+        if (GravityGeneratorTypes.tuningOf(record.typeId()).isPresent()) {
+            // A gravity generator (ADR-0079) sheds with the arrays and cameras: losing the deck is a
+            // consequence a crew can fight through, losing the air is not. Engineering can raise it.
             return PowerPriority.NORMAL;
         }
         if (record.typeId().equals(AtmosphereTypes.LIFE_SUPPORT)

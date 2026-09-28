@@ -1,7 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.transit.TurboliftMenu;
-import dev.voidcraft.model.transit.TurboliftStop;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import java.util.ArrayList;
 import java.util.List;
@@ -334,10 +333,11 @@ public final class FeatureTour {
     private static void logStops(Minecraft client) {
         if (client.player.containerMenu instanceof TurboliftMenu menu) {
             StringBuilder stops = new StringBuilder();
-            for (TurboliftStop stop : menu.stops()) {
-                stops.append(" [").append(stop.label()).append(stop.equals(menu.here()) ? " (here)" : "").append("]");
+            for (int i = 0; i < menu.shown().size(); i++) {
+                stops.append(" [").append(menu.shown().get(i).label()).append(i == menu.hereIndex() ? " (here)" : "")
+                        .append("]");
             }
-            LOGGER.info("{} TURBOLIFT panel here={} stops={}", TAG, menu.here().label(), stops);
+            LOGGER.info("{} TURBOLIFT panel here={} stops={}", TAG, menu.shown().get(menu.hereIndex()).label(), stops);
         } else {
             LOGGER.info("{} TURBOLIFT no panel open: menu={}", TAG, client.player.containerMenu.getClass().getSimpleName());
         }
@@ -348,10 +348,10 @@ public final class FeatureTour {
             LOGGER.info("{} TURBOLIFT cannot ride to {}: no panel open", TAG, place);
             return;
         }
-        List<TurboliftStop> stops = menu.stops();
+        List<TurboliftMenu.Shown> stops = menu.shown();
         for (int i = 0; i < stops.size(); i++) {
             if (stops.get(i).label().contains(place)) {
-                if (stops.get(i).equals(menu.here())) {
+                if (i == menu.hereIndex()) {
                     LOGGER.info("{} TURBOLIFT already at [{}]: nothing to ride to", TAG, stops.get(i).label());
                     return;
                 }

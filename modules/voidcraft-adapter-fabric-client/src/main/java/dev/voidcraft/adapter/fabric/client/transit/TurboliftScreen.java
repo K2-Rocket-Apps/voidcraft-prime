@@ -1,7 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.transit;
 
 import dev.voidcraft.adapter.fabric.transit.TurboliftMenu;
-import dev.voidcraft.model.transit.TurboliftStop;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphics;
@@ -45,29 +44,29 @@ public final class TurboliftScreen extends AbstractContainerScreen<TurboliftMenu
         this.imageHeight = HEIGHT;
         this.inventoryLabelY = Integer.MIN_VALUE;
         this.titleLabelY = Integer.MIN_VALUE;
-        this.page = menu.stops().indexOf(menu.here()) / PER_PAGE;
+        this.page = menu.hereIndex() / PER_PAGE;
     }
 
     /** @return how many pages the stops fill */
     int pages() {
-        return Math.max(1, (menu.stops().size() + PER_PAGE - 1) / PER_PAGE);
+        return Math.max(1, (menu.shown().size() + PER_PAGE - 1) / PER_PAGE);
     }
 
     @Override
     protected void init() {
         super.init();
         stopButtons.clear();
-        List<TurboliftStop> stops = menu.stops();
+        List<TurboliftMenu.Shown> stops = menu.shown();
         int first = page * PER_PAGE;
         for (int slot = 0; slot < PER_PAGE && first + slot < stops.size(); slot++) {
             int index = first + slot;
-            TurboliftStop stop = stops.get(index);
+            TurboliftMenu.Shown stop = stops.get(index);
             int x = leftPos + 8 + (slot / ROWS) * (BUTTON_WIDTH + 8);
             int y = topPos + HEADER + (slot % ROWS) * (BUTTON_HEIGHT + 2);
             Button button = Button.builder(Component.literal(stop.label()), pressed -> choose(index))
                     .bounds(x, y, BUTTON_WIDTH, BUTTON_HEIGHT)
                     .build();
-            button.active = !stop.equals(menu.here());
+            button.active = index != menu.hereIndex();
             stopButtons.add(addRenderableWidget(button));
         }
         int footer = topPos + HEIGHT - 22;
@@ -98,7 +97,8 @@ public final class TurboliftScreen extends AbstractContainerScreen<TurboliftMenu
         graphics.renderOutline(leftPos, topPos, WIDTH, HEIGHT, BORDER);
         graphics.drawString(font, Component.translatable("screen.voidcraft.turbolift.title"), leftPos + 8,
                 topPos + 8, TEXT, false);
-        graphics.drawString(font, Component.translatable("voidcraft.turbolift.here", menu.here().label()),
+        graphics.drawString(font, Component.translatable("voidcraft.turbolift.here",
+                        menu.shown().get(menu.hereIndex()).label()),
                 leftPos + 8, topPos + 20, HERE, false);
         if (pages() > 1) {
             Component pageLine = Component.translatable("voidcraft.turbolift.page", page + 1, pages());

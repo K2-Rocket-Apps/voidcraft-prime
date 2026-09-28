@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.transit;
 
 import dev.voidcraft.application.transit.TurboliftGateway;
 import dev.voidcraft.application.transit.TurboliftRide;
+import dev.voidcraft.application.transit.TurboliftRider;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.transit.TurboliftStop;
@@ -95,6 +96,16 @@ public final class TurboliftRegistrations {
 
     static void arrived(ServerPlayer rider, TurboliftRide.Arrived arrived) {
         arrivals.accept(rider, arrived);
+    }
+
+    /**
+     * @param player a player
+     * @return them as the gateway reads a rider: where the server has their eye
+     */
+    static TurboliftRider riderOf(ServerPlayer player) {
+        return new TurboliftRider(dev.voidcraft.model.actor.ActorKeys.fromUuid(player.getUUID()),
+                new dev.voidcraft.model.space.WorldPoint(player.getX(), player.getEyeY(), player.getZ()),
+                player.getEyeHeight());
     }
 
     /** @return the live gateway, empty between server runs */

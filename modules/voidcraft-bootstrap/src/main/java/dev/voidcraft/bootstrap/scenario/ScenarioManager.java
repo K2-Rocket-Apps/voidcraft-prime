@@ -60,14 +60,6 @@ public final class ScenarioManager {
     }
 
     /**
-     * Starts a scenario.
-     *
-     * @param id its command-line name
-     * @param request who asked, and from where
-     * @return the lines to show them
-     * @throws ScenarioException when the name is unknown or another run holds the battlefield
-     */
-    /**
      * The ships a scenario offers to command, the default first.
      *
      * @param id the scenario's name
@@ -96,6 +88,14 @@ public final class ScenarioManager {
                         offered.stream().map(ShipOption::id).toList()))));
     }
 
+    /**
+     * Starts a scenario.
+     *
+     * @param id its command-line name
+     * @param request who asked, and from where
+     * @return the lines to show them
+     * @throws ScenarioException when the name is unknown or another run holds the battlefield
+     */
     public List<String> start(String id, ScenarioStartRequest request) {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(request, "request");

@@ -47,7 +47,11 @@ public final class CrewGravityClient {
     static final double FALL_LIMIT = 64.0;
     /** Minecraft's own walking step, used for stairs and slabs on the deck. */
     static final double STEP_HEIGHT = 0.6;
-    /** How far below the feet a boarding player's deck is looked for: the server's own rule. */
+    /**
+     * How far below the feet a boarding player's deck is looked for: the server's own rule
+     * ({@code CrewGravityService.DECK_SEARCH_CELLS}), and like it any block that is not air counts,
+     * because the Ship API's block sample reports every non-air block as solid (ADR-0006).
+     */
     static final int DECK_SEARCH_CELLS = 3;
 
     private static long serverShip;
@@ -303,8 +307,7 @@ public final class CrewGravityClient {
         int y = Mth.floor(localFeet.y());
         int z = Mth.floor(localFeet.z());
         for (int below = 0; below <= DECK_SEARCH_CELLS; below++) {
-            BlockPos cell = new BlockPos(x, y - below, z);
-            if (!level.getBlockState(cell).getCollisionShape(level, cell).isEmpty()) {
+            if (!level.getBlockState(new BlockPos(x, y - below, z)).isAir()) {
                 return true;
             }
         }
