@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeReadoutPacket;
@@ -17,6 +18,7 @@ import dev.voidcraft.contract.bridge.PowerNetworkDetailProjection;
 import dev.voidcraft.contract.bridge.ReactorNodeProjection;
 import dev.voidcraft.contract.bridge.ScienceStationProjection;
 import dev.voidcraft.contract.bridge.TacticalStationProjection;
+import dev.voidcraft.contract.bridge.TowState;
 import dev.voidcraft.contract.helm.ControlAuthorityProjection;
 import dev.voidcraft.contract.helm.KinematicsProjection;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
@@ -173,6 +175,25 @@ class BridgeReadoutPacketTest {
                     DamageControlStationProjection.omitted());
             assertEquals(target, roundTrip(readout).helm().navTarget());
         }
+    }
+
+    @Test
+    @DisplayName("Issue #276: the hull's tow state crosses the wire in every state; an omitted Helm carries none")
+    void towStateRoundTrips() {
+        HelmStationProjection widest = widestHelm();
+        for (TowState tow : TowState.values()) {
+            HelmStationProjection helm = widest.with(widest.navTarget(), tow);
+            BridgeReadoutProjection readout = new BridgeReadoutProjection(
+                    true, 3L, new BridgeAlertProjection(true, AlertLevel.NOMINAL, List.of()),
+                    helm, EngineeringStationProjection.omitted(),
+                    List.of(), 0, ControlLeaseProjection.omitted(),
+                    TacticalStationProjection.omitted(), ScienceStationProjection.omitted(),
+                    DamageControlStationProjection.omitted());
+            assertEquals(tow, roundTrip(readout).helm().tow());
+        }
+        assertThrows(IllegalArgumentException.class, () -> new HelmStationProjection(false, Optional.empty(),
+                ControlAuthorityProjection.omitted(), List.of(), Optional.empty(), TowState.HELD),
+                "an omitted Helm projection carries no tow state");
     }
 
     @Test
@@ -352,7 +373,7 @@ class BridgeReadoutPacketTest {
                 new AssistFlags(true, true, true),
                 true);
         return new HelmStationProjection(true, Optional.of(kinematics), authority, degraded,
-                Optional.of(new NavTargetProjection(Long.MAX_VALUE, Integer.MAX_VALUE)));
+                Optional.of(new NavTargetProjection(Long.MAX_VALUE, Integer.MAX_VALUE)), TowState.TOWING_AND_HELD);
     }
 
     private static EngineeringStationProjection widestEngineering() {

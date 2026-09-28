@@ -29,10 +29,11 @@ import net.minecraft.network.chat.Component;
  * <p><b>Issue #283 layout.</b> Two columns in Tactical's 476×266 footprint, which fits a 1080p
  * screen at the default GUI scale. The left column is every reading, always drawn in the same
  * place: the flight instruments Issue #166 designed, plus altitude and vertical speed, the throttle
- * lever, and the autopilot and Helm target. The right column holds the keys, on two pages the pilot
- * switches between without a server round trip — FLIGHT (the maneuver grid) and NAV (the waypoint
- * keypad, the autopilot modes and the Helm target) — above a throttle row and the emergency stop,
- * which are on both pages because both are needed whichever page is up.
+ * lever, the autopilot and Helm target, and (Issue #276) whether she is towing or held. The right
+ * column holds the keys, on two pages the pilot switches between without a server round trip —
+ * FLIGHT (the maneuver grid) and NAV (the waypoint keypad, the autopilot modes and the Helm target)
+ * — above a throttle row and the emergency stop, which are on both pages because both are needed
+ * whichever page is up.
  *
  * <p><b>Nothing overlaps.</b> The achieved-thrust and throttle bars sit on their own label's row,
  * to its right, rather than under it: under it, the bar's lower edge met the next row's capitals and
@@ -304,6 +305,9 @@ public final class HelmConsolePanel {
         y += ROW;
         labelled(surface, ConsoleTypography.VALUE, "voidcraft.helm.target", componentOf(nav.targetText()), x, y,
                 ConsolePalette.stateArgb(nav.targetState(), config), false);
+        y += ROW;
+        labelled(surface, ConsoleTypography.VALUE, "voidcraft.helm.tow", componentOf(nav.towText()), x, y,
+                ConsolePalette.stateArgb(nav.towState(), config), false);
 
         if (page == Page.NAV) {
             drawKeypad(surface, left + RIGHT_X, top, nav, config);
@@ -324,7 +328,7 @@ public final class HelmConsolePanel {
             y += ROW;
         }
         y += SECTION_GAP;
-        for (int row = 0; row < 4; row++) {
+        for (int row = 0; row < 5; row++) {
             rows.add(y);
             y += ROW;
         }

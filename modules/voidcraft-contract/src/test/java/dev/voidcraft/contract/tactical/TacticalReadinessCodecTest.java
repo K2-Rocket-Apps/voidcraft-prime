@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.firecontrol.BankFamily;
 import dev.voidcraft.model.firecontrol.BankSector;
+import dev.voidcraft.model.firecontrol.FireTargetRelation;
 import dev.voidcraft.model.firecontrol.WeaponBank;
+import dev.voidcraft.model.tractor.TractorFaultCode;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.List;
@@ -146,7 +148,9 @@ class TacticalReadinessCodecTest {
     @DisplayName("version 2: a bank row is nine fixed bytes and every one of them is checked")
     void bankRowLayout() {
         byte[] encoded = codec.encode(oneBank());
-        assertEquals(FIRST_BANK_ROW + TacticalReadinessCodec.BANK_ROW_BYTES, encoded.length);
+        // Version 3 follows the bank rows with the tractor count, the omitted count and how many of those
+        // hold a hull: three more bytes.
+        assertEquals(FIRST_BANK_ROW + TacticalReadinessCodec.BANK_ROW_BYTES + 3, encoded.length);
         assertEquals(oneBank(), codec.decode(encoded));
         assertEquals(new WeaponBank(BankFamily.LAUNCHER, BankSector.DORSAL).index(), encoded[FIRST_BANK_ROW]);
         assertEquals(350 / TacticalReadinessProjection.DISPLAY_STEP_PERMILLE, encoded[FIRST_BANK_ROW + 6]);
@@ -176,6 +180,94 @@ class TacticalReadinessCodecTest {
         untargeted[FIRST_BANK_ROW - 2] = 0;
         assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(untargeted),
                 "a bank bearing on a target the seat does not hold");
+    }
+
+    /**
+     * version(4) weapons(1+2) launchers(1+2) pd(1+2) target(1) banks(1) tractor count(1) omitted(1) omitted
+     * holding(1).
+     */
+    private static final int FIRST_TRACTOR_ROW = 4 + 3 + 3 + 3 + 1 + 1 + 1 + 1 + 1;
+
+    @Test
+    @DisplayName("version 3: a tractor row is five packed bytes, and the seat's own token only when it names one")
+    void tractorRowLayout() {
+        TacticalReadinessProjection report = TacticalReadinessProjection.unarmed().withTractors(List.of(
+                TacticalReadinessFixtures.pulling(1, FireTargetRelation.DESIGNATED, 0x0102030405060708L),
+                TacticalReadinessFixtures.idleTractor(2)), 5, 2);
+        byte[] encoded = codec.encode(report);
+        assertEquals(report, codec.decode(encoded));
+        // Golden: every byte of both rows, as the layout in TacticalReadinessCodec says.
+        byte[] expected = {
+            // T1: capital(2) | operational(1<<2) | pull(2<<4) | short(2<<6); 600/10; warning(1) |
+            // designated(1<<2) | 300/100<<4; 42 m; no fault; token
+            (byte) (2 | 1 << 2 | 2 << 4 | 2 << 6), 60, (byte) (1 | 1 << 2 | 3 << 4), 42, 0,
+            1, 2, 3, 4, 5, 6, 7, 8,
+            // T2: standard(1) | operational; 1000/10; nominal | none; 0 m; NO_LOCK + 1
+            (byte) (1 | 1 << 2), 100, 0, 0, (byte) (TractorFaultCode.NO_LOCK.ordinal() + 1),
+        };
+        assertEquals(2, encoded[FIRST_TRACTOR_ROW - 3], "the row count");
+        assertEquals(5, encoded[FIRST_TRACTOR_ROW - 2], "the omitted count");
+        assertEquals(2, encoded[FIRST_TRACTOR_ROW - 1], "how many of the omitted hold a hull");
+        assertEquals(FIRST_TRACTOR_ROW + expected.length, encoded.length);
+        assertEquals(java.util.HexFormat.of().formatHex(expected), java.util.HexFormat.of().formatHex(
+                Arrays.copyOfRange(encoded, FIRST_TRACTOR_ROW, encoded.length)));
+        assertEquals(2 * TacticalReadinessCodec.TRACTOR_ROW_BYTES + Long.BYTES, expected.length);
+
+        byte[] overHolding = encoded.clone();
+        overHolding[FIRST_TRACTOR_ROW - 1] = 6;
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(overHolding),
+                "more omitted emitters holding a hull than are omitted");
+    }
+
+    @Test
+    @DisplayName("version 3: an unidentified held hull rides with no token, and every packed field is checked")
+    void tractorRowRefusals() {
+        TacticalReadinessProjection report = TacticalReadinessProjection.unarmed().withTractors(List.of(
+                TacticalReadinessFixtures.pulling(1, FireTargetRelation.UNIDENTIFIED, 0L)), 0);
+        byte[] encoded = codec.encode(report);
+        assertEquals(FIRST_TRACTOR_ROW + TacticalReadinessCodec.TRACTOR_ROW_BYTES, encoded.length,
+                "no token for a hull the seat holds no contact on");
+        assertEquals(report, codec.decode(encoded));
+
+        byte[] grade = encoded.clone();
+        grade[FIRST_TRACTOR_ROW] = (byte) (grade[FIRST_TRACTOR_ROW] | 3);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(grade), "no fourth class");
+        byte[] strength = encoded.clone();
+        strength[FIRST_TRACTOR_ROW + 1] = 101;
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(strength), "past full strength");
+        byte[] weak = encoded.clone();
+        weak[FIRST_TRACTOR_ROW + 1] = 9;
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(weak), "below the minimum");
+        byte[] strain = encoded.clone();
+        strain[FIRST_TRACTOR_ROW + 2] = (byte) ((strain[FIRST_TRACTOR_ROW + 2] & 0x0F) | 11 << 4);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(strain), "past breaking strain");
+        byte[] fault = encoded.clone();
+        fault[FIRST_TRACTOR_ROW + 4] = (byte) (TractorFaultCode.values().length + 1);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(fault), "no such fault");
+        byte[] unheld = encoded.clone();
+        unheld[FIRST_TRACTOR_ROW] = (byte) (unheld[FIRST_TRACTOR_ROW] & 0x0F);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(unheld),
+                "a held hull's relation on a beam that holds nothing");
+        byte[] count = encoded.clone();
+        count[FIRST_TRACTOR_ROW - 2] = (byte) (TacticalReadinessProjection.MAXIMUM_TRACTORS + 1);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(count), "past two rows");
+        byte[] omitted = encoded.clone();
+        omitted[FIRST_TRACTOR_ROW - 1] = 1;
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(omitted),
+                "an omitted count on a list that is not full");
+        byte[] named = encoded.clone();
+        named[FIRST_TRACTOR_ROW + 2] = (byte) ((named[FIRST_TRACTOR_ROW + 2] & ~0x0C)
+                | FireTargetRelation.DESIGNATED.ordinal() << 2);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(named),
+                "a designated relation whose token is missing");
+    }
+
+    @Test
+    @DisplayName("version 2 is refused rather than read as a report with no tractor rows")
+    void versionTwoRefused() {
+        byte[] encoded = codec.encode(TacticalReadinessProjection.unarmed());
+        ByteBuffer.wrap(encoded).putInt(0, 2);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(encoded));
     }
 
     @Test

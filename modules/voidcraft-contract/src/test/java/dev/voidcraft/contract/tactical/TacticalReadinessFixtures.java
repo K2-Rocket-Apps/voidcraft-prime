@@ -3,11 +3,15 @@ package dev.voidcraft.contract.tactical;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.firecontrol.BankFamily;
 import dev.voidcraft.model.firecontrol.BankSector;
+import dev.voidcraft.model.firecontrol.FireTargetRelation;
 import dev.voidcraft.model.firecontrol.WeaponBank;
 import dev.voidcraft.model.launcher.LauncherFaultCode;
 import dev.voidcraft.model.pointdefense.PointDefenseMode;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.projectile.MunitionKind;
+import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.tractor.TractorFaultCode;
+import dev.voidcraft.model.tractor.TractorMode;
 import dev.voidcraft.model.weapon.WeaponFaultCode;
 import dev.voidcraft.model.weapon.WeaponKind;
 import java.util.ArrayList;
@@ -85,7 +89,23 @@ final class TacticalReadinessFixtures {
             pointDefense.add(new PointDefenseMountReadiness(slot, PointDefenseMode.values()[slot % 3], true,
                     slot % 2 == 0, PowerFeed.FED, ThermalAlarmLevel.NOMINAL, 150, ComponentGrade.values()[slot % 3]));
         }
-        return new TacticalReadinessProjection(weapons, 4, launchers, 2, pointDefense, 7, true, everyBank());
+        return new TacticalReadinessProjection(weapons, 4, launchers, 2, pointDefense, 7, true, everyBank(),
+                List.of(pulling(1, FireTargetRelation.DESIGNATED, 7L), idleTractor(2)), 3, 1);
+    }
+
+    /** A capital emitter pulling a hull the seat knows by its own token, or holds no contact on. */
+    static TractorEmitterReadiness pulling(int slot, FireTargetRelation relation, long token) {
+        boolean named = relation == FireTargetRelation.DESIGNATED || relation == FireTargetRelation.OTHER_CONTACT;
+        return new TractorEmitterReadiness(slot, ComponentGrade.CAPITAL, true, false, Optional.of(TractorMode.PULL),
+                600, PowerFeed.SHORT, ThermalAlarmLevel.WARNING, relation,
+                named ? Optional.of(new ContactToken(token)) : Optional.empty(), 42, 300, Optional.empty());
+    }
+
+    /** A standard emitter holding nothing, last refused for want of a lock. */
+    static TractorEmitterReadiness idleTractor(int slot) {
+        return new TractorEmitterReadiness(slot, ComponentGrade.STANDARD, true, false, Optional.empty(), 1000,
+                PowerFeed.IDLE, ThermalAlarmLevel.NOMINAL, FireTargetRelation.NONE, Optional.empty(), 0, 0,
+                Optional.of(TractorFaultCode.NO_LOCK));
     }
 
     /** One row for each of the 24 banks, with every hold reason and class represented. */

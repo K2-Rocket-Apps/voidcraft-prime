@@ -340,23 +340,24 @@ public final class TacticalConsolePanel {
 
     /** @return the next-target designation button, under the left column */
     public static Slot designateSlot() {
-        return new Slot(LEFT_X, designationRowY(), 76);
+        return new Slot(LEFT_X, designationRowY(), 64);
     }
 
     /** @return the release-target button, beside it */
     public static Slot releaseSlot() {
-        return new Slot(LEFT_X + 80, designationRowY(), 56);
+        return new Slot(LEFT_X + 68, designationRowY(), 48);
     }
 
     /**
      * The view selector (Issue #272, ADR-0071): the one key that steps what shows over the section boxes
      * through {@code TacticalPage}'s pages — Sections, Issue #164's tactical plot, the weapon banks — and
-     * names the page a press shows next. Every page's name is drawn whole in it.
+     * names the page a press shows next. Every page's name is drawn whole in it, and so is the text cue an
+     * engaged tractor beam adds to it (Issue #276, tractor T4), which is why it is the widest key on the row.
      *
      * @return the view selector's slot
      */
     public static Slot plotSlot() {
-        return new Slot(LEFT_X + 140, designationRowY(), 50);
+        return new Slot(LEFT_X + 120, designationRowY(), 70);
     }
 
     /** @return the button that turns the plot's legend to its next page, shown only in plot view */

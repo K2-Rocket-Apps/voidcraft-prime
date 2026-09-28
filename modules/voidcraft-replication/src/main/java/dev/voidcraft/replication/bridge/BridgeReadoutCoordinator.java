@@ -263,6 +263,7 @@ public final class BridgeReadoutCoordinator {
         return previous.present() == next.present()
                 && previous.degradedActuators().equals(next.degradedActuators())
                 && previous.navTarget().equals(next.navTarget())
+                && previous.tow() == next.tow()
                 && sameKinematics(previous.kinematics(), next.kinematics())
                 && sameAuthority(previous.authority(), next.authority());
     }

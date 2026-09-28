@@ -1016,6 +1016,9 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     private Optional<CommandAcknowledgement> handleTacticalButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now,
             Player player, ServerLevel serverLevel) {
+        if (TacticalTractorButtons.keyOf(buttonId).isPresent()) {
+            return handleTractorButton(gateway, session, handle, buttonId, now, player, serverLevel);
+        }
         Optional<CommandAcknowledgement> bank = handleBankButton(gateway, session, handle, buttonId, now);
         if (bank.isPresent()) {
             return bank;
@@ -1142,6 +1145,41 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                     ack.session(), ack.sequence(), ship.get(), bankFire.selector(), ack.reason().orElseThrow(), now));
         }
         return Optional.of(ack);
+    }
+
+    /**
+     * Tactical's tractor keys (Issue #276, tractor T4; {@link TacticalTractorButtons}): hold, pull, push,
+     * release, weaker or stronger, on the emitter in the key's slot. What the press asks for is
+     * {@link TractorPresets}'s answer for this seat's own session — its own designation, or boresight — and
+     * names the seat's own emitter and nothing else; whether a beam latches is the tractor system's.
+     *
+     * @return empty when the console is not bound to a ship or the slot has no emitter
+     */
+    private Optional<CommandAcknowledgement> handleTractorButton(
+            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now,
+            Player player, ServerLevel serverLevel) {
+        BridgeStatusSource source = BridgeStationBridge.statusSource().orElse(null);
+        Optional<ShipKey> ship = host.ship();
+        if (source == null || ship.isEmpty()) {
+            return Optional.empty();
+        }
+        TacticalFirePresets.Press press =
+                TacticalTractorButtons.pressFor(buttonId, source, session, ship.get(), role).orElseThrow();
+        if (press instanceof TacticalFirePresets.Refused refused) {
+            // Said out loud, as a fire key's is: a key for a slot the hull has no emitter in does nothing else.
+            BridgeStationDiagnostics.reportLocalRefusal(role, serverLevel, worldPosition, refused.reason());
+            if (player instanceof ServerPlayer seated) {
+                seated.displayClientMessage(Component.translatable("message.voidcraft.console.tractor.no_emitter"),
+                        true);
+            }
+            return Optional.empty();
+        }
+        TacticalFirePresets.Submit submit = (TacticalFirePresets.Submit) press;
+        return Optional.of(gateway.submit(
+                new CommandEnvelope(
+                        session, NEXT_SEQUENCE.incrementAndGet(), submit.kind(), handle,
+                        host.station().orElseThrow(), submit.target(), submit.payload()),
+                now));
     }
 
     /**

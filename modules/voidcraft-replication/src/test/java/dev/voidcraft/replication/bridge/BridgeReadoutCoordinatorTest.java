@@ -11,12 +11,14 @@ import dev.voidcraft.contract.bridge.EngineeringStationProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
 import dev.voidcraft.contract.bridge.ScienceStationProjection;
 import dev.voidcraft.contract.bridge.TacticalStationProjection;
+import dev.voidcraft.contract.bridge.TowState;
 import dev.voidcraft.contract.helm.ControlAuthorityProjection;
 import dev.voidcraft.contract.helm.KinematicsProjection;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.condition.ShipConditionSystem;
 import dev.voidcraft.domain.hazard.HazardSystem;
 import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
@@ -341,6 +343,38 @@ class BridgeReadoutCoordinatorTest {
                 "the ambient level is crew information every seat receives");
         assertTrue(readout.alerts().entries().isEmpty(),
                 "but Helm is granted neither POWER nor DAMAGE_CONTROL, so it names no cause");
+    }
+
+    @Test
+    @DisplayName("Issue #276: only a Helm seat is shown whether the hull tows or is held; a new state is a change")
+    void theTowRowIsTheHelms() {
+        Map<ShipKey, TowState> tow = new LinkedHashMap<>();
+        sources = new BridgeReadoutSources(
+                alerts, helm, components, reactors, protocol, registry, actor -> Optional.empty(),
+                shields, hazards, repairs, hull -> Optional.empty(), Optional.empty(),
+                ShipConditionSystem.BreachCells.NONE, Optional.empty(), Optional.empty(),
+                hull -> tow.getOrDefault(hull, TowState.NONE));
+        seat(HELM_ACTOR, StationRoles.HELM, new BlockCell(4, 1, 5));
+        seat(TACTICAL_ACTOR, StationRoles.TACTICAL, new BlockCell(7, 1, 5));
+        RecordingSink first = publish();
+        assertEquals(TowState.NONE, first.sent(HELM_ACTOR).orElseThrow().helm().tow());
+        assertFalse(first.sent(TACTICAL_ACTOR).orElseThrow().helm().present(),
+                "Tactical holds no FLIGHT, so its readout has no Helm detail to carry a tow row in");
+        assertEquals(0, publish(tickCounter + BridgeReadoutCadence.MIN_PUBLISH_INTERVAL_TICKS).sends(),
+                "nothing changed");
+
+        tow.put(ship, TowState.HELD);
+        RecordingSink held = publish(tickCounter + BridgeReadoutCadence.MIN_PUBLISH_INTERVAL_TICKS);
+        assertEquals(TowState.HELD, held.sent(HELM_ACTOR).orElseThrow().helm().tow(),
+                "a new tow state alone is a change the pilot is sent");
+        assertTrue(held.sent(TACTICAL_ACTOR).isEmpty(), "and nothing Tactical's readout draws changed");
+
+        tow.put(ship, TowState.TOWING_AND_HELD);
+        assertEquals(TowState.TOWING_AND_HELD, publish(tickCounter + BridgeReadoutCadence.MIN_PUBLISH_INTERVAL_TICKS)
+                .sent(HELM_ACTOR).orElseThrow().helm().tow());
+        tow.remove(ship);
+        assertEquals(TowState.NONE, publish(tickCounter + BridgeReadoutCadence.MIN_PUBLISH_INTERVAL_TICKS)
+                .sent(HELM_ACTOR).orElseThrow().helm().tow(), "and a tow ending is sent as its end");
     }
 
     @Test

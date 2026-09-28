@@ -28,6 +28,8 @@ import dev.voidcraft.client.tactical.TacticalBanksView;
 import dev.voidcraft.client.tactical.TacticalConsolePresentation;
 import dev.voidcraft.client.tactical.TacticalConsoleView;
 import dev.voidcraft.client.tactical.TacticalPage;
+import dev.voidcraft.client.tactical.TacticalTractorPresentation;
+import dev.voidcraft.client.tactical.TacticalTractorView;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
@@ -103,6 +105,12 @@ import net.minecraft.world.entity.player.Inventory;
  * send the bank keys {@code TacticalBankButtons} pins — fire a bank, fire everything bearing, a torpedo
  * salvo, one mount from the mount list, point defense on or off across the ship — each naming this
  * seat's own ship and nothing else. Turning a page of the bank table or the mount list sends nothing.
+ *
+ * <p>Issue #276 (tractor T4, ADR-0073) adds the <b>Tractor page</b> after Banks: {@link TacticalTractorPanel},
+ * decided by {@link TacticalTractorPresentation} from the tractor rows of this seat's readiness report. Its
+ * keys ({@link TacticalTractorControls}) send the ids {@code TacticalTractorButtons} pins — hold, pull, push,
+ * release, weaker, stronger, for T1 and T2 — and nothing else. While any beam holds a hull, the view
+ * selector carries a text cue on every page ({@code Plot TOW}), so a crew on another page knows.
  */
 public final class TacticalConsoleScreen extends AbstractContainerScreen<TacticalConsoleMenu> {
 
@@ -140,6 +148,11 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     private boolean lookingAround;
 
     private final TacticalBanksControls banks = new TacticalBanksControls();
+    private final TacticalTractorControls tractor = new TacticalTractorControls();
+    private TractorInputs lastTractorInputs;
+    private TacticalTractorView lastTractor;
+    /** Whether the selector last showed the engaged-beam cue, so its label changes only when that does. */
+    private boolean selectorEngaged;
     private BanksInputs lastBanksInputs;
     private TacticalBanksView lastBanks;
 
@@ -221,7 +234,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         shieldColour = null;
         refreshShieldColour(currentShip().flatMap(BridgeReadoutClientState::readout));
         pageSelector = addRenderableWidget(localButton(TacticalConsolePanel.plotSlot(),
-                Component.translatable(page.next().nameKey()), selectorTooltip(),
+                selectorLabel(), selectorTooltip(),
                 button -> showPage(page.next())));
         pageButton = addRenderableWidget(localButton(TacticalConsolePanel.plotPageSlot(),
                 Component.translatable("voidcraft.tactical.plot.page"),
@@ -235,6 +248,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 Component.translatable("voidcraft.tactical.view.zoom.tooltip"),
                 button -> setZoom(ViewZoom.cycle(zoom))));
         banks.create(leftPos, topPos, this::addRenderableWidget, this::send);
+        tractor.create(leftPos, topPos, this::addRenderableWidget, this::send);
         // A resize re-runs init: the page and the overlay view it had stay as they were.
         refreshButtons();
     }
@@ -305,10 +319,20 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         refreshButtons();
     }
 
-    /** The selector's tooltip: the page showing now, and the one a press shows. */
+    /** The selector's tooltip: the page showing now, the one a press shows, and a held beam's cue. */
     private Component selectorTooltip() {
-        return Component.translatable(TacticalPage.SELECTOR_TOOLTIP_KEY, Component.translatable(page.nameKey()),
-                Component.translatable(page.next().nameKey()));
+        Component tooltip = Component.translatable(TacticalPage.SELECTOR_TOOLTIP_KEY,
+                Component.translatable(page.nameKey()), Component.translatable(page.next().nameKey()));
+        return selectorEngaged
+                ? Component.empty().append(tooltip).append(Component.literal(" "))
+                        .append(Component.translatable(TacticalPage.ENGAGED_TOOLTIP_KEY))
+                : tooltip;
+    }
+
+    /** The selector's label: the page a press shows, and while a beam holds a hull, the cue that says so. */
+    private Component selectorLabel() {
+        Component next = Component.translatable(page.next().nameKey());
+        return selectorEngaged ? Component.translatable(TacticalPage.ENGAGED_LABEL_KEY, next) : next;
     }
 
     /** Sends one key's button id through the station pipeline, as every command key here does. */
@@ -368,7 +392,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
      * it.
      */
     private void refreshButtons() {
-        pageSelector.setMessage(Component.translatable(page.next().nameKey()));
+        pageSelector.setMessage(selectorLabel());
         pageSelector.setTooltip(Tooltip.create(selectorTooltip()));
         viewButton.setMessage(Component.translatable(overlayView ? VIEW_HIDE_KEY : VIEW_SHOW_KEY));
         pageButton.visible = false;
@@ -382,6 +406,9 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         }
         for (Button key : banks.buttons()) {
             key.visible = page == TacticalPage.BANKS && !overlayView;
+        }
+        for (Button key : tractor.buttons()) {
+            key.visible = page == TacticalPage.TRACTOR && !overlayView;
         }
         for (Button covered : coveredByOverlay) {
             covered.visible = !overlayView;
@@ -482,11 +509,22 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 accessibility);
         boolean present = menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0;
         banks.update(banksViewOf(readouts), page == TacticalPage.BANKS && present);
+        TacticalTractorView tractorView = tractorViewOf(readouts);
+        tractor.update(tractorView, page == TacticalPage.TRACTOR && present);
+        if (tractorView.engaged() != selectorEngaged) {
+            selectorEngaged = tractorView.engaged();
+            refreshButtons();
+        }
         if (page == TacticalPage.PLOT && present) {
             drawPlot(graphics, locks, accessibility);
         } else if (page == TacticalPage.BANKS && present) {
             pageButton.visible = false;
             drawBanks(graphics, accessibility);
+        } else if (page == TacticalPage.TRACTOR && present) {
+            pageButton.visible = false;
+            TacticalPlotView.cover(graphics, leftPos, topPos);
+            TacticalTractorPanel.render(new TacticalConsoleSurface(graphics, font), leftPos, topPos, lastTractor,
+                    accessibility);
         } else {
             pageButton.visible = false;
             if (menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0) {
@@ -520,6 +558,23 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                     inputs.latestLine(), target);
         }
         return lastBanks;
+    }
+
+    /**
+     * The Tractor page as this seat's own projections decide it, re-derived only when one of them changed.
+     * Decided on every page, not only its own: an engaged beam's cue rides the view selector everywhere.
+     */
+    private TacticalTractorView tractorViewOf(List<Readout> readouts) {
+        Optional<Long> ship = currentShip();
+        TargetStatus target = TargetStatus.of(ScienceClientState.current(), readouts, Optional.empty(),
+                ScienceClientState.ticksSinceReport());
+        TractorInputs inputs = new TractorInputs(ship.flatMap(TacticalReadinessClientState::report), target.lines(),
+                target.target().isPresent() && target.targetHeld());
+        if (!inputs.equals(lastTractorInputs) || lastTractor == null) {
+            lastTractorInputs = inputs;
+            lastTractor = TacticalTractorPresentation.viewOf(inputs.readiness(), target);
+        }
+        return lastTractor;
     }
 
     /** The Banks page over the section boxes, opaque, as the plot view is. */
@@ -709,6 +764,13 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    /** What the Tractor page was last derived from, compared by value. */
+    private record TractorInputs(
+            Optional<TacticalReadinessProjection> readiness,
+            List<ConsoleText> targetLines,
+            boolean targetHeld) {
     }
 
     /** What the Banks page was last derived from, compared by value. */

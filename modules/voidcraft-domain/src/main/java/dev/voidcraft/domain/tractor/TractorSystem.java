@@ -976,6 +976,24 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
     }
 
     /**
+     * Whether one of a hull's own emitters holds another hull, for its Helm's tow row (Issue #276). The
+     * counterpart of {@link #heldStrain}: a link that is breaking holds nothing. Bounded by the
+     * server-wide link cap, and allocates nothing.
+     *
+     * @param source the hull
+     * @return whether any live link has it as its source
+     */
+    public boolean towing(ShipKey source) {
+        Objects.requireNonNull(source, "source");
+        for (Link link : links.values()) {
+            if (link.source.ship().equals(source) && link.breaking == null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Every ship holding at least one link, for the beam presentation's publisher (ADR-0073). Bounded
      * by the server-wide link cap.
      *

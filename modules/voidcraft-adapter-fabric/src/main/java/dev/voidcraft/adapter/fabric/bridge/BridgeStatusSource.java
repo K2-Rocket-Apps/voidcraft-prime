@@ -261,6 +261,18 @@ public interface BridgeStatusSource {
     }
 
     /**
+     * The crew's strength setting on the tractor emitter in one slot, as committed on the server: what a
+     * Tractor page strength key steps from (Issue #276, tractor T4).
+     *
+     * @param ship the ship
+     * @param slot the slot, 1-based
+     * @return the setting in permille, empty when the ship has no such slot
+     */
+    default Optional<Integer> tractorStrengthPermille(ShipKey ship, int slot) {
+        return Optional.empty();
+    }
+
+    /**
      * Every weapon slot whose mount would fire right now, by the same pure check the fire path runs
      * against committed state — what "Fire all" fires.
      *

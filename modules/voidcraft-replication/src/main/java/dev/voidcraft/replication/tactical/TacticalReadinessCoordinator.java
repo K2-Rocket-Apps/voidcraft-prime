@@ -43,6 +43,8 @@ import java.util.function.LongPredicate;
  * bear on <em>its</em> target, solved on the server from its own designation by the caller's
  * {@link SeatTargets}. Those reports are projected once per distinct target point, still only for
  * a pair the interval gate admitted, so the worst case is one projection per admitted weapons seat.
+ * A seat's tractor rows (Issue #276, tractor T4) are its own too — a held hull is named by the seat's
+ * own contact token — and are read by the caller's {@link SeatTractors} for the same admitted pairs.
  *
  * <p>Single-threaded by contract: the server game thread owns an instance and calls it in the
  * publish phase.
@@ -115,6 +117,32 @@ public final class TacticalReadinessCoordinator {
             Sink sink,
             LongPredicate deferred,
             SeatTargets targets) {
+        return publish(components, allocation, entitled, tick, sink, deferred, targets, SeatTractors.NONE);
+    }
+
+    /**
+     * Publishes one complete entitlement frame with each seat's own target and tractor rows.
+     *
+     * @param components the component registry the mounts are read from
+     * @param allocation each hull's committed power allocation for the publishing tick
+     * @param entitled every crew observer, per ship; seats without {@code WEAPONS} receive nothing
+     * @param tick the publishing tick
+     * @param sink the transport boundary
+     * @param deferred observers to hold back this tick
+     * @param targets each seat's own designated target, already solved on the server
+     * @param tractors each seat's own tractor rows (Issue #276, tractor T4)
+     * @return how many reports were delivered this tick
+     */
+    public int publish(
+            ComponentRegistry components,
+            Function<ShipKey, Optional<PowerAllocationView>> allocation,
+            Map<ShipKey, List<BridgeReadoutCoordinator.Observer>> entitled,
+            TickStamp tick,
+            Sink sink,
+            LongPredicate deferred,
+            SeatTargets targets,
+            SeatTractors tractors) {
+        Objects.requireNonNull(tractors, "tractors");
         Objects.requireNonNull(deferred, "deferred");
         Objects.requireNonNull(targets, "targets");
         Objects.requireNonNull(components, "components");
@@ -124,6 +152,7 @@ public final class TacticalReadinessCoordinator {
         Objects.requireNonNull(sink, "sink");
         Set<ObserverShip> retained = new LinkedHashSet<>();
         Map<Projected, TacticalReadinessProjection> projected = new HashMap<>();
+        Map<Armament, TacticalReadinessProjection> armaments = new HashMap<>();
         int published = 0;
         for (Map.Entry<ShipKey, List<BridgeReadoutCoordinator.Observer>> entry : entitled.entrySet()) {
             ShipKey ship = Objects.requireNonNull(entry.getKey(), "ship");
@@ -146,10 +175,17 @@ public final class TacticalReadinessCoordinator {
                 considered.put(key, tick.tick());
                 Optional<ModelPoint> target = Objects.requireNonNull(
                         targets.targetOf(ship, observer), "target");
-                TacticalReadinessProjection report = projected.computeIfAbsent(
-                        new Projected(ship, target), pair -> projector
-                                .project(components, allocation.apply(ship), ship, true, target)
-                                .orElseThrow());
+                TractorReadinessRows.Rows rows = Objects.requireNonNull(tractors.rowsOf(ship, observer), "rows");
+                Projected pair = new Projected(ship, target, rows);
+                // Seats that share a target and see the same tractor rows share one report, as before.
+                TacticalReadinessProjection report = projected.computeIfAbsent(pair, seated -> {
+                    TacticalReadinessProjection armament = armaments.computeIfAbsent(new Armament(ship, target),
+                            hull -> projector.project(components, allocation.apply(ship), ship, true, target)
+                                    .orElseThrow());
+                    return rows.rows().isEmpty() && rows.omitted() == 0
+                            ? armament
+                            : armament.withTractors(rows.rows(), rows.omitted(), rows.omittedHolding());
+                });
                 if (report.equals(delivered.get(key))) {
                     continue;
                 }
@@ -249,9 +285,35 @@ public final class TacticalReadinessCoordinator {
         Optional<ModelPoint> targetOf(ShipKey ship, BridgeReadoutCoordinator.Observer observer);
     }
 
+    /**
+     * Each seat's own tractor rows (Issue #276, tractor T4).
+     *
+     * <p>The composition root answers this from the tractor system's committed emitter state and the
+     * seat's own contact identity for a held hull ({@link TractorReadinessRows}); nothing comes from a
+     * client, and no held hull is named by anything but the seat's own token.
+     */
+    @FunctionalInterface
+    public interface SeatTractors {
+
+        /** No hull has an emitter: every report carries no tractor rows. */
+        SeatTractors NONE = (ship, observer) -> TractorReadinessRows.NONE;
+
+        /**
+         * One seat's rows.
+         *
+         * @param ship the seat's ship
+         * @param observer the seat
+         * @return its rows
+         */
+        TractorReadinessRows.Rows rowsOf(ShipKey ship, BridgeReadoutCoordinator.Observer observer);
+    }
+
     private record ObserverShip(long observerId, ShipKey ship) {
     }
 
-    private record Projected(ShipKey ship, Optional<ModelPoint> target) {
+    private record Armament(ShipKey ship, Optional<ModelPoint> target) {
+    }
+
+    private record Projected(ShipKey ship, Optional<ModelPoint> target, TractorReadinessRows.Rows rows) {
     }
 }

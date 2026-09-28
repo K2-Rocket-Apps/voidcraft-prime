@@ -14,6 +14,7 @@ import dev.voidcraft.contract.bridge.PowerNetworkDetailProjection;
 import dev.voidcraft.contract.bridge.ReactorNodeProjection;
 import dev.voidcraft.contract.bridge.ScienceStationProjection;
 import dev.voidcraft.contract.bridge.TacticalStationProjection;
+import dev.voidcraft.contract.bridge.TowState;
 import dev.voidcraft.contract.helm.ControlAuthorityProjection;
 import dev.voidcraft.contract.helm.KinematicsProjection;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
@@ -257,6 +258,8 @@ public final class BridgeReadoutPacket {
             buf.writeLong(target.contactToken());
             buf.writeInt(target.rangeMetres());
         });
+        // Issue #276: whether the hull is towing or held, one byte.
+        buf.writeByte(helm.tow().ordinal());
     }
 
     private static HelmStationProjection readHelm(FriendlyByteBuf buf) {
@@ -284,7 +287,8 @@ public final class BridgeReadoutPacket {
         Optional<NavTargetProjection> navTarget = buf.readBoolean()
                 ? Optional.of(new NavTargetProjection(buf.readLong(), buf.readInt()))
                 : Optional.empty();
-        return new HelmStationProjection(true, kinematics, authority, degraded, navTarget);
+        TowState tow = value(TowState.values(), buf.readUnsignedByte());
+        return new HelmStationProjection(true, kinematics, authority, degraded, navTarget, tow);
     }
 
     private static void writeAuthority(FriendlyByteBuf buf, ControlAuthorityProjection authority) {

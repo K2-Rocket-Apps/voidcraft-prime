@@ -1,6 +1,7 @@
 package dev.voidcraft.client.helm;
 
 import dev.voidcraft.contract.bridge.NavTargetProjection;
+import dev.voidcraft.contract.bridge.TowState;
 import dev.voidcraft.model.helm.AutopilotMode;
 import dev.voidcraft.model.helm.AutopilotRelease;
 import dev.voidcraft.model.helm.AutopilotStatus;
@@ -13,7 +14,7 @@ import java.util.OptionalInt;
 /**
  * The raw Issue #283 Helm readings a console receives, before anything is decided about them: the
  * throttle lever, her altitude and vertical speed, the autopilot, this console's own keypad, and
- * this seat's own navigation target.
+ * this seat's own navigation target; and, Issue #276, whether the hull is towing or held.
  *
  * @param throttlePermille the Helm's throttle lever, {@code [0, 1000]}
  * @param altitudeMetres her position's world y
@@ -21,6 +22,7 @@ import java.util.OptionalInt;
  * @param autopilot the autopilot as the server last stepped it
  * @param keypad this console's waypoint keypad
  * @param navTarget this seat's navigation target, empty when none is selected or none has arrived
+ * @param tow whether the hull is towing or held, as this seat's readout last carried it
  */
 public record HelmNavReadings(
         int throttlePermille,
@@ -28,17 +30,35 @@ public record HelmNavReadings(
         double verticalSpeedMetresPerSecond,
         Autopilot autopilot,
         Keypad keypad,
-        Optional<NavTargetProjection> navTarget) {
+        Optional<NavTargetProjection> navTarget,
+        TowState tow) {
 
     /** What a console shows before any Issue #283 reading has arrived: full throttle, nothing else. */
     public static final HelmNavReadings NONE = new HelmNavReadings(
-            1000, 0.0, 0.0, Autopilot.OFF, Keypad.EMPTY, Optional.empty());
+            1000, 0.0, 0.0, Autopilot.OFF, Keypad.EMPTY, Optional.empty(), TowState.NONE);
 
     public HelmNavReadings {
         Objects.requireNonNull(autopilot, "autopilot");
         Objects.requireNonNull(keypad, "keypad");
         Objects.requireNonNull(navTarget, "navTarget");
+        Objects.requireNonNull(tow, "tow");
         throttlePermille = Math.max(0, Math.min(1000, throttlePermille));
+    }
+
+    /**
+     * The readings of a hull neither towing nor held.
+     *
+     * @param throttlePermille the Helm's throttle lever, {@code [0, 1000]}
+     * @param altitudeMetres her position's world y
+     * @param verticalSpeedMetresPerSecond her world vertical speed
+     * @param autopilot the autopilot as the server last stepped it
+     * @param keypad this console's waypoint keypad
+     * @param navTarget this seat's navigation target
+     */
+    public HelmNavReadings(int throttlePermille, double altitudeMetres, double verticalSpeedMetresPerSecond,
+            Autopilot autopilot, Keypad keypad, Optional<NavTargetProjection> navTarget) {
+        this(throttlePermille, altitudeMetres, verticalSpeedMetresPerSecond, autopilot, keypad, navTarget,
+                TowState.NONE);
     }
 
     /**

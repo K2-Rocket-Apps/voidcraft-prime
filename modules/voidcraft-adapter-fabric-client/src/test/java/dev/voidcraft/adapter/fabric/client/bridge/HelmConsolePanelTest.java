@@ -17,6 +17,7 @@ import dev.voidcraft.client.helm.HelmConsoleView;
 import dev.voidcraft.client.helm.HelmNavReadings;
 import dev.voidcraft.client.helm.ShipAttitude;
 import dev.voidcraft.contract.bridge.NavTargetProjection;
+import dev.voidcraft.contract.bridge.TowState;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
 import dev.voidcraft.model.helm.AutopilotMode;
 import dev.voidcraft.model.helm.AutopilotRelease;
@@ -79,15 +80,15 @@ class HelmConsolePanelTest {
     }
 
     @Test
-    @DisplayName("a present view draws the heading and all seventeen readings on their rows, on either page")
+    @DisplayName("a present view draws the heading and all eighteen readings on their rows, on either page")
     void presentViewDrawsEveryReading() {
         List<Integer> rows = HelmConsolePanel.readingRows();
-        assertEquals(17, rows.size());
+        assertEquals(18, rows.size());
         for (HelmConsolePanel.Page page : HelmConsolePanel.Page.values()) {
             Recorder surface = render(engaged(), page, DEFAULT_ACCESSIBILITY);
             List<Drawn> readings = surface.lines.stream()
                     .filter(line -> line.x() == LEFT + HelmConsolePanel.LEFT_X).toList();
-            assertEquals(18, readings.size(), "heading plus seventeen readings: " + readings);
+            assertEquals(19, readings.size(), "heading plus eighteen readings: " + readings);
             for (int row = 0; row < rows.size(); row++) {
                 assertEquals(TOP + rows.get(row), readings.get(row + 1).y(), "row " + row + ": " + readings);
             }
@@ -113,6 +114,19 @@ class HelmConsolePanelTest {
         assertTrue(surface.text().contains("Dest X 1200  Y 96  Z -3400"), surface.text().toString());
         assertTrue(surface.text().contains("Route 1.52 km  BRG 212°  ETA 95 s"), surface.text().toString());
         assertTrue(surface.text().contains("Target: #7  840.0 m"), surface.text().toString());
+    }
+
+    @Test
+    @DisplayName("Issue #276: the tow row is on screen, on either page, in each of its states")
+    void towRowIsDrawn() {
+        List<String> words = List.of("Tow: —", "Tow: TOWING", "Tow: HELD", "Tow: TOWING · HELD");
+        for (TowState tow : TowState.values()) {
+            for (HelmConsolePanel.Page page : HelmConsolePanel.Page.values()) {
+                Recorder surface = render(towing(tow), page, COLOUR_SAFE);
+                assertTrue(surface.text().contains(words.get(tow.ordinal())), tow + ": " + surface.text());
+                assertTrue(surface.clipped.isEmpty(), "cut short: " + surface.clipped);
+            }
+        }
     }
 
     // ------------------------------------------------------------------------------ fit
@@ -355,7 +369,18 @@ class HelmConsolePanelTest {
                 autopilot(AutopilotMode.GOTO, AutopilotStatus.EN_ROUTE,
                         new HelmNavReadings.Destination(1200, 96, -3400), 1520.0, 212, 95),
                 keypad(1, 1200, 96, -3400),
-                Optional.of(new NavTargetProjection(7L, 840)));
+                Optional.of(new NavTargetProjection(7L, 840)), TowState.TOWING);
+        return view(HelmStatus.SATURATED, Optional.empty(), new ActuatorExclusionSummary(1, 0, 0, 0, 2, 0), false,
+                "Pilot", 2, nav);
+    }
+
+    /** The engaged view with the hull in one tow state. */
+    private static HelmConsoleView towing(TowState tow) {
+        HelmNavReadings nav = new HelmNavReadings(350, 96.5, -1.5,
+                autopilot(AutopilotMode.GOTO, AutopilotStatus.EN_ROUTE,
+                        new HelmNavReadings.Destination(1200, 96, -3400), 1520.0, 212, 95),
+                keypad(1, 1200, 96, -3400),
+                Optional.of(new NavTargetProjection(7L, 840)), tow);
         return view(HelmStatus.SATURATED, Optional.empty(), new ActuatorExclusionSummary(1, 0, 0, 0, 2, 0), false,
                 "Pilot", 2, nav);
     }
@@ -397,7 +422,7 @@ class HelmConsolePanelTest {
                         new HelmNavReadings.Destination(-29_999_999, -19_999, -29_999_999), 42_426_406.0, 359,
                         Integer.MAX_VALUE),
                 keypad(0, -99_999_999, -99_999_999, -99_999_999),
-                Optional.of(new NavTargetProjection(Long.MAX_VALUE, Integer.MAX_VALUE)));
+                Optional.of(new NavTargetProjection(Long.MAX_VALUE, Integer.MAX_VALUE)), TowState.TOWING_AND_HELD);
         return view(HelmStatus.ALLOCATOR_FAILED, Optional.of(PropulsionFaultCode.UNAUTHORIZED_ORIGIN),
                 new ActuatorExclusionSummary(10, 11, 12, 13, 14, 15), true, "ABCDEFGHIJKLMNOP", 3, nav);
     }

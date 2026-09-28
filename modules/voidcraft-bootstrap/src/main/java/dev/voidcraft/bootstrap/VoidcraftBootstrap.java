@@ -1218,6 +1218,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 shields, hazards, repairs, shieldPower, allocation, shipSystems,
                 Optional.of(decompression), breachCells, Optional.of(shipConditions),
                 Optional.of(navigableContacts), seatAim);
+        // Issue #276 (tractor T4): the Tactical Tractor page's rows ride the seat's readiness report.
+        bridgeReadouts.useTractors(tractors, SeatContacts.of(knowledge, targetDesignations));
         // Issue #161: the typed ship alerts, aggregated before they are projected, routed by the
         // station permission table, and delivered to seated crew and to crew standing aboard.
         ShipAlertReplicationHook shipAlertReplication = new ShipAlertReplicationHook(
