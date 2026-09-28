@@ -202,6 +202,20 @@ wait_for_client_line() {
     return 1
 }
 
+stop_for_client_failure() {
+    local detail="$1"
+    printf 'CLIENT_START_FAILURE=%s\n' "${detail}" >> "${summary_file}"
+    echo "FAIL: ${detail}" >&2
+    if [ -s "${client_log}" ]; then
+        echo "---- last 160 client-observer lines ----" >&2
+        tail -n 160 "${client_log}" >&2
+        echo "---- end client-observer lines ----" >&2
+    else
+        echo "The client observer did not write a log before the timeout." >&2
+    fi
+    echo "stop"
+}
+
 start_client() {
     command -v Xvfb >/dev/null 2>&1 || {
         echo "FAIL: Xvfb is required for the live client visual leg" >&2
@@ -311,9 +325,15 @@ PY
 
     # A real client must receive and render the impact—not merely decode model state. Position its
     # player within the broadcast radius, then hold a free camera over the target's DORSAL face.
-    start_client || { echo "stop"; return 0; }
-    wait_for_line "${player} joined the game" 180 || { echo "stop"; return 0; }
-    wait_for_client_line "SHIELD-BOUNDARY-OBSERVER joined" 120 || { echo "stop"; return 0; }
+    start_client || { stop_for_client_failure "could not start the real client observer"; return 0; }
+    # A first development-client launch is allowed the same 900-second connection window as the
+    # established two-ship client rigs.  The regular client smoke alone takes more than two
+    # minutes to boot on the self-hosted runner, so a three-minute cap can terminate a healthy
+    # client before its multiplayer handshake begins.
+    wait_for_line "${player} joined the game" 900 \
+        || { stop_for_client_failure "the real client did not join the server within 900 seconds"; return 0; }
+    wait_for_client_line "SHIELD-BOUNDARY-OBSERVER joined" 120 \
+        || { stop_for_client_failure "the joined client did not initialise the shield observer within 120 seconds"; return 0; }
     echo "op ${player}"
     echo "gamemode spectator ${player}"
     echo "tp ${player} ${twx} ${external_y} ${twz}"
@@ -430,6 +450,10 @@ fail() {
 }
 
 test "${gradle_status}" -eq 0 || fail "runServer exited with status ${gradle_status}"
+
+if grep -q '^CLIENT_START_FAILURE=' "${summary_file}"; then
+    fail "$(grep '^CLIENT_START_FAILURE=' "${summary_file}" | tail -1 | cut -d= -f2-)"
+fi
 
 visual_dir="${report_dir}/shield-boundary-tnt-visual"
 baseline_png="${client_dir}/screenshots/01-dorsal-before-tnt.png"
