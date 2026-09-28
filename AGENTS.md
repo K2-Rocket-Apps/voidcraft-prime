@@ -352,6 +352,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   asserts from the client's own `GRAVITYTOUR SAMPLE` lines that the player's feet stay on the deck
   in her frame and that the camera stands on her deck. It then removes both gravity generators and
   asserts the player is released. See [`docs/artificial-gravity.md`](docs/artificial-gravity.md).
+- `verification/cosco-program-tour/capture.sh` is the live check for the Cosco program's player-facing
+  pieces on the Endeavour. It opens the ship picker (ADR-0074) and rides a turbolift between two
+  `/setblock` pads and back (ADR-0075). It flies the Helm's throttle, NAV page and autopilot `goto`
+  (ADR-0077), then takes one more ride while she flies at speed, asserting the held rider lands on the
+  pad in her own frame (ADR-0079). Its README records the last run and one intermittent integrated-server
+  crash that is not yet explained.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.
