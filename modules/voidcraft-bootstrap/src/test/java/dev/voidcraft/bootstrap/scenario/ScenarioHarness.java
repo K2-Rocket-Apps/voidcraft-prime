@@ -216,7 +216,8 @@ final class ScenarioHarness {
             ScenarioHulls.ENGINEERING_CONSOLE, StationRoles.ENGINEERING,
             ScenarioHulls.DAMAGE_CONTROL_CONSOLE, StationRoles.DAMAGE_CONTROL,
             EndeavourHull.SCIENCE_CONSOLE, StationRoles.SCIENCE,
-            EndeavourHull.CAPTAIN_CONSOLE, StationRoles.CAPTAIN);
+            EndeavourHull.CAPTAIN_CONSOLE, StationRoles.CAPTAIN,
+            EndeavourHull.VIEWSCREEN_CONSOLE, StationRoles.VIEWSCREEN);
 
     static final Map<StationRole, ControlSharing> SHARING = Map.of(
             StationRoles.HELM, ControlSharing.EXCLUSIVE,
@@ -224,7 +225,8 @@ final class ScenarioHarness {
             StationRoles.ENGINEERING, ControlSharing.SHARED,
             StationRoles.DAMAGE_CONTROL, ControlSharing.SHARED,
             StationRoles.SCIENCE, ControlSharing.SHARED,
-            StationRoles.CAPTAIN, ControlSharing.EXCLUSIVE);
+            StationRoles.CAPTAIN, ControlSharing.EXCLUSIVE,
+            StationRoles.VIEWSCREEN, ControlSharing.SHARED);
 
     /**
      * Nobody stands in a scenario's ships: the crews hold server seats and have no bodies, so there
