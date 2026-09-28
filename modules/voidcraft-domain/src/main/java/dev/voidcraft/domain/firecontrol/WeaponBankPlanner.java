@@ -203,8 +203,8 @@ public final class WeaponBankPlanner {
             ModelVector direction = candidate.forward();
             if (aim == AimMode.DESIGNATION) {
                 ModelVector toTarget = target.orElseThrow().minus(candidate.muzzle());
-                if (toTarget.length() == 0.0
-                        || angleMilliDegrees(candidate.forward(), toTarget) > candidate.arcMilliDegrees()) {
+                ModelPoint aimPoint = target.orElseThrow();
+                if (!bears(candidate.muzzle(), candidate.forward(), candidate.arcMilliDegrees(), aimPoint)) {
                     refusals.add(new Refusal(candidate, FireRefusal.NOT_BEARING));
                     continue;
                 }
@@ -319,6 +319,30 @@ public final class WeaponBankPlanner {
 
     private static boolean operational(ComponentOperatingState state) {
         return state == ComponentOperatingState.OPERATIONAL || state == ComponentOperatingState.DEGRADED;
+    }
+
+    /**
+     * Whether a mount bears on a point: the line from its muzzle to the point lies within its arc of
+     * its facing. The one bearing rule the planner fires by and the readiness report counts by.
+     *
+     * @param muzzle the mount's cell centre, ship-local
+     * @param forward its facing, ship-local
+     * @param arcMilliDegrees its arc, in thousandths of a degree
+     * @param target the point, ship-local
+     * @return true when it bears
+     */
+    public static boolean bears(ModelPoint muzzle, ModelVector forward, int arcMilliDegrees, ModelPoint target) {
+        ModelVector toTarget = target.minus(muzzle);
+        return toTarget.length() > 0.0 && angleMilliDegrees(forward, toTarget) <= arcMilliDegrees;
+    }
+
+    /**
+     * The arc a tube bears within, in thousandths of a degree ({@value #TUBE_BEARING_DEGREES} degrees).
+     *
+     * @return the arc
+     */
+    public static int tubeArcMilliDegrees() {
+        return TUBE_BEARING_DEGREES * 1000;
     }
 
     /**

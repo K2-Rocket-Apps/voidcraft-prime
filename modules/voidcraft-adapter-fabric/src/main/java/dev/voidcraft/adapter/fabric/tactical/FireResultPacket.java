@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.tactical;
 
 import dev.voidcraft.contract.tactical.FireResultCodec;
 import dev.voidcraft.contract.tactical.FireResultProjection;
+import dev.voidcraft.model.firecontrol.WeaponBank;
 import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.network.FriendlyByteBuf;
@@ -22,11 +23,14 @@ public final class FireResultPacket {
     public static final ResourceLocation CHANNEL = new ResourceLocation("voidcraft", "fire_result");
 
     /**
-     * The largest encoded projection this channel carries: the version, the count, and every
-     * result at its fixed width. Four results are 165 bytes.
+     * The largest encoded projection this channel carries: the version, the count, every result at
+     * its fixed width, and a salvo naming all 24 banks (Issue #272, ADR-0071). Four results are 165
+     * bytes; the widest salvo adds 278, 443 in all.
      */
     public static final int MAX_ENCODED_BYTES =
-            4 + 1 + FireResultProjection.MAXIMUM_RESULTS * FireResultCodec.RESULT_BYTES;
+            4 + 1 + FireResultProjection.MAXIMUM_RESULTS * FireResultCodec.RESULT_BYTES
+                    + 1 + FireResultCodec.SALVO_HEADER_BYTES
+                    + WeaponBank.COUNT * FireResultCodec.SALVO_ROW_BYTES;
 
     private static final FireResultCodec CODEC = new FireResultCodec();
 

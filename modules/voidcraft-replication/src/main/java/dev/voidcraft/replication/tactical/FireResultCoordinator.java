@@ -74,8 +74,23 @@ public final class FireResultCoordinator {
      * @return how many deliveries were queued
      */
     public int publish(Map<ShipKey, List<Seat>> frame, Function<SessionKey, List<FireResult>> results, Sink sink) {
+        return publish(frame, results, seat -> java.util.Optional.empty(), sink);
+    }
+
+    /**
+     * Publishes one complete frame, with each seat's last bank fire (Issue #272, ADR-0071).
+     *
+     * @param frame every weapons-permitted, online seat, per ship
+     * @param results each seat's latest results, newest last
+     * @param salvos each seat's last bank fire
+     * @param sink the transport boundary
+     * @return how many deliveries were queued
+     */
+    public int publish(Map<ShipKey, List<Seat>> frame, Function<SessionKey, List<FireResult>> results,
+            Function<SessionKey, java.util.Optional<dev.voidcraft.model.firecontrol.SalvoResult>> salvos, Sink sink) {
         Objects.requireNonNull(frame, "frame");
         Objects.requireNonNull(results, "results");
+        Objects.requireNonNull(salvos, "salvos");
         Objects.requireNonNull(sink, "sink");
         Set<ObserverShip> retained = new LinkedHashSet<>();
         int published = 0;
@@ -91,9 +106,11 @@ public final class FireResultCoordinator {
                 FireResultProjection projection = new FireResultProjection(
                         held.size() > FireResultProjection.MAXIMUM_RESULTS
                                 ? held.subList(held.size() - FireResultProjection.MAXIMUM_RESULTS, held.size())
-                                : held);
+                                : held,
+                        salvos.apply(seat.session()));
                 FireResultProjection before = delivered.get(key);
-                if (projection.equals(before) || (before == null && projection.results().isEmpty())) {
+                if (projection.equals(before)
+                        || (before == null && projection.results().isEmpty() && projection.salvo().isEmpty())) {
                     continue;
                 }
                 if (sink.send(seat.observerId(), ship, projection)) {

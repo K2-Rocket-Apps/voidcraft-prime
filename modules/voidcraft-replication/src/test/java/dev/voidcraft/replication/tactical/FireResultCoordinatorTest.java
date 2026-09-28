@@ -6,13 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.contract.tactical.FireResultProjection;
 import dev.voidcraft.model.firecontrol.FireMount;
 import dev.voidcraft.model.firecontrol.FireRefusal;
+import dev.voidcraft.model.firecontrol.BankSelector;
 import dev.voidcraft.model.firecontrol.FireResult;
+import dev.voidcraft.model.firecontrol.SalvoResult;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.station.SessionKey;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -27,7 +30,8 @@ class FireResultCoordinatorTest {
     private final FireResultCoordinator.Sink sink = new FireResultCoordinator.Sink() {
         @Override
         public boolean send(long observerId, ShipKey ship, FireResultProjection projection) {
-            wire.add("send " + observerId + " " + projection.results().size());
+            wire.add("send " + observerId + " " + projection.results().size()
+                    + projection.salvo().map(salvo -> " salvo " + salvo.sequence()).orElse(""));
             return true;
         }
 
@@ -70,5 +74,25 @@ class FireResultCoordinatorTest {
         coordinator.disconnect(77L);
         assertEquals(1, publish(coordinator, true));
         assertTrue(wire.stream().filter(line -> line.startsWith("send")).count() == 2);
+    }
+
+    @Test
+    @DisplayName("a seat's last bank fire is delivered on its own, once, and a new one replaces it")
+    void salvoIsDeliveredChangeOnly() {
+        FireResultCoordinator coordinator = new FireResultCoordinator();
+        Map<SessionKey, SalvoResult> salvos = new HashMap<>();
+        Map<ShipKey, List<FireResultCoordinator.Seat>> frame =
+                Map.of(SHIP, List.of(new FireResultCoordinator.Seat(77L, SEAT)));
+        assertEquals(0, coordinator.publish(frame, seat -> List.of(),
+                seat -> Optional.ofNullable(salvos.get(seat)), sink), "nothing to say yet");
+        salvos.put(SEAT, SalvoResult.refused(3L, Optional.of(BankSelector.ALL_BEARING), FireRefusal.NO_DESIGNATION));
+        assertEquals(1, coordinator.publish(frame, seat -> List.of(),
+                seat -> Optional.ofNullable(salvos.get(seat)), sink), "a salvo with no single result is still news");
+        assertEquals(0, coordinator.publish(frame, seat -> List.of(),
+                seat -> Optional.ofNullable(salvos.get(seat)), sink));
+        salvos.put(SEAT, SalvoResult.refused(4L, Optional.of(BankSelector.ALL_BEARING), FireRefusal.NOT_AT_CONSOLE));
+        assertEquals(1, coordinator.publish(frame, seat -> List.of(),
+                seat -> Optional.ofNullable(salvos.get(seat)), sink));
+        assertEquals(List.of("send 77 0 salvo 3", "send 77 0 salvo 4"), wire);
     }
 }

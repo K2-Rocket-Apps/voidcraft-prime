@@ -1,5 +1,6 @@
 package dev.voidcraft.contract.tactical;
 
+import dev.voidcraft.model.firecontrol.WeaponBank;
 import java.util.List;
 import java.util.Objects;
 
@@ -22,13 +23,19 @@ import java.util.Objects;
  *
  * <p><b>It is bounded.</b> Each list has a ceiling, and a hull with more mounts than that reports
  * the excess as a count rather than growing the packet — the rule {@code BridgeReadoutProjection}
- * applies to its crew roster. The rows carried are the first in the hull's own mount order, so slot
- * one, the mount the console's fire control commands, is always among them.
+ * applies to its crew roster. The rows carried are the first in the order below — bearing mounts,
+ * then the hull's own mount order — so with no target, slot one, the mount the console's fire
+ * control commands, is always among them.
  *
  * <p><b>It is display-quantised.</b> Heat and capacitor charge ride in the projector's own
  * {@link #DISPLAY_STEP_PERMILLE} steps and cooldowns in whole seconds, so a mount cooling at one
  * heat unit a tick is not a packet a tick: change-only delivery compares these values, and they
  * change at the rate a console can show a change.
+ *
+ * <p><b>Bearing first</b> (version 2). The weapon and launcher rows are the mounts bearing on this
+ * seat's target first, then the rest, each group in slot order: the rows a report can carry are the
+ * ones a gunner is about to fire. So a report is per seat, not per hull, whenever a seat has a
+ * target; the bank rows count the whole hull whatever rows were carried.
  *
  * @param weapons this hull's energy-weapon mounts, in mount order, at most {@link #MAXIMUM_WEAPONS}
  * @param omittedWeapons mounts beyond {@link #MAXIMUM_WEAPONS} this report did not carry
@@ -38,6 +45,11 @@ import java.util.Objects;
  *     {@link #MAXIMUM_POINT_DEFENSE}
  * @param omittedPointDefense point-defense mounts beyond {@link #MAXIMUM_POINT_DEFENSE} this report
  *     did not carry
+ * @param targetKnown whether this seat holds a designation the server could solve for, so that
+ *     every {@code bearing} flag and bank count means something (Issue #272, ADR-0071); when false
+ *     nothing bears
+ * @param banks every non-empty weapon bank on the hull, in bank-index order, at most
+ *     {@link WeaponBank#COUNT}
  */
 public record TacticalReadinessProjection(
         List<WeaponMountReadiness> weapons,
@@ -45,7 +57,9 @@ public record TacticalReadinessProjection(
         List<LauncherReadiness> launchers,
         int omittedLaunchers,
         List<PointDefenseMountReadiness> pointDefense,
-        int omittedPointDefense) {
+        int omittedPointDefense,
+        boolean targetKnown,
+        List<BankReadiness> banks) {
 
     /** The most weapon rows one report carries. */
     public static final int MAXIMUM_WEAPONS = 16;
@@ -75,9 +89,22 @@ public record TacticalReadinessProjection(
         Objects.requireNonNull(weapons, "weapons");
         Objects.requireNonNull(launchers, "launchers");
         Objects.requireNonNull(pointDefense, "pointDefense");
+        Objects.requireNonNull(banks, "banks");
         weapons = List.copyOf(weapons);
         launchers = List.copyOf(launchers);
         pointDefense = List.copyOf(pointDefense);
+        banks = List.copyOf(banks);
+        requireRange(banks.size(), 0, WeaponBank.COUNT, "bank rows");
+        for (int index = 1; index < banks.size(); index++) {
+            if (banks.get(index).bank().index() <= banks.get(index - 1).bank().index()) {
+                throw new IllegalArgumentException("bank rows must be unique and in bank order");
+            }
+        }
+        if (!targetKnown && (weapons.stream().anyMatch(WeaponMountReadiness::bearing)
+                || launchers.stream().anyMatch(LauncherReadiness::bearing)
+                || banks.stream().anyMatch(bank -> bank.bearing() > 0))) {
+            throw new IllegalArgumentException("nothing bears on a target the seat does not hold");
+        }
         requireRange(weapons.size(), 0, MAXIMUM_WEAPONS, "weapon rows");
         requireRange(launchers.size(), 0, MAXIMUM_LAUNCHERS, "launcher rows");
         requireRange(pointDefense.size(), 0, MAXIMUM_POINT_DEFENSE, "point-defense rows");
@@ -89,10 +116,34 @@ public record TacticalReadinessProjection(
                 || omittedPointDefense > 0 && pointDefense.size() < MAXIMUM_POINT_DEFENSE) {
             throw new IllegalArgumentException("a list only omits rows once it is full");
         }
-        requireAscending(weapons.stream().mapToInt(WeaponMountReadiness::slot).toArray(), "weapon");
-        requireAscending(launchers.stream().mapToInt(LauncherReadiness::slot).toArray(), "launcher");
+        requireBearingFirst(weapons.stream().mapToInt(WeaponMountReadiness::slot).toArray(),
+                weapons.stream().map(WeaponMountReadiness::bearing).toList(), "weapon");
+        requireBearingFirst(launchers.stream().mapToInt(LauncherReadiness::slot).toArray(),
+                launchers.stream().map(LauncherReadiness::bearing).toList(), "launcher");
         requireAscending(
                 pointDefense.stream().mapToInt(PointDefenseMountReadiness::slot).toArray(), "point-defense");
+    }
+
+    /**
+     * A report with no target and no bank rows, as a pre-bank report described a hull. Kept for
+     * fixtures that exercise only the mount rows.
+     *
+     * @param weapons the weapon rows, in slot order
+     * @param omittedWeapons weapon rows not carried
+     * @param launchers the launcher rows, in slot order
+     * @param omittedLaunchers launcher rows not carried
+     * @param pointDefense the point-defense rows, in slot order
+     * @param omittedPointDefense point-defense rows not carried
+     */
+    public TacticalReadinessProjection(
+            List<WeaponMountReadiness> weapons,
+            int omittedWeapons,
+            List<LauncherReadiness> launchers,
+            int omittedLaunchers,
+            List<PointDefenseMountReadiness> pointDefense,
+            int omittedPointDefense) {
+        this(weapons, omittedWeapons, launchers, omittedLaunchers, pointDefense, omittedPointDefense, false,
+                List.of());
     }
 
     /**
@@ -102,6 +153,37 @@ public record TacticalReadinessProjection(
      */
     public static TacticalReadinessProjection unarmed() {
         return new TacticalReadinessProjection(List.of(), 0, List.of(), 0, List.of(), 0);
+    }
+
+    /**
+     * One bank's row, when the hull has that bank.
+     *
+     * @param bank the bank
+     * @return its row
+     */
+    public java.util.Optional<BankReadiness> bank(WeaponBank bank) {
+        for (BankReadiness row : banks) {
+            if (row.bank().equals(bank)) {
+                return java.util.Optional.of(row);
+            }
+        }
+        return java.util.Optional.empty();
+    }
+
+    private static void requireBearingFirst(int[] slots, List<Boolean> bearing, String what) {
+        for (int index = 1; index < slots.length; index++) {
+            boolean before = bearing.get(index - 1);
+            boolean after = bearing.get(index);
+            if (after && !before) {
+                throw new IllegalArgumentException(what + " rows must list the bearing mounts first");
+            }
+            if (before == after && slots[index] <= slots[index - 1]) {
+                throw new IllegalArgumentException(what + " slots must be unique and ascending within each group");
+            }
+        }
+        if (java.util.Arrays.stream(slots).distinct().count() != slots.length) {
+            throw new IllegalArgumentException(what + " slots must be unique");
+        }
     }
 
     static void requireRange(int value, int minimum, int maximum, String name) {

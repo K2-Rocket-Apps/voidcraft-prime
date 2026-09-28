@@ -1142,7 +1142,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         BridgeReadoutReplicationHook bridgeReadouts = new BridgeReadoutReplicationHook(
                 server, ships, stationProtocol, bridgeAlerts, helm, registry, reactors, stations,
                 shields, hazards, repairs, shieldPower, allocation, shipSystems,
-                Optional.of(decompression), breachCells, Optional.of(shipConditions));
+                Optional.of(decompression), breachCells, Optional.of(shipConditions), seatAim);
         // Issue #161: the typed ship alerts, aggregated before they are projected, routed by the
         // station permission table, and delivered to seated crew and to crew standing aboard.
         ShipAlertReplicationHook shipAlertReplication = new ShipAlertReplicationHook(

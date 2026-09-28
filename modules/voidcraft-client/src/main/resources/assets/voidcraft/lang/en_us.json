@@ -547,6 +547,7 @@
   "voidcraft.tactical.weapons.capacitor": "Cap",
   "voidcraft.tactical.weapon_kind.beam": "beam",
   "voidcraft.tactical.weapon_kind.spinal": "spin",
+  "voidcraft.tactical.weapon_kind.phaser_array": "phsr",
   "voidcraft.tactical.status.ready": "READY",
   "voidcraft.tactical.status.cycling": "CYCLE %ss",
   "voidcraft.tactical.status.charging": "CHARGE",

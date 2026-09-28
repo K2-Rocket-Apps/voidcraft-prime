@@ -2,14 +2,22 @@ package dev.voidcraft.contract.tactical;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.firecontrol.BankFamily;
+import dev.voidcraft.model.firecontrol.BankSector;
+import dev.voidcraft.model.firecontrol.BankSelector;
 import dev.voidcraft.model.firecontrol.FireMount;
 import dev.voidcraft.model.firecontrol.FireOutcome;
 import dev.voidcraft.model.firecontrol.FireRefusal;
 import dev.voidcraft.model.firecontrol.FireResult;
 import dev.voidcraft.model.firecontrol.FireTargetRelation;
+import dev.voidcraft.model.firecontrol.SalvoCount;
+import dev.voidcraft.model.firecontrol.SalvoResult;
+import dev.voidcraft.model.firecontrol.WeaponBank;
 import dev.voidcraft.model.sensor.ContactToken;
 import dev.voidcraft.model.shield.ShieldRegion;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -53,9 +61,91 @@ class FireResultCodecTest {
     @Test
     @DisplayName("each result costs its documented fixed width, so a full projection is bounded")
     void widthIsFixed() {
-        assertEquals(4 + 1, codec.encode(new FireResultProjection(List.of())).length);
-        assertEquals(4 + 1 + 4 * FireResultCodec.RESULT_BYTES, codec.encode(new FireResultProjection(
+        assertEquals(4 + 1 + 1, codec.encode(new FireResultProjection(List.of())).length);
+        assertEquals(4 + 1 + 4 * FireResultCodec.RESULT_BYTES + 1, codec.encode(new FireResultProjection(
                 List.of(shieldHit(), miss(), hull(), shieldHit()))).length);
+        // The widest salvo a seat can be owed names all 24 banks: it stays a few hundred bytes.
+        List<SalvoResult.Bank> rows = new ArrayList<>();
+        for (WeaponBank bank : WeaponBank.all()) {
+            rows.add(SalvoResult.Bank.empty(bank).plus(SalvoCount.FIRED));
+        }
+        SalvoResult widest = new SalvoResult(9L, Optional.of(BankSelector.ALL_BEARING), Optional.empty(), rows);
+        int bytes = codec.encode(new FireResultProjection(List.of(shieldHit(), miss(), hull(), shieldHit()),
+                Optional.of(widest))).length;
+        assertEquals(4 + 1 + 4 * FireResultCodec.RESULT_BYTES + 1 + FireResultCodec.SALVO_HEADER_BYTES
+                + WeaponBank.COUNT * FireResultCodec.SALVO_ROW_BYTES, bytes);
+        assertTrue(bytes < 512, "the widest fire-result delivery stays under half a kilobyte: " + bytes);
+    }
+
+    static SalvoResult salvo(BankSelector selector) {
+        WeaponBank port = new WeaponBank(BankFamily.PHASER, BankSector.PORT);
+        WeaponBank bow = new WeaponBank(BankFamily.LAUNCHER, BankSector.BOW);
+        SalvoResult.Bank phasers = SalvoResult.Bank.empty(port).plus(SalvoCount.FIRED).plus(SalvoCount.FIRED)
+                .plus(SalvoCount.HIT).plus(SalvoCount.OWN_HULL).plus(SalvoCount.COOLING);
+        SalvoResult.Bank tubes = SalvoResult.Bank.empty(bow).plus(SalvoCount.RELOADING).plus(SalvoCount.NOT_BEARING);
+        List<SalvoResult.Bank> rows = port.index() < bow.index() ? List.of(phasers, tubes) : List.of(tubes, phasers);
+        return new SalvoResult(77L, Optional.of(selector), Optional.empty(), rows);
+    }
+
+    @Test
+    @DisplayName("a seat's last bank fire survives the wire under every selector, and a refused one too")
+    void salvoRoundTrips() {
+        List<BankSelector> selectors = List.of(
+                BankSelector.ALL_BEARING,
+                new BankSelector.Family(BankFamily.LAUNCHER),
+                new BankSelector.Bank(new WeaponBank(BankFamily.SPINAL, BankSector.VENTRAL)),
+                new BankSelector.Mount(FireMount.LAUNCHER, 16),
+                new BankSelector.Mount(FireMount.WEAPON, 255));
+        for (BankSelector selector : selectors) {
+            FireResultProjection projection = new FireResultProjection(List.of(miss()), Optional.of(salvo(selector)));
+            assertEquals(projection, codec.decode(codec.encode(projection)), selector.toString());
+        }
+        FireResultProjection refused = new FireResultProjection(List.of(), Optional.of(
+                SalvoResult.refused(5L, Optional.empty(), FireRefusal.NOT_AT_CONSOLE)));
+        assertEquals(refused, codec.decode(codec.encode(refused)));
+        FireResultProjection noTarget = new FireResultProjection(List.of(), Optional.of(SalvoResult.refused(
+                6L, Optional.of(BankSelector.ALL_BEARING), FireRefusal.NO_DESIGNATION)));
+        assertEquals(noTarget, codec.decode(codec.encode(noTarget)));
+    }
+
+    @Test
+    @DisplayName("a salvo with an unknown selector, an impossible count or banks out of order is refused")
+    void malformedSalvoIsRefused() {
+        byte[] good = codec.encode(new FireResultProjection(List.of(), Optional.of(salvo(BankSelector.ALL_BEARING))));
+        int salvoAt = 4 + 1 + 1;
+        byte[] kind = good.clone();
+        kind[salvoAt + 8] = 9;
+        assertThrows(MalformedFireResultException.class, () -> codec.decode(kind));
+
+        byte[] argument = good.clone();
+        argument[salvoAt + 8 + 2] = 1;
+        assertThrows(MalformedFireResultException.class, () -> codec.decode(argument), "all-bearing takes none");
+
+        byte[] rowCount = good.clone();
+        rowCount[salvoAt + 12] = (byte) (WeaponBank.COUNT + 1);
+        assertThrows(MalformedFireResultException.class, () -> codec.decode(rowCount));
+
+        int firstRow = salvoAt + FireResultCodec.SALVO_HEADER_BYTES;
+        byte[] order = good.clone();
+        order[firstRow + FireResultCodec.SALVO_ROW_BYTES] = order[firstRow];
+        assertThrows(MalformedFireResultException.class, () -> codec.decode(order), "duplicate bank");
+
+        byte[] hits = good.clone();
+        hits[firstRow + 1 + SalvoCount.HIT.ordinal()] = (byte) 200;
+        assertThrows(MalformedFireResultException.class, () -> codec.decode(hits), "more hits than shots");
+
+        byte[] bankIndex = good.clone();
+        bankIndex[firstRow] = (byte) WeaponBank.COUNT;
+        assertThrows(MalformedFireResultException.class, () -> codec.decode(bankIndex));
+
+        byte[] flag = codec.encode(new FireResultProjection(List.of()));
+        flag[flag.length - 1] = 2;
+        assertThrows(MalformedFireResultException.class, () -> codec.decode(flag));
+
+        byte[] refusedWithRows = good.clone();
+        refusedWithRows[salvoAt + 11] = (byte) (FireRefusal.NO_DESIGNATION.ordinal() + 1);
+        assertThrows(MalformedFireResultException.class, () -> codec.decode(refusedWithRows),
+                "a refused salvo considered no mount");
     }
 
     @Test
@@ -79,6 +169,8 @@ class FireResultCodecTest {
         faceless[4 + 1 + 8 + 1 + 1 + 1 + 1 + 2 + 1 + 8] = 0;
         assertThrows(MalformedFireResultException.class, () -> codec.decode(faceless));
 
+        // Version 1, which carried no salvo, is refused rather than guessed at; so is a truncated tail.
+        assertThrows(MalformedFireResultException.class, () -> codec.decode(new byte[] {0, 0, 0, 1, 0}));
         assertThrows(MalformedFireResultException.class, () -> codec.decode(new byte[] {0, 0, 0, 2, 0}));
     }
 

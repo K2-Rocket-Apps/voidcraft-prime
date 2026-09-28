@@ -3,6 +3,10 @@ package dev.voidcraft.contract.tactical;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.firecontrol.BankFamily;
+import dev.voidcraft.model.firecontrol.BankSector;
+import dev.voidcraft.model.firecontrol.WeaponBank;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.List;
@@ -106,6 +110,79 @@ class TacticalReadinessCodecTest {
         byte[] encoded = codec.encode(report);
         // version(4) weapons(1+2) launchers(1+2) pd count(1)+omitted(2) slot(2) mode(1) -> operational at 16
         encoded[16] = 2;
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(encoded));
+    }
+
+    /** version(4) weapons(1+2) launchers(1+2) pd(1+2) target(1) bank count(1): the first bank row. */
+    private static final int FIRST_BANK_ROW = 4 + 3 + 3 + 3 + 1 + 1;
+
+    private static TacticalReadinessProjection oneBank() {
+        return new TacticalReadinessProjection(List.of(), 0, List.of(), 0, List.of(), 0, true, List.of(
+                new BankReadiness(new WeaponBank(BankFamily.LAUNCHER, BankSector.DORSAL), 6, 4, 3, 2,
+                        ComponentGrade.CAPITAL, BankHold.RELOADING, 350, 12, 9)));
+    }
+
+    @Test
+    @DisplayName("version 2: a mount row's class, sector and bearing ride in one byte at the row's end")
+    void placementByteLayout() {
+        TacticalReadinessProjection report = new TacticalReadinessProjection(List.of(
+                TacticalReadinessFixtures.phaser(4, ComponentGrade.CAPITAL, BankSector.STARBOARD, true)), 0,
+                List.of(), 0, List.of(), 0, true, List.of());
+        byte[] encoded = codec.encode(report);
+        // version(4) count(1) omitted(2) slot(2) kind(1) blocking(1) capacitor(2) shot(2) power(1) alarm(1)
+        // heat(2) cooldown(2) -> placement at 21
+        int placement = encoded[21] & 0xFF;
+        assertEquals(ComponentGrade.CAPITAL.ordinal() | BankSector.STARBOARD.ordinal() << 2 | 1 << 5, placement);
+        assertEquals(report, codec.decode(encoded));
+        encoded[21] = (byte) (placement | 1 << 6);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(encoded), "unknown bits");
+        encoded[21] = (byte) (3 | BankSector.STARBOARD.ordinal() << 2);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(encoded), "no fourth class");
+        encoded[21] = (byte) (7 << 2);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(encoded), "no eighth sector");
+    }
+
+    @Test
+    @DisplayName("version 2: a bank row is nine fixed bytes and every one of them is checked")
+    void bankRowLayout() {
+        byte[] encoded = codec.encode(oneBank());
+        assertEquals(FIRST_BANK_ROW + TacticalReadinessCodec.BANK_ROW_BYTES, encoded.length);
+        assertEquals(oneBank(), codec.decode(encoded));
+        assertEquals(new WeaponBank(BankFamily.LAUNCHER, BankSector.DORSAL).index(), encoded[FIRST_BANK_ROW]);
+        assertEquals(350 / TacticalReadinessProjection.DISPLAY_STEP_PERMILLE, encoded[FIRST_BANK_ROW + 6]);
+
+        byte[] index = encoded.clone();
+        index[FIRST_BANK_ROW] = (byte) WeaponBank.COUNT;
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(index), "no 25th bank");
+        byte[] packed = encoded.clone();
+        packed[FIRST_BANK_ROW + 5] = (byte) (packed[FIRST_BANK_ROW + 5] | 1 << 5);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(packed), "unknown bits");
+        byte[] hold = encoded.clone();
+        hold[FIRST_BANK_ROW + 5] = (byte) (ComponentGrade.CAPITAL.ordinal() | 7 << 2);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(hold), "no eighth hold");
+        byte[] ready = encoded.clone();
+        ready[FIRST_BANK_ROW + 2] = 7;
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(ready), "more ready than mounts");
+        byte[] heat = encoded.clone();
+        heat[FIRST_BANK_ROW + 6] = (byte) 41;
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(heat), "past the heat cap");
+        byte[] count = encoded.clone();
+        count[FIRST_BANK_ROW - 1] = (byte) (WeaponBank.COUNT + 1);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(count), "past 24 banks");
+        byte[] flag = encoded.clone();
+        flag[FIRST_BANK_ROW - 2] = 2;
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(flag), "target flag");
+        byte[] untargeted = encoded.clone();
+        untargeted[FIRST_BANK_ROW - 2] = 0;
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(untargeted),
+                "a bank bearing on a target the seat does not hold");
+    }
+
+    @Test
+    @DisplayName("version 1 is refused rather than read as a report with no banks")
+    void versionOneRefused() {
+        byte[] encoded = codec.encode(TacticalReadinessProjection.unarmed());
+        ByteBuffer.wrap(encoded).putInt(0, 1);
         assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(encoded));
     }
 }

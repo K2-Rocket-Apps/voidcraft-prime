@@ -7,14 +7,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.adapter.fabric.tactical.FireResultPacket;
 import dev.voidcraft.contract.tactical.FireResultCodec;
 import dev.voidcraft.contract.tactical.FireResultProjection;
+import dev.voidcraft.model.firecontrol.BankSelector;
 import dev.voidcraft.model.firecontrol.FireMount;
 import dev.voidcraft.model.firecontrol.FireOutcome;
 import dev.voidcraft.model.firecontrol.FireRefusal;
 import dev.voidcraft.model.firecontrol.FireResult;
 import dev.voidcraft.model.firecontrol.FireTargetRelation;
+import dev.voidcraft.model.firecontrol.SalvoResult;
+import dev.voidcraft.model.firecontrol.WeaponBank;
 import dev.voidcraft.model.sensor.ContactToken;
 import dev.voidcraft.model.shield.ShieldRegion;
 import io.netty.buffer.Unpooled;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.network.FriendlyByteBuf;
@@ -49,8 +53,14 @@ class FireResultPacketTest {
     @Test
     @DisplayName("the widest projection fits the channel's byte bound, and trailing bytes are refused")
     void boundedAndStrict() {
-        FireResultProjection widest = new FireResultProjection(List.of(hit(), hit(), hit(), hit()));
-        assertTrue(new FireResultCodec().encode(widest).length <= FireResultPacket.MAX_ENCODED_BYTES);
+        List<SalvoResult.Bank> banks = new ArrayList<>();
+        for (WeaponBank bank : WeaponBank.all()) {
+            banks.add(SalvoResult.Bank.empty(bank));
+        }
+        FireResultProjection widest = new FireResultProjection(List.of(hit(), hit(), hit(), hit()),
+                Optional.of(new SalvoResult(8L, Optional.of(BankSelector.ALL_BEARING), Optional.empty(), banks)));
+        assertEquals(FireResultPacket.MAX_ENCODED_BYTES, new FireResultCodec().encode(widest).length,
+                "the bound is exactly the widest projection, a salvo naming every bank included");
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         FireResultPacket.write(buf, FireResultPacket.Payload.results(1L, widest));
         buf.writeByte(0);

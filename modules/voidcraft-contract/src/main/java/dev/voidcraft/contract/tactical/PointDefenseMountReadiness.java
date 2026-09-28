@@ -1,5 +1,6 @@
 package dev.voidcraft.contract.tactical;
 
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.pointdefense.PointDefenseMode;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import java.util.Objects;
@@ -20,6 +21,7 @@ import java.util.Objects;
  * @param power what the power network did for this mount this tick
  * @param alarm the mount's thermal alarm level
  * @param heatPermille heat over the tripping threshold, 0 to {@link TacticalReadinessProjection#MAXIMUM_HEAT_PERMILLE}
+ * @param grade the mount's class (Issue #271); a light mount has no manual mode
  */
 public record PointDefenseMountReadiness(
         int slot,
@@ -28,13 +30,31 @@ public record PointDefenseMountReadiness(
         boolean engaging,
         PowerFeed power,
         ThermalAlarmLevel alarm,
-        int heatPermille) {
+        int heatPermille,
+        ComponentGrade grade) {
 
     public PointDefenseMountReadiness {
         Objects.requireNonNull(mode, "mode");
         Objects.requireNonNull(power, "power");
         Objects.requireNonNull(alarm, "alarm");
+        Objects.requireNonNull(grade, "grade");
         TacticalReadinessProjection.requireSlot(slot);
         TacticalReadinessProjection.requireHeat(heatPermille);
+    }
+
+    /**
+     * A standard mount's row, as a pre-class report described it. Kept for fixtures.
+     *
+     * @param slot the mount's slot
+     * @param mode how it is set
+     * @param operational whether it can engage
+     * @param engaging whether it engaged within its last cycle
+     * @param power what the network did for it
+     * @param alarm its thermal alarm
+     * @param heatPermille its heat
+     */
+    public PointDefenseMountReadiness(int slot, PointDefenseMode mode, boolean operational, boolean engaging,
+            PowerFeed power, ThermalAlarmLevel alarm, int heatPermille) {
+        this(slot, mode, operational, engaging, power, alarm, heatPermille, ComponentGrade.STANDARD);
     }
 }
