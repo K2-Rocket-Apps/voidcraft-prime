@@ -58,6 +58,17 @@ public final class TurboliftGateway {
     static final double STANDING_MARGIN = 0.5;
     /** How far above the pad's top a rider's feet may be (a jump) and still be standing on it. */
     static final double STANDING_HEIGHT = 1.5;
+    /**
+     * How far behind her the server's record of a rider may trail while she is under way.
+     *
+     * <p>A client places its player through its own copy of her transform, which trails the server's
+     * by a few ticks. Measured live at 28 m/s, the rider appeared 3.6 m aft of the pad they stood
+     * on. The allowance is swept only along her direction of travel, where that trail lies: across
+     * her deck and up through her hull the rule stays as tight as at rest.
+     */
+    static final double STANDING_LAG_SECONDS = 0.25;
+    /** How many points of the lag window the standing box is tried at. */
+    static final int STANDING_LAG_STEPS = 10;
     /** How high above the destination pad's top the rider's feet are put, to land rather than clip. */
     static final double ARRIVAL_CLEARANCE = 0.05;
     /** How many riders' last ride is remembered before the stale ones are forgotten. */
@@ -207,15 +218,33 @@ public final class TurboliftGateway {
         // Distance alone is not being in the car: from the hull over a pad, or the far side of a
         // wall beside it, a stranger is within reach, and a ride from there would carry them past
         // every airlock and bulkhead between them and any deck (ADR-0049).
-        return standing(frame.orElseThrow(), site.cell(), rider.eye(), rider.eyeHeight()) ? Optional.empty()
-                : Optional.of(TurboliftFault.OUT_OF_REACH);
+        ShipFrame live = frame.orElseThrow();
+        ModelPoint localEye = live.toModel(rider.eye());
+        ModelPoint feet = new ModelPoint(localEye.x(), localEye.y() - rider.eyeHeight() / live.scale(),
+                localEye.z());
+        // Where her own motion over the lag window carries a point, in her frame.
+        ModelPoint trail = state.kinematicsOf(site.ship()).isAvailable()
+                ? trailOf(live, rider.eye(), localEye,
+                        state.kinematicsOf(site.ship()).orElseThrow().linearVelocityMetresPerSecond())
+                : ModelPoint.ORIGIN;
+        for (int step = 0; step <= STANDING_LAG_STEPS; step++) {
+            double share = (double) step / STANDING_LAG_STEPS;
+            if (standing(site.cell(), feet.x() + trail.x() * share, feet.y() + trail.y() * share,
+                    feet.z() + trail.z() * share)) {
+                return Optional.empty();
+            }
+        }
+        return Optional.of(TurboliftFault.OUT_OF_REACH);
     }
 
-    private static boolean standing(ShipFrame frame, BlockCell pad, WorldPoint eye, double eyeHeight) {
-        ModelPoint localEye = frame.toModel(eye);
-        double feetX = localEye.x();
-        double feetY = localEye.y() - eyeHeight / frame.scale();
-        double feetZ = localEye.z();
+    private static ModelPoint trailOf(ShipFrame frame, WorldPoint eye, ModelPoint localEye,
+            dev.voidcraft.model.space.WorldVector velocity) {
+        ModelPoint ahead = frame.toModel(new WorldPoint(eye.x() + velocity.x() * STANDING_LAG_SECONDS,
+                eye.y() + velocity.y() * STANDING_LAG_SECONDS, eye.z() + velocity.z() * STANDING_LAG_SECONDS));
+        return new ModelPoint(ahead.x() - localEye.x(), ahead.y() - localEye.y(), ahead.z() - localEye.z());
+    }
+
+    private static boolean standing(BlockCell pad, double feetX, double feetY, double feetZ) {
         double top = pad.y() + 1.0;
         return feetX >= pad.x() - STANDING_MARGIN && feetX <= pad.x() + 1.0 + STANDING_MARGIN
                 && feetZ >= pad.z() - STANDING_MARGIN && feetZ <= pad.z() + 1.0 + STANDING_MARGIN

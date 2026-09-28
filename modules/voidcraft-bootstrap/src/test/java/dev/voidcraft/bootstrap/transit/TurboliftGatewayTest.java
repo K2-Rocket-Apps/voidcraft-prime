@@ -319,4 +319,31 @@ class TurboliftGatewayTest {
                 .mapToInt(pad -> Math.abs(pad.y() - middle.y())).min().orElseThrow();
         assertTrue(nearestLeftOff >= farthest, "a nearer deck was dropped for a farther one");
     }
+
+    @Test
+    void underWayTheServersTrailingRecordOfTheRiderIsAllowedAlongHerTravelOnly() {
+        // She flies bow-first (+Z in her frame) at 28 m/s. A client places its player through its own
+        // copy of her transform, a few ticks behind the server's, so the server sees the rider aft of
+        // the pad they are standing on: 3.6 m, measured live.
+        WorldPoint bowPoint = world.frameOf(ship).toWorld(new ModelPoint(8.5, 21.0, 30.0));
+        WorldPoint sternPoint = world.frameOf(ship).toWorld(new ModelPoint(8.5, 21.0, 0.0));
+        double length = Math.sqrt(Math.pow(bowPoint.x() - sternPoint.x(), 2)
+                + Math.pow(bowPoint.y() - sternPoint.y(), 2) + Math.pow(bowPoint.z() - sternPoint.z(), 2));
+        double speed = 28.0;
+        world.setVelocities(ship, new dev.voidcraft.model.space.WorldVector(
+                (bowPoint.x() - sternPoint.x()) / length * speed, (bowPoint.y() - sternPoint.y()) / length * speed,
+                (bowPoint.z() - sternPoint.z()) / length * speed), new dev.voidcraft.model.space.WorldVector(0, 0, 0));
+
+        riderFeet = new ModelPoint(BRIDGE.x() + 0.5, BRIDGE.y() + 1.0, BRIDGE.z() + 0.5 - 3.6);
+        assertTrue(gateway.standingOn(rider(), FakeShipWorld.OVERWORLD, BRIDGE), "trailing aft, along her travel");
+
+        riderFeet = new ModelPoint(BRIDGE.x() + 0.5, BRIDGE.y() + 1.0, BRIDGE.z() + 0.5 + 3.6);
+        assertFalse(gateway.standingOn(rider(), FakeShipWorld.OVERWORLD, BRIDGE), "ahead of the pad is not a lag");
+
+        riderFeet = new ModelPoint(BRIDGE.x() + 0.5 + 3.6, BRIDGE.y() + 1.0, BRIDGE.z() + 0.5);
+        assertFalse(gateway.standingOn(rider(), FakeShipWorld.OVERWORLD, BRIDGE), "beside it stays refused");
+
+        riderFeet = new ModelPoint(BRIDGE.x() + 0.5, BRIDGE.y() + 4.0, BRIDGE.z() + 0.5 - 3.6);
+        assertFalse(gateway.standingOn(rider(), FakeShipWorld.OVERWORLD, BRIDGE), "on the hull above stays refused");
+    }
 }

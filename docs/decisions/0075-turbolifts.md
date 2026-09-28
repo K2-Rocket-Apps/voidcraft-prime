@@ -66,7 +66,7 @@ ride depends on, from authoritative state, when the ride is asked for:
 |---|---|
 | The pad used is an in-service pad of an active ship | `NOT_A_PAD` |
 | The rider is within 4.5 m of it, by the ship's own proximity verdict | `OUT_OF_REACH` |
-| The rider's feet are on its top, in the ship's own frame: within 0.5 m of the pad's cell across the deck and 0.5 m below to 1.5 m above its top, found from the server's record of their eye along her down (`TurboliftRider`) | `OUT_OF_REACH` |
+| The rider's feet are on its top, in the ship's own frame: within 0.5 m of the pad's cell across the deck and 0.5 m below to 1.5 m above its top, found from the server's record of their eye along her down (`TurboliftRider`). Under way, the box is also tried up to 0.25 s of her own travel back, because a client places its player through its copy of her transform, which trails the server's (measured live: 3.6 m aft at 28 m/s). That allowance lies only along her velocity, so across her deck and up through her hull the rule stays as tight as at rest | `OUT_OF_REACH` |
 | The destination is not the pad itself | `SAME_PAD` |
 | The destination is a pad of *this* ship; another ship's key is never a destination | `UNKNOWN_DESTINATION` |
 | The destination is still in service | `DESTINATION_OUT_OF_SERVICE` |

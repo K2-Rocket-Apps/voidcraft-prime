@@ -301,7 +301,10 @@ public final class FeatureTour {
         add("stand-bridge-pad-again", 40, () -> stand(client,
                 new double[] {BRIDGE_PAD[0] + 0.5, 2.0, BRIDGE_PAD[2] + 0.5},
                 new double[] {BRIDGE_PAD[0] + 0.5, 1.5, BRIDGE_PAD[2] + 2.5}));
-        add("helm-forward", 180, () -> command(client, "voidcraftdev helm here forward"));
+        add("helm-forward", 1, () -> command(client, "voidcraftdev helm here forward"));
+        for (int i = 0; i < 18; i++) {
+            add("accelerating", 10, () -> drift(client, "accelerating", BRIDGE_PAD));
+        }
         add("use-bridge-pad-underway", 30, () -> use(client, BRIDGE_PAD, Direction.UP));
         add("ride-aft-underway", 30, () -> {
             speed(client, "before-underway-ride");
@@ -313,6 +316,21 @@ public final class FeatureTour {
             grab(client, "12-arrived-underway");
         });
         add("helm-stop", 20, () -> command(client, "voidcraftdev helm here stop"));
+    }
+
+    /** Where the field holds the rider's feet on her deck while she accelerates, and why they moved. */
+    private static void drift(Minecraft client, String label, int[] pad) {
+        Optional<Vector3d> velocity = VsClientShipTransforms.worldVelocityAt(client.level, endeavourId,
+                client.player.getX(), client.player.getEyeY(), client.player.getZ());
+        String feet = dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient.status()
+                .map(held -> String.format(Locale.ROOT, "feet=(%.2f,%.2f,%.2f) onGround=%s",
+                        held.feetX() - originX, held.feetY() - originY, held.feetZ() - originZ, held.onGround()))
+                .orElse("not-held");
+        LOGGER.info("{} DRIFT {} speed={} {} padCentre=({},{}) serverMoves={} boardings={}", TAG, label,
+                velocity.map(v -> String.format(Locale.ROOT, "%.2f", v.length())).orElse("?"), feet,
+                pad[0] + 0.5, pad[2] + 0.5,
+                dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient.serverMoves(),
+                dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient.boardings());
     }
 
     private static void speed(Minecraft client, String label) {
