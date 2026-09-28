@@ -9,8 +9,11 @@ import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.bridge.ConsoleRowFlow;
 import dev.voidcraft.client.bridge.ConsoleSpacing;
+import dev.voidcraft.client.bridge.ConsoleSelectorLayout;
 import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.client.bridge.ConsoleTypography;
+import dev.voidcraft.client.bridge.EngineeringConsoleLayout;
+import dev.voidcraft.client.bridge.ScienceConsoleLayout;
 import dev.voidcraft.client.sensor.ScienceHudPresentation;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.bridge.ScienceStationProjection;
@@ -23,6 +26,7 @@ import java.util.Optional;
 import java.util.stream.IntStream;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -41,10 +45,12 @@ import net.minecraft.world.entity.player.Inventory;
  * sources deliberately, matching {@link ScienceStationProjection}'s own javadoc: the array list is
  * gated by role, the contact picture is not.
  *
- * <p><b>One primary array.</b> Issue #135 gives a ship exactly one commandable primary sensor
- * array — the three mode buttons below always apply to it, never to whichever row a player happens
- * to be looking at, so unlike the shield-region buttons on {@link TacticalConsoleScreen} there is
- * only ever one set of mode buttons here, not one per row.
+ * <p><b>One selected array.</b> Issue #135 gave a ship one commandable primary sensor array; Issue
+ * #272 (ADR-0071) lets the console select which, or all of them. The three mode buttons below always
+ * apply to the selection the server holds for this console — never to whichever row a player happens
+ * to be looking at — so there is still only one set of mode buttons here, not one per row. The keys
+ * right of them ask the server to select the previous or next array, or to send the next mode to all
+ * of them, and the selected row is marked from the console's synced status.
  */
 public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceConsoleMenu> {
 
@@ -54,7 +60,7 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
     private static final int HEADING_COLOR = 0xFFA0FFE0;
 
     /** The panel's width: as wide as the smallest GUI a 1.20.1 client scales to (427) comfortably holds. */
-    private static final int PANEL_WIDTH = 340;
+    private static final int PANEL_WIDTH = ScienceConsoleLayout.WIDTH;
 
     /** What each row of text may use: the panel less its padding either side. */
     private static final int TEXT_WIDTH = PANEL_WIDTH - 2 * ConsoleSpacing.PANEL_PADDING;
@@ -68,8 +74,8 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
 
     private static final int HEADING_OFFSET = 8;
     private static final int SENSORS_LABEL_OFFSET = HEADING_OFFSET + 22;
-    private static final int MODE_BUTTON_OFFSET = SENSORS_LABEL_OFFSET + ConsoleSpacing.ROW_HEIGHT;
-    private static final int BUTTON_HEIGHT = 20;
+    private static final int MODE_BUTTON_OFFSET = ScienceConsoleLayout.MODE_ROW_Y;
+    private static final int BUTTON_HEIGHT = ScienceConsoleLayout.BUTTON_HEIGHT;
     private static final int ARRAYS_START_OFFSET = MODE_BUTTON_OFFSET + BUTTON_HEIGHT + ConsoleSpacing.GUTTER;
     private static final int ARRAYS_END_OFFSET =
             ARRAYS_START_OFFSET + MAX_DISPLAY_ARRAYS * ConsoleSpacing.ROW_HEIGHT;
@@ -99,16 +105,59 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
         super.init();
         int left = leftPos;
         int top = topPos;
-        int modeButtonY = top + MODE_BUTTON_OFFSET;
-        addRenderableWidget(commandButton(left + ConsoleSpacing.PANEL_PADDING, modeButtonY, 80,
-                "voidcraft.science.sensor_mode.passive",
-                BridgeStationBlockEntity.BUTTON_SCIENCE_SENSOR_MODE_PASSIVE));
-        addRenderableWidget(commandButton(left + ConsoleSpacing.PANEL_PADDING + 84, modeButtonY, 80,
-                "voidcraft.science.sensor_mode.active",
-                BridgeStationBlockEntity.BUTTON_SCIENCE_SENSOR_MODE_ACTIVE));
-        addRenderableWidget(commandButton(left + ConsoleSpacing.PANEL_PADDING + 168, modeButtonY, 80,
-                "voidcraft.science.sensor_mode.focused",
-                BridgeStationBlockEntity.BUTTON_SCIENCE_SENSOR_MODE_FOCUSED));
+        String[] modeKeys = {"voidcraft.science.sensor_mode.passive", "voidcraft.science.sensor_mode.active",
+            "voidcraft.science.sensor_mode.focused"};
+        int[] modeIds = {BridgeStationBlockEntity.BUTTON_SCIENCE_SENSOR_MODE_PASSIVE,
+            BridgeStationBlockEntity.BUTTON_SCIENCE_SENSOR_MODE_ACTIVE,
+            BridgeStationBlockEntity.BUTTON_SCIENCE_SENSOR_MODE_FOCUSED};
+        for (int index = 0; index < modeKeys.length; index++) {
+            EngineeringConsoleLayout.Rect rect = ScienceConsoleLayout.modeButton(index);
+            addRenderableWidget(commandButton(left + rect.x(), top + rect.y(), rect.width(), modeKeys[index],
+                    modeIds[index]));
+        }
+        selectPrevious = addRenderableWidget(selectorButton(SELECTOR.previous(), "voidcraft.console.select.previous",
+                BridgeStationBlockEntity.BUTTON_SELECT_PREVIOUS));
+        selectNext = addRenderableWidget(selectorButton(SELECTOR.next(), "voidcraft.console.select.next",
+                BridgeStationBlockEntity.BUTTON_SELECT_NEXT));
+        applyAll = addRenderableWidget(selectorButton(SELECTOR.applyAll(), "voidcraft.console.apply_all.off",
+                BridgeStationBlockEntity.BUTTON_APPLY_ALL));
+        applyAll.setTooltip(Tooltip.create(Component.translatable("voidcraft.science.apply_all.tooltip")));
+    }
+
+    /** The array selection keys (Issue #272), right of the mode buttons on their row. */
+    private static final ConsoleSelectorLayout SELECTOR = ScienceConsoleLayout.SELECTOR;
+
+    private Button selectPrevious;
+    private Button selectNext;
+    private Button applyAll;
+
+    private Button selectorButton(EngineeringConsoleLayout.Rect rect, String translationKey, int buttonId) {
+        Button button = commandButton(leftPos + rect.x(), topPos + rect.y(), rect.width(), translationKey, buttonId);
+        if (buttonId != BridgeStationBlockEntity.BUTTON_APPLY_ALL) {
+            button.setTooltip(Tooltip.create(Component.translatable("voidcraft.science.select.tooltip")));
+        }
+        return button;
+    }
+
+    /**
+     * The selected array, of how many, and whether the next mode goes to all of them — as the server's
+     * synced status says. Right-aligned on the Sensors row, above the keys that move it.
+     */
+    private void drawSelection(GuiGraphics graphics) {
+        int selected = menu.status(BridgeStationBlockEntity.SCI_IDX_SELECTED);
+        int count = menu.status(BridgeStationBlockEntity.SCI_IDX_COUNT);
+        boolean all = menu.status(BridgeStationBlockEntity.SCI_IDX_APPLY_ALL) != 0;
+        selectPrevious.active = count > 1;
+        selectNext.active = count > 1;
+        applyAll.active = count > 1 || all;
+        applyAll.setMessage(Component.translatable(all ? "voidcraft.console.apply_all.on"
+                : "voidcraft.console.apply_all.off"));
+        Component label = count == 0
+                ? Component.translatable("voidcraft.science.selected.none")
+                : Component.translatable("voidcraft.science.selected", selected, count);
+        int right = leftPos + PANEL_WIDTH - ConsoleSpacing.PANEL_PADDING;
+        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, label, right - font.width(label),
+                topPos + SENSORS_LABEL_OFFSET);
     }
 
     private Button commandButton(int x, int y, int width, String translationKey, int buttonId) {
@@ -133,11 +182,18 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
 
         ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
                 Component.translatable("voidcraft.science.sensors"), left, topPos + SENSORS_LABEL_OFFSET);
+        drawSelection(graphics);
 
         Optional<ScienceStationProjection> science = readout
                 .map(BridgeReadoutProjection::science)
                 .filter(ScienceStationProjection::present);
-        List<Component> arrayLines = science.map(ScienceConsoleScreen::arrayLinesOf).orElseGet(List::of);
+        int selectedArray = menu.status(BridgeStationBlockEntity.SCI_IDX_SELECTED);
+        boolean allArrays = menu.status(BridgeStationBlockEntity.SCI_IDX_APPLY_ALL) != 0;
+        int arrayCount = menu.status(BridgeStationBlockEntity.SCI_IDX_COUNT);
+        List<Component> arrayLines = science
+                .map(detail -> arrayLinesOf(detail, allArrays,
+                        detail.arrays().size() == arrayCount ? selectedArray : 0))
+                .orElseGet(List::of);
         drawCappedRows(graphics, arrayLines, Component.translatable("voidcraft.science.no_arrays"),
                 MAX_DISPLAY_ARRAYS, left, topPos + ARRAYS_START_OFFSET);
 
@@ -160,12 +216,22 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
         }
     }
 
-    private static List<Component> arrayLinesOf(ScienceStationProjection detail) {
+    /**
+     * The array rows, the ones the mode keys command marked: the selected one, or every one when the
+     * console applies to all. A row is marked only when the readout lists the same arrays the console
+     * counts, so a mark never lands on the wrong row.
+     */
+    private static List<Component> arrayLinesOf(ScienceStationProjection detail, boolean all, int selected) {
         List<ScienceStationProjection.SensorArrayRow> rows = detail.arrays();
         return IntStream.range(0, rows.size())
-                .<Component>mapToObj(index -> Component.translatable("voidcraft.console.label_value",
-                        Component.translatable("voidcraft.science.array", index + 1),
-                        Component.translatable(keyOf("voidcraft.science.sensor_mode", rows.get(index).mode().name()))))
+                .<Component>mapToObj(index -> {
+                    Component name = Component.translatable("voidcraft.science.array", index + 1);
+                    boolean marked = selected > 0 && (all || index + 1 == selected);
+                    return Component.translatable("voidcraft.console.label_value",
+                            marked ? Component.translatable("voidcraft.science.array.selected", name) : name,
+                            Component.translatable(keyOf("voidcraft.science.sensor_mode",
+                                    rows.get(index).mode().name())));
+                })
                 .toList();
     }
 

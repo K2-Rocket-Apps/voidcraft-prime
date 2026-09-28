@@ -10,11 +10,13 @@ import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.client.bridge.ConsoleTypography;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.client.bridge.EngineeringConsoleLayout;
+import dev.voidcraft.client.bridge.ConsoleSelectorLayout;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -42,6 +44,11 @@ import net.minecraft.world.entity.player.Inventory;
  * hold — so these buttons submit {@code voidcraft:shield.set_allocation} presets exactly as the
  * reactor buttons above submit reactor commands, with no live per-region readout to draw beside
  * them. See ADR-0047 Decision D3 for why this command lives on this console rather than Tactical's.
+ *
+ * <p><b>Which reactor</b> (Issue #272, ADR-0071): a ship may carry several. The keys at the top of
+ * the right column ask the server to select the previous or next one, or to send the next command to
+ * all of them; the selection is held by the console on the server, and every reading on this screen is
+ * the selected reactor's, as the synced status reports it.
  */
 public final class EngineeringConsoleScreen extends AbstractContainerScreen<EngineeringConsoleMenu> {
 
@@ -90,6 +97,14 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         BridgeStationBlockEntity.BUTTON_REACTOR_TARGET_AUTO,
     };
 
+    /** The reactor selection keys (Issue #272), right-aligned on the right column's top row. */
+    private static final ConsoleSelectorLayout SELECTOR = ConsoleSelectorLayout.endingAt(
+            EngineeringConsoleLayout.RIGHT_X + EngineeringConsoleLayout.RIGHT_WIDTH, 6, 16);
+
+    private Button selectPrevious;
+    private Button selectNext;
+    private Button applyAll;
+
     private EngineeringConsoleLayout layout = EngineeringConsoleLayout.of(
             List.of(), 0, 0, ShieldRegion.values().length);
 
@@ -131,6 +146,15 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
             addRenderableWidget(button(row.low(), "voidcraft.engineering.shield_allocation.low", lowId));
             addRenderableWidget(button(row.high(), "voidcraft.engineering.shield_allocation.high", lowId + 1));
         }
+        selectPrevious = addRenderableWidget(button(SELECTOR.previous(), "voidcraft.console.select.previous",
+                BridgeStationBlockEntity.BUTTON_SELECT_PREVIOUS));
+        selectPrevious.setTooltip(Tooltip.create(Component.translatable("voidcraft.engineering.select.tooltip")));
+        selectNext = addRenderableWidget(button(SELECTOR.next(), "voidcraft.console.select.next",
+                BridgeStationBlockEntity.BUTTON_SELECT_NEXT));
+        selectNext.setTooltip(Tooltip.create(Component.translatable("voidcraft.engineering.select.tooltip")));
+        applyAll = addRenderableWidget(button(SELECTOR.applyAll(), "voidcraft.console.apply_all.off",
+                BridgeStationBlockEntity.BUTTON_APPLY_ALL));
+        applyAll.setTooltip(Tooltip.create(Component.translatable("voidcraft.engineering.apply_all.tooltip")));
     }
 
     private Button button(EngineeringConsoleLayout.Rect rect, String translationKey, int buttonId) {
@@ -154,6 +178,7 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         int barWidth = EngineeringConsoleLayout.LEFT_WIDTH;
 
         ConsoleChrome.text(graphics, font, ConsoleTypography.HEADING, title, left, top, HEADING_COLOR);
+        drawSelection(graphics, present);
         if (!present) {
             ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
                     Component.translatable("voidcraft.viewport.no_signal"), left, top + 20,
@@ -211,6 +236,28 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                     Component.translatable(keyOf("voidcraft.shields.region", region.name())),
                     leftPos + row.labelX(), textY);
         }
+    }
+
+    /**
+     * The selected reactor, of how many, and whether the next command goes to all of them — as the
+     * server's synced status says, never as this screen remembers pressing.
+     */
+    private void drawSelection(GuiGraphics graphics, boolean present) {
+        int selected = present ? menu.status(BridgeStationBlockEntity.ENG_IDX_SELECTED) : 0;
+        int count = present ? menu.status(BridgeStationBlockEntity.ENG_IDX_COUNT) : 0;
+        boolean all = present && menu.status(BridgeStationBlockEntity.ENG_IDX_APPLY_ALL) != 0;
+        selectPrevious.active = count > 1;
+        selectNext.active = count > 1;
+        applyAll.active = count > 1 || all;
+        applyAll.setMessage(Component.translatable(all ? "voidcraft.console.apply_all.on"
+                : "voidcraft.console.apply_all.off"));
+        Component label = count == 0
+                ? Component.translatable("voidcraft.engineering.selected.none")
+                : Component.translatable("voidcraft.engineering.selected", selected, count);
+        int x = leftPos + EngineeringConsoleLayout.RIGHT_X;
+        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
+                ConsoleChrome.fit(font, label, SELECTOR.left() - EngineeringConsoleLayout.RIGHT_X - 4), x,
+                topPos + SELECTOR.previous().y() + 4);
     }
 
     private static String keyOf(String prefix, String constant) {

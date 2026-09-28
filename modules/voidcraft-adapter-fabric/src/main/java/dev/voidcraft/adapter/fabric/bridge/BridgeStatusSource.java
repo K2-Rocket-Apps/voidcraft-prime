@@ -216,4 +216,35 @@ public interface BridgeStatusSource {
     default java.util.List<Integer> readyWeaponSlots(ShipKey ship) {
         return primaryWeaponMountComponentKey(ship).isPresent() ? java.util.List.of(1) : java.util.List.of();
     }
+
+    /**
+     * Every reactor an Engineering console can select, in a stable order (Issue #272, ADR-0071).
+     *
+     * @param ship the ship
+     * @return the reactors' component keys; the primary reactor alone when a source knows no other
+     */
+    default java.util.List<Long> reactorComponentKeys(ShipKey ship) {
+        return primaryReactorComponentKey(ship).map(java.util.List::of).orElse(java.util.List.of());
+    }
+
+    /**
+     * Engineering's station status for one selected reactor, encoded as {@link #engineeringStatus}.
+     *
+     * @param ship the ship
+     * @param reactor the selected reactor's component key
+     * @return the encoded status, empty when the ship has never been stepped or has no such reactor
+     */
+    default Optional<int[]> engineeringStatus(ShipKey ship, long reactor) {
+        return engineeringStatus(ship);
+    }
+
+    /**
+     * Every sensor array a Science console can select, in a stable order (Issue #272, ADR-0071).
+     *
+     * @param ship the ship
+     * @return the arrays' component keys; the primary array alone when a source knows no other
+     */
+    default java.util.List<Long> sensorArrayComponentKeys(ShipKey ship) {
+        return primarySensorArrayComponentKey(ship).map(java.util.List::of).orElse(java.util.List.of());
+    }
 }
