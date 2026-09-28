@@ -130,6 +130,7 @@ final class DevCommandFixtureHarness {
     private final ProjectileRegistry projectiles = new ProjectileRegistry();
     private final LauncherSystem launchers;
     private final StationTickDriver stationDriver;
+    private final dev.voidcraft.domain.tractor.TractorSystem tractors;
     private final RecordingShipSpawner shipSpawner = new RecordingShipSpawner();
     private long tick = 100L;
     private long intentSequence = 1L;
@@ -169,6 +170,7 @@ final class DevCommandFixtureHarness {
         PointDefenseTypes.registerInto(types);
         SensorTypes.registerInto(types);
         EwarTypes.registerInto(types);
+        dev.voidcraft.domain.tractor.TractorTypes.registerInto(types);
         registry = new ComponentRegistry(types);
 
         propulsion = new PropulsionSystem(registry, Optional.of(journal));
@@ -275,10 +277,24 @@ final class DevCommandFixtureHarness {
         // console uses — declaring only the kinds this harness has real handlers for.
         launchers = new LauncherSystem(
                 registry, allocation, projectiles, ships.state(), new ServerAutomationActors(ships.directory()));
+        // ADR-0072: the tractor system and its two handlers, composed as the bootstrap composes them,
+        // so `tractor` is admitted and applied by the production handler here too.
+        tractors = new dev.voidcraft.domain.tractor.TractorSystem(
+                registry, dev.voidcraft.domain.tractor.TractorPowerPort.ofAllocation(allocation));
+        tractors.useLineOfFire(new dev.voidcraft.domain.tractor.TractorLineOfFire(
+                ships.blocks(), ships.locator(), ships.state(), dev.voidcraft.domain.ship.ShieldFieldLookup.none()));
+        tractors.useProtection((from, to, principal) -> Optional.empty());
+        registry.addListener(tractors);
+        ships.lifecycle().addLifecycleListener(tractors);
+        propulsion.useExternalWrenches(tractors.ledger());
         StationCommandBus stationBus = new StationCommandBus(stationProtocol, List.of(
-                StationCommandKinds.LAUNCHER_REQUEST_LAUNCH, StationCommandKinds.ATMOSPHERE_REQUEST_DOOR));
+                StationCommandKinds.LAUNCHER_REQUEST_LAUNCH, StationCommandKinds.ATMOSPHERE_REQUEST_DOOR,
+                StationCommandKinds.TRACTOR_SET_MODE, StationCommandKinds.TRACTOR_SET_STRENGTH));
         stationBus.register(new LauncherFireHandler(registry, launchers));
         stationBus.register(new AtmosphereDoorHandler(registry, decompression));
+        stationBus.register(new dev.voidcraft.domain.station.TractorModeHandler(
+                registry, tractors, session -> Optional.empty()));
+        stationBus.register(new dev.voidcraft.domain.station.TractorStrengthHandler(registry, tractors));
         stationBus.start();
         stationDriver = new StationTickDriver(stationProtocol, stationBus);
         ships.lifecycle().addLifecycleListener(stationDriver);
@@ -332,6 +348,13 @@ final class DevCommandFixtureHarness {
                 atmosphereGas,
                 propulsion,
                 stationGateway);
+        context.attachTractors(tractors, new dev.voidcraft.diagnostics.tractor.PermissionedTractorInspector(
+                tractors, principal -> true, 16, 4, 8, 64));
+    }
+
+    /** The live tractor system, for asserting what a {@code tractor} command stored. */
+    dev.voidcraft.domain.tractor.TractorSystem tractors() {
+        return tractors;
     }
 
     /**

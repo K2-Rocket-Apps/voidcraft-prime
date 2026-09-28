@@ -27,6 +27,7 @@ import dev.voidcraft.application.atmosphere.AtmosphereTickDriver;
 import dev.voidcraft.application.component.ComponentTickDriver;
 import dev.voidcraft.application.damage.DamageTickDriver;
 import dev.voidcraft.application.damage.DamageProtectionRuntime;
+import dev.voidcraft.application.damage.TractorProtectionPolicies;
 import dev.voidcraft.bootstrap.alert.HookFanout;
 import dev.voidcraft.bootstrap.alert.ShipAlertReplicationHook;
 import dev.voidcraft.domain.alert.ShipAlertConditions;
@@ -83,6 +84,7 @@ import dev.voidcraft.diagnostics.component.ComponentInspector;
 import dev.voidcraft.diagnostics.helm.HelmInspector;
 import dev.voidcraft.diagnostics.hazard.HazardInspector;
 import dev.voidcraft.diagnostics.lock.PermissionedLockInspector;
+import dev.voidcraft.diagnostics.tractor.PermissionedTractorInspector;
 import dev.voidcraft.diagnostics.power.PowerInspector;
 import dev.voidcraft.diagnostics.power.ReactorInspector;
 import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
@@ -253,7 +255,14 @@ import dev.voidcraft.domain.station.StationCommandBus;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.domain.station.StationSwitchAuthority;
+import dev.voidcraft.domain.station.TractorModeHandler;
+import dev.voidcraft.domain.station.TractorStrengthHandler;
 import dev.voidcraft.domain.station.WeaponFireHandler;
+import dev.voidcraft.domain.tractor.TractorDesignations;
+import dev.voidcraft.domain.tractor.TractorLineOfFire;
+import dev.voidcraft.domain.tractor.TractorPowerPort;
+import dev.voidcraft.domain.tractor.TractorSystem;
+import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.domain.weapon.WeaponDiscoveryRules;
 import dev.voidcraft.domain.weapon.WeaponSystem;
 import dev.voidcraft.domain.weapon.WeaponTypes;
@@ -397,6 +406,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
     /** How many lock reads one principal may make in a tick. */
     private static final int LOCK_INSPECTION_READS_PER_TICK = 4;
 
+    /** How many emitter rows one {@code inspect tractor} read returns. */
+    private static final int TRACTOR_INSPECTION_EMITTERS_PER_READ = 16;
+
     /** How many principals may hold lock-inspection rate state at once. */
     private static final int LOCK_INSPECTION_MAX_PRINCIPALS = 8;
 
@@ -511,6 +523,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ThrusterTypes.registerInto(componentTypes);
         PowerTypes.registerInto(componentTypes);
         WeaponTypes.registerInto(componentTypes);
+        TractorTypes.registerInto(componentTypes);
         AtmosphereTypes.registerInto(componentTypes);
         LauncherTypes.registerInto(componentTypes);
         PointDefenseTypes.registerInto(componentTypes);
@@ -787,6 +800,20 @@ public final class VoidcraftBootstrap implements ModInitializer {
         WeaponSystem weapons = new WeaponSystem(
                 registry, allocation, damage, ships.state(), ships.blocks(), ships.locator(),
                 Optional.of(new WeaponFireBroadcastHook(server, ships)), automationActors, shields.fieldLookup());
+        // ADR-0072: tractor beams. Their spring is composed into the one actuator frame propulsion
+        // already publishes, through the ledger, so no second publisher races the physics slot and no
+        // Valkyrien Skies call is added. The line of fire asks the same sweeps a beam weapon's shot does
+        // and the same shield fields; the protection question is the configured damage policy, with
+        // non-damaging interactions allowed when that policy is unconfigured.
+        TractorSystem tractors = new TractorSystem(registry, TractorPowerPort.ofAllocation(allocation));
+        tractors.useLineOfFire(new TractorLineOfFire(ships.blocks(), ships.locator(), ships.state(),
+                shields.fieldLookup()));
+        tractors.useProtection(TractorProtectionPolicies.nonDamaging(protection.policy()));
+        tractors.useJournal(discovery.journal());
+        propulsion.useExternalWrenches(tractors.ledger());
+        registry.addListener(tractors);
+        ships.lifecycle().addLifecycleListener(tractors);
+        damage.addCommitObserver(tractors);
         // Issue #26 composes launchers, world-space projectiles, and point defense as three more
         // consumers of the same registry/allocation/damage collaborators WeaponSystem already uses;
         // see the constructors of LauncherSystem (Task 8), ProjectileSystem (Task 9), and
@@ -883,6 +910,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         KnowledgeLockQualityProvider lockQuality = new KnowledgeLockQualityProvider(
                 knowledge, targetSolutions, targetDesignations, lockRegistry, LockTuning.DEFAULT);
         lockQuality.useInterference(interference);
+        // A designated tractor engage spends the submitting seat's own designation and lock, resolved
+        // here on the server; the station payload names no ship (ADR-0072 D8, ADR-0050 D5).
+        tractors.useDesignations(TractorDesignations.of(knowledge, targetDesignations, targetSolutions, lockRegistry));
         LauncherSystem launchers = new LauncherSystem(
                 registry, allocation, projectileRegistry, ships.state(), automationActors);
         // Issue #132: a placed magazine block authors an unassociated component through discovery
@@ -1004,6 +1034,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new EwarModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetReleaseHandler(
                 ObserverDirectory.ofLedger(knowledge), targetDesignations));
+        stationBus.register(new TractorModeHandler(registry, tractors, ObserverDirectory.ofLedger(knowledge)));
+        stationBus.register(new TractorStrengthHandler(registry, tractors));
         stationBus.start();
         // Observers are reconciled against open station sessions every tick, and retiring one has
         // to clear every store keyed by it — not only the ledger. Both of these are server-side
@@ -1299,7 +1331,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 emergencyCables, emergencyCablePersister, repairTaskPersister,
                 sensorDriver, knowledge, scienceReplication, protection,
                 ewar, decoyLaunchers, decoyContacts, interference, spoofOverlay, spoofProjections,
-                locks, iff, shipAlertReplication, tacticalPictureReplication, fireResults);
+                locks, iff, shipAlertReplication, tacticalPictureReplication, fireResults, tractors);
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
@@ -1374,6 +1406,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     // physical console uses, so the production bus and handler decide the shot.
                     stationGateway);
             devContext.attachCondition(shipConditions, repairs);
+            // Permissioned, like the lock inspector: a tractor row names the ship it holds. The suite is
+            // behind the dev-commands property and permission level 4, so it holds the capability; the
+            // per-read rate window and the audit ring still apply (DevInspections#tractor).
+            devContext.attachTractors(tractors, new PermissionedTractorInspector(
+                    tractors, principal -> true, TRACTOR_INSPECTION_EMITTERS_PER_READ,
+                    LOCK_INSPECTION_READS_PER_TICK, LOCK_INSPECTION_MAX_PRINCIPALS, LOCK_INSPECTION_AUDIT_CAPACITY));
             // ADR-0058: one-command developer scenarios. The manager drives scripted crews through
             // the same gateway and console keys a player uses; the stage is the few world
             // operations no Voidcraft system owns.
@@ -1521,7 +1559,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // Nothing downstream consumes the return value, which is why it is not assigned.
             active.ewar().declareDemand(ship.ship(), active.ships().tick());
         }
+        // P3, before P5: every engaged or engaging tractor emitter reserves its watts (ADR-0072 D5).
+        active.tractors().declareDemand(active.ships().tick());
         active.flight().bind(active.ships().directory(), active.ships().state());
+        // P3, after the flight bind: both ships of every tractor link are pinned to the same physics view
+        // propulsion just bound, so the tractor half and the thruster half of one frame agree (ADR-0002 G5).
+        active.tractors().bind(active.ships().directory(), active.flight().pinned(active.ships().state()));
     }
 
     private void endTick(MinecraftServer server) {
@@ -1562,6 +1605,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.ewar().solve(ship.ship(), active.ships().tick());
             active.decoyLaunchers().launch(ship.ship(), active.ships().tick());
         }
+        // P6, after P5 served the emitters and before the flight solve: every tractor link's spring,
+        // reel, range, arc, strain and heat, and its two wrenches into the ledger P10 publishes.
+        active.tractors().solve(active.ships().tick());
         active.flight().solve(active.ships().directory(), active.ships().tick());
         // P7, after allocation and shields have both settled this tick and before any guided round
         // asks for a lock: an array's power is read from the allocation above, a target's shield
@@ -1592,6 +1638,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.fireResults().ledger().launched(
                     active.launchers().resolveLaunches(ship, active.ships().tick()), active.ships().tick());
         }
+        // P7, after the locks advanced and beside the weapons: pending tractor engages are resolved and
+        // held beams' lines re-checked, within the server-wide budget. Staged only; P8 commits.
+        active.tractors().resolve(active.ships().directory(), active.ships().tick());
         // Dimension-scoped, not ship-scoped, and once per tick: ProjectileRegistry's own javadoc is
         // explicit that a live projectile carries no owning ship's frame to key off, so every loaded
         // dimension is advanced exactly once regardless of how many ships are active in it. Mirrors
@@ -1626,6 +1675,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.powerDriver().commitThermal(ship, active.ships().tick());
             active.shieldDriver().commit(ship, active.ships().tick());
         }
+        // P8, after the damage commit: tractor latches and breaks become state, a breaking link's ledger
+        // entries are cleared before P10 can publish them, heat is written back, and alerts are raised.
+        active.tractors().commit(active.ships().tick());
         active.flight().commit(active.ships().directory(), active.ships().tick());
         active.persistence().capture(active.registry());
         active.damagePersistence().capture(active.damageDriver().state());
@@ -1874,6 +1926,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             IffAssessor iff,
             ShipAlertReplicationHook shipAlerts,
             TacticalPictureReplicationHook tacticalPictures,
-            FireResultReplicationHook fireResults) {
+            FireResultReplicationHook fireResults,
+            TractorSystem tractors) {
     }
 }

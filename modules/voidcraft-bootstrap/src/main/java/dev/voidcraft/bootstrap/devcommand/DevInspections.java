@@ -165,6 +165,14 @@ final class DevInspections {
                     + " excluded=" + propulsion.excludedCount()
                     + " saturated=" + propulsion.saturatedCount());
             lines.add("4 " + propulsion.achieved());
+            // ADR-0072: what P10 folded into the frame on top of the actuators' achieved wrench. Line 5
+            // is 4 + 4b on a healthy tick; a tow with no 4b is a ledger nobody refreshed this tick.
+            lines.add("4b external: " + ctx.propulsion().lastPublishedExternal(ship)
+                    .map(external -> "tractor F=" + vector(external.forceNewtons().x(),
+                                    external.forceNewtons().y(), external.forceNewtons().z())
+                            + " T=" + vector(external.torqueNewtonMetres().x(),
+                                    external.torqueNewtonMetres().y(), external.torqueNewtonMetres().z()))
+                    .orElse("none"));
             lines.add("5 " + propulsion.published());
         }, () -> lines.add("2-5 propulsion: no solve has committed for this ship"));
         ctx.flightProbes().lastFlightProbe(handle).ifPresentOrElse(
@@ -408,6 +416,61 @@ final class DevInspections {
                     + " retain=" + row.retentionTicksRemaining()
                     + " jam=" + row.interferencePermille() + " (" + row.interferenceBand() + ")"
                     + " open=" + row.openTicks());
+        }
+        return lines;
+    }
+
+    /**
+     * Every tractor emitter aboard one ship, its link if it holds one, and every beam holding it.
+     *
+     * <p>Through {@code PermissionedTractorInspector}, because a row names the ship a beam holds; the
+     * suite supplies the same fixed {@code server-console} principal {@link #lock} does. Each emitter
+     * line carries the reason its last engage was refused or its last link ended, which is the one
+     * place a P7 refusal is visible from the console at all.
+     *
+     * @param ctx the developer command context
+     * @param ship the ship
+     * @return a header, one line per emitter and per link, and one per beam holding this ship
+     */
+    static List<String> tractor(DevCommandContext ctx, ShipKey ship) {
+        var inspector = ctx.tractorInspector()
+                .orElseThrow(() -> new DevCommandException("no tractor system is attached on this server"));
+        var response = inspector.inspect(DEV_CONSOLE_PRINCIPAL, ship, ctx.tick());
+        if (response.refusal().isPresent()) {
+            return List.of("tractor: refused=" + response.refusal().orElseThrow());
+        }
+        var inspection = response.value().orElseThrow();
+        List<String> lines = new ArrayList<>();
+        lines.add("tractor: emitters=" + inspection.emitterCount() + " shown=" + inspection.emitters().size()
+                + " cap=" + inspection.cap() + " truncated=" + inspection.truncated()
+                + " heldBy=" + inspection.heldBy().size());
+        for (var emitter : inspection.emitters()) {
+            lines.add("  " + emitter.emitter() + " " + emitter.grade() + " at=" + cell(emitter.cell())
+                    + " forward=" + vector(emitter.forward().x(), emitter.forward().y(), emitter.forward().z())
+                    + " state=" + emitter.state() + " health=" + emitter.healthPermille()
+                    + " strength=" + emitter.strengthPermille()
+                    + String.format(Locale.ROOT, " heat=%.0f", emitter.heat()) + " alarm=" + emitter.alarm()
+                    + " tripped=" + emitter.tripped()
+                    + " pending=" + emitter.pendingMode().map(mode -> mode + "/" + emitter.pendingAim().orElseThrow())
+                            .orElse("none")
+                    + " demand=" + emitter.demandWatts() + "W served=" + emitter.servedWatts() + "W"
+                    + " lastFault=" + emitter.lastFault().map(Enum::name).orElse("none")
+                    + (emitter.lastFault().isPresent() ? "@" + emitter.lastFaultTick() : ""));
+            emitter.link().ifPresent(link -> lines.add("    link#" + link.id() + " target=" + link.target()
+                    + " at=" + cell(link.attachmentCell()) + " mode=" + link.mode()
+                    + String.format(Locale.ROOT, " hold=%.2fm beam=%.2fm strain=%.2f/%.0f cap=%.0fN",
+                            link.holdLength(), link.beamLength(), link.strain(), link.strainLimit(), link.forceCap())
+                    + " F=" + vector(link.force().x(), link.force().y(), link.force().z())
+                    + " onSource=F" + vector(link.onSource().forceNewtons().x(), link.onSource().forceNewtons().y(),
+                            link.onSource().forceNewtons().z())
+                    + " onTarget=F" + vector(link.onTarget().forceNewtons().x(), link.onTarget().forceNewtons().y(),
+                            link.onTarget().forceNewtons().z())
+                    + " ticks=" + link.ticksSolved()
+                    + " grace=" + link.grace().map(Enum::name).orElse("none")));
+        }
+        for (var held : inspection.heldBy()) {
+            lines.add("  held: mode=" + held.mode()
+                    + String.format(Locale.ROOT, " strain=%.2f", held.strainFraction()));
         }
         return lines;
     }

@@ -1,0 +1,226 @@
+# ADR-0072: Tractor beam simulation — one actuator frame, a critically damped spring, and physical links
+
+- **Status:** **Accepted**
+- **Decision date:** 2026-09-28
+- **Owning issues:** #273 (Tractor T1), #274 (Tractor T2), #275 (Tractor T3), children of #269.
+- **Plan:** [`docs/superpowers/plans/2026-09-27-tractor-beams.md`](../superpowers/plans/2026-09-27-tractor-beams.md),
+  written against `3c567d3` and re-verified against `6d2739f` (PR #268: lift engines, ADR-0064; the
+  fire-result channel, ADR-0067; multi-mount Tactical fire). The plan named this record ADR-0061;
+  0061–0068 were taken by the time it was written, so it is 0072, and the presentation record the
+  plan calls ADR-0062 will be ADR-0073 (T5).
+- **Owner's answers to the plan's open questions:** its proposed defaults — Tactical/WEAPONS operates
+  tractors; shields block; a latched beam ignores EWAR; F_max = 1.5 MN for the standard emitter and
+  several emitters' forces add; boresight grabs are allowed; non-damaging interactions are allowed
+  when protection is unconfigured; an active beam is not hostile IFF conduct; terrain, entity
+  targets, persistence and gravity feed-forward are out of scope; the Plot button becomes the view
+  selector (T4, not here).
+- **Verification:** `TractorSpringMathTest`, `TractorStabilityTest`, `TractorPowerHeatMathTest`,
+  `InertiaTensorInverseTest`, `TractorCoordinateGoldenTest`, `TractorPublishedWrenchTest`,
+  `TractorFakeShipIntegrationTest`, `PermissionedTractorInspectorTest`, `DevStationCommandsTest`
+  (T1); `TractorDiscoveryRulesTest`, `TractorEmitterPlacementIntegrationTest`,
+  `ClientAssetCompletenessTest`, `scripts/block-built-tractor-smoke.sh` (T2);
+  `TractorAuthorityTest`, `TractorFaultTest`, `TractorLineOfFireTest`, `TractorProtectionPoliciesTest`,
+  `TractorPresetsTest` (T3); every build.
+
+## Context
+
+A tractor beam is a force between two ships that neither ship's actuators produce. Three things the
+code already decided shape it:
+
+- **One force frame per ship per tick, one publisher.** The physics thread reads exactly one
+  `ActuatorFrame` per ship from a latest-wins mailbox (`model/physics/ActuatorFrame.java:7-14`,
+  `domain/bridge/ActuatorMailbox`), and `PropulsionSystem.publish` is its only writer. A second
+  publisher would race that slot and one of the two wrenches would vanish.
+- **Valkyrien Skies applies one net wrench per ship** as a force at the centre of mass plus a pure
+  couple, re-applied every physics step (ADR-0011), and a static body discards every force.
+- **Weapons already answer "what stands on this line"**: an own-hull walk (`WeaponRaycast.trace`),
+  a sweep of every other hull (`ShipSegmentSweep.firstContact`) and of holding shield faces
+  (`ShipSegmentSweep.firstField`), in that order (`WeaponSystem.resolveFire`).
+
+## Decision D1 — External wrenches are composed into the one actuator frame
+
+`domain/propulsion/ExternalWrenchSource` is the seam. `PropulsionSystem.publish` publishes
+`achieved + external` in the ship's one frame. Each half is checked for freshness the same way — a
+propulsion solution and an external wrench are published only when stamped with this tick and this
+incarnation (`ExternalWrench.freshFor`) — so a ship with no solve this tick still publishes a fresh
+tow, and a tow whose source stopped solving publishes nothing. The external half last folded in is
+retained (`lastPublishedExternal`) and printed by `inspect flight` as line **4b**, between the
+achieved wrench (4) and the published frame (5).
+
+`TractorWrenchLedger` implements the source: each link writes two stamped entries per tick (the
+source's reaction, the target's pull), a ship's entries are summed — several beams' forces add — and a
+link that breaks in P7 or P8 has its entries cleared before P10. **No Valkyrien Skies call is added;
+`voidcraft-adapter-vs` is untouched.** VS joints/constraints were rejected: an unqualified surface
+outside the Ship API that would need a new adapter, conformance rows and its own record.
+
+## Decision D2 — A critically damped spring on generalised effective mass
+
+`model/tractor/TractorSpringMath` (pure). `E` is the emitter cell centre (source model space), `A` the
+latched cell centre (target model space), `u₀` the beam direction captured at latch in the source's
+model axes, `ℓ` the commanded length, `P* = E + ℓ·u₀` carried rigidly with the source:
+
+```
+e     = A_w − P*_w
+v_rel = (v_T + ω_T × (A_w − c_T)) − (v_S + ω_S × (P*_w − c_S))
+F_w   = −(k·e + c·v_rel),  k = μω²,  c = 2ζμω,  ω = 1 rad/s,  ζ = 1
+μ     = 1 / max_n (w_S(n) + w_T(n)),  w(n) = 1/m + (r×n)·I⁻¹(r×n),  n over the world axes
+```
+
+μ is taken at the attachment points: a point off the centre of mass is lighter than its hull, and a
+gain from hull masses would be over-stiff there. The target receives `F_w` at `A`, the source `−F_w`
+at `E`, each through `Wrench.fromForceAt` on its own model axes about its own centre of mass. **Linear
+momentum is conserved exactly; angular momentum is not, on purpose** — `(A − E) × F` is the couple of
+a rigid lever, which is what a hold is. Relative spin is damped by an equal and opposite pair
+`τ_T = −c_rot·(ω_T − ω_S)`, `c_rot` = 1 s⁻¹ × the effective inertia about the relative spin axis.
+
+`InertiaTensor.inverseTimes` is now the repository's one adjugate inverse: it moved out of
+`FakeShipWorld`, which calls it, so the fake's integration and the tractor's effective mass share one
+tested implementation. Its invertibility test is relative to the tensor's own scale.
+
+**Clamps.** `|F| ≤ F_max × strength × served × health × range falloff × latch ramp` and
+`|F| ≤ a_max × min(m_S, m_T)`, `a_max` = 20 m/s² (the Helm stick's). Range falloff is full to R/2,
+linear to 40 % at R, held there to the 1.1 R break. The force ramps in over 20 ticks after a latch. The
+damping torque is capped at the force cap × 4 m.
+
+**Stability** (`TractorStabilityTest`, which re-derives the plan's table from the exact
+zero-order-hold matrices and a characteristic-polynomial eigen-solve):
+
+| Hold period T (s) | Cadence | ρ, no delay | ρ, one full-sample delay | ρ + Helm damping 1.3/s |
+|---|---|---|---|---|
+| 0.05 | 1.0× | 0.957 | 0.961 | 0.983 |
+| 0.25 | 0.2× | 0.824 | 0.843 | 0.919 |
+| 0.5 | 0.1× | 0.695 | 1.094 (does not occur) | 0.846 |
+
+A whole sample of measurement delay at 0.1× would be unstable; it does not occur, because the pinned
+view is at most one physics step old. A 1/60 s-step simulation with exactly that lag decays for every
+ω ≤ 2 at 0.1×, so ω = 1 has about twice the margin; the shipped spring itself decays two bodies of mass
+ratio 1:1, 1:100 and 100:1, a static target, and hulls whose Helm damping fights it, at every cadence.
+A heavier-than-modelled body (static, grounded, friction) only lowers ω′ and ζ′: softer, never
+unstable. **Gains are fixed and not rescaled by the developer timescale** (ADR-0059 D3 precedent).
+
+## Decision D3 — Coordinates are named at every step
+
+Cell → model by `BlockCell.centreInModel`; model → world by `ShipFrame.toWorld`; the world force back
+onto each ship's model axes by `ShipFrame.toModel(WorldVector)`; inertia on model axes about the centre
+of mass. `TractorCoordinateGoldenTest` checks hand-worked numbers on a source turned a quarter turn
+about +Y (whose model +Z is world +X) and invariants on arbitrarily turned frames.
+
+## Decision D4 — Tuning is a class record; only STANDARD ships
+
+`TractorTuning(grade, maxForceNewtons, rangeMetres, powerMultiplierPermille, behaviour)` over a shared
+`TractorBehaviour`. `STANDARD` is 1.5 MN, 96 m, ×1: it out-pulls a maneuvering thruster (250 kN) and
+loses to a main engine's full burn (2.5 MN), so a disabled hull can be towed and a hull under power
+can break free (`OVERSTRAINED`). The owner's LIGHT (0.5 MN, 64 m) and CAPITAL (12 MN, 160 m, power
+×6) arrive with the component-class work that lets a placed block carry a grade; each is one more
+constant and one more arm of `TractorTypes.tuningOf`. The behaviour (gains, cones, reel rate, strain,
+grace, budgets, heat ladder) is shared so no class can change the gain the stability envelope was
+derived for. Every duration is in Voidcraft ticks (ADR-0059 D2).
+
+## Decision D5 — Power from the command, heat from the force
+
+The emitter declares `W = 40 + 200 × s × (0.5 + 0.5·L/R)` watts (40–240 W at STANDARD) in P3 from
+the crew's strength and last tick's length — never the instantaneous force, so there is no
+power↔force loop — as a same-tick transient reservation, NORMAL priority, which Engineering can raise
+with `power.set_priority` because `PowerAllocationSystem.isLoad` knows the type. The cap scales with
+the served share; under 25 % served for 20 ticks breaks the link (`POWER_LOST`); zero served goes
+limp at once.
+
+Heat rises 10 × |F|/F_max a tick and cools 3 a tick. Warning 600, damage 800, trip 900: past 800 the
+emitter loses one health point a tick, **committed in P8** (not in the P6 solve, which is where
+`WeaponSystem.solve` bends ADR-0002 G2), and at 900 it lets go (`EMITTER_OVERHEATED`) and refuses to
+engage until it cools below 600. Held at full force from cold it warns at 4.3 s, is damaged from
+5.75 s and trips at 6.45 s, fifteen health points later. Heat and strength persist on
+`TractorEmitterExtension`, heat written only per 10-unit quantum.
+
+## Decision D6 — Every refusal and every break is named
+
+`model/tractor/TractorFaultCode` — `NO_EMITTER`, `EMITTER_OFFLINE`, `EMITTER_DESTROYED`,
+`NO_DESIGNATION`, `NO_LOCK`, `SELF_TARGET`, `LINK_CAP`, `OUT_OF_RANGE`, `OUT_OF_ARC`,
+`OWN_HULL_OCCLUDED`, `LINE_OCCLUDED`, `TARGET_SHIELDED`, `NO_HULL_ON_LINE`, `TARGET_PROTECTED`,
+`OVERSTRAINED`, `POWER_LOST`, `EMITTER_OVERHEATED`, `ATTACHMENT_LOST`, `TARGET_GONE`,
+`SOURCE_LIFECYCLE`, `VIEW_LOST`, `NUMERIC_FAULT`, and the two non-faults `RELEASED_BY_CREW` and
+`PUSHED_CLEAR` — each says whether it can refuse an engage, break a link, and whether it is a fault.
+Strain grows by `|F_unclamped|/F_cap − 1` a tick while overloaded, decays 0.05 a tick otherwise, and
+breaks at 20. Every latch, refusal and end is journaled as `CausalKind.TRACTOR_LINK` /
+`CausalOutcome.TractorLink` and told to `TractorLinkHook`s in P8; `inspect tractor` shows each
+emitter's last fault and tick.
+
+## Decision D7 — Tick placement, and links are not persisted
+
+| Phase | Where (`VoidcraftBootstrap`) | Work |
+|---|---|---|
+| P3 | after the station drain and the per-ship demand loop | handlers store mode/strength; `declareDemand` |
+| P3 | after `flight().bind` | `tractors().bind(directory, flight().pinned(state))` — one pinned view (ADR-0002 G5) |
+| P6 | before `flight().solve` | spring, reel, range, arc, strain, heat; ledger; breaks staged |
+| P7 | after `locks().tick()` and the weapons | engages, budgeted line checks; staged (ADR-0002 G3) |
+| P8 | after the damage and shield commits | latches/breaks committed, ledger cleared, heat, self-damage, journal, hooks |
+| P10 | `flight().publish` | `PropulsionSystem.publish` sums the ledger |
+
+`FlightTickDriver.pinned(state)` is new and public so the tractor binds to exactly the view propulsion
+bound. **Links are not persisted**: a restart, or any lifecycle transition of either ship (every
+transition bumps the incarnation), ends the link (`SOURCE_LIFECYCLE` / `TARGET_GONE`). Heat and
+strength persist. Work is proportional to links and to emitters with something to do; an idle cold
+emitter holds no state.
+
+## Decision D8 — Targeting: boresight or the seat's own designation; the line decides; then physical
+
+`TRACTOR_SET_MODE` (`TractorModePayload(mode, aim)`) and `TRACTOR_SET_STRENGTH`
+(`TractorStrengthPayload(permille)`, 100–1000) are WEAPONS-domain desired-state kinds, coalesced per
+`(kind, emitter)`. Tactical holds WEAPONS; the Helm does not. **The payload never carries a ship.**
+`TractorModeHandler` hands the tractor system the principal the admitted command mints and, for a
+designated engage, the seat's own observer resolved from its session (`ObserverDirectory`), so the
+designation spent is this seat's. A mode sent to a held link changes only its mode; retargeting takes a
+release. The developer suite's `tractor` verb, `ScriptedCrew` and future AI submit the same commands.
+
+- **Boresight** grabs the first foreign hull down the emitter's facing — no designation needed (the
+  owner allowed it; it also lets a headless smoke run without a lock waiver).
+- **Designated** needs the seat's designation to still resolve and the seat to hold a *guiding* lock
+  on it (`NO_DESIGNATION`, `NO_LOCK`); the beam aims at the lock's believed position, within 45° of the
+  emitter's facing (`OUT_OF_ARC`) and range (`OUT_OF_RANGE`).
+- `TractorLineOfFire` walks own hull → other hulls → holding shield faces in `WeaponSystem`'s order:
+  own hull first → `OWN_HULL_OCCLUDED`; another ship first → `LINE_OCCLUDED` (never grab a bystander);
+  the target's holding face first → `TARGET_SHIELDED`, a third party's → `LINE_OCCLUDED`; nothing →
+  `NO_HULL_ON_LINE` (decoys and stale estimates grab nothing; validation stays spatial, ADR-0041).
+- **Shields block; they do not resist.** Your own shields never block your own beam (the source is
+  excluded from both sweeps), and a path that starts inside a field ignores it.
+- **Once latched the link is physical.** Losing the lock, or the seat standing up, does not drop a
+  tow, and **a latched beam ignores EWAR** (jamming affects acquisition only, through the lock). Each
+  link's line is re-checked every 5 ticks on a rotating cursor within a **server-wide budget of 8
+  walks a tick** (ADR-0002 G7), and a blocked line breaks only after a 10-tick grace. A damage commit
+  that removes a held target's latched cell forces a re-check; a destroyed latch re-latches within 2 m
+  along the line or breaks `ATTACHMENT_LOST`. The hold cone is 60° (engage 45°) and the break range
+  1.1 R, so a link does not flicker at the edge. Links are capped at 8 per ship and 128 per server
+  (`LINK_CAP`).
+
+## Decision D9 — Protection is the damage policy; unconfigured allows non-damaging interactions
+
+At engage the configured `ProtectionPolicy` is asked, with the station principal, through
+`application/damage/TractorProtectionPolicies.nonDamaging`, as a zero-energy probe. A claim decides
+tractors as it decides hits. The one refusal read as permission is `PROTECTION_UNCONFIGURED` — "nobody
+has said who may *damage* this ship" — because a tractor damages nothing (the owner's answer to open
+question 6). Every other refusal (`CLAIM_DENIED`, `ATTACKER_UNKNOWN`, `CLAIM_UNKNOWN`,
+`CLAIMS_FILE_INVALID`) is `TARGET_PROTECTED`. **An active beam is not hostile IFF conduct**: nothing
+here reaches `IffAssessor`.
+
+## Decision D10 — Disclosure and alerts
+
+`inspect tractor` names targets and exact forces, so it reads through `PermissionedTractorInspector`
+(permissioned, rate-limited, replay-refusing, audited, after `PermissionedLockInspector`).
+`TRACTOR_LOST` is raised on the source (WARNING, WEAPONS, 100-tick event, SEATED, subject the
+emitter) for any end that is a fault — not a crew release, not a completed push. `TRACTOR_HELD` is a
+condition on the target (CAUTION, WARNING once strain passes half its limit; FLIGHT/WEAPONS/SHIELDS;
+ANNOUNCED) folded into ADR-0068's one ship condition, and **never names the source**.
+
+## Consequences and limits
+
+- Valkyrien Skies does not integrate motion with no player connected, so a headless smoke proves the
+  published frames (equal and opposite 4b lines), not motion; motion is proven in process by the
+  fake's integration and, for a live hull, is T6's `combat-scenarios-live.sh tow`.
+- Publication is not atomic across the two ships' frames (both publish in the same P10); the momentum
+  error is bounded by ΔF × 1/60 s.
+- Gravity: a held target sags g/ω² ≈ 10 m; there is no feed-forward (VS owns gravity; space has none).
+- A static target discards its force; the reaction still applies, so a beam on a pinned station
+  pulls the source to it.
+- Terrain and entity targets, persistence of links and gravity feed-forward are out of scope.
+- The Tactical tractor view and readiness v2 (T4), the beam packet, renderer and audio playback (T5,
+  ADR-0073) and `scenario tow` (T6) are not in this record's implementation.

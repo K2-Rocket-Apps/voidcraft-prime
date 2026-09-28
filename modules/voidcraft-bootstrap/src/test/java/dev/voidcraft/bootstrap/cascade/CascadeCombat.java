@@ -311,6 +311,13 @@ final class CascadeCombat {
         bus.register(new EwarModeHandler(harness.registry, new ComponentCommands(harness.registry)));
         bus.register(new TargetReleaseHandler(
                 ObserverDirectory.ofLedger(harness.knowledge), harness.targetDesignations));
+        // ADR-0072's two handlers, over a tractor system this cascade never engages: the hull carries no
+        // emitter, so every tractor command would be refused at stage 9 exactly as it is live.
+        dev.voidcraft.domain.tractor.TractorSystem tractors = new dev.voidcraft.domain.tractor.TractorSystem(
+                harness.registry, dev.voidcraft.domain.tractor.TractorPowerPort.SHED);
+        bus.register(new dev.voidcraft.domain.station.TractorModeHandler(
+                harness.registry, tractors, ObserverDirectory.ofLedger(harness.knowledge)));
+        bus.register(new dev.voidcraft.domain.station.TractorStrengthHandler(harness.registry, tractors));
         bus.start();
         stationDriver = new StationTickDriver(protocol, bus);
         harness.world.lifecycle().addLifecycleListener(stationDriver);

@@ -12,6 +12,7 @@ import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
+import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.domain.viewscreen.HullCameraTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.component.ComponentCause;
@@ -593,6 +594,26 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     demand,
                     ranks.getOrDefault(PowerNodeId.ofComponent(record.key()), PowerPriority.NORMAL)));
         }
+        // Tractor emitters draw only what ADR-0072 reserved this tick for an engaged or engaging beam,
+        // the same same-tick transient idiom weapon mounts use: an idle emitter is not a load and does
+        // not churn generation. NORMAL by default, with shields and sensors and below the guns and
+        // thrusters; Engineering can raise it with power.set_priority, since isLoad knows the type.
+        for (ComponentRecord record : components.byCapability(ship, TractorTypes.TRACTOR_EMITTER)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED) {
+                continue;
+            }
+            PowerNodeId node = PowerNodeId.ofComponent(record.key());
+            int demand = extra.getOrDefault(node, 0);
+            if (demand == 0) {
+                continue;
+            }
+            loads.add(new PowerAttachedLoad(
+                    record.key(),
+                    record.placement().cell(),
+                    demand,
+                    ranks.getOrDefault(node, PowerPriority.NORMAL)));
+        }
         // Electronic-warfare emitters draw continuously for the same reason arrays do, and read
         // the same way: EwarMath treats an emitter served fewer watts than its tuning asks for as
         // silent, so without this branch every emitter on a live server would radiate nothing and
@@ -819,7 +840,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT)
                 || SensorTypes.tuningOf(record.typeId()).isPresent()
                 || HullCameraTypes.tuningOf(record.typeId()).isPresent()
-                || EwarTypes.tuningOf(record.typeId()).isPresent();
+                || EwarTypes.tuningOf(record.typeId()).isPresent()
+                || TractorTypes.isEmitter(record.typeId());
     }
 
     private static PowerPriority defaultPriority(ComponentRecord record) {

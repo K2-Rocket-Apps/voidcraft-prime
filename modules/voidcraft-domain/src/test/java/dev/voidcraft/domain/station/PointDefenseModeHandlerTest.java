@@ -185,6 +185,8 @@ class PointDefenseModeHandlerTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TARGETING_SELECT));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.EWAR_SET_MODE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TARGETING_RELEASE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_MODE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_STRENGTH));
         bus.start();
 
         protocol.observe(handle);

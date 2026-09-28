@@ -677,8 +677,10 @@ public final class FakeShipWorld {
         WorldVector linear = ship.linearVelocity().plus(forceInWorld.scaled(step / mass))
                 .plus(new WorldVector(0.0, -gravityMetresPerSecondSquared * step, 0.0))
                 .scaled(Math.exp(-linearDampingPerSecond * step));
+        // One shared adjugate inverse (InertiaTensor#inverseTimes), the same one the tractor beam's
+        // effective mass uses (ADR-0072); a fixture tensor whose determinant vanishes is a defect.
         ModelVector angularDeltaInModel =
-                inverseTimes(ship.momentOfInertia(), wrench.torqueNewtonMetres()).scaled(step);
+                ship.momentOfInertia().inverseTimes(wrench.torqueNewtonMetres()).scaled(step);
         WorldVector angular = ship.angularVelocity().plus(rotation.rotate(angularDeltaInModel));
         ship.velocities(linear, angular);
         ShipFrame frame = ship.frame();
@@ -707,31 +709,6 @@ public final class FakeShipWorld {
                 dw * rotation.y() - dx * rotation.z() + dy * rotation.w() + dz * rotation.x(),
                 dw * rotation.z() + dx * rotation.y() - dy * rotation.x() + dz * rotation.w(),
                 dw * rotation.w() - dx * rotation.x() - dy * rotation.y() - dz * rotation.z());
-    }
-
-    /** {@code I⁻¹ · v} by the adjugate; a fixture tensor whose determinant vanishes is a defect. */
-    private static ModelVector inverseTimes(InertiaTensor tensor, ModelVector vector) {
-        double a = tensor.ixx();
-        double b = tensor.ixy();
-        double c = tensor.ixz();
-        double d = tensor.iyx();
-        double e = tensor.iyy();
-        double f = tensor.iyz();
-        double g = tensor.izx();
-        double h = tensor.izy();
-        double i = tensor.izz();
-        double determinant = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
-        if (!Double.isFinite(determinant) || Math.abs(determinant) < 1e-12) {
-            throw new IllegalArgumentException(
-                    "fixture inertia tensor is not invertible; determinant " + determinant);
-        }
-        double x = vector.x();
-        double y = vector.y();
-        double z = vector.z();
-        double outX = (e * i - f * h) * x + (c * h - b * i) * y + (b * f - c * e) * z;
-        double outY = (f * g - d * i) * x + (a * i - c * g) * y + (c * d - a * f) * z;
-        double outZ = (d * h - e * g) * x + (b * g - a * h) * y + (a * e - b * d) * z;
-        return new ModelVector(outX / determinant, outY / determinant, outZ / determinant);
     }
 
     /** The bridge behind one ship, for the concurrency and staleness tests that drive it directly. */
