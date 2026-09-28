@@ -20,8 +20,9 @@
   (T1); `TractorDiscoveryRulesTest`, `TractorEmitterPlacementIntegrationTest`,
   `TractorBlockRegistrationTest`, `ClientAssetCompletenessTest`, `CombatAudioTest`,
   `scripts/block-built-tractor-smoke.sh` (T2; written, not yet run — see D11);
-  `TractorAuthorityTest`, `TractorFaultTest`, `TractorLineOfFireTest`, `TractorProtectionPoliciesTest`,
-  `TractorPresetsTest` (T3); every build.
+  `TractorAuthorityTest`, `TractorFaultTest`, `TractorLineOfFireTest`, `TractorLineCheckBudgetTest`,
+  `TractorProtectionPoliciesTest`, `TractorPresetsTest`, `ShipAlertFeedTest`,
+  `ShipConditionDerivationTest` (T3); every build.
 
 ## Context
 
@@ -135,14 +136,19 @@ engage until it cools below 600. Held at full force from cold it warns at 4.3 s,
 
 ## Decision D6 — Every refusal and every break is named
 
-`model/tractor/TractorFaultCode` — `NO_EMITTER`, `EMITTER_OFFLINE`, `EMITTER_DESTROYED`,
+`model/tractor/TractorFaultCode` — `UNAUTHORIZED_ORIGIN`, `NO_EMITTER`, `EMITTER_OFFLINE`, `EMITTER_DESTROYED`,
 `NO_DESIGNATION`, `NO_LOCK`, `SELF_TARGET`, `LINK_CAP`, `OUT_OF_RANGE`, `OUT_OF_ARC`,
 `OWN_HULL_OCCLUDED`, `LINE_OCCLUDED`, `TARGET_SHIELDED`, `NO_HULL_ON_LINE`, `TARGET_PROTECTED`,
 `OVERSTRAINED`, `POWER_LOST`, `EMITTER_OVERHEATED`, `ATTACHMENT_LOST`, `TARGET_GONE`,
 `SOURCE_LIFECYCLE`, `VIEW_LOST`, `NUMERIC_FAULT`, and the two non-faults `RELEASED_BY_CREW` and
 `PUSHED_CLEAR` — each says whether it can refuse an engage, break a link, and whether it is a fault.
 Strain grows by `|F_unclamped|/F_cap − 1` a tick while overloaded, decays 0.05 a tick otherwise, and
-breaks at 20. Every latch, refusal and end is journaled as `CausalKind.TRACTOR_LINK` /
+breaks at 20. A spring input or output that is not a finite number is `NUMERIC_FAULT` — reported by
+`TractorSpringMath.solve` as a non-finite result, never thrown out of the server tick (the coordinate
+types refuse non-finite components, so the damping term is formed in doubles and checked first).
+An emitter with nothing left to do keeps its last fault for a minute (`FAULT_RETENTION_TICKS`) so
+`inspect tractor` can still name it; `TractorFaultTest` produces every code by name and fails when a
+code is added without a scenario. Every latch, refusal and end is journaled as `CausalKind.TRACTOR_LINK` /
 `CausalOutcome.TractorLink` and told to `TractorLinkHook`s in P8; `inspect tractor` shows each
 emitter's last fault and tick.
 
@@ -208,9 +214,24 @@ here reaches `IffAssessor`.
 `inspect tractor` names targets and exact forces, so it reads through `PermissionedTractorInspector`
 (permissioned, rate-limited, replay-refusing, audited, after `PermissionedLockInspector`).
 `TRACTOR_LOST` is raised on the source (WARNING, WEAPONS, 100-tick event, SEATED, subject the
-emitter) for any end that is a fault — not a crew release, not a completed push. `TRACTOR_HELD` is a
-condition on the target (CAUTION, WARNING once strain passes half its limit; FLIGHT/WEAPONS/SHIELDS;
-ANNOUNCED) folded into ADR-0068's one ship condition, and **never names the source**.
+emitter) for any end that is a fault — not a crew release, not a completed push — by `ShipAlertFeed`
+as a `TractorLinkHook`. `TRACTOR_HELD` is a condition on the target (CAUTION, WARNING once the
+hardest-pulling beam's strain passes half its limit; FLIGHT/WEAPONS/SHIELDS; ANNOUNCED) folded into
+ADR-0068's one ship condition through a new `ShipConditionSystem.Sources.tractorHeld` input read from
+`TractorSystem.heldStrain`, and **never names the source**. A tractor emitter is fire control's
+equipment (`SystemFamily.WEAPONS`) but never core, so losing one is not losing the ship's armament.
+
+**Authority, proven end to end** (`TractorAuthorityTest`, in the scenario harness that composes every
+system as the bootstrap does): a Tactical seat under its own lease latches; the Helm seat is refused
+`NO_PERMISSION`; a second Tactical seat without the lease `NO_CONTROL_LEASE`; another hull's seat is
+`NOT_AUTHENTICATED` naming this ship (the bus refuses before reading ship state, so nothing can be
+probed) and `TARGET_UNAVAILABLE` naming its own ship with this ship's emitter; the production
+designation binding will not spend another hull's seat's designation (`NO_DESIGNATION`); a
+client-origin call is `UNAUTHORIZED_ORIGIN`; and a designated engage is `NO_DESIGNATION` with nothing
+designated, `NO_LOCK` while the seat's lock is still acquiring, and latches once it guides.
+`TractorPresets` (adapter-fabric) maps a key to the envelope — Hold/Pull/Push at the seat's
+designation when it has one, down the axis otherwise — for the T4 console view and `ScriptedCrew`
+alike.
 
 ## Decision D11 — The placed emitter (issue #274)
 

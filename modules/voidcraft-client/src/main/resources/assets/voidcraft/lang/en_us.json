@@ -665,6 +665,8 @@
   "voidcraft.ship_alert.weapon_overheated": "WEAPON OVERHEATED",
   "voidcraft.ship_alert.jamming_detected": "JAMMING DETECTED",
   "voidcraft.ship_alert.target_lock_lost": "TARGET LOCK LOST",
+  "voidcraft.ship_alert.tractor_lost": "TRACTOR BEAM LOST",
+  "voidcraft.ship_alert.tractor_held": "HELD BY TRACTOR BEAM",
   "voidcraft.ship_alert.reactor_offline": "REACTOR OFFLINE",
   "voidcraft.ship_alert.shields_hit": "SHIELDS HIT",
   "voidcraft.ship_alert.point_defense_engaging": "POINT DEFENSE ENGAGING",

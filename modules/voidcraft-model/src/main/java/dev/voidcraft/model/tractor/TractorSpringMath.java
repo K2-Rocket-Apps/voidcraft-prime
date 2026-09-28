@@ -332,7 +332,15 @@ public final class TractorSpringMath {
         WorldPoint attachmentWorld = target.frame().toWorld(link.attachment());
         double beamLength = attachmentWorld.distanceTo(emitterWorld);
         WorldVector error = attachmentWorld.minus(restWorld);
-        WorldVector relative = target.velocityAt(attachmentWorld).minus(source.velocityAt(restWorld));
+        WorldVector relative;
+        try {
+            relative = target.velocityAt(attachmentWorld).minus(source.velocityAt(restWorld));
+        } catch (IllegalArgumentException overflowed) {
+            // The coordinate types refuse a non-finite component: a velocity so large its sum overflowed.
+            // Reported as a non-finite result, which the caller drops as NUMERIC_FAULT — never an
+            // exception out of the server tick.
+            return nonFinite(emitterWorld, restWorld, attachmentWorld, beamLength, error, WorldVector.ZERO);
+        }
 
         double mu;
         try {
@@ -343,7 +351,15 @@ public final class TractorSpringMath {
         double omega = behaviour.omega();
         double stiffness = mu * omega * omega;
         double damping = 2.0 * behaviour.dampingRatio() * mu * omega;
-        WorldVector unclamped = error.scaled(-stiffness).plus(relative.scaled(-damping));
+        // In doubles first, for the same reason: an overflowed gain times error must be reported, not thrown.
+        double ux = -stiffness * error.x() - damping * relative.x();
+        double uy = -stiffness * error.y() - damping * relative.y();
+        double uz = -stiffness * error.z() - damping * relative.z();
+        if (!finite(mu) || !Double.isFinite(ux) || !Double.isFinite(uy) || !Double.isFinite(uz)
+                || !Double.isFinite(Math.sqrt(ux * ux + uy * uy + uz * uz))) {
+            return nonFinite(emitterWorld, restWorld, attachmentWorld, beamLength, error, relative);
+        }
+        WorldVector unclamped = new WorldVector(ux, uy, uz);
 
         double cap = Math.min(Math.max(0.0, forceCap),
                 accelerationCap(behaviour, source.mass().massKg(), target.mass().massKg()));

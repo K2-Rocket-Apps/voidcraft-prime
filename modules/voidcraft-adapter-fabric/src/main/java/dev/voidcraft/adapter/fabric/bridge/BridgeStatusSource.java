@@ -207,6 +207,17 @@ public interface BridgeStatusSource {
     }
 
     /**
+     * The tractor emitter in one slot (T1 is slot 1), by component-key order (ADR-0072).
+     *
+     * @param ship the ship
+     * @param slot the slot, 1-based
+     * @return the emitter's component key, empty when the ship has no such slot
+     */
+    default Optional<Long> tractorEmitterComponentKey(ShipKey ship, int slot) {
+        return Optional.empty();
+    }
+
+    /**
      * Every weapon slot whose mount would fire right now, by the same pure check the fire path runs
      * against committed state — what "Fire all" fires.
      *

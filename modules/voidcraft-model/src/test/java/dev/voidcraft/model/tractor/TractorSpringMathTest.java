@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.physics.Wrench;
 import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
@@ -153,6 +154,20 @@ class TractorSpringMathTest {
                 new TractorSpringMath.Link(CELL, PLUS_X, 20.0, CELL), 1e9, BEHAVIOUR);
         assertFalse(result.finite());
         assertEquals(0.0, result.force().length(), 0.0);
+    }
+
+    @Test
+    @DisplayName("a velocity so large the damping term overflows is reported as not finite, never thrown")
+    void anOverflowingVelocityIsNotFiniteRatherThanAnException() {
+        TractorSpringMath.Body source = TractorBodies.still(SOURCE, 1e4, CELL, TractorBodies.diagonal(1e5));
+        TractorSpringMath.Body racing = TractorBodies.body(TARGET, 1e4, CELL, TractorBodies.diagonal(1e5),
+                new WorldVector(1.0e308, 0, 0), WorldVector.ZERO);
+        TractorSpringMath.Result result = TractorSpringMath.solve(source, racing,
+                new TractorSpringMath.Link(CELL, PLUS_X, 20.0, CELL), 1e9, BEHAVIOUR);
+        assertFalse(result.finite(), "the link must be dropped as NUMERIC_FAULT, not crash the tick");
+        assertEquals(0.0, result.force().length(), 0.0);
+        assertEquals(Wrench.ZERO, result.onTarget());
+        assertEquals(Wrench.ZERO, result.onSource());
     }
 
     @Test

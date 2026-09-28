@@ -67,6 +67,8 @@ final class TractorWorld {
     final ShipKey source;
     final ShipKey target;
     ComponentKey emitter;
+    /** The view P3 pins; a test may wrap the fake's own to withhold or bend one ship's answer. */
+    dev.voidcraft.domain.ship.ShipStatePort pinned;
 
     TractorWorld() {
         this(ShieldFieldLookup.none());
@@ -92,6 +94,7 @@ final class TractorWorld {
                 5e5, 0, 0, 0, 5e5, 0, 0, 0, 5e5));
         world.integratePublishedWrenches(true);
         physics = new RecordingPhysicsPort(world.physics());
+        pinned = world.state();
 
         ComponentTypeCatalog catalog = new ComponentTypeCatalog();
         TractorTypes.registerInto(catalog);
@@ -137,6 +140,24 @@ final class TractorWorld {
                 .orElseThrow().key();
     }
 
+    /** Another ship's actuator frames are published and integrated like the first two's. */
+    private final List<ShipKey> others = new ArrayList<>();
+
+    /**
+     * Adds a third ship to the world, unturned, whose frames the tick integrates too.
+     *
+     * @param worldX where its model origin sits along world X, at the same height as the others
+     * @param blocks its cells
+     * @param massKg its mass
+     * @return its key
+     */
+    ShipKey addShip(double worldX, Map<BlockCell, BlockTypeId> blocks, double massKg) {
+        ShipKey ship = world.addShip(
+                frameAt(worldX), new MassProperties(massKg, new ModelPoint(0.5, 0.5, 0.5)), blocks);
+        others.add(ship);
+        return ship;
+    }
+
     ShipHandle handle(ShipKey ship) {
         return world.handleOf(ship);
     }
@@ -164,7 +185,7 @@ final class TractorWorld {
         var tick = world.tick();
         propulsion.bindActiveShips(world.directory(), world.state());
         tractors.declareDemand(tick);
-        tractors.bind(world.directory(), world.state());
+        tractors.bind(world.directory(), pinned);
         power.allocate();
         tractors.solve(tick);
         propulsion.solve(world.directory(), tick);
@@ -174,6 +195,9 @@ final class TractorWorld {
         for (int step = 0; step < 3; step++) {
             world.simulatePhysicsTick(source);
             world.simulatePhysicsTick(target);
+            for (ShipKey other : others) {
+                world.simulatePhysicsTick(other);
+            }
         }
     }
 

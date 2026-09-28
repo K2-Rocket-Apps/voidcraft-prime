@@ -13,6 +13,12 @@ package dev.voidcraft.model.tractor;
  */
 public enum TractorFaultCode {
 
+    /**
+     * The command did not come from the server: only a command the station pipeline admitted, or a
+     * server-origin call, may move an emitter. A client never commands one directly.
+     */
+    UNAUTHORIZED_ORIGIN(true, false, true),
+
     /** The named component is not a tractor emitter aboard this ship. */
     NO_EMITTER(true, true, true),
 

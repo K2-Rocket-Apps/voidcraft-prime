@@ -19,6 +19,7 @@ final class TractorFaultTranslation {
 
     static StationFaultCode translate(TractorFaultCode code) {
         return switch (code) {
+            case UNAUTHORIZED_ORIGIN -> StationFaultCode.NO_PERMISSION;
             case NO_EMITTER, NO_DESIGNATION, NO_LOCK, SELF_TARGET, NO_HULL_ON_LINE, TARGET_PROTECTED,
                     TARGET_GONE -> StationFaultCode.TARGET_UNAVAILABLE;
             case POWER_LOST -> StationFaultCode.INSUFFICIENT_RESOURCE;

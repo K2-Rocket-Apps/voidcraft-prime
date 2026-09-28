@@ -218,7 +218,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         Objects.requireNonNull(principal, "principal");
         Objects.requireNonNull(tick, "tick");
         if (origin != TractorCommandOrigin.SERVER) {
-            return TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, "client origin refused");
+            return TractorCommandResult.refused(TractorFaultCode.UNAUTHORIZED_ORIGIN, "client origin refused");
         }
         if (principal.isPresent() && !principal.get().sourceShip().equals(ship.ship())) {
             return TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, "principal is aboard another ship");
@@ -276,7 +276,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         Objects.requireNonNull(emitter, "emitter");
         Objects.requireNonNull(tick, "tick");
         if (origin != TractorCommandOrigin.SERVER) {
-            return TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, "client origin refused");
+            return TractorCommandResult.refused(TractorFaultCode.UNAUTHORIZED_ORIGIN, "client origin refused");
         }
         if (permille < TractorEmitterExtension.MIN_STRENGTH_PERMILLE
                 || permille > TractorEmitterExtension.MAX_STRENGTH_PERMILLE) {
@@ -518,6 +518,12 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         ledger.put(link.id, link.source, tick, result.onSource());
         ledger.put(link.id, link.target, tick, result.onTarget());
     }
+
+    /**
+     * How long an otherwise idle emitter keeps its last fault for {@code inspect tractor}: a minute of
+     * Voidcraft ticks. Bounded by the emitters that faulted in that minute.
+     */
+    static final long FAULT_RETENTION_TICKS = 1_200L;
 
     /** How close to its release length a push must actually be before it lets go, metres. */
     static final double PUSH_RELEASE_TOLERANCE_METRES = 0.5;
@@ -770,7 +776,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         for (EmitterState state : new ArrayList<>(emitters.values())) {
             writeBack(state, tick);
         }
-        emitters.values().removeIf(EmitterState::idle);
+        emitters.values().removeIf(state -> state.idle(tick.tick()));
         List<TractorLinkHook.Event> committed = List.copyOf(events);
         events.clear();
         for (TractorLinkHook.Event event : committed) {
@@ -947,6 +953,25 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             }
         }
         return held;
+    }
+
+    /**
+     * How hard the hardest-pulling beam holding a hull is working, for ADR-0068's ship condition
+     * (ADR-0072 D10). Names no source: the condition it feeds is shown to the held crew.
+     *
+     * @param target the hull
+     * @return the largest strain, as a fraction of its link's limit, among the beams holding it; empty
+     *     when none does
+     */
+    public Optional<Double> heldStrain(ShipKey target) {
+        Objects.requireNonNull(target, "target");
+        double hardest = -1.0;
+        for (Link link : links.values()) {
+            if (link.target.ship().equals(target) && link.breaking == null) {
+                hardest = Math.max(hardest, link.strain / behaviourOf(link).strainLimit());
+            }
+        }
+        return hardest < 0.0 ? Optional.empty() : Optional.of(hardest);
     }
 
     /** @return how many links are held server-wide */
@@ -1178,8 +1203,14 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             this.id = id;
         }
 
-        boolean idle() {
-            return pending == null && linkId == null && heat <= 0.0 && !tripped;
+        /**
+         * Nothing to do and nothing left to report: no engage, no link, cold, and any last fault older
+         * than {@link #FAULT_RETENTION_TICKS}, so {@code inspect tractor} can still name why the last
+         * engage was refused or the last beam broke.
+         */
+        boolean idle(long now) {
+            return pending == null && linkId == null && heat <= 0.0 && !tripped
+                    && (lastFault == null || now - lastFaultTick >= FAULT_RETENTION_TICKS);
         }
     }
 

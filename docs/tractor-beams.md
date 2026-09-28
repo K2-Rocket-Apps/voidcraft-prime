@@ -35,7 +35,9 @@ armament.
 The emitter joins the power network by face adjacency, like any other load, at `NORMAL` priority
 (Engineering can raise it). It draws nothing while idle. Engaged, it asks for
 `40 + 200 × strength × (0.5 + 0.5 × length / range)` watts — 40 to 240 W — from the crew's strength
-setting and the beam's length, never from the force of the moment. The force it may apply scales with
+setting and the beam's length, never from the force of the moment. That is more than a plain
+`power_generator`'s 64 W: feed it from a `reactor_core` (or several generators), or run it at a
+lower strength. The force it may apply scales with
 the share it is served; below 25 % for a second the beam drops (`POWER_LOST`), and with nothing served
 it goes limp at once.
 
@@ -67,6 +69,13 @@ Engaging aims one of two ways:
 A mode sent to an emitter that already holds something changes only the mode; to grab something else,
 release first. Strength is 10 % to 100 %.
 
+Who may send them is the station pipeline's to decide, as for every other command: only a seat whose
+role holds WEAPONS (Tactical — never the Helm), under its own control lease, at a console of the ship
+whose emitter it names. A designated engage spends that seat's own designation and lock and nobody
+else's; the command carries no ship at all. `TractorPresets` is the one mapping from a key to a
+command, shared by the console's tractor view, `ScriptedCrew` (`tractor`, `tractorStrength`) and any
+future crew.
+
 Until the Tactical console's tractor view lands (Tractor T4), the way to operate a beam by hand is the
 developer command, which uses the same pipeline from a server seat at the ship's Tactical console:
 
@@ -92,12 +101,13 @@ emitter's last one and when.
 | `TARGET_SHIELDED` | the target's shield face on that side is holding; shields block beams, they do not resist them |
 | `NO_HULL_ON_LINE` | nothing solid down the line (a decoy or a stale estimate grabs nothing) |
 | `OUT_OF_RANGE`, `OUT_OF_ARC` | too far, or more than 45° off the emitter's axis (60° once held, so a beam does not flicker at the edge) |
-| `NO_DESIGNATION`, `NO_LOCK`, `SELF_TARGET` | a designated engage with nothing to aim at |
+| `NO_DESIGNATION`, `NO_LOCK`, `SELF_TARGET` | a designated engage with nothing to aim at: no designation this seat can still see, no guiding lock on it yet, or this ship itself |
 | `TARGET_PROTECTED` | the server's damage claims do not allow this interaction |
 | `LINK_CAP` | eight beams per ship, 128 per server |
 | `OVERSTRAINED` | something pulled harder than the beam for long enough (a main engine at full burn) |
 | `POWER_LOST`, `EMITTER_OVERHEATED`, `EMITTER_OFFLINE`, `EMITTER_DESTROYED` | the emitter's own state |
-| `ATTACHMENT_LOST`, `TARGET_GONE`, `SOURCE_LIFECYCLE`, `VIEW_LOST`, `NUMERIC_FAULT` | the latched cell, either ship, or the physics view went away |
+| `ATTACHMENT_LOST`, `TARGET_GONE`, `SOURCE_LIFECYCLE`, `VIEW_LOST`, `NUMERIC_FAULT` | the latched cell, either ship, or the physics view went away, or the physics answered a number the spring could not use |
+| `UNAUTHORIZED_ORIGIN` | the command did not come through the station pipeline or the server itself |
 
 Once latched, the link is physical: losing the lock or leaving the seat does not drop it, and
 jamming does not affect it (jamming acts on acquisition, through the lock). Its line is re-checked on
@@ -106,6 +116,15 @@ a budget and a blocked line breaks only after half a second.
 Your own shields never block your own beam. A server with no damage claims configured allows
 tractoring, because a tractor damages nothing; once claims are configured they decide tractors
 exactly as they decide hits. An active beam is not treated as hostile for IFF.
+
+## Alerts
+
+- **TRACTOR BEAM LOST** (warning, Tactical) is raised on the ship whose beam broke, naming its own
+  emitter, when a link ends on a fault. A crew's own release and a push that carried its target clear
+  raise nothing.
+- **HELD BY TRACTOR BEAM** (caution, warning once the hardest-pulling beam passes half its strain
+  limit) is a condition on the held hull for as long as a beam holds it. It is part of the ship's one
+  condition, announced to everyone aboard, and never says which ship holds it.
 
 ## Sound
 

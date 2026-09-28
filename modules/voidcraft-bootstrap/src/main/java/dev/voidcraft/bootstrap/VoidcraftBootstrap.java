@@ -818,6 +818,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         registry.addListener(tractors);
         ships.lifecycle().addLifecycleListener(tractors);
         damage.addCommitObserver(tractors);
+        // ADR-0072 D10: a beam that breaks on a fault is TRACTOR_LOST on its source; the target's
+        // TRACTOR_HELD is a condition, read below by the one ship condition.
+        tractors.addLinkHook(shipAlertFeed);
         // Issue #26 composes launchers, world-space projectiles, and point defense as three more
         // consumers of the same registry/allocation/damage collaborators WeaponSystem already uses;
         // see the constructors of LauncherSystem (Task 8), ProjectileSystem (Task 9), and
@@ -1085,7 +1088,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 shieldPower::last,
                 reactors::last,
                 repairs::destroyedBlockCells,
-                ship -> interference.field().bandAgainstSuite(ship, ships.tick())),
+                ship -> interference.field().bandAgainstSuite(ship, ships.tick()),
+                tractors::heldStrain),
                 () -> ships.tick().tick());
         BridgeAlertSystem bridgeAlerts = bridgeAlertEntries.withConditionLevel(shipConditions::level);
         BridgeStatusSourceImpl bridgeStatus = new BridgeStatusSourceImpl(

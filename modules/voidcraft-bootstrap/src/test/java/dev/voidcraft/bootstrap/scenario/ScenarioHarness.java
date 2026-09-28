@@ -373,6 +373,7 @@ final class ScenarioHarness {
         WeaponDiscoveryRules.registerInto(rules);
         LauncherDiscoveryRules.registerInto(rules);
         PointDefenseDiscoveryRules.registerInto(rules);
+        dev.voidcraft.domain.tractor.TractorDiscoveryRules.registerInto(rules);
         discovery = new IncrementalComponentDiscovery(registry, rules, world.blocks(), world.lifecycle());
         components = new ComponentTickDriver(discovery, 8_192, 512);
 
@@ -499,6 +500,7 @@ final class ScenarioHarness {
         registry.addListener(tractors);
         world.lifecycle().addLifecycleListener(tractors);
         damage.addCommitObserver(tractors);
+        tractors.addLinkHook(alertFeed);
 
         ShieldSnapshotSource shieldSnapshots = ShieldSnapshotSource.of(shields);
         ComponentTruthContributor componentTruth = new ComponentTruthContributor(registry, SubsystemCatalog.builtIn());
@@ -622,7 +624,7 @@ final class ScenarioHarness {
         shipConditions = new ShipConditionSystem(new ShipConditionSystem.Sources(
                 bridgeAlertEntries, propulsion::solutionOf, registry, Optional.of(conditionLedger),
                 allocation::last, breachCells, shieldPower::last, reactors::last, repairs::destroyedBlockCells,
-                ship -> InterferenceBand.NONE), () -> world.tick().tick());
+                ship -> InterferenceBand.NONE, tractors::heldStrain), () -> world.tick().tick());
         bridgeAlerts = bridgeAlertEntries.withConditionLevel(shipConditions::level);
         bridgeStatus = new BridgeStatusSourceImpl(reactors, helm, registry, bridgeAlerts,
                 HullCameraPowerPort.ofAllocation(allocation), knowledge, targetDesignations);
