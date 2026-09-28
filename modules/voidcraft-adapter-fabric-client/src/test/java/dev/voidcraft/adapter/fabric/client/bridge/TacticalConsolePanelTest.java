@@ -497,6 +497,47 @@ class TacticalConsolePanelTest {
     }
 
     @Test
+    @DisplayName("ADR-0078: the View keeps its keys on one row at its foot that never moves, the read-out above it")
+    void theViewsKeysStayClearOfItsReadout() {
+        // The first live capture of a lock from the View: the keys stayed at their panel rows and the read-out,
+        // growing up from the bottom, ran under them — the designation keys lay across its first line.
+        List<TacticalConsolePanel.Slot> row = TacticalConsolePanel.viewRowSlots();
+        assertEquals(9, row.size(), "designate, release, zoom, view; fire, cycle, all, launch, cycle");
+        for (int a = 0; a < row.size(); a++) {
+            TacticalConsolePanel.Slot slot = row.get(a);
+            assertTrue(slot.x() >= 0 && slot.x() + slot.width() <= TacticalConsolePanel.WIDTH, slot.toString());
+            for (int b = a + 1; b < row.size(); b++) {
+                TacticalConsolePanel.Slot other = row.get(b);
+                assertFalse(slot.x() < other.x() + other.width() && other.x() < slot.x() + slot.width(),
+                        "on one row, " + slot + " would overlap " + other);
+            }
+        }
+        int panelTop = (360 - TacticalConsolePanel.HEIGHT) / 2;
+        int liveReadoutTop = 360 - 8 - 4 * TacticalConsolePanel.VIEW_LINE - 3;
+        assertTrue(panelTop + TacticalConsolePanel.designateSlot().y() + TacticalConsolePanel.BUTTON_HEIGHT
+                > liveReadoutTop, "the fault: at the panel's row, Next target lay across the live four-line read-out");
+        for (int guiHeight : new int[] {240, 266, 270, 300, 360, 405, 480, 540, 1080}) {
+            TacticalConsolePanel.ViewFoot empty = TacticalConsolePanel.viewFoot(guiHeight, 0);
+            assertTrue(empty.rowY() + TacticalConsolePanel.BUTTON_HEIGHT < guiHeight, "the row is on the screen");
+            // The fullest read-out: five target lines, through-the-hull, the zoom and the firing feedback.
+            for (int lines = 1; lines <= 8; lines++) {
+                TacticalConsolePanel.ViewFoot foot = TacticalConsolePanel.viewFoot(guiHeight, lines);
+                String what = guiHeight + " px, " + lines + " lines: " + foot;
+                assertEquals(empty.rowY(), foot.rowY(), "the row stays put as lines come and go, " + what);
+                assertEquals(empty.readoutBottom(), foot.readoutBottom(), "the read-out stands on the row, " + what);
+                assertTrue(foot.readoutBottom() + TacticalConsolePanel.VIEW_ROW_GAP <= foot.rowY(),
+                        "no read-out line reaches a key, " + what);
+                assertEquals(foot.firstLineY() + lines * TacticalConsolePanel.VIEW_LINE
+                        + TacticalConsolePanel.VIEW_READOUT_PAD, foot.readoutBottom(), "every line is inside, " + what);
+                assertEquals(foot.firstLineY() - TacticalConsolePanel.VIEW_READOUT_PAD, foot.readoutTop(), what);
+                assertEquals(TacticalConsolePanel.VIEW_LINE,
+                        TacticalConsolePanel.viewFoot(guiHeight, lines - 1).readoutTop() - foot.readoutTop(),
+                        "a line more raises only the read-out's top, " + what);
+            }
+        }
+    }
+
+    @Test
     @DisplayName("every command button's widest label is drawn whole in Minecraft's own font, never scrolled")
     void everyButtonLabelFitsItsButton() {
         VanillaFontWidths font = VanillaFontWidths.load();

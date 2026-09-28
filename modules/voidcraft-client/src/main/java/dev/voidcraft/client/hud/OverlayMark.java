@@ -246,6 +246,19 @@ public final class OverlayMark {
         return occluded;
     }
 
+    /**
+     * Whether the mark carries words: a tag (or the designated target's card) beside it, and a tick on
+     * the range ladder. Every mark does but one seen through the viewer's own hull (ADR-0078 D5): behind
+     * a bulkhead the words would float over whatever the eye does see — on a bridge, the main viewscreen,
+     * whose picture already carries the same contact's tag on target — so there it keeps its faint
+     * bracket and lock ring and nothing else. The seat's own read-out still names the designated target.
+     *
+     * @return true unless the line of sight to the believed position is blocked
+     */
+    public boolean worded() {
+        return !occluded;
+    }
+
     /** @return the mark's centre (bracket), label anchor (strobe) or tip (chevron), pixels from the left */
     public double x() {
         return x;

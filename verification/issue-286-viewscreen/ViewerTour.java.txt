@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.viewscreen;
 
 import dev.voidcraft.adapter.fabric.bridge.ViewerButtons;
+import dev.voidcraft.adapter.fabric.client.bridge.TacticalConsoleScreen;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.schematic.SystemsDisplayLayout.Rect;
 import dev.voidcraft.client.viewscreen.ViewerControl;
@@ -16,6 +17,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
@@ -157,6 +159,8 @@ public final class ViewerTour {
         command(client, "gamerule doDaylightCycle false");
         command(client, "gamerule doWeatherCycle false");
         command(client, "gamerule doMobSpawning false");
+        // No command echoes in chat: they sit under the Tactical View's read-out and read as its text.
+        command(client, "gamerule sendCommandFeedback false");
         command(client, "weather clear");
         command(client, "time set noon");
         command(client, "tp @s 0 -60 0 0 0");
@@ -264,6 +268,7 @@ public final class ViewerTour {
         add("09-close", 10, () -> client.player.closeContainer());
         add("09-look", 60, () -> stand(client, new double[] {0.5, 2.0, 14.5}, new double[] {0.5, 4.0, 18.0}));
         add("09-look", 2, () -> grab(client, "09-main-viewscreen-aft"));
+        add("09-look", 2, () -> stripAudit("09-main-viewscreen-aft"));
         add("09-look", 2, () -> sample("viewscreen-aft"));
         add("10-reopen", 40, () -> stand(client, new double[] {2.5, 2.0, 11.2}, new double[] {2.5, 2.5, 12.5}));
         add("10-reopen", 40, () -> use(client, new int[] {2, 2, 12}, Direction.NORTH));
@@ -271,6 +276,7 @@ public final class ViewerTour {
         add("10-close", 10, () -> client.player.closeContainer());
         add("10-look", 60, () -> stand(client, new double[] {0.5, 2.0, 14.5}, new double[] {0.5, 4.0, 18.0}));
         add("10-look", 2, () -> grab(client, "10-main-viewscreen-chase"));
+        add("10-look", 2, () -> stripAudit("10-main-viewscreen-chase"));
         add("10-look", 2, () -> sample("viewscreen-chase"));
 
         // The Captain's Viewer page: the same panel, the same ids, from another role.
@@ -290,10 +296,14 @@ public final class ViewerTour {
         add("13-designate", 40, () -> press(client, DESIGNATE_NEXT));
         add("13-view", 20, () -> tacticalView(client));
         add("13-acquiring", 2, () -> grab(client, "13-tactical-view-acquiring"));
+        add("13-acquiring", 2, () -> stripAudit("13-tactical-view-acquiring"));
+        add("13-acquiring", 2, () -> viewAudit(client, "13-tactical-view-acquiring"));
         for (int i = 1; i <= 4; i++) {
             String name = "14-lock-" + i;
             add(name, 60, () -> { });
             add(name, 2, () -> grab(client, name));
+            add(name, 2, () -> stripAudit(name));
+            add(name, 2, () -> viewAudit(client, name));
         }
         add("15-locked", 2, () -> sample("tactical-view-locked"));
         add("15-close", 10, () -> client.player.closeContainer());
@@ -323,6 +333,55 @@ public final class ViewerTour {
                     fits ? "ok" : "CLIPPED");
         }
         LOGGER.info("{} AUDIT {} keys, {} clipped, panel {}", TAG, layout.keys().size(), failures, layout.area());
+    }
+
+    /**
+     * The main viewscreen's header as last drawn, in the client's own font (ADR-0078 D7): both lines must end
+     * before the Tactical badge's column, less the gap. Overlay pixels.
+     */
+    private static void stripAudit(String frame) {
+        int[] strip = ViewscreenTacticalOverlay.lastStrip();
+        if (strip[3] == 0) {
+            LOGGER.warn("{} AUDIT strip {} no viewscreen header drawn yet", TAG, frame);
+            return;
+        }
+        int limit = strip[2] - dev.voidcraft.client.viewscreen.ViewscreenStrip.BADGE_GAP;
+        int cameraRight = dev.voidcraft.client.viewscreen.ViewscreenStrip.MARGIN + strip[0];
+        int readoutRight = dev.voidcraft.client.viewscreen.ViewscreenStrip.MARGIN + strip[1];
+        boolean clear = cameraRight <= limit && readoutRight <= limit;
+        LOGGER.info("{} AUDIT strip {} camera={}px readout={}px badgeX={} badge={}px limit={} {}", TAG, frame,
+                strip[0], strip[1], strip[2], strip[3], limit, clear ? "ok" : "OVER_BADGE");
+    }
+
+    /**
+     * The Tactical View's foot as last drawn (ADR-0078): every key it shows against the read-out's backing,
+     * in GUI pixels. No visible key may reach into the read-out; the keys sit on one row under it.
+     */
+    private static void viewAudit(Minecraft client, String frame) {
+        if (!(client.screen instanceof TacticalConsoleScreen screen) || screen.lastViewReadout().isEmpty()) {
+            LOGGER.warn("{} AUDIT view {} no Tactical View showing ({})", TAG, frame, screenName(client));
+            return;
+        }
+        int[] readout = screen.lastViewReadout().get();
+        int keys = 0;
+        int rowTop = Integer.MAX_VALUE;
+        int rowBottom = Integer.MIN_VALUE;
+        List<String> over = new ArrayList<>();
+        for (GuiEventListener child : screen.children()) {
+            if (!(child instanceof AbstractWidget key) || !key.visible) {
+                continue;
+            }
+            keys++;
+            rowTop = Math.min(rowTop, key.getY());
+            rowBottom = Math.max(rowBottom, key.getY() + key.getHeight());
+            if (key.getX() < readout[2] && readout[0] < key.getX() + key.getWidth()
+                    && key.getY() < readout[3] && readout[1] < key.getY() + key.getHeight()) {
+                over.add(key.getMessage().getString());
+            }
+        }
+        LOGGER.info("{} AUDIT view {} {} keys y={}..{} readout y={}..{} x={}..{} lines={} {}", TAG, frame, keys,
+                rowTop, rowBottom, readout[1], readout[3], readout[0], readout[2], readout[4],
+                over.isEmpty() ? "ok" : "KEY_OVER_READOUT " + over);
     }
 
     /** Starts sampling frame times; the tour waits until {@link #FRAME_SAMPLES} frames are in. */

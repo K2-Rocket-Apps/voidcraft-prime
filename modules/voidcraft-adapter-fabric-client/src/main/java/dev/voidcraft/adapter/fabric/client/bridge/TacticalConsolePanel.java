@@ -405,6 +405,65 @@ public final class TacticalConsolePanel {
         return box(TacticalSection.Id.EWAR).bottom() + SECTION_GAP;
     }
 
+    // ------------------------------------------------------------------------------- the View's foot
+
+    /** One line of the Tactical View's read-out, in GUI pixels. */
+    public static final int VIEW_LINE = 11;
+
+    /** The clear gap between the View's command row and the read-out over it. */
+    public static final int VIEW_ROW_GAP = 3;
+
+    /** The read-out's backing reaches this far above its first line, and below its last line's cell. */
+    static final int VIEW_READOUT_PAD = 3;
+
+    /** The clear space under the View's command row, at the foot of the screen. */
+    static final int VIEW_BOTTOM_MARGIN = 4;
+
+    /**
+     * The command keys the Tactical View keeps (ADR-0078): the designation row's four — Next target,
+     * Release, the zoom in the plot key's place, and the View key itself — and the command bar's fire and
+     * launch keys. In the View they share one row, each at its panel column: the designation row ends
+     * left of the right column, where the command bar starts, so the two never meet.
+     *
+     * @return their slots, left to right
+     */
+    public static List<Slot> viewRowSlots() {
+        return List.of(designateSlot(), releaseSlot(), plotSlot(), viewSlot(), fireSlot(), weaponCycleSlot(),
+                fireAllSlot(), launchSlot(), launcherCycleSlot());
+    }
+
+    /**
+     * Where the Tactical View's own controls sit at the foot of the screen (ADR-0078). The panel is hidden,
+     * and its keys used to stay at their panel rows while the read-out grew up from the bottom of the
+     * screen and ran under them: the first live capture of a lock showed the designation keys across the
+     * read-out's first line. Instead the keys the View keeps share one row at the very foot of the screen,
+     * and the read-out stands on that row, growing upward as it gains lines. So no read-out line is ever
+     * under a key, and the row never moves as lines come and go — Next target and ZOOM each add lines, and
+     * a key that jumped from under the pointer would lose the next press. The ship's alert strip stands on
+     * the read-out, and every word the overlay draws stays above both.
+     *
+     * @param guiHeight the scaled screen height
+     * @param lines the lines the read-out has
+     * @return the layout
+     */
+    public static ViewFoot viewFoot(int guiHeight, int lines) {
+        int rowY = guiHeight - VIEW_BOTTOM_MARGIN - BUTTON_HEIGHT;
+        int readoutBottom = rowY - VIEW_ROW_GAP;
+        int firstLineY = readoutBottom - VIEW_READOUT_PAD - Math.max(0, lines) * VIEW_LINE;
+        return new ViewFoot(rowY, firstLineY - VIEW_READOUT_PAD, firstLineY, readoutBottom);
+    }
+
+    /**
+     * The Tactical View's foot, in GUI pixels from the top of the screen.
+     *
+     * @param rowY the command row's top edge; its keys are {@link #BUTTON_HEIGHT} tall
+     * @param readoutTop the top edge of the read-out's backing, which the alert strip stands on
+     * @param firstLineY the read-out's first line
+     * @param readoutBottom the bottom edge of the read-out's backing
+     */
+    public record ViewFoot(int rowY, int readoutTop, int firstLineY, int readoutBottom) {
+    }
+
     private static int commandBarY() {
         return box(TacticalSection.Id.OWN_SHIELDS).bottom() + SECTION_GAP;
     }
