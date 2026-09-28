@@ -174,6 +174,39 @@ public final class StationCommandKinds {
             CommandDisposition.DESIRED_STATE);
 
     /**
+     * A bank fire (Issue #272, ADR-0071): one command that fans out, on the server, to every mount a
+     * {@code BankSelector} names on the commanding ship — at most 64 — firing each that is ready, in
+     * arc and has a clear line. Tactical's WEAPONS-domain action, aimed at the commanding ship itself
+     * ({@link CommandTarget.OnShip} naming the envelope's own ship): the command is about the whole
+     * hull's armament, not one mount.
+     */
+    public static final StationCommandKind WEAPON_REQUEST_BANK_FIRE = new StationCommandKind(
+            "voidcraft", "weapon.request_bank_fire", CommandDomain.WEAPONS, CommandDisposition.ACTION);
+
+    /**
+     * Every point-defense mount's engagement mode at once (Issue #272): Tactical's "PD AUTO ALL" and
+     * "PD OFF ALL". Desired state on the commanding ship, like the one-mount kind it widens: a newer
+     * whole-ship mode supersedes an undrained older one.
+     */
+    public static final StationCommandKind POINT_DEFENSE_SET_MODE_ALL = new StationCommandKind(
+            "voidcraft", "pointdefense.set_mode_all", CommandDomain.WEAPONS,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
+     * One tractor emitter's commanded mode (ADR-0072). Tactical's WEAPONS-domain control, and desired
+     * state: a newer mode for the same emitter supersedes an undrained older one, since the bus
+     * coalesces per {@code (kind, target)} and the target is the emitter.
+     */
+    public static final StationCommandKind TRACTOR_SET_MODE = new StationCommandKind(
+            "voidcraft", "tractor.set_mode", CommandDomain.WEAPONS,
+            CommandDisposition.DESIRED_STATE);
+
+    /** One tractor emitter's strength setting. Desired state, like the mode it shapes. */
+    public static final StationCommandKind TRACTOR_SET_STRENGTH = new StationCommandKind(
+            "voidcraft", "tractor.set_strength", CommandDomain.WEAPONS,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
      * One press on the main viewer's controls (ADR-0078 D3): show a sector or the chase view, track,
      * zoom, reset. An action, not desired state: two zoom steps pressed in one tick are two steps, and
      * coalescing them would lose one.
@@ -245,6 +278,10 @@ public final class StationCommandKinds {
                 TARGETING_SELECT,
                 EWAR_SET_MODE,
                 TARGETING_RELEASE,
+                WEAPON_REQUEST_BANK_FIRE,
+                POINT_DEFENSE_SET_MODE_ALL,
+                TRACTOR_SET_MODE,
+                TRACTOR_SET_STRENGTH,
                 VIEWSCREEN_REQUEST_VIEW,
                 HELM_SET_THROTTLE,
                 NAV_SET_AUTOPILOT,

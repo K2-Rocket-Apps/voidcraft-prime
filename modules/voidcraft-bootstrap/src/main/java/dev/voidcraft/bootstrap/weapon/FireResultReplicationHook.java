@@ -86,6 +86,12 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
         ledger.submitRejected(session, sequence, ship, mount, code, tick);
     }
 
+    @Override
+    public void bankFireRejected(SessionKey session, long sequence, ShipKey ship,
+            dev.voidcraft.model.firecontrol.BankSelector selector, StationFaultCode code, TickStamp tick) {
+        ledger.bankFireRejected(session, sequence, ship, selector, code, tick);
+    }
+
     /**
      * Delivers every changed seat's results, after the commit.
      *
@@ -114,7 +120,7 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
             frame.put(ship, FireResultCoordinator.seatsOf(stations, ship, players::containsKey));
         }
         ledger.retainOnly(open);
-        int published = coordinator.publish(frame, ledger::resultsOf, new Sink());
+        int published = coordinator.publish(frame, ledger::resultsOf, ledger::salvoOf, new Sink());
         engineIds.keySet().removeIf(ship -> !active.contains(ship));
         return published;
     }
@@ -148,6 +154,8 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
                 if (latest != null) {
                     log("fire result for {} on ship {}: {}", player.getGameProfile().getName(), ship.value(), latest);
                 }
+                projection.salvo().ifPresent(salvo -> log("bank fire result for {} on ship {}: {}",
+                        player.getGameProfile().getName(), ship.value(), salvo));
             }
             return queued;
         }

@@ -44,6 +44,17 @@ public final class WeaponRegistrations {
     public static final Block SPINAL_MOUNT_CAPITAL_BLOCK =
             mount(MapColor.COLOR_BLACK, 6.5f, 18.0f, ComponentClassStats.spinalMount(ComponentGrade.CAPITAL));
 
+    /**
+     * Issue #272's phaser array, in all three classes. Placed like a turret — its facing is the
+     * centre of its arc — and as sturdy as the turret of its class.
+     */
+    public static final Block PHASER_ARRAY_BLOCK =
+            mount(MapColor.COLOR_ORANGE, 3.5f, 10.0f, ComponentClassStats.phaserArray(ComponentGrade.STANDARD));
+    public static final Block PHASER_ARRAY_LIGHT_BLOCK =
+            mount(MapColor.COLOR_ORANGE, 2.5f, 8.0f, ComponentClassStats.phaserArray(ComponentGrade.LIGHT));
+    public static final Block PHASER_ARRAY_CAPITAL_BLOCK =
+            mount(MapColor.COLOR_ORANGE, 5.0f, 15.0f, ComponentClassStats.phaserArray(ComponentGrade.CAPITAL));
+
     private WeaponRegistrations() {
     }
 
@@ -54,12 +65,18 @@ public final class WeaponRegistrations {
         registerBlock(WeaponIds.BEAM_MOUNT_LIGHT, BEAM_MOUNT_LIGHT_BLOCK);
         registerBlock(WeaponIds.BEAM_MOUNT_CAPITAL, BEAM_MOUNT_CAPITAL_BLOCK);
         registerBlock(WeaponIds.SPINAL_MOUNT_CAPITAL, SPINAL_MOUNT_CAPITAL_BLOCK);
+        registerBlock(WeaponIds.PHASER_ARRAY, PHASER_ARRAY_BLOCK);
+        registerBlock(WeaponIds.PHASER_ARRAY_LIGHT, PHASER_ARRAY_LIGHT_BLOCK);
+        registerBlock(WeaponIds.PHASER_ARRAY_CAPITAL, PHASER_ARRAY_CAPITAL_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
             entries.accept(BEAM_MOUNT_BLOCK);
             entries.accept(SPINAL_MOUNT_BLOCK);
             entries.accept(BEAM_MOUNT_LIGHT_BLOCK);
             entries.accept(BEAM_MOUNT_CAPITAL_BLOCK);
             entries.accept(SPINAL_MOUNT_CAPITAL_BLOCK);
+            entries.accept(PHASER_ARRAY_LIGHT_BLOCK);
+            entries.accept(PHASER_ARRAY_BLOCK);
+            entries.accept(PHASER_ARRAY_CAPITAL_BLOCK);
         });
     }
 

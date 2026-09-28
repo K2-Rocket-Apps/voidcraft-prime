@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.transit;
 
 import dev.voidcraft.application.transit.TurboliftGateway;
 import dev.voidcraft.application.transit.TurboliftRide;
+import dev.voidcraft.application.transit.TurboliftRider;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.transit.TurboliftStop;
@@ -36,9 +37,6 @@ import net.minecraft.world.level.material.MapColor;
  */
 public final class TurboliftRegistrations {
 
-    /** The pad's id: {@code voidcraft:turbolift}. */
-    public static final ResourceLocation TURBOLIFT = new ResourceLocation("voidcraft", "turbolift");
-
     /** The most stops a panel shows, which is also the most a client is ever sent. */
     public static final int MAX_BUTTONS = TurboliftStop.MAX_STOPS_PER_CAR;
 
@@ -60,11 +58,12 @@ public final class TurboliftRegistrations {
 
     /** Registers the block, item, block entity type, menu type, and creative-tab entry, once. */
     public static void registerAll() {
-        Registry.register(BuiltInRegistries.BLOCK, TURBOLIFT, TURBOLIFT_BLOCK);
-        Registry.register(BuiltInRegistries.ITEM, TURBOLIFT, new BlockItem(TURBOLIFT_BLOCK, new FabricItemSettings()));
-        padBlockEntityType = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, TURBOLIFT,
+        Registry.register(BuiltInRegistries.BLOCK, TurboliftIds.TURBOLIFT, TURBOLIFT_BLOCK);
+        Registry.register(BuiltInRegistries.ITEM, TurboliftIds.TURBOLIFT,
+                new BlockItem(TURBOLIFT_BLOCK, new FabricItemSettings()));
+        padBlockEntityType = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, TurboliftIds.TURBOLIFT,
                 FabricBlockEntityTypeBuilder.create(TurboliftPadBlockEntity::new, TURBOLIFT_BLOCK).build());
-        menuType = Registry.register(BuiltInRegistries.MENU, TURBOLIFT,
+        menuType = Registry.register(BuiltInRegistries.MENU, TurboliftIds.TURBOLIFT,
                 new ExtendedScreenHandlerType<>(TurboliftMenu::client));
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS)
                 .register(entries -> entries.accept(TURBOLIFT_BLOCK));
@@ -97,6 +96,16 @@ public final class TurboliftRegistrations {
 
     static void arrived(ServerPlayer rider, TurboliftRide.Arrived arrived) {
         arrivals.accept(rider, arrived);
+    }
+
+    /**
+     * @param player a player
+     * @return them as the gateway reads a rider: where the server has their eye
+     */
+    static TurboliftRider riderOf(ServerPlayer player) {
+        return new TurboliftRider(dev.voidcraft.model.actor.ActorKeys.fromUuid(player.getUUID()),
+                new dev.voidcraft.model.space.WorldPoint(player.getX(), player.getEyeY(), player.getZ()),
+                player.getEyeHeight());
     }
 
     /** @return the live gateway, empty between server runs */

@@ -60,6 +60,18 @@ later bad reload keeps the previous claims. A setting that is neither `open` nor
 `protected`, and the server logs the value it rejected. Existing servers with a claim file: ships the
 file does not name are now open, where they used to be refused as `CLAIM_UNKNOWN`.
 
+## Tractor beams ask the same question (ADR-0072 D9)
+
+A tractor beam damages nothing, but it asks this policy before it latches, with the same principal
+a station shot carries and a zero-energy probe (cause `tractor:engage`), so a claim decides who may
+put a beam on a ship exactly as it decides who may shoot it: the owner and allies may, anyone else is
+refused as `TARGET_PROTECTED`. The one refusal a tractor reads as permission is
+`PROTECTION_UNCONFIGURED` — "nobody has said who may damage this ship" — because a non-damaging
+interaction is allowed when protection is unconfigured (the owner's answer to the tractor plan's open
+question 6). `ATTACKER_UNKNOWN`, `CLAIM_UNKNOWN`, `CLAIM_DENIED` and `CLAIMS_FILE_INVALID` still refuse.
+An operator who wants a ship safe from tractors claims it in the file. See
+[`tractor-beams.md`](tractor-beams.md).
+
 ## Scoped claims for ships the server created itself
 
 A developer scenario ([ADR-0058](decisions/0058-one-command-combat-scenarios.md)) creates its own

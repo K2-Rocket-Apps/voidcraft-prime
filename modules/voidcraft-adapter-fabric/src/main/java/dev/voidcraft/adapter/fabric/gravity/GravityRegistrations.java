@@ -4,7 +4,6 @@ import net.fabricmc.fabric.api.item.v1.FabricItemSettings;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.level.block.Block;
@@ -19,9 +18,6 @@ import net.minecraft.world.level.material.MapColor;
  */
 public final class GravityRegistrations {
 
-    /** The generator's id: {@code voidcraft:gravity_generator}. */
-    public static final ResourceLocation GRAVITY_GENERATOR = new ResourceLocation("voidcraft", "gravity_generator");
-
     /** The generator block. */
     public static final Block GRAVITY_GENERATOR_BLOCK = new Block(BlockBehaviour.Properties.of()
             .mapColor(MapColor.COLOR_PURPLE)
@@ -35,8 +31,8 @@ public final class GravityRegistrations {
 
     /** Registers the block, its item and its creative-tab entry, once. */
     public static void registerAll() {
-        Registry.register(BuiltInRegistries.BLOCK, GRAVITY_GENERATOR, GRAVITY_GENERATOR_BLOCK);
-        Registry.register(BuiltInRegistries.ITEM, GRAVITY_GENERATOR,
+        Registry.register(BuiltInRegistries.BLOCK, GravityIds.GRAVITY_GENERATOR, GRAVITY_GENERATOR_BLOCK);
+        Registry.register(BuiltInRegistries.ITEM, GravityIds.GRAVITY_GENERATOR,
                 new BlockItem(GRAVITY_GENERATOR_BLOCK, new FabricItemSettings()));
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS)
                 .register(entries -> entries.accept(GRAVITY_GENERATOR_BLOCK));

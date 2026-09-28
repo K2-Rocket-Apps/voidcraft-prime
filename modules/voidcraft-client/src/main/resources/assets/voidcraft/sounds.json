@@ -82,5 +82,41 @@
         "attenuation_distance": 48
       }
     ]
+  },
+  "combat.phaser_fire": {
+    "subtitle": "subtitles.voidcraft.combat.phaser_fire",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/phaser_fire",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_engage": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_engage",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_engage",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_loop": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_loop",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_loop",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_break": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_break",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_break",
+        "attenuation_distance": 64
+      }
+    ]
   }
 }

@@ -312,6 +312,36 @@ public interface DevCommandGateway {
     String door(ShipHandle ship, ActorKey actor, ComponentKey door, String command);
 
     /**
+     * Commands one tractor emitter's mode through the Tactical station pipeline (ADR-0072).
+     *
+     * <p>The same server-origin seat {@link #fire} uses, at the lowest-numbered station whose role
+     * may issue WEAPONS commands; the shipped {@code TractorModeHandler} and the tractor system decide
+     * the rest. A designated engage spends that seat's own designation, which a developer seat opened
+     * for one command does not have, so from the console it is refused {@code NO_DESIGNATION}; a
+     * boresight engage grabs the first foreign hull down the emitter's axis. Whether the engage
+     * latched is decided in P7 and shown by {@code inspect tractor}.
+     *
+     * @param ship the ship the emitter is on
+     * @param actor the invoking operator
+     * @param emitter the emitter component
+     * @param mode {@code hold}, {@code pull}, {@code push}, or {@code release}
+     * @param aim {@code boresight} or {@code designated}
+     * @return the submission-stage outcome
+     */
+    String tractorMode(ShipHandle ship, ActorKey actor, ComponentKey emitter, String mode, String aim);
+
+    /**
+     * Commands one tractor emitter's strength through the Tactical station pipeline (ADR-0072).
+     *
+     * @param ship the ship the emitter is on
+     * @param actor the invoking operator
+     * @param emitter the emitter component
+     * @param permille 100..1000
+     * @return the submission-stage outcome
+     */
+    String tractorStrength(ShipHandle ship, ActorKey actor, ComponentKey emitter, int permille);
+
+    /**
      * Cycles one airlock toward a side, with a server-origin grant.
      *
      * <p>It does <b>not</b> go through the station

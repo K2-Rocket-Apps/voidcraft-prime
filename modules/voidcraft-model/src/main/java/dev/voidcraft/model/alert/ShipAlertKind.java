@@ -130,6 +130,21 @@ public enum ShipAlertKind {
     TARGET_LOCK_LOST(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.NONE, 100, Visibility.SEATED,
             CommandDomain.WEAPONS),
 
+    /**
+     * A tractor beam this hull held broke on a fault (ADR-0072 D10): raised on the source, naming
+     * only its own emitter. A crew's own release and a completed push are not losses and raise nothing.
+     */
+    TRACTOR_LOST(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.COMPONENT, 100, Visibility.SEATED,
+            CommandDomain.WEAPONS),
+
+    /**
+     * Another hull's tractor beam is holding this one (ADR-0072 D10): a condition on the target, warning
+     * once the beam's strain passes half its limit, announced to everyone aboard — the hull is not
+     * where the helm puts it — and never naming who holds it.
+     */
+    TRACTOR_HELD(AlertLevel.CAUTION, AlertLevel.WARNING, SubjectType.NONE, 0, Visibility.ANNOUNCED,
+            CommandDomain.FLIGHT, CommandDomain.WEAPONS, CommandDomain.SHIELDS),
+
     /** A reactor is not producing power. */
     REACTOR_OFFLINE(AlertLevel.CAUTION, AlertLevel.CAUTION, SubjectType.REACTOR, 0, Visibility.LIGHTS,
             CommandDomain.POWER),

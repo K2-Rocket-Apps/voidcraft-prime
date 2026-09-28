@@ -79,4 +79,15 @@ class ScenarioShipChoiceTest {
         assertThrows(IllegalArgumentException.class, () -> new ShipOption("USS Cosco", "USS Cosco", "flagship"));
         assertThrows(IllegalArgumentException.class, () -> new ShipOption("", "x", "y"));
     }
+
+    @Test
+    void aShipIsDeclaredWithinWhatThePickerCanCarry() {
+        // The picker's opening data carries 32/64/256 characters; a ship over them must fail where it
+        // is declared, not inside openMenu as an "unexpected error" (ADR-0074).
+        assertThrows(IllegalArgumentException.class, () -> new ShipOption("a".repeat(33), "Name", ""));
+        assertThrows(IllegalArgumentException.class, () -> new ShipOption("cosco", "N".repeat(65), ""));
+        assertThrows(IllegalArgumentException.class, () -> new ShipOption("cosco", " ", ""));
+        assertThrows(IllegalArgumentException.class, () -> new ShipOption("cosco", "USS Cosco", "d".repeat(257)));
+        assertEquals("cosco", new ShipOption("cosco", "N".repeat(64), "d".repeat(256)).id());
+    }
 }

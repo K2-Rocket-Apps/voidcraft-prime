@@ -58,7 +58,10 @@ public final class SchematicPalette {
         if (path.contains("shield")) {
             return Family.SHIELDS;
         }
-        if (path.contains("mount") || path.contains("magazine") || path.contains("launcher")) {
+        // A tractor emitter is operated from the fire-control (WEAPONS) station (ADR-0072), so it is
+        // drawn in the weapons colour beside the mounts.
+        if (path.contains("mount") || path.contains("magazine") || path.contains("launcher")
+                || path.contains("tractor")) {
             return Family.WEAPONS;
         }
         if (path.contains("thruster") || path.contains("engine") || path.contains("reaction_wheel")) {

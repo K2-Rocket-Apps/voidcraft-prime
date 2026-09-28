@@ -1,5 +1,7 @@
 package dev.voidcraft.contract.tactical;
 
+import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.firecontrol.BankSector;
 import dev.voidcraft.model.launcher.LauncherFaultCode;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.projectile.MunitionKind;
@@ -26,6 +28,9 @@ import java.util.Optional;
  * @param heatPermille heat over the tripping threshold, 0 to {@link TacticalReadinessProjection#MAXIMUM_HEAT_PERMILLE}
  * @param cooldownSeconds whole seconds before the launcher may launch again, rounded up
  * @param magazine the magazine feeding it, empty when none is wired
+ * @param grade the launcher's class (Issue #271): a light rack, a standard tube, a capital heavy tube
+ * @param sector the face it points out of: its bank's half (Issue #272, ADR-0071)
+ * @param bearing whether this seat's own designated target lies within 45 degrees of its facing
  */
 public record LauncherReadiness(
         int slot,
@@ -35,7 +40,29 @@ public record LauncherReadiness(
         ThermalAlarmLevel alarm,
         int heatPermille,
         int cooldownSeconds,
-        Optional<MagazineReadiness> magazine) {
+        Optional<MagazineReadiness> magazine,
+        ComponentGrade grade,
+        BankSector sector,
+        boolean bearing) {
+
+    /**
+     * A row as a pre-bank report described it: a standard launcher, filed under the bow sector, not
+     * bearing on anything. Kept for fixtures that exercise only the readiness columns.
+     *
+     * @param slot the launcher's slot
+     * @param chambered what it is built for
+     * @param blocking why it would be refused now
+     * @param power what the network did for it
+     * @param alarm its thermal alarm
+     * @param heatPermille its heat
+     * @param cooldownSeconds its cooldown
+     * @param magazine the magazine feeding it
+     */
+    public LauncherReadiness(int slot, MunitionKind chambered, Optional<LauncherFaultCode> blocking, PowerFeed power,
+            ThermalAlarmLevel alarm, int heatPermille, int cooldownSeconds, Optional<MagazineReadiness> magazine) {
+        this(slot, chambered, blocking, power, alarm, heatPermille, cooldownSeconds, magazine,
+                ComponentGrade.STANDARD, BankSector.BOW, false);
+    }
 
     public LauncherReadiness {
         Objects.requireNonNull(chambered, "chambered");
@@ -43,6 +70,8 @@ public record LauncherReadiness(
         Objects.requireNonNull(power, "power");
         Objects.requireNonNull(alarm, "alarm");
         Objects.requireNonNull(magazine, "magazine");
+        Objects.requireNonNull(grade, "grade");
+        Objects.requireNonNull(sector, "sector");
         TacticalReadinessProjection.requireSlot(slot);
         TacticalReadinessProjection.requireHeat(heatPermille);
         TacticalReadinessProjection.requireSeconds(cooldownSeconds, "cooldownSeconds");

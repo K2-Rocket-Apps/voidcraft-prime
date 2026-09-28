@@ -56,6 +56,16 @@ transform. That transform trails her tick transform, so the ship-frame reading i
 Frames: the picker, both turbolift panels, each arrival, the Helm's flight page, the throttle at 80%, the
 NAV page, the autopilot en route and arriving, and the arrival under way. The film is `feature-tour.mp4`.
 
+### Re-run after the server-side review fixes, 2026-09-28: PASS (all nine)
+
+The review made a turbolift require the rider standing on the pad, in her frame, to open and to
+ride. The first re-run failed the ride under way: the panel never opened. The new `DRIFT` samples
+showed why. Through the whole acceleration the field held the player's feet exactly on the pad,
+with no server moves and no re-boards. The server, though, judged the position through its own
+transform, which the client's trails, and saw the player aft of the pad. The standing box is now
+also tried back along her travel for 0.25 s (ADR-0075 D3). The re-run rode at 54.1 m/s, and the
+rider landed 0.00 m from the pad in her frame.
+
 ### What earlier runs found
 
 - **Fore and aft were swapped.** The first run found the Endeavour's bridge pad labelled "Aft". The

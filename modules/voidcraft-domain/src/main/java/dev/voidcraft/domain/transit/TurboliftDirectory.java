@@ -26,8 +26,8 @@ import java.util.TreeSet;
  * <p>Decks are numbered the way a starship numbers them, from 1 at the top: every distinct height
  * that holds a pad is a deck, counted down from the highest. A pad a builder named is shown by that
  * name after its deck; an unnamed pad is told apart from the others on its deck by where it sits
- * among them — fore, aft, port, starboard or midships, with port on +X and fore on -Z as everywhere
- * else in Voidcraft.
+ * among them — fore, aft, port, starboard or midships, with the bow on +Z and port on +X as
+ * everywhere else in Voidcraft (ADR-0062).
  */
 public final class TurboliftDirectory {
 

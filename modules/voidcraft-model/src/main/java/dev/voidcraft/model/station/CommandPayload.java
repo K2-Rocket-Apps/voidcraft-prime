@@ -242,6 +242,23 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * A bank fire (Issue #272, ADR-0071): which mounts, and whether to aim them at the seat's own
+     * designation or along their own facings. The ship is the envelope's own ({@code OnShip}); the
+     * target, every aim and every mount's identity are decided on the server, so this carries only
+     * two choices a button can make.
+     *
+     * @param selector which mounts
+     * @param aim how they are aimed
+     */
+    record BankFirePayload(dev.voidcraft.model.firecontrol.BankSelector selector,
+            dev.voidcraft.model.firecontrol.AimMode aim) implements CommandPayload {
+        public BankFirePayload {
+            Objects.requireNonNull(selector, "selector");
+            Objects.requireNonNull(aim, "aim");
+        }
+    }
+
+    /**
      * A launcher mount's requested launch: an optional designated target and the requested
      * ship-local aim direction. The mount is named by the envelope's target, not here, matching
      * {@link WeaponFireRequestPayload}.
@@ -389,6 +406,43 @@ public sealed interface CommandPayload {
     record PointDefenseModeRequestPayload(PointDefenseMode mode) implements CommandPayload {
         public PointDefenseModeRequestPayload {
             Objects.requireNonNull(mode, "mode");
+        }
+    }
+
+    /**
+     * A tractor emitter's commanded mode and how an engage should find its target (ADR-0072).
+     *
+     * <p>Deliberately carries no ship. A {@link dev.voidcraft.model.tractor.TractorAim#DESIGNATED}
+     * engage reads the submitting seat's own designation and lock on the server, so a payload copied
+     * from another client, or forged, has nothing in it to point the beam anywhere else. A mode sent
+     * to an emitter that already holds a link changes only its mode; retargeting takes a
+     * {@link dev.voidcraft.model.tractor.TractorMode#RELEASE} first.
+     *
+     * @param mode hold, pull, push, or release
+     * @param aim boresight or designated; ignored by a release and by a mode change on a held link
+     */
+    record TractorModePayload(dev.voidcraft.model.tractor.TractorMode mode, dev.voidcraft.model.tractor.TractorAim aim)
+            implements CommandPayload {
+        public TractorModePayload {
+            Objects.requireNonNull(mode, "mode");
+            Objects.requireNonNull(aim, "aim");
+        }
+    }
+
+    /**
+     * A tractor emitter's strength setting, in permille of its full force (ADR-0072).
+     *
+     * @param permille 100..1000
+     */
+    record TractorStrengthPayload(int permille) implements CommandPayload {
+        public TractorStrengthPayload {
+            if (permille < dev.voidcraft.model.tractor.TractorEmitterExtension.MIN_STRENGTH_PERMILLE
+                    || permille > dev.voidcraft.model.tractor.TractorEmitterExtension.MAX_STRENGTH_PERMILLE) {
+                throw new IllegalArgumentException("tractor strength must be "
+                        + dev.voidcraft.model.tractor.TractorEmitterExtension.MIN_STRENGTH_PERMILLE + ".."
+                        + dev.voidcraft.model.tractor.TractorEmitterExtension.MAX_STRENGTH_PERMILLE
+                        + " permille, got " + permille);
+            }
         }
     }
 }

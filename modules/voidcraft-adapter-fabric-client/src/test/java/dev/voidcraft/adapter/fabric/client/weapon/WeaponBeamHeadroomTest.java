@@ -30,6 +30,8 @@ class WeaponBeamHeadroomTest {
     private static final ModelPoint ORIGIN = new ModelPoint(0.0, 0.0, 0.0);
     private static final ModelPoint ENDPOINT = new ModelPoint(24.0, 0.0, 0.0);
     private static final Vector3d VIEWPOINT = new Vector3d(0.0, 0.0, -12.0);
+    /** Every weapon family, so the fixtures below cycle all of them (Issue #272 added the phaser). */
+    private static final int KINDS = WeaponKind.values().length;
 
     @Test
     @DisplayName("a saturated store produces no more geometry than the per-frame quad budget")
@@ -38,7 +40,7 @@ class WeaponBeamHeadroomTest {
         for (int shot = 0; shot < 5_000; shot++) {
             // Alternate kinds and ships, and hit on every shot: the worst case for quad count is
             // the one where every tracer still owes an impact flash.
-            effects.accept(shot % 5, ORIGIN, ENDPOINT, true, shot % 2, 400L);
+            effects.accept(shot % 5, ORIGIN, ENDPOINT, true, shot % KINDS, 400L);
         }
 
         int quads = countQuads(effects, WeaponBeamDetail.FULL, 400L);
@@ -58,7 +60,7 @@ class WeaponBeamHeadroomTest {
         for (int ships : new int[] {1, 4, 32, 256}) {
             WeaponTracerEffects effects = new WeaponTracerEffects();
             for (int shot = 0; shot < 2_000; shot++) {
-                effects.accept(shot % ships, ORIGIN, ENDPOINT, true, shot % 2, 7L);
+                effects.accept(shot % ships, ORIGIN, ENDPOINT, true, shot % KINDS, 7L);
             }
 
             int quads = countQuads(effects, WeaponBeamDetail.FULL, 7L);
@@ -79,8 +81,8 @@ class WeaponBeamHeadroomTest {
         WeaponTracerEffects hits = new WeaponTracerEffects();
         WeaponTracerEffects misses = new WeaponTracerEffects();
         for (int shot = 0; shot < 500; shot++) {
-            hits.accept(shot % 3, ORIGIN, ENDPOINT, true, shot % 2, 9L);
-            misses.accept(shot % 3, ORIGIN, ENDPOINT, false, shot % 2, 9L);
+            hits.accept(shot % 3, ORIGIN, ENDPOINT, true, shot % KINDS, 9L);
+            misses.accept(shot % 3, ORIGIN, ENDPOINT, false, shot % KINDS, 9L);
         }
 
         assertTrue(
@@ -94,7 +96,7 @@ class WeaponBeamHeadroomTest {
     void theFarFieldFallbackIsOneQuadPerTracer() {
         WeaponTracerEffects effects = new WeaponTracerEffects();
         for (int shot = 0; shot < 500; shot++) {
-            effects.accept(shot % 3, ORIGIN, ENDPOINT, true, shot % 2, 11L);
+            effects.accept(shot % 3, ORIGIN, ENDPOINT, true, shot % KINDS, 11L);
         }
 
         assertEquals(
@@ -121,9 +123,17 @@ class WeaponBeamHeadroomTest {
     }
 
     @Test
-    @DisplayName("both weapon kinds are actually exercised by the fixtures above")
-    void bothKindsAreExercised() {
-        assertEquals(2, WeaponKind.values().length,
-                "the shot % 2 fixtures above stop covering every kind if a third is added");
+    @DisplayName("every weapon kind is actually exercised by the fixtures above")
+    void everyKindIsExercised() {
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
+        WeaponTracerEffects effects = new WeaponTracerEffects();
+        for (int shot = 0; shot < 500; shot++) {
+            effects.accept(shot % 3, ORIGIN, ENDPOINT, true, shot % KINDS, 13L);
+        }
+        for (WeaponTracerEffects.Tracer tracer : effects.tracers(13L)) {
+            seen.add(tracer.weaponKindOrdinal());
+        }
+        assertEquals(WeaponKind.values().length, seen.size(),
+                "a saturated store must hold a tracer of every kind, the phaser array's included");
     }
 }

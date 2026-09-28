@@ -55,7 +55,8 @@ class SystemsDisplayPresentationTest {
             "voidcraft:power/conduit", "voidcraft:power/consumer", "voidcraft:power/generator",
             "voidcraft:power/storage", "voidcraft:sensor/search_array", "voidcraft:sensor/survey_array",
             "voidcraft:shield/emitter", "voidcraft:thruster/main_engine", "voidcraft:thruster/maneuvering",
-            "voidcraft:viewscreen/hull_camera", "voidcraft:weapon/beam_mount", "voidcraft:weapon/spinal_mount");
+            "voidcraft:tractor/emitter", "voidcraft:viewscreen/hull_camera", "voidcraft:weapon/beam_mount",
+            "voidcraft:weapon/spinal_mount");
 
     private static final AccessibilityConfig STANDARD = AccessibilityConfig.defaults();
     private static final AccessibilityConfig STILL = new AccessibilityConfig(true, true, true,
@@ -81,6 +82,11 @@ class SystemsDisplayPresentationTest {
         assertEquals(SchematicPalette.Family.HULL, SystemsDisplayPresentation.familyOfType("othermod:gadget"));
         assertTrue(SystemsDisplayPresentation.isWeapon("voidcraft:launcher/mount"));
         assertFalse(SystemsDisplayPresentation.isWeapon("voidcraft:launcher/magazine"));
+        // ADR-0072: drawn with the weapons, because fire control operates it, but not armament.
+        assertEquals(SchematicPalette.Family.WEAPONS,
+                SystemsDisplayPresentation.familyOfType("voidcraft:tractor/emitter"));
+        assertFalse(SystemsDisplayPresentation.isWeapon("voidcraft:tractor/emitter"));
+        assertEquals(SchematicPalette.Family.WEAPONS, SchematicPalette.familyOf("voidcraft", "tractor_emitter"));
         assertTrue(SystemsDisplayPresentation.isConduit("voidcraft:power/conduit"));
         assertFalse(SystemsDisplayPresentation.isConduit("voidcraft:power/consumer"));
     }

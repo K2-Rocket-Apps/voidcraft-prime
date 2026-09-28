@@ -137,6 +137,8 @@ public final class ProductionMaterialCatalog {
                 "launcher_mount",
                 "launcher_magazine",
                 "pointdefense_mount",
+                // ADR-0072: the tractor emitter is equipment like a weapon mount, priced the same.
+                "tractor_emitter",
                 // Issue #271's class variants of every family above. A variant is the same
                 // machine built smaller or larger, so its block takes the material its standard
                 // block does: the class shows up in the component's hit points, not in the block
@@ -167,7 +169,12 @@ public final class ProductionMaterialCatalog {
                 "launcher_magazine_light",
                 "launcher_magazine_capital",
                 "pointdefense_mount_light",
-                "pointdefense_mount_capital")) {
+                "pointdefense_mount_capital",
+                // Issue #272's phaser array, in all three classes: a weapon mount like its
+                // neighbours, priced as one.
+                "phaser_array",
+                "phaser_array_light",
+                "phaser_array_capital")) {
             catalog.register(new BlockTypeId("voidcraft", path), system);
         }
         // A hull camera carries a 100-point component health record and remains physically

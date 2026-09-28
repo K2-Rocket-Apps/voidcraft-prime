@@ -84,6 +84,7 @@ class ComponentClassAssetsTest {
         Map<BlockTypeId, Set<ComponentGrade>> families = new LinkedHashMap<>();
         families.put(WeaponTypes.BEAM_MOUNT_BLOCK, WeaponTypes.BEAM_GRADES);
         families.put(WeaponTypes.SPINAL_MOUNT_BLOCK, WeaponTypes.SPINAL_GRADES);
+        families.put(WeaponTypes.PHASER_ARRAY_BLOCK, WeaponTypes.PHASER_ARRAY_GRADES);
         families.put(LauncherTypes.LAUNCHER_MOUNT_BLOCK, LauncherTypes.GRADES);
         families.put(LauncherTypes.MAGAZINE_BLOCK, LauncherTypes.GRADES);
         families.put(PointDefenseTypes.MOUNT_BLOCK, PointDefenseTypes.GRADES);
@@ -126,7 +127,7 @@ class ComponentClassAssetsTest {
                 .filter(path -> !path.equals(HullIds.HULL_MARKING_LIGHT.getPath()))
                 .collect(Collectors.toCollection(TreeSet::new));
         assertEquals(expectedVariants, declaredVariants);
-        assertEquals(31, expectedVariants.size(), "fifteen families in two classes, spinal mounts in one");
+        assertEquals(33, expectedVariants.size(), "sixteen families in two classes, spinal mounts in one");
     }
 
     @Test

@@ -1,18 +1,25 @@
 package dev.voidcraft.replication.tactical;
 
+import dev.voidcraft.contract.tactical.BankHold;
+import dev.voidcraft.contract.tactical.BankReadiness;
 import dev.voidcraft.contract.tactical.LauncherReadiness;
 import dev.voidcraft.contract.tactical.MagazineReadiness;
-import dev.voidcraft.contract.tactical.PowerFeed;
 import dev.voidcraft.contract.tactical.PointDefenseMountReadiness;
+import dev.voidcraft.contract.tactical.PowerFeed;
 import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import dev.voidcraft.contract.tactical.WeaponMountReadiness;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.firecontrol.ArmamentSlots;
+import dev.voidcraft.domain.firecontrol.WeaponBankIndex;
+import dev.voidcraft.domain.firecontrol.WeaponBankPlanner;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.firecontrol.BankSector;
+import dev.voidcraft.model.firecontrol.WeaponBank;
 import dev.voidcraft.model.launcher.LauncherExtension;
 import dev.voidcraft.model.launcher.LauncherFaultCode;
 import dev.voidcraft.model.launcher.LauncherPowerHeatMath;
@@ -29,6 +36,7 @@ import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerConsumerShare;
 import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.weapon.WeaponExtension;
 import dev.voidcraft.model.weapon.WeaponFaultCode;
 import dev.voidcraft.model.weapon.WeaponPowerHeatMath;
@@ -36,9 +44,13 @@ import dev.voidcraft.model.weapon.WeaponResult;
 import dev.voidcraft.model.weapon.WeaponState;
 import dev.voidcraft.model.weapon.WeaponTuning;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 
 /**
  * Builds a Tactical seat's view of its own hull's armament from committed component state.
@@ -50,12 +62,18 @@ import java.util.Optional;
  * the console's "why not" and the pipeline's refusal are one answer. The power reading is the
  * publishing tick's committed allocation share, not a prediction.
  *
+ * <p><b>Version 2</b> (Issue #272, ADR-0071). Each row also carries its mount's class and sector, and
+ * whether the seat's own target — handed in, already solved on the server from the seat's own
+ * designation — lies in its arc, by the bank-fire planner's own bearing rule
+ * ({@link WeaponBankPlanner#bears}). The rows a report carries are the bearing ones first. The bank
+ * rows count every mount on the hull, carried or not, so a capital broadside still reads whole.
+ *
  * <p>Only the observer's own hull is read: the caller passes the ship the seat is bound to, and the
  * projection has no field another hull could fill. Nothing is read at all for a seat that does not
  * hold {@code WEAPONS}.
  *
  * <p>Stateless and cheap: one pass over three capability indexes of one hull, bounded by the
- * projection's own row ceilings for everything it allocates.
+ * projection's own row ceilings for everything it keeps.
  */
 public final class TacticalReadinessProjector {
 
@@ -63,7 +81,7 @@ public final class TacticalReadinessProjector {
     static final int TICKS_PER_SECOND = 20;
 
     /**
-     * Projects one hull's armament for one seat.
+     * Projects one hull's armament for one seat with no target.
      *
      * @param components the component registry the mounts are read from
      * @param allocation the publishing tick's committed power allocation for this hull, if any
@@ -76,37 +94,60 @@ public final class TacticalReadinessProjector {
             Optional<PowerAllocationView> allocation,
             ShipKey ship,
             boolean weaponsPermitted) {
+        return project(components, allocation, ship, weaponsPermitted, Optional.empty());
+    }
+
+    /**
+     * Projects one hull's armament for one seat.
+     *
+     * @param components the component registry the mounts are read from
+     * @param allocation the publishing tick's committed power allocation for this hull, if any
+     * @param ship the hull the seat is bound to
+     * @param weaponsPermitted whether the seat's role holds the {@code WEAPONS} domain
+     * @param target where the seat's own designation is believed to be, in this hull's model space,
+     *     empty when it holds none
+     * @return the report, empty when the seat is not entitled to it
+     */
+    public Optional<TacticalReadinessProjection> project(
+            ComponentRegistry components,
+            Optional<PowerAllocationView> allocation,
+            ShipKey ship,
+            boolean weaponsPermitted,
+            Optional<ModelPoint> target) {
         Objects.requireNonNull(components, "components");
         Objects.requireNonNull(allocation, "allocation");
         Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(target, "target");
         if (!weaponsPermitted) {
             return Optional.empty();
         }
+        Map<WeaponBank, Tally> tallies = new TreeMap<>(Comparator.comparingInt(WeaponBank::index));
         List<WeaponMountReadiness> weapons = new ArrayList<>();
-        int omittedWeapons = 0;
         int slot = 0;
         // Slot order is ArmamentSlots' — the one numbering the Fire key resolves W1 by — so the row
-        // the console labels W1 is the mount the key fires. It counts only mounts this report can
-        // describe, so the slot numbering and the omitted count cover exactly the rows it could carry.
+        // the console labels W1 is the mount the key fires, wherever the row sorts.
         for (ComponentRecord record : ArmamentSlots.weapons(components, ship)) {
             slot++;
-            if (weapons.size() == TacticalReadinessProjection.MAXIMUM_WEAPONS) {
-                omittedWeapons++;
+            Optional<WeaponMountReadiness> row = weaponOf(record, slot, allocation, target);
+            if (row.isEmpty()) {
                 continue;
             }
-            weaponOf(record, slot, allocation).ifPresent(weapons::add);
+            weapons.add(row.get());
+            WeaponBankIndex.bankOf(record).ifPresent(bank -> tallies.computeIfAbsent(bank, Tally::new)
+                    .weapon(row.get()));
         }
         List<LauncherReadiness> launchers = new ArrayList<>();
-        int omittedLaunchers = 0;
         slot = 0;
         List<ComponentRecord> magazines = components.byCapability(ship, LauncherTypes.MAGAZINE_CAPABILITY);
         for (ComponentRecord record : ArmamentSlots.launchers(components, ship)) {
             slot++;
-            if (launchers.size() == TacticalReadinessProjection.MAXIMUM_LAUNCHERS) {
-                omittedLaunchers++;
+            Optional<LauncherReadiness> row = launcherOf(record, slot, magazines, allocation, target);
+            if (row.isEmpty()) {
                 continue;
             }
-            launcherOf(record, slot, magazines, allocation).ifPresent(launchers::add);
+            launchers.add(row.get());
+            WeaponBankIndex.bankOf(record).ifPresent(bank -> tallies.computeIfAbsent(bank, Tally::new)
+                    .launcher(row.get()));
         }
         List<PointDefenseMountReadiness> pointDefense = new ArrayList<>();
         int omittedPointDefense = 0;
@@ -124,14 +165,29 @@ public final class TacticalReadinessProjector {
             }
             pointDefenseOf(record, slot, allocation).ifPresent(pointDefense::add);
         }
+        List<WeaponMountReadiness> carriedWeapons = bearingFirst(weapons, WeaponMountReadiness::bearing,
+                TacticalReadinessProjection.MAXIMUM_WEAPONS);
+        List<LauncherReadiness> carriedLaunchers = bearingFirst(launchers, LauncherReadiness::bearing,
+                TacticalReadinessProjection.MAXIMUM_LAUNCHERS);
+        List<BankReadiness> banks = new ArrayList<>(tallies.size());
+        tallies.values().forEach(tally -> banks.add(tally.row()));
         return Optional.of(new TacticalReadinessProjection(
-                weapons, saturate(omittedWeapons),
-                launchers, saturate(omittedLaunchers),
-                pointDefense, saturate(omittedPointDefense)));
+                carriedWeapons, saturate(weapons.size() - carriedWeapons.size()),
+                carriedLaunchers, saturate(launchers.size() - carriedLaunchers.size()),
+                pointDefense, saturate(omittedPointDefense),
+                target.isPresent(), banks));
+    }
+
+    /** The rows a report carries: the bearing ones first, each group in slot order, up to the ceiling. */
+    private static <T> List<T> bearingFirst(List<T> rows, java.util.function.Predicate<T> bearing, int ceiling) {
+        List<T> ordered = new ArrayList<>(rows.size());
+        rows.stream().filter(bearing).forEach(ordered::add);
+        rows.stream().filter(bearing.negate()).forEach(ordered::add);
+        return List.copyOf(ordered.subList(0, Math.min(ceiling, ordered.size())));
     }
 
     private static Optional<WeaponMountReadiness> weaponOf(
-            ComponentRecord record, int slot, Optional<PowerAllocationView> allocation) {
+            ComponentRecord record, int slot, Optional<PowerAllocationView> allocation, Optional<ModelPoint> target) {
         if (!(record.extension().orElse(null) instanceof WeaponExtension extension)) {
             return Optional.empty();
         }
@@ -150,6 +206,8 @@ public final class TacticalReadinessProjector {
                     : Optional.of(attempt.fault().orElseThrow().code());
             power = powerOf(record.key(), allocation);
         }
+        boolean bearing = target.filter(point -> WeaponBankPlanner.bears(record.placement().cell().centreInModel(),
+                record.placement().forward(), tuning.arcToleranceMilliDegrees(), point)).isPresent();
         return Optional.of(new WeaponMountReadiness(
                 slot,
                 extension.kind(),
@@ -159,14 +217,18 @@ public final class TacticalReadinessProjector {
                 power,
                 state.alarmLevel(),
                 heatPermille(state.heat(), tuning.trippingHeat()),
-                seconds(state.cooldownRemainingTicks())));
+                seconds(state.cooldownRemainingTicks()),
+                record.grade(),
+                BankSector.of(record.placement().forward()),
+                bearing));
     }
 
     private static Optional<LauncherReadiness> launcherOf(
             ComponentRecord record,
             int slot,
             List<ComponentRecord> magazines,
-            Optional<PowerAllocationView> allocation) {
+            Optional<PowerAllocationView> allocation,
+            Optional<ModelPoint> target) {
         if (!(record.extension().orElse(null) instanceof LauncherExtension extension)) {
             return Optional.empty();
         }
@@ -191,6 +253,8 @@ public final class TacticalReadinessProjector {
             blocking = launchBlocking(state, tuning, feeding, magazine);
             power = powerOf(record.key(), allocation);
         }
+        boolean bearing = target.filter(point -> WeaponBankPlanner.bears(record.placement().cell().centreInModel(),
+                record.placement().forward(), WeaponBankPlanner.tubeArcMilliDegrees(), point)).isPresent();
         return Optional.of(new LauncherReadiness(
                 slot,
                 extension.chamberedKind(),
@@ -199,7 +263,10 @@ public final class TacticalReadinessProjector {
                 state.alarmLevel(),
                 heatPermille(state.heat(), tuning.trippingHeat()),
                 seconds(state.cooldownRemainingTicks()),
-                magazine));
+                magazine,
+                record.grade(),
+                BankSector.of(record.placement().forward()),
+                bearing));
     }
 
     /**
@@ -277,7 +344,8 @@ public final class TacticalReadinessProjector {
                 operational && state.cooldownRemainingTicks() > 0,
                 operational ? powerOf(record.key(), allocation) : PowerFeed.IDLE,
                 state.alarmLevel(),
-                heatPermille(state.heat(), tuning.trippingHeat())));
+                heatPermille(state.heat(), tuning.trippingHeat()),
+                record.grade()));
     }
 
     /**
@@ -338,5 +406,96 @@ public final class TacticalReadinessProjector {
 
     private static int saturate(int omitted) {
         return Math.min(omitted, TacticalReadinessProjection.MAXIMUM_OMITTED);
+    }
+
+    /** One bank's counts as its mounts are read, in slot order. */
+    private static final class Tally {
+        private final WeaponBank bank;
+        private int mounts;
+        private int ready;
+        private int bearing;
+        private int readyBearing;
+        private ComponentGrade grade = ComponentGrade.LIGHT;
+        private int heat;
+        private int cooldown = Integer.MAX_VALUE;
+        private int rounds;
+        private final Map<BankHold, Integer> holds = new EnumMap<>(BankHold.class);
+
+        Tally(WeaponBank bank) {
+            this.bank = bank;
+        }
+
+        void weapon(WeaponMountReadiness row) {
+            count(row.ready(), row.bearing(), row.grade(), row.heatPermille());
+            if (!row.ready()) {
+                BankHold hold = switch (row.blocking().orElseThrow()) {
+                    case ON_COOLDOWN -> BankHold.COOLING;
+                    // A capacitor charging on a full share is recharging between shots; one charging on
+                    // less than it asked for, or on nothing, is waiting on Engineering or on a conduit.
+                    case INSUFFICIENT_CHARGE -> row.power() == PowerFeed.UNFED || row.power() == PowerFeed.SHORT
+                            ? BankHold.NO_POWER
+                            : BankHold.COOLING;
+                    case OVERHEATED -> BankHold.OVERHEATED;
+                    case INOPERATIVE, WEAPON_UNKNOWN, OUT_OF_ARC, OWN_HULL_IN_LINE -> BankHold.OFFLINE;
+                };
+                hold(hold, row.cooldownSeconds());
+            }
+        }
+
+        void launcher(LauncherReadiness row) {
+            count(row.ready(), row.bearing(), row.grade(), row.heatPermille());
+            row.magazine().ifPresent(magazine -> rounds += magazine.rounds());
+            if (!row.ready()) {
+                BankHold hold = switch (row.blocking().orElseThrow()) {
+                    case ON_COOLDOWN -> BankHold.COOLING;
+                    case OVERHEATED -> BankHold.OVERHEATED;
+                    case MAGAZINE_EMPTY, LAUNCHER_UNKNOWN -> BankHold.RELOADING;
+                    case INOPERATIVE, OUT_OF_ARC, NO_TARGET_FOR_GUIDED_ROUND, MUNITION_UNSUPPORTED -> BankHold.OFFLINE;
+                };
+                int wait = hold == BankHold.RELOADING
+                        ? row.magazine().map(MagazineReadiness::reloadSeconds).orElse(0)
+                        : row.cooldownSeconds();
+                hold(hold, wait);
+            }
+        }
+
+        private void count(boolean isReady, boolean isBearing, ComponentGrade mountGrade, int mountHeat) {
+            mounts++;
+            ready += isReady ? 1 : 0;
+            bearing += isBearing ? 1 : 0;
+            readyBearing += isReady && isBearing ? 1 : 0;
+            if (mountGrade.ordinal() > grade.ordinal() || mounts == 1) {
+                grade = mountGrade;
+            }
+            heat = Math.max(heat, mountHeat - mountHeat % TacticalReadinessProjection.DISPLAY_STEP_PERMILLE);
+        }
+
+        private void hold(BankHold hold, int waitSeconds) {
+            holds.merge(hold, 1, Integer::sum);
+            if (waitSeconds > 0) {
+                cooldown = Math.min(cooldown, waitSeconds);
+            }
+        }
+
+        BankReadiness row() {
+            BankHold hold = BankHold.NONE;
+            int most = 0;
+            for (Map.Entry<BankHold, Integer> entry : holds.entrySet()) {
+                // Most mounts first; a tie goes to the later, more serious word.
+                if (entry.getValue() >= most) {
+                    most = entry.getValue();
+                    hold = entry.getKey();
+                }
+            }
+            int cap = BankReadiness.MAXIMUM_COUNT;
+            int shownMounts = Math.min(cap, mounts);
+            // Past a byte of mounts the counts saturate; a bank with a mount down must still read one short.
+            int shownReady = ready == mounts ? shownMounts : Math.min(shownMounts - 1, ready);
+            int shownBearing = Math.min(cap, bearing);
+            return new BankReadiness(bank, shownMounts, shownReady, shownBearing,
+                    Math.min(Math.min(shownReady, shownBearing), readyBearing), grade, hold, heat,
+                    cooldown == Integer.MAX_VALUE ? 0 : Math.min(BankReadiness.MAXIMUM_SECONDS, cooldown),
+                    Math.min(cap, rounds));
+        }
     }
 }

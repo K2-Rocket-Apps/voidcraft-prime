@@ -73,7 +73,9 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class BridgeStationBlockEntity extends BlockEntity implements MenuProvider {
 
     /** Engineering's status array size. */
-    public static final int ENGINEERING_STATUS_SIZE = 10;
+    public static final int ENGINEERING_STATUS_SIZE = 13;
+    /** Science's status array size: which array it commands and whether it commands them all. */
+    public static final int SCIENCE_STATUS_SIZE = 4;
     /**
      * Helm's status array size: the fields {@link BridgeStatusSource#helmStatus} fills, then this
      * console's own keypad ({@link #HELM_IDX_KEYPAD_FLAGS} onward), which is per console rather than
@@ -111,6 +113,19 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int ENG_IDX_SHIP_ALERT = 7;
     public static final int ENG_IDX_NETWORK_OVERLOADED = 8;
     public static final int ENG_IDX_QUEUED_TRIPS = 9;
+    /** Which reactor the console commands, 1-based, 0 with none (Issue #272, {@link ConsoleSelection}). */
+    public static final int ENG_IDX_SELECTED = 10;
+    /** How many reactors it can select. */
+    public static final int ENG_IDX_COUNT = 11;
+    /** 1 when its next command goes to every reactor. */
+    public static final int ENG_IDX_APPLY_ALL = 12;
+
+    /** Which sensor array the Science console commands, 1-based, 0 with none. */
+    public static final int SCI_IDX_SELECTED = 1;
+    /** How many arrays it can select. */
+    public static final int SCI_IDX_COUNT = 2;
+    /** 1 when its next mode command goes to every array. */
+    public static final int SCI_IDX_APPLY_ALL = 3;
 
     /*
      * Helm's layout. Every field that can leave a signed short's range — velocities, forces,
@@ -294,6 +309,17 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     /** The other preset: a fixed, moderate boost above nominal. */
     private static final int OVERCHARGE_BOOST_PERMILLE = 1300;
 
+    /**
+     * Engineering and Science: select the previous reactor or array, button id 105 (Issue #272,
+     * ADR-0071). The selection is held on the server by the console ({@link ConsoleSelection}); these
+     * three keys submit no station command, and are dispatched by role like every other id here.
+     */
+    public static final int BUTTON_SELECT_PREVIOUS = 105;
+    /** Engineering and Science: select the next reactor or array, button id 106. */
+    public static final int BUTTON_SELECT_NEXT = 106;
+    /** Engineering and Science: switch whether the next command goes to every one, button id 107. */
+    public static final int BUTTON_APPLY_ALL = 107;
+
     /** {@code voidcraft:sensor.set_mode} PASSIVE on the ship's primary array, button id 40. */
     public static final int BUTTON_SCIENCE_SENSOR_MODE_PASSIVE = 40;
     /** {@code voidcraft:sensor.set_mode} ACTIVE on the ship's primary array. */
@@ -328,7 +354,10 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     /** A Helm console's waypoint keypad: this console's own display, never ship state (Issue #283). */
     private final HelmKeypad keypad = new HelmKeypad();
 
-    private Optional<Long> reactorTargetWatts = Optional.empty();
+    /** The last target each reactor was stepped to from here, since the synced status lags a press. */
+    private final java.util.Map<Long, Long> reactorTargetWatts = new java.util.HashMap<>();
+    /** Which reactor or array this console commands, and its queued apply-to-all commands. */
+    private final ConsoleSelection selection = new ConsoleSelection();
     private long lastAlertLevel = -1L;
 
     /**
@@ -386,8 +415,31 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             // this is what reports it. Without it the lease lapses five seconds after the last
             // applied command and the flight token goes with it. See PhysicalStationHost.holdSeats.
             host.holdSeats(gateway, now);
+            drainSelection(gateway, serverLevel, now);
             refreshData(gateway);
         });
+    }
+
+    /**
+     * Submits this tick's share of an apply-to-all command (Issue #272, {@link ConsoleSelection}): at
+     * most {@value ConsoleSelection#APPLY_PER_TICK} ordinary station commands, each answered on its own.
+     */
+    private void drainSelection(StationGateway gateway, ServerLevel serverLevel, TickStamp now) {
+        if (selection.pending() == 0) {
+            return;
+        }
+        Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+        for (ConsoleSelection.Pending pending : selection.drain()) {
+            if (handle.isEmpty() || host.station().isEmpty()) {
+                continue;
+            }
+            Optional<CommandAcknowledgement> ack = role.equals(StationRoles.SCIENCE)
+                    ? submitSensorMode(gateway, pending.session(), handle.get(), pending.buttonId(),
+                            pending.component(), now)
+                    : submitReactorCommand(gateway, pending.session(), handle.get(), pending.buttonId(),
+                            pending.component(), now);
+            ack.ifPresent(answer -> BridgeStationDiagnostics.reportCommand(role, serverLevel, worldPosition, answer));
+        }
     }
 
     private void refreshData(StationGateway gateway) {
@@ -399,8 +451,10 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                         writeHelm(source, shipKey);
                     } else if (role.equals(StationRoles.TACTICAL)) {
                         writeTactical(source, shipKey);
+                    } else if (role.equals(StationRoles.SCIENCE)) {
+                        writeScience(source, shipKey);
                     } else {
-                        // Science, Captain, and Damage Control carry their live detail on the
+                        // Captain, Damage Control, and the viewscreen console carry their live detail on the
                         // voidcraft:bridge_readout channel (BridgeReadoutProjector), not a
                         // per-role ContainerData array; this console's own light is still ordinary
                         // block-state replication to every nearby player, crew or not.
@@ -421,15 +475,22 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     private void writeEngineering(BridgeStatusSource source, ShipKey shipKey) {
-        Optional<int[]> status = source.engineeringStatus(shipKey);
+        java.util.List<Long> reactors = source.reactorComponentKeys(shipKey);
+        Optional<Long> selected = selection.selected(reactors);
+        Optional<int[]> status = selected.isPresent()
+                ? source.engineeringStatus(shipKey, selected.get())
+                : source.engineeringStatus(shipKey);
         if (status.isEmpty()) {
             clearData();
             return;
         }
         int[] values = status.get();
-        for (int index = 0; index < ENGINEERING_STATUS_SIZE && index < values.length; index++) {
+        for (int index = 0; index < ENG_IDX_SELECTED && index < values.length; index++) {
             data.set(index, values[index]);
         }
+        data.set(ENG_IDX_SELECTED, selection.index(reactors));
+        data.set(ENG_IDX_COUNT, reactors.size());
+        data.set(ENG_IDX_APPLY_ALL, selection.applyAll() ? 1 : 0);
         for (int index = ENGINEERING_STATUS_SIZE; index < HELM_STATUS_SIZE; index++) {
             data.set(index, 0);
         }
@@ -448,6 +509,22 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         }
         writeKeypad();
         updateAlertLight(values.length > HELM_IDX_SHIP_ALERT ? values[HELM_IDX_SHIP_ALERT] : 0);
+    }
+
+    /**
+     * Science's selection (Issue #272): which array its mode keys command, of how many, and whether
+     * they command every one. Its live detail still travels the bridge readout.
+     */
+    private void writeScience(BridgeStatusSource source, ShipKey shipKey) {
+        java.util.List<Long> arrays = source.sensorArrayComponentKeys(shipKey);
+        data.set(IDX_PRESENT, 1);
+        data.set(SCI_IDX_SELECTED, selection.index(arrays));
+        data.set(SCI_IDX_COUNT, arrays.size());
+        data.set(SCI_IDX_APPLY_ALL, selection.applyAll() ? 1 : 0);
+        for (int index = SCIENCE_STATUS_SIZE; index < HELM_STATUS_SIZE; index++) {
+            data.set(index, 0);
+        }
+        updateAlertLight(source.shipAlertLevel(shipKey));
     }
 
     /** This console's own keypad into its menu slots: per console, so never the status source's. */
@@ -578,6 +655,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      */
     public void onMenuClosed(Player player) {
         ActorKey actor = ActorKeys.fromUuid(player.getUUID());
+        host.sessionOf(actor).ifPresent(selection::forget);
         StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
         if (gateway == null || !(level instanceof ServerLevel serverLevel)) {
             // No gateway means the runtime is already down, but the seat must still be forgotten:
@@ -620,6 +698,10 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                             handle.get(), host.station().orElseThrow(), CommandTarget.NONE,
                             new CommandPayload.ViewerRequestPayload(viewerRequest.orElseThrow())),
                     now));
+        } else if ((role.equals(StationRoles.ENGINEERING) || role.equals(StationRoles.SCIENCE))
+                && handleSelectionButton(buttonId)) {
+            // A selection key moves this console's own selection and submits nothing.
+            acknowledgement = Optional.empty();
         } else if (role.equals(StationRoles.ENGINEERING)) {
             acknowledgement = handleReactorButton(gateway, session.get(), handle.get(), buttonId, now);
         } else if (role.equals(StationRoles.HELM)) {
@@ -660,12 +742,51 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (allocation.isPresent()) {
             return allocation;
         }
-        Optional<Long> reactor = BridgeStationBridge.statusSource()
-                .flatMap(source -> host.ship().flatMap(source::primaryReactorComponentKey));
-        if (reactor.isEmpty()) {
+        java.util.List<Long> reactors = BridgeStationBridge.statusSource()
+                .flatMap(source -> host.ship().map(source::reactorComponentKeys))
+                .orElse(java.util.List.of());
+        java.util.List<Long> targets = selection.targets(reactors);
+        if (targets.isEmpty() || !isReactorButton(buttonId)) {
             return Optional.empty();
         }
-        ComponentKey component = new ComponentKey(reactor.get());
+        if (targets.size() > 1) {
+            // Apply to all: one ordinary command per reactor, submitted a few a tick by serverTick.
+            selection.enqueue(session, buttonId, targets);
+            return Optional.empty();
+        }
+        return submitReactorCommand(gateway, session, handle, buttonId, targets.get(0), now);
+    }
+
+    private static boolean isReactorButton(int buttonId) {
+        return buttonId >= BUTTON_REACTOR_SCRAM && buttonId <= BUTTON_REACTOR_TARGET_AUTO;
+    }
+
+    /**
+     * Engineering and Science's selection keys (Issue #272, {@link ConsoleSelection}).
+     *
+     * @return whether {@code buttonId} was one
+     */
+    private boolean handleSelectionButton(int buttonId) {
+        if (buttonId != BUTTON_SELECT_PREVIOUS && buttonId != BUTTON_SELECT_NEXT && buttonId != BUTTON_APPLY_ALL) {
+            return false;
+        }
+        if (buttonId == BUTTON_APPLY_ALL) {
+            selection.toggleApplyAll();
+            return true;
+        }
+        java.util.List<Long> keys = BridgeStationBridge.statusSource()
+                .flatMap(source -> host.ship().map(ship -> role.equals(StationRoles.SCIENCE)
+                        ? source.sensorArrayComponentKeys(ship)
+                        : source.reactorComponentKeys(ship)))
+                .orElse(java.util.List.of());
+        selection.step(keys, buttonId == BUTTON_SELECT_NEXT ? 1 : -1);
+        return true;
+    }
+
+    /** One reactor command, to one reactor. */
+    private Optional<CommandAcknowledgement> submitReactorCommand(
+            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, long reactor, TickStamp now) {
+        ComponentKey component = new ComponentKey(reactor);
         CommandTarget target = new CommandTarget.OnComponent(component);
         StationCommandKind kind;
         CommandPayload payload;
@@ -690,15 +811,19 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                 kind = StationCommandKinds.REACTOR_SET_TARGET;
                 payload = new CommandPayload.ReactorSetTargetPayload(
                         dev.voidcraft.model.power.ReactorState.TARGET_AUTO);
-                reactorTargetWatts = Optional.empty();
+                reactorTargetWatts.remove(reactor);
             }
             case BUTTON_REACTOR_TARGET_UP, BUTTON_REACTOR_TARGET_DOWN -> {
                 kind = StationCommandKinds.REACTOR_SET_TARGET;
-                long base = reactorTargetWatts.orElseGet(() -> (long) Math.max(0, data.get(ENG_IDX_CEILING)));
+                // Each reactor steps from its own output: the target last set here, else its ceiling.
+                long base = reactorTargetWatts.computeIfAbsent(reactor, key -> BridgeStationBridge.statusSource()
+                        .flatMap(source -> host.ship().flatMap(ship -> source.engineeringStatus(ship, key)))
+                        .map(status -> (long) Math.max(0, status[ENG_IDX_CEILING]))
+                        .orElse(0L));
                 long stepped = buttonId == BUTTON_REACTOR_TARGET_UP
                         ? base + TARGET_STEP_WATTS
                         : Math.max(0, base - TARGET_STEP_WATTS);
-                reactorTargetWatts = Optional.of(stepped);
+                reactorTargetWatts.put(reactor, stepped);
                 payload = new CommandPayload.ReactorSetTargetPayload((int) stepped);
             }
             default -> {
@@ -891,6 +1016,10 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     private Optional<CommandAcknowledgement> handleTacticalButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now,
             Player player, ServerLevel serverLevel) {
+        Optional<CommandAcknowledgement> bank = handleBankButton(gateway, session, handle, buttonId, now);
+        if (bank.isPresent()) {
+            return bank;
+        }
         Optional<TacticalFirePresets.Submit> colour = TacticalShieldColourButtons.pressFor(buttonId);
         if (colour.isPresent()) {
             TacticalFirePresets.Submit press = colour.get();
@@ -980,6 +1109,39 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                         session, NEXT_SEQUENCE.incrementAndGet(), kind, handle,
                         host.station().orElseThrow(), target, payload),
                 now));
+    }
+
+    /**
+     * Tactical's bank keys (Issue #272, ADR-0071, {@link TacticalBankButtons}): a bank fire, a torpedo
+     * salvo, one mount from the mount list, or every point-defense mount's mode. Each names the seat's
+     * own ship and nothing else; which mounts fire, where they aim and why the rest do not is the
+     * bank-fire handler's. A bank fire the pipeline's submit refuses is reported to the seat's salvo
+     * line, where an open console shows it, as well as to the action bar.
+     *
+     * @return empty when {@code buttonId} is not a bank key, or the console is not bound to a ship
+     */
+    private Optional<CommandAcknowledgement> handleBankButton(
+            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
+        Optional<ShipKey> ship = host.ship();
+        if (ship.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<TacticalFirePresets.Submit> press = TacticalBankButtons.pressFor(buttonId, ship.get());
+        if (press.isEmpty()) {
+            return Optional.empty();
+        }
+        TacticalFirePresets.Submit submit = press.get();
+        CommandAcknowledgement ack = gateway.submit(
+                new CommandEnvelope(
+                        session, NEXT_SEQUENCE.incrementAndGet(), submit.kind(), handle,
+                        host.station().orElseThrow(), submit.target(), submit.payload()),
+                now);
+        if (ack.status() == CommandStatus.REJECTED && ack.reason().isPresent()
+                && submit.payload() instanceof CommandPayload.BankFirePayload bankFire) {
+            BridgeStationBridge.fireFeedback().ifPresent(feedback -> feedback.bankFireRejected(
+                    ack.session(), ack.sequence(), ship.get(), bankFire.selector(), ack.reason().orElseThrow(), now));
+        }
+        return Optional.of(ack);
     }
 
     /**
@@ -1123,16 +1285,37 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (mode == null) {
             return Optional.empty();
         }
-        Optional<Long> array = BridgeStationBridge.statusSource()
-                .flatMap(source -> host.ship().flatMap(source::primarySensorArrayComponentKey));
-        if (array.isEmpty()) {
+        java.util.List<Long> arrays = BridgeStationBridge.statusSource()
+                .flatMap(source -> host.ship().map(source::sensorArrayComponentKeys))
+                .orElse(java.util.List.of());
+        java.util.List<Long> targets = selection.targets(arrays);
+        if (targets.isEmpty()) {
+            return Optional.empty();
+        }
+        if (targets.size() > 1) {
+            selection.enqueue(session, buttonId, targets);
+            return Optional.empty();
+        }
+        return submitSensorMode(gateway, session, handle, buttonId, targets.get(0), now);
+    }
+
+    /** One sensor-mode command, to one array. */
+    private Optional<CommandAcknowledgement> submitSensorMode(
+            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, long array, TickStamp now) {
+        dev.voidcraft.model.sensor.SensorMode mode = switch (buttonId) {
+            case BUTTON_SCIENCE_SENSOR_MODE_PASSIVE -> dev.voidcraft.model.sensor.SensorMode.PASSIVE;
+            case BUTTON_SCIENCE_SENSOR_MODE_ACTIVE -> dev.voidcraft.model.sensor.SensorMode.ACTIVE;
+            case BUTTON_SCIENCE_SENSOR_MODE_FOCUSED -> dev.voidcraft.model.sensor.SensorMode.FOCUSED;
+            default -> null;
+        };
+        if (mode == null) {
             return Optional.empty();
         }
         return Optional.of(gateway.submit(
                 new CommandEnvelope(
                         session, NEXT_SEQUENCE.incrementAndGet(), StationCommandKinds.SENSOR_SET_MODE,
                         handle, host.station().orElseThrow(),
-                        new CommandTarget.OnComponent(new ComponentKey(array.get())),
+                        new CommandTarget.OnComponent(new ComponentKey(array)),
                         new CommandPayload.SensorModePayload(mode)),
                 now));
     }

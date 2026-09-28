@@ -53,9 +53,21 @@ class CombatAudioTest {
         }
         plans.add(CombatAudio.projectileImpact(config));
         plans.add(CombatAudio.explosion(config));
+        plans.add(CombatAudio.tractorEngage(config));
+        plans.add(CombatAudio.tractorEnd(true, config));
         List<CuePlay> present = new ArrayList<>();
         plans.forEach(plan -> plan.ifPresent(present::add));
         return present;
+    }
+
+    @Test
+    @DisplayName("Issue #272: a phaser array's discharge is its own cue, apart from the turret's zap")
+    void aPhaserArrayHasItsOwnCue() {
+        CuePlay phaser = CombatAudio.discharge(WeaponKind.PHASER_ARRAY, FULL).orElseThrow();
+        assertEquals(CombatCue.PHASER_FIRE, phaser.cue());
+        CuePlay beam = CombatAudio.discharge(WeaponKind.BEAM, FULL).orElseThrow();
+        assertTrue(phaser.volume() < beam.volume() + 1.0e-6,
+                "a bank fires several arrays at once, so one array is no louder than one turret");
     }
 
     @Test
@@ -70,6 +82,16 @@ class CombatAudioTest {
         assertTrue(beam.pitch() / spinal.pitch() >= 1.5f,
                 "beam " + beam.pitch() + " vs spinal " + spinal.pitch());
         assertTrue(spinal.volume() > beam.volume(), "the spinal mount is the heavier weapon");
+    }
+
+    @Test
+    @DisplayName("a tractor beam that broke snaps; one its crew released, or that pushed clear, is silent")
+    void onlyABrokenTractorBeamSnaps() {
+        assertEquals(CombatCue.TRACTOR_BREAK, CombatAudio.tractorEnd(true, FULL).orElseThrow().cue());
+        assertTrue(CombatAudio.tractorEnd(false, FULL).isEmpty());
+        assertEquals(CombatCue.TRACTOR_ENGAGE, CombatAudio.tractorEngage(FULL).orElseThrow().cue());
+        assertTrue(CombatAudio.tractorEnd(true, volume(0.0)).isEmpty());
+        assertTrue(CombatAudio.tractorEngage(volume(0.0)).isEmpty());
     }
 
     @Test

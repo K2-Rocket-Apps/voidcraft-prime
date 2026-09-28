@@ -250,6 +250,17 @@ public interface BridgeStatusSource {
     }
 
     /**
+     * The tractor emitter in one slot (T1 is slot 1), by component-key order (ADR-0072).
+     *
+     * @param ship the ship
+     * @param slot the slot, 1-based
+     * @return the emitter's component key, empty when the ship has no such slot
+     */
+    default Optional<Long> tractorEmitterComponentKey(ShipKey ship, int slot) {
+        return Optional.empty();
+    }
+
+    /**
      * Every weapon slot whose mount would fire right now, by the same pure check the fire path runs
      * against committed state — what "Fire all" fires.
      *
@@ -258,5 +269,36 @@ public interface BridgeStatusSource {
      */
     default java.util.List<Integer> readyWeaponSlots(ShipKey ship) {
         return primaryWeaponMountComponentKey(ship).isPresent() ? java.util.List.of(1) : java.util.List.of();
+    }
+
+    /**
+     * Every reactor an Engineering console can select, in a stable order (Issue #272, ADR-0071).
+     *
+     * @param ship the ship
+     * @return the reactors' component keys; the primary reactor alone when a source knows no other
+     */
+    default java.util.List<Long> reactorComponentKeys(ShipKey ship) {
+        return primaryReactorComponentKey(ship).map(java.util.List::of).orElse(java.util.List.of());
+    }
+
+    /**
+     * Engineering's station status for one selected reactor, encoded as {@link #engineeringStatus}.
+     *
+     * @param ship the ship
+     * @param reactor the selected reactor's component key
+     * @return the encoded status, empty when the ship has never been stepped or has no such reactor
+     */
+    default Optional<int[]> engineeringStatus(ShipKey ship, long reactor) {
+        return engineeringStatus(ship);
+    }
+
+    /**
+     * Every sensor array a Science console can select, in a stable order (Issue #272, ADR-0071).
+     *
+     * @param ship the ship
+     * @return the arrays' component keys; the primary array alone when a source knows no other
+     */
+    default java.util.List<Long> sensorArrayComponentKeys(ShipKey ship) {
+        return primarySensorArrayComponentKey(ship).map(java.util.List::of).orElse(java.util.List.of());
     }
 }

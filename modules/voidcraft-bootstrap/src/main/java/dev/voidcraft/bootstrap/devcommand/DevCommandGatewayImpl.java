@@ -217,6 +217,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "flight" -> DevInspections.flight(ctx, ship);
             case "station" -> DevInspections.station(ctx, ship.ship());
             case "lock" -> DevInspections.lock(ctx, ship.ship());
+            case "tractor" -> DevInspections.tractor(ctx, ship.ship());
             default -> throw new DevCommandException("unknown inspection kind '" + kind + "'");
         });
     }
@@ -244,6 +245,27 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     @Override
     public String fire(ShipHandle ship, ActorKey actor, ComponentKey mount, Optional<ShipHandle> target) {
         return translating(() -> ctx.stationCommands().fire(ctx, ship, actor, mount, target));
+    }
+
+    @Override
+    public String tractorMode(ShipHandle ship, ActorKey actor, ComponentKey emitter, String mode, String aim) {
+        return translating(() -> {
+            dev.voidcraft.model.tractor.TractorMode parsedMode;
+            dev.voidcraft.model.tractor.TractorAim parsedAim;
+            try {
+                parsedMode = dev.voidcraft.model.tractor.TractorMode.valueOf(mode.toUpperCase(java.util.Locale.ROOT));
+                parsedAim = dev.voidcraft.model.tractor.TractorAim.valueOf(aim.toUpperCase(java.util.Locale.ROOT));
+            } catch (IllegalArgumentException unknown) {
+                throw new DevCommandException("unknown tractor mode '" + mode + "' or aim '" + aim
+                        + "'; expected hold, pull, push or release, and boresight or designated");
+            }
+            return ctx.stationCommands().tractorMode(ctx, ship, actor, emitter, parsedMode, parsedAim);
+        });
+    }
+
+    @Override
+    public String tractorStrength(ShipHandle ship, ActorKey actor, ComponentKey emitter, int permille) {
+        return translating(() -> ctx.stationCommands().tractorStrength(ctx, ship, actor, emitter, permille));
     }
 
     @Override

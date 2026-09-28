@@ -38,6 +38,12 @@ public final class CombatAudio {
     private static final float SPINAL_PITCH = 0.6f;
     private static final double SPINAL_WEIGHT = 1.0;
 
+    /**
+     * A phaser array's weight (Issue #272): a bank fires several arrays at once, so each is a little
+     * quieter than a turret and the volley, not any one array, carries the level.
+     */
+    private static final double PHASER_WEIGHT = 0.6;
+
     /** The heavier round sounds lower. */
     private static final float TORPEDO_PITCH = 0.9f;
     private static final float MISSILE_PITCH = 1.2f;
@@ -63,6 +69,7 @@ public final class CombatAudio {
         return switch (kind) {
             case BEAM -> play(CombatCue.BEAM_DISCHARGE, BEAM_WEIGHT, BEAM_PITCH, config);
             case SPINAL -> play(CombatCue.BEAM_DISCHARGE, SPINAL_WEIGHT, SPINAL_PITCH, config);
+            case PHASER_ARRAY -> play(CombatCue.PHASER_FIRE, PHASER_WEIGHT, NATURAL_PITCH, config);
         };
     }
 
@@ -142,6 +149,35 @@ public final class CombatAudio {
      */
     public static Optional<CuePlay> explosion(AccessibilityConfig config) {
         return play(CombatCue.EXPLOSION, 1.0, NATURAL_PITCH, config);
+    }
+
+    /**
+     * A tractor beam latching onto a hull (ADR-0072).
+     *
+     * @param config the viewer's accessibility settings
+     * @return the latch to play, or empty when the viewer has muted audio
+     */
+    public static Optional<CuePlay> tractorEngage(AccessibilityConfig config) {
+        return play(CombatCue.TRACTOR_ENGAGE, 1.0, NATURAL_PITCH, config);
+    }
+
+    /**
+     * A tractor beam ending.
+     *
+     * <p>Only a beam that <em>broke</em> — overload, range, occlusion, a shield, power, heat, a
+     * destroyed emitter or target — snaps. A crew releasing its own beam, or a push carrying its
+     * target clear, is a deliberate end and is silent, for the reason a lock-lost cue is not raised
+     * for a crew's own undesignation: an alarm that also sounds for what the crew just chose to do is
+     * one they learn to ignore.
+     *
+     * @param broke whether the server ended the link on a fault, rather than on its crew's release
+     *     or a completed push
+     * @param config the viewer's accessibility settings
+     * @return the snap to play, or empty for a deliberate end or when the viewer has muted audio
+     */
+    public static Optional<CuePlay> tractorEnd(boolean broke, AccessibilityConfig config) {
+        Objects.requireNonNull(config, "config");
+        return broke ? play(CombatCue.TRACTOR_BREAK, 1.0, NATURAL_PITCH, config) : Optional.empty();
     }
 
     /**

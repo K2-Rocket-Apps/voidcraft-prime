@@ -32,5 +32,13 @@ public enum CausalKind {
      * write an entry per connection per tick and evict everything else in a bounded journal.
      * Reconciliation and loss are the two events that change the ledger rather than the reading.
      */
-    ATMOSPHERE_RECONCILED
+    ATMOSPHERE_RECONCILED,
+
+    /**
+     * A tractor link latched, changed mode, or ended, or an engage was refused. See ADR-0072.
+     *
+     * <p>Journaled per transition, never per tick of a held link: a tow that lasts a minute is two
+     * entries, its latch and its end, and the end carries the fault that caused it.
+     */
+    TRACTOR_LINK
 }

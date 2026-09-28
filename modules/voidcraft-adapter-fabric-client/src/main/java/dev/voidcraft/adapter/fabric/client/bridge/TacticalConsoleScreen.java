@@ -23,11 +23,16 @@ import dev.voidcraft.client.hud.ViewPose;
 import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
 import dev.voidcraft.client.lock.LockTracker;
 import dev.voidcraft.client.tactical.ShieldColourControl;
+import dev.voidcraft.client.tactical.TacticalBanksPresentation;
+import dev.voidcraft.client.tactical.TacticalBanksView;
 import dev.voidcraft.client.tactical.TacticalConsolePresentation;
 import dev.voidcraft.client.tactical.TacticalConsoleView;
+import dev.voidcraft.client.tactical.TacticalPage;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
+import dev.voidcraft.model.firecontrol.FireResult;
+import dev.voidcraft.model.firecontrol.SalvoResult;
 import dev.voidcraft.model.shield.ShieldRegion;
 import java.util.ArrayList;
 import java.util.List;
@@ -89,6 +94,15 @@ import net.minecraft.world.entity.player.Inventory;
  * their own: the head turn travels as ordinary player movement, and a click on the view is consumed
  * rather than read as a container click. The corner HUD makes way while the view is showing
  * ({@link #showsOverlay}), and the view draws only while the console is bound, as the plot view does.
+ *
+ * <p>Issue #272 (ADR-0071) turns the Plot button into the <b>view selector</b>: one key that steps
+ * through {@link TacticalPage}'s pages in order — Sections, Plot, Banks — and names the page a press
+ * shows next. The <b>Banks page</b> swaps the section boxes for {@link TacticalBanksPanel}, decided by
+ * {@link TacticalBanksPresentation} from this seat's readiness report, its last bank fire and its target
+ * read-out. Its keys ({@link TacticalBanksControls})
+ * send the bank keys {@code TacticalBankButtons} pins — fire a bank, fire everything bearing, a torpedo
+ * salvo, one mount from the mount list, point defense on or off across the ship — each naming this
+ * seat's own ship and nothing else. Turning a page of the bank table or the mount list sends nothing.
  */
 public final class TacticalConsoleScreen extends AbstractContainerScreen<TacticalConsoleMenu> {
 
@@ -101,11 +115,14 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     private Inputs lastInputs;
     private TacticalConsoleView lastView;
 
-    /** Whether the plot view is showing in place of the section boxes. Local to this screen. */
-    private boolean plotView;
-    private Button plotButton;
+    /**
+     * Which page shows over the section boxes (Issue #272's view selector steps through them). Local to
+     * this screen, and kept across a window resize, which re-runs {@link #init}.
+     */
+    private TacticalPage page = TacticalPage.SECTIONS;
+    private Button pageSelector;
     private Button pageButton;
-    private final List<Button> coveredByPlot = new ArrayList<>();
+    private final List<Button> coveredByPage = new ArrayList<>();
     private final TacticalPlotView plotDrawer = new TacticalPlotView();
 
     /** Whether the conformal overlay is showing over the world in place of the whole panel. */
@@ -121,6 +138,10 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
 
     /** Whether the left button went down on the view itself, not on a button: a drag then looks around. */
     private boolean lookingAround;
+
+    private final TacticalBanksControls banks = new TacticalBanksControls();
+    private BanksInputs lastBanksInputs;
+    private TacticalBanksView lastBanks;
 
     /** The shield colour control and what it last showed; see {@link #refreshShieldColour}. */
     private Button shieldColourButton;
@@ -143,7 +164,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     protected void init() {
         super.init();
         // init runs again on every window resize, after the old widgets were cleared.
-        coveredByPlot.clear();
+        coveredByPage.clear();
         coveredByOverlay.clear();
         // ADR-0067: every mount can be fired, not only W1 and L1. The fire and launch keys name the
         // selected slot by button id; the server resolves the slot through the readiness rows' own
@@ -179,10 +200,10 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         for (ShieldRegion region : ShieldRegion.values()) {
             int nominalId = BridgeStationBlockEntity.BUTTON_TACTICAL_OVERCHARGE_BASE + region.ordinal() * 2;
             Component regionName = Component.translatable(keyOf("voidcraft.shields.region", region.name()));
-            coveredByPlot.add(addButton(TacticalConsolePanel.overchargeSlot(region, false),
+            coveredByPage.add(addButton(TacticalConsolePanel.overchargeSlot(region, false),
                     Component.translatable("voidcraft.tactical.overcharge.nominal_short"),
                     Component.translatable("voidcraft.tactical.overcharge.nominal.tooltip", regionName), nominalId));
-            coveredByPlot.add(addButton(TacticalConsolePanel.overchargeSlot(region, true),
+            coveredByPage.add(addButton(TacticalConsolePanel.overchargeSlot(region, true),
                     Component.translatable("voidcraft.tactical.overcharge.boost_short"),
                     Component.translatable("voidcraft.tactical.overcharge.boost.tooltip", regionName), nominalId + 1));
         }
@@ -199,9 +220,9 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         coveredByOverlay.add(shieldColourButton);
         shieldColour = null;
         refreshShieldColour(currentShip().flatMap(BridgeReadoutClientState::readout));
-        plotButton = addRenderableWidget(localButton(TacticalConsolePanel.plotSlot(),
-                Component.translatable(PLOT_SHOW_KEY), Component.translatable("voidcraft.tactical.plot.tooltip"),
-                button -> showPlot(!plotView)));
+        pageSelector = addRenderableWidget(localButton(TacticalConsolePanel.plotSlot(),
+                Component.translatable(page.next().nameKey()), selectorTooltip(),
+                button -> showPage(page.next())));
         pageButton = addRenderableWidget(localButton(TacticalConsolePanel.plotPageSlot(),
                 Component.translatable("voidcraft.tactical.plot.page"),
                 Component.translatable("voidcraft.tactical.plot.page.tooltip", ContactPlotPaging.HINT),
@@ -213,7 +234,9 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         zoomButton = addRenderableWidget(localButton(TacticalConsolePanel.plotSlot(), zoomLabel(),
                 Component.translatable("voidcraft.tactical.view.zoom.tooltip"),
                 button -> setZoom(ViewZoom.cycle(zoom))));
-        showPlot(plotView);
+        banks.create(leftPos, topPos, this::addRenderableWidget, this::send);
+        // A resize re-runs init: the page and the overlay view it had stay as they were.
+        refreshButtons();
     }
 
     /** The weapon slot the fire key fires, 1-based; local to this screen. */
@@ -273,23 +296,35 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     private static final String VIEW_SHOW_KEY = "voidcraft.tactical.view.show";
     private static final String VIEW_HIDE_KEY = "voidcraft.tactical.view.hide";
 
-    private static final String PLOT_SHOW_KEY = "voidcraft.tactical.plot.show";
-    private static final String PLOT_HIDE_KEY = "voidcraft.tactical.plot.hide";
-
-    /** Opens or closes the plot view: which buttons are live follows what is drawn under them. */
-    private void showPlot(boolean show) {
-        plotView = show;
-        if (show) {
-            overlayView = false;
-        }
+    /**
+     * Shows one page over the section boxes: which buttons are live follows what is drawn under them. The
+     * selector is hidden under the overlay view, so a page is only ever chosen with the panel showing.
+     */
+    private void showPage(TacticalPage shown) {
+        page = shown;
         refreshButtons();
+    }
+
+    /** The selector's tooltip: the page showing now, and the one a press shows. */
+    private Component selectorTooltip() {
+        return Component.translatable(TacticalPage.SELECTOR_TOOLTIP_KEY, Component.translatable(page.nameKey()),
+                Component.translatable(page.next().nameKey()));
+    }
+
+    /** Sends one key's button id through the station pipeline, as every command key here does. */
+    private void send(int buttonId) {
+        if (minecraft != null && minecraft.gameMode != null) {
+            minecraft.gameMode.handleInventoryButtonClick(menu.containerId, buttonId);
+        }
     }
 
     /** Opens or closes the overlay view, which replaces the whole panel, the plot view included. */
     private void showOverlay(boolean show) {
         overlayView = show;
-        if (show) {
-            plotView = false;
+        if (show && page == TacticalPage.PLOT) {
+            // The view key shares its place with the plot's page key, so it is never pressed from the plot;
+            // should it be, closing the view comes back to the sections, as it always has.
+            page = TacticalPage.SECTIONS;
         }
         PlayerViewFov.zoom(overlayView ? zoom : ViewZoom.minimum());
         refreshButtons();
@@ -333,16 +368,20 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
      * it.
      */
     private void refreshButtons() {
-        plotButton.setMessage(Component.translatable(plotView ? PLOT_HIDE_KEY : PLOT_SHOW_KEY));
+        pageSelector.setMessage(Component.translatable(page.next().nameKey()));
+        pageSelector.setTooltip(Tooltip.create(selectorTooltip()));
         viewButton.setMessage(Component.translatable(overlayView ? VIEW_HIDE_KEY : VIEW_SHOW_KEY));
         pageButton.visible = false;
-        plotButton.visible = !overlayView;
+        pageSelector.visible = !overlayView;
         if (zoomButton != null) {
             zoomButton.visible = overlayView;
         }
-        viewButton.visible = !plotView;
-        for (Button covered : coveredByPlot) {
-            covered.visible = !plotView && !overlayView;
+        viewButton.visible = page != TacticalPage.PLOT;
+        for (Button covered : coveredByPage) {
+            covered.visible = !page.coversSections() && !overlayView;
+        }
+        for (Button key : banks.buttons()) {
+            key.visible = page == TacticalPage.BANKS && !overlayView;
         }
         for (Button covered : coveredByOverlay) {
             covered.visible = !overlayView;
@@ -441,14 +480,53 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 locks,
                 ScienceClientState.tick(),
                 accessibility);
-        if (plotView && menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0) {
+        boolean present = menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0;
+        banks.update(banksViewOf(readouts), page == TacticalPage.BANKS && present);
+        if (page == TacticalPage.PLOT && present) {
             drawPlot(graphics, locks, accessibility);
+        } else if (page == TacticalPage.BANKS && present) {
+            pageButton.visible = false;
+            drawBanks(graphics, accessibility);
         } else {
             pageButton.visible = false;
             if (menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0) {
                 drawFireFeedback(graphics, accessibility);
             }
         }
+    }
+
+    /**
+     * The Banks page as this seat's own projections decide it, re-derived only when one of them changed.
+     */
+    private TacticalBanksView banksViewOf(List<Readout> readouts) {
+        Optional<Long> ship = currentShip();
+        long now = ScienceClientState.tick();
+        Optional<FireResult> latest = ship.flatMap(FireResultClientState::latest);
+        // No viewpoint: the page names the target and the lock, and leaves range and bearing to the
+        // sections and the view, so the read-out does not change with every step the operator takes.
+        TargetStatus target = TargetStatus.of(ScienceClientState.current(), readouts, Optional.empty(),
+                ScienceClientState.ticksSinceReport());
+        BanksInputs inputs = new BanksInputs(
+                ship.flatMap(TacticalReadinessClientState::report),
+                ship.flatMap(FireResultClientState::salvo),
+                latest,
+                FireFeedbackPresentation.lineOf(latest,
+                        ship.map(id -> FireResultClientState.ageOfLatest(id, now)).orElse(0L)),
+                target.lines(),
+                target.target().isPresent() && target.targetHeld());
+        if (!inputs.equals(lastBanksInputs) || lastBanks == null) {
+            lastBanksInputs = inputs;
+            lastBanks = TacticalBanksPresentation.viewOf(inputs.readiness(), inputs.salvo(), inputs.latest(),
+                    inputs.latestLine(), target);
+        }
+        return lastBanks;
+    }
+
+    /** The Banks page over the section boxes, opaque, as the plot view is. */
+    private void drawBanks(GuiGraphics graphics, AccessibilityConfig accessibility) {
+        TacticalPlotView.cover(graphics, leftPos, topPos);
+        TacticalBanksPanel.render(new TacticalConsoleSurface(graphics, font), leftPos, topPos, lastBanks,
+                banks.bankPage(), banks.mountPage(), accessibility);
     }
 
     /**
@@ -472,7 +550,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     /** The whole feedback line under the pointer, since its row may cut the detail short. */
     private void feedbackTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
         TacticalConsolePanel.Slot slot = TacticalConsolePanel.feedbackSlot();
-        if (lastFeedback == null || lastFeedback.age().isEmpty() || plotView
+        if (lastFeedback == null || lastFeedback.age().isEmpty() || page.coversSections()
                 || mouseX < leftPos + slot.x() || mouseX >= leftPos + slot.x() + slot.width()
                 || mouseY < topPos + slot.y() || mouseY >= topPos + slot.y() + TacticalConsolePanel.BUTTON_HEIGHT) {
             return;
@@ -626,11 +704,21 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         // The game turns key presses into key-mapping clicks only while no screen is open, so the page
         // key the legend names would do nothing here unless this screen answers it itself.
-        if (plotView && ContactPlotPaging.matches(keyCode, scanCode)) {
+        if (page == TacticalPage.PLOT && !overlayView && ContactPlotPaging.matches(keyCode, scanCode)) {
             ContactPlotPaging.next();
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    /** What the Banks page was last derived from, compared by value. */
+    private record BanksInputs(
+            Optional<TacticalReadinessProjection> readiness,
+            Optional<SalvoResult> salvo,
+            Optional<FireResult> latest,
+            FireFeedbackPresentation.Line latestLine,
+            List<ConsoleText> targetLines,
+            boolean targetHeld) {
     }
 
     /** What the view was last derived from, compared by value to skip re-deriving an unchanged view. */

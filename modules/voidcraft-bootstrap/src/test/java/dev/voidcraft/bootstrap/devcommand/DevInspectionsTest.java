@@ -44,7 +44,8 @@ class DevInspectionsTest {
                 + DevFixtureRig.totalConduitCountFor(harness.context(), harness.ship())
                 + DevFixtureRig.THRUSTER_COUNT
                 + ShieldRegion.values().length
-                + DevFixtureRig.ORDNANCE_FIXTURE_COMPONENT_COUNT;
+                + DevFixtureRig.ORDNANCE_FIXTURE_COMPONENT_COUNT
+                + DevFixtureRig.TRACTOR_FIXTURE_COMPONENT_COUNT;
         DevFixtureRig.install(harness.context(), harness.ship());
         List<String> lines = DevInspections.component(harness.context(), harness.ship());
         assertTrue(lines.stream().anyMatch(line -> line.contains("live=" + expected)),

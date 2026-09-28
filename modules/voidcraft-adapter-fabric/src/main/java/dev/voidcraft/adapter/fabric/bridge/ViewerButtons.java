@@ -10,7 +10,8 @@ import java.util.Optional;
  * <p>A press travels as {@code ServerboundContainerButtonClickPacket}, whose button id is one signed
  * byte, so every id here is at most 127 ({@code ViewerButtonsTest} pins them). The block is
  * {@value #BASE} to {@value #BASE} + 11, clear of every role's own ids: Helm's attitude keys and
- * Tactical's fire keys stop at 104. The ids are the same on every console, so any console page can
+ * Tactical's fire keys stop at 104, Engineering and Science's selection keys at 107, and Tactical's
+ * bank keys are negative. The ids are the same on every console, so any console page can
  * host the viewer's controls ({@code ViewerControlPanel}) and the server hands the press to the one
  * handler whichever console it came from.
  */

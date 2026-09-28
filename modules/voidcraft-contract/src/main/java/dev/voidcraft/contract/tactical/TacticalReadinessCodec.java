@@ -1,5 +1,8 @@
 package dev.voidcraft.contract.tactical;
 
+import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.firecontrol.BankSector;
+import dev.voidcraft.model.firecontrol.WeaponBank;
 import dev.voidcraft.model.launcher.LauncherFaultCode;
 import dev.voidcraft.model.pointdefense.PointDefenseMode;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
@@ -29,8 +32,16 @@ import java.util.Optional;
  */
 public final class TacticalReadinessCodec {
 
-    /** The format version this build writes, and the only one it reads. */
-    public static final int VERSION = 1;
+    /**
+     * The format version this build writes, and the only one it reads. Version 2 (Issue #272,
+     * ADR-0071) is version 1 with one packed byte at the end of each mount row — class, sector and
+     * whether it bears — and, after the point-defense rows, whether the seat holds a target and the
+     * hull's bank rows.
+     */
+    public static final int VERSION = 2;
+
+    /** Bytes one bank row takes on the wire, fixed. */
+    public static final int BANK_ROW_BYTES = 9;
 
     /**
      * Encodes one report.
@@ -55,6 +66,7 @@ public final class TacticalReadinessCodec {
                 out.writeByte(row.alarm().ordinal());
                 out.writeShort(row.heatPermille());
                 out.writeShort(row.cooldownSeconds());
+                out.writeByte(placement(row.grade(), row.sector(), row.bearing()));
             }
             out.writeByte(report.launchers().size());
             out.writeShort(report.omittedLaunchers());
@@ -75,6 +87,7 @@ public final class TacticalReadinessCodec {
                     out.writeShort(magazine.reloadSeconds());
                     out.writeBoolean(magazine.operational());
                 }
+                out.writeByte(placement(row.grade(), row.sector(), row.bearing()));
             }
             out.writeByte(report.pointDefense().size());
             out.writeShort(report.omittedPointDefense());
@@ -86,6 +99,20 @@ public final class TacticalReadinessCodec {
                 out.writeByte(row.power().ordinal());
                 out.writeByte(row.alarm().ordinal());
                 out.writeShort(row.heatPermille());
+                out.writeByte(row.grade().ordinal());
+            }
+            out.writeBoolean(report.targetKnown());
+            out.writeByte(report.banks().size());
+            for (BankReadiness bank : report.banks()) {
+                out.writeByte(bank.bank().index());
+                out.writeByte(bank.mounts());
+                out.writeByte(bank.ready());
+                out.writeByte(bank.bearing());
+                out.writeByte(bank.readyBearing());
+                out.writeByte(bank.grade().ordinal() | bank.hold().ordinal() << 2);
+                out.writeByte(bank.heatPermille() / TacticalReadinessProjection.DISPLAY_STEP_PERMILLE);
+                out.writeByte(bank.cooldownSeconds());
+                out.writeByte(bank.rounds());
             }
         } catch (IOException cannotHappen) {
             throw new UncheckedIOException(cannotHappen);
@@ -110,16 +137,18 @@ public final class TacticalReadinessCodec {
             int omittedWeapons = in.readUnsignedShort();
             List<WeaponMountReadiness> weapons = new ArrayList<>(weaponCount);
             for (int index = 0; index < weaponCount; index++) {
-                weapons.add(new WeaponMountReadiness(
-                        in.readUnsignedShort(),
-                        constant(WeaponKind.values(), in.readUnsignedByte()),
-                        optionalConstant(WeaponFaultCode.values(), in.readUnsignedByte()),
-                        in.readUnsignedShort(),
-                        in.readUnsignedShort(),
-                        constant(PowerFeed.values(), in.readUnsignedByte()),
-                        constant(ThermalAlarmLevel.values(), in.readUnsignedByte()),
-                        in.readUnsignedShort(),
-                        in.readUnsignedShort()));
+                int slot = in.readUnsignedShort();
+                WeaponKind kind = constant(WeaponKind.values(), in.readUnsignedByte());
+                Optional<WeaponFaultCode> blocking = optionalConstant(WeaponFaultCode.values(), in.readUnsignedByte());
+                int capacitor = in.readUnsignedShort();
+                int shot = in.readUnsignedShort();
+                PowerFeed power = constant(PowerFeed.values(), in.readUnsignedByte());
+                ThermalAlarmLevel alarm = constant(ThermalAlarmLevel.values(), in.readUnsignedByte());
+                int heat = in.readUnsignedShort();
+                int cooldown = in.readUnsignedShort();
+                int placed = in.readUnsignedByte();
+                weapons.add(new WeaponMountReadiness(slot, kind, blocking, capacitor, shot, power, alarm, heat,
+                        cooldown, gradeOf(placed), sectorOf(placed), bearingOf(placed)));
             }
             int launcherCount =
                     requireCount(in.readUnsignedByte(), TacticalReadinessProjection.MAXIMUM_LAUNCHERS);
@@ -143,8 +172,9 @@ public final class TacticalReadinessCodec {
                             in.readUnsignedShort(),
                             readFlag(in)));
                 }
-                launchers.add(new LauncherReadiness(
-                        slot, chambered, blocking, power, alarm, heat, cooldown, magazine));
+                int placed = in.readUnsignedByte();
+                launchers.add(new LauncherReadiness(slot, chambered, blocking, power, alarm, heat, cooldown, magazine,
+                        gradeOf(placed), sectorOf(placed), bearingOf(placed)));
             }
             int pointDefenseCount =
                     requireCount(in.readUnsignedByte(), TacticalReadinessProjection.MAXIMUM_POINT_DEFENSE);
@@ -158,16 +188,57 @@ public final class TacticalReadinessCodec {
                         readFlag(in),
                         constant(PowerFeed.values(), in.readUnsignedByte()),
                         constant(ThermalAlarmLevel.values(), in.readUnsignedByte()),
-                        in.readUnsignedShort()));
+                        in.readUnsignedShort(),
+                        constant(ComponentGrade.values(), in.readUnsignedByte())));
+            }
+            boolean targetKnown = readFlag(in);
+            int bankCount = requireCount(in.readUnsignedByte(), WeaponBank.COUNT);
+            List<BankReadiness> banks = new ArrayList<>(bankCount);
+            for (int index = 0; index < bankCount; index++) {
+                WeaponBank bank = WeaponBank.ofIndex(in.readUnsignedByte());
+                int mounts = in.readUnsignedByte();
+                int ready = in.readUnsignedByte();
+                int bearing = in.readUnsignedByte();
+                int readyBearing = in.readUnsignedByte();
+                int packed = in.readUnsignedByte();
+                if (packed >>> 5 != 0) {
+                    throw new IllegalArgumentException("a bank's packed byte carries unknown bits");
+                }
+                banks.add(new BankReadiness(bank, mounts, ready, bearing, readyBearing,
+                        constant(ComponentGrade.values(), packed & 0x3),
+                        constant(BankHold.values(), packed >>> 2),
+                        in.readUnsignedByte() * TacticalReadinessProjection.DISPLAY_STEP_PERMILLE,
+                        in.readUnsignedByte(),
+                        in.readUnsignedByte()));
             }
             if (in.read() != -1) {
                 throw new IllegalArgumentException("payload carries trailing bytes");
             }
-            return new TacticalReadinessProjection(
-                    weapons, omittedWeapons, launchers, omittedLaunchers, pointDefense, omittedPointDefense);
+            return new TacticalReadinessProjection(weapons, omittedWeapons, launchers, omittedLaunchers,
+                    pointDefense, omittedPointDefense, targetKnown, banks);
         } catch (IOException | IllegalArgumentException failure) {
             throw new MalformedTacticalReadinessException("tactical readiness is not decodable", failure);
         }
+    }
+
+    /** A mount row's class, sector and bearing flag in one byte: class in bits 0-1, sector 2-4, bearing 5. */
+    private static int placement(ComponentGrade grade, BankSector sector, boolean bearing) {
+        return grade.ordinal() | sector.ordinal() << 2 | (bearing ? 1 << 5 : 0);
+    }
+
+    private static ComponentGrade gradeOf(int placed) {
+        if (placed >>> 6 != 0) {
+            throw new IllegalArgumentException("a mount's packed byte carries unknown bits");
+        }
+        return constant(ComponentGrade.values(), placed & 0x3);
+    }
+
+    private static BankSector sectorOf(int placed) {
+        return constant(BankSector.values(), (placed >>> 2) & 0x7);
+    }
+
+    private static boolean bearingOf(int placed) {
+        return (placed & 1 << 5) != 0;
     }
 
     private static void writeOptionalOrdinal(DataOutputStream out, Optional<Integer> ordinal) throws IOException {

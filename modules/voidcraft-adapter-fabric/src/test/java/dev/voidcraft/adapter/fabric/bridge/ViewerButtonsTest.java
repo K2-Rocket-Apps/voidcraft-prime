@@ -64,7 +64,9 @@ class ViewerButtonsTest {
                 highest = Math.max(highest, field.getInt(null));
             }
         }
-        assertEquals(BridgeStationBlockEntity.BUTTON_TACTICAL_FIRE_ALL, highest, "the highest declared id");
+        // Engineering and Science's selection keys (Issue #272) are the highest; Tactical's bank keys
+        // are negative (TacticalButtonIdTest), so they cannot reach the viewer's ids either.
+        assertEquals(BridgeStationBlockEntity.BUTTON_APPLY_ALL, highest, "the highest declared id");
         int weaponSlotsEnd = BridgeStationBlockEntity.BUTTON_TACTICAL_WEAPON_SLOT_BASE
                 + BridgeStationBlockEntity.TACTICAL_WEAPON_SLOTS;
         int launcherSlotsEnd = BridgeStationBlockEntity.BUTTON_TACTICAL_LAUNCHER_SLOT_BASE
