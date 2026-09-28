@@ -950,5 +950,21 @@
   "voidcraft.tactical.cycle_launcher.tooltip": "Select the next launcher (L1, L2, ...) for Launch",
   "voidcraft.tactical.fire_all": "All",
   "voidcraft.tactical.fire_all.tooltip": "Fire every weapon mount that is ready now",
-  "voidcraft.fire.tooltip": "Your last Fire or Launch, as the server resolved it (%s ago): %s"
+  "voidcraft.fire.tooltip": "Your last Fire or Launch, as the server resolved it (%s ago): %s",
+  "block.voidcraft.turbolift": "Turbolift Pad",
+  "screen.voidcraft.turbolift.title": "Turbolift",
+  "voidcraft.turbolift.here": "You are at %s",
+  "voidcraft.turbolift.hint": "Choose a stop. Name a pad in an anvil to name its stop.",
+  "voidcraft.turbolift.page": "Page %s of %s",
+  "voidcraft.turbolift.arrived": "Turbolift: arrived at %s",
+  "voidcraft.turbolift.not_aboard": "This turbolift pad is not part of an active ship",
+  "voidcraft.turbolift.only_stop": "This is the ship's only turbolift pad: place another to ride to it",
+  "voidcraft.turbolift.refused.not_a_pad": "This turbolift pad is out of service",
+  "voidcraft.turbolift.refused.ship_unavailable": "The ship cannot be read right now; try again in a moment",
+  "voidcraft.turbolift.refused.out_of_reach": "Stand on the turbolift pad to ride it",
+  "voidcraft.turbolift.refused.unknown_destination": "That stop is no longer on this ship",
+  "voidcraft.turbolift.refused.same_pad": "You are already at that stop",
+  "voidcraft.turbolift.refused.destination_out_of_service": "That turbolift pad is damaged and out of service",
+  "voidcraft.turbolift.refused.destination_obstructed": "Something is blocking that turbolift pad",
+  "voidcraft.turbolift.refused.cooling_down": "The turbolift is still cycling"
 }

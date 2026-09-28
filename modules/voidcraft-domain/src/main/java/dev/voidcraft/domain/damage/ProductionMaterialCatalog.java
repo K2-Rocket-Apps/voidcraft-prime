@@ -123,6 +123,9 @@ public final class ProductionMaterialCatalog {
         catalog.register(
                 new BlockTypeId("voidcraft", "hull_camera"),
                 inert("viewscreen_camera", 100, 1, 0));
+        // Issue #281: a turbolift pad is a ship fitting like any console, and damage that breaks
+        // it takes its stop out of service (ADR-0075).
+        catalog.register(new BlockTypeId("voidcraft", "turbolift"), system);
     }
 
     private static void register(

@@ -438,6 +438,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         AtmosphereRegistrations.registerAll();
         WeaponRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.registerAll();
         LauncherRegistrations.registerAll();
         PointDefenseRegistrations.registerAll();
         VoidcraftCreativeTab.register();
@@ -519,6 +520,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         SensorTypes.registerInto(componentTypes);
         EwarTypes.registerInto(componentTypes);
         HullCameraTypes.registerInto(componentTypes);
+        dev.voidcraft.domain.transit.TurboliftTypes.registerInto(componentTypes);
         ComponentRegistry registry = new ComponentRegistry(componentTypes);
         PropulsionSystem propulsion = new PropulsionSystem(registry);
         PropulsionCommands propulsionCommands = new PropulsionCommands(propulsion, registry);
@@ -543,6 +545,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         AtmosphereDiscoveryRules.registerInto(discoveryCatalog);
         EwarDiscoveryRules.registerInto(discoveryCatalog);
         HullCameraDiscoveryRules.registerInto(discoveryCatalog);
+        dev.voidcraft.domain.transit.TurboliftDiscoveryRules.registerInto(discoveryCatalog);
         ThrusterDiscoveryRules.registerInto(discoveryCatalog);
         ShieldDiscoveryRules.registerInto(discoveryCatalog);
         SensorDiscoveryRules.registerInto(discoveryCatalog);
@@ -1079,6 +1082,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                     ? Optional.of(frame.orElseThrow().toWorld(site.cell().centreInModel()))
                                     : Optional.empty();
                         }));
+        // Issue #281: a turbolift pad is read from the component index and ridden to through her
+        // live frame, the same way; the gateway re-checks every ride on the server thread.
+        dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.install(
+                new dev.voidcraft.application.transit.TurboliftGateway(ships.locator(), ships.state(),
+                        ships.blocks(), ships.proximity(), registry,
+                        (ship, dimension, cell) -> dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations
+                                .labelAt(server, dimension, cell)));
         FireResultReplicationHook fireResults =
                 new FireResultReplicationHook(server, ships, stationProtocol, fireResultLedger);
         BridgeStationBridge.installFireFeedback(fireResults);
@@ -1686,6 +1696,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             BridgeStationBridge.uninstall();
             PowerBlockBridge.uninstall();
             RepairInteractionBridge.uninstall();
+            dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
             return;
         }
         try {
@@ -1757,6 +1768,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             BridgeStationBridge.uninstall();
             PowerBlockBridge.uninstall();
             RepairInteractionBridge.uninstall();
+            dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
             simulationClock = null;
             timescaleBroadcast = null;
             runtime = null;

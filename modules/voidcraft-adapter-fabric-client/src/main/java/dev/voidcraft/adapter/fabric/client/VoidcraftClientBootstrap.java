@@ -75,6 +75,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         AccessibilityHolder.load();
         BridgeClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.orientation.OrientationClientRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.client.transit.TurboliftClientRegistrations.registerAll();
         ViewscreenRenderer.registerAll();
         // Issue #110's bridge readout channel. The alert list and the station detail a seat is
         // entitled to now arrive as server-scoped bytes rather than being derived here; the
