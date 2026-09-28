@@ -199,6 +199,11 @@ class WeaponFireHandlerTest {
                 new dev.voidcraft.domain.pointdefense.PointDefenseSystem(
                         components, allocation, projectiles, ports);
         bus.register(new PointDefenseModeHandler(components, pointDefense));
+        // Issue #283 declares the Helm's throttle and two NAVIGATION kinds; this suite submits none,
+        // so these stand in only to satisfy start()'s "every declared kind has a handler" invariant.
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.HELM_SET_THROTTLE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_AUTOPILOT));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_TARGET));
         bus.start();
 
         protocol.observe(handle);

@@ -29,7 +29,10 @@ public enum CommandDomain {
     /** Scans, contacts, and sensor knowledge. Extension contract; no kind yet. */
     SENSORS,
 
-    /** Orbit, surface transfer, warp, and autopilot. Extension contract; no kind yet. */
+    /**
+     * Orbit, surface transfer, warp, and autopilot. Issue #283 registers its first kinds: the
+     * Helm's autopilot orders and its navigation target (ADR-0077).
+     */
     NAVIGATION,
 
     /** Repair, bulkheads, and damage response. Extension contract; no kind yet. */
