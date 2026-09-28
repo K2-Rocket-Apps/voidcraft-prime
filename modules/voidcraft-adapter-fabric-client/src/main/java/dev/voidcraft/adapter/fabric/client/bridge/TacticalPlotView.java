@@ -84,8 +84,13 @@ public final class TacticalPlotView {
 
     /**
      * Covers the section boxes with the panel's background, opaque where the panel's own is slightly
-     * translucent, so nothing of the sections under a view shows through it. The plot view and the
-     * Banks page (Issue #272) both draw over it.
+     * translucent, so nothing of the sections under a view shows through it. The plot view, the
+     * Banks page (Issue #272) and the Tractor page (Issue #276) draw over it.
+     *
+     * <p>The sections' text is batched and drawn when the frame's buffers are flushed, after every
+     * fill in the same batch; the lock row's ring flushes the batch part way through the sections, so
+     * the lock's own lines, queued after it, would otherwise be drawn on top of this cover. Flushing
+     * first draws everything the sections queued, and then covers it.
      *
      * @param graphics this frame's graphics
      * @param left the console panel's left edge
@@ -94,6 +99,7 @@ public final class TacticalPlotView {
     public static void cover(GuiGraphics graphics, int left, int top) {
         int x = left + REGION.x();
         int y = top + REGION.y();
+        graphics.flush();
         graphics.fill(x, y, x + REGION.width(), y + REGION.height(), ConsolePalette.BACKGROUND | 0xFF000000);
     }
 }

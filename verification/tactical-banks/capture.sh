@@ -70,6 +70,7 @@ pauseOnLostFocus:false
 guiScale:2
 renderDistance:8
 narrator:0
+tutorialStep:none
 OPTIONS
 
 Xvfb "${display_number}" -screen 0 1280x720x24 -nolisten tcp > "${out}/xvfb.log" 2>&1 &
@@ -117,8 +118,10 @@ fi
 # Screenshot.grab writes asynchronously; give the last one a moment.
 sleep 3
 # The harness's own lines and the server's answers, in log order: the assertions read only this.
-grep -E "BANKSTOUR|bank fire result for|fire result for" "${log}" \
-    | sed -E 's/^.*(BANKSTOUR|bank fire result for|fire result for)/\1/' > "${out}/tour.txt"
+# -a: a client log can carry a stray control byte, and grep must not stop at it. Each prefix is
+# stripped by its own anchor: one greedy alternation would cut "bank fire result" to "fire result".
+grep -a -E "BANKSTOUR|\(voidcraft/fire-result\) " "${log}" \
+    | sed -E 's/^.*(BANKSTOUR)/\1/; s/^.*\(voidcraft\/fire-result\) //' > "${out}/tour.txt"
 missing=0
 for name in $(sed -n 's/^BANKSTOUR shot \([^ ]*\).*/\1/p' "${out}/tour.txt"); do
     if [ -s "run/screenshots/${name}.png" ]; then
@@ -219,8 +222,8 @@ opened = [l for l in beats.get("open-tactical", []) + beats.get("setup", []) if 
 check(bool(opened), "the Tactical console opened")
 check(any("SELECTOR pressed voidcraft.tactical.page.plot now voidcraft.tactical.page.banks" in l
           for l in beats.get("selector-plot", [])), "the first press showed Plot (the key then offered Banks)")
-check(any("SELECTOR pressed voidcraft.tactical.page.banks now voidcraft.tactical.page.sections" in l
-          for l in beats.get("selector-banks", [])), "the second press showed Banks (the key then offered Sections)")
+check(any("SELECTOR pressed voidcraft.tactical.page.banks now voidcraft.tactical.page.tractor" in l
+          for l in beats.get("selector-banks", [])), "the second press showed Banks (the key then offered Tractor)")
 
 # 3. No target: the whole-ship fire keys greyed, and the server answers a forged press with NO_TARGET.
 nt = beats.get("no-target", [])

@@ -53,7 +53,7 @@ Component facts come from the `inspect` replies.
    three standard. Three face `(1.0,0.0,0.0)`, three `(-1.0,0.0,0.0)` and one `(0.0,0.0,1.0)`. Each
    was authored from the block the harness set.
 2. The Tactical console opened. The selector's first press showed Plot, after which the key offered
-   Banks. Its second press showed Banks, after which it offered Sections.
+   Banks. Its second press showed Banks, after which it offered Tractor (ADR-0073 D6).
 3. With no designation, FIRE ALL BEARING and TORPEDO SALVO are showing and greyed, and PD AUTO is
    live. A forged FIRE ALL BEARING is answered with all eight energy mounts (seven arrays and the
    nose turret) `NO_TARGET` and nothing fired.
