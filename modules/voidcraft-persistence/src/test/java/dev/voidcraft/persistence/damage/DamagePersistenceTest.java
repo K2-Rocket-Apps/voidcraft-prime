@@ -92,7 +92,7 @@ class DamagePersistenceTest {
             out.writeBoolean(false); // incoming
             out.writeInt(25); out.writeInt(400); // energy, frequency
             out.writeInt(DamageKind.RAY.ordinal());
-            out.writeInt(DamageIngress.EXTERNAL.ordinal());
+            out.writeInt(0); // v1 EXTERNAL ordinal, now migrated to LEGACY_EXTERNAL
             out.writeInt(0); out.writeInt(12); // radius, range
             out.writeUTF("weapon:legacy");
             out.writeLong(1L); // sequence; v1 ends request here
@@ -104,6 +104,52 @@ class DamagePersistenceTest {
         }
         DamageStateSnapshot migrated = new DamageCodec().decode(DamageCodec.frame(1, body.toByteArray()));
         assertTrue(migrated.queued().get(0).request().provenance().isEmpty());
+        assertEquals(DamageIngress.LEGACY_EXTERNAL, migrated.queued().get(0).request().ingress());
+    }
+
+    @Test
+    void versionThreeShipBackedProvenanceMigratesWithoutChangingItsAttacker() throws IOException {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        try (DataOutputStream out = new DataOutputStream(body)) {
+            out.writeLong(SHIP.value());
+            out.writeLong(7L); // generation
+            out.writeLong(2L); // next queue id
+            out.writeLong(2L); // next attempt
+            out.writeLong(1L); // last accepted
+            out.writeLong(0L); // last committed
+            out.writeInt(0); // integrity
+            out.writeInt(1); // queue
+            out.writeLong(1L); // queue id
+            out.writeLong(SHIP.value());
+            out.writeLong(HANDLE.epoch().value());
+            out.writeLong(13L); // frame
+            writePoint(out, 10, 20, 30); // impact
+            writePoint(out, 0, 20, 30); // origin
+            out.writeBoolean(false); // incoming
+            out.writeInt(25); out.writeInt(400); // energy, frequency
+            out.writeInt(DamageKind.RAY.ordinal());
+            out.writeInt(DamageIngress.PRIMARY.ordinal());
+            out.writeInt(0); out.writeInt(12); // radius, range
+            out.writeUTF("weapon:v3");
+            out.writeLong(1L); // sequence
+            out.writeBoolean(true); // provenance
+            out.writeLong(91L); // actor
+            out.writeLong(42L); // v3 source ship
+            out.writeBoolean(false); // station
+            writePoint(out, 1.5, 2.5, 3.5); // local impact
+            writePoint(out, 0.5, 2.5, 3.5); // local origin
+            out.writeBoolean(false); // local incoming
+            out.writeBoolean(false); // internal cell
+            out.writeLong(1L); // eligible tick
+            out.writeInt(0); // attempts
+        }
+
+        DamageStateSnapshot migrated = new DamageCodec().decode(DamageCodec.frame(3, body.toByteArray()));
+
+        assertEquals(Optional.of(new ShipKey(42L)), migrated.queued().get(0).request()
+                .provenance().orElseThrow().sourceShip());
+        assertEquals(new ActorKey(91L), migrated.queued().get(0).request()
+                .provenance().orElseThrow().actor());
     }
 
     @Test
@@ -137,6 +183,7 @@ class DamagePersistenceTest {
         first.enqueue(
                 request,
                 new ModelPoint(1.5, 2.5, 3.5),
+                new ModelPoint(0.5, 2.5, 3.5),
                 Optional.of(new ModelVector(1, 0, 0)),
                 new TickStamp(9_000L)).orElseThrow();
         DamagePersister persister = new DamagePersister(
@@ -204,6 +251,7 @@ class DamagePersistenceTest {
                 secondRestart.enqueue(
                         request,
                         new ModelPoint(1.5, 2.5, 3.5),
+                        new ModelPoint(0.5, 2.5, 3.5),
                         Optional.of(new ModelVector(1, 0, 0)),
                         new TickStamp(10L)).fault().orElseThrow().code());
     }
@@ -232,6 +280,7 @@ class DamagePersistenceTest {
                 HANDLE,
                 13L,
                 new WorldPoint(4, 5, 6),
+                new WorldPoint(4, 5, 6),
                 Optional.empty(),
                 64,
                 400,
@@ -259,6 +308,7 @@ class DamagePersistenceTest {
                                 2L,
                                 primary,
                                 new ModelPoint(1.5, 2.5, 3.5),
+                                new ModelPoint(0.5, 2.5, 3.5),
                                 Optional.of(new ModelVector(1, 0, 0)),
                                 Optional.empty(),
                                 9L,
@@ -266,6 +316,7 @@ class DamagePersistenceTest {
                         new QueuedDamage(
                                 4L,
                                 secondary,
+                                new ModelPoint(4.5, 5.5, 6.5),
                                 new ModelPoint(4.5, 5.5, 6.5),
                                 Optional.empty(),
                                 Optional.of(new BlockCell(4, 5, 6)),
@@ -278,16 +329,24 @@ class DamagePersistenceTest {
                 HANDLE,
                 13L,
                 new WorldPoint(10, 20, 30),
+                new WorldPoint(0, 20, 30),
                 Optional.of(new WorldVector(1, 0, 0)),
                 25,
                 400,
                 DamageKind.RAY,
-                DamageIngress.EXTERNAL,
+                DamageIngress.PRIMARY,
                 0,
                 12,
                 "weapon:" + sequence,
                 sequence,
                 Optional.of(DamageProvenance.station(
                         new ActorKey(91L), new ShipKey(42L), new SessionKey(3L, 1L))));
+    }
+
+    private static void writePoint(DataOutputStream out, double x, double y, double z)
+            throws IOException {
+        out.writeDouble(x);
+        out.writeDouble(y);
+        out.writeDouble(z);
     }
 }

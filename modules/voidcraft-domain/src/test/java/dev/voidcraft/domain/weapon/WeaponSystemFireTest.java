@@ -222,10 +222,12 @@ class WeaponSystemFireTest {
         // restart; the fire command's own counter is back at 1. The request must carry a sequence the
         // damage pipeline mints, not the command's.
         damage.state().enqueue(
-                new DamageRequest(handle, 1L, new WorldPoint(0.5, 0.5, 0.5), Optional.empty(), 1, 10,
+                new DamageRequest(
+                        handle, 1L, new WorldPoint(0.5, 0.5, 0.5), new WorldPoint(0.5, 2.5, 0.5),
+                        Optional.empty(), 1, 10,
                         dev.voidcraft.model.damage.DamageKind.RAY,
-                        dev.voidcraft.model.damage.DamageIngress.EXTERNAL, 0, 1, "before-restart", 500L),
-                new ModelPoint(0.5, 0.5, 0.5), Optional.empty(), stamp()).orElseThrow();
+                        dev.voidcraft.model.damage.DamageIngress.PRIMARY, 0, 1, "before-restart", 500L),
+                new ModelPoint(0.5, 0.5, 0.5), new ModelPoint(0.5, 2.5, 0.5), Optional.empty(), stamp()).orElseThrow();
         blocks.placeSolid(new BlockCell(5, 0, 0));
         ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
         weapons.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp()).orElseThrow();

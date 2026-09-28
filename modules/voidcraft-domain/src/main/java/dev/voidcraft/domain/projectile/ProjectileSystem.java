@@ -8,6 +8,7 @@ import dev.voidcraft.domain.ship.ShipLifecycleListener;
 import dev.voidcraft.domain.ship.ShipLocatorPort;
 import dev.voidcraft.domain.ship.ShipSegmentSweep;
 import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.domain.ship.ShieldFieldLookup;
 import dev.voidcraft.model.damage.DamageIngress;
 import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamageOrigin;
@@ -122,6 +123,7 @@ public final class ProjectileSystem implements ShipLifecycleListener {
     private final ShipBlockPort blocks;
     private final DamageEngine damage;
     private final ShipDirectory ships;
+    private final ShieldFieldLookup fields;
     private Optional<ProjectileEffectHook> effectHook = Optional.empty();
     private long effectHookFailures;
 
@@ -149,6 +151,23 @@ public final class ProjectileSystem implements ShipLifecycleListener {
             ShipBlockPort blocks,
             DamageEngine damage,
             ShipDirectory ships) {
+        this(projectiles, lockQuality, shipState, shipLocator, blocks, damage, ships, ShieldFieldLookup.none());
+    }
+
+    /**
+     * @param fields active field envelopes traversed by the projectile's real swept path; this
+     *     locates the physical collision only, while {@link DamageEngine} remains the sole
+     *     authority for shielding, bypass, collapse, and residual damage
+     */
+    public ProjectileSystem(
+            ProjectileRegistry projectiles,
+            LockQualityProvider lockQuality,
+            ShipStatePort shipState,
+            ShipLocatorPort shipLocator,
+            ShipBlockPort blocks,
+            DamageEngine damage,
+            ShipDirectory ships,
+            ShieldFieldLookup fields) {
         this.projectiles = Objects.requireNonNull(projectiles, "projectiles");
         this.lockQuality = Objects.requireNonNull(lockQuality, "lockQuality");
         this.shipState = Objects.requireNonNull(shipState, "shipState");
@@ -156,6 +175,7 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         this.blocks = Objects.requireNonNull(blocks, "blocks");
         this.damage = Objects.requireNonNull(damage, "damage");
         this.ships = Objects.requireNonNull(ships, "ships");
+        this.fields = Objects.requireNonNull(fields, "fields");
     }
 
     /**
@@ -344,8 +364,15 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         }
         ShipHandle handle;
         WorldPoint impact;
+        Optional<ShipSegmentSweep.FieldContact> field = ShipSegmentSweep.firstField(
+                shipLocator, shipState, fields, dimension, previousPosition, movedState.position(), ship -> true);
         Optional<SweptContact> contact = sweptContact(dimension, previousPosition, movedState.position());
-        if (contact.isPresent()) {
+        if (field.isPresent() && (contact.isEmpty()
+                || field.orElseThrow().entry() <= contact.orElseThrow().entry())) {
+            ShipSegmentSweep.FieldContact entered = field.orElseThrow();
+            handle = entered.ship();
+            impact = entered.strikePoint(previousPosition, movedState.position());
+        } else if (contact.isPresent()) {
             handle = contact.orElseThrow().ship();
             impact = contact.orElseThrow().point();
         } else {
@@ -372,6 +399,10 @@ public final class ProjectileSystem implements ShipLifecycleListener {
                 handle,
                 frameVersion.orElseThrow(),
                 impact,
+                // If an active field was crossed, this is the exact swept segment that entered
+                // it. The shared boundary therefore classifies the physical entry face, even for
+                // a guided round whose earlier flight followed a different curve.
+                previousPosition,
                 Optional.empty(),
                 // WarheadSpec's own javadoc anticipates this clamp is the call site's job:
                 // "bounded by MaterialProfile.MAX_ENERGY at the call site in ProjectileSystem, not
@@ -381,7 +412,7 @@ public final class ProjectileSystem implements ShipLifecycleListener {
                 Math.min(warhead.energy(), MaterialProfile.MAX_ENERGY),
                 NEUTRAL_FREQUENCY_DECI_GHZ,
                 DamageKind.BLAST,
-                DamageIngress.EXTERNAL,
+                DamageIngress.PRIMARY,
                 warhead.blastRadiusCells(),
                 0,
                 causeRef(movedState.key()),

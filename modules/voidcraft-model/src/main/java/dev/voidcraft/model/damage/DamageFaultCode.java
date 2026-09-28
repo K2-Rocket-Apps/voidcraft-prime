@@ -15,6 +15,12 @@ public enum DamageFaultCode {
     UNAUTHORIZED_ORIGIN(FaultClass.DEGRADED),
 
     /**
+     * A caller attempted to label an arbitrary request as an already-derived interior secondary.
+     * Only the damage engine's committed secondary-proposal path may produce that ingress.
+     */
+    INTERNAL_INGRESS_FORBIDDEN(FaultClass.DEGRADED),
+
+    /**
      * The sequence is not strictly newer than the last accepted hit for that ship. Late,
      * reordered, and replayed packets fail closed.
      */

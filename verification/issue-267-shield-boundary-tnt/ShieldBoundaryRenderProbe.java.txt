@@ -1,0 +1,37 @@
+package dev.voidcraft.adapter.fabric.client.shield;
+
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * Temporary live-evidence probe copied beside {@link ShieldFieldRenderer} by Issue #267's smoke
+ * script. It records after Minecraft's tessellator has completed a non-empty shield draw; the
+ * script removes this source and restores the renderer in its exit trap.
+ */
+public final class ShieldBoundaryRenderProbe {
+
+    private static final AtomicInteger DRAWS = new AtomicInteger();
+    private static final AtomicInteger FLARE_DRAWS = new AtomicInteger();
+
+    private ShieldBoundaryRenderProbe() {
+    }
+
+    /** Called immediately after {@code tesselator.end()} in the temporary evidence build. */
+    public static void record(int vertices, boolean disc) {
+        if (vertices > 0) {
+            DRAWS.incrementAndGet();
+            if (disc) {
+                FLARE_DRAWS.incrementAndGet();
+            }
+        }
+    }
+
+    /** How many non-empty shield meshes Minecraft has completed since this client connected. */
+    public static int draws() {
+        return DRAWS.get();
+    }
+
+    /** How many non-empty localized impact-disc meshes Minecraft has completed. */
+    public static int flareDraws() {
+        return FLARE_DRAWS.get();
+    }
+}

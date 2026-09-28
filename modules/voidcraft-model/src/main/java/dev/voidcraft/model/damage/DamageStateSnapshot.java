@@ -59,7 +59,7 @@ public record DamageStateSnapshot(
             if (!entry.request().ship().ship().equals(ship)) {
                 throw new IllegalArgumentException("queued damage belongs to another ship");
             }
-            if (entry.request().ingress() == DamageIngress.EXTERNAL
+            if (entry.request().ingress() != DamageIngress.INTERNAL_SECONDARY
                     && entry.request().sequence() > lastAcceptedSequence) {
                 throw new IllegalArgumentException(
                         "queued primary damage exceeds the accepted-sequence watermark");

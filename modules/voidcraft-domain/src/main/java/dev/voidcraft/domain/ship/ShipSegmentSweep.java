@@ -96,7 +96,8 @@ public final class ShipSegmentSweep {
      * @param entry the segment parameter in {@code [0, 1]} at which the path crossed into the bubble
      * @param exit the segment parameter at which it would leave the bubble again
      * @param region the face the path entered through, as the shield classifies a strike there
-     * @param holding whether that face is up and carries charge
+     * @param holding whether that face is up and carries charge (always {@code true} for a contact
+     *     returned by {@link #firstField})
      */
     public record FieldContact(ShipHandle ship, double entry, double exit, ShieldRegion region, boolean holding) {
         public FieldContact {
@@ -140,7 +141,7 @@ public final class ShipSegmentSweep {
     }
 
     /**
-     * The first shield field a world-space segment enters, across every ship it passes near.
+     * The first holding shield field a world-space segment enters, across every ship it passes near.
      *
      * <p>A path that starts inside a ship's field — point blank — does not meet that field on the
      * way out; it finds the ship by its blocks, as it always did.
@@ -152,7 +153,7 @@ public final class ShipSegmentSweep {
      * @param from the segment start, world space
      * @param to the segment end, world space
      * @param consider which ships may be struck at all
-     * @return the first field entry in path order, or empty when the path enters none
+     * @return the first holding field entry in path order, or empty when the path enters none
      */
     public static Optional<FieldContact> firstField(
             ShipLocatorPort locator,
@@ -195,8 +196,12 @@ public final class ShipSegmentSweep {
                 continue;
             }
             ShieldRegion region = classified.orElseThrow().region();
-            best = new FieldContact(handle, entry, span.orElseThrow()[1], region,
-                    field.orElseThrow().holding().contains(region));
+            if (!field.orElseThrow().holding().contains(region)) {
+                // A cratered, disabled, or depleted face is no collision surface. In particular,
+                // it must not hide a later ship whose active field the same ray enters.
+                continue;
+            }
+            best = new FieldContact(handle, entry, span.orElseThrow()[1], region, true);
         }
         return Optional.ofNullable(best);
     }

@@ -43,6 +43,20 @@ public final class DamageTickDriver {
         return engine.boundFrameVersion(Objects.requireNonNull(ship, "ship"));
     }
 
+    /**
+     * Mints the durable sequence for a fresh server-authored primary interaction.
+     *
+     * <p>World-originating paths such as vanilla explosions have no station or weapon-system
+     * producer to own this sequence. They still enter the same replay-fenced queue, so the
+     * application boundary exposes the engine's mint rather than asking an adapter to invent one.
+     *
+     * @param ship the target incarnation
+     * @return the next accepted request sequence for that ship
+     */
+    public long mintRequestSequence(ShipHandle ship) {
+        return engine.mintRequestSequence(Objects.requireNonNull(ship, "ship"));
+    }
+
     /** Authoritative ingress for the weapon interaction phase without exposing the engine. */
     @CalledIn(TickPhase.P7_RESOLVE_INTERACTIONS)
     public DamageResult<QueuedDamage> submit(DamageOrigin origin, DamageRequest request) {

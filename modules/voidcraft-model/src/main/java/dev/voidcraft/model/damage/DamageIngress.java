@@ -1,11 +1,29 @@
 package dev.voidcraft.model.damage;
 
-/** Where an authoritative damage interaction enters the ship. */
+/** Provenance class for an authoritative damage interaction. */
 public enum DamageIngress {
 
-    /** A hit arriving from outside the shield field. */
-    EXTERNAL,
+    /**
+     * A first-order interaction carrying its physical world-space origin.
+     *
+     * <p>The authoritative shield boundary, not the producer, determines whether this origin is
+     * outside the field and crosses inward. Beams, projectiles, TNT, and later source types all
+     * use this value.</p>
+     */
+    PRIMARY,
 
-    /** A committed volatile-material consequence already inside the shield field. */
-    INTERNAL_SECONDARY
+    /**
+     * A committed volatile-material consequence already inside the shield field.
+     *
+     * <p>This is an engine-derived queue fact, never an ingress verdict a public caller may submit.
+     */
+    INTERNAL_SECONDARY,
+
+    /**
+     * A source-less request decoded from the pre-boundary persistence schema.
+     *
+     * <p>New producers must never use this value. It retains the prior point-classification rule
+     * only long enough to drain durable work saved before source origins were persisted.</p>
+     */
+    LEGACY_EXTERNAL
 }

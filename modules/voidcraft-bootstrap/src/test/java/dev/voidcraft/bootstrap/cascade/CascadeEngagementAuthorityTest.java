@@ -53,7 +53,7 @@ class CascadeEngagementAuthorityTest {
                     () -> new AssertionError("an anonymous hit decided an outcome: " + request));
             if (request.ship().ship().equals(fight.harness.attacker)) {
                 assertEquals(CascadeCombat.GUNNER, provenance.actor(), request.toString());
-                assertEquals(fight.harness.ship, provenance.sourceShip());
+                assertEquals(Optional.of(fight.harness.ship), provenance.sourceShip());
                 assertEquals(Optional.of(fight.gunner.session()), provenance.stationSession());
             } else {
                 assertEquals(fight.harness.ship, request.ship().ship(), "only the two ships are ever struck");

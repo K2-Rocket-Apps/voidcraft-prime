@@ -10,6 +10,8 @@ import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.damage.DamageEngine;
 import dev.voidcraft.domain.damage.DamageState;
 import dev.voidcraft.domain.lock.LockQualityProvider;
+import dev.voidcraft.domain.ship.ShieldFieldLookup;
+import dev.voidcraft.domain.ship.ShipSegmentSweep;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.PowerTopologyBudgets;
@@ -19,7 +21,12 @@ import dev.voidcraft.domain.power.SpanningForestEngine;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
+import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentPlacement;
+import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.damage.DamageConfig;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
 import dev.voidcraft.model.damage.DamageTier;
@@ -36,15 +43,26 @@ import dev.voidcraft.model.projectile.ProjectileTuning;
 import dev.voidcraft.model.projectile.PropulsionSpec;
 import dev.voidcraft.model.projectile.WarheadSpec;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.shield.ShieldBankSnapshot;
+import dev.voidcraft.model.shield.ShieldBoundary;
+import dev.voidcraft.model.shield.ShieldFieldGeometry;
+import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -70,6 +88,8 @@ class SweptContactFuseTest {
             (observer, target, tick) -> LockQualityView.of(target, LockQuality.NONE, tick);
 
     private ShieldSystem shields;
+    private ShieldPowerSystem shieldPower;
+    private ComponentRegistry registry;
     private DamageEngine damage;
     private ProjectileTestWorld world;
     private ProjectileRegistry projectiles;
@@ -82,12 +102,12 @@ class SweptContactFuseTest {
         ComponentTypeCatalog catalog = new ComponentTypeCatalog();
         PowerTypes.registerInto(catalog);
         catalog.register(ShieldEmitterTypes.emitterDescriptor());
-        ComponentRegistry registry = new ComponentRegistry(catalog);
+        registry = new ComponentRegistry(catalog);
         PowerNetworkSystem topology = new PowerNetworkSystem(
                 registry, new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
         PowerAllocationSystem allocation = new PowerAllocationSystem(registry, topology, Optional.empty());
         shields = new ShieldSystem(registry, Optional.empty());
-        ShieldPowerSystem shieldPower = new ShieldPowerSystem(
+        shieldPower = new ShieldPowerSystem(
                 registry, shields, allocation, topology, ShieldTuning.defaults(),
                 ShieldFrequencyTuning.defaults(), Optional.empty(), Optional.empty());
 
@@ -202,6 +222,102 @@ class SweptContactFuseTest {
     }
 
     @Test
+    @DisplayName("a round crossing the field before hull contact is absorbed at the true swept entry")
+    void multiTickFieldIngressIsInterceptedBeforeItCanReachHull() {
+        // The standard envelope begins at x=84 around this hull. At 8 m/tick the round enters it
+        // on the 80 -> 88 step, while hull contact would not happen until the later 96 -> 104
+        // step. The physical flight sweep must stop it at the former, not wait and call it
+        // internal damage from the latter.
+        activateTargetShieldPower();
+        ComponentRecord emitter = registry.register(
+                        TARGET_SHIP, ShieldEmitterTypes.EMITTER,
+                        new ComponentPlacement(new BlockCell(0, 0, 0), new ModelVector(1, 0, 0)),
+                        new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL,
+                        Optional.empty(), ComponentCause.FIXTURE, new TickStamp(0L))
+                .orElseThrow();
+        shields.install(ShieldBankSnapshot.charged(TARGET_SHIP, 10_000.0));
+        ShieldBankSnapshot bank = shields.snapshot(TARGET_SHIP).orElseThrow();
+        shields.setEmitters(TARGET_SHIP, bank.revision(), ShieldRegion.STARBOARD, List.of(emitter.key()))
+                .orElseThrow();
+        ShieldFieldLookup targetField = shields.fieldLookup();
+        ShipSegmentSweep.FieldContact entry = ShipSegmentSweep.firstField(
+                world, world, targetField, OVERWORLD, new WorldPoint(72, 0.5, 0.5),
+                new WorldPoint(80, 0.5, 0.5), ship -> true).orElseThrow();
+        assertEquals(ShieldRegion.STARBOARD, entry.region());
+        assertTrue(ShieldBoundary.externalCrossing(
+                        ShieldFieldGeometry.standard(),
+                        world.frameOf(world.resolve(TARGET_SHIP).orElseThrow()).orElseThrow(),
+                        new WorldPoint(72, 0.5, 0.5),
+                        entry.strikePoint(new WorldPoint(72, 0.5, 0.5), new WorldPoint(80, 0.5, 0.5)))
+                .orElseThrow().isPresent(), "the shared boundary accepts the sweep's physical entry");
+        system = new ProjectileSystem(projectiles, NO_GUIDANCE, world, world, world, damage, world, targetField);
+        system.addEffectHook(new ProjectileEffectHook() {
+            @Override
+            public void onImpact(ProjectileImpactEvent event) {
+                impacts.add(event);
+            }
+        });
+        spawn(1L, 8, 0.0, 0);
+
+        for (long tick = 1; tick <= 20; tick++) {
+            tickAndResolve(new TickStamp(tick));
+            if (!impacts.isEmpty()) {
+                break;
+            }
+        }
+
+        assertEquals(1, impacts.size(), "the projectile reaches the shield entry exactly once");
+        assertTrue(impacts.get(0).position().x() < HULL_NEAR_CELL_CENTRE_X,
+                "the hit is at the exterior field before the first hull cell");
+        assertTrue(world.sample(world.resolve(TARGET_SHIP).orElseThrow(),
+                        new dev.voidcraft.model.space.BlockCell(-1, 0, 0))
+                .orElseThrow().solid(), "the holding shield absorbs the explosion before hull mutation");
+        assertTrue(shields.lastHit(TARGET_SHIP).isPresent(),
+                "the common boundary must commit the swept field hit: " + damage.traces(TARGET_SHIP));
+        assertEquals(ShieldRegion.STARBOARD, shields.lastHit(TARGET_SHIP).orElseThrow().region(),
+                "the shared boundary must classify the real swept entry face, not a launch chord");
+        assertTrue(shields.snapshot(TARGET_SHIP).orElseThrow()
+                        .region(ShieldRegion.STARBOARD).charge()
+                        < 10_000.0,
+                "the actual entering face loses charge");
+    }
+
+    @Test
+    @DisplayName("a downed nearer field does not hide a later holding shield from the same sweep")
+    void laterHoldingFieldWinsPastADownedNearerField() {
+        ShipKey downedShip = new ShipKey(3L);
+        world.registerShip(downedShip, new WorldPoint(60, 0, 0), WorldVector.ZERO);
+        // The line crosses the nearer bubble at y=5 without touching its compact hull. It then
+        // reaches the target bubble on the same tick-long segment.
+        world.addSolidShip(downedShip, 1);
+        ShieldFieldLookup fields = ship -> {
+            if (ship.equals(downedShip)) {
+                return Optional.of(new ShieldFieldLookup.Field(ShieldFieldGeometry.standard(), Set.of()));
+            }
+            if (ship.equals(TARGET_SHIP)) {
+                return Optional.of(new ShieldFieldLookup.Field(
+                        ShieldFieldGeometry.standard(), Set.of(ShieldRegion.STARBOARD)));
+            }
+            return Optional.empty();
+        };
+
+        ShipSegmentSweep.FieldContact contact = ShipSegmentSweep.firstField(
+                        world,
+                        world,
+                        fields,
+                        OVERWORLD,
+                        new WorldPoint(0, 5, 0.5),
+                        new WorldPoint(150, 5, 0.5),
+                        ship -> true)
+                .orElseThrow();
+
+        assertEquals(TARGET_SHIP, contact.ship().ship(),
+                "the empty nearer face is transparent to the later active field");
+        assertTrue(contact.holding());
+        assertEquals(ShieldRegion.STARBOARD, contact.region());
+    }
+
+    @Test
     @DisplayName("the same shot picks the same impact point twice")
     void theSweptFuseIsDeterministic() {
         spawn(1L, 13, 0.3, 0);
@@ -223,10 +339,14 @@ class SweptContactFuseTest {
         DamageState before = new DamageState(DamageRuntimeConfig.defaults());
         before.enqueue(
                 new dev.voidcraft.model.damage.DamageRequest(
-                        world.resolve(TARGET_SHIP).orElseThrow(), 1L, new WorldPoint(100.5, 0.5, 0.5),
+                        world.resolve(TARGET_SHIP).orElseThrow(), 1L,
+                        new WorldPoint(100.5, 0.5, 0.5), new WorldPoint(102.5, 0.5, 0.5),
                         Optional.empty(), 1, 10, dev.voidcraft.model.damage.DamageKind.RAY,
-                        dev.voidcraft.model.damage.DamageIngress.EXTERNAL, 0, 1, "before-restart", 500L),
-                new dev.voidcraft.model.space.ModelPoint(0.5, 0.5, 0.5), Optional.empty(), new TickStamp(1L))
+                        dev.voidcraft.model.damage.DamageIngress.PRIMARY, 0, 1, "before-restart", 500L),
+                new dev.voidcraft.model.space.ModelPoint(0.5, 0.5, 0.5),
+                new dev.voidcraft.model.space.ModelPoint(2.5, 0.5, 0.5),
+                Optional.empty(),
+                new TickStamp(1L))
                 .orElseThrow();
         DamageState restored = new DamageState(DamageRuntimeConfig.defaults());
         restored.install(before.snapshotDirty().get(0));
@@ -306,7 +426,7 @@ class SweptContactFuseTest {
                 registry, new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
         PowerAllocationSystem allocation = new PowerAllocationSystem(registry, topology, Optional.empty());
         shields = new ShieldSystem(registry, Optional.empty());
-        ShieldPowerSystem shieldPower = new ShieldPowerSystem(
+        shieldPower = new ShieldPowerSystem(
                 registry, shields, allocation, topology, ShieldTuning.defaults(),
                 ShieldFrequencyTuning.defaults(), Optional.empty(), Optional.empty());
         damage = new DamageEngine(
@@ -345,5 +465,29 @@ class SweptContactFuseTest {
         shields.bindActiveFrames(world, world, tick);
         damage.beginTick(tick);
         system.tick(OVERWORLD, tick);
+    }
+
+    private void tickAndResolve(TickStamp tick) {
+        tickAll(tick);
+        assertTrue(damage.pipeline(TARGET_SHIP).isPresent(),
+                "the active target must have a damage pipeline through tick " + tick.tick());
+        assertTrue(damage.pipeline(TARGET_SHIP).orElseThrow().hull().loaded(),
+                "the target hull must stay loaded through tick " + tick.tick());
+        assertTrue(shields.boundFrameVersion(world.resolve(TARGET_SHIP).orElseThrow()).isPresent(),
+                "the active target must have a shield frame through tick " + tick.tick());
+        damage.resolveQueued();
+        damage.commitResolved();
+    }
+
+    private void activateTargetShieldPower() {
+        ShipHandle untracked = world.resolve(TARGET_SHIP).orElseThrow();
+        ShipHandle discovered = world.advanceEpoch(TARGET_SHIP);
+        shieldPower.onLifecycleTransition(new ShipLifecycleTransition(
+                untracked, discovered, ShipLifecycleState.UNTRACKED, ShipLifecycleState.DISCOVERED,
+                LifecycleReason.APPEARED_IN_LOADED_SET, new TickStamp(0L)));
+        ShipHandle active = world.advanceEpoch(TARGET_SHIP);
+        shieldPower.onLifecycleTransition(new ShipLifecycleTransition(
+                discovered, active, ShipLifecycleState.DISCOVERED, ShipLifecycleState.ACTIVE,
+                LifecycleReason.INDEX_BUILD_PUBLISHED, new TickStamp(0L)));
     }
 }

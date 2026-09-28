@@ -172,7 +172,7 @@ class WeaponFireIntegrationTest {
     }
 
     @Test
-    void chargedBeamHittingAShieldedPlateFiresTheExistingShieldImpactHookUnmodified() {
+    void chargedExternalBeamHittingAShieldedPlateFiresTheExistingShieldImpactHookUnmodified() {
         List<ShieldImpactEvent> impacts = new ArrayList<>();
         ShieldFailureEffectHook recordingHook = new ShieldFailureEffectHook() {
             @Override
@@ -185,7 +185,10 @@ class WeaponFireIntegrationTest {
             }
         };
         Fixture fixture = fixture(Optional.of(recordingHook));
-        BlockCell mount = new BlockCell(-10, 8, 0);
+        // The unified boundary only admits a source outside the target field. This fixture's
+        // standard field ends at x=-16, so mount the firing point beyond it rather than creating
+        // an artificial internal friendly-fire interaction that must now bypass shields.
+        BlockCell mount = new BlockCell(-20, 8, 0);
         ComponentRecord weapon = fixture.registerWeapon(
                 mount, WeaponTypes.BEAM_MOUNT, WeaponKind.BEAM, TOWARD_TARGET);
         fixture.registerPower(mount.offset(0, 1, 0), 4000);
@@ -220,7 +223,8 @@ class WeaponFireIntegrationTest {
                 registry, new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
         PowerAllocationSystem allocation = new PowerAllocationSystem(registry, topology, Optional.empty());
         BoundedCausalJournal journal = new BoundedCausalJournal(CausalJournalLimits.patrol());
-        ShieldSystem shields = new ShieldSystem(registry, Optional.of(journal));
+        ShieldSystem shields = new ShieldSystem(
+                registry, Optional.of(journal), Optional.of(world.blocks()));
         ShieldPowerSystem shieldPower = new ShieldPowerSystem(
                 registry, shields, allocation, topology, ShieldTuning.defaults(),
                 ShieldFrequencyTuning.defaults(), Optional.of(journal), shieldHook);
