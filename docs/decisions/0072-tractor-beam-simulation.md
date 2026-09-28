@@ -28,8 +28,10 @@
   `TractorBudgetTest`, `ScenarioFrameworkTest`, and the `tractor-reaction-sign` and
   `tractor-external-dropped` experiments in `scripts/gate-failure-experiments.sh` (T6, D12); every
   build. `scripts/combat-scenarios-live.sh tow` is the live run: its first run failed at `tow-pull`,
-  which D13 records with its fix and `TowOnTheGroundTest`, the in-process run on the ground; the
-  rerun after D13 is pending.
+  which D13 records with its fix and `TowOnTheGroundTest`, the in-process run on the ground.
+  After D13, `verification/tow-tour/capture.sh` ran the scenario live in a real client and passed
+  (2026-09-28, 21/21). It measured, as the client drew the hulls, the reel-in from 30.0 m to
+  21.0 m, the Drone following the Tug's 28.2 m burn by 29.8 m, and a push to 92 m.
 
 ## Context
 

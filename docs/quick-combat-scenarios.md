@@ -189,7 +189,9 @@ no link, and `TowOnTheGroundTest` runs it on hulls weighed and grounded as Valky
 (Coulomb friction on the pad, three physics steps a tick) — the difference that let the first live run
 reel the stern beam in while the Drone never moved (ADR-0072 D13). Live,
 `scripts/combat-scenarios-live.sh tow` is what records the hulls moving, because Valkyrien Skies moves
-nothing with no player connected.
+nothing with no player connected. `verification/tow-tour/capture.sh` films the same scenario from a
+client whose camera follows each beat, and asserts the reel-in, the tow and the push from where that
+client draws the hulls. Its last run passed; its README has the numbers.
 
 When a step times out, its failure line says what became of the press it was waiting on — refused at
 the console, refused at submission, not yet drained, or drained with its status and reason — and, for a

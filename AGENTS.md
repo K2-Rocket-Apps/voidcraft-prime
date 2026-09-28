@@ -182,6 +182,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   keys; `TractorScenarioIntegrationTest` runs it in process (1.0, 0.25x and a restart) and
   `scripts/combat-scenarios-live.sh tow` is its live run — see
   [`docs/quick-combat-scenarios.md`](docs/quick-combat-scenarios.md) ("Tow").
+  `verification/tow-tour/capture.sh` films the same scenario from a real client whose camera follows
+  each beat, and asserts the reel-in, tow and push from where the client draws the hulls. It passed
+  live on 2026-09-28 (21/21).
 - `scripts/combat-scenario-smoke.sh` fights Issue #171's whole two-ship engagement on one dedicated
   server with one real development client under Xvfb, and records it to video. The player is put
   aboard with `/tp`. The client then flies the Helm and locks, fires and launches from the Tactical
