@@ -422,6 +422,28 @@ public final class ScenarioBuild {
             BiFunction<ScenarioRun, ScenarioShip, BlockCell> origin,
             BiFunction<ScenarioRun, ScenarioShip, HullSource> hull,
             Fitted fitted) {
+        return streamedShip(phase, name, plate, origin, hull, run -> fitted);
+    }
+
+    /**
+     * {@link #streamedShip(ScenarioLifecycle, String, Function, BiFunction, BiFunction, Fitted)}, for a
+     * hull whose fitting is only known once the run has planned it.
+     *
+     * @param phase setup or running
+     * @param name the ship's scenario name
+     * @param plate the world cell of the plate's centre
+     * @param origin where the hull origin goes, from the assembled ship's plate centre
+     * @param hull the blocks, which may depend on where the ship ended up
+     * @param fitted what discovery must author, asked for once the blocks are streamed
+     * @return the steps
+     */
+    public static List<ScenarioStep> streamedShip(
+            ScenarioLifecycle phase,
+            String name,
+            Function<ScenarioRun, BlockCell> plate,
+            BiFunction<ScenarioRun, ScenarioShip, BlockCell> origin,
+            BiFunction<ScenarioRun, ScenarioShip, HullSource> hull,
+            Function<ScenarioRun, Fitted> fitted) {
         String key = ScenarioShip.keyOf(name);
         Holder<ScenarioStage.PlateTicket> ticket = new Holder<>();
         Holder<HullSource> source = new Holder<>();
@@ -520,7 +542,7 @@ public final class ScenarioBuild {
                 phase, STREAMED_STALL_TICKS,
                 run -> cursor.lastMissing = null,
                 run -> {
-                    List<String> missing = missing(run.context(), name, fitted);
+                    List<String> missing = missing(run.context(), name, fitted.apply(run));
                     if (missing.isEmpty()) {
                         ScenarioShip ship = run.context().ship(name);
                         new ScenarioReadouts(run.context().systems()).frame(ship).ifPresent(ship::fitted);
@@ -533,7 +555,7 @@ public final class ScenarioBuild {
                     }
                     return StepOutcome.CONTINUE;
                 },
-                run -> "still missing " + missing(run.context(), name, fitted), true));
+                run -> "still missing " + missing(run.context(), name, fitted.apply(run)), true));
         return steps;
     }
 
@@ -681,10 +703,17 @@ public final class ScenarioBuild {
      */
     static List<String> missing(ScenarioContext ctx, String name, Fitted fitted) {
         ScenarioShip ship = ctx.ship(name);
-        ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
         List<String> missing = new ArrayList<>();
+        // One pass over the ship's records, not one per type: a capital hull holds tens of thousands.
+        Map<ComponentTypeId, Integer> live = new java.util.HashMap<>();
+        for (var record : ctx.systems().registry().recordsOf(ship.key())) {
+            if (record.operatingState() != dev.voidcraft.model.component.ComponentOperatingState.DESTROYED
+                    && fitted.components().containsKey(record.typeId())) {
+                live.merge(record.typeId(), 1, Integer::sum);
+            }
+        }
         for (Map.Entry<ComponentTypeId, Integer> wanted : fitted.components().entrySet()) {
-            int have = read.components(ship.key(), wanted.getKey()).size();
+            int have = live.getOrDefault(wanted.getKey(), 0);
             if (have < wanted.getValue()) {
                 missing.add(wanted.getKey() + " " + have + "/" + wanted.getValue());
             }

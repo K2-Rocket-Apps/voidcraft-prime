@@ -377,6 +377,18 @@ public final class FakeShipWorld {
         return require(key).claim();
     }
 
+    /**
+     * Every block a ship holds, read-only, for a fixture that must visit each placed block the way a
+     * live server's block entities each tick themselves — without sampling the whole extent, which a
+     * capital hull's is far too large for ({@code sampleRegion}'s cap refuses it).
+     *
+     * @param key the ship
+     * @return its blocks by ship-local cell, as a live view
+     */
+    public Map<BlockCell, BlockTypeId> placedBlocks(ShipKey key) {
+        return java.util.Collections.unmodifiableMap(require(key).blocks());
+    }
+
     public long nextFrameVersion() {
         return ++publishedFrameVersions;
     }
@@ -855,29 +867,14 @@ public final class FakeShipWorld {
      * The bounding box of a ship's blocks, which is what {@code extentOf} answers and what the
      * locator narrows by.
      *
-     * <p>Recomputed rather than cached: this is a fixture, its ships hold a few hundred cells, and a
-     * cache invalidated on {@code commit} is a second thing that can be wrong.
+     * <p>Kept between changes by the ship's block store ({@link FakeShip#extent}), which counts
+     * every mutation itself, rather than recomputed on every read: a capital hull of a million blocks
+     * is asked for its extent several times a tick (Issue #279), and a cache invalidated by
+     * {@code commit} would be a second thing that can be wrong where one counted by the store's own
+     * mutators cannot miss a change.
      */
     private static Optional<BlockRegion> blockExtentOf(FakeShip ship) {
-        if (ship.blocks().isEmpty()) {
-            return Optional.empty();
-        }
-        int minX = Integer.MAX_VALUE;
-        int minY = Integer.MAX_VALUE;
-        int minZ = Integer.MAX_VALUE;
-        int maxX = Integer.MIN_VALUE;
-        int maxY = Integer.MIN_VALUE;
-        int maxZ = Integer.MIN_VALUE;
-        for (BlockCell cell : ship.blocks().keySet()) {
-            minX = Math.min(minX, cell.x());
-            minY = Math.min(minY, cell.y());
-            minZ = Math.min(minZ, cell.z());
-            maxX = Math.max(maxX, cell.x());
-            maxY = Math.max(maxY, cell.y());
-            maxZ = Math.max(maxZ, cell.z());
-        }
-        return Optional.of(BlockRegion.between(
-                new BlockCell(minX, minY, minZ), new BlockCell(maxX, maxY, maxZ)));
+        return ship.extent();
     }
 
     private ShipKinematics snapshotOf(FakeShip ship, ShipHandle handle) {

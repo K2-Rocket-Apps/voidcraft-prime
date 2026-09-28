@@ -373,6 +373,10 @@ final class ScenarioHarness {
         EwarTypes.registerInto(types);
         HullCameraTypes.registerInto(types);
         dev.voidcraft.domain.tractor.TractorTypes.registerInto(types);
+        // Turbolift pads and gravity generators, registered as VoidcraftBootstrap registers them: until
+        // the USS Cosco (Issue #279) waited for hers, no in-process scenario noticed they were missing.
+        dev.voidcraft.domain.transit.TurboliftTypes.registerInto(types);
+        dev.voidcraft.domain.gravity.GravityGeneratorTypes.registerInto(types);
         registry = new ComponentRegistry(types);
         propulsion = new PropulsionSystem(registry, Optional.of(journal));
         helm = new HelmSystem(propulsion, new PropulsionCommands(propulsion, registry), Optional.empty(),
@@ -388,6 +392,8 @@ final class ScenarioHarness {
         AtmosphereDiscoveryRules.registerInto(rules);
         dev.voidcraft.domain.ewar.EwarDiscoveryRules.registerInto(rules);
         dev.voidcraft.domain.viewscreen.HullCameraDiscoveryRules.registerInto(rules);
+        dev.voidcraft.domain.transit.TurboliftDiscoveryRules.registerInto(rules);
+        dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules.registerInto(rules);
         ThrusterDiscoveryRules.registerInto(rules);
         ShieldDiscoveryRules.registerInto(rules);
         SensorDiscoveryRules.registerInto(rules);
@@ -824,17 +830,21 @@ final class ScenarioHarness {
                 continue;
             }
             boundAtCount.put(ship.ship(), count);
-            var region = world.blocks().sampleRegion(ship, extent.orElseThrow());
-            if (!region.isAvailable()) {
-                continue;
-            }
-            for (var sample : region.orElseThrow()) {
-                StationRole role = CONSOLES.get(sample.type());
-                if (role != null) {
-                    stationGateway.bindPlacedStation(
-                            world.frameOf(ship.ship()).dimension(), sample.cell(), role, SHARING.get(role),
-                                    world.tick());
+            // Every console block, in the order a scan of the extent visits them (x, then y, then z),
+            // read from the ship's own blocks: a capital hull's extent is far larger than one
+            // sampleRegion may cover, and a live server's block entities each bind themselves anyway.
+            List<BlockCell> consoles = new ArrayList<>();
+            world.placedBlocks(ship.ship()).forEach((cell, type) -> {
+                if (CONSOLES.containsKey(type)) {
+                    consoles.add(cell);
                 }
+            });
+            consoles.sort(java.util.Comparator.comparingInt(BlockCell::x).thenComparingInt(BlockCell::y)
+                    .thenComparingInt(BlockCell::z));
+            for (BlockCell cell : consoles) {
+                StationRole role = CONSOLES.get(world.placedBlocks(ship.ship()).get(cell));
+                stationGateway.bindPlacedStation(
+                        world.frameOf(ship.ship()).dimension(), cell, role, SHARING.get(role), world.tick());
             }
         }
     }
@@ -855,22 +865,16 @@ final class ScenarioHarness {
         }
     }
 
+    /**
+     * How many blocks a ship holds, as the port answers it: a capital hull's extent is far larger
+     * than one sampleRegion may cover, so counting by sampling it answered zero for any ship over
+     * {@code 32,768} cells of extent and neither recentred it nor bound its consoles.
+     */
     private int blockCountOf(ShipKey ship) {
-        var extent = world.blocks().extentOf(world.handleOf(ship));
-        if (!extent.isAvailable()) {
+        if (!world.blocks().extentOf(world.handleOf(ship)).isAvailable()) {
             return 0;
         }
-        var region = world.blocks().sampleRegion(world.handleOf(ship), extent.orElseThrow());
-        if (!region.isAvailable()) {
-            return 0;
-        }
-        int solid = 0;
-        for (var sample : region.orElseThrow()) {
-            if (sample.solid()) {
-                solid++;
-            }
-        }
-        return solid;
+        return world.blocks().occupiedBlockCountOf(world.handleOf(ship)).orElse(0);
     }
 
     /** Issue #161's condition refresh, at the replication hook's own cadence. */
