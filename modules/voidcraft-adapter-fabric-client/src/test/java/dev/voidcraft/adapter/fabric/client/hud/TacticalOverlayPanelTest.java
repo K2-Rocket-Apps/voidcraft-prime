@@ -154,13 +154,18 @@ class TacticalOverlayPanelTest {
 
     private static Recorder draw(ViewPose pose, ScienceProjection report, AccessibilityConfig config,
             TacticalOverlay.LineOfSight sight) {
+        return draw(pose, report, config, sight, 0);
+    }
+
+    private static Recorder draw(ViewPose pose, ScienceProjection report, AccessibilityConfig config,
+            TacticalOverlay.LineOfSight sight, int reservedBottom) {
         OverlayContacts contacts = OverlayContacts.of(report);
         OverlayFrame frame = new OverlayFrame();
         TacticalOverlay.compute(pose, contacts, config, ROUND_SPEED, 0L, 0, sight, frame);
         Recorder recorder = new Recorder();
         TacticalOverlayPanel.Prepared prepared = TacticalOverlayPanel.prepare(null, contacts, config, recorder);
         TacticalOverlayPanel.render(recorder, 0, 0, pose.width(), pose.height(), frame, prepared, locksOf(report), 0L,
-                config);
+                config, reservedBottom);
         return recorder;
     }
 
@@ -310,6 +315,44 @@ class TacticalOverlayPanelTest {
         Recorder clear = draw(OverlayFixtures.north(), report, DEFAULTS, TacticalOverlay.LineOfSight.CLEAR);
         assertEquals(2, clear.tags().size(), "in plain sight both are worded, the target as its card");
         assertTrue(clear.drewKey(OverlayKeys.LADDER));
+    }
+
+    @Test
+    @DisplayName("ADR-0078: with the foot of the view reserved for the caller's controls, no word is drawn in it")
+    void noWordInTheReservedFoot() {
+        // The Tactical View's foot carries its command row and read-out. In the first live capture of a lock the
+        // range ladder ran down behind them, its lowest label under the read-out's first line. Fourteen contacts
+        // in plain sight, one of them low in the view, where its tag would land in the foot.
+        List<ContactProjection> crowd = new ArrayList<>();
+        crowd.add(OverlayFixtures.hostileAt(1, 0, -360, -600));
+        for (int index = 2; index <= 14; index++) {
+            crowd.add(OverlayFixtures.hostileAt(index, -300 + index * 40, (index % 3) * 60 - 60, -600));
+        }
+        ScienceProjection report = OverlayFixtures.report().with(crowd.toArray(ContactProjection[]::new))
+                .lock(2, LockState.LOCKED, 1000).select(2).build();
+        int reserved = 250;
+        int wordsBottom = OverlayFixtures.HEIGHT - reserved;
+
+        Recorder open = draw(OverlayFixtures.north(), report, DEFAULTS, TacticalOverlay.LineOfSight.CLEAR, 0);
+        Drawn lowTag = open.tags().stream().filter(tag -> tag.text().startsWith("#1 ")).findFirst().orElseThrow();
+        assertTrue(lowTag.y() + TacticalOverlayPanel.LINE > wordsBottom,
+                "unreserved, the low contact's tag lies where the controls would be: " + lowTag);
+
+        Recorder footed = draw(OverlayFixtures.north(), report, DEFAULTS, TacticalOverlay.LineOfSight.CLEAR, reserved);
+        assertTrue(footed.drewKey(OverlayKeys.LADDER), "the ladder is drawn, shorter");
+        assertTrue(footed.drewKey(OverlayKeys.LISTING_MORE), "the listing is cut above the foot and says so");
+        assertTrue(listed(footed) < listed(open), "fewer listing lines fit above the foot: " + listed(footed)
+                + " of " + listed(open));
+        assertEquals(open.tags().size(), footed.tags().size(), "every tag is still drawn: " + footed.tags());
+        for (Drawn text : footed.texts) {
+            assertTrue(text.y() >= 0 && text.y() + TacticalOverlayPanel.LINE <= wordsBottom,
+                    text + " lies in the reserved foot, below " + wordsBottom);
+        }
+        assertEquals(1, footed.rings.size(), "marks and rings are drawn wherever their contacts are");
+    }
+
+    private static long listed(Recorder recorder) {
+        return recorder.texts.stream().filter(text -> text.keys().contains(OverlayKeys.LISTING_LINE)).count();
     }
 
     @Test

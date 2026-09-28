@@ -144,6 +144,10 @@ in the full-screen view, and at every zoom:
   `NO TARGET`, or `TACTICAL UNMANNED` when no one is seated at Tactical.
 - **Full-screen view:** the full read-out under the picture — target, lock state and acquisition or
   quality, geometry, the reason a lock is not holding, and other locks held.
+- **Seen from Tactical's View:** the seat's own HUD gives a contact behind the hull only a faint bracket
+  and lock ring — no tag, card or range-ladder tick — because the screen's picture carries that contact's
+  words on target, and the two sets were drawn over each other in the first live capture
+  ([tactical-overlay.md](tactical-overlay.md#from-inside-your-own-hull)).
 - **Who sees it:** a player aboard the ship within 48 m of a screen showing a picture. The server sends
   it; the panel requests nothing. Walk away, or let the screen lose power, and the picture is cleared.
 - **Same identity as Tactical:** it is the Tactical seat's report under the same contact numbers, so the

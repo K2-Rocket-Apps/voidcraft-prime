@@ -139,6 +139,20 @@ full-screen view (`TacticalOverlayPanel`), so v2 lands on all three at once:
   each other. The view's own read-out still names the target, and now also carries the firing feedback,
   which the hidden panel's row had floated mid-view. Pinned by `TacticalOverlayLineOfSightTest` and
   `TacticalOverlayPanelTest.throughTheHullNoWords`.
+- **The View's foot is its own.** The same capture showed the View's keys, left at their hidden panel's
+  rows, lying across the read-out's first line as it grew up from the bottom — and one more line (the
+  firing feedback) would have put them over two. In the View the keys it keeps (Next target, Release,
+  ZOOM, the View key, Fire, All, Launch and their cycle keys) share one row at their panel columns at the
+  very foot of the screen, and the read-out stands on that row, growing upward
+  (`TacticalConsolePanel.viewFoot`); the ship's alert strip stands on the read-out. No read-out line is
+  ever under a key, and the row never moves as lines come and go: Next target and ZOOM each add lines, and
+  a key that jumped from under the pointer would lose the next press. The row lies over the vanilla
+  hotbar, which a player seated at an open console cannot use. The overlay's own words — its listing, range
+  ladder and tags — stay above the strip and the read-out as last drawn (`TacticalOverlayPanel.render`'s
+  reserved foot); a tag whose mark is down in the foot is placed above it. Pinned by
+  `TacticalConsolePanelTest.theViewsKeysStayClearOfItsReadout` and
+  `TacticalOverlayPanelTest.noWordInTheReservedFoot`; the capture harness records the real rows
+  (`AUDIT view`).
 
 ## Decision D6 — Clean framing is where the camera goes
 

@@ -137,7 +137,7 @@ The line under the weapons table (`»`) is the server's answer to this seat's la
 press, from `voidcraft:fire_result` and nothing else — never from the tracer the client drew. It is
 coloured by outcome for six seconds, then dimmed, with its age at the right, and gone after a minute;
 hover it for the whole line when the row cuts it short. In the View mode, where the panel is hidden, it is
-the last line of the read-out at the bottom left.
+the last line of the read-out at the bottom left, just above the View's one row of keys.
 
 | Line | Means |
 |---|---|

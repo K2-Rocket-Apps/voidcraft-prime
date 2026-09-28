@@ -224,7 +224,8 @@ public record TargetStatus(
      * The full read-out: what is designated, the lock on it, where it is, and why a lock is not
      * holding. The Tactical console and the full-screen viewscreen show these lines.
      *
-     * @return one to four lines
+     * @return one to five lines: the target, its lock, where it is, why the lock is not holding, and the
+     *     locks held on other contacts
      */
     public List<ConsoleText> lines() {
         List<ConsoleText> lines = new ArrayList<>(4);

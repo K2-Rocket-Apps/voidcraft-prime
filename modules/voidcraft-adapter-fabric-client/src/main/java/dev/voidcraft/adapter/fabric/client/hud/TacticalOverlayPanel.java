@@ -232,14 +232,40 @@ public final class TacticalOverlayPanel {
      */
     public static void render(Surface surface, int left, int top, int width, int height, OverlayFrame frame,
             Prepared prepared, LockTracker locks, long tick, AccessibilityConfig config) {
+        render(surface, left, top, width, height, frame, prepared, locks, tick, config, 0);
+    }
+
+    /**
+     * Draws one frame over a view whose foot carries the caller's own controls — the Tactical View's command
+     * keys and read-out (ADR-0078). Marks are drawn over the whole view, where the contacts are believed to
+     * be; every word the overlay draws — the text column, the range ladder and each tag — stays above the
+     * foot, so none lies under a key or a read-out line. A tag whose mark is down in the foot is placed
+     * above it, as a tag is kept on the view at any edge.
+     *
+     * @param surface what to draw onto
+     * @param left the viewport's left edge
+     * @param top the viewport's top edge
+     * @param width the viewport's width, the same the frame's view was built with
+     * @param height the viewport's height
+     * @param frame the decided marks
+     * @param prepared the text, from {@link #prepare}
+     * @param locks this seat's own lock tracker, for the rings
+     * @param tick the client tick
+     * @param config the viewer's accessibility settings
+     * @param reservedBottom how many pixels at the foot of the view the caller's controls occupy; zero for
+     *     none
+     */
+    public static void render(Surface surface, int left, int top, int width, int height, OverlayFrame frame,
+            Prepared prepared, LockTracker locks, long tick, AccessibilityConfig config, int reservedBottom) {
+        int wordsHeight = Math.max(0, height - Math.max(0, reservedBottom));
         drawNoise(surface, left, top, width, height, frame);
         // The text column goes down first, so every mark is drawn over it rather than under its backing,
         // and its rectangle is kept free of tags.
-        int columnBottom = drawText(surface, left, top, width, height, frame, prepared, config);
-        int ladderBottom = drawLadder(surface, left, top, height, frame, prepared, config, 0);
+        int columnBottom = drawText(surface, left, top, width, wordsHeight, frame, prepared, config);
+        int ladderBottom = drawLadder(surface, left, top, wordsHeight, frame, prepared, config, 0);
         drawMarks(surface, left, top, frame, locks, tick, config);
-        drawTags(surface, left, top, width, height, frame, prepared, locks, columnLeft(width) - PAD, columnBottom,
-                ladderBottom, config);
+        drawTags(surface, left, top, width, wordsHeight, frame, prepared, locks, columnLeft(width) - PAD,
+                columnBottom, ladderBottom, config);
     }
 
     /**

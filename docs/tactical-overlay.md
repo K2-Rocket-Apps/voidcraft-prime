@@ -265,9 +265,13 @@ bulkhead), but drawn over the viewscreen's picture it reads as a bracket on the 
 - **The viewscreen carries the reticle.** The main viewscreen draws the same overlay into its own image
   with the hull camera's projection, so there the reticle is on the ship in the picture
   ([viewscreen.md](viewscreen.md#the-tactical-picture-on-the-screen)).
-- **Read-out.** The View mode's bottom-left box shows the target read-out (target, lock, acquisition or
-  quality, range and bearing, reason), the zoom, the ghosting line, and the firing feedback (`»`), which
-  the hidden panel's row would otherwise have floated mid-view.
+- **Read-out.** The View mode's box at the bottom left shows the target read-out (target, lock,
+  acquisition or quality, range and bearing, reason), the ghosting line, the zoom, and the firing feedback
+  (`»`), which the hidden panel's row would otherwise have floated mid-view. It stands on the View's one
+  row of keys at the foot of the screen — Next target, Release, ZOOM, Panel, Fire, All, Launch — and grows
+  upward, so no line is ever under a key and the keys never move as lines come and go. The ship's alert
+  strip stands on the read-out, and every word the overlay draws (listing, range ladder, tags) stays above
+  both ([ADR-0078](decisions/0078-one-click-external-views-and-lock-on-overlay-v2.md) D5).
 
 ## Zoom
 

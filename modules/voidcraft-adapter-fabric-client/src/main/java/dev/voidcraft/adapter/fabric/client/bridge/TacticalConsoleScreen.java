@@ -86,7 +86,8 @@ import net.minecraft.world.entity.player.Inventory;
  * chevron at the edge for everything outside the view. Dragging with the left button turns the
  * player's head, so the operator can look around without standing up (closing this screen leaves the
  * seat), with the player's own sensitivity and inverted-look settings. The designation, release, fire
- * and launch buttons stay live over the view. Opening, closing and looking around send no packet of
+ * and launch buttons stay live over the view, on one command row at its foot with the read-out standing
+ * on it ({@link TacticalConsolePanel#viewFoot}). Opening, closing and looking around send no packet of
  * their own: the head turn travels as ordinary player movement, and a click on the view is consumed
  * rather than read as a container click. The corner HUD makes way while the view is showing
  * ({@link #showsOverlay}), and the view draws only while the console is bound, as the plot view does.
@@ -94,10 +95,16 @@ import net.minecraft.world.entity.player.Inventory;
 public final class TacticalConsoleScreen extends AbstractContainerScreen<TacticalConsoleMenu> {
 
     private final ConsoleAlertStrip alertStrip = new ConsoleAlertStrip();
-    /** The top of the overlay view's read-out as last drawn, which the alert strip keeps clear of. */
-    private int viewStatusTop;
-    /** The height kept clear above the view's read-out for its command row. */
-    private static final int VIEW_COMMAND_ROW = 18;
+    /**
+     * The overlay view's foot as last laid out: its command row and the read-out standing on it
+     * ({@link TacticalConsolePanel#viewFoot}).
+     */
+    private TacticalConsolePanel.ViewFoot viewFoot = TacticalConsolePanel.viewFoot(0, 0);
+    /** The keys the overlay view keeps, in {@link TacticalConsolePanel#viewRowSlots}'s order. */
+    private final List<Button> viewRowKeys = new ArrayList<>();
+    /** The overlay view's read-out as last drawn: its line count and its backing's right edge. */
+    private int viewReadoutLines;
+    private int viewReadoutRight;
 
     private Inputs lastInputs;
     private TacticalConsoleView lastView;
@@ -146,6 +153,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         // init runs again on every window resize, after the old widgets were cleared.
         coveredByPlot.clear();
         coveredByOverlay.clear();
+        viewRowKeys.clear();
         // ADR-0067: every mount can be fired, not only W1 and L1. The fire and launch keys name the
         // selected slot by button id; the server resolves the slot through the readiness rows' own
         // numbering, so the id carries nothing the client could not know.
@@ -156,7 +164,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 Component.translatable("voidcraft.tactical.cycle"),
                 Component.translatable("voidcraft.tactical.cycle_weapon.tooltip"),
                 button -> weaponSlot = weaponSlot % Math.max(1, weaponCount()) + 1));
-        addRenderableWidget(firingButton(TacticalConsolePanel.fireAllSlot(),
+        Button fireAllButton = addRenderableWidget(firingButton(TacticalConsolePanel.fireAllSlot(),
                 Component.translatable("voidcraft.tactical.fire_all"),
                 Component.translatable("voidcraft.tactical.fire_all.tooltip"),
                 () -> BridgeStationBlockEntity.BUTTON_TACTICAL_FIRE_ALL));
@@ -187,9 +195,9 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                     Component.translatable("voidcraft.tactical.overcharge.boost_short"),
                     Component.translatable("voidcraft.tactical.overcharge.boost.tooltip", regionName), nominalId + 1));
         }
-        add(TacticalConsolePanel.designateSlot(), "voidcraft.tactical.designate_next",
+        Button designateButton = add(TacticalConsolePanel.designateSlot(), "voidcraft.tactical.designate_next",
                 "voidcraft.tactical.designate_next.tooltip", BridgeStationBlockEntity.BUTTON_TACTICAL_DESIGNATE_NEXT);
-        add(TacticalConsolePanel.releaseSlot(), "voidcraft.tactical.release_target",
+        Button releaseButton = add(TacticalConsolePanel.releaseSlot(), "voidcraft.tactical.release_target",
                 "voidcraft.tactical.release_target.tooltip", BridgeStationBlockEntity.BUTTON_TACTICAL_RELEASE_TARGET);
         TacticalConsolePanel.Slot colourSlot = TacticalConsolePanel.shieldColourSlot();
         shieldColourButton = addRenderableWidget(ConsoleButton.command(Component.empty(),
@@ -214,7 +222,21 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         zoomButton = addRenderableWidget(localButton(TacticalConsolePanel.plotSlot(), zoomLabel(),
                 Component.translatable("voidcraft.tactical.view.zoom.tooltip"),
                 button -> setZoom(ViewZoom.cycle(zoom))));
+        viewRowKeys.addAll(List.of(designateButton, releaseButton, zoomButton, viewButton, fireButton,
+                weaponCycleButton, fireAllButton, launchButton, launcherCycleButton));
+        viewFoot = TacticalConsolePanel.viewFoot(height, 0);
         showPlot(plotView);
+    }
+
+    /**
+     * Puts the keys the overlay view keeps on its command row at the foot of the screen, or back at their
+     * panel rows when the panel shows (ADR-0078). Their columns never change.
+     */
+    private void placeViewRow() {
+        List<TacticalConsolePanel.Slot> slots = TacticalConsolePanel.viewRowSlots();
+        for (int index = 0; index < viewRowKeys.size(); index++) {
+            viewRowKeys.get(index).setY(overlayView ? viewFoot.rowY() : topPos + slots.get(index).y());
+        }
     }
 
     /** The weapon slot the fire key fires, 1-based; local to this screen. */
@@ -348,6 +370,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         for (Button covered : coveredByOverlay) {
             covered.visible = !overlayView;
         }
+        placeViewRow();
     }
 
     /** A button that changes only what this screen shows; it sends nothing to the server. */
@@ -503,16 +526,20 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         // ghosted, so a bracket over a bulkhead — or over the main viewscreen's picture — is never read as
         // one on a ship in plain sight. The viewscreen's own picture carries the reticle on target.
         lineOfSight.from(minecraft.gameRenderer.getMainCamera().getPosition(), currentShip());
+        // The overlay's words stay above the view's own foot — the command row, the read-out on it and the
+        // alert strip on that, as last drawn — so no tag, ladder label or listing line lies under a key, a
+        // read-out line or an alert (ADR-0078).
+        int wordsBottom = Math.min(viewFoot.readoutTop(), alertStrip.lastTop()) - TacticalConsolePanel.VIEW_ROW_GAP;
         overlayDrawer.render(graphics, font, 0, 0, pose.get(), ScienceClientState.current(), locks,
                 ScienceClientState.tick(), accessibility, roundSpeed, ScienceClientState.ticksSinceReport(),
-                lineOfSight, -1);
+                lineOfSight, -1, height - wordsBottom);
         drawViewStatus(graphics, pose.get(), locks);
     }
 
     /**
-     * The view's own read-out along its bottom edge: the target, the lock on it and why, where it is —
-     * the same {@link TargetStatus} the panel and the viewscreens show — plus the zoom and, when any mark
-     * is ghosted, what that means.
+     * The view's own read-out at the bottom left, standing on its command row: the target, the lock on it
+     * and why, where it is — the same {@link TargetStatus} the panel and the viewscreens show — plus, when
+     * any mark is ghosted, what that means, the zoom, and the firing feedback.
      */
     private void drawViewStatus(GuiGraphics graphics, ViewPose pose, LockTracker locks) {
         List<Readout> readouts = new ArrayList<>(locks.size());
@@ -547,16 +574,21 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         lines.add(Component.translatable(TacticalConsolePanel.FEEDBACK_LABEL_KEY).copy().append(" ")
                 .append(TacticalConsolePanel.valueOf(TacticalReading.known(feedback.text(), feedback.state()),
                         AccessibilityHolder.get())));
-        int y = height - 8 - lines.size() * 11;
-        viewStatusTop = y - 3;
+        // The read-out stands on the command row and grows upward; the row itself depends on the screen's
+        // height alone, so it was placed when the screen was laid out and never moves.
+        TacticalConsolePanel.ViewFoot foot = TacticalConsolePanel.viewFoot(height, lines.size());
+        viewFoot = foot;
         int widest = 0;
         for (Component line : lines) {
             widest = Math.max(widest, font.width(line));
         }
-        graphics.fill(4, y - 3, 10 + widest, height - 5, ConsolePalette.BACKGROUND);
+        viewReadoutLines = lines.size();
+        viewReadoutRight = 10 + widest;
+        graphics.fill(4, foot.readoutTop(), viewReadoutRight, foot.readoutBottom(), ConsolePalette.BACKGROUND);
+        int y = foot.firstLineY();
         for (Component line : lines) {
             graphics.drawString(font, line, 7, y, ConsolePalette.TEXT_PRIMARY, true);
-            y += 11;
+            y += TacticalConsolePanel.VIEW_LINE;
         }
     }
 
@@ -616,6 +648,20 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     }
 
     /**
+     * The overlay view's read-out's backing as last drawn, in GUI pixels, for a harness that audits it
+     * against the keys under it (ADR-0078): no visible key may reach into it.
+     *
+     * @return {left, top, right, bottom, lines}, or empty when the overlay view is not showing
+     */
+    public Optional<int[]> lastViewReadout() {
+        if (!overlayView || viewReadoutLines == 0) {
+            return Optional.empty();
+        }
+        return Optional.of(new int[] {4, viewFoot.readoutTop(), viewReadoutRight, viewFoot.readoutBottom(),
+                viewReadoutLines});
+    }
+
+    /**
      * Whether a screen is the Tactical console showing its overlay view, which the corner HUD makes way
      * for: its plot would otherwise sit, undimmed, under the overlay's own marks and listing.
      *
@@ -668,10 +714,10 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         super.render(graphics, mouseX, mouseY, partialTick);
         if (overlayView) {
             // The panel is hidden, so its rectangle would put the strip over the view's own read-out
-            // (live: the ship condition line ran through the target line). Keep it clear of the
-            // read-out and the command row above it instead.
-            int reserved = viewStatusTop - VIEW_COMMAND_ROW;
-            alertStrip.draw(graphics, minecraft, 4, reserved, width - 8, height - reserved);
+            // (live: the ship condition line ran through the target line). It stands on the read-out
+            // instead, which stands on the command row.
+            int edge = viewFoot.readoutTop();
+            alertStrip.draw(graphics, minecraft, 4, edge, width - 8, height - edge);
         } else {
             alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
         }
