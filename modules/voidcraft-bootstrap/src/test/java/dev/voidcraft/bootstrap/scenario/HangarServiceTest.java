@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
@@ -74,8 +75,13 @@ class HangarServiceTest {
         final int podBay;
 
         Rig() {
+            this(HangarService.MAX_CRAFT_OUT);
+        }
+
+        /** A server that allows fewer craft out than a real one, so two bays can reach the limit. */
+        Rig(int craftLimit) {
             hangars = new HangarService(harness.systems, stage, harness.world.locator(), harness.world.proximity(),
-                    () -> devTools, permitted::contains);
+                    () -> devTools, permitted::contains, craftLimit);
             harness.hangars = hangars;
             manager = new ScenarioManager(new ScenarioRegistry().register(new HangarScenario(hangars)),
                     harness.systems, stage);
@@ -330,6 +336,8 @@ class HangarServiceTest {
         assertEquals("Pod Bay", panel.bay());
         assertEquals(List.of(HangarAction.LAUNCH_POD), panel.actions());
         assertTrue(panel.lines().contains("Exterior door: CLOSED (2 of 2 leaves)"), panel.lines().toString());
+        assertTrue(panel.lines().contains("Craft out on this server: 0 of " + HangarService.MAX_CRAFT_OUT),
+                panel.lines().toString());
 
         // Accepted, then busy while it builds, then out: one craft per bay.
         rig.standAt(PLAYER, shuttleConsole);
@@ -340,6 +348,53 @@ class HangarServiceTest {
         assertEquals(HangarBayState.OUT, rig.state(rig.shuttleBay), rig.transcript());
         assertRefused(HangarFault.NOT_DOCKED, rig.press(PLAYER, shuttleConsole, HangarAction.LAUNCH));
         assertRefused(HangarFault.NOT_DOCKED, rig.press(PLAYER, shuttleConsole, HangarAction.LAUNCH_AND_BOARD));
+    }
+
+    @Test
+    void aLaunchIsRefusedWhileTheServerHasAsManyCraftOutAsItAllows() {
+        // A server allows MAX_CRAFT_OUT; this one allows one, so the Tender's two bays can reach it.
+        Rig rig = new Rig(1);
+        ScenarioShip shuttle = rig.launch(rig.shuttleBay, TenderHull.SHUTTLE_CONSOLE, HangarAction.LAUNCH);
+        int ships = rig.stage.liveShips();
+        rig.openPodHatch();
+
+        rig.standAt(PLAYER, TenderHull.POD_CONSOLE);
+        HangarResponse full = rig.press(PLAYER, TenderHull.POD_CONSOLE, HangarAction.LAUNCH_POD);
+        assertRefused(HangarFault.SERVER_LIMIT, full);
+        assertEquals("1 of 1 are out", ((HangarResponse.Refused) full).detail());
+        assertEquals(HangarBayState.DOCKED, rig.state(rig.podBay), "a refusal changes nothing");
+        assertEquals(ships, rig.stage.liveShips(), "no pod was built");
+        HangarPanel panel = rig.hangars.panel(PLAYER, FakeShipWorld.OVERWORLD,
+                rig.carrier().local(TenderHull.POD_CONSOLE)).value().orElseThrow();
+        assertTrue(panel.lines().contains("Craft out on this server: 1 of 1"), panel.lines().toString());
+        assertTrue(rig.hangars.status().get(0).contains("(1 of 1 craft out on this server)"),
+                rig.hangars.status().toString());
+
+        // A craft being recovered still counts: the slot is free only once she is docked.
+        rig.flyIntoTheBay(shuttle);
+        rig.standAt(PLAYER, TenderHull.SHUTTLE_CONSOLE);
+        assertInstanceOf(HangarResponse.Accepted.class,
+                rig.press(PLAYER, TenderHull.SHUTTLE_CONSOLE, HangarAction.RECOVER));
+        assertEquals(HangarBayState.RECOVERING, rig.state(rig.shuttleBay));
+        rig.standAt(PLAYER, TenderHull.POD_CONSOLE);
+        assertRefused(HangarFault.SERVER_LIMIT, rig.press(PLAYER, TenderHull.POD_CONSOLE, HangarAction.LAUNCH_POD));
+        rig.runUntil(800, () -> rig.state(rig.shuttleBay) != HangarBayState.RECOVERING);
+        assertEquals(HangarBayState.DOCKED, rig.state(rig.shuttleBay), rig.transcript());
+
+        rig.launch(rig.podBay, TenderHull.POD_CONSOLE, HangarAction.LAUNCH_POD);
+        rig.standAt(PLAYER, TenderHull.SHUTTLE_CONSOLE);
+        assertRefused(HangarFault.SERVER_LIMIT,
+                rig.press(PLAYER, TenderHull.SHUTTLE_CONSOLE, HangarAction.LAUNCH));
+    }
+
+    @Test
+    void aCraftLimitIsOneToTheServersOwn() {
+        ScenarioHarness harness = new ScenarioHarness();
+        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        for (int limit : new int[] {0, HangarService.MAX_CRAFT_OUT + 1}) {
+            assertThrows(IllegalArgumentException.class, () -> new HangarService(harness.systems, stage,
+                    harness.world.locator(), harness.world.proximity(), () -> true, player -> true, limit));
+        }
     }
 
     // ------------------------------------------------------------------ recovery preconditions

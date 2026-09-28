@@ -152,6 +152,7 @@ public final class HangarService implements HangarControl, DevHangarControl {
     private final ShipProximityPort proximity;
     private final BooleanSupplier devTools;
     private final Predicate<UUID> permitted;
+    private final int craftLimit;
     private final Map<Integer, Bay> bays = new LinkedHashMap<>();
     private int nextBay = 1;
     private int nextRun = 1;
@@ -168,12 +169,27 @@ public final class HangarService implements HangarControl, DevHangarControl {
      */
     public HangarService(ScenarioSystems systems, ScenarioStage stage, ShipLocatorPort locator,
             ShipProximityPort proximity, BooleanSupplier devTools, Predicate<UUID> permitted) {
+        this(systems, stage, locator, proximity, devTools, permitted, MAX_CRAFT_OUT);
+    }
+
+    /**
+     * A service holding fewer craft out than a server does, so a test can reach the limit with the two
+     * bays one carrier has.
+     *
+     * @param craftLimit the most craft out, launching or recovering at once, 1 to {@value #MAX_CRAFT_OUT}
+     */
+    HangarService(ScenarioSystems systems, ScenarioStage stage, ShipLocatorPort locator,
+            ShipProximityPort proximity, BooleanSupplier devTools, Predicate<UUID> permitted, int craftLimit) {
         this.systems = Objects.requireNonNull(systems, "systems");
         this.stage = Objects.requireNonNull(stage, "stage");
         this.locator = Objects.requireNonNull(locator, "locator");
         this.proximity = Objects.requireNonNull(proximity, "proximity");
         this.devTools = Objects.requireNonNull(devTools, "devTools");
         this.permitted = Objects.requireNonNull(permitted, "permitted");
+        if (craftLimit < 1 || craftLimit > MAX_CRAFT_OUT) {
+            throw new IllegalArgumentException("a craft limit is 1 to " + MAX_CRAFT_OUT + ", not " + craftLimit);
+        }
+        this.craftLimit = craftLimit;
     }
 
     // ------------------------------------------------------------------ bays
@@ -548,8 +564,8 @@ public final class HangarService implements HangarControl, DevHangarControl {
             if (bay.state != HangarBayState.DOCKED) {
                 return refused(HangarFault.NOT_DOCKED, "the " + craft.name() + " is out");
             }
-            if (craftOut() >= MAX_CRAFT_OUT) {
-                return refused(HangarFault.SERVER_LIMIT, craftOut() + " of " + MAX_CRAFT_OUT + " are out");
+            if (craftOut() >= craftLimit) {
+                return refused(HangarFault.SERVER_LIMIT, craftOut() + " of " + craftLimit + " are out");
             }
             Optional<HangarResponse.Refused> refusal = launchRefusal(bay);
             if (refusal.isPresent()) {
@@ -1271,7 +1287,7 @@ public final class HangarService implements HangarControl, DevHangarControl {
             case LAUNCHING, RECOVERING -> bay.state + ": " + busyWith(bay);
             case OUT -> craft.name() + " out as ship#" + bay.craft.ship.key().value() + distanceLine(bay);
         });
-        lines.add("Craft out on this server: " + craftOut() + " of " + MAX_CRAFT_OUT);
+        lines.add("Craft out on this server: " + craftOut() + " of " + craftLimit);
         lines.add(switch (bay.state) {
             case DOCKED -> craft.kind() == HangarCraftKind.SHUTTLE ? "LAUNCH builds her outside the mouth"
                     : "LAUNCH POD sends her out; she has no engines";
@@ -1302,7 +1318,7 @@ public final class HangarService implements HangarControl, DevHangarControl {
             return List.of("no hangar bays are registered; /voidcraftdev scenario hangar builds a carrier with two");
         }
         List<String> lines = new ArrayList<>();
-        lines.add("hangar bays (" + craftOut() + " of " + MAX_CRAFT_OUT + " craft out on this server):");
+        lines.add("hangar bays (" + craftOut() + " of " + craftLimit + " craft out on this server):");
         for (Bay bay : bays.values()) {
             HangarPanel panel = panelOf(bay);
             lines.add("  bay " + bay.id + " '" + bay.site.name() + "' on ship#" + bay.carrier.value() + ": " + bay.state
