@@ -57,6 +57,17 @@ public interface ScenarioDefinition {
     }
 
     /**
+     * Whether a run that ends leaves a battlefield standing for {@code scenario stop} to remove, and
+     * says so. A hangar's launch or recovery (ADR-0076) is a run of steps too, but what it built
+     * belongs to its bay, not to a battlefield the player must stop.
+     *
+     * @return true for a scenario the player starts and stops
+     */
+    default boolean keepsBattlefield() {
+        return true;
+    }
+
+    /**
      * How many of something a starter may choose, typed after the scenario's name; a scenario with
      * none refuses a number.
      *

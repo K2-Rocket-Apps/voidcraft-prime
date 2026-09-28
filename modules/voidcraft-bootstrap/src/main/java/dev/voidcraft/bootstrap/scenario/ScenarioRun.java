@@ -300,7 +300,9 @@ public final class ScenarioRun {
         if (lifecycle.advancing() && index >= steps.size()) {
             lifecycle = ScenarioLifecycle.COMPLETED;
             beat("COMPLETED" + (outcome.isEmpty() ? "" : ": " + outcome));
-            beat("The battlefield stays for inspection. /voidcraftdev scenario stop removes it.");
+            if (definition.keepsBattlefield()) {
+                beat("The battlefield stays for inspection. /voidcraftdev scenario stop removes it.");
+            }
         }
     }
 
@@ -322,7 +324,7 @@ public final class ScenarioRun {
         failure = reason;
         LOGGER.warn("[{}] FAILED at {}", definition.title(), failure);
         beat("FAILED at " + failure);
-        if (!context.ships().isEmpty()) {
+        if (!context.ships().isEmpty() && definition.keepsBattlefield()) {
             beat("The battlefield stays for inspection. /voidcraftdev scenario stop removes it.");
         }
     }
