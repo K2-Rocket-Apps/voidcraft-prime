@@ -162,6 +162,7 @@ public final class TurboliftMenu extends AbstractContainerMenu {
         rider.closeContainer();
         rider.teleportTo(destination.orElseThrow(), feet.x(), feet.y(), feet.z(), rider.getYRot(), rider.getXRot());
         rider.resetFallDistance();
+        TurboliftRegistrations.arrived(rider, arrived);
         destination.orElseThrow().playSound(null, feet.x(), feet.y(), feet.z(), SoundEvents.BEACON_POWER_SELECT,
                 SoundSource.PLAYERS, 0.5f, 1.6f);
         rider.displayClientMessage(Component.translatable("voidcraft.turbolift.arrived", arrived.stop().label()),

@@ -25,6 +25,13 @@
     - The run was filmed, and the screenshots are in `build/reports/artificial-gravity/`.
     - Limit: the dev maneuvers carry the HOVER assist, so her tilt is capped at about 20–27°. A
       90° roll has not been flown live.
+  - **Re-run after the server-move fix, 2026-09-28** — `verification/artificial-gravity/capture.sh`
+    passed all eight checks, including a new one. The player, held on the bridge, was `/tp`'d 5.16
+    blocks across it while she coasted at 8.4 m/s. They ended up there, still held, within 1.62
+    blocks, where the allowance for her motion was 2.44 blocks. Before the fix they stayed where
+    they had been.
+  - **Turbolift under way, 2026-09-28** — `verification/cosco-program-tour/capture.sh`. A turbolift
+    ride taken at 31.4 m/s landed the held rider 0.00 m from the pad in her frame.
 
 ## Context
 
@@ -91,6 +98,22 @@ ship-local coordinates.
   deck they were half inside.
 - **Release** (field withdrawn, walked out, generator lost) hands the player back to vanilla with
   their real world velocity: their own motion plus the hull's at that point.
+- **A server move re-boards.** A `ClientPacketListener` mixin at the tail of `handleMovePlayer`
+  and `handleRespawn` drops the hold whenever the server places the player (`/tp`, a turbolift
+  ride, a respawn), without handing any velocity back. The next tick re-boards from where the
+  server put them and the facing it gave them. Without this, the carried ship-space feet put a
+  held player straight back where they had been: the first viewscreen capture caught a player
+  `/tp`'d to a console still standing at the last one.
+- **A turbolift names the ship-frame point.** A `/tp` names a world point, and a hull under way
+  carries her deck past it in the ticks the move takes to reach the client. A turbolift arrival
+  therefore also carries the pad's top in her own frame (ADR-0075). `CrewGravityHook.placed` checks
+  the field there with the same rule (`CrewGravityService.heldAt`) and sends it with the rider's
+  state, and the client boards on that point. `voidcraft:crew_gravity` gains an optional placement:
+  three doubles, validated finite, and accepted only for a held player.
+- **Boarding needs a deck.** The client boards only when a block with collision lies within
+  three cells under the feet along the ship's down, which is the server's own rule. Right after
+  the server moves a player off the ship, its "held" word can lag a tick or two. Boarding with
+  nothing under them would drop them through her shipyard until it caught up.
 
 **D4. The camera stands on the deck.** A `Camera.setup` mixin places a held player's first-person
 eye and gives the camera the local look. A `GameRenderer.renderLevel` mixin, after vanilla

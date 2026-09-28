@@ -132,11 +132,13 @@ samples = []
 for line in open(sys.argv[1]):
     m = re.match(r"GRAVITYTOUR SAMPLE (\S+) held=(\w+) active=(\w+) tilt=([\d.]+) feetAboveDeck=(\S+) "
                  r"onGround=(\S+) cameraUpDotShipUp=([-\d.]+) cameraUpDotWorldUp=([-\d.]+) "
-                 r"cameraLeftDotShipUp=([-\d.]+) cameraLeftDotWorldUp=([-\d.]+)", line)
+                 r"cameraLeftDotShipUp=([-\d.]+) cameraLeftDotWorldUp=([-\d.]+) "
+                 r"pos=\(([-\d.]+),([-\d.]+),([-\d.]+)\) feetLocal=\(([-\d.NaN]+),([-\d.NaN]+)\)", line)
     if m:
         samples.append(dict(label=m[1], held=m[2] == "true", active=m[3] == "true", tilt=float(m[4]),
                             feet=float(m[5]), ground=m[6], ship_dot=float(m[7]), world_dot=float(m[8]),
-                            left_ship=float(m[9]), left_world=float(m[10])))
+                            left_ship=float(m[9]), left_world=float(m[10]),
+                            pos=(float(m[11]), float(m[12]), float(m[13])), fx=float(m[14]), fz=float(m[15])))
 failures = []
 def check(ok, what):
     print(("ok   " if ok else "FAIL ") + what)
@@ -157,6 +159,25 @@ if tilted:
     tilt_seen = max((s["tilt"] for s in rolled), default=0.0)
     check(bool(rolled) and max(abs(s["left_world"]) for s in rolled) >= 0.15,
           f"the horizon tilted past a level deck while she rolled (max tilt {tilt_seen:.1f} degrees)")
+# A /tp while held: the player ends up where the server put them (-2.5, 13.5 on her bridge), held,
+# and not back where their ship-space feet had been. A /tp names a world point, and the hull is
+# still coasting: she carries her deck on past it for the few ticks the command takes to reach the
+# client, so the landing is allowed that far off (a turbolift names the ship-frame point and lands
+# exactly; the Cosco feature tour checks that). The samples are 10 ticks apart.
+target_x, target_z = -2.5, 13.5
+pre = [s for s in before if s["label"] == "before-teleport" and s["active"]]
+post = [s for s in before if s["label"] == "teleported"][1:]
+moved_from = min((((s["fx"] - target_x) ** 2 + (s["fz"] - target_z) ** 2) ** 0.5 for s in pre), default=0.0)
+check(moved_from >= 2.0, f"before the /tp the held player stood {moved_from:.2f} blocks from its target")
+speeds = [sum((a - b) ** 2 for a, b in zip(p["pos"], q["pos"])) ** 0.5 / 10.0 for p, q in zip(post, post[1:])]
+speed = max(speeds, default=0.0)
+allowed = 0.75 + 4 * speed
+off = [((s["fx"] - target_x) ** 2 + (s["fz"] - target_z) ** 2) ** 0.5 for s in post]
+landed = [s for s, d in zip(post, off) if s["active"] and d <= allowed]
+check(len(post) >= 2 and len(landed) == len(post) and allowed < moved_from,
+      f"a /tp while held put the player where the server said, still held "
+      f"({len(landed)}/{len(post)} within {allowed:.2f} blocks at {speed * 20:.1f} m/s; worst "
+      f"{max(off, default=float('nan')):.2f}; she was {moved_from:.2f} from it before)")
 check(bool(after) and not any(s["held"] for s in after[2:]), "removing both generators released the player")
 sys.exit(1 if failures else 0)
 PY

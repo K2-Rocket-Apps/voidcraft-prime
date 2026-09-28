@@ -8,6 +8,7 @@
 #   - the bare /voidcraftdev scenario sandbox opened the picker, and Launch started the Endeavour;
 #   - a turbolift panel listed both pads, and each ride landed the player on top of the other pad;
 #   - the Helm opened, its NAV page turned, and /helm goto moved her more than 20 m by autopilot.
+#   - a ride taken while she flies forward lands the held rider on the pad in her own frame.
 #
 # Usage: verification/cosco-program-tour/capture.sh [out-dir]   (needs JDK 17, Xvfb, ffmpeg)
 set -uo pipefail
@@ -77,7 +78,7 @@ xvfb_pid=$!
 sleep 2
 export DISPLAY="${display_number}"
 
-echo "==> launching the development client with the gravity tour installed on ${DISPLAY}"
+echo "==> launching the development client with the feature tour installed on ${DISPLAY}"
 setsid ./gradlew runClient --no-daemon --console=plain -Dorg.gradle.workers.max=2 -Dvoidcraft.devCommands=true \
     > "${log}" 2>&1 &
 launcher_pid=$!
@@ -137,6 +138,15 @@ for label in ("arrived-engineering", "back-on-bridge"):
     m = re.search(r"WHERE " + label + r" .* horizontalOffset=([\d.]+) heightAbovePadTop=(-?[\d.]+)", text)
     ok = m is not None and float(m.group(1)) <= 1.0 and -0.1 <= float(m.group(2)) <= 0.6
     check(ok, f"the ride landed on the pad ({label}: " + (f"offset {m.group(1)} m, height {m.group(2)} m" if m else "no reading") + ")")
+# Under way: the ride is decided on one tick and reaches the client a few later, while she flies on.
+# The rider must stand on the engineering pad in her own frame all the same (ADR-0079).
+speed = re.search(r"SPEED before-underway-ride ([\d.]+) m/s", text)
+under = re.search(r"WHERE arrived-underway .* held heldOffset=([\d.]+)", text)
+check(speed is not None and float(speed.group(1)) >= 2.0,
+      f"she was under way for the second ride ({speed.group(1) if speed else '?'} m/s)")
+check(under is not None and float(under.group(1)) <= 0.3,
+      "a ride under way landed the held rider on the pad in her frame ("
+      + (f"offset {under.group(1)} m" if under else "no held reading") + ")")
 check("tab voidcraft.helm.page.nav pressed" in text, "the Helm's NAV page turned")
 moved = [float(v) for v in re.findall(r"AUTOPILOT t=\d+s moved=([\d.]+) m", text)]
 check(bool(moved) and max(moved) > 20.0, f"/helm goto moved her by autopilot (max {max(moved) if moved else 0:.1f} m)")

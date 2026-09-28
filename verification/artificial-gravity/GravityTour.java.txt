@@ -58,6 +58,8 @@ public final class GravityTour {
     private static final int BLUEPRINT_MIN_Z = -21;
     /** The bridge deck's top, in blueprint y: she stands on the y = 1 deck layer. */
     private static final double DECK_TOP = 2.0;
+    /** Where the /tp step puts the player's feet: the bridge's port side, clear of every console. */
+    private static final double[] TELEPORT_FEET = {-2.5, DECK_TOP, 13.5};
 
     private static final List<Step> STEPS = new ArrayList<>();
 
@@ -240,6 +242,15 @@ public final class GravityTour {
         add("06-walking-on-a-rolled-deck", 2, () -> grab(client, "06-walking-on-a-rolled-deck"));
         add("walk-stop", 20, () -> client.options.keyUp.setDown(false));
         maneuver(client, "stop", 8);
+        // A server move while held (ADR-0079 D3): /tp across the bridge. The held player must end up
+        // where the server put them, not back where their ship-space feet were. She is braked to a
+        // stand first: a /tp names a world point, and a hull under way carries her deck past it in
+        // the ticks the command takes to arrive.
+        maneuver(client, "estop", 12);
+        sample(client, "before-teleport", 1);
+        add("teleport", 30, () -> stand(client, TELEPORT_FEET, new double[] {0.5, 4.0, 18.5}));
+        sample(client, "teleported", 4);
+        add("08-after-teleport", 2, () -> grab(client, "08-after-teleport"));
         // Take both generators out: the field is lost and she is rolled again.
         add("generators-off", 40, () -> {
             command(client, String.format(Locale.ROOT, "setblock %d %d %d minecraft:air", originX, originY, originZ - 1));
@@ -280,8 +291,10 @@ public final class GravityTour {
         Optional<CrewGravityClient.Status> status = CrewGravityClient.status();
         String feet = status.map(held -> String.format(Locale.ROOT, "feetAboveDeck=%.3f onGround=%s",
                 held.feetY() - originY - DECK_TOP, held.onGround())).orElse("feetAboveDeck=NaN onGround=?");
+        String feetLocal = status.map(held -> String.format(Locale.ROOT, "feetLocal=(%.2f,%.2f)",
+                held.feetX() - originX, held.feetZ() - originZ)).orElse("feetLocal=(NaN,NaN)");
         LOGGER.info("{} SAMPLE {} held={} active={} tilt={} {} cameraUpDotShipUp={} cameraUpDotWorldUp={} "
-                        + "cameraLeftDotShipUp={} cameraLeftDotWorldUp={} pos=({},{},{})", TAG, label,
+                        + "cameraLeftDotShipUp={} cameraLeftDotWorldUp={} pos=({},{},{}) {}", TAG, label,
                 CrewGravityClient.serverHolds(), status.isPresent(),
                 String.format(Locale.ROOT, "%.2f", tilt), feet,
                 String.format(Locale.ROOT, "%.4f", cameraUp.dot(shipUp)),
@@ -290,7 +303,7 @@ public final class GravityTour {
                 String.format(Locale.ROOT, "%.4f", cameraLeft.y()),
                 String.format(Locale.ROOT, "%.2f", client.player.getX()),
                 String.format(Locale.ROOT, "%.2f", client.player.getY()),
-                String.format(Locale.ROOT, "%.2f", client.player.getZ()));
+                String.format(Locale.ROOT, "%.2f", client.player.getZ()), feetLocal);
     }
 
     private static void add(String label, int delay, Runnable action) {

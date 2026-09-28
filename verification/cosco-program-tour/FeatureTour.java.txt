@@ -297,6 +297,30 @@ public final class FeatureTour {
         add("throttle-up", 10, () -> press(client, 23));
         add("throttle-up", 20, () -> press(client, 23));
         add("close", 20, () -> client.player.closeContainer());
+        // A ride while she is under way: the car names the pad in her own frame (ADR-0079), so a held
+        // rider lands on it however far she flies while the move is on its way to the client.
+        add("stand-bridge-pad-again", 40, () -> stand(client,
+                new double[] {BRIDGE_PAD[0] + 0.5, 2.0, BRIDGE_PAD[2] + 0.5},
+                new double[] {BRIDGE_PAD[0] + 0.5, 1.5, BRIDGE_PAD[2] + 2.5}));
+        add("helm-forward", 180, () -> command(client, "voidcraftdev helm here forward"));
+        add("use-bridge-pad-underway", 30, () -> use(client, BRIDGE_PAD, Direction.UP));
+        add("ride-aft-underway", 30, () -> {
+            speed(client, "before-underway-ride");
+            ride(client, "Aft");
+        });
+        add("12-arrived-underway", 2, () -> {
+            speed(client, "after-underway-ride");
+            where(client, "arrived-underway", ENGINEERING_PAD);
+            grab(client, "12-arrived-underway");
+        });
+        add("helm-stop", 20, () -> command(client, "voidcraftdev helm here stop"));
+    }
+
+    private static void speed(Minecraft client, String label) {
+        Optional<Vector3d> velocity = VsClientShipTransforms.worldVelocityAt(client.level, endeavourId,
+                client.player.getX(), client.player.getEyeY(), client.player.getZ());
+        LOGGER.info("{} SPEED {} {} m/s", TAG, label,
+                velocity.map(v -> String.format(Locale.ROOT, "%.2f", v.length())).orElse("?"));
     }
 
     private static Vector3d startedAt;
@@ -327,6 +351,10 @@ public final class FeatureTour {
         List<TurboliftStop> stops = menu.stops();
         for (int i = 0; i < stops.size(); i++) {
             if (stops.get(i).label().contains(place)) {
+                if (stops.get(i).equals(menu.here())) {
+                    LOGGER.info("{} TURBOLIFT already at [{}]: nothing to ride to", TAG, stops.get(i).label());
+                    return;
+                }
                 LOGGER.info("{} TURBOLIFT ride to [{}] (button {})", TAG, stops.get(i).label(), i);
                 client.gameMode.handleInventoryButtonClick(menu.containerId, i);
                 return;
@@ -349,11 +377,17 @@ public final class FeatureTour {
         double z = local.z - originZ;
         double dx = x - (pad[0] + 0.5);
         double dz = z - (pad[2] + 0.5);
-        LOGGER.info("{} WHERE {} blueprint=({},{},{}) padTop=({},{},{}) horizontalOffset={} heightAbovePadTop={}",
+        // Where the gravity field holds their feet in her frame, when it does: the ship-space truth,
+        // free of the render transform's lag behind her tick transform.
+        String held = dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient.status()
+                .map(status -> String.format(Locale.ROOT, "held heldOffset=%.2f",
+                        Math.hypot(status.feetX() - originX - (pad[0] + 0.5), status.feetZ() - originZ - (pad[2] + 0.5))))
+                .orElse("not-held");
+        LOGGER.info("{} WHERE {} blueprint=({},{},{}) padTop=({},{},{}) horizontalOffset={} heightAbovePadTop={} {}",
                 TAG, label, String.format(Locale.ROOT, "%.2f", x), String.format(Locale.ROOT, "%.2f", y),
                 String.format(Locale.ROOT, "%.2f", z), pad[0] + 0.5, pad[1] + 1, pad[2] + 0.5,
                 String.format(Locale.ROOT, "%.2f", Math.sqrt(dx * dx + dz * dz)),
-                String.format(Locale.ROOT, "%.2f", y - (pad[1] + 1)));
+                String.format(Locale.ROOT, "%.2f", y - (pad[1] + 1)), held);
     }
 
     private static void tab(Minecraft client, String key) {
