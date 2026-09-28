@@ -4,7 +4,9 @@
 # client in /voidcraftdev scenario sandbox: the Endeavour's viewscreen console with every key pressed,
 # its full view, the main viewscreen in the AFT and CHASE views, the Captain's Viewer page, and
 # Tactical's View while a lock is made. It also logs the viewer keys' label widths in the client's own
-# font (AUDIT) and frame-time percentiles per view (frames), into audit.txt and frames.txt.
+# font (AUDIT), the main viewscreen's header against its Tactical badge (AUDIT strip), Tactical's View
+# keys against its read-out (AUDIT view), and frame-time percentiles per view (frames), into audit.txt
+# and frames.txt.
 #
 # Evidence tooling, not a gate. It copies ViewerTour.java.txt into the client source tree,
 # adds its register() call to the client bootstrap, runs `./gradlew runClient` (under xvfb-run, and
@@ -71,6 +73,7 @@ rm -rf run/saves/viewer-tour run/screenshots
 mkdir -p run
 cat > run/options.txt <<'OPTIONS'
 onboardAccessibility:false
+tutorialStep:none
 pauseOnLostFocus:false
 guiScale:2
 renderDistance:10

@@ -224,7 +224,8 @@ public record TargetStatus(
      * The full read-out: what is designated, the lock on it, where it is, and why a lock is not
      * holding. The Tactical console and the full-screen viewscreen show these lines.
      *
-     * @return one to four lines
+     * @return one to five lines: the target, its lock, where it is, why the lock is not holding, and the
+     *     locks held on other contacts
      */
     public List<ConsoleText> lines() {
         List<ConsoleText> lines = new ArrayList<>(4);
@@ -283,6 +284,32 @@ public record TargetStatus(
                         lockShort(), geometry().orElse(ConsoleText.of(Keys.EMPTY)));
             }
         };
+    }
+
+    /**
+     * The one-line read-out in the forms a narrow strip chooses from, fullest first (ADR-0078): the whole
+     * line, then without the closing rate, then without the bearing as well, then without the geometry at
+     * all. The designated contact, its relation and its lock are in every form — they are what the line is
+     * for — so a strip that has to shorten it drops the least important trailing fields first. A read-out
+     * with no target has one form.
+     *
+     * @return one to four forms, the first equal to {@link #compact()}
+     */
+    public List<ConsoleText> compactForms() {
+        if (source != Source.PICTURE || target.isEmpty() || !targetHeld) {
+            return List.of(compact());
+        }
+        ConsoleText relationText = ConsoleText.of(OverlayKeys.relationShortKey(relation.orElse(null)));
+        ConsoleText lockText = lockShort();
+        List<Object> parts = geometry().orElseThrow().args();
+        ConsoleText empty = ConsoleText.of(Keys.EMPTY);
+        return List.of(
+                compact(),
+                ConsoleText.of(Keys.COMPACT, label(), relationText, lockText,
+                        ConsoleText.of(Keys.GEOMETRY, parts.get(0), parts.get(1), empty)),
+                ConsoleText.of(Keys.COMPACT, label(), relationText, lockText,
+                        ConsoleText.of(Keys.GEOMETRY, parts.get(0), empty, empty)),
+                ConsoleText.of(Keys.COMPACT_SHORT, label(), relationText, lockText));
     }
 
     private ConsoleText label() {
@@ -383,13 +410,14 @@ public record TargetStatus(
         public static final String CLOSING_IN = "voidcraft.target_status.closing.in";
         public static final String CLOSING_OUT = "voidcraft.target_status.closing.out";
         public static final String COMPACT = "voidcraft.target_status.compact";
+        public static final String COMPACT_SHORT = "voidcraft.target_status.compact.short";
         public static final String EMPTY = "voidcraft.target_status.empty";
 
         /** Every key above. */
         public static final List<String> ALL = List.of(NO_PICTURE, UNMANNED, NO_TARGET, NO_TARGET_EMPTY,
                 NO_TARGET_HELD, TARGET, TARGET_LOST, LOCK_NONE, LOCK_STATE, LOCK_ACQUIRING, LOCK_QUALITY,
                 LOCK_SHORT_NONE, LOCK_SHORT_PERCENT, REASON, OTHER_LOCKS, GEOMETRY, BEARING, BEARING_SECTOR,
-                BEARING_UNKNOWN, RANGE_UNKNOWN, CLOSING_IN, CLOSING_OUT, COMPACT, EMPTY);
+                BEARING_UNKNOWN, RANGE_UNKNOWN, CLOSING_IN, CLOSING_OUT, COMPACT, COMPACT_SHORT, EMPTY);
 
         private Keys() {
         }

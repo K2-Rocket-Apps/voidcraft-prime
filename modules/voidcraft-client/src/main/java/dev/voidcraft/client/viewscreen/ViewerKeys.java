@@ -33,6 +33,12 @@ public final class ViewerKeys {
     /** Tracking, with nothing designated to track. */
     public static final String TRACK_NO_TARGET = "voidcraft.viewer.track.none";
 
+    /** {@link #TRACK_OUT_OF_ARC}, shortened for a header with little room. */
+    public static final String TRACK_OUT_OF_ARC_SHORT = "voidcraft.viewer.track.arc.short";
+
+    /** {@link #TRACK_NO_TARGET}, shortened for a header with little room. */
+    public static final String TRACK_NO_TARGET_SHORT = "voidcraft.viewer.track.none.short";
+
     /** The header's right half when the Tactical seat is manned. */
     public static final String TACTICAL_MANNED = "voidcraft.viewer.tactical.manned";
 

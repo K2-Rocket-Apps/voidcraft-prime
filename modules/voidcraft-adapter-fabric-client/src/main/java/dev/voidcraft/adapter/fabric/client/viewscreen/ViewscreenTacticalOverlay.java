@@ -21,6 +21,7 @@ import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
 import dev.voidcraft.client.lock.LockTracker;
 import dev.voidcraft.client.tactical.TargetStatus;
 import dev.voidcraft.client.viewscreen.ViewerHeader;
+import dev.voidcraft.client.viewscreen.ViewscreenStrip;
 import dev.voidcraft.client.viewscreen.ViewscreenPose;
 import dev.voidcraft.model.viewscreen.ViewerView;
 import dev.voidcraft.contract.sensor.ScienceProjection;
@@ -52,7 +53,8 @@ import org.lwjgl.opengl.GL11;
  * <p>ADR-0078 D7: the strip is a two-line header. The first line says what the picture is — the camera,
  * the zoom, whether it is tracking and whether the track holds — and, on the right, whether anybody is
  * at Tactical; the second is the target read-out while somebody is. The camera line is drawn whether
- * or not a picture has arrived: it is about the screen, not the seat.
+ * or not a picture has arrived: it is about the screen, not the seat. Both lines stop short of the
+ * badge's column ({@link ViewscreenStrip}), dropping their least important trailing fields to fit.
  */
 final class ViewscreenTacticalOverlay {
 
@@ -144,29 +146,63 @@ final class ViewscreenTacticalOverlay {
             AccessibilityConfig accessibility, ViewerView viewerView, ViewerHeader.Track track) {
         boolean manned = status.source() == TargetStatus.Source.PICTURE;
         graphics.fill(0, 0, WIDTH, manned ? STRIP : STRIP / 2 + 1, STRIP_BACKING);
-        // Line one: the camera, the zoom and the mode on the left, the Tactical officer on the right.
+        // The badge on the right of line one: whether anybody is at Tactical.
         Component tactical = TacticalConsolePanel.componentOf(ViewerHeader.tactical(status.source()));
-        int tacticalWidth = minecraft.font.width(tactical);
+        int badgeWidth = minecraft.font.width(tactical);
+        int badgeX = ViewscreenStrip.badgeX(WIDTH, badgeWidth);
         int tacticalColour = manned
                 ? ConsolePalette.stateArgb(dev.voidcraft.client.bridge.ConsoleState.NORMAL, accessibility)
                 : ConsolePalette.stateArgb(dev.voidcraft.client.bridge.ConsoleState.WARNING, accessibility);
-        graphics.drawString(minecraft.font, tactical, WIDTH - tacticalWidth - 2, 2, tacticalColour, true);
-        Component camera = TacticalConsolePanel.componentOf(ViewerHeader.left(viewerView, zoom, track));
-        String cameraLine = minecraft.font.plainSubstrByWidth(camera.getString(), WIDTH - tacticalWidth - 8);
+        graphics.drawString(minecraft.font, tactical, badgeX, 2, tacticalColour, true);
+        // Both header lines stop short of the badge's column, each in the fullest of its forms that fits
+        // there (ADR-0078 D7): seen at an angle, a line that ran on under the badge lay across it.
+        int room = ViewscreenStrip.room(WIDTH, badgeWidth);
+        ViewscreenStrip.Line camera = ViewscreenStrip.fit(
+                resolved(ViewerHeader.leftForms(viewerView, zoom, track)), room, minecraft.font::width);
         int cameraColour = track == ViewerHeader.Track.OUT_OF_ARC || track == ViewerHeader.Track.NO_TARGET
                 ? ConsolePalette.stateArgb(dev.voidcraft.client.bridge.ConsoleState.WARNING, accessibility)
                 : ConsolePalette.TEXT_INFO;
-        graphics.drawString(minecraft.font, cameraLine, 2, 2, cameraColour, true);
-        if (!manned) {
-            return;
+        graphics.drawString(minecraft.font, camera.text(), ViewscreenStrip.MARGIN, 2, cameraColour, true);
+        int readoutWidth = 0;
+        if (manned) {
+            // Line two: the target read-out, while somebody is at Tactical to have one.
+            ViewscreenStrip.Line line = ViewscreenStrip.fit(resolved(status.compactForms()), room,
+                    minecraft.font::width);
+            int colour = status.target().isPresent()
+                    ? ConsolePalette.stateArgb(dev.voidcraft.client.bridge.ConsoleState.SELECTED, accessibility)
+                    : ConsolePalette.TEXT_PRIMARY;
+            graphics.drawString(minecraft.font, line.text(), ViewscreenStrip.MARGIN, 12, colour, true);
+            readoutWidth = line.width();
         }
-        // Line two: the target read-out, while somebody is at Tactical to have one.
-        Component line = TacticalConsolePanel.componentOf(status.compact());
-        int colour = status.target().isPresent()
-                ? ConsolePalette.stateArgb(dev.voidcraft.client.bridge.ConsoleState.SELECTED, accessibility)
-                : ConsolePalette.TEXT_PRIMARY;
-        String clipped = minecraft.font.plainSubstrByWidth(line.getString(), WIDTH - 4);
-        graphics.drawString(minecraft.font, clipped, 2, 12, colour, true);
+        lastCameraWidth = camera.width();
+        lastReadoutWidth = readoutWidth;
+        lastBadgeX = badgeX;
+        lastBadgeWidth = badgeWidth;
+    }
+
+    /** The widths the last strip was drawn with, for a harness that audits it; see {@link #lastStrip}. */
+    private static volatile int lastCameraWidth;
+    private static volatile int lastReadoutWidth;
+    private static volatile int lastBadgeX;
+    private static volatile int lastBadgeWidth;
+
+    /**
+     * The last header drawn, measured with the client's own font: the camera line's width, the read-out's,
+     * the badge's left edge and its width, in overlay pixels. Both lines start at
+     * {@link ViewscreenStrip#MARGIN} and end before the badge's left edge less {@link ViewscreenStrip#BADGE_GAP}.
+     *
+     * @return {camera width, read-out width, badge x, badge width}
+     */
+    static int[] lastStrip() {
+        return new int[] {lastCameraWidth, lastReadoutWidth, lastBadgeX, lastBadgeWidth};
+    }
+
+    private static List<String> resolved(List<ConsoleText> forms) {
+        List<String> texts = new ArrayList<>(forms.size());
+        for (ConsoleText form : forms) {
+            texts.add(TacticalConsolePanel.componentOf(form).getString());
+        }
+        return texts;
     }
 
     /**
