@@ -1,0 +1,462 @@
+package dev.voidcraft.adapter.fabric.client.viewscreen;
+
+import dev.voidcraft.adapter.fabric.bridge.ViewerButtons;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.schematic.SystemsDisplayLayout.Rect;
+import dev.voidcraft.client.viewscreen.ViewerControl;
+import dev.voidcraft.client.viewscreen.ViewerPanelLayout;
+import dev.voidcraft.model.viewscreen.ViewerRequest;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for ADR-0078 (Issues #284 and #286). It must never be committed into the
+ * mod source tree; it lives in {@code verification/issue-286-viewscreen/} as a {@code .java.txt} and
+ * {@code capture.sh} copies it in for one run and takes it out again.
+ *
+ * <p>It creates a superflat world and types {@code /voidcraftdev scenario sandbox}: the Endeavour, with a
+ * hull camera on each face and a viewscreen console on her bridge, and a shielded drone ahead of her. It
+ * goes aboard, right-clicks the viewscreen console as a player does, which seats it there through the
+ * production station protocol, and presses each of the viewer's keys with
+ * {@code handleInventoryButtonClick} — the call a mouse click on the key makes — photographing the
+ * console's preview after each. It types a shortcut, zooms, tracks and resets; opens the console's full
+ * view; looks at the main viewscreen in the AFT and CHASE views; opens the Captain's Viewer page; and
+ * finally sits at Tactical, designates the drone and opens Tactical's View, so the lock-on v2 marks are
+ * photographed on the HUD and on the main viewscreen at once while the lock is made.
+ *
+ * <p>Two measurements go into the log. {@code AUDIT} lines give each viewer key's label width in the
+ * client's own font against its key, which {@code ViewerPanelLayoutTest} only estimates. {@code frames}
+ * lines give frame-time percentiles over 240 consecutive frames in each view, with the number of exterior
+ * targets active; under Xvfb these are software-rasteriser numbers and say nothing about a GPU.
+ */
+public final class ViewerTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/viewer-tour");
+    private static final String TAG = "VIEWERTOUR";
+
+    // EndeavourHull's blueprint reaches x -14..14 and z -18..27 from the plate centre; the AABB VS reports
+    // is one block wider on each side (the same calibration verification/sandbox-tour uses).
+    private static final int BLUEPRINT_MIN_X = -13;
+    private static final int BLUEPRINT_MIN_Z = -21;
+    private static final int FRAME_SAMPLES = 240;
+    private static final int DESIGNATE_NEXT = 37;
+
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int findAttempts;
+    private static int stepIndex;
+    private static int shots;
+    private static long endeavourId;
+    private static int originX;
+    private static int originY;
+    private static int originZ;
+
+    private static String sampling;
+    private static long lastFrame;
+    private static final long[] SAMPLES = new long[FRAME_SAMPLES];
+    private static int sampled;
+
+    private ViewerTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(ViewerTour::tick);
+        WorldRenderEvents.END.register(context -> frame());
+    }
+
+    private enum Phase { TITLE, JOIN, START, FIND, RUN, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (sampling != null) {
+            return;
+        }
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case START -> start(client);
+            case FIND -> find(client);
+            case RUN -> next();
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        client.createWorldOpenFlows().createFreshLevel("viewer-tour",
+                new LevelSettings("viewer-tour", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(286L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set noon");
+        command(client, "tp @s 0 -60 0 0 0");
+        phase = Phase.START;
+        waitTicks = 60;
+    }
+
+    private static void start(Minecraft client) {
+        LOGGER.info("{} /voidcraftdev scenario sandbox", TAG);
+        command(client, "voidcraftdev scenario sandbox");
+        phase = Phase.FIND;
+        waitTicks = 200;
+    }
+
+    private static void find(Minecraft client) {
+        Vec3 at = client.player.position();
+        Ship biggest = null;
+        long biggestVolume = -1;
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 300, at.y - 64, at.z - 300, at.x + 300, at.y + 64, at.z + 300))) {
+            AABBic box = ship.getShipAABB();
+            if (box == null) {
+                continue;
+            }
+            long volume = (long) (box.maxX() - box.minX()) * (box.maxY() - box.minY()) * (box.maxZ() - box.minZ());
+            if (volume > biggestVolume) {
+                biggest = ship;
+                biggestVolume = volume;
+            }
+        }
+        if (biggest != null) {
+            AABBic box = biggest.getShipAABB();
+            if (box.maxX() - box.minX() >= 26 && box.maxZ() - box.minZ() >= 47) {
+                endeavourId = biggest.getId();
+                originX = box.minX() - BLUEPRINT_MIN_X;
+                originY = box.minY();
+                originZ = box.minZ() - BLUEPRINT_MIN_Z;
+                LOGGER.info("{} found Endeavour ship {} origin=({},{},{})", TAG, endeavourId, originX, originY,
+                        originZ);
+                script(client);
+                phase = Phase.RUN;
+                // Let her cameras, reactors and shields come up before the tour.
+                waitTicks = 400;
+                return;
+            }
+        }
+        if (++findAttempts > 90) {
+            LOGGER.error("{} FAILED no Endeavour-sized ship near the player", TAG);
+            phase = Phase.DONE;
+            return;
+        }
+        waitTicks = 40;
+    }
+
+    private static void next() {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} DONE {} shots", TAG, shots);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        LOGGER.info("{} step {}", TAG, step.label());
+        step.action().run();
+        waitTicks = step.delayTicks();
+    }
+
+    // ------------------------------------------------------------------ the tour
+
+    private static void script(Minecraft client) {
+        add("creative", 20, () -> command(client, "gamemode creative"));
+        add("01-exterior", 60, () -> camera(client, new double[] {-34, 14, 44}, new double[] {0, 4, 6}));
+        add("01-exterior", 2, () -> grab(client, "01-endeavour-six-cameras"));
+
+        // The viewscreen console: every key, pressed as a click presses it.
+        add("02-viewer-stand", 40, () -> stand(client, new double[] {2.5, 2.0, 11.2}, new double[] {2.5, 2.5, 12.5}));
+        add("02-viewer-open", 40, () -> use(client, new int[] {2, 2, 12}, Direction.NORTH));
+        add("02-viewer-open", 2, () -> {
+            GLFW.glfwSetCursorPos(client.getWindow().getWindow(), 2, 2);
+            LOGGER.info("{} screen {}", TAG, screenName(client));
+            audit(client);
+            grab(client, "02-viewer-console");
+        });
+        for (ViewerRequest request : List.of(ViewerRequest.SHOW_FWD, ViewerRequest.SHOW_AFT, ViewerRequest.SHOW_PORT,
+                ViewerRequest.SHOW_STBD, ViewerRequest.SHOW_UP, ViewerRequest.SHOW_DOWN, ViewerRequest.SHOW_CHASE)) {
+            String name = "03-viewer-" + request.name().substring(5).toLowerCase(Locale.ROOT);
+            add(name, 60, () -> press(client, ViewerButtons.idOf(request)));
+            add(name, 2, () -> grab(client, name));
+        }
+        add("04-hotkey", 60, () -> typed(client, '3'));
+        add("04-hotkey", 2, () -> grab(client, "04-viewer-hotkey-3-port"));
+        add("05-zoom", 20, () -> press(client, ViewerButtons.idOf(ViewerRequest.ZOOM_IN)));
+        add("05-zoom", 60, () -> press(client, ViewerButtons.idOf(ViewerRequest.ZOOM_IN)));
+        add("05-zoom", 2, () -> grab(client, "05-viewer-zoom-4x"));
+        add("06-track", 60, () -> press(client, ViewerButtons.idOf(ViewerRequest.TRACK_ON)));
+        add("06-track", 2, () -> grab(client, "06-viewer-track-nothing-designated"));
+        add("07-reset", 60, () -> press(client, ViewerButtons.idOf(ViewerRequest.RESET)));
+        add("07-reset", 2, () -> grab(client, "07-viewer-reset"));
+        add("08-full", 40, () -> key(client, GLFW.GLFW_KEY_F));
+        add("08-full", 2, () -> grab(client, "08-viewer-full-view"));
+        add("08-full", 2, () -> sample("full-view-fwd"));
+        add("08-full-back", 20, () -> key(client, GLFW.GLFW_KEY_F));
+
+        // The main viewscreen, as the crew sees it: aft, then chase.
+        add("09-aft", 20, () -> press(client, ViewerButtons.idOf(ViewerRequest.SHOW_AFT)));
+        add("09-close", 10, () -> client.player.closeContainer());
+        add("09-look", 60, () -> stand(client, new double[] {0.5, 2.0, 14.5}, new double[] {0.5, 4.0, 18.0}));
+        add("09-look", 2, () -> grab(client, "09-main-viewscreen-aft"));
+        add("09-look", 2, () -> sample("viewscreen-aft"));
+        add("10-reopen", 40, () -> stand(client, new double[] {2.5, 2.0, 11.2}, new double[] {2.5, 2.5, 12.5}));
+        add("10-reopen", 40, () -> use(client, new int[] {2, 2, 12}, Direction.NORTH));
+        add("10-chase", 20, () -> press(client, ViewerButtons.idOf(ViewerRequest.SHOW_CHASE)));
+        add("10-close", 10, () -> client.player.closeContainer());
+        add("10-look", 60, () -> stand(client, new double[] {0.5, 2.0, 14.5}, new double[] {0.5, 4.0, 18.0}));
+        add("10-look", 2, () -> grab(client, "10-main-viewscreen-chase"));
+        add("10-look", 2, () -> sample("viewscreen-chase"));
+
+        // The Captain's Viewer page: the same panel, the same ids, from another role.
+        add("11-captain", 40, () -> stand(client, new double[] {0.5, 2.0, 11.2}, new double[] {0.5, 2.5, 12.5}));
+        add("11-captain", 40, () -> use(client, new int[] {0, 2, 12}, Direction.NORTH));
+        add("11-captain", 20, () -> key(client, GLFW.GLFW_KEY_8));
+        add("11-captain", 2, () -> grab(client, "11-captain-viewer-page"));
+        add("12-captain-fwd", 60, () -> press(client, ViewerButtons.idOf(ViewerRequest.SHOW_FWD)));
+        add("12-captain-fwd", 2, () -> grab(client, "12-captain-viewer-fwd"));
+        add("12-captain-track", 40, () -> press(client, ViewerButtons.idOf(ViewerRequest.TRACK_ON)));
+        add("12-captain-close", 10, () -> client.player.closeContainer());
+
+        // Lock-on v2: Tactical designates the drone, then its View shows the world with the HUD marks, and
+        // the main viewscreen above the console shows the same marks in its own picture, tracking.
+        add("13-tactical", 40, () -> stand(client, new double[] {2.5, 2.0, 15.2}, new double[] {0.5, 4.2, 18.5}));
+        add("13-tactical", 40, () -> use(client, new int[] {2, 2, 16}, Direction.NORTH));
+        add("13-designate", 40, () -> press(client, DESIGNATE_NEXT));
+        add("13-view", 20, () -> tacticalView(client));
+        add("13-acquiring", 2, () -> grab(client, "13-tactical-view-acquiring"));
+        for (int i = 1; i <= 4; i++) {
+            String name = "14-lock-" + i;
+            add(name, 60, () -> { });
+            add(name, 2, () -> grab(client, name));
+        }
+        add("15-locked", 2, () -> sample("tactical-view-locked"));
+        add("15-close", 10, () -> client.player.closeContainer());
+    }
+
+    private static void add(String label, int delay, Runnable action) {
+        STEPS.add(new Step(label, delay, action));
+    }
+
+    // ------------------------------------------------------------------ measurements
+
+    /** Each key's label in the client's own font, against its key: the panel's text audit. */
+    private static void audit(Minecraft client) {
+        if (!(client.screen instanceof ViewscreenConsoleScreen screen)) {
+            LOGGER.warn("{} AUDIT no viewscreen console open ({})", TAG, screenName(client));
+            return;
+        }
+        ViewerPanelLayout layout = screen.panel().currentLayout();
+        int failures = 0;
+        for (Map.Entry<ViewerControl, Rect> entry : layout.keys().entrySet()) {
+            Component label = Component.translatable(entry.getKey().labelKey());
+            int width = client.font.width(label);
+            int room = entry.getValue().width() - 2 * 9;
+            boolean fits = width <= room;
+            failures += fits ? 0 : 1;
+            LOGGER.info("{} AUDIT {} '{}' {}px in {}px {}", TAG, entry.getKey(), label.getString(), width, room,
+                    fits ? "ok" : "CLIPPED");
+        }
+        LOGGER.info("{} AUDIT {} keys, {} clipped, panel {}", TAG, layout.keys().size(), failures, layout.area());
+    }
+
+    /** Starts sampling frame times; the tour waits until {@link #FRAME_SAMPLES} frames are in. */
+    private static void sample(String label) {
+        sampling = label;
+        sampled = 0;
+        lastFrame = 0L;
+    }
+
+    private static void frame() {
+        if (sampling == null || ViewscreenWorldRenderer.isSecondaryPass()) {
+            return;
+        }
+        long now = System.nanoTime();
+        if (lastFrame != 0L) {
+            SAMPLES[sampled++] = now - lastFrame;
+        }
+        lastFrame = now;
+        if (sampled == FRAME_SAMPLES) {
+            long[] sorted = Arrays.copyOf(SAMPLES, FRAME_SAMPLES);
+            Arrays.sort(sorted);
+            LOGGER.info("{} frames {} n={} p50={}ms p95={}ms p99={}ms max={}ms targets={}", TAG, sampling,
+                    FRAME_SAMPLES, millis(sorted[FRAME_SAMPLES / 2]), millis(sorted[FRAME_SAMPLES * 95 / 100]),
+                    millis(sorted[FRAME_SAMPLES * 99 / 100]), millis(sorted[FRAME_SAMPLES - 1]),
+                    ViewscreenRenderer.activeTargetCount());
+            sampling = null;
+        }
+    }
+
+    private static String millis(long nanos) {
+        return String.format(Locale.ROOT, "%.2f", nanos / 1.0e6);
+    }
+
+    // ------------------------------------------------------------------ hands and eyes
+
+    /** Opens Tactical's View with the console's own button, as a click does. */
+    private static void tacticalView(Minecraft client) {
+        if (client.screen == null) {
+            LOGGER.warn("{} no Tactical screen open", TAG);
+            return;
+        }
+        for (GuiEventListener child : client.screen.children()) {
+            if (child instanceof Button button
+                    && button.getMessage().getContents() instanceof TranslatableContents contents
+                    && contents.getKey().equals("voidcraft.tactical.view.show")) {
+                button.onPress();
+                LOGGER.info("{} Tactical View opened", TAG);
+                return;
+            }
+        }
+        LOGGER.warn("{} Tactical View button not found on {}", TAG, screenName(client));
+    }
+
+    private static Optional<Vector3d> shipWorld(Minecraft client, double x, double y, double z) {
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, endeavourId);
+        return transform.map(matrix -> matrix.transformPosition(
+                new Vector3d(originX + x, originY + y, originZ + z)));
+    }
+
+    private static void camera(Minecraft client, double[] eye, double[] target) {
+        Optional<Vector3d> from = shipWorld(client, eye[0], eye[1], eye[2]);
+        Optional<Vector3d> to = shipWorld(client, target[0], target[1], target[2]);
+        if (from.isEmpty() || to.isEmpty()) {
+            LOGGER.warn("{} no transform for the Endeavour", TAG);
+            return;
+        }
+        teleport(client, from.get(), to.get(), 0.0);
+    }
+
+    /** Puts the player's feet at a ship-local point, facing a ship-local target. */
+    private static void stand(Minecraft client, double[] feet, double[] target) {
+        Optional<Vector3d> from = shipWorld(client, feet[0], feet[1], feet[2]);
+        Optional<Vector3d> to = shipWorld(client, target[0], target[1], target[2]);
+        if (from.isEmpty() || to.isEmpty()) {
+            LOGGER.warn("{} no transform for the Endeavour", TAG);
+            return;
+        }
+        teleport(client, from.get(), to.get(), 1.62);
+    }
+
+    private static void teleport(Minecraft client, Vector3d at, Vector3d look, double eyeHeight) {
+        double dx = look.x - at.x;
+        double dy = look.y - (at.y + eyeHeight);
+        double dz = look.z - at.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", at.x, at.y, at.z, yaw, pitch));
+    }
+
+    private static void use(Minecraft client, int[] cell, Direction face) {
+        BlockPos pos = new BlockPos(originX + cell[0], originY + cell[1], originZ + cell[2]);
+        Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+        InteractionResult result = client.gameMode.useItemOn(
+                client.player, InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, pos, false));
+        client.player.swing(InteractionHand.MAIN_HAND);
+        LOGGER.info("{} use {} -> {} screen {}", TAG, pos, result, screenName(client));
+    }
+
+    private static void press(Minecraft client, int id) {
+        if (client.player.containerMenu == null) {
+            return;
+        }
+        int container = client.player.containerMenu.containerId;
+        client.gameMode.handleInventoryButtonClick(container, id);
+        LOGGER.info("{} press {} on {}", TAG, id, client.player.containerMenu.getClass().getSimpleName());
+    }
+
+    private static void key(Minecraft client, int key) {
+        if (client.screen != null) {
+            boolean taken = client.screen.keyPressed(key, 0, 0);
+            LOGGER.info("{} key {} -> {}", TAG, key, taken);
+        }
+    }
+
+    private static void typed(Minecraft client, char character) {
+        if (client.screen != null) {
+            boolean taken = client.screen.charTyped(character, 0);
+            LOGGER.info("{} typed {} -> {}", TAG, character, taken);
+        }
+    }
+
+    private static String screenName(Minecraft client) {
+        return client.screen == null ? "none" : client.screen.getClass().getSimpleName();
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shots++;
+        LOGGER.info("{} shot {}", TAG, name);
+    }
+}

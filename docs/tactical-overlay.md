@@ -74,6 +74,34 @@ The bracket is the sphere the seat believes the contact is in, projected into th
 - **Limits.** The box is never smaller than 6 pixels across each half, so a distant contact stays
   visible, and never larger than 30 % of the view's height.
 
+### Lock-on v2: the hull, depth, the ring and the card
+
+[ADR-0078](decisions/0078-one-click-external-views-and-lock-on-overlay-v2.md) D5 draws the same decisions
+with more of the contact in them, on the HUD, the main viewscreen and its full-screen view at once:
+
+- **The hull.** When the seat holds the contact's `SIZE_BAND` (from `BASIC` scans), the bucket stands for a
+  hull size on the scale the server bucketed with (`DisclosureMatrix.SIZE_SCALE_METRES`, 512 m: bucket *b*
+  of *n* is *b* to *b* + 1 × 512/*n* m). The overlay projects a cube that size around the believed position
+  and widens the bracket to enclose it, so the corners sit on the hull's bounds and grow and shrink with
+  range and zoom. The bracket is measured from its centre to the box's farthest projected corner, so it
+  keeps its size as the view rolls. The designated target's box is drawn in perspective, a third of each
+  edge from each corner. Without a size the bracket is the belief sphere above, unchanged.
+- **Depth.** A bracket's lines are heavier and brighter near and lighter far: the depth cue falls with the
+  logarithm of range from 150 m to 4 km, taking the lines' opacity from all of it to 60 % (85 % for the
+  designated target). This is kept apart from the mark's own opacity, which still says only how far the
+  overlay trusts or mutes it. A **range ladder** down the view's left edge (50 m to 10 km, logarithmic,
+  graduated 100, 300, 1k, 3k, 10k) ticks every believed range.
+- **The lock ring** around a bracket starts 12 pixels outside its settled radius and closes on the target
+  as the acquisition fills; when the lock is made it snaps with a brief outer flash. Both are the lock
+  component's own animation (`LockIndicator.renderRing`), not the overlay's.
+- **The target card.** The designated target's tag is a card — token, relation, range, closing rate, and a
+  lock line (`NO LOCK`, `LOCKING 40%`, `LOCKED`, `LOCK DEGRADED`, `LOCK LOST`) — pinned beside the bracket,
+  or beside its edge chevron when it is off screen, with a leader to it.
+- **The lead pip** is joined to the bracket's edge by a line, and ringed for the designated target.
+
+`TacticalOverlayLockOnTest` pins the box inside the bracket at every turn and roll of the view, the
+scaling with range and zoom, the depth cues, the closing ring and the ladder.
+
 ### The lead pip
 
 The pip is the analytic intercept. With the target at **p** relative to the eye, moving at **v** relative
@@ -150,7 +178,9 @@ A tag is `<number> <relation>  <range>  <closing>`, every part legible without a
 | Shown | From |
 |---|---|
 | Bracket position | contact field `ESTIMATED_POSITION` (centimetres, world frame), through `ViewProjection.toView` |
-| Bracket size | `progress[token].uncertaintyBand` / `uncertaintyBandCount`, or `ScanProgressProjection.uncertaintyBandOf(tier, confidence)` without a progress entry; the position's own quantum |
+| Bracket size | `progress[token].uncertaintyBand` / `uncertaintyBandCount`, or `ScanProgressProjection.uncertaintyBandOf(tier, confidence)` without a progress entry; the position's own quantum; the projected hull box when `SIZE_BAND` is held (ADR-0078) |
+| Hull box | contact field `SIZE_BAND` (bucket) on `DisclosureMatrix.SIZE_SCALE_METRES` |
+| Depth cue, range ladder | the distance from the eye to `ESTIMATED_POSITION` |
 | Strobe | contact field `BEARING` (bucket) |
 | Colour, relation word | contact field `IFF_RELATION` (bucket), read through `IffRelation`; else UNKNOWN |
 | Lead pip | `ESTIMATED_POSITION`, `ESTIMATED_VELOCITY` and the contact's `ageTicks`, the view's own velocity, and slot 1 of `voidcraft:tactical_readiness` for the round speed |
@@ -326,7 +356,9 @@ richest projection that tier may carry is marked as unknown for it.
   - The jamming noise holds still where it would otherwise re-scatter two and a half times a second.
   - The age fade becomes a fixed step per lifecycle state: live, degraded 70 %, stale 45 %. It no longer
     keeps dimming while the operator watches.
-- **`flashReduced`** also holds the noise still and steadies the ring's pulse.
+  - The lock ring does not close in as the acquisition fills; it stays at its settled radius and fills.
+- **`flashReduced`** also holds the noise still and steadies the ring's pulse, and drops the lock ring's
+  snap flash.
 - **`textAlternatives`** (on by default) adds a listing in the top-right column. It has one line per
   contact the seat holds, drawn or not: `> 7 HOSTILE box 0–23° rng 5/16 locked live`.
   - **Bearing sectors are rounded outward**, so the words never claim a narrower sector than the one

@@ -315,6 +315,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [`verification/issue-215-main-viewscreen/`](verification/issue-215-main-viewscreen/README.md).
   It records the real hull-camera/panel states and exactly what a capture can and cannot establish;
   see [`docs/viewscreen.md`](docs/viewscreen.md) for operating limits.
+- `verification/issue-286-viewscreen/` is ADR-0078's real-client harness for the one-click external
+  views: it presses every key on the Endeavour's `voidcraft:viewscreen_console` and the Captain's Viewer
+  page in `scenario sandbox`, photographs the main viewscreen in the AFT and CHASE views and Tactical's
+  View while a lock is made (lock-on v2), and logs the viewer keys' label widths in the client's own font
+  and frame-time percentiles per view. It was written with the change and has not been run yet; see
+  [`docs/viewscreen.md`](docs/viewscreen.md) and
+  [ADR-0078](docs/decisions/0078-one-click-external-views-and-lock-on-overlay-v2.md).
 - `scripts/player-usability-live.sh` is the player-usability acceptance run: a real dedicated server
   and a real development client driven by `verification/player-usability/PlayerDriver.java.txt`
   (copied in for the run and removed afterwards), which acts only through a player's keys and
