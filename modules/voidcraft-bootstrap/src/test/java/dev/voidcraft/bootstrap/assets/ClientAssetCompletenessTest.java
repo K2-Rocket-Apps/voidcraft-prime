@@ -17,6 +17,8 @@ import dev.voidcraft.adapter.fabric.launcher.LauncherIds;
 import dev.voidcraft.adapter.fabric.launcher.LauncherRegistrations;
 import dev.voidcraft.adapter.fabric.hull.HullIds;
 import dev.voidcraft.adapter.fabric.hull.HullRegistrations;
+import dev.voidcraft.adapter.fabric.hangar.HangarIds;
+import dev.voidcraft.adapter.fabric.hangar.HangarRegistrations;
 import dev.voidcraft.adapter.fabric.pointdefense.PointDefenseIds;
 import dev.voidcraft.adapter.fabric.pointdefense.PointDefenseRegistrations;
 import dev.voidcraft.adapter.fabric.power.PowerIds;
@@ -119,6 +121,7 @@ final class ClientAssetCompletenessTest {
         LauncherIds.class,
         HullIds.class,
         PointDefenseIds.class,
+        HangarIds.class,
     };
     private static final Class<?>[] REGISTRATION_CLASSES = {
         RepairRegistrations.class,
@@ -133,6 +136,7 @@ final class ClientAssetCompletenessTest {
         LauncherRegistrations.class,
         HullRegistrations.class,
         PointDefenseRegistrations.class,
+        HangarRegistrations.class,
     };
 
     @Test
