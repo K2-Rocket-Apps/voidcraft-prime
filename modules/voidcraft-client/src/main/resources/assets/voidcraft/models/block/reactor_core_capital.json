@@ -1,0 +1,6 @@
+{
+  "parent": "block/cube_all",
+  "textures": {
+    "all": "voidcraft:block/reactor_core_capital"
+  }
+}

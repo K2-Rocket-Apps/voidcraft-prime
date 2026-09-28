@@ -24,5 +24,13 @@ public enum LauncherFaultCode {
     /** The magazine has no rounds loaded. */
     MAGAZINE_EMPTY,
     /** The loaded round requires guidance (a lock/target) that is not currently available. */
-    NO_TARGET_FOR_GUIDED_ROUND
+    NO_TARGET_FOR_GUIDED_ROUND,
+
+    /**
+     * The launcher's class cannot fire this munition (Issue #271): a light launcher is a missile
+     * rack and a capital launcher a heavy torpedo tube. Refused before anything is spent, like
+     * every other code here. Appended last so every ordinal a readiness codec already carries
+     * keeps its meaning.
+     */
+    MUNITION_UNSUPPORTED
 }

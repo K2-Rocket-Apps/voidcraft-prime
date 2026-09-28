@@ -24,6 +24,10 @@ import java.util.Optional;
  * @param extension type-owned extra state, empty when the type has none
  * @param changedAt the tick the live record last changed
  * @param lastCause why it last changed
+ * @param grade the size class it was built in (Issue #271); {@link ComponentGrade#STANDARD} for
+ *     every component that predates classes. Part of the component's identity as much as its type
+ *     is: {@code ComponentRegistry} carries it unchanged through every update path, and discovery
+ *     treats a different grade at the same cell as a different component
  */
 public record ComponentRecord(
         ComponentKey key,
@@ -36,7 +40,8 @@ public record ComponentRecord(
         ComponentRevision revision,
         Optional<ComponentExtension> extension,
         TickStamp changedAt,
-        ComponentCause lastCause) {
+        ComponentCause lastCause,
+        ComponentGrade grade) {
 
     public ComponentRecord {
         Objects.requireNonNull(key, "key");
@@ -50,6 +55,7 @@ public record ComponentRecord(
         Objects.requireNonNull(extension, "extension");
         Objects.requireNonNull(changedAt, "changedAt");
         Objects.requireNonNull(lastCause, "lastCause");
+        Objects.requireNonNull(grade, "grade");
         requireConsistent(health, operatingState);
         if (extension.isPresent()) {
             ComponentExtension payload = extension.get();
@@ -62,6 +68,38 @@ public record ComponentRecord(
                         "extension schema version must be positive, got " + payload.schemaVersion());
             }
         }
+    }
+
+    /**
+     * A {@link ComponentGrade#STANDARD} record: the shape every record had before Issue #271, kept
+     * so the call sites that predate classes read exactly as they did.
+     *
+     * @param key the stable identity
+     * @param ship the ship that owns this component
+     * @param typeId the registered type
+     * @param origin whether identity came from physical discovery or explicit registration
+     * @param placement ship-local cell and forward axis
+     * @param health remaining and maximum integrity
+     * @param operatingState whether the component can currently function
+     * @param revision the optimistic-concurrency version
+     * @param extension type-owned extra state, empty when the type has none
+     * @param changedAt the tick the live record last changed
+     * @param lastCause why it last changed
+     */
+    public ComponentRecord(
+            ComponentKey key,
+            ShipKey ship,
+            ComponentTypeId typeId,
+            ComponentOrigin origin,
+            ComponentPlacement placement,
+            ComponentHealth health,
+            ComponentOperatingState operatingState,
+            ComponentRevision revision,
+            Optional<ComponentExtension> extension,
+            TickStamp changedAt,
+            ComponentCause lastCause) {
+        this(key, ship, typeId, origin, placement, health, operatingState, revision, extension,
+                changedAt, lastCause, ComponentGrade.STANDARD);
     }
 
     /**

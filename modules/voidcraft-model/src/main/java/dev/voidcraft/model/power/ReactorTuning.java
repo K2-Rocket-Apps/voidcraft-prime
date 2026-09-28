@@ -1,9 +1,11 @@
 package dev.voidcraft.model.power;
 
+import dev.voidcraft.model.component.ComponentGrade;
 import java.util.Objects;
 
 /**
- * Complete Issue #17 balance configuration: two reactor profiles plus the overload rules.
+ * Complete Issue #17 balance configuration: two reactor profiles plus the overload rules, and
+ * since Issue #271 one profile each for the light and capital reactor classes.
  *
  * <p>ADR-0017 D1 keeps reactor classes as data: a generator whose declared capacity reaches
  * {@link #warpCoreThresholdWatts()} uses the warp-core profile, anything smaller the auxiliary
@@ -22,6 +24,10 @@ import java.util.Objects;
  * @param unprotectedOverloadTicksToDamage consecutive overloaded ticks before an unprotected
  *     network's conduit takes damage
  * @param overloadHealthDamage component health an overload damage event removes
+ * @param lightCore profile a {@link ComponentGrade#LIGHT} generator runs, whatever it declares
+ *     (Issue #271)
+ * @param capitalCore profile a {@link ComponentGrade#CAPITAL} generator runs, whatever it declares
+ *     (Issue #271)
  */
 public record ReactorTuning(
         ReactorProfile auxiliary,
@@ -33,11 +39,15 @@ public record ReactorTuning(
         int breakerTripStress,
         int cascadeTripBudgetPerTick,
         int unprotectedOverloadTicksToDamage,
-        int overloadHealthDamage) {
+        int overloadHealthDamage,
+        ReactorProfile lightCore,
+        ReactorProfile capitalCore) {
 
     public ReactorTuning {
         Objects.requireNonNull(auxiliary, "auxiliary");
         Objects.requireNonNull(warpCore, "warpCore");
+        Objects.requireNonNull(lightCore, "lightCore");
+        Objects.requireNonNull(capitalCore, "capitalCore");
         if (warpCoreThresholdWatts < 0) {
             throw new IllegalArgumentException(
                     "warp core threshold must not be negative, got " + warpCoreThresholdWatts);
@@ -57,6 +67,27 @@ public record ReactorTuning(
         }
     }
 
+    /**
+     * A tuning with the shipped light and capital core profiles, the shape every tuning had before
+     * Issue #271. Tests that build a stricter standard balance keep building it this way.
+     */
+    public ReactorTuning(
+            ReactorProfile auxiliary,
+            ReactorProfile warpCore,
+            int warpCoreThresholdWatts,
+            int conduitRatingWatts,
+            int breakerRatingWatts,
+            int stressDecayPerTick,
+            int breakerTripStress,
+            int cascadeTripBudgetPerTick,
+            int unprotectedOverloadTicksToDamage,
+            int overloadHealthDamage) {
+        this(auxiliary, warpCore, warpCoreThresholdWatts, conduitRatingWatts, breakerRatingWatts,
+                stressDecayPerTick, breakerTripStress, cascadeTripBudgetPerTick,
+                unprotectedOverloadTicksToDamage, overloadHealthDamage, lightCoreDefaults(),
+                capitalCoreDefaults());
+    }
+
     /** The shipped default balance. Tests may build stricter tunings. */
     public static ReactorTuning defaults() {
         ReactorProfile auxiliary = new ReactorProfile(
@@ -69,12 +100,66 @@ public record ReactorTuning(
     }
 
     /**
-     * The profile a generator of the given declared capacity uses.
+     * The light reactor core's profile (Issue #271).
+     *
+     * <p>Sized so the core's whole declared output is coolable: at 384 W and 50 heat per hundred
+     * watts it makes 192 heat, plus 2 idle, against 240 removed per tick with coolant and cooling
+     * intact — 46 per tick of margin, so a light core run flat out holds zero heat and never
+     * reaches warning, and the coolant loop never boils. That is Issue #241 closed for the light
+     * class; the standard warp-core profile below is untouched and still cannot shed its declared
+     * output. {@code ReactorClassCoolingTest} proves the margin from these numbers.
+     *
+     * @return the profile
+     */
+    public static ReactorProfile lightCoreDefaults() {
+        return new ReactorProfile(
+                16, 32, 50, 2, 100, 1, 240, 4, 2_000, 4, 10, 400, 500,
+                600, 1_200, 1_800, true, 60, 32, 5);
+    }
+
+    /**
+     * The capital reactor core's profile (Issue #271).
+     *
+     * <p>Like the light core, coolable at 100%: 4,096 W at 50 heat per hundred watts is 2,048
+     * heat, plus 8 idle, against 2,400 removed per tick. It ramps four times as fast as a warp
+     * core, carries four times the coolant, and its thresholds sit four times higher, so a scram
+     * banks proportionally more decay heat into a loop sized for it.
+     *
+     * @return the profile
+     */
+    public static ReactorProfile capitalCoreDefaults() {
+        return new ReactorProfile(
+                128, 256, 50, 8, 150, 4, 2_400, 16, 32_000, 32, 40, 6_000, 8_000,
+                10_000, 20_000, 30_000, true, 200, 256, 5);
+    }
+
+    /**
+     * The profile a standard generator of the given declared capacity uses.
      *
      * @param declaredCapacityWatts the node's declared capacity
      * @return warp-core at or above the threshold, auxiliary below
      */
     public ReactorProfile profileFor(int declaredCapacityWatts) {
         return declaredCapacityWatts >= warpCoreThresholdWatts ? warpCore : auxiliary;
+    }
+
+    /**
+     * The profile a generator of this class uses.
+     *
+     * <p>A light or capital core runs its own class's profile whatever it declares; a standard
+     * generator keeps ADR-0017 D1's threshold rule exactly, so every generator that predates
+     * classes runs the profile it always ran.
+     *
+     * @param declaredCapacityWatts the node's declared capacity
+     * @param grade the generator component's class
+     * @return the profile
+     */
+    public ReactorProfile profileFor(int declaredCapacityWatts, ComponentGrade grade) {
+        Objects.requireNonNull(grade, "grade");
+        return switch (grade) {
+            case STANDARD -> profileFor(declaredCapacityWatts);
+            case LIGHT -> lightCore;
+            case CAPITAL -> capitalCore;
+        };
     }
 }

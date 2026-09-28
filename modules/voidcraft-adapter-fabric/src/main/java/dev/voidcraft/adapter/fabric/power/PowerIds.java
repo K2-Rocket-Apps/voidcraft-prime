@@ -22,6 +22,12 @@ public final class PowerIds {
     public static final ResourceLocation CONSUMER = id("power_consumer");
     public static final ResourceLocation REACTOR_CORE = id("reactor_core");
 
+    /** Issue #271's class variants: {@code GradedBlocks.variant} of the ids above. */
+    public static final ResourceLocation STORAGE_LIGHT = id("power_storage_light");
+    public static final ResourceLocation STORAGE_CAPITAL = id("power_storage_capital");
+    public static final ResourceLocation REACTOR_CORE_LIGHT = id("reactor_core_light");
+    public static final ResourceLocation REACTOR_CORE_CAPITAL = id("reactor_core_capital");
+
     private PowerIds() {
     }
 

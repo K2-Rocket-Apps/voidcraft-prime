@@ -73,7 +73,11 @@ import java.util.Set;
 @CalledOn(ThreadRole.GAME)
 public final class PowerAllocationSystem implements ComponentListener, ShipLifecycleListener {
 
-    /** Rated draw of one operational actuator, in watts, matching a default consumer. */
+    /**
+     * Rated draw of one operational standard actuator, in watts, matching a default consumer. A
+     * light or capital actuator draws its class's rating instead (Issue #271) — see
+     * {@link ThrusterTypes#demandWatts}, which returns exactly this for every standard actuator.
+     */
     public static final int DEFAULT_ACTUATOR_DEMAND_WATTS = 8;
 
     private static final double FRACTION_EPSILON = 1.0e-6;
@@ -401,7 +405,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         Map<PowerNodeId, Integer> extra = transients.getOrDefault(ship, Map.of());
         for (ComponentRecord record : actuators.drawing()) {
             PowerNodeId node = PowerNodeId.ofComponent(record.key());
-            int demand = DEFAULT_ACTUATOR_DEMAND_WATTS + extra.getOrDefault(node, 0);
+            int demand = ThrusterTypes.demandWatts(record) + extra.getOrDefault(node, 0);
             loads.add(new PowerAttachedLoad(
                     record.key(),
                     record.placement().cell(),
@@ -560,7 +564,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
             }
-            Optional<SensorArrayTuning> tuning = SensorTypes.tuningOf(record.typeId());
+            Optional<SensorArrayTuning> tuning = SensorTypes.tuningOf(record);
             if (tuning.isEmpty() || tuning.get().powerDrawWatts() == 0) {
                 continue;
             }
@@ -626,7 +630,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
             }
-            Optional<EwarEmitterTuning> tuning = EwarTypes.tuningOf(record.typeId());
+            // In the emitter's class (Issue #271): a capital emitter draws three times the watts.
+            Optional<EwarEmitterTuning> tuning = EwarTypes.tuningOf(record);
             if (tuning.isEmpty() || tuning.get().powerDrawWatts() == 0 || !commandedToEmit(record)
                     || healthPermille(record.health()) < tuning.get().minimumHealthPermille()) {
                 // The health floor is checked here as well as in EwarSystem's own published

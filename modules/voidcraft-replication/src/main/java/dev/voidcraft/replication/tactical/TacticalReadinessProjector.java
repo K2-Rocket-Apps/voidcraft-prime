@@ -135,7 +135,8 @@ public final class TacticalReadinessProjector {
         if (!(record.extension().orElse(null) instanceof WeaponExtension extension)) {
             return Optional.empty();
         }
-        WeaponTuning tuning = WeaponTuning.forKind(extension.kind());
+        // In the mount's own class (Issue #271); a standard mount reads exactly as it did.
+        WeaponTuning tuning = WeaponTuning.forKind(extension.kind(), record.grade());
         WeaponState state = extension.state();
         Optional<WeaponFaultCode> blocking;
         PowerFeed power;
@@ -169,7 +170,12 @@ public final class TacticalReadinessProjector {
         if (!(record.extension().orElse(null) instanceof LauncherExtension extension)) {
             return Optional.empty();
         }
-        LauncherTuning tuning = LauncherTuning.forKind(extension.chamberedKind());
+        // A launcher whose class cannot chamber its round (Issue #271) can never launch; it is
+        // reported against the standard tube's thresholds for its heat bar, and blocked.
+        boolean chambered = LauncherTuning.chambers(extension.chamberedKind(), record.grade());
+        LauncherTuning tuning = chambered
+                ? LauncherTuning.forKind(extension.chamberedKind(), record.grade())
+                : LauncherTuning.forKind(extension.chamberedKind());
         LauncherState state = extension.state();
         Optional<ComponentRecord> feeding = magazineFeeding(record.key(), magazines);
         Optional<MagazineReadiness> magazine = feeding.flatMap(TacticalReadinessProjector::magazineOf);
@@ -178,6 +184,9 @@ public final class TacticalReadinessProjector {
         if (!operational(record)) {
             blocking = Optional.of(LauncherFaultCode.INOPERATIVE);
             power = PowerFeed.IDLE;
+        } else if (!chambered || feeding.filter(fed -> !feedsFireable(record, fed)).isPresent()) {
+            blocking = Optional.of(LauncherFaultCode.MUNITION_UNSUPPORTED);
+            power = powerOf(record.key(), allocation);
         } else {
             blocking = launchBlocking(state, tuning, feeding, magazine);
             power = powerOf(record.key(), allocation);
@@ -220,6 +229,12 @@ public final class TacticalReadinessProjector {
         return Optional.empty();
     }
 
+    /** Whether a feeding magazine holds a round this launcher's class can fire. */
+    private static boolean feedsFireable(ComponentRecord launcher, ComponentRecord magazine) {
+        return !(magazine.extension().orElse(null) instanceof MagazineExtension extension)
+                || LauncherTuning.chambers(extension.loadedKind(), launcher.grade());
+    }
+
     private static Optional<ComponentRecord> magazineFeeding(ComponentKey launcher, List<ComponentRecord> magazines) {
         for (ComponentRecord record : magazines) {
             if (record.extension().orElse(null) instanceof MagazineExtension extension
@@ -235,7 +250,7 @@ public final class TacticalReadinessProjector {
             return Optional.empty();
         }
         MagazineState state = extension.state();
-        MagazineTuning tuning = MagazineTuning.forKind(state.loadedKind());
+        MagazineTuning tuning = MagazineTuning.forKind(state.loadedKind(), record.grade());
         int capacity = Math.min(tuning.capacity(), MagazineReadiness.MAXIMUM_CAPACITY);
         int rounds = Math.min(state.roundsLoaded(), capacity);
         // MagazineState.tickReload starts a fresh round's countdown when none is running, so a
@@ -252,7 +267,7 @@ public final class TacticalReadinessProjector {
         if (!(record.extension().orElse(null) instanceof PointDefenseExtension extension)) {
             return Optional.empty();
         }
-        PointDefenseTuning tuning = PointDefenseTuning.defaults();
+        PointDefenseTuning tuning = PointDefenseTuning.forGrade(record.grade());
         PointDefenseState state = extension.state();
         boolean operational = operational(record);
         return Optional.of(new PointDefenseMountReadiness(

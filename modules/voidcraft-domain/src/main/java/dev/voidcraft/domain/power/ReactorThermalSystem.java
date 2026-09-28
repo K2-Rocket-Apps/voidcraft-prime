@@ -7,6 +7,7 @@ import dev.voidcraft.domain.ship.ShipLifecycleListener;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentEvent;
 import dev.voidcraft.model.component.ComponentHealth;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
@@ -173,7 +174,7 @@ public final class ReactorThermalSystem
                 continue;
             }
             ReactorState before = states.get(node);
-            ReactorProfile profile = tuning.profileFor(contribution.declaredCapacity());
+            ReactorProfile profile = profileOf(node, contribution.declaredCapacity());
             boolean flushRequested = flushes != null && flushes.remove(node);
             ReactorTick result = ReactorMath.tick(
                     before,
@@ -551,8 +552,26 @@ public final class ReactorThermalSystem
             }
             states.computeIfAbsent(entry.getKey(), node -> ReactorState.initialRunning(
                     entry.getValue().declaredCapacity(),
-                    tuning.profileFor(entry.getValue().declaredCapacity())));
+                    profileOf(node, entry.getValue().declaredCapacity())));
         }
+    }
+
+    /**
+     * The profile one generator node runs: its declared capacity decides it for a standard
+     * generator, as ADR-0017 D1 always has, and its class decides it for a light or capital core
+     * (Issue #271, {@link ReactorTuning#profileFor(int, ComponentGrade)}). A node whose component
+     * the registry no longer holds is read as standard, which is what it was before classes.
+     *
+     * @param node the generator's power node
+     * @param declared its declared capacity
+     * @return the profile
+     */
+    private ReactorProfile profileOf(PowerNodeId node, int declared) {
+        ComponentGrade grade = components.get(new ComponentKey(node.value()))
+                .value()
+                .map(ComponentRecord::grade)
+                .orElse(ComponentGrade.STANDARD);
+        return tuning.profileFor(declared, grade);
     }
 
     private Map<PowerNodeId, Integer> utilizedPerReactor(
@@ -751,7 +770,7 @@ public final class ReactorThermalSystem
                 .filter(extension -> extension instanceof PowerLinkExtension)
                 .map(extension -> ((PowerLinkExtension) extension).declaredCapacity())
                 .orElse(0);
-        ReactorProfile profile = tuning.profileFor(declared);
+        ReactorProfile profile = tuning.profileFor(declared, record.grade());
         PowerNodeId node = PowerNodeId.ofComponent(reactor);
         Map<PowerNodeId, ReactorState> states =
                 reactors.computeIfAbsent(ship.ship(), ignored -> new LinkedHashMap<>());

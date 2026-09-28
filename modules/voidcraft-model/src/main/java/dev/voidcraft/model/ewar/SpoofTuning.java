@@ -1,5 +1,8 @@
 package dev.voidcraft.model.ewar;
 
+import dev.voidcraft.model.component.ComponentGrade;
+import java.util.Objects;
+
 /**
  * The bounds a decoy projection lives inside.
  *
@@ -59,6 +62,20 @@ public record SpoofTuning(
             throw new IllegalArgumentException(
                     "one emitter must not be able to fill an observer's whole decoy budget");
         }
+    }
+
+    /**
+     * How often a decoy launcher of one class may launch (Issue #271). A capital launcher launches
+     * twice as often — twice the decoys over an engagement — and is still held to the same
+     * {@link #maxPerEmitter()} and {@link #maxPerObserver()} caps, so it saturates a plot faster
+     * rather than past what the store admits. Every other class launches at {@link #launchIntervalTicks()}.
+     *
+     * @param grade the launcher's class
+     * @return ticks between launches, at least one
+     */
+    public int launchIntervalTicksFor(ComponentGrade grade) {
+        Objects.requireNonNull(grade, "grade");
+        return grade == ComponentGrade.CAPITAL ? Math.max(1, launchIntervalTicks / 2) : launchIntervalTicks;
     }
 
     private static void requirePositive(int value, String name) {

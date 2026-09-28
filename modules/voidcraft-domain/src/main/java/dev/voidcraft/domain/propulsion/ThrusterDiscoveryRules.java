@@ -3,14 +3,17 @@ package dev.voidcraft.domain.propulsion;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentDiscoveryRule;
 import dev.voidcraft.domain.component.DiscoveredComponent;
+import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.propulsion.ActuatorControlState;
 import dev.voidcraft.model.propulsion.AlignmentConstraint;
+import dev.voidcraft.model.propulsion.ThrusterRatings;
 import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.BlockFacingAxes;
 import dev.voidcraft.model.space.ModelVector;
@@ -47,8 +50,10 @@ public final class ThrusterDiscoveryRules {
     /**
      * Rated thrust of a freshly placed maneuvering thruster, in newtons.
      *
-     * <p>Uniform, and deliberately so: per-block rating variation is later content, exactly as
-     * {@code PowerDiscoveryRules} said for watts. The number is sized off the one hull mass this
+     * <p>Uniform within a class, and deliberately so: per-block rating variation was later content,
+     * exactly as {@code PowerDiscoveryRules} said for watts, and Issue #271's classes are that
+     * content — this is the standard class, and {@link ThrusterRatings} holds the light (100 kN)
+     * and capital (4 MN) ratings beside it. The number is sized off the one hull mass this
      * repository has actually measured. {@code scripts/helm-flight-smoke.sh} records a 7x7 plate
      * at 122 500 kg — 2 500 kg per block — so 250 kN holds about ten such blocks against one
      * gravity. That makes the build rule a player can discover by building: roughly one
@@ -57,7 +62,8 @@ public final class ThrusterDiscoveryRules {
      * defect {@code helm-flight-smoke.sh} exists to catch was precisely a bank too small to move
      * its own ship.
      */
-    public static final double MANEUVERING_MAX_THRUST_NEWTONS = 250_000.0;
+    public static final double MANEUVERING_MAX_THRUST_NEWTONS = ThrusterRatings.maxThrustNewtons(
+            ThrusterRatings.Family.MANEUVERING_THRUSTER, ComponentGrade.STANDARD);
 
     /**
      * Rated thrust of a freshly placed main engine, in newtons.
@@ -65,7 +71,8 @@ public final class ThrusterDiscoveryRules {
      * <p>Ten maneuvering thrusters in one block, which is what makes a main engine worth the
      * cell it costs and worth the alignment constraint it carries.
      */
-    public static final double MAIN_ENGINE_MAX_THRUST_NEWTONS = 2_500_000.0;
+    public static final double MAIN_ENGINE_MAX_THRUST_NEWTONS = ThrusterRatings.maxThrustNewtons(
+            ThrusterRatings.Family.MAIN_ENGINE, ComponentGrade.STANDARD);
 
     /**
      * The half-angle of a main engine's admission cone, in radians.
@@ -85,8 +92,11 @@ public final class ThrusterDiscoveryRules {
      */
     public static final double LIFT_ENGINE_MAX_THRUST_NEWTONS = MAIN_ENGINE_MAX_THRUST_NEWTONS;
 
-    /** Structural hit points every freshly placed actuator starts with. */
-    public static final ComponentHealth DEFAULT_HEALTH = new ComponentHealth(100, 100);
+    /**
+     * Structural hit points every freshly placed standard actuator starts with; a light or capital
+     * one starts at its class's {@link ComponentGrade#freshHealth()}.
+     */
+    public static final ComponentHealth DEFAULT_HEALTH = ComponentGrade.STANDARD.freshHealth();
 
     /**
      * What a placed or broken actuator invalidates.
@@ -106,26 +116,33 @@ public final class ThrusterDiscoveryRules {
     }
 
     /**
-     * Registers both actuator block rules into a discovery catalog.
+     * Registers every actuator block rule into a discovery catalog: the three families, each in
+     * every class {@link ThrusterTypes#GRADES} names (Issue #271).
      *
      * @param catalog the catalog to extend
      */
     public static void registerInto(ComponentDiscoveryCatalog catalog) {
-        catalog.register(
+        GradedBlocks.register(
+                catalog,
                 ThrusterTypes.MANEUVERING_THRUSTER_BLOCK,
+                ThrusterTypes.GRADES,
                 ThrusterTypes.MANEUVERING_THRUSTER,
                 TOPICS,
-                sample -> discover(sample, ThrusterTypes.MANEUVERING_THRUSTER));
-        catalog.register(
+                (sample, grade) -> discover(sample, ThrusterTypes.MANEUVERING_THRUSTER, grade));
+        GradedBlocks.register(
+                catalog,
                 ThrusterTypes.MAIN_ENGINE_BLOCK,
+                ThrusterTypes.GRADES,
                 ThrusterTypes.MAIN_ENGINE,
                 TOPICS,
-                sample -> discover(sample, ThrusterTypes.MAIN_ENGINE));
-        catalog.register(
+                (sample, grade) -> discover(sample, ThrusterTypes.MAIN_ENGINE, grade));
+        GradedBlocks.register(
+                catalog,
                 ThrusterTypes.LIFT_ENGINE_BLOCK,
+                ThrusterTypes.GRADES,
                 ThrusterTypes.LIFT_ENGINE,
                 TOPICS,
-                sample -> discover(sample, ThrusterTypes.LIFT_ENGINE));
+                (sample, grade) -> discover(sample, ThrusterTypes.LIFT_ENGINE, grade));
     }
 
     /**
@@ -157,10 +174,23 @@ public final class ThrusterDiscoveryRules {
      * @return the payload a rule would author
      */
     public static ThrusterExtension defaultExtension(ComponentTypeId typeId, ModelVector thrustAxis) {
+        return defaultExtension(typeId, thrustAxis, ComponentGrade.STANDARD);
+    }
+
+    /**
+     * The extension a freshly placed actuator of one type and class starts with: the class's
+     * {@link ThrusterRatings#maxThrustNewtons} rating, and for a main engine the same 15-degree
+     * cone in every class.
+     *
+     * @param typeId one of the three actuator types
+     * @param thrustAxis the ship-local direction of force
+     * @param grade the placed block's class
+     * @return the payload a rule would author
+     */
+    public static ThrusterExtension defaultExtension(
+            ComponentTypeId typeId, ModelVector thrustAxis, ComponentGrade grade) {
         boolean mainEngine = typeId.equals(ThrusterTypes.MAIN_ENGINE);
-        double rating = mainEngine ? MAIN_ENGINE_MAX_THRUST_NEWTONS
-                : typeId.equals(ThrusterTypes.LIFT_ENGINE) ? LIFT_ENGINE_MAX_THRUST_NEWTONS
-                : MANEUVERING_MAX_THRUST_NEWTONS;
+        double rating = ThrusterRatings.maxThrustNewtons(ThrusterTypes.familyOf(typeId), grade);
         return new ThrusterExtension(
                 typeId,
                 rating,
@@ -176,7 +206,8 @@ public final class ThrusterDiscoveryRules {
                         : Optional.empty());
     }
 
-    private static Optional<DiscoveredComponent> discover(BlockSample sample, ComponentTypeId type) {
+    private static Optional<DiscoveredComponent> discover(
+            BlockSample sample, ComponentTypeId type, ComponentGrade grade) {
         Optional<BlockFacing> facing = sample.facing();
         if (facing.isEmpty()) {
             // No facing, no axis, no actuator. See the class note: refusing is the honest answer.
@@ -186,20 +217,21 @@ public final class ThrusterDiscoveryRules {
         return Optional.of(new DiscoveredComponent(
                 type,
                 new ComponentPlacement(sample.cell(), thrustAxis),
-                DEFAULT_HEALTH,
+                grade.freshHealth(),
                 ComponentOperatingState.OPERATIONAL,
-                Optional.of(defaultExtension(type, thrustAxis))));
+                Optional.of(defaultExtension(type, thrustAxis, grade)),
+                grade));
     }
 
     /**
-     * Whether a block type is one of the two this class registers.
+     * Whether a block type is one this class registers, in any class.
      *
      * @param block the block type
      * @return true when placing it authors an actuator
      */
     public static boolean isActuatorBlock(BlockTypeId block) {
-        return ThrusterTypes.MANEUVERING_THRUSTER_BLOCK.equals(block)
-                || ThrusterTypes.MAIN_ENGINE_BLOCK.equals(block)
-                || ThrusterTypes.LIFT_ENGINE_BLOCK.equals(block);
+        return GradedBlocks.isVariantOf(block, ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, ThrusterTypes.GRADES)
+                || GradedBlocks.isVariantOf(block, ThrusterTypes.MAIN_ENGINE_BLOCK, ThrusterTypes.GRADES)
+                || GradedBlocks.isVariantOf(block, ThrusterTypes.LIFT_ENGINE_BLOCK, ThrusterTypes.GRADES);
     }
 }

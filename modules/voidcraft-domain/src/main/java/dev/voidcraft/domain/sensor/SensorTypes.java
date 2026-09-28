@@ -4,6 +4,8 @@ import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.ComponentTypeDescriptor;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.CapabilityId;
+import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SensorArrayTuning;
@@ -48,6 +50,12 @@ public final class SensorTypes {
     /** The placed block that authors {@link #SURVEY_ARRAY}. */
     public static final BlockTypeId SURVEY_ARRAY_BLOCK =
             new BlockTypeId("voidcraft", "survey_array");
+
+    /**
+     * The classes both arrays are built in (Issue #271): all three. A class changes an array's
+     * reach, target count and best tier — {@link SensorArrayTuning#inClass} — and nothing else.
+     */
+    public static final Set<ComponentGrade> GRADES = ComponentGrade.all();
 
     /** Declared by both array types; the sweep's capability query. */
     public static final CapabilityId SENSOR_ARRAY = new CapabilityId("voidcraft", "sensor/array");
@@ -99,13 +107,25 @@ public final class SensorTypes {
     }
 
     /**
+     * The tuning one installed array runs: its type's tuning in its class.
+     *
+     * @param record an array's live record
+     * @return the tuning, empty when the type is not a sensor array
+     */
+    public static Optional<SensorArrayTuning> tuningOf(ComponentRecord record) {
+        Objects.requireNonNull(record, "record");
+        return tuningOf(record.typeId()).map(tuning -> tuning.inClass(record.grade()));
+    }
+
+    /**
      * The search array's descriptor.
      *
      * @return the descriptor
      */
     public static ComponentTypeDescriptor searchDescriptor() {
         return ComponentTypeDescriptor.withRequiredExtension(
-                SEARCH_ARRAY, Set.of(SENSOR_ARRAY), new SensorExtensionCodec(SEARCH_ARRAY));
+                SEARCH_ARRAY, Set.of(SENSOR_ARRAY), new SensorExtensionCodec(SEARCH_ARRAY))
+                .withSupportedGrades(GRADES);
     }
 
     /**
@@ -115,7 +135,8 @@ public final class SensorTypes {
      */
     public static ComponentTypeDescriptor surveyDescriptor() {
         return ComponentTypeDescriptor.withRequiredExtension(
-                SURVEY_ARRAY, Set.of(SENSOR_ARRAY), new SensorExtensionCodec(SURVEY_ARRAY));
+                SURVEY_ARRAY, Set.of(SENSOR_ARRAY), new SensorExtensionCodec(SURVEY_ARRAY))
+                .withSupportedGrades(GRADES);
     }
 
     /**

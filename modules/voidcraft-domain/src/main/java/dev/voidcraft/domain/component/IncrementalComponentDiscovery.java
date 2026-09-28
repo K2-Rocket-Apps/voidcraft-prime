@@ -802,7 +802,8 @@ public final class IncrementalComponentDiscovery
             throw new IllegalStateException("discovery rule names unregistered component type "
                     + discovered.typeId());
         }
-        // The same-type record discovery already manages here, whatever way it points.
+        // The same-type record discovery already manages here, whatever way it points and whatever
+        // class it was built in.
         ComponentRecord displaced = managed.stream()
                 .filter(record -> record.typeId().equals(discovered.typeId()))
                 .findFirst()
@@ -817,8 +818,15 @@ public final class IncrementalComponentDiscovery
         // is for a physically replaced block.
         //
         // Compared with samePlacement rather than with equals: see that method.
-        ComponentRecord matching =
-                displaced != null && samePlacement(displaced, discovered) ? displaced : null;
+        //
+        // Type, placement *and grade* (Issue #271). A light thruster swapped in for a standard one
+        // in the same cell, facing the same way, is not the same component either: its rating, its
+        // demand and its maximum health all come from its class, and the registry's update path
+        // cannot change a grade any more than it can change a placement. So a grade change is a
+        // replacement, exactly as a rotation is.
+        ComponentRecord matching = displaced != null
+                && samePlacement(displaced, discovered)
+                && displaced.grade() == discovered.grade() ? displaced : null;
         boolean revalidatedExisting = matching != null;
         int mutations = 0;
         if (matching == null) {
@@ -826,16 +834,26 @@ public final class IncrementalComponentDiscovery
                     ? ComponentCause.REVALIDATION
                     : ComponentCause.DISCOVERY;
             // Condition survives a re-orientation. A rotation is the only thing that reaches
-            // here with a same-type predecessor, and re-authorship is not meant to be a repair:
+            // here with a same-type, same-class predecessor, and re-authorship is not meant to be
+            // a repair:
             // a thruster at 10/100 that someone turns must not come back at 100/100, and one
             // that was knocked INOPERATIVE must not come back OPERATIONAL. What the rule
             // authors still wins for the extension, because that is where a main engine's
             // alignment cone lives and the cone has to follow the new axis — which is also why
             // a deliberately DISABLED actuator comes back ENABLED. See ADR-0046 D4.
+            //
+            // A class change is not a rotation (ADR-0070). Somebody replaced the block with a
+            // different machine, and its condition is the new machine's: carrying 40/100 across
+            // onto a capital mount rated 250 would read as a damaged capital mount nobody shot,
+            // and carrying 100/100 onto a light one rated 60 is a health record the class says
+            // cannot exist. So only a same-class predecessor lends its condition.
+            ComponentRecord predecessor = displaced != null && displaced.grade() == discovered.grade()
+                    ? displaced
+                    : null;
             ComponentHealth health =
-                    displaced == null ? discovered.health() : displaced.health();
+                    predecessor == null ? discovered.health() : predecessor.health();
             ComponentOperatingState operatingState =
-                    displaced == null ? discovered.operatingState() : displaced.operatingState();
+                    predecessor == null ? discovered.operatingState() : predecessor.operatingState();
             // Registered before the predecessor is removed, deliberately. A refused
             // registration throws below, and under the other order the cell would already be
             // empty when it did — losing the component to a failure that changed nothing.
@@ -845,6 +863,7 @@ public final class IncrementalComponentDiscovery
                     () -> registry.registerPhysical(
                             job.ship(),
                             discovered.typeId(),
+                            discovered.grade(),
                             discovered.placement(),
                             health,
                             operatingState,

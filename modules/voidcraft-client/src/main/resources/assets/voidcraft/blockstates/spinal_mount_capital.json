@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "facing=north": { "model": "voidcraft:block/spinal_mount_capital" },
+    "facing=east": { "model": "voidcraft:block/spinal_mount_capital", "y": 90 },
+    "facing=south": { "model": "voidcraft:block/spinal_mount_capital", "y": 180 },
+    "facing=west": { "model": "voidcraft:block/spinal_mount_capital", "y": 270 },
+    "facing=up": { "model": "voidcraft:block/spinal_mount_capital", "x": 270 },
+    "facing=down": { "model": "voidcraft:block/spinal_mount_capital", "x": 90 }
+  }
+}

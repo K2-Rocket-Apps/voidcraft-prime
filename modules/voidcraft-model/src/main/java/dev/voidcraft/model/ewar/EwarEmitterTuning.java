@@ -1,5 +1,8 @@
 package dev.voidcraft.model.ewar;
 
+import dev.voidcraft.model.component.ComponentGrade;
+import java.util.Objects;
+
 /**
  * How one electronic-warfare emitter type is configured.
  *
@@ -63,6 +66,66 @@ public record EwarEmitterTuning(
             throw new IllegalArgumentException(
                     "powerDrawWatts must not be negative, got " + powerDrawWatts);
         }
+    }
+
+    /**
+     * This hardware built in a class (Issue #271).
+     *
+     * <p>{@link ComponentGrade#STANDARD} is this tuning, unchanged. A light emitter radiates half
+     * the strength on its boresight and at its arc edge. A capital emitter radiates twice the
+     * strength for three times the draw — except that a strength is a fraction of a full return
+     * and cannot exceed 1000 permille, so a doubled strength is capped there: the standard jammer's
+     * 800 becomes 1000 (1.25 times) while its edge doubles from 200 to 400, and the standard decoy
+     * launcher's 500 on boresight and edge both become 1000. Range, arc, heat and cooling are the
+     * hardware's own in every class, so every mode that closes its duty cycle on the standard
+     * emitter closes it on its variants.
+     *
+     * @param grade the emitter's class
+     * @return the tuning that class runs
+     */
+    public EwarEmitterTuning inClass(ComponentGrade grade) {
+        Objects.requireNonNull(grade, "grade");
+        return grade == ComponentGrade.STANDARD ? this : withStrength(strengthPermille(grade), powerPermille(grade));
+    }
+
+    /**
+     * An emitter class's strength, in thousandths of the standard emitter's, before the
+     * 1000-permille cap.
+     *
+     * @param grade the class
+     * @return 500 light, 1000 standard, 2000 capital
+     */
+    public static int strengthPermille(ComponentGrade grade) {
+        return switch (Objects.requireNonNull(grade, "grade")) {
+            case LIGHT -> 500;
+            case STANDARD -> 1000;
+            case CAPITAL -> 2000;
+        };
+    }
+
+    /**
+     * An emitter class's draw, in thousandths of the standard emitter's.
+     *
+     * @param grade the class
+     * @return 1000 light and standard, 3000 capital
+     */
+    public static int powerPermille(ComponentGrade grade) {
+        return Objects.requireNonNull(grade, "grade") == ComponentGrade.CAPITAL ? 3000 : 1000;
+    }
+
+    private EwarEmitterTuning withStrength(int strengthPermille, int powerPermille) {
+        int base = Math.min(1000, ComponentGrade.scale(baseStrengthPermille, strengthPermille, 0));
+        int edge = Math.min(base, ComponentGrade.scale(edgeStrengthPermille, strengthPermille, 0));
+        return new EwarEmitterTuning(
+                baseRangeMetres,
+                baseArcDegrees,
+                base,
+                edge,
+                heatPerTick,
+                coolingPerTick,
+                heatLimit,
+                ComponentGrade.scale(powerDrawWatts, powerPermille, 0),
+                minimumHealthPermille);
     }
 
     /**

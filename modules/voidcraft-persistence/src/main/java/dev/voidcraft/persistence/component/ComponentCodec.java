@@ -5,6 +5,7 @@ import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.ComponentTypeDescriptor;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentExtension;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
@@ -38,11 +39,17 @@ import java.util.zip.CRC32;
  * version below it is walked forward one {@link ComponentSchemaMigration} at a time. Extension
  * payloads are encoded by the type's own codec from the catalog; an unknown type or schema is a
  * refusal, not a blob stored for later.
+ *
+ * <p>Record layouts by version: version 1 has no origin byte (origin is derived from the cause);
+ * version 2 adds one origin byte after the cause; version 3 (Issue #271) adds one
+ * {@link ComponentGrade#wireCode()} byte after the origin. A version 1 or 2 body decodes every
+ * record as {@link ComponentGrade#STANDARD}, which is what every component was before classes
+ * existed, and a grade byte no build has written is corrupt data rather than a guess.
  */
 public final class ComponentCodec {
 
     /** The schema version this build writes, and the newest one it will read. */
-    static final int CURRENT_VERSION = 2;
+    static final int CURRENT_VERSION = 3;
 
     private static final int CHECKSUM_BYTES = Long.BYTES;
 
@@ -123,7 +130,7 @@ public final class ComponentCodec {
      */
     public byte[] encodeShip(ComponentShipSnapshot snapshot) {
         Objects.requireNonNull(snapshot, "snapshot");
-        return frame(CURRENT_VERSION, encodeShipBodyV2(snapshot));
+        return frame(CURRENT_VERSION, encodeShipBody(snapshot, CURRENT_VERSION));
     }
 
     /**
@@ -135,9 +142,7 @@ public final class ComponentCodec {
     public ComponentShipSnapshot decodeShip(byte[] data) {
         DecodedBody decoded = decodeFramed(data);
         try {
-            return decoded.version() == 1
-                    ? decodeShipBody(decoded.body(), false)
-                    : decodeShipBody(decoded.body(), true);
+            return decodeShipBody(decoded.body(), decoded.version());
         } catch (EOFException | UTFDataFormatException e) {
             throw new CorruptComponentDataException("component ship data is truncated or malformed", e);
         } catch (IOException e) {
@@ -178,17 +183,29 @@ public final class ComponentCodec {
     }
 
     /**
-     * Encodes a ship snapshot's version-1 body, without the outer version field or checksum.
+     * Encodes a ship snapshot's current-version body, without the outer version field or checksum.
      *
      * @param snapshot the snapshot
-     * @return the version-1 body
+     * @return the current-version body
      */
     byte[] encodeShipBodyForTest(ComponentShipSnapshot snapshot) {
-        return encodeShipBodyV2(snapshot);
+        return encodeShipBody(snapshot, CURRENT_VERSION);
     }
 
     byte[] encodeShipBodyV1ForTest(ComponentShipSnapshot snapshot) {
-        return encodeShipBody(snapshot, false);
+        return encodeShipBody(snapshot, 1);
+    }
+
+    /**
+     * Encodes a version-2 body — origin but no grade — so a test can prove an older save still
+     * decodes. Refuses a snapshot a version-2 body cannot represent rather than silently dropping
+     * a class.
+     *
+     * @param snapshot the snapshot, every record {@link ComponentGrade#STANDARD}
+     * @return the version-2 body
+     */
+    byte[] encodeShipBodyV2ForTest(ComponentShipSnapshot snapshot) {
+        return encodeShipBody(snapshot, 2);
     }
 
     private byte[] decodeFramedBody(byte[] data) {
@@ -236,17 +253,13 @@ public final class ComponentCodec {
         throw new UnsupportedComponentSchemaException(version, CURRENT_VERSION);
     }
 
-    private byte[] encodeShipBodyV2(ComponentShipSnapshot snapshot) {
-        return encodeShipBody(snapshot, true);
-    }
-
-    private byte[] encodeShipBody(ComponentShipSnapshot snapshot, boolean includeOrigin) {
+    private byte[] encodeShipBody(ComponentShipSnapshot snapshot, int version) {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(bytes)) {
             out.writeLong(snapshot.ship().value());
             out.writeInt(snapshot.records().size());
             for (ComponentRecord record : snapshot.records()) {
-                writeRecord(out, record, includeOrigin);
+                writeRecord(out, record, version);
             }
         } catch (IOException e) {
             throw new AssertionError("writing to a ByteArrayOutputStream cannot fail", e);
@@ -254,8 +267,12 @@ public final class ComponentCodec {
         return bytes.toByteArray();
     }
 
-    private void writeRecord(DataOutputStream out, ComponentRecord record, boolean includeOrigin)
+    private void writeRecord(DataOutputStream out, ComponentRecord record, int version)
             throws IOException {
+        if (version < 3 && record.grade() != ComponentGrade.STANDARD) {
+            throw new IllegalArgumentException(
+                    "a version " + version + " body cannot hold class " + record.grade());
+        }
         out.writeLong(record.key().value());
         out.writeLong(record.revision().value());
         out.writeUTF(record.typeId().namespace());
@@ -271,8 +288,11 @@ public final class ComponentCodec {
         out.writeByte(record.operatingState().ordinal());
         out.writeLong(record.changedAt().tick());
         out.writeByte(record.lastCause().ordinal());
-        if (includeOrigin) {
+        if (version >= 2) {
             out.writeByte(record.origin().ordinal());
+        }
+        if (version >= 3) {
+            out.writeByte(record.grade().wireCode());
         }
         if (record.extension().isEmpty()) {
             out.writeInt(0);
@@ -287,7 +307,7 @@ public final class ComponentCodec {
         out.write(encoded);
     }
 
-    private ComponentShipSnapshot decodeShipBody(byte[] body, boolean includesOrigin) throws IOException {
+    private ComponentShipSnapshot decodeShipBody(byte[] body, int version) throws IOException {
         DataInputStream in = new DataInputStream(new ByteArrayInputStream(body));
         long shipValue = in.readLong();
         int count = in.readInt();
@@ -299,7 +319,7 @@ public final class ComponentCodec {
         ShipKey ship = new ShipKey(shipValue);
         List<ComponentRecord> records = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
-            records.add(readRecord(in, ship, includesOrigin));
+            records.add(readRecord(in, ship, version));
         }
         if (in.available() != 0) {
             throw new CorruptComponentDataException("component ship body has trailing bytes");
@@ -307,7 +327,7 @@ public final class ComponentCodec {
         return new ComponentShipSnapshot(ship, records);
     }
 
-    private ComponentRecord readRecord(DataInputStream in, ShipKey ship, boolean includesOrigin)
+    private ComponentRecord readRecord(DataInputStream in, ShipKey ship, int version)
             throws IOException {
         try {
             ComponentKey key = new ComponentKey(in.readLong());
@@ -319,9 +339,12 @@ public final class ComponentCodec {
             ComponentOperatingState operatingState = operatingStateOf(in.readUnsignedByte());
             TickStamp changedAt = new TickStamp(in.readLong());
             ComponentCause cause = causeOf(in.readUnsignedByte());
-            ComponentOrigin origin = includesOrigin
+            ComponentOrigin origin = version >= 2
                     ? originOf(in.readUnsignedByte())
                     : originFromLegacyCause(cause);
+            ComponentGrade grade = version >= 3
+                    ? gradeOf(in.readUnsignedByte())
+                    : ComponentGrade.STANDARD;
             int extensionSchema = in.readInt();
             int extensionLength = in.readInt();
             if (extensionLength < 0 || extensionLength > in.available()) {
@@ -344,7 +367,8 @@ public final class ComponentCodec {
                     revision,
                     extension,
                     changedAt,
-                    cause);
+                    cause,
+                    grade);
         } catch (IllegalArgumentException e) {
             throw new CorruptComponentDataException("component record invariants failed", e);
         }
@@ -398,6 +422,11 @@ public final class ComponentCodec {
             throw new CorruptComponentDataException("unknown component origin ordinal " + ordinal);
         }
         return values[ordinal];
+    }
+
+    private static ComponentGrade gradeOf(int code) {
+        return ComponentGrade.fromWireCode(code).orElseThrow(
+                () -> new CorruptComponentDataException("unknown component class code " + code));
     }
 
     private static ComponentOrigin originFromLegacyCause(ComponentCause cause) {

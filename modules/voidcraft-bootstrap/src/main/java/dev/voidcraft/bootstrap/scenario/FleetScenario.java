@@ -47,11 +47,13 @@ import java.util.UUID;
  * runs down its centre line ({@link ScenarioHulls#corvette}), so a beam down its axis or across its
  * middle cuts it. The <i>Endeavour</i> is lost when her last warp core is. Both are read from
  * committed state; the scenario decides only when a corvette's gunner presses Fire.
+ *
+ * <p>The corvettes are light hulls (Issue #271, ADR-0070): light cores, a light turret and a light
+ * emitter. A light core is coolable at its whole declared output, so unlike every standard core in
+ * the other scenarios, a corvette's cores are not capped against #241. Its engineer is still
+ * seated at its Engineering console.
  */
 public final class FleetScenario implements ScenarioDefinition {
-
-    /** The target every warp core is capped at, below what one can shed (#241). */
-    static final int CORE_CAP_WATTS = 450;
 
     /** The fewest, the most, and the default number of corvettes. */
     static final ScenarioSize SIZE = new ScenarioSize("enemy ships", 1, 8, 5);
@@ -161,7 +163,6 @@ public final class FleetScenario implements ScenarioDefinition {
             String key = ScenarioShip.keyOf(name(i));
             steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, key + "-board", corvette,
                     EnumSet.of(CombatSteps.Station.TACTICAL, CombatSteps.Station.ENGINEERING)));
-            steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, key + "-cores", corvette, CORE_CAP_WATTS));
         }
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "claims", "scope who may hit whom",
                 r -> claims(r, endeavour, corvettes)));

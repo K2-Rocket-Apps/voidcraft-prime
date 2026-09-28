@@ -4,6 +4,7 @@ import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.ComponentTypeDescriptor;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.CapabilityId;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentTypeId;
 import java.util.Set;
 
@@ -28,17 +29,26 @@ public final class LauncherTypes {
     /** The block a placed magazine is. */
     public static final BlockTypeId MAGAZINE_BLOCK = new BlockTypeId("voidcraft", "launcher_magazine");
 
+    /**
+     * The classes launchers and magazines are built in (Issue #271): all three. A light launcher
+     * is a missile rack and a capital one a heavy torpedo tube; a magazine feeds only a launcher of
+     * its own class ({@link LauncherMagazineAssociationSystem}).
+     */
+    public static final Set<ComponentGrade> GRADES = ComponentGrade.all();
+
     private LauncherTypes() {
     }
 
     public static ComponentTypeDescriptor launcherDescriptor() {
         return ComponentTypeDescriptor.withRequiredExtension(
-                LAUNCHER_MOUNT, Set.of(LAUNCHER_CAPABILITY), new LauncherExtensionCodec());
+                LAUNCHER_MOUNT, Set.of(LAUNCHER_CAPABILITY), new LauncherExtensionCodec())
+                .withSupportedGrades(GRADES);
     }
 
     public static ComponentTypeDescriptor magazineDescriptor() {
         return ComponentTypeDescriptor.withRequiredExtension(
-                MAGAZINE, Set.of(MAGAZINE_CAPABILITY), new MagazineExtensionCodec());
+                MAGAZINE, Set.of(MAGAZINE_CAPABILITY), new MagazineExtensionCodec())
+                .withSupportedGrades(GRADES);
     }
 
     public static ComponentTypeCatalog catalog() {

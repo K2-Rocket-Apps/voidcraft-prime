@@ -588,12 +588,21 @@ public final class EwarSystem {
      * would be a ship that appears to be jamming with hardware it does not have.
      */
     private Optional<Resolved> resolve(ShipKey ship, ComponentRecord record) {
-        Optional<EwarEmitterTuning> tuning = tunings.apply(record.typeId());
+        // The type's hardware in the emitter's own class (Issue #271), applied on top of the
+        // lookup so a test's own hardware gets the same class scaling a shipped emitter does.
+        Optional<EwarEmitterTuning> tuning = tunings.apply(record.typeId())
+                .map(hardware -> hardware.inClass(record.grade()));
         if (tuning.isEmpty()) {
             return Optional.empty();
         }
         Optional<ComponentExtension> extension = record.extension();
         if (extension.isEmpty() || !(extension.get() instanceof EwarExtension emitter)) {
+            return Optional.empty();
+        }
+        if (!EwarTypes.modeSupported(record.typeId(), record.grade(), emitter.mode())) {
+            // A light jammer holding TARGETED, which only a hand-built record can: the command
+            // path refuses it (EwarModeHandler). It radiates nothing rather than a mode its class
+            // does not have, exactly as an emitter this catalog cannot name radiates nothing.
             return Optional.empty();
         }
         return Optional.of(new Resolved(

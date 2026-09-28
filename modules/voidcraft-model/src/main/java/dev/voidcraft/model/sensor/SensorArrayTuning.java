@@ -1,5 +1,8 @@
 package dev.voidcraft.model.sensor;
 
+import dev.voidcraft.model.component.ComponentGrade;
+import java.util.Objects;
+
 /**
  * The configured capability of one kind of sensor array, before damage, power, heat, or mode.
  *
@@ -79,5 +82,77 @@ public record SensorArrayTuning(
             throw new IllegalArgumentException(
                     "minimum health must be 0..1000 permille, got " + minimumHealthPermille);
         }
+    }
+
+    /**
+     * This hardware built in a class (Issue #271).
+     *
+     * <p>{@link ComponentGrade#STANDARD} is this tuning, unchanged. A light array reaches six
+     * tenths as far, holds half as many targets (at least one) and earns one tier less than the
+     * standard array at best (never less than {@link ScanTier#BASIC}: an array that can earn
+     * nothing is not a sensor). A capital array reaches half again as far and holds twice as many
+     * targets. Arc, cadence, analysis time, heat and draw are the hardware's own in every class,
+     * so every mode that is sustainable on the standard array is sustainable on its variants.
+     *
+     * @param grade the array's class
+     * @return the tuning that class runs
+     */
+    public SensorArrayTuning inClass(ComponentGrade grade) {
+        Objects.requireNonNull(grade, "grade");
+        return switch (grade) {
+            case STANDARD -> this;
+            case LIGHT -> new SensorArrayTuning(
+                    ComponentGrade.scale(baseRangeMetres, rangePermille(grade), 1),
+                    baseArcDegrees,
+                    bestTier == ScanTier.BASIC ? ScanTier.BASIC : bestTier.shallower(),
+                    baseRevisitIntervalTicks,
+                    ComponentGrade.scale(targetsPerArray, targetsPermille(grade), 1),
+                    deepScanTicks,
+                    heatPerSweep,
+                    coolingPerTick,
+                    heatLimit,
+                    powerDrawWatts,
+                    minimumHealthPermille);
+            case CAPITAL -> new SensorArrayTuning(
+                    ComponentGrade.scale(baseRangeMetres, rangePermille(grade), 1),
+                    baseArcDegrees,
+                    bestTier,
+                    baseRevisitIntervalTicks,
+                    ComponentGrade.scale(targetsPerArray, targetsPermille(grade), 1),
+                    deepScanTicks,
+                    heatPerSweep,
+                    coolingPerTick,
+                    heatLimit,
+                    powerDrawWatts,
+                    minimumHealthPermille);
+        };
+    }
+
+    /**
+     * How far an array of a class reaches, in thousandths of the standard array's reach.
+     *
+     * @param grade the class
+     * @return 600 light, 1000 standard, 1500 capital
+     */
+    public static int rangePermille(ComponentGrade grade) {
+        return switch (Objects.requireNonNull(grade, "grade")) {
+            case LIGHT -> 600;
+            case STANDARD -> 1000;
+            case CAPITAL -> 1500;
+        };
+    }
+
+    /**
+     * How many targets an array of a class holds, in thousandths of the standard array's count.
+     *
+     * @param grade the class
+     * @return 500 light, 1000 standard, 2000 capital
+     */
+    public static int targetsPermille(ComponentGrade grade) {
+        return switch (Objects.requireNonNull(grade, "grade")) {
+            case LIGHT -> 500;
+            case STANDARD -> 1000;
+            case CAPITAL -> 2000;
+        };
     }
 }
