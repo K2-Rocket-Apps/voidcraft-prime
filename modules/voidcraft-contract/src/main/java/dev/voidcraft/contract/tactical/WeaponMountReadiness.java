@@ -50,7 +50,8 @@ public record WeaponMountReadiness(
         TacticalReadinessProjection.requireHeat(heatPermille);
         TacticalReadinessProjection.requireSeconds(cooldownSeconds, "cooldownSeconds");
         if (blocking.filter(code -> code == WeaponFaultCode.OUT_OF_ARC
-                || code == WeaponFaultCode.WEAPON_UNKNOWN).isPresent()) {
+                || code == WeaponFaultCode.WEAPON_UNKNOWN
+                || code == WeaponFaultCode.OWN_HULL_IN_LINE).isPresent()) {
             throw new IllegalArgumentException(
                     "a readiness report cannot predict " + blocking.get() + "; it depends on the request");
         }

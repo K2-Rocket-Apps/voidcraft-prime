@@ -45,7 +45,12 @@ public interface WeaponShotObserver {
         /** Another ship's charged shield face, before any block. */
         FOREIGN_FIELD,
         /** Nothing: the mount was lost, or the ship had no frame, before the shot could be cast. */
-        LOST
+        LOST,
+        /**
+         * An own-hull-interlocked shot (Issue #272) whose line met its own hull first when it
+         * resolved: nothing was struck and nothing was submitted.
+         */
+        INTERLOCKED
     }
 
     /**

@@ -1,0 +1,336 @@
+package dev.voidcraft.domain.firecontrol;
+
+import dev.voidcraft.domain.weapon.OwnHullLine;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.firecontrol.AimMode;
+import dev.voidcraft.model.firecontrol.FireMount;
+import dev.voidcraft.model.firecontrol.FireRefusal;
+import dev.voidcraft.model.firecontrol.WeaponBank;
+import dev.voidcraft.model.launcher.LauncherExtension;
+import dev.voidcraft.model.launcher.LauncherPowerHeatMath;
+import dev.voidcraft.model.launcher.LauncherResult;
+import dev.voidcraft.model.launcher.LauncherState;
+import dev.voidcraft.model.launcher.LauncherTuning;
+import dev.voidcraft.model.launcher.MagazineExtension;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.weapon.WeaponExtension;
+import dev.voidcraft.model.weapon.WeaponPowerHeatMath;
+import dev.voidcraft.model.weapon.WeaponResult;
+import dev.voidcraft.model.weapon.WeaponState;
+import dev.voidcraft.model.weapon.WeaponTuning;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Decides which mounts one bank fire fires, and how each is aimed (Issue #272, ADR-0071).
+ *
+ * <p>Pure: it reads the candidate mounts it is handed, the seat's believed target point and a
+ * line-of-fire question, and returns a plan. It changes nothing and fires nothing; the bank-fire
+ * handler carries the plan out through the weapon and launcher systems, whose own checks still apply.
+ *
+ * <p>A mount fires only when every one of these holds, checked in this order — cheapest first, so a
+ * cooling mount is never traced — and the first that fails is the mount's refusal:
+ * <ol>
+ *   <li><b>operational</b>: not destroyed, disabled or inoperative ({@code MOUNT OFFLINE});</li>
+ *   <li><b>ready</b>: the fire path's own heat, cycle and charge maths, and for a launcher its magazine
+ *       ({@code NOT READY}, {@code NO CHARGE}, {@code OVERHEATED}, {@code MAGAZINE EMPTY} ...);</li>
+ *   <li><b>a target, where one is needed</b>: every mount under {@link AimMode#DESIGNATION}, and a
+ *       launcher under either mode, because its round steers by it ({@code NO TARGET DESIGNATED});</li>
+ *   <li><b>in arc</b>, under {@link AimMode#DESIGNATION}: the line from the mount to the believed
+ *       target within the mount's own arc — a phaser array's class arc, a turret's tolerance, a spinal
+ *       mount's axis — or, for a launcher, within {@value #TUBE_BEARING_DEGREES} degrees of its facing
+ *       ({@code NOT BEARING});</li>
+ *   <li><b>within the fan-out</b>: at most {@link #MAXIMUM_FAN_OUT} traces per command, so at most
+ *       that many mounts fire ({@code HELD});</li>
+ *   <li><b>a clear line</b>: the line the mount would fire along meets none of its own ship's blocks
+ *       ({@code OWN HULL IN LINE}).</li>
+ * </ol>
+ *
+ * <p>A phaser array or turret under {@link AimMode#DESIGNATION} is aimed along the line to the target;
+ * a spinal mount always along its axis, which is what its zero arc means; a launcher along its facing,
+ * its round steering to the named target from there. Under {@link AimMode#BORESIGHT} every mount fires
+ * along its own facing.
+ */
+public final class WeaponBankPlanner {
+
+    /** The most mounts one bank-fire command fans out to, and so the most lines it traces. */
+    public static final int MAXIMUM_FAN_OUT = 64;
+
+    /** How far off a tube's facing a target may lie and the tube still bear on it, in degrees. */
+    public static final int TUBE_BEARING_DEGREES = 45;
+
+    /**
+     * How far a launch's line is traced for the own-hull interlock, in metres. A round flies straight
+     * along its tube's facing until it arms and turns; it does not path-plan around its own ship after
+     * that (ADR-0071's stated limit), so the tube's own line out of the hull is the part that can be
+     * checked, and a salvo is the tubes whose bearing already points them clear.
+     */
+    public static final double LAUNCH_LINE_METRES = 96.0;
+
+    private WeaponBankPlanner() {
+    }
+
+    /** Whether one line from one mount is clear of its own ship: the own-hull interlock's question. */
+    @FunctionalInterface
+    public interface LineOfFire {
+
+        /**
+         * @param candidate the mount
+         * @param aim the line it would fire along, ship-local
+         * @return what the trace found
+         */
+        OwnHullLine.Verdict trace(Candidate candidate, ModelVector aim);
+    }
+
+    /**
+     * One mount a command named.
+     *
+     * @param key the mount
+     * @param mount which of the console's numberings it is slotted in
+     * @param slot its slot there, 0 when unknown
+     * @param bank its bank
+     * @param muzzle its cell centre, ship-local
+     * @param forward its placed forward, ship-local
+     * @param arcMilliDegrees how far off its forward it may aim; for a launcher, how far off it a target
+     *     may lie and the tube still bear
+     * @param rangeMetres how far its line is traced
+     * @param blocked why it cannot fire whatever the aim — offline or not ready — empty when it can
+     */
+    public record Candidate(
+            ComponentKey key,
+            FireMount mount,
+            int slot,
+            WeaponBank bank,
+            ModelPoint muzzle,
+            ModelVector forward,
+            int arcMilliDegrees,
+            double rangeMetres,
+            Optional<FireRefusal> blocked) {
+
+        public Candidate {
+            Objects.requireNonNull(key, "key");
+            Objects.requireNonNull(mount, "mount");
+            Objects.requireNonNull(bank, "bank");
+            Objects.requireNonNull(muzzle, "muzzle");
+            Objects.requireNonNull(forward, "forward");
+            Objects.requireNonNull(blocked, "blocked");
+            if (bank.family().mount() != mount) {
+                throw new IllegalArgumentException(
+                        "a " + bank.family() + " mount is slotted as " + bank.family().mount());
+            }
+            if (arcMilliDegrees < 0 || !(rangeMetres > 0.0) || forward.length() == 0.0) {
+                throw new IllegalArgumentException("a candidate needs an arc, a reach and a facing");
+            }
+        }
+
+        /** @return whether its round steers to a target, so it cannot fire without one */
+        public boolean guided() {
+            return mount == FireMount.LAUNCHER;
+        }
+    }
+
+    /**
+     * One shot the plan fires.
+     *
+     * @param candidate the mount
+     * @param aim the line it fires along, ship-local
+     */
+    public record Shot(Candidate candidate, ModelVector aim) {
+        public Shot {
+            Objects.requireNonNull(candidate, "candidate");
+            Objects.requireNonNull(aim, "aim");
+        }
+    }
+
+    /**
+     * One mount the plan does not fire, and why.
+     *
+     * @param candidate the mount
+     * @param reason why, in a gunner's words
+     */
+    public record Refusal(Candidate candidate, FireRefusal reason) {
+        public Refusal {
+            Objects.requireNonNull(candidate, "candidate");
+            Objects.requireNonNull(reason, "reason");
+        }
+    }
+
+    /**
+     * What one command does.
+     *
+     * @param shots the mounts it fires, in the order named
+     * @param refusals the mounts it does not, in the order named
+     * @param traces how many lines it traced, at most {@link #MAXIMUM_FAN_OUT}
+     */
+    public record Plan(List<Shot> shots, List<Refusal> refusals, int traces) {
+        public Plan {
+            shots = List.copyOf(Objects.requireNonNull(shots, "shots"));
+            refusals = List.copyOf(Objects.requireNonNull(refusals, "refusals"));
+        }
+    }
+
+    /**
+     * Plans one command.
+     *
+     * @param candidates the mounts the command named, in the order they should be considered
+     * @param target where the seat believes its designation is, ship-local; empty when it has none
+     * @param aim how the mounts are aimed
+     * @param line the own-hull question
+     * @return the plan
+     */
+    public static Plan plan(List<Candidate> candidates, Optional<ModelPoint> target, AimMode aim, LineOfFire line) {
+        Objects.requireNonNull(candidates, "candidates");
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(aim, "aim");
+        Objects.requireNonNull(line, "line");
+        List<Shot> shots = new ArrayList<>();
+        List<Refusal> refusals = new ArrayList<>();
+        int traces = 0;
+        for (Candidate candidate : candidates) {
+            if (candidate.blocked().isPresent()) {
+                refusals.add(new Refusal(candidate, candidate.blocked().orElseThrow()));
+                continue;
+            }
+            if (target.isEmpty() && (aim == AimMode.DESIGNATION || candidate.guided())) {
+                refusals.add(new Refusal(candidate, FireRefusal.NO_DESIGNATION));
+                continue;
+            }
+            ModelVector direction = candidate.forward();
+            if (aim == AimMode.DESIGNATION) {
+                ModelVector toTarget = target.orElseThrow().minus(candidate.muzzle());
+                if (toTarget.length() == 0.0
+                        || angleMilliDegrees(candidate.forward(), toTarget) > candidate.arcMilliDegrees()) {
+                    refusals.add(new Refusal(candidate, FireRefusal.NOT_BEARING));
+                    continue;
+                }
+                // A turreted mount — a phaser array or a beam turret — is laid on the target; a spinal
+                // mount and a tube fire along their facing, which the bearing check just put on it.
+                if (!candidate.guided() && candidate.arcMilliDegrees() > 0) {
+                    direction = toTarget;
+                }
+            }
+            if (traces >= MAXIMUM_FAN_OUT) {
+                refusals.add(new Refusal(candidate, FireRefusal.FAN_OUT_LIMIT));
+                continue;
+            }
+            traces++;
+            if (!line.trace(candidate, direction).clear()) {
+                refusals.add(new Refusal(candidate, FireRefusal.OWN_HULL_IN_LINE));
+                continue;
+            }
+            shots.add(new Shot(candidate, direction));
+        }
+        return new Plan(shots, refusals, traces);
+    }
+
+    /**
+     * One energy-weapon mount as a candidate: its bank, arc and reach from its class's tuning, and
+     * whether the fire path's own maths would refuse it now.
+     *
+     * @param record the mount's committed record; must carry a weapon extension
+     * @param bank its bank
+     * @param slot its W slot, 0 when unknown
+     * @return the candidate
+     */
+    public static Candidate weapon(ComponentRecord record, WeaponBank bank, int slot) {
+        Objects.requireNonNull(record, "record");
+        WeaponExtension extension = (WeaponExtension) record.extension().orElseThrow(
+                () -> new IllegalArgumentException(record.key() + " carries no weapon extension"));
+        WeaponTuning tuning = WeaponTuning.forKind(extension.kind(), record.grade());
+        Optional<FireRefusal> blocked;
+        if (!operational(record.operatingState())) {
+            blocked = Optional.of(FireRefusal.INOPERATIVE);
+        } else {
+            WeaponResult<WeaponState> attempt = WeaponPowerHeatMath.fire(extension.state(), tuning);
+            blocked = attempt.isAvailable()
+                    ? Optional.empty()
+                    : Optional.of(switch (attempt.fault().orElseThrow().code()) {
+                        case ON_COOLDOWN -> FireRefusal.COOLDOWN;
+                        case INSUFFICIENT_CHARGE -> FireRefusal.NO_CHARGE;
+                        case OVERHEATED -> FireRefusal.OVERHEATED;
+                        case INOPERATIVE -> FireRefusal.INOPERATIVE;
+                        case WEAPON_UNKNOWN -> FireRefusal.MOUNT_UNAVAILABLE;
+                        case OUT_OF_ARC -> FireRefusal.OUT_OF_ARC;
+                        case OWN_HULL_IN_LINE -> FireRefusal.OWN_HULL_IN_LINE;
+                    });
+        }
+        return new Candidate(record.key(), FireMount.WEAPON, slot, bank, record.placement().cell().centreInModel(),
+                record.placement().forward(), tuning.arcToleranceMilliDegrees(), tuning.maxRangeCells(), blocked);
+    }
+
+    /**
+     * One launcher as a candidate, with the magazine feeding it: whether the launch path's own checks,
+     * in its own order, would refuse it now.
+     *
+     * @param record the launcher's committed record; must carry a launcher extension
+     * @param magazine the magazine feeding it, when one does
+     * @param bank its bank
+     * @param slot its L slot, 0 when unknown
+     * @return the candidate
+     */
+    public static Candidate launcher(ComponentRecord record, Optional<ComponentRecord> magazine, WeaponBank bank,
+            int slot) {
+        Objects.requireNonNull(record, "record");
+        Objects.requireNonNull(magazine, "magazine");
+        LauncherExtension extension = (LauncherExtension) record.extension().orElseThrow(
+                () -> new IllegalArgumentException(record.key() + " carries no launcher extension"));
+        return new Candidate(record.key(), FireMount.LAUNCHER, slot, bank, record.placement().cell().centreInModel(),
+                record.placement().forward(), TUBE_BEARING_DEGREES * 1000, LAUNCH_LINE_METRES,
+                launcherBlocked(record, extension, magazine));
+    }
+
+    private static Optional<FireRefusal> launcherBlocked(
+            ComponentRecord record, LauncherExtension extension, Optional<ComponentRecord> magazine) {
+        if (!operational(record.operatingState())) {
+            return Optional.of(FireRefusal.INOPERATIVE);
+        }
+        if (!LauncherTuning.chambers(extension.chamberedKind(), record.grade())) {
+            return Optional.of(FireRefusal.REJECTED);
+        }
+        LauncherTuning tuning = LauncherTuning.forKind(extension.chamberedKind(), record.grade());
+        LauncherResult<LauncherState> attempt = LauncherPowerHeatMath.launch(extension.state(), tuning);
+        if (!attempt.isAvailable()) {
+            return Optional.of(switch (attempt.fault().orElseThrow().code()) {
+                case ON_COOLDOWN -> FireRefusal.COOLDOWN;
+                case OVERHEATED -> FireRefusal.OVERHEATED;
+                default -> FireRefusal.INOPERATIVE;
+            });
+        }
+        if (magazine.isEmpty()
+                || !(magazine.orElseThrow().extension().orElse(null) instanceof MagazineExtension loaded)) {
+            return Optional.of(FireRefusal.NO_MAGAZINE);
+        }
+        if (!operational(magazine.orElseThrow().operatingState())) {
+            return Optional.of(FireRefusal.INOPERATIVE);
+        }
+        if (!LauncherTuning.chambers(loaded.loadedKind(), record.grade())) {
+            return Optional.of(FireRefusal.REJECTED);
+        }
+        if (loaded.state().roundsLoaded() == 0) {
+            return Optional.of(FireRefusal.MAGAZINE_EMPTY);
+        }
+        return Optional.empty();
+    }
+
+    private static boolean operational(ComponentOperatingState state) {
+        return state == ComponentOperatingState.OPERATIONAL || state == ComponentOperatingState.DEGRADED;
+    }
+
+    /**
+     * The angle between two ship-local directions, in thousandths of a degree: the measure the weapon
+     * and launcher systems' own arc checks use.
+     *
+     * @param a one direction, not zero
+     * @param b the other, not zero
+     * @return the angle
+     */
+    public static double angleMilliDegrees(ModelVector a, ModelVector b) {
+        double cos = a.dot(b) / (a.length() * b.length());
+        return Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, cos)))) * 1000.0;
+    }
+}

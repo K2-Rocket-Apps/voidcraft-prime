@@ -186,6 +186,8 @@ class WeaponFireHandlerTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TARGETING_SELECT));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.EWAR_SET_MODE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TARGETING_RELEASE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.WEAPON_REQUEST_BANK_FIRE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.POINT_DEFENSE_SET_MODE_ALL));
         // This suite never submits a launcher or point-defense command; both real handlers exist
         // only to satisfy start()'s "every declared kind has a handler" invariant now that
         // Issue #26 registers those two kinds too, exactly as the shield handlers do above for

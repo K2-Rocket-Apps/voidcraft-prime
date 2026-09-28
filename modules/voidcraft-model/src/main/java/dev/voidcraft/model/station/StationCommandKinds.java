@@ -172,6 +172,25 @@ public final class StationCommandKinds {
             "voidcraft", "targeting.release_target", CommandDomain.WEAPONS,
             CommandDisposition.DESIRED_STATE);
 
+    /**
+     * A bank fire (Issue #272, ADR-0071): one command that fans out, on the server, to every mount a
+     * {@code BankSelector} names on the commanding ship — at most 64 — firing each that is ready, in
+     * arc and has a clear line. Tactical's WEAPONS-domain action, aimed at the commanding ship itself
+     * ({@link CommandTarget.OnShip} naming the envelope's own ship): the command is about the whole
+     * hull's armament, not one mount.
+     */
+    public static final StationCommandKind WEAPON_REQUEST_BANK_FIRE = new StationCommandKind(
+            "voidcraft", "weapon.request_bank_fire", CommandDomain.WEAPONS, CommandDisposition.ACTION);
+
+    /**
+     * Every point-defense mount's engagement mode at once (Issue #272): Tactical's "PD AUTO ALL" and
+     * "PD OFF ALL". Desired state on the commanding ship, like the one-mount kind it widens: a newer
+     * whole-ship mode supersedes an undrained older one.
+     */
+    public static final StationCommandKind POINT_DEFENSE_SET_MODE_ALL = new StationCommandKind(
+            "voidcraft", "pointdefense.set_mode_all", CommandDomain.WEAPONS,
+            CommandDisposition.DESIRED_STATE);
+
     private StationCommandKinds() {
     }
 
@@ -204,6 +223,8 @@ public final class StationCommandKinds {
                 SENSOR_SET_MODE,
                 TARGETING_SELECT,
                 EWAR_SET_MODE,
-                TARGETING_RELEASE);
+                TARGETING_RELEASE,
+                WEAPON_REQUEST_BANK_FIRE,
+                POINT_DEFENSE_SET_MODE_ALL);
     }
 }
