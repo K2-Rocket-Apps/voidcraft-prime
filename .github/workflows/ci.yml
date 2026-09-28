@@ -353,8 +353,13 @@ jobs:
       !cancelled() && needs.build.result == 'success' &&
       needs.dedicated-server-smoke.result == 'success' &&
       needs.hull-client-evidence.result == 'success' &&
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        )
+      )
     # The live harness starts a real dedicated server and client of its own. Keep it after the
     # other client capture so this one shared VM never has two Minecraft processes competing for
     # graphics, ports, or the persistent Gradle cache.
