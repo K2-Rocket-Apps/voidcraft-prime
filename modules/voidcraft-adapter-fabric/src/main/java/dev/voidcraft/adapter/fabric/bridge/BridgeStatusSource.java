@@ -3,7 +3,9 @@ package dev.voidcraft.adapter.fabric.bridge;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
-import dev.voidcraft.model.viewscreen.ViewscreenCameraStatus;
+import dev.voidcraft.model.viewscreen.ViewerSelection;
+import dev.voidcraft.model.viewscreen.ViewerStatus;
+import dev.voidcraft.model.viewscreen.ViewscreenFeed;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationRole;
 import java.util.Optional;
@@ -75,18 +77,31 @@ public interface BridgeStatusSource {
     Optional<int[]> viewportStatus(ShipKey ship);
 
     /**
-     * Resolves the selected exterior camera for one physical viewscreen.
+     * Resolves what one physical viewscreen shows: the ship's main viewer and the camera its view is
+     * taken from (ADR-0078 D4).
      *
      * <p>The block entity first resolves its own ship and ship-local cell through
      * {@code StationGateway.siteOfPlacedBlock}; this callback then only searches that ship's
-     * server-authoritative camera index. A client never supplies or resolves this relationship.
+     * server-authoritative camera index and its one viewer selection. A client never supplies or
+     * resolves either. When this run holds no selection for the ship yet and the tile saved one, the
+     * saved selection is restored first, so a restart does not change what the screen shows.
      *
      * @param ship owning viewscreen ship
      * @param viewscreenCell viewscreen's ship-local cell
-     * @param linkedCamera component key persisted by the viewscreen, or zero before first bind
-     * @return current camera link and signal state
+     * @param saved the selection the tile last showed and saved, empty for none
+     * @return the viewer and its camera
      */
-    ViewscreenCameraStatus viewscreenStatus(ShipKey ship, BlockCell viewscreenCell, long linkedCamera);
+    ViewscreenFeed viewscreenFeed(ShipKey ship, BlockCell viewscreenCell, Optional<ViewerSelection> saved);
+
+    /**
+     * The ship's main viewer as a console shows it (ADR-0078 D4): what it shows, tracking and zoom, and
+     * what each hull sector's cameras can show. Carried on every console's status words, so any console
+     * page can host the viewer's controls.
+     *
+     * @param ship the ship
+     * @return the viewer's status
+     */
+    ViewerStatus viewerStatus(ShipKey ship);
 
     /**
      * The weapon mount Tactical's console fires, for a ship with more than one.

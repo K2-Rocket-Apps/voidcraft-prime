@@ -27,9 +27,10 @@ import java.util.Optional;
  * @param chips the status chips down the left, one per mode after the overview, empty when dropped
  * @param card the mode card on the right, when it is shown
  * @param tabs the mode tabs along the bottom, one per mode
+ * @param viewerTab the Viewer page's tab, after the modes' (ADR-0078 D8)
  */
 public record SystemsDisplayLayout(Rect panel, Rect titleBar, Rect viewport, Rect stage, List<Rect> chips,
-        Optional<Rect> card, List<Rect> tabs) {
+        Optional<Rect> card, List<Rect> tabs, Rect viewerTab) {
 
     /** The title bar's height. */
     public static final int TITLE_BAR = 20;
@@ -61,6 +62,7 @@ public record SystemsDisplayLayout(Rect panel, Rect titleBar, Rect viewport, Rec
         chips = List.copyOf(chips);
         tabs = List.copyOf(tabs);
         Objects.requireNonNull(card, "card");
+        Objects.requireNonNull(viewerTab, "viewerTab");
     }
 
     /**
@@ -132,7 +134,9 @@ public record SystemsDisplayLayout(Rect panel, Rect titleBar, Rect viewport, Rec
         Rect titleBar = new Rect(left, top, width, barHeight);
         int tabHeight = Math.min(TAB_ROW, Math.max(0, height - barHeight));
         int tabTop = top + height - tabHeight - (height - barHeight - tabHeight >= 3 ? 3 : 0);
-        List<Rect> tabs = tabs(left, tabTop, width, tabHeight);
+        List<Rect> all = tabs(left, tabTop, width, tabHeight);
+        List<Rect> tabs = all.subList(0, SystemsDisplayMode.values().length);
+        Rect viewerTab = all.get(all.size() - 1);
 
         int viewTop = top + barHeight;
         int viewHeight = Math.max(1, tabTop - 1 - viewTop);
@@ -167,11 +171,12 @@ public record SystemsDisplayLayout(Rect panel, Rect titleBar, Rect viewport, Rec
         }
         Rect stage = clampInto(new Rect(stageLeft, viewport.y() + 1, Math.max(1, stageRight - stageLeft),
                 Math.max(1, viewport.height() - 2)), viewport);
-        return new SystemsDisplayLayout(panel, titleBar, viewport, stage, chips, card, tabs);
+        return new SystemsDisplayLayout(panel, titleBar, viewport, stage, chips, card, tabs, viewerTab);
     }
 
+    /** Every tab: one per mode, then the Viewer page's. */
     private static List<Rect> tabs(int left, int top, int width, int height) {
-        int count = SystemsDisplayMode.values().length;
+        int count = SystemsDisplayMode.values().length + 1;
         int margin = width >= count * 12 + 2 * MARGIN ? MARGIN : 0;
         int total = width - 2 * margin;
         List<Rect> tabs = new ArrayList<>();

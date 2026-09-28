@@ -216,7 +216,8 @@ final class ScenarioHarness {
             ScenarioHulls.ENGINEERING_CONSOLE, StationRoles.ENGINEERING,
             ScenarioHulls.DAMAGE_CONTROL_CONSOLE, StationRoles.DAMAGE_CONTROL,
             EndeavourHull.SCIENCE_CONSOLE, StationRoles.SCIENCE,
-            EndeavourHull.CAPTAIN_CONSOLE, StationRoles.CAPTAIN);
+            EndeavourHull.CAPTAIN_CONSOLE, StationRoles.CAPTAIN,
+            EndeavourHull.VIEWSCREEN_CONSOLE, StationRoles.VIEWSCREEN);
 
     static final Map<StationRole, ControlSharing> SHARING = Map.of(
             StationRoles.HELM, ControlSharing.EXCLUSIVE,
@@ -224,7 +225,8 @@ final class ScenarioHarness {
             StationRoles.ENGINEERING, ControlSharing.SHARED,
             StationRoles.DAMAGE_CONTROL, ControlSharing.SHARED,
             StationRoles.SCIENCE, ControlSharing.SHARED,
-            StationRoles.CAPTAIN, ControlSharing.EXCLUSIVE);
+            StationRoles.CAPTAIN, ControlSharing.EXCLUSIVE,
+            StationRoles.VIEWSCREEN, ControlSharing.SHARED);
 
     /**
      * Nobody stands in a scenario's ships: the crews hold server seats and have no bodies, so there
@@ -254,6 +256,9 @@ final class ScenarioHarness {
             };
 
     final FakeShipWorld world = new FakeShipWorld();
+    /** The main viewer's per-ship selections, as the live server composes them (ADR-0078). */
+    final dev.voidcraft.domain.viewscreen.ViewerSelectionBook viewerSelections =
+            new dev.voidcraft.domain.viewscreen.ViewerSelectionBook();
     final BoundedCausalJournal journal = new BoundedCausalJournal(CausalJournalLimits.patrol());
     final ComponentRegistry registry;
     final IncrementalComponentDiscovery discovery;
@@ -576,6 +581,7 @@ final class ScenarioHarness {
                 ObserverDirectory.ofLedger(knowledge), targetSolutions, targetDesignations));
         stationBus.register(new EwarModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetReleaseHandler(ObserverDirectory.ofLedger(knowledge), targetDesignations));
+        stationBus.register(new dev.voidcraft.domain.station.ViewerRequestHandler(viewerSelections));
         stationBus.start();
         SensorObserverSync observers = new SensorObserverSync(
                 knowledge, stationProtocol, world.directory(), SharePolicy.CREW);
@@ -611,7 +617,7 @@ final class ScenarioHarness {
                 ship -> InterferenceBand.NONE), () -> world.tick().tick());
         bridgeAlerts = bridgeAlertEntries.withConditionLevel(shipConditions::level);
         bridgeStatus = new BridgeStatusSourceImpl(reactors, helm, registry, bridgeAlerts,
-                HullCameraPowerPort.ofAllocation(allocation), knowledge, targetDesignations);
+                HullCameraPowerPort.ofAllocation(allocation), knowledge, targetDesignations, viewerSelections);
         alertConditions = new ShipAlertConditions(shipConditions);
 
         systems = new ScenarioSystems(

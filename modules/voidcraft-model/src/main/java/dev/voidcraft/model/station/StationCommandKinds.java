@@ -172,6 +172,14 @@ public final class StationCommandKinds {
             "voidcraft", "targeting.release_target", CommandDomain.WEAPONS,
             CommandDisposition.DESIRED_STATE);
 
+    /**
+     * One press on the main viewer's controls (ADR-0078 D3): show a sector or the chase view, track,
+     * zoom, reset. An action, not desired state: two zoom steps pressed in one tick are two steps, and
+     * coalescing them would lose one.
+     */
+    public static final StationCommandKind VIEWSCREEN_REQUEST_VIEW = new StationCommandKind(
+            "voidcraft", "viewscreen.request_view", CommandDomain.VIEWSCREEN, CommandDisposition.ACTION);
+
     private StationCommandKinds() {
     }
 
@@ -204,6 +212,7 @@ public final class StationCommandKinds {
                 SENSOR_SET_MODE,
                 TARGETING_SELECT,
                 EWAR_SET_MODE,
-                TARGETING_RELEASE);
+                TARGETING_RELEASE,
+                VIEWSCREEN_REQUEST_VIEW);
     }
 }

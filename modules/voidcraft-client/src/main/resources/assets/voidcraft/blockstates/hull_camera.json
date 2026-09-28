@@ -3,6 +3,8 @@
     { "when": { "facing": "north" }, "apply": { "model": "voidcraft:block/hull_camera" } },
     { "when": { "facing": "east" }, "apply": { "model": "voidcraft:block/hull_camera", "y": 90 } },
     { "when": { "facing": "south" }, "apply": { "model": "voidcraft:block/hull_camera", "y": 180 } },
-    { "when": { "facing": "west" }, "apply": { "model": "voidcraft:block/hull_camera", "y": 270 } }
+    { "when": { "facing": "west" }, "apply": { "model": "voidcraft:block/hull_camera", "y": 270 } },
+    { "when": { "facing": "up" }, "apply": { "model": "voidcraft:block/hull_camera_vertical" } },
+    { "when": { "facing": "down" }, "apply": { "model": "voidcraft:block/hull_camera_vertical", "x": 180 } }
   ]
 }

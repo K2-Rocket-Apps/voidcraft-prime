@@ -33,5 +33,12 @@ public enum CommandDomain {
     NAVIGATION,
 
     /** Repair, bulkheads, and damage response. Extension contract; no kind yet. */
-    DAMAGE_CONTROL
+    DAMAGE_CONTROL,
+
+    /**
+     * The bridge's shared main viewer: which hull camera it shows, whether it tracks, how far it is
+     * zoomed (ADR-0078 D3). Every bridge role holds it, because the screen is on the wall for the whole
+     * bridge; a request still needs the requesting seat's own lease.
+     */
+    VIEWSCREEN
 }

@@ -43,6 +43,15 @@ class SystemsDisplayLayoutTest {
                         assertFalse(tabs.get(i).overlaps(layout.viewport()), at + " tab over the hologram");
                     }
                 }
+                // ADR-0078 D8: the Captain's Viewer page has its own tab, after the modes' and clear of them.
+                Rect viewerTab = layout.viewerTab();
+                if (viewerTab.width() > 0 && viewerTab.height() > 0) {
+                    assertTrue(viewerTab.within(panel), at + " viewer tab " + viewerTab);
+                    assertTrue(viewerTab.x() >= tabs.get(tabs.size() - 1).right(), at + " viewer tab after the modes");
+                    if (layout.viewport().height() > 1) {
+                        assertFalse(viewerTab.overlaps(layout.viewport()), at + " viewer tab over the hologram");
+                    }
+                }
                 for (Rect chip : layout.chips()) {
                     assertTrue(chip.within(layout.viewport()), at + " chip " + chip);
                     layout.card().ifPresent(card -> assertFalse(chip.overlaps(card), at + " chip over card"));

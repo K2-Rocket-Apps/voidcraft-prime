@@ -125,6 +125,93 @@ class ViewscreenOverlayProjectionTest {
         assertTrue(point.depth() < 0.0);
     }
 
+    @Test
+    @DisplayName("ADR-0078: all six hull views, the chase view and a tracked view project as the world pass draws")
+    void everyViewerPoseMatchesTheWorldPass() {
+        Matrix4d[] attitudes = {
+            new Matrix4d().translation(40.0, 70.0, -40.0),
+            new Matrix4d().translation(-30.0, 64.0, 12.0).rotateY(Math.toRadians(135.0)).rotateX(Math.toRadians(20.0)),
+            new Matrix4d().translation(5.0, 80.0, 5.0).rotateZ(Math.toRadians(70.0)).rotateY(Math.toRadians(-30.0)),
+        };
+        dev.voidcraft.model.space.BlockRegion extent = dev.voidcraft.model.space.BlockRegion.between(
+                new BlockCell(-12, 0, -16), new BlockCell(12, 8, 26));
+        int checked = 0;
+        for (Matrix4d shipToWorld : attitudes) {
+            java.util.List<ViewscreenPose> poses = new java.util.ArrayList<>();
+            for (dev.voidcraft.model.space.BlockFacing facing : dev.voidcraft.model.space.BlockFacing.values()) {
+                poses.add(ViewscreenPose.from(shipToWorld, new BlockCell(1, 4, 20), facing));
+            }
+            poses.add(ViewscreenPose.chase(shipToWorld, extent));
+            Vector3d contact = shipToWorld.transformPosition(new Vector3d(300.0, 40.0, 900.0));
+            poses.add(ViewscreenPose.chaseToward(shipToWorld, extent, contact.x, contact.y, contact.z));
+            ViewscreenPose bow = ViewscreenPose.from(shipToWorld, new BlockCell(0, 4, 26),
+                    dev.voidcraft.model.space.BlockFacing.SOUTH);
+            poses.add(bow.aimedAt(contact.x, contact.y, contact.z, ViewscreenPose.TRACK_GIMBAL_DEGREES));
+            for (ViewscreenPose pose : poses) {
+                assertEquals(0.0, pose.forward().x() * pose.up().x() + pose.forward().y() * pose.up().y()
+                        + pose.forward().z() * pose.up().z(), 1e-9, "the axes are square");
+                for (int zoom = ViewZoom.minimum(); zoom <= ViewZoom.maximum(); zoom *= 2) {
+                    double fov = ViewZoom.fovDegrees(ViewscreenPose.VERTICAL_FOV_DEGREES, zoom);
+                    double spread = 50.0 / zoom;
+                    for (double[] local : new double[][] {{0, 0}, {spread, spread / 3}, {-spread / 2, -spread}}) {
+                        Vector3d world = ahead(pose, 400.0, local[0], local[1]);
+                        double[] pass = worldPassPixel(pose, fov, world);
+                        ViewProjection.ViewPoint point = new ViewProjection.ViewPoint();
+                        assertTrue(ViewProjection.toView(pose.overlayView(fov, OVERLAY_WIDTH, OVERLAY_HEIGHT),
+                                world.x, world.y, world.z, point));
+                        double scale = IMAGE_WIDTH / (double) OVERLAY_WIDTH;
+                        assertEquals(pass[0], point.screenX() * scale, 0.5, pose + " x at zoom " + zoom);
+                        assertEquals(pass[1], point.screenY() * scale, 0.5, pose + " y at zoom " + zoom);
+                        checked++;
+                    }
+                }
+            }
+        }
+        assertEquals(3 * 9 * 4 * 3, checked);
+    }
+
+    @Test
+    @DisplayName("tracking centres a contact inside the gimbal and stops at the gimbal outside it")
+    void trackingTurnsAsFarAsTheGimbal() {
+        ViewscreenPose bow = ViewscreenPose.from(new Matrix4d(), new BlockCell(0, 0, 0),
+                dev.voidcraft.model.space.BlockFacing.SOUTH);
+        Vector3d inside = ahead(bow, 500.0, 200.0, 80.0);
+        ViewscreenPose centred = bow.aimedAt(inside.x, inside.y, inside.z, ViewscreenPose.TRACK_GIMBAL_DEGREES);
+        assertEquals(0.0, centred.offAxisDegrees(inside.x, inside.y, inside.z), 1e-6, "inside the gimbal: centred");
+        Vector3d outside = ahead(bow, 100.0, 400.0, 0.0);
+        double off = bow.offAxisDegrees(outside.x, outside.y, outside.z);
+        assertTrue(off > ViewscreenPose.TRACK_GIMBAL_DEGREES, "the test's point is beyond the gimbal: " + off);
+        ViewscreenPose held = bow.aimedAt(outside.x, outside.y, outside.z, ViewscreenPose.TRACK_GIMBAL_DEGREES);
+        assertEquals(ViewscreenPose.TRACK_GIMBAL_DEGREES, bow.offAxisDegrees(
+                bow.eye().x() + held.forward().x(), bow.eye().y() + held.forward().y(),
+                bow.eye().z() + held.forward().z()), 1e-6, "turned exactly as far as the mount goes");
+        assertEquals(off - ViewscreenPose.TRACK_GIMBAL_DEGREES, held.offAxisDegrees(outside.x, outside.y, outside.z),
+                1e-6, "and toward the contact");
+        assertEquals(bow.eye(), held.eye(), "tracking turns the view; the camera does not move");
+    }
+
+    @Test
+    @DisplayName("the chase view keeps the whole ship in the picture and puts a tracked contact in its centre")
+    void theChaseViewFramesTheShip() {
+        dev.voidcraft.model.space.BlockRegion extent = dev.voidcraft.model.space.BlockRegion.between(
+                new BlockCell(-12, 0, -16), new BlockCell(12, 8, 26));
+        Matrix4d shipToWorld = new Matrix4d().translation(0.0, 70.0, 0.0).rotateY(Math.toRadians(63.0));
+        ViewscreenPose chase = ViewscreenPose.chase(shipToWorld, extent);
+        ViewPose view = chase.overlayView(ViewscreenPose.VERTICAL_FOV_DEGREES, OVERLAY_WIDTH, OVERLAY_HEIGHT);
+        for (int corner = 0; corner < 8; corner++) {
+            Vector3d local = new Vector3d((corner & 1) == 0 ? -12 : 13, (corner & 2) == 0 ? 0 : 9,
+                    (corner & 4) == 0 ? -16 : 27);
+            Vector3d world = shipToWorld.transformPosition(local);
+            ViewProjection.ViewPoint point = new ViewProjection.ViewPoint();
+            assertTrue(ViewProjection.toView(view, world.x, world.y, world.z, point), "corner " + corner);
+            assertTrue(point.screenX() >= 0 && point.screenX() <= OVERLAY_WIDTH
+                    && point.screenY() >= 0 && point.screenY() <= OVERLAY_HEIGHT, "corner " + corner + " in frame");
+        }
+        Vector3d contact = shipToWorld.transformPosition(new Vector3d(-400.0, 90.0, -300.0));
+        ViewscreenPose toward = ViewscreenPose.chaseToward(shipToWorld, extent, contact.x, contact.y, contact.z);
+        assertEquals(0.0, toward.offAxisDegrees(contact.x, contact.y, contact.z), 1e-6, "the contact is centred");
+    }
+
     /** A world point {@code forwardMetres} ahead of the camera, offset right and up in its own axes. */
     private static Vector3d ahead(ViewscreenPose pose, double forwardMetres, double rightMetres, double upMetres) {
         Vector3d forward = new Vector3d(pose.forward().x(), pose.forward().y(), pose.forward().z());

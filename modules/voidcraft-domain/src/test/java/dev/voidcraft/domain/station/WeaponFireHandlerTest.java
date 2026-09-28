@@ -199,6 +199,7 @@ class WeaponFireHandlerTest {
                 new dev.voidcraft.domain.pointdefense.PointDefenseSystem(
                         components, allocation, projectiles, ports);
         bus.register(new PointDefenseModeHandler(components, pointDefense));
+        bus.register(new ViewerRequestHandler(new dev.voidcraft.domain.viewscreen.ViewerSelectionBook()));
         bus.start();
 
         protocol.observe(handle);

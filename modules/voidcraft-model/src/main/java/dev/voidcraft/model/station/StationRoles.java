@@ -29,15 +29,21 @@ public final class StationRoles {
     /** Repair, bulkheads, and breach response. */
     public static final StationRole DAMAGE_CONTROL = new StationRole("voidcraft", "damage_control");
 
+    /**
+     * The main viewer's own console (ADR-0078): which camera the bridge's shared screen shows. It holds
+     * nothing but {@link CommandDomain#VIEWSCREEN}.
+     */
+    public static final StationRole VIEWSCREEN = new StationRole("voidcraft", "viewscreen");
+
     private StationRoles() {
     }
 
     /**
      * The built-in roles, in bridge order.
      *
-     * @return the six roles this issue ships
+     * @return the six roles Issue #18 ships, and the viewer's console ADR-0078 adds
      */
     public static List<StationRole> builtIn() {
-        return List.of(CAPTAIN, HELM, TACTICAL, ENGINEERING, SCIENCE, DAMAGE_CONTROL);
+        return List.of(CAPTAIN, HELM, TACTICAL, ENGINEERING, SCIENCE, DAMAGE_CONTROL, VIEWSCREEN);
     }
 }

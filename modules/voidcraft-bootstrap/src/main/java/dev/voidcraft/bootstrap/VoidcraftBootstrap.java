@@ -167,6 +167,8 @@ import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.station.ShieldAllocationHandler;
 import dev.voidcraft.domain.station.ShieldColourHandler;
+import dev.voidcraft.domain.station.ViewerRequestHandler;
+import dev.voidcraft.domain.viewscreen.ViewerSelectionBook;
 import dev.voidcraft.domain.station.ShieldFrequencyHandler;
 import dev.voidcraft.domain.station.ShieldOverchargeHandler;
 import dev.voidcraft.domain.station.ShieldReinforcementHandler;
@@ -1023,6 +1025,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new EwarModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetReleaseHandler(
                 ObserverDirectory.ofLedger(knowledge), targetDesignations));
+        // The main viewer's one selection per ship (ADR-0078): written by a seated officer's press
+        // through this pipeline, read by every screen and console, forgotten when the ship retires.
+        ViewerSelectionBook viewerSelections = new ViewerSelectionBook();
+        ships.lifecycle().addLifecycleListener(viewerSelections);
+        stationBus.register(new ViewerRequestHandler(viewerSelections));
         stationBus.start();
         // Observers are reconciled against open station sessions every tick, and retiring one has
         // to clear every store keyed by it — not only the ledger. Both of these are server-side
@@ -1078,7 +1085,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 bridgeAlerts,
                 HullCameraPowerPort.ofAllocation(allocation),
                 knowledge,
-                targetDesignations);
+                targetDesignations,
+                viewerSelections);
         BridgeStationBridge.install(stationGateway, bridgeStatus);
         BridgeStationBridge.installClock(clock);
         // The orientation dialog measures reach to where a ship's block is now, through her live frame,

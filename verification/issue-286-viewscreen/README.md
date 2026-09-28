@@ -1,0 +1,59 @@
+# One-click external views and lock-on v2 — real-client capture harness
+
+Evidence harness for [ADR-0078](../../docs/decisions/0078-one-click-external-views-and-lock-on-overlay-v2.md)
+(Issues #284 and #286).
+
+```
+JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 verification/issue-286-viewscreen/capture.sh [output-dir]
+```
+
+**Status: written, not yet run.** It was added with the change while no development client could be
+launched on the build machine, so there are no captures, `audit.txt` or `frames.txt` beside it yet. The
+first run's output belongs in this directory, with the host it ran on.
+
+It copies `ViewerTour.java.txt` into the client source tree (package
+`dev.voidcraft.adapter.fabric.client.viewscreen`, so it can read the render-target pool's counters), adds
+its `register()` call to the client bootstrap, runs a development client (under `xvfb-run` when there is
+no display), and puts both files back as they were, whatever happened. Screenshots, `client.log`,
+`shots.txt`, `audit.txt` and `frames.txt` go to the output directory (default
+`build/reports/issue-286-viewscreen/`). Do not run Gradle in the main tree while it runs.
+
+## What it does, and what each frame should show
+
+The client creates a superflat world and types `/voidcraftdev scenario sandbox`. Consoles are opened with
+`MultiPlayerGameMode.useItemOn` and keys pressed with `handleInventoryButtonClick` — the two calls a
+right-click and a mouse click make — so every press travels the station pipeline as a player's does.
+
+| Frame | What happened first | What it should show |
+|---|---|---|
+| `01-endeavour-six-cameras` | the camera outside her port bow | the hull with its cameras on the nose, port rim, spine |
+| `02-viewer-console` | right-click the viewscreen console at `(2, 2, 12)` | the rose of keys, every view key live, FWD lit, the preview showing the bow camera |
+| `03-viewer-fwd` … `03-viewer-chase` | each view key in turn | that key lit, the heading and preview changing to that view; UP with the stern at the top, DOWN with the bow; CHASE from behind and above her |
+| `04-viewer-hotkey-3-port` | typing `3` | PORT lit |
+| `05-viewer-zoom-4x` | ZOOM + twice | `4×` in the heading, ZOOM + still live, the preview magnified |
+| `06-viewer-track-nothing-designated` | TRACK TARGET | TRACK lit; the header saying nothing is designated |
+| `07-viewer-reset` | RESET | FWD (the ship's default) lit, `1×`, TRACK off, "(ship default)" |
+| `08-viewer-full-view` | `F` | the main viewer's picture across the window, the shortcuts along its foot |
+| `09-main-viewscreen-aft`, `10-main-viewscreen-chase` | AFT, then CHASE, and standing before the 7×3 screen | the screen's header reading `AFT CAM` / `CHASE VIEW`; the picture astern; then her whole hull from behind |
+| `11-captain-viewer-page`, `12-captain-viewer-fwd` | the Captain's console, `8`, then FWD | the same panel on the Viewer tab, pressed from the Captain's seat |
+| `13-tactical-view-acquiring`, `14-lock-1..4` | Tactical: Designate next, then its View, with TRACK on from the Captain's page | the drone's hull box and bracket on the HUD and, in the viewscreen above the console, the same marks tracked to the picture's centre; the lock ring closing as the acquisition fills and snapping at LOCKED; the target card with token, IFF, range, closing and lock line; the range ladder |
+
+The log's `AUDIT` lines give each viewer key's English label width in the client's own font against the
+room its key leaves beside the shortcut digit; any `CLIPPED` is a failure of the layout the unit test
+(`ViewerPanelLayoutTest`) only estimates. The `frames` lines give p50/p95/p99/max frame times over 240
+consecutive frames in the full view, the AFT and CHASE views and Tactical's View with a lock, with the
+number of exterior targets active.
+
+## What it does not prove
+
+- **It judges nothing by itself**; a person reads the frames and the log.
+- **Frame times under Xvfb are Mesa's software rasteriser's**, a few frames a second: they compare the
+  views with each other on one host, and say nothing about a GPU. ADR-0046's two-target budget and the
+  overlay's allocation-free decision are pinned by tests, not here.
+- **One ship, one arena, one target.** Several contacts, jamming, decoys and colour-safe palettes are
+  covered in-process (`TacticalOverlayLockOnTest`, `TacticalOverlayDisclosureTest`) and by
+  `verification/issue-216-tactical-overlay/`, not photographed here.
+- **Refusals are not photographed**: an unseated player or a seat without the lease pressing a key is
+  proven by `ViewerRequestStationPathTest`, not by a screenshot.
+- **A restart** restoring the view is covered by `ViewerSelectionBookTest` and
+  `ViewscreenPersistedStateTest`, not by this run.

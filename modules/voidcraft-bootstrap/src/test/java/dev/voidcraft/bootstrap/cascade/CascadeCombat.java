@@ -311,6 +311,8 @@ final class CascadeCombat {
         bus.register(new EwarModeHandler(harness.registry, new ComponentCommands(harness.registry)));
         bus.register(new TargetReleaseHandler(
                 ObserverDirectory.ofLedger(harness.knowledge), harness.targetDesignations));
+        bus.register(new dev.voidcraft.domain.station.ViewerRequestHandler(
+                new dev.voidcraft.domain.viewscreen.ViewerSelectionBook()));
         bus.start();
         stationDriver = new StationTickDriver(protocol, bus);
         harness.world.lifecycle().addLifecycleListener(stationDriver);

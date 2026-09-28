@@ -205,7 +205,7 @@ public final class SandboxScenario implements ScenarioDefinition {
     static ScenarioBuild.Fitted fitted() {
         return ScenarioBuild.fitted(
                 List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING, StationRoles.SCIENCE,
-                        StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL),
+                        StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN),
                 PowerTypes.GENERATOR, EndeavourHull.WARP_CORE.size(),
                 PowerTypes.STORAGE, EndeavourHull.STORAGE.size(),
                 PowerTypes.BREAKER, 1,
@@ -222,7 +222,7 @@ public final class SandboxScenario implements ScenarioDefinition {
                 AtmosphereTypes.LIFE_SUPPORT, EndeavourHull.LIFE_SUPPORT.size(),
                 AtmosphereTypes.AIRLOCK_CONTROLLER, 1,
                 AtmosphereTypes.DOOR, EndeavourHull.OUTER_DOOR.size() + EndeavourHull.INNER_DOOR.size(),
-                HullCameraTypes.HULL_CAMERA, 1);
+                HullCameraTypes.HULL_CAMERA, EndeavourHull.CAMERAS.size());
     }
 
     private static void briefing(ScenarioRun run, CrewedShip endeavour, Keeper keeper) {
@@ -234,7 +234,9 @@ public final class SandboxScenario implements ScenarioDefinition {
         run.beat(String.format(Locale.ROOT, "%s is yours. Board through the starboard airlock at %.0f %.0f %.0f:"
                 + " walk up to the outer door and the lock cycles you in.", ENDEAVOUR, door.x(), door.y(), door.z()));
         run.beat("Bridge, forward: main viewscreen on the front wall; Helm (left) and Tactical (right) facing it;"
-                + " Captain behind them; Science and Damage Control to starboard; Engineering and a viewport to"
+                + " Captain behind them, with the viewscreen console beside him (one click puts her bow, stern,"
+                + " either side, up, down or a chase view on the screen; the Captain's Viewer page does the same);"
+                + " Science and Damage Control to starboard; Engineering and a viewport to"
                 + " port. A second Engineering console stands by the warp core aft.");
         run.beat("Helm flies her. Tactical fires the nose beam turret and, once Science or Tactical has"
                 + " designated a contact, launches torpedoes (they arm after about 150 m). Engineering sets the"

@@ -13,7 +13,6 @@ import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
-import dev.voidcraft.model.viewscreen.ViewscreenCameraStatus;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -153,7 +152,13 @@ class TacticalFirePresetsTest {
         }
 
         @Override
-        public ViewscreenCameraStatus viewscreenStatus(ShipKey ship, BlockCell viewscreenCell, long linkedCamera) {
+        public dev.voidcraft.model.viewscreen.ViewscreenFeed viewscreenFeed(ShipKey ship, BlockCell viewscreenCell,
+                Optional<dev.voidcraft.model.viewscreen.ViewerSelection> saved) {
+            throw new UnsupportedOperationException("not asked by a fire key");
+        }
+
+        @Override
+        public dev.voidcraft.model.viewscreen.ViewerStatus viewerStatus(ShipKey ship) {
             throw new UnsupportedOperationException("not asked by a fire key");
         }
 

@@ -17,7 +17,8 @@ import net.minecraft.world.level.block.state.BlockState;
  * Finds one bounded, solid panel around a tile that is already being rendered.
  *
  * <p>This examines only directly connected viewscreen tiles in the same block plane, with the
- * same server-selected camera key and face. It never loads a chunk: {@link Level#getBlockEntity}
+ * same view (ADR-0078: {@code ViewscreenBlockEntity.viewKey}, derived from the synchronized view and
+ * camera cell, never a component key) and face. It never loads a chunk: {@link Level#getBlockEntity}
  * answers only for client cells that are already present. The search stops at forty-one cells, so
  * an oversized connected panel is rejected rather than being silently cropped into a plausible
  * but incorrect camera display.
@@ -32,18 +33,18 @@ final class ViewscreenPanelFinder {
     /**
      * @param level current client level
      * @param origin rendered tile position
-     * @param cameraKey server-selected camera key
+     * @param viewKey the rendered tile's view key
      * @param facing screen face
      * @return a panel and this tile's texture coordinate, or empty when the linked tiles are not
      *     one legal rectangle
      */
     static Optional<PanelTile> find(
-            Level level, BlockPos origin, long cameraKey, Direction facing) {
-        if (level == null || cameraKey <= 0L || !facing.getAxis().isHorizontal()) {
+            Level level, BlockPos origin, long viewKey, Direction facing) {
+        if (level == null || viewKey <= 0L || !facing.getAxis().isHorizontal()) {
             return Optional.empty();
         }
         ViewscreenPanel.Facing panelFacing = facingOf(facing);
-        Set<BlockCell> cells = connectedCells(level, origin, cameraKey, facing);
+        Set<BlockCell> cells = connectedCells(level, origin, viewKey, facing);
         if (cells.isEmpty() || cells.size() > MAX_CELLS) {
             return Optional.empty();
         }
@@ -56,14 +57,14 @@ final class ViewscreenPanelFinder {
     }
 
     private static Set<BlockCell> connectedCells(
-            Level level, BlockPos origin, long cameraKey, Direction facing) {
+            Level level, BlockPos origin, long viewKey, Direction facing) {
         Set<BlockCell> cells = new LinkedHashSet<>();
         ArrayDeque<BlockPos> pending = new ArrayDeque<>();
         Set<BlockPos> visited = new LinkedHashSet<>();
         pending.add(origin);
         while (!pending.isEmpty()) {
             BlockPos candidate = pending.removeFirst();
-            if (!visited.add(candidate) || !matches(level, candidate, cameraKey, facing)) {
+            if (!visited.add(candidate) || !matches(level, candidate, viewKey, facing)) {
                 continue;
             }
             if (hasMixedFacingNeighbour(level, candidate, facing)) {
@@ -82,9 +83,9 @@ final class ViewscreenPanelFinder {
         return cells;
     }
 
-    private static boolean matches(Level level, BlockPos pos, long cameraKey, Direction facing) {
+    private static boolean matches(Level level, BlockPos pos, long viewKey, Direction facing) {
         if (!(level.getBlockEntity(pos) instanceof ViewscreenBlockEntity screen)
-                || screen.linkedCamera() != cameraKey) {
+                || screen.viewKey() != viewKey) {
             return false;
         }
         BlockState state = level.getBlockState(pos);

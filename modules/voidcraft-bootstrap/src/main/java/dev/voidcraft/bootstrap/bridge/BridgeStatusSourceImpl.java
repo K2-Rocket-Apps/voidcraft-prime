@@ -34,7 +34,11 @@ import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
-import dev.voidcraft.model.viewscreen.ViewscreenCameraStatus;
+import dev.voidcraft.domain.viewscreen.ViewerOrigin;
+import dev.voidcraft.domain.viewscreen.ViewerSelectionBook;
+import dev.voidcraft.model.viewscreen.ViewerSelection;
+import dev.voidcraft.model.viewscreen.ViewerStatus;
+import dev.voidcraft.model.viewscreen.ViewscreenFeed;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationRole;
 import java.util.ArrayList;
@@ -67,6 +71,7 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     private final BridgeAlertSystem alerts;
     private final ViewscreenCameraResolver viewscreens;
     private final ViewscreenDisplayIndex displays = new ViewscreenDisplayIndex();
+    private final ViewerSelectionBook viewerSelections;
 
     /**
      * @param reactors the authoritative reactor/thermal system
@@ -120,6 +125,29 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
             HullCameraPowerPort cameraPower,
             KnowledgeLedger knowledge,
             TargetDesignationRegistry designations) {
+        this(reactors, helm, components, alerts, cameraPower, knowledge, designations, new ViewerSelectionBook());
+    }
+
+    /**
+     * @param reactors the authoritative reactor/thermal system
+     * @param helm the authoritative Helm session
+     * @param components the component registry
+     * @param alerts the alert derivation system
+     * @param cameraPower authoritative camera allocation reader
+     * @param knowledge per-observer sensor knowledge
+     * @param designations per-observer target designations
+     * @param viewerSelections the per-ship main-viewer selections the station pipeline writes
+     */
+    public BridgeStatusSourceImpl(
+            ReactorThermalSystem reactors,
+            HelmSystem helm,
+            ComponentRegistry components,
+            BridgeAlertSystem alerts,
+            HullCameraPowerPort cameraPower,
+            KnowledgeLedger knowledge,
+            TargetDesignationRegistry designations,
+            ViewerSelectionBook viewerSelections) {
+        this.viewerSelections = Objects.requireNonNull(viewerSelections, "viewerSelections");
         this.knowledge = Objects.requireNonNull(knowledge, "knowledge");
         this.designations = Objects.requireNonNull(designations, "designations");
         this.reactors = Objects.requireNonNull(reactors, "reactors");
@@ -303,13 +331,30 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     }
 
     @Override
-    public ViewscreenCameraStatus viewscreenStatus(
-            ShipKey ship, BlockCell viewscreenCell, long linkedCamera) {
-        ViewscreenCameraStatus status = viewscreens.status(ship, viewscreenCell, linkedCamera);
+    public ViewscreenFeed viewscreenFeed(
+            ShipKey ship, BlockCell viewscreenCell, Optional<ViewerSelection> saved) {
+        // A restart empties the book; the first tile to tick puts back what the screens were showing.
+        saved.ifPresent(selection -> viewerSelections.restore(ViewerOrigin.SERVER, ship, selection));
+        ViewscreenFeed feed = viewscreens.feed(ship, viewerSelections.selection(ship));
         // ADR-0066: a screen showing a picture is a display the bridge tactical picture can be read
         // from; the tile's own tick is the one place that knows it exists.
-        displays.observe(ship, viewscreenCell, status.signal());
-        return status;
+        displays.observe(ship, viewscreenCell, feed.signal());
+        return feed;
+    }
+
+    @Override
+    public ViewerStatus viewerStatus(ShipKey ship) {
+        return viewscreens.feed(ship, viewerSelections.selection(ship)).viewer();
+    }
+
+    /**
+     * The per-ship main-viewer selections this source reads, which the station pipeline's
+     * {@code ViewerRequestHandler} writes (ADR-0078 D3).
+     *
+     * @return the live book
+     */
+    public ViewerSelectionBook viewerSelections() {
+        return viewerSelections;
     }
 
     /**
