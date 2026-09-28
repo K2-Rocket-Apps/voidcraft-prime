@@ -31,7 +31,9 @@
   which D13 records with its fix and `TowOnTheGroundTest`, the in-process run on the ground.
   After D13, `verification/tow-tour/capture.sh` ran the scenario live in a real client and passed
   (2026-09-28, 21/21). It measured, as the client drew the hulls, the reel-in from 30.0 m to
-  21.0 m, the Drone following the Tug's 28.2 m burn by 29.8 m, and a push to 92 m.
+  21.0 m, the Drone following the Tug's 28.2 m burn by 29.8 m, and a push to 92 m. The same day,
+  `scripts/combat-scenarios-live.sh tow` passed all 8 of its checks on a dedicated server: the Drone
+  was reeled in to 13.0 m, towed 28.0 m and pushed clear at 92 m, and the Corvette broke free at 37 m.
 
 ## Context
 
