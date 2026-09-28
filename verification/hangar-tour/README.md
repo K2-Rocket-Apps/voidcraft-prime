@@ -46,9 +46,15 @@ Chat commands are used only where a player has no other way:
 | 10 | Stop | `/voidcraftdev scenario stop` must say "Cleanup complete", and `hangar status` must then list no bays. Logs how many ships the client still sees within 160 m. |
 
 Every wait is bounded, and a wait that runs out says so in a `TIMEOUT` line; the tour then goes on.
-Some failures leave nothing after them able to work, such as a console that never opens or a shuttle
-that never boards. Such a failure is logged as `ABORT`. The tour then skips to the pod (from the
-shuttle's round trip) or to the stop, and ends FAILED rather than DONE.
+Some failures leave nothing after them in their part of the tour able to work, such as a console
+that never opens, a shuttle that never boards or a Helm that never takes an order. Such a failure is
+logged as `ABORT`, and the tour skips ahead:
+- from the shuttle's round trip to her second launch, which still shows the NOT_IN_BAY refusals
+  whether or not she was recovered;
+- from the second launch to the pod;
+- from the pod to the stop.
+
+A run with any `ABORT` ends FAILED rather than DONE.
 
 ### Why LAUNCH & BOARD comes first
 

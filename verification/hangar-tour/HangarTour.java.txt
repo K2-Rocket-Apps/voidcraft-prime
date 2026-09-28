@@ -91,8 +91,11 @@ public final class HangarTour {
     private static final double[] SHUTTLE_COCKPIT = {0.5, 1.0, -1.5};
     /** In the cabin by the inner hatch: the hatch keeper's INSIDE zone. */
     private static final double[] SHUTTLE_BY_INNER_HATCH = {0.5, 1.0, 1.5};
-    /** The lock's one cell, between the two hatches. */
-    private static final double[] SHUTTLE_LOCK = {0.5, 1.0, 3.5};
+    /**
+     * The lock's one cell, between the two hatches: aimed past its centre, toward the closed outer
+     * hatch, so a player who stops within 0.3 m of it stands clear of the inner hatch as it shuts.
+     */
+    private static final double[] SHUTTLE_LOCK = {0.5, 1.0, 3.6};
     /** Astern of her outer hatch: the keeper's OUTSIDE zone, clear of her hull. */
     private static final double[] SHUTTLE_ASTERN = {0.5, 1.0, 6.5};
 
@@ -462,9 +465,10 @@ public final class HangarTour {
         act("fly-exterior", 60, client -> camera(client, EXTERIOR_AT, EXTERIOR_LOOK));
         shot("01-tender-exterior");
 
-        // 4. The shuttle console: LAUNCH & BOARD puts the player at her Helm once she is ready. If the
-        // shuttle's round trip breaks down, the tour goes on with the pod.
-        section = "pod";
+        // 4. The shuttle console: LAUNCH & BOARD puts the player at her Helm once she is ready. If her
+        // round trip breaks down, the tour goes on with her second launch, which still shows the
+        // NOT_IN_BAY refusals whether she is out or not.
+        section = "round-2";
         act("stand-shuttle-console", 40, client -> standAtConsole(client, SHUTTLE_CONSOLE_STAND, SHUTTLE_CONSOLE));
         await("open-shuttle-console", 60, 10, true, client -> use(client, tender, SHUTTLE_CONSOLE),
                 HangarTour::hangarPanelOpen);
@@ -482,10 +486,10 @@ public final class HangarTour {
         // 5. Her Helm: two GO TO legs, each under 20 m so she keeps her heading, then HOLD.
         await("open-helm", 100, 60, true, client -> use(client, shuttle, SHUTTLE_HELM), HangarTour::helmOpen);
         act("04-shuttle-helm", 10, client -> grab(client, "04-shuttle-helm"));
-        await("goto-leg-1", 400, 0, false, client -> startLeg(client, "leg-1", APPROACH_LEG),
+        await("goto-leg-1", 400, 0, true, client -> startLeg(client, "leg-1", APPROACH_LEG),
                 client -> ordered(client, "GO TO"));
         await("fly-leg-1", 1_800, 0, false, HangarTour::nothing, HangarTour::flying, HangarTour::legTimedOut);
-        await("goto-leg-2", 400, 0, false, client -> startLeg(client, "leg-2", 0.0),
+        await("goto-leg-2", 400, 0, true, client -> startLeg(client, "leg-2", 0.0),
                 client -> ordered(client, "GO TO"));
         await("fly-leg-2", 2_400, 20, false, HangarTour::nothing, HangarTour::flying, HangarTour::legTimedOut);
         act("05-in-the-bay-from-her-helm", 5, client -> grab(client, "05-in-the-bay-from-her-helm"));
@@ -547,6 +551,8 @@ public final class HangarTour {
         shot("09-shell-back");
 
         // 8. LAUNCH again, and recovery is refused while she stands outside.
+        section = "pod";
+        act("round-2", 0, HangarTour::nothing);
         act("stand-shuttle-console-again", 40,
                 client -> standAtConsole(client, SHUTTLE_CONSOLE_STAND, SHUTTLE_CONSOLE));
         await("open-shuttle-console-again", 60, 10, false, client -> use(client, tender, SHUTTLE_CONSOLE),
