@@ -1,5 +1,6 @@
-package dev.voidcraft.adapter.fabric.damage;
+package dev.voidcraft.adapter.fabric.damage.mixin;
 
+import dev.voidcraft.adapter.fabric.damage.VanillaExplosionIngressBridge;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Explosion;
 import org.spongepowered.asm.mixin.Mixin;

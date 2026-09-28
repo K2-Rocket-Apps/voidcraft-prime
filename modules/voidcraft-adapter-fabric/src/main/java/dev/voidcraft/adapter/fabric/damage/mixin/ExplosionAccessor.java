@@ -1,4 +1,4 @@
-package dev.voidcraft.adapter.fabric.damage;
+package dev.voidcraft.adapter.fabric.damage.mixin;
 
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
