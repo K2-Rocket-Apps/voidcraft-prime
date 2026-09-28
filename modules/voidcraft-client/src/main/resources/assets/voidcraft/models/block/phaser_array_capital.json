@@ -1,0 +1,8 @@
+{
+  "parent": "block/orientable",
+  "textures": {
+    "top": "voidcraft:block/phaser_array_side_capital",
+    "front": "voidcraft:block/phaser_array_front_capital",
+    "side": "voidcraft:block/phaser_array_side_capital"
+  }
+}

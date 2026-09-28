@@ -59,6 +59,16 @@ class CombatAudioTest {
     }
 
     @Test
+    @DisplayName("Issue #272: a phaser array's discharge is its own cue, apart from the turret's zap")
+    void aPhaserArrayHasItsOwnCue() {
+        CuePlay phaser = CombatAudio.discharge(WeaponKind.PHASER_ARRAY, FULL).orElseThrow();
+        assertEquals(CombatCue.PHASER_FIRE, phaser.cue());
+        CuePlay beam = CombatAudio.discharge(WeaponKind.BEAM, FULL).orElseThrow();
+        assertTrue(phaser.volume() < beam.volume() + 1.0e-6,
+                "a bank fires several arrays at once, so one array is no louder than one turret");
+    }
+
+    @Test
     @DisplayName("beam and spinal discharges use the same cue but audibly different pitch and weight")
     void beamAndSpinalDifferAudibly() {
         CuePlay beam = CombatAudio.discharge(WeaponKind.BEAM, FULL).orElseThrow();

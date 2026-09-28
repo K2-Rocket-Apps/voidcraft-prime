@@ -15,7 +15,7 @@ import java.util.Optional;
  * contract names as "the mount the console's fire control commands" (Issue #224). That is the mount
  * the pip leads for until #211 lets a crew choose another.
  *
- * <p>Both energy-weapon kinds resolve as a raycast in the tick they fire (ADR-0028), so their round
+ * <p>Every energy-weapon kind resolves as a raycast in the tick they fire (ADR-0028), so their round
  * speed is {@link LeadSolution#HITSCAN}. Nothing here invents a muzzle speed: a hull with no energy
  * mount in slot one has no fire-control round speed, and no pip.
  */
@@ -47,7 +47,7 @@ public final class FireControlMount {
                     return Double.NaN;
                 }
                 return switch (mount.kind()) {
-                    case BEAM, SPINAL -> LeadSolution.HITSCAN;
+                    case BEAM, SPINAL, PHASER_ARRAY -> LeadSolution.HITSCAN;
                 };
             }
         }

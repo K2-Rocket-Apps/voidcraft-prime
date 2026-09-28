@@ -46,7 +46,14 @@ public enum CombatCue {
     EXPLOSION("combat.explosion", false),
 
     /** A ship's engine burn, sustained for as long as the server says it is applying thrust. */
-    THRUSTER_LOOP("combat.thruster_loop", true);
+    THRUSTER_LOOP("combat.thruster_loop", true),
+
+    /**
+     * A phaser array discharging (Issue #272, ADR-0071): a sustained, warbling sweep rather than the
+     * turret's zap, so a bank of arrays firing reads apart from a turret by ear as well as by colour.
+     * Called for every committed {@code PHASER_ARRAY} discharge on {@code voidcraft:weapon_fire}.
+     */
+    PHASER_FIRE("combat.phaser_fire", false);
 
     private final String eventPath;
     private final boolean looping;

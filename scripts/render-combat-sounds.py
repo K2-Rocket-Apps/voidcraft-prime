@@ -63,6 +63,12 @@ combat-audio gate (it reads each file's Ogg granule position), so change them to
                                  matches the middle, so no click. Steady, but not flat: the
                                  wobble and the noise itself move 100 ms RMS by about 2 dB.
 
+  phaser_fire         <= 0.70 s  a phaser array's discharge (Issue #272): a sustained, warbling beam
+                                 (a 620 Hz carrier with 2nd/3rd partials, FM at 38 Hz, a 23 Hz
+                                 flutter, a band-passed sizzle and a bright attack click), held near
+                                 full level and released over its last 180 ms. Render it alone with
+                                 --only=phaser_fire so the other committed files are not re-encoded.
+
 Every one-shot gets a 3-5 ms linear fade-in and a raised-cosine fade-out that lands on exact zero
 (the first and last PCM sample are 0). One-shots are peak-normalised to between -1.5 dBFS
 (explosion, collapse), -2 dBFS (torpedo, projectile) and -3.5 dBFS (beam and shield cues) so the loud
@@ -107,6 +113,7 @@ CEILING = {
     "projectile_impact": 0.60,
     "explosion": 2.40,
     "thruster_loop": None,
+    "phaser_fire": 0.70,
 }
 
 # Peak level each cue is normalised to before encoding (the loop is limited, not normalised).
@@ -115,6 +122,7 @@ PEAK_DBFS = {
     "torpedo_launch": -2.0, "projectile_impact": -2.0,
     "beam_discharge_1": -3.5, "beam_discharge_2": -3.5,
     "beam_impact_1": -3.5, "beam_impact_2": -3.5,
+    "phaser_fire": -3.5,
     "shield_impact_1": -3.5, "shield_impact_2": -3.5,
 }
 
@@ -128,6 +136,7 @@ VORBIS_QUALITY = {
     "projectile_impact": 2,
     "explosion": 1,
     "thruster_loop": 1,
+    "phaser_fire": 2,
 }
 
 
@@ -453,6 +462,30 @@ def thruster_loop():
     return body
 
 
+def phaser_fire():
+    """A phaser array's discharge (Issue #272): a sustained, warbling beam rather than a zap.
+
+    A 620 Hz carrier and its 2nd/3rd partials, frequency-modulated at 38 Hz (the warble a sweeping
+    emitter strip makes) and slowly rising a few percent over the shot, under an amplitude flutter
+    at 23 Hz; a band-passed 1.8-6 kHz sizzle bed at a fifth of the level; a short bright attack
+    click. Held near full level for most of its length, then released over the last 180 ms, so it
+    reads as a beam that burns for a moment rather than one that fires and is gone.
+    """
+    rng = np.random.default_rng(1272)
+    dur = 0.66
+    n = n_of(dur)
+    t = times(n)
+    carrier = 620.0 * (1.0 + 0.06 * t / dur)
+    phase = sweep_phase(carrier) + 2.2 * np.sin(2.0 * np.pi * 38.0 * t)
+    tone = np.sin(phase) + 0.45 * np.sin(2.0 * phase + 0.4) + 0.22 * np.sin(3.0 * phase + 1.1)
+    flutter = 0.78 + 0.22 * np.sin(2.0 * np.pi * 23.0 * t)
+    hold = ramp(t, 0.012) * np.clip((dur - t) / 0.18, 0.0, 1.0)
+    beam = np.tanh(1.3 * tone) * flutter * hold
+    sizzle = bandpass(rng.standard_normal(n), 1800.0, 6000.0) * hold * 0.2
+    click = highpass(rng.standard_normal(n), 2500.0) * np.exp(-t / 0.008) * 0.8
+    return finish(beam + sizzle + click, PEAK_DBFS["phaser_fire"], 4.0, 60.0, limit=1.0)
+
+
 def build_cues():
     """Returns {name: float64 mono PCM at SR} for every cue."""
     return {
@@ -471,6 +504,7 @@ def build_cues():
         "projectile_impact": projectile_impact(),
         "explosion": explosion(),
         "thruster_loop": thruster_loop(),
+        "phaser_fire": phaser_fire(),
     }
 
 
@@ -609,7 +643,13 @@ def main():
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     total = 0
     with tempfile.TemporaryDirectory() as workdir:
+        only = [arg.split("=", 1)[1] for arg in sys.argv[1:] if arg.startswith("--only=")]
         for name, pcm in build_cues().items():
+            # --only=NAME re-renders one cue and leaves every other committed file untouched: a
+            # different numpy or libvorbis build re-renders the others to different bytes, and a new
+            # cue (Issue #272's phaser_fire) should not churn files nobody changed.
+            if only and name not in only:
+                continue
             size = encode(name, pcm, workdir)
             total += size
             print("%-19s %7d bytes" % (name + ".ogg", size))

@@ -63,7 +63,7 @@ public record CombatCueProfile(
     public static int audibleBlocks(CombatCue cue) {
         Objects.requireNonNull(cue, "cue");
         return switch (cue) {
-            case BEAM_DISCHARGE, BEAM_IMPACT, THRUSTER_LOOP -> 48;
+            case BEAM_DISCHARGE, BEAM_IMPACT, THRUSTER_LOOP, PHASER_FIRE -> 48;
             case SHIELD_IMPACT -> 32;
             case SHIELD_COLLAPSE, TORPEDO_LAUNCH, PROJECTILE_IMPACT -> 64;
             case EXPLOSION -> 96;
@@ -95,6 +95,9 @@ public record CombatCueProfile(
             case PROJECTILE_IMPACT -> new CombatCueProfile(0.9, 1.0, 12, 2, 3);
             // Sample 2.40 s at pitch 1.0 -> 48 ticks.
             case EXPLOSION -> new CombatCueProfile(1.0, 1.0, 48, 1, 3);
+            // Sample 0.70 s at pitch 1.0 -> 14 ticks. A bank of arrays fires several at once, so it
+            // admits more voices a tick than the single turret does.
+            case PHASER_FIRE -> new CombatCueProfile(0.9, 1.0, 14, 3, 5);
             case THRUSTER_LOOP -> throw new IllegalArgumentException(
                     "the engine burn is a loop budgeted per ship by ThrusterLoopController, not a one-shot");
         };

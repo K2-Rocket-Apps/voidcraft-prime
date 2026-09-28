@@ -82,5 +82,14 @@
         "attenuation_distance": 48
       }
     ]
+  },
+  "combat.phaser_fire": {
+    "subtitle": "subtitles.voidcraft.combat.phaser_fire",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/phaser_fire",
+        "attenuation_distance": 48
+      }
+    ]
   }
 }

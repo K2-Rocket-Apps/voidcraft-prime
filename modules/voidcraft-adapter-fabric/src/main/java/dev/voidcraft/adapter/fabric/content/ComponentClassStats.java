@@ -45,6 +45,19 @@ public final class ComponentClassStats {
         return weapon(WeaponKind.SPINAL, grade);
     }
 
+    /**
+     * A phaser array (Issue #272): its half-arc, then shot energy, reach and charge draw. The arc
+     * leads, because it is what a phaser array is chosen for.
+     */
+    public static ComponentClassTooltip phaserArray(ComponentGrade grade) {
+        WeaponTuning tuning = WeaponTuning.forKind(WeaponKind.PHASER_ARRAY, grade);
+        return tooltip(grade,
+                stat("tooltip.voidcraft.stat.half_arc", tuning.arcToleranceMilliDegrees() / 1000),
+                stat("tooltip.voidcraft.stat.shot", tuning.shotEnergyCost()),
+                stat("tooltip.voidcraft.stat.range_blocks", tuning.maxRangeCells()),
+                stat("tooltip.voidcraft.stat.charge_watts", tuning.chargeRateWattsPerTick()));
+    }
+
     private static ComponentClassTooltip weapon(WeaponKind kind, ComponentGrade grade) {
         WeaponTuning tuning = WeaponTuning.forKind(kind, grade);
         return tooltip(grade,
