@@ -70,7 +70,9 @@ public enum SystemFamily {
             return SYSTEMS;
         }
         return switch (group(type)) {
-            case "weapon", "launcher", "pointdefense" -> WEAPONS;
+            // A tractor emitter is fire control's to operate (ADR-0072), so its damage is reported to
+            // the station that operates it; it is never core, since losing it loses no armament.
+            case "weapon", "launcher", "pointdefense", "tractor" -> WEAPONS;
             case "sensor", "ewar" -> SENSORS;
             case "shield" -> SHIELDS;
             case "power" -> POWER;

@@ -168,6 +168,20 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1` for `scripts/gate-failure-experiments.sh` to prove it fails on
   a seeded defect. See [`docs/dev-commands.md`](docs/dev-commands.md) ("Firing at a hull on a live
   server") and [ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md).
+- `/voidcraftdev tractor <ship> <emitter> <hold|pull|push|release> [boresight|designated]` (and
+  `... strength <permille>`) commands a tractor emitter through the same Tactical station pipeline
+  and server seat as `fire`; `/voidcraftdev inspect tractor <ship>` (permissioned, like `inspect
+  lock`) shows each emitter's link, strain, power, heat and last fault by name, and `inspect flight`'s
+  line **4b** is the tractor wrench folded into that ship's one actuator frame.
+  `scripts/block-built-tractor-smoke.sh` places an emitter on one of two hand-built hulls and
+  asserts the boresight latch and equal and opposite 4b lines. See
+  [`docs/tractor-beams.md`](docs/tractor-beams.md), [`docs/dev-commands.md`](docs/dev-commands.md)
+  ("Towing with a tractor beam") and
+  [ADR-0072](docs/decisions/0072-tractor-beam-simulation.md). `/voidcraftdev scenario tow` plays a
+  shield refusal, an overstrain and a whole tow (HOLD, PULL, a Helm burn, PUSH) through the Tactical
+  keys; `TractorScenarioIntegrationTest` runs it in process (1.0, 0.25x and a restart) and
+  `scripts/combat-scenarios-live.sh tow` is its live run — see
+  [`docs/quick-combat-scenarios.md`](docs/quick-combat-scenarios.md) ("Tow").
 - `scripts/combat-scenario-smoke.sh` fights Issue #171's whole two-ship engagement on one dedicated
   server with one real development client under Xvfb, and records it to video. The player is put
   aboard with `/tp`. The client then flies the Helm and locks, fires and launches from the Tactical
@@ -318,6 +332,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   authoritative state
   ([`docs/ship-systems-display.md`](docs/ship-systems-display.md),
   [ADR-0061](docs/decisions/0061-whole-ship-systems-display-and-the-captains-feed.md)).
+  `verification/tractor-beam-vfx/` assembles two fixture plates and photographs the real tractor beam
+  renderer between them in every mode, band 3's flicker, each accessibility switch, at 120 m and
+  through a break's fade ([`docs/tractor-beams.md`](docs/tractor-beams.md),
+  [ADR-0073](docs/decisions/0073-tractor-beam-presentation.md)); it was written with the change and
+  has not been run yet.
   Reach for one when an issue says its acceptance is judged from screenshots — and read what each one
   says it does *not* prove.
 - The main viewscreen capture matrix and 0/1/2-target timing record live in

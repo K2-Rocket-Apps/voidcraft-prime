@@ -153,7 +153,8 @@ public final class ShipConditionSystem {
                 sources.reactors().apply(ship),
                 sources.destroyedBlocks().apply(ship),
                 overheated(registry, ship),
-                Objects.requireNonNull(sources.jamming().apply(ship), "band"));
+                Objects.requireNonNull(sources.jamming().apply(ship), "band"),
+                Objects.requireNonNull(sources.tractorHeld().apply(ship), "tractorHeld"));
     }
 
     private static List<ComponentKey> overheated(ComponentRegistry registry, ShipKey ship) {
@@ -213,6 +214,8 @@ public final class ShipConditionSystem {
      * @param reactors each ship's committed reactor thermal view
      * @param destroyedBlocks each ship's destroyed blocks still owed a rebuild
      * @param jamming the band of interference against each ship's own suite
+     * @param tractorHeld the strain fraction of the tractor beam holding each ship hardest, empty when
+     *     none holds it (ADR-0072 D10)
      */
     public record Sources(
             BridgeAlertSystem bridge,
@@ -224,7 +227,8 @@ public final class ShipConditionSystem {
             Function<ShipKey, Optional<ShieldPowerView>> shields,
             Function<ShipKey, Optional<ReactorThermalView>> reactors,
             Function<ShipKey, List<BlockCell>> destroyedBlocks,
-            Function<ShipKey, InterferenceBand> jamming) {
+            Function<ShipKey, InterferenceBand> jamming,
+            Function<ShipKey, Optional<Double>> tractorHeld) {
 
         public Sources {
             Objects.requireNonNull(bridge, "bridge");
@@ -237,6 +241,25 @@ public final class ShipConditionSystem {
             Objects.requireNonNull(reactors, "reactors");
             Objects.requireNonNull(destroyedBlocks, "destroyedBlocks");
             Objects.requireNonNull(jamming, "jamming");
+            Objects.requireNonNull(tractorHeld, "tractorHeld");
+        }
+
+        /**
+         * The sources of a server with no tractor beams: every source before ADR-0072.
+         */
+        public Sources(
+                BridgeAlertSystem bridge,
+                Function<ShipKey, Optional<PropulsionSolution>> propulsion,
+                ComponentRegistry registry,
+                Optional<ComponentConditionLedger> ledger,
+                Function<ShipKey, Optional<PowerAllocationView>> allocation,
+                BreachCells breaches,
+                Function<ShipKey, Optional<ShieldPowerView>> shields,
+                Function<ShipKey, Optional<ReactorThermalView>> reactors,
+                Function<ShipKey, List<BlockCell>> destroyedBlocks,
+                Function<ShipKey, InterferenceBand> jamming) {
+            this(bridge, propulsion, registry, ledger, allocation, breaches, shields, reactors, destroyedBlocks,
+                    jamming, ship -> Optional.empty());
         }
 
         /**

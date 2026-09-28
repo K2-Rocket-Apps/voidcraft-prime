@@ -85,6 +85,10 @@ class ComponentConditionLedgerTest {
                 "voidcraft", "pointdefense/mount")));
         assertFalse(SystemFamily.core(PowerTypes.CONDUIT));
         assertTrue(SystemFamily.core(PowerTypes.GENERATOR));
+        // ADR-0072: fire control operates the emitter, so its damage reaches that station, but
+        // losing it loses no armament.
+        assertEquals(SystemFamily.WEAPONS, SystemFamily.of(dev.voidcraft.domain.tractor.TractorTypes.EMITTER));
+        assertFalse(SystemFamily.core(dev.voidcraft.domain.tractor.TractorTypes.EMITTER));
         assertEquals(SystemFamily.SYSTEMS, SystemFamily.of(new dev.voidcraft.model.component.ComponentTypeId(
                 "othermod", "weapon/laser")), "another mod's prefix means what that mod says");
     }

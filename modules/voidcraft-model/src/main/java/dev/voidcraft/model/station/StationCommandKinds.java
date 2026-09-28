@@ -174,6 +174,20 @@ public final class StationCommandKinds {
             CommandDisposition.DESIRED_STATE);
 
     /**
+     * One tractor emitter's commanded mode (ADR-0072). Tactical's WEAPONS-domain control, and desired
+     * state: a newer mode for the same emitter supersedes an undrained older one, since the bus
+     * coalesces per {@code (kind, target)} and the target is the emitter.
+     */
+    public static final StationCommandKind TRACTOR_SET_MODE = new StationCommandKind(
+            "voidcraft", "tractor.set_mode", CommandDomain.WEAPONS,
+            CommandDisposition.DESIRED_STATE);
+
+    /** One tractor emitter's strength setting. Desired state, like the mode it shapes. */
+    public static final StationCommandKind TRACTOR_SET_STRENGTH = new StationCommandKind(
+            "voidcraft", "tractor.set_strength", CommandDomain.WEAPONS,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
      * One press on the main viewer's controls (ADR-0078 D3): show a sector or the chase view, track,
      * zoom, reset. An action, not desired state: two zoom steps pressed in one tick are two steps, and
      * coalescing them would lose one.
@@ -245,6 +259,8 @@ public final class StationCommandKinds {
                 TARGETING_SELECT,
                 EWAR_SET_MODE,
                 TARGETING_RELEASE,
+                TRACTOR_SET_MODE,
+                TRACTOR_SET_STRENGTH,
                 VIEWSCREEN_REQUEST_VIEW,
                 HELM_SET_THROTTLE,
                 NAV_SET_AUTOPILOT,

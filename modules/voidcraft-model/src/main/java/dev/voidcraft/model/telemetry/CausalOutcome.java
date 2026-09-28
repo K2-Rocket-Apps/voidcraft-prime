@@ -465,6 +465,55 @@ public sealed interface CausalOutcome {
         }
     }
 
+    /**
+     * One tractor link transition (ADR-0072): a latch, a refused engage, or an end.
+     *
+     * <p>Journaled on the source ship. The target is named only as the ship key the server already
+     * holds; nothing here reaches a client (the journal is a diagnostics surface).
+     *
+     * @param link the server-local link id, positive
+     * @param emitter the emitter component's key value
+     * @param event what happened
+     * @param code the refusal or the end, empty for a latch
+     * @param target the ship held, empty for a refusal with no target
+     * @param strainPermille the accumulated strain at the transition, in permille of the limit
+     * @param servedPermille the share of its demand the emitter was served last tick
+     */
+    record TractorLink(
+            long link,
+            long emitter,
+            TractorLinkEvent event,
+            Optional<dev.voidcraft.model.tractor.TractorFaultCode> code,
+            Optional<ShipKey> target,
+            int strainPermille,
+            int servedPermille)
+            implements CausalOutcome {
+        public TractorLink {
+            Objects.requireNonNull(event, "event");
+            Objects.requireNonNull(code, "code");
+            Objects.requireNonNull(target, "target");
+            if (link <= 0L || emitter <= 0L) {
+                throw new IllegalArgumentException("tractor link and emitter ids must be positive");
+            }
+            if ((event == TractorLinkEvent.LATCHED) == code.isPresent()) {
+                throw new IllegalArgumentException("a latch names no code, and every refusal or end names one");
+            }
+            if (strainPermille < 0 || servedPermille < 0 || servedPermille > 1000) {
+                throw new IllegalArgumentException("strain and served shares must be non-negative permille");
+            }
+        }
+    }
+
+    /** What a {@link TractorLink} entry records. */
+    enum TractorLinkEvent {
+        /** A link latched onto a target. */
+        LATCHED,
+        /** An engage request was refused before anything latched. */
+        REFUSED,
+        /** A latched link ended. */
+        ENDED
+    }
+
     /** Component event category, append-only because it is retained in diagnostics. */
     enum MutationKind {
         REGISTERED,

@@ -1,0 +1,355 @@
+package dev.voidcraft.adapter.fabric.client.tractor;
+
+import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.vs.client.tractor.TractorBeamGeometry;
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.tractor.TractorBeamPhase;
+import dev.voidcraft.model.tractor.TractorBeamSample;
+import dev.voidcraft.model.tractor.TractorMode;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for the tractor beam presentation (issue #277, ADR-0073). It must never
+ * be committed into the mod source tree; it lives in {@code verification/tractor-beam-vfx/} as a
+ * {@code .java.txt} so no build tool picks it up, exactly as Issue #149's {@code BeamPreview} does.
+ *
+ * <p>What it does, once per client launch and entirely from the client tick: creates a superflat
+ * creative world, assembles two developer fixture plates 40 blocks apart with
+ * {@code /voidcraftdev ship spawnfixture}, finds both real Valkyrien Skies ships, and then, for each
+ * scripted shot, poses the camera, hands a beam sample to the real {@link TractorBeamClientState}
+ * store and asks Minecraft for a screenshot of the frame the real {@link TractorBeamRenderer} drew.
+ * The store, the fade, the style table, both ships' render transforms, the geometry, the
+ * accessibility switches and the additive pass are all the shipped code.
+ *
+ * <p>What is synthetic is the <b>packet</b> alone: the harness supplies the emitter point, target id,
+ * latch point, mode, band and phase a {@code tractor_beam} packet would have carried. The wire is
+ * covered by {@code TractorBeamPacketTest}, the server's side of it by {@code TractorBeamCoordinatorTest}
+ * and {@code TractorAuthorityTest}. README.md states that limit.
+ *
+ * <p>Installation and use: {@code verification/tractor-beam-vfx/README.md}.
+ */
+public final class TractorBeamPreview {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/tractor-beam-preview");
+
+    /** The marker every line carries, so capture.sh can wait on one and collect the rest. */
+    private static final String TAG = "TRACTORPREVIEW";
+
+    private static final int PLATE_Y = -60;
+    private static final int SOURCE_X = 8;
+    private static final int SOURCE_Z = 8;
+    private static final int TARGET_X = 8;
+    private static final int TARGET_Z = -32;
+
+    /** The lowest world Y the camera may be placed at: grass is at -61 in a superflat world. */
+    private static final double MIN_CAMERA_WORLD_Y = -59.0;
+
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int findAttempts;
+    private static int stepIndex;
+    private static int shotsTaken;
+    private static long sourceId = Long.MIN_VALUE;
+    private static long targetId = Long.MIN_VALUE;
+    private static ModelPoint emitter;
+    private static ModelPoint latch;
+    private static AccessibilityConfig original;
+
+    private TractorBeamPreview() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(TractorBeamPreview::tick);
+    }
+
+    private enum Phase { TITLE, JOIN, FIND, RUN, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> joinAndSetUp(client);
+            case FIND -> findShips(client);
+            case RUN -> runNextStep();
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            LOGGER.info("{} dismissing the accessibility onboarding screen", TAG);
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        original = AccessibilityHolder.get();
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        LevelSettings settings = new LevelSettings(
+                "tractor-beam-preview", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                new GameRules(), WorldDataConfiguration.DEFAULT);
+        client.createWorldOpenFlows().createFreshLevel(
+                "tractor-beam-preview",
+                settings,
+                new WorldOptions(277L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT)
+                        .createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void joinAndSetUp(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        LOGGER.info("{} in world; installing two fixture plates", TAG);
+        client.options.hideGui = true;
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set midnight");
+        command(client, "gamemode spectator");
+        // Out of both footprints first: spawnfixture refuses a site with an entity standing in it.
+        command(client, "tp @s 40 -50 -12");
+        command(client, "voidcraftdev ship spawnfixture " + SOURCE_X + " " + PLATE_Y + " " + SOURCE_Z);
+        command(client, "voidcraftdev ship spawnfixture " + TARGET_X + " " + PLATE_Y + " " + TARGET_Z);
+        phase = Phase.FIND;
+        waitTicks = 120;
+    }
+
+    private static void findShips(Minecraft client) {
+        if (client.level == null) {
+            return;
+        }
+        Optional<Ship> source = shipAt(client, SOURCE_X, SOURCE_Z);
+        Optional<Ship> target = shipAt(client, TARGET_X, TARGET_Z);
+        if (source.isPresent() && target.isPresent() && source.get().getId() != target.get().getId()) {
+            sourceId = source.get().getId();
+            targetId = target.get().getId();
+            AABBic sourceHull = source.get().getShipAABB();
+            AABBic targetHull = target.get().getShipAABB();
+            // Ship-local (shipyard) points, as the server would publish them: the emitter cell on the
+            // source's north edge, one above its deck, and the latch cell on the target's south edge.
+            emitter = new ModelPoint((sourceHull.minX() + sourceHull.maxX()) / 2.0 + 0.5, sourceHull.maxY() + 0.5,
+                    sourceHull.minZ() + 0.5);
+            latch = new ModelPoint((targetHull.minX() + targetHull.maxX()) / 2.0 + 0.5, targetHull.maxY() - 0.5,
+                    targetHull.maxZ() - 0.5);
+            LOGGER.info("{} source id={} target id={} emitter={} latch={}", TAG, sourceId, targetId, emitter, latch);
+            buildScript(client);
+            phase = Phase.RUN;
+            waitTicks = 20;
+            return;
+        }
+        findAttempts++;
+        if (findAttempts > 30) {
+            LOGGER.error("{} FAILED two fixture ships were not found after 30 attempts", TAG);
+            phase = Phase.DONE;
+            return;
+        }
+        waitTicks = 20;
+    }
+
+    private static Optional<Ship> shipAt(Minecraft client, int x, int z) {
+        for (int dy = 4; dy >= -6; dy--) {
+            for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level, x + 0.5, PLATE_Y + 0.5 + dy, z + 0.5)) {
+                return Optional.of(ship);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static void runNextStep() {
+        if (stepIndex >= STEPS.size()) {
+            if (original != null) {
+                AccessibilityHolder.set(original);
+            }
+            LOGGER.info("{} DONE {} shots", TAG, shotsTaken);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        step.action().run();
+        waitTicks = step.delayTicks();
+    }
+
+    // ------------------------------------------------------------------
+    // The script.
+    // ------------------------------------------------------------------
+
+    private static void buildScript(Minecraft client) {
+        AccessibilityConfig plain = new AccessibilityConfig(false, false, false, 1.0, false, true);
+        shot(client, "01-pull-side", "PULL, band 1, midnight, 24m side-on: bands sweep home, chevron points home",
+                TractorMode.PULL, 1, plain, 24.0, 0.15, "midnight");
+        shot(client, "02-push-side", "PUSH, band 1, same pose: chevron points at the target",
+                TractorMode.PUSH, 1, plain, 24.0, 0.15, "midnight");
+        shot(client, "03-hold-side", "HOLD, band 0, same pose: no chevron, the beam shimmers in place",
+                TractorMode.HOLD, 0, plain, 24.0, 0.15, "midnight");
+        shotPair(client, "04-near-break", "HOLD, band 3, two frames three ticks apart: the near-break flicker",
+                TractorMode.HOLD, 3, plain, 3);
+        shot(client, "05-colour-safe", "PULL, band 1, colour-safe palette: Okabe-Ito sky blue, chevron unchanged",
+                TractorMode.PULL, 1, new AccessibilityConfig(false, false, false, 1.0, true, true), 24.0, 0.15,
+                "midnight");
+        shotPair(client, "06-reduced-motion", "PULL, reduced motion, two frames ten ticks apart: nothing moves",
+                TractorMode.PULL, 1, new AccessibilityConfig(true, false, false, 1.0, false, true), 10);
+        shotPair(client, "07-reduced-flash", "HOLD, band 3, reduced flash, two frames three ticks apart: no flicker",
+                TractorMode.HOLD, 3, new AccessibilityConfig(false, true, false, 1.0, false, true), 3);
+        shot(client, "08-noon-lit", "PULL, band 2, noon, camera above the plates: the beam against lit stone",
+                TractorMode.PULL, 2, plain, 18.0, 0.6, "noon");
+        shot(client, "09-far-120m", "PULL at 120m, noon: past 96m the beam is one ribbon",
+                TractorMode.PULL, 1, plain, 120.0, 0.1, "noon");
+        broken(client, plain);
+    }
+
+    /** One scripted shot: set the clock and the palette, pose the camera, publish once, screenshot. */
+    private static void shot(
+            Minecraft client, String name, String note, TractorMode mode, int band, AccessibilityConfig look,
+            double cameraMetres, double cameraLift, String time) {
+        STEPS.add(new Step(name, 30, () -> {
+            command(client, "time set " + time);
+            AccessibilityHolder.set(look);
+            TractorBeamClientState.reset();
+            pose(client, cameraMetres, cameraLift);
+        }));
+        STEPS.add(new Step(name, 4, () -> publish(client, mode, band, TractorBeamPhase.HELD)));
+        STEPS.add(new Step(name, 2, () -> grab(client, name, note)));
+    }
+
+    /** Two frames of one beam, {@code apart} ticks apart, from a camera that does not move. */
+    private static void shotPair(
+            Minecraft client, String name, String note, TractorMode mode, int band, AccessibilityConfig look,
+            int apart) {
+        STEPS.add(new Step(name, 30, () -> {
+            command(client, "time set midnight");
+            AccessibilityHolder.set(look);
+            TractorBeamClientState.reset();
+            pose(client, 12.0, 0.15);
+        }));
+        STEPS.add(new Step(name, 4, () -> publish(client, mode, band, TractorBeamPhase.HELD)));
+        STEPS.add(new Step(name + "-a", apart, () -> grab(client, name + "-a", note)));
+        STEPS.add(new Step(name + "-b", 2, () -> grab(client, name + "-b", note)));
+    }
+
+    /** A held beam that breaks: the last held frame, then the fade on the client's own clock. */
+    private static void broken(Minecraft client, AccessibilityConfig look) {
+        String name = "10-broken";
+        STEPS.add(new Step(name, 30, () -> {
+            command(client, "time set midnight");
+            AccessibilityHolder.set(look);
+            TractorBeamClientState.reset();
+            pose(client, 24.0, 0.15);
+        }));
+        STEPS.add(new Step(name, 4, () -> publish(client, TractorMode.PULL, 3, TractorBeamPhase.HELD)));
+        STEPS.add(new Step(name + "-0-held", 1, () -> grab(client, name + "-0-held", "PULL, band 3, holding")));
+        STEPS.add(new Step(name, 1, () -> publish(client, TractorMode.PULL, 3, TractorBeamPhase.BROKEN)));
+        STEPS.add(new Step(name + "-1", 2, () -> grab(client, name + "-1", "BROKEN, one tick into the fade")));
+        STEPS.add(new Step(name + "-2", 3, () -> grab(client, name + "-2", "BROKEN, three ticks into the fade")));
+        STEPS.add(new Step(name + "-3", 2, () -> grab(client, name + "-3", "BROKEN, past the fade: nothing drawn")));
+    }
+
+    // ------------------------------------------------------------------
+    // Primitives.
+    // ------------------------------------------------------------------
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+
+    /** Hands one synthetic beam set to the real store and logs what the geometry makes of it. */
+    private static void publish(Minecraft client, TractorMode mode, int band, TractorBeamPhase phase) {
+        TractorBeamSample sample = new TractorBeamSample(emitter, targetId, latch, mode, band, phase);
+        TractorBeamClientState.effects().accept(sourceId, List.of(sample), TractorBeamClientState.tick());
+        Optional<Matrix4dc> source = VsClientShipTransforms.renderShipToWorld(client.level, sourceId);
+        Optional<Matrix4dc> target = VsClientShipTransforms.renderShipToWorld(client.level, targetId);
+        if (source.isEmpty() || target.isEmpty() || client.player == null) {
+            LOGGER.warn("{} a ship transform is missing", TAG);
+            return;
+        }
+        Vector3d eye = new Vector3d(client.player.getX(), client.player.getEyeY(), client.player.getZ());
+        Vector3d[] ends = TractorBeamGeometry.worldEnds(source.get(), target.get(), sample);
+        AccessibilityConfig look = AccessibilityHolder.get();
+        int quads = TractorBeamGeometry.build(source.get(), target.get(), sample, 1.0,
+                TractorBeamClientState.seconds(0.0),
+                new TractorBeamGeometry.Look(look.motionReduced(), look.flashReduced(), look.colorSafePalette()),
+                eye).size();
+        LOGGER.info("{} published mode={} band={} phase={} emitterRange={} latchRange={} quads={}",
+                TAG, mode, band, phase, round(ends[0].distance(eye)), round(ends[1].distance(eye)), quads);
+    }
+
+    /**
+     * Teleports the spectating camera to look at the middle of the beam from {@code metres} away,
+     * off to world +X and lifted by a fraction of that distance.
+     */
+    private static void pose(Minecraft client, double metres, double liftFraction) {
+        Optional<Matrix4dc> source = VsClientShipTransforms.renderShipToWorld(client.level, sourceId);
+        Optional<Matrix4dc> target = VsClientShipTransforms.renderShipToWorld(client.level, targetId);
+        if (source.isEmpty() || target.isEmpty()) {
+            LOGGER.warn("{} no ship transform to pose against", TAG);
+            return;
+        }
+        Vector3d from = source.get().transformPosition(new Vector3d(emitter.x(), emitter.y(), emitter.z()));
+        Vector3d to = target.get().transformPosition(new Vector3d(latch.x(), latch.y(), latch.z()));
+        Vector3d middle = new Vector3d(from).add(to).mul(0.5);
+        Vector3d camera = new Vector3d(middle).add(metres, metres * liftFraction, 0.0);
+        camera.y = Math.max(camera.y, MIN_CAMERA_WORLD_Y);
+        Vector3d look = new Vector3d(middle).sub(camera);
+        double horizontal = Math.sqrt(look.x * look.x + look.z * look.z);
+        double yaw = Math.toDegrees(Math.atan2(-look.x, look.z));
+        double pitch = Math.toDegrees(-Math.atan2(look.y, horizontal));
+        command(client, String.format(
+                "tp @s %.3f %.3f %.3f %.2f %.2f", camera.x, camera.y, camera.z, yaw, pitch));
+    }
+
+    private static void grab(Minecraft client, String name, String note) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shotsTaken++;
+        LOGGER.info("{} shot {} - {} (drawn beams: {})", TAG, name, note,
+                TractorBeamClientState.effects().beams(TractorBeamClientState.tick(), 0.0).size());
+    }
+
+    private static double round(double value) {
+        return Math.round(value * 100.0) / 100.0;
+    }
+}

@@ -17,6 +17,7 @@ pasting or scripting.
 /voidcraftdev scenario fleet start      begin the staged fleet battle (STAGED -> ACTIVE)
 /voidcraftdev scenario fleet status     STAGING / STAGED / ACTIVE / ENDED, shields, crews, what it waits on
 /voidcraftdev scenario fleet stop       end it, remove everything, put you back where you stood
+/voidcraftdev scenario tow              a tug's tractor beams: refused, torn off, then a tow held, pulled, flown and pushed
 /voidcraftdev scenario status           name, elapsed time, phase, the step it is waiting on, crews, cost
 /voidcraftdev scenario stop             ends it and removes everything it built
 /voidcraftdev scenario <name> <x> <y> <z> [count]   from the server console: stage it beside a position
@@ -153,6 +154,36 @@ nothing (`the beam went through the downed face and down a clear line`), and one
 face recovers is stopped by the field itself. That second case is the bug this scenario found:
 until now a shot met a shield only where it struck a block, so a charged face let a beam down a
 crater straight through. See [ADR-0063](decisions/0063-shield-balance-impact-localization-and-combat-presentation.md).
+
+## Tow — tractor beams
+
+`/voidcraftdev scenario tow` — a tug's tractor beams, end to end ([ADR-0072](decisions/0072-tractor-beam-simulation.md),
+issue #278).
+
+The *Tug* is a one-deck hull with three placed `voidcraft:tractor_emitter` blocks — astern, ahead and to
+port — two reactor cores its engineer caps at 450 W, maneuvering thrusters fore and aft, and Helm,
+Tactical and Engineering consoles. Around her: the *Drone*, a dead block of stone 30 m astern; the
+*Corvette*, a light hull with one main engine and a pilot at its Helm, 32 m ahead; and the *Bastion*
+(the shield-stress target) 34 m to port with its shields up. Her gunner works Tactical's tractor keys
+exactly as a player would (`ScriptedCrew.tractor`, through `TractorPresets` and the station pipeline):
+
+1. **Port, at the Bastion: `REFUSED TARGET_SHIELDED`.** A beam does not reach through a holding face.
+2. **Ahead, at the Corvette:** the gunner eases the forward beam to 10 % strength, it latches, the
+   corvette's pilot runs on the main engine, and the beam **breaks `OVERSTRAINED`**; the Tug's board
+   shows `TRACTOR BEAM LOST`. Why a light hold: at full strength a standard beam's force cap is the
+   lighter hull's mass at the Helm stick's own 20 m/s², so it can hold anything a pilot can accelerate —
+   a runner at full strength leaves by range (`OUT_OF_RANGE` at 105.6 m) before the soft spring asks
+   more than the cap. Both ships then brake and come to rest.
+3. **Astern, the tow:** HOLD latches the Drone; PULL reels it in to the 12 m standoff; the Tug's pilot
+   flies a Helm burn with it held and the Drone follows; PUSH reels it out until the beam lets go
+   **`PUSHED_CLEAR`** at the push range (86.4 m).
+
+The outcome line names the corvette's break distance, the standoff the pull reached, how far the Drone
+was towed and where the push let go. Watch it from above the Tug's port quarter (the chat names the
+point): each beam is drawn and sounds as [`tractor-beams.md`](tractor-beams.md) describes. In process,
+`TractorScenarioIntegrationTest` runs the same scenario at 1.0 and at 0.25x and proves a restart leaves
+no link; live, `scripts/combat-scenarios-live.sh tow` is what records the hulls moving, because
+Valkyrien Skies moves nothing with no player connected.
 
 ## Sandbox — the Endeavour
 
