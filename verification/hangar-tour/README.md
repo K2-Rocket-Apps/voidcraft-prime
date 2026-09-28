@@ -124,9 +124,19 @@ lines after the checks.
 
 ## Status
 
-Written with the hangar change and compile-checked against the client source set: it was copied in with
-its registration line, `compileClientJava` passed, and both files were restored. **It has not been run
-yet.**
+**Run live, 2026-09-28: PASS, all 40 checks, on the first run.** Host: the cloud build container (Linux,
+16 GB, no GPU), with Xvfb and Mesa llvmpipe.
+- **LAUNCH & BOARD.** The player was put at the shuttle's Helm, 0.00 m off.
+- **Flying her back.** Her autopilot's two GO TO legs brought her to rest 0.96 m from her dock in
+  the Tender's bay. The player walked out through her rear hatch, and the hatch keeper cycled it
+  interior, then exterior.
+- **Recovery.** RECOVER stowed her shell, and the bay read DOCKED. A plain LAUNCH put her out again.
+  RECOVER was then refused `NOT_IN_BAY` from both the console and the command.
+- **The pod.** LAUNCH POD was refused `DOOR_CLOSED` with the hatch shut. With both leaves opened, the
+  pod launched and drifted outside the pod bay (x −25.97 in the Tender's cells; she has no engines).
+- **Stop.** `scenario stop` reported "Cleanup complete" and released both bays.
+
+The run saved 14 frames and a film, `hangar-tour.mp4`.
 
 ## What this does not prove
 

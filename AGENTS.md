@@ -347,6 +347,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   through a break's fade ([`docs/tractor-beams.md`](docs/tractor-beams.md),
   [ADR-0073](docs/decisions/0073-tractor-beam-presentation.md)); it was written with the change and
   has not been run yet.
+  `verification/hangar-tour/` flies ADR-0076's whole hangar procedure in a real client: launch and
+  board, fly her back in by autopilot, walk out through her hatch, recover, relaunch, both refusals,
+  and the escape pod. It passed live on 2026-09-28 (40/40).
   Reach for one when an issue says its acceptance is judged from screenshots — and read what each one
   says it does *not* prove.
 - The main viewscreen capture matrix and 0/1/2-target timing record live in

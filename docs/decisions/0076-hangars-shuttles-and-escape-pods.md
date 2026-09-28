@@ -11,7 +11,10 @@
     refused and cleaned up through the real `HangarService`. `SERVER_LIMIT` is reached on a service
     built to allow one craft out.
   - [`verification/hangar-tour/`](../../verification/hangar-tour/README.md): the real-client live
-    check of the whole procedure. It is written and compile-checked, but has not been run.
+    check of the whole procedure. **Live, 2026-09-28: PASS, all 40 checks.** It launched and boarded
+    the shuttle, flew her back into the bay by autopilot to within 0.96 m, walked out through her
+    hatch, recovered and relaunched her, refused NOT_IN_BAY and DOOR_CLOSED, launched the pod, and
+    cleaned up.
   - `HangarPanelLayoutTest` (6 cases): the console's panel with no game running.
   - `ClientAssetCompletenessTest`, which now reads `HangarIds`/`HangarRegistrations`.
   - `checkFormat`, `checkArchitectureSources`, `checkArchitectureBytecode`, every `./gradlew build`.
@@ -176,10 +179,9 @@ agent context. The seeded-defect check above was run by the author.
 
 ## What was not verified
 
-- No live run. Nothing here has been started on a dedicated server or a client: the assembler plate
-  in mid-air, VS's weighing and hover of the shuttle, the console screen, the pod's beacon and the
-  `vs delete` path have been exercised only through the fake adapter. `verification/hangar-tour/` is
-  the harness for that run, and it has not been run yet.
+- The live run is a single-player client, not a dedicated server with a separate client. The
+  hangar's paths run on the integrated server's thread exactly as on a dedicated one, but no
+  dedicated-server run has launched a shuttle.
 - The shuttle's hover and flight have not been measured. Eight light lift engines give 8 MN, but no
   in-process flight test weighs her.
 - Her lift estimate uses a hull of about 200 blocks. Valkyrien Skies weighed the Endeavour at
