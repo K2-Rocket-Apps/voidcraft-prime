@@ -32,6 +32,7 @@ two columns: every reading on the left, the keys on the right.
 │ Dest X 1200  Y 96  Z -3400               │                                              │
 │ Route 1.52 km  BRG 212°  ETA 2 min       │ [ -10% ] [ -1% ] [ +1% ] [ +10% ]            │
 │ Target: #7  840.0 m                      │ [          EMERGENCY STOP          ]         │
+│ Tow: TOWING                              │                                              │
 └──────────────────────────────────────────┴──────────────────────────────────────────────┘
 ```
 
@@ -52,7 +53,7 @@ the Helm target keys:
 │ T or / at the Helm: /helm goto x y z                    │
 ```
 
-**Seventeen fixed rows.** Every reading is always drawn, in the same place, whether or not it has
+**Eighteen fixed rows.** Every reading is always drawn, in the same place, whether or not it has
 anything to say — a console with nothing excluded still draws the Excluded row, reading `NONE`, and an
 autopilot that is off still draws its Dest and Route rows, reading `—`. Nothing on this console moves
 based on what arrives, the same rule Issue #162's Tactical console follows.
@@ -193,10 +194,11 @@ records the decision.
 | **Dest** | The autopilot's destination in whole world blocks: the waypoint, the held point, or the stand-off point beside the target. |
 | **Route** | Distance (m, or km from 1 000 m), compass bearing from the ship, and ETA at the current closing speed (`—` when she is not closing). |
 | **Target** | The seat's own Helm target, on `voidcraft:bridge_readout` (`HelmStationProjection.navTarget`): its token and the seat's believed range, `LOST`, or `NONE`. |
+| **Tow** | Whether the hull is towing another or held by one (Issue #276), on `voidcraft:bridge_readout` (`HelmStationProjection.tow`, one byte, FLIGHT seats only): `TOWING` when one of her own tractor beams holds a hull, `HELD` (a warning) when another hull's beam holds her, `TOWING · HELD` for both, and `—` for neither. It names neither the other hull nor the beam: Tactical's Tractor page and the alert band say the rest to the seats entitled to it. See [`tractor-beams.md`](tractor-beams.md). |
 
 ## UNKNOWN
 
-Three rows are sourced independently of the console's own status array, and read a fixed
+Four rows are sourced independently of the console's own status array, and read a fixed
 placeholder rather than a stale or zero value when they have not arrived yet:
 
 - **Attitude** reads `N/A` until this client has a Valkyrien Skies render transform loaded for the
@@ -204,6 +206,7 @@ placeholder rather than a stale or zero value when they have not arrived yet:
 - **Control** falls back to the plain `HELD`/`NONE` token state until `voidcraft:bridge_readout`
   has delivered a reading for this seat.
 - **Target** reads `NONE` until `voidcraft:bridge_readout` has delivered this seat's selection.
+- **Tow** reads `—` until `voidcraft:bridge_readout` has delivered this seat's Helm detail.
 
 The Helm's wide readings — velocity, thrust, altitude, vertical speed, the autopilot's destination and
 distance, the keypad — each travel in two 16-bit slots: a dedicated server sends every container slot

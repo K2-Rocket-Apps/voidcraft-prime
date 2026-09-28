@@ -119,12 +119,15 @@ the page from the seat's projections; a bank's FIRE key is live exactly when the
 of it would fire now, and greyed beside the status word that says why.
 
 The main viewer's keys (ADR-0078) are `110..121` on every console and are read before any role's own,
-so no Tactical key may be one; `TacticalButtonIdTest` checks that too. `-109..-128` stay free.
+so no Tactical key may be one; `TacticalButtonIdTest` checks that too. `-109..-128` stayed free here;
+Issue #276's Tractor page has since taken `-109..-120` ([ADR-0073](0073-tractor-beam-presentation.md)
+D6), leaving `-121..-128`.
 
 The Banks page is reached by the view selector, which takes the Plot button's place on the designation
 row and steps **Sections → Plot → Banks** and back (`TacticalPage`), naming the page a press shows
 next. It is one key rather than one per page, so a new page needs no new place on the panel: the
-tractor beams' Tractor view (#276) is one more `TacticalPage` constant after Banks.
+tractor beams' Tractor view (#276) is one more `TacticalPage` constant after Banks, as ADR-0073 D6
+built it.
 
 ### D8. Engineering and Science select on the server, and apply to all a few a tick
 

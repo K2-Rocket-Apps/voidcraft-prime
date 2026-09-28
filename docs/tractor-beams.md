@@ -77,8 +77,19 @@ else's; the command carries no ship at all. `TractorPresets` is the one mapping 
 command, shared by the console's tractor view, `ScriptedCrew` (`tractor`, `tractorStrength`) and any
 future crew.
 
-Until the Tactical console's tractor view lands (Tractor T4), the way to operate a beam by hand is the
-developer command, which uses the same pipeline from a server seat at the ship's Tactical console:
+At the console, a beam is operated from the Tactical console's **Tractor page** (Tractor T4, Issue
+#276): step the view selector on the designation row past Banks to Tractor. It shows the hull's first
+two emitters, T1 and T2, each with its state, what it holds (by this seat's own contact token, or
+`UNKNOWN (no contact)`), the beam's length, strain, strength, power, heat and the reason it last
+refused or let go, and six keys each: **Hold**, **Pull**, **Push**, **Release**, **-10%** and
+**+10%**. Hold, Pull and Push aim at the seat's own designation when it has one and down the
+emitter's axis when it has none, and the page says which before you press. While any beam holds a
+hull the selector reads `TOW` on every page. The Helm's own console has a **Tow** row: `TOWING`,
+`HELD`, both, or `—`. See [`tactical-console.md`](tactical-console.md) ("Tractor beams") and
+[`helm-console.md`](helm-console.md).
+
+The developer command uses the same pipeline from a server seat at the ship's Tactical console, and
+reaches any emitter, not only T1 and T2:
 
 ```
 /voidcraftdev tractor <ship> <emitter> <hold|pull|push|release> [boresight|designated]
