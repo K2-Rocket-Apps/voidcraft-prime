@@ -11,6 +11,7 @@ import dev.voidcraft.diagnostics.power.ReactorInspector;
 import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
 import dev.voidcraft.diagnostics.shield.ShieldInspector;
 import dev.voidcraft.diagnostics.station.StationInspector;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -158,6 +159,9 @@ final class DevInspections {
         lines.add("1 helm: status=" + helm.status() + " token=" + helm.tokenId()
                 + " holder=" + helm.holderId() + " " + helm.stick()
                 + " eStop=" + helm.emergencyStop());
+        // Issue #283: the lever scales line 1's stick before line 2 sees it, and the autopilot is
+        // what moves the stick when nobody is pressing a key.
+        lines.add("1a nav: lever=" + helm.throttlePermille() / 10.0 + "% " + helm.autopilot());
         ctx.propulsionInspector().inspect(ship).ifPresentOrElse(propulsion -> {
             lines.add("2 demand: " + propulsion.requested() + " (tick " + propulsion.tick() + ")");
             lines.add("3 allocation: outcome=" + propulsion.outcome()
@@ -309,7 +313,12 @@ final class DevInspections {
         // the same (0, 1, 0) and there was nothing to look at; now the axis is the first
         // thing to check when a hand-built ship accelerates toward the wrong heading, and
         // `from=` says which cell's block it was read off.
-        return component.key() + " " + component.typeId() + " health=" + component.health()
+        // ` class=` only for a non-standard component (Issue #271): every line a smoke script
+        // matches today is a standard one, and printing `class=STANDARD` on all of them would
+        // have been noise that could only break a regex.
+        return component.key() + " " + component.typeId()
+                + (component.grade() == ComponentGrade.STANDARD ? "" : " class=" + component.grade())
+                + " health=" + component.health()
                 + " state=" + component.operatingState() + " rev=" + component.revision()
                 + " at=" + cell(component.placement().cell())
                 + " forward=" + vector(
@@ -374,7 +383,8 @@ final class DevInspections {
         return List.of("helm: status=" + inspection.status() + " token=" + inspection.tokenId()
                 + " holder=" + inspection.holderId() + " eStop=" + inspection.emergencyStop()
                 + " outcome=" + inspection.outcome() + " residual=" + inspection.residual()
-                + " saturated=" + inspection.saturated());
+                + " saturated=" + inspection.saturated(),
+                "helm nav: lever=" + inspection.throttlePermille() / 10.0 + "% " + inspection.autopilot());
     }
 
     /**

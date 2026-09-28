@@ -8,7 +8,12 @@
     "LevelRendererAccessor",
     "LevelRendererSecondaryPassMixin",
     "MinecraftMainTargetMixin",
-    "RenderSystemAccessor"
+    "RenderSystemAccessor",
+    "CameraGravityMixin",
+    "ClientPacketListenerGravityMixin",
+    "EntityTurnGravityMixin",
+    "GameRendererGravityMixin",
+    "PlayerTravelGravityMixin"
   ],
   "injectors": {
     "defaultRequire": 1

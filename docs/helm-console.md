@@ -2,43 +2,136 @@
 
 Issue #166 redesigned this console, and
 [ADR-0051](decisions/0051-helm-console-instrument-redesign.md) records its decisions. A pilot flies
-the ship by these instruments: speed and heading, attitude, commanded-versus-achieved thrust, named
-propulsion problems, and who holds the stick.
+the ship by these instruments: speed and heading, altitude, attitude, commanded-versus-achieved
+thrust, named propulsion problems, and who holds the stick. Issue #283 added a throttle, an
+autopilot, waypoint entry and a Helm target, and
+[ADR-0077](decisions/0077-helm-throttle-autopilot-and-navigation-target.md) records those.
 
 ## Layout
 
-The panel is 216×222 scaled pixels, the maneuver grid unchanged below it.
+The panel is Tactical's 476×266 scaled pixels, which fits a 1080p screen at the default GUI scale, in
+two columns: every reading on the left, the keys on the right.
 
 ```
-┌ Helm                                     Condition ! WARNING ┐
-│ Control HELD by Pilot                                         │
-│ Status ! SATURATED                                             │
-│ Speed 12.3 m/s  Forward                                       │
-│ Attitude HDG 87°  PITCH -2°  ROLL 4°                           │
-│ Thrust 8400 N  Forward                                         │
-│ Achieved 62%   [███████████░░░░░░░]                            │
-│ Assists DAMP HDG-HOLD                                          │
-│ Excluded 2 POWER STARVED, 1 HEAT LOCKED                        │
-│ Degraded actuators 1                                            │
-│ Ship condition WARNING                                          │
-│                                                                  │
-│   [Port] [Forward] [Starboard]     [Yaw←] [ ] [Yaw→]            │
-│   [Up]   [All Stop][Down]                                      │
-│   [Pitch↑][Pitch↓][Roll↺][Roll↻]                               │
-│   [        Emergency Stop         ]                            │
-└──────────────────────────────────────────────────────────────┘
+┌ Helm                          [FLIGHT][ NAV ]                                           ┐
+│ Control: HELD by Pilot                   │ [ Port  ] [Forward] [Starboard]              │
+│ Status: SATURATED                        │ [ Yaw ← ] [ Back  ] [ Yaw → ]                │
+│ Fault: —                                 │ [  Up   ] [All Stop] [ Down  ]               │
+│ Speed 12.3 m/s  Forward                  │ [Pitch↑][Pitch↓][Roll ↺][Roll ↻]             │
+│ Altitude Y 96.5 m  V/S -1.5 m/s          │                                              │
+│ Attitude HDG 212°  PITCH -2°  ROLL 4°    │                                              │
+│ Throttle: 35%          [██████░░░░░░░░░] │                                              │
+│ Thrust 25.4 MN  Up                       │                                              │
+│ Achieved: 60%          [█████████░░░░░░] │                                              │
+│ Assists: HOVER                           │                                              │
+│ Excluded: 1 DESTROYED, 2 POWER STARVED   │                                              │
+│ Degraded actuators: 1                    │                                              │
+│ Ship condition: WARNING                  │                                              │
+│                                          │                                              │
+│ Autopilot: GO TO · EN ROUTE              │                                              │
+│ Dest X 1200  Y 96  Z -3400               │                                              │
+│ Route 1.52 km  BRG 212°  ETA 2 min       │ [ -10% ] [ -1% ] [ +1% ] [ +10% ]            │
+│ Target: #7  840.0 m                      │ [          EMERGENCY STOP          ]         │
+└──────────────────────────────────────────┴──────────────────────────────────────────────┘
 ```
 
-**Ten fixed rows.** Every row is always drawn, in the same place, whether or not it has anything
-to say — a console with nothing excluded still draws the Excluded row, reading `NONE`. Nothing on
-this console moves based on what arrives, the same rule Issue #162's Tactical console follows.
+The NAV page swaps the maneuver grid for the waypoint display and keypad, the autopilot modes and
+the Helm target keys:
 
-**No table.** Unlike Tactical, Helm never lists a variable number of contacts or mounts, so there is
-no overflow count and nothing is ever cut short with an ellipsis.
+```
+│ Waypoint (world)                                        │
+│ > X  1200                                               │
+│   Y  96                                                 │
+│   Z  -3400                                              │
+│ [ X ] [ Y ] [ Z ] [+/-] [DEL]                           │
+│ [ 7 ] [ 8 ] [ 9 ] [ 0 ] [CLR]                           │
+│ [ 4 ] [ 5 ] [ 6 ] [ MARK HERE ]                         │
+│ [ 1 ] [ 2 ] [ 3 ] [   GO TO   ]                         │
+│ [ HOLD ] [APPROACH] [FOLLOW] [AP OFF]                   │
+│ [ NEXT CONTACT ] [ CLEAR TARGET ]                       │
+│ T or / at the Helm: /helm goto x y z                    │
+```
+
+**Seventeen fixed rows.** Every reading is always drawn, in the same place, whether or not it has
+anything to say — a console with nothing excluded still draws the Excluded row, reading `NONE`, and an
+autopilot that is off still draws its Dest and Route rows, reading `—`. Nothing on this console moves
+based on what arrives, the same rule Issue #162's Tactical console follows.
+
+**Nothing overlaps.** The throttle and achieved-thrust bars sit on their own label's row, to its
+right; under it, the achieved bar's lower edge met the next row and the Assists line read as drawn
+over it. `HelmConsolePanelTest` audits the whole panel in the client's own font: no reading is cut in
+any representative state, no two lines overlap, no bar touches text, no key overlaps another key or
+text, and every key's label is drawn whole. Only an extreme row — all six exclusion reasons at once —
+is cut, with an ellipsis, inside its column.
+
+**Pages.** FLIGHT and NAV switch on the client, with no server round trip; the throttle row and the
+emergency stop are on both.
 
 **Commands.** The nine maneuver presets, the four attitude keys (pitch up and down about the ship's
 `-X`/`+X`, roll to port and to starboard about `-Z`/`+Z`, right-handed like yaw) and the emergency stop
-submit `HELM_SET_INTENT` through ADR-0018's pipeline. No new command kind was added.
+submit `HELM_SET_INTENT` through ADR-0018's pipeline. The throttle keys submit `helm.set_throttle`;
+the autopilot keys and `/helm` submit `nav.set_autopilot`; the Helm target keys submit
+`nav.set_target`. The keypad keys only type: the buffer is on the server, one per console.
+
+## Throttle
+
+The throttle is a lever on the ship's Helm, 0 to 100% in steps of 10% and 1%, 100% by default. It
+scales the **stick** — every maneuver, attitude and climb key — and nothing else: weight support, the
+level-hold, damping and the emergency stop are what they are at 100%, so at 10% she still hovers,
+holds her altitude, levels and stops. At 0% every key is a centred stick. It stays where the last
+pilot left it; a restart puts it back at 100%.
+
+10% asks for a tenth of what a full key asks for, which is not the same as a tenth of what she can
+do: a full Forward key asks the Endeavour for 19.6 m/s² and her main engines give about 4, so on her
+the lever bites below about 20%.
+
+## Autopilot
+
+The autopilot flies her by moving the same stick the keys move, through the same throttle,
+allocator and engines. It is **HOLD** (hold where she is), **GO TO** (fly to the waypoint and stop
+within 3 m and 0.5 m/s), **APPROACH** (close on the Helm target to 60 m, beside it at its height, and
+stop), **FOLLOW** (keep that station as the target moves), or **OFF**.
+
+- It plans its stop from what her working thrusters can actually push against her motion, measured
+  every tick from the allocator, and plans on half of it. The Endeavour stops on two 250 kN bow
+  thrusters, so she approaches a mark at about 3 m/s and takes half a minute over 60 m; a ship with
+  proper retro thrust closes faster.
+- GO TO turns her toward the waypoint while she is more than 20 m out; APPROACH and FOLLOW keep her
+  facing the target.
+- **Any maneuver or attitude key takes the stick back**, as do All Stop, Emergency Stop and AP OFF;
+  the Autopilot row then reads why (`OFF (manual key)`).
+- **Stay at the console.** The autopilot flies on the Helm's control lease, which ends when you close
+  the console; she then holds station where she is. It is not saved: after a restart it is off.
+- The Autopilot row reads `NO THRUST` with the lever at 0%, and `TARGET LOST` when the Helm target can
+  no longer be navigated by — she holds where she was.
+
+## Entering a waypoint
+
+Waypoints are **world** coordinates, the ones the F3 screen shows. On the NAV page press X, Y or Z,
+type the digits (+/- for the sign, DEL to delete one, CLR to clear all three), then GO TO. MARK HERE
+enters the ship's own position. GO TO refuses, with a message, a waypoint with a blank axis or one past
+the world border.
+
+Or press **T** (chat) or **/** (command) at the console: a chat line opens over it, without closing
+it, and returns to it when sent:
+
+```
+/helm goto <x> <y> <z>          # ~ is relative to you, as in every Minecraft command
+/helm autopilot off|hold
+/helm autopilot approach [standoff]
+/helm autopilot follow [standoff]   # standoff in metres, 10 to 2000, 60 by default
+```
+
+`/helm` is not a developer command: any player may use it, but only while seated at a Helm console
+and holding its lease, and it goes through the same station pipeline as the keys.
+
+## The Helm target
+
+**NEXT CONTACT** selects the next contact this seat can navigate by — one its own sensor picture has
+plotted with a position — and **CLEAR TARGET** drops it. It is the Helm's own selection, separate from
+Tactical's designation: the Helm holds FLIGHT and NAVIGATION, not fire control. The Target row reads
+its token and believed range, or `LOST` once the seat can no longer navigate by it. APPROACH and FOLLOW
+steer on what the seat believes about the contact, not on where it really is.
 
 ## Weight support: lifting off and holding altitude
 
@@ -84,25 +177,37 @@ records the decision.
 | Row | Source |
 |---|---|
 | **Control** | `voidcraft:bridge_readout`'s `ControlLeaseProjection` for the station this seat is seated at: held, by whom (an already-resolved display name), and the sharing rule. Falls back to the physical console's own `tokenHeld` boolean until that channel has delivered a reading. |
-| **Status** | `HelmStatus`, ten members, each a distinct word and severity. `POWER_STARVED` and `ALLOCATOR_FAILED` read as different words and the same severity — the fix differs, not how urgent it is. When the status is `ALLOCATOR_FAILED`, the row also names why in parentheses — `PropulsionFaultCode`, four members, each its own player-readable reason. |
+| **Status** | `HelmStatus`, ten members, each a distinct word and severity. `POWER_STARVED` and `ALLOCATOR_FAILED` read as different words and the same severity — the fix differs, not how urgent it is. |
+| **Fault** | When the status is `ALLOCATOR_FAILED`, why — `PropulsionFaultCode`, four members, each its own player-readable reason — and `—` otherwise. ADR-0051 put it in parentheses after the status; at 228 pixels the shortest reason ran past the column (ADR-0077). |
 | **Speed** | The magnitude of `KinematicsSample.linearVelocityMetresPerSecond`, plus the dominant ship-local axis of the velocity vector, named the same as the maneuver buttons (Forward/Back/Up/Down/Port/Starboard). The sample is in world axes, so the server turns it onto the ship's own axes before publishing it; until ADR-0062 it did not, and a hull not facing world `+Z` named the wrong direction. |
+| **Altitude** | The ship's world Y from the last kinematics sample, and its vertical speed, signed, in the Helm's status slots. |
 | **Attitude** | This client's own reading of the ship's Valkyrien Skies render transform — never a new per-tick server cost. Reads `N/A` until this client has a loaded transform for the ship. Heading is clockwise from above, as a compass and Minecraft's own yaw are: a turn to starboard raises it. |
-| **Thrust** | The magnitude of the allocator's last requested (commanded) force, plus its dominant ship-local axis. |
+| **Throttle** | The ship's Helm throttle lever, in thousandths, as a percentage and a bar. |
+| **Thrust** | The magnitude of the allocator's last requested (commanded) force, with an SI prefix to three significant figures (`840 N`, `8.40 kN`, `25.4 MN`), plus its dominant ship-local axis. |
 | **Achieved** | How much of that requested magnitude the allocator actually delivered, as a percentage and a bar. The bar's fill is the achieved fraction; its colour bands by the *gap* — a small red bar reads as a real problem, not a coincidence. |
 | **Assists** | Which of hover, damping, heading-hold, and velocity-match are currently armed on the held intent, or `NONE`. |
 | **Excluded** | Every named `ActuatorExclusionReason` with at least one actuator this tick, in the allocator's own reduction order (destruction first, alignment last), or `NONE`. Never a per-actuator name — nothing in the propulsion model has one. |
 | **Degraded actuators** | Actuators the component registry reports as not fully healthy, independent of whether the allocator itself excluded them this tick. |
 | **Ship condition** | The ship's ambient alert level, the same four-word ramp every bridge console's border follows. |
+| **Autopilot** | `AutopilotView`: the mode and status while engaged, or `OFF` and why it last let go. |
+| **Dest** | The autopilot's destination in whole world blocks: the waypoint, the held point, or the stand-off point beside the target. |
+| **Route** | Distance (m, or km from 1 000 m), compass bearing from the ship, and ETA at the current closing speed (`—` when she is not closing). |
+| **Target** | The seat's own Helm target, on `voidcraft:bridge_readout` (`HelmStationProjection.navTarget`): its token and the seat's believed range, `LOST`, or `NONE`. |
 
 ## UNKNOWN
 
-Two rows are sourced independently of the console's own status array, and read a fixed placeholder
-rather than a stale or zero value when they have not arrived yet:
+Three rows are sourced independently of the console's own status array, and read a fixed
+placeholder rather than a stale or zero value when they have not arrived yet:
 
 - **Attitude** reads `N/A` until this client has a Valkyrien Skies render transform loaded for the
   ship.
 - **Control** falls back to the plain `HELD`/`NONE` token state until `voidcraft:bridge_readout`
   has delivered a reading for this seat.
+- **Target** reads `NONE` until `voidcraft:bridge_readout` has delivered this seat's selection.
+
+The Helm's wide readings — velocity, thrust, altitude, vertical speed, the autopilot's destination and
+distance, the keypad — each travel in two 16-bit slots: a dedicated server sends every container slot
+as a signed short, so a thrust of 25 MN in one slot could not have read correctly there (ADR-0077 D9).
 
 Every other row is populated together, gated by the console's own presence: a console with no ship
 at all reads `NO SIGNAL` and draws nothing else.
@@ -113,18 +218,20 @@ at all reads `NO SIGNAL` and draws nothing else.
   Excluded actuators are counted by reason, never named individually. The diagnostic inspector
   (`/voidcraftdev inspect flight <ship>`) is where per-actuator detail lives.
 - **Rotational (torque) commanded-versus-achieved.** The thrust gap is the force wrench only.
-- **A target or navigation indicator.** Helm holds `FLIGHT` and `NAVIGATION`, never `SENSORS`;
-  nothing on a Helm-entitled path carries contact or target data today. This is **#42** (navigation
-  / galaxy map, open) and **#43** (warp, open) territory, not filled in with a placeholder here.
+- **Navigation beyond the seat's own sensor picture.** The Helm target and the autopilot reach only
+  contacts this seat already knows the position of, and waypoints typed in world coordinates. A
+  galaxy map (**#42**) and warp (**#43**) remain open.
+- **Path planning and collision avoidance.** GO TO flies a straight line.
 - **A take-control button.** The station-lease takeover entitlement already exists
   (`StationPermissions.mayTakeOver`); this console shows who holds the stick, but has no flow for
   requesting or taking it.
-- **Analog Helm control.** ADR-0019 D5's discrete-preset design is unchanged; this issue is display
-  only.
+- **Analog Helm control.** ADR-0019 D5's discrete-preset design is unchanged: the throttle scales
+  those presets, it does not make them analog.
 
 ## Accessibility
 
+The autopilot, MARK HERE, NEXT CONTACT and ±10% throttle keys carry tooltips saying what they do.
 `AccessibilityConfig.colorSafePalette` adds the achieved-thrust bar's non-colour cue
-(`ConsolePalette.cueKey`) in front of its label whenever the bar is not reading normal, the same
-rule every other bridge console gauge follows. `flashReduced` steadies the panel's border pulse at
+(`ConsolePalette.cueKey`) after its percentage whenever the bar is not reading normal, the same rule
+every other bridge console gauge follows. `flashReduced` steadies the panel's border pulse at
 critical ship alert, as it already did before this issue.

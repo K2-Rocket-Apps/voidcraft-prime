@@ -1,0 +1,192 @@
+package dev.voidcraft.model.block;
+
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * One 16-cube of a ship's block space, read in one call: what each of its 4,096 cells holds, as a
+ * palette and an index per cell.
+ *
+ * <p>This is how a capital hull is read without sampling it a cell at a time (Issue #270, ADR-0069).
+ * A section that holds nothing is answered as {@linkplain #isEmpty() empty} without touching any of
+ * its cells, which is most of a large hull's bounding box. A section that holds something carries
+ * each distinct block once in its palette, so a reader decides what a hull-plate block means once
+ * per section rather than once per plate.
+ *
+ * <p>Immutable: the index array is copied in and never handed out.
+ */
+public final class BlockSection {
+
+    /** Cells along each edge of a section. */
+    public static final int EDGE = 16;
+    /** Cells in a section. */
+    public static final int CELLS = EDGE * EDGE * EDGE;
+
+    /** What a cell of the palette holds: the same facts a {@link BlockSample} carries, less its cell. */
+    public record Entry(BlockTypeId type, boolean solid, Optional<BlockFacing> facing) {
+
+        /** Empty space. */
+        public static final Entry AIR = new Entry(BlockTypeId.AIR, false, Optional.empty());
+
+        public Entry {
+            Objects.requireNonNull(type, "type");
+            Objects.requireNonNull(facing, "facing");
+        }
+
+        /** @return true for empty space */
+        public boolean isAir() {
+            return !solid && type.equals(BlockTypeId.AIR);
+        }
+    }
+
+    private final BlockCell min;
+    private final List<Entry> palette;
+    private final short[] indices;
+
+    private BlockSection(BlockCell min, List<Entry> palette, short[] indices) {
+        this.min = min;
+        this.palette = palette;
+        this.indices = indices;
+    }
+
+    /**
+     * A section that holds nothing.
+     *
+     * @param min its lowest cell; every coordinate a multiple of {@value #EDGE}
+     * @return the section
+     */
+    public static BlockSection empty(BlockCell min) {
+        return new BlockSection(requireAligned(min), List.of(Entry.AIR), null);
+    }
+
+    /**
+     * A section that holds something.
+     *
+     * @param min its lowest cell; every coordinate a multiple of {@value #EDGE}
+     * @param palette the distinct entries its cells hold
+     * @param indices one palette index per cell, in {@link #index} order
+     * @return the section
+     */
+    public static BlockSection of(BlockCell min, List<Entry> palette, short[] indices) {
+        Objects.requireNonNull(palette, "palette");
+        Objects.requireNonNull(indices, "indices");
+        if (palette.isEmpty()) {
+            throw new IllegalArgumentException("a section's palette holds at least one entry");
+        }
+        if (indices.length != CELLS) {
+            throw new IllegalArgumentException("a section holds " + CELLS + " cells, not " + indices.length);
+        }
+        for (short index : indices) {
+            if (index < 0 || index >= palette.size()) {
+                throw new IllegalArgumentException("palette index " + index + " outside " + palette.size());
+            }
+        }
+        return new BlockSection(requireAligned(min), List.copyOf(palette), indices.clone());
+    }
+
+    /**
+     * Where a cell's entry is kept: x, then y, then z, each 0..15 within the section.
+     *
+     * @param dx x within the section
+     * @param dy y within the section
+     * @param dz z within the section
+     * @return the index
+     */
+    public static int index(int dx, int dy, int dz) {
+        return (dx * EDGE + dy) * EDGE + dz;
+    }
+
+    /** @return the section's lowest cell */
+    public BlockCell min() {
+        return min;
+    }
+
+    /** @return true when every cell is empty space */
+    public boolean isEmpty() {
+        return indices == null;
+    }
+
+    /** @return the distinct entries this section's cells hold */
+    public List<Entry> palette() {
+        return palette;
+    }
+
+    /**
+     * The palette index of one cell.
+     *
+     * @param dx x within the section
+     * @param dy y within the section
+     * @param dz z within the section
+     * @return its index into {@link #palette()}
+     */
+    public int paletteIndex(int dx, int dy, int dz) {
+        return indices == null ? 0 : indices[index(dx, dy, dz)];
+    }
+
+    /**
+     * One cell's entry.
+     *
+     * @param dx x within the section
+     * @param dy y within the section
+     * @param dz z within the section
+     * @return what it holds
+     */
+    public Entry entry(int dx, int dy, int dz) {
+        return palette.get(paletteIndex(dx, dy, dz));
+    }
+
+    /**
+     * One cell as the sample a per-cell read would have answered.
+     *
+     * @param dx x within the section
+     * @param dy y within the section
+     * @param dz z within the section
+     * @return the sample
+     */
+    public BlockSample sample(int dx, int dy, int dz) {
+        BlockCell cell = new BlockCell(min.x() + dx, min.y() + dy, min.z() + dz);
+        Entry entry = entry(dx, dy, dz);
+        return entry.isAir() ? BlockSample.empty(cell) : new BlockSample(cell, entry.type(), entry.solid(),
+                entry.facing());
+    }
+
+    /**
+     * The section containing a cell.
+     *
+     * @param cell the cell
+     * @return the section's lowest cell
+     */
+    public static BlockCell sectionMinOf(BlockCell cell) {
+        return new BlockCell(Math.floorDiv(cell.x(), EDGE) * EDGE, Math.floorDiv(cell.y(), EDGE) * EDGE,
+                Math.floorDiv(cell.z(), EDGE) * EDGE);
+    }
+
+    private static BlockCell requireAligned(BlockCell min) {
+        Objects.requireNonNull(min, "min");
+        if (Math.floorMod(min.x(), EDGE) != 0 || Math.floorMod(min.y(), EDGE) != 0
+                || Math.floorMod(min.z(), EDGE) != 0) {
+            throw new IllegalArgumentException("a section starts on a multiple of " + EDGE + ": " + min);
+        }
+        return min;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof BlockSection that && min.equals(that.min) && palette.equals(that.palette)
+                && Arrays.equals(indices, that.indices);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(min, palette, Arrays.hashCode(indices));
+    }
+
+    @Override
+    public String toString() {
+        return "BlockSection[" + min + ", " + (isEmpty() ? "empty" : palette.size() + " kinds") + "]";
+    }
+}

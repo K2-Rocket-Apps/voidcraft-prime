@@ -4,6 +4,7 @@ import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.ComponentTypeDescriptor;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.CapabilityId;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.power.PowerNodeRole;
 import java.util.Map;
@@ -78,6 +79,13 @@ public final class PowerTypes {
      */
     public static final BlockTypeId REACTOR_CORE_BLOCK = new BlockTypeId("voidcraft", "reactor_core");
 
+    /**
+     * The classes a reactor core and a storage block are built in (Issue #271): all three, and so
+     * the classes the generator and storage component types admit. Conduits, breakers, consumers
+     * and the auxiliary generator block stay standard only.
+     */
+    public static final Set<ComponentGrade> GRADED_BLOCK_GRADES = ComponentGrade.all();
+
     private static final Map<ComponentTypeId, PowerNodeRole> ROLES = Map.of(
             CONDUIT, PowerNodeRole.CONDUIT,
             BREAKER, PowerNodeRole.BREAKER,
@@ -118,8 +126,11 @@ public final class PowerTypes {
         if (!ROLES.containsKey(typeId)) {
             throw new IllegalArgumentException(typeId + " is not a power node type");
         }
-        return ComponentTypeDescriptor.withRequiredExtension(
+        ComponentTypeDescriptor descriptor = ComponentTypeDescriptor.withRequiredExtension(
                 typeId, Set.of(POWER_CONNECTABLE), new PowerLinkExtensionCodec(typeId));
+        return GENERATOR.equals(typeId) || STORAGE.equals(typeId)
+                ? descriptor.withSupportedGrades(GRADED_BLOCK_GRADES)
+                : descriptor;
     }
 
     /**

@@ -59,6 +59,11 @@ import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.domain.station.StationSwitchAuthority;
 import dev.voidcraft.domain.station.TargetReleaseHandler;
+import dev.voidcraft.domain.navigation.NavTargetRegistry;
+import dev.voidcraft.domain.navigation.NavigableContacts;
+import dev.voidcraft.domain.station.AutopilotHandler;
+import dev.voidcraft.domain.station.HelmThrottleHandler;
+import dev.voidcraft.domain.station.NavTargetHandler;
 import dev.voidcraft.domain.station.TargetSelectionHandler;
 import dev.voidcraft.domain.station.WeaponFireHandler;
 import dev.voidcraft.domain.viewscreen.HullCameraPowerPort;
@@ -318,6 +323,14 @@ final class CascadeCombat {
         bus.register(new dev.voidcraft.domain.station.TractorModeHandler(
                 harness.registry, tractors, ObserverDirectory.ofLedger(harness.knowledge)));
         bus.register(new dev.voidcraft.domain.station.TractorStrengthHandler(harness.registry, tractors));
+        bus.register(new dev.voidcraft.domain.station.ViewerRequestHandler(
+                new dev.voidcraft.domain.viewscreen.ViewerSelectionBook()));
+        // Issue #283's Helm kinds: real handlers, though this engagement never flies by autopilot.
+        NavigableContacts navigable = new NavigableContacts(harness.knowledge, new NavTargetRegistry());
+        bus.register(new HelmThrottleHandler(harness.helmCommands));
+        bus.register(new AutopilotHandler(
+                harness.helmCommands, ObserverDirectory.ofLedger(harness.knowledge), navigable));
+        bus.register(new NavTargetHandler(ObserverDirectory.ofLedger(harness.knowledge), navigable));
         bus.start();
         stationDriver = new StationTickDriver(protocol, bus);
         harness.world.lifecycle().addLifecycleListener(stationDriver);

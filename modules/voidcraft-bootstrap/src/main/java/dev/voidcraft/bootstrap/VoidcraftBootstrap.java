@@ -74,6 +74,7 @@ import dev.voidcraft.bootstrap.scenario.ScenarioCrewRoster;
 import dev.voidcraft.bootstrap.scenario.ScenarioDamageLedger;
 import dev.voidcraft.bootstrap.scenario.ScenarioManager;
 import dev.voidcraft.bootstrap.scenario.ScenarioSystems;
+import dev.voidcraft.bootstrap.scenario.ShipBuildProgress;
 import dev.voidcraft.adapter.fabric.scenario.FabricScenarioStage;
 import dev.voidcraft.application.scenario.ScenarioShipFactory;
 import dev.voidcraft.application.scenario.ScenarioStage;
@@ -170,6 +171,8 @@ import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.station.ShieldAllocationHandler;
 import dev.voidcraft.domain.station.ShieldColourHandler;
+import dev.voidcraft.domain.station.ViewerRequestHandler;
+import dev.voidcraft.domain.viewscreen.ViewerSelectionBook;
 import dev.voidcraft.domain.station.ShieldFrequencyHandler;
 import dev.voidcraft.domain.station.ShieldOverchargeHandler;
 import dev.voidcraft.domain.station.ShieldReinforcementHandler;
@@ -185,7 +188,12 @@ import dev.voidcraft.model.repair.RepairMaterial;
 import dev.voidcraft.model.repair.RepairReservation;
 import dev.voidcraft.model.repair.RepairToolId;
 import dev.voidcraft.domain.station.EwarModeHandler;
+import dev.voidcraft.domain.station.AutopilotHandler;
 import dev.voidcraft.domain.station.HelmIntentHandler;
+import dev.voidcraft.domain.station.HelmThrottleHandler;
+import dev.voidcraft.domain.station.NavTargetHandler;
+import dev.voidcraft.domain.navigation.NavTargetRegistry;
+import dev.voidcraft.domain.navigation.NavigableContacts;
 import dev.voidcraft.domain.station.TargetReleaseHandler;
 import dev.voidcraft.domain.station.AirlockCycleHandler;
 import dev.voidcraft.domain.station.AirlockOverrideHandler;
@@ -313,6 +321,7 @@ import dev.voidcraft.persistence.shield.FileShieldStore;
 import dev.voidcraft.persistence.shield.ShieldCodec;
 import dev.voidcraft.persistence.shield.ShieldPersister;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -436,6 +445,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
      * which Voidcraft tick they stamp. One per server run, at 1.0 until a developer changes it.
      */
     private volatile SimulationClock simulationClock;
+    private volatile dev.voidcraft.bootstrap.gravity.CrewGravityHook crewGravity;
     private volatile SimulationTimescaleBroadcast timescaleBroadcast;
 
     @Override
@@ -451,6 +461,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         AtmosphereRegistrations.registerAll();
         WeaponRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.gravity.GravityRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.devcommand.ScenarioPickerMenu.registerAll();
         LauncherRegistrations.registerAll();
         PointDefenseRegistrations.registerAll();
         TractorRegistrations.registerAll();
@@ -476,6 +489,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 active.shipAlerts().disconnect(ActorKeys.fromUuid(handler.getPlayer().getUUID()));
                 active.tacticalPictures().disconnect(ActorKeys.fromUuid(handler.getPlayer().getUUID()));
                 active.fireResults().disconnect(ActorKeys.fromUuid(handler.getPlayer().getUUID()));
+            }
+            dev.voidcraft.bootstrap.gravity.CrewGravityHook gravityHook = crewGravity;
+            if (gravityHook != null) {
+                gravityHook.disconnect(handler.getPlayer());
             }
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
@@ -505,6 +522,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 "Damage claims invalid; prior policy retained: " + invalid.getMessage());
                     }
                 }));
+        // Issue #283: /helm goto and /helm autopilot, for a player seated at a Helm console holding its
+        // lease. Not a developer command: the station pipeline gates it exactly as it gates a key.
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                dev.voidcraft.adapter.fabric.bridge.HelmChatCommands.register(dispatcher));
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     DevCommands.register(dispatcher));
@@ -534,14 +555,25 @@ public final class VoidcraftBootstrap implements ModInitializer {
         SensorTypes.registerInto(componentTypes);
         EwarTypes.registerInto(componentTypes);
         HullCameraTypes.registerInto(componentTypes);
+        dev.voidcraft.domain.transit.TurboliftTypes.registerInto(componentTypes);
+        dev.voidcraft.domain.gravity.GravityGeneratorTypes.registerInto(componentTypes);
         ComponentRegistry registry = new ComponentRegistry(componentTypes);
         PropulsionSystem propulsion = new PropulsionSystem(registry);
         PropulsionCommands propulsionCommands = new PropulsionCommands(propulsion, registry);
-        HelmSystem helm = new HelmSystem(propulsion, propulsionCommands);
+        // The knowledge ledger is built this early because the Helm's autopilot asks it, through the
+        // seat's own navigation target, where an APPROACH or FOLLOW target is believed to be (ADR-0077);
+        // its constructor takes nothing else.
+        KnowledgeLedger knowledge = new KnowledgeLedger(SENSOR_BUDGET, DecayPolicy.DEFAULT);
+        NavTargetRegistry navTargets = new NavTargetRegistry();
+        NavigableContacts navigableContacts = new NavigableContacts(knowledge, navTargets);
+        HelmSystem helm = new HelmSystem(propulsion, propulsionCommands, Optional.empty(), navigableContacts);
         PhysicsResultIngestor ingest = new PhysicsResultIngestor(propulsion);
         FlightTickDriver flight = new FlightTickDriver(helm, propulsion, ingest);
+        // ADR-0069: each ship is solved under the smallest ADR-0003 tier its graph fits, so a patrol
+        // hull keeps exactly the tier-S budgets it always had and a capital hull is not refused.
         PowerTopologyScheduler powerScheduler = new PowerTopologyScheduler(
-                PowerTopologyBudgets.tierS(), SpanningForestEngine::new);
+                List.of(PowerTopologyBudgets.tierS(), PowerTopologyBudgets.tierL(), PowerTopologyBudgets.tierM()),
+                SpanningForestEngine::new);
         ThreadPoolJobExecutor powerExecutor =
                 new ThreadPoolJobExecutor(PowerTopologyBudgets.tierS().workers());
         powerScheduler.setExecutor(powerExecutor);
@@ -555,6 +587,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         AtmosphereDiscoveryRules.registerInto(discoveryCatalog);
         EwarDiscoveryRules.registerInto(discoveryCatalog);
         HullCameraDiscoveryRules.registerInto(discoveryCatalog);
+        dev.voidcraft.domain.transit.TurboliftDiscoveryRules.registerInto(discoveryCatalog);
+        dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules.registerInto(discoveryCatalog);
         ThrusterDiscoveryRules.registerInto(discoveryCatalog);
         ShieldDiscoveryRules.registerInto(discoveryCatalog);
         SensorDiscoveryRules.registerInto(discoveryCatalog);
@@ -596,7 +630,6 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // guided-weapon and sensor systems below because the feed resolves a launch's committed
         // target and a lock's owning ship through them; both constructors take nothing else.
         ProjectileRegistry projectileRegistry = new ProjectileRegistry();
-        KnowledgeLedger knowledge = new KnowledgeLedger(SENSOR_BUDGET, DecayPolicy.DEFAULT);
         ShipAlertSystem shipAlerts = new ShipAlertSystem();
         ShipAlertFeed shipAlertFeed = new ShipAlertFeed(
                 shipAlerts,
@@ -659,7 +692,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // lifecycle, and committed damage plans — damage commits its blocks without publishing a
         // structure event, so the plan is how atmosphere learns a hull opened.
         CompartmentTopologyScheduler compartmentScheduler = new CompartmentTopologyScheduler(
-                CompartmentTopologyBudgets.tierS(), RegionGraphEngine::new);
+                List.of(CompartmentTopologyBudgets.tierS(), CompartmentTopologyBudgets.tierL(),
+                        CompartmentTopologyBudgets.tierM()),
+                RegionGraphEngine::new);
         ThreadPoolCompartmentJobExecutor compartmentExecutor =
                 new ThreadPoolCompartmentJobExecutor(
                         CompartmentTopologyBudgets.tierS().workers());
@@ -1044,6 +1079,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ObserverDirectory.ofLedger(knowledge), targetDesignations));
         stationBus.register(new TractorModeHandler(registry, tractors, ObserverDirectory.ofLedger(knowledge)));
         stationBus.register(new TractorStrengthHandler(registry, tractors));
+        // The main viewer's one selection per ship (ADR-0078): written by a seated officer's press
+        // through this pipeline, read by every screen and console, forgotten when the ship retires.
+        ViewerSelectionBook viewerSelections = new ViewerSelectionBook();
+        ships.lifecycle().addLifecycleListener(viewerSelections);
+        stationBus.register(new ViewerRequestHandler(viewerSelections));
+        // Issue #283 (ADR-0077): the Helm's throttle lever, its autopilot, and its own navigation target.
+        stationBus.register(new HelmThrottleHandler(helmCommands));
+        stationBus.register(new AutopilotHandler(
+                helmCommands, ObserverDirectory.ofLedger(knowledge), navigableContacts));
+        stationBus.register(new NavTargetHandler(ObserverDirectory.ofLedger(knowledge), navigableContacts));
         stationBus.start();
         // Observers are reconciled against open station sessions every tick, and retiring one has
         // to clear every store keyed by it — not only the ledger. Both of these are server-side
@@ -1052,6 +1097,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 knowledge, stationProtocol, ships.directory(), SharePolicy.CREW);
         sensorObservers.addRetirementHook(discoveredSubsystems::forgetObserver);
         sensorObservers.addRetirementHook(targetDesignations::clear);
+        sensorObservers.addRetirementHook(navTargets::clear);
         sensorObservers.addRetirementHook(observer -> locks.retire(observer, ships.tick()));
         sensorObservers.addRetirementHook(spoofProjections::retire);
         SensorTickDriver sensorDriver =
@@ -1100,7 +1146,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 bridgeAlerts,
                 HullCameraPowerPort.ofAllocation(allocation),
                 knowledge,
-                targetDesignations);
+                targetDesignations,
+                viewerSelections,
+                Optional.of(navigableContacts));
         BridgeStationBridge.install(stationGateway, bridgeStatus);
         BridgeStationBridge.installClock(clock);
         // The orientation dialog measures reach to where a ship's block is now, through her live frame,
@@ -1113,6 +1161,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                     ? Optional.of(frame.orElseThrow().toWorld(site.cell().centreInModel()))
                                     : Optional.empty();
                         }));
+        // Issue #281: a turbolift pad is read from the component index and ridden to through her
+        // live frame, the same way; the gateway re-checks every ride on the server thread.
+        dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.install(
+                new dev.voidcraft.application.transit.TurboliftGateway(ships.locator(), ships.state(),
+                        ships.blocks(), ships.proximity(), registry,
+                        (ship, dimension, cell) -> dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations
+                                .labelAt(server, dimension, cell)));
+        // ADR-0079: artificial gravity holds the crew to the deck while a served generator's field
+        // reaches them; the rule is CrewGravityService's, the hook tells each client its own state.
+        crewGravity = new dev.voidcraft.bootstrap.gravity.CrewGravityHook(ships,
+                new dev.voidcraft.application.gravity.CrewGravityService(ships.state(), ships.blocks(),
+                        new dev.voidcraft.domain.gravity.ArtificialGravity(registry,
+                                dev.voidcraft.domain.gravity.GravityPowerPort.ofAllocation(allocation))));
+        dev.voidcraft.bootstrap.gravity.CrewGravityHook placing = crewGravity;
+        dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.onArrival(
+                (rider, arrived) -> placing.placed(rider, arrived.ship(), arrived.shipFeet()));
         FireResultReplicationHook fireResults =
                 new FireResultReplicationHook(server, ships, stationProtocol, fireResultLedger);
         BridgeStationBridge.installFireFeedback(fireResults);
@@ -1139,7 +1203,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         BridgeReadoutReplicationHook bridgeReadouts = new BridgeReadoutReplicationHook(
                 server, ships, stationProtocol, bridgeAlerts, helm, registry, reactors, stations,
                 shields, hazards, repairs, shieldPower, allocation, shipSystems,
-                Optional.of(decompression), breachCells, Optional.of(shipConditions));
+                Optional.of(decompression), breachCells, Optional.of(shipConditions),
+                Optional.of(navigableContacts));
         // Issue #161: the typed ship alerts, aggregated before they are projected, routed by the
         // station permission table, and delivered to seated crew and to crew standing aboard.
         ShipAlertReplicationHook shipAlertReplication = new ShipAlertReplicationHook(
@@ -1427,6 +1492,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             devContext.attachTractors(tractors, new PermissionedTractorInspector(
                     tractors, principal -> true, TRACTOR_INSPECTION_EMITTERS_PER_READ,
                     LOCK_INSPECTION_READS_PER_TICK, LOCK_INSPECTION_MAX_PRINCIPALS, LOCK_INSPECTION_AUDIT_CAPACITY));
+            devContext.attachNavigation(navigableContacts);
             // ADR-0058: one-command developer scenarios. The manager drives scripted crews through
             // the same gateway and console keys a player uses; the stage is the few world
             // operations no Voidcraft system owns.
@@ -1438,7 +1504,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             stationGateway, stations, bridgeStatus, registry, power, allocation, reactors,
                             shields, propulsion, projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts,
                             ships.directory(), ships.state(), ships.blocks(), protection, scenarioCrew,
-                            scenarioDamage, airlocks, ships::tick, tractors),
+                            scenarioDamage, airlocks, ships::tick,
+                            new ShipBuildProgress(discovery, atmosphere, power), tractors),
                     new FabricScenarioStage(server, new ScenarioShipFactory() {
                         @Override
                         public ScenarioStage.PlateTicket spawnPlate(
@@ -1586,6 +1653,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         RuntimeState active = runtime;
         if (active == null || active.server() != server) {
             return;
+        }
+        // Every server tick, ahead of the slow-motion gate: players move at full speed under
+        // ADR-0059, and the field that holds them has to follow them at the same speed.
+        dev.voidcraft.bootstrap.gravity.CrewGravityHook gravityHook = crewGravity;
+        if (gravityHook != null) {
+            gravityHook.tick(server);
         }
         SimulationClock clock = simulationClock;
         if (clock != null && !clock.steppedThisTick()) {
@@ -1748,6 +1821,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             BridgeStationBridge.uninstall();
             PowerBlockBridge.uninstall();
             RepairInteractionBridge.uninstall();
+            dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
+            crewGravity = null;
             return;
         }
         try {
@@ -1819,6 +1894,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             BridgeStationBridge.uninstall();
             PowerBlockBridge.uninstall();
             RepairInteractionBridge.uninstall();
+            dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
+            crewGravity = null;
             simulationClock = null;
             timescaleBroadcast = null;
             runtime = null;

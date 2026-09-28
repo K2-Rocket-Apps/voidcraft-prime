@@ -3,7 +3,9 @@ package dev.voidcraft.domain.shield;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentDiscoveryRule;
 import dev.voidcraft.domain.component.DiscoveredComponent;
+import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
@@ -40,7 +42,7 @@ import java.util.Set;
 public final class ShieldDiscoveryRules {
 
     /** Structural hit points every freshly placed emitter starts with. */
-    public static final ComponentHealth DEFAULT_HEALTH = new ComponentHealth(100, 100);
+    public static final ComponentHealth DEFAULT_HEALTH = ComponentGrade.STANDARD.freshHealth();
 
     /**
      * The forward vector every freshly placed emitter is authored with. Meaningless for this
@@ -75,19 +77,22 @@ public final class ShieldDiscoveryRules {
      * @param catalog the catalog to extend
      */
     public static void registerInto(ComponentDiscoveryCatalog catalog) {
-        catalog.register(
+        GradedBlocks.register(
+                catalog,
                 ShieldEmitterTypes.EMITTER_BLOCK,
+                ShieldEmitterTypes.GRADES,
                 ShieldEmitterTypes.EMITTER,
                 TOPICS,
                 ShieldDiscoveryRules::discover);
     }
 
-    private static Optional<DiscoveredComponent> discover(BlockSample sample) {
+    private static Optional<DiscoveredComponent> discover(BlockSample sample, ComponentGrade grade) {
         return Optional.of(new DiscoveredComponent(
                 ShieldEmitterTypes.EMITTER,
                 new ComponentPlacement(sample.cell(), DEFAULT_FORWARD),
-                DEFAULT_HEALTH,
+                grade.freshHealth(),
                 ComponentOperatingState.OPERATIONAL,
-                Optional.empty()));
+                Optional.empty(),
+                grade));
     }
 }

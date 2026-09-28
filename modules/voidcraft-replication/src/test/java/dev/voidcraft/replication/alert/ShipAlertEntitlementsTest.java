@@ -72,7 +72,8 @@ class ShipAlertEntitlementsTest {
 
         assertEquals(3, observers.size(), "the seated engineer standing aboard is counted once");
         ShipAlertProjector.Observer engineer = find(observers, 11L);
-        assertEquals(Set.of(CommandDomain.POWER), engineer.granted());
+        assertEquals(Set.of(CommandDomain.POWER, CommandDomain.VIEWSCREEN), engineer.granted(),
+                "Engineering's own domain, and the main viewer's that every bridge role holds (ADR-0078)");
         assertEquals(ShipAlertProjection.Scope.STATION, engineer.scope());
         assertEquals(ShipAlertProjection.Scope.OVERVIEW, find(observers, 12L).scope());
         ShipAlertProjector.Observer walker = find(observers, 13L);
@@ -121,8 +122,8 @@ class ShipAlertEntitlementsTest {
         List<ShipAlertProjector.Observer> observers = frame(Map.of()).get(ship);
 
         assertEquals(1, observers.size());
-        assertEquals(Set.of(CommandDomain.FLIGHT, CommandDomain.NAVIGATION, CommandDomain.POWER),
-                observers.get(0).granted());
+        assertEquals(Set.of(CommandDomain.FLIGHT, CommandDomain.NAVIGATION, CommandDomain.POWER,
+                CommandDomain.VIEWSCREEN), observers.get(0).granted());
     }
 
     private Map<ShipKey, List<ShipAlertProjector.Observer>> frame(Map<Long, ShipKey> aboard) {

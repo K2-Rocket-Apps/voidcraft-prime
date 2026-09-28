@@ -8,11 +8,11 @@ import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The synced menu behind the Captain console screen. Read-only: {@link #clickMenuButton} still
- * forwards to {@link BridgeStationBlockEntity#handleButton}, matching every other console's menu
- * shape, but Captain has no registered {@code StationCommandKind} (see that method's javadoc), so
- * every button id is a no-op. The Captain's operational overview travels the {@code
- * voidcraft:bridge_readout} channel, not this {@link ContainerData}.
+ * The synced menu behind the Captain console screen. {@link #clickMenuButton} forwards to
+ * {@link BridgeStationBlockEntity#handleButton}, matching every other console's menu shape. Captain
+ * has no ship-system command of its own; the one kind of press its screen sends is the main viewer's
+ * ({@link ViewerButtons}, ADR-0078), from its Viewer page. The Captain's operational overview travels
+ * the {@code voidcraft:bridge_readout} channel; this {@link ContainerData} carries the viewer's words.
  */
 public final class CaptainConsoleMenu extends AbstractContainerMenu {
 
@@ -39,6 +39,14 @@ public final class CaptainConsoleMenu extends AbstractContainerMenu {
         this.data = data;
         this.blockEntity = blockEntity;
         addDataSlots(data);
+    }
+
+    /**
+     * @param index a status index declared by {@link BridgeStationBlockEntity}
+     * @return its synced value
+     */
+    public int status(int index) {
+        return data.get(index);
     }
 
     @Override

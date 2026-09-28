@@ -13,7 +13,6 @@ import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.tractor.TractorAim;
 import dev.voidcraft.model.tractor.TractorMode;
-import dev.voidcraft.model.viewscreen.ViewscreenCameraStatus;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -166,7 +165,13 @@ class TractorPresetsTest {
         }
 
         @Override
-        public ViewscreenCameraStatus viewscreenStatus(ShipKey ship, BlockCell viewscreenCell, long linkedCamera) {
+        public dev.voidcraft.model.viewscreen.ViewscreenFeed viewscreenFeed(ShipKey ship, BlockCell viewscreenCell,
+                Optional<dev.voidcraft.model.viewscreen.ViewerSelection> saved) {
+            throw new UnsupportedOperationException("not asked by a tractor key");
+        }
+
+        @Override
+        public dev.voidcraft.model.viewscreen.ViewerStatus viewerStatus(ShipKey ship) {
             throw new UnsupportedOperationException("not asked by a tractor key");
         }
 

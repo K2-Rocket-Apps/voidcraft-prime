@@ -1,5 +1,9 @@
 package dev.voidcraft.adapter.fabric.propulsion;
 
+import dev.voidcraft.adapter.fabric.content.ComponentClassStats;
+import dev.voidcraft.adapter.fabric.content.ComponentClassTooltip;
+import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.propulsion.ThrusterRatings;
 import net.fabricmc.fabric.api.item.v1.FabricItemSettings;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.core.Registry;
@@ -29,9 +33,29 @@ import net.minecraft.world.level.material.MapColor;
  */
 public final class PropulsionRegistrations {
 
-    public static final Block THRUSTER_BLOCK = thruster(MapColor.COLOR_LIGHT_BLUE, 3.0f, 9.0f);
-    public static final Block MAIN_ENGINE_BLOCK = thruster(MapColor.COLOR_BLUE, 3.5f, 10.0f);
-    public static final Block LIFT_ENGINE_BLOCK = thruster(MapColor.COLOR_BLUE, 3.5f, 10.0f);
+    public static final Block THRUSTER_BLOCK = thruster(MapColor.COLOR_LIGHT_BLUE, 3.0f, 9.0f,
+            actuator(ThrusterRatings.Family.MANEUVERING_THRUSTER, ComponentGrade.STANDARD));
+    public static final Block MAIN_ENGINE_BLOCK = thruster(MapColor.COLOR_BLUE, 3.5f, 10.0f,
+            actuator(ThrusterRatings.Family.MAIN_ENGINE, ComponentGrade.STANDARD));
+    public static final Block LIFT_ENGINE_BLOCK = thruster(MapColor.COLOR_BLUE, 3.5f, 10.0f,
+            actuator(ThrusterRatings.Family.LIFT_ENGINE, ComponentGrade.STANDARD));
+
+    /**
+     * Issue #271's classes of all three families. Each is the same six-way {@link ThrusterBlock};
+     * its rating is authored by discovery from its id ({@code ThrusterRatings}).
+     */
+    public static final Block THRUSTER_LIGHT_BLOCK = thruster(MapColor.COLOR_LIGHT_BLUE, 2.25f, 7.0f,
+            actuator(ThrusterRatings.Family.MANEUVERING_THRUSTER, ComponentGrade.LIGHT));
+    public static final Block THRUSTER_CAPITAL_BLOCK = thruster(MapColor.COLOR_LIGHT_BLUE, 4.5f, 13.5f,
+            actuator(ThrusterRatings.Family.MANEUVERING_THRUSTER, ComponentGrade.CAPITAL));
+    public static final Block MAIN_ENGINE_LIGHT_BLOCK = thruster(MapColor.COLOR_BLUE, 2.5f, 8.0f,
+            actuator(ThrusterRatings.Family.MAIN_ENGINE, ComponentGrade.LIGHT));
+    public static final Block MAIN_ENGINE_CAPITAL_BLOCK = thruster(MapColor.COLOR_BLUE, 5.0f, 15.0f,
+            actuator(ThrusterRatings.Family.MAIN_ENGINE, ComponentGrade.CAPITAL));
+    public static final Block LIFT_ENGINE_LIGHT_BLOCK = thruster(MapColor.COLOR_BLUE, 2.5f, 8.0f,
+            actuator(ThrusterRatings.Family.LIFT_ENGINE, ComponentGrade.LIGHT));
+    public static final Block LIFT_ENGINE_CAPITAL_BLOCK = thruster(MapColor.COLOR_BLUE, 5.0f, 15.0f,
+            actuator(ThrusterRatings.Family.LIFT_ENGINE, ComponentGrade.CAPITAL));
 
     private PropulsionRegistrations() {
     }
@@ -41,10 +65,22 @@ public final class PropulsionRegistrations {
         registerBlock(PropulsionIds.THRUSTER, THRUSTER_BLOCK);
         registerBlock(PropulsionIds.MAIN_ENGINE, MAIN_ENGINE_BLOCK);
         registerBlock(PropulsionIds.LIFT_ENGINE, LIFT_ENGINE_BLOCK);
+        registerBlock(PropulsionIds.THRUSTER_LIGHT, THRUSTER_LIGHT_BLOCK);
+        registerBlock(PropulsionIds.THRUSTER_CAPITAL, THRUSTER_CAPITAL_BLOCK);
+        registerBlock(PropulsionIds.MAIN_ENGINE_LIGHT, MAIN_ENGINE_LIGHT_BLOCK);
+        registerBlock(PropulsionIds.MAIN_ENGINE_CAPITAL, MAIN_ENGINE_CAPITAL_BLOCK);
+        registerBlock(PropulsionIds.LIFT_ENGINE_LIGHT, LIFT_ENGINE_LIGHT_BLOCK);
+        registerBlock(PropulsionIds.LIFT_ENGINE_CAPITAL, LIFT_ENGINE_CAPITAL_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
             entries.accept(THRUSTER_BLOCK);
             entries.accept(MAIN_ENGINE_BLOCK);
             entries.accept(LIFT_ENGINE_BLOCK);
+            entries.accept(THRUSTER_LIGHT_BLOCK);
+            entries.accept(THRUSTER_CAPITAL_BLOCK);
+            entries.accept(MAIN_ENGINE_LIGHT_BLOCK);
+            entries.accept(MAIN_ENGINE_CAPITAL_BLOCK);
+            entries.accept(LIFT_ENGINE_LIGHT_BLOCK);
+            entries.accept(LIFT_ENGINE_CAPITAL_BLOCK);
         });
     }
 
@@ -53,11 +89,16 @@ public final class PropulsionRegistrations {
         Registry.register(BuiltInRegistries.ITEM, id, new BlockItem(block, new FabricItemSettings()));
     }
 
-    private static ThrusterBlock thruster(MapColor color, float strength, float resistance) {
+    private static ThrusterBlock thruster(
+            MapColor color, float strength, float resistance, ComponentClassTooltip tooltip) {
         return new ThrusterBlock(BlockBehaviour.Properties.of()
                 .mapColor(color)
                 .strength(strength, resistance)
                 .sound(SoundType.METAL)
-                .requiresCorrectToolForDrops());
+                .requiresCorrectToolForDrops(), tooltip);
+    }
+
+    private static ComponentClassTooltip actuator(ThrusterRatings.Family family, ComponentGrade grade) {
+        return ComponentClassStats.actuator(family, grade);
     }
 }

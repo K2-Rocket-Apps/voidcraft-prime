@@ -2,7 +2,9 @@ package dev.voidcraft.domain.sensor;
 
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.DiscoveredComponent;
+import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
@@ -18,7 +20,7 @@ import java.util.Set;
 public final class SensorDiscoveryRules {
 
     /** Freshly fitted arrays have the same intact physical condition. */
-    public static final ComponentHealth DEFAULT_HEALTH = new ComponentHealth(100, 100);
+    public static final ComponentHealth DEFAULT_HEALTH = ComponentGrade.STANDARD.freshHealth();
 
     /** New arrays begin illuminating with their configured, unmodified ACTIVE envelope. */
     public static final SensorMode DEFAULT_MODE = SensorMode.ACTIVE;
@@ -30,18 +32,22 @@ public final class SensorDiscoveryRules {
     private SensorDiscoveryRules() {
     }
 
-    /** Registers both placed array rules into a component-discovery catalog. */
+    /** Registers both placed array rules, in every class, into a component-discovery catalog. */
     public static void registerInto(ComponentDiscoveryCatalog catalog) {
-        catalog.register(
+        GradedBlocks.register(
+                catalog,
                 SensorTypes.SEARCH_ARRAY_BLOCK,
+                SensorTypes.GRADES,
                 SensorTypes.SEARCH_ARRAY,
                 TOPICS,
-                sample -> discover(sample, SensorTypes.SEARCH_ARRAY));
-        catalog.register(
+                (sample, grade) -> discover(sample, SensorTypes.SEARCH_ARRAY, grade));
+        GradedBlocks.register(
+                catalog,
                 SensorTypes.SURVEY_ARRAY_BLOCK,
+                SensorTypes.GRADES,
                 SensorTypes.SURVEY_ARRAY,
                 TOPICS,
-                sample -> discover(sample, SensorTypes.SURVEY_ARRAY));
+                (sample, grade) -> discover(sample, SensorTypes.SURVEY_ARRAY, grade));
     }
 
     /**
@@ -49,12 +55,14 @@ public final class SensorDiscoveryRules {
      * its boresight, arc, and occlusion tests. A sample without facing therefore authors nothing
      * instead of silently becoming an omnidirectional sensor.
      */
-    private static Optional<DiscoveredComponent> discover(BlockSample sample, ComponentTypeId type) {
+    private static Optional<DiscoveredComponent> discover(
+            BlockSample sample, ComponentTypeId type, ComponentGrade grade) {
         return sample.facing().map(facing -> new DiscoveredComponent(
                 type,
                 new ComponentPlacement(sample.cell(), BlockFacingAxes.shipLocalAxis(facing)),
-                DEFAULT_HEALTH,
+                grade.freshHealth(),
                 ComponentOperatingState.OPERATIONAL,
-                Optional.of(new SensorExtension(type, DEFAULT_MODE))));
+                Optional.of(new SensorExtension(type, DEFAULT_MODE)),
+                grade));
     }
 }

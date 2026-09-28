@@ -74,8 +74,13 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
 
     @Override
     public List<String> scenarioStart(String id, DimensionKey dimension, WorldPoint origin, float yawDegrees,
-            Optional<UUID> player, java.util.OptionalInt size) {
-        return translating(() -> scenarios.start(id, dimension, origin, yawDegrees, player, size));
+            Optional<UUID> player, java.util.OptionalInt size, Optional<String> ship) {
+        return translating(() -> scenarios.start(id, dimension, origin, yawDegrees, player, size, ship));
+    }
+
+    @Override
+    public List<dev.voidcraft.application.devcommand.ScenarioShipOption> scenarioShips(String id) {
+        return scenarios.ships(id);
     }
 
     @Override
@@ -202,6 +207,16 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     @Override
     public String helmManeuver(ShipHandle ship, ActorKey actor, String maneuver) {
         return translating(() -> DevMutations.helmManeuver(ctx, ship, actor, maneuver));
+    }
+
+    @Override
+    public String helmThrottle(ShipHandle ship, ActorKey actor, int percent) {
+        return translating(() -> DevMutations.helmThrottle(ctx, ship, actor, percent));
+    }
+
+    @Override
+    public String helmAutopilot(ShipHandle ship, ActorKey actor, String mode, Optional<WorldPoint> waypoint) {
+        return translating(() -> DevMutations.helmAutopilot(ctx, ship, actor, mode, waypoint));
     }
 
     @Override

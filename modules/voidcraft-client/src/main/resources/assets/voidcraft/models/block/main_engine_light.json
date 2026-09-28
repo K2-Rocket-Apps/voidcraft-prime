@@ -1,0 +1,8 @@
+{
+  "parent": "block/orientable",
+  "textures": {
+    "top": "voidcraft:block/main_engine_side_light",
+    "front": "voidcraft:block/main_engine_nozzle_light",
+    "side": "voidcraft:block/main_engine_side_light"
+  }
+}

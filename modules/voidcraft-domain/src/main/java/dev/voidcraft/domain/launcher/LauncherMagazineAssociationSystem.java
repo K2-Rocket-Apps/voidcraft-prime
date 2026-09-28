@@ -55,6 +55,12 @@ import java.util.Set;
  * unassociated magazine simply cannot supply ammunition yet, exactly the negative case the issue's
  * required tests name.
  *
+ * <p><b>Classes (Issue #271, ADR-0070).</b> A magazine feeds only a launcher of its own class: a
+ * light magazine a light rack, a capital magazine a capital tube. The nearest-launcher rule above
+ * runs over same-class launchers only, and an existing association to a launcher of another class
+ * is not kept. Between two standard components the rule is unchanged, so every standard ship
+ * associates exactly as it did before classes existed.
+ *
  * <p>A magazine or launcher registered any other way than physical discovery — {@code
  * ComponentOrigin#EXPLICIT}, the fixture rig's own path — is ignored by the listener exactly as
  * {@code ShieldSystem} ignores an explicitly-registered emitter: the fixture rig already wires
@@ -125,10 +131,14 @@ public final class LauncherMagazineAssociationSystem implements ComponentListene
             ShipKey ship, ComponentRecord magazine, List<ComponentRecord> launchers, TickStamp tick) {
         MagazineExtension extension = (MagazineExtension) magazine.extension().orElseThrow(
                 () -> new IllegalStateException("magazine " + magazine.key() + " has no extension"));
-        if (extension.feedsLauncher().isPresent() && isOperational(extension.feedsLauncher().orElseThrow())) {
+        if (extension.feedsLauncher().isPresent()
+                && isOperational(extension.feedsLauncher().orElseThrow())
+                && sameClass(magazine, extension.feedsLauncher().orElseThrow())) {
             return;
         }
-        Optional<ComponentKey> nearest = nearestLauncher(magazine, launchers);
+        Optional<ComponentKey> nearest = nearestLauncher(magazine, launchers.stream()
+                .filter(launcher -> compatible(magazine, launcher))
+                .toList());
         if (nearest.equals(extension.feedsLauncher())) {
             return;
         }
@@ -143,6 +153,24 @@ public final class LauncherMagazineAssociationSystem implements ComponentListene
         // caller if a ship-scoped lookup were ever required.
         return components.get(launcher).isAvailable()
                 && isOperationalState(components.get(launcher).orElseThrow().operatingState());
+    }
+
+    /**
+     * Whether a magazine may feed a launcher: equal classes whenever either side is not standard,
+     * which is equal classes, full stop — two standard components are equal too.
+     *
+     * @param magazine the magazine
+     * @param launcher a candidate launcher
+     * @return true when they are the same class
+     */
+    public static boolean compatible(ComponentRecord magazine, ComponentRecord launcher) {
+        return magazine.grade() == launcher.grade();
+    }
+
+    private boolean sameClass(ComponentRecord magazine, ComponentKey launcher) {
+        return components.get(launcher).value()
+                .map(record -> compatible(magazine, record))
+                .orElse(false);
     }
 
     private static boolean isOperationalState(ComponentOperatingState state) {

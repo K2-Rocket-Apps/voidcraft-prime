@@ -21,7 +21,15 @@ pasting or scripting.
 /voidcraftdev scenario status           name, elapsed time, phase, the step it is waiting on, crews, cost
 /voidcraftdev scenario stop             ends it and removes everything it built
 /voidcraftdev scenario <name> <x> <y> <z> [count]   from the server console: stage it beside a position
+/voidcraftdev scenario <name> ship <id> [...]       name the ship you command and skip the picker
 ```
+
+`sandbox` and `fleet` ask which ship is yours before they build anything: typed by a player without
+a ship, they open a picker with the default selected (today the Endeavour, the only ship they offer;
+the USS Cosco joins as the default when her generator lands). Launch starts it; Cancel, or a minute
+without a choice, starts nothing. Scripts name the ship instead — `scenario sandbox ship endeavour`
+— and the server console always gets the default. See
+[ADR-0074](decisions/0074-scenario-ship-picker.md).
 
 The suite needs permission level 4 (`/op`). One scenario runs at a time. A finished or failed
 scenario leaves its battlefield standing so you can look at it with the rest of `/voidcraftdev` —
@@ -233,8 +241,8 @@ the damage claims, and puts your game mode back.
 from 1 to 8 works. The number after the name is the scenario's own size, and a scenario that takes
 none refuses it.
 
-**It stages first, and waits for you.** The command builds the *Endeavour* and every corvette, caps
-their warp cores, seats the corvettes' gunners and engineers, charges her shields, and then puts
+**It stages first, and waits for you.** The command builds the *Endeavour* and every corvette,
+seats the corvettes' gunners and engineers, charges her shields, and then puts
 **you on her bridge** — between Helm and Tactical ahead and the Captain's console behind, facing the
 main viewscreen — and stops at **STAGED**. Nothing fires, no battle clock runs, and the corvettes
 never move (they have no helm): walk her, open any console, look through the viewscreen, designate
@@ -262,6 +270,14 @@ The corvettes stand round her in this order, each with its beam turret laid on h
 | 6 | off her port bow, 150 m | torpedo boat |
 | 7 | dead astern, 64 m | gunship |
 | 8 | off her starboard quarter, 150 m | torpedo boat |
+
+**The corvettes are light hulls** (Issue #271, [`component-classes.md`](component-classes.md)): their two
+warp cores, beam turret and shield emitter are the light class — `reactor_core_light`,
+`beam_mount_light`, `shield_emitter_light`. A light core declares 384 W and can shed all of it, so
+unlike every other scenario's cores theirs are not capped against #241. A light turret hits for 150
+rather than 250 and reaches 96 blocks rather than 128, and a light emitter holds half a standard
+emitter's field and cannot overcharge. A torpedo boat's tube, magazine and search array stay
+standard: a light launcher is a missile rack, and the array has to find her from 150 m.
 
 Every corvette carries a beam turret. A **gunship** stands inside her beam's reach with its turret
 laid on her hull and fires it. A **torpedo boat** also carries a torpedo tube with its magazine, a
@@ -367,7 +383,7 @@ Things worth knowing before you type it in a world you care about:
 | Repairs through `RepairSystem`: its work orders, hazard gate, durations, revision-fenced commit and material consume/refund | The damage controller has no body, so `ScenarioCrewRoster` admits scenario crew without holding the recipe's tool (of any kind), without the reach check and without a player's permission level, only for the ship they crew. Their material comes from a locker the script restocks before every order, so material is never the constraint it is for a player |
 | Discovery authors every component from placed blocks | Hull blocks are committed with `ShipBlockPort.commit` (the path `fixture cascade` uses), not placed by a player |
 | The damage protection policy judges every hit | Scenario ships are claimed in memory (`ScopedDamageClaims`) for the run instead of in the operator's `damage-claims.txt`, which a scenario must not rewrite; the file still speaks first and a scoped claim never covers a ship the file names |
-| The warp cores' own thermal model | The engineer caps each core at 450 W through the Engineering station, because a placed core cannot shed its declared 1024 W (#241) |
+| The warp cores' own thermal model | The engineer caps each core at 450 W through the Engineering station, because a placed standard core cannot shed its declared 1024 W (#241). `fleet`'s corvettes are the exception: their cores are light-class, coolable at their whole 384 W (Issue #271), and run uncapped |
 | — | Ships are created with the Valkyrien Skies assembler item on a stone plate and deleted with `vs delete` by slug, because 2.4.11 publishes no creation or deletion API. Ships are placed once when they are created and never moved by the scenario afterwards |
 | — | You stay in Creative where you already are; nothing about you is used by the fight |
 | — | Damage claims let each side's gunners hit only the other side's ships, never their own side's; in `sandbox`, only you may damage either ship |

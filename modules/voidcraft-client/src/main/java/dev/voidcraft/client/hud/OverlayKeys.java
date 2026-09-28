@@ -120,6 +120,49 @@ public final class OverlayKeys {
     /** The view's magnification, shown whenever it is not 1x. */
     public static final String ZOOM = "voidcraft.overlay.zoom";
 
+    /** The target card's lock line while no lock is held on the designated contact (ADR-0078 D5). */
+    public static final String CARD_LOCK_NONE = "voidcraft.overlay.card.lock.none";
+
+    /** The target card's lock line while acquiring: the acquisition percentage. */
+    public static final String CARD_LOCK_ACQUIRING = "voidcraft.overlay.card.lock.acquiring";
+
+    /** The target card's lock line while locked. */
+    public static final String CARD_LOCK_LOCKED = "voidcraft.overlay.card.lock.locked";
+
+    /** The target card's lock line while the lock is degraded. */
+    public static final String CARD_LOCK_DEGRADED = "voidcraft.overlay.card.lock.degraded";
+
+    /** The target card's lock line once the lock is lost. */
+    public static final String CARD_LOCK_BROKEN = "voidcraft.overlay.card.lock.broken";
+
+    /** The range ladder's caption. */
+    public static final String LADDER = "voidcraft.overlay.ladder";
+
+    /** A range-ladder graduation under a kilometre: the metres. */
+    public static final String LADDER_METRES = "voidcraft.overlay.ladder.metres";
+
+    /** A range-ladder graduation of a kilometre or more: the kilometres. */
+    public static final String LADDER_KILOMETRES = "voidcraft.overlay.ladder.kilometres";
+
+    /**
+     * The target card's lock line for a lock state.
+     *
+     * @param state this seat's lock on the designated contact, or null for none
+     * @return the key; {@link #CARD_LOCK_ACQUIRING} takes the percentage
+     */
+    public static String cardLockKey(dev.voidcraft.model.lock.LockState state) {
+        if (state == null) {
+            return CARD_LOCK_NONE;
+        }
+        return switch (state) {
+            case ACQUIRING -> CARD_LOCK_ACQUIRING;
+            case LOCKED -> CARD_LOCK_LOCKED;
+            case DEGRADED -> CARD_LOCK_DEGRADED;
+            case BROKEN -> CARD_LOCK_BROKEN;
+            case UNLOCKED, RELEASED -> CARD_LOCK_NONE;
+        };
+    }
+
     private OverlayKeys() {
     }
 

@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.bootstrap.devcommand.DevCascadeHull;
+import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
@@ -8,6 +9,7 @@ import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
 import java.util.List;
@@ -572,6 +574,11 @@ public final class ScenarioHulls {
      * else): a beam turret on its bow, two warp cores, one shield emitter on its bow face, and a
      * Tactical and an Engineering console in a plated cabin.
      *
+     * <p>A corvette is a light hull, so it is built from light-class components wherever a light
+     * class exists (Issue #271, ADR-0070): {@link #CORVETTE_CORE}, {@link #CORVETTE_TURRET} and
+     * {@link #CORVETTE_EMITTER}. Its cores are therefore coolable at their whole declared output and
+     * need no #241 cap. It has no thruster or engine to class.
+     *
      * <p>Its power runs straight down its centre line at the turret's height: cores, conduit,
      * turret. So whatever it is laid on can cut it. A beam fired back down its own line hits the
      * turret and then the trunk, and a beam across its middle, from a ship that has turned to bring
@@ -590,6 +597,11 @@ public final class ScenarioHulls {
      * turret, the tube's magazine under it and a search array over the trunk to find what the tube
      * is launched at.
      *
+     * <p>The hull's light cores, turret and emitter are the corvette's. The tube and its magazine
+     * stay standard, because a light launcher is a missile rack and this boat launches torpedoes,
+     * and a magazine feeds only a launcher of its own class; the search array stays standard so it
+     * still finds the Endeavour from its 150 m standoff.
+     *
      * <p>The tube asks 400 W and the array 64 W, and a single seven-conduit trunk is rated 224 W
      * (32 W a conduit, no breaker): flat out, the unprotected overload rule burned out its feed
      * within seconds of the corvette being built, and the tube read isolated before it ever
@@ -603,6 +615,18 @@ public final class ScenarioHulls {
     public static Blueprint torpedoBoat(RaiderLayout layout) {
         return corvette(layout, true);
     }
+
+    /** A corvette's two warp cores: the light class, coolable flat out (Issue #271). */
+    public static final BlockTypeId CORVETTE_CORE =
+            GradedBlocks.variant(PowerTypes.REACTOR_CORE_BLOCK, ComponentGrade.LIGHT);
+
+    /** A corvette's beam turret: the light class. */
+    public static final BlockTypeId CORVETTE_TURRET =
+            GradedBlocks.variant(WeaponTypes.BEAM_MOUNT_BLOCK, ComponentGrade.LIGHT);
+
+    /** A corvette's shield emitter: the light class. */
+    public static final BlockTypeId CORVETTE_EMITTER =
+            GradedBlocks.variant(ShieldEmitterTypes.EMITTER_BLOCK, ComponentGrade.LIGHT);
 
     private static Blueprint corvette(RaiderLayout layout, boolean tube) {
         int ly = Math.max(2, layout.launcherY());
@@ -629,13 +653,13 @@ public final class ScenarioHulls {
             ship.set(new BlockCell(x, top - 1, lz + 3), LIGHT_STRIP);
         }
         // The trunk, on the centre line at the turret's height.
-        ship.set(new BlockCell(-7, ly, lz), PowerTypes.REACTOR_CORE_BLOCK);
-        ship.set(new BlockCell(-6, ly, lz), PowerTypes.REACTOR_CORE_BLOCK);
+        ship.set(new BlockCell(-7, ly, lz), CORVETTE_CORE);
+        ship.set(new BlockCell(-6, ly, lz), CORVETTE_CORE);
         for (int x = -5; x <= 0; x++) {
             ship.set(new BlockCell(x, ly, lz), PowerTypes.CONDUIT_BLOCK);
         }
-        ship.set(new BlockCell(1, ly, lz), WeaponTypes.BEAM_MOUNT_BLOCK, BlockFacing.EAST);
-        ship.set(new BlockCell(0, ly, lz + 1), ShieldEmitterTypes.EMITTER_BLOCK);
+        ship.set(new BlockCell(1, ly, lz), CORVETTE_TURRET, BlockFacing.EAST);
+        ship.set(new BlockCell(0, ly, lz + 1), CORVETTE_EMITTER);
         if (tube) {
             // The tube beside the turret, laid the same way, its magazine under it and a search
             // array over the trunk; the trunk doubled either side into a three-conduit bus.

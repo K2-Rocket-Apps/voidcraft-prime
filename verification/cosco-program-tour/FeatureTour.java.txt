@@ -1,0 +1,472 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import dev.voidcraft.adapter.fabric.transit.TurboliftMenu;
+import dev.voidcraft.model.transit.TurboliftStop;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.Matrix4d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for the USS Cosco program's player-facing features: the ship picker
+ * (ADR-0074), turbolifts (ADR-0075) and the upgraded Helm (ADR-0077). It lives in
+ * {@code verification/cosco-program-tour/} as a {@code .java.txt}; {@code capture.sh} copies it in
+ * for one run and takes it out again.
+ *
+ * <p>It acts as a player: it types the bare {@code /voidcraftdev scenario sandbox}, photographs the
+ * picker that opens and presses Launch; sets two turbolift pads into the Endeavour's deck with
+ * {@code /setblock}, uses one, photographs the car's panel and rides to the other and back; opens the
+ * Helm, steps the throttle down, turns to the NAV page and sends her to a waypoint with
+ * {@code /helm goto} while photographing the console. Presses are the calls a mouse makes
+ * ({@code useItemOn}, {@code handleInventoryButtonClick}); the server decides everything.
+ */
+public final class FeatureTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/feature-tour");
+    private static final String TAG = "FEATURETOUR";
+
+    private static final int BLUEPRINT_MIN_X = -13;
+    private static final int BLUEPRINT_MIN_Z = -21;
+    /** Turbolift pads set into the deck: one aft of the bridge, one in engineering. */
+    private static final int[] BRIDGE_PAD = {-1, 1, 11};
+    private static final int[] ENGINEERING_PAD = {2, 1, -6};
+    private static final int[] HELM = {-2, 2, 16};
+
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int findAttempts;
+    private static int pickAttempts;
+    private static int stepIndex;
+    private static int shots;
+    private static long endeavourId;
+    private static int originX;
+    private static int originY;
+    private static int originZ;
+    private static volatile boolean listening;
+
+    private FeatureTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(FeatureTour::tick);
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (listening) {
+                for (String line : message.getString().split("\\n")) {
+                    LOGGER.info("{} reply overlay={}: {}", TAG, overlay, line);
+                }
+            }
+        });
+    }
+
+    private enum Phase { TITLE, JOIN, START, PICK, FIND, RUN, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case START -> start(client);
+            case PICK -> pick(client);
+            case FIND -> find(client);
+            case RUN -> next();
+            case DONE -> { }
+        }
+    }
+
+    private static void start(Minecraft client) {
+        listening = true;
+        LOGGER.info("{} /voidcraftdev scenario sandbox (no ship named: the picker should open)", TAG);
+        command(client, "voidcraftdev scenario sandbox");
+        phase = Phase.PICK;
+        waitTicks = 40;
+    }
+
+    private static void pick(Minecraft client) {
+        String screen = client.screen == null ? "none" : client.screen.getClass().getSimpleName();
+        if (!"ScenarioPickerScreen".equals(screen)) {
+            if (++pickAttempts > 20) {
+                LOGGER.error("{} FAILED the ship picker never opened (screen={})", TAG, screen);
+                phase = Phase.DONE;
+                return;
+            }
+            waitTicks = 10;
+            return;
+        }
+        if (pickAttempts >= 0) {
+            LOGGER.info("{} PICKER open: {}", TAG, screen);
+            grab(client, "01-ship-picker");
+            pickAttempts = -1;
+            waitTicks = 20;
+            return;
+        }
+        LOGGER.info("{} PICKER launch (button 0, the default ship)", TAG);
+        client.gameMode.handleInventoryButtonClick(client.player.containerMenu.containerId, 0);
+        phase = Phase.FIND;
+        waitTicks = 200;
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        client.createWorldOpenFlows().createFreshLevel("cosco-program-tour",
+                new LevelSettings("cosco-program-tour", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(151L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set noon");
+        command(client, "tp @s 0 -60 0 0 0");
+        phase = Phase.START;
+        waitTicks = 60;
+    }
+
+    private static void find(Minecraft client) {
+        Vec3 at = client.player.position();
+        Ship biggest = null;
+        long biggestVolume = -1;
+        int seen = 0;
+        // Only the Endeavour: the drone stands ~170 m from here, past the 128 m at which Valkyrien
+        // Skies sends a ship to a client at all.
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 300, at.y - 64, at.z - 300, at.x + 300, at.y + 64, at.z + 300))) {
+            AABBic box = ship.getShipAABB();
+            seen++;
+            if (box == null) {
+                continue;
+            }
+            long volume = (long) (box.maxX() - box.minX()) * (box.maxY() - box.minY()) * (box.maxZ() - box.minZ());
+            if (volume > biggestVolume) {
+                biggest = ship;
+                biggestVolume = volume;
+            }
+        }
+        if (biggest != null) {
+            AABBic box = biggest.getShipAABB();
+            LOGGER.info("{} {} ship(s) near; biggest aabb=({},{},{})..({},{},{})", TAG, seen, box.minX(), box.minY(),
+                    box.minZ(), box.maxX(), box.maxY(), box.maxZ());
+            // The whole blueprint: 21 wide and 43 long once the nose and the engines are on.
+            if (box.maxX() - box.minX() >= 26 && box.maxZ() - box.minZ() >= 47) {
+                endeavourId = biggest.getId();
+                originX = box.minX() - BLUEPRINT_MIN_X;
+                originY = box.minY();
+                originZ = box.minZ() - BLUEPRINT_MIN_Z;
+                LOGGER.info("{} found Endeavour ship {} origin=({},{},{})", TAG, endeavourId, originX, originY,
+                        originZ);
+                script(client);
+                phase = Phase.RUN;
+                                waitTicks = 200;
+                return;
+            }
+        }
+        if (++findAttempts > 90) {
+            LOGGER.error("{} FAILED no Endeavour-sized ship near the player", TAG);
+            phase = Phase.DONE;
+            return;
+        }
+        waitTicks = 40;
+    }
+
+    private static void next() {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} DONE {} shots", TAG, shots);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        LOGGER.info("{} step {}", TAG, step.label());
+        step.action().run();
+        waitTicks = step.delayTicks();
+    }
+
+
+
+    // ------------------------------------------------------------------ the tour
+
+    private static void script(Minecraft client) {
+        add("creative", 20, () -> command(client, "gamemode creative"));
+        // Turbolifts: two pads set into her deck, then ridden there and back.
+        add("pads", 120, () -> {
+            setblock(client, BRIDGE_PAD, "voidcraft:turbolift");
+            setblock(client, ENGINEERING_PAD, "voidcraft:turbolift");
+        });
+        add("stand-bridge-pad", 40, () -> stand(client, new double[] {BRIDGE_PAD[0] + 0.5, 2.0, BRIDGE_PAD[2] + 0.5},
+                new double[] {BRIDGE_PAD[0] + 0.5, 1.5, BRIDGE_PAD[2] + 2.5}));
+        add("use-bridge-pad", 40, () -> use(client, BRIDGE_PAD, Direction.UP));
+        add("02-turbolift-panel-bridge", 2, () -> {
+            logStops(client);
+            grab(client, "02-turbolift-panel-bridge");
+        });
+        add("ride-aft", 60, () -> ride(client, "Aft"));
+        add("03-arrived-engineering", 2, () -> {
+            where(client, "arrived-engineering", ENGINEERING_PAD);
+            grab(client, "03-arrived-engineering");
+        });
+        add("use-engineering-pad", 60, () -> use(client, ENGINEERING_PAD, Direction.UP));
+        add("04-turbolift-panel-engineering", 2, () -> grab(client, "04-turbolift-panel-engineering"));
+        add("ride-fore", 60, () -> ride(client, "Fore"));
+        add("05-back-on-the-bridge", 2, () -> {
+            where(client, "back-on-bridge", BRIDGE_PAD);
+            grab(client, "05-back-on-the-bridge");
+        });
+        // The Helm: open it, step the throttle down, turn to NAV, send her to a waypoint.
+        add("stand-helm", 40, () -> stand(client, new double[] {HELM[0] + 0.5, 2.0, HELM[2] - 0.8},
+                new double[] {HELM[0] + 0.5, 2.6, HELM[2] + 0.5}));
+        add("use-helm", 40, () -> use(client, HELM, Direction.NORTH));
+        add("06-helm-flight-page", 2, () -> grab(client, "06-helm-flight-page"));
+        add("throttle-down", 10, () -> press(client, 20));
+        add("throttle-down", 40, () -> press(client, 20));
+        add("07-helm-throttle-80", 2, () -> grab(client, "07-helm-throttle-80"));
+        add("nav-page", 30, () -> tab(client, "voidcraft.helm.page.nav"));
+        add("08-helm-nav-page", 2, () -> grab(client, "08-helm-nav-page"));
+        add("goto", 60, () -> {
+            Optional<Vector3d> ahead = shipWorld(client, 0, 3, 90);
+            ahead.ifPresent(point -> command(client, String.format(Locale.ROOT, "helm goto %.0f %.0f %.0f",
+                    point.x, point.y + 6, point.z)));
+            startedAt = shipWorld(client, 0, 3, 0).orElse(null);
+        });
+        add("09-helm-autopilot-goto", 2, () -> grab(client, "09-helm-autopilot-goto"));
+        for (int i = 1; i <= 6; i++) {
+            int second = i * 5;
+            add("flying-" + second, 100, () -> travelled(client, second));
+        }
+        add("10-helm-autopilot-arriving", 2, () -> grab(client, "10-helm-autopilot-arriving"));
+        add("flight-page", 20, () -> tab(client, "voidcraft.helm.page.flight"));
+        add("11-helm-flight-page-after", 2, () -> grab(client, "11-helm-flight-page-after"));
+        add("autopilot-off", 20, () -> command(client, "helm autopilot off"));
+        add("throttle-up", 10, () -> press(client, 23));
+        add("throttle-up", 20, () -> press(client, 23));
+        add("close", 20, () -> client.player.closeContainer());
+        // A ride while she is under way: the car names the pad in her own frame (ADR-0079), so a held
+        // rider lands on it however far she flies while the move is on its way to the client.
+        add("stand-bridge-pad-again", 40, () -> stand(client,
+                new double[] {BRIDGE_PAD[0] + 0.5, 2.0, BRIDGE_PAD[2] + 0.5},
+                new double[] {BRIDGE_PAD[0] + 0.5, 1.5, BRIDGE_PAD[2] + 2.5}));
+        add("helm-forward", 180, () -> command(client, "voidcraftdev helm here forward"));
+        add("use-bridge-pad-underway", 30, () -> use(client, BRIDGE_PAD, Direction.UP));
+        add("ride-aft-underway", 30, () -> {
+            speed(client, "before-underway-ride");
+            ride(client, "Aft");
+        });
+        add("12-arrived-underway", 2, () -> {
+            speed(client, "after-underway-ride");
+            where(client, "arrived-underway", ENGINEERING_PAD);
+            grab(client, "12-arrived-underway");
+        });
+        add("helm-stop", 20, () -> command(client, "voidcraftdev helm here stop"));
+    }
+
+    private static void speed(Minecraft client, String label) {
+        Optional<Vector3d> velocity = VsClientShipTransforms.worldVelocityAt(client.level, endeavourId,
+                client.player.getX(), client.player.getEyeY(), client.player.getZ());
+        LOGGER.info("{} SPEED {} {} m/s", TAG, label,
+                velocity.map(v -> String.format(Locale.ROOT, "%.2f", v.length())).orElse("?"));
+    }
+
+    private static Vector3d startedAt;
+
+    private static void travelled(Minecraft client, int second) {
+        Optional<Vector3d> now = shipWorld(client, 0, 3, 0);
+        LOGGER.info("{} AUTOPILOT t={}s moved={} m", TAG, second, startedAt == null || now.isEmpty() ? "?"
+                : String.format(Locale.ROOT, "%.1f", now.get().distance(startedAt)));
+    }
+
+    private static void logStops(Minecraft client) {
+        if (client.player.containerMenu instanceof TurboliftMenu menu) {
+            StringBuilder stops = new StringBuilder();
+            for (TurboliftStop stop : menu.stops()) {
+                stops.append(" [").append(stop.label()).append(stop.equals(menu.here()) ? " (here)" : "").append("]");
+            }
+            LOGGER.info("{} TURBOLIFT panel here={} stops={}", TAG, menu.here().label(), stops);
+        } else {
+            LOGGER.info("{} TURBOLIFT no panel open: menu={}", TAG, client.player.containerMenu.getClass().getSimpleName());
+        }
+    }
+
+    private static void ride(Minecraft client, String place) {
+        if (!(client.player.containerMenu instanceof TurboliftMenu menu)) {
+            LOGGER.info("{} TURBOLIFT cannot ride to {}: no panel open", TAG, place);
+            return;
+        }
+        List<TurboliftStop> stops = menu.stops();
+        for (int i = 0; i < stops.size(); i++) {
+            if (stops.get(i).label().contains(place)) {
+                if (stops.get(i).equals(menu.here())) {
+                    LOGGER.info("{} TURBOLIFT already at [{}]: nothing to ride to", TAG, stops.get(i).label());
+                    return;
+                }
+                LOGGER.info("{} TURBOLIFT ride to [{}] (button {})", TAG, stops.get(i).label(), i);
+                client.gameMode.handleInventoryButtonClick(menu.containerId, i);
+                return;
+            }
+        }
+        LOGGER.info("{} TURBOLIFT no stop called {}", TAG, place);
+    }
+
+    /** Logs where the player stands in the ship's own blueprint frame, against the pad they should be on. */
+    private static void where(Minecraft client, String label, int[] pad) {
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, endeavourId);
+        if (transform.isEmpty()) {
+            LOGGER.info("{} WHERE {} no-ship", TAG, label);
+            return;
+        }
+        Vector3d local = new Matrix4d(transform.get()).invert().transformPosition(
+                new Vector3d(client.player.getX(), client.player.getY(), client.player.getZ()));
+        double x = local.x - originX;
+        double y = local.y - originY;
+        double z = local.z - originZ;
+        double dx = x - (pad[0] + 0.5);
+        double dz = z - (pad[2] + 0.5);
+        // Where the gravity field holds their feet in her frame, when it does: the ship-space truth,
+        // free of the render transform's lag behind her tick transform.
+        String held = dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient.status()
+                .map(status -> String.format(Locale.ROOT, "held heldOffset=%.2f",
+                        Math.hypot(status.feetX() - originX - (pad[0] + 0.5), status.feetZ() - originZ - (pad[2] + 0.5))))
+                .orElse("not-held");
+        LOGGER.info("{} WHERE {} blueprint=({},{},{}) padTop=({},{},{}) horizontalOffset={} heightAbovePadTop={} {}",
+                TAG, label, String.format(Locale.ROOT, "%.2f", x), String.format(Locale.ROOT, "%.2f", y),
+                String.format(Locale.ROOT, "%.2f", z), pad[0] + 0.5, pad[1] + 1, pad[2] + 0.5,
+                String.format(Locale.ROOT, "%.2f", Math.sqrt(dx * dx + dz * dz)),
+                String.format(Locale.ROOT, "%.2f", y - (pad[1] + 1)), held);
+    }
+
+    private static void tab(Minecraft client, String key) {
+        if (client.screen == null) {
+            LOGGER.info("{} no screen for tab {}", TAG, key);
+            return;
+        }
+        for (var child : client.screen.children()) {
+            if (child instanceof net.minecraft.client.gui.components.Button button
+                    && button.getMessage().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents
+                    translatable && translatable.getKey().equals(key)) {
+                button.onPress();
+                LOGGER.info("{} tab {} pressed", TAG, key);
+                return;
+            }
+        }
+        LOGGER.info("{} tab {} not found on {}", TAG, key, client.screen.getClass().getSimpleName());
+    }
+
+    private static void setblock(Minecraft client, int[] cell, String block) {
+        command(client, String.format(Locale.ROOT, "setblock %d %d %d %s", originX + cell[0], originY + cell[1],
+                originZ + cell[2], block));
+    }
+
+    private static void add(String label, int delay, Runnable action) {
+        STEPS.add(new Step(label, delay, action));
+    }
+
+    private static void stand(Minecraft client, double[] feet, double[] target) {
+        Optional<Vector3d> from = shipWorld(client, feet[0], feet[1], feet[2]);
+        Optional<Vector3d> to = shipWorld(client, target[0], target[1], target[2]);
+        if (from.isEmpty() || to.isEmpty()) {
+            LOGGER.warn("{} no transform for the Endeavour", TAG);
+            return;
+        }
+        Vector3d at = from.get();
+        Vector3d look = to.get();
+        double dx = look.x - at.x;
+        double dy = look.y - (at.y + 1.62);
+        double dz = look.z - at.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", at.x, at.y, at.z, yaw, pitch));
+    }
+
+    private static void use(Minecraft client, int[] cell, Direction face) {
+        BlockPos pos = new BlockPos(originX + cell[0], originY + cell[1], originZ + cell[2]);
+        Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+        InteractionResult result = client.gameMode.useItemOn(
+                client.player, InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, pos, false));
+        client.player.swing(InteractionHand.MAIN_HAND);
+        LOGGER.info("{} use {} -> {} screen={}", TAG, pos, result,
+                client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+    }
+
+    private static void press(Minecraft client, int id) {
+        if (client.player.containerMenu == null) {
+            return;
+        }
+        client.gameMode.handleInventoryButtonClick(client.player.containerMenu.containerId, id);
+        LOGGER.info("{} press {} on {}", TAG, id, client.player.containerMenu.getClass().getSimpleName());
+    }
+
+    private static Optional<Vector3d> shipWorld(Minecraft client, double x, double y, double z) {
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, endeavourId);
+        return transform.map(matrix -> matrix.transformPosition(
+                new Vector3d(originX + x, originY + y, originZ + z)));
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+            LOGGER.info("{} command /{}", TAG, command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shots++;
+        LOGGER.info("{} shot {}", TAG, name);
+    }
+}

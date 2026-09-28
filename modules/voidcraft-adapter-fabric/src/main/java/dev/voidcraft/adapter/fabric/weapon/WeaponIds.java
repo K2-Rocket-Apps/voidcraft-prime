@@ -19,6 +19,11 @@ public final class WeaponIds {
     public static final ResourceLocation BEAM_MOUNT = id("beam_mount");
     public static final ResourceLocation SPINAL_MOUNT = id("spinal_mount");
 
+    /** Issue #271's class variants: {@code GradedBlocks.variant} of the ids above. */
+    public static final ResourceLocation BEAM_MOUNT_LIGHT = id("beam_mount_light");
+    public static final ResourceLocation BEAM_MOUNT_CAPITAL = id("beam_mount_capital");
+    public static final ResourceLocation SPINAL_MOUNT_CAPITAL = id("spinal_mount_capital");
+
     private WeaponIds() {
     }
 

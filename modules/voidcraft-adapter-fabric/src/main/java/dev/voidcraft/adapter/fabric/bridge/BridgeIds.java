@@ -38,6 +38,9 @@ public final class BridgeIds {
     /** Physical multi-block exterior viewscreen block, block entity, and menu. */
     public static final ResourceLocation VIEWSCREEN = id("viewscreen");
 
+    /** Physical main-viewer console block, block entity, and menu (ADR-0078). */
+    public static final ResourceLocation VIEWSCREEN_CONSOLE = id("viewscreen_console");
+
     private BridgeIds() {
     }
 

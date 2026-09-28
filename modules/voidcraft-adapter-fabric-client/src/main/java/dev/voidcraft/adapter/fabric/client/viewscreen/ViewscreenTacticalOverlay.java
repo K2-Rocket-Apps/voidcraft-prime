@@ -20,7 +20,9 @@ import dev.voidcraft.client.hud.ViewPose;
 import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
 import dev.voidcraft.client.lock.LockTracker;
 import dev.voidcraft.client.tactical.TargetStatus;
+import dev.voidcraft.client.viewscreen.ViewerHeader;
 import dev.voidcraft.client.viewscreen.ViewscreenPose;
+import dev.voidcraft.model.viewscreen.ViewerView;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.contract.sensor.TacticalPictureProjection;
 import java.util.ArrayList;
@@ -46,6 +48,11 @@ import org.lwjgl.opengl.GL11;
  *
  * <p>The image is 512×288; the overlay is drawn at {@link #SCALE}× into a {@link #WIDTH}×{@link #HEIGHT}
  * logical view, so its text is legible from across a bridge.
+ *
+ * <p>ADR-0078 D7: the strip is a two-line header. The first line says what the picture is — the camera,
+ * the zoom, whether it is tracking and whether the track holds — and, on the right, whether anybody is
+ * at Tactical; the second is the target read-out while somebody is. The camera line is drawn whether
+ * or not a picture has arrived: it is about the screen, not the seat.
  */
 final class ViewscreenTacticalOverlay {
 
@@ -58,8 +65,8 @@ final class ViewscreenTacticalOverlay {
     /** The overlay's logical height. */
     static final int HEIGHT = ViewscreenRenderTargets.TARGET_HEIGHT / SCALE;
 
-    /** The status strip's height at the top of the view, which tags keep clear of. */
-    static final int STRIP = 11;
+    /** The header's height at the top of the view, which tags keep clear of: two lines. */
+    static final int STRIP = 21;
 
     private static final int STRIP_BACKING = 0xB0101820;
     private static final Matrix4f ORTHO = new Matrix4f();
@@ -78,29 +85,33 @@ final class ViewscreenTacticalOverlay {
      * @param fovDegrees the vertical field of view the image was projected with
      * @param zoom the magnification that field of view carries, shown when it is not 1x
      * @param shipId the engine id of the ship the screen is on
+     * @param viewerView what the ship's viewer shows, for the header
+     * @param track what tracking is doing, for the header
      */
     static void draw(RenderTarget target, TacticalOverlayView overlay, ViewscreenPose pose, double fovDegrees,
-            int zoom, long shipId) {
+            int zoom, long shipId, ViewerView viewerView, ViewerHeader.Track track) {
         Optional<TacticalPictureProjection> picture = TacticalPictureClientState.pictureFor(shipId);
         Minecraft minecraft = Minecraft.getInstance();
-        if (picture.isEmpty() || minecraft.level == null) {
+        if (minecraft.level == null) {
             return;
         }
         ViewPose view = viewOf(pose, fovDegrees, minecraft, shipId);
-        Optional<ScienceProjection> report = picture.get().manned()
-                ? Optional.of(picture.get().picture())
-                : Optional.empty();
+        Optional<ScienceProjection> report = picture.filter(TacticalPictureProjection::manned)
+                .map(TacticalPictureProjection::picture);
         LockTracker locks = TacticalPictureClientState.locks();
         AccessibilityConfig accessibility = AccessibilityHolder.get();
         List<Readout> readouts = new ArrayList<>(locks.size());
         for (int index = 0; index < locks.size(); index++) {
             readouts.add(locks.track(index).readout());
         }
-        TargetStatus status = picture.get().manned()
-                ? TargetStatus.of(report, readouts, Optional.of(new TargetStatus.Viewpoint(view.eyeX(), view.eyeY(),
-                        view.eyeZ(), view.observerVelocityKnown(), view.observerVelocityX(), view.observerVelocityY(),
-                        view.observerVelocityZ())), TacticalPictureClientState.ticksSincePicture())
-                : TargetStatus.UNMANNED;
+        TargetStatus status = picture.isEmpty()
+                ? TargetStatus.NO_PICTURE
+                : picture.get().manned()
+                        ? TargetStatus.of(report, readouts, Optional.of(new TargetStatus.Viewpoint(view.eyeX(),
+                                view.eyeY(), view.eyeZ(), view.observerVelocityKnown(), view.observerVelocityX(),
+                                view.observerVelocityY(), view.observerVelocityZ())),
+                                TacticalPictureClientState.ticksSincePicture())
+                        : TargetStatus.UNMANNED;
         double roundSpeed = FireControlMount.roundSpeed(TacticalReadinessClientState.report(shipId));
 
         RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
@@ -120,7 +131,7 @@ final class ViewscreenTacticalOverlay {
                         TacticalPictureClientState.tick(), accessibility, roundSpeed,
                         TacticalPictureClientState.ticksSincePicture(), TacticalOverlay.LineOfSight.CLEAR, STRIP);
             }
-            drawStrip(graphics, minecraft, status, zoom, accessibility);
+            drawStrip(graphics, minecraft, status, zoom, accessibility, viewerView, track);
             graphics.flush();
         } finally {
             modelView.popPose();
@@ -130,20 +141,32 @@ final class ViewscreenTacticalOverlay {
     }
 
     private static void drawStrip(GuiGraphics graphics, Minecraft minecraft, TargetStatus status, int zoom,
-            AccessibilityConfig accessibility) {
-        graphics.fill(0, 0, WIDTH, STRIP, STRIP_BACKING);
+            AccessibilityConfig accessibility, ViewerView viewerView, ViewerHeader.Track track) {
+        boolean manned = status.source() == TargetStatus.Source.PICTURE;
+        graphics.fill(0, 0, WIDTH, manned ? STRIP : STRIP / 2 + 1, STRIP_BACKING);
+        // Line one: the camera, the zoom and the mode on the left, the Tactical officer on the right.
+        Component tactical = TacticalConsolePanel.componentOf(ViewerHeader.tactical(status.source()));
+        int tacticalWidth = minecraft.font.width(tactical);
+        int tacticalColour = manned
+                ? ConsolePalette.stateArgb(dev.voidcraft.client.bridge.ConsoleState.NORMAL, accessibility)
+                : ConsolePalette.stateArgb(dev.voidcraft.client.bridge.ConsoleState.WARNING, accessibility);
+        graphics.drawString(minecraft.font, tactical, WIDTH - tacticalWidth - 2, 2, tacticalColour, true);
+        Component camera = TacticalConsolePanel.componentOf(ViewerHeader.left(viewerView, zoom, track));
+        String cameraLine = minecraft.font.plainSubstrByWidth(camera.getString(), WIDTH - tacticalWidth - 8);
+        int cameraColour = track == ViewerHeader.Track.OUT_OF_ARC || track == ViewerHeader.Track.NO_TARGET
+                ? ConsolePalette.stateArgb(dev.voidcraft.client.bridge.ConsoleState.WARNING, accessibility)
+                : ConsolePalette.TEXT_INFO;
+        graphics.drawString(minecraft.font, cameraLine, 2, 2, cameraColour, true);
+        if (!manned) {
+            return;
+        }
+        // Line two: the target read-out, while somebody is at Tactical to have one.
         Component line = TacticalConsolePanel.componentOf(status.compact());
         int colour = status.target().isPresent()
                 ? ConsolePalette.stateArgb(dev.voidcraft.client.bridge.ConsoleState.SELECTED, accessibility)
                 : ConsolePalette.TEXT_PRIMARY;
-        int zoomWidth = 0;
-        if (zoom > 1) {
-            Component zoomText = TacticalConsolePanel.componentOf(ConsoleText.of(OverlayKeys.ZOOM, zoom));
-            zoomWidth = minecraft.font.width(zoomText) + 4;
-            graphics.drawString(minecraft.font, zoomText, WIDTH - zoomWidth + 2, 2, ConsolePalette.TEXT_INFO, true);
-        }
-        String clipped = minecraft.font.plainSubstrByWidth(line.getString(), WIDTH - 4 - zoomWidth);
-        graphics.drawString(minecraft.font, clipped, 2, 2, colour, true);
+        String clipped = minecraft.font.plainSubstrByWidth(line.getString(), WIDTH - 4);
+        graphics.drawString(minecraft.font, clipped, 2, 12, colour, true);
     }
 
     /**

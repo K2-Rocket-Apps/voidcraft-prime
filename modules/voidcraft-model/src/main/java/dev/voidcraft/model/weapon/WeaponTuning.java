@@ -1,5 +1,6 @@
 package dev.voidcraft.model.weapon;
 
+import dev.voidcraft.model.component.ComponentGrade;
 import java.util.Objects;
 
 /**
@@ -91,6 +92,85 @@ public record WeaponTuning(
         return switch (kind) {
             case BEAM -> beamDefaults();
             case SPINAL -> spinalDefaults();
+        };
+    }
+
+    /**
+     * A light beam turret (Issue #271): a smaller capacitor charged more slowly for a lighter
+     * shot, and a shorter reach. Its cycle, heat and aim tolerance are the standard turret's, so
+     * a light mount fires as often as a standard one and simply hits for less.
+     *
+     * @return the light beam tuning
+     */
+    public static WeaponTuning lightBeam() {
+        return new WeaponTuning(WeaponKind.BEAM, 600, 120, 150, 20, 40, 1, 50, 80, 110, 96, 5000, 4);
+    }
+
+    /**
+     * A capital beam turret (Issue #271): two and a half times the standard turret's capacitor,
+     * charge rate and shot, a slower cycle, a longer reach and a wider aim tolerance. Its heat
+     * scales with the shot — 80 per shot against 3 per tick of cooling over a 24-tick cycle
+     * accumulates 8 a cycle, the same slow climb to WARNING the standard turret has — and its
+     * thresholds scale with the heat, three times the standard's.
+     *
+     * @return the capital beam tuning
+     */
+    public static WeaponTuning capitalBeam() {
+        return new WeaponTuning(WeaponKind.BEAM, 2500, 500, 625, 24, 80, 3, 150, 240, 330, 192, 8000, 4);
+    }
+
+    /**
+     * A capital spinal mount (Issue #271): a triple-strength shot on a longer cycle and reach.
+     *
+     * <p>Issue #271 proposed the shot, cycle, heat, cooling and range; the thresholds are this
+     * class's own. The standard spinal thresholds (300/500/700) sit below one capital shot's 600
+     * heat, so every shot would have read CRITICAL and refused the next fire for a reason no crew
+     * could act on. They are scaled by the same 2.4 the heat per shot is, to 720/1200/1680, so one
+     * shot is NOMINAL; at 6 per tick over a 140-tick cycle a capital spinal sheds more than it
+     * makes, which is the point of a capital mount's heavier cooling.
+     *
+     * @return the capital spinal tuning
+     */
+    public static WeaponTuning capitalSpinal() {
+        return new WeaponTuning(WeaponKind.SPINAL, 12000, 1200, 12000, 140, 600, 6, 720, 1200, 1680, 320, 0, 4);
+    }
+
+    /**
+     * Whether a mount of this kind is built in this class. A spinal mount is too large for a
+     * light hull, so it has no light class.
+     *
+     * @param kind the mount's family
+     * @param grade the class
+     * @return true when {@link #forKind(WeaponKind, ComponentGrade)} has tuning for it
+     */
+    public static boolean supports(WeaponKind kind, ComponentGrade grade) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(grade, "grade");
+        return !(kind == WeaponKind.SPINAL && grade == ComponentGrade.LIGHT);
+    }
+
+    /**
+     * The tuning one mount of a kind and class shares with every other of the same.
+     *
+     * <p>{@link ComponentGrade#STANDARD} is exactly {@link #forKind(WeaponKind)}: every mount that
+     * predates classes keeps the numbers it had.
+     *
+     * @param kind the mount's family
+     * @param grade the mount's class
+     * @return that family's tuning in that class
+     * @throws IllegalArgumentException for a class the kind is not built in; the component
+     *     registry refuses such a mount before any system could ask
+     */
+    public static WeaponTuning forKind(WeaponKind kind, ComponentGrade grade) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(grade, "grade");
+        if (!supports(kind, grade)) {
+            throw new IllegalArgumentException("no " + grade + " class of " + kind + " mount exists");
+        }
+        return switch (grade) {
+            case STANDARD -> forKind(kind);
+            case LIGHT -> lightBeam();
+            case CAPITAL -> kind == WeaponKind.BEAM ? capitalBeam() : capitalSpinal();
         };
     }
 

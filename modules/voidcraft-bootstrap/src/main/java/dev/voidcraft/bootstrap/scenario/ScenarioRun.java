@@ -249,6 +249,11 @@ public final class ScenarioRun {
                 fail(step, broken.getClass().getSimpleName() + ": " + broken.getMessage());
                 return;
             }
+            if (outcomeOfPoll instanceof StepOutcome.Progress) {
+                // Moved forward: the watchdog measures time since the last progress, not since entry.
+                stepStartTick = tick;
+                return;
+            }
             if (outcomeOfPoll instanceof StepOutcome.Continue) {
                 if (step.gate()) {
                     if (lifecycle != ScenarioLifecycle.STAGED) {

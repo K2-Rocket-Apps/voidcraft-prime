@@ -15,6 +15,12 @@ public final class EwarIds {
     public static final ResourceLocation JAMMER_ARRAY = id("jammer_array");
     public static final ResourceLocation DECOY_LAUNCHER = id("decoy_launcher");
 
+    /** Issue #271's class variants: {@code GradedBlocks.variant} of the ids above. */
+    public static final ResourceLocation JAMMER_ARRAY_LIGHT = id("jammer_array_light");
+    public static final ResourceLocation JAMMER_ARRAY_CAPITAL = id("jammer_array_capital");
+    public static final ResourceLocation DECOY_LAUNCHER_LIGHT = id("decoy_launcher_light");
+    public static final ResourceLocation DECOY_LAUNCHER_CAPITAL = id("decoy_launcher_capital");
+
     private EwarIds() {
     }
 

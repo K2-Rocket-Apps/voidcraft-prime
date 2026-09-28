@@ -2,7 +2,9 @@ package dev.voidcraft.domain.ewar;
 
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.DiscoveredComponent;
+import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
@@ -31,7 +33,7 @@ import java.util.Set;
 public final class EwarDiscoveryRules {
 
     /** Structural hit points a freshly placed emitter starts with. */
-    public static final ComponentHealth DEFAULT_HEALTH = new ComponentHealth(100, 100);
+    public static final ComponentHealth DEFAULT_HEALTH = ComponentGrade.STANDARD.freshHealth();
 
     /**
      * Which way a freshly placed emitter points.
@@ -83,13 +85,15 @@ public final class EwarDiscoveryRules {
 
     private static void register(
             ComponentDiscoveryCatalog catalog, BlockTypeId block, ComponentTypeId type) {
-        catalog.register(block, type, TOPICS, sample -> Optional.of(new DiscoveredComponent(
-                type,
-                new ComponentPlacement(sample.cell(), DEFAULT_FORWARD),
-                DEFAULT_HEALTH,
-                ComponentOperatingState.OPERATIONAL,
-                // Both descriptors are withRequiredExtension, so the registry refuses a
-                // registration that does not carry one. This is not optional decoration.
-                Optional.of(new EwarExtension(type, EwarMode.STANDBY)))));
+        GradedBlocks.register(catalog, block, EwarTypes.GRADES, type, TOPICS,
+                (sample, grade) -> Optional.of(new DiscoveredComponent(
+                        type,
+                        new ComponentPlacement(sample.cell(), DEFAULT_FORWARD),
+                        grade.freshHealth(),
+                        ComponentOperatingState.OPERATIONAL,
+                        // Both descriptors are withRequiredExtension, so the registry refuses a
+                        // registration that does not carry one. This is not optional decoration.
+                        Optional.of(new EwarExtension(type, EwarMode.STANDBY)),
+                        grade)));
     }
 }

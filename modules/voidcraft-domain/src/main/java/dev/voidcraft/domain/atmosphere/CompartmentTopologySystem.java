@@ -17,6 +17,7 @@ import dev.voidcraft.model.atmosphere.RegionKey;
 import dev.voidcraft.model.atmosphere.SealCatalog;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.BlockSection;
 import dev.voidcraft.model.block.ShipStructureChange;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentEvent;
@@ -970,6 +971,9 @@ public final class CompartmentTopologySystem
         if (!state.initialized && !initialize(state)) {
             return false;
         }
+        if (blocks.supportsSectionReads()) {
+            return advanceRegionBySection(state, remainingBudget, metrics);
+        }
         BlockRegion work = state.region;
         int zRemaining = work.max().z() - state.nextZ + 1;
         int batch = (int) Math.min(
@@ -1001,6 +1005,70 @@ public final class CompartmentTopologySystem
             state.finishRegion();
         }
         return true;
+    }
+
+    /**
+     * Advances a region walk along z-runs read from whole sections, in exactly the per-cell walk's
+     * order (Issue #270).
+     *
+     * <p>A run is skipped outright — one budget unit — when its section is empty, the mirror stores
+     * nothing there, and the ship carries no breach identity that an air cell could resolve to: each
+     * cell of it would classify as air over air, which writes nothing. Every other cell is classified
+     * exactly as the per-cell walk classifies it, at one unit each.
+     *
+     * @return false when the first section needed could not be read
+     */
+    private boolean advanceRegionBySection(ShipAtmosphere state, int remainingBudget, Metrics metrics) {
+        BlockRegion work = state.region;
+        boolean noBreaches = state.breaches.isEmpty() && state.breachCandidates.isEmpty();
+        boolean progressed = false;
+        int spent = 0;
+        long skippingRow = Long.MIN_VALUE;
+        while (spent < remainingBudget) {
+            int x = state.nextX;
+            int y = state.nextY;
+            int z = state.nextZ;
+            BlockSection section = state.cachedSection(x, y, z);
+            if (section == null) {
+                ShipResult<BlockSection> read = blocks.readSection(state.handle, Math.floorDiv(x, BlockSection.EDGE),
+                        Math.floorDiv(y, BlockSection.EDGE), Math.floorDiv(z, BlockSection.EDGE));
+                if (!read.isAvailable()) {
+                    break;
+                }
+                section = read.orElseThrow();
+                state.cacheSection(x, section);
+            }
+            int runEnd = Math.min(work.max().z(), section.min().z() + BlockSection.EDGE - 1);
+            int run = runEnd - z + 1;
+            CompartmentGrid mirror = scheduler.grid(state.handle.ship()).orElse(null);
+            boolean skip = section.isEmpty() && noBreaches && (mirror == null
+                    || (!mirror.stored(RegionKey.of(new BlockCell(x, y, z)))
+                    && !mirror.stored(RegionKey.of(new BlockCell(x, y, runEnd)))));
+            if (skip) {
+                // A row of consecutive skippable runs costs one unit however many sections it crosses.
+                long row = ((long) x << 32) ^ (y & 0xffffffffL);
+                if (row != skippingRow) {
+                    spent++;
+                    metrics.sampled++;
+                    skippingRow = row;
+                }
+            } else {
+                skippingRow = Long.MIN_VALUE;
+                int dx = x - section.min().x();
+                int dy = y - section.min().y();
+                for (int cz = z; cz <= runEnd; cz++) {
+                    classify(state, mirror, section.sample(dx, dy, cz - section.min().z()), metrics);
+                }
+                spent += run;
+                metrics.sampled += run;
+            }
+            progressed = true;
+            if (state.advance(run)) {
+                state.finishRegion();
+                break;
+            }
+        }
+        return progressed;
     }
 
     private boolean initialize(ShipAtmosphere state) {
@@ -1274,6 +1342,9 @@ public final class CompartmentTopologySystem
 
     private void enqueueWholeShip(
             ShipAtmosphere state, InvalidationSource source, TickStamp tick) {
+        // A block changed: sections the region walk has cached may no longer be what the ship holds,
+        // and the walk may yet reach the changed cell (covers). Read them live again from here on.
+        state.clearSlab();
         state.collapseToWholeShip();
         record(state, Optional.empty(), source, tick);
         queue(state.handle.ship());
@@ -1281,6 +1352,9 @@ public final class CompartmentTopologySystem
 
     private void enqueueRegion(
             ShipAtmosphere state, BlockRegion region, InvalidationSource source, TickStamp tick) {
+        // A block changed: sections the region walk has cached may no longer be what the ship holds,
+        // and the walk may yet reach the changed cell (covers). Read them live again from here on.
+        state.clearSlab();
         if (state.wholeShipPending) {
             record(state, Optional.empty(), InvalidationSource.COALESCED, tick);
             queue(state.handle.ship());
@@ -1297,6 +1371,9 @@ public final class CompartmentTopologySystem
 
     private void enqueueCell(
             ShipAtmosphere state, BlockCell cell, InvalidationSource source, TickStamp tick) {
+        // A block changed: sections the region walk has cached may no longer be what the ship holds,
+        // and the walk may yet reach the changed cell (covers). Read them live again from here on.
+        state.clearSlab();
         if (state.wholeShipPending || state.covers(cell)) {
             // Queued work is already going to visit the cell; nothing more to schedule.
             record(state, Optional.of(BlockRegion.of(cell)), source, tick);
@@ -1373,7 +1450,36 @@ public final class CompartmentTopologySystem
         private int nextX;
         private int nextY;
         private int nextZ;
+        private int slabSectionX = Integer.MIN_VALUE;
+        private final Map<Long, BlockSection> slab = new java.util.HashMap<>();
         private CompartmentCause lastCause;
+
+        /** The section holding a cell, when the current x slab has already read it. */
+        private BlockSection cachedSection(int x, int y, int z) {
+            if (Math.floorDiv(x, BlockSection.EDGE) != slabSectionX) {
+                return null;
+            }
+            return slab.get(slabKey(y, z));
+        }
+
+        private void cacheSection(int x, BlockSection section) {
+            int sectionX = Math.floorDiv(x, BlockSection.EDGE);
+            if (sectionX != slabSectionX) {
+                slab.clear();
+                slabSectionX = sectionX;
+            }
+            slab.put(slabKey(section.min().y(), section.min().z()), section);
+        }
+
+        private static long slabKey(int y, int z) {
+            return ((long) Math.floorDiv(y, BlockSection.EDGE) << 32)
+                    ^ (Math.floorDiv(z, BlockSection.EDGE) & 0xffffffffL);
+        }
+
+        private void clearSlab() {
+            slab.clear();
+            slabSectionX = Integer.MIN_VALUE;
+        }
 
         /** The tick the last obligation was recorded at; zero before anything queued work. */
         private TickStamp lastCauseTick() {
@@ -1476,6 +1582,7 @@ public final class CompartmentTopologySystem
         }
 
         private void beginRegion(BlockRegion work) {
+            clearSlab();
             region = work;
             wholeShipPending = false;
             nextX = work.min().x();

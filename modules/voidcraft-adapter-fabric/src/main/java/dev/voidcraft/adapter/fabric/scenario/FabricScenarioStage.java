@@ -65,6 +65,15 @@ public final class FabricScenarioStage implements ScenarioStage {
     static final int MAX_FORCED_CHUNKS = 512;
 
     /**
+     * The most chunks this stage keeps forced at once, across every call: a capital hull's shipyard
+     * and its arena are force-loaded in {@link #MAX_FORCED_CHUNKS}-chunk slices, and this bounds the
+     * sum so no scenario can pin an unbounded part of the world in memory.
+     */
+    static final int MAX_TOTAL_FORCED_CHUNKS = 6_144;
+
+    private int totalForced;
+
+    /**
      * The stage of the most recent server, for the connection hooks. It is replaced when the next
      * server composes its own, never cleared; each hook checks it belongs to the server it fires on.
      */
@@ -284,6 +293,10 @@ public final class FabricScenarioStage implements ScenarioStage {
         if (chunks > MAX_FORCED_CHUNKS) {
             throw new ScenarioStageException("refusing to force-load " + chunks + " chunks at once");
         }
+        if (totalForced + chunks > MAX_TOTAL_FORCED_CHUNKS) {
+            throw new ScenarioStageException("refusing to force-load " + chunks + " more chunks: " + totalForced
+                    + " are already forced and a scenario may hold at most " + MAX_TOTAL_FORCED_CHUNKS);
+        }
         List<Long> forced = new ArrayList<>();
         for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
             for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
@@ -294,6 +307,7 @@ public final class FabricScenarioStage implements ScenarioStage {
                 }
             }
         }
+        totalForced += forced.size();
         return new ForcedChunks(dimension, forced);
     }
 
@@ -306,6 +320,7 @@ public final class FabricScenarioStage implements ScenarioStage {
         for (long packed : forced.chunks()) {
             level.setChunkForced(ChunkPos.getX(packed), ChunkPos.getZ(packed), false);
         }
+        totalForced = Math.max(0, totalForced - forced.chunks().size());
     }
 
     @Override

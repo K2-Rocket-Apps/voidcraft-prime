@@ -101,6 +101,7 @@ public final class DevCommandContext {
     private dev.voidcraft.domain.repair.RepairSystem repairs;
     private dev.voidcraft.domain.tractor.TractorSystem tractors;
     private dev.voidcraft.diagnostics.tractor.PermissionedTractorInspector tractorInspector;
+    private dev.voidcraft.domain.navigation.NavigableContacts navigation;
 
     public DevCommandContext(
             ComponentRegistry registry,
@@ -228,6 +229,21 @@ public final class DevCommandContext {
     /** @return the attached repair system, if the composition root attached one */
     public java.util.Optional<dev.voidcraft.domain.repair.RepairSystem> repairs() {
         return java.util.Optional.ofNullable(repairs);
+    }
+
+    /**
+     * Attaches Issue #283's navigation targets, which the developer autopilot's approach and follow
+     * read from the ship's own Helm seat.
+     *
+     * @param navigation the seats' navigation targets
+     */
+    public void attachNavigation(dev.voidcraft.domain.navigation.NavigableContacts navigation) {
+        this.navigation = Objects.requireNonNull(navigation, "navigation");
+    }
+
+    /** @return the attached navigation targets, if the composition root attached them */
+    public java.util.Optional<dev.voidcraft.domain.navigation.NavigableContacts> navigation() {
+        return java.util.Optional.ofNullable(navigation);
     }
 
     /**

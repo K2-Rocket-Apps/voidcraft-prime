@@ -1,5 +1,6 @@
 package dev.voidcraft.model.atmosphere;
 
+import dev.voidcraft.model.component.ComponentGrade;
 import java.util.Objects;
 
 /**
@@ -42,10 +43,36 @@ public final class LifeSupportMath {
             double servedFraction,
             double stepTicks,
             AtmosphereTuning tuning) {
-        Objects.requireNonNull(state, "state");
-        Objects.requireNonNull(tuning, "tuning");
         if (units <= 0) {
             throw new IllegalArgumentException("unit count must be positive, got " + units);
+        }
+        return effect(state, (double) units, servedFraction, stepTicks, tuning);
+    }
+
+    /**
+     * What one compartment's units do this step, by class capacity (Issue #271).
+     *
+     * <p>{@code unitCapacity} is the sum of every declared unit's {@link #capacityPermille} over
+     * 1000: a standard unit counts one, so a room served by {@code n} standard units passes exactly
+     * {@code n} and every rate is the one the count produced.
+     *
+     * @param state the compartment and its contents
+     * @param unitCapacity the serving units' summed capacity in standard units, positive and finite
+     * @param servedFraction the share of demanded watts actually delivered, in {@code [0, 1]}
+     * @param stepTicks the step length in server ticks, finite and positive
+     * @param tuning the capacity and target policy
+     * @return the bounded source and sink amounts
+     */
+    public static LifeSupportEffect effect(
+            CompartmentGasState state,
+            double unitCapacity,
+            double servedFraction,
+            double stepTicks,
+            AtmosphereTuning tuning) {
+        Objects.requireNonNull(state, "state");
+        Objects.requireNonNull(tuning, "tuning");
+        if (!Double.isFinite(unitCapacity) || unitCapacity <= 0.0) {
+            throw new IllegalArgumentException("unit capacity must be finite and positive, got " + unitCapacity);
         }
         if (!Double.isFinite(servedFraction) || servedFraction < 0.0 || servedFraction > 1.0) {
             throw new IllegalArgumentException(
@@ -57,7 +84,7 @@ public final class LifeSupportMath {
         if (servedFraction == 0.0) {
             return LifeSupportEffect.IDLE;
         }
-        double capacity = units * servedFraction * stepTicks;
+        double capacity = unitCapacity * servedFraction * stepTicks;
         Targets targets = Targets.of(state, tuning);
         CompartmentAtmosphere gas = state.gas();
 
@@ -92,6 +119,39 @@ public final class LifeSupportMath {
         Targets targets = Targets.of(state, tuning);
         return state.gas().oxygenMoles() < targets.oxygen()
                 || state.gas().inertMoles() != targets.inert();
+    }
+
+    /**
+     * How much gas one unit of a class moves, in thousandths of a standard unit: 500 light, 1000
+     * standard, 4000 capital (Issue #271).
+     *
+     * @param grade the unit's class
+     * @return the capacity factor
+     */
+    public static int capacityPermille(ComponentGrade grade) {
+        Objects.requireNonNull(grade, "grade");
+        return switch (grade) {
+            case LIGHT -> 500;
+            case STANDARD -> 1000;
+            case CAPITAL -> 4000;
+        };
+    }
+
+    /**
+     * One unit's rated draw in its class: the tuning's {@code lifeSupportWatts} scaled by the same
+     * factor as its capacity, so a light unit's gas costs what a standard unit's does per mole.
+     *
+     * @param tuning the capacity and target policy
+     * @param grade the unit's class
+     * @return watts, at least one when the standard draw is positive
+     */
+    public static int wattsFor(AtmosphereTuning tuning, ComponentGrade grade) {
+        Objects.requireNonNull(tuning, "tuning");
+        if (grade == ComponentGrade.STANDARD) {
+            return tuning.lifeSupportWatts();
+        }
+        return ComponentGrade.scale(
+                tuning.lifeSupportWatts(), capacityPermille(grade), tuning.lifeSupportWatts() > 0 ? 1 : 0);
     }
 
     /** The nominal amount of each species this compartment's volume calls for. */

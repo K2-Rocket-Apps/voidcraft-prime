@@ -10,6 +10,11 @@ import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.helm.AssistFlags;
 import dev.voidcraft.model.helm.AssistGains;
+import dev.voidcraft.model.helm.AutopilotMode;
+import dev.voidcraft.model.helm.AutopilotOrder;
+import dev.voidcraft.model.helm.AutopilotRelease;
+import dev.voidcraft.model.helm.AutopilotTarget;
+import dev.voidcraft.model.helm.AutopilotView;
 import dev.voidcraft.model.helm.ControlAuthoritySnapshot;
 import dev.voidcraft.model.helm.ControlToken;
 import dev.voidcraft.model.helm.FlightController;
@@ -18,6 +23,7 @@ import dev.voidcraft.model.helm.HelmFaultCode;
 import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.helm.HelmResult;
 import dev.voidcraft.model.helm.HelmStatus;
+import dev.voidcraft.model.helm.HelmThrottle;
 import dev.voidcraft.model.helm.KinematicsSample;
 import dev.voidcraft.model.physics.Wrench;
 import dev.voidcraft.model.propulsion.AccelerationRequest;
@@ -32,6 +38,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.telemetry.CausalConsumer;
 import dev.voidcraft.model.telemetry.CausalKind;
@@ -47,6 +54,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -67,6 +75,12 @@ import java.util.Set;
  * demand against the bound kinematics view. Authority snapshots dirty only when status,
  * outcome, residual class, or the token changes, so a held stick does not republish every tick.
  * Projectors do not clear those dirty flags; a dispatcher marks them after every observer.
+ *
+ * <p><b>Throttle and autopilot (Issue #283, ADR-0077).</b> Each ship's Helm also keeps a throttle
+ * lever, which scales the stick — and only the stick — on its way into {@link FlightController},
+ * and an autopilot, which moves the stick. An engaged autopilot's {@link HelmIntent} replaces the
+ * admitted one each P6 and is flown through exactly the path a key's is; it is engaged under the
+ * live control token and ends with it, and any intent the pilot submits takes the stick back.
  */
 @CalledOn(ThreadRole.GAME)
 public final class HelmSystem implements ShipLifecycleListener {
@@ -74,6 +88,7 @@ public final class HelmSystem implements ShipLifecycleListener {
     private final PropulsionSystem propulsion;
     private final PropulsionCommands propulsionCommands;
     private final Optional<BoundedCausalJournal> journal;
+    private final AutopilotTargetFixes fixes;
     private final Map<ShipKey, ShipHandle> liveHandles = new LinkedHashMap<>();
     private final Map<ShipKey, ShipLifecycleState> lifecycle = new LinkedHashMap<>();
     private final Map<ShipKey, BoundView> views = new LinkedHashMap<>();
@@ -96,9 +111,24 @@ public final class HelmSystem implements ShipLifecycleListener {
             PropulsionSystem propulsion,
             PropulsionCommands propulsionCommands,
             Optional<BoundedCausalJournal> journal) {
+        this(propulsion, propulsionCommands, journal, AutopilotTargetFixes.NONE);
+    }
+
+    /**
+     * @param propulsion the allocator this Helm feeds
+     * @param propulsionCommands origin gate in front of the allocator
+     * @param journal optional causal journal
+     * @param fixes where an autopilot's target is believed to be, from the engaging seat's knowledge
+     */
+    public HelmSystem(
+            PropulsionSystem propulsion,
+            PropulsionCommands propulsionCommands,
+            Optional<BoundedCausalJournal> journal,
+            AutopilotTargetFixes fixes) {
         this.propulsion = Objects.requireNonNull(propulsion, "propulsion");
         this.propulsionCommands = Objects.requireNonNull(propulsionCommands, "propulsionCommands");
         this.journal = Objects.requireNonNull(journal, "journal");
+        this.fixes = Objects.requireNonNull(fixes, "fixes");
     }
 
     /**
@@ -271,6 +301,13 @@ public final class HelmSystem implements ShipLifecycleListener {
         } else {
             session.submitsThisTick = 1;
         }
+        if (session.autopilot.isPresent()) {
+            // Any key the pilot presses takes the stick back from the autopilot (ADR-0077): a
+            // maneuver, All Stop, or the emergency stop, each named so the console can say which.
+            release(session, intent.emergencyStop()
+                    ? AutopilotRelease.EMERGENCY_STOP
+                    : centred(intent) ? AutopilotRelease.ALL_STOP : AutopilotRelease.MANUAL_INPUT);
+        }
         session.intent = intent.emergencyStop() ? intent.emergencyStopped() : intent;
         session.lastSequence = sequence;
         session.lastAdmittedTick = Optional.of(tick);
@@ -290,6 +327,120 @@ public final class HelmSystem implements ShipLifecycleListener {
         session.status = intent.emergencyStop() ? HelmStatus.EMERGENCY_STOP : HelmStatus.UNDER_CONTROL;
         journalTransition(ship.ship(), tick, session, "helm:intent");
         return HelmResult.of(session.intent);
+    }
+
+    /**
+     * Sets the Helm's throttle lever if the token, holder and lifecycle checks pass.
+     *
+     * <p>The lever belongs to the ship's Helm, not to a seat: a relieving pilot finds it where the
+     * last one left it, as a lever on a console would be. It is not reset by a grant or a lost lease
+     * either — only a retired ship forgets it.
+     *
+     * @param ship the incarnation
+     * @param actor the authenticated actor claiming the token
+     * @param tokenId the claimed token
+     * @param throttle the new lever position
+     * @param tick the admitting tick
+     * @return the lever as now set
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    HelmResult<HelmThrottle> setThrottle(
+            ShipHandle ship, ActorKey actor, long tokenId, HelmThrottle throttle, TickStamp tick) {
+        Objects.requireNonNull(throttle, "throttle");
+        Objects.requireNonNull(tick, "tick");
+        HelmResult<Session> held = requireHolder(ship, actor, tokenId);
+        if (!held.isAvailable()) {
+            return HelmResult.unavailable(held.fault().orElseThrow());
+        }
+        held.orElseThrow().throttle = throttle;
+        return HelmResult.of(throttle);
+    }
+
+    /**
+     * Engages, re-targets or disengages the autopilot if the token, holder and lifecycle checks pass.
+     *
+     * <p>An order replaces whatever the autopilot was flying. {@link AutopilotMode#OFF} releases it
+     * and centres the stick with weight support armed, which is what All Stop does: the pilot has the
+     * stick back, centred. Turning off an autopilot that is not engaged is not a refusal — the state
+     * asked for is the state she is in.
+     *
+     * @param ship the incarnation
+     * @param actor the authenticated actor claiming the token
+     * @param tokenId the claimed token
+     * @param order the order
+     * @param target the seat and contact an {@code APPROACH} or {@code FOLLOW} flies relative to; empty
+     *     for every other mode
+     * @param tick the admitting tick
+     * @return the order now in force
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    HelmResult<AutopilotOrder> engageAutopilot(
+            ShipHandle ship,
+            ActorKey actor,
+            long tokenId,
+            AutopilotOrder order,
+            Optional<AutopilotTarget> target,
+            TickStamp tick) {
+        Objects.requireNonNull(order, "order");
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(tick, "tick");
+        HelmResult<Session> held = requireHolder(ship, actor, tokenId);
+        if (!held.isAvailable()) {
+            return HelmResult.unavailable(held.fault().orElseThrow());
+        }
+        Session session = held.orElseThrow();
+        if (order.mode() == AutopilotMode.OFF) {
+            if (session.autopilot.isPresent()) {
+                release(session, AutopilotRelease.COMMANDED_OFF);
+                session.intent = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(),
+                        Optional.empty(), 0.0, AssistFlags.HOVER, false);
+                session.lockedHeading = Optional.empty();
+                session.status = HelmStatus.UNDER_CONTROL;
+                journalTransition(ship.ship(), tick, session, "helm:autopilot-off");
+            }
+            return HelmResult.of(order);
+        }
+        if (order.mode().needsTarget() != target.isPresent()) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.INVALID_INTENT, ship));
+        }
+        session.autopilot = Optional.of(new AutopilotRun(order, tokenId, target));
+        session.lockedHeading = Optional.empty();
+        if (session.intent.emergencyStop() || !session.intent.assists().hover()) {
+            // The autopilot flies with weight support armed from its first tick, as every key does.
+            session.intent = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(),
+                    Optional.empty(), 0.0, AssistFlags.HOVER, false);
+        }
+        session.status = HelmStatus.UNDER_CONTROL;
+        journalTransition(ship.ship(), tick, session,
+                "helm:autopilot-" + order.mode().name().toLowerCase(Locale.ROOT));
+        return HelmResult.of(order);
+    }
+
+    /**
+     * The Helm's throttle lever.
+     *
+     * @param ship the ship
+     * @return the lever, full for a ship whose Helm has never been touched
+     */
+    public HelmThrottle throttleOf(ShipKey ship) {
+        Session session = sessions.get(ship);
+        return session == null ? HelmThrottle.FULL : session.throttle;
+    }
+
+    /**
+     * The ship's autopilot as of its last step.
+     *
+     * @param ship the ship
+     * @return the view, {@link AutopilotView#NEVER} for a ship whose autopilot has never engaged
+     */
+    public AutopilotView autopilotOf(ShipKey ship) {
+        Session session = sessions.get(ship);
+        if (session == null) {
+            return AutopilotView.NEVER;
+        }
+        return session.autopilot
+                .map(run -> run.view(session.lastRelease))
+                .orElseGet(() -> AutopilotView.off(session.lastRelease));
     }
 
     /**
@@ -342,12 +493,25 @@ public final class HelmSystem implements ShipLifecycleListener {
             journalTransition(ship.ship(), tick, session, "helm:allocator");
             return HelmResult.unavailable(HelmFault.of(HelmFaultCode.ALLOCATOR_FAILED, ship));
         }
+        if (session.autopilot.isPresent()) {
+            AutopilotRun run = session.autopilot.get();
+            if (session.token.isEmpty() || session.token.get().id() != run.tokenId()) {
+                // Engaged under a token that is no longer live. clearControl releases it on every
+                // path that ends one; this is the net under that, not a second policy.
+                release(session, AutopilotRelease.CONTROL_LOST);
+            } else {
+                // The autopilot moves the stick, and the stick is then flown exactly as a key's is:
+                // same controller, same throttle, same allocator (ADR-0077).
+                session.intent = run.step(bound.kinematics(), session.throttle, session.gains, fixes,
+                        propulsion.solutionOf(ship.ship()), tick);
+            }
+        }
         // A helm nobody holds asks for nothing — unless the ship was carrying her own weight when
         // the pilot let go, in which case she holds station (clearControl) rather than falling.
         AccelerationRequest demand = session.token.isEmpty() && !session.intent.assists().hover()
                 ? AccelerationRequest.ZERO
-                : FlightController.demand(
-                        session.intent, bound.kinematics(), session.gains, session.lockedHeading);
+                : FlightController.demand(session.intent, bound.kinematics(), session.gains,
+                        session.lockedHeading, session.throttle.fraction());
         var submitted = propulsionCommands.requestAcceleration(
                 PropulsionCommandOrigin.SERVER, ship, demand);
         if (!submitted.isAvailable()) {
@@ -603,7 +767,46 @@ public final class HelmSystem implements ShipLifecycleListener {
         return sessions.computeIfAbsent(ship, key -> new Session());
     }
 
+    private HelmResult<Session> requireHolder(ShipHandle ship, ActorKey actor, long tokenId) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(actor, "actor");
+        HelmResult<ShipHandle> live = requireLive(ship);
+        if (!live.isAvailable()) {
+            return HelmResult.unavailable(live.fault().orElseThrow());
+        }
+        HelmResult<ShipHandle> active = requireActive(ship);
+        if (!active.isAvailable()) {
+            return HelmResult.unavailable(active.fault().orElseThrow());
+        }
+        Session session = sessionOf(ship.ship());
+        if (session.token.isEmpty()) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.NO_CONTROL_TOKEN, ship));
+        }
+        if (session.token.get().id() != tokenId) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.TOKEN_MISMATCH, ship));
+        }
+        if (!session.token.get().holder().equals(actor)) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.NOT_TOKEN_HOLDER, ship));
+        }
+        return HelmResult.of(session);
+    }
+
+    private static boolean centred(HelmIntent intent) {
+        return intent.translation().length() == 0.0 && intent.rotation().length() == 0.0;
+    }
+
+    private static void release(Session session, AutopilotRelease cause) {
+        if (session.autopilot.isPresent()) {
+            session.autopilot = Optional.empty();
+            session.lastRelease = Optional.of(cause);
+        }
+    }
+
     private static void clearControl(Session session, HelmStatus status) {
+        // The autopilot flies on the authority of the token it was engaged under, and ends with it.
+        release(session, status == HelmStatus.UNLOADED
+                ? AutopilotRelease.SHIP_UNLOADED
+                : AutopilotRelease.CONTROL_LOST);
         session.token = Optional.empty();
         // A pilot who walks away from a ship in the air leaves her holding station — stick centred,
         // velocity damped, weight carried — not falling out of the sky because a lease ended. A ship
@@ -728,7 +931,8 @@ public final class HelmSystem implements ShipLifecycleListener {
         JournalKey now = new JournalKey(
                 session.status,
                 session.token.map(ControlToken::id).orElse(0L),
-                session.intent.assists());
+                session.intent.assists(),
+                session.autopilot.map(run -> run.order().mode()).orElse(AutopilotMode.OFF));
         if (now.equals(session.lastJournaled)) {
             return;
         }
@@ -761,7 +965,7 @@ public final class HelmSystem implements ShipLifecycleListener {
     private record BoundView(ShipHandle handle, ShipKinematics kinematics) {
     }
 
-    private record JournalKey(HelmStatus status, long tokenId, AssistFlags assists) {
+    private record JournalKey(HelmStatus status, long tokenId, AssistFlags assists, AutopilotMode autopilot) {
     }
 
     private static final class Session {
@@ -782,5 +986,8 @@ public final class HelmSystem implements ShipLifecycleListener {
         private boolean kinematicsDirty;
         private long journalSequence;
         private JournalKey lastJournaled;
+        private HelmThrottle throttle = HelmThrottle.FULL;
+        private Optional<AutopilotRun> autopilot = Optional.empty();
+        private Optional<AutopilotRelease> lastRelease = Optional.empty();
     }
 }

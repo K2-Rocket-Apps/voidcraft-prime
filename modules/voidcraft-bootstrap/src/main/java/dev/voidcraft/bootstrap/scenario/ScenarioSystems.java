@@ -56,6 +56,7 @@ import java.util.function.Supplier;
  * @param damage committed damage against the ships a run watches
  * @param airlocks airlock cycles, which a scenario requests the way {@code /voidcraftdev airlock} does
  * @param clock the current server tick
+ * @param build how much of a new ship discovery, the atmosphere mirror and the topologies still owe (Issue #270)
  * @param tractors tractor links, which {@code scenario tow} waits on (ADR-0072)
  */
 public record ScenarioSystems(
@@ -81,6 +82,7 @@ public record ScenarioSystems(
         ScenarioDamageLedger damage,
         AirlockSystem airlocks,
         Supplier<TickStamp> clock,
+        ShipBuildProgress build,
         TractorSystem tractors) {
 
     public ScenarioSystems {
@@ -106,6 +108,7 @@ public record ScenarioSystems(
         Objects.requireNonNull(damage, "damage");
         Objects.requireNonNull(airlocks, "airlocks");
         Objects.requireNonNull(clock, "clock");
+        Objects.requireNonNull(build, "build");
         Objects.requireNonNull(tractors, "tractors");
     }
 

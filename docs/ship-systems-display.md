@@ -88,11 +88,15 @@ Hover over a mark on the hologram to name it:
 - **Scroll** on it to zoom.
 - **1–7**, **←/→**, a tab or a chip change mode. The mode you leave it in is kept until the game
   closes.
+- **8** or **V**, or the **Viewer** tab after the seven, opens the main viewer's controls
+  ([ADR-0078](decisions/0078-one-click-external-views-and-lock-on-overlay-v2.md) D8): the same keys as
+  a viewscreen console, which choose what every screen aboard shows. On that page **1–6** choose the hull
+  views, **C** chase, **T** track, **+/−** zoom and **R** reset; **←/→** or **8** go back to the modes.
 
 Reduced motion stops the automatic turn, every pulse and every transition: a mode or a shield's
 charge changes at once, and the Sensors plan is put bow-up. A change still lights up where it
 happened, fading without growing. Reduced flashing holds flashing marks steady. The display issues no commands: changing anything is the other consoles'
-job.
+job. The one exception is the Viewer page, whose keys are the main viewer's station commands.
 
 ## Which way round
 

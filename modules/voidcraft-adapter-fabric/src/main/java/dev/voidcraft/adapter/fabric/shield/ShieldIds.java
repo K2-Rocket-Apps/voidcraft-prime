@@ -18,6 +18,10 @@ public final class ShieldIds {
 
     public static final ResourceLocation SHIELD_EMITTER = id("shield_emitter");
 
+    /** Issue #271's class variants: {@code GradedBlocks.variant} of the id above. */
+    public static final ResourceLocation SHIELD_EMITTER_LIGHT = id("shield_emitter_light");
+    public static final ResourceLocation SHIELD_EMITTER_CAPITAL = id("shield_emitter_capital");
+
     private ShieldIds() {
     }
 

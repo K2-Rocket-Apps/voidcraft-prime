@@ -29,6 +29,25 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (Boolean.getBoolean("voidcraft.bridgeDiagnostics")) {
             it.jvmArgs("-Dvoidcraft.bridgeDiagnostics=true")
         }
+        // Issue #270: a streamed scenario build's per-tick mutation budget, forwarded by name so the
+        // scale probe can measure more than one budget without editing code. Unset, the default in
+        // ScenarioBuild applies.
+        String buildBudget = System.getProperty("voidcraft.scenario.buildMutationsPerTick")
+        if (buildBudget != null && buildBudget.matches("[0-9]{1,9}")) {
+            it.jvmArgs("-Dvoidcraft.scenario.buildMutationsPerTick=" + buildBudget)
+        }
+        // The game JVM's heap, when a run needs a recorded one (the scale probe records it with its
+        // numbers). Unset, the JVM's own default applies, exactly as before.
+        // A Java Flight Recorder profile of the game JVM, written where asked (the scale probe uses it
+        // to say where a capital hull's build time goes; AGENTS.md asks for a profile before a claim).
+        String runJfr = System.getProperty("voidcraft.runJfr")
+        if (runJfr != null && runJfr.matches("[A-Za-z0-9_./-]{1,200}\\.jfr")) {
+            it.jvmArgs("-XX:StartFlightRecording=filename=" + runJfr + ",settings=profile,dumponexit=true")
+        }
+        String runHeap = System.getProperty("voidcraft.runHeap")
+        if (runHeap != null && runHeap.matches("[0-9]{1,5}[mMgG]")) {
+            it.jvmArgs("-Xmx" + runHeap)
+        }
     }
 }
 
