@@ -35,6 +35,7 @@ class CoscoSystemsReservationTest {
             CoscoLayout.ReservationKind.POINT_DEFENSE, CoscoLayout.ReservationKind.TORPEDO_LAUNCHER,
             CoscoLayout.ReservationKind.SENSOR, CoscoLayout.ReservationKind.HULL_CAMERA,
             CoscoLayout.ReservationKind.MAIN_ENGINE, CoscoLayout.ReservationKind.RETRO_ENGINE,
+            CoscoLayout.ReservationKind.LATERAL_ENGINE, CoscoLayout.ReservationKind.DORSAL_ENGINE,
             CoscoLayout.ReservationKind.RCS, CoscoLayout.ReservationKind.LIFT_ENGINE);
 
     private static final Set<CoscoLayout.ReservationKind> WEAPONS = EnumSet.of(CoscoLayout.ReservationKind.PHASER,
@@ -126,6 +127,12 @@ class CoscoSystemsReservationTest {
                 .allMatch(r -> r.facing().orElseThrow() == BlockFacing.NORTH), "main engines face aft");
         assertTrue(layout.reservations(CoscoLayout.ReservationKind.LIFT_ENGINE).stream()
                 .allMatch(r -> r.facing().orElseThrow() == BlockFacing.DOWN), "lift engines face down");
+        assertTrue(layout.reservations(CoscoLayout.ReservationKind.RETRO_ENGINE).stream()
+                .allMatch(r -> r.facing().orElseThrow() == BlockFacing.SOUTH), "retro engines exhaust forward");
+        assertTrue(layout.reservations(CoscoLayout.ReservationKind.DORSAL_ENGINE).stream()
+                .allMatch(r -> r.facing().orElseThrow() == BlockFacing.UP), "dorsal engines exhaust upward");
+        assertTrue(layout.reservations(CoscoLayout.ReservationKind.LATERAL_ENGINE).stream()
+                .allMatch(r -> r.facing().orElseThrow().stepX() != 0), "lateral engines exhaust to a side");
         assertTrue(layout.reservations(CoscoLayout.ReservationKind.SENSOR).size() >= 4, "sensors");
         assertTrue(layout.reservations(CoscoLayout.ReservationKind.RCS).size() >= 8, "RCS quads");
     }

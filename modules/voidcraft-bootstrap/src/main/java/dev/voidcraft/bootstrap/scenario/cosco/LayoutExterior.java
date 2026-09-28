@@ -95,8 +95,13 @@ final class LayoutExterior {
                 return false;
             }
         }
+        // A decal's rectangle is a patch of one part's face: it keeps fittings off the skin of that part
+        // facing that way, not off every cell of the ship that projects onto it through the hull.
+        CoscoShape.Region region = layout.shape().regionOf(cell.x(), cell.y(), cell.z());
         for (HullLettering.Decal decal : layout.decals) {
-            if (decal.covers(cell.x(), cell.y(), cell.z())) {
+            HullLettering.Face face = decal.face();
+            if (decal.part() == region && decal.covers(cell.x(), cell.y(), cell.z())
+                    && !inside(cell.x() + face.nx(), cell.y() + face.ny(), cell.z() + face.nz())) {
                 return false;
             }
         }
@@ -414,6 +419,7 @@ final class LayoutExterior {
         engines();
         sensorsAndCameras();
         rcs();
+        manoeuvringEngines();
         liftGrid();
     }
 
@@ -473,21 +479,6 @@ final class LayoutExterior {
                         fit.reserve(CoscoLayout.ReservationKind.MAIN_ENGINE, "Impulse engine " + (++n), face,
                                 BlockFacing.NORTH, null, side > 0 ? "port impulse" : "starboard impulse");
                     }
-                }
-            }
-        }
-        // Retro engines on the forward rim, pushing her astern.
-        CoscoShape.Saucer s = shape.saucer();
-        n = 0;
-        for (int side : new int[] {1, -1}) {
-            for (int x = 20; x <= 30; x += 2) {
-                int hx = side > 0 ? x : -1 - x;
-                BlockCell face = outermost(new BlockCell(hx, (int) Math.round(s.cy()) - 3,
-                        (int) Math.floor(s.cz() + s.radius()) + 4), BlockFacing.SOUTH, 20);
-                if (face != null && skinFacing(face, BlockFacing.SOUTH) && free(face)) {
-                    taken.add(face);
-                    fit.reserve(CoscoLayout.ReservationKind.RETRO_ENGINE, "Retro engine " + (++n), face,
-                            BlockFacing.SOUTH, null, side > 0 ? "port retro" : "starboard retro");
                 }
             }
         }
@@ -570,19 +561,185 @@ final class LayoutExterior {
     }
 
     /**
+     * An engine site: the outermost hull cell scanning inward from {@code start} along {@code -out}, if it
+     * faces open space that way and nothing else is fitted beside it.
+     */
+    private boolean engineSite(CoscoLayout.ReservationKind kind, String label, String group, BlockCell start,
+            BlockFacing out, int limit) {
+        BlockCell cell = outermost(start, out, limit);
+        if (cell == null || !skinFacing(cell, out) || !free(cell)) {
+            return false;
+        }
+        taken.add(cell);
+        fit.reserve(kind, label, cell, out, null, group);
+        return true;
+    }
+
+    /**
+     * The engines that move her every way but forward and up (Issue #279, M5b): retro engines on the
+     * saucer's forward rim and round the deflector dish, lateral engines on the saucer's flanks and the
+     * nacelles' outboard sides aft, and dorsal engines on the saucer's crown and the nacelles' backs. The
+     * forward groups sit ahead of her centre of mass (under the saucer's aft third) and the aft groups
+     * behind it, so a translation can be flown without turning her and a turn without translating.
+     */
+    private void manoeuvringEngines() {
+        CoscoShape shape = layout.shape();
+        CoscoShape.Saucer s = shape.saucer();
+        double r = s.radius();
+        int mid = (int) Math.round(s.cy());
+        int[] rows = {mid - 3, mid, mid + 3};
+        int n = 0;
+        // Retro: the saucer's forward rim, either side of the bow's tubes, sensor and airlock.
+        for (int side : new int[] {1, -1}) {
+            for (int degrees = 6; degrees <= 20; degrees += 3) {
+                double bearing = side * Math.toRadians(degrees);
+                int x = (int) Math.floor(s.cx() + r * Math.sin(bearing));
+                for (int y : rows) {
+                    if (engineSite(CoscoLayout.ReservationKind.RETRO_ENGINE, "Retro engine " + (n + 1),
+                            side > 0 ? "port retro" : "starboard retro",
+                            new BlockCell(x, y, (int) Math.floor(s.cz() + r) + 4), BlockFacing.SOUTH, 60)) {
+                        n++;
+                    }
+                }
+            }
+        }
+        // Retro: round the deflector dish on the secondary hull's blunt forward face.
+        CoscoShape.Ellipsoid hull = shape.secondary();
+        n = 0;
+        for (double ring : new double[] {hull.dishRadius() + 2.5, hull.dishRadius() + 5.5}) {
+            for (int i = 0; i < 16; i++) {
+                double a = i * Math.PI / 8.0 + Math.PI / 16.0;
+                int x = (int) Math.floor(hull.cx() + ring * Math.sin(a));
+                int y = (int) Math.floor(hull.dishY() + ring * Math.cos(a));
+                if (engineSite(CoscoLayout.ReservationKind.RETRO_ENGINE, "Dish retro engine " + (n + 1),
+                        "dish retro", new BlockCell(x, y, (int) Math.ceil(hull.bowZ()) + 4), BlockFacing.SOUTH,
+                        40)) {
+                    n++;
+                }
+            }
+        }
+        // Lateral: the saucer's port and starboard flanks, ahead of her centre of mass.
+        for (int side : new int[] {1, -1}) {
+            BlockFacing out = side > 0 ? BlockFacing.EAST : BlockFacing.WEST;
+            int startX = side > 0 ? (int) Math.ceil(s.cx() + r) + 4 : (int) Math.floor(s.cx() - r) - 5;
+            n = 0;
+            for (int degrees = -30; degrees <= 30; degrees += 6) {
+                int z = (int) Math.floor(s.cz() + r * Math.cos(Math.toRadians(90 + degrees)));
+                for (int y : new int[] {mid - 3, mid + 3}) {
+                    if (engineSite(CoscoLayout.ReservationKind.LATERAL_ENGINE,
+                            (side > 0 ? "Port" : "Starboard") + " saucer lateral engine " + (n + 1),
+                            (side > 0 ? "port" : "starboard") + " forward lateral", new BlockCell(startX, y, z), out,
+                            60)) {
+                        n++;
+                    }
+                }
+            }
+            // Yaw thrusters at the bow's shoulders: the forward rim's flank-facing cells, as far ahead
+            // of her centre of mass as the saucer reaches.
+            n = 0;
+            for (int degrees = 24; degrees <= 72; degrees += 2) {
+                int z = (int) Math.floor(s.cz() + r * Math.cos(Math.toRadians(degrees)));
+                for (int y = mid - 5; y <= mid + 5; y += 2) {
+                    if (engineSite(CoscoLayout.ReservationKind.RCS,
+                            (side > 0 ? "Port" : "Starboard") + " bow yaw thruster " + (n + 1),
+                            (side > 0 ? "port" : "starboard") + " bow yaw", new BlockCell(startX, y, z), out, 60)) {
+                        n++;
+                    }
+                }
+            }
+        }
+        // Lateral, yaw and dorsal: the nacelles, behind her centre of mass. Lateral engines along the
+        // outboard flank's middle, yaw thrusters on both flanks of the tail, dorsal engines on the back.
+        for (NacellePlan plan : List.of(layout.portNacelle, layout.starboardNacelle)) {
+            CoscoShape.Capsule c = plan.capsule();
+            String side = plan.mirrored() ? "Starboard" : "Port";
+            String group = side.toLowerCase(Locale.ROOT);
+            BlockFacing outboard = plan.mirrored() ? BlockFacing.WEST : BlockFacing.EAST;
+            BlockFacing inboard = plan.mirrored() ? BlockFacing.EAST : BlockFacing.WEST;
+            int cy = (int) Math.floor(c.cy());
+            int k = 0;
+            for (int z = (int) Math.ceil(c.rearZ()) + 70; z < 0; z += 12) {
+                int x = (int) Math.round(c.cx() + outboard.stepX() * (c.radius() + 4));
+                for (int dy : new int[] {-5, 5}) {
+                    if (engineSite(CoscoLayout.ReservationKind.LATERAL_ENGINE, side + " nacelle lateral engine "
+                            + (k + 1), group + " aft lateral", new BlockCell(x, cy + dy, z), outboard, 20)) {
+                        k++;
+                    }
+                }
+            }
+            int y0 = 0;
+            for (BlockFacing out : new BlockFacing[] {outboard, inboard}) {
+                int x = (int) Math.round(c.cx() + out.stepX() * (c.radius() + 4));
+                y0 = 0;
+                for (int z = (int) Math.ceil(c.rearZ()) + 2; z < (int) Math.ceil(c.rearZ()) + 62; z += 3) {
+                    for (int dy : new int[] {-4, 4}) {
+                        if (engineSite(CoscoLayout.ReservationKind.RCS, side + " nacelle yaw thruster " + (y0 + 1),
+                                group + " tail yaw " + (out == outboard ? "outboard" : "inboard"),
+                                new BlockCell(x, cy + dy, z), out, 20)) {
+                            y0++;
+                        }
+                    }
+                }
+            }
+            int d = 0;
+            for (int z = (int) Math.ceil(c.rearZ()) + 8; z < 0; z += 16) {
+                if (engineSite(CoscoLayout.ReservationKind.DORSAL_ENGINE, side + " nacelle dorsal engine " + (d + 1),
+                        group + " nacelle dorsal", new BlockCell((int) Math.floor(c.cx()),
+                                (int) Math.ceil(c.cy() + c.radius()) + 3, z), BlockFacing.UP, 20)) {
+                    d++;
+                }
+            }
+        }
+        // Dorsal: a ring on the saucer's crown near the rim.
+        n = 0;
+        for (int i = 0; i < 16; i++) {
+            double bearing = i * Math.PI / 8.0;
+            int x = (int) Math.floor(s.cx() + 0.88 * r * Math.sin(bearing));
+            int z = (int) Math.floor(s.cz() + 0.88 * r * Math.cos(bearing));
+            if (engineSite(CoscoLayout.ReservationKind.DORSAL_ENGINE, "Saucer dorsal engine " + (n + 1),
+                    "saucer dorsal", new BlockCell(x, shape.bounds().max().y() + 2, z), BlockFacing.UP, 200)) {
+                n++;
+            }
+        }
+    }
+
+    /**
      * The ventral lift grid: skin cells on her belly, six apart, where lift engines can hang and push up
-     * — under the saucer and along the keel, clear of lettering, doors and other fittings.
+     * — under the saucer, along the keel and under the nacelles, clear of lettering, doors and other
+     * fittings.
      */
     private void liftGrid() {
+        for (NacellePlan plan : List.of(layout.portNacelle, layout.starboardNacelle)) {
+            CoscoShape.Capsule c = plan.capsule();
+            for (int z = (int) Math.ceil(c.rearZ()) + 6; z < c.capStartZ() - 6; z += 6) {
+                for (int x : new int[] {(int) Math.floor(c.cx()) - 2, (int) Math.floor(c.cx()) + 2}) {
+                    BlockCell cell = outermost(new BlockCell(x, (int) Math.floor(c.cy() - c.radius()) - 3, z),
+                            BlockFacing.DOWN, 20);
+                    if (cell == null || !skinFacing(cell, BlockFacing.DOWN) || !free(cell)) {
+                        continue;
+                    }
+                    taken.add(cell);
+                    fit.reserve(CoscoLayout.ReservationKind.LIFT_ENGINE, "Lift grid nacelle", cell, BlockFacing.DOWN,
+                            null, "nacelle lift grid");
+                }
+            }
+        }
         BlockRegion b = layout.shape().bounds();
-        for (int x = b.min().x() + 3; x <= b.max().x(); x += 6) {
-            for (int z = b.min().z() + 3; z <= b.max().z(); z += 6) {
+        for (int x = b.min().x() + 3; x <= b.max().x(); x += 3) {
+            for (int z = b.min().z() + 3; z <= b.max().z(); z += 3) {
                 BlockCell cell = outermost(new BlockCell(x, 1, z), BlockFacing.DOWN, b.max().y() + 2);
                 if (cell == null || !skinFacing(cell, BlockFacing.DOWN)) {
                     continue;
                 }
                 CoscoShape.Region region = layout.shape().regionOf(cell.x(), cell.y(), cell.z());
                 if (region != CoscoShape.Region.SAUCER && region != CoscoShape.Region.SECONDARY) {
+                    continue;
+                }
+                // Nine apart under the saucer, six along the keel: the saucer's grid is mostly ahead of
+                // her centre of mass, where the keel's and the nacelles' must balance it.
+                int spacing = region == CoscoShape.Region.SAUCER ? 9 : 6;
+                if (Math.floorMod(x - b.min().x() - 3, spacing) != 0
+                        || Math.floorMod(z - b.min().z() - 3, spacing) != 0) {
                     continue;
                 }
                 if (!free(cell) || !skinFacing(cell.offset(1, 0, 0), BlockFacing.DOWN)
