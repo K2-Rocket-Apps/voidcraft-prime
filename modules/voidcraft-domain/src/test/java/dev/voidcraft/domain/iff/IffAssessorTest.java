@@ -135,9 +135,26 @@ class IffAssessorTest {
     }
 
     static DamageRequest shot(ShipKey from, ShipKey at) {
-        return new DamageRequest(new ShipHandle(at, ShipEpoch.INITIAL), 1L, WorldPoint.ORIGIN, Optional.empty(),
-                10, 100, DamageKind.RAY, DamageIngress.EXTERNAL, 0, 16, "iff-test", 1L,
+        return new DamageRequest(
+                new ShipHandle(at, ShipEpoch.INITIAL), 1L,
+                WorldPoint.ORIGIN, new WorldPoint(0, 0, 1), Optional.empty(),
+                10, 100, DamageKind.RAY, DamageIngress.PRIMARY, 0, 16, "iff-test", 1L,
                 Optional.of(DamageProvenance.automation(new ActorKey(99L), from)));
+    }
+
+    @Test
+    @DisplayName("environmental damage creates no fabricated attacker-victim relationship")
+    void environmentalDamageIsNotRememberedAsAShipAttack() {
+        Board board = new Board();
+        DamageRequest environmental = new DamageRequest(
+                new ShipHandle(THEM, ShipEpoch.INITIAL), 1L,
+                WorldPoint.ORIGIN, new WorldPoint(0, 0, 1), Optional.empty(),
+                10, 100, DamageKind.BLAST, DamageIngress.PRIMARY, 1, 0,
+                "minecraft:explosion", 1L, Optional.of(DamageProvenance.environment()));
+
+        board.iff.onDamageSubmitted(environmental, new TickStamp(1L));
+
+        assertEquals(IffRelation.NEUTRAL, board.assessed(1L));
     }
 
     @Nested
@@ -160,7 +177,10 @@ class IffAssessorTest {
             }
             Board acquiring = new Board();
             acquiring.lock(LockState.ACQUIRING, 1L);
-            assertEquals(IffRelation.SUSPECT, acquiring.assessed(1L), "aimed at us, not yet able to guide anything");
+            assertEquals(
+                    IffRelation.SUSPECT,
+                    acquiring.assessed(1L),
+                    "aimed at us, not yet able to guide anything");
         }
 
         @Test
@@ -211,8 +231,10 @@ class IffAssessorTest {
         void anonymousAndSelfHitsAreIgnored() {
             Board board = new Board();
             board.iff.onDamageSubmitted(shot(US, US), new TickStamp(1L));
-            DamageRequest anonymous = new DamageRequest(new ShipHandle(US, ShipEpoch.INITIAL), 1L, WorldPoint.ORIGIN,
-                    Optional.empty(), 10, 100, DamageKind.RAY, DamageIngress.EXTERNAL, 0, 16, "iff-test", 1L);
+            DamageRequest anonymous = new DamageRequest(
+                    new ShipHandle(US, ShipEpoch.INITIAL), 1L,
+                    WorldPoint.ORIGIN, new WorldPoint(0, 0, 1), Optional.empty(),
+                    10, 100, DamageKind.RAY, DamageIngress.PRIMARY, 0, 16, "iff-test", 1L);
             board.iff.onDamageSubmitted(anonymous, new TickStamp(1L));
             assertEquals(0, board.iff.rememberedAttacks());
             assertEquals(IffRelation.NEUTRAL, board.assessed(1L));

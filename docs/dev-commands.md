@@ -684,6 +684,17 @@ no emitters, places `voidcraft:shield_emitter` blocks with `/setblock`, and asse
 `inspect shield` and `shield hit` that a block-built array behaves the way a fixture-installed one
 does — and that no run ever called `fixture install`.
 
+## External TNT across a shield boundary
+
+`scripts/shield-boundary-tnt-smoke.sh` is the live acceptance run for
+[ADR-0064](decisions/0064-generalized-shield-damage-boundary.md). It boots one dedicated server,
+assembles two real Valkyrien Skies ships, commits the target's six-deck cascade hull as ordinary
+blocks, authorizes only the explicit server-world environmental actor, and summons vanilla TNT
+above the active DORSAL face. It asserts a held external blast drains charge without a durable
+breach, repeated blasts collapse that face, a later blast breaches the block-built hull, and an
+inside-envelope TNT blast bypasses charge. `inspect shield` also proves the committed explosion hit
+was anchored on the exterior DORSAL field entry rather than the hull.
+
 ## Boarding a pressurised ship from vacuum
 
 **This is the walkthrough Issue #129 exists for**: getting a player inside a pressurised hull, in

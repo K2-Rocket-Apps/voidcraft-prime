@@ -60,6 +60,9 @@ allow voidcraft-domain                voidcraft-model
 allow voidcraft-application           voidcraft-model
 allow voidcraft-application           voidcraft-contract
 allow voidcraft-application           voidcraft-domain
+# Test-only edge: ExternalExplosionIngressTest composes the application ingress with the shipped
+# Ship API fake. build.gradle keeps the fake off the production application compile classpath.
+allow voidcraft-application           voidcraft-adapter-fake
 
 allow voidcraft-persistence           voidcraft-model
 allow voidcraft-persistence           voidcraft-contract

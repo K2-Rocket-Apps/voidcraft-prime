@@ -205,8 +205,8 @@ class ShipConditionIntegrationTest {
             ShipHandle handle, BlockCell local) {
         WorldPoint impact = read.world(ship, local).orElseThrow();
         long frame = harness.damageDriver.boundFrameVersion(handle).orElseThrow();
-        DamageRequest request = new DamageRequest(handle, frame, impact, Optional.empty(), 6_000, 500,
-                DamageKind.SECONDARY_BLAST, DamageIngress.INTERNAL_SECONDARY, 1, 0, "test:adr-0064",
+        DamageRequest request = new DamageRequest(handle, frame, impact, impact, Optional.empty(), 6_000, 500,
+                DamageKind.SECONDARY_BLAST, DamageIngress.PRIMARY, 1, 0, "test:adr-0064",
                 harness.damageDriver.state().mintRequestSequence(handle.ship()),
                 Optional.of(DamageProvenance.automation(ActorKeys.fromUuid(PLAYER), handle.ship())));
         var queued = harness.damageDriver.submit(DamageOrigin.SERVER, request);

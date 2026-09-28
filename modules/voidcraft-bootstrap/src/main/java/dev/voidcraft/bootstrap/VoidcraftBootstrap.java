@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.audio.CombatSounds;
 import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereRegistrations;
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge;
+import dev.voidcraft.adapter.fabric.damage.VanillaExplosionIngressBridge;
 import dev.voidcraft.adapter.fabric.repair.FabricRepairAccess;
 import dev.voidcraft.adapter.fabric.repair.FabricRepairGateway;
 import dev.voidcraft.adapter.fabric.repair.FabricRepairInventory;
@@ -27,6 +28,7 @@ import dev.voidcraft.application.atmosphere.AtmosphereTickDriver;
 import dev.voidcraft.application.component.ComponentTickDriver;
 import dev.voidcraft.application.damage.DamageTickDriver;
 import dev.voidcraft.application.damage.DamageProtectionRuntime;
+import dev.voidcraft.application.damage.ExternalExplosionIngress;
 import dev.voidcraft.bootstrap.alert.HookFanout;
 import dev.voidcraft.bootstrap.alert.ShipAlertReplicationHook;
 import dev.voidcraft.domain.alert.ShipAlertConditions;
@@ -892,7 +894,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         registry.addListener(magazineAssociation);
         ProjectileSystem projectiles = new ProjectileSystem(
                 projectileRegistry, lockQuality, ships.state(), ships.locator(), ships.blocks(), damage,
-                ships.directory());
+                ships.directory(), shields.fieldLookup());
         PointDefenseSystem pointDefense =
                 new PointDefenseSystem(registry, allocation, projectileRegistry, ships.state());
         pointDefense.useInterference(interference);
@@ -1300,6 +1302,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 sensorDriver, knowledge, scienceReplication, protection,
                 ewar, decoyLaunchers, decoyContacts, interference, spoofOverlay, spoofProjections,
                 locks, iff, shipAlertReplication, tacticalPictureReplication, fireResults);
+        // Minecraft's explosion finalizer is a direct world-block mutation path. Install the
+        // adapter only after the runtime has bound P3 frames, so any external blast enters the
+        // same replay-fenced primary queue as beams and projectiles rather than bypassing it.
+        VanillaExplosionIngressBridge.install(
+                server, new ExternalExplosionIngress(ships.locator(), ships.state(), damageDriver));
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
@@ -1678,6 +1685,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             BridgeStationBridge.uninstall();
             PowerBlockBridge.uninstall();
             RepairInteractionBridge.uninstall();
+            VanillaExplosionIngressBridge.uninstall();
             return;
         }
         try {
@@ -1749,6 +1757,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             BridgeStationBridge.uninstall();
             PowerBlockBridge.uninstall();
             RepairInteractionBridge.uninstall();
+            VanillaExplosionIngressBridge.uninstall();
             simulationClock = null;
             timescaleBroadcast = null;
             runtime = null;

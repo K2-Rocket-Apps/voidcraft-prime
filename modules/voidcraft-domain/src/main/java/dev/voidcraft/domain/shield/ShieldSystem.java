@@ -16,6 +16,7 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
+import dev.voidcraft.model.shield.ShieldBoundary;
 import dev.voidcraft.model.shield.ShieldClassifier;
 import dev.voidcraft.model.shield.ShieldClassification;
 import dev.voidcraft.model.shield.ShieldColour;
@@ -235,6 +236,53 @@ public final class ShieldSystem
         }
         return ShieldResult.of(new ShieldHitPlan(
                 ship, classified.orElseThrow(), view.frameVersion(), cause, causeRef));
+    }
+
+    /**
+     * Resolves a physical primary interaction at the active field boundary.
+     *
+     * <p>Unlike {@link #resolve}, this accepts the interaction's origin as well as its damaging
+     * point. The model boundary decides whether the segment actually entered the envelope and,
+     * when it did, returns the exact face-entry classification. A missing bank or an origin inside
+     * the envelope is an ordinary no-intercept answer, not a shield fault.</p>
+     *
+     * @param ship target incarnation
+     * @param expectedFrameVersion frame used to author the interaction
+     * @param origin physical source or blast origin in world space
+     * @param impact damaging point on the target path
+     * @param cause why the interaction is being resolved
+     * @param causeRef compact provenance
+     * @return a field-entry plan when the path crossed inward, otherwise empty
+     */
+    @CalledIn(TickPhase.P7_RESOLVE_INTERACTIONS)
+    public ShieldResult<Optional<ShieldHitPlan>> resolveBoundary(
+            ShipHandle ship,
+            long expectedFrameVersion,
+            WorldPoint origin,
+            WorldPoint impact,
+            ShieldHitCause cause,
+            String causeRef) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(impact, "impact");
+        Objects.requireNonNull(cause, "cause");
+        Objects.requireNonNull(causeRef, "causeRef");
+        ShieldResult<BoundView> bound = boundView(ship, expectedFrameVersion);
+        if (!bound.isAvailable()) {
+            return ShieldResult.unavailable(bound.fault().orElseThrow());
+        }
+        ShieldBankSnapshot bank = banks.get(ship.ship());
+        if (bank == null) {
+            return ShieldResult.of(Optional.empty());
+        }
+        BoundView view = bound.orElseThrow();
+        ShieldResult<Optional<ShieldClassification>> crossing = ShieldBoundary.externalCrossing(
+                bank.geometry(), view.frame(), origin, impact);
+        if (!crossing.isAvailable()) {
+            return ShieldResult.unavailable(crossing.fault().orElseThrow());
+        }
+        return ShieldResult.of(crossing.orElseThrow().map(classification -> new ShieldHitPlan(
+                ship, classification, view.frameVersion(), cause, causeRef)));
     }
 
     /**

@@ -60,6 +60,13 @@ later bad reload keeps the previous claims. A setting that is neither `open` nor
 `protected`, and the server logs the value it rejected. Existing servers with a claim file: ships the
 file does not name are now open, where they used to be refused as `CLAIM_UNKNOWN`.
 
+Minecraft/environmental damage uses the separate server-world principal
+`actor:9223372036854775807`, with no fabricated source ship or IFF attacker relationship. This is
+how a normal TNT or other world-engine explosion can be explicitly authorized without pretending a
+player or another ship fired it. A protected ship must grant that actor just as it grants any other
+attacker, for example `ship.13=actor:9223372036854775807`; otherwise the usual claim policy denies
+the damage. See [ADR-0064](decisions/0064-generalized-shield-damage-boundary.md).
+
 ## Scoped claims for ships the server created itself
 
 A developer scenario ([ADR-0058](decisions/0058-one-command-combat-scenarios.md)) creates its own

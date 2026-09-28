@@ -32,7 +32,7 @@ import java.util.zip.CRC32;
 /** Checksummed, bounded schema for partial integrity and queued authoritative interactions. */
 public final class DamageCodec {
 
-    static final int CURRENT_VERSION = 2;
+    static final int CURRENT_VERSION = 4;
     static final int MAX_INTEGRITY_ENTRIES = DamageStateSnapshot.MAX_INTEGRITY_ENTRIES;
     static final int MAX_QUEUE_ENTRIES = 4_096;
     static final int MAX_FILE_BYTES = 256 * 1024 * 1024;
@@ -58,7 +58,10 @@ public final class DamageCodec {
 
     public DamageStateSnapshot decode(byte[] bytes) {
         Decoded decoded = decodeFrame(bytes);
-        if (decoded.version() != 1 && decoded.version() != CURRENT_VERSION) {
+        if (decoded.version() != 1
+                && decoded.version() != 2
+                && decoded.version() != 3
+                && decoded.version() != CURRENT_VERSION) {
             throw new UnsupportedDamageSchemaException(
                     "unsupported damage schema " + decoded.version());
         }
@@ -156,6 +159,7 @@ public final class DamageCodec {
         out.writeLong(queued.id());
         writeRequest(out, queued.request());
         writeModelPoint(out, queued.localImpact());
+        writeModelPoint(out, queued.localOrigin());
         writeOptionalModelVector(out, queued.localIncoming());
         out.writeBoolean(queued.internalCell().isPresent());
         if (queued.internalCell().isPresent()) {
@@ -169,6 +173,7 @@ public final class DamageCodec {
         long id = in.readLong();
         DamageRequest request = readRequest(in, version);
         ModelPoint localImpact = readModelPoint(in);
+        ModelPoint localOrigin = version >= 3 ? readModelPoint(in) : localImpact;
         Optional<ModelVector> localIncoming = readOptionalModelVector(in);
         Optional<BlockCell> internalCell = in.readBoolean()
                 ? Optional.of(readCell(in)) : Optional.empty();
@@ -176,6 +181,7 @@ public final class DamageCodec {
                 id,
                 request,
                 localImpact,
+                localOrigin,
                 localIncoming,
                 internalCell,
                 in.readLong(),
@@ -188,6 +194,7 @@ public final class DamageCodec {
         out.writeLong(request.ship().epoch().value());
         out.writeLong(request.frameVersion());
         writeWorldPoint(out, request.impact());
+        writeWorldPoint(out, request.origin());
         out.writeBoolean(request.incoming().isPresent());
         if (request.incoming().isPresent()) {
             WorldVector vector = request.incoming().orElseThrow();
@@ -207,7 +214,10 @@ public final class DamageCodec {
         if (request.provenance().isPresent()) {
             DamageProvenance provenance = request.provenance().orElseThrow();
             out.writeLong(provenance.actor().value());
-            out.writeLong(provenance.sourceShip().value());
+            out.writeBoolean(provenance.sourceShip().isPresent());
+            if (provenance.sourceShip().isPresent()) {
+                out.writeLong(provenance.sourceShip().orElseThrow().value());
+            }
             out.writeBoolean(provenance.stationSession().isPresent());
             if (provenance.stationSession().isPresent()) {
                 SessionKey session = provenance.stationSession().orElseThrow();
@@ -222,13 +232,17 @@ public final class DamageCodec {
                 new ShipKey(in.readLong()), new ShipEpoch(in.readLong()));
         long frameVersion = in.readLong();
         WorldPoint impact = readWorldPoint(in);
+        WorldPoint origin = version >= 3 ? readWorldPoint(in) : impact;
         Optional<WorldVector> incoming = in.readBoolean()
                 ? Optional.of(new WorldVector(in.readDouble(), in.readDouble(), in.readDouble()))
                 : Optional.empty();
         int energy = in.readInt();
         int frequency = in.readInt();
         DamageKind kind = ordinal(DamageKind.values(), in.readInt(), "damage kind");
-        DamageIngress ingress = ordinal(DamageIngress.values(), in.readInt(), "damage ingress");
+        int ingressOrdinal = in.readInt();
+        DamageIngress ingress = version < 3 && ingressOrdinal == 0
+                ? DamageIngress.LEGACY_EXTERNAL
+                : ordinal(DamageIngress.values(), ingressOrdinal, "damage ingress");
         int radius = in.readInt();
         int range = in.readInt();
         String cause = in.readUTF();
@@ -236,7 +250,9 @@ public final class DamageCodec {
         Optional<DamageProvenance> provenance = Optional.empty();
         if (version >= 2 && in.readBoolean()) {
             ActorKey actor = new ActorKey(in.readLong());
-            ShipKey sourceShip = new ShipKey(in.readLong());
+            Optional<ShipKey> sourceShip = version >= 4
+                    ? in.readBoolean() ? Optional.of(new ShipKey(in.readLong())) : Optional.empty()
+                    : Optional.of(new ShipKey(in.readLong()));
             Optional<SessionKey> station = in.readBoolean()
                     ? Optional.of(new SessionKey(in.readLong(), in.readLong()))
                     : Optional.empty();
@@ -246,6 +262,7 @@ public final class DamageCodec {
                 ship,
                 frameVersion,
                 impact,
+                origin,
                 incoming,
                 energy,
                 frequency,

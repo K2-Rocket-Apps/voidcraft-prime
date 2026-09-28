@@ -11,6 +11,7 @@ public record QueuedDamage(
         long id,
         DamageRequest request,
         ModelPoint localImpact,
+        ModelPoint localOrigin,
         Optional<ModelVector> localIncoming,
         Optional<BlockCell> internalCell,
         long eligibleTick,
@@ -19,6 +20,7 @@ public record QueuedDamage(
     public QueuedDamage {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(localImpact, "localImpact");
+        Objects.requireNonNull(localOrigin, "localOrigin");
         Objects.requireNonNull(localIncoming, "localIncoming");
         Objects.requireNonNull(internalCell, "internalCell");
         if (id <= 0L || eligibleTick < 0L || attempts < 0) {
@@ -44,6 +46,7 @@ public record QueuedDamage(
                 id,
                 request,
                 localImpact,
+                localOrigin,
                 localIncoming,
                 internalCell,
                 eligibleTick,
@@ -53,6 +56,6 @@ public record QueuedDamage(
     /** Rebinds a persisted delay to a new process's tick timeline without changing identity. */
     public QueuedDamage eligibleAt(long tick) {
         return new QueuedDamage(
-                id, request, localImpact, localIncoming, internalCell, tick, attempts);
+                id, request, localImpact, localOrigin, localIncoming, internalCell, tick, attempts);
     }
 }

@@ -65,6 +65,17 @@ final class ProjectileTestWorld implements ShipDirectory, ShipStatePort, ShipLoc
         velocities.put(key, velocity);
     }
 
+    /** Advances a test ship to its next lifecycle incarnation without changing its pose. */
+    ShipHandle advanceEpoch(ShipKey key) {
+        ShipHandle current = liveHandles.get(key);
+        if (current == null) {
+            throw new IllegalArgumentException("unknown ship " + key);
+        }
+        ShipHandle next = new ShipHandle(key, current.epoch().next());
+        liveHandles.put(key, next);
+        return next;
+    }
+
     /** Moves an already-registered ship to a new world position, simulating its own motion. */
     void moveShip(ShipKey key, WorldPoint newPosition) {
         positions.put(key, newPosition);

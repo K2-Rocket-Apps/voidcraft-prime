@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "dev.voidcraft.adapter.fabric.damage.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "ExplosionAccessor",
+    "ExplosionFinalizeMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

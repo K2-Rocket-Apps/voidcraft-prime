@@ -157,6 +157,9 @@ project(":voidcraft-application") {
         api project(":voidcraft-model")
         api project(":voidcraft-contract")
         api project(":voidcraft-domain")
+        // The application-level explosion ingress is exercised against the shipped Ship API fake.
+        // Test-only: production application code cannot see this outer adapter.
+        testImplementation project(":voidcraft-adapter-fake")
     }
 }
 project(":voidcraft-persistence") {

@@ -22,6 +22,7 @@ import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.power.SpanningForestEngine;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
+import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.shield.ShieldFailureEffectHook;
 import dev.voidcraft.domain.shield.ShieldFailureEvent;
 import dev.voidcraft.domain.shield.ShieldImpactEvent;
@@ -49,12 +50,20 @@ import dev.voidcraft.model.damage.DamageStageStatus;
 import dev.voidcraft.model.damage.DamageTier;
 import dev.voidcraft.model.damage.ProtectionPolicy;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.shield.ShieldBoundary;
+import dev.voidcraft.model.shield.ShieldBubbleShape;
+import dev.voidcraft.model.shield.ShieldImpactSurface;
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.shield.ShieldRegionState;
+import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
 import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.telemetry.CausalConsumer;
 import dev.voidcraft.model.telemetry.CausalKind;
@@ -77,6 +86,219 @@ class DamageEngineIntegrationTest {
     private static final BlockCell TARGET = new BlockCell(0, 8, 0);
     private static final int BENCHMARK_WARMUP = 50;
     private static final int BENCHMARK_MEASURED = 500;
+
+    private enum PrimarySource {
+        BEAM(DamageKind.RAY, 0, "beam:phaser"),
+        TORPEDO(DamageKind.BLAST, 1, "torpedo:guided"),
+        PROJECTILE(DamageKind.BLAST, 1, "projectile:kinetic"),
+        EXPLOSION(DamageKind.BLAST, 1, "vanilla:tnt");
+
+        private final DamageKind kind;
+        private final int radius;
+        private final String causeRef;
+
+        PrimarySource(DamageKind kind, int radius, String causeRef) {
+            this.kind = kind;
+            this.radius = radius;
+            this.causeRef = causeRef;
+        }
+
+        DamageKind kind() {
+            return kind;
+        }
+
+        int radius() {
+            return radius;
+        }
+
+        String causeRef() {
+            return causeRef;
+        }
+    }
+
+    @Test
+    void externalTntDrainsTheShieldWithoutDamagingHullWhileItsFaceHolds() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        fixture.raiseDorsalShield(ShieldTuning.defaults().perEmitterCapacityWattTicks());
+        double chargeBefore = fixture.regionCharge(ShieldRegion.DORSAL);
+
+        fixture.submitPrimary(
+                fixture.exteriorOrigin(ShieldRegion.DORSAL),
+                1,
+                DamageKind.BLAST,
+                1,
+                "vanilla:tnt",
+                1L).orElseThrow();
+        fixture.resolveAndCommit();
+
+        assertTrue(fixture.sampleTarget().solid(),
+                "a vanilla TNT blast outside the active field must not mutate the protected hull");
+        assertTrue(fixture.regionCharge(ShieldRegion.DORSAL) < chargeBefore,
+                "the crossed face, not a weapon-specific modifier, absorbs TNT energy");
+    }
+
+    @Test
+    void repeatedExternalExplosionsCollapseTheirFaceBeforeLaterBlastEnergyReachesHull() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        fixture.raiseDorsalShield(ShieldTuning.defaults().perEmitterCapacityWattTicks());
+        WorldPoint origin = fixture.exteriorOrigin(ShieldRegion.DORSAL);
+        fixture.submitPrimary(
+                origin,
+                ShieldTuning.defaults().perEmitterCapacityWattTicks(),
+                DamageKind.BLAST,
+                1,
+                "vanilla:tnt",
+                1L).orElseThrow();
+        fixture.resolveAndCommit();
+        assertTrue(fixture.sampleTarget().solid(),
+                "the last charge unit is still absorbed instead of leaking through a holding face");
+        assertEquals(0.0, fixture.regionCharge(ShieldRegion.DORSAL), 1.0e-9);
+        assertFalse(fixture.shields().snapshot(fixture.ship()).orElseThrow()
+                .region(ShieldRegion.DORSAL).collapsed());
+
+        fixture.nextTick();
+        fixture.submitPrimary(origin, 1, DamageKind.BLAST, 1, "vanilla:tnt", 2L).orElseThrow();
+        fixture.resolveAndCommit();
+        assertTrue(fixture.shields().snapshot(fixture.ship()).orElseThrow()
+                .region(ShieldRegion.DORSAL).collapsed(),
+                "the next exterior blast must collapse the exhausted face");
+        assertTrue(fixture.sampleTarget().solid(),
+                "the collapse trigger itself was deliberately too weak to destroy the hull");
+
+        fixture.nextTick();
+        fixture.submitPrimary(origin, 20, DamageKind.BLAST, 1, "vanilla:tnt", 3L).orElseThrow();
+        fixture.resolveAndCommit();
+
+        assertFalse(fixture.sampleTarget().solid(),
+                "only blast energy after the relevant face collapses may damage the hull");
+    }
+
+    @Test
+    void tntOriginatingInsideTheEnvelopeDamagesHullWithoutConsumingShieldCharge() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        fixture.raiseDorsalShield(ShieldTuning.defaults().perEmitterCapacityWattTicks());
+        double chargeBefore = fixture.totalShieldCharge();
+        WorldPoint interior = fixture.impactPoint();
+
+        fixture.submitPrimary(interior, 20, DamageKind.BLAST, 1, "vanilla:tnt", 1L).orElseThrow();
+        fixture.resolveAndCommit();
+
+        assertFalse(fixture.sampleTarget().solid());
+        assertEquals(chargeBefore, fixture.totalShieldCharge(), 1.0e-9,
+                "an internal blast is classified centrally as bypassing the field");
+    }
+
+    @Test
+    void publicCallersCannotDeclareAnOutsideBlastToBeAnInternalSecondary() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        fixture.raiseDorsalShield(ShieldTuning.defaults().perEmitterCapacityWattTicks());
+        double chargeBefore = fixture.totalShieldCharge();
+        DamageRequest spoofed = new DamageRequest(
+                fixture.handle(),
+                fixture.engine().boundFrameVersion(fixture.handle()).orElseThrow(),
+                fixture.impactPoint(),
+                fixture.exteriorOrigin(ShieldRegion.DORSAL),
+                Optional.empty(),
+                20,
+                ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ,
+                DamageKind.SECONDARY_BLAST,
+                DamageIngress.INTERNAL_SECONDARY,
+                1,
+                0,
+                "test:spoofed-internal",
+                1L);
+
+        assertEquals(DamageFaultCode.INTERNAL_INGRESS_FORBIDDEN,
+                fixture.engine().submit(DamageOrigin.SERVER, spoofed).fault().orElseThrow().code());
+        assertTrue(fixture.sampleTarget().solid());
+        assertEquals(chargeBefore, fixture.totalShieldCharge(), 1.0e-9);
+    }
+
+    @Test
+    void deferredPrimaryRetainsItsWorldSourceWhenTheTargetReorients() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        double capacity = ShieldTuning.defaults().perEmitterCapacityWattTicks();
+        fixture.raiseShield(ShieldRegion.PORT, capacity);
+        fixture.raiseShield(ShieldRegion.FORWARD, capacity);
+        WorldPoint originalWorldSource = fixture.exteriorOrigin(ShieldRegion.PORT);
+
+        fixture.submitPrimary(originalWorldSource, 1, DamageKind.RAY, 0, "test:fixed-source", 1L)
+                .orElseThrow();
+        var frame = fixture.world().frameOf(fixture.ship());
+        fixture.world().reposition(
+                fixture.ship(),
+                frame.worldAnchor(),
+                Rotation.ofAxisAngle(0, 1, 0, Math.PI));
+        fixture.nextTick();
+        assertEquals(ShieldRegion.FORWARD, ShieldBoundary.externalCrossing(
+                        fixture.shields().snapshot(fixture.ship()).orElseThrow().geometry(),
+                        fixture.world().frameOf(fixture.ship()), originalWorldSource, fixture.impactPoint())
+                .orElseThrow().orElseThrow().region(),
+                "the reoriented target sees the retained world source through its FORWARD face");
+        fixture.resolveAndCommit();
+
+        assertEquals(capacity, fixture.regionCharge(ShieldRegion.PORT), 1.0e-9,
+                "the original source must not rotate with its target into the old PORT face");
+        assertTrue(fixture.regionCharge(ShieldRegion.FORWARD) < capacity,
+                "the same world-space source enters the target's new FORWARD face");
+    }
+
+    @Test
+    void beamTorpedoProjectileAndExplosionUseTheSamePrimaryShieldBoundary() {
+        for (PrimarySource source : PrimarySource.values()) {
+            Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+            fixture.raiseDorsalShield(ShieldTuning.defaults().perEmitterCapacityWattTicks());
+            double chargeBefore = fixture.regionCharge(ShieldRegion.DORSAL);
+
+            fixture.submitPrimary(
+                    fixture.exteriorOrigin(ShieldRegion.DORSAL),
+                    1,
+                    source.kind(),
+                    source.radius(),
+                    source.causeRef(),
+                    1L).orElseThrow();
+            fixture.resolveAndCommit();
+
+            assertTrue(fixture.sampleTarget().solid(), source + " must be absorbed before hull mutation");
+            assertTrue(fixture.regionCharge(ShieldRegion.DORSAL) < chargeBefore,
+                    source + " must use the shared field boundary");
+        }
+    }
+
+    @Test
+    void externalExplosionPresentationAnchorsAtItsFieldEntryRatherThanTheHullCell() {
+        java.util.List<ShieldImpactEvent> impacts = new java.util.ArrayList<>();
+        ShieldFailureEffectHook hook = new ShieldFailureEffectHook() {
+            @Override
+            public void onShieldFailure(ShieldFailureEvent event) {
+                // The assertion concerns a holding field, so failure is intentionally irrelevant.
+            }
+
+            @Override
+            public void onShieldImpact(ShieldImpactEvent event) {
+                impacts.add(event);
+            }
+        };
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL, 32, Optional.of(hook));
+        fixture.raiseDorsalShield(ShieldTuning.defaults().perEmitterCapacityWattTicks());
+        WorldPoint origin = fixture.exteriorOrigin(ShieldRegion.DORSAL);
+
+        fixture.submitPrimary(origin, 1, DamageKind.BLAST, 1, "vanilla:tnt", 1L).orElseThrow();
+        fixture.resolveAndCommit();
+
+        var geometry = fixture.shields().snapshot(fixture.ship()).orElseThrow().geometry();
+        ModelPoint entry = ShieldBoundary.externalCrossing(
+                geometry, fixture.world().frameOf(fixture.ship()), origin, fixture.impactPoint())
+                .orElseThrow().orElseThrow().localImpact();
+        ShieldSurfaceAnchor expected = ShieldImpactSurface.anchor(
+                geometry,
+                ShieldRegion.DORSAL,
+                entry,
+                fixture.shieldPower().feedbackTuning());
+        assertEquals(1, impacts.size());
+        assertEquals(expected, impacts.get(0).anchor(),
+                "the TNT ripple belongs at the exterior face the blast crossed");
+    }
 
     @Test
     void durableRequestPresentsItsServerResolvedAttackerToProtection() {
@@ -163,7 +385,7 @@ class DamageEngineIntegrationTest {
 
     private static DamageRequest withAttacker(DamageRequest request, DamageProvenance attacker) {
         return new DamageRequest(request.ship(), request.frameVersion(), request.impact(),
-                request.incoming(), request.energy(), request.attackerFrequencyDeciGhz(),
+                request.origin(), request.incoming(), request.energy(), request.attackerFrequencyDeciGhz(),
                 request.kind(), request.ingress(), request.blastRadiusCells(),
                 request.maxTravelCells(), request.causeRef(), request.sequence(),
                 Optional.of(attacker));
@@ -660,6 +882,7 @@ class DamageEngineIntegrationTest {
         ShipKey ship = world.directory().activeShips().iterator().next().ship();
         ComponentTypeCatalog types = new ComponentTypeCatalog();
         PowerTypes.registerInto(types);
+        types.register(ShieldEmitterTypes.emitterDescriptor());
         ComponentRegistry registry = new ComponentRegistry(types);
         PowerNetworkSystem topology = new PowerNetworkSystem(
                 registry,
@@ -667,7 +890,8 @@ class DamageEngineIntegrationTest {
                         PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
         PowerAllocationSystem allocation = new PowerAllocationSystem(registry, topology);
         BoundedCausalJournal journal = new BoundedCausalJournal(CausalJournalLimits.patrol());
-        ShieldSystem shields = new ShieldSystem(registry, Optional.of(journal));
+        ShieldSystem shields = new ShieldSystem(
+                registry, Optional.of(journal), Optional.of(world.blocks()));
         ShieldPowerSystem shieldPower = new ShieldPowerSystem(
                 registry,
                 shields,
@@ -734,17 +958,41 @@ class DamageEngineIntegrationTest {
             return engine.submit(DamageOrigin.SERVER, request(energy, kind, radius, sequence));
         }
 
+        dev.voidcraft.model.damage.DamageResult<dev.voidcraft.model.damage.QueuedDamage> submitPrimary(
+                WorldPoint origin,
+                int energy,
+                DamageKind kind,
+                int radius,
+                String causeRef,
+                long sequence) {
+            return engine.submit(DamageOrigin.SERVER, new DamageRequest(
+                    handle(),
+                    engine.boundFrameVersion(handle()).orElseThrow(),
+                    impactPoint(),
+                    origin,
+                    Optional.empty(),
+                    energy,
+                    ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ,
+                    kind,
+                    DamageIngress.PRIMARY,
+                    radius,
+                    kind.enumeratesVolume() ? 0 : 1,
+                    causeRef,
+                    sequence));
+        }
+
         DamageRequest request(int energy, DamageKind kind, int radius, long sequence) {
             long version = engine.boundFrameVersion(handle()).orElseThrow();
             return new DamageRequest(
                     handle(),
                     version,
-                    world.frameOf(ship).toWorld(centre(TARGET)),
+                    impactPoint(),
+                    exteriorOrigin(ShieldRegion.DORSAL),
                     Optional.empty(),
                     energy,
                     ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ,
                     kind,
-                    DamageIngress.EXTERNAL,
+                    DamageIngress.PRIMARY,
                     radius,
                     kind.enumeratesVolume() ? 0 : 1,
                     "test:damage:" + sequence,
@@ -781,6 +1029,69 @@ class DamageEngineIntegrationTest {
             return shields.snapshot(ship).orElseThrow().regions().values().stream()
                     .mapToDouble(region -> region.charge())
                     .sum();
+        }
+
+        double regionCharge(ShieldRegion region) {
+            return shields.snapshot(ship).orElseThrow().region(region).charge();
+        }
+
+        /** A real emitter and the standard full capacity on the face this fixture strikes. */
+        void raiseDorsalShield(double capacity) {
+            raiseShield(ShieldRegion.DORSAL, capacity);
+        }
+
+        /** A real emitter and the requested full capacity on one face this fixture strikes. */
+        void raiseShield(ShieldRegion region, double capacity) {
+            var emitter = registry.register(
+                    ship,
+                    ShieldEmitterTypes.EMITTER,
+                    new ComponentPlacement(
+                            new BlockCell(1 + region.ordinal(), 8, 0), new ModelVector(0, 1, 0)),
+                    new ComponentHealth(100, 100),
+                    ComponentOperatingState.OPERATIONAL,
+                    Optional.empty(),
+                    ComponentCause.FIXTURE,
+                    world.tick()).orElseThrow();
+            var bank = shields.snapshot(ship).orElseThrow();
+            bank = shields.setEmitters(
+                    ship, bank.revision(), region, java.util.List.of(emitter.key())).orElseThrow();
+            ShieldRegionState shieldRegion = bank.region(region);
+            shields.replaceRegion(ship, bank.revision(), new ShieldRegionState(
+                    region,
+                    capacity,
+                    capacity,
+                    true,
+                    false,
+                    shieldRegion.frequency(),
+                    shieldRegion.emitters(),
+                    shieldRegion.heat(),
+                    shieldRegion.overcharge(),
+                    shieldRegion.overchargeStress(),
+                    shieldRegion.tripTicksRemaining(),
+                    0,
+                    shieldRegion.overchargeTargetPermille(),
+                    shieldRegion.targetFrequencyDeciGhz(),
+                    shieldRegion.modulationPhaseTicks(),
+                    shieldRegion.reinforcementPermille())).orElseThrow();
+        }
+
+        WorldPoint impactPoint() {
+            return world.frameOf(ship).toWorld(centre(TARGET));
+        }
+
+        WorldPoint exteriorOrigin(ShieldRegion region) {
+            var geometry = shields.snapshot(ship).orElseThrow().geometry();
+            ModelPoint entry = ShieldBubbleShape.around(geometry).surface(
+                    region.outwardAxis().x(), region.outwardAxis().y(), region.outwardAxis().z());
+            return world.frameOf(ship).toWorld(entry.plus(region.outwardAxis().scaled(2.0)));
+        }
+
+        ModelPoint fieldEntry(ShieldRegion region) {
+            var geometry = shields.snapshot(ship).orElseThrow().geometry();
+            return geometry.origin().plus(new ModelVector(
+                    region.outwardAxis().x() * geometry.halfExtents().x(),
+                    region.outwardAxis().y() * geometry.halfExtents().y(),
+                    region.outwardAxis().z() * geometry.halfExtents().z()));
         }
     }
 
