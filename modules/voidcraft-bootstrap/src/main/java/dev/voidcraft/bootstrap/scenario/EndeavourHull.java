@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.scenario;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
+import dev.voidcraft.domain.gravity.GravityGeneratorTypes;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.sensor.SensorTypes;
@@ -177,6 +178,14 @@ public final class EndeavourHull {
     public static final BlockCell STARBOARD_EMITTER = new BlockCell(-8, 3, -4);
     public static final BlockCell DORSAL_EMITTER = new BlockCell(0, 7, 6);
     public static final BlockCell VENTRAL_EMITTER = new BlockCell(0, 0, 6);
+
+    /**
+     * Her two artificial-gravity generators (ADR-0079), set into the keel under the conduit trunk
+     * that feeds them: one under engineering, one under the bridge. Either one's 48-block field
+     * covers her whole deck, so losing one to a hit or a brown-out leaves the crew standing.
+     */
+    public static final List<BlockCell> GRAVITY_GENERATORS =
+            List.of(new BlockCell(0, 0, -1), new BlockCell(0, 0, 16));
 
     /** How many consoles of each role the bridge and engineering carry, by role. */
     public static final int CONSOLES = 7;
@@ -470,6 +479,9 @@ public final class EndeavourHull {
         // The trunk runs the length of the deck, in the deck itself.
         for (int z = STERN; z <= FRONT; z++) {
             ship.set(new BlockCell(0, 1, z), CONDUIT);
+        }
+        for (BlockCell generator : GRAVITY_GENERATORS) {
+            ship.set(generator, GravityGeneratorTypes.GENERATOR_BLOCK);
         }
         // The nose spine: up the front wall behind the screen and out to the beam turret.
         for (int y = 2; y <= 3; y++) {

@@ -92,6 +92,32 @@ public final class CrewGravityClient {
     }
 
     /**
+     * What the field is doing to the local player, for diagnostics and evidence harnesses.
+     *
+     * @param ship the ship whose field holds them
+     * @param feetX their feet, ship-local x
+     * @param feetY their feet, ship-local y
+     * @param feetZ their feet, ship-local z
+     * @param onGround whether they are standing on the deck
+     * @param yawDegrees their look's yaw in the ship's frame
+     * @param pitchDegrees their look's pitch in the ship's frame
+     */
+    public record Status(long ship, double feetX, double feetY, double feetZ, boolean onGround, double yawDegrees,
+            double pitchDegrees) {
+    }
+
+    /** @return the field's hold on the local player this tick, empty when none holds them */
+    public static Optional<Status> status() {
+        return active ? Optional.of(new Status(ship, feet.x(), feet.y(), feet.z(), onGround, yaw, pitch))
+                : Optional.empty();
+    }
+
+    /** @return whether the server last said a field holds the local player */
+    public static boolean serverHolds() {
+        return serverHeld;
+    }
+
+    /**
      * One tick of the local player's movement, in place of {@code Player.travel}.
      *
      * @param player the local player
