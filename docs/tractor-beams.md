@@ -151,12 +151,27 @@ flickers. Each end is welded to its own hull, so the beam follows both ships as 
 - `verification/tractor-beam-vfx/` is the capture harness for all of the above; it has not been run
   yet, so no captures are recorded.
 
+## Trying it: `scenario tow`
+
+`/voidcraftdev scenario tow` builds a tug with three emitters and the three things a beam meets — a
+shielded hull, a crewed corvette and a dead drone — and plays them through Tactical's tractor keys:
+the shielded hull is refused `TARGET_SHIELDED`, the corvette running on its main engine tears a light
+hold off `OVERSTRAINED`, and the drone is held, reeled in to the standoff, towed while the tug's pilot
+flies, and pushed until the beam lets go `PUSHED_CLEAR`. See
+[`quick-combat-scenarios.md`](quick-combat-scenarios.md) ("Tow").
+
 ## Limits
 
+- At full strength a beam's force cap is the lighter hull's mass at the Helm stick's own 20 m/s², so a
+  standard beam holds anything a pilot can accelerate on its own engines: a runner does not overstrain
+  it, it runs out of range (`OUT_OF_RANGE` past 105.6 m) first, because the spring is soft (one radian
+  a second) and asks for more than the cap only at a long stretch. A lighter hold — lower strength — is
+  what a determined runner tears off, as `scenario tow` shows at 10 %.
 - A beam cannot grab terrain or entities, is not saved across a restart, and does not compensate for
   gravity: a held target sags about 10 m.
 - A static target discards the force on it, but the reaction still applies, so a beam on a pinned
   station pulls the source to it.
 - Valkyrien Skies does not move hulls with no player connected, so a headless run proves the forces
   reach each ship's frame, not the motion; the motion is proven in process
-  (`TractorFakeShipIntegrationTest`).
+  (`TractorFakeShipIntegrationTest`, `TractorScenarioIntegrationTest`) and, live, by
+  `scripts/combat-scenarios-live.sh tow` with a real client.

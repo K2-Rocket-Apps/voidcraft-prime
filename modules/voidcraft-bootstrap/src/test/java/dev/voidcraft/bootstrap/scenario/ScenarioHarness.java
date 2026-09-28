@@ -326,6 +326,14 @@ final class ScenarioHarness {
 
     private final Map<ShipKey, Integer> blockCounts = new LinkedHashMap<>();
 
+    /**
+     * Whether a re-anchored ship also takes its blocks' inertia tensor
+     * ({@link FakeShipWorld#inertiaFromBlocks}) instead of the fake's one-metre-cube default. Off
+     * unless a test asks: the scenarios' own tests were tuned against the default, and a tractor
+     * beam's effective mass is the first thing here that a hull's length changes.
+     */
+    boolean blockInertia;
+
     ScenarioHarness() {
         this(dev.voidcraft.application.damage.UnclaimedShips.PROTECTED);
     }
@@ -633,7 +641,7 @@ final class ScenarioHarness {
         systems = new ScenarioSystems(
                 stationGateway, stations, bridgeStatus, registry, power, allocation, reactors, shields, propulsion,
                 projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts, world.directory(), world.state(),
-                world.blocks(), protection, roster, scenarioDamage, airlocks, world::tick);
+                world.blocks(), protection, roster, scenarioDamage, airlocks, world::tick, tractors);
     }
 
     TickStamp tick() {
@@ -814,6 +822,9 @@ final class ScenarioHarness {
             Integer before = blockCounts.put(ship.ship(), count);
             if (before == null || before != count) {
                 world.recentreOnBlocks(ship.ship(), 500.0);
+                if (blockInertia) {
+                    world.inertiaFromBlocks(ship.ship(), 500.0);
+                }
             }
         }
     }

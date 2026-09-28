@@ -426,6 +426,58 @@ public final class FakeShipWorld {
     }
 
     /**
+     * Gives a ship the inertia tensor of its own blocks, about the centre of mass those blocks give:
+     * each block a uniform one-metre cube of {@code kilogramsPerBlock} at its cell centre, which is
+     * how Valkyrien Skies builds a ship's tensor from its blocks.
+     *
+     * <p>The default one-metre cube is right for a fixture that cares only about translation, and wrong
+     * for anything pushed off-centre on a long hull: a force at the end of a thirteen-metre hull meets
+     * that hull as if its whole mass sat in one block, so its end is nearly weightless. A fixture whose
+     * lever arms matter — a tractor beam's generalised effective mass does — asks for this instead.
+     *
+     * @param key the ship
+     * @param kilogramsPerBlock the mass of one block, as {@link #recentreOnBlocks} takes it
+     */
+    public void inertiaFromBlocks(ShipKey key, double kilogramsPerBlock) {
+        FakeShip ship = require(key);
+        if (ship.blocks().isEmpty()) {
+            return;
+        }
+        double cx = 0;
+        double cy = 0;
+        double cz = 0;
+        for (BlockCell cell : ship.blocks().keySet()) {
+            cx += cell.x() + 0.5;
+            cy += cell.y() + 0.5;
+            cz += cell.z() + 0.5;
+        }
+        int count = ship.blocks().size();
+        cx /= count;
+        cy /= count;
+        cz /= count;
+        double m = kilogramsPerBlock;
+        double own = m / 6.0;
+        double ixx = 0;
+        double iyy = 0;
+        double izz = 0;
+        double ixy = 0;
+        double ixz = 0;
+        double iyz = 0;
+        for (BlockCell cell : ship.blocks().keySet()) {
+            double rx = cell.x() + 0.5 - cx;
+            double ry = cell.y() + 0.5 - cy;
+            double rz = cell.z() + 0.5 - cz;
+            ixx += m * (ry * ry + rz * rz) + own;
+            iyy += m * (rx * rx + rz * rz) + own;
+            izz += m * (rx * rx + ry * ry) + own;
+            ixy -= m * rx * ry;
+            ixz -= m * rx * rz;
+            iyz -= m * ry * rz;
+        }
+        ship.momentOfInertia(new InertiaTensor(ixx, ixy, ixz, ixy, iyy, iyz, ixz, iyz, izz));
+    }
+
+    /**
      * Opts this world into deterministic integration of published wrenches.
      *
      * <p>Off by default so every pre-existing consumer keeps the echo-only fake it was written

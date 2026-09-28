@@ -803,6 +803,12 @@ guaranteed to slide either one; the run proves the forces reach the one frame ea
 not how Valkyrien Skies answers them. See [`tractor-beams.md`](tractor-beams.md) and
 [ADR-0072](decisions/0072-tractor-beam-simulation.md).
 
+`/voidcraftdev scenario tow` builds the whole thing on ice pads instead — a tug with three emitters, a
+dead drone, a crewed corvette and the shielded Bastion — and plays a refusal, an overstrain and a full
+tow through the Tactical keys; see [`quick-combat-scenarios.md`](quick-combat-scenarios.md) ("Tow").
+`scripts/combat-scenarios-live.sh tow` is its live run with a real client, which is what records the
+hulls moving.
+
 ## Fighting the Issue #171 engagement
 
 `scripts/combat-scenario-smoke.sh` fights Issue #171's whole two-ship engagement on one dedicated

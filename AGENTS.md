@@ -168,7 +168,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   asserts the boresight latch and equal and opposite 4b lines. See
   [`docs/tractor-beams.md`](docs/tractor-beams.md), [`docs/dev-commands.md`](docs/dev-commands.md)
   ("Towing with a tractor beam") and
-  [ADR-0072](docs/decisions/0072-tractor-beam-simulation.md).
+  [ADR-0072](docs/decisions/0072-tractor-beam-simulation.md). `/voidcraftdev scenario tow` plays a
+  shield refusal, an overstrain and a whole tow (HOLD, PULL, a Helm burn, PUSH) through the Tactical
+  keys; `TractorScenarioIntegrationTest` runs it in process (1.0, 0.25x and a restart) and
+  `scripts/combat-scenarios-live.sh tow` is its live run — see
+  [`docs/quick-combat-scenarios.md`](docs/quick-combat-scenarios.md) ("Tow").
 - `scripts/combat-scenario-smoke.sh` fights Issue #171's whole two-ship engagement on one dedicated
   server with one real development client under Xvfb, and records it to video. The player is put
   aboard with `/tp`. The client then flies the Helm and locks, fires and launches from the Tactical

@@ -19,6 +19,7 @@ import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.station.StationRegistry;
+import dev.voidcraft.domain.tractor.TractorSystem;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -55,6 +56,7 @@ import java.util.function.Supplier;
  * @param damage committed damage against the ships a run watches
  * @param airlocks airlock cycles, which a scenario requests the way {@code /voidcraftdev airlock} does
  * @param clock the current server tick
+ * @param tractors tractor links, which {@code scenario tow} waits on (ADR-0072)
  */
 public record ScenarioSystems(
         StationGateway gateway,
@@ -78,7 +80,8 @@ public record ScenarioSystems(
         ScenarioCrewRoster roster,
         ScenarioDamageLedger damage,
         AirlockSystem airlocks,
-        Supplier<TickStamp> clock) {
+        Supplier<TickStamp> clock,
+        TractorSystem tractors) {
 
     public ScenarioSystems {
         Objects.requireNonNull(gateway, "gateway");
@@ -103,6 +106,7 @@ public record ScenarioSystems(
         Objects.requireNonNull(damage, "damage");
         Objects.requireNonNull(airlocks, "airlocks");
         Objects.requireNonNull(clock, "clock");
+        Objects.requireNonNull(tractors, "tractors");
     }
 
     /** @return the current server tick */

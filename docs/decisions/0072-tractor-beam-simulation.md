@@ -2,7 +2,9 @@
 
 - **Status:** **Accepted**
 - **Decision date:** 2026-09-28
-- **Owning issues:** #273 (Tractor T1), #274 (Tractor T2), #275 (Tractor T3), children of #269.
+- **Owning issues:** #273 (Tractor T1), #274 (Tractor T2), #275 (Tractor T3), #278 (Tractor T6),
+  children of #269. The presentation (T5, #277) is [ADR-0073](0073-tractor-beam-presentation.md); the
+  Tactical view (T4, #276) is not built (see Consequences).
 - **Plan:** [`docs/superpowers/plans/2026-09-27-tractor-beams.md`](../superpowers/plans/2026-09-27-tractor-beams.md),
   written against `3c567d3` and re-verified against `6d2739f` (PR #268: lift engines, ADR-0064; the
   fire-result channel, ADR-0067; multi-mount Tactical fire). The plan named this record ADR-0061;
@@ -22,7 +24,10 @@
   `scripts/block-built-tractor-smoke.sh` (T2; written, not yet run — see D11);
   `TractorAuthorityTest`, `TractorFaultTest`, `TractorLineOfFireTest`, `TractorLineCheckBudgetTest`,
   `TractorProtectionPoliciesTest`, `TractorPresetsTest`, `ShipAlertFeedTest`,
-  `ShipConditionDerivationTest` (T3); every build.
+  `ShipConditionDerivationTest` (T3); `TractorScenarioIntegrationTest` (1.0, 0.25x, restart),
+  `TractorBudgetTest`, `ScenarioFrameworkTest`, and the `tractor-reaction-sign` and
+  `tractor-external-dropped` experiments in `scripts/gate-failure-experiments.sh` (T6, D12); every
+  build. `scripts/combat-scenarios-live.sh tow` is the live run and has not been run yet.
 
 ## Context
 
@@ -260,6 +265,47 @@ was run for this change. Until it is, the placement acceptance rests on
 and `PropulsionSystem.publish` through the fake Ship API and compares a placed emitter with the
 fixture-installed one to 1e-9.
 
+## Decision D12 — `scenario tow`, and what building it found (issue #278)
+
+`/voidcraftdev scenario tow` (`TowScenario`) is the end-to-end proof on production systems: a tug with
+three placed emitters, two capped reactor cores, thrusters and Helm, Tactical and Engineering consoles;
+the Bastion (shields up) to port, a crewed corvette ahead, a dead drone astern. Tactical's tractor keys
+go through `ScriptedCrew.tractor` → `TractorPresets` → the station pipeline, and every step waits on
+committed state: the port beam is refused `TARGET_SHIELDED`; the forward beam, eased to a tenth of its
+strength, latches the corvette and is torn off `OVERSTRAINED` when the corvette runs, raising
+`TRACTOR_LOST`; the stern beam holds the drone, reels it to the standoff, holds it through a Helm burn,
+and pushes it until `PUSHED_CLEAR`. `TractorScenarioIntegrationTest` runs it to `COMPLETED` and asserts
+the three ends by name and in order, again at 0.25x with real-time hull motion (exactly one step per
+four server ticks), and shows that unloading and reloading both ships — what a restart does — ends the
+link (`SOURCE_LIFECYCLE`), leaves the drone's frame with no tractor wrench, and re-forms nothing.
+
+Two findings, recorded because they are properties of D2, not of the scenario:
+
+- **A full-strength beam is not overstrained by a runner.** Its cap is the lighter hull's mass at the
+  Helm stick's 20 m/s² (D2's acceleration limit), so it is at least what the runner's pilot can command,
+  and the spring (ω = 1 rad/s on the worst-axis generalised effective mass) asks for more than that only
+  at a long stretch: a corvette at full strength leaves by `OUT_OF_RANGE` at 105.6 m. The scenario's
+  overstrain therefore uses a light hold (100 ‰), which is also the honest gameplay answer: a runner
+  tears off a weak beam, not a strong one. No constant was changed to make it happen.
+- **The fake's default inertia made a beam on a long hull almost massless.** `FakeShip`'s default
+  tensor is a one-metre cube of the ship's mass; with an emitter seven metres from the centre of mass,
+  the worst-axis effective mass fell to a few hundred kilograms and the spring pushed a 60 t hull with a
+  few kilonewtons. `FakeShipWorld.inertiaFromBlocks` gives a ship its blocks' tensor, as Valkyrien Skies
+  does; `ScenarioHarness.blockInertia` opts in, and only the tractor tests use it, because the other
+  scenarios' tests were tuned against the default.
+
+`TractorBudgetTest` holds 64 links across 16 ships (eight tugs at the per-ship cap of eight) on every
+system for thirty seconds: every link held throughout, the peak line checks were 8 a tick (the
+server-wide budget), latching took 11 ticks for 64 engages, and one observer of all eight tugs would be
+sent 2.1 KiB/s on the beam channel (each tug shows its first four beams, the packet's cap). Measured on
+the build container (4 CPUs, OpenJDK 17, in-process fake adapter, not asserted): a whole server tick —
+every system, not tractors alone — took 1.99 ms at the median and 6.10 ms at p95, and allocated about
+1.16 MB at the median with no growth from the first hundred ticks to the last.
+
+The two gate experiments seed a reaction applied with the wrong sign (the spring's momentum test must
+fail) and a publisher that ignores the ledger (the published-wrench test must fail); both were run in
+place against the seeded source with the targeted Gradle tests and failed as named, then reverted.
+
 ## Consequences and limits
 
 - Valkyrien Skies does not integrate motion with no player connected, so a headless smoke proves the
@@ -271,6 +317,9 @@ fixture-installed one to 1e-9.
 - A static target discards its force; the reaction still applies, so a beam on a pinned station
   pulls the source to it.
 - Terrain and entity targets, persistence of links and gravity feed-forward are out of scope.
-- The Tactical tractor view and readiness v2 (T4) and `scenario tow` (T6) are not in this record's
-  implementation; the beam packet, renderer and audio playback (T5) are
+- The Tactical tractor view and readiness v2 (T4, #276) are not built: they depend on the weapon-bank
+  work (#272 — the view selector and readiness codec v2, with `TacticalReadinessCodec.VERSION` still 1
+  here) and overlap #285's Tactical console changes. A crew commands tractors today through the
+  Tactical station commands (`TractorPresets`, `/voidcraftdev tractor`) and reads them with `inspect
+  tractor`. The beam packet, renderer and audio playback (T5) are
   [ADR-0073](0073-tractor-beam-presentation.md)'s.
