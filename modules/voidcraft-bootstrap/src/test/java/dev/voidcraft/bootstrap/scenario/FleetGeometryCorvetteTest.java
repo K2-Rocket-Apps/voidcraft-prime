@@ -72,7 +72,7 @@ class FleetGeometryCorvetteTest {
             ScenarioHulls.RaiderLayout layout = FleetGeometry.corvetteLayout(frame, plate, aim, facing);
             Blueprint corvette = ScenarioHulls.corvette(layout).turned(facing);
             BlockCell turret = corvette.blocks().entrySet().stream()
-                    .filter(each -> each.getValue().type().equals(WeaponTypes.BEAM_MOUNT_BLOCK))
+                    .filter(each -> each.getValue().type().equals(ScenarioHulls.CORVETTE_TURRET))
                     .map(Map.Entry::getKey).findFirst().orElseThrow();
             assertEquals(facing, corvette.blocks().get(turret).facing().orElseThrow(), bearing + ": turret facing");
             ModelPoint local = frame.toModel(aim);
