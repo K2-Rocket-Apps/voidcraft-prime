@@ -13,6 +13,8 @@ import dev.voidcraft.adapter.fabric.bridge.BridgeIds;
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.ewar.EwarIds;
 import dev.voidcraft.adapter.fabric.ewar.EwarRegistrations;
+import dev.voidcraft.adapter.fabric.gravity.GravityIds;
+import dev.voidcraft.adapter.fabric.gravity.GravityRegistrations;
 import dev.voidcraft.adapter.fabric.launcher.LauncherIds;
 import dev.voidcraft.adapter.fabric.launcher.LauncherRegistrations;
 import dev.voidcraft.adapter.fabric.hull.HullIds;
@@ -31,6 +33,8 @@ import dev.voidcraft.adapter.fabric.sensor.SensorIds;
 import dev.voidcraft.adapter.fabric.sensor.SensorRegistrations;
 import dev.voidcraft.adapter.fabric.tractor.TractorIds;
 import dev.voidcraft.adapter.fabric.tractor.TractorRegistrations;
+import dev.voidcraft.adapter.fabric.transit.TurboliftIds;
+import dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations;
 import dev.voidcraft.adapter.fabric.weapon.WeaponIds;
 import dev.voidcraft.adapter.fabric.weapon.WeaponRegistrations;
 import dev.voidcraft.client.audio.CombatCueProfile;
@@ -122,6 +126,8 @@ final class ClientAssetCompletenessTest {
         HullIds.class,
         PointDefenseIds.class,
         TractorIds.class,
+        TurboliftIds.class,
+        GravityIds.class,
     };
     private static final Class<?>[] REGISTRATION_CLASSES = {
         RepairRegistrations.class,
@@ -137,6 +143,8 @@ final class ClientAssetCompletenessTest {
         HullRegistrations.class,
         PointDefenseRegistrations.class,
         TractorRegistrations.class,
+        TurboliftRegistrations.class,
+        GravityRegistrations.class,
     };
 
     @Test
