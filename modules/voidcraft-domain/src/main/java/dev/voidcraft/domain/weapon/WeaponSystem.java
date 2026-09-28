@@ -167,7 +167,7 @@ public final class WeaponSystem {
         Objects.requireNonNull(tick, "tick");
         for (ComponentRecord record : operationalMounts(ship.ship())) {
             WeaponExtension extension = extensionOf(record);
-            int demand = WeaponPowerHeatMath.demand(extension.state(), tuningFor(extension));
+            int demand = WeaponPowerHeatMath.demand(extension.state(), tuningFor(record, extension));
             if (demand > 0) {
                 allocation.reserveTransient(ship, record.key(), demand);
             }
@@ -182,7 +182,7 @@ public final class WeaponSystem {
         int damageBudgetRemaining = -1;
         for (ComponentRecord record : operationalMounts(ship.ship())) {
             WeaponExtension extension = extensionOf(record);
-            WeaponTuning tuning = tuningFor(extension);
+            WeaponTuning tuning = tuningFor(record, extension);
             if (damageBudgetRemaining < 0) {
                 damageBudgetRemaining = tuning.damageIntentBudgetPerTick();
             }
@@ -278,7 +278,7 @@ public final class WeaponSystem {
                     new WeaponFault(WeaponFaultCode.INOPERATIVE, record.operatingState().toString()));
         }
         WeaponExtension extension = extensionOf(record);
-        WeaponTuning tuning = tuningFor(extension);
+        WeaponTuning tuning = tuningFor(record, extension);
         double angleMilliDegrees = angleBetweenMilliDegrees(record.placement().forward(), aimDirectionModel);
         if (angleMilliDegrees > tuning.arcToleranceMilliDegrees()) {
             return WeaponResult.unavailable(new WeaponFault(
@@ -527,8 +527,12 @@ public final class WeaponSystem {
                 () -> new IllegalStateException("weapon mount " + record.key() + " has no extension"));
     }
 
-    private static WeaponTuning tuningFor(WeaponExtension extension) {
-        return WeaponTuning.forKind(extension.kind());
+    /**
+     * The tuning one mount runs: its kind's, in its class (Issue #271). A standard mount gets
+     * exactly {@link WeaponTuning#forKind(dev.voidcraft.model.weapon.WeaponKind)}.
+     */
+    private static WeaponTuning tuningFor(ComponentRecord record, WeaponExtension extension) {
+        return WeaponTuning.forKind(extension.kind(), record.grade());
     }
 
     private static double angleBetweenMilliDegrees(ModelVector a, ModelVector b) {

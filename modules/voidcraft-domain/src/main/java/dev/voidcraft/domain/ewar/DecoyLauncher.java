@@ -117,7 +117,7 @@ public final class DecoyLauncher {
                 || launcher.operatingState() == ComponentOperatingState.DESTROYED) {
             return 0;
         }
-        Optional<EwarEmitterTuning> emitterTuning = EwarTypes.tuningOf(launcher.typeId());
+        Optional<EwarEmitterTuning> emitterTuning = EwarTypes.tuningOf(launcher);
         Optional<EwarMode> commanded = launcher.extension()
                 .filter(EwarExtension.class::isInstance)
                 .map(EwarExtension.class::cast)
@@ -127,7 +127,7 @@ public final class DecoyLauncher {
         }
         EwarEmitterRuntime.EmitterState state =
                 runtime.stateOf(ship, launcher.key(), commanded.get());
-        if (!state.readyToLaunchAt(now, tuning.launchIntervalTicks())) {
+        if (!state.readyToLaunchAt(now, tuning.launchIntervalTicksFor(launcher.grade()))) {
             return 0;
         }
         // The same four physical reasons an emitter is silent gate a launch. Reusing the radiated

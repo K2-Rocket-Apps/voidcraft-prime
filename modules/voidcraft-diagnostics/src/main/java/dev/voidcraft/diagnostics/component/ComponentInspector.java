@@ -5,6 +5,7 @@ import dev.voidcraft.domain.component.ComponentProvenance;
 import dev.voidcraft.domain.component.ComponentTopologyView;
 import dev.voidcraft.model.component.CapabilityId;
 import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
@@ -146,7 +147,8 @@ public final class ComponentInspector {
                 topology.dependenciesOf(record.key()),
                 topology.ownershipInvalidated(record.ship()),
                 queued,
-                detailed ? topology.explain(record.key(), causalLimit) : List.of());
+                detailed ? topology.explain(record.key(), causalLimit) : List.of(),
+                record.grade());
     }
 
     /**
@@ -168,6 +170,7 @@ public final class ComponentInspector {
      * @param ownershipInvalidated whether split/merge ownership still needs explicit resolution
      * @param queuedInvalidations bounded queued consequences affecting this component
      * @param causalChain bounded retained explanation, root first
+     * @param grade the class the component was built in (Issue #271)
      */
     public record ComponentInspection(
             ComponentKey key,
@@ -185,7 +188,8 @@ public final class ComponentInspector {
             Set<InvalidationTopic> dependencies,
             boolean ownershipInvalidated,
             List<TopologyInvalidation> queuedInvalidations,
-            List<CausalEntry> causalChain) {
+            List<CausalEntry> causalChain,
+            ComponentGrade grade) {
 
         public ComponentInspection {
             Objects.requireNonNull(key, "key");
@@ -204,9 +208,36 @@ public final class ComponentInspector {
             Objects.requireNonNull(dependencies, "dependencies");
             Objects.requireNonNull(queuedInvalidations, "queuedInvalidations");
             Objects.requireNonNull(causalChain, "causalChain");
+            Objects.requireNonNull(grade, "grade");
             dependencies = Set.copyOf(dependencies);
             queuedInvalidations = List.copyOf(queuedInvalidations);
             causalChain = List.copyOf(causalChain);
+        }
+
+        /**
+         * A {@link ComponentGrade#STANDARD} inspection, the shape every inspection had before
+         * Issue #271.
+         */
+        public ComponentInspection(
+                ComponentKey key,
+                ShipKey ship,
+                ComponentTypeId typeId,
+                Set<CapabilityId> capabilities,
+                ComponentPlacement placement,
+                ComponentHealth health,
+                ComponentOperatingState operatingState,
+                ComponentRevision revision,
+                ComponentCause lastCause,
+                TickStamp changedAt,
+                String extensionSummary,
+                Optional<ComponentProvenance> provenance,
+                Set<InvalidationTopic> dependencies,
+                boolean ownershipInvalidated,
+                List<TopologyInvalidation> queuedInvalidations,
+                List<CausalEntry> causalChain) {
+            this(key, ship, typeId, capabilities, placement, health, operatingState, revision,
+                    lastCause, changedAt, extensionSummary, provenance, dependencies,
+                    ownershipInvalidated, queuedInvalidations, causalChain, ComponentGrade.STANDARD);
         }
     }
 

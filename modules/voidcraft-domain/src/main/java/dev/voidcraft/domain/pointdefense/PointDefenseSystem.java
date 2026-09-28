@@ -79,8 +79,14 @@ public final class PointDefenseSystem {
      */
     private static final int MAX_THREAT_CANDIDATES = 8;
 
-    /** The only point-defense mount type this plan defines; there is no per-kind tuning switch. */
-    private static final PointDefenseTuning TUNING = PointDefenseTuning.defaults();
+    /**
+     * The one point-defense mount type has no per-kind switch; since Issue #271 it has a per-class
+     * one, {@link PointDefenseTuning#forGrade}, looked up from each mount's own record so a light,
+     * standard and capital mount on one hull each run their own numbers.
+     */
+    private static PointDefenseTuning tuningOf(ComponentRecord record) {
+        return PointDefenseTuning.forGrade(record.grade());
+    }
 
     private final ComponentRegistry components;
     private final PowerAllocationSystem allocation;
@@ -186,7 +192,7 @@ public final class PointDefenseSystem {
             if (extensionOf(record).state().mode() == PointDefenseMode.OFF) {
                 continue;
             }
-            allocation.reserveTransient(ship, record.key(), TUNING.engagementPowerWatts());
+            allocation.reserveTransient(ship, record.key(), tuningOf(record).engagementPowerWatts());
         }
     }
 
@@ -211,7 +217,7 @@ public final class PointDefenseSystem {
         Objects.requireNonNull(tick, "tick");
         for (ComponentRecord record : operationalMounts(ship.ship())) {
             PointDefenseExtension extension = extensionOf(record);
-            PointDefenseState next = advance(extension.state());
+            PointDefenseState next = advance(extension.state(), tuningOf(record));
             components.update(
                     record.key(), ship.ship(), record.revision(), record.health(), record.operatingState(),
                     Optional.of(extension.withState(next)), ComponentCause.EXPLICIT_MUTATION, tick);
@@ -292,6 +298,12 @@ public final class PointDefenseSystem {
                     new PointDefenseFault(PointDefenseFaultCode.MOUNT_UNKNOWN, mount.toString()));
         }
         ComponentRecord record = lookup.orElseThrow();
+        if (!PointDefenseTuning.modeSupported(mode, record.grade())) {
+            // A light mount has no manual fire control (Issue #271). Refused without touching the
+            // mount, so the crew can still set it to a mode it has.
+            return PointDefenseResult.unavailable(new PointDefenseFault(
+                    PointDefenseFaultCode.MODE_UNSUPPORTED, record.grade() + " mount has no " + mode + " mode"));
+        }
         PointDefenseExtension extension = extensionOf(record);
         PointDefenseState before = extension.state();
         PointDefenseState next =
@@ -334,10 +346,11 @@ public final class PointDefenseSystem {
             Optional<PowerAllocationView> view,
             TickStamp tick,
             List<PointDefenseVolleyEvent.Shot> shots) {
+        PointDefenseTuning tuning = tuningOf(record);
         WorldPoint mountPosition = record.placement().toWorld(frame);
         WorldVector mountForward = record.placement().forwardInWorld(frame);
         ProjectileRegistryResult<List<ProjectileState>> nearby = projectiles.nearWorldPoint(
-                frame.dimension(), mountPosition, TUNING.engagementRangeMetres(), MAX_THREAT_CANDIDATES);
+                frame.dimension(), mountPosition, tuning.engagementRangeMetres(), MAX_THREAT_CANDIDATES);
         if (!nearby.isAvailable()) {
             // Distinct from "zero threats nearby": REQUEST_TOO_LARGE means more candidates exist
             // within range than this mount is willing to sort out in one tick. This mount sits this
@@ -361,7 +374,7 @@ public final class PointDefenseSystem {
             threats.add(new ProjectileThreatView(state.key(), state.position()));
         }
         Optional<ProjectileKey> selected =
-                PointDefenseEngagementMath.selectTarget(threats, mountPosition, mountForward, TUNING);
+                PointDefenseEngagementMath.selectTarget(threats, mountPosition, mountForward, tuning);
         if (selected.isEmpty()) {
             return noEngagement(record.key());
         }
@@ -379,15 +392,15 @@ public final class PointDefenseSystem {
                 .map(attached -> attached.get(record.key()))
                 .map(PowerConsumerShare::served)
                 .orElse(0);
-        if (!ready || delivered < TUNING.engagementPowerWatts()) {
+        if (!ready || delivered < tuning.engagementPowerWatts()) {
             // A target was identified but this mount could not act on it this tick: power-starved,
             // still on cooldown, or overheated. No heat/cooldown/power cost — nothing was actually
             // fired, distinct from firing and missing.
             return noEngagement(record.key());
         }
-        int nextHeat = state.heat() + TUNING.heatPerEngagement();
+        int nextHeat = state.heat() + tuning.heatPerEngagement();
         PointDefenseState nextState =
-                new PointDefenseState(nextHeat, TUNING.cooldownTicks(), alarmFor(nextHeat), state.mode());
+                new PointDefenseState(nextHeat, tuning.cooldownTicks(), alarmFor(nextHeat, tuning), state.mode());
         components.update(
                 record.key(), ship.ship(), record.revision(), record.health(), record.operatingState(),
                 Optional.of(extension.withState(nextState)), ComponentCause.EXPLICIT_MUTATION, tick);
@@ -402,7 +415,7 @@ public final class PointDefenseSystem {
         // unchanged.
         long seed = deterministicSeed(ship.ship().value(), tick.tick(), record.key().value());
         InterceptOutcome outcome =
-                PointDefenseEngagementMath.resolveIntercept(TUNING, trackQuality(ship.ship(), tick), seed);
+                PointDefenseEngagementMath.resolveIntercept(tuning, trackQuality(ship.ship(), tick), seed);
         // Where the round was when this mount fired at it, read before a HIT removes it. The one
         // position serves both announcements: the intercept flash is drawn there, and the shot's
         // tracer is aimed there.
@@ -509,20 +522,20 @@ public final class PointDefenseSystem {
      * a new model-package type — the arithmetic is a handful of lines, not enough to justify a new
      * class in an already-reviewed module.
      */
-    private static PointDefenseState advance(PointDefenseState before) {
-        int nextHeat = Math.max(0, before.heat() - TUNING.passiveCoolingPerTick());
+    private static PointDefenseState advance(PointDefenseState before, PointDefenseTuning tuning) {
+        int nextHeat = Math.max(0, before.heat() - tuning.passiveCoolingPerTick());
         int nextCooldown = Math.max(0, before.cooldownRemainingTicks() - 1);
-        return new PointDefenseState(nextHeat, nextCooldown, alarmFor(nextHeat), before.mode());
+        return new PointDefenseState(nextHeat, nextCooldown, alarmFor(nextHeat, tuning), before.mode());
     }
 
-    private static ThermalAlarmLevel alarmFor(int heat) {
-        if (heat >= TUNING.damagingHeat()) {
+    private static ThermalAlarmLevel alarmFor(int heat, PointDefenseTuning tuning) {
+        if (heat >= tuning.damagingHeat()) {
             return ThermalAlarmLevel.DAMAGING;
         }
-        if (heat >= TUNING.trippingHeat()) {
+        if (heat >= tuning.trippingHeat()) {
             return ThermalAlarmLevel.CRITICAL;
         }
-        if (heat >= TUNING.warningHeat()) {
+        if (heat >= tuning.warningHeat()) {
             return ThermalAlarmLevel.WARNING;
         }
         return ThermalAlarmLevel.NOMINAL;

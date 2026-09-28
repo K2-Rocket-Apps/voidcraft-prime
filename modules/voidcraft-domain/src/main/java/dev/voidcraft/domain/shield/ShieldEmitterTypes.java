@@ -4,6 +4,7 @@ import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.ComponentTypeDescriptor;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.CapabilityId;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentTypeId;
 import java.util.Set;
 
@@ -31,6 +32,12 @@ public final class ShieldEmitterTypes {
      */
     public static final BlockTypeId EMITTER_BLOCK = new BlockTypeId("voidcraft", "shield_emitter");
 
+    /**
+     * The classes an emitter is built in (Issue #271): all three. Its class is its weight in the
+     * region it supports — {@code ShieldEmitterSupport.weightPermille}.
+     */
+    public static final Set<ComponentGrade> GRADES = ComponentGrade.all();
+
     private ShieldEmitterTypes() {
     }
 
@@ -40,7 +47,7 @@ public final class ShieldEmitterTypes {
      * @return the descriptor
      */
     public static ComponentTypeDescriptor emitterDescriptor() {
-        return ComponentTypeDescriptor.withoutExtension(EMITTER, Set.of(SHIELD_EMITTER));
+        return ComponentTypeDescriptor.withoutExtension(EMITTER, Set.of(SHIELD_EMITTER)).withSupportedGrades(GRADES);
     }
 
     /**

@@ -11,6 +11,7 @@ import dev.voidcraft.diagnostics.power.ReactorInspector;
 import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
 import dev.voidcraft.diagnostics.shield.ShieldInspector;
 import dev.voidcraft.diagnostics.station.StationInspector;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -301,7 +302,12 @@ final class DevInspections {
         // the same (0, 1, 0) and there was nothing to look at; now the axis is the first
         // thing to check when a hand-built ship accelerates toward the wrong heading, and
         // `from=` says which cell's block it was read off.
-        return component.key() + " " + component.typeId() + " health=" + component.health()
+        // ` class=` only for a non-standard component (Issue #271): every line a smoke script
+        // matches today is a standard one, and printing `class=STANDARD` on all of them would
+        // have been noise that could only break a regex.
+        return component.key() + " " + component.typeId()
+                + (component.grade() == ComponentGrade.STANDARD ? "" : " class=" + component.grade())
+                + " health=" + component.health()
                 + " state=" + component.operatingState() + " rev=" + component.revision()
                 + " at=" + cell(component.placement().cell())
                 + " forward=" + vector(

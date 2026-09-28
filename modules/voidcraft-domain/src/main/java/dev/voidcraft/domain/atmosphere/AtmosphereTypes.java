@@ -4,6 +4,7 @@ import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.ComponentTypeDescriptor;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.CapabilityId;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentTypeId;
 import java.util.Set;
 
@@ -90,6 +91,13 @@ public final class AtmosphereTypes {
             new BlockTypeId("voidcraft", "life_support_unit");
 
     /**
+     * The classes a life-support unit is built in (Issue #271): all three. A light unit moves half
+     * a standard unit's gas for half its watts, a capital one four times both. Doors and airlock
+     * controllers stay standard only.
+     */
+    public static final Set<ComponentGrade> LIFE_SUPPORT_GRADES = ComponentGrade.all();
+
+    /**
      * An airlock controller. Authors an {@link #AIRLOCK_CONTROLLER} component; seals like a machine.
      *
      * <p>Unregistered in {@link ProductionSealCatalog} for the same reason the life-support unit is:
@@ -133,7 +141,8 @@ public final class AtmosphereTypes {
     /** The descriptor for the life-support type. */
     public static ComponentTypeDescriptor lifeSupportDescriptor() {
         return ComponentTypeDescriptor.withRequiredExtension(
-                LIFE_SUPPORT, Set.of(LIFE_SUPPORT_UNIT), new LifeSupportExtensionCodec());
+                LIFE_SUPPORT, Set.of(LIFE_SUPPORT_UNIT), new LifeSupportExtensionCodec())
+                .withSupportedGrades(LIFE_SUPPORT_GRADES);
     }
 
     /** The descriptor for the airlock type: required extension, locatable by capability query. */

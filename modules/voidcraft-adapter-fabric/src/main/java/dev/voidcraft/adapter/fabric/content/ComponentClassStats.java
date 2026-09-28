@@ -1,0 +1,215 @@
+package dev.voidcraft.adapter.fabric.content;
+
+import dev.voidcraft.model.atmosphere.LifeSupportMath;
+import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.ewar.EwarEmitterTuning;
+import dev.voidcraft.model.launcher.LauncherTuning;
+import dev.voidcraft.model.launcher.MagazineTuning;
+import dev.voidcraft.model.pointdefense.PointDefenseMode;
+import dev.voidcraft.model.pointdefense.PointDefenseTuning;
+import dev.voidcraft.model.power.PowerBlockRatings;
+import dev.voidcraft.model.projectile.MunitionKind;
+import dev.voidcraft.model.propulsion.ThrusterRatings;
+import dev.voidcraft.model.sensor.SensorArrayTuning;
+import dev.voidcraft.model.shield.ShieldEmitterSupport;
+import dev.voidcraft.model.weapon.WeaponKind;
+import dev.voidcraft.model.weapon.WeaponTuning;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import net.minecraft.network.chat.Component;
+
+/**
+ * The tooltip every graded family's block shows, built from the model tuning the server runs
+ * (Issue #271).
+ *
+ * <p>Families whose ratings live in the model — weapons, launchers, magazines, point defense,
+ * actuators, reactor cores and storage — quote absolute numbers. Families whose standard hardware
+ * is configured in the domain, which this module may not name (ADR-0002) — sensor arrays,
+ * electronic warfare, life support and shield emitters — quote their class as a factor of the
+ * standard hardware, using the same factor the simulation applies. Every tooltip ends with the
+ * class's hit points.
+ */
+public final class ComponentClassStats {
+
+    private ComponentClassStats() {
+    }
+
+    /** A beam mount: shot energy, reach, and charge draw. */
+    public static ComponentClassTooltip beamMount(ComponentGrade grade) {
+        return weapon(WeaponKind.BEAM, grade);
+    }
+
+    /** A spinal mount: shot energy, reach, and charge draw. */
+    public static ComponentClassTooltip spinalMount(ComponentGrade grade) {
+        return weapon(WeaponKind.SPINAL, grade);
+    }
+
+    private static ComponentClassTooltip weapon(WeaponKind kind, ComponentGrade grade) {
+        WeaponTuning tuning = WeaponTuning.forKind(kind, grade);
+        return tooltip(grade,
+                stat("tooltip.voidcraft.stat.shot", tuning.shotEnergyCost()),
+                stat("tooltip.voidcraft.stat.range_blocks", tuning.maxRangeCells()),
+                stat("tooltip.voidcraft.stat.charge_watts", tuning.chargeRateWattsPerTick()));
+    }
+
+    /** A launcher mount: what it chambers and what it draws. */
+    public static ComponentClassTooltip launcherMount(ComponentGrade grade) {
+        boolean torpedo = LauncherTuning.chambers(MunitionKind.TORPEDO, grade);
+        boolean missile = LauncherTuning.chambers(MunitionKind.MISSILE, grade);
+        List<Component> stats = new ArrayList<>();
+        if (torpedo && missile) {
+            stats.add(stat("tooltip.voidcraft.stat.chambers_either"));
+            stats.add(stat("tooltip.voidcraft.stat.watts_pair",
+                    LauncherTuning.forKind(MunitionKind.TORPEDO, grade).launchPowerWatts(),
+                    LauncherTuning.forKind(MunitionKind.MISSILE, grade).launchPowerWatts()));
+        } else {
+            MunitionKind only = torpedo ? MunitionKind.TORPEDO : MunitionKind.MISSILE;
+            stats.add(stat(grade == ComponentGrade.CAPITAL
+                    ? "tooltip.voidcraft.stat.chambers_heavy_torpedo"
+                    : "tooltip.voidcraft.stat.chambers_missile"));
+            stats.add(stat("tooltip.voidcraft.stat.watts", LauncherTuning.forKind(only, grade).launchPowerWatts()));
+        }
+        return tooltip(grade, stats);
+    }
+
+    /** A magazine: rounds of each munition, and that it feeds only its own class. */
+    public static ComponentClassTooltip magazine(ComponentGrade grade) {
+        return tooltip(grade,
+                stat("tooltip.voidcraft.stat.magazine",
+                        MagazineTuning.forKind(MunitionKind.TORPEDO, grade).capacity(),
+                        MagazineTuning.forKind(MunitionKind.MISSILE, grade).capacity()),
+                stat("tooltip.voidcraft.stat.same_class_launcher"));
+    }
+
+    /** A point-defense mount: field of fire, cycle, and whether it has manual control. */
+    public static ComponentClassTooltip pointDefense(ComponentGrade grade) {
+        PointDefenseTuning tuning = PointDefenseTuning.forGrade(grade);
+        List<Component> stats = new ArrayList<>();
+        stats.add(stat("tooltip.voidcraft.stat.field_of_fire", tuning.fieldOfFireMilliDegrees() / 1000));
+        stats.add(stat("tooltip.voidcraft.stat.cycle_ticks", tuning.cooldownTicks()));
+        if (!PointDefenseTuning.modeSupported(PointDefenseMode.MANUAL, grade)) {
+            stats.add(stat("tooltip.voidcraft.stat.automatic_only"));
+        }
+        return tooltip(grade, stats);
+    }
+
+    /** An actuator of one family: thrust and draw. */
+    public static ComponentClassTooltip actuator(ThrusterRatings.Family family, ComponentGrade grade) {
+        return tooltip(grade,
+                stat("tooltip.voidcraft.stat.thrust", thrust(ThrusterRatings.maxThrustNewtons(family, grade))),
+                stat("tooltip.voidcraft.stat.watts", ThrusterRatings.demandWatts(family, grade)));
+    }
+
+    /** A reactor core: declared output, and for a light or capital core, that it is coolable. */
+    public static ComponentClassTooltip reactorCore(ComponentGrade grade) {
+        List<Component> stats = new ArrayList<>();
+        stats.add(stat("tooltip.voidcraft.stat.output_watts", PowerBlockRatings.reactorCoreWatts(grade)));
+        if (grade != ComponentGrade.STANDARD) {
+            stats.add(stat("tooltip.voidcraft.stat.coolable"));
+        }
+        return tooltip(grade, stats);
+    }
+
+    /** A storage block: declared capacity. */
+    public static ComponentClassTooltip powerStorage(ComponentGrade grade) {
+        return tooltip(grade, stat("tooltip.voidcraft.stat.storage", PowerBlockRatings.storageWattTicks(grade)));
+    }
+
+    /** A shield emitter: its weight against a standard emitter, and whether it can overcharge. */
+    public static ComponentClassTooltip shieldEmitter(ComponentGrade grade) {
+        List<Component> stats = new ArrayList<>();
+        if (grade != ComponentGrade.STANDARD) {
+            stats.add(stat("tooltip.voidcraft.stat.emitter_weight",
+                    factor(ShieldEmitterSupport.weightPermille(grade))));
+        }
+        if (!ShieldEmitterSupport.canOvercharge(grade)) {
+            stats.add(stat("tooltip.voidcraft.stat.no_overcharge"));
+        }
+        return tooltip(grade, stats);
+    }
+
+    /** A sensor array: reach and targets against the standard array, and its tier. */
+    public static ComponentClassTooltip sensorArray(ComponentGrade grade) {
+        List<Component> stats = new ArrayList<>();
+        if (grade != ComponentGrade.STANDARD) {
+            stats.add(stat("tooltip.voidcraft.stat.sensor",
+                    factor(SensorArrayTuning.rangePermille(grade)),
+                    factor(SensorArrayTuning.targetsPermille(grade))));
+        }
+        if (grade == ComponentGrade.LIGHT) {
+            stats.add(stat("tooltip.voidcraft.stat.shallower_tier"));
+        }
+        return tooltip(grade, stats);
+    }
+
+    /** A life-support unit: gas moved and watts drawn, against the standard unit. */
+    public static ComponentClassTooltip lifeSupport(ComponentGrade grade) {
+        List<Component> stats = new ArrayList<>();
+        if (grade != ComponentGrade.STANDARD) {
+            stats.add(stat("tooltip.voidcraft.stat.life_support", factor(LifeSupportMath.capacityPermille(grade))));
+        }
+        return tooltip(grade, stats);
+    }
+
+    /** A jammer: strength and draw against the standard jammer, and whether it is noise-only. */
+    public static ComponentClassTooltip jammer(ComponentGrade grade) {
+        List<Component> stats = ewar(grade);
+        if (grade == ComponentGrade.LIGHT) {
+            stats.add(stat("tooltip.voidcraft.stat.noise_only"));
+        }
+        return tooltip(grade, stats);
+    }
+
+    /** A decoy launcher: strength and draw against the standard launcher, and its decoy rate. */
+    public static ComponentClassTooltip decoyLauncher(ComponentGrade grade) {
+        List<Component> stats = ewar(grade);
+        if (grade == ComponentGrade.CAPITAL) {
+            stats.add(stat("tooltip.voidcraft.stat.decoy_rate"));
+        }
+        return tooltip(grade, stats);
+    }
+
+    private static List<Component> ewar(ComponentGrade grade) {
+        List<Component> stats = new ArrayList<>();
+        if (grade != ComponentGrade.STANDARD) {
+            stats.add(stat("tooltip.voidcraft.stat.ewar",
+                    factor(EwarEmitterTuning.strengthPermille(grade)),
+                    factor(EwarEmitterTuning.powerPermille(grade))));
+        }
+        return stats;
+    }
+
+    private static ComponentClassTooltip tooltip(ComponentGrade grade, Component... stats) {
+        return tooltip(grade, new ArrayList<>(List.of(stats)));
+    }
+
+    private static ComponentClassTooltip tooltip(ComponentGrade grade, List<Component> stats) {
+        List<Component> all = new ArrayList<>(stats);
+        all.add(stat("tooltip.voidcraft.stat.hit_points", grade.maxHealth()));
+        return new ComponentClassTooltip(grade, all);
+    }
+
+    private static Component stat(String key, Object... args) {
+        return Component.translatable(key, args);
+    }
+
+    /** {@code 250 kN}, {@code 2.5 MN}, {@code 40 MN}. */
+    static String thrust(double newtons) {
+        if (newtons >= 1_000_000.0) {
+            return trim(newtons / 1_000_000.0) + " MN";
+        }
+        return trim(newtons / 1_000.0) + " kN";
+    }
+
+    /** {@code ×0.6}, {@code ×2}, {@code ×1.5}: a class factor as a player reads it. */
+    static String factor(int permille) {
+        return "×" + trim(permille / 1000.0);
+    }
+
+    private static String trim(double value) {
+        String text = String.format(Locale.ROOT, "%.2f", value);
+        text = text.replaceAll("0+$", "");
+        return text.endsWith(".") ? text.substring(0, text.length() - 1) : text;
+    }
+}

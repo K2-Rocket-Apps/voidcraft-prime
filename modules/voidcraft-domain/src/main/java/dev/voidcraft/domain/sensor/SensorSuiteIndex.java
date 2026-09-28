@@ -85,7 +85,11 @@ public final class SensorSuiteIndex {
 
     private Optional<SensorContribution> resolve(
             ShipKey ship, ComponentRecord array, SensorArrayRuntime runtime) {
-        Optional<SensorArrayTuning> tuning = tunings.apply(array.typeId());
+        // The type's hardware, in the array's own class (Issue #271). Applied on top of the
+        // lookup rather than inside it, so a test that drives hardware the shipped catalog does
+        // not contain still gets the class scaling every shipped array gets.
+        Optional<SensorArrayTuning> tuning = tunings.apply(array.typeId())
+                .map(hardware -> hardware.inClass(array.grade()));
         if (tuning.isEmpty()) {
             return Optional.empty();
         }

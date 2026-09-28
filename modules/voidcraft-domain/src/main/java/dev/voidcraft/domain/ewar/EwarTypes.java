@@ -4,6 +4,8 @@ import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.ComponentTypeDescriptor;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.CapabilityId;
+import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.ewar.EwarEmitterTuning;
 import dev.voidcraft.model.ewar.EwarMode;
@@ -53,6 +55,14 @@ public final class EwarTypes {
 
     /** Declared by jammer arrays; the field builder's capability query. */
     public static final CapabilityId EWAR_EMITTER = new CapabilityId("voidcraft", "ewar/emitter");
+
+    /**
+     * The classes both emitters are built in (Issue #271): all three. A class changes an emitter's
+     * strength and draw ({@link EwarEmitterTuning#inClass}), a light jammer is noise-only
+     * ({@link #modeSupported}), and a capital decoy launcher launches twice as often
+     * ({@code SpoofTuning.launchIntervalTicksFor}).
+     */
+    public static final Set<ComponentGrade> GRADES = ComponentGrade.all();
 
     /** Declared by decoy launchers; the spoof store's capability query. */
     public static final CapabilityId EWAR_DECOY = new CapabilityId("voidcraft", "ewar/decoy");
@@ -105,13 +115,43 @@ public final class EwarTypes {
     }
 
     /**
+     * The tuning one installed emitter runs: its type's hardware in its class.
+     *
+     * @param record an emitter's live record
+     * @return the tuning, empty when the type is not an emitter
+     */
+    public static Optional<EwarEmitterTuning> tuningOf(ComponentRecord record) {
+        Objects.requireNonNull(record, "record");
+        return tuningOf(record.typeId()).map(tuning -> tuning.inClass(record.grade()));
+    }
+
+    /**
+     * Whether an emitter of this type and class can be commanded into a mode. A light jammer is a
+     * noise jammer: it may radiate {@link EwarMode#BARRAGE} but has no {@link EwarMode#TARGETED}
+     * lock-breaking mode. Every other combination supports every mode, as every emitter did before
+     * Issue #271.
+     *
+     * @param typeId the emitter's type
+     * @param grade the emitter's class
+     * @param mode the requested mode
+     * @return false only for a light jammer asked to go targeted
+     */
+    public static boolean modeSupported(ComponentTypeId typeId, ComponentGrade grade, EwarMode mode) {
+        Objects.requireNonNull(typeId, "typeId");
+        Objects.requireNonNull(grade, "grade");
+        Objects.requireNonNull(mode, "mode");
+        return !(JAMMER_ARRAY.equals(typeId) && grade == ComponentGrade.LIGHT && mode == EwarMode.TARGETED);
+    }
+
+    /**
      * The jammer array's descriptor.
      *
      * @return the descriptor
      */
     public static ComponentTypeDescriptor jammerDescriptor() {
         return ComponentTypeDescriptor.withRequiredExtension(
-                JAMMER_ARRAY, Set.of(EWAR_EMITTER), new EwarExtensionCodec(JAMMER_ARRAY));
+                JAMMER_ARRAY, Set.of(EWAR_EMITTER), new EwarExtensionCodec(JAMMER_ARRAY))
+                .withSupportedGrades(GRADES);
     }
 
     /**
@@ -121,7 +161,8 @@ public final class EwarTypes {
      */
     public static ComponentTypeDescriptor decoyDescriptor() {
         return ComponentTypeDescriptor.withRequiredExtension(
-                DECOY_LAUNCHER, Set.of(EWAR_DECOY), new EwarExtensionCodec(DECOY_LAUNCHER));
+                DECOY_LAUNCHER, Set.of(EWAR_DECOY), new EwarExtensionCodec(DECOY_LAUNCHER))
+                .withSupportedGrades(GRADES);
     }
 
     /**

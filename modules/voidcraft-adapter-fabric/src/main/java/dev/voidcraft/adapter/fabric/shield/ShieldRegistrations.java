@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.fabric.shield;
 
+import dev.voidcraft.adapter.fabric.content.ComponentClassBlock;
+import dev.voidcraft.adapter.fabric.content.ComponentClassStats;
+import dev.voidcraft.model.component.ComponentGrade;
 import net.fabricmc.fabric.api.item.v1.FabricItemSettings;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.core.Registry;
@@ -37,7 +40,16 @@ public final class ShieldRegistrations {
      * broadcast pipeline should a later issue want one.
      */
     public static final Block SHIELD_EMITTER_BLOCK =
-            emitter(MapColor.COLOR_CYAN, 3.0f, 9.0f);
+            emitter(MapColor.COLOR_CYAN, 3.0f, 9.0f, ComponentGrade.STANDARD);
+
+    /**
+     * Issue #271's classes: a light emitter adds half a standard emitter's capacity, recharge and
+     * cooling and cannot overcharge; a capital one adds four times.
+     */
+    public static final Block SHIELD_EMITTER_LIGHT_BLOCK =
+            emitter(MapColor.COLOR_CYAN, 2.25f, 7.0f, ComponentGrade.LIGHT);
+    public static final Block SHIELD_EMITTER_CAPITAL_BLOCK =
+            emitter(MapColor.COLOR_CYAN, 4.5f, 13.5f, ComponentGrade.CAPITAL);
 
     private ShieldRegistrations() {
     }
@@ -47,15 +59,25 @@ public final class ShieldRegistrations {
         Registry.register(BuiltInRegistries.BLOCK, ShieldIds.SHIELD_EMITTER, SHIELD_EMITTER_BLOCK);
         Registry.register(BuiltInRegistries.ITEM, ShieldIds.SHIELD_EMITTER,
                 new BlockItem(SHIELD_EMITTER_BLOCK, new FabricItemSettings()));
-        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries ->
-                entries.accept(SHIELD_EMITTER_BLOCK));
+        registerClassVariant(ShieldIds.SHIELD_EMITTER_LIGHT, SHIELD_EMITTER_LIGHT_BLOCK);
+        registerClassVariant(ShieldIds.SHIELD_EMITTER_CAPITAL, SHIELD_EMITTER_CAPITAL_BLOCK);
+        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
+            entries.accept(SHIELD_EMITTER_BLOCK);
+            entries.accept(SHIELD_EMITTER_LIGHT_BLOCK);
+            entries.accept(SHIELD_EMITTER_CAPITAL_BLOCK);
+        });
     }
 
-    private static Block emitter(MapColor color, float strength, float resistance) {
-        return new Block(BlockBehaviour.Properties.of()
+    private static void registerClassVariant(net.minecraft.resources.ResourceLocation id, Block block) {
+        Registry.register(BuiltInRegistries.BLOCK, id, block);
+        Registry.register(BuiltInRegistries.ITEM, id, new BlockItem(block, new FabricItemSettings()));
+    }
+
+    private static Block emitter(MapColor color, float strength, float resistance, ComponentGrade grade) {
+        return new ComponentClassBlock(BlockBehaviour.Properties.of()
                 .mapColor(color)
                 .strength(strength, resistance)
                 .sound(SoundType.METAL)
-                .requiresCorrectToolForDrops());
+                .requiresCorrectToolForDrops(), ComponentClassStats.shieldEmitter(grade));
     }
 }

@@ -11,5 +11,12 @@ public enum PointDefenseFaultCode {
      * missing mount are both "there is nothing here this caller may act on," distinguished only by
      * the fault's free-text detail, never by control flow.
      */
-    MOUNT_UNKNOWN
+    MOUNT_UNKNOWN,
+
+    /**
+     * The mount's class cannot run in the requested mode (Issue #271): a light mount has no manual
+     * fire control. Distinct from {@link #MOUNT_UNKNOWN} because the mount exists and the crew can
+     * still set it to a mode it has.
+     */
+    MODE_UNSUPPORTED
 }

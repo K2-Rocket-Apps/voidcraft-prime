@@ -23,7 +23,7 @@ final class LauncherFaultTranslation {
         return switch (code) {
             case LAUNCHER_UNKNOWN, NO_TARGET_FOR_GUIDED_ROUND -> StationFaultCode.TARGET_UNAVAILABLE;
             case ON_COOLDOWN, OVERHEATED, MAGAZINE_EMPTY -> StationFaultCode.INSUFFICIENT_RESOURCE;
-            case INOPERATIVE, OUT_OF_ARC -> StationFaultCode.COMPONENT_UNAVAILABLE;
+            case INOPERATIVE, OUT_OF_ARC, MUNITION_UNSUPPORTED -> StationFaultCode.COMPONENT_UNAVAILABLE;
         };
     }
 }

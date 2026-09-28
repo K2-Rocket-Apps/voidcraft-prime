@@ -358,7 +358,8 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
             var extension = (dev.voidcraft.model.weapon.WeaponExtension) record.extension().orElseThrow();
             // The fire path's own check against the same committed state: what would fire now.
             if (operational && dev.voidcraft.model.weapon.WeaponPowerHeatMath.fire(
-                    extension.state(), dev.voidcraft.model.weapon.WeaponTuning.forKind(extension.kind()))
+                    extension.state(),
+                    dev.voidcraft.model.weapon.WeaponTuning.forKind(extension.kind(), record.grade()))
                     .isAvailable()) {
                 ready.add(index + 1);
             }

@@ -3,8 +3,10 @@ package dev.voidcraft.domain.launcher;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentDiscoveryRule;
 import dev.voidcraft.domain.component.DiscoveredComponent;
+import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
@@ -46,8 +48,11 @@ import java.util.Set;
  */
 public final class LauncherDiscoveryRules {
 
-    /** Structural hit points every freshly placed launcher component starts with. */
-    public static final ComponentHealth DEFAULT_HEALTH = new ComponentHealth(100, 100);
+    /**
+     * Structural hit points every freshly placed standard launcher component starts with; a light
+     * or capital one starts at its class's {@link ComponentGrade#freshHealth()}.
+     */
+    public static final ComponentHealth DEFAULT_HEALTH = ComponentGrade.STANDARD.freshHealth();
 
     /**
      * The munition family every freshly placed launcher mount and magazine starts chambered/loaded
@@ -87,16 +92,32 @@ public final class LauncherDiscoveryRules {
      * @param catalog the catalog to extend
      */
     public static void registerInto(ComponentDiscoveryCatalog catalog) {
-        catalog.register(
+        GradedBlocks.register(
+                catalog,
                 LauncherTypes.LAUNCHER_MOUNT_BLOCK,
+                LauncherTypes.GRADES,
                 LauncherTypes.LAUNCHER_MOUNT,
                 MOUNT_TOPICS,
                 LauncherDiscoveryRules::discoverMount);
-        catalog.register(
+        GradedBlocks.register(
+                catalog,
                 LauncherTypes.MAGAZINE_BLOCK,
+                LauncherTypes.GRADES,
                 LauncherTypes.MAGAZINE,
                 MAGAZINE_TOPICS,
                 LauncherDiscoveryRules::discoverMagazine);
+    }
+
+    /**
+     * The munition a freshly placed launcher or magazine of one class is chambered or loaded
+     * with: a light launcher is a missile rack, so its launcher and magazine start on missiles;
+     * standard and capital start on {@link #DEFAULT_MUNITION_KIND}, torpedoes.
+     *
+     * @param grade the placed block's class
+     * @return the munition
+     */
+    public static MunitionKind defaultMunitionFor(ComponentGrade grade) {
+        return grade == ComponentGrade.LIGHT ? MunitionKind.MISSILE : DEFAULT_MUNITION_KIND;
     }
 
     /**
@@ -117,7 +138,18 @@ public final class LauncherDiscoveryRules {
      * @return the payload a rule would author
      */
     public static LauncherExtension defaultLauncherExtension() {
-        return new LauncherExtension(LauncherTypes.LAUNCHER_MOUNT, DEFAULT_MUNITION_KIND, LauncherState.initial());
+        return defaultLauncherExtension(ComponentGrade.STANDARD);
+    }
+
+    /**
+     * The extension a freshly placed launcher mount of one class starts with.
+     *
+     * @param grade the placed block's class
+     * @return the payload a rule would author
+     */
+    public static LauncherExtension defaultLauncherExtension(ComponentGrade grade) {
+        return new LauncherExtension(
+                LauncherTypes.LAUNCHER_MOUNT, defaultMunitionFor(grade), LauncherState.initial());
     }
 
     /**
@@ -126,22 +158,27 @@ public final class LauncherDiscoveryRules {
      * @return the payload a rule would author
      */
     public static MagazineExtension defaultMagazineExtension() {
-        MagazineTuning tuning = magazineTuningFor(DEFAULT_MUNITION_KIND);
+        return defaultMagazineExtension(ComponentGrade.STANDARD);
+    }
+
+    /**
+     * The extension a freshly placed, unassociated magazine of one class starts with: full, at its
+     * class's capacity for the munition its class starts on.
+     *
+     * @param grade the placed block's class
+     * @return the payload a rule would author
+     */
+    public static MagazineExtension defaultMagazineExtension(ComponentGrade grade) {
+        MunitionKind kind = defaultMunitionFor(grade);
+        MagazineTuning tuning = MagazineTuning.forKind(kind, grade);
         return new MagazineExtension(
                 LauncherTypes.MAGAZINE,
                 Optional.empty(),
-                DEFAULT_MUNITION_KIND,
-                MagazineState.initial(tuning, DEFAULT_MUNITION_KIND));
+                kind,
+                MagazineState.initial(tuning, kind));
     }
 
-    private static MagazineTuning magazineTuningFor(MunitionKind kind) {
-        return switch (kind) {
-            case TORPEDO -> MagazineTuning.torpedoMagazineDefaults();
-            case MISSILE -> MagazineTuning.missileMagazineDefaults();
-        };
-    }
-
-    private static Optional<DiscoveredComponent> discoverMount(BlockSample sample) {
+    private static Optional<DiscoveredComponent> discoverMount(BlockSample sample, ComponentGrade grade) {
         Optional<BlockFacing> facing = sample.facing();
         if (facing.isEmpty()) {
             return Optional.empty();
@@ -150,18 +187,20 @@ public final class LauncherDiscoveryRules {
         return Optional.of(new DiscoveredComponent(
                 LauncherTypes.LAUNCHER_MOUNT,
                 new ComponentPlacement(sample.cell(), forward),
-                DEFAULT_HEALTH,
+                grade.freshHealth(),
                 ComponentOperatingState.OPERATIONAL,
-                Optional.of(defaultLauncherExtension())));
+                Optional.of(defaultLauncherExtension(grade)),
+                grade));
     }
 
-    private static Optional<DiscoveredComponent> discoverMagazine(BlockSample sample) {
+    private static Optional<DiscoveredComponent> discoverMagazine(BlockSample sample, ComponentGrade grade) {
         return Optional.of(new DiscoveredComponent(
                 LauncherTypes.MAGAZINE,
                 new ComponentPlacement(sample.cell(), MAGAZINE_DEFAULT_FORWARD),
-                DEFAULT_HEALTH,
+                grade.freshHealth(),
                 ComponentOperatingState.OPERATIONAL,
-                Optional.of(defaultMagazineExtension())));
+                Optional.of(defaultMagazineExtension(grade)),
+                grade));
     }
 
     /**
@@ -171,6 +210,7 @@ public final class LauncherDiscoveryRules {
      * @return true when placing it authors a launcher mount or magazine
      */
     public static boolean isLauncherBlock(BlockTypeId block) {
-        return LauncherTypes.LAUNCHER_MOUNT_BLOCK.equals(block) || LauncherTypes.MAGAZINE_BLOCK.equals(block);
+        return GradedBlocks.isVariantOf(block, LauncherTypes.LAUNCHER_MOUNT_BLOCK, LauncherTypes.GRADES)
+                || GradedBlocks.isVariantOf(block, LauncherTypes.MAGAZINE_BLOCK, LauncherTypes.GRADES);
     }
 }

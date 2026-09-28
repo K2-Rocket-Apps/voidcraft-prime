@@ -1,5 +1,6 @@
 package dev.voidcraft.model.launcher;
 
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.projectile.MunitionKind;
 import java.util.Objects;
 
@@ -44,6 +45,31 @@ public record MagazineTuning(int capacity, int reloadTicksPerRound) {
         return switch (kind) {
             case TORPEDO -> torpedoMagazineDefaults();
             case MISSILE -> missileMagazineDefaults();
+        };
+    }
+
+    /**
+     * The tuning a magazine of this class holding this munition shares with every other.
+     *
+     * <p>Issue #271: a light magazine holds half the rounds (at least one) and racks at the
+     * standard rate; a capital magazine holds half again as many and racks each round in four
+     * fifths of the time. {@link ComponentGrade#STANDARD} is exactly {@link #forKind(MunitionKind)}.
+     *
+     * @param kind the loaded munition
+     * @param grade the magazine's class
+     * @return the tuning
+     */
+    public static MagazineTuning forKind(MunitionKind kind, ComponentGrade grade) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(grade, "grade");
+        MagazineTuning standard = forKind(kind);
+        return switch (grade) {
+            case STANDARD -> standard;
+            case LIGHT -> new MagazineTuning(
+                    ComponentGrade.scale(standard.capacity(), 500, 1), standard.reloadTicksPerRound());
+            case CAPITAL -> new MagazineTuning(
+                    ComponentGrade.scale(standard.capacity(), 1500, 1),
+                    ComponentGrade.scale(standard.reloadTicksPerRound(), 800, 1));
         };
     }
 

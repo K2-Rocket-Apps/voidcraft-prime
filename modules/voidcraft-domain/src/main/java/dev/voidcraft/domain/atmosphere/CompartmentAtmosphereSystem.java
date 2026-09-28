@@ -167,7 +167,7 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
             if (gas == null || !LifeSupportMath.wouldAct(gas, tuning)) {
                 continue;
             }
-            if (allocation.reserveTransient(ship, unit.key(), tuning.lifeSupportWatts())
+            if (allocation.reserveTransient(ship, unit.key(), LifeSupportMath.wattsFor(tuning, unit.grade()))
                     .isAvailable()) {
                 state.declared.put(unit.key(), compartment);
             }
@@ -910,15 +910,19 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
                 continue;
             }
             boolean declared = state.declared.containsKey(unit.key());
-            int demand = declared ? tuning.lifeSupportWatts() : 0;
+            // A unit's draw and throughput follow its class (Issue #271): a light unit half a
+            // standard unit's of both, a capital unit four times. A standard unit is exactly the
+            // tuning's watts and one unit of capacity, as every unit was before classes.
+            int demand = declared ? LifeSupportMath.wattsFor(tuning, unit.grade()) : 0;
             int servedWatts = 0;
             if (declared && allocated.isPresent()) {
                 PowerConsumerShare share = allocated.orElseThrow().attached().get(unit.key());
                 servedWatts = share == null ? 0 : share.served();
             }
+            double capacity = declared ? LifeSupportMath.capacityPermille(unit.grade()) / 1000.0 : 0.0;
             summaries.merge(
                     compartment,
-                    new LifeSupportSummary(1, declared ? 1 : 0, demand, servedWatts),
+                    new LifeSupportSummary(1, declared ? 1 : 0, demand, servedWatts, capacity),
                     LifeSupportSummary::plus);
         }
         state.declared.clear();
@@ -954,7 +958,7 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
             double servedFraction = Math.min(
                     1.0, summary.servedWatts() / (double) summary.demandWatts());
             LifeSupportEffect effect = LifeSupportMath.effect(
-                    gas, summary.declaredUnits(), servedFraction, 1.0, tuning);
+                    gas, summary.declaredCapacity(), servedFraction, 1.0, tuning);
             if (effect.isIdle()) {
                 continue;
             }
@@ -1095,15 +1099,20 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
      * @param demandWatts what those declaring units asked for
      * @param servedWatts what the power graph delivered to them
      */
+    /**
+     * @param declaredCapacity the declared units' summed class capacity, in standard units — equal
+     *     to {@code declaredUnits} when every one is standard (Issue #271)
+     */
     private record LifeSupportSummary(
-            int units, int declaredUnits, int demandWatts, int servedWatts) {
+            int units, int declaredUnits, int demandWatts, int servedWatts, double declaredCapacity) {
 
         private LifeSupportSummary plus(LifeSupportSummary other) {
             return new LifeSupportSummary(
                     units + other.units,
                     declaredUnits + other.declaredUnits,
                     demandWatts + other.demandWatts,
-                    servedWatts + other.servedWatts);
+                    servedWatts + other.servedWatts,
+                    declaredCapacity + other.declaredCapacity);
         }
     }
 
@@ -1194,7 +1203,7 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
                 AtmosphereTuning tuning,
                 LifeSupportSummary summary) {
             LifeSupportSummary resolved =
-                    summary == null ? new LifeSupportSummary(0, 0, 0, 0) : summary;
+                    summary == null ? new LifeSupportSummary(0, 0, 0, 0, 0.0) : summary;
             return CompartmentAtmosphereStatus.of(
                     id,
                     state,
