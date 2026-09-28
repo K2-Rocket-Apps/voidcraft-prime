@@ -21,6 +21,7 @@ sound system beside it.
 | `PROJECTILE_IMPACT` | `voidcraft:combat.projectile_impact` | a committed `IMPACT` | the impact point |
 | `EXPLOSION` | `voidcraft:combat.explosion` | a committed `IMPACT` (after the strike) or `INTERCEPT` | the event point |
 | `THRUSTER_LOOP` | `voidcraft:combat.thruster_loop` | a ship's authoritative exhaust is non-empty | the centre of the burn |
+| `PHASER_FIRE` | `voidcraft:combat.phaser_fire` | a resolved phaser array fire attempt, hit or miss ([ADR-0071](decisions/0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md)) | the muzzle |
 
 Beam and spinal discharges share `BEAM_DISCHARGE` and are told apart the way `WeaponKind` tells them
 apart in the visual: the spinal mount plays the same sample at pitch 0.6 and full weight (a deep, long
@@ -94,9 +95,10 @@ torpedo that hits during a point-defense barrage and is refused its `EXPLOSION` 
 | `TORPEDO_LAUNCH` | 2 | 3 | 32 |
 | `PROJECTILE_IMPACT` | 2 | 3 | 12 |
 | `EXPLOSION` | 1 | 3 | 48 |
+| `PHASER_FIRE` | 3 | 5 | 14 |
 
-The worst case is therefore the sum of the concurrent column, **22 one-shots**, plus at most
-`ThrusterLoopController.MAX_LOOPS` (**6**) engine loops: **28 voices**, however hard the server is
+The worst case is therefore the sum of the concurrent column, **27 one-shots**, plus at most
+`ThrusterLoopController.MAX_LOOPS` (**6**) engine loops: **33 voices**, however hard the server is
 pushing. `CueRateLimiterTest.sustainedFireHoldsConcurrencyAtTheBudget` exercises it: sixty plays per
 tick of every one-shot at once for 400 ticks demands 168 000 plays, admits 575, and peaks at
 **22 concurrent one-shots**. Read that for what it is: a **synthetic flood** of every cue, not point-defense
