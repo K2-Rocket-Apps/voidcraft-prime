@@ -27,6 +27,11 @@ public abstract class GameRendererGravityMixin {
     @Final
     private Minecraft minecraft;
 
+    /** The ship rotation the terrain was last culled for, while a field holds the player. */
+    private static final Quaternionf VOIDCRAFT$CULLED_FOR = new Quaternionf();
+    /** cos(1 degree): her rotation has turned 2 degrees since the last cull, vanilla's own step. */
+    private static final float VOIDCRAFT$TURNED = 0.99985f;
+
     @Inject(method = "renderLevel",
             at = @At(value = "INVOKE",
                     target = "Lcom/mojang/blaze3d/systems/RenderSystem;setInverseViewRotationMatrix"
@@ -35,8 +40,15 @@ public abstract class GameRendererGravityMixin {
     private void voidcraft$turnTheViewWithTheShip(float partialTick, long finishNanos, PoseStack poseStack,
             CallbackInfo callback) {
         CrewGravityClient.viewShipRotation(minecraft.getCameraEntity()).ifPresent(ship -> {
-            poseStack.mulPose(new Quaternionf((float) ship.x(), (float) ship.y(), (float) ship.z(), (float) ship.w())
-                    .conjugate());
+            Quaternionf rotation = new Quaternionf((float) ship.x(), (float) ship.y(), (float) ship.z(),
+                    (float) ship.w());
+            if (Math.abs(rotation.dot(VOIDCRAFT$CULLED_FOR)) < VOIDCRAFT$TURNED) {
+                // She turned under a still mouse: the camera's own angles did not, so vanilla will not
+                // re-cull, and sections turning into view would stay undrawn.
+                ((LevelRendererAccessor) minecraft.levelRenderer).voidcraft$needsFrustumUpdate().set(true);
+                VOIDCRAFT$CULLED_FOR.set(rotation);
+            }
+            poseStack.mulPose(new Quaternionf(rotation).conjugate());
             Matrix3f inverse = new Matrix3f(poseStack.last().normal());
             inverse.invert();
             RenderSystem.setInverseViewRotationMatrix(inverse);

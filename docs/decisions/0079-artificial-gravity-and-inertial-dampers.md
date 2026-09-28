@@ -32,6 +32,27 @@
     they had been.
   - **Turbolift under way, 2026-09-28** — `verification/cosco-program-tour/capture.sh`. A turbolift
     ride taken at 31.4 m/s landed the held rider 0.00 m from the pad in her frame.
+  - **Client review fixes, 2026-09-28** — an independent review of the client simulation found six
+    defects, all now fixed:
+    - **Walk speed.** Held players walked a third faster than vanilla: the ×0.91 damping had been
+      put in the speed's friction cube. The fix is `ShipSpaceMotion.groundImpulse`, pinned at 4.317
+      and 5.612 m/s. A new live check measures 15 ticks of walking: 3.19 blocks, against vanilla's
+      2.98 and the old 3.95.
+    - **Release fling.** Letting go of a player still over her deck added her velocity on top of
+      Valkyrien Skies' own carrying, and flung them along the deck. The hull's velocity is now handed
+      over only to a player leaving her deck.
+    - **Knockback.** Knockback, a breach's blast (`setDeltaMovement` on the server) and explosions
+      never reached a held player. They now enter the ship-frame simulation, through
+      `handleSetEntityMotion` and `handleExplosion`.
+    - **Terrain culling.** Terrain culling went stale while she turned under a still mouse. The view
+      now forces a frustum update every 2° she turns.
+    - **Sneaking.** A crouching player could walk off an edge. Vanilla's back-off-from-edge now runs
+      in her frame.
+    - **Fall limit.** The fall limit was measured from where the player boarded, so walking down
+      stairs on a tall hull let them go. It now runs from the deck they last stood on.
+    - **Minors:** a sleeper is not held; the jump delay resets on release; a placement named before
+      a later server move is dropped; `ShipSpaceMotionTest` asserts that the camera looks where the
+      entity looks.
 
 ## Context
 

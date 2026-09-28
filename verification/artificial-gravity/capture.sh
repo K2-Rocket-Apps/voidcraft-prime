@@ -179,6 +179,10 @@ check(len(post) >= 2 and len(landed) == len(post) and allowed < moved_from,
       f"({len(landed)}/{len(post)} within {allowed:.2f} blocks at {speed * 20:.1f} m/s; worst "
       f"{max(off, default=float('nan')):.2f}; she was {moved_from:.2f} from it before)")
 check(bool(after) and not any(s["held"] for s in after[2:]), "removing both generators released the player")
+walk = re.search(r"GRAVITYTOUR WALK distance=([-\d.NaN]+) ticks=15", open(sys.argv[1]).read())
+walked = float(walk.group(1)) if walk else float("nan")
+check(2.6 <= walked <= 3.4, f"a held player walks at vanilla speed: {walked:.2f} blocks in 15 ticks "
+      "(vanilla 2.98; a third faster would be 3.95)")
 sys.exit(1 if failures else 0)
 PY
 status=$?
