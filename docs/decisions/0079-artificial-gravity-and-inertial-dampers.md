@@ -1,6 +1,6 @@
 # ADR-0079: Artificial gravity and inertial dampers — the crew stands on the deck at any attitude
 
-- **Status:** **Accepted** (live verification pending; see Consequences)
+- **Status:** **Accepted**
 - **Decision date:** 2026-09-28
 - **Owning request:** the repository owner: "the thing in Star Trek that, if the ship rolls or
   turns, keeps the people upright", for the USS Cosco program. There is no separate GitHub issue
@@ -12,7 +12,19 @@
   - `CrewGravityPacketTest`.
   - `ClientAssetCompletenessTest`, `checkArchitectureSources` and `checkArchitectureBytecode`.
   - `scripts/client-smoke.sh`: every mixin applies at launch.
-  - The live roll/pitch run is part of the Cosco live verification (M9), and is not yet done.
+  - **Live, 2026-09-28** — `verification/artificial-gravity/capture.sh` (PASS, all six checks). A
+    real development client stood on the Endeavour's bridge in survival while `/voidcraftdev helm`
+    lifted her, rolled her both ways, pitched her, turned her, and rolled her again while the
+    player walked forward. Results:
+    - 39 samples with her tilted more than 8° (up to 26.9°) had the player held.
+    - The player's feet stayed on the bridge deck in her frame; the worst offset was 0.000 blocks.
+    - The camera's left axis stayed in her deck plane; the worst |left · ship up| was 0.0000.
+    - The horizon tilted past the level deck.
+    - With both generators removed by `/setblock`, the server released the player. In the same
+      roll, the camera then stayed world-upright while her deck tilted away.
+    - The run was filmed, and the screenshots are in `build/reports/artificial-gravity/`.
+    - Limit: the dev maneuvers carry the HOVER assist, so her tilt is capped at about 20–27°. A
+      90° roll has not been flown live.
 
 ## Context
 

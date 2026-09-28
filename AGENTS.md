@@ -330,6 +330,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [`docs/quick-combat-scenarios.md`](docs/quick-combat-scenarios.md) and
   [`docs/helm-console.md`](docs/helm-console.md) ([ADR-0064](docs/decisions/0064-lift-engines-and-weight-support.md));
   the block orientation dialog in [`docs/orientation.md`](docs/orientation.md).
+- `verification/artificial-gravity/capture.sh` is ADR-0079's live check. It builds
+  `scenario sandbox` in a real development client, stands the player on the Endeavour's bridge,
+  and rolls, pitches and turns her with `/voidcraftdev helm`, filming the run with ffmpeg. It
+  asserts from the client's own `GRAVITYTOUR SAMPLE` lines that the player's feet stay on the deck
+  in her frame and that the camera stands on her deck. It then removes both gravity generators and
+  asserts the player is released. See [`docs/artificial-gravity.md`](docs/artificial-gravity.md).
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.
