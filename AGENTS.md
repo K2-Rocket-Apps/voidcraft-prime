@@ -117,6 +117,15 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   is what that smoke flies with: it takes the stick with a server-origin grant, bypassing
   the station lease a console would hold and nothing else, because a headless server has no
   player to stand at a console block.
+- `/voidcraftdev helm <ship> throttle <0-100>` and `/voidcraftdev helm <ship> autopilot
+  <off|hold|goto x y z|approach|follow>` drive Issue #283's throttle lever and autopilot with the
+  same server grant; `approach`/`follow` use the target a seat at the ship's Helm console selected.
+  `inspect flight` line `1a nav:` (and `inspect helm`) reports the lever and what the autopilot is
+  doing and why it last let go. Players use `/helm goto x y z` and `/helm autopilot …` from a seated
+  Helm console instead — not a dev command, lease-checked. See
+  [`docs/helm-console.md`](docs/helm-console.md), [`docs/dev-commands.md`](docs/dev-commands.md) and
+  [ADR-0077](docs/decisions/0077-helm-throttle-autopilot-and-navigation-target.md);
+  `EndeavourAutopilotTest` is the in-process flight to a waypoint.
 - `scripts/block-built-flight-smoke.sh` is the same chain for a hull nobody installed a fixture on.
   It assembles a real Valkyrien Skies ship, asserts the hull has **no** actuators, places
   `voidcraft:thruster` and `voidcraft:main_engine` blocks in the ship's own shipyard region with
