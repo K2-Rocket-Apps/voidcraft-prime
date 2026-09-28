@@ -140,6 +140,24 @@ class WeaponBankPlannerTest {
     }
 
     @Test
+    @DisplayName("designation-or-boresight: a seat with a target fires at it; one without fires along the facing")
+    void designationOrBoresight() {
+        WeaponBankPlanner.Candidate array = readyPhaser(ComponentGrade.STANDARD, BOW);
+        WeaponBankPlanner.Shot blind =
+                plan(List.of(array), Optional.empty(), AimMode.DESIGNATION_OR_BORESIGHT).shots().get(0);
+        assertEquals(BOW, blind.aim(), "no target: the bank fires along its facing");
+        WeaponBankPlanner.Shot laid =
+                plan(List.of(array), targetAt(20), AimMode.DESIGNATION_OR_BORESIGHT).shots().get(0);
+        assertTrue(WeaponBankPlanner.angleMilliDegrees(BOW, laid.aim()) > 19_000, "a target: laid on it");
+        assertEquals(List.of(FireRefusal.NOT_BEARING),
+                reasons(plan(List.of(array), targetAt(170), AimMode.DESIGNATION_OR_BORESIGHT)),
+                "a target out of arc is not bearing, never fired past");
+        assertEquals(AimMode.BORESIGHT, AimMode.DESIGNATION_OR_BORESIGHT.resolve(false));
+        assertEquals(AimMode.DESIGNATION, AimMode.DESIGNATION_OR_BORESIGHT.resolve(true));
+        assertEquals(AimMode.BORESIGHT, AimMode.BORESIGHT.resolve(true));
+    }
+
+    @Test
     @DisplayName("a tube bears within 45 degrees of its facing and always needs a target to launch")
     void tubes() {
         WeaponBankPlanner.Candidate tube = launcher(BOW, 4);

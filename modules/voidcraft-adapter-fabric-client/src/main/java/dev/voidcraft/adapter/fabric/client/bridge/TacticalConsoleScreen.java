@@ -23,11 +23,15 @@ import dev.voidcraft.client.hud.ViewPose;
 import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
 import dev.voidcraft.client.lock.LockTracker;
 import dev.voidcraft.client.tactical.ShieldColourControl;
+import dev.voidcraft.client.tactical.TacticalBanksPresentation;
+import dev.voidcraft.client.tactical.TacticalBanksView;
 import dev.voidcraft.client.tactical.TacticalConsolePresentation;
 import dev.voidcraft.client.tactical.TacticalConsoleView;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
+import dev.voidcraft.model.firecontrol.FireResult;
+import dev.voidcraft.model.firecontrol.SalvoResult;
 import dev.voidcraft.model.shield.ShieldRegion;
 import java.util.ArrayList;
 import java.util.List;
@@ -89,6 +93,13 @@ import net.minecraft.world.entity.player.Inventory;
  * their own: the head turn travels as ordinary player movement, and a click on the view is consumed
  * rather than read as a container click. The corner HUD makes way while the view is showing
  * ({@link #showsOverlay}), and the view draws only while the console is bound, as the plot view does.
+ *
+ * <p>Issue #272 (ADR-0071) adds the <b>Banks page</b>: the Banks key on the title row swaps the section
+ * boxes for {@link TacticalBanksPanel}, decided by {@link TacticalBanksPresentation} from this seat's
+ * readiness report, its last bank fire and its target read-out. Its keys ({@link TacticalBanksControls})
+ * send the bank keys {@code TacticalBankButtons} pins — fire a bank, fire everything bearing, a torpedo
+ * salvo, one mount from the mount list, point defense on or off across the ship — each naming this
+ * seat's own ship and nothing else. Turning a page of the bank table or the mount list sends nothing.
  */
 public final class TacticalConsoleScreen extends AbstractContainerScreen<TacticalConsoleMenu> {
 
@@ -121,6 +132,13 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
 
     /** Whether the left button went down on the view itself, not on a button: a drag then looks around. */
     private boolean lookingAround;
+
+    /** Whether the Banks page is showing in place of the section boxes. Local to this screen. */
+    private boolean banksView;
+    private Button banksButton;
+    private final TacticalBanksControls banks = new TacticalBanksControls();
+    private BanksInputs lastBanksInputs;
+    private TacticalBanksView lastBanks;
 
     /** The shield colour control and what it last showed; see {@link #refreshShieldColour}. */
     private Button shieldColourButton;
@@ -213,6 +231,11 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         zoomButton = addRenderableWidget(localButton(TacticalConsolePanel.plotSlot(), zoomLabel(),
                 Component.translatable("voidcraft.tactical.view.zoom.tooltip"),
                 button -> setZoom(ViewZoom.cycle(zoom))));
+        banksButton = addRenderableWidget(localButton(TacticalConsolePanel.banksSlot(),
+                Component.translatable(BANKS_SHOW_KEY),
+                Component.translatable("voidcraft.tactical.banks.toggle.tooltip"),
+                button -> showBanks(!banksView)));
+        banks.create(leftPos, topPos, this::addRenderableWidget, this::send);
         showPlot(plotView);
     }
 
@@ -276,13 +299,33 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     private static final String PLOT_SHOW_KEY = "voidcraft.tactical.plot.show";
     private static final String PLOT_HIDE_KEY = "voidcraft.tactical.plot.hide";
 
+    private static final String BANKS_SHOW_KEY = "voidcraft.tactical.banks.show";
+    private static final String BANKS_HIDE_KEY = "voidcraft.tactical.banks.hide";
+
     /** Opens or closes the plot view: which buttons are live follows what is drawn under them. */
     private void showPlot(boolean show) {
         plotView = show;
         if (show) {
             overlayView = false;
+            banksView = false;
         }
         refreshButtons();
+    }
+
+    /** Opens or closes the Banks page, which takes the section boxes' place as the plot view does. */
+    private void showBanks(boolean show) {
+        banksView = show;
+        if (show) {
+            plotView = false;
+        }
+        refreshButtons();
+    }
+
+    /** Sends one key's button id through the station pipeline, as every command key here does. */
+    private void send(int buttonId) {
+        if (minecraft != null && minecraft.gameMode != null) {
+            minecraft.gameMode.handleInventoryButtonClick(menu.containerId, buttonId);
+        }
     }
 
     /** Opens or closes the overlay view, which replaces the whole panel, the plot view included. */
@@ -334,6 +377,8 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
      */
     private void refreshButtons() {
         plotButton.setMessage(Component.translatable(plotView ? PLOT_HIDE_KEY : PLOT_SHOW_KEY));
+        banksButton.setMessage(Component.translatable(banksView ? BANKS_HIDE_KEY : BANKS_SHOW_KEY));
+        banksButton.visible = !overlayView;
         viewButton.setMessage(Component.translatable(overlayView ? VIEW_HIDE_KEY : VIEW_SHOW_KEY));
         pageButton.visible = false;
         plotButton.visible = !overlayView;
@@ -342,7 +387,10 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         }
         viewButton.visible = !plotView;
         for (Button covered : coveredByPlot) {
-            covered.visible = !plotView && !overlayView;
+            covered.visible = !plotView && !overlayView && !banksView;
+        }
+        for (Button key : banks.buttons()) {
+            key.visible = banksView && !overlayView;
         }
         for (Button covered : coveredByOverlay) {
             covered.visible = !overlayView;
@@ -441,14 +489,53 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 locks,
                 ScienceClientState.tick(),
                 accessibility);
-        if (plotView && menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0) {
+        boolean present = menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0;
+        banks.update(banksViewOf(readouts), banksView && present);
+        if (plotView && present) {
             drawPlot(graphics, locks, accessibility);
+        } else if (banksView && present) {
+            pageButton.visible = false;
+            drawBanks(graphics, accessibility);
         } else {
             pageButton.visible = false;
             if (menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0) {
                 drawFireFeedback(graphics, accessibility);
             }
         }
+    }
+
+    /**
+     * The Banks page as this seat's own projections decide it, re-derived only when one of them changed.
+     */
+    private TacticalBanksView banksViewOf(List<Readout> readouts) {
+        Optional<Long> ship = currentShip();
+        long now = ScienceClientState.tick();
+        Optional<FireResult> latest = ship.flatMap(FireResultClientState::latest);
+        // No viewpoint: the page names the target and the lock, and leaves range and bearing to the
+        // sections and the view, so the read-out does not change with every step the operator takes.
+        TargetStatus target = TargetStatus.of(ScienceClientState.current(), readouts, Optional.empty(),
+                ScienceClientState.ticksSinceReport());
+        BanksInputs inputs = new BanksInputs(
+                ship.flatMap(TacticalReadinessClientState::report),
+                ship.flatMap(FireResultClientState::salvo),
+                latest,
+                FireFeedbackPresentation.lineOf(latest,
+                        ship.map(id -> FireResultClientState.ageOfLatest(id, now)).orElse(0L)),
+                target.lines(),
+                target.target().isPresent() && target.targetHeld());
+        if (!inputs.equals(lastBanksInputs) || lastBanks == null) {
+            lastBanksInputs = inputs;
+            lastBanks = TacticalBanksPresentation.viewOf(inputs.readiness(), inputs.salvo(), inputs.latest(),
+                    inputs.latestLine(), target);
+        }
+        return lastBanks;
+    }
+
+    /** The Banks page over the section boxes, opaque, as the plot view is. */
+    private void drawBanks(GuiGraphics graphics, AccessibilityConfig accessibility) {
+        TacticalPlotView.cover(graphics, leftPos, topPos);
+        TacticalBanksPanel.render(new TacticalConsoleSurface(graphics, font), leftPos, topPos, lastBanks,
+                banks.bankPage(), banks.mountPage(), accessibility);
     }
 
     /**
@@ -472,7 +559,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     /** The whole feedback line under the pointer, since its row may cut the detail short. */
     private void feedbackTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
         TacticalConsolePanel.Slot slot = TacticalConsolePanel.feedbackSlot();
-        if (lastFeedback == null || lastFeedback.age().isEmpty() || plotView
+        if (lastFeedback == null || lastFeedback.age().isEmpty() || plotView || banksView
                 || mouseX < leftPos + slot.x() || mouseX >= leftPos + slot.x() + slot.width()
                 || mouseY < topPos + slot.y() || mouseY >= topPos + slot.y() + TacticalConsolePanel.BUTTON_HEIGHT) {
             return;
@@ -631,6 +718,16 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    /** What the Banks page was last derived from, compared by value. */
+    private record BanksInputs(
+            Optional<TacticalReadinessProjection> readiness,
+            Optional<SalvoResult> salvo,
+            Optional<FireResult> latest,
+            FireFeedbackPresentation.Line latestLine,
+            List<ConsoleText> targetLines,
+            boolean targetHeld) {
     }
 
     /** What the view was last derived from, compared by value to skip re-deriving an unchanged view. */

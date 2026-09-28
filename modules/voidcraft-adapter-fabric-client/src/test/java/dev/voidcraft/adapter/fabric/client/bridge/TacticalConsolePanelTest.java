@@ -476,7 +476,8 @@ class TacticalConsolePanelTest {
                 TacticalConsolePanel.pointDefenseSlot(0), TacticalConsolePanel.pointDefenseSlot(1),
                 TacticalConsolePanel.pointDefenseSlot(2), TacticalConsolePanel.designateSlot(),
                 TacticalConsolePanel.releaseSlot(), TacticalConsolePanel.plotSlot(),
-                TacticalConsolePanel.plotPageSlot(), TacticalConsolePanel.shieldColourSlot()));
+                TacticalConsolePanel.plotPageSlot(), TacticalConsolePanel.shieldColourSlot(),
+                TacticalConsolePanel.banksSlot()));
         for (ShieldRegion region : ShieldRegion.values()) {
             slots.add(TacticalConsolePanel.overchargeSlot(region, false));
             slots.add(TacticalConsolePanel.overchargeSlot(region, true));
@@ -547,6 +548,9 @@ class TacticalConsolePanelTest {
         }
         fit(font, TacticalConsolePanel.shieldColourSlot(), Component.translatable(ShieldColourControl.LABEL_KEY,
                 Component.translatable(ShieldColourControl.UNKNOWN_KEY)), misfits);
+        for (String key : List.of("voidcraft.tactical.banks.show", "voidcraft.tactical.banks.hide")) {
+            fit(font, TacticalConsolePanel.banksSlot(), Component.translatable(key), misfits);
+        }
         assertTrue(misfits.isEmpty(), "labels that would scroll inside their buttons: " + misfits);
 
         TacticalConsolePanel.Slot last = TacticalConsolePanel.pointDefenseSlot(2);
@@ -729,7 +733,8 @@ class TacticalConsolePanelTest {
                 TacticalConsolePanel.pointDefenseSlot(0), TacticalConsolePanel.pointDefenseSlot(1),
                 TacticalConsolePanel.pointDefenseSlot(2), TacticalConsolePanel.designateSlot(),
                 TacticalConsolePanel.releaseSlot(), TacticalConsolePanel.plotSlot(),
-                TacticalConsolePanel.plotPageSlot(), TacticalConsolePanel.shieldColourSlot()));
+                TacticalConsolePanel.plotPageSlot(), TacticalConsolePanel.shieldColourSlot(),
+                TacticalConsolePanel.banksSlot()));
         for (ShieldRegion region : ShieldRegion.values()) {
             slots.add(TacticalConsolePanel.overchargeSlot(region, false));
             slots.add(TacticalConsolePanel.overchargeSlot(region, true));
@@ -778,23 +783,23 @@ class TacticalConsolePanelTest {
     }
 
     @Test
-    @DisplayName("a condition that would run into the shield colour control is cut short before it")
+    @DisplayName("a condition that would run into the Banks key or the shield colour control is cut short before it")
     void theConditionStopsShortOfTheShieldColourControl() {
         LockTracker locks = tracker();
         TacticalConsoleView view = TacticalConsolePresentation.viewOf(Optional.empty(), List.of(),
                 Optional.of(readout(AlertLevel.CRITICAL, 4)), Optional.empty());
         Recorder recorder = new Recorder();
-        // A title this wide pushes the condition right up to the control, which a real one never does.
-        Component wideTitle = Component.literal("T".repeat(50));
+        // A title this wide pushes the condition right up to the Banks key, which a real one never does.
+        Component wideTitle = Component.literal("T".repeat(40));
         TacticalConsolePanel.render(recorder, LEFT, TOP, wideTitle, true, 3, view, locks, 0L, CONFIG);
-        TacticalConsolePanel.Slot slot = TacticalConsolePanel.shieldColourSlot();
+        TacticalConsolePanel.Slot slot = TacticalConsolePanel.banksSlot();
         boolean sawCondition = false;
         for (Drawn line : recorder.lines) {
             if (line.y() != TOP + TacticalConsolePanel.TITLE_Y || line.text().equals(wideTitle.getString())) {
                 continue;
             }
             sawCondition = true;
-            assertTrue(line.x() + line.width() <= LEFT + slot.x(), line + " runs under the shield colour control");
+            assertTrue(line.x() + line.width() <= LEFT + slot.x(), line + " runs under the Banks key");
         }
         assertTrue(sawCondition, "the condition is still drawn, cut short");
     }

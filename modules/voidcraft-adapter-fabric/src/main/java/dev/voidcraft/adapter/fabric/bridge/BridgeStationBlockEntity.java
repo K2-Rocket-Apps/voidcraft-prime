@@ -674,6 +674,10 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     private Optional<CommandAcknowledgement> handleTacticalButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now,
             Player player, ServerLevel serverLevel) {
+        Optional<CommandAcknowledgement> bank = handleBankButton(gateway, session, handle, buttonId, now);
+        if (bank.isPresent()) {
+            return bank;
+        }
         Optional<TacticalFirePresets.Submit> colour = TacticalShieldColourButtons.pressFor(buttonId);
         if (colour.isPresent()) {
             TacticalFirePresets.Submit press = colour.get();
@@ -763,6 +767,39 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                         session, NEXT_SEQUENCE.incrementAndGet(), kind, handle,
                         host.station().orElseThrow(), target, payload),
                 now));
+    }
+
+    /**
+     * Tactical's bank keys (Issue #272, ADR-0071, {@link TacticalBankButtons}): a bank fire, a torpedo
+     * salvo, one mount from the mount list, or every point-defense mount's mode. Each names the seat's
+     * own ship and nothing else; which mounts fire, where they aim and why the rest do not is the
+     * bank-fire handler's. A bank fire the pipeline's submit refuses is reported to the seat's salvo
+     * line, where an open console shows it, as well as to the action bar.
+     *
+     * @return empty when {@code buttonId} is not a bank key, or the console is not bound to a ship
+     */
+    private Optional<CommandAcknowledgement> handleBankButton(
+            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
+        Optional<ShipKey> ship = host.ship();
+        if (ship.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<TacticalFirePresets.Submit> press = TacticalBankButtons.pressFor(buttonId, ship.get());
+        if (press.isEmpty()) {
+            return Optional.empty();
+        }
+        TacticalFirePresets.Submit submit = press.get();
+        CommandAcknowledgement ack = gateway.submit(
+                new CommandEnvelope(
+                        session, NEXT_SEQUENCE.incrementAndGet(), submit.kind(), handle,
+                        host.station().orElseThrow(), submit.target(), submit.payload()),
+                now);
+        if (ack.status() == CommandStatus.REJECTED && ack.reason().isPresent()
+                && submit.payload() instanceof CommandPayload.BankFirePayload bankFire) {
+            BridgeStationBridge.fireFeedback().ifPresent(feedback -> feedback.bankFireRejected(
+                    ack.session(), ack.sequence(), ship.get(), bankFire.selector(), ack.reason().orElseThrow(), now));
+        }
+        return Optional.of(ack);
     }
 
     /**

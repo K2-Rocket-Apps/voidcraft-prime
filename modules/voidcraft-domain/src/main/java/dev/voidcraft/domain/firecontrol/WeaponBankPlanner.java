@@ -54,7 +54,8 @@ import java.util.Optional;
  * <p>A phaser array or turret under {@link AimMode#DESIGNATION} is aimed along the line to the target;
  * a spinal mount always along its axis, which is what its zero arc means; a launcher along its facing,
  * its round steering to the named target from there. Under {@link AimMode#BORESIGHT} every mount fires
- * along its own facing.
+ * along its own facing. {@link AimMode#DESIGNATION_OR_BORESIGHT} is settled here, once per command,
+ * by whether the seat's target is known ({@link AimMode#resolve}).
  */
 public final class WeaponBankPlanner {
 
@@ -179,15 +180,17 @@ public final class WeaponBankPlanner {
      *
      * @param candidates the mounts the command named, in the order they should be considered
      * @param target where the seat believes its designation is, ship-local; empty when it has none
-     * @param aim how the mounts are aimed
+     * @param requested how the command asked for the mounts to be aimed
      * @param line the own-hull question
      * @return the plan
      */
-    public static Plan plan(List<Candidate> candidates, Optional<ModelPoint> target, AimMode aim, LineOfFire line) {
+    public static Plan plan(List<Candidate> candidates, Optional<ModelPoint> target, AimMode requested,
+            LineOfFire line) {
         Objects.requireNonNull(candidates, "candidates");
         Objects.requireNonNull(target, "target");
-        Objects.requireNonNull(aim, "aim");
+        Objects.requireNonNull(requested, "requested");
         Objects.requireNonNull(line, "line");
+        AimMode aim = requested.resolve(target.isPresent());
         List<Shot> shots = new ArrayList<>();
         List<Refusal> refusals = new ArrayList<>();
         int traces = 0;
