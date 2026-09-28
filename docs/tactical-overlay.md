@@ -82,9 +82,10 @@ with more of the contact in them, on the HUD, the main viewscreen and its full-s
 - **The hull.** When the seat holds the contact's `SIZE_BAND` (from `BASIC` scans), the bucket stands for a
   hull size on the scale the server bucketed with (`DisclosureMatrix.SIZE_SCALE_METRES`, 512 m: bucket *b*
   of *n* is *b* to *b* + 1 × 512/*n* m). The overlay projects a cube that size around the believed position
-  and widens the bracket to enclose it, so the corners sit on the hull's bounds and grow and shrink with
-  range and zoom. The bracket is measured from its centre to the box's farthest projected corner, so it
-  keeps its size as the view rolls. The designated target's box is drawn in perspective, a third of each
+  and sizes the bracket to enclose it, so the corners sit on the hull's bounds and grow and shrink with
+  range and zoom: the bracket's half-size is the distance from its centre to the box's farthest projected
+  corner (so it keeps its size as the view rolls) plus the belief's error radius (so a shakier fix is still
+  a bigger box). The designated target's box is drawn in perspective, a third of each
   edge from each corner. Without a size the bracket is the belief sphere above, unchanged.
 - **Depth.** A bracket's lines are heavier and brighter near and lighter far: the depth cue falls with the
   logarithm of range from 150 m to 4 km, taking the lines' opacity from all of it to 60 % (85 % for the

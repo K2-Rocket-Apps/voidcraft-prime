@@ -62,6 +62,33 @@ class ViewerSelectionBookTest {
     }
 
     @Test
+    @DisplayName("once an officer has pressed anything this run, even RESET or zooming back out, no save puts it back")
+    void aPressOutranksEveryLaterSave() {
+        ViewerSelectionBook book = new ViewerSelectionBook();
+        ViewerSelection saved = new ViewerSelection(Optional.of(ViewerView.AFT), false, 2);
+        book.request(ViewerOrigin.SERVER, SHIP, ViewerRequest.SHOW_AFT);
+        book.request(ViewerOrigin.SERVER, SHIP, ViewerRequest.RESET);
+        // The screens still hold AFT from the tick before the reset; the next tile tick offers it.
+        assertFalse(book.restore(ViewerOrigin.SERVER, SHIP, saved), "RESET is a choice, and it stands");
+        assertEquals(ViewerSelection.DEFAULT, book.selection(SHIP));
+
+        book.request(ViewerOrigin.SERVER, OTHER, ViewerRequest.ZOOM_IN);
+        book.request(ViewerOrigin.SERVER, OTHER, ViewerRequest.ZOOM_OUT);
+        assertTrue(book.explicit(OTHER).isEmpty(), "back on the default, the entry is gone");
+        assertFalse(book.restore(ViewerOrigin.SERVER, OTHER, saved), "and the 2x save does not come back");
+    }
+
+    @Test
+    @DisplayName("a ship is restored once per run: a second restore after the first is refused")
+    void restoredOnce() {
+        ViewerSelectionBook book = new ViewerSelectionBook();
+        assertTrue(book.restore(ViewerOrigin.SERVER, SHIP, new ViewerSelection(Optional.of(ViewerView.UP), false, 1)));
+        book.forget(SHIP);
+        assertTrue(book.restore(ViewerOrigin.SERVER, SHIP, new ViewerSelection(Optional.of(ViewerView.DOWN), false, 1)),
+                "a forgotten ship starts again");
+    }
+
+    @Test
     @DisplayName("a retired ship's selection is forgotten, so the book is bounded by the ships alive")
     void aRetiredShipIsForgotten() {
         ViewerSelectionBook book = new ViewerSelectionBook();

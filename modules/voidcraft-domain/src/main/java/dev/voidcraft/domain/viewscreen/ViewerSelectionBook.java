@@ -9,9 +9,11 @@ import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.viewscreen.ViewerRequest;
 import dev.voidcraft.model.viewscreen.ViewerSelection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The one main-viewer selection each ship holds, owned by the server (ADR-0078 D3).
@@ -27,12 +29,16 @@ import java.util.Optional;
  *
  * <p>Persistence: the viewscreen tiles save the selection they last showed, and the first tile to tick
  * after a restart restores it here ({@link #restore}), so a restart does not change what the screen
- * shows. A restore never overrides a selection already made in this run.
+ * shows. A ship is restored at most once per run, and never after an officer has pressed anything on
+ * it in this run — a RESET included, which leaves no entry behind but must not let the tiles' older
+ * saves put the view back.
  */
 @CalledOn(ThreadRole.GAME)
 public final class ViewerSelectionBook implements ShipLifecycleListener {
 
     private final Map<ShipKey, ViewerSelection> selections = new HashMap<>();
+    /** Ships whose selection this run has decided, by a press or by a restore: no later restore. */
+    private final Set<ShipKey> settled = new HashSet<>();
 
     /**
      * What a ship's viewer has been asked to show.
@@ -69,6 +75,7 @@ public final class ViewerSelectionBook implements ShipLifecycleListener {
         if (origin != ViewerOrigin.SERVER) {
             return Optional.empty();
         }
+        settled.add(ship);
         ViewerSelection next = selection(ship).apply(request);
         if (next.equals(ViewerSelection.DEFAULT)) {
             selections.remove(ship);
@@ -90,9 +97,10 @@ public final class ViewerSelectionBook implements ShipLifecycleListener {
         Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(saved, "saved");
-        if (origin != ViewerOrigin.SERVER || selections.containsKey(ship) || saved.equals(ViewerSelection.DEFAULT)) {
+        if (origin != ViewerOrigin.SERVER || settled.contains(ship) || saved.equals(ViewerSelection.DEFAULT)) {
             return false;
         }
+        settled.add(ship);
         selections.put(ship, saved);
         return true;
     }
@@ -104,6 +112,7 @@ public final class ViewerSelectionBook implements ShipLifecycleListener {
      */
     public void forget(ShipKey ship) {
         selections.remove(Objects.requireNonNull(ship, "ship"));
+        settled.remove(ship);
     }
 
     /**

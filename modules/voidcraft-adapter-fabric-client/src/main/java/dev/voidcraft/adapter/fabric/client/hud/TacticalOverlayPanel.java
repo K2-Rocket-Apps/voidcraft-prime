@@ -337,7 +337,8 @@ public final class TacticalOverlayPanel {
             }
         }
         if (selected) {
-            int tick = LockPalette.scaleAlpha(ConsolePalette.stateArgb(ConsoleState.SELECTED, config), mark.drawnOpacity());
+            int tick = LockPalette.scaleAlpha(ConsolePalette.stateArgb(ConsoleState.SELECTED, config),
+                    mark.drawnOpacity());
             int reach = half + 3;
             surface.fill(cx - 1, cy - reach - SELECTION_TICK, cx + 1, cy - reach, tick);
             surface.fill(cx - 1, cy + reach, cx + 1, cy + reach + SELECTION_TICK, tick);

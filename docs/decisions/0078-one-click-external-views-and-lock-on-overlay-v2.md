@@ -113,9 +113,10 @@ full-screen view (`TacticalOverlayPanel`), so v2 lands on all three at once:
   discloses from `BASIC` scans. Its bucket stands for a hull size on a scale now named in the shared
   contract (`DisclosureMatrix.SIZE_SCALE_METRES`, 512 m, which `TruthReduction` buckets with). The overlay
   projects a world-aligned cube of that size around the believed position (`OverlayMark.hullBox`); the
-  bracket's corners enclose the projected box, so they sit on the hull's bounds and shrink and grow with
-  range and zoom, whatever way the view is turned or rolled (`TacticalOverlayLockOnTest`). The bracket is
-  never smaller than the believed error radius, so a loose fix is not drawn as a crisp box. The designated
+  bracket's half-size is the distance to the box's farthest projected corner plus the believed error
+  radius, so the corners sit on the hull's bounds, shrink and grow with range and zoom whatever way the
+  view is turned or rolled (`TacticalOverlayLockOnTest`), and a looser fix is still a bigger box
+  (`ContactPlotPipelineTest`). The designated
   target's box is drawn in perspective. A band says how big, never where, so nothing new is disclosed:
   `TacticalOverlayDisclosureTest` now lists `SIZE_BAND` among the fields the overlay reads.
 - **Depth cues.** A mark's depth cue falls with the log of range from 150 m to 4 km; near brackets are
@@ -183,6 +184,11 @@ manned, and the Tactical seat's target read-out under it.
 
 - A new command kind means every `StationCommandBus` that declares `StationCommandKinds.registered()` needs
   a handler for it; the test harnesses register the real one.
+- Granting `VIEWSCREEN` to every bridge role widens every seat's grants by one domain: a role's station
+  interest set, its ship-alert entitlement and the grants list each contact in its Science report carries
+  (one byte per contact) now name it. Nothing is disclosed by it — no disclosure row, alert kind or topic
+  keys on `VIEWSCREEN` — and a seat keeps it across a role change, so a move between bridge stations is
+  still only its own domains' delta (`StationReplicationTest`, `ShipAlertEntitlementsTest`).
 - Camera blocks placed before this change keep their horizontal facing, which the six-way property reads
   unchanged.
 - The render-target pool is keyed by view, not camera; it is still two targets (ADR-0046 D3).

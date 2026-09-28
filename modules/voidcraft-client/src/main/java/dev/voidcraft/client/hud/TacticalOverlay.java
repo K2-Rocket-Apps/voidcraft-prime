@@ -147,8 +147,9 @@ public final class TacticalOverlay {
      * The radius, in metres, a positioned contact's bracket is drawn at (ADR-0078 D5): the disclosed
      * hull's half-size, so the corners sit on the ship's bounds and scale with its range, or the seat's
      * believed error radius when that is larger — a loose fix is never drawn as a crisp box around a hull
-     * in the wrong place. When the hull box is projected the bracket is widened further to enclose it,
-     * since a cube seen corner-on reaches past its half-size.
+     * in the wrong place. When the hull box is projected the bracket is instead the box's farthest
+     * projected corner plus the error radius, since a cube seen corner-on reaches past its half-size and
+     * the hull could be anywhere within the error of where it is drawn.
      *
      * @param contact the contact
      * @return metres
@@ -463,8 +464,10 @@ public final class TacticalOverlay {
             double half = ViewProjection.pixelsAt(pose, bracketRadiusMetres(contact), point.depth);
             projectHullBox(mark, contact, pose, offsetX, offsetY, offsetZ, out);
             if (mark.hullBox) {
-                // The corners are anchored to the hull's projected bounds: the bracket encloses the box.
-                half = Math.max(half, hullExtent(mark));
+                // The corners are anchored to the hull's projected bounds, widened by how far the seat believes
+                // the hull could be from where it is drawn: the bracket encloses every place the box could be,
+                // so a shakier fix is still a bigger box around the same hull.
+                half = hullExtent(mark) + ViewProjection.pixelsAt(pose, errorRadiusMetres(contact), point.depth);
             }
             mark.halfSize = Math.max(MINIMUM_HALF_SIZE, Math.min(half, pose.height() * MAXIMUM_HALF_SIZE_FRACTION));
             mark.fuzzy = fuzzy(contact);
