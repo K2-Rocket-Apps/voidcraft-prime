@@ -206,6 +206,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   screenshot harnesses; `verification/fleet-battle/` films `scenario fleet 5` fought from the
   Endeavour's Tactical console, and `verification/enemy-gallery/` photographs the enemy hulls'
   industrial dressing (ADR-0063 D12) in `shield-stress` and `dogfight`.
+- `scripts/shield-boundary-tnt-smoke.sh` is Issue #267's real two-ship acceptance run. It summons
+  vanilla TNT outside a block-built, charged target until its DORSAL field collapses and a later
+  blast breaches the hull; a second ship proves TNT detonated inside the envelope bypasses shields.
+  A real client records the external DORSAL ripple and its localized impact disc; see
+  [`docs/dev-commands.md`](docs/dev-commands.md) and ADR-0064.
 - **Fire results** (ADR-0067): every Tactical fire or launch press is answered to its seat on
   `voidcraft:fire_result` — HIT SHIELD/HULL/OWN HULL, MISS, NOT AUTHORISED, REFUSED with its reason,
   LAUNCHED, DUD — and logged with server ship keys by `voidcraft/fire-result` (DEBUG, or INFO with
