@@ -159,6 +159,16 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1` for `scripts/gate-failure-experiments.sh` to prove it fails on
   a seeded defect. See [`docs/dev-commands.md`](docs/dev-commands.md) ("Firing at a hull on a live
   server") and [ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md).
+- `/voidcraftdev tractor <ship> <emitter> <hold|pull|push|release> [boresight|designated]` (and
+  `... strength <permille>`) commands a tractor emitter through the same Tactical station pipeline
+  and server seat as `fire`; `/voidcraftdev inspect tractor <ship>` (permissioned, like `inspect
+  lock`) shows each emitter's link, strain, power, heat and last fault by name, and `inspect flight`'s
+  line **4b** is the tractor wrench folded into that ship's one actuator frame.
+  `scripts/block-built-tractor-smoke.sh` places an emitter on one of two hand-built hulls and
+  asserts the boresight latch and equal and opposite 4b lines. See
+  [`docs/tractor-beams.md`](docs/tractor-beams.md), [`docs/dev-commands.md`](docs/dev-commands.md)
+  ("Towing with a tractor beam") and
+  [ADR-0072](docs/decisions/0072-tractor-beam-simulation.md).
 - `scripts/combat-scenario-smoke.sh` fights Issue #171's whole two-ship engagement on one dedicated
   server with one real development client under Xvfb, and records it to video. The player is put
   aboard with `/tp`. The client then flies the Helm and locks, fires and launches from the Tactical

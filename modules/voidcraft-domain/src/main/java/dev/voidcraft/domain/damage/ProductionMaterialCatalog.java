@@ -112,7 +112,9 @@ public final class ProductionMaterialCatalog {
                 "spinal_mount",
                 "launcher_mount",
                 "launcher_magazine",
-                "pointdefense_mount")) {
+                "pointdefense_mount",
+                // ADR-0072: the tractor emitter is equipment like a weapon mount, priced the same.
+                "tractor_emitter")) {
             catalog.register(new BlockTypeId("voidcraft", path), system);
         }
         // A hull camera carries a 100-point component health record and remains physically

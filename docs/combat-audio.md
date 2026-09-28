@@ -6,8 +6,10 @@ and how to add a cue. The code names the same rules where they are enforced.
 
 ## The cues
 
-Eight cues are shipped, each one registered `voidcraft:` sound event, listed in
-`dev.voidcraft.model.audio.CombatCue`. Each plays from a packet describing a **committed** outcome,
+Eleven cues are registered, each one `voidcraft:` sound event, listed in
+`dev.voidcraft.model.audio.CombatCue`: the eight below, and the tractor beam's three, whose receiver
+has not landed yet ([below](#the-tractor-beams-cues-registered-receiver-pending)). Each of the eight
+plays from a packet describing a **committed** outcome,
 at the authoritative world position that packet carries, through `playLocalSound` — there is no
 sound system beside it.
 
@@ -21,6 +23,25 @@ sound system beside it.
 | `PROJECTILE_IMPACT` | `voidcraft:combat.projectile_impact` | a committed `IMPACT` | the impact point |
 | `EXPLOSION` | `voidcraft:combat.explosion` | a committed `IMPACT` (after the strike) or `INTERCEPT` | the event point |
 | `THRUSTER_LOOP` | `voidcraft:combat.thruster_loop` | a ship's authoritative exhaust is non-empty | the centre of the burn |
+
+### The tractor beam's cues (registered, receiver pending)
+
+Issue #274 (ADR-0072) adds three more members, and scopes them to the placed-emitter change while
+the thing a client plays them from — the tractor beam packet — is Tractor T5's. They are the one
+exception to "only cues with a committed call site are members", and it is recorded here and on
+`CombatCue` rather than left for a reader to discover: their samples, captions, budgets and audible
+ranges are complete and gated like every other cue's, and `CombatAudio` already decides when each
+sounds, but **nothing plays them yet**. T5 adds the receiver and nothing else.
+
+| Cue (`CombatCue`) | Event | Will play when | Planner |
+|---|---|---|---|
+| `TRACTOR_ENGAGE` | `voidcraft:combat.tractor_engage` | a beam latches a hull | `CombatAudio.tractorEngage` |
+| `TRACTOR_LOOP` | `voidcraft:combat.tractor_loop` | a latched beam holds (a loop, budgeted per beam by its own controller, like the engine's) | T5's controller |
+| `TRACTOR_BREAK` | `voidcraft:combat.tractor_break` | a beam *breaks* — never a crew's own release or a push that carried its target clear | `CombatAudio.tractorEnd(broke, …)` |
+
+`tractorEnd` is silent for a deliberate end for the reason Issue #182 stopped raising
+`LockCue.LOCK_LOST` for a crew's own undesignation: an alarm that also sounds for what the crew just
+chose to do is one they learn to ignore.
 
 Beam and spinal discharges share `BEAM_DISCHARGE` and are told apart the way `WeaponKind` tells them
 apart in the visual: the spinal mount plays the same sample at pitch 0.6 and full weight (a deep, long
@@ -65,7 +86,8 @@ The shield *recovery* cue the issue also mentions has no recovery event to bind 
   the `SoundEvent`'s range: the engine reaches `max(volume, 1) * attenuation_distance` and every cue
   plays at volume 1 or less. Left unset, every cue would carry vanilla's 16 blocks, which a fight
   between ships tens of blocks long outruns. `CombatCueProfile.audibleBlocks` is the one table
-  (beam 48, shield impact 32, shield collapse / launch / strike 64, explosion 96, engine 48) and the
+  (beam 48, shield impact 32, shield collapse / launch / strike 64, explosion 96, engine 48; tractor
+  latch and hum 48, tractor break 64) and the
   completeness gate fails when `sounds.json` disagrees. The client also drops a play whose source is
   past that range *before* it spends any budget. **These distances are design tunables that nobody
   has heard.**
@@ -94,12 +116,17 @@ torpedo that hits during a point-defense barrage and is refused its `EXPLOSION` 
 | `TORPEDO_LAUNCH` | 2 | 3 | 32 |
 | `PROJECTILE_IMPACT` | 2 | 3 | 12 |
 | `EXPLOSION` | 1 | 3 | 48 |
+| `TRACTOR_ENGAGE` | 1 | 2 | 16 |
+| `TRACTOR_BREAK` | 1 | 2 | 20 |
 
-The worst case is therefore the sum of the concurrent column, **22 one-shots**, plus at most
-`ThrusterLoopController.MAX_LOOPS` (**6**) engine loops: **28 voices**, however hard the server is
-pushing. `CueRateLimiterTest.sustainedFireHoldsConcurrencyAtTheBudget` exercises it: sixty plays per
-tick of every one-shot at once for 400 ticks demands 168 000 plays, admits 575, and peaks at
-**22 concurrent one-shots**. Read that for what it is: a **synthetic flood** of every cue, not point-defense
+The worst case is therefore the sum of the concurrent column, **26 one-shots**, plus at most
+`ThrusterLoopController.MAX_LOOPS` (**6**) engine loops: **32 voices**, however hard the server is
+pushing, before the tractor hum's own loop cap (T5) is added. The Issue #168 cues alone were 22
+one-shots and 28 voices. `CueRateLimiterTest.sustainedFireHoldsConcurrencyAtTheBudget` exercises it:
+sixty plays per tick of every one-shot at once for 400 ticks, and the peak is held at the budget
+(the eight Issue #168 cues measured 168 000 plays demanded, 575 admitted, and a peak of
+**22 concurrent one-shots**; the test sums the budget from the table, so the two tractor rows are in
+it). Read that for what it is: a **synthetic flood** of every cue, not point-defense
 fire (that cue is not shipped), and the peak equals the budget because the limiter enforces the budget
 — it shows the limiter's bookkeeping is right and how hard it refuses, not an independently observed
 sound count. The ceiling is in client ticks, so a lagging client can briefly overlap by about a voice.
@@ -139,8 +166,19 @@ directory as every other client asset:
   pans only mono samples in 3D. Three high-rate cues have two variants so sustained fire does not
   machine-gun.
 
-Total added: **111 690 bytes** of samples (109 KiB) and 1 372 bytes of `sounds.json`. The gate caps
-the samples at 256 KiB.
+Total added: **111 690 bytes** of samples (109 KiB) and 1 372 bytes of `sounds.json`. The tractor
+cues add 37 971 bytes (`tractor_engage` 9 384, `tractor_loop` 18 222, `tractor_break` 10 365), for
+**149 661 bytes** (146 KiB) in all. The gate caps the samples at 256 KiB.
+
+The tractor hum is built like the engine loop (exactly 88 200 samples, every component a whole
+number of cycles in 2 s) but higher and more tonal: spectral centroid about 1.4 kHz against the
+engine's 0.5 kHz. Its shimmer makes every sample step larger, so `--verify`'s seam ratio reads about
+1.5 rather than the engine's 0.2; measured on the decoded file, the wrap step is an ordinary step
+(the 86th percentile of the loop's own steps, half its 99th), so there is no click.
+
+Only the three tractor files were rendered for Issue #274. Re-running the script on this machine's
+numpy re-rendered the eight Issue #168 samples a few bytes differently (the provenance note below
+says why), so those were restored from the repository and left untouched.
 
 ### Provenance
 
@@ -170,5 +208,6 @@ check. Swapping a sample for a better one is a file replacement: keep it mono an
    concurrent caps) — or, for a loop, its own controller.
 3. Add its `sounds.json` entry, its `subtitles.voidcraft.combat.*` lang key, and its `.ogg` files.
 4. Add the planner method to `CombatAudio` (or the wire mapping, as `ProjectileEventAudio` does) and
-   its call site in a receiver that plays only in response to a committed outcome.
+   its call site in a receiver that plays only in response to a committed outcome. (The tractor cues
+   are the one recorded exception, whose call site is Tractor T5's; do not treat them as precedent.)
 5. `./gradlew test` — `ClientAssetCompletenessTest` fails until steps 2 and 3 are complete.

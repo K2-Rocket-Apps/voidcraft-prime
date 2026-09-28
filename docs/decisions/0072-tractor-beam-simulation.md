@@ -18,7 +18,8 @@
   `InertiaTensorInverseTest`, `TractorCoordinateGoldenTest`, `TractorPublishedWrenchTest`,
   `TractorFakeShipIntegrationTest`, `PermissionedTractorInspectorTest`, `DevStationCommandsTest`
   (T1); `TractorDiscoveryRulesTest`, `TractorEmitterPlacementIntegrationTest`,
-  `ClientAssetCompletenessTest`, `scripts/block-built-tractor-smoke.sh` (T2);
+  `TractorBlockRegistrationTest`, `ClientAssetCompletenessTest`, `CombatAudioTest`,
+  `scripts/block-built-tractor-smoke.sh` (T2; written, not yet run — see D11);
   `TractorAuthorityTest`, `TractorFaultTest`, `TractorLineOfFireTest`, `TractorProtectionPoliciesTest`,
   `TractorPresetsTest` (T3); every build.
 
@@ -210,6 +211,32 @@ here reaches `IffAssessor`.
 emitter) for any end that is a fault — not a crew release, not a completed push. `TRACTOR_HELD` is a
 condition on the target (CAUTION, WARNING once strain passes half its limit; FLIGHT/WEAPONS/SHIELDS;
 ANNOUNCED) folded into ADR-0068's one ship condition, and **never names the source**.
+
+## Decision D11 — The placed emitter (issue #274)
+
+`voidcraft:tractor_emitter` follows ADR-0049 D1's placed-weapon pattern: a plain six-way `FACING`
+block (no block entity — the block is provenance, the component is authority) that takes
+`getNearestLookingDirection()` un-opposed, and `TractorDiscoveryRules` authors one `tractor/emitter`
+whose axis is `BlockFacingAxes.shipLocalAxis(facing)` — the weapon mounts' convention, not the
+thrusters' opposed one — with health 100, invalidating `POWER_TOPOLOGY` and `COMPONENT_INDEX`. A
+sample with no facing is refused. It is priced as `ship_system` material, drawn in the weapons family
+on the schematic and the systems display (`SystemFamily` WEAPONS, never core; not counted by
+`isWeapon`), and the orientation dialog names it "Beam reaches toward …". Every placed emitter is
+STANDARD; a graded block is one more rule when component classes land.
+
+The three `CombatCue`s (`TRACTOR_ENGAGE`, `TRACTOR_LOOP`, `TRACTOR_BREAK`) are the issue's scope, but
+their receiver — the beam packet — is T5's. They are registered, captioned, budgeted and gated now,
+with `CombatAudio` already deciding that a crew's release and a completed push are silent, and are
+recorded on `CombatCue` and in `docs/combat-audio.md` as the one exception to "only cues with a
+committed call site are members". T5 adds only the call site.
+
+`scripts/block-built-tractor-smoke.sh` is the live check (two hand-built hulls, a boresight pull
+through the Tactical pipeline, equal and opposite 4b lines, the break). It was written without being
+run: dedicated-server runs on the shared build machine are serialised by its coordinator, and none
+was run for this change. Until it is, the placement acceptance rests on
+`TractorEmitterPlacementIntegrationTest`, which drives the same discovery, the same `TractorSystem`
+and `PropulsionSystem.publish` through the fake Ship API and compares a placed emitter with the
+fixture-installed one to 1e-9.
 
 ## Consequences and limits
 

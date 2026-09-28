@@ -20,6 +20,7 @@ import dev.voidcraft.adapter.fabric.content.VoidcraftCreativeTab;
 import dev.voidcraft.adapter.fabric.protection.ProtectionCommands;
 import dev.voidcraft.adapter.fabric.shield.ShieldRegistrations;
 import dev.voidcraft.adapter.fabric.sensor.SensorRegistrations;
+import dev.voidcraft.adapter.fabric.tractor.TractorRegistrations;
 import dev.voidcraft.adapter.fabric.weapon.WeaponRegistrations;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.adapter.vs.VsTestShipFixture;
@@ -259,6 +260,7 @@ import dev.voidcraft.domain.station.TractorModeHandler;
 import dev.voidcraft.domain.station.TractorStrengthHandler;
 import dev.voidcraft.domain.station.WeaponFireHandler;
 import dev.voidcraft.domain.tractor.TractorDesignations;
+import dev.voidcraft.domain.tractor.TractorDiscoveryRules;
 import dev.voidcraft.domain.tractor.TractorLineOfFire;
 import dev.voidcraft.domain.tractor.TractorPowerPort;
 import dev.voidcraft.domain.tractor.TractorSystem;
@@ -450,6 +452,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.registerAll();
         LauncherRegistrations.registerAll();
         PointDefenseRegistrations.registerAll();
+        TractorRegistrations.registerAll();
         VoidcraftCreativeTab.register();
         // Issue #168's sound events. Registered on the server too so both sides hold the same
         // sound-event registry; only a client ever plays one.
@@ -557,6 +560,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         WeaponDiscoveryRules.registerInto(discoveryCatalog);
         LauncherDiscoveryRules.registerInto(discoveryCatalog);
         PointDefenseDiscoveryRules.registerInto(discoveryCatalog);
+        TractorDiscoveryRules.registerInto(discoveryCatalog);
 
         IncrementalComponentDiscovery discovery = new IncrementalComponentDiscovery(
                 registry,

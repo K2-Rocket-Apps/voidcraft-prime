@@ -73,6 +73,15 @@ final class TractorWorld {
     }
 
     TractorWorld(ShieldFieldLookup fields) {
+        this(fields, true);
+    }
+
+    /**
+     * @param fields the shield fields the line of fire consults
+     * @param installFixtureEmitter whether to install the fixture emitter at {@link #EMITTER_CELL};
+     *     {@code false} leaves {@link #emitter} unset for a test that places the block instead
+     */
+    TractorWorld(ShieldFieldLookup fields, boolean installFixtureEmitter) {
         source = world.addShip(frameAt(0), new MassProperties(SOURCE_MASS, new ModelPoint(2.5, 0.5, 2.5)),
                 box(5, 1, 5));
         target = world.addShip(frameAt(30), new MassProperties(TARGET_MASS, new ModelPoint(2.5, 1.0, 2.5)),
@@ -98,7 +107,9 @@ final class TractorWorld {
         registry.addListener(tractors);
         world.lifecycle().addLifecycleListener(propulsion);
         world.lifecycle().addLifecycleListener(tractors);
-        emitter = installEmitter(source, EMITTER_CELL, PLUS_X);
+        if (installFixtureEmitter) {
+            emitter = installEmitter(source, EMITTER_CELL, PLUS_X);
+        }
     }
 
     static ShipFrame frameAt(double worldX) {

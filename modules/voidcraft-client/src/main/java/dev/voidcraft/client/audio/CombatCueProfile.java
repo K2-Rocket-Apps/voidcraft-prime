@@ -63,9 +63,9 @@ public record CombatCueProfile(
     public static int audibleBlocks(CombatCue cue) {
         Objects.requireNonNull(cue, "cue");
         return switch (cue) {
-            case BEAM_DISCHARGE, BEAM_IMPACT, THRUSTER_LOOP -> 48;
+            case BEAM_DISCHARGE, BEAM_IMPACT, THRUSTER_LOOP, TRACTOR_ENGAGE, TRACTOR_LOOP -> 48;
             case SHIELD_IMPACT -> 32;
-            case SHIELD_COLLAPSE, TORPEDO_LAUNCH, PROJECTILE_IMPACT -> 64;
+            case SHIELD_COLLAPSE, TORPEDO_LAUNCH, PROJECTILE_IMPACT, TRACTOR_BREAK -> 64;
             case EXPLOSION -> 96;
         };
     }
@@ -76,7 +76,8 @@ public record CombatCueProfile(
      * @param cue a cue that plays itself out
      * @return its tuning
      * @throws IllegalArgumentException if the cue is the looping engine burn, which is not budgeted
-     *     per play but per ship by {@link ThrusterLoopController}
+     *     per play but per ship by {@link ThrusterLoopController}, or the tractor beam's hum, which
+     *     the beam presentation (Tractor T5) budgets per beam the same way
      */
     public static CombatCueProfile oneShot(CombatCue cue) {
         Objects.requireNonNull(cue, "cue");
@@ -95,8 +96,14 @@ public record CombatCueProfile(
             case PROJECTILE_IMPACT -> new CombatCueProfile(0.9, 1.0, 12, 2, 3);
             // Sample 2.40 s at pitch 1.0 -> 48 ticks.
             case EXPLOSION -> new CombatCueProfile(1.0, 1.0, 48, 1, 3);
+            // Sample 0.80 s at pitch 1.0 -> 16 ticks. One latch per tick is already a fleet's worth.
+            case TRACTOR_ENGAGE -> new CombatCueProfile(0.8, 1.0, 16, 1, 2);
+            // Sample 1.00 s at pitch 1.0 -> 20 ticks.
+            case TRACTOR_BREAK -> new CombatCueProfile(1.0, 1.0, 20, 1, 2);
             case THRUSTER_LOOP -> throw new IllegalArgumentException(
                     "the engine burn is a loop budgeted per ship by ThrusterLoopController, not a one-shot");
+            case TRACTOR_LOOP -> throw new IllegalArgumentException(
+                    "a tractor beam's hum is a loop budgeted per beam by its own controller, not a one-shot");
         };
     }
 }
