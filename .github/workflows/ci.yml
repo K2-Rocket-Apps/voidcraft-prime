@@ -290,8 +290,13 @@ jobs:
     name: Issue 134 client smoke and hull evidence
     if: >-
       !cancelled() && needs.build.result == 'success' &&
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        )
+      )
     # The two listeners share one VM. Run the client after the server's 50 ms
     # shipyard-lint timing gate so screenshot capture cannot skew that sample.
     needs: [build, dedicated-server-smoke]
