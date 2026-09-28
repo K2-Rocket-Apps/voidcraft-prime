@@ -5,7 +5,8 @@ hull latches a cell on another and holds it at a length, reels it in, or pushes 
 critically damped spring. This page is how to build, power and operate one and what it does when it
 fails. The simulation's decisions — why the force rides each ship's one actuator frame, how the spring
 is tuned and why it is stable, how the line and protection are checked — are
-[ADR-0072](decisions/0072-tractor-beam-simulation.md); the plan the work follows is
+[ADR-0072](decisions/0072-tractor-beam-simulation.md); what a watcher is shown of a beam, and when,
+is [ADR-0073](decisions/0073-tractor-beam-presentation.md); the plan the work follows is
 [`superpowers/plans/2026-09-27-tractor-beams.md`](superpowers/plans/2026-09-27-tractor-beams.md).
 
 ## Building one
@@ -126,11 +127,29 @@ exactly as they decide hits. An active beam is not treated as hostile for IFF.
   limit) is a condition on the held hull for as long as a beam holds it. It is part of the ship's one
   condition, announced to everyone aboard, and never says which ship holds it.
 
-## Sound
+## What a beam looks and sounds like
 
-The emitter has three sounds — a latch, a hum while it holds, and a snap when it breaks (never when
-its crew releases it). They are registered, captioned and budgeted now, and play once the beam's
-presentation (Tractor T5) lands; see [`combat-audio.md`](combat-audio.md).
+Everyone within 192 m of either end of a beam sees it ([ADR-0073](decisions/0073-tractor-beam-presentation.md)):
+a translucent pale blue-white ribbon from the emitter to the point it grips, a glow disc on the
+emitter and a halo on the held hull. Brightness sweeps toward the emitter while it pulls and away
+while it pushes, and shimmers in place while it holds; a chevron runs along the beam the way the held
+hull is being moved (none while holding). A beam working hard is brighter, and one near breaking
+flickers. Each end is welded to its own hull, so the beam follows both ships as they turn.
+
+- **Reduced motion** stops the sweep and parks the chevron at the middle; its shape still says which
+  way the hull is going. **Reduced flash** stops the near-break flicker. The **colour-safe palette**
+  draws the beam in the Okabe–Ito sky blue; the mode is carried by the chevron either way.
+- It sounds: a latch when a beam takes hold, a hum while it holds (higher as it strains; at most four
+  hums at once), and a snap when it breaks — never when its crew releases it or a push carries its
+  target clear. See [`combat-audio.md`](combat-audio.md).
+- A watcher learns only what a beam is doing, not why: the `voidcraft:tractor_beam` packet carries
+  the two hulls by the ids the client already renders them by, each end's point on its own hull, the
+  mode, a coarse strain band (0–3) and whether it holds, broke or was let go. No ship key, force,
+  power, heat or fault code leaves the server, and an idle emitter is not mentioned at all.
+- Beyond 96 m from the viewer a beam is drawn as a single ribbon, and a client draws at most eight
+  beams at once (the brightest).
+- `verification/tractor-beam-vfx/` is the capture harness for all of the above; it has not been run
+  yet, so no captures are recorded.
 
 ## Limits
 

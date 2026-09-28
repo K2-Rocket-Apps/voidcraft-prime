@@ -59,6 +59,7 @@ import dev.voidcraft.bootstrap.sensor.ScienceReplicationHook;
 import dev.voidcraft.bootstrap.sensor.TacticalPictureReplicationHook;
 import dev.voidcraft.bootstrap.sensor.ScoreboardActorTeams;
 import dev.voidcraft.bootstrap.shield.ShieldImpactBroadcastHook;
+import dev.voidcraft.bootstrap.tractor.TractorBeamBroadcastHook;
 import dev.voidcraft.bootstrap.weapon.FireResultReplicationHook;
 import dev.voidcraft.bootstrap.weapon.WeaponFireBroadcastHook;
 import dev.voidcraft.domain.firecontrol.FireResultLedger;
@@ -1155,6 +1156,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ThrusterPlumeCoordinator's, both of which are unit-tested without a server.
         ThrusterPlumeBroadcastHook thrusterPlumes =
                 new ThrusterPlumeBroadcastHook(server, ships, propulsion::solutionOf);
+        // ADR-0073: a committed tractor link reaches a client as a beam and as nothing else — no
+        // ShipKey, force, power or fault. The hook is told each latch, mode change and end in P8 and
+        // publishes in P10; what is shown is TractorBeamProjector's and when is TractorBeamCoordinator's.
+        TractorBeamBroadcastHook tractorBeams = new TractorBeamBroadcastHook(server, ships, tractors);
+        tractors.addLinkHook(tractorBeams);
 
         // Issue #35's outstanding gap: ScienceProjector and ContactProjector were built and
         // unit-tested with no production caller. That caller is below; this lookup is hoisted here
@@ -1339,7 +1345,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 emergencyCables, emergencyCablePersister, repairTaskPersister,
                 sensorDriver, knowledge, scienceReplication, protection,
                 ewar, decoyLaunchers, decoyContacts, interference, spoofOverlay, spoofProjections,
-                locks, iff, shipAlertReplication, tacticalPictureReplication, fireResults, tractors);
+                locks, iff, shipAlertReplication, tacticalPictureReplication, fireResults, tractors,
+                tractorBeams);
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
@@ -1721,6 +1728,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // cadence rather than every tick.
         active.thrusterPlumes().publish(
                 active.ships().directory().activeShips(), active.ships().tick());
+        // P10, after the P8 commit told it every latch and end: each towing ship's beams, on the
+        // tractor cadence (immediate on a transition, a band change at most every 4 ticks, a keep-alive).
+        active.tractorBeams().publish(active.ships().tick());
         // P10, after the damage commit above: a hull hit reaches a client as a located spark, once,
         // the tick it first appears in DamagePipeline#lastCommit().
         active.hullImpactReplication().publish(active.ships().directory().activeShips());
@@ -1935,6 +1945,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             ShipAlertReplicationHook shipAlerts,
             TacticalPictureReplicationHook tacticalPictures,
             FireResultReplicationHook fireResults,
-            TractorSystem tractors) {
+            TractorSystem tractors,
+            TractorBeamBroadcastHook tractorBeams) {
     }
 }

@@ -249,7 +249,8 @@ The three `CombatCue`s (`TRACTOR_ENGAGE`, `TRACTOR_LOOP`, `TRACTOR_BREAK`) are t
 their receiver — the beam packet — is T5's. They are registered, captioned, budgeted and gated now,
 with `CombatAudio` already deciding that a crew's release and a completed push are silent, and are
 recorded on `CombatCue` and in `docs/combat-audio.md` as the one exception to "only cues with a
-committed call site are members". T5 adds only the call site.
+committed call site are members". T5 adds only the call site — and has, in
+[ADR-0073](0073-tractor-beam-presentation.md) (issue #277), so the exception is closed.
 
 `scripts/block-built-tractor-smoke.sh` is the live check (two hand-built hulls, a boresight pull
 through the Tactical pipeline, equal and opposite 4b lines, the break). It was written without being
@@ -270,5 +271,6 @@ fixture-installed one to 1e-9.
 - A static target discards its force; the reaction still applies, so a beam on a pinned station
   pulls the source to it.
 - Terrain and entity targets, persistence of links and gravity feed-forward are out of scope.
-- The Tactical tractor view and readiness v2 (T4), the beam packet, renderer and audio playback (T5,
-  ADR-0073) and `scenario tow` (T6) are not in this record's implementation.
+- The Tactical tractor view and readiness v2 (T4) and `scenario tow` (T6) are not in this record's
+  implementation; the beam packet, renderer and audio playback (T5) are
+  [ADR-0073](0073-tractor-beam-presentation.md)'s.

@@ -10,7 +10,7 @@ import java.util.Optional;
 
 /**
  * Told every committed tractor transition, in P8, after the link state it describes is committed
- * (ADR-0072 D10). The alert feed subscribes one; the beam presentation (T5) will subscribe another.
+ * (ADR-0072 D10). The alert feed subscribes one; the beam presentation subscribes another (ADR-0073).
  *
  * <p>An event names the target's {@link ShipKey} because it is a server-side value. A subscriber that
  * reaches a client decides what it may disclose: the {@code TRACTOR_HELD} alert on the target never

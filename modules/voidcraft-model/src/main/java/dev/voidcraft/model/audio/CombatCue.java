@@ -19,12 +19,9 @@ import java.util.Objects;
  * registry {@code AGENTS.md} prohibits. They join this enum in the change that gives them a call
  * site.
  *
- * <p><b>The one exception is the tractor beam's three cues</b> (ADR-0072, issue #274), which that
- * issue scopes to the placed-block change while their receiver — the tractor beam packet a client
- * plays them from — is Tractor T5's. Their samples, captions and budgets are complete and gated like
- * every other cue's, and {@code CombatAudio} already decides <em>when</em> each one sounds (the snap is
- * never played for a crew's own release), so T5 adds only the call site. Until it lands they are
- * registered and never played; {@code docs/combat-audio.md} records the same.
+ * <p>The tractor beam's three cues (ADR-0072, issue #274) were registered one change before their
+ * call site, which the tractor beam packet's receiver (ADR-0073, issue #277) now is: the latch and
+ * the break play from {@code TractorBeamClientNetworking}, the hum from {@code TractorLoopClient}.
  *
  * <p>Nothing here names a Minecraft type: the enum is plain data so the model, the presentation
  * module, and the registration module can all agree on it.

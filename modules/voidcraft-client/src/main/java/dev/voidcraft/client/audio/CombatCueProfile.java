@@ -17,7 +17,8 @@ import java.util.Objects;
  * <p><b>The budget is per cue, not shared.</b> The per-tick and concurrent caps hold for one cue at a
  * time, so a flood of beam sparks can never crowd out the shield collapse that follows it. The
  * worst case the whole system can ever sound at once is the sum of {@link #maxConcurrent()} over
- * the one-shots, plus {@link ThrusterLoopController#MAX_LOOPS} loops.
+ * the one-shots, plus {@link ThrusterLoopController#MAX_LOOPS} engine loops and
+ * {@link TractorLoopController#MAX_LOOPS} tractor hums.
  *
  * @param volume the cue's volume at full viewer volume, before any per-play weighting, in {@code (0, 1]}
  * @param minPitch the lowest pitch any play of this cue uses, which the duration is sized for
@@ -77,7 +78,7 @@ public record CombatCueProfile(
      * @return its tuning
      * @throws IllegalArgumentException if the cue is the looping engine burn, which is not budgeted
      *     per play but per ship by {@link ThrusterLoopController}, or the tractor beam's hum, which
-     *     the beam presentation (Tractor T5) budgets per beam the same way
+     *     {@link TractorLoopController} budgets per emitter the same way
      */
     public static CombatCueProfile oneShot(CombatCue cue) {
         Objects.requireNonNull(cue, "cue");
@@ -103,7 +104,7 @@ public record CombatCueProfile(
             case THRUSTER_LOOP -> throw new IllegalArgumentException(
                     "the engine burn is a loop budgeted per ship by ThrusterLoopController, not a one-shot");
             case TRACTOR_LOOP -> throw new IllegalArgumentException(
-                    "a tractor beam's hum is a loop budgeted per beam by its own controller, not a one-shot");
+                    "a tractor beam's hum is a loop budgeted per emitter by TractorLoopController, not a one-shot");
         };
     }
 }

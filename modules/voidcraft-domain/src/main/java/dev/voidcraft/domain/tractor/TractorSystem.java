@@ -51,6 +51,7 @@ import dev.voidcraft.model.tractor.TractorSpringMath;
 import dev.voidcraft.model.tractor.TractorTuning;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -972,6 +973,22 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             }
         }
         return hardest < 0.0 ? Optional.empty() : Optional.of(hardest);
+    }
+
+    /**
+     * Every ship holding at least one link, for the beam presentation's publisher (ADR-0073). Bounded
+     * by the server-wide link cap.
+     *
+     * @return the source ships, in link order
+     */
+    public Set<ShipKey> linkSources() {
+        Set<ShipKey> sources = new LinkedHashSet<>();
+        for (Link link : links.values()) {
+            if (link.breaking == null) {
+                sources.add(link.source.ship());
+            }
+        }
+        return sources;
     }
 
     /** @return how many links are held server-wide */

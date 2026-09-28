@@ -13,6 +13,9 @@ import net.minecraft.sounds.SoundSource;
  * ThrusterLoopController} answered, once per client tick, and ends it with {@link #end}. The sound
  * engine reads its volume, pitch, and position every tick, which is what lets one looping sample
  * follow the ship and swell and fall with the authoritative thrust.
+ *
+ * <p>{@code TractorLoopClient} drives a tractor beam's hum with the same puppet (ADR-0073 D5): what
+ * it plays is the event it is constructed with, and nothing in it is specific to an engine.
  */
 final class ThrusterLoopSoundInstance extends AbstractTickableSoundInstance {
 

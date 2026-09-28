@@ -319,6 +319,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   authoritative state
   ([`docs/ship-systems-display.md`](docs/ship-systems-display.md),
   [ADR-0061](docs/decisions/0061-whole-ship-systems-display-and-the-captains-feed.md)).
+  `verification/tractor-beam-vfx/` assembles two fixture plates and photographs the real tractor beam
+  renderer between them in every mode, band 3's flicker, each accessibility switch, at 120 m and
+  through a break's fade ([`docs/tractor-beams.md`](docs/tractor-beams.md),
+  [ADR-0073](docs/decisions/0073-tractor-beam-presentation.md)); it was written with the change and
+  has not been run yet.
   Reach for one when an issue says its acceptance is judged from screenshots — and read what each one
   says it does *not* prove.
 - The main viewscreen capture matrix and 0/1/2-target timing record live in
