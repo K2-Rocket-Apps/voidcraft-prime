@@ -131,10 +131,12 @@ import re, sys
 samples = []
 for line in open(sys.argv[1]):
     m = re.match(r"GRAVITYTOUR SAMPLE (\S+) held=(\w+) active=(\w+) tilt=([\d.]+) feetAboveDeck=(\S+) "
-                 r"onGround=(\S+) cameraUpDotShipUp=([-\d.]+) cameraUpDotWorldUp=([-\d.]+)", line)
+                 r"onGround=(\S+) cameraUpDotShipUp=([-\d.]+) cameraUpDotWorldUp=([-\d.]+) "
+                 r"cameraLeftDotShipUp=([-\d.]+) cameraLeftDotWorldUp=([-\d.]+)", line)
     if m:
         samples.append(dict(label=m[1], held=m[2] == "true", active=m[3] == "true", tilt=float(m[4]),
-                            feet=float(m[5]), ground=m[6], ship_dot=float(m[7]), world_dot=float(m[8])))
+                            feet=float(m[5]), ground=m[6], ship_dot=float(m[7]), world_dot=float(m[8]),
+                            left_ship=float(m[9]), left_world=float(m[10])))
 failures = []
 def check(ok, what):
     print(("ok   " if ok else "FAIL ") + what)
@@ -147,12 +149,14 @@ tilted = [s for s in before if s["tilt"] > 8.0 and s["active"]]
 check(len(tilted) >= 3, f"she was flown past 8 degrees of tilt with the player held ({len(tilted)} samples)")
 if tilted:
     worst_feet = max(abs(s["feet"]) for s in tilted)
-    worst_dot = min(s["ship_dot"] for s in tilted)
     check(worst_feet <= 0.1, f"feet stayed on the bridge deck in her frame (worst {worst_feet:.3f} blocks)")
-    check(worst_dot >= 0.99, f"the camera's up stayed her up (worst dot {worst_dot:.4f})")
-    tilt_seen = max(s["tilt"] for s in tilted)
-    check(min(s["world_dot"] for s in tilted) < 0.999,
-          f"the view tilted with her (max tilt {tilt_seen:.1f} degrees)")
+    # Roll relative to the deck: the camera's left axis stays in her deck plane.
+    worst_left = max(abs(s["left_ship"]) for s in tilted)
+    check(worst_left <= 0.02, f"the camera stood upright on her deck (worst |left . shipUp| {worst_left:.4f})")
+    rolled = [s for s in tilted if s["label"] in ("rollleft", "rollright", "walking-rolled")]
+    tilt_seen = max((s["tilt"] for s in rolled), default=0.0)
+    check(bool(rolled) and max(abs(s["left_world"]) for s in rolled) >= 0.15,
+          f"the horizon tilted past a level deck while she rolled (max tilt {tilt_seen:.1f} degrees)")
 check(bool(after) and not any(s["held"] for s in after[2:]), "removing both generators released the player")
 sys.exit(1 if failures else 0)
 PY
