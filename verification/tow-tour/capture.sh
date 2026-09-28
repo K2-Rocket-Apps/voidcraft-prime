@@ -71,6 +71,7 @@ pauseOnLostFocus:false
 guiScale:2
 renderDistance:8
 narrator:0
+tutorialStep:none
 OPTIONS
 
 Xvfb "${display_number}" -screen 0 1280x720x24 -nolisten tcp > "${out}/xvfb.log" 2>&1 &
