@@ -130,6 +130,11 @@ public final class FleetScenario implements ScenarioDefinition {
     }
 
     @Override
+    public List<ShipOption> ships() {
+        return List.of(CommandShips.ENDEAVOUR);
+    }
+
+    @Override
     public boolean staged() {
         return true;
     }

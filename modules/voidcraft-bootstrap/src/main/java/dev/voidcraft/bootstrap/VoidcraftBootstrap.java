@@ -441,6 +441,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.gravity.GravityRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.devcommand.ScenarioPickerMenu.registerAll();
         LauncherRegistrations.registerAll();
         PointDefenseRegistrations.registerAll();
         VoidcraftCreativeTab.register();

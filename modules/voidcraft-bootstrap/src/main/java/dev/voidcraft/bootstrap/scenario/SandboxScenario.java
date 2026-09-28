@@ -104,6 +104,11 @@ public final class SandboxScenario implements ScenarioDefinition {
     }
 
     @Override
+    public List<ShipOption> ships() {
+        return List.of(CommandShips.ENDEAVOUR);
+    }
+
+    @Override
     public List<ScenarioStep> script(ScenarioRun run) {
         CrewedShip endeavour = new CrewedShip(ENDEAVOUR);
         Keeper keeper = new Keeper();
