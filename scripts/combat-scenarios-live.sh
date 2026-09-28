@@ -120,7 +120,14 @@ fi
 # The server and client load classes lazily from build/classes. Another Gradle build recompiling
 # them mid-run hands the server a mix of old and new classes: a stale scenario catalog, then a
 # NoClassDefFoundError on the first start, which a player's command reports as nothing at all.
-if pgrep -f 'org.gradle.wrapper.GradleWrapperMain|GradleDaemon' > /dev/null; then
+# Only a build in this checkout can do that; one in another worktree compiles into its own build/.
+gradle_here=""
+for pid in $(pgrep -f 'org.gradle.wrapper.GradleWrapperMain|GradleDaemon'); do
+    if [ "$(readlink -f "/proc/${pid}/cwd" 2>/dev/null)" = "$(pwd -P)" ]; then
+        gradle_here="${pid}"
+    fi
+done
+if [ -n "${gradle_here}" ]; then
     echo "a Gradle build or daemon is running; it could recompile classes under the live server. Wait for it, then ./gradlew --stop." >&2
     trap - EXIT
     exit 2
