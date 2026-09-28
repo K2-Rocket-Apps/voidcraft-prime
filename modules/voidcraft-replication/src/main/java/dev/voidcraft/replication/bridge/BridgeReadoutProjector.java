@@ -5,6 +5,11 @@ import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.bridge.DamageControlStationProjection;
 import dev.voidcraft.contract.bridge.EngineeringStationProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
+import dev.voidcraft.contract.bridge.NavTargetProjection;
+import dev.voidcraft.model.helm.KinematicsSample;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.station.SessionState;
+import dev.voidcraft.model.station.StationSession;
 import dev.voidcraft.contract.bridge.ScienceStationProjection;
 import dev.voidcraft.contract.bridge.TacticalStationProjection;
 import dev.voidcraft.contract.component.ObserverRelation;
@@ -52,6 +57,38 @@ public final class BridgeReadoutProjector {
     }
 
     /**
+     * The navigation target of the seat this observer occupies at this station, with its believed
+     * range from the ship's own position.
+     *
+     * <p>The seat is found as the open session at the observer's station held by the observer's
+     * actor, which is exactly the session the Helm's commands were admitted under, so the target
+     * shown is the one "Next contact" selected and APPROACH and FOLLOW fly toward.
+     */
+    static Optional<NavTargetProjection> navTargetOf(
+            BridgeReadoutSources sources, ShipKey ship, BridgeReadoutCoordinator.Observer observer) {
+        if (sources.navigation().isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<WorldPoint> from = sources.helm().lastSample(ship).map(KinematicsSample::position);
+        if (from.isEmpty()) {
+            return Optional.empty();
+        }
+        for (StationSession session : sources.stations().sessionsOf(ship)) {
+            if (session.state() == SessionState.OPEN
+                    && session.actor().value() == observer.id()
+                    && session.station().equals(observer.station())) {
+                return sources.navigation().get().selection(session.key(), ship, session.role(), from.get())
+                        .map(selection -> new NavTargetProjection(selection.contact().value(),
+                                selection.rangeMetres().isPresent()
+                                        ? (int) Math.min(Integer.MAX_VALUE,
+                                                Math.round(selection.rangeMetres().getAsDouble()))
+                                        : NavTargetProjection.UNRESOLVED));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
      * Projects one ship's bridge readout for one seated observer.
      *
      * @param sources the committed state to read
@@ -86,6 +123,15 @@ public final class BridgeReadoutProjector {
         }
         HelmStationProjection helmProjection = helm.project(
                 sources.helm(), sources.components(), ship, relation, observer.flightPermitted());
+        if (helmProjection.present()) {
+            // Issue #283: the seat's own navigation target rides only inside the Helm projection a
+            // FLIGHT-holding seat already receives, and only for that seat.
+            Optional<NavTargetProjection> navTarget = navTargetOf(sources, ship, observer);
+            if (navTarget.isPresent()) {
+                helmProjection = new HelmStationProjection(true, helmProjection.kinematics(),
+                        helmProjection.authority(), helmProjection.degradedActuators(), navTarget);
+            }
+        }
         EngineeringStationProjection engineeringProjection =
                 engineering.project(sources.reactors(), ship, observer.powerPermitted());
         TacticalStationProjection tacticalProjection =

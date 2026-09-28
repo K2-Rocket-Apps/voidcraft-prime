@@ -1,7 +1,10 @@
 package dev.voidcraft.domain.helm;
 
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.helm.AutopilotOrder;
+import dev.voidcraft.model.helm.AutopilotTarget;
 import dev.voidcraft.model.helm.ControlToken;
+import dev.voidcraft.model.helm.HelmThrottle;
 import dev.voidcraft.model.helm.HelmFault;
 import dev.voidcraft.model.helm.HelmFaultCode;
 import dev.voidcraft.model.helm.HelmIntent;
@@ -110,6 +113,74 @@ public final class HelmCommands {
             return HelmResult.unavailable(HelmFaultCode.UNAUTHORIZED_ORIGIN);
         }
         return HelmResult.of(system.disconnect(holder, tick));
+    }
+
+    /**
+     * Sets the Helm's throttle lever if {@code origin} is allowed to.
+     *
+     * <p>Server-only, unlike {@link #submitIntent}: the lever is reached through the station
+     * pipeline's own handler, which has already resolved the seat and its lease, and there is no
+     * path by which a client packet should set it directly (ADR-0077).
+     *
+     * @param origin where the command came from
+     * @param ship the incarnation
+     * @param actor the authenticated actor claiming the token
+     * @param tokenId the claimed token
+     * @param throttle the new lever position
+     * @param tick the admitting tick
+     * @return the lever as set, or {@code UNAUTHORIZED_ORIGIN} and the token refusals
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public HelmResult<HelmThrottle> setThrottle(
+            HelmCommandOrigin origin,
+            ShipHandle ship,
+            ActorKey actor,
+            long tokenId,
+            HelmThrottle throttle,
+            TickStamp tick) {
+        Objects.requireNonNull(origin, "origin");
+        if (origin == HelmCommandOrigin.CLIENT) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.UNAUTHORIZED_ORIGIN, ship));
+        }
+        return system.setThrottle(ship, actor, tokenId, throttle, tick);
+    }
+
+    /**
+     * Orders the autopilot if {@code origin} is allowed to. Server-only, as {@link #setThrottle} is.
+     *
+     * @param origin where the command came from
+     * @param ship the incarnation
+     * @param actor the authenticated actor claiming the token
+     * @param tokenId the claimed token
+     * @param order the order
+     * @param target the seat and contact an {@code APPROACH} or {@code FOLLOW} flies relative to
+     * @param tick the admitting tick
+     * @return the order in force, or {@code UNAUTHORIZED_ORIGIN} and the token refusals
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public HelmResult<AutopilotOrder> orderAutopilot(
+            HelmCommandOrigin origin,
+            ShipHandle ship,
+            ActorKey actor,
+            long tokenId,
+            AutopilotOrder order,
+            Optional<AutopilotTarget> target,
+            TickStamp tick) {
+        Objects.requireNonNull(origin, "origin");
+        if (origin == HelmCommandOrigin.CLIENT) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.UNAUTHORIZED_ORIGIN, ship));
+        }
+        return system.engageAutopilot(ship, actor, tokenId, order, target, tick);
+    }
+
+    /**
+     * The Helm's throttle lever. Read-only, like {@link #tokenOf}.
+     *
+     * @param ship the ship
+     * @return the lever
+     */
+    public HelmThrottle throttleOf(ShipKey ship) {
+        return system.throttleOf(Objects.requireNonNull(ship, "ship"));
     }
 
     /**

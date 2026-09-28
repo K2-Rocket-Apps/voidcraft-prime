@@ -10,6 +10,7 @@
     "MinecraftMainTargetMixin",
     "RenderSystemAccessor",
     "CameraGravityMixin",
+    "ClientPacketListenerGravityMixin",
     "EntityTurnGravityMixin",
     "GameRendererGravityMixin",
     "PlayerTravelGravityMixin"

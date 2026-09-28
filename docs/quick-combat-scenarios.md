@@ -20,7 +20,15 @@ pasting or scripting.
 /voidcraftdev scenario status           name, elapsed time, phase, the step it is waiting on, crews, cost
 /voidcraftdev scenario stop             ends it and removes everything it built
 /voidcraftdev scenario <name> <x> <y> <z> [count]   from the server console: stage it beside a position
+/voidcraftdev scenario <name> ship <id> [...]       name the ship you command and skip the picker
 ```
+
+`sandbox` and `fleet` ask which ship is yours before they build anything: typed by a player without
+a ship, they open a picker with the default selected (today the Endeavour, the only ship they offer;
+the USS Cosco joins as the default when her generator lands). Launch starts it; Cancel, or a minute
+without a choice, starts nothing. Scripts name the ship instead — `scenario sandbox ship endeavour`
+— and the server console always gets the default. See
+[ADR-0074](decisions/0074-scenario-ship-picker.md).
 
 The suite needs permission level 4 (`/op`). One scenario runs at a time. A finished or failed
 scenario leaves its battlefield standing so you can look at it with the rest of `/voidcraftdev` —

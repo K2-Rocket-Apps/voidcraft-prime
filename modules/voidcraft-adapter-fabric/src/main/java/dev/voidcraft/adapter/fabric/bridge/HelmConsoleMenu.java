@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import java.util.Optional;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -47,6 +48,16 @@ public final class HelmConsoleMenu extends AbstractContainerMenu {
      */
     public int status(int index) {
         return data.get(index);
+    }
+
+    /**
+     * The console this menu is open on, server-side: what the {@code /helm} chat command submits
+     * through, so a command typed at the Helm travels the same seat and lease as a key pressed there.
+     *
+     * @return the console, empty on the client
+     */
+    public Optional<BridgeStationBlockEntity> console() {
+        return Optional.ofNullable(blockEntity);
     }
 
     @Override

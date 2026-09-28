@@ -14,6 +14,7 @@ import dev.voidcraft.domain.firecontrol.SeatAim;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.hazard.HazardSystem;
 import dev.voidcraft.domain.helm.HelmSystem;
+import dev.voidcraft.domain.navigation.NavigableContacts;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.repair.RepairSystem;
@@ -116,6 +117,7 @@ public final class BridgeReadoutReplicationHook {
      * @param decompression the decompression system
      * @param breaches each hull's durable breach cells
      * @param condition the one ship condition system
+     * @param navigation each Helm seat's navigation target (Issue #283)
      * @param seatAim each seat's own designated target, solved on the server
      */
     public BridgeReadoutReplicationHook(
@@ -136,6 +138,7 @@ public final class BridgeReadoutReplicationHook {
             Optional<DecompressionSystem> decompression,
             ShipConditionSystem.BreachCells breaches,
             Optional<ShipConditionSystem> condition,
+            Optional<NavigableContacts> navigation,
             SeatAim seatAim) {
         this.server = Objects.requireNonNull(server, "server");
         this.seatAim = Objects.requireNonNull(seatAim, "seatAim");
@@ -144,7 +147,7 @@ public final class BridgeReadoutReplicationHook {
         this.sources = new BridgeReadoutSources(
                 alerts, helm, components, reactors, stations, registry, this::nameOf,
                 shields, hazards, repairs, Objects.requireNonNull(shieldPower, "shieldPower")::last,
-                decompression, breaches, condition);
+                decompression, breaches, condition, navigation);
         this.components = Objects.requireNonNull(components, "components");
         this.allocation = Objects.requireNonNull(allocation, "allocation");
         this.systemsSources = Objects.requireNonNull(systemsSources, "systemsSources");

@@ -30,17 +30,26 @@ public final class OverlayFrame {
     /** Scratch the per-frame loop projects into, so it never allocates. */
     final ViewProjection.ViewPoint scratchA = new ViewProjection.ViewPoint();
 
+    /** Scratch a hull-box corner is projected into, so the bracket's own point survives. */
+    final ViewProjection.ViewPoint scratchB = new ViewProjection.ViewPoint();
+
     /** Scratch a clipped strobe edge is written into: x1, y1, x2, y2. */
     final double[] clipped = new double[4];
 
     /** What {@link OverlayTagStacker} is laying out, held here so stacking allocates nothing. */
     int[] stackWidths = new int[0];
+    /** Each tag's own height, or null when every tag is one line high. */
+    int[] stackHeights;
     int stackLineHeight;
     int stackHeight;
     int reservedLeft;
     int reservedTop;
     int reservedRight;
     int reservedBottom;
+    int secondReservedLeft;
+    int secondReservedTop;
+    int secondReservedRight;
+    int secondReservedBottom;
 
     /** A frame with nothing in it. */
     public OverlayFrame() {

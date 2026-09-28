@@ -21,7 +21,7 @@ deck transit. It works on any hand-built ship too. Design and authority rules ar
 - **Deck:** every distinct height holding a pad is a deck, counted from the top.
 - **Name:** a pad's anvil name, if it has one: `Deck 1 · Main Bridge`.
 - **Position:** an unnamed pad that shares its deck with others is told apart by where it sits
-  among them: `Deck 2 · Fore`, `Aft`, `Port` (+X), `Starboard` or `Midships`.
+  among them: `Deck 2 · Fore` (+Z, towards the bow), `Aft`, `Port` (+X), `Starboard` or `Midships`.
 - A panel shows up to 64 stops on two pages. On a larger ship, it keeps the pads nearest its own
   deck.
 

@@ -45,6 +45,34 @@ public interface DevScenarioControl {
         }
     };
 
+    /**
+     * Starts a scenario with the ship the player will command.
+     *
+     * @param id the scenario
+     * @param dimension where
+     * @param origin the asker's position
+     * @param yaw the asker's facing
+     * @param player the asker, if a player
+     * @param size the number typed after the scenario's name, if any
+     * @param ship the ship to command; empty for the scenario's default
+     * @return the lines to show
+     */
+    default List<String> start(String id, DimensionKey dimension, WorldPoint origin, float yaw,
+            Optional<UUID> player, OptionalInt size, Optional<String> ship) {
+        if (ship.isPresent()) {
+            throw new DevCommandException(id + " has no ship to choose");
+        }
+        return start(id, dimension, origin, yaw, player, size);
+    }
+
+    /**
+     * @param id the scenario
+     * @return the ships it offers to command, the default first; empty when none or unknown
+     */
+    default List<dev.voidcraft.application.devcommand.ScenarioShipOption> ships(String id) {
+        return List.of();
+    }
+
     /** @return one line per scenario */
     List<String> list();
 

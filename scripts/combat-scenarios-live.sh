@@ -39,6 +39,12 @@
 set -euo pipefail
 
 scenario="${1:?usage: $0 <scenario> [--stop-restart]}"
+# ADR-0074: sandbox and fleet ask a player which ship to command; name the Endeavour so the run is
+# the same one it always was, instead of stopping at the picker.
+start_args="${scenario}"
+case "${scenario}" in
+    sandbox|fleet) start_args="${scenario} ship endeavour" ;;
+esac
 stop_restart="${2:-}"
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${repository_root}"
@@ -250,7 +256,7 @@ drive() {
     # THE command. Everything after this line only reads.
     local began outcome
     began="$(date +%s)"
-    witness command "voidcraftdev scenario ${scenario}" || { echo stop; return 0; }
+    witness command "voidcraftdev scenario ${start_args}" || { echo stop; return 0; }
     outcome="$(await_outcome 0 0)"
     remember OUTCOME_1 "${outcome}"
     remember DURATION_1 "$(( $(date +%s) - began ))"
@@ -272,7 +278,7 @@ drive() {
         sleep 4
         witness report AFTER-STOP
         began="$(date +%s)"
-        witness command "voidcraftdev scenario ${scenario}" || { echo stop; return 0; }
+        witness command "voidcraftdev scenario ${start_args}" || { echo stop; return 0; }
         outcome="$(await_outcome "$(count_server "\[${title}\] COMPLETED")" "$(count_server "\[${title}\] FAILED")")"
         remember OUTCOME_2 "${outcome}"
         remember DURATION_2 "$(( $(date +%s) - began ))"

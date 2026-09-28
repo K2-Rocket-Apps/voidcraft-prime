@@ -67,6 +67,35 @@ public final class ScenarioManager {
      * @return the lines to show them
      * @throws ScenarioException when the name is unknown or another run holds the battlefield
      */
+    /**
+     * The ships a scenario offers to command, the default first.
+     *
+     * @param id the scenario's name
+     * @return the choices, empty when it offers none
+     * @throws ScenarioException when there is no scenario of that name
+     */
+    public List<ShipOption> ships(String id) {
+        return registry.find(Objects.requireNonNull(id, "id")).map(ScenarioDefinition::ships)
+                .orElseThrow(() -> new ScenarioException("no scenario called " + id + "; /voidcraftdev scenario list"));
+    }
+
+    private static Optional<ShipOption> chosenShip(ScenarioDefinition definition, Optional<String> named) {
+        List<ShipOption> offered = definition.ships();
+        if (offered.isEmpty()) {
+            if (named.isPresent()) {
+                throw new ScenarioException(definition.id() + " has no ship to choose");
+            }
+            return Optional.empty();
+        }
+        if (named.isEmpty()) {
+            return Optional.of(offered.get(0));
+        }
+        return Optional.of(offered.stream().filter(option -> option.id().equals(named.orElseThrow())).findFirst()
+                .orElseThrow(() -> new ScenarioException("no ship called " + named.orElseThrow() + " in "
+                        + definition.id() + "; choose " + String.join(" or ",
+                        offered.stream().map(ShipOption::id).toList()))));
+    }
+
     public List<String> start(String id, ScenarioStartRequest request) {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(request, "request");
@@ -83,9 +112,11 @@ public final class ScenarioManager {
                     }
                     return 0;
                 });
+        Optional<ShipOption> ship = chosenShip(definition, request.ship());
+        ScenarioStartRequest settled = ship.map(chosen -> request.withShip(chosen.id())).orElse(request);
         runs++;
         ScenarioContext context = new ScenarioContext(
-                runs, "scenario-" + runs + "-" + definition.id(), systems, stage, request, size);
+                runs, "scenario-" + runs + "-" + definition.id(), systems, stage, settled, size);
         ScenarioRun run = new ScenarioRun(definition, context, systems.now().tick());
         run.begin();
         active = run;
@@ -102,6 +133,7 @@ public final class ScenarioManager {
         lines.add("Starting scenario: " + definition.title()
                 + definition.size().map(allowed -> " (" + size + " " + allowed.noun() + ")").orElse(""));
         lines.add(definition.summary());
+        ship.ifPresent(chosen -> lines.add("Your ship: " + chosen.name() + " - " + chosen.description()));
         if (definition.staged()) {
             lines.add("State: STAGING. Everything is built and crewed first and nothing fires; once it says STAGED,"
                     + " /voidcraftdev scenario " + definition.id() + " start begins the fight ("

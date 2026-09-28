@@ -1,6 +1,8 @@
 package dev.voidcraft.application.transit;
 
+import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.transit.TurboliftFault;
 import dev.voidcraft.model.transit.TurboliftStop;
@@ -12,16 +14,26 @@ public sealed interface TurboliftRide {
     /**
      * The ride goes: the platform moves the rider's feet to {@code feet}, on the server thread.
      *
+     * <p>{@code feet} is where the pad is in the world on the tick the ride was decided. A ship under
+     * way carries her pad on past it in the ticks the move takes to reach the rider's client, so
+     * {@code shipFeet} names the same point in her own frame, which does not move: a client whose
+     * artificial gravity holds the rider (ADR-0079) lands them there exactly.
+     *
      * @param dimension the dimension the destination pad is in now
      * @param feet where the rider stands, on top of the destination pad, in world space now
      * @param stop the stop arrived at
+     * @param ship the ship the car belongs to
+     * @param shipFeet the same point as {@code feet}, in that ship's own frame
      */
-    record Arrived(DimensionKey dimension, WorldPoint feet, TurboliftStop stop) implements TurboliftRide {
+    record Arrived(DimensionKey dimension, WorldPoint feet, TurboliftStop stop, ShipKey ship, ModelPoint shipFeet)
+            implements TurboliftRide {
 
         public Arrived {
             Objects.requireNonNull(dimension, "dimension");
             Objects.requireNonNull(feet, "feet");
             Objects.requireNonNull(stop, "stop");
+            Objects.requireNonNull(ship, "ship");
+            Objects.requireNonNull(shipFeet, "shipFeet");
         }
     }
 

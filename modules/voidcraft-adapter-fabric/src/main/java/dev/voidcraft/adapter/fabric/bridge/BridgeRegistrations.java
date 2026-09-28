@@ -71,6 +71,14 @@ public final class BridgeRegistrations {
     /** The physical exterior viewscreen tile. */
     public static final Block VIEWSCREEN_BLOCK = new ViewscreenBlock(consoleProperties());
 
+    /**
+     * The main viewer's console (ADR-0078): one-click views, tracking and zoom for the ship's screens.
+     * {@link ControlSharing#SHARED}: two officers may work two viewer consoles, and every press is still
+     * admitted against the pressing seat's own lease.
+     */
+    public static final Block VIEWSCREEN_CONSOLE_BLOCK = new BridgeStationBlock(
+            consoleProperties(), StationRoles.VIEWSCREEN, ControlSharing.SHARED);
+
     private static BlockEntityType<BridgeStationBlockEntity> helmStationBlockEntityType;
     private static BlockEntityType<BridgeStationBlockEntity> engineeringStationBlockEntityType;
     private static BlockEntityType<BridgeStationBlockEntity> tacticalStationBlockEntityType;
@@ -79,6 +87,7 @@ public final class BridgeRegistrations {
     private static BlockEntityType<BridgeStationBlockEntity> damageControlStationBlockEntityType;
     private static BlockEntityType<BridgeViewportBlockEntity> viewportBlockEntityType;
     private static BlockEntityType<ViewscreenBlockEntity> viewscreenBlockEntityType;
+    private static BlockEntityType<BridgeStationBlockEntity> viewscreenConsoleBlockEntityType;
     private static MenuType<EngineeringConsoleMenu> engineeringMenuType;
     private static MenuType<HelmConsoleMenu> helmMenuType;
     private static MenuType<TacticalConsoleMenu> tacticalMenuType;
@@ -87,6 +96,7 @@ public final class BridgeRegistrations {
     private static MenuType<DamageControlConsoleMenu> damageControlMenuType;
     private static MenuType<BridgeViewportMenu> viewportMenuType;
     private static MenuType<ViewscreenMenu> viewscreenMenuType;
+    private static MenuType<ViewscreenConsoleMenu> viewscreenConsoleMenuType;
 
     private BridgeRegistrations() {
     }
@@ -103,6 +113,7 @@ public final class BridgeRegistrations {
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.VIEWPORT, VIEWPORT_BLOCK);
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.HULL_CAMERA, HULL_CAMERA_BLOCK);
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.VIEWSCREEN, VIEWSCREEN_BLOCK);
+        Registry.register(BuiltInRegistries.BLOCK, BridgeIds.VIEWSCREEN_CONSOLE, VIEWSCREEN_CONSOLE_BLOCK);
 
         Registry.register(BuiltInRegistries.ITEM, BridgeIds.HELM_CONSOLE,
                 new BlockItem(HELM_CONSOLE_BLOCK, new FabricItemSettings()));
@@ -122,6 +133,8 @@ public final class BridgeRegistrations {
                 new BlockItem(HULL_CAMERA_BLOCK, new FabricItemSettings()));
         Registry.register(BuiltInRegistries.ITEM, BridgeIds.VIEWSCREEN,
                 new BlockItem(VIEWSCREEN_BLOCK, new FabricItemSettings()));
+        Registry.register(BuiltInRegistries.ITEM, BridgeIds.VIEWSCREEN_CONSOLE,
+                new BlockItem(VIEWSCREEN_CONSOLE_BLOCK, new FabricItemSettings()));
 
         // Every role needs its own BlockEntityType: a block entity is reconstructed from saved
         // NBT on every chunk load, which calls this factory with no reference to which physical
@@ -181,6 +194,15 @@ public final class BridgeRegistrations {
                                         StationRoles.DAMAGE_CONTROL, ControlSharing.SHARED),
                                 DAMAGE_CONTROL_CONSOLE_BLOCK)
                         .build());
+        viewscreenConsoleBlockEntityType = Registry.register(
+                BuiltInRegistries.BLOCK_ENTITY_TYPE,
+                BridgeIds.VIEWSCREEN_CONSOLE,
+                FabricBlockEntityTypeBuilder.create(
+                                (pos, state) -> new BridgeStationBlockEntity(
+                                        viewscreenConsoleBlockEntityType, pos, state,
+                                        StationRoles.VIEWSCREEN, ControlSharing.SHARED),
+                                VIEWSCREEN_CONSOLE_BLOCK)
+                        .build());
         viewportBlockEntityType = Registry.register(
                 BuiltInRegistries.BLOCK_ENTITY_TYPE,
                 BridgeIds.VIEWPORT,
@@ -205,6 +227,8 @@ public final class BridgeRegistrations {
                 BridgeIds.DAMAGE_CONTROL_CONSOLE, DamageControlConsoleMenu::new);
         viewportMenuType = ScreenHandlerRegistry.registerSimple(BridgeIds.VIEWPORT, BridgeViewportMenu::new);
         viewscreenMenuType = ScreenHandlerRegistry.registerSimple(BridgeIds.VIEWSCREEN, ViewscreenMenu::new);
+        viewscreenConsoleMenuType = ScreenHandlerRegistry.registerSimple(
+                BridgeIds.VIEWSCREEN_CONSOLE, ViewscreenConsoleMenu::new);
 
     }
 
@@ -301,6 +325,8 @@ public final class BridgeRegistrations {
             return captainStationBlockEntityType;
         } else if (role.equals(StationRoles.DAMAGE_CONTROL)) {
             return damageControlStationBlockEntityType;
+        } else if (role.equals(StationRoles.VIEWSCREEN)) {
+            return viewscreenConsoleBlockEntityType;
         }
         throw new IllegalArgumentException("no registered bridge station block entity type for " + role);
     }
@@ -375,6 +401,24 @@ public final class BridgeRegistrations {
      */
     public static MenuType<ViewscreenMenu> viewscreenMenuType() {
         return viewscreenMenuType;
+    }
+
+    /**
+     * The viewscreen console's block entity type.
+     *
+     * @return the registered type
+     */
+    public static BlockEntityType<BridgeStationBlockEntity> viewscreenConsoleBlockEntityType() {
+        return viewscreenConsoleBlockEntityType;
+    }
+
+    /**
+     * The viewscreen console's menu type.
+     *
+     * @return the registered type
+     */
+    public static MenuType<ViewscreenConsoleMenu> viewscreenConsoleMenuType() {
+        return viewscreenConsoleMenuType;
     }
 
     private static BlockBehaviour.Properties consoleProperties() {

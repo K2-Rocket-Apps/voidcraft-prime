@@ -316,6 +316,20 @@ public final class StationGateway {
     }
 
     /**
+     * The control lease a session holds, if any. Read-only.
+     *
+     * <p>For a surface that wants to tell an operator "you do not hold this station" before it
+     * submits, as the Helm's {@code /helm} chat command does (Issue #283). It decides nothing: the
+     * pipeline's stage 6 is still what refuses a command without a lease.
+     *
+     * @param key the session
+     * @return its lease, empty when it holds none
+     */
+    public Optional<ControlLease> leaseOf(SessionKey key) {
+        return protocol.leaseOf(Objects.requireNonNull(key, "key"));
+    }
+
+    /**
      * Refreshes a session's activity clock and renews the leases it holds.
      *
      * @param key the session

@@ -9,6 +9,7 @@ import dev.voidcraft.contract.bridge.DamageControlStationProjection;
 import dev.voidcraft.contract.bridge.DamageControlUnpoweredRow;
 import dev.voidcraft.contract.bridge.EngineeringStationProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
+import dev.voidcraft.contract.bridge.NavTargetProjection;
 import dev.voidcraft.contract.bridge.PowerNetworkDetailProjection;
 import dev.voidcraft.contract.bridge.ReactorNodeProjection;
 import dev.voidcraft.contract.bridge.ScienceStationProjection;
@@ -250,6 +251,12 @@ public final class BridgeReadoutPacket {
         for (ComponentKey actuator : helm.degradedActuators()) {
             buf.writeLong(actuator.value());
         }
+        // Issue #283: this seat's navigation target, thirteen bytes at most.
+        buf.writeBoolean(helm.navTarget().isPresent());
+        helm.navTarget().ifPresent(target -> {
+            buf.writeLong(target.contactToken());
+            buf.writeInt(target.rangeMetres());
+        });
     }
 
     private static HelmStationProjection readHelm(FriendlyByteBuf buf) {
@@ -274,7 +281,10 @@ public final class BridgeReadoutPacket {
         for (int index = 0; index < count; index++) {
             degraded.add(new ComponentKey(buf.readLong()));
         }
-        return new HelmStationProjection(true, kinematics, authority, degraded);
+        Optional<NavTargetProjection> navTarget = buf.readBoolean()
+                ? Optional.of(new NavTargetProjection(buf.readLong(), buf.readInt()))
+                : Optional.empty();
+        return new HelmStationProjection(true, kinematics, authority, degraded, navTarget);
     }
 
     private static void writeAuthority(FriendlyByteBuf buf, ControlAuthorityProjection authority) {

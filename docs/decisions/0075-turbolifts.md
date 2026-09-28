@@ -5,7 +5,15 @@
 - **Owning issue:** #281 (USS Cosco program: fast deck transit)
 - **Verification:** `TurboliftGatewayTest` (the fake ship world's real locator, frame, block and
   proximity ports and a real `ComponentRegistry`), `ClientAssetCompletenessTest`, every
-  `./gradlew build`. A live ride between the Cosco's two bridges is part of the Cosco live run.
+  `./gradlew build`.
+  **Live, 2026-09-28** — `verification/cosco-program-tour/capture.sh` (PASS, all nine checks), in a
+  real development client on the Endeavour:
+  - Two pads were set into her deck with `/setblock`, and their car panel listed both.
+  - A ride to engineering landed the player 0.00 m from the pad's centre, and the ride back landed
+    them 0.00 m from the bridge pad.
+  - A ride taken with her under way at 31.4 m/s landed the rider 0.00 m from the aft pad in her own
+    frame.
+  The run was filmed. A ride between the Cosco's two bridges is still part of the Cosco live run.
 
 ## Context
 
@@ -43,8 +51,9 @@ cached, and nothing runs per tick.
 from 1 at the highest, as a starship numbers them.
 - A pad placed from an anvil-renamed item keeps that name (block-entity NBT, cut to 40 characters),
   and its stop is shown as "Deck N · <name>".
-- An unnamed pad is told apart from the others on its deck by where it sits among them: Fore (−Z),
-  Aft, Port (+X, ADR-0062), Starboard or Midships.
+- An unnamed pad is told apart from the others on its deck by where it sits among them: Fore (+Z,
+  the bow), Aft, Port (+X), Starboard or Midships. Both axes follow ADR-0062. The first cut called
+  −Z Fore. The Cosco feature tour's live ride found the Endeavour's bridge pad labelled "Aft".
 - Duplicate labels get an ordinal.
 - A car lists at most 64 stops (two pages). On a larger ship it keeps its own pad and the pads
   nearest its own deck.
@@ -68,6 +77,12 @@ Only then is the destination's top face carried through the ship's live frame
 (`ShipFrame.toWorld`). The platform moves that one player there with `teleportTo`, on the server
 thread. No position ever comes from a client. Each refusal has its own message.
 
+The arrival also carries the same point in her own frame, `TurboliftRide.Arrived.shipFeet`. A
+world point is hers only on the tick the server decides it: a ship under way has carried her pad
+past it by the time the move reaches the rider's client. When her artificial gravity holds the
+rider there, ADR-0079's hook sends that point with their gravity state, and their client lands them
+on it.
+
 **D4. No power, for now.** A pad draws nothing. Turbolifts are how a crew reaches a damaged
 section, so a lift that stops when the power it is meant to help restore is lost would make repair
 harder, not more interesting. Damage still takes a pad out of service. A powered variant is a
@@ -84,6 +99,9 @@ the identity `shipOwningPlacedBlock` already answers with). No Valkyrien Skies t
   them by using one. A single pad says it is the only stop.
 - A ship that has flown, turned or rolled since the panel opened still delivers the rider onto the
   pad, because the world point is computed at the press.
+- A ship still flying during the ride lands a rider her gravity holds on the pad exactly, from the
+  ship-frame point. A rider she does not hold lands where the world point was, carried on by VS's own
+  dragging.
 - A destroyed pad disappears from every panel. A ride to one that was listed a moment ago says it
   is damaged, not that it never existed.
 - The cooldown is per rider, and the remembered riders are bounded (256; stale entries dropped).

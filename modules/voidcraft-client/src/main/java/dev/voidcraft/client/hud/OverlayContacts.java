@@ -78,6 +78,7 @@ public record OverlayContacts(List<OverlayContact> contacts, ContactPlot.Jamming
         Optional<DisclosedValue.Vector> velocity = vectorOf(contact, KnowledgeField.ESTIMATED_VELOCITY);
         Optional<DisclosedValue.Bucket> bearing = bucketOf(contact, KnowledgeField.BEARING);
         Optional<DisclosedValue.Bucket> range = bucketOf(contact, KnowledgeField.RANGE_BAND);
+        Optional<DisclosedValue.Bucket> size = bucketOf(contact, KnowledgeField.SIZE_BAND);
         Optional<IffRelation> relation = bucketOf(contact, KnowledgeField.IFF_RELATION).flatMap(IffRelation::of);
         int band = progress.map(ScanProgressProjection::uncertaintyBand).orElseGet(() ->
                 ScanProgressProjection.uncertaintyBandOf(contact.tier(), contact.confidence(),
@@ -110,7 +111,9 @@ public record OverlayContacts(List<OverlayContact> contacts, ContactPlot.Jamming
                 lockState,
                 lockState.isPresent() ? lock.get().progressPermille() : 0,
                 selected,
-                priorityOf(selected, lockState, relation));
+                priorityOf(selected, lockState, relation),
+                size.map(DisclosedValue.Bucket::index).orElse(0),
+                size.map(DisclosedValue.Bucket::bucketCount).orElse(0));
     }
 
     /** The issue's order: selected, then locked, then hostile, then unknown, then the rest. */
