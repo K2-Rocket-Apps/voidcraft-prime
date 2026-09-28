@@ -316,6 +316,17 @@ final class CascadeCombat {
         bus.register(new EwarModeHandler(harness.registry, new ComponentCommands(harness.registry)));
         bus.register(new TargetReleaseHandler(
                 ObserverDirectory.ofLedger(harness.knowledge), harness.targetDesignations));
+        // ADR-0071's two whole-armament kinds, composed as the live server composes them; the cascade
+        // itself fires single mounts, as it always has.
+        dev.voidcraft.domain.firecontrol.WeaponBankIndex weaponBanks =
+                new dev.voidcraft.domain.firecontrol.WeaponBankIndex(harness.registry);
+        harness.registry.addCommitListener(weaponBanks);
+        bus.register(new dev.voidcraft.domain.station.WeaponBankFireHandler(harness.registry, weaponBanks,
+                harness.weapons, harness.launchers,
+                dev.voidcraft.domain.firecontrol.SeatAim.of(ObserverDirectory.ofLedger(harness.knowledge),
+                        harness.targetDesignations, harness.targetSolutions, harness.world.state()),
+                harness.world.state(), harness.world.blocks(), dev.voidcraft.domain.station.BankFireObserver.NONE));
+        bus.register(new dev.voidcraft.domain.station.PointDefenseModeAllHandler(harness.registry, pointDefense));
         // ADR-0072's two handlers, over a tractor system this cascade never engages: the hull carries no
         // emitter, so every tractor command would be refused at stage 9 exactly as it is live.
         dev.voidcraft.domain.tractor.TractorSystem tractors = new dev.voidcraft.domain.tractor.TractorSystem(

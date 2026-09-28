@@ -45,8 +45,15 @@ buttons.
 **Overflow.** A list with more lines than its box shows `+N more`.
 
 **Commands.** Every button submits a command through ADR-0018's pipeline. Issue #162 added no
-command kind; the shield colour control (below) submits the one kind added since,
-`voidcraft:shield.set_colour`.
+command kind; the shield colour control (below) submits `voidcraft:shield.set_colour`, and the
+Banks page (below, [ADR-0071](decisions/0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md))
+submits `voidcraft:weapon.request_bank_fire` and `voidcraft:pointdefense.set_mode_all`.
+
+**Pages.** The view selector on the designation row (the Plot button's place) steps what shows over
+the section boxes: **Sections → Plot → Banks**, then back to Sections. Its label names the page a
+press shows next, and its tooltip names the page showing. Choosing a page sends nothing to the
+server. The pages are `TacticalPage`'s constants in order, so the tractor beams' Tractor view
+(Issue #276) is one more constant after Banks.
 
 ## Where every value comes from
 
@@ -131,6 +138,75 @@ widest label needs in Minecraft's own font (a label wider than its button scroll
 how Launch once lost its first letter); `TacticalConsolePanelTest` measures each label against its key
 with the glyph widths of the game's own `ascii.png` (`VanillaFontWidths`).
 
+## Weapon banks
+
+Issue #272 ([ADR-0071](decisions/0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md)) groups
+every weapon mount into a **bank**: its family (PHASERS, BEAMS, SPINAL, TUBES) and the side it faces
+(BOW `+Z`, AFT `-Z`, PORT `+X`, STBD `-X`, DORSAL `+Y`, VENTRAL `-Y`, by the dominant axis of the
+mount's facing, as ADR-0062 names the sides). The Banks page fires them.
+
+```
+┌ Tactical console   Condition ! CAUTION ────────────────────────────────── [Shields: BLUE ▸] ─┐
+│ Port ! overcharge stress                                                    (alert band)    │
+│ Target  TARGET #7 hostile                     LOCK LOCKED · quality 82% good                 │
+│         +1 lock(s) held on other contacts                                                    │
+│ [   FIRE ALL BEARING   ][  TORPEDO SALVO  ][ PD AUTO ][ PD OFF ]                              │
+│ Last  6 FIRED, 4 HIT · 2 NOT BEARING · 1 OWN HULL IN LINE                                     │
+│ Weapon banks              Ready    Bear  Status                 │ Mounts +2 more     [1/2 ▸] │
+│ C PORT PHASERS            4/4      > 4   READY          [FIRE] │ C W12 phsr  READY    [FIRE] │
+│ S STBD PHASERS            4/4      ! 0   ! NOT BEARING  [FIRE] │ C W13 phsr  READY    [FIRE] │
+│ C BOW TUBES               !! 0/2   > 2   ! RELOADING 9s [FIRE] │ S W1 beam   ! NOT BEARING [FIRE]│
+│ C VENTRAL SPINAL          1/1      ! 0   ! NOT BEARING  [FIRE] │ C L3 torp   ! MAG EMPTY  [FIRE] │
+│ [Next target] [Release] [Sections] [View]      │ [Fire W1][▸][All][Launch L1][▸][off][auto][man]│
+└──────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Target.** The top rows say what this seat has designated and the lock on it, from its own Science
+report, exactly as the view's read-out does; range and bearing are left to the sections and the view.
+
+**Whole-ship keys.** **FIRE ALL BEARING** fires every energy mount whose arc holds the target;
+**TORPEDO SALVO** launches from every tube within 45° of it. Both need a designation: without one
+they are greyed and say so. **PD AUTO** and **PD OFF** set every point-defense mount on the ship.
+
+**The answer row** (`Last`) is the server's answer to this seat's newest press: its last bank fire,
+counted per reason — `FIRED`, `HIT`, `NOT BEARING`, `COOLING`, `RELOADING`, `NO POWER`,
+`OWN HULL IN LINE`, `OFFLINE`, `HELD (salvo limit)`, `NO TARGET` — or, when a Fire or Launch key on
+the command bar was answered after it, that answer, as the firing-feedback line words it.
+
+**Bank rows.** One per bank the hull has: the class glyph of its largest mount (`L`, `S`, `C`), its
+name, ready mounts over mounts, how many bear on the target (`–` with none designated), and one word:
+
+| Word | Means |
+|---|---|
+| `READY` | a mount of the bank would fire now: at the target if one is designated, along its facing if not |
+| `NOT BEARING` | a target is designated and no mount's arc holds it |
+| `COOLING 3s` | the mounts are cycling or recharging; the soonest is ready in 3 s |
+| `RELOADING 9s` | the tubes' magazines are empty; the soonest round is 9 s away |
+| `NO POWER` | the capacitors are charging on less than they asked for, or on nothing |
+| `OVERHEATED` / `OFFLINE` | too hot to fire / destroyed, disabled or unusable |
+
+A bank's **FIRE** key is live exactly when its word is `READY`; a greyed key's tooltip says why. It
+fires the bank at the seat's target when one is designated (the mounts that bear) and along the
+mounts' facings when none is. Tubes always need a target.
+
+**Mount list.** Every mount the readiness report carried, bearing ones first, eight to a page, each
+with its own key: it fires that one mount as a one-mount bank fire, so it is planned, aimed and
+interlocked exactly as its bank would be. The list's keys reach W64 and L16; a mount numbered beyond
+that is fired with its bank.
+
+**Nothing is fired through the ship's own hull.** Every bank fire, and every phaser array press,
+traces the shot's line through the firing ship's own blocks first and refuses it as
+`OWN HULL IN LINE` when it meets one — or when the line cannot be read. A torpedo's line is traced
+only out of the tube: a guided round that later turns is not path-planned around its own ship.
+
+**Where the aim comes from.** Nothing on this page sends a point or a direction. A phaser array and
+every bank key are aimed by the server at this seat's own designation, as this seat's sensors
+believe it lies; a seat cannot aim at another seat's designation.
+
+**Button ids** (pinned by `TacticalButtonIdTest`): `-1..-64` fire weapon slot W1..W64, `-65..-80`
+launch from L1..L16, `-81..-104` fire bank 0..23, `-105` fire all bearing, `-106` torpedo salvo,
+`-107` point defense auto on every mount, `-108` off on every mount.
+
 ## Firing feedback
 
 The line under the weapons table (`»`) is the server's answer to this seat's last fire or launch
@@ -214,7 +290,8 @@ player looking at it ([ADR-0063 D13](decisions/0063-shield-balance-impact-locali
 
 | Control or value | Why | Follow-up |
 |---|---|---|
-| Setting a point-defense mount other than slot 1 | Only the primary point-defense mount's mode is wired | #211 |
+| Setting one point-defense mount other than slot 1 | The command bar's mode keys set the primary mount; the Banks page sets every mount at once | #211 |
+| Firing a mount numbered beyond W64 or L16 from the mount list | A container button id is one signed byte; such a mount is fired with its bank | — |
 | Numeric shield allocation weights | These are `POWER`-domain detail and belong on Engineering (ADR-0047 D3); Tactical is shown whether each region is fed | — |
 | An engaged seat inside ADR-0003 p95 at the widest | The Science report re-sends its whole knowledge set on each structural change | #210 |
 

@@ -169,7 +169,12 @@ public final class ProductionMaterialCatalog {
                 "launcher_magazine_light",
                 "launcher_magazine_capital",
                 "pointdefense_mount_light",
-                "pointdefense_mount_capital")) {
+                "pointdefense_mount_capital",
+                // Issue #272's phaser array, in all three classes: a weapon mount like its
+                // neighbours, priced as one.
+                "phaser_array",
+                "phaser_array_light",
+                "phaser_array_capital")) {
             catalog.register(new BlockTypeId("voidcraft", path), system);
         }
         // A hull camera carries a 100-point component health record and remains physically

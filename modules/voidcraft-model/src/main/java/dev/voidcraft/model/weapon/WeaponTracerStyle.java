@@ -254,8 +254,18 @@ public record WeaponTracerStyle(
         return switch (kind) {
             case BEAM -> beamDefaults();
             case SPINAL -> spinalDefaults();
+            case PHASER_ARRAY -> PHASER;
         };
     }
+
+    /**
+     * The phaser array's style (Issue #272, ADR-0071): a white-hot core inside a golden-amber glow,
+     * thinner than the turret's and a touch longer-lived, so a volley from a bank of arrays reads as
+     * several bright golden strokes rather than the turret's thick red bar or the spinal's orange
+     * bloom. The colour is the kind's identity at range (see {@link #distantColorArgb()}), so it is
+     * chosen away from both: gold against red and orange.
+     */
+    public static final WeaponTracerStyle PHASER = phaserDefaults();
 
     /**
      * The style for a weapon-kind ordinal straight off the wire.
@@ -306,6 +316,19 @@ public record WeaponTracerStyle(
         return new WeaponTracerStyle(
                 WeaponKind.SPINAL, 0.16, 0.62, 1.4, 2.6, 20L, 9L,
                 0xFFFFF6E8, 0xFFFF8A2A, 1.0, 0.6, 128.0, 20);
+    }
+
+    /**
+     * A phaser array's discharge: see {@link #PHASER}. Burns 0.8 s — longer than the turret's 0.7 s,
+     * because an array's shot is a sweep along its emitter strip rather than a bolt — but still
+     * shorter than the array's own 24-tick cycle, so one array never has two beams up at once.
+     *
+     * @return the phaser array style
+     */
+    public static WeaponTracerStyle phaserDefaults() {
+        return new WeaponTracerStyle(
+                WeaponKind.PHASER_ARRAY, 0.06, 0.26, 0.5, 1.0, 16L, 6L,
+                0xFFFFF8E6, 0xFFFFC23A, 1.0, 0.55, 64.0, 10);
     }
 
     private static void requirePositive(double value, String name) {

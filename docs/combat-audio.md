@@ -22,6 +22,7 @@ sound system beside it.
 | `PROJECTILE_IMPACT` | `voidcraft:combat.projectile_impact` | a committed `IMPACT` | the impact point |
 | `EXPLOSION` | `voidcraft:combat.explosion` | a committed `IMPACT` (after the strike) or `INTERCEPT` | the event point |
 | `THRUSTER_LOOP` | `voidcraft:combat.thruster_loop` | a ship's authoritative exhaust is non-empty | the centre of the burn |
+| `PHASER_FIRE` | `voidcraft:combat.phaser_fire` | a resolved phaser array fire attempt, hit or miss ([ADR-0071](decisions/0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md)) | the muzzle |
 
 ### The tractor beam's cues
 
@@ -120,17 +121,18 @@ torpedo that hits during a point-defense barrage and is refused its `EXPLOSION` 
 | `TORPEDO_LAUNCH` | 2 | 3 | 32 |
 | `PROJECTILE_IMPACT` | 2 | 3 | 12 |
 | `EXPLOSION` | 1 | 3 | 48 |
+| `PHASER_FIRE` | 3 | 5 | 14 |
 | `TRACTOR_ENGAGE` | 1 | 2 | 16 |
 | `TRACTOR_BREAK` | 1 | 2 | 20 |
 
-The worst case is therefore the sum of the concurrent column, **26 one-shots**, plus at most
+The worst case is therefore the sum of the concurrent column, **31 one-shots**, plus at most
 `ThrusterLoopController.MAX_LOOPS` (**6**) engine loops and `TractorLoopController.MAX_LOOPS` (**4**)
-tractor hums: **36 voices**, however hard the server is pushing. The Issue #168 cues alone were 22
+tractor hums: **41 voices**, however hard the server is pushing. The Issue #168 cues alone were 22
 one-shots and 28 voices. `CueRateLimiterTest.sustainedFireHoldsConcurrencyAtTheBudget` exercises it:
 sixty plays per tick of every one-shot at once for 400 ticks, and the peak is held at the budget
 (the eight Issue #168 cues measured 168 000 plays demanded, 575 admitted, and a peak of
-**22 concurrent one-shots**; the test sums the budget from the table, so the two tractor rows are in
-it). Read that for what it is: a **synthetic flood** of every cue, not point-defense
+**22 concurrent one-shots**; the test sums the budget from the table, so the phaser and tractor rows
+are in it). Read that for what it is: a **synthetic flood** of every cue, not point-defense
 fire (that cue is not shipped), and the peak equals the budget because the limiter enforces the budget
 — it shows the limiter's bookkeeping is right and how hard it refuses, not an independently observed
 sound count. The ceiling is in client ticks, so a lagging client can briefly overlap by about a voice.

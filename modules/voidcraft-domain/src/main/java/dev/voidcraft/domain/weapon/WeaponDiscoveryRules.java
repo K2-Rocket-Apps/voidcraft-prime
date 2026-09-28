@@ -117,6 +117,15 @@ public final class WeaponDiscoveryRules {
                 WeaponTypes.SPINAL_MOUNT,
                 TOPICS,
                 (sample, grade) -> discover(sample, WeaponTypes.SPINAL_MOUNT, WeaponKind.SPINAL, grade));
+        // Issue #272: the phaser array, in all three classes, off the same block shape. Its facing
+        // is the centre of its arc, exactly as a turret's facing is the centre of its tolerance.
+        GradedBlocks.register(
+                catalog,
+                WeaponTypes.PHASER_ARRAY_BLOCK,
+                WeaponTypes.PHASER_ARRAY_GRADES,
+                WeaponTypes.PHASER_ARRAY,
+                TOPICS,
+                (sample, grade) -> discover(sample, WeaponTypes.PHASER_ARRAY, WeaponKind.PHASER_ARRAY, grade));
     }
 
     /**
@@ -170,6 +179,7 @@ public final class WeaponDiscoveryRules {
      */
     public static boolean isWeaponMountBlock(BlockTypeId block) {
         return GradedBlocks.isVariantOf(block, WeaponTypes.BEAM_MOUNT_BLOCK, WeaponTypes.BEAM_GRADES)
-                || GradedBlocks.isVariantOf(block, WeaponTypes.SPINAL_MOUNT_BLOCK, WeaponTypes.SPINAL_GRADES);
+                || GradedBlocks.isVariantOf(block, WeaponTypes.SPINAL_MOUNT_BLOCK, WeaponTypes.SPINAL_GRADES)
+                || GradedBlocks.isVariantOf(block, WeaponTypes.PHASER_ARRAY_BLOCK, WeaponTypes.PHASER_ARRAY_GRADES);
     }
 }

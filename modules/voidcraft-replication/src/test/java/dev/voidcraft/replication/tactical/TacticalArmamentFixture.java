@@ -120,13 +120,23 @@ final class TacticalArmamentFixture {
     }
 
     ComponentRecord weapon(ShipKey ship, WeaponKind kind, WeaponState state) {
-        ComponentTypeId type = kind == WeaponKind.BEAM ? WeaponTypes.BEAM_MOUNT : WeaponTypes.SPINAL_MOUNT;
-        return register(ship, type, FORWARD,
+        return weapon(ship, kind, state, FORWARD);
+    }
+
+    /** A weapon mount of any kind facing one ship-local direction (Issue #272's banks and bearings). */
+    ComponentRecord weapon(ShipKey ship, WeaponKind kind, WeaponState state, ModelVector forward) {
+        ComponentTypeId type = WeaponTypes.typeOf(kind);
+        return register(ship, type, forward,
                 new WeaponExtension(type, kind, FREQUENCY_DECI_GHZ, state));
     }
 
     ComponentRecord launcher(ShipKey ship, MunitionKind kind, LauncherState state) {
-        return register(ship, LauncherTypes.LAUNCHER_MOUNT, FORWARD,
+        return launcher(ship, kind, state, FORWARD);
+    }
+
+    /** A launcher facing one ship-local direction. */
+    ComponentRecord launcher(ShipKey ship, MunitionKind kind, LauncherState state, ModelVector forward) {
+        return register(ship, LauncherTypes.LAUNCHER_MOUNT, forward,
                 new LauncherExtension(LauncherTypes.LAUNCHER_MOUNT, kind, state));
     }
 

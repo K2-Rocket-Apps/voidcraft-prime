@@ -33,6 +33,7 @@ freshly placed.
 |---|---|---|---|
 | **Every component: health** | 60 | 100 | 250 |
 | Beam mount (`beam_mount`) | shot 150, capacitor 600, charge 120 W, reach 96, cycle 20 | shot 250, capacitor 1,000, charge 200 W, reach 128, cycle 20 | shot 625, capacitor 2,500, charge 500 W, reach 192, cycle 24, arc 8° |
+| Phaser array (`phaser_array`, [ADR-0071](decisions/0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md)) | shot 120, capacitor 480, charge 96 W, reach 96, cycle 24, arc 30° | shot 200, capacitor 800, charge 160 W, reach 128, cycle 24, arc 45° | shot 500, capacitor 2,000, charge 400 W, reach 192, cycle 28, arc 60°, heat 70/shot, thresholds 150/240/330 |
 | Spinal mount (`spinal_mount`) | — (too large for a light hull) | shot 4,000, charge 400 W, reach 256, cycle 100 | shot 12,000, charge 1,200 W, reach 320, cycle 140, heat thresholds 720/1,200/1,680 |
 | Launcher (`launcher_mount`) | missile rack: missiles only, 120 W | torpedo 400 W or missile 200 W | heavy torpedo tube: heavy torpedoes only (3,200 energy, radius 6), 900 W |
 | Magazine (`launcher_magazine`) | 2 torpedoes or 6 missiles | 4 torpedoes or 12 missiles | 6 torpedoes or 18 missiles, reload ×0.8 |

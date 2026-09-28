@@ -323,3 +323,8 @@ place against the seeded source with the targeted Gradle tests and failed as nam
   Tactical station commands (`TractorPresets`, `/voidcraftdev tractor`) and reads them with `inspect
   tractor`. The beam packet, renderer and audio playback (T5) are
   [ADR-0073](0073-tractor-beam-presentation.md)'s.
+- Both of T4's prerequisites from #272 now exist
+  ([ADR-0071](0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md)). The view selector is
+  `TacticalPage`, stepping Sections → Plot → Banks, and T4 appends `TRACTOR` after `BANKS`.
+  `TacticalReadinessCodec.VERSION` is 2, so T4's tractor rows make it 3. Tactical button ids
+  `-109..-128` are unassigned for T4's keys.

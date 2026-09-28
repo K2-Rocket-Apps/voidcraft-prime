@@ -1068,7 +1068,20 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new ShieldFrequencyHandler(shieldPower));
         stationBus.register(new ShieldReinforcementHandler(shieldPower));
         stationBus.register(new ShieldColourHandler(shieldPower));
-        stationBus.register(new WeaponFireHandler(registry, weapons, fireResultLedger));
+        // ADR-0071: a phaser array, and every mount a bank fire names, is aimed on the server at the
+        // pressing seat's own designation, never at anything a client sent.
+        dev.voidcraft.domain.firecontrol.SeatAim seatAim = dev.voidcraft.domain.firecontrol.SeatAim.of(
+                ObserverDirectory.ofLedger(knowledge), targetDesignations, targetSolutions, ships.state());
+        stationBus.register(new WeaponFireHandler(registry, weapons, fireResultLedger, seatAim));
+        // ADR-0071: every ship's weapon banks, kept by the registry's own commit events, so a bank fire
+        // and the readiness report never walk a hull's components to find the port phasers.
+        dev.voidcraft.domain.firecontrol.WeaponBankIndex weaponBanks =
+                new dev.voidcraft.domain.firecontrol.WeaponBankIndex(registry);
+        registry.addCommitListener(weaponBanks);
+        ships.lifecycle().addLifecycleListener(weaponBanks);
+        stationBus.register(new dev.voidcraft.domain.station.WeaponBankFireHandler(registry, weaponBanks, weapons,
+                launchers, seatAim, ships.state(), ships.blocks(), fireResultLedger));
+        stationBus.register(new dev.voidcraft.domain.station.PointDefenseModeAllHandler(registry, pointDefense));
         stationBus.register(new LauncherFireHandler(registry, launchers, fireResultLedger));
         stationBus.register(new PointDefenseModeHandler(registry, pointDefense));
         stationBus.register(new SensorModeHandler(registry, new ComponentCommands(registry)));
@@ -1204,7 +1217,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 server, ships, stationProtocol, bridgeAlerts, helm, registry, reactors, stations,
                 shields, hazards, repairs, shieldPower, allocation, shipSystems,
                 Optional.of(decompression), breachCells, Optional.of(shipConditions),
-                Optional.of(navigableContacts));
+                Optional.of(navigableContacts), seatAim);
         // Issue #161: the typed ship alerts, aggregated before they are projected, routed by the
         // station permission table, and delivered to seated crew and to crew standing aboard.
         ShipAlertReplicationHook shipAlertReplication = new ShipAlertReplicationHook(

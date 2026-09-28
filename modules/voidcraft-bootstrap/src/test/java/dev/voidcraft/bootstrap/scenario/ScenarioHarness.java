@@ -332,6 +332,7 @@ final class ScenarioHarness {
     final ScenarioSystems systems;
     /** ADR-0067: what became of each seat's presses, wired exactly as VoidcraftBootstrap wires it. */
     final dev.voidcraft.domain.firecontrol.FireResultLedger fireResults;
+    final dev.voidcraft.domain.firecontrol.WeaponBankIndex weaponBanks;
 
     /** Every drain answer, oldest first. */
     final List<CommandAcknowledgement> drained = new ArrayList<>();
@@ -605,9 +606,19 @@ final class ScenarioHarness {
         damage.addOutcomeObserver(fireResults);
         projectiles.addEffectHook(fireResults);
         pointDefense.addEffectHook(fireResults);
-        stationBus.register(new WeaponFireHandler(registry, weapons, fireResults));
+        // As VoidcraftBootstrap composes them (ADR-0071): a phaser array and a bank fire are aimed at the
+        // pressing seat's own designation, and the banks are kept by the registry's commit events.
+        dev.voidcraft.domain.firecontrol.SeatAim seatAim = dev.voidcraft.domain.firecontrol.SeatAim.of(
+                ObserverDirectory.ofLedger(knowledge), targetDesignations, targetSolutions, world.state());
+        stationBus.register(new WeaponFireHandler(registry, weapons, fireResults, seatAim));
         stationBus.register(new LauncherFireHandler(registry, launchers, fireResults));
         stationBus.register(new PointDefenseModeHandler(registry, pointDefense));
+        weaponBanks = new dev.voidcraft.domain.firecontrol.WeaponBankIndex(registry);
+        registry.addCommitListener(weaponBanks);
+        world.lifecycle().addLifecycleListener(weaponBanks);
+        stationBus.register(new dev.voidcraft.domain.station.WeaponBankFireHandler(registry, weaponBanks, weapons,
+                launchers, seatAim, world.state(), world.blocks(), fireResults));
+        stationBus.register(new dev.voidcraft.domain.station.PointDefenseModeAllHandler(registry, pointDefense));
         stationBus.register(new SensorModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetSelectionHandler(
                 ObserverDirectory.ofLedger(knowledge), targetSolutions, targetDesignations));

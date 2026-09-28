@@ -64,7 +64,7 @@ public record CombatCueProfile(
     public static int audibleBlocks(CombatCue cue) {
         Objects.requireNonNull(cue, "cue");
         return switch (cue) {
-            case BEAM_DISCHARGE, BEAM_IMPACT, THRUSTER_LOOP, TRACTOR_ENGAGE, TRACTOR_LOOP -> 48;
+            case BEAM_DISCHARGE, BEAM_IMPACT, THRUSTER_LOOP, PHASER_FIRE, TRACTOR_ENGAGE, TRACTOR_LOOP -> 48;
             case SHIELD_IMPACT -> 32;
             case SHIELD_COLLAPSE, TORPEDO_LAUNCH, PROJECTILE_IMPACT, TRACTOR_BREAK -> 64;
             case EXPLOSION -> 96;
@@ -97,6 +97,9 @@ public record CombatCueProfile(
             case PROJECTILE_IMPACT -> new CombatCueProfile(0.9, 1.0, 12, 2, 3);
             // Sample 2.40 s at pitch 1.0 -> 48 ticks.
             case EXPLOSION -> new CombatCueProfile(1.0, 1.0, 48, 1, 3);
+            // Sample 0.70 s at pitch 1.0 -> 14 ticks. A bank of arrays fires several at once, so it
+            // admits more voices a tick than the single turret does.
+            case PHASER_FIRE -> new CombatCueProfile(0.9, 1.0, 14, 3, 5);
             // Sample 0.80 s at pitch 1.0 -> 16 ticks. One latch per tick is already a fleet's worth.
             case TRACTOR_ENGAGE -> new CombatCueProfile(0.8, 1.0, 16, 1, 2);
             // Sample 1.00 s at pitch 1.0 -> 20 ticks.

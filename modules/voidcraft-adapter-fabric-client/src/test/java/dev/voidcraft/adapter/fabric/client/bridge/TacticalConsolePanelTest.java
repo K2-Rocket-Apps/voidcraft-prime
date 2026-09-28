@@ -23,6 +23,7 @@ import dev.voidcraft.client.sensor.ScienceHudPresentation.LockRow;
 import dev.voidcraft.client.tactical.ShieldColourControl;
 import dev.voidcraft.client.tactical.TacticalConsolePresentation;
 import dev.voidcraft.client.tactical.TacticalConsoleView;
+import dev.voidcraft.client.tactical.TacticalPage;
 import dev.voidcraft.client.tactical.TacticalReading;
 import dev.voidcraft.client.tactical.TacticalSection;
 import dev.voidcraft.contract.bridge.BridgeAlertProjection;
@@ -522,8 +523,9 @@ class TacticalConsolePanelTest {
                 misfits);
         fit(font, TacticalConsolePanel.releaseSlot(), Component.translatable("voidcraft.tactical.release_target"),
                 misfits);
-        for (String key : List.of("voidcraft.tactical.plot.show", "voidcraft.tactical.plot.hide")) {
-            fit(font, TacticalConsolePanel.plotSlot(), Component.translatable(key), misfits);
+        // Issue #272's view selector names the page a press shows next: every page's name, whole.
+        for (TacticalPage page : TacticalPage.values()) {
+            fit(font, TacticalConsolePanel.plotSlot(), Component.translatable(page.nameKey()), misfits);
         }
         for (int zoom = ViewZoom.minimum(); zoom <= ViewZoom.maximum(); zoom = ViewZoom.in(zoom)) {
             fit(font, TacticalConsolePanel.plotSlot(), Component.translatable(OverlayKeys.ZOOM, zoom), misfits);
