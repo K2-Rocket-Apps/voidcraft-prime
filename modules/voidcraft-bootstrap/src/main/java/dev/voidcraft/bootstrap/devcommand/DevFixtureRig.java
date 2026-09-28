@@ -13,6 +13,7 @@ import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.shield.ShieldCommandOrigin;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentExtension;
 import dev.voidcraft.model.ewar.EwarExtension;
@@ -56,6 +57,7 @@ import dev.voidcraft.model.station.StationDescriptor;
 import dev.voidcraft.model.station.StationId;
 import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.tractor.TractorEmitterExtension;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -181,6 +183,14 @@ final class DevFixtureRig {
      * inspectable, but deliberately not wired into the power trunk.
      */
     static final int ORDNANCE_FIXTURE_COMPONENT_COUNT = 5;
+
+    /**
+     * ADR-0072's fixture route: one standard tractor emitter, pointing along the hull's +Z, on the
+     * emitter row's fourth column — directly over the trunk's far conduit, so unlike the ordnance it is
+     * a real attached load, served at NORMAL priority beside the shield emitters. It draws nothing until
+     * a {@code tractor} command engages it.
+     */
+    static final int TRACTOR_FIXTURE_COMPONENT_COUNT = 1;
 
     /**
      * Thrusters that answer any one Helm translation direction (a single mirrored pair), on every
@@ -420,6 +430,9 @@ final class DevFixtureRig {
                     new EwarExtension(EwarTypes.DECOY_LAUNCHER, EwarMode.STANDBY),
                     tick);
 
+            ComponentKey tractor = registerOrdnance(ctx, record, ship, TractorTypes.EMITTER,
+                    anchor.emitter(3), TractorEmitterExtension.initial(TractorTypes.EMITTER), tick);
+
             StationDescriptor engineering = ctx.stations().bind(
                     ship, StationRoles.ENGINEERING, anchor.offset(0, 2, 0), ControlSharing.EXCLUSIVE, tick);
             record.station(engineering.id());
@@ -438,6 +451,7 @@ final class DevFixtureRig {
                     + " power=" + budget.describe()
                     + " launcher=" + launcher + " magazine=" + magazine + " pointDefense=" + pointDefense
                     + " jammer=" + jammer + " decoyLauncher=" + decoyLauncher
+                    + " tractor=" + tractor
                     + " stations=[engineering#" + engineering.id().value()
                     + ",helm#" + helm.id().value() + "]";
         } catch (RuntimeException failure) {

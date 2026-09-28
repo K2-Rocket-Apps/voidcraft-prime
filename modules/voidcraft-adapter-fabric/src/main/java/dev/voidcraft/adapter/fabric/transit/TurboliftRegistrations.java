@@ -36,9 +36,6 @@ import net.minecraft.world.level.material.MapColor;
  */
 public final class TurboliftRegistrations {
 
-    /** The pad's id: {@code voidcraft:turbolift}. */
-    public static final ResourceLocation TURBOLIFT = new ResourceLocation("voidcraft", "turbolift");
-
     /** The most stops a panel shows, which is also the most a client is ever sent. */
     public static final int MAX_BUTTONS = TurboliftStop.MAX_STOPS_PER_CAR;
 
@@ -60,11 +57,12 @@ public final class TurboliftRegistrations {
 
     /** Registers the block, item, block entity type, menu type, and creative-tab entry, once. */
     public static void registerAll() {
-        Registry.register(BuiltInRegistries.BLOCK, TURBOLIFT, TURBOLIFT_BLOCK);
-        Registry.register(BuiltInRegistries.ITEM, TURBOLIFT, new BlockItem(TURBOLIFT_BLOCK, new FabricItemSettings()));
-        padBlockEntityType = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, TURBOLIFT,
+        Registry.register(BuiltInRegistries.BLOCK, TurboliftIds.TURBOLIFT, TURBOLIFT_BLOCK);
+        Registry.register(BuiltInRegistries.ITEM, TurboliftIds.TURBOLIFT,
+                new BlockItem(TURBOLIFT_BLOCK, new FabricItemSettings()));
+        padBlockEntityType = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, TurboliftIds.TURBOLIFT,
                 FabricBlockEntityTypeBuilder.create(TurboliftPadBlockEntity::new, TURBOLIFT_BLOCK).build());
-        menuType = Registry.register(BuiltInRegistries.MENU, TURBOLIFT,
+        menuType = Registry.register(BuiltInRegistries.MENU, TurboliftIds.TURBOLIFT,
                 new ExtendedScreenHandlerType<>(TurboliftMenu::client));
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS)
                 .register(entries -> entries.accept(TURBOLIFT_BLOCK));

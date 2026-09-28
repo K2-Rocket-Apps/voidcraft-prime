@@ -155,6 +155,16 @@ public final class ProjectileClientState {
         timescaleThousandths = thousandths;
     }
 
+    /**
+     * The server's developer simulation timescale as this client last heard it (ADR-0059), for the
+     * other presentation clocks that count server-side Voidcraft ticks — the tractor beam's.
+     *
+     * @return thousandths, {@code 100..1000}; 1000 is 1.0
+     */
+    public static int timescaleThousandths() {
+        return timescaleThousandths;
+    }
+
     /** Returns the clock to 1.0 when the connection that set it ends. */
     public static void resetTimescale() {
         timescaleThousandths = 1000;

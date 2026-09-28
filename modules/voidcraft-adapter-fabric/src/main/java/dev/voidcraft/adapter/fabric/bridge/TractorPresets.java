@@ -1,0 +1,96 @@
+package dev.voidcraft.adapter.fabric.bridge;
+
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.CommandTarget;
+import dev.voidcraft.model.station.SessionKey;
+import dev.voidcraft.model.station.StationCommandKinds;
+import dev.voidcraft.model.station.StationRole;
+import dev.voidcraft.model.tractor.TractorAim;
+import dev.voidcraft.model.tractor.TractorEmitterExtension;
+import dev.voidcraft.model.tractor.TractorMode;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * What a tractor key asks for (ADR-0072 D8, issue #275): the one mapping from a press to a station
+ * envelope that the Tactical console's tractor view (Tractor T4), {@code ScriptedCrew} and any future
+ * crew use, so a person, a script and an AI press the same keys into the same pipeline.
+ *
+ * <p>Hold, Pull and Push aim at the seat's designation when it has one it can still see, and down the
+ * emitter's own axis otherwise (the owner allowed boresight grabs); the choice is the seat's, made
+ * here, and the envelope carries only the choice — never a ship. Whether the designation still
+ * resolves, and whether the seat holds a guiding lock on it, is decided on the server when the engage
+ * is resolved; this only saves a press that could not aim at anything from pretending otherwise.
+ * Release needs no aim.
+ *
+ * <p>Nothing here decides an outcome: the line, the lock, the range, the power and the protection are
+ * all still the server's.
+ */
+public final class TractorPresets {
+
+    /** The ship has no tractor emitter in the slot the key names. */
+    public static final String NO_TRACTOR_EMITTER = "NO_TRACTOR_EMITTER";
+
+    /** How far one strength step moves the setting, in permille. */
+    public static final int STRENGTH_STEP_PERMILLE = 100;
+
+    private TractorPresets() {
+    }
+
+    /**
+     * A mode key for one emitter slot (T1 is slot 1, by component-key order).
+     *
+     * @param source the server's bridge status
+     * @param session the seat's session
+     * @param ship the ship the console is on
+     * @param role the seat's role
+     * @param slot the emitter slot, 1-based
+     * @param mode the mode the key sets
+     * @return the envelope body, or a named refusal
+     */
+    public static TacticalFirePresets.Press mode(
+            BridgeStatusSource source, SessionKey session, ShipKey ship, StationRole role, int slot, TractorMode mode) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(session, "session");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(role, "role");
+        Objects.requireNonNull(mode, "mode");
+        Optional<Long> emitter = source.tractorEmitterComponentKey(ship, slot);
+        if (emitter.isEmpty()) {
+            return new TacticalFirePresets.Refused(NO_TRACTOR_EMITTER);
+        }
+        TractorAim aim = mode.engages() && source.designatedTarget(session, ship, role).isPresent()
+                ? TractorAim.DESIGNATED
+                : TractorAim.BORESIGHT;
+        return new TacticalFirePresets.Submit(
+                StationCommandKinds.TRACTOR_SET_MODE,
+                new CommandTarget.OnComponent(new ComponentKey(emitter.orElseThrow())),
+                new CommandPayload.TractorModePayload(mode, aim));
+    }
+
+    /**
+     * A strength setting for one emitter slot, clamped to the emitter's range.
+     *
+     * @param source the server's bridge status
+     * @param ship the ship the console is on
+     * @param slot the emitter slot, 1-based
+     * @param permille the strength asked for; clamped into 100..1000
+     * @return the envelope body, or a named refusal
+     */
+    public static TacticalFirePresets.Press strength(BridgeStatusSource source, ShipKey ship, int slot, int permille) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(ship, "ship");
+        Optional<Long> emitter = source.tractorEmitterComponentKey(ship, slot);
+        if (emitter.isEmpty()) {
+            return new TacticalFirePresets.Refused(NO_TRACTOR_EMITTER);
+        }
+        int clamped = Math.max(TractorEmitterExtension.MIN_STRENGTH_PERMILLE,
+                Math.min(TractorEmitterExtension.MAX_STRENGTH_PERMILLE, permille));
+        return new TacticalFirePresets.Submit(
+                StationCommandKinds.TRACTOR_SET_STRENGTH,
+                new CommandTarget.OnComponent(new ComponentKey(emitter.orElseThrow())),
+                new CommandPayload.TractorStrengthPayload(clamped));
+    }
+}

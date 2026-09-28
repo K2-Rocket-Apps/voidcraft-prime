@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "facing=north": { "model": "voidcraft:block/tractor_emitter" },
+    "facing=east": { "model": "voidcraft:block/tractor_emitter", "y": 90 },
+    "facing=south": { "model": "voidcraft:block/tractor_emitter", "y": 180 },
+    "facing=west": { "model": "voidcraft:block/tractor_emitter", "y": 270 },
+    "facing=up": { "model": "voidcraft:block/tractor_emitter", "x": 270 },
+    "facing=down": { "model": "voidcraft:block/tractor_emitter", "x": 90 }
+  }
+}

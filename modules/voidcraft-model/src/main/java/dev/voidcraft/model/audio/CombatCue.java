@@ -19,6 +19,10 @@ import java.util.Objects;
  * registry {@code AGENTS.md} prohibits. They join this enum in the change that gives them a call
  * site.
  *
+ * <p>The tractor beam's three cues (ADR-0072, issue #274) were registered one change before their
+ * call site, which the tractor beam packet's receiver (ADR-0073, issue #277) now is: the latch and
+ * the break play from {@code TractorBeamClientNetworking}, the hum from {@code TractorLoopClient}.
+ *
  * <p>Nothing here names a Minecraft type: the enum is plain data so the model, the presentation
  * module, and the registration module can all agree on it.
  */
@@ -46,7 +50,16 @@ public enum CombatCue {
     EXPLOSION("combat.explosion", false),
 
     /** A ship's engine burn, sustained for as long as the server says it is applying thrust. */
-    THRUSTER_LOOP("combat.thruster_loop", true);
+    THRUSTER_LOOP("combat.thruster_loop", true),
+
+    /** A tractor beam latching onto a hull. */
+    TRACTOR_ENGAGE("combat.tractor_engage", false),
+
+    /** A latched tractor beam's hum, sustained for as long as the server says the beam holds. */
+    TRACTOR_LOOP("combat.tractor_loop", true),
+
+    /** A tractor beam breaking — never a crew's own release, which is not an event to alarm anyone with. */
+    TRACTOR_BREAK("combat.tractor_break", false);
 
     private final String eventPath;
     private final boolean looping;
@@ -69,7 +82,7 @@ public enum CombatCue {
      * Whether this cue is a sustained loop that something must start and stop, rather than a
      * one-shot that plays itself out.
      *
-     * @return true only for the engine burn
+     * @return true only for the engine burn and the tractor beam's hum
      */
     public boolean looping() {
         return looping;

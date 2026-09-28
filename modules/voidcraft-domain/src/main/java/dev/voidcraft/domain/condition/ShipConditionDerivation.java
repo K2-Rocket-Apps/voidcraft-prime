@@ -70,6 +70,12 @@ public final class ShipConditionDerivation {
     /** The most causes one kind contributes; a kind's book keeps 32 and counts the rest. */
     public static final int SUBJECTS_PER_KIND = 64;
 
+    /**
+     * ADR-0072 D10: a hull held by a tractor beam is a caution, and a warning once the beam holding it
+     * hardest has passed half its strain limit — the point at which the hull is fighting it.
+     */
+    public static final double TRACTOR_HELD_WARNING_STRAIN = 0.5;
+
     private static final double FACE_DOWN_FRACTION = 0.01;
     private static final double FACE_LOW_FRACTION = 0.25;
 
@@ -103,6 +109,10 @@ public final class ShipConditionDerivation {
             causes.add(new ShipAlertCondition(ShipAlertKind.WEAPON_OVERHEATED,
                     Optional.of(ShipAlertSubject.component(weapon)), AlertLevel.WARNING));
         }
+        // Never names the ship holding the beam: which hull that is, is a sensor answer (ADR-0031).
+        inputs.tractorHeldStrain().ifPresent(strain -> causes.add(new ShipAlertCondition(
+                ShipAlertKind.TRACTOR_HELD, Optional.empty(),
+                strain >= TRACTOR_HELD_WARNING_STRAIN ? AlertLevel.WARNING : AlertLevel.CAUTION)));
         if (inputs.jamming() != InterferenceBand.NONE) {
             causes.add(new ShipAlertCondition(ShipAlertKind.JAMMING_DETECTED, Optional.empty(),
                     inputs.jamming() == InterferenceBand.LIGHT ? AlertLevel.CAUTION : AlertLevel.WARNING));
@@ -299,6 +309,8 @@ public final class ShipConditionDerivation {
      * @param destroyedBlocks the cells of destroyed blocks still owed a rebuild
      * @param overheatedWeapons weapon mounts at tripping heat
      * @param jamming the interference band against the ship's own suite
+     * @param tractorHeldStrain the strain, as a fraction of its limit, of the tractor beam holding this
+     *     hull hardest; empty when no beam holds it
      */
     public record Inputs(
             ShipKey ship,
@@ -314,7 +326,8 @@ public final class ShipConditionDerivation {
             Optional<ReactorThermalView> reactors,
             List<BlockCell> destroyedBlocks,
             List<ComponentKey> overheatedWeapons,
-            InterferenceBand jamming) {
+            InterferenceBand jamming,
+            Optional<Double> tractorHeldStrain) {
 
         public Inputs {
             Objects.requireNonNull(ship, "ship");
@@ -329,9 +342,32 @@ public final class ShipConditionDerivation {
             destroyedBlocks = List.copyOf(Objects.requireNonNull(destroyedBlocks, "destroyedBlocks"));
             overheatedWeapons = List.copyOf(Objects.requireNonNull(overheatedWeapons, "overheatedWeapons"));
             Objects.requireNonNull(jamming, "jamming");
+            Objects.requireNonNull(tractorHeldStrain, "tractorHeldStrain");
             if (breachCount < breachCells.size()) {
                 throw new IllegalArgumentException("breach count must cover the listed cells");
             }
+        }
+
+        /**
+         * The inputs of a ship no tractor beam holds: every input before ADR-0072.
+         */
+        public Inputs(
+                ShipKey ship,
+                long tick,
+                BridgeAlertView bridge,
+                Optional<PropulsionSolution> propulsion,
+                Map<SystemFamily, ComponentConditionLedger.FamilyCondition> families,
+                Optional<PowerAllocationView> allocation,
+                Function<ComponentKey, Optional<ComponentRecord>> components,
+                List<BlockCell> breachCells,
+                int breachCount,
+                Optional<ShieldPowerView> shields,
+                Optional<ReactorThermalView> reactors,
+                List<BlockCell> destroyedBlocks,
+                List<ComponentKey> overheatedWeapons,
+                InterferenceBand jamming) {
+            this(ship, tick, bridge, propulsion, families, allocation, components, breachCells, breachCount, shields,
+                    reactors, destroyedBlocks, overheatedWeapons, jamming, Optional.empty());
         }
 
         /**

@@ -137,6 +137,8 @@ public final class ProductionMaterialCatalog {
                 "launcher_mount",
                 "launcher_magazine",
                 "pointdefense_mount",
+                // ADR-0072: the tractor emitter is equipment like a weapon mount, priced the same.
+                "tractor_emitter",
                 // Issue #271's class variants of every family above. A variant is the same
                 // machine built smaller or larger, so its block takes the material its standard
                 // block does: the class shows up in the component's hit points, not in the block

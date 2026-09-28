@@ -210,6 +210,43 @@ class ShipAlertFeedTest {
     }
 
     @Test
+    @DisplayName("a tractor beam that breaks on a fault raises TRACTOR_LOST on its source, naming only its emitter")
+    void aFaultedTractorEndRaisesTractorLost() {
+        dev.voidcraft.model.component.ComponentKey emitter = new dev.voidcraft.model.component.ComponentKey(77L);
+        feed.onTractorEvent(tractorEnd(emitter, dev.voidcraft.model.tractor.TractorFaultCode.OVERSTRAINED));
+
+        ShipAlert lost = only(alerts.view(OWN, TICK), ShipAlertKind.TRACTOR_LOST);
+        assertEquals(Optional.of(dev.voidcraft.model.alert.ShipAlertSubject.component(emitter)), lost.subject());
+        assertEquals(AlertLevel.WARNING, lost.level());
+        assertEquals(ShipAlertView.nominal(), alerts.view(OTHER, TICK), "the ship it held is not told this way");
+    }
+
+    @Test
+    @DisplayName("a crew release, a completed push, a latch and a refused engage raise no TRACTOR_LOST")
+    void deliberateEndsAndOtherTransitionsRaiseNothing() {
+        dev.voidcraft.model.component.ComponentKey emitter = new dev.voidcraft.model.component.ComponentKey(77L);
+        feed.onTractorEvent(tractorEnd(emitter, dev.voidcraft.model.tractor.TractorFaultCode.RELEASED_BY_CREW));
+        feed.onTractorEvent(tractorEnd(emitter, dev.voidcraft.model.tractor.TractorFaultCode.PUSHED_CLEAR));
+        feed.onTractorEvent(new dev.voidcraft.domain.tractor.TractorLinkHook.Event(
+                dev.voidcraft.domain.tractor.TractorLinkHook.Kind.LATCHED, 3L, OWN, emitter, Optional.of(OTHER),
+                dev.voidcraft.model.tractor.TractorMode.HOLD, Optional.empty(), 0, TICK));
+        feed.onTractorEvent(new dev.voidcraft.domain.tractor.TractorLinkHook.Event(
+                dev.voidcraft.domain.tractor.TractorLinkHook.Kind.REFUSED, 0L, OWN, emitter, Optional.empty(),
+                dev.voidcraft.model.tractor.TractorMode.HOLD,
+                Optional.of(dev.voidcraft.model.tractor.TractorFaultCode.NO_HULL_ON_LINE), 0, TICK));
+
+        assertEquals(0, alerts.raisedOccurrences());
+        assertEquals(ShipAlertView.nominal(), alerts.view(OWN, TICK));
+    }
+
+    private static dev.voidcraft.domain.tractor.TractorLinkHook.Event tractorEnd(
+            dev.voidcraft.model.component.ComponentKey emitter, dev.voidcraft.model.tractor.TractorFaultCode code) {
+        return new dev.voidcraft.domain.tractor.TractorLinkHook.Event(
+                dev.voidcraft.domain.tractor.TractorLinkHook.Kind.ENDED, 3L, OWN, emitter, Optional.of(OTHER),
+                dev.voidcraft.model.tractor.TractorMode.PULL, Optional.of(code), 400, TICK);
+    }
+
+    @Test
     @DisplayName("a launch with no committed hull target raises nothing")
     void anUntargetedLaunchRaisesNothing() {
         feed.onLaunch(launch(UNGUIDED));
