@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.viewscreen;
 
 import dev.voidcraft.adapter.fabric.bridge.ViewerButtons;
+import dev.voidcraft.adapter.fabric.client.bridge.TacticalConsoleScreen;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.schematic.SystemsDisplayLayout.Rect;
 import dev.voidcraft.client.viewscreen.ViewerControl;
@@ -16,6 +17,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
@@ -295,11 +297,13 @@ public final class ViewerTour {
         add("13-view", 20, () -> tacticalView(client));
         add("13-acquiring", 2, () -> grab(client, "13-tactical-view-acquiring"));
         add("13-acquiring", 2, () -> stripAudit("13-tactical-view-acquiring"));
+        add("13-acquiring", 2, () -> viewAudit(client, "13-tactical-view-acquiring"));
         for (int i = 1; i <= 4; i++) {
             String name = "14-lock-" + i;
             add(name, 60, () -> { });
             add(name, 2, () -> grab(client, name));
             add(name, 2, () -> stripAudit(name));
+            add(name, 2, () -> viewAudit(client, name));
         }
         add("15-locked", 2, () -> sample("tactical-view-locked"));
         add("15-close", 10, () -> client.player.closeContainer());
@@ -337,12 +341,47 @@ public final class ViewerTour {
      */
     private static void stripAudit(String frame) {
         int[] strip = ViewscreenTacticalOverlay.lastStrip();
+        if (strip[3] == 0) {
+            LOGGER.warn("{} AUDIT strip {} no viewscreen header drawn yet", TAG, frame);
+            return;
+        }
         int limit = strip[2] - dev.voidcraft.client.viewscreen.ViewscreenStrip.BADGE_GAP;
         int cameraRight = dev.voidcraft.client.viewscreen.ViewscreenStrip.MARGIN + strip[0];
         int readoutRight = dev.voidcraft.client.viewscreen.ViewscreenStrip.MARGIN + strip[1];
         boolean clear = cameraRight <= limit && readoutRight <= limit;
         LOGGER.info("{} AUDIT strip {} camera={}px readout={}px badgeX={} badge={}px limit={} {}", TAG, frame,
                 strip[0], strip[1], strip[2], strip[3], limit, clear ? "ok" : "OVER_BADGE");
+    }
+
+    /**
+     * The Tactical View's foot as last drawn (ADR-0078): every key it shows against the read-out's backing,
+     * in GUI pixels. No visible key may reach into the read-out; the keys sit on one row under it.
+     */
+    private static void viewAudit(Minecraft client, String frame) {
+        if (!(client.screen instanceof TacticalConsoleScreen screen) || screen.lastViewReadout().isEmpty()) {
+            LOGGER.warn("{} AUDIT view {} no Tactical View showing ({})", TAG, frame, screenName(client));
+            return;
+        }
+        int[] readout = screen.lastViewReadout().get();
+        int keys = 0;
+        int rowTop = Integer.MAX_VALUE;
+        int rowBottom = Integer.MIN_VALUE;
+        List<String> over = new ArrayList<>();
+        for (GuiEventListener child : screen.children()) {
+            if (!(child instanceof AbstractWidget key) || !key.visible) {
+                continue;
+            }
+            keys++;
+            rowTop = Math.min(rowTop, key.getY());
+            rowBottom = Math.max(rowBottom, key.getY() + key.getHeight());
+            if (key.getX() < readout[2] && readout[0] < key.getX() + key.getWidth()
+                    && key.getY() < readout[3] && readout[1] < key.getY() + key.getHeight()) {
+                over.add(key.getMessage().getString());
+            }
+        }
+        LOGGER.info("{} AUDIT view {} {} keys y={}..{} readout y={}..{} x={}..{} lines={} {}", TAG, frame, keys,
+                rowTop, rowBottom, readout[1], readout[3], readout[0], readout[2], readout[4],
+                over.isEmpty() ? "ok" : "KEY_OVER_READOUT " + over);
     }
 
     /** Starts sampling frame times; the tour waits until {@link #FRAME_SAMPLES} frames are in. */
