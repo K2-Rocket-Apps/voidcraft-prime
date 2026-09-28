@@ -20,9 +20,13 @@ import java.util.Optional;
  * collectors, the blue warp grilles and the glowing deflector dish; lays each part's deck plan over
  * the interior; paints the plan's features in order (special rooms, then stairwells and shafts, then
  * furniture); puts a bulkhead wherever two pressure zones meet, with a blast door where a corridor
- * crosses; and finally sets the airlocks and hull doors into the skin. It holds the plan
- * ({@link CoscoLayout}, a few numbers per feature) and one section buffer, and the same section always
- * yields the same blocks.
+ * crosses; sets the airlocks and hull doors into the skin; and last lays the systems pass
+ * ({@link CoscoSystems}) over all of it — every system block and the conduit grid that feeds them. It
+ * holds the plan ({@link CoscoLayout}, a few numbers per feature), the systems' placed cells (a few tens
+ * of thousands) and one section buffer, and the same section always yields the same blocks.
+ *
+ * <p>Built in two passes: the plan's own blocks are painted once into a one-byte-a-cell raster the
+ * systems pass routes its grid through, and dropped once the grid is planned.
  */
 public final class CoscoHull implements HullSource {
 
@@ -44,9 +48,18 @@ public final class CoscoHull implements HullSource {
     private final double[] centre;
     private final Map<CoscoBlocks.Block, Long> counts = new EnumMap<>(CoscoBlocks.Block.class);
     private final Map<BlockCell, CoscoLayout.Reservation> exteriorSites = new HashMap<>();
+    /**
+     * Exterior mounts by 8-cube bucket. No window is cut within {@link #MOUNT_CLEAR} cells of one (and
+     * {@link #MOUNT_CLEAR_UP} up or down), so the plate and liner round a mount run unbroken to the structure
+     * behind it and the systems pass can feed it.
+     */
+    private final Map<Long, List<BlockCell>> mountBuckets = new HashMap<>();
+    private static final int MOUNT_CLEAR = 3;
+    private static final int MOUNT_CLEAR_UP = 5;
     private final Map<SectionKey, List<BlockCell>> clearCells = new HashMap<>();
     private final Map<SectionKey, List<CoscoLayout.Reservation>> padCells = new HashMap<>();
     private final List<SupportColumn> supports;
+    private CoscoSystems systems;
 
     /**
      * The Cosco at her design length ({@link CoscoSpec#LENGTH}).
@@ -74,6 +87,8 @@ public final class CoscoHull implements HullSource {
                         .add(cell);
             } else {
                 exteriorSites.put(cell, r);
+                mountBuckets.computeIfAbsent(bucket(cell.x() >> 3, cell.y() >> 3, cell.z() >> 3),
+                        k -> new ArrayList<>()).add(cell);
             }
         }
         BlockRegion hull = shape.bounds();
@@ -94,44 +109,60 @@ public final class CoscoHull implements HullSource {
         }
         BlockRegion candidate = BlockRegion.between(new BlockCell(minX, Math.max(0, minY), minZ),
                 new BlockCell(maxX, maxY, maxZ));
-        List<SectionKey> occupied = new ArrayList<>();
-        long[] count = new long[1];
-        double[] mass = new double[4];
-        int[] extent = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE,
-            Integer.MIN_VALUE};
+        // Pass one: the plan's own blocks, section by section, into a one-byte-a-cell raster the systems
+        // pass routes its grid through. Pass two is every later fillSection, which lays the systems over.
+        CoscoSystems.Base base = new CoscoSystems.Base(candidate);
         for (int sy = Math.floorDiv(candidate.min().y(), SECTION); sy <= Math.floorDiv(candidate.max().y(), SECTION);
                 sy++) {
             for (int sz = Math.floorDiv(candidate.min().z(), SECTION);
                     sz <= Math.floorDiv(candidate.max().z(), SECTION); sz++) {
                 for (int sx = Math.floorDiv(candidate.min().x(), SECTION);
                         sx <= Math.floorDiv(candidate.max().x(), SECTION); sx++) {
-                    SectionKey key = new SectionKey(sx, sy, sz);
-                    long before = count[0];
-                    fillSection(key, (x, y, z, type, facing) -> {
-                        count[0]++;
+                    fillSection(new SectionKey(sx, sy, sz), (x, y, z, type, facing) -> {
                         CoscoBlocks.Block block = CoscoBlocks.of(type);
-                        double m = block == null ? CoscoBlocks.VOIDCRAFT_MASS_KG : block.massKg();
-                        mass[0] += m;
-                        mass[1] += m * (x + 0.5);
-                        mass[2] += m * (y + 0.5);
-                        mass[3] += m * (z + 0.5);
-                        counts.merge(block, 1L, Long::sum);
-                        extent[0] = Math.min(extent[0], x);
-                        extent[1] = Math.min(extent[1], y);
-                        extent[2] = Math.min(extent[2], z);
-                        extent[3] = Math.max(extent[3], x);
-                        extent[4] = Math.max(extent[4], y);
-                        extent[5] = Math.max(extent[5], z);
+                        if (block == null) {
+                            throw new IllegalStateException("the generator placed " + type + " outside its palette");
+                        }
+                        base.put(x, y, z, block);
                     });
-                    if (count[0] > before) {
-                        occupied.add(key);
-                    }
                 }
             }
         }
-        occupied.sort(null);
+        this.systems = CoscoSystems.plan(layout, base);
+        for (CoscoSystems.Placed p : systems.placed()) {
+            base.put(p.x(), p.y(), p.z(), p.block());
+        }
+        long count = 0;
+        double[] mass = new double[4];
+        int[] extent = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE,
+            Integer.MIN_VALUE};
+        java.util.Set<SectionKey> occupied = new java.util.TreeSet<>();
+        for (int index = 0; index < base.codes.length; index++) {
+            byte code = base.codes[index];
+            if (code == 0) {
+                continue;
+            }
+            CoscoBlocks.Block block = CoscoBlocks.Block.ofCode(code);
+            int x = base.x(index);
+            int y = base.y(index);
+            int z = base.z(index);
+            count++;
+            double m = block.massKg();
+            mass[0] += m;
+            mass[1] += m * (x + 0.5);
+            mass[2] += m * (y + 0.5);
+            mass[3] += m * (z + 0.5);
+            counts.merge(block, 1L, Long::sum);
+            extent[0] = Math.min(extent[0], x);
+            extent[1] = Math.min(extent[1], y);
+            extent[2] = Math.min(extent[2], z);
+            extent[3] = Math.max(extent[3], x);
+            extent[4] = Math.max(extent[4], y);
+            extent[5] = Math.max(extent[5], z);
+            occupied.add(SectionKey.containing(x, y, z));
+        }
         this.sections = List.copyOf(occupied);
-        this.blockCount = count[0];
+        this.blockCount = count;
         this.massKg = mass[0];
         this.centre = new double[] {mass[1] / mass[0], mass[2] / mass[0], mass[3] / mass[0]};
         this.bounds = BlockRegion.between(new BlockCell(extent[0], extent[1], extent[2]),
@@ -147,6 +178,11 @@ public final class CoscoHull implements HullSource {
     /** @return the deck plan and every reservation */
     public CoscoLayout layout() {
         return layout;
+    }
+
+    /** @return the systems pass: every system block and the power grid laid through her */
+    CoscoSystems systems() {
+        return systems;
     }
 
     @Override
@@ -250,6 +286,11 @@ public final class CoscoHull implements HullSource {
         for (CoscoFeature feature : layout.features()) {
             if (feature.phase() == CoscoFeature.Phase.HULL && c.meets(feature.box())) {
                 feature.paint(c);
+            }
+        }
+        if (systems != null) {
+            for (CoscoSystems.Placed p : systems.in(key)) {
+                c.set(p.x(), p.y(), p.z(), p.block(), p.facing());
             }
         }
         emit(c, sink);
@@ -369,9 +410,6 @@ public final class CoscoHull implements HullSource {
             // A tube's magazine sits in the armour behind it; the systems pass puts the magazine block here.
             return CoscoBlocks.Block.ARMOUR;
         }
-        if (depth > 1 && behindEngine(x, y, z)) {
-            return CoscoBlocks.Block.SHROOMLIGHT;
-        }
         if (depth == 1) {
             for (HullLettering.Decal decal : layout.decals) {
                 HullLettering.Face face = decal.face();
@@ -393,7 +431,7 @@ public final class CoscoHull implements HullSource {
                 return dish;
             }
         }
-        if (site == null && window(c, x, y, z, depth, region)) {
+        if (site == null && !nearMount(x, y, z) && window(c, x, y, z, depth, region)) {
             return CoscoBlocks.Block.VIEWPORT;
         }
         if (depth == 1) {
@@ -408,12 +446,21 @@ public final class CoscoHull implements HullSource {
         return CoscoBlocks.Block.SPALL_LINER;
     }
 
-    private boolean behindEngine(int x, int y, int z) {
-        for (BlockFacing f : new BlockFacing[] {BlockFacing.NORTH, BlockFacing.SOUTH}) {
-            CoscoLayout.Reservation site = exteriorSites.get(new BlockCell(x + f.stepX(), y, z + f.stepZ()));
-            if (site != null && site.kind() == CoscoLayout.ReservationKind.MAIN_ENGINE
-                    && site.facing().orElse(null) == f) {
-                return true;
+    private static long bucket(int bx, int by, int bz) {
+        return ((long) bx << 42) ^ ((long) (by & 0x1FFFFF) << 21) ^ (bz & 0x1FFFFF);
+    }
+
+    private boolean nearMount(int x, int y, int z) {
+        for (int bx = (x - MOUNT_CLEAR) >> 3; bx <= (x + MOUNT_CLEAR) >> 3; bx++) {
+            for (int by = (y - MOUNT_CLEAR_UP) >> 3; by <= (y + MOUNT_CLEAR_UP) >> 3; by++) {
+                for (int bz = (z - MOUNT_CLEAR) >> 3; bz <= (z + MOUNT_CLEAR) >> 3; bz++) {
+                    for (BlockCell m : mountBuckets.getOrDefault(bucket(bx, by, bz), List.of())) {
+                        if (Math.abs(m.x() - x) <= MOUNT_CLEAR && Math.abs(m.y() - y) <= MOUNT_CLEAR_UP
+                                && Math.abs(m.z() - z) <= MOUNT_CLEAR) {
+                            return true;
+                        }
+                    }
+                }
             }
         }
         return false;

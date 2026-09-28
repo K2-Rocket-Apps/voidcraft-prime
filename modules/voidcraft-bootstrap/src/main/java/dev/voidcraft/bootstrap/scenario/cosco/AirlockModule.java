@@ -32,9 +32,9 @@ import java.util.Objects;
  *       deck level outside the outer door, since her locks are high on a hull that stands on pylons.
  * </ul>
  *
- * <p>The conduit here is the lock's own feed and nothing more: it reaches no power source until the
- * systems pass (M5b) ties its column into a zone bus. It is placed now because a lock is only
- * walkable when both leaves of both doors can open, and that is decided by which faces touch conduit.
+ * <p>The conduit here is the lock's own feed: the systems pass ({@link CoscoSystems}) joins it to her
+ * grid. It is placed with the lock because a lock is only walkable when both leaves of both doors can
+ * open, and that is decided by which faces touch conduit.
  */
 public final class AirlockModule implements CoscoFeature {
 
@@ -129,7 +129,7 @@ public final class AirlockModule implements CoscoFeature {
                 at(-3, 1, 3));
     }
 
-    /** @return where the systems pass ties the lock's feed into a zone bus: the top of its conduit column */
+    /** @return the top of the lock's conduit column, where its feed turns in over the doors */
     public BlockCell busTie() {
         return at(-3, 2, 3);
     }

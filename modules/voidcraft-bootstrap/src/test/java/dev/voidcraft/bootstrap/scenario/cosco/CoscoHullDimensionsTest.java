@@ -142,11 +142,13 @@ class CoscoHullDimensionsTest {
             }
             CoscoBlocks.Block second = raster.at(0, skin + 1, z);
             if (layout.belted(0, skin, z)) {
-                assertEquals(CoscoBlocks.Block.ARMOUR, second, "armour behind the plate under a belt at z=" + z);
+                assertTrue(second == CoscoBlocks.Block.ARMOUR || second == CoscoBlocks.Block.CONDUIT,
+                        "armour behind the plate under a belt at z=" + z + ", or a conduit laid through it: " + second);
                 armoured++;
             } else if (layout.interiorAt(0, skin + 2, z)) {
-                assertTrue(second == CoscoBlocks.Block.SPALL_LINER || second == CoscoBlocks.Block.LIGHT_STRIP,
-                        "liner straight behind the plate at z=" + z + ": " + second);
+                assertTrue(second == CoscoBlocks.Block.SPALL_LINER || second == CoscoBlocks.Block.LIGHT_STRIP
+                        || second == CoscoBlocks.Block.CONDUIT, "liner straight behind the plate at z=" + z + ": "
+                        + second);
                 plain++;
             }
         }

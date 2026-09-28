@@ -55,28 +55,6 @@ public final class CoscoSpec {
     /** Minecraft 1.20's build limit. */
     public static final int BUILD_LIMIT_Y = 320;
 
-    // ------------------------------------------------------------------ the systems pass (M5b)
-
-    /**
-     * The block the systems pass (M5b) places on each {@code TURBOLIFT_PAD} reservation. The plan
-     * reserves the pads now — two clear cells over each, one bank per lobby, stops labelled by deck —
-     * and M5b fills them once the turbolift lane's block exists.
-     */
-    public static final String TURBOLIFT_BLOCK = "voidcraft:turbolift";
-
-    /** The component discovery authors from a turbolift block: one stop of a bank. */
-    public static final String TURBOLIFT_COMPONENT = "voidcraft:transit/turbolift";
-
-    /** The block the systems pass places on each {@code GRAVITY_GENERATOR} reservation. */
-    public static final String GRAVITY_GENERATOR_BLOCK = "voidcraft:gravity_generator";
-
-    /**
-     * A capital gravity generator's coverage radius, in blocks. The plan puts a generator on each of
-     * two buses, A and B, in every pressure zone, and {@code CoscoSystemsReservationTest} proves every
-     * cell a player can stand in lies within this of one on each bus.
-     */
-    public static final int GRAVITY_RADIUS_CAPITAL = 96;
-
     private CoscoSpec() {
     }
 

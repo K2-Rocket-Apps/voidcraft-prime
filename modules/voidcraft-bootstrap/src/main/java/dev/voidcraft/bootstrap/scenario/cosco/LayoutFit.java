@@ -392,6 +392,10 @@ final class LayoutFit {
                 continue;
             }
             bridge.doorway(-1, z0, floor, true);
+            // The bridge spans the spine, so a way through its forward wall beside the screen keeps the deck
+            // walkable fore and aft.
+            bridge.doorway(-8, z1, floor, true);
+            bridge.doorway(6, z1, floor, true);
             final int f = floor;
             List<BridgeDeck.ConsoleCell> consoles = List.of(
                     new BridgeDeck.ConsoleCell("HELM", new BlockCell(-3, f + 1, z1 - 5), BlockFacing.NORTH,
@@ -405,7 +409,9 @@ final class LayoutFit {
                     new BridgeDeck.ConsoleCell("DAMAGE_CONTROL", new BlockCell(-8, f + 1, z1 - 12), BlockFacing.EAST,
                             new BlockCell(-7, f + 1, z1 - 12)),
                     new BridgeDeck.ConsoleCell("ENGINEERING", new BlockCell(7, f + 1, z1 - 8), BlockFacing.WEST,
-                            new BlockCell(6, f + 1, z1 - 8)));
+                            new BlockCell(6, f + 1, z1 - 8)),
+                    new BridgeDeck.ConsoleCell("VIEWSCREEN", new BlockCell(3, f + 1, z1 - 10), BlockFacing.NORTH,
+                            new BlockCell(3, f + 1, z1 - 11)));
             bridge.fit(c -> battleBridgeFittings(c, bridge, consoles));
             addBox(bridge, new BlockCell(-1, floor + 1, z0 + 1));
             for (BridgeDeck.ConsoleCell console : consoles) {

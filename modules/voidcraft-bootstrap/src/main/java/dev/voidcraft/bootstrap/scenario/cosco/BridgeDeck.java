@@ -15,7 +15,8 @@ import java.util.List;
  * is the captain's ready room and to starboard the conference room, each with a door off the bridge.
  * Aft is the lobby where the core stairwells and the aft turbolift bank arrive.
  *
- * <p>Console cells are reserved, not filled: the systems pass places the six console blocks (M5b).
+ * <p>Console cells are reserved here and filled by the systems pass ({@link CoscoSystems}): the six
+ * station consoles and ADR-0078's viewscreen console beside the Captain's.
  * Positions are given for a module of interior radius 19.5 and scaled down for a smaller hull.
  */
 final class BridgeDeck implements CoscoFeature {
@@ -58,6 +59,8 @@ final class BridgeDeck implements CoscoFeature {
         consoles.add(console("SCIENCE", -9, 7, BlockFacing.EAST));
         consoles.add(console("DAMAGE_CONTROL", -9, 3, BlockFacing.EAST));
         consoles.add(console("ENGINEERING", 8, 7, BlockFacing.WEST));
+        // ADR-0078's viewscreen console, beside the Captain's, facing the main viewscreen.
+        consoles.add(console("VIEWSCREEN", 3, 6, BlockFacing.NORTH));
     }
 
     private int s(int value) {

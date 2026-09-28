@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.domain.gravity.GravityGeneratorTypes;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
 import java.util.ArrayList;
@@ -36,7 +38,8 @@ class CoscoSystemsReservationTest {
             CoscoLayout.ReservationKind.SENSOR, CoscoLayout.ReservationKind.HULL_CAMERA,
             CoscoLayout.ReservationKind.MAIN_ENGINE, CoscoLayout.ReservationKind.RETRO_ENGINE,
             CoscoLayout.ReservationKind.LATERAL_ENGINE, CoscoLayout.ReservationKind.DORSAL_ENGINE,
-            CoscoLayout.ReservationKind.RCS, CoscoLayout.ReservationKind.LIFT_ENGINE);
+            CoscoLayout.ReservationKind.RCS, CoscoLayout.ReservationKind.LIFT_ENGINE,
+            CoscoLayout.ReservationKind.SHIELD_EMITTER);
 
     private static final Set<CoscoLayout.ReservationKind> WEAPONS = EnumSet.of(CoscoLayout.ReservationKind.PHASER,
             CoscoLayout.ReservationKind.POINT_DEFENSE, CoscoLayout.ReservationKind.TORPEDO_LAUNCHER);
@@ -44,16 +47,20 @@ class CoscoSystemsReservationTest {
     private static final int LINE_OF_FIRE = 192;
 
     @Test
-    void interiorReservationsAreLeftAsAirAndNoTwoShareACell() {
+    void everyReservationHoldsItsSystemBlockAndNoTwoShareACell() {
         CoscoRaster raster = CoscoRaster.of(CoscoSpec.LENGTH);
         Set<BlockCell> taken = new HashSet<>();
         for (CoscoLayout.Reservation r : raster.hull.layout().reservations()) {
-            if (!INTERIOR.contains(r.kind())) {
+            if (r.kind() == CoscoLayout.ReservationKind.WARP_CORE) {
                 continue;
             }
-            assertNull(raster.at(r.cell()), r.kind() + " " + r.label() + " at " + r.cell() + " is left clear");
+            CoscoBlocks.Block block = raster.at(r.cell());
+            assertNotNull(block, r.kind() + " " + r.label() + " at " + r.cell() + " holds a block");
+            assertEquals(CoscoBlocks.Role.SYSTEM, block.role(), r.kind() + " " + r.label() + " holds " + block);
             assertTrue(taken.add(r.cell()), "two reservations claim " + r.cell());
-            assertTrue(r.zone() > 0, r.label() + " is inside a zone");
+            if (INTERIOR.contains(r.kind())) {
+                assertTrue(r.zone() > 0, r.label() + " is inside a zone");
+            }
         }
         for (CoscoLayout.ReservationKind kind : INTERIOR) {
             assertTrue(!raster.hull.layout().reservations(kind).isEmpty(), "she reserves " + kind);
@@ -75,24 +82,25 @@ class CoscoSystemsReservationTest {
             int apart = Math.abs(t.x() - m.cell().x()) + Math.abs(t.y() - m.cell().y())
                     + Math.abs(t.z() - m.cell().z());
             assertTrue(apart <= 2, m.label() + " at " + m.cell() + " is right behind its tube at " + t);
-            assertEquals(CoscoBlocks.Block.ARMOUR, raster.at(m.cell()), m.label() + " is set in armour");
+            assertEquals(CoscoBlocks.Block.MAGAZINE, raster.at(m.cell()), m.label() + " is a capital magazine");
+            assertEquals(CoscoBlocks.Block.LAUNCHER, raster.at(t), tube.label() + " is a capital tube");
             magazines.merge(m.group(), 1, Integer::sum);
         }
         assertEquals(tubes.keySet(), magazines.keySet(), "every tube has a magazine");
     }
 
     @Test
-    void bothBridgesHaveTheirSixConsoles() {
+    void bothBridgesHaveTheirSixConsolesAndAViewer() {
         CoscoLayout layout = CoscoRaster.of(CoscoSpec.LENGTH).hull.layout();
         Map<String, Set<String>> roles = new HashMap<>();
         for (CoscoLayout.Reservation r : layout.reservations(CoscoLayout.ReservationKind.CONSOLE)) {
             roles.computeIfAbsent(r.group(), g -> new TreeSet<>()).add(r.label());
             assertTrue(r.facing().isPresent() && r.access().isPresent(), r.label() + " faces its operator");
         }
-        Set<String> six = new TreeSet<>(List.of("HELM", "TACTICAL", "CAPTAIN", "SCIENCE", "DAMAGE_CONTROL",
-                "ENGINEERING"));
+        Set<String> seven = new TreeSet<>(List.of("HELM", "TACTICAL", "CAPTAIN", "SCIENCE", "DAMAGE_CONTROL",
+                "ENGINEERING", "VIEWSCREEN"));
         assertEquals(2, roles.size(), "a main and a battle bridge: " + roles.keySet());
-        roles.forEach((bridge, found) -> assertEquals(six, found, bridge + "'s consoles"));
+        roles.forEach((bridge, found) -> assertEquals(seven, found, bridge + "'s consoles"));
     }
 
     @Test
@@ -183,7 +191,13 @@ class CoscoSystemsReservationTest {
         }
         CoscoWalk walk = new CoscoWalk(raster);
         walk.walkFrom(layout.airlocks().get(0).padStanding());
-        long r2 = (long) CoscoSpec.GRAVITY_RADIUS_CAPITAL * CoscoSpec.GRAVITY_RADIUS_CAPITAL;
+        // The field a capital generator really projects, from the ratings the simulation runs.
+        long radius = GravityGeneratorTypes.tuningFor(ComponentGrade.CAPITAL).radiusBlocks();
+        long r2 = radius * radius;
+        for (CoscoLayout.Reservation r : layout.reservations(CoscoLayout.ReservationKind.GRAVITY_GENERATOR)) {
+            assertEquals(CoscoBlocks.Block.GRAVITY_GENERATOR, raster.at(r.cell()),
+                    r.label() + " is a capital generator");
+        }
         int checked = 0;
         List<String> bare = new ArrayList<>();
         for (int index : walk.reachedCells()) {
@@ -213,17 +227,25 @@ class CoscoSystemsReservationTest {
     }
 
     @Test
-    void theWarpCoreShaftRisesClearThroughEngineeringsDecks() {
+    void theWarpCoreStandsInItsShaftAndTheShaftAboveItIsClear() {
         CoscoRaster raster = CoscoRaster.of(CoscoSpec.LENGTH);
         CoscoLayout layout = raster.hull.layout();
         Set<Integer> levels = new TreeSet<>();
+        int cores = 0;
         for (CoscoLayout.Reservation r : layout.reservations(CoscoLayout.ReservationKind.WARP_CORE)) {
             levels.add(r.cell().y());
-            assertNull(raster.at(r.cell()), "the core's column is clear at " + r.cell());
+            CoscoBlocks.Block block = raster.at(r.cell());
+            if (block == CoscoBlocks.Block.REACTOR_CORE) {
+                cores++;
+            }
+            assertTrue(block == null || block == CoscoBlocks.Block.REACTOR_CORE || block == CoscoBlocks.Block.CONDUIT
+                    || block == CoscoBlocks.Block.SEA_LANTERN, "the core's shaft holds only the core at " + r.cell()
+                    + ": " + block);
         }
         int low = levels.stream().min(Integer::compare).orElseThrow();
         int high = levels.stream().max(Integer::compare).orElseThrow();
         assertEquals(high - low + 1, levels.size(), "the core column is unbroken from " + low + " to " + high);
         assertTrue(high - low >= 3 * CoscoSpec.DECK_PITCH, "it rises through at least three decks");
+        assertEquals(12 * CoscoSystems.WARP_CORE_LEVELS, cores, "a ring of twelve capital cores on each level");
     }
 }

@@ -418,6 +418,7 @@ final class LayoutExterior {
         }
         engines();
         sensorsAndCameras();
+        shieldEmitters();
         rcs();
         manoeuvringEngines();
         liftGrid();
@@ -498,9 +499,10 @@ final class LayoutExterior {
                 (int) Math.round(s.cy()) + 3, (int) Math.floor(s.cz() + s.radius()) + 4), BlockFacing.SOUTH, 20),
                 BlockFacing.SOUTH, false);
         CoscoShape.Ellipsoid hull = shape.secondary();
+        // Just under the dish's rim, on the plated face rather than in the glowing dish itself.
         site(CoscoLayout.ReservationKind.SENSOR, "Deflector sensor", outermost(new BlockCell(0,
-                (int) Math.round(hull.dishY()), (int) Math.ceil(hull.bowZ()) + 4), BlockFacing.SOUTH, 20),
-                BlockFacing.SOUTH, false);
+                (int) Math.round(hull.dishY() - hull.dishRadius()) - 3, (int) Math.ceil(hull.bowZ()) + 4),
+                BlockFacing.SOUTH, 20), BlockFacing.SOUTH, false);
         for (NacellePlan plan : List.of(layout.portNacelle, layout.starboardNacelle)) {
             CoscoShape.Capsule c = plan.capsule();
             site(CoscoLayout.ReservationKind.SENSOR, (plan.mirrored() ? "Starboard" : "Port") + " nacelle sensor",
@@ -513,11 +515,126 @@ final class LayoutExterior {
         site(CoscoLayout.ReservationKind.HULL_CAMERA, "Battle bridge camera", outermost(new BlockCell(0,
                 (int) Math.round(hull.dishY() + hull.dishRadius() + 3), (int) Math.ceil(hull.bowZ()) + 4),
                 BlockFacing.SOUTH, 20), BlockFacing.SOUTH, false);
-        site(CoscoLayout.ReservationKind.HULL_CAMERA, "Aft camera", outermost(new BlockCell(-1,
-                (int) Math.floor(shape.impulseDeck().roofY()) - 1, (int) Math.floor(s.cz() - s.radius()) - 4),
-                BlockFacing.NORTH, 20), BlockFacing.NORTH, false);
-        site(CoscoLayout.ReservationKind.HULL_CAMERA, "Ventral camera", outermost(new BlockCell(cx, 1, cz + 40),
-                BlockFacing.DOWN, 200), BlockFacing.DOWN, false);
+        // A camera looking out of every face, for the viewscreen's one-click views (ADR-0078).
+        int mid = (int) Math.round(s.cy());
+        firstSite(CoscoLayout.ReservationKind.HULL_CAMERA, "Aft camera", BlockFacing.NORTH, 20,
+                new BlockCell(-6, (int) Math.floor(shape.impulseDeck().roofY()) - 2,
+                        (int) Math.floor(s.cz() - s.radius()) - 4),
+                new BlockCell(5, (int) Math.floor(shape.impulseDeck().roofY()) - 2,
+                        (int) Math.floor(s.cz() - s.radius()) - 4));
+        firstSite(CoscoLayout.ReservationKind.HULL_CAMERA, "Ventral camera", BlockFacing.DOWN, 200,
+                new BlockCell(cx, 1, cz - 20), new BlockCell(cx + 6, 1, cz - 20), new BlockCell(cx, 1, cz - 30));
+        firstSite(CoscoLayout.ReservationKind.HULL_CAMERA, "Dorsal camera", BlockFacing.UP, 200,
+                new BlockCell(cx, shape.bounds().max().y() + 2, cz - (int) (0.5 * s.radius())),
+                new BlockCell(cx + 6, shape.bounds().max().y() + 2, cz - (int) (0.5 * s.radius())));
+        firstSite(CoscoLayout.ReservationKind.HULL_CAMERA, "Port camera", BlockFacing.EAST, 60,
+                new BlockCell((int) Math.ceil(s.cx() + s.radius()) + 4, mid + 5, cz),
+                new BlockCell((int) Math.ceil(s.cx() + s.radius()) + 4, mid - 5, cz));
+        firstSite(CoscoLayout.ReservationKind.HULL_CAMERA, "Starboard camera", BlockFacing.WEST, 60,
+                new BlockCell((int) Math.floor(s.cx() - s.radius()) - 5, mid + 5, cz),
+                new BlockCell((int) Math.floor(s.cx() - s.radius()) - 5, mid - 5, cz));
+    }
+
+    /** The first of several candidate starts that yields a free skin cell facing {@code out}. */
+    private boolean firstSite(CoscoLayout.ReservationKind kind, String label, BlockFacing out, int limit,
+            BlockCell... starts) {
+        for (BlockCell start : starts) {
+            if (site(kind, label, outermost(start, out, limit), out, false)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Shield emitters on her skin (Issue #279, M5b): at least four looking out of every face of her
+     * field, spread over the saucer, the secondary hull and both nacelles so no one zone carries a face.
+     * ADR-0048 gives an emitter the region of the field its position falls in, so each sits at the far
+     * end of her along that face's axis.
+     */
+    private void shieldEmitters() {
+        CoscoShape shape = layout.shape();
+        CoscoShape.Saucer s = shape.saucer();
+        CoscoShape.Ellipsoid hull = shape.secondary();
+        double r = s.radius();
+        int mid = (int) Math.round(s.cy());
+        int top = shape.bounds().max().y() + 2;
+        int n = 0;
+        // Fore: the saucer's bow, either side of the tubes and the sensor.
+        for (int degrees : new int[] {-40, -30, 30, 40, -50, 50}) {
+            double b = Math.toRadians(degrees);
+            n += firstSite(CoscoLayout.ReservationKind.SHIELD_EMITTER, "Forward shield emitter " + (n + 1),
+                    BlockFacing.SOUTH, 60, new BlockCell((int) Math.floor(s.cx() + r * Math.sin(b)), mid + 5,
+                            (int) Math.floor(s.cz() + r) + 4),
+                    new BlockCell((int) Math.floor(s.cx() + r * Math.sin(b)), mid - 5,
+                            (int) Math.floor(s.cz() + r) + 4)) ? 1 : 0;
+        }
+        // Aft: the nacelles' tails and the secondary hull's transom.
+        n = 0;
+        for (NacellePlan plan : List.of(layout.portNacelle, layout.starboardNacelle)) {
+            CoscoShape.Capsule c = plan.capsule();
+            for (int dy : new int[] {-9, 9}) {
+                n += firstSite(CoscoLayout.ReservationKind.SHIELD_EMITTER, "Aft shield emitter " + (n + 1),
+                        BlockFacing.NORTH, 12, new BlockCell((int) Math.floor(c.cx()), (int) Math.floor(c.cy()) + dy,
+                                (int) Math.floor(c.rearZ()) - 4),
+                        new BlockCell((int) Math.floor(c.cx()) + 3, (int) Math.floor(c.cy()) + dy,
+                                (int) Math.floor(c.rearZ()) - 4)) ? 1 : 0;
+            }
+        }
+        int stern = (int) Math.floor(hull.sternZ());
+        for (int x : new int[] {-16, 15}) {
+            n += firstSite(CoscoLayout.ReservationKind.SHIELD_EMITTER, "Aft shield emitter " + (n + 1),
+                    BlockFacing.NORTH, 40, new BlockCell(x, (int) Math.round(hull.centreYAt(-1.0)) + 14, stern - 6),
+                    new BlockCell(x, (int) Math.round(hull.centreYAt(-1.0)) - 14, stern - 6)) ? 1 : 0;
+        }
+        // Port and starboard: the saucer's flanks and the nacelles' outboard sides.
+        for (int side : new int[] {1, -1}) {
+            BlockFacing out = side > 0 ? BlockFacing.EAST : BlockFacing.WEST;
+            String name = side > 0 ? "Port" : "Starboard";
+            int startX = side > 0 ? (int) Math.ceil(s.cx() + r) + 4 : (int) Math.floor(s.cx() - r) - 5;
+            n = 0;
+            // Across three of the saucer's outer sectors, so no one zone carries the face.
+            for (int degrees : new int[] {60, 120, 80, 100}) {
+                int z = (int) Math.floor(s.cz() + r * Math.cos(Math.toRadians(degrees)));
+                n += firstSite(CoscoLayout.ReservationKind.SHIELD_EMITTER, name + " shield emitter " + (n + 1),
+                        out, 60, new BlockCell(startX, mid + 5, z), new BlockCell(startX, mid - 5, z)) ? 1 : 0;
+            }
+            NacellePlan plan = side > 0 ? layout.portNacelle : layout.starboardNacelle;
+            CoscoShape.Capsule c = plan.capsule();
+            // Below the nacelle's axis: above it, her field's dorsal face is nearer than her side.
+            for (int z : new int[] {-60, -20}) {
+                n += firstSite(CoscoLayout.ReservationKind.SHIELD_EMITTER, name + " shield emitter " + (n + 1),
+                        out, 20, new BlockCell((int) Math.round(c.cx() + side * (c.radius() + 4)),
+                                (int) Math.floor(c.cy()) - 10, z),
+                        new BlockCell((int) Math.round(c.cx() + side * (c.radius() + 4)),
+                                (int) Math.floor(c.cy()) - 7, z)) ? 1 : 0;
+            }
+        }
+        // Dorsal: the saucer's crown, and the nacelles' backs.
+        n = 0;
+        // Off to the sides of her crown, clear of her name and registry.
+        for (int degrees : new int[] {60, 120, 240, 300}) {
+            double b = Math.toRadians(degrees);
+            n += firstSite(CoscoLayout.ReservationKind.SHIELD_EMITTER, "Dorsal shield emitter " + (n + 1),
+                    BlockFacing.UP, 200, new BlockCell((int) Math.floor(s.cx() + 0.65 * r * Math.sin(b)), top,
+                            (int) Math.floor(s.cz() + 0.65 * r * Math.cos(b))),
+                    new BlockCell((int) Math.floor(s.cx() + 0.7 * r * Math.sin(b)), top,
+                            (int) Math.floor(s.cz() + 0.7 * r * Math.cos(b)) + 3)) ? 1 : 0;
+        }
+        for (NacellePlan plan : List.of(layout.portNacelle, layout.starboardNacelle)) {
+            CoscoShape.Capsule c = plan.capsule();
+            n += firstSite(CoscoLayout.ReservationKind.SHIELD_EMITTER, "Dorsal shield emitter " + (n + 1),
+                    BlockFacing.UP, 20,
+                    new BlockCell((int) Math.floor(c.cx()), (int) Math.ceil(c.cy() + c.radius()) + 3, -100),
+                    new BlockCell((int) Math.floor(c.cx()), (int) Math.ceil(c.cy() + c.radius()) + 3, -94)) ? 1 : 0;
+        }
+        // Ventral: along the keel.
+        n = 0;
+        for (int z : new int[] {-120, -60, 0, 60, 120}) {
+            n += firstSite(CoscoLayout.ReservationKind.SHIELD_EMITTER, "Ventral shield emitter " + (n + 1),
+                    BlockFacing.DOWN, 200, new BlockCell(-3, 1, z), new BlockCell(2, 1, z + 3),
+                    new BlockCell(-3, 1, z + 5)) ? 1 : 0;
+        }
     }
 
     private void rcs() {
@@ -671,8 +788,11 @@ final class LayoutExterior {
             for (BlockFacing out : new BlockFacing[] {outboard, inboard}) {
                 int x = (int) Math.round(c.cx() + out.stepX() * (c.radius() + 4));
                 y0 = 0;
+                // The inboard flank carries the blue warp grille round the axis: its thrusters go above
+                // and below the grille, on plate.
+                int[] heights = out == outboard ? new int[] {-4, 4} : new int[] {-10, 10};
                 for (int z = (int) Math.ceil(c.rearZ()) + 2; z < (int) Math.ceil(c.rearZ()) + 62; z += 3) {
-                    for (int dy : new int[] {-4, 4}) {
+                    for (int dy : heights) {
                         if (engineSite(CoscoLayout.ReservationKind.RCS, side + " nacelle yaw thruster " + (y0 + 1),
                                 group + " tail yaw " + (out == outboard ? "outboard" : "inboard"),
                                 new BlockCell(x, cy + dy, z), out, 20)) {

@@ -54,7 +54,13 @@ class CoscoZonesTest {
                     + leaks);
             assertTrue(zone.lifeSupport().size() >= 2, zone.name() + " has two life-support units");
             for (BlockCell unit : zone.lifeSupport()) {
-                assertTrue(flood.contains(raster, unit), zone.name() + "'s life support at " + unit + " is in its air");
+                assertEquals(CoscoBlocks.Block.LIFE_SUPPORT, raster.at(unit), zone.name() + "'s unit at " + unit);
+                boolean breathes = false;
+                for (BlockCell beside : List.of(unit.offset(1, 0, 0), unit.offset(-1, 0, 0), unit.offset(0, 1, 0),
+                        unit.offset(0, 0, 1), unit.offset(0, 0, -1))) {
+                    breathes |= flood.contains(raster, beside);
+                }
+                assertTrue(breathes, zone.name() + "'s life support at " + unit + " stands in its air");
             }
             flooded += flood.cells.length;
         }

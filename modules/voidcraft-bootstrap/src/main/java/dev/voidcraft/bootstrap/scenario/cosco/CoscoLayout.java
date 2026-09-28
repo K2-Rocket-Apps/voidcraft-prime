@@ -62,7 +62,7 @@ public final class CoscoLayout {
 
     /** What a reserved cell is for. */
     public enum ReservationKind {
-        CONSOLE, VIEWSCREEN, HULL_CAMERA, WARP_CORE, REACTOR_CORE, SHIELD_GENERATOR, LIFE_SUPPORT,
+        CONSOLE, VIEWSCREEN, HULL_CAMERA, WARP_CORE, REACTOR_CORE, SHIELD_GENERATOR, SHIELD_EMITTER, LIFE_SUPPORT,
         GRAVITY_GENERATOR, TORPEDO_LAUNCHER, TORPEDO_MAGAZINE, PHASER, POINT_DEFENSE, SENSOR, MAIN_ENGINE,
         RETRO_ENGINE, LATERAL_ENGINE, DORSAL_ENGINE, RCS, LIFT_ENGINE, TURBOLIFT_PAD
     }
@@ -83,7 +83,8 @@ public final class CoscoLayout {
     }
 
     /**
-     * A conduit routing channel: a strip of floor under a corridor where the systems pass lays power.
+     * A strip of floor grating down a corridor's centre. The power grid itself is grown through her
+     * structure by the systems pass ({@link CoscoSystems}), not drawn along these.
      *
      * @param deck the deck
      * @param route which corridor

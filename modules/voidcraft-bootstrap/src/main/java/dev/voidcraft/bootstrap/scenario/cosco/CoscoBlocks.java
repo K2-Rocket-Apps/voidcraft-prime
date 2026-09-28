@@ -1,8 +1,19 @@
 package dev.voidcraft.bootstrap.scenario.cosco;
 
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.component.GradedBlocks;
+import dev.voidcraft.domain.gravity.GravityGeneratorTypes;
+import dev.voidcraft.domain.launcher.LauncherTypes;
+import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.propulsion.ThrusterTypes;
+import dev.voidcraft.domain.sensor.SensorTypes;
+import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.transit.TurboliftTypes;
+import dev.voidcraft.domain.viewscreen.HullCameraTypes;
+import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.component.ComponentGrade;
 
 /**
  * Every block the USS Cosco generator places, in one place, with the mass Valkyrien Skies gives it.
@@ -43,7 +54,7 @@ public final class CoscoBlocks {
         FURNISHING,
         /** Light sources and glowing hull features. */
         GLOW,
-        /** A system block the airlocks need now (conduit, controller); every other system is M5b's. */
+        /** A ship system: a component block, a console, a pad, a conduit. */
         SYSTEM
     }
 
@@ -62,6 +73,30 @@ public final class CoscoBlocks {
         VENT(AtmosphereTypes.ATMOSPHERE_VENT, Role.STRUCTURE),
         AIRLOCK_CONTROLLER(AtmosphereTypes.AIRLOCK_CONTROLLER_BLOCK, Role.SYSTEM),
         CONDUIT(PowerTypes.CONDUIT_BLOCK, Role.SYSTEM),
+        REACTOR_CORE(capital(PowerTypes.REACTOR_CORE_BLOCK), Role.SYSTEM),
+        LIFE_SUPPORT(capital(AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK), Role.SYSTEM),
+        GRAVITY_GENERATOR(capital(GravityGeneratorTypes.GENERATOR_BLOCK), Role.SYSTEM),
+        SHIELD_EMITTER(capital(ShieldEmitterTypes.EMITTER_BLOCK), Role.SYSTEM),
+        BEAM_MOUNT(capital(WeaponTypes.BEAM_MOUNT_BLOCK), Role.SYSTEM),
+        POINT_DEFENSE(PointDefenseTypes.MOUNT_BLOCK, Role.SYSTEM),
+        POINT_DEFENSE_CAPITAL(capital(PointDefenseTypes.MOUNT_BLOCK), Role.SYSTEM),
+        LAUNCHER(capital(LauncherTypes.LAUNCHER_MOUNT_BLOCK), Role.SYSTEM),
+        MAGAZINE(capital(LauncherTypes.MAGAZINE_BLOCK), Role.SYSTEM),
+        SEARCH_ARRAY(capital(SensorTypes.SEARCH_ARRAY_BLOCK), Role.SYSTEM),
+        SURVEY_ARRAY(capital(SensorTypes.SURVEY_ARRAY_BLOCK), Role.SYSTEM),
+        MAIN_ENGINE(capital(ThrusterTypes.MAIN_ENGINE_BLOCK), Role.SYSTEM),
+        LIFT_ENGINE(capital(ThrusterTypes.LIFT_ENGINE_BLOCK), Role.SYSTEM),
+        THRUSTER(capital(ThrusterTypes.MANEUVERING_THRUSTER_BLOCK), Role.SYSTEM),
+        HULL_CAMERA(HullCameraTypes.HULL_CAMERA_BLOCK, Role.SYSTEM),
+        VIEWSCREEN(voidcraft("viewscreen"), Role.SYSTEM),
+        HELM_CONSOLE(voidcraft("helm_console"), Role.SYSTEM),
+        TACTICAL_CONSOLE(voidcraft("tactical_console"), Role.SYSTEM),
+        CAPTAIN_CONSOLE(voidcraft("captain_console"), Role.SYSTEM),
+        SCIENCE_CONSOLE(voidcraft("science_console"), Role.SYSTEM),
+        DAMAGE_CONTROL_CONSOLE(voidcraft("damage_control_console"), Role.SYSTEM),
+        ENGINEERING_CONSOLE(voidcraft("engineering_console"), Role.SYSTEM),
+        VIEWSCREEN_CONSOLE(voidcraft("viewscreen_console"), Role.SYSTEM),
+        TURBOLIFT(TurboliftTypes.TURBOLIFT_BLOCK, Role.SYSTEM),
         WALL_PANEL(voidcraft("wall_panel"), Role.STRUCTURE),
         CATWALK(voidcraft("catwalk"), Role.STRUCTURE),
         GRATE(voidcraft("grate"), Role.STRUCTURE),
@@ -185,6 +220,10 @@ public final class CoscoBlocks {
 
     private static BlockTypeId voidcraft(String path) {
         return new BlockTypeId("voidcraft", path);
+    }
+
+    private static BlockTypeId capital(BlockTypeId standard) {
+        return GradedBlocks.variant(standard, ComponentGrade.CAPITAL);
     }
 
     private static BlockTypeId vanilla(String path) {
