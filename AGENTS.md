@@ -377,6 +377,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   (ADR-0077), then takes one more ride while she flies at speed, asserting the held rider lands on the
   pad in her own frame (ADR-0079). Its README records the last run and one intermittent integrated-server
   crash that is not yet explained.
+- `verification/tactical-banks/capture.sh` is the live check for the Tactical Banks page (ADR-0071). On
+  the Endeavour it sets powered phaser arrays into her hull with `/setblock`, steps the view selector
+  to Banks, and fires a bank along its facings. With the drone locked it fires everything bearing, a
+  torpedo salvo and one mount, then sets point defense off and on. Last, an array fires through her
+  own front wall and must be refused. It asserts each answer from the server's `voidcraft/fire-result`
+  salvo lines (run with `-Dvoidcraft.bridgeDiagnostics=true`) and from `inspect component`. See its
+  README; it has not been run yet.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.

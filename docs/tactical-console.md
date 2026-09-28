@@ -207,6 +207,10 @@ believe it lies; a seat cannot aim at another seat's designation.
 launch from L1..L16, `-81..-104` fire bank 0..23, `-105` fire all bearing, `-106` torpedo salvo,
 `-107` point defense auto on every mount, `-108` off on every mount.
 
+**Live check.** `verification/tactical-banks/capture.sh` drives this page from a real development
+client on the Endeavour and asserts every answer from the server's own fire-result lines and
+`inspect` output; its README lists the beats and what they do not prove.
+
 ## Firing feedback
 
 The line under the weapons table (`»`) is the server's answer to this seat's last fire or launch
