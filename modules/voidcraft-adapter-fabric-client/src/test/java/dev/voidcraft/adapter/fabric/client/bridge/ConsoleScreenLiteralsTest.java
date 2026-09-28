@@ -92,7 +92,9 @@ class ConsoleScreenLiteralsTest {
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
                     + "/bridge/TacticalBanksPanel.java",
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
-                    + "/bridge/TacticalBanksControls.java");
+                    + "/bridge/TacticalBanksControls.java",
+            // ... and the view selector's pages, whose names are the selector key's labels.
+            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/tactical/TacticalPage.java");
 
     private static final Pattern STRING_LITERAL = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"");
     private static final Pattern TRANSLATION_KEY = Pattern.compile("^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$");

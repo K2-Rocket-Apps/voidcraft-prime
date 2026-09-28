@@ -266,7 +266,7 @@ bulkhead), but drawn over the viewscreen's picture it reads as a bracket on the 
 
 ## Zoom
 
-The View mode's **ZOOM** button (in the Plot button's place) and the scroll wheel step 1×, 2×, 4× and 8×.
+The View mode's **ZOOM** button (in the view selector's place) and the scroll wheel step 1×, 2×, 4× and 8×.
 The zoom narrows the player's own world field of view — the world is rendered magnified — and the overlay
 projects with that same field of view, so every mark stays on its target (`ViewZoomTest`). Dragging to
 look around turns proportionally less at a magnification. The zoom returns to 1× when the view or the

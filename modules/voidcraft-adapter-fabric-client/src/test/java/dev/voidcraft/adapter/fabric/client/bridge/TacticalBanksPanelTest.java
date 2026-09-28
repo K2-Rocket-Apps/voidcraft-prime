@@ -130,7 +130,7 @@ class TacticalBanksPanelTest {
                 TacticalConsolePanel.pointDefenseSlot(1), TacticalConsolePanel.pointDefenseSlot(2),
                 TacticalConsolePanel.designateSlot(), TacticalConsolePanel.releaseSlot(),
                 TacticalConsolePanel.plotSlot(), TacticalConsolePanel.viewSlot(),
-                TacticalConsolePanel.shieldColourSlot(), TacticalConsolePanel.banksSlot());
+                TacticalConsolePanel.shieldColourSlot());
     }
 
     private record Key(TacticalConsolePanel.Slot slot, int height) {

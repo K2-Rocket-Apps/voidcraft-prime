@@ -273,7 +273,8 @@ class TacticalBanksPresentationTest {
         for (ConsoleText text : texts) {
             collectMissing(text, lang, missing);
         }
-        for (String literal : List.of("show", "hide", "toggle.tooltip", "title", "target", "heading.ready",
+        // The page's own entry on the view selector is TacticalPage's, checked by TacticalLangKeysTest.
+        for (String literal : List.of("title", "target", "heading.ready",
                 "heading.bearing", "heading.status", "heading.mounts", "more", "fire", "fire_all_bearing",
                 "torpedo_salvo", "pd_auto_all", "pd_off_all", "page", "page.banks.tooltip", "page.mounts.tooltip",
                 "salvo.label", "mount.beyond", "mount.fire", "mount.launch", "mount.cannot", "mount.launcher",

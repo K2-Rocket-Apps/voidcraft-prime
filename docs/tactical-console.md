@@ -49,8 +49,11 @@ command kind; the shield colour control (below) submits `voidcraft:shield.set_co
 Banks page (below, [ADR-0071](decisions/0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md))
 submits `voidcraft:weapon.request_bank_fire` and `voidcraft:pointdefense.set_mode_all`.
 
-**Banks.** The **Banks** key on the title row, left of the shield colour control, swaps the section
-boxes for the Banks page, and **Sections** swaps them back.
+**Pages.** The view selector on the designation row (the Plot button's place) steps what shows over
+the section boxes: **Sections → Plot → Banks**, then back to Sections. Its label names the page a
+press shows next, and its tooltip names the page showing. Choosing a page sends nothing to the
+server. The pages are `TacticalPage`'s constants in order, so the tractor beams' Tractor view
+(Issue #276) is one more constant after Banks.
 
 ## Where every value comes from
 
@@ -143,7 +146,7 @@ every weapon mount into a **bank**: its family (PHASERS, BEAMS, SPINAL, TUBES) a
 mount's facing, as ADR-0062 names the sides). The Banks page fires them.
 
 ```
-┌ Tactical console   Condition ! CAUTION ─────────────────────── [Sections] [Shields: BLUE ▸] ─┐
+┌ Tactical console   Condition ! CAUTION ────────────────────────────────── [Shields: BLUE ▸] ─┐
 │ Port ! overcharge stress                                                    (alert band)    │
 │ Target  TARGET #7 hostile                     LOCK LOCKED · quality 82% good                 │
 │         +1 lock(s) held on other contacts                                                    │
@@ -154,7 +157,7 @@ mount's facing, as ADR-0062 names the sides). The Banks page fires them.
 │ S STBD PHASERS            4/4      ! 0   ! NOT BEARING  [FIRE] │ C W13 phsr  READY    [FIRE] │
 │ C BOW TUBES               !! 0/2   > 2   ! RELOADING 9s [FIRE] │ S W1 beam   ! NOT BEARING [FIRE]│
 │ C VENTRAL SPINAL          1/1      ! 0   ! NOT BEARING  [FIRE] │ C L3 torp   ! MAG EMPTY  [FIRE] │
-│ [Next target] [Release] [Plot] [View]          │ [Fire W1][▸][All][Launch L1][▸][off][auto][man]│
+│ [Next target] [Release] [Sections] [View]      │ [Fire W1][▸][All][Launch L1][▸][off][auto][man]│
 └──────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 

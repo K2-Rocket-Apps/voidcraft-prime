@@ -92,6 +92,11 @@ class TacticalLangKeysTest {
         keys.add(ShieldColourControl.TOOLTIP_KEY);
         keys.add(ShieldColourControl.TOOLTIP_UNKNOWN_KEY);
         keys.add(ShieldColourControl.UNKNOWN_KEY);
+        // Issue #272's view selector names every page, and its tooltip names two of them.
+        for (TacticalPage page : TacticalPage.values()) {
+            keys.add(page.nameKey());
+        }
+        keys.add(TacticalPage.SELECTOR_TOOLTIP_KEY);
         JsonObject lang = lang();
         Set<String> missing = new TreeSet<>();
         for (String key : keys) {

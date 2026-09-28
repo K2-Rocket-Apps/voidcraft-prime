@@ -338,19 +338,6 @@ public final class TacticalConsolePanel {
         return new Slot(WIDTH - PAD - SHIELD_COLOUR_BUTTON_WIDTH, TITLE_Y, SHIELD_COLOUR_BUTTON_WIDTH);
     }
 
-    /**
-     * The key that swaps the section boxes for the Banks page (Issue #272, ADR-0071), and back: on the
-     * title row, just left of the shield colour control, where the ship's condition stops short of it.
-     *
-     * @return its slot
-     */
-    public static Slot banksSlot() {
-        return new Slot(shieldColourSlot().x() - 4 - BANKS_BUTTON_WIDTH, TITLE_Y, BANKS_BUTTON_WIDTH);
-    }
-
-    /** Width of the Banks key: room for {@code Sections} in Minecraft's own font. */
-    public static final int BANKS_BUTTON_WIDTH = 52;
-
     /** @return the next-target designation button, under the left column */
     public static Slot designateSlot() {
         return new Slot(LEFT_X, designationRowY(), 76);
@@ -361,7 +348,13 @@ public final class TacticalConsolePanel {
         return new Slot(LEFT_X + 80, designationRowY(), 56);
     }
 
-    /** @return the button that swaps the section boxes for Issue #164's tactical plot, and back */
+    /**
+     * The view selector (Issue #272, ADR-0071): the one key that steps what shows over the section boxes
+     * through {@code TacticalPage}'s pages — Sections, Issue #164's tactical plot, the weapon banks — and
+     * names the page a press shows next. Every page's name is drawn whole in it.
+     *
+     * @return the view selector's slot
+     */
     public static Slot plotSlot() {
         return new Slot(LEFT_X + 140, designationRowY(), 50);
     }
@@ -485,9 +478,8 @@ public final class TacticalConsolePanel {
             Surface surface, int left, int top, int titleWidth, TacticalSection alerts, AccessibilityConfig config) {
         List<TacticalSection.Line> lines = alerts.lines();
         int conditionX = left + LEFT_X + titleWidth + 2 * CELL_GAP;
-        // The condition shares the title row with the Banks key and the shield colour control, and ends
-        // before both.
-        int conditionRoom = left + banksSlot().x() - CELL_GAP - conditionX;
+        // The condition shares the title row with the shield colour control and ends before it.
+        int conditionRoom = left + shieldColourSlot().x() - CELL_GAP - conditionX;
         if (conditionRoom > 0) {
             drawCell(surface, conditionX, top + TITLE_Y, conditionRoom, lines.get(0).cells().get(0), config);
         }

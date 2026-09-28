@@ -158,6 +158,16 @@ class TacticalButtonIdTest {
         assertEquals(Optional.empty(), TacticalBankButtons.pressFor(0, SHIP));
     }
 
+    @Test
+    @DisplayName("no Tactical key is one of the viewer's keys, which every console reads first")
+    void noTacticalKeyIsAViewerKey() {
+        for (int id : everyTacticalId()) {
+            assertEquals(Optional.empty(), ViewerButtons.requestOf(id), id + " would be read as a viewer key");
+        }
+        // Below the lowest bank key, -109..-128 are left free for the next Tactical page's keys.
+        assertEquals(20, TacticalBankButtons.LOWEST - Byte.MIN_VALUE);
+    }
+
     private static CommandPayload.BankFirePayload bankFire(int id) {
         TacticalFirePresets.Submit submit = TacticalBankButtons.pressFor(id, SHIP).orElseThrow();
         assertEquals(StationCommandKinds.WEAPON_REQUEST_BANK_FIRE, submit.kind());
