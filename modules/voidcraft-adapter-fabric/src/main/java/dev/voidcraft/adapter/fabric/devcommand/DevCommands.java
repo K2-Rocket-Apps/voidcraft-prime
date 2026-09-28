@@ -98,6 +98,7 @@ public final class DevCommands {
                 .then(propulsionCommands())
                 .then(helmCommands())
                 .then(fireCommands())
+                .then(tractorCommands())
                 .then(doorCommands())
                 .then(airlockCommands())
                 .then(smokeCommands())
@@ -205,7 +206,8 @@ public final class DevCommands {
                 .then(inspectNode("helm"))
                 .then(inspectNode("flight"))
                 .then(inspectNode("station"))
-                .then(inspectNode("lock"));
+                .then(inspectNode("lock"))
+                .then(inspectNode("tractor"));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> lintCommands() {
@@ -388,6 +390,50 @@ public final class DevCommands {
                         }))
                         .then(targetArg);
         return Commands.literal("fire").then(shipArgument("ship", mountArg));
+    }
+
+    /**
+     * {@code tractor <ship> <emitter> <hold|pull|push|release> [boresight|designated]} and
+     * {@code tractor <ship> <emitter> strength <permille>} (ADR-0072).
+     *
+     * <p>Like {@code fire}, this does not call the tractor system. It seats the invoking actor at the
+     * ship's own Tactical station with a server-origin seat, takes that station's lease, and submits the
+     * envelope a console would, so the production bus and {@code TractorModeHandler} decide it. The
+     * aim defaults to boresight; whether an engage latched is decided a tick later and read with
+     * {@code inspect tractor}.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> tractorCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, String> aimArg =
+                Commands.argument("aim", StringArgumentType.word())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.tractorMode(handle, actorFor(ctx), componentArg(ctx, "emitter"),
+                                    StringArgumentType.getString(ctx, "mode"),
+                                    StringArgumentType.getString(ctx, "aim"));
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, String> modeArg =
+                Commands.argument("mode", StringArgumentType.word())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.tractorMode(handle, actorFor(ctx), componentArg(ctx, "emitter"),
+                                    StringArgumentType.getString(ctx, "mode"), "boresight");
+                        }))
+                        .then(aimArg);
+        RequiredArgumentBuilder<CommandSourceStack, Integer> permilleArg =
+                Commands.argument("permille", IntegerArgumentType.integer(100, 1000))
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.tractorStrength(handle, actorFor(ctx), componentArg(ctx, "emitter"),
+                                    IntegerArgumentType.getInteger(ctx, "permille"));
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, Long> emitterArg =
+                Commands.argument("emitter", LongArgumentType.longArg(1))
+                        .then(Commands.literal("strength").then(permilleArg))
+                        .then(modeArg);
+        return Commands.literal("tractor").then(shipArgument("ship", emitterArg));
     }
 
     /**

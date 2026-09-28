@@ -327,6 +327,13 @@ final class CascadeCombat {
                         harness.targetDesignations, harness.targetSolutions, harness.world.state()),
                 harness.world.state(), harness.world.blocks(), dev.voidcraft.domain.station.BankFireObserver.NONE));
         bus.register(new dev.voidcraft.domain.station.PointDefenseModeAllHandler(harness.registry, pointDefense));
+        // ADR-0072's two handlers, over a tractor system this cascade never engages: the hull carries no
+        // emitter, so every tractor command would be refused at stage 9 exactly as it is live.
+        dev.voidcraft.domain.tractor.TractorSystem tractors = new dev.voidcraft.domain.tractor.TractorSystem(
+                harness.registry, dev.voidcraft.domain.tractor.TractorPowerPort.SHED);
+        bus.register(new dev.voidcraft.domain.station.TractorModeHandler(
+                harness.registry, tractors, ObserverDirectory.ofLedger(harness.knowledge)));
+        bus.register(new dev.voidcraft.domain.station.TractorStrengthHandler(harness.registry, tractors));
         bus.register(new dev.voidcraft.domain.station.ViewerRequestHandler(
                 new dev.voidcraft.domain.viewscreen.ViewerSelectionBook()));
         // Issue #283's Helm kinds: real handlers, though this engagement never flies by autopilot.

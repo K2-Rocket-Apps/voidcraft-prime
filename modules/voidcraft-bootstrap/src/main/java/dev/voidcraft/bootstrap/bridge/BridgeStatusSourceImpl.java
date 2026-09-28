@@ -494,6 +494,22 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     }
 
     @Override
+    public Optional<Long> tractorEmitterComponentKey(ShipKey ship, int slot) {
+        Objects.requireNonNull(ship, "ship");
+        if (slot < 1) {
+            return Optional.empty();
+        }
+        // T<slot> as the tractor view (T4) and inspect tractor number them: component-key order, read
+        // through the capability index, which is bounded by the emitters the ship carries.
+        List<Long> keys = new ArrayList<>();
+        for (var record : components.byCapability(ship, dev.voidcraft.domain.tractor.TractorTypes.TRACTOR_EMITTER)) {
+            keys.add(record.key().value());
+        }
+        keys.sort(Long::compare);
+        return slot <= keys.size() ? Optional.of(keys.get(slot - 1)) : Optional.empty();
+    }
+
+    @Override
     public List<Integer> readyWeaponSlots(ShipKey ship) {
         List<Integer> ready = new ArrayList<>();
         List<dev.voidcraft.model.component.ComponentRecord> mounts =

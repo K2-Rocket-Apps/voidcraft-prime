@@ -432,6 +432,58 @@ public final class FakeShipWorld {
     }
 
     /**
+     * Gives a ship the inertia tensor of its own blocks, about the centre of mass those blocks give:
+     * each block a uniform one-metre cube of {@code kilogramsPerBlock} at its cell centre, which is
+     * how Valkyrien Skies builds a ship's tensor from its blocks.
+     *
+     * <p>The default one-metre cube is right for a fixture that cares only about translation, and wrong
+     * for anything pushed off-centre on a long hull: a force at the end of a thirteen-metre hull meets
+     * that hull as if its whole mass sat in one block, so its end is nearly weightless. A fixture whose
+     * lever arms matter — a tractor beam's generalised effective mass does — asks for this instead.
+     *
+     * @param key the ship
+     * @param kilogramsPerBlock the mass of one block, as {@link #recentreOnBlocks} takes it
+     */
+    public void inertiaFromBlocks(ShipKey key, double kilogramsPerBlock) {
+        FakeShip ship = require(key);
+        if (ship.blocks().isEmpty()) {
+            return;
+        }
+        double cx = 0;
+        double cy = 0;
+        double cz = 0;
+        for (BlockCell cell : ship.blocks().keySet()) {
+            cx += cell.x() + 0.5;
+            cy += cell.y() + 0.5;
+            cz += cell.z() + 0.5;
+        }
+        int count = ship.blocks().size();
+        cx /= count;
+        cy /= count;
+        cz /= count;
+        double m = kilogramsPerBlock;
+        double own = m / 6.0;
+        double ixx = 0;
+        double iyy = 0;
+        double izz = 0;
+        double ixy = 0;
+        double ixz = 0;
+        double iyz = 0;
+        for (BlockCell cell : ship.blocks().keySet()) {
+            double rx = cell.x() + 0.5 - cx;
+            double ry = cell.y() + 0.5 - cy;
+            double rz = cell.z() + 0.5 - cz;
+            ixx += m * (ry * ry + rz * rz) + own;
+            iyy += m * (rx * rx + rz * rz) + own;
+            izz += m * (rx * rx + ry * ry) + own;
+            ixy -= m * rx * ry;
+            ixz -= m * rx * rz;
+            iyz -= m * ry * rz;
+        }
+        ship.momentOfInertia(new InertiaTensor(ixx, ixy, ixz, ixy, iyy, iyz, ixz, iyz, izz));
+    }
+
+    /**
      * Opts this world into deterministic integration of published wrenches.
      *
      * <p>Off by default so every pre-existing consumer keeps the echo-only fake it was written
@@ -683,8 +735,10 @@ public final class FakeShipWorld {
         WorldVector linear = ship.linearVelocity().plus(forceInWorld.scaled(step / mass))
                 .plus(new WorldVector(0.0, -gravityMetresPerSecondSquared * step, 0.0))
                 .scaled(Math.exp(-linearDampingPerSecond * step));
+        // One shared adjugate inverse (InertiaTensor#inverseTimes), the same one the tractor beam's
+        // effective mass uses (ADR-0072); a fixture tensor whose determinant vanishes is a defect.
         ModelVector angularDeltaInModel =
-                inverseTimes(ship.momentOfInertia(), wrench.torqueNewtonMetres()).scaled(step);
+                ship.momentOfInertia().inverseTimes(wrench.torqueNewtonMetres()).scaled(step);
         WorldVector angular = ship.angularVelocity().plus(rotation.rotate(angularDeltaInModel));
         ship.velocities(linear, angular);
         ShipFrame frame = ship.frame();
@@ -713,31 +767,6 @@ public final class FakeShipWorld {
                 dw * rotation.y() - dx * rotation.z() + dy * rotation.w() + dz * rotation.x(),
                 dw * rotation.z() + dx * rotation.y() - dy * rotation.x() + dz * rotation.w(),
                 dw * rotation.w() - dx * rotation.x() - dy * rotation.y() - dz * rotation.z());
-    }
-
-    /** {@code I⁻¹ · v} by the adjugate; a fixture tensor whose determinant vanishes is a defect. */
-    private static ModelVector inverseTimes(InertiaTensor tensor, ModelVector vector) {
-        double a = tensor.ixx();
-        double b = tensor.ixy();
-        double c = tensor.ixz();
-        double d = tensor.iyx();
-        double e = tensor.iyy();
-        double f = tensor.iyz();
-        double g = tensor.izx();
-        double h = tensor.izy();
-        double i = tensor.izz();
-        double determinant = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
-        if (!Double.isFinite(determinant) || Math.abs(determinant) < 1e-12) {
-            throw new IllegalArgumentException(
-                    "fixture inertia tensor is not invertible; determinant " + determinant);
-        }
-        double x = vector.x();
-        double y = vector.y();
-        double z = vector.z();
-        double outX = (e * i - f * h) * x + (c * h - b * i) * y + (b * f - c * e) * z;
-        double outY = (f * g - d * i) * x + (a * i - c * g) * y + (c * d - a * f) * z;
-        double outZ = (d * h - e * g) * x + (b * g - a * h) * y + (a * e - b * d) * z;
-        return new ModelVector(outX / determinant, outY / determinant, outZ / determinant);
     }
 
     /** The bridge behind one ship, for the concurrency and staleness tests that drive it directly. */

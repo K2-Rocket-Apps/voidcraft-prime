@@ -109,8 +109,10 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     private final Map<ShipKey, PropulsionFault> lastSolveFaults = new LinkedHashMap<>();
     private final Map<ShipKey, Long> frameVersions = new LinkedHashMap<>();
     private final Map<ShipKey, ActuatorFrame> publishedFrames = new LinkedHashMap<>();
+    private final Map<ShipKey, Wrench> publishedExternal = new LinkedHashMap<>();
     private final Map<ShipKey, Long> journalSequences = new LinkedHashMap<>();
     private final Map<ShipKey, JournalKey> lastJournaled = new LinkedHashMap<>();
+    private ExternalWrenchSource external = ExternalWrenchSource.NONE;
 
     /**
      * @param components the live registry actuators are discovered from
@@ -126,6 +128,17 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     public PropulsionSystem(ComponentRegistry components, Optional<BoundedCausalJournal> journal) {
         this.components = Objects.requireNonNull(components, "components");
         this.journal = Objects.requireNonNull(journal, "journal");
+    }
+
+    /**
+     * Installs the source of wrenches the ship's own actuators do not produce — the tractor beam's
+     * spring (ADR-0072) — which {@link #publish} composes into the one actuator frame. A composition
+     * root installs it once, before the first tick; the default is {@link ExternalWrenchSource#NONE}.
+     *
+     * @param source the external wrench source
+     */
+    public void useExternalWrenches(ExternalWrenchSource source) {
+        this.external = Objects.requireNonNull(source, "source");
     }
 
     /**
@@ -326,7 +339,14 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     }
 
     /**
-     * Publishes exactly one actuator frame per active ship: this tick's achieved wrench, or zero.
+     * Publishes exactly one actuator frame per active ship: this tick's achieved wrench plus this
+     * tick's external wrench, each or both zero when it is not fresh.
+     *
+     * <p>The two halves are checked for freshness independently and the same way: a propulsion
+     * solution stamped with another tick or incarnation contributes nothing, and so does an external
+     * wrench ({@link ExternalWrenchSource.ExternalWrench#freshFor}). A ship being towed with no
+     * actuators of its own therefore publishes the tow and nothing else, and a tow whose source
+     * stopped solving publishes nothing.
      *
      * @param port the physics port
      * @param directory the active set
@@ -343,7 +363,17 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
             boolean fresh = solution != null
                     && solution.tick().equals(tick)
                     && solution.ship().equals(ship);
-            Wrench wrench = fresh ? solution.allocation().achieved() : Wrench.ZERO;
+            Wrench achieved = fresh ? solution.allocation().achieved() : Wrench.ZERO;
+            Wrench externalWrench = external.externalWrench(ship, tick)
+                    .filter(stamped -> stamped.freshFor(ship, tick))
+                    .map(ExternalWrenchSource.ExternalWrench::wrench)
+                    .orElse(Wrench.ZERO);
+            if (externalWrench.equals(Wrench.ZERO)) {
+                publishedExternal.remove(key);
+            } else {
+                publishedExternal.put(key, externalWrench);
+            }
+            Wrench wrench = achieved.plus(externalWrench);
             ActuatorGeneration generation = fresh
                     ? solution.generation()
                     : generations.getOrDefault(key, ActuatorGeneration.INITIAL);
@@ -368,6 +398,18 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     public Optional<ActuatorFrame> lastPublishedFrame(ShipKey ship) {
         Objects.requireNonNull(ship, "ship");
         return Optional.ofNullable(publishedFrames.get(ship));
+    }
+
+    /**
+     * The external part of the last frame P10 published for a ship: what {@code inspect flight}
+     * prints as line 4b, between the achieved wrench (4) and the published frame (5).
+     *
+     * @param ship the ship
+     * @return the fresh external wrench folded into the last frame, empty when there was none
+     */
+    public Optional<Wrench> lastPublishedExternal(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        return Optional.ofNullable(publishedExternal.get(ship));
     }
 
     /**
@@ -467,6 +509,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
             lastSolveFaults.remove(key);
             frameVersions.remove(key);
             publishedFrames.remove(key);
+            publishedExternal.remove(key);
             journalSequences.remove(key);
             lastJournaled.remove(key);
         }

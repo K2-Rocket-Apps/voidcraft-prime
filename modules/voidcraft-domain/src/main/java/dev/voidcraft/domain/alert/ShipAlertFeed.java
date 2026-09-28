@@ -12,6 +12,7 @@ import dev.voidcraft.domain.sensor.ObserverKnowledge;
 import dev.voidcraft.domain.shield.ShieldFailureEffectHook;
 import dev.voidcraft.domain.shield.ShieldFailureEvent;
 import dev.voidcraft.domain.shield.ShieldImpactEvent;
+import dev.voidcraft.domain.tractor.TractorLinkHook;
 import dev.voidcraft.model.alert.ShipAlertKind;
 import dev.voidcraft.model.alert.ShipAlertSubject;
 import dev.voidcraft.model.block.BlockMutation;
@@ -46,7 +47,7 @@ import java.util.function.Function;
 @CalledOn(ThreadRole.GAME)
 public final class ShipAlertFeed
         implements ShieldFailureEffectHook, DamageCommitObserver, PointDefenseFireHook, LockEventHook,
-                ProjectileEffectHook {
+                ProjectileEffectHook, TractorLinkHook {
 
     private final ShipAlertSystem alerts;
     private final Function<ProjectileKey, Optional<ShipKey>> targetOfProjectile;
@@ -130,6 +131,20 @@ public final class ShipAlertFeed
         shipOfObserver.apply(event.observer()).ifPresent(ship ->
                 alerts.raise(ship, ShipAlertKind.TARGET_LOCK_LOST, Optional.empty(), AlertLevel.WARNING,
                         event.at()));
+    }
+
+    @Override
+    public void onTractorEvent(TractorLinkHook.Event event) {
+        Objects.requireNonNull(event, "event");
+        // ADR-0072 D10: only a link that ended on a fault is a loss. A crew's own release and a push
+        // that carried its target clear are the two ways a beam is meant to end, and an alarm for what
+        // the crew just chose to do is one they learn to ignore. Raised on the source, naming only its
+        // own emitter — never the ship it held, which is a sensor fact the alert may not carry.
+        if (event.kind() != TractorLinkHook.Kind.ENDED || !event.code().orElseThrow().isFault()) {
+            return;
+        }
+        alerts.raise(event.source(), ShipAlertKind.TRACTOR_LOST,
+                Optional.of(ShipAlertSubject.component(event.emitter())), AlertLevel.WARNING, event.tick());
     }
 
     @Override

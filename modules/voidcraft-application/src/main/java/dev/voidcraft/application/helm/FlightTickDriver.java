@@ -81,9 +81,24 @@ public final class FlightTickDriver implements ShipLifecycleListener {
      */
     @CalledIn({TickPhase.P2_APPLY_STRUCTURE_EVENTS, TickPhase.P3_INGEST_COMMANDS})
     public void bind(ShipDirectory directory, ShipStatePort state) {
-        ShipStatePort pinned = new PinnedKinematics(state, ingest);
+        ShipStatePort pinned = pinned(state);
         helm.bindActiveShips(directory, pinned);
         propulsion.bindActiveShips(directory, pinned);
+    }
+
+    /**
+     * The view {@link #bind} pins Helm and propulsion to: the P1-accepted kinematics where there are
+     * some, the live adapter's otherwise.
+     *
+     * <p>Public so a second system whose force joins the same actuator frame — the tractor beam
+     * (ADR-0072) — binds to exactly the answer propulsion bound to, rather than re-querying the
+     * adapter and computing its half of the frame against a different tick's physics (ADR-0002 G5).
+     *
+     * @param state the live physics view
+     * @return the pinned view
+     */
+    public ShipStatePort pinned(ShipStatePort state) {
+        return new PinnedKinematics(java.util.Objects.requireNonNull(state, "state"), ingest);
     }
 
     /**

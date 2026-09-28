@@ -205,6 +205,8 @@ public final class SystemsDisplayPresentation {
         WEAPON(SchematicPalette.Family.WEAPONS),
         LAUNCHER(SchematicPalette.Family.WEAPONS),
         POINTDEFENSE(SchematicPalette.Family.WEAPONS),
+        // Operated from the fire-control station (ADR-0072), so drawn with the weapons; not armament.
+        TRACTOR(SchematicPalette.Family.WEAPONS),
         THRUSTER(SchematicPalette.Family.PROPULSION),
         PROPULSION(SchematicPalette.Family.PROPULSION),
         SENSOR(SchematicPalette.Family.SENSORS),
@@ -244,14 +246,16 @@ public final class SystemsDisplayPresentation {
 
     /**
      * Whether a type is armament: a weapon mount, a launcher, or a point-defense mount. Magazines
-     * feed launchers and are not counted as weapons of their own.
+     * feed launchers and are not counted as weapons of their own, and a tractor emitter, drawn in the
+     * same colour because the same station operates it, is not armament either.
      *
      * @param typeId a component type id
      * @return true for a weapon
      */
     public static boolean isWeapon(String typeId) {
         return familyOfType(typeId) == SchematicPalette.Family.WEAPONS
-                && !typeKey(typeId).equals("voidcraft.systems.type.launcher.magazine");
+                && !typeKey(typeId).equals("voidcraft.systems.type.launcher.magazine")
+                && !typeKey(typeId).startsWith(keyOf("voidcraft.systems.type", Group.TRACTOR) + '.');
     }
 
     /**
