@@ -441,4 +441,28 @@ public interface DevCommandGateway {
      * @throws DevCommandGatewayException when another scenario holds the battlefield
      */
     List<String> scenarioStop(String id);
+
+    /**
+     * Every registered hangar bay (ADR-0076): its number, carrier, state, door and craft.
+     *
+     * @return the lines to show
+     */
+    default List<String> hangarStatus() {
+        return List.of("no hangar bays are available on this server");
+    }
+
+    /**
+     * One hangar action at a bay, with the command's own permission standing in for a console's
+     * reach: {@code launch}, {@code board} (launch, then move the player who typed it aboard),
+     * {@code recover} or {@code pod}. Every other check a console makes is made.
+     *
+     * @param bay the bay's number, as {@link #hangarStatus} lists it
+     * @param action the action
+     * @param player the player who typed it; empty from the console
+     * @return what was started
+     * @throws DevCommandGatewayException when the bay, the action or a precondition refuses
+     */
+    default List<String> hangarAct(int bay, String action, Optional<UUID> player) {
+        throw new DevCommandGatewayException("no hangar bays are available on this server");
+    }
 }

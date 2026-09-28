@@ -320,6 +320,12 @@ final class ScenarioHarness {
     /** ADR-0067: what became of each seat's presses, wired exactly as VoidcraftBootstrap wires it. */
     final dev.voidcraft.domain.firecontrol.FireResultLedger fireResults;
 
+    /**
+     * The hangar service ADR-0076's tests compose over these systems, ticked where production ticks
+     * it: after the scenario manager, in P3.
+     */
+    HangarService hangars;
+
     /** Every drain answer, oldest first. */
     final List<CommandAcknowledgement> drained = new ArrayList<>();
 
@@ -351,6 +357,8 @@ final class ScenarioHarness {
         SensorTypes.registerInto(types);
         EwarTypes.registerInto(types);
         HullCameraTypes.registerInto(types);
+        dev.voidcraft.domain.gravity.GravityGeneratorTypes.registerInto(types);
+        dev.voidcraft.domain.hangar.HangarConsoleTypes.registerInto(types);
         registry = new ComponentRegistry(types);
         propulsion = new PropulsionSystem(registry, Optional.of(journal));
         helm = new HelmSystem(propulsion, new PropulsionCommands(propulsion, registry));
@@ -365,6 +373,8 @@ final class ScenarioHarness {
         AtmosphereDiscoveryRules.registerInto(rules);
         dev.voidcraft.domain.ewar.EwarDiscoveryRules.registerInto(rules);
         dev.voidcraft.domain.viewscreen.HullCameraDiscoveryRules.registerInto(rules);
+        dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules.registerInto(rules);
+        dev.voidcraft.domain.hangar.HangarConsoleDiscoveryRules.registerInto(rules);
         ThrusterDiscoveryRules.registerInto(rules);
         ShieldDiscoveryRules.registerInto(rules);
         SensorDiscoveryRules.registerInto(rules);
@@ -645,6 +655,9 @@ final class ScenarioHarness {
         fireResults.observeDrain(answers, tick);
         if (scenarios != null) {
             scenarios.tick(answers);
+        }
+        if (hangars != null) {
+            hangars.tick();
         }
         repairDriver.advance(tick);
         shields.bindActiveFrames(world.directory(), world.state(), tick);

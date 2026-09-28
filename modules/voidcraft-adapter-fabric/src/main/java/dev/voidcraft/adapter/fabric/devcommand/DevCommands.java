@@ -101,6 +101,7 @@ public final class DevCommands {
                 .then(airlockCommands())
                 .then(smokeCommands())
                 .then(scenarioCommands())
+                .then(hangarCommands())
                 .then(timescaleCommands());
     }
 
@@ -701,6 +702,32 @@ public final class DevCommands {
                 new WorldPoint(IntegerArgumentType.getInteger(ctx, "x") + 0.5, IntegerArgumentType.getInteger(ctx, "y"),
                         IntegerArgumentType.getInteger(ctx, "z") + 0.5),
                 0.0f, Optional.empty(), size);
+    }
+
+    // -----------------------------------------------------------------
+    // hangar
+    // -----------------------------------------------------------------
+
+    /**
+     * {@code hangar status} and {@code hangar launch|board|recover|pod <bay>} (ADR-0076).
+     *
+     * <p>A bay is numbered as {@code status} lists it. The command's own permission stands in for a
+     * hangar console's reach; every other check a console makes — the carrier's state, the bay's, the
+     * door, the launch site, the recovery preconditions — is the hangar service's. {@code board} moves
+     * the player who typed it aboard once the shuttle is ready, so it refuses from the console.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> hangarCommands() {
+        LiteralArgumentBuilder<CommandSourceStack> hangar = Commands.literal("hangar")
+                .then(Commands.literal("status").executes(ctx -> runLines(ctx, () -> requireGateway().hangarStatus())));
+        for (String action : List.of("launch", "board", "recover", "pod")) {
+            hangar.then(Commands.literal(action).then(Commands.argument("bay", IntegerArgumentType.integer(1))
+                    .executes(ctx -> runLines(ctx, () -> {
+                        ServerPlayer player = ctx.getSource().getPlayer();
+                        return requireGateway().hangarAct(IntegerArgumentType.getInteger(ctx, "bay"), action,
+                                player == null ? Optional.empty() : Optional.of(player.getUUID()));
+                    }))));
+        }
+        return hangar;
     }
 
     // -----------------------------------------------------------------
