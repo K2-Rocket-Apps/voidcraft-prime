@@ -2,7 +2,6 @@ package dev.voidcraft.bootstrap.scenario.cosco;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.bootstrap.scenario.HullSource;
@@ -83,16 +82,15 @@ class CoscoHullDimensionsTest {
     }
 
     @Test
-    void everyBlockIsFromThePaletteAndTheCapitalSwitchHolds() {
+    void everyBlockIsFromThePaletteAndHerSkinIsCapital() {
         // The raster refuses any block outside the palette as it is built, so building it is the check.
         Map<CoscoBlocks.Block, Long> counts = raster().hull.blockCounts();
         for (CoscoBlocks.Block block : counts.keySet()) {
-            assertNotNull(CoscoBlocks.of(block.id()), block + " resolves");
-            if (!CoscoBlocks.CAPITAL_BLOCKS_REGISTERED) {
-                assertFalse(block.id().path().startsWith("capital_") || block.id().path().startsWith("hull_marking"),
-                        block + " names a capital block the game does not register yet: " + block.id());
-            }
+            assertEquals(block, CoscoBlocks.of(block.id()), block + " resolves to itself: no two share an id");
         }
+        assertEquals("voidcraft:capital_hull_plate", CoscoBlocks.Block.HULL_PLATE.id().toString());
+        assertEquals("voidcraft:capital_armor", CoscoBlocks.Block.ARMOUR.id().toString());
+        assertEquals("voidcraft:hull_marking", CoscoBlocks.Block.MARKING.id().toString());
         for (CoscoBlocks.Block needed : List.of(CoscoBlocks.Block.HULL_PLATE, CoscoBlocks.Block.ARMOUR,
                 CoscoBlocks.Block.SPALL_LINER, CoscoBlocks.Block.BULKHEAD, CoscoBlocks.Block.BLAST_DOOR,
                 CoscoBlocks.Block.PRESSURE_DOOR, CoscoBlocks.Block.VIEWPORT, CoscoBlocks.Block.MARKING,

@@ -7,14 +7,10 @@ import dev.voidcraft.model.block.BlockTypeId;
 /**
  * Every block the USS Cosco generator places, in one place, with the mass Valkyrien Skies gives it.
  *
- * <p><b>The capital palette.</b> Her outer skin, armour and lettering want four blocks another lane
- * is adding — {@code voidcraft:capital_hull_plate} (light Starfleet grey), {@code
- * voidcraft:capital_armor} (gunmetal), {@code voidcraft:hull_marking} (near-black) and {@code
- * voidcraft:hull_marking_light}. Until they are registered, a hull that named them would place
- * blocks the game does not know, so {@link #CAPITAL_BLOCKS_REGISTERED} is the one switch: while it is
- * false each falls back to a block that exists today ({@code hull_plate}, {@code belt_armor}, and
- * vanilla black and white concrete for lettering). Flip it when that lane merges; nothing else
- * changes.
+ * <p><b>The capital palette.</b> Her outer skin, armour and lettering are ADR-0070's four capital hull
+ * blocks: {@code voidcraft:capital_hull_plate} (light Starfleet grey), {@code voidcraft:capital_armor}
+ * (gunmetal), and the two flat paints {@code voidcraft:hull_marking} (near-black) and {@code
+ * voidcraft:hull_marking_light} (off-white). None of them authors a component.
  *
  * <p><b>Mass.</b> A Voidcraft block is weighed at 1,000 kg. A vanilla block is weighed at the mass
  * Valkyrien Skies 2.4.11's own {@code data/valkyrienskies/vs_mass} datapack gives it (by block, or by
@@ -22,12 +18,6 @@ import dev.voidcraft.model.block.BlockTypeId;
  * will.
  */
 public final class CoscoBlocks {
-
-    /**
-     * Whether the capital palette's four blocks are registered. False until the lane adding them
-     * merges; every capital id below falls back while it is.
-     */
-    public static final boolean CAPITAL_BLOCKS_REGISTERED = false;
 
     /** What a block is for, so tests can reason about the hull without naming ids. */
     public enum Role {
@@ -59,10 +49,10 @@ public final class CoscoBlocks {
 
     /** One block of the palette. */
     public enum Block {
-        HULL_PLATE(capital("capital_hull_plate", "hull_plate"), Role.HULL),
-        ARMOUR(capital("capital_armor", "belt_armor"), Role.HULL),
-        MARKING(capitalOr("hull_marking", "minecraft", "black_concrete"), Role.MARKING),
-        MARKING_LIGHT(capitalOr("hull_marking_light", "minecraft", "white_concrete"), Role.MARKING),
+        HULL_PLATE(voidcraft("capital_hull_plate"), Role.HULL),
+        ARMOUR(voidcraft("capital_armor"), Role.HULL),
+        MARKING(voidcraft("hull_marking"), Role.MARKING),
+        MARKING_LIGHT(voidcraft("hull_marking_light"), Role.MARKING),
         SPALL_LINER(voidcraft("spall_liner"), Role.HULL),
         STRUCTURAL_RIB(voidcraft("structural_rib"), Role.HULL),
         BULKHEAD(AtmosphereTypes.BULKHEAD_PLATING, Role.HULL),
@@ -153,10 +143,7 @@ public final class CoscoBlocks {
         Block(BlockTypeId id, Role role, double vanillaMassKg) {
             this.id = id;
             this.role = role;
-            // A capital fallback onto vanilla concrete weighs what concrete weighs.
-            this.massKg = "voidcraft".equals(id.namespace()) ? VOIDCRAFT_MASS_KG
-                    : "black_concrete".equals(id.path()) || "white_concrete".equals(id.path()) ? CONCRETE_MASS_KG
-                    : vanillaMassKg;
+            this.massKg = "voidcraft".equals(id.namespace()) ? VOIDCRAFT_MASS_KG : vanillaMassKg;
         }
 
         /** @return the block's id */
@@ -193,9 +180,6 @@ public final class CoscoBlocks {
     /** A Voidcraft block's mass: the figure the owner's brief and ADR-0064's weight both use. */
     public static final double VOIDCRAFT_MASS_KG = 1_000.0;
 
-    /** Valkyrien Skies' mass for any concrete colour. */
-    static final double CONCRETE_MASS_KG = 2_400.0;
-
     private CoscoBlocks() {
     }
 
@@ -205,14 +189,6 @@ public final class CoscoBlocks {
 
     private static BlockTypeId vanilla(String path) {
         return new BlockTypeId("minecraft", path);
-    }
-
-    private static BlockTypeId capital(String capitalPath, String fallbackPath) {
-        return voidcraft(CAPITAL_BLOCKS_REGISTERED ? capitalPath : fallbackPath);
-    }
-
-    private static BlockTypeId capitalOr(String capitalPath, String fallbackNamespace, String fallbackPath) {
-        return CAPITAL_BLOCKS_REGISTERED ? voidcraft(capitalPath) : new BlockTypeId(fallbackNamespace, fallbackPath);
     }
 
     /**
