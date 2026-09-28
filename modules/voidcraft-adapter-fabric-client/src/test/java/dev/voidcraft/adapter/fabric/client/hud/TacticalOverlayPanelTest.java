@@ -149,9 +149,14 @@ class TacticalOverlayPanelTest {
     }
 
     private static Recorder draw(ViewPose pose, ScienceProjection report, AccessibilityConfig config) {
+        return draw(pose, report, config, TacticalOverlay.LineOfSight.CLEAR);
+    }
+
+    private static Recorder draw(ViewPose pose, ScienceProjection report, AccessibilityConfig config,
+            TacticalOverlay.LineOfSight sight) {
         OverlayContacts contacts = OverlayContacts.of(report);
         OverlayFrame frame = new OverlayFrame();
-        TacticalOverlay.compute(pose, contacts, config, ROUND_SPEED, 0L, frame);
+        TacticalOverlay.compute(pose, contacts, config, ROUND_SPEED, 0L, 0, sight, frame);
         Recorder recorder = new Recorder();
         TacticalOverlayPanel.Prepared prepared = TacticalOverlayPanel.prepare(null, contacts, config, recorder);
         TacticalOverlayPanel.render(recorder, 0, 0, pose.width(), pose.height(), frame, prepared, locksOf(report), 0L,
@@ -275,6 +280,36 @@ class TacticalOverlayPanelTest {
                 .build();
         assertTrue(draw(undesignated, DEFAULTS).fills.stream().noneMatch(fill -> fill.endsWith(selection)),
                 "an undesignated chevron is not");
+    }
+
+    @Test
+    @DisplayName("ADR-0078: through the hull a mark keeps its faint bracket and ring and draws no tag, card or ladder")
+    void throughTheHullNoWords() {
+        // The Tactical View from a bridge: the designated, locked contact lies behind the hull, where the main
+        // viewscreen shows it with its own tag. A second, in plain sight, is worded as ever.
+        ScienceProjection report = OverlayFixtures.report()
+                .with(OverlayFixtures.hostileAt(1, 0, 0, -110), OverlayFixtures.hostileAt(2, 200, 0, -600))
+                .lock(1, LockState.LOCKED, 1000).select(1).build();
+        Recorder hidden = draw(OverlayFixtures.north(), report, DEFAULTS, (x, y, z) -> x < 100.0);
+        List<Drawn> tags = hidden.tags();
+        assertEquals(1, tags.size(), "only the contact in plain sight is tagged: " + tags);
+        assertTrue(tags.get(0).text().startsWith("#2 "), tags.get(0).text());
+        assertFalse(hidden.texts.stream().anyMatch(text -> text.text().startsWith("> #1")),
+                "no card for the target behind the hull");
+        assertFalse(hidden.texts.stream().anyMatch(text -> text.keys().stream()
+                .anyMatch(key -> key.startsWith("voidcraft.overlay.card.lock"))), "and no card lock line");
+        assertEquals(1, hidden.rings.size(), "the lock ring stays, faint, where the target is believed to be");
+        assertTrue(hidden.drewKey(OverlayKeys.LADDER), "the contact in plain sight is still ticked");
+
+        Recorder allHidden = draw(OverlayFixtures.north(), report, DEFAULTS, (x, y, z) -> true);
+        assertTrue(allHidden.tags().isEmpty(), "nothing seen directly, no tags: " + allHidden.tags());
+        assertFalse(allHidden.drewKey(OverlayKeys.LADDER),
+                "and no ladder, which would lie over the main viewscreen's own");
+        assertEquals(1, allHidden.rings.size());
+
+        Recorder clear = draw(OverlayFixtures.north(), report, DEFAULTS, TacticalOverlay.LineOfSight.CLEAR);
+        assertEquals(2, clear.tags().size(), "in plain sight both are worded, the target as its card");
+        assertTrue(clear.drewKey(OverlayKeys.LADDER));
     }
 
     @Test

@@ -55,7 +55,7 @@ draw the same marks.
 | **UNKNOWN** colour | `IFF_RELATION` not disclosed | *Not known.* Never neutral, which would be a claim nobody sent |
 | **Lock ring** | the seat holds a lock | the lock component's own ring, just outside the bracket (at most 28 pixels, where 32 segments still read as a ring): it fills as the acquisition closes, is solid when locked, and is **broken** when lost |
 | **Lead pip**: a diamond joined to the bracket | `ESTIMATED_VELOCITY` disclosed, a known round speed, and a known own velocity (not needed for a hitscan weapon) | *Aim here to hit it.* Missing any one, there is no pip, never a guess |
-| **Tag**: `#7 HOSTILE  4.2 km  closing 120 m/s` | always, except on a ghosted mark that is not the target | the contact's number, its relation in words, the distance to the believed position (or `range band 2 of 4` when there is no position), and the closing rate when it is known |
+| **Tag**: `#7 HOSTILE  4.2 km  closing 120 m/s` | always, except on a ghosted mark (seen through your own hull) | the contact's number, its relation in words, the distance to the believed position (or `range band 2 of 4` when there is no position), and the closing rate when it is known |
 | **Ghosted** (faint, broken, no pip, no tag) | the line of sight to the believed position is blocked — from inside your own hull | *It is behind the hull, in this direction.* The main viewscreen shows it on target (below) |
 | **Doubled corners and selection ticks** (a **framed** chevron off-screen), others faded | the seat's designated target, when the view can draw it | *This is the target.* Every other mark steps back. A designated contact the view cannot draw (one the server lost) mutes nothing |
 | **Faded**, **dashed** | an old or stale track | *This is a memory.* |
@@ -255,14 +255,19 @@ bulkhead), but drawn over the viewscreen's picture it reads as a bracket on the 
   ray is checked against the ship carrying you (`OverlayLineOfSight.occludes`): the target's own plating,
   another ship, or terrain does not ghost a mark, and a ship in plain sight inside 64 m keeps its pip.
   A blocked mark is **ghosted**: drawn where the
-  contact is believed to be, at 35 % opacity, broken, with no lead pip, and with no tag unless it is the
-  designated target. The view says *Faint marks are behind the hull; the main viewscreen shows them on
-  target*.
+  contact is believed to be, at 35 % opacity, broken, with no lead pip, and with **no words**: no tag,
+  no target card — the designated target's included — and no tick on the range ladder, and a ladder with
+  nothing to tick is not drawn ([ADR-0078](decisions/0078-one-click-external-views-and-lock-on-overlay-v2.md)
+  D5). On a bridge those words lay over the main viewscreen's picture, which carries the same contact's tag
+  on target; the first live capture of a lock showed the two tags, and the two ladders, drawn over each
+  other. The view says *Faint marks are behind the hull; the main viewscreen shows them on target*, and
+  its read-out still names the designated target.
 - **The viewscreen carries the reticle.** The main viewscreen draws the same overlay into its own image
   with the hull camera's projection, so there the reticle is on the ship in the picture
   ([viewscreen.md](viewscreen.md#the-tactical-picture-on-the-screen)).
 - **Read-out.** The View mode's bottom-left box shows the target read-out (target, lock, acquisition or
-  quality, range and bearing, reason), the zoom, and the ghosting line.
+  quality, range and bearing, reason), the zoom, the ghosting line, and the firing feedback (`»`), which
+  the hidden panel's row would otherwise have floated mid-view.
 
 ## Zoom
 

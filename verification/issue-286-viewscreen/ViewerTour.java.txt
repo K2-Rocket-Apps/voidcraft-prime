@@ -157,6 +157,8 @@ public final class ViewerTour {
         command(client, "gamerule doDaylightCycle false");
         command(client, "gamerule doWeatherCycle false");
         command(client, "gamerule doMobSpawning false");
+        // No command echoes in chat: they sit under the Tactical View's read-out and read as its text.
+        command(client, "gamerule sendCommandFeedback false");
         command(client, "weather clear");
         command(client, "time set noon");
         command(client, "tp @s 0 -60 0 0 0");
@@ -264,6 +266,7 @@ public final class ViewerTour {
         add("09-close", 10, () -> client.player.closeContainer());
         add("09-look", 60, () -> stand(client, new double[] {0.5, 2.0, 14.5}, new double[] {0.5, 4.0, 18.0}));
         add("09-look", 2, () -> grab(client, "09-main-viewscreen-aft"));
+        add("09-look", 2, () -> stripAudit("09-main-viewscreen-aft"));
         add("09-look", 2, () -> sample("viewscreen-aft"));
         add("10-reopen", 40, () -> stand(client, new double[] {2.5, 2.0, 11.2}, new double[] {2.5, 2.5, 12.5}));
         add("10-reopen", 40, () -> use(client, new int[] {2, 2, 12}, Direction.NORTH));
@@ -271,6 +274,7 @@ public final class ViewerTour {
         add("10-close", 10, () -> client.player.closeContainer());
         add("10-look", 60, () -> stand(client, new double[] {0.5, 2.0, 14.5}, new double[] {0.5, 4.0, 18.0}));
         add("10-look", 2, () -> grab(client, "10-main-viewscreen-chase"));
+        add("10-look", 2, () -> stripAudit("10-main-viewscreen-chase"));
         add("10-look", 2, () -> sample("viewscreen-chase"));
 
         // The Captain's Viewer page: the same panel, the same ids, from another role.
@@ -290,10 +294,12 @@ public final class ViewerTour {
         add("13-designate", 40, () -> press(client, DESIGNATE_NEXT));
         add("13-view", 20, () -> tacticalView(client));
         add("13-acquiring", 2, () -> grab(client, "13-tactical-view-acquiring"));
+        add("13-acquiring", 2, () -> stripAudit("13-tactical-view-acquiring"));
         for (int i = 1; i <= 4; i++) {
             String name = "14-lock-" + i;
             add(name, 60, () -> { });
             add(name, 2, () -> grab(client, name));
+            add(name, 2, () -> stripAudit(name));
         }
         add("15-locked", 2, () -> sample("tactical-view-locked"));
         add("15-close", 10, () -> client.player.closeContainer());
@@ -323,6 +329,20 @@ public final class ViewerTour {
                     fits ? "ok" : "CLIPPED");
         }
         LOGGER.info("{} AUDIT {} keys, {} clipped, panel {}", TAG, layout.keys().size(), failures, layout.area());
+    }
+
+    /**
+     * The main viewscreen's header as last drawn, in the client's own font (ADR-0078 D7): both lines must end
+     * before the Tactical badge's column, less the gap. Overlay pixels.
+     */
+    private static void stripAudit(String frame) {
+        int[] strip = ViewscreenTacticalOverlay.lastStrip();
+        int limit = strip[2] - dev.voidcraft.client.viewscreen.ViewscreenStrip.BADGE_GAP;
+        int cameraRight = dev.voidcraft.client.viewscreen.ViewscreenStrip.MARGIN + strip[0];
+        int readoutRight = dev.voidcraft.client.viewscreen.ViewscreenStrip.MARGIN + strip[1];
+        boolean clear = cameraRight <= limit && readoutRight <= limit;
+        LOGGER.info("{} AUDIT strip {} camera={}px readout={}px badgeX={} badge={}px limit={} {}", TAG, frame,
+                strip[0], strip[1], strip[2], strip[3], limit, clear ? "ok" : "OVER_BADGE");
     }
 
     /** Starts sampling frame times; the tour waits until {@link #FRAME_SAMPLES} frames are in. */

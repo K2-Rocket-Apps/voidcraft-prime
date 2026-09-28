@@ -131,6 +131,14 @@ full-screen view (`TacticalOverlayPanel`), so v2 lands on all three at once:
   leader, or at its edge chevron when it is off screen.
 - **Accessibility:** colour-safe palettes carry through; reduced motion holds the ring at its settled
   radius (it only fills); reduced flashing drops the snap; every state keeps its text.
+- **Through the hull, no words.** A mark the viewer's own hull hides (ADR-0066 D5) keeps its faint
+  bracket and lock ring and carries no tag, no card — the designated target's included — and no range-ladder
+  tick; a ladder with nothing to tick is not drawn (`OverlayMark.worded`). The first live capture of a lock
+  from Tactical's View showed why: from a bridge, those words lay over the main viewscreen's picture, which
+  carries the same contact's tag and ladder on target, and the two tags and the two ladders were drawn over
+  each other. The view's own read-out still names the target, and now also carries the firing feedback,
+  which the hidden panel's row had floated mid-view. Pinned by `TacticalOverlayLineOfSightTest` and
+  `TacticalOverlayPanelTest.throughTheHullNoWords`.
 
 ## Decision D6 — Clean framing is where the camera goes
 
@@ -178,7 +186,13 @@ audited at every GUI size on both hosts (`ViewerPanelLayoutTest`).
   the viewer ids from them; adopting the panel is a few lines each (see `ViewerControlPanel`'s javadoc).
 
 The screen's header is two lines: what the picture is (`AFT CAM 4× · TRACK`) with whether Tactical is
-manned, and the Tactical seat's target read-out under it.
+manned, and the Tactical seat's target read-out under it. Both lines end short of the Tactical badge's
+column (`ViewscreenStrip`): each is measured with the font and takes the fullest of its forms that fits —
+the read-out drops closing rate, then bearing, then range, never the target, relation or lock
+(`TargetStatus.compactForms`); a tracking warning has a short form — and only a line whose shortest form
+does not fit is cut with an ellipsis. The first live capture showed the full read-out, on a panel seen at
+an angle, lying across the badge. `ViewscreenStripTest` pins it for every view, zoom, track, crew state
+and read-out with a font-width function; the capture harness records the real widths (`AUDIT strip`).
 
 ## Consequences
 

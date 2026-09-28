@@ -11,6 +11,7 @@ import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
 import dev.voidcraft.client.tactical.FireFeedbackPresentation;
+import dev.voidcraft.client.tactical.TacticalReading;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsolePalette;
@@ -407,8 +408,9 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         refreshFiringLabels();
         if (overlayView) {
             if (menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0) {
+                // The firing feedback is a line of the view's own read-out here (drawViewStatus): the panel
+                // is hidden, and its feedback row would float mid-view, over the main viewscreen's picture.
                 drawOverlay(graphics, locks, accessibility);
-                drawFireFeedback(graphics, accessibility);
             }
             return;
         }
@@ -472,7 +474,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     /** The whole feedback line under the pointer, since its row may cut the detail short. */
     private void feedbackTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
         TacticalConsolePanel.Slot slot = TacticalConsolePanel.feedbackSlot();
-        if (lastFeedback == null || lastFeedback.age().isEmpty() || plotView
+        if (lastFeedback == null || lastFeedback.age().isEmpty() || plotView || overlayView
                 || mouseX < leftPos + slot.x() || mouseX >= leftPos + slot.x() + slot.width()
                 || mouseY < topPos + slot.y() || mouseY >= topPos + slot.y() + TacticalConsolePanel.BUTTON_HEIGHT) {
             return;
@@ -536,6 +538,15 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         if (zoom > ViewZoom.minimum()) {
             lines.add(zoomLabel());
         }
+        // The firing feedback (ADR-0067), as the last line of the read-out rather than at the hidden panel's
+        // row, which lies mid-view: live, it ran into the tags over the main viewscreen (ADR-0078).
+        Optional<Long> ship = currentShip();
+        FireFeedbackPresentation.Line feedback = FireFeedbackPresentation.lineOf(
+                ship.flatMap(FireResultClientState::latest),
+                ship.map(id -> FireResultClientState.ageOfLatest(id, ScienceClientState.tick())).orElse(0L));
+        lines.add(Component.translatable(TacticalConsolePanel.FEEDBACK_LABEL_KEY).copy().append(" ")
+                .append(TacticalConsolePanel.valueOf(TacticalReading.known(feedback.text(), feedback.state()),
+                        AccessibilityHolder.get())));
         int y = height - 8 - lines.size() * 11;
         viewStatusTop = y - 3;
         int widest = 0;

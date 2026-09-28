@@ -71,6 +71,7 @@ rm -rf run/saves/viewer-tour run/screenshots
 mkdir -p run
 cat > run/options.txt <<'OPTIONS'
 onboardAccessibility:false
+tutorialStep:none
 pauseOnLostFocus:false
 guiScale:2
 renderDistance:10

@@ -163,6 +163,13 @@ The picture's top strip says what it is on its first line — the camera or `CHA
 above 1×, and `· TRACK` (or why tracking cannot follow) — and whether Tactical is manned; the Tactical
 seat's target read-out is on the second line.
 
+Both lines end short of the `TAC MANNED` badge's column. Each is measured with the font and takes the
+fullest of its forms that fits the room left of the badge: the read-out drops its closing rate, then its
+bearing, then its range, and keeps the target, its relation and its lock; a tracking warning shortens to
+`· TRACK: out of arc` or `· TRACK: no target`. Only a line whose shortest form still does not fit is cut
+with `…`. On a panel seen at an angle, a read-out that ran the width of the picture lay across the badge
+(`ViewscreenStrip`, `ViewscreenStripTest`).
+
 ## Client evidence harness
 
 The client harness intentionally lives beside captures rather than in the shipped mod. It is the

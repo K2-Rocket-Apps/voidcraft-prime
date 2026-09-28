@@ -50,7 +50,9 @@ import net.minecraft.network.chat.Component;
  * closes in on the bracket as the acquisition fills and snaps when the lock is made; the lead pip is
  * joined to the bracket's edge; the designated target's tag is a card, pinned beside it with a leader,
  * that adds the lock line; and a range ladder down the left edge ticks every believed range. Reduced
- * motion holds the ring at its settled radius; reduced flashing drops the snap.
+ * motion holds the ring at its settled radius; reduced flashing drops the snap. A mark seen through the
+ * viewer's own hull keeps its faint bracket and ring and no words — no tag, no card, no ladder tick
+ * ({@link OverlayMark#worded}) — because on a bridge its words would lie over the main viewscreen's own.
  *
  * <p><b>Cost.</b> Every piece of text is built when what it says changes — the listing once per
  * report, a tag when its own values change — and kept in {@link Prepared}; a frame whose tags say what
@@ -551,7 +553,10 @@ public final class TacticalOverlayPanel {
             }
             prepared.boxWidths[index] = prepared.tagWidths[index];
             prepared.tagHeights[index] = LINE;
-            if (carded(mark)) {
+            if (!mark.worded()) {
+                // Seen through the hull: no words, so no room is kept for them either (ADR-0078 D5).
+                prepared.boxWidths[index] = 0;
+            } else if (carded(mark)) {
                 // The designated target's tag is a card: its tag line, and the lock line under it.
                 prepareCardLock(surface, prepared, mark);
                 prepared.boxWidths[index] = Math.max(prepared.tagWidths[index], prepared.cardLockWidth) + 2 * CARD_PAD;
@@ -562,9 +567,10 @@ public final class TacticalOverlayPanel {
                 width, columnBottom, 0, 0, ladderBottom > 0 ? LADDER_WIDTH : 0, ladderBottom);
         for (int index = 0; index < frame.size(); index++) {
             OverlayMark mark = frame.mark(index);
-            if (mark.occluded() && mark.emphasis() != OverlayMark.Emphasis.SELECTED) {
-                // Behind the hull, only the designated target keeps its words; the rest would be labels
-                // floating over bulkheads.
+            if (!mark.worded()) {
+                // Behind the hull a mark keeps its faint bracket and ring and no words: they would float over
+                // whatever the eye sees there — on a bridge, the main viewscreen, whose picture carries the
+                // same contact's tag on target. The view's own read-out names the designated target.
                 continue;
             }
             int colour = LockPalette.scaleAlpha(mark.argb(), Math.max(0.5, mark.opacity()));
@@ -641,8 +647,8 @@ public final class TacticalOverlayPanel {
 
     /**
      * The range ladder down the left edge (ADR-0078 D5): a log scale from 50 m to 10 km with its
-     * graduations, a tick at the believed range of every mark that has one in its own colour, and a caret
-     * for the designated contact. Drawn only while some mark has a believed range.
+     * graduations, a tick at the believed range of every worded mark that has one in its own colour, and a
+     * caret for the designated contact. Drawn only while some mark is ticked ({@link #laddered}).
      *
      * @return the ladder's bottom edge relative to the viewport, which tags keep clear of, or zero when
      *     no ladder was drawn
@@ -651,7 +657,7 @@ public final class TacticalOverlayPanel {
             Prepared prepared, AccessibilityConfig config, int reservedTop) {
         boolean any = false;
         for (int index = 0; index < frame.size(); index++) {
-            if (frame.mark(index).range() == OverlayMark.Range.METRES) {
+            if (laddered(frame.mark(index))) {
                 any = true;
                 break;
             }
@@ -675,7 +681,7 @@ public final class TacticalOverlayPanel {
         }
         for (int index = frame.size() - 1; index >= 0; index--) {
             OverlayMark mark = frame.mark(index);
-            if (mark.range() != OverlayMark.Range.METRES) {
+            if (!laddered(mark)) {
                 continue;
             }
             int y = top + ladderBottom - (int) Math.round(span * RangeLadder.fraction(mark.rangeMetres()));
@@ -690,6 +696,15 @@ public final class TacticalOverlayPanel {
             }
         }
         return ladderBottom + 2;
+    }
+
+    /**
+     * Whether a mark is ticked on the range ladder: it has a believed range and carries words. A mark seen
+     * through the hull does not (ADR-0078 D5), and a ladder with nothing to tick is not drawn, so the
+     * view's own ladder never lies across the main viewscreen's.
+     */
+    static boolean laddered(OverlayMark mark) {
+        return mark.range() == OverlayMark.Range.METRES && mark.worded();
     }
 
     /**
