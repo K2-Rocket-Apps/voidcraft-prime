@@ -195,10 +195,12 @@ needs heap for a million-block ship (ADR-0069 measured 2.6 GB for the 1M probe; 
 Valkyrien Skies' `shipLoadDistance` (128 m by default) is shorter than she is — raise it in the server's
 Valkyrien Skies config, as `scripts/combat-scenario-smoke.sh` does, or her far end unloads. The mod
 never edits Valkyrien Skies' configuration. It does ticket every chunk Valkyrien Skies' physics counts
-for her: each of her shipyard chunks, always, and, while she moves, the world chunks she will cross in
-the next three seconds. Without those tickets she froze 1.1 km out, still under thrust, when the
-players were farther from her centre of mass than that distance. See the Issue #279 amendment to
-ADR-0030; `-Dvoidcraft.vs.worldResidency=false` turns the world half off for a comparison.
+for her: each of her shipyard chunks, and the world chunks under her and those she will cross in the
+next three seconds, whether she is moving or at rest. Without them she froze 1.1 km out, still under
+thrust, when the players were farther from her centre of mass than that distance. With the world
+chunks ticketed only while she moved, she froze again (live run 6) once she braked to rest outside the
+arena. See both Issue #279 amendments to ADR-0030; `-Dvoidcraft.vs.worldResidency=false` turns the
+world half off for a comparison.
 
 ```
 # run/config/valkyrienskies/vs-core-server.toml: shipLoadDistance = 640.0, shipUnloadDistance = 720.0

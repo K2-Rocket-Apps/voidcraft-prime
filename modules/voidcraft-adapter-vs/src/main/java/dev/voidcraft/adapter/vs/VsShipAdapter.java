@@ -236,7 +236,8 @@ public final class VsShipAdapter {
 
     /**
      * {@code -Dvoidcraft.vs.worldResidency=false} stops the world half of {@link ShipPhysicsResidency} (the
-     * terrain ahead of a moving hull) while keeping the shipyard half, so a live run can tell the two apart.
+     * terrain under a hull and ahead of it) while keeping the shipyard half, so a live run can tell the two
+     * apart.
      */
     private static final boolean WORLD_RESIDENCY =
             !"false".equalsIgnoreCase(System.getProperty("voidcraft.vs.worldResidency", "true"));
@@ -749,6 +750,9 @@ public final class VsShipAdapter {
         }
 
         for (VsShipRecord record : List.copyOf(byEngineId.values())) {
+            if (!record.seenThisReconciliation()) {
+                releaseWorldResidency(record);
+            }
             if (!record.seenThisReconciliation() && record.state() == ShipLifecycleState.ACTIVE) {
                 publish(record.transitionTo(
                         ShipLifecycleState.QUIESCING, LifecycleReason.ABSENT_FROM_LOADED_SET, tick));
@@ -815,9 +819,16 @@ public final class VsShipAdapter {
 
     /**
      * Keeps what the engine's physics needs of a ship loaded whatever the players are doing
-     * ({@link ShipPhysicsResidency}): a ticket at every shipyard chunk her blocks are in, and, while she is
-     * moving, at every world chunk under her and just ahead of her. Renewals are spread over
-     * {@link ShipPhysicsResidency#RENEW_PERIOD_TICKS}; a chunk new to either set is ticketed at once.
+     * ({@link ShipPhysicsResidency}): a ticket at every shipyard chunk her blocks are in, and at every world
+     * chunk under her world bound and just ahead of her along her velocity, whether she is moving or at
+     * rest. Renewals are spread over {@link ShipPhysicsResidency#RENEW_PERIOD_TICKS}; a chunk new to either
+     * set is ticketed at once.
+     *
+     * <p>The world half once held only while she moved. Live run 6 of the Cosco tour showed what that
+     * cost: she flew normally out past the arena's force-loaded chunks, braked to rest (0.0071 m/s), the
+     * world half dropped, and from then on every maneuver's wrench was applied to a body the engine no
+     * longer integrated, with her velocity kept and her pose frozen. At rest she never counted as moving
+     * again, so the tickets that would have freed her never came back.
      */
     private void keepPhysicsResident(LoadedServerShip ship, VsShipRecord record) {
         ServerLevel level = levelOf(record.dimension());
@@ -833,22 +844,21 @@ public final class VsShipAdapter {
                 ticketPhysics(level, chunkX, chunkZ);
             }
         });
-        Vector3dc velocity = ship.getVelocity();
-        if (!WORLD_RESIDENCY || !ShipPhysicsResidency.moving(velocity.length(), ship.getOmega().length())) {
-            record.worldFootprint(null);
+        if (!WORLD_RESIDENCY) {
             return;
         }
+        Vector3dc velocity = ship.getVelocity();
         AABBdc bound = ship.getWorldAABB();
         ShipPhysicsResidency.ChunkRect footprint = ShipPhysicsResidency.worldFootprint(
                 bound.minX(), bound.minZ(), bound.maxX(), bound.maxZ(), velocity.x(), velocity.z());
         if (footprint.count() > ShipPhysicsResidency.MAX_WORLD_CHUNKS) {
             if (record.worldFootprint() != null || !record.worldFootprintRefused()) {
-                LOGGER.warn("Issue #279: {} spans {} world chunks moving, more than the {} its physics residency"
+                LOGGER.warn("Issue #279: {} spans {} world chunks, more than the {} its physics residency"
                         + " tickets; the terrain around it is left to the engine", record.key(), footprint.count(),
                         ShipPhysicsResidency.MAX_WORLD_CHUNKS);
                 record.markWorldFootprintRefused();
             }
-            record.worldFootprint(null);
+            releaseWorldResidency(record);
             return;
         }
         ShipPhysicsResidency.ChunkRect last = record.worldFootprint();
@@ -861,6 +871,27 @@ public final class VsShipAdapter {
             }
         }
         record.worldFootprint(footprint);
+    }
+
+    /**
+     * Gives back the world chunks a ship's physics residency last ticketed: when she leaves the loaded set
+     * (deleted, or unloaded), or when her footprint outgrows the cap. The tickets would lapse on their own
+     * within {@link ShipPhysicsResidency#TICKET_LIFESPAN_TICKS}; this returns them at once, so a deleted
+     * hull does not keep a patch of terrain ticking behind her.
+     */
+    private void releaseWorldResidency(VsShipRecord record) {
+        ShipPhysicsResidency.ChunkRect last = record.worldFootprint();
+        record.worldFootprint(null);
+        ServerLevel level = last == null || record.dimension() == null ? null : levelOf(record.dimension());
+        if (level == null) {
+            return;
+        }
+        for (int chunkX = last.minX(); chunkX <= last.maxX(); chunkX++) {
+            for (int chunkZ = last.minZ(); chunkZ <= last.maxZ(); chunkZ++) {
+                ChunkPos pos = new ChunkPos(chunkX, chunkZ);
+                level.getChunkSource().removeRegionTicket(PHYSICS_RESIDENCY_TICKET, pos, 1, pos);
+            }
+        }
     }
 
     /** A ticking ticket at one chunk's own position (level 32: the engine reads only ticking chunks). */

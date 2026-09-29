@@ -1,7 +1,6 @@
 package dev.voidcraft.adapter.vs;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.DisplayName;
@@ -69,11 +68,18 @@ class ShipPhysicsResidencyTest {
     }
 
     @Test
-    @DisplayName("a hull at rest is not moving; one drifting or turning is")
-    void atRestAndMoving() {
-        assertFalse(ShipPhysicsResidency.moving(0.0, 0.0));
-        assertFalse(ShipPhysicsResidency.moving(0.1, 0.001));
-        assertTrue(ShipPhysicsResidency.moving(22.8, 0.0), "the frozen Cosco's own drift");
-        assertTrue(ShipPhysicsResidency.moving(0.0, 0.11), "her pitch rate when she froze");
+    @DisplayName("a hull at rest keeps the whole footprint under her, padded, and nothing ahead")
+    void aHullAtRestKeepsHerFootprint() {
+        // Live run 6: the Cosco at rest at x 227.57, her 266-wide beam across it, froze once the world half
+        // stopped at rest. At rest the footprint is her bound and its padding, every chunk of it.
+        ShipPhysicsResidency.ChunkRect rect =
+                ShipPhysicsResidency.worldFootprint(94.0, -224.0, 361.0, 299.0, 0.0071, 0.0);
+        assertEquals((int) Math.floor(94.0 / 16) - 1, rect.minX());
+        assertEquals((int) Math.floor(361.0 / 16) + 1, rect.maxX());
+        assertEquals((int) Math.floor(-224.0 / 16) - 1, rect.minZ());
+        assertEquals((int) Math.floor(299.0 / 16) + 1, rect.maxZ());
+        assertTrue(rect.count() <= ShipPhysicsResidency.MAX_WORLD_CHUNKS, "she fits the cap at rest: " + rect.count());
+        assertEquals(rect, ShipPhysicsResidency.worldFootprint(94.0, -224.0, 361.0, 299.0, 0.0, 0.0),
+                "stopped dead, the same chunks");
     }
 }
