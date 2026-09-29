@@ -412,7 +412,8 @@ public final class HullVoxels {
         long bytes = 16L + 8L * sections.length;
         for (Section section : sections) {
             if (section != null) {
-                bytes += 32L + 16L + section.palette.length + (section.data == null ? 0 : 16L + 8L * section.data.length);
+                bytes += 32L + 16L + section.palette.length
+                        + (section.data == null ? 0 : 16L + 8L * section.data.length);
             }
         }
         return bytes;

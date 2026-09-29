@@ -705,7 +705,8 @@ final class ShipSchematicView implements AutoCloseable {
             double bz = breach.z() + 0.5;
             double[] at = project(frame, bx, by, bz, frame.slot(AT));
             double pulse = frame.steady() || frame.still() ? 0.4 : (frame.seconds() * 1.4) % 1.0;
-            HoloDraw.circle(buffer, at, 2.5 + 7.0 * pulse, 0.6, HoloDraw.argb(0.8 * (1.0 - pulse) * weight, BREACH_RGB));
+            HoloDraw.circle(buffer, at, 2.5 + 7.0 * pulse, 0.6,
+                    HoloDraw.argb(0.8 * (1.0 - pulse) * weight, BREACH_RGB));
             int cross = HoloDraw.argb(weight, BREACH_RGB);
             HoloDraw.line(buffer, at[0] - 3, at[1] - 3, at[2], at[0] + 3, at[1] + 3, at[2], 0.8, cross, cross);
             HoloDraw.line(buffer, at[0] - 3, at[1] + 3, at[2], at[0] + 3, at[1] - 3, at[2], 0.8, cross, cross);

@@ -121,7 +121,8 @@ class HullMesherTest {
     @Test
     @DisplayName("feature edges: twelve on a lone block, joined into runs along a bar, concave in an L")
     void featureEdges() {
-        List<Long> cube = edges(HullFixtures.voxels(HullFixtures.box(0, 0, 0, 0, 0, 0), (x, y, z) -> HullFixtures.HULL));
+        List<Long> cube = edges(HullFixtures.voxels(HullFixtures.box(0, 0, 0, 0, 0, 0),
+                (x, y, z) -> HullFixtures.HULL));
         assertEquals(12, cube.size());
         cube.forEach(edge -> assertEquals(HullMesher.CONVEX, HullMesher.edgeKind(edge)));
         List<Long> bar = edges(HullFixtures.voxels(HullFixtures.box(0, 0, 0, 5, 0, 0), (x, y, z) -> HullFixtures.HULL));
@@ -132,7 +133,8 @@ class HullMesherTest {
                 (x, y, z) -> x == 1 && y == 1 ? 0 : HullFixtures.HULL));
         assertEquals(1, ell.stream().filter(e -> HullMesher.edgeKind(e) == HullMesher.CONCAVE).count());
         // A flat plate's interior grid lines are not edges: only its rim is.
-        List<Long> plate = edges(HullFixtures.voxels(HullFixtures.box(0, 0, 0, 9, 0, 9), (x, y, z) -> HullFixtures.HULL));
+        List<Long> plate = edges(HullFixtures.voxels(HullFixtures.box(0, 0, 0, 9, 0, 9),
+                (x, y, z) -> HullFixtures.HULL));
         long length = plate.stream().mapToLong(HullMesher::edgeLength).sum();
         assertEquals(4 * 10 * 2 + 4, length, "top and bottom rims and the four short uprights");
     }
