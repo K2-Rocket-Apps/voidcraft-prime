@@ -77,13 +77,15 @@ public final class CoscoTour {
 
     private static final Pattern ARENA = Pattern.compile("Arena: x=(-?\\d+) y=(-?\\d+) z=(-?\\d+)");
     private static final Pattern SHIP_KEY = Pattern.compile("ship (\\d+) to /voidcraftdev");
+    /** A signed decimal, and never a sentence's closing full stop after it. */
+    private static final String NUM = "(-?\\d+(?:\\.\\d+)?)";
     private static final Pattern PLACE = Pattern.compile("(bridge|battle bridge|engineering|shuttle bay|corridor"
-            + "|turbolift) at (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+)");
-    private static final Pattern CONSOLE = Pattern.compile("tactical console (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+) from"
-            + " (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+)");
+            + "|turbolift) at " + NUM + " " + NUM + " " + NUM);
+    private static final Pattern CONSOLE = Pattern.compile("tactical console " + NUM + " " + NUM + " " + NUM
+            + " from " + NUM + " " + NUM + " " + NUM);
 
     /** How long she may take to become the player's: a live build of a million blocks takes minutes. */
-    private static final int BUILD_TICKS = 20 * 60 * 25;
+    private static final int BUILD_TICKS = 20 * 60 * 40;
 
     /** A frame to take a number of ticks after a beat that contains some text. */
     private record Cue(String needle, String name, int delay) {
