@@ -117,6 +117,31 @@ class TractorTowDockIntegrationTest {
         assertTrue(ended(rig).isEmpty(), "the link held throughout: " + rig.events);
     }
 
+    @Test
+    @DisplayName("RELEASE ends a taut TOW and a DOCK under way at once: nothing is published on the next tick")
+    void aReleaseEndsATowOrADockAtOnce() {
+        for (TractorMode mode : new TractorMode[] {TractorMode.TOW, TractorMode.DOCK}) {
+            TractorWorld rig = new TractorWorld();
+            rig.tractors.useDocks((source, emitterCell, target) -> TractorDocks.Resolution.of(
+                    new TractorDocks.DockPoint("Test bay", new ModelPoint(18.5, 1.5, 2.5), new ModelVector(1, 0, 0),
+                            new ModelVector(0, 1, 0), new ModelPoint(2.5, 1.0, 2.5), new ModelVector(1, 0, 0),
+                            new ModelVector(0, 1, 0))));
+            assertTrue(setLength(rig, 200).isApplied());
+            assertTrue(rig.command(TractorMode.HOLD).isApplied());
+            rig.tick();
+            assertTrue(rig.command(mode).isApplied(), mode.toString());
+            rig.ticks(40);
+            assertEquals(mode, link(rig).orElseThrow().mode());
+            assertTrue(rig.propulsion.lastPublishedExternal(rig.target).isPresent(), mode + " is working");
+            assertTrue(rig.command(TractorMode.RELEASE).isApplied());
+            rig.tick();
+            assertTrue(link(rig).isEmpty(), mode + " is still held");
+            assertTrue(rig.propulsion.lastPublishedExternal(rig.target).isEmpty(),
+                    "a released " + mode + " still pulls");
+            assertEquals(Optional.of(TractorFaultCode.RELEASED_BY_CREW), ended(rig), mode.toString());
+        }
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private static TractorWorld latched(TractorMode mode) {
