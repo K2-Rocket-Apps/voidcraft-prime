@@ -11,13 +11,18 @@
   adding a second channel owed to one role (`COMMAND`) on the bridge readout's entitlement frame,
   and `BridgeReadoutCoordinator.Observer` by one grant bit; [ADR-0047](0047-tactical-science-captain-damage-control-consoles.md)'s
   Captain console, which was an alerts-only panel and is now the systems display.
+- **Amended by:** [ADR-0084](0084-msd-hologram-on-the-gpu.md), which replaces D7's hull derivation and
+  D8's hologram rendering — the hull at one block a cell, meshed off the render thread and drawn on the
+  GPU in depth with one perspective camera for it and every overlay — and fixes the footer's overlap.
+  The feed, D1 to D6, is unchanged.
 - **Developer guide:** [`docs/ship-systems-display.md`](../ship-systems-display.md).
 - **Verification:** `ShipSystemsCodecTest`, `ShipSystemsProjectionTest`, `ShipSystemsProjectorTest`,
   `CompartmentBoundsTest`, `ShipSystemsCoordinatorTest`, `ShipSystemsPacketTest`,
   `SystemsDisplayPresentationTest`, `SchematicGeometryTest`, `SystemsDisplayModeTest`,
   `SystemsDisplayLayoutTest`, `SystemsDisplayChipsTest`, `SystemsDisplayCalloutsTest`,
   `CalloutLayoutTest`, `PowerFlowNetworkTest`, `SystemsDisplayChangesTest`,
-  `SchematicMeshBudgetTest`, `ShipSystemsDisplayIntegrationTest`
+  `ShipSystemsDisplayIntegrationTest`, and ADR-0084's hologram tests (`SchematicMeshBudgetTest` and
+  the projection's tests in `SchematicGeometryTest` went with the classes they tested)
   (the sandbox Endeavour, a Captain seated through the production station protocol, and the feed
   following a hit component, a drained face, a colour change, a hull hit and a reactor scram),
   `CascadeEngagementDisclosureTest` (no seat in the Issue #171 fight is ever sent the channel) and
@@ -204,7 +209,9 @@ the wire — and D7's layout is replaced:
 - **The hologram is the display.** It is fitted to everything the chips and card leave free, about
   two thirds of the panel at a 640×360 GUI, and drawn additively over a projector ring, so it
   reads as light and needs no depth sort. Faces seen edge-on are brighter than faces seen square,
-  which draws the silhouette and the decks, and a scan band climbs through the hull.
+  which draws the silhouette and the decks, and a scan band climbs through the hull. *(Superseded by
+  ADR-0084: the hull is now depth-tested, lit and drawn on the GPU; this bullet and the cost bullets
+  below record the display as D8 built it.)*
 - **Overlays drawn where things are.** Every overlay comes from the projection:
   - shield faces as lit caps with their charge written on them;
   - power running out from every live source down every conduit, and dark where no live source
@@ -343,4 +350,8 @@ re-run:
   corrected the names everywhere, so the display, Tactical and the Helm agree with the geometry.
 - A hull whose exposed faces exceed the budget is drawn from coarser cells, which loses interior
   walls and can bury a system block inside a coarse cell; every system is still marked from the
-  projection itself.
+  projection itself. At D8's 24,576 faces that took in the Cosco, which was drawn from 4- and 8-block
+  cells as a few white blobs; ADR-0084 raised the hull to one block a cell and the budget to 1,500,000
+  greedy-meshed quads and edges, which she fits.
+- The status note and the controls hint shared the stage's last row and, on a narrow stage, were
+  printed over each other. ADR-0084 D7 gives each a row.

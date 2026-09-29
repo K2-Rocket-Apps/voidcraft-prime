@@ -11,13 +11,15 @@ import net.minecraft.client.renderer.GameRenderer;
 import org.joml.Matrix4f;
 
 /**
- * The Master Systems Display's drawing primitives: flat-coloured quads in GUI space, batched into one
- * draw per pass, in either ordinary or additive blending.
+ * The Master Systems Display's drawing primitives: flat-coloured quads, batched into one draw per pass,
+ * in either ordinary or additive blending.
  *
- * <p>The hologram is drawn additively — every translucent surface adds its light to what is behind
- * it — which is what makes it read as projected light rather than tinted glass, and is also why it
- * needs no depth sort: addition does not care about order. Panels and text go back to ordinary
- * blending ({@link #normal}).
+ * <p>Two kinds. Flat GUI shapes — the backdrop, the chips' gauges, the callouts' leaders — take the GUI's
+ * pose and no depth. Marks on the hologram take a point its camera projected, GUI pixel and normalised
+ * depth together, and are drawn by {@link HologramRenderer} depth-tested against the hull (ADR-0084), so
+ * a mark behind the hull is dimmed where the hull hides it. Both kinds add their light to what is behind
+ * them, which is what makes the overlays read as projected light, and is also why their order within a
+ * pass does not matter. Panels and text go back to ordinary blending ({@link #normal}).
  */
 final class HoloDraw {
 
@@ -148,6 +150,110 @@ final class HoloDraw {
             vertex(buffer, pose, x, y, centreArgb);
             vertex(buffer, pose, x + Math.cos(a0) * r, y + Math.sin(a0) * r, edgeArgb);
             vertex(buffer, pose, x + Math.cos(a1) * r, y + Math.sin(a1) * r, edgeArgb);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // The same shapes placed in the hologram's depth (ADR-0084): each vertex is a GUI pixel and the
+    // normalised depth the hologram's camera gave the point, drawn with that camera's overlay projection
+    // so it is depth-tested against the hull. A shape the size of a mark takes one depth, its centre's; a
+    // line takes each end's, so it passes behind the hull exactly where the hull is in front of it.
+
+    /** Starts a batch of marks in the hologram's depth. */
+    static BufferBuilder beginDepth() {
+        return begin();
+    }
+
+    static void vertex(BufferBuilder buffer, double x, double y, double z, int argb) {
+        buffer.vertex(x, y, z)
+                .color((argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF, (argb >>> 24) & 0xFF)
+                .endVertex();
+    }
+
+    /** A point projected by the hologram's camera: GUI x, GUI y and depth. */
+    static void vertex(BufferBuilder buffer, double[] at, int argb) {
+        vertex(buffer, at[0], at[1], at[2], argb);
+    }
+
+    static void quad(BufferBuilder buffer, double x0, double y0, double x1, double y1, double z, int argb) {
+        vertex(buffer, x0, y0, z, argb);
+        vertex(buffer, x0, y1, z, argb);
+        vertex(buffer, x1, y1, z, argb);
+        vertex(buffer, x1, y0, z, argb);
+    }
+
+    static void diamond(BufferBuilder buffer, double[] at, double r, int argb) {
+        vertex(buffer, at[0], at[1] - r, at[2], argb);
+        vertex(buffer, at[0] - r, at[1], at[2], argb);
+        vertex(buffer, at[0], at[1] + r, at[2], argb);
+        vertex(buffer, at[0] + r, at[1], at[2], argb);
+    }
+
+    static void diamond(BufferBuilder buffer, double x, double y, double z, double r, int argb) {
+        vertex(buffer, x, y - r, z, argb);
+        vertex(buffer, x - r, y, z, argb);
+        vertex(buffer, x, y + r, z, argb);
+        vertex(buffer, x + r, y, z, argb);
+    }
+
+    static void line(BufferBuilder buffer, double[] a, double[] b, double halfWidth, int argb) {
+        line(buffer, a, b, halfWidth, argb, argb);
+    }
+
+    /** A line between two projected points, its colour running from one end's to the other's. */
+    static void line(BufferBuilder buffer, double[] a, double[] b, double halfWidth, int fromArgb, int toArgb) {
+        line(buffer, a[0], a[1], a[2], b[0], b[1], b[2], halfWidth, fromArgb, toArgb);
+    }
+
+    static void line(BufferBuilder buffer, double ax, double ay, double az, double bx, double by, double bz,
+            double halfWidth, int fromArgb, int toArgb) {
+        double dx = bx - ax;
+        double dy = by - ay;
+        double length = Math.hypot(dx, dy);
+        if (length < 1.0e-6) {
+            return;
+        }
+        double nx = -dy / length * halfWidth;
+        double ny = dx / length * halfWidth;
+        vertex(buffer, ax + nx, ay + ny, az, fromArgb);
+        vertex(buffer, bx + nx, by + ny, bz, toArgb);
+        vertex(buffer, bx - nx, by - ny, bz, toArgb);
+        vertex(buffer, ax - nx, ay - ny, az, fromArgb);
+    }
+
+    static void arc(BufferBuilder buffer, double[] at, double r, double from, double to, double halfWidth, int argb) {
+        int steps = Math.max(2, (int) Math.ceil(Math.abs(to - from) / 0.2));
+        for (int i = 0; i < steps; i++) {
+            double a0 = from + (to - from) * i / steps;
+            double a1 = from + (to - from) * (i + 1) / steps;
+            double c0 = Math.cos(a0);
+            double s0 = Math.sin(a0);
+            double c1 = Math.cos(a1);
+            double s1 = Math.sin(a1);
+            vertex(buffer, at[0] + c0 * (r - halfWidth), at[1] + s0 * (r - halfWidth), at[2], argb);
+            vertex(buffer, at[0] + c0 * (r + halfWidth), at[1] + s0 * (r + halfWidth), at[2], argb);
+            vertex(buffer, at[0] + c1 * (r + halfWidth), at[1] + s1 * (r + halfWidth), at[2], argb);
+            vertex(buffer, at[0] + c1 * (r - halfWidth), at[1] + s1 * (r - halfWidth), at[2], argb);
+        }
+    }
+
+    static void circle(BufferBuilder buffer, double[] at, double r, double halfWidth, int argb) {
+        arc(buffer, at, r, 0.0, 2.0 * Math.PI, halfWidth, argb);
+    }
+
+    static void glow(BufferBuilder buffer, double[] at, double r, int centreArgb, int edgeArgb) {
+        glow(buffer, at[0], at[1], at[2], r, centreArgb, edgeArgb);
+    }
+
+    static void glow(BufferBuilder buffer, double x, double y, double z, double r, int centreArgb, int edgeArgb) {
+        int steps = 16;
+        for (int i = 0; i < steps; i++) {
+            double a0 = 2.0 * Math.PI * i / steps;
+            double a1 = 2.0 * Math.PI * (i + 1) / steps;
+            vertex(buffer, x, y, z, centreArgb);
+            vertex(buffer, x, y, z, centreArgb);
+            vertex(buffer, x + Math.cos(a0) * r, y + Math.sin(a0) * r, z, edgeArgb);
+            vertex(buffer, x + Math.cos(a1) * r, y + Math.sin(a1) * r, z, edgeArgb);
         }
     }
 
