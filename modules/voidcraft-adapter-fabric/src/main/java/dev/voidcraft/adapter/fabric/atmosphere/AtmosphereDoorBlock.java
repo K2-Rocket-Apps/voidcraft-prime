@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.atmosphere;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -63,6 +64,18 @@ public final class AtmosphereDoorBlock extends Block {
      */
     public static void installUseHandler(UseHandler handler) {
         useHandler = handler;
+    }
+
+    /**
+     * Tells a player what became of their hand on a door, or why a door they walked up to stays shut, on
+     * their action bar.
+     *
+     * @param player who
+     * @param translationKey the line's key
+     * @param argument the line's one argument (a pressure in kPa, for the lines that name one)
+     */
+    public static void tell(ServerPlayer player, String translationKey, String argument) {
+        player.displayClientMessage(Component.translatable(translationKey, argument), true);
     }
 
     @Override

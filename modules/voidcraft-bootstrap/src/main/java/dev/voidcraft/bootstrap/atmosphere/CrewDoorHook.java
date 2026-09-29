@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.atmosphere;
 
+import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.domain.atmosphere.CrewDoorSystem;
 import dev.voidcraft.model.fault.ShipResult;
@@ -22,7 +23,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -167,8 +167,8 @@ public final class CrewDoorHook {
     }
 
     private static void tell(ServerPlayer player, CrewDoorSystem.Notice notice) {
-        player.displayClientMessage(Component.translatable(translationKey(notice.kind()),
-                String.format(Locale.ROOT, "%.0f", notice.kilopascals())), true);
+        AtmosphereDoorBlock.tell(player, translationKey(notice.kind()),
+                String.format(Locale.ROOT, "%.0f", notice.kilopascals()));
     }
 
     /**
