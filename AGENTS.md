@@ -386,7 +386,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   header clears its badge and that the View's keys clear its read-out. It was last run live on
   2026-09-28 and passed, with all 23 frames and the audits ok; see
   [`docs/viewscreen.md`](docs/viewscreen.md) and
-  [ADR-0078](docs/decisions/0078-one-click-external-views-and-lock-on-overlay-v2.md).
+  [ADR-0078](docs/decisions/0078-one-click-external-views-and-lock-on-overlay-v2.md). ADR-0083 (massive
+  screens, up to 48×27) added a `passes` line after every `frames` line (pass min/p50/p95 and rate), an
+  A/B frame with the pass off, and `AUDIT panel` lines (floods, framebuffer allocations and sizes); those
+  additions have not been run live yet.
 - `scripts/player-usability-live.sh` is the player-usability acceptance run: a real dedicated server
   and a real development client driven by `verification/player-usability/PlayerDriver.java.txt`
   (copied in for the run and removed afterwards), which acts only through a player's keys and
