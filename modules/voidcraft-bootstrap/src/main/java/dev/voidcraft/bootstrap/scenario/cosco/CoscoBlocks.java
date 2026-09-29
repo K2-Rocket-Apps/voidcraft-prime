@@ -157,6 +157,8 @@ public final class CoscoBlocks {
         MOSS_CARPET(vanilla("moss_carpet"), Role.COVERING, 15),
         POTTED_FERN(vanilla("potted_fern"), Role.FURNISHING, 50),
         POTTED_AZALEA(vanilla("potted_azalea_bush"), Role.FURNISHING, 50),
+        /** An empty pot: a lab bench's beaker. */
+        FLOWER_POT(vanilla("flower_pot"), Role.FURNISHING, 50),
         GRASS_BLOCK(vanilla("grass_block"), Role.FURNISHING, 1_250),
         MOSS_BLOCK(vanilla("moss_block"), Role.FURNISHING, 250),
         FLOWERING_AZALEA(vanilla("flowering_azalea"), Role.FURNISHING, 120),
@@ -165,16 +167,25 @@ public final class CoscoBlocks {
         DANDELION(vanilla("dandelion"), Role.PLANT, 10),
         BLUE_ORCHID(vanilla("blue_orchid"), Role.PLANT, 10),
         OXEYE_DAISY(vanilla("oxeye_daisy"), Role.PLANT, 10),
-        CHEST(vanilla("chest"), Role.FURNISHING, 1_000),
+        /**
+         * Her storage: a container with no ticker and no block-entity renderer. A chest has both (its lid
+         * animation ticks every client tick, and every chest in range is drawn every frame), and her 4,530
+         * of them were measured live as up to a third of the client's render thread (Issue #279,
+         * {@code CoscoBlockEntityBudgetTest}).
+         */
         BARREL(vanilla("barrel"), Role.FURNISHING, 400),
         CRAFTING_TABLE(vanilla("crafting_table"), Role.FURNISHING, 800),
         SMITHING_TABLE(vanilla("smithing_table"), Role.FURNISHING, 1_800),
         CARTOGRAPHY_TABLE(vanilla("cartography_table"), Role.FURNISHING, 800),
-        BREWING_STAND(vanilla("brewing_stand"), Role.FURNISHING, 800),
         GRINDSTONE(vanilla("grindstone"), Role.FURNISHING, 1_500),
+        /**
+         * A lectern has a block-entity renderer, so she keeps only the bridges' ready-room lecterns
+         * ({@code BridgeDeck}); {@code CoscoBlockEntityBudgetTest} caps them.
+         */
         LECTERN(vanilla("lectern"), Role.FURNISHING, 150),
         IRON_BLOCK(vanilla("iron_block"), Role.FURNISHING, 7_850),
-        JUKEBOX(vanilla("jukebox"), Role.FURNISHING, 800);
+        /** A lounge's music: a note block, which unlike a jukebox has no block entity. */
+        NOTE_BLOCK(vanilla("note_block"), Role.FURNISHING, 1_000);
 
         /** Every block by code; an enum's statics initialise after its constants, so this is safe. */
         private static final Block[] BY_CODE = values();

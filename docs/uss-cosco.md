@@ -19,7 +19,7 @@ named at the end hold her to it.
 |---|---|
 | Size | **266 × 156 × 523** blocks (hull-relative x −133..132, y 1..156, z −172..350; her bow is +z) |
 | Blocks | **1,180,202**, in 1,334 occupied sections |
-| Mass | 1.198 × 10⁹ kg, weighed as Valkyrien Skies 2.4.11 weighs each block (1,000 kg a Voidcraft block) |
+| Mass | 1.195 × 10⁹ kg, weighed as Valkyrien Skies 2.4.11 weighs each block (1,000 kg a Voidcraft block) |
 | Centre of mass | (−0.1, 101.4, 120.8), hull-relative: under the saucer, far forward of and above the keel |
 | Plan | 29 decks, 2,310 rooms, 30 pressure zones, 11 stairwells, 8 airlocks, 15 turbolift banks |
 | Components | **28,375** discovered from her blocks, 23,314 of them conduit |
@@ -237,6 +237,7 @@ blocks):
 | `CoscoZonesTest` | every pressure zone has life support standing in its air |
 | `CoscoWalkabilityTest` | a player walks from every airlock to every room, console and lift pad without turbolifts |
 | `CoscoSystemsReservationTest` | every reserved cell holds its system block; two bridges of seven consoles; the warp core |
+| `CoscoBlockEntityBudgetTest` | no vanilla block of hers ticks on either side or has a block-entity renderer, except the bridges' ready-room lecterns; her Voidcraft block entities within their caps; prints the total (9,165: 8,894 barrels, 208 lift pads, 48 viewscreen panels, 14 consoles, 1 lectern) |
 | `CoscoComponentTypesTest` | what the sandbox waits for is exactly what production discovery authors from her |
 | `CoscoPowerTest` | one network; every powered block and door leaf touches it; every load at once, nothing shed |
 | `CoscoPropulsionTest` | the table under "Flying her" |
