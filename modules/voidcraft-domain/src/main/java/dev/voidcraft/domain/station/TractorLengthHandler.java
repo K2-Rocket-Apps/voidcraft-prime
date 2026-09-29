@@ -61,9 +61,13 @@ public final class TractorLengthHandler implements StationCommandHandler {
     @Override
     public Optional<StationFault> apply(AdmittedCommand command) {
         ComponentKey emitter = ((CommandTarget.OnComponent) command.envelope().target()).component();
-        int decimetres = ((CommandPayload.TractorLengthPayload) command.envelope().payload()).decimetres();
-        TractorCommandResult result = tractors.setTowLength(
-                TractorCommandOrigin.SERVER, command.envelope().ship(), emitter, decimetres, command.tick());
+        CommandPayload.TractorLengthPayload payload =
+                (CommandPayload.TractorLengthPayload) command.envelope().payload();
+        TractorCommandResult result = payload.relative()
+                ? tractors.stepTowLength(TractorCommandOrigin.SERVER, command.envelope().ship(), emitter,
+                        payload.decimetres(), command.tick())
+                : tractors.setTowLength(TractorCommandOrigin.SERVER, command.envelope().ship(), emitter,
+                        payload.decimetres(), command.tick());
         if (result.isApplied()) {
             return Optional.empty();
         }

@@ -101,6 +101,7 @@ public final class BridgeReadoutReplicationHook {
     private final SeatAim seatAim;
     private TractorSystem tractors;
     private SeatContacts seatContacts = SeatContacts.NONE;
+    private TractorSeatRows.AimChoice tractorAim = TractorSeatRows.AimChoice.BORESIGHT;
     private final Map<ShipKey, Long> engineIds = new LinkedHashMap<>();
     private final Map<ShipKey, ShipHandle> handles = new LinkedHashMap<>();
     private Map<Long, ServerPlayer> online = Map.of();
@@ -203,7 +204,7 @@ public final class BridgeReadoutReplicationHook {
         int published = coordinator.publish(sources, frame, tick, new FabricSink(sentReadout), sentScience::contains);
         // The tractor rows read each ship's emitters and open seats once for this whole publish.
         TractorSeatRows tractorRows = tractors == null ? null
-                : new TractorSeatRows(tractors::emittersOf, stations::sessionsOf, seatContacts);
+                : new TractorSeatRows(tractors::emittersOf, stations::sessionsOf, seatContacts, tractorAim);
         published += readiness.publish(components, allocation::last, frame, tick, new ReadinessSink(),
                 sentScience::contains, (ship, observer) -> targetOf(ship, observer, tick),
                 (ship, observer) -> tractorRows == null
@@ -224,10 +225,28 @@ public final class BridgeReadoutReplicationHook {
      *
      * @param tractors the authoritative tractor system
      * @param contacts each seat's own contact identity for a ship
+     * @param designated the ship a seat's designation names, the one question a tractor key's press asks
+     *     to choose its aim: the rows carry the same answer, so the page says what the press will do
      */
-    public void useTractors(TractorSystem tractors, SeatContacts contacts) {
+    public void useTractors(TractorSystem tractors, SeatContacts contacts, DesignatedShip designated) {
         this.tractors = Objects.requireNonNull(tractors, "tractors");
         this.seatContacts = Objects.requireNonNull(contacts, "contacts");
+        Objects.requireNonNull(designated, "designated");
+        this.tractorAim = (session, ship, role) -> designated.of(session, ship, role).isPresent();
+    }
+
+    /** The ship behind a seat's designation, as {@code BridgeStatusSource#designatedTarget} answers it. */
+    @FunctionalInterface
+    public interface DesignatedShip {
+
+        /**
+         * @param session the seat
+         * @param ship the seat's ship
+         * @param role the seat's role
+         * @return the designated ship, empty when the seat has none it can still see
+         */
+        Optional<ShipKey> of(dev.voidcraft.model.station.SessionKey session, ShipKey ship,
+                dev.voidcraft.model.station.StationRole role);
     }
 
     /**

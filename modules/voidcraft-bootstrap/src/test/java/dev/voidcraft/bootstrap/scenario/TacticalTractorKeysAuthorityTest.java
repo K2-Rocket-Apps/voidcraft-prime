@@ -201,6 +201,42 @@ class TacticalTractorKeysAuthorityTest {
         assertEquals(400, emitter(harness, source).strengthPermille(), "three steps back up from it");
     }
 
+    @Test
+    @DisplayName("Tow latches down the axis through the pipeline; Dock on a ship with no dock point is refused by"
+            + " name and the tow stands; two tow length presses before one drain are two steps")
+    void towDockAndLengthKeys() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey source = source(harness);
+        ShipKey held = target(harness);
+        SessionKey gunner = seat(harness, source, 0, 2_006L, GUNNER, true);
+        SessionKey bystander = seat(harness, source, 0, 2_007L, BYSTANDER, false);
+
+        int longer = TacticalTractorButtons.id(1, TacticalTractorButtons.Key.LONGER);
+        assertEquals(CommandStatus.ACCEPTED, pressOnly(harness, source, gunner, longer).status());
+        assertEquals(CommandStatus.ACCEPTED, pressOnly(harness, source, gunner, longer).status());
+        harness.runUntil(null, 3, () -> false);
+        assertEquals(22.0, emitter(harness, source).towLengthSetting(), 1e-9,
+                "from the 12 m standoff, two five metre steps");
+        CommandAcknowledgement refusedLength = press(harness, source, bystander,
+                TacticalTractorButtons.id(1, TacticalTractorButtons.Key.SHORTER));
+        assertEquals(Optional.of(StationFaultCode.NO_CONTROL_LEASE), refusedLength.reason(), refusedLength.toString());
+
+        CommandAcknowledgement tow = press(harness, source, gunner,
+                TacticalTractorButtons.id(1, TacticalTractorButtons.Key.TOW));
+        assertEquals(CommandStatus.APPLIED, tow.status(), tow.toString());
+        TractorViews.Link towing = latch(harness, source);
+        assertEquals(held, towing.target());
+        assertEquals(TractorMode.TOW, towing.mode());
+        assertEquals(Optional.of(22.0), towing.lengthSetting(), "the tether reels to the crew's setting");
+
+        CommandAcknowledgement dock = press(harness, source, gunner,
+                TacticalTractorButtons.id(1, TacticalTractorButtons.Key.DOCK));
+        assertEquals(CommandStatus.REJECTED, dock.status(), "the server refuses a dock it has no point for: " + dock);
+        harness.runUntil(null, 2, () -> false);
+        assertEquals(Optional.of(TractorFaultCode.NO_DOCK_POINT), emitter(harness, source).lastFault());
+        assertEquals(TractorMode.TOW, emitter(harness, source).link().orElseThrow().mode(), "the tow stands");
+    }
+
     // ------------------------------------------------------------------ building
 
     /** A powered plate with a tractor emitter facing her bow, a search array, and two Tactical consoles. */

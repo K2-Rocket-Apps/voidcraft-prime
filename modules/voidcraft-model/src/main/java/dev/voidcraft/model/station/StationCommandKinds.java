@@ -212,13 +212,14 @@ public final class StationCommandKinds {
             CommandDisposition.ACTION);
 
     /**
-     * One tractor emitter's tow length (ADR-0081 D2): the tether a TOW beam holds its target at. Desired
-     * state, like the strength: the payload is the length itself, so a newer setting for the same emitter
-     * supersedes an undrained older one. The server clamps it to the emitter's standoff and range.
+     * One tractor emitter's tow length (ADR-0081 D2): the tether a TOW beam holds its target at, as a setting
+     * or a step from the setting it holds when applied. An action, as the strength is: the Tactical page's
+     * tow length keys are steps, and two pressed before one drain are two steps. The server clamps it to the
+     * emitter's standoff and range.
      */
     public static final StationCommandKind TRACTOR_SET_LENGTH = new StationCommandKind(
             "voidcraft", "tractor.set_length", CommandDomain.WEAPONS,
-            CommandDisposition.DESIRED_STATE);
+            CommandDisposition.ACTION);
 
     /**
      * One press on the main viewer's controls (ADR-0078 D3): show a sector or the chase view, track,

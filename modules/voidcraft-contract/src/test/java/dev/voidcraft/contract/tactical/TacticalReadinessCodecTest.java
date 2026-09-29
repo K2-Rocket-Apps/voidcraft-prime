@@ -2,16 +2,20 @@ package dev.voidcraft.contract.tactical;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.firecontrol.BankFamily;
 import dev.voidcraft.model.firecontrol.BankSector;
 import dev.voidcraft.model.firecontrol.FireTargetRelation;
 import dev.voidcraft.model.firecontrol.WeaponBank;
+import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.tractor.TractorFaultCode;
+import dev.voidcraft.model.tractor.TractorMode;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -189,7 +193,7 @@ class TacticalReadinessCodecTest {
     private static final int FIRST_TRACTOR_ROW = 4 + 3 + 3 + 3 + 1 + 1 + 1 + 1 + 1;
 
     @Test
-    @DisplayName("version 3: a tractor row is five packed bytes, and the seat's own token only when it names one")
+    @DisplayName("version 4: a tractor row is six packed bytes, and the seat's own token only when it names one")
     void tractorRowLayout() {
         TacticalReadinessProjection report = TacticalReadinessProjection.unarmed().withTractors(List.of(
                 TacticalReadinessFixtures.pulling(1, FireTargetRelation.DESIGNATED, 0x0102030405060708L),
@@ -198,12 +202,13 @@ class TacticalReadinessCodecTest {
         assertEquals(report, codec.decode(encoded));
         // Golden: every byte of both rows, as the layout in TacticalReadinessCodec says.
         byte[] expected = {
-            // T1: capital(2) | operational(1<<2) | pull(2<<4) | short(2<<6); 600/10; warning(1) |
-            // designated(1<<2) | 300/100<<4; 42 m; no fault; token
-            (byte) (2 | 1 << 2 | 2 << 4 | 2 << 6), 60, (byte) (1 | 1 << 2 | 3 << 4), 42, 0,
+            // T1: capital(2) | operational(1<<2) | pull(2<<4) | short(2<<6); 600/10 and mode's high bit 0;
+            // warning(1) | designated(1<<2) | 300/100<<4; 42 m; no fault, not docked, boresight; no tow length;
+            // token
+            (byte) (2 | 1 << 2 | 2 << 4 | 2 << 6), 60, (byte) (1 | 1 << 2 | 3 << 4), 42, 0, 0,
             1, 2, 3, 4, 5, 6, 7, 8,
-            // T2: standard(1) | operational; 1000/10; nominal | none; 0 m; NO_LOCK + 1
-            (byte) (1 | 1 << 2), 100, 0, 0, (byte) (TractorFaultCode.NO_LOCK.ordinal() + 1),
+            // T2: standard(1) | operational; 1000/10; nominal | none; 0 m; NO_LOCK + 1; no tow length
+            (byte) (1 | 1 << 2), 100, 0, 0, (byte) (TractorFaultCode.NO_LOCK.ordinal() + 1), 0,
         };
         assertEquals(2, encoded[FIRST_TRACTOR_ROW - 3], "the row count");
         assertEquals(5, encoded[FIRST_TRACTOR_ROW - 2], "the omitted count");
@@ -220,7 +225,7 @@ class TacticalReadinessCodecTest {
     }
 
     @Test
-    @DisplayName("version 3: an unidentified held hull rides with no token, and every packed field is checked")
+    @DisplayName("version 4: an unidentified held hull rides with no token, and every packed field is checked")
     void tractorRowRefusals() {
         TacticalReadinessProjection report = TacticalReadinessProjection.unarmed().withTractors(List.of(
                 TacticalReadinessFixtures.pulling(1, FireTargetRelation.UNIDENTIFIED, 0L)), 0);
@@ -260,6 +265,60 @@ class TacticalReadinessCodecTest {
                 | FireTargetRelation.DESIGNATED.ordinal() << 2);
         assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(named),
                 "a designated relation whose token is missing");
+        byte[] released = encoded.clone();
+        // Mode 4 is RELEASE's ordinal plus one: low bits 0, high bit 1.
+        released[FIRST_TRACTOR_ROW] = (byte) (released[FIRST_TRACTOR_ROW] & ~0x30);
+        released[FIRST_TRACTOR_ROW + 1] = (byte) (released[FIRST_TRACTOR_ROW + 1] | 0x80);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(released),
+                "a beam is never reported as releasing");
+        byte[] seventh = encoded.clone();
+        seventh[FIRST_TRACTOR_ROW] = (byte) (seventh[FIRST_TRACTOR_ROW] | 0x30);
+        seventh[FIRST_TRACTOR_ROW + 1] = (byte) (seventh[FIRST_TRACTOR_ROW + 1] | 0x80);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(seventh), "no seventh mode");
+        byte[] docked = encoded.clone();
+        docked[FIRST_TRACTOR_ROW + 4] = (byte) (docked[FIRST_TRACTOR_ROW + 4] | 1 << 5);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(docked),
+                "only a DOCK beam reports its craft docked");
+        byte[] unknownBit = encoded.clone();
+        unknownBit[FIRST_TRACTOR_ROW + 4] = (byte) (unknownBit[FIRST_TRACTOR_ROW + 4] | 1 << 7);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(unknownBit), "an unknown bit");
+    }
+
+    @Test
+    @DisplayName("version 4: TOW and DOCK ride with their tow length or distance to go, DOCKED, and the seat's aim")
+    void towAndDockRide() {
+        TractorEmitterReadiness towing = new TractorEmitterReadiness(1, ComponentGrade.CAPITAL, true, false,
+                Optional.of(TractorMode.TOW), 1000, PowerFeed.FED, ThermalAlarmLevel.NOMINAL,
+                FireTargetRelation.UNIDENTIFIED, Optional.empty(), 41, 200, Optional.empty(), true, 40, false);
+        TractorEmitterReadiness docked = new TractorEmitterReadiness(2, ComponentGrade.STANDARD, true, false,
+                Optional.of(TractorMode.DOCK), 500, PowerFeed.FED, ThermalAlarmLevel.NOMINAL,
+                FireTargetRelation.UNIDENTIFIED, Optional.empty(), 14, 0, Optional.of(TractorFaultCode.DOCK_UNFIT),
+                true, 0, true);
+        TacticalReadinessProjection report = TacticalReadinessProjection.unarmed()
+                .withTractors(List.of(towing, docked), 0);
+        byte[] encoded = codec.encode(report);
+        assertEquals(report, codec.decode(encoded));
+        byte[] expected = {
+            // T1: capital | operational | TOW (4 + 1 = 5: low bits 1, high bit 1) | fed(1<<6); full strength
+            // with the high bit; nominal | unidentified(3<<2) | 200/100<<4; 41 m; no fault | aim(1<<6); 40 m
+            (byte) (2 | 1 << 2 | 1 << 4 | 1 << 6), (byte) (100 | 0x80), (byte) (3 << 2 | 2 << 4), 41,
+            (byte) (1 << 6), 40,
+            // T2: standard | operational | DOCK (6: low bits 2, high bit 1) | fed; 50 with the high bit;
+            // unidentified; 14 m; DOCK_UNFIT + 1 | docked(1<<5) | aim(1<<6); 0 m to go
+            (byte) (1 | 1 << 2 | 2 << 4 | 1 << 6), (byte) (50 | 0x80), (byte) (3 << 2), 14,
+            (byte) ((TractorFaultCode.DOCK_UNFIT.ordinal() + 1) | 1 << 5 | 1 << 6), 0,
+        };
+        assertEquals(java.util.HexFormat.of().formatHex(expected), java.util.HexFormat.of().formatHex(
+                Arrays.copyOfRange(encoded, FIRST_TRACTOR_ROW, encoded.length)));
+        assertTrue(TractorFaultCode.values().length < 32, "a fault code rides in five bits");
+    }
+
+    @Test
+    @DisplayName("version 3 is refused rather than read without its tow lengths")
+    void versionThreeRefused() {
+        byte[] encoded = codec.encode(TacticalReadinessProjection.unarmed());
+        ByteBuffer.wrap(encoded).putInt(0, 3);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(encoded));
     }
 
     @Test

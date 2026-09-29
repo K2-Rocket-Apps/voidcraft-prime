@@ -52,7 +52,7 @@ class TractorSeatRowsTest {
         }, ship -> {
             sessionScans.incrementAndGet();
             return sessions;
-        }, recording(named));
+        }, recording(named), TractorSeatRows.AimChoice.BORESIGHT);
 
         for (long seat = 1L; seat <= 3L; seat++) {
             TractorReadinessRows.Rows answer = rows.rowsOf(SHIP, observer(10L + seat, seat));
@@ -65,6 +65,18 @@ class TractorSeatRowsTest {
     }
 
     @Test
+    @DisplayName("each seat's rows carry that seat's own aim: the answer its own press would get")
+    void eachSeatCarriesItsOwnAim() {
+        List<StationSession> sessions = List.of(session(11L, 1L), session(12L, 2L));
+        TractorSeatRows rows = new TractorSeatRows(ship -> List.of(emitter()), ship -> sessions, SeatContacts.NONE,
+                (session, ship, role) -> session.session() == 11L && role.equals(StationRoles.TACTICAL));
+        assertEquals(true, rows.rowsOf(SHIP, observer(11L, 1L)).rows().get(0).aimsAtDesignation());
+        assertEquals(false, rows.rowsOf(SHIP, observer(12L, 2L)).rows().get(0).aimsAtDesignation());
+        assertEquals(false, rows.rowsOf(SHIP, observer(13L, 3L)).rows().get(0).aimsAtDesignation(),
+                "a seat with no open session aims at nothing it could press");
+    }
+
+    @Test
     @DisplayName("a ship with no emitter answers no rows, and a fresh publish reads it again")
     void aFreshPublishReadsAgain() {
         AtomicInteger emitterReads = new AtomicInteger();
@@ -72,7 +84,7 @@ class TractorSeatRowsTest {
             TractorSeatRows rows = new TractorSeatRows(ship -> {
                 emitterReads.incrementAndGet();
                 return List.of();
-            }, ship -> List.of(), SeatContacts.NONE);
+            }, ship -> List.of(), SeatContacts.NONE, TractorSeatRows.AimChoice.BORESIGHT);
             assertSame(TractorReadinessRows.NONE, rows.rowsOf(SHIP, observer(11L, 1L)));
             assertSame(TractorReadinessRows.NONE, rows.rowsOf(SHIP, observer(12L, 2L)));
         }

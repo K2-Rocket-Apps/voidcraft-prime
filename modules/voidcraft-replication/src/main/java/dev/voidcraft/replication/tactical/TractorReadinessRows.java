@@ -36,20 +36,34 @@ public final class TractorReadinessRows {
     }
 
     /**
-     * One seat's rows.
+     * One seat's rows, for a seat whose engage keys would aim down the emitter's axis.
      *
      * @param emitters every emitter aboard the seat's ship, in component-key order (slot order)
      * @param identify how this seat knows a held hull: its own contact token, or none
      * @return the rows, the omitted count, and how many of the omitted hold a hull
      */
     public static Rows of(List<TractorViews.Emitter> emitters, Function<ShipKey, SeatContacts.Sighting> identify) {
+        return of(emitters, identify, false);
+    }
+
+    /**
+     * One seat's rows.
+     *
+     * @param emitters every emitter aboard the seat's ship, in component-key order (slot order)
+     * @param identify how this seat knows a held hull: its own contact token, or none
+     * @param aimsAtDesignation whether an engage key pressed at this seat now would aim at its designation:
+     *     the server's own choice for the press, carried on every row (Issue #276's review)
+     * @return the rows, the omitted count, and how many of the omitted hold a hull
+     */
+    public static Rows of(List<TractorViews.Emitter> emitters, Function<ShipKey, SeatContacts.Sighting> identify,
+            boolean aimsAtDesignation) {
         Objects.requireNonNull(emitters, "emitters");
         Objects.requireNonNull(identify, "identify");
         List<TractorEmitterReadiness> rows = new ArrayList<>(TacticalReadinessProjection.MAXIMUM_TRACTORS);
         int holding = 0;
         for (TractorViews.Emitter emitter : emitters) {
             if (rows.size() < TacticalReadinessProjection.MAXIMUM_TRACTORS) {
-                rows.add(rowOf(rows.size() + 1, emitter, identify));
+                rows.add(rowOf(rows.size() + 1, emitter, identify, aimsAtDesignation));
             } else if (emitter.link().isPresent()) {
                 // Counted, never named: the seat is not asked who an omitted beam holds.
                 holding++;
@@ -59,8 +73,8 @@ public final class TractorReadinessRows {
         return new Rows(rows, omitted, Math.min(omitted, holding));
     }
 
-    private static TractorEmitterReadiness rowOf(
-            int slot, TractorViews.Emitter emitter, Function<ShipKey, SeatContacts.Sighting> identify) {
+    private static TractorEmitterReadiness rowOf(int slot, TractorViews.Emitter emitter,
+            Function<ShipKey, SeatContacts.Sighting> identify, boolean aimsAtDesignation) {
         Optional<TractorViews.Link> link = emitter.link();
         FireTargetRelation relation = FireTargetRelation.NONE;
         Optional<dev.voidcraft.model.sensor.ContactToken> contact = Optional.empty();
@@ -71,10 +85,8 @@ public final class TractorReadinessRows {
                     : sighting.relation();
             contact = relation == FireTargetRelation.UNIDENTIFIED ? Optional.empty() : sighting.contact();
         }
-        // The v3 row carries HOLD, PULL and PUSH in two bits; a TOW or DOCK link reads as held there.
         Optional<TractorMode> linkMode = link.map(TractorViews.Link::mode)
-                .filter(mode -> mode != TractorMode.RELEASE)
-                .map(mode -> mode == TractorMode.TOW || mode == TractorMode.DOCK ? TractorMode.HOLD : mode);
+                .filter(mode -> mode != TractorMode.RELEASE);
         if (link.isPresent() && linkMode.isEmpty()) {
             // A link the crew just released is still in the table until the commit ends it; it reads as held
             // until then, by the mode it was held in, and never as RELEASE.
@@ -95,7 +107,28 @@ public final class TractorReadinessRows {
                 link.map(held -> TractorEmitterReadiness.quantiseMetres(held.beamLength())).orElse(0),
                 link.map(held -> TractorEmitterReadiness.quantiseStrain(held.strainLimit() <= 0.0 ? 1.0
                         : held.strain() / held.strainLimit())).orElse(0),
-                emitter.lastFault());
+                emitter.lastFault(),
+                aimsAtDesignation,
+                towMetresOf(emitter, linkMode),
+                linkMode.orElse(null) == TractorMode.DOCK
+                        && link.flatMap(TractorViews.Link::dock).map(TractorViews.Dock::docked).orElse(false));
+    }
+
+    /**
+     * The row's length figure (ADR-0081): a TOW beam's tether as it is now; a DOCK beam's distance still to go, rounded
+     * up; otherwise the crew's tow length setting, which a TOW would use.
+     */
+    static int towMetresOf(TractorViews.Emitter emitter, Optional<TractorMode> linkMode) {
+        Optional<TractorViews.Link> link = emitter.link();
+        if (linkMode.orElse(null) == TractorMode.TOW) {
+            // The tether as it is now, reeling toward the crew's setting.
+            return TractorEmitterReadiness.quantiseMetres(link.orElseThrow().holdLength());
+        }
+        if (linkMode.orElse(null) == TractorMode.DOCK) {
+            return link.flatMap(TractorViews.Link::dock)
+                    .map(dock -> TractorEmitterReadiness.quantiseRemaining(dock.distanceMetres())).orElse(0);
+        }
+        return TractorEmitterReadiness.quantiseMetres(emitter.towLengthSetting());
     }
 
     /** The tractor tuning names its class as a word; the wire carries the class itself. */

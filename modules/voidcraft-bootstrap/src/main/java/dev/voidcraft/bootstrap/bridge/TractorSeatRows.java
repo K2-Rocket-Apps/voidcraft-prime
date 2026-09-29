@@ -3,8 +3,10 @@ package dev.voidcraft.bootstrap.bridge;
 import dev.voidcraft.domain.firecontrol.SeatContacts;
 import dev.voidcraft.domain.tractor.TractorViews;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.SessionState;
 import dev.voidcraft.model.station.StationId;
+import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationSession;
 import dev.voidcraft.replication.bridge.BridgeReadoutCoordinator;
 import dev.voidcraft.replication.tactical.TractorReadinessRows;
@@ -28,6 +30,7 @@ final class TractorSeatRows {
     private final Function<ShipKey, List<TractorViews.Emitter>> emitters;
     private final Function<ShipKey, List<StationSession>> sessions;
     private final SeatContacts contacts;
+    private final AimChoice aim;
     private final Map<ShipKey, List<TractorViews.Emitter>> emittersByShip = new HashMap<>();
     private final Map<ShipKey, Map<Seat, StationSession>> seatsByShip = new HashMap<>();
 
@@ -35,12 +38,14 @@ final class TractorSeatRows {
      * @param emitters a ship's emitters, as the tractor system reports them
      * @param sessions a ship's station sessions
      * @param contacts each seat's own contact identity for a ship
+     * @param aim whether a seat's engage keys would aim at its designation: the choice the key's press makes
      */
     TractorSeatRows(Function<ShipKey, List<TractorViews.Emitter>> emitters,
-            Function<ShipKey, List<StationSession>> sessions, SeatContacts contacts) {
+            Function<ShipKey, List<StationSession>> sessions, SeatContacts contacts, AimChoice aim) {
         this.emitters = Objects.requireNonNull(emitters, "emitters");
         this.sessions = Objects.requireNonNull(sessions, "sessions");
         this.contacts = Objects.requireNonNull(contacts, "contacts");
+        this.aim = Objects.requireNonNull(aim, "aim");
     }
 
     /**
@@ -58,7 +63,27 @@ final class TractorSeatRows {
         StationSession seat = seatsByShip.computeIfAbsent(ship, this::openSeats)
                 .get(new Seat(observer.id(), observer.station()));
         return TractorReadinessRows.of(aboard, held -> seat == null ? SeatContacts.Sighting.UNIDENTIFIED
-                : contacts.identify(seat.key(), ship, held));
+                : contacts.identify(seat.key(), ship, held),
+                seat != null && aim.atDesignation(seat.key(), ship, seat.role()));
+    }
+
+    /**
+     * Whether an engage key pressed at one seat now would aim at the seat's designation: the same question
+     * {@code TractorPresets} asks for the press, so the page and the press never disagree.
+     */
+    @FunctionalInterface
+    interface AimChoice {
+
+        /** Nobody aims at a designation. */
+        AimChoice BORESIGHT = (session, ship, role) -> false;
+
+        /**
+         * @param session the seat
+         * @param ship the seat's ship
+         * @param role the seat's role
+         * @return true when the press would aim at the seat's designation
+         */
+        boolean atDesignation(SessionKey session, ShipKey ship, StationRole role);
     }
 
     private Map<Seat, StationSession> openSeats(ShipKey ship) {

@@ -42,7 +42,8 @@ class TacticalTractorButtonsTest {
             long emitter = 39L + slot;
             for (TacticalTractorButtons.Key key : List.of(TacticalTractorButtons.Key.HOLD,
                     TacticalTractorButtons.Key.PULL, TacticalTractorButtons.Key.PUSH,
-                    TacticalTractorButtons.Key.RELEASE)) {
+                    TacticalTractorButtons.Key.RELEASE, TacticalTractorButtons.Key.TOW,
+                    TacticalTractorButtons.Key.DOCK)) {
                 assertEquals(Optional.of(new TacticalFirePresets.Submit(StationCommandKinds.TRACTOR_SET_MODE,
                         new CommandTarget.OnComponent(new ComponentKey(emitter)),
                         new CommandPayload.TractorModePayload(key.mode().orElseThrow(), TractorAim.BORESIGHT))),
@@ -80,6 +81,23 @@ class TacticalTractorButtonsTest {
         assertEquals(new CommandPayload.TractorStrengthPayload(100, true),
                 payload(press(source, TacticalTractorButtons.id(1, TacticalTractorButtons.Key.STRONGER), GUNNER)),
                 "the step does not depend on a setting the client never knew");
+    }
+
+    @Test
+    @DisplayName("a tow length key is a five metre step, which the server applies to the setting it finds")
+    void towLengthKeysAreSteps() {
+        Stub source = new Stub();
+        source.emitters = List.of(40L, 41L);
+
+        assertEquals(new TacticalFirePresets.Submit(StationCommandKinds.TRACTOR_SET_LENGTH,
+                new CommandTarget.OnComponent(new ComponentKey(41L)),
+                new CommandPayload.TractorLengthPayload(-50, true)),
+                press(source, TacticalTractorButtons.id(2, TacticalTractorButtons.Key.SHORTER), GUNNER).orElseThrow());
+        assertEquals(new CommandPayload.TractorLengthPayload(50, true),
+                payload(press(source, TacticalTractorButtons.id(1, TacticalTractorButtons.Key.LONGER), GUNNER)));
+        source.emitters = List.of(40L);
+        assertEquals(Optional.of(new TacticalFirePresets.Refused(TractorPresets.NO_TRACTOR_EMITTER)),
+                press(source, TacticalTractorButtons.id(2, TacticalTractorButtons.Key.LONGER), GUNNER));
     }
 
     @Test

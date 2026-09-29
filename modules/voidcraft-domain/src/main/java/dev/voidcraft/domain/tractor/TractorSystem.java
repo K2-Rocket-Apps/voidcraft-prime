@@ -416,6 +416,50 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
     }
 
     /**
+     * Steps one emitter's tow length from where it stands now (ADR-0081 D2): its setting, or, when the crew
+     * never made one, the tether a TOW link holds, or else the class's standoff, the shortest a tow may be.
+     * Clamped into the class's standoff and range, as a setting is.
+     *
+     * @param origin who asked; only {@link TractorCommandOrigin#SERVER} is honoured
+     * @param ship the incarnation
+     * @param emitter the emitter
+     * @param stepDecimetres the step, positive for longer
+     * @param tick the ingesting tick
+     * @return applied, or the named refusal
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public TractorCommandResult stepTowLength(
+            TractorCommandOrigin origin, ShipHandle ship, ComponentKey emitter, int stepDecimetres, TickStamp tick) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(emitter, "emitter");
+        if (origin != TractorCommandOrigin.SERVER) {
+            return TractorCommandResult.refused(TractorFaultCode.UNAUTHORIZED_ORIGIN, "client origin refused");
+        }
+        ComponentResult<ComponentRecord> found = components.get(emitter, ship.ship());
+        if (!found.isAvailable() || !TractorTypes.isEmitter(found.orElseThrow().typeId())) {
+            return TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, emitter.toString());
+        }
+        ComponentRecord record = found.orElseThrow();
+        TractorTuning tuning = tuningOf(record);
+        TractorEmitterExtension extension = extensionOf(record);
+        double from;
+        EmitterState state = emitters.get(new EmitterId(ship.ship(), emitter));
+        Link held = state == null || state.linkId == null ? null : links.get(state.linkId);
+        if (extension.hasTowLength()) {
+            from = extension.towLengthMetres();
+        } else if (held != null && held.mode == TractorMode.TOW) {
+            from = held.holdLength;
+        } else {
+            from = tuning.behaviour().minStandoffMetres();
+        }
+        double next = clampTowLength(tuning, from + stepDecimetres / 10.0);
+        int decimetres = (int) Math.max(1, Math.min(TractorEmitterExtension.MAX_TOW_LENGTH_DECIMETRES,
+                Math.round(next * 10.0)));
+        return setTowLength(origin, ship, emitter, decimetres, tick);
+    }
+
+    /**
      * Stores one emitter's strength setting on its component.
      *
      * @param origin who asked; only {@link TractorCommandOrigin#SERVER} is honoured

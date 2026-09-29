@@ -460,20 +460,34 @@ public sealed interface CommandPayload {
     }
 
     /**
-     * A tractor emitter's tow length, in tenths of a metre (ADR-0081 D2). Only a plausible length is a
-     * payload at all; the server clamps it to the emitter's own standoff and range, which the client does
-     * not know.
+     * A tractor emitter's tow length, in tenths of a metre (ADR-0081 D2): a setting, or a step from the
+     * setting the emitter holds when the command is applied, as a strength step is. Only a plausible length
+     * is a payload at all; the server clamps it to the emitter's own standoff and range, which the client
+     * does not know.
      *
-     * @param decimetres 1 to {@value dev.voidcraft.model.tractor.TractorEmitterExtension#MAX_TOW_LENGTH_DECIMETRES}
+     * @param decimetres the setting, 1 to
+     *     {@value dev.voidcraft.model.tractor.TractorEmitterExtension#MAX_TOW_LENGTH_DECIMETRES}; or, relative,
+     *     the step, of at most that much either way
+     * @param relative whether {@code decimetres} is a step from the current setting
      */
-    record TractorLengthPayload(int decimetres) implements CommandPayload {
+    record TractorLengthPayload(int decimetres, boolean relative) implements CommandPayload {
         public TractorLengthPayload {
-            if (decimetres < 1
-                    || decimetres > dev.voidcraft.model.tractor.TractorEmitterExtension.MAX_TOW_LENGTH_DECIMETRES) {
-                throw new IllegalArgumentException("tractor tow length must be 1.."
-                        + dev.voidcraft.model.tractor.TractorEmitterExtension.MAX_TOW_LENGTH_DECIMETRES
-                        + " decimetres, got " + decimetres);
+            int max = dev.voidcraft.model.tractor.TractorEmitterExtension.MAX_TOW_LENGTH_DECIMETRES;
+            int low = relative ? -max : 1;
+            if (decimetres < low || decimetres > max) {
+                throw new IllegalArgumentException("tractor tow length " + (relative ? "step" : "setting")
+                        + " must be " + low + ".." + max + " decimetres, got " + decimetres);
             }
+        }
+
+        /**
+         * A setting.
+         *
+         * @param decimetres 1 to
+         *     {@value dev.voidcraft.model.tractor.TractorEmitterExtension#MAX_TOW_LENGTH_DECIMETRES}
+         */
+        public TractorLengthPayload(int decimetres) {
+            this(decimetres, false);
         }
     }
 }

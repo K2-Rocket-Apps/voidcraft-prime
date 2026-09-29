@@ -27,7 +27,7 @@ import java.util.Optional;
  * @param operational whether it can act at all: not destroyed and not inoperative
  * @param engaging whether an engage the crew asked for is waiting for the server to resolve it
  * @param linkMode what its beam is doing to the hull it holds, empty when it holds none; never
- *     {@link TractorMode#RELEASE}
+ *     {@link TractorMode#RELEASE}; {@link TractorMode#TOW} and {@link TractorMode#DOCK} since ADR-0081
  * @param strengthPermille the crew's strength setting, 100 to 1000 in steps of
  *     {@value #STRENGTH_STEP_PERMILLE}
  * @param power what the ship's power network did for it on the reporting tick
@@ -43,6 +43,14 @@ import java.util.Optional;
  * @param lastFault why it last refused an engage or let go, when it has: a refusal such as
  *     {@link TractorFaultCode#NO_LOCK}, a break such as {@link TractorFaultCode#OVERSTRAINED}, or an
  *     ordinary end such as {@link TractorFaultCode#RELEASED_BY_CREW}
+ * @param aimsAtDesignation whether an engage key pressed at this seat now would aim at the seat's own
+ *     designation rather than down the emitter's axis: the server's own choice for the press (Issue #276's
+ *     review), so the page never says one thing and the press does another. The same for every row a seat
+ *     is sent.
+ * @param towMetres the tether a TOW beam holds its hull at; the distance a DOCK beam has still to lead
+ *     its craft, rounded up; otherwise the crew's tow length setting, which a TOW would use. Whole metres,
+ *     saturating at {@value #MAXIMUM_METRES}; 0 for a setting the crew never made (ADR-0081)
+ * @param docked whether a DOCK beam reports its craft docked: in place, turned, and at rest there
  */
 public record TractorEmitterReadiness(
         int slot,
@@ -57,7 +65,10 @@ public record TractorEmitterReadiness(
         Optional<ContactToken> contact,
         int beamMetres,
         int strainPermille,
-        Optional<TractorFaultCode> lastFault) {
+        Optional<TractorFaultCode> lastFault,
+        boolean aimsAtDesignation,
+        int towMetres,
+        boolean docked) {
 
     /** The step a strength setting rides in, permille. */
     public static final int STRENGTH_STEP_PERMILLE = 10;
@@ -102,6 +113,35 @@ public record TractorEmitterReadiness(
         if (!holding && (beamMetres != 0 || strainPermille != 0)) {
             throw new IllegalArgumentException("a beam's length and strain travel only while it holds something");
         }
+        TacticalReadinessProjection.requireRange(towMetres, 0, MAXIMUM_METRES, "towMetres");
+        if (docked && linkMode.orElse(null) != TractorMode.DOCK) {
+            throw new IllegalArgumentException("only a DOCK beam reports its craft docked");
+        }
+    }
+
+    /**
+     * A row as version 3 carried it: no aim choice, no tow length and nothing docked.
+     *
+     * @param slot the slot
+     * @param grade its class
+     * @param operational whether it can act
+     * @param engaging whether an engage is waiting
+     * @param linkMode what its beam is doing
+     * @param strengthPermille its strength setting
+     * @param power its power feed
+     * @param alarm its heat alarm
+     * @param relation how this seat knows the held hull
+     * @param contact the seat's token for it
+     * @param beamMetres the beam's length
+     * @param strainPermille its strain
+     * @param lastFault why it last refused or let go
+     */
+    public TractorEmitterReadiness(int slot, ComponentGrade grade, boolean operational, boolean engaging,
+            Optional<TractorMode> linkMode, int strengthPermille, PowerFeed power, ThermalAlarmLevel alarm,
+            FireTargetRelation relation, Optional<ContactToken> contact, int beamMetres, int strainPermille,
+            Optional<TractorFaultCode> lastFault) {
+        this(slot, grade, operational, engaging, linkMode, strengthPermille, power, alarm, relation, contact,
+                beamMetres, strainPermille, lastFault, false, 0, false);
     }
 
     /**
@@ -140,5 +180,19 @@ public record TractorEmitterReadiness(
             return 0;
         }
         return (int) Math.min(MAXIMUM_METRES, Math.round(metres));
+    }
+
+    /**
+     * A distance still to go in the whole metres a row carries, rounded up, so a craft 0.3 m out reads 1 m
+     * rather than a docked-looking 0.
+     *
+     * @param metres the distance
+     * @return the value a row carries, 0 to {@value #MAXIMUM_METRES}
+     */
+    public static int quantiseRemaining(double metres) {
+        if (!Double.isFinite(metres) || metres <= 0.0) {
+            return 0;
+        }
+        return (int) Math.min(MAXIMUM_METRES, Math.ceil(metres));
     }
 }
