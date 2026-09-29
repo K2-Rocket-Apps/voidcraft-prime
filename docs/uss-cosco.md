@@ -213,8 +213,12 @@ size.
 ## What she does not have yet
 
 - **A/B buses and no single point of failure.** Her grid is one network grown from four plants and the
-  warp core. The plan's split buses, normally-open cross-ties and the zone-and-plant removal sweep
-  (`CoscoSinglePointOfFailureTest`) are not built.
+  warp core, tree-like: most conduit runs are articulation points. The plan's split buses,
+  normally-open cross-ties and the zone-and-plant removal sweep (`CoscoSinglePointOfFailureTest`) are
+  not built. The warp core is the largest single point of failure: it holds 48 of her 64 cores
+  (196,608 W), and her four plants alone (65,536 W) do not cover her engines' constant draw (718 lift
+  engines and 219 main-class engines at 64 W and 373 thrusters at 32 W, about 72 kW), so losing it
+  would shed propulsion before anything else is asked for.
 - **Missile racks, EWAR, hangar tractor emitters and docking clamps**: none are placed, and her
   tractor emitters are the standard class until Issue #289's capital emitter lands. Her shuttle bay
   and hangars are rooms with great doors; they are not ADR-0076 hangar bays (`HangarSite`) with craft.
