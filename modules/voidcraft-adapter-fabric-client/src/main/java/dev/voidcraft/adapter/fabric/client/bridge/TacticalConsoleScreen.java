@@ -1,7 +1,10 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
+import dev.voidcraft.adapter.fabric.bridge.EngageAllWords;
 import dev.voidcraft.adapter.fabric.bridge.TacticalConsoleMenu;
+import dev.voidcraft.client.bridge.ConsoleState;
+import dev.voidcraft.model.automation.EngagementEnd;
 import dev.voidcraft.adapter.fabric.client.hud.CameraViewPose;
 import dev.voidcraft.adapter.fabric.client.hud.OverlayLineOfSight;
 import dev.voidcraft.adapter.fabric.client.render.PlayerViewFov;
@@ -164,6 +167,10 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     private BanksInputs lastBanksInputs;
     private TacticalBanksView lastBanks;
 
+    /** The ENGAGE ALL key and the state it last showed (ADR-0087); see {@link #refreshEngage}. */
+    private Button engageButton;
+    private EngageAllWords.Status engageShown;
+
     /** The shield colour control and what it last showed; see {@link #refreshShieldColour}. */
     private Button shieldColourButton;
     private ShieldColourControl shieldColour;
@@ -240,6 +247,15 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                         TacticalConsolePanel.BUTTON_HEIGHT)
                 .build());
         coveredByOverlay.add(shieldColourButton);
+        TacticalConsolePanel.Slot engageSlot = TacticalConsolePanel.engageSlot();
+        engageButton = addRenderableWidget(ConsoleButton.command(Component.translatable(ENGAGE_KEY),
+                        button -> send(BridgeStationBlockEntity.BUTTON_TACTICAL_ENGAGE_ALL))
+                .bounds(leftPos + engageSlot.x(), topPos + engageSlot.y(), engageSlot.width(),
+                        TacticalConsolePanel.BUTTON_HEIGHT)
+                .build());
+        coveredByOverlay.add(engageButton);
+        engageShown = null;
+        refreshEngage();
         shieldColour = null;
         refreshShieldColour(currentShip().flatMap(BridgeReadoutClientState::readout));
         pageSelector = addRenderableWidget(localButton(TacticalConsolePanel.plotSlot(),
@@ -331,6 +347,10 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     }
 
     private static final String VIEW_SHOW_KEY = "voidcraft.tactical.view.show";
+    /** The ENGAGE ALL key's label while the automation is off, and its tooltip's key with {@code .tooltip}. */
+    static final String ENGAGE_KEY = "voidcraft.tactical.engage_all";
+    /** Its label while the automation holds the console. */
+    static final String DISENGAGE_KEY = "voidcraft.tactical.disengage";
     private static final String VIEW_HIDE_KEY = "voidcraft.tactical.view.hide";
 
     /**
@@ -463,6 +483,61 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         shieldColourButton.active = control.offered().isPresent();
     }
 
+    /** ENGAGE ALL's state, as this console's status words carry it (ADR-0087). */
+    private EngageAllWords.Status engageStatus() {
+        return EngageAllWords.read(index -> menu.status(BridgeStationBlockEntity.TAC_IDX_ENGAGE + index), 0);
+    }
+
+    /** The ENGAGE ALL key reads DISENGAGE while the automation holds the console, and says why in its tooltip. */
+    private void refreshEngage() {
+        EngageAllWords.Status status = engageStatus();
+        if (status.equals(engageShown)) {
+            return;
+        }
+        engageShown = status;
+        engageButton.setMessage(Component.translatable(status.active() ? DISENGAGE_KEY : ENGAGE_KEY));
+        engageButton.setTooltip(Tooltip.create(Component.translatable(
+                status.active() ? DISENGAGE_KEY + ".tooltip" : ENGAGE_KEY + ".tooltip")));
+    }
+
+    /**
+     * ENGAGE ALL's line at the head of the alert band (ADR-0087): what the automation is doing, or why it last
+     * stood down; nothing on a ship that has never engaged.
+     *
+     * @param status the automation's state
+     * @return the line
+     */
+    static Optional<TacticalConsolePanel.EngageLine> engageLine(EngageAllWords.Status status) {
+        String done = Integer.toString(status.targetsEngaged());
+        String held = Integer.toString(status.hostilesHeld());
+        return switch (status.phase()) {
+            case OFF -> status.lastEnd().map(end -> new TacticalConsolePanel.EngageLine(
+                    Component.translatable("voidcraft.tactical.engage.ended",
+                            Component.translatable(endKey(end))), ConsoleState.DISABLED));
+            case STARTING -> Optional.of(new TacticalConsolePanel.EngageLine(
+                    Component.translatable("voidcraft.tactical.engage.starting"), ConsoleState.WARNING));
+            case SEARCHING -> Optional.of(new TacticalConsolePanel.EngageLine(
+                    Component.translatable("voidcraft.tactical.engage.searching", held), ConsoleState.WARNING));
+            case ENGAGING -> Optional.of(new TacticalConsolePanel.EngageLine(status.rangeMetres().isPresent()
+                    ? Component.translatable("voidcraft.tactical.engage.engaging",
+                            Integer.toString(status.rangeMetres().getAsInt()), done, held)
+                    : Component.translatable("voidcraft.tactical.engage.engaging_unknown", done, held),
+                    ConsoleState.CRITICAL));
+            case COMPLETE -> Optional.of(new TacticalConsolePanel.EngageLine(
+                    Component.translatable("voidcraft.tactical.engage.complete", done), ConsoleState.NORMAL));
+        };
+    }
+
+    /**
+     * The lang key naming why ENGAGE ALL stood down.
+     *
+     * @param end why
+     * @return the key
+     */
+    static String endKey(EngagementEnd end) {
+        return "voidcraft.engage.end." + end.name().toLowerCase(Locale.ROOT);
+    }
+
     /** Asks the server for the colour after the one this seat's readout shows, by its button id. */
     private void requestNextColour() {
         if (shieldColour == null || minecraft == null || minecraft.gameMode == null) {
@@ -521,6 +596,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
             refreshShieldColour(inputs.readout());
         }
         TacticalConsoleView view = lastView;
+        refreshEngage();
         TacticalConsolePanel.render(
                 new TacticalConsoleSurface(graphics, font),
                 leftPos,
@@ -532,7 +608,8 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 locks,
                 ScienceClientState.tick(),
                 accessibility,
-                !page.coversSections());
+                !page.coversSections(),
+                engageLine(engageShown));
         boolean present = menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0;
         banks.update(banksViewOf(readouts), page == TacticalPage.BANKS && present);
         TacticalTractorView tractorView = tractorViewOf(readouts);

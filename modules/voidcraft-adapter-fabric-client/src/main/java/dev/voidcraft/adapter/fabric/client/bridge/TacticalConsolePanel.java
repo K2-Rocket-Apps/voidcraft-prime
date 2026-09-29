@@ -338,6 +338,34 @@ public final class TacticalConsolePanel {
         return new Slot(WIDTH - PAD - SHIELD_COLOUR_BUTTON_WIDTH, TITLE_Y, SHIELD_COLOUR_BUTTON_WIDTH);
     }
 
+    /** The ENGAGE ALL key's width: its longer label drawn whole in the client's own font (ADR-0087). */
+    public static final int ENGAGE_BUTTON_WIDTH = 72;
+
+    /**
+     * ENGAGE ALL, or DISENGAGE while it runs (ADR-0087): on the title row, just left of the shield colour
+     * control, so it is on every page and above the plot. The ship's condition stops short of it.
+     *
+     * @return the ENGAGE ALL key's slot
+     */
+    public static Slot engageSlot() {
+        return new Slot(shieldColourSlot().x() - CELL_GAP / 2 - ENGAGE_BUTTON_WIDTH, TITLE_Y, ENGAGE_BUTTON_WIDTH);
+    }
+
+    /**
+     * ENGAGE ALL's line at the head of the alert band (ADR-0087): what the automation is doing, or why it
+     * last stood down, in words, and the state they are drawn in. Words carry it, never colour alone.
+     *
+     * @param text the line
+     * @param state how it is coloured
+     */
+    public record EngageLine(Component text, ConsoleState state) {
+
+        public EngageLine {
+            Objects.requireNonNull(text, "text");
+            Objects.requireNonNull(state, "state");
+        }
+    }
+
     /** @return the next-target designation button, under the left column */
     public static Slot designateSlot() {
         return new Slot(LEFT_X, designationRowY(), 64);
@@ -524,7 +552,32 @@ public final class TacticalConsolePanel {
             long clientTick,
             AccessibilityConfig config,
             boolean sections) {
+        render(surface, left, top, title, present, shipAlertOrdinal, view, locks, clientTick, config, sections,
+                Optional.empty());
+    }
+
+    /**
+     * Draws the panel, with ENGAGE ALL's line at the head of the alert band when there is one (ADR-0087).
+     *
+     * @param engage the line, empty when the ship's automation has never engaged
+     * @see #render(Surface, int, int, Component, boolean, int, TacticalConsoleView, LockTracker, long,
+     *     AccessibilityConfig, boolean)
+     */
+    public static void render(
+            Surface surface,
+            int left,
+            int top,
+            Component title,
+            boolean present,
+            int shipAlertOrdinal,
+            TacticalConsoleView view,
+            LockTracker locks,
+            long clientTick,
+            AccessibilityConfig config,
+            boolean sections,
+            Optional<EngageLine> engage) {
         Objects.requireNonNull(surface, "surface");
+        Objects.requireNonNull(engage, "engage");
         Objects.requireNonNull(view, "view");
         Objects.requireNonNull(locks, "locks");
         Objects.requireNonNull(config, "config");
@@ -536,7 +589,7 @@ public final class TacticalConsolePanel {
                     left + LEFT_X, top + COLUMNS_TOP, ConsolePalette.stateArgb(ConsoleState.DISABLED, config));
             return;
         }
-        drawAlerts(surface, left, top, surface.width(title), view.section(TacticalSection.Id.ALERTS), config);
+        drawAlerts(surface, left, top, surface.width(title), view.section(TacticalSection.Id.ALERTS), engage, config);
         if (!sections) {
             return;
         }
@@ -565,18 +618,25 @@ public final class TacticalConsolePanel {
      * The alert band: the ship's condition on the title row, and the Tactical alerts under it,
      * across the full width.
      */
-    private static void drawAlerts(
-            Surface surface, int left, int top, int titleWidth, TacticalSection alerts, AccessibilityConfig config) {
+    private static void drawAlerts(Surface surface, int left, int top, int titleWidth, TacticalSection alerts,
+            Optional<EngageLine> engage, AccessibilityConfig config) {
         List<TacticalSection.Line> lines = alerts.lines();
         int conditionX = left + LEFT_X + titleWidth + 2 * CELL_GAP;
-        // The condition shares the title row with the shield colour control and ends before it.
-        int conditionRoom = left + shieldColourSlot().x() - CELL_GAP - conditionX;
+        // The condition shares the title row with the ENGAGE ALL key and the shield colour control, and
+        // ends before the first of them.
+        int conditionRoom = left + engageSlot().x() - CELL_GAP - conditionX;
         if (conditionRoom > 0) {
             drawCell(surface, conditionX, top + TITLE_Y, conditionRoom, lines.get(0).cells().get(0), config);
         }
         int x = left + LEFT_X;
         int limit = left + WIDTH - PAD;
         int y = top + ALERT_LINE_Y;
+        if (engage.isPresent()) {
+            // ADR-0087: what the automation is doing leads the band, so it is the first thing read.
+            EngageLine line = engage.orElseThrow();
+            surface.text(ConsoleTypography.VALUE, line.text(), x, y, ConsolePalette.stateArgb(line.state(), config));
+            x += surface.width(line.text()) + 2 * CELL_GAP;
+        }
         int shown = 0;
         for (int index = 1; index < lines.size(); index++) {
             TacticalSection.Cell cell = lines.get(index).cells().get(0);

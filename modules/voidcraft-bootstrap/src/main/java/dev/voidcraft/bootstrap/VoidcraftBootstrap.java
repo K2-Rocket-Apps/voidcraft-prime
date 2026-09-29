@@ -1182,6 +1182,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 targetDesignations,
                 viewerSelections,
                 Optional.of(navigableContacts));
+        bridgeStatus.attachEngagements(engageAll);
         BridgeStationBridge.install(stationGateway, bridgeStatus);
         BridgeStationBridge.installClock(clock);
         // The orientation dialog measures reach to where a ship's block is now, through her live frame,

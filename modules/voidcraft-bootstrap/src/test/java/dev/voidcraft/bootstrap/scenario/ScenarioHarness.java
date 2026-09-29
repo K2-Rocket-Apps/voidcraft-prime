@@ -719,6 +719,7 @@ final class ScenarioHarness {
                 HullCameraPowerPort.ofAllocation(allocation), knowledge, targetDesignations, viewerSelections,
                 Optional.of(navigableContacts));
         alertConditions = new ShipAlertConditions(shipConditions);
+        bridgeStatus.attachEngagements(engageAll);
 
         systems = new ScenarioSystems(
                 stationGateway, stations, bridgeStatus, registry, power, allocation, reactors, shields, propulsion,
