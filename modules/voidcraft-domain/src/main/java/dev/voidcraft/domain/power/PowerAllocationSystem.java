@@ -91,6 +91,11 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
     private final Map<ShipKey, Map<PowerNodeId, PowerPriority>> priorities = new LinkedHashMap<>();
     private final Map<ShipKey, Map<PowerNodeId, Integer>> transients = new LinkedHashMap<>();
     private final Map<ShipKey, PowerAllocationView> last = new LinkedHashMap<>();
+    /**
+     * Each ship's {@link PowerAllocator.Index}, rebuilt only when its published topology changes: a
+     * tick's solve then costs the ship's loads and sources, not the conduits between them (Issue #279).
+     */
+    private final Map<ShipKey, PowerAllocator.Index> indexes = new LinkedHashMap<>();
     private final Map<ShipKey, JournalKey> lastJournaled = new LinkedHashMap<>();
     private final Map<ShipKey, Long> journalSequences = new LinkedHashMap<>();
     private final Set<ShipKey> persistDirty = new LinkedHashSet<>();
@@ -152,8 +157,14 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         transients.remove(ship.ship());
         Map<PowerNodeId, Integer> previousStored =
                 stored.getOrDefault(ship.ship(), Map.of());
+        PowerAllocator.Index index = indexes.get(ship.ship());
+        if (index == null || !index.isFor(published)) {
+            index = PowerAllocator.index(published);
+            indexes.put(ship.ship(), index);
+        }
         PowerAllocationView view = PowerAllocator.allocate(
                 published,
+                index,
                 previousStored,
                 priorities.getOrDefault(ship.ship(), Map.of()),
                 extra,
@@ -823,6 +834,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
     }
 
     private void drop(ShipKey ship) {
+        indexes.remove(ship);
         stored.remove(ship);
         priorities.remove(ship);
         transients.remove(ship);
