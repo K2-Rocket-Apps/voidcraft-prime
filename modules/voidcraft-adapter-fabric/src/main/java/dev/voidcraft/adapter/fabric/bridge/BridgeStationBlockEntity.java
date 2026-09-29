@@ -31,6 +31,7 @@ import dev.voidcraft.model.viewscreen.ViewerRequest;
 import dev.voidcraft.model.viewscreen.ViewerStatus;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -358,7 +359,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     private final java.util.Map<Long, Long> reactorTargetWatts = new java.util.HashMap<>();
     /** Which reactor or array this console commands, and its queued apply-to-all commands. */
     private final ConsoleSelection selection = new ConsoleSelection();
-    private long lastAlertLevel = -1L;
+    /** This console's light: written on a real, lasting change only (Issue #279). */
+    private final ConsoleAlertLight alertLight = new ConsoleAlertLight();
 
     /**
      * @param type this console's own block entity type (Helm and Engineering are registered
@@ -481,7 +483,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                 ? source.engineeringStatus(shipKey, selected.get())
                 : source.engineeringStatus(shipKey);
         if (status.isEmpty()) {
-            clearData();
+            clearData(source.shipAlertLevel(shipKey));
             return;
         }
         int[] values = status.get();
@@ -500,7 +502,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     private void writeHelm(BridgeStatusSource source, ShipKey shipKey) {
         Optional<int[]> status = source.helmStatus(shipKey);
         if (status.isEmpty()) {
-            clearData();
+            clearData(source.shipAlertLevel(shipKey));
             return;
         }
         int[] values = status.get();
@@ -542,7 +544,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     private void writeTactical(BridgeStatusSource source, ShipKey shipKey) {
         Optional<int[]> status = source.tacticalStatus(shipKey);
         if (status.isEmpty()) {
-            clearData();
+            clearData(source.shipAlertLevel(shipKey));
             return;
         }
         int[] values = status.get();
@@ -555,22 +557,35 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         updateAlertLight(values.length > TAC_IDX_SHIP_ALERT ? values[TAC_IDX_SHIP_ALERT] : 0);
     }
 
+    /** Bound to no ship this tick: nothing to show, and a light that goes out only once that lasts. */
     private void clearData() {
         for (int index = 0; index < STATUS_SIZE; index++) {
             data.set(index, 0);
         }
-        updateAlertLight(0);
+        showAlertLight(OptionalInt.empty());
+    }
+
+    /** Bound, but the system this console reads has nothing to say yet: its light still shows the ship. */
+    private void clearData(int shipAlertLevel) {
+        for (int index = 0; index < STATUS_SIZE; index++) {
+            data.set(index, 0);
+        }
+        updateAlertLight(shipAlertLevel);
     }
 
     private void updateAlertLight(int alertLevel) {
-        if (alertLevel == lastAlertLevel || level == null || level.isClientSide) {
+        showAlertLight(OptionalInt.of(alertLevel));
+    }
+
+    private void showAlertLight(OptionalInt alertLevel) {
+        if (level == null || level.isClientSide) {
             return;
         }
-        lastAlertLevel = alertLevel;
+        OptionalInt write = alertLight.observe(alertLevel, level.getGameTime());
         BlockState state = getBlockState();
-        if (state.hasProperty(BridgeStationBlock.ALERT_LEVEL)) {
-            int clamped = Math.max(0, Math.min(3, alertLevel));
-            level.setBlock(worldPosition, state.setValue(BridgeStationBlock.ALERT_LEVEL, clamped), 3);
+        if (write.isPresent() && state.hasProperty(BridgeStationBlock.ALERT_LEVEL)
+                && state.getValue(BridgeStationBlock.ALERT_LEVEL) != write.getAsInt()) {
+            level.setBlock(worldPosition, state.setValue(BridgeStationBlock.ALERT_LEVEL, write.getAsInt()), 3);
         }
     }
 

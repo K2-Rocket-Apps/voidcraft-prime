@@ -294,7 +294,8 @@ behind. Half way through, the server keeps ticking without the scenario until he
 topology is clean, and every interior door must still go on automatic and every room hold air. `CoscoTickCostTest`
 is the tick measurement above. `CoscoSteadyStateTest` leaves her RUNNING for 2,000 idle ticks and then
 walks a player to three airlocks' boarding pads and away. Her condition must not change once, and
-POWER_SUPPLY_LOW must never toggle (ADR-0068 D8).
+POWER_SUPPLY_LOW must never toggle (ADR-0068 D8). While idle she must write no block state either: no
+console light, breaker lever or door leaf changes (ADR-0068 D9).
 
 ## What she does not have yet
 

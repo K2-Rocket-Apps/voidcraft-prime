@@ -229,6 +229,33 @@ transition and no POWER_SUPPLY_LOW toggle. It then walks a player to three airlo
 away (each lock cycles, and its chamber is the one room below 95 kPa while it is out to him), again with
 no transition. `ConditionHysteresisTest` holds the policy.
 
+### D9. A block state is written on a lasting change, and an idle ship writes none (Issue #279 amendment)
+
+The owner also saw the Cosco's blocks flicker. Each block-state write re-meshes a chunk section for every
+client that can see it, and a capital hull's sections are full. Voidcraft writes three block-state
+properties from simulation state, and each is a projection written only when what it shows changes:
+
+- **A console's alert light** (`BridgeStationBlock.ALERT_LEVEL`) shows the ship level of her bridge alert
+  view: the worse of D8's steady condition and her worst bridge alert entry. It is the same level on every
+  console of hers. `ConsoleAlertLight` decides when it is written. A level it can read is shown the tick it
+  changes. A tick in which the console could read nothing, because its binding or its status came back
+  empty, used to put the light out, and the next tick lit it again: two writes a console for nothing that
+  happened to her. The light now goes out only once nothing has been readable for 40 ticks. A console bound
+  to a ship whose Helm or Engineering reading does not exist yet shows the ship's level rather than going
+  dark. Before writing, the console also checks that its block does not already show that level.
+- **A breaker's lever** (`PowerBreakerBlock.OPEN`) follows its committed breaker, re-derived every 8 ticks
+  once shown (ADR-0089).
+- **A door's leaf** (`AtmosphereDoorBlock.OPEN`) follows its committed door through
+  `AtmosphereDoorStateProjection`, which skips a door whose block already shows it.
+
+`CoscoSteadyStateTest` counts, tick by tick for 2,000 idle ticks of a RUNNING Cosco, what each of the three
+would write: her 14 consoles' light, her 3,212 doors and breakers. It asserts none. The counter does see a
+real change: a crew member who then steps into one of her doorways has it opened for him (ADR-0049 D8), and
+that door is counted.
+`ConsoleAlertLightTest` holds the light's rule. What this cannot see is a live client re-meshing a section for
+some other reason, a block entity's own data packet or Valkyrien Skies moving the hull for example. Nothing
+here claims those are gone.
+
 ## What was not verified
 
 - **Not in a live client.** No real client, and no dedicated server with a player standing at the
