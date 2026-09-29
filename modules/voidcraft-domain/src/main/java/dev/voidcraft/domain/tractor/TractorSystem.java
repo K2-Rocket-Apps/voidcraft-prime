@@ -457,6 +457,37 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
     }
 
     /**
+     * Steps one emitter's strength from the setting it holds now, clamped into 100..1000 (Issue #276's
+     * review): a console key's step lands where the setting is when the command drains, so two presses
+     * before one drain are two steps.
+     *
+     * @param origin who asked; only {@link TractorCommandOrigin#SERVER} is honoured
+     * @param ship the incarnation
+     * @param emitter the emitter
+     * @param stepPermille the step, positive for stronger
+     * @param tick the ingesting tick
+     * @return applied, or the named refusal
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public TractorCommandResult stepStrength(
+            TractorCommandOrigin origin, ShipHandle ship, ComponentKey emitter, int stepPermille, TickStamp tick) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(emitter, "emitter");
+        if (origin != TractorCommandOrigin.SERVER) {
+            return TractorCommandResult.refused(TractorFaultCode.UNAUTHORIZED_ORIGIN, "client origin refused");
+        }
+        ComponentResult<ComponentRecord> found = components.get(emitter, ship.ship());
+        if (!found.isAvailable() || !TractorTypes.isEmitter(found.orElseThrow().typeId())) {
+            return TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, emitter.toString());
+        }
+        int current = extensionOf(found.orElseThrow()).strengthPermille();
+        int next = Math.max(TractorEmitterExtension.MIN_STRENGTH_PERMILLE,
+                Math.min(TractorEmitterExtension.MAX_STRENGTH_PERMILLE, current + stepPermille));
+        return setStrength(origin, ship, emitter, next, tick);
+    }
+
+    /**
      * Reserves this tick's watts for every emitter that is engaged or engaging.
      *
      * @param tick the declaring tick

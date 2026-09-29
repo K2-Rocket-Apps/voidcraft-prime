@@ -430,19 +430,32 @@ public sealed interface CommandPayload {
     }
 
     /**
-     * A tractor emitter's strength setting, in permille of its full force (ADR-0072).
+     * A tractor emitter's strength (ADR-0072): a setting in permille of its full force, or a step from the
+     * setting the emitter holds when the command is applied (Issue #276's review). A console's Weaker and
+     * Stronger keys are steps, so two pressed before one drain are two steps, as the Helm's throttle keys are.
      *
-     * @param permille 100..1000
+     * @param permille the setting, 100..1000; or, relative, the step, −900..900
+     * @param relative whether {@code permille} is a step from the current setting
      */
-    record TractorStrengthPayload(int permille) implements CommandPayload {
+    record TractorStrengthPayload(int permille, boolean relative) implements CommandPayload {
         public TractorStrengthPayload {
-            if (permille < dev.voidcraft.model.tractor.TractorEmitterExtension.MIN_STRENGTH_PERMILLE
-                    || permille > dev.voidcraft.model.tractor.TractorEmitterExtension.MAX_STRENGTH_PERMILLE) {
-                throw new IllegalArgumentException("tractor strength must be "
-                        + dev.voidcraft.model.tractor.TractorEmitterExtension.MIN_STRENGTH_PERMILLE + ".."
-                        + dev.voidcraft.model.tractor.TractorEmitterExtension.MAX_STRENGTH_PERMILLE
-                        + " permille, got " + permille);
+            int min = dev.voidcraft.model.tractor.TractorEmitterExtension.MIN_STRENGTH_PERMILLE;
+            int max = dev.voidcraft.model.tractor.TractorEmitterExtension.MAX_STRENGTH_PERMILLE;
+            int low = relative ? min - max : min;
+            int high = relative ? max - min : max;
+            if (permille < low || permille > high) {
+                throw new IllegalArgumentException("tractor strength " + (relative ? "step" : "setting")
+                        + " must be " + low + ".." + high + " permille, got " + permille);
             }
+        }
+
+        /**
+         * A setting.
+         *
+         * @param permille 100..1000
+         */
+        public TractorStrengthPayload(int permille) {
+            this(permille, false);
         }
     }
 

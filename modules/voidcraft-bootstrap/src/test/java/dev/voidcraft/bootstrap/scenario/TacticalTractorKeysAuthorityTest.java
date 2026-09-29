@@ -172,6 +172,35 @@ class TacticalTractorKeysAuthorityTest {
         assertEquals(800, emitter(harness, source).strengthPermille(), "stepped from the committed setting");
     }
 
+    @Test
+    @DisplayName("two strength presses before one drain move two steps: a step is applied where it lands, and"
+            + " stops at the class's floor and ceiling")
+    void strengthStepsAddUpBeforeADrain() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey source = source(harness);
+        target(harness);
+        SessionKey gunner = seat(harness, source, 0, 2_005L, GUNNER, true);
+        int weaker = TacticalTractorButtons.id(1, TacticalTractorButtons.Key.WEAKER);
+        int stronger = TacticalTractorButtons.id(1, TacticalTractorButtons.Key.STRONGER);
+
+        // Both pressed inside one tick, before the pipeline drains either.
+        assertEquals(CommandStatus.ACCEPTED, pressOnly(harness, source, gunner, weaker).status());
+        assertEquals(CommandStatus.ACCEPTED, pressOnly(harness, source, gunner, weaker).status());
+        harness.runUntil(null, 3, () -> false);
+        assertEquals(800, emitter(harness, source).strengthPermille(), "two presses, two steps");
+
+        for (int press = 0; press < 12; press++) {
+            pressOnly(harness, source, gunner, weaker);
+        }
+        harness.runUntil(null, 3, () -> false);
+        assertEquals(100, emitter(harness, source).strengthPermille(), "held at the floor");
+        pressOnly(harness, source, gunner, stronger);
+        pressOnly(harness, source, gunner, stronger);
+        pressOnly(harness, source, gunner, stronger);
+        harness.runUntil(null, 3, () -> false);
+        assertEquals(400, emitter(harness, source).strengthPermille(), "three steps back up from it");
+    }
+
     // ------------------------------------------------------------------ building
 
     /** A powered plate with a tractor emitter facing her bow, a search array, and two Tactical consoles. */
@@ -268,6 +297,14 @@ class TacticalTractorKeysAuthorityTest {
         TacticalFirePresets.Press press = TacticalTractorButtons.pressFor(
                 id, harness.bridgeStatus, seat, ship, StationRoles.TACTICAL).orElseThrow();
         return submit(harness, ship, seat, (TacticalFirePresets.Submit) press);
+    }
+
+    /** A key press submitted and left for the next drain: its admission answer only. */
+    private CommandAcknowledgement pressOnly(ScenarioHarness harness, ShipKey ship, SessionKey seat, int id) {
+        TacticalFirePresets.Submit submit = (TacticalFirePresets.Submit) TacticalTractorButtons.pressFor(
+                id, harness.bridgeStatus, seat, ship, StationRoles.TACTICAL).orElseThrow();
+        return harness.stationGateway.submit(new CommandEnvelope(seat, ++sequence, submit.kind(),
+                harness.world.handleOf(ship), stationOf.get(seat), submit.target(), submit.payload()), harness.tick());
     }
 
     /** Submits through the gateway at the seat's own station, and returns the final answer. */

@@ -4,7 +4,6 @@ import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationRole;
-import dev.voidcraft.model.tractor.TractorEmitterExtension;
 import dev.voidcraft.model.tractor.TractorMode;
 import java.util.Objects;
 import java.util.Optional;
@@ -23,8 +22,8 @@ import java.util.Optional;
  * <p>What a press asks for is {@link TractorPresets}'s answer, the one mapping a person, a script and an
  * AI all press through. A mode key names the emitter in that slot and aims at the pressing seat's own
  * designation when it has one, down the emitter's axis when it has none; the envelope carries only that
- * choice, never a ship. A strength key steps the emitter's own current setting, read on the server, by
- * {@link TractorPresets#STRENGTH_STEP_PERMILLE}.
+ * choice, never a ship. A strength key is a step of {@link TractorPresets#STRENGTH_STEP_PERMILLE}, applied
+ * to the emitter's own setting when the command drains, so two presses before one drain are two steps.
  */
 public final class TacticalTractorButtons {
 
@@ -126,10 +125,7 @@ public final class TacticalTractorButtons {
             if (pressed.key().mode().isPresent()) {
                 return TractorPresets.mode(source, session, ship, role, pressed.slot(), pressed.key().mode().get());
             }
-            int current = source.tractorStrengthPermille(ship, pressed.slot())
-                    .orElse(TractorEmitterExtension.MAX_STRENGTH_PERMILLE);
-            return TractorPresets.strength(source, ship, pressed.slot(),
-                    current + pressed.key().step() * TractorPresets.STRENGTH_STEP_PERMILLE);
+            return TractorPresets.strengthStep(source, ship, pressed.slot(), pressed.key().step());
         });
     }
 

@@ -93,4 +93,31 @@ public final class TractorPresets {
                 new CommandTarget.OnComponent(new ComponentKey(emitter.orElseThrow())),
                 new CommandPayload.TractorStrengthPayload(clamped));
     }
+
+    /**
+     * Strength steps for one emitter slot, applied on the server to the setting the emitter holds when the
+     * command drains (Issue #276's review): the Tactical page's Weaker and Stronger keys. Two pressed before
+     * one drain are two steps, since the kind is an action and a step is not read from a stale setting.
+     *
+     * @param source the server's bridge status
+     * @param ship the ship the console is on
+     * @param slot the emitter slot, 1-based
+     * @param steps how many {@link #STRENGTH_STEP_PERMILLE} steps, negative for weaker
+     * @return the envelope body, or a named refusal
+     */
+    public static TacticalFirePresets.Press strengthStep(BridgeStatusSource source, ShipKey ship, int slot,
+            int steps) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(ship, "ship");
+        Optional<Long> emitter = source.tractorEmitterComponentKey(ship, slot);
+        if (emitter.isEmpty()) {
+            return new TacticalFirePresets.Refused(NO_TRACTOR_EMITTER);
+        }
+        int span = TractorEmitterExtension.MAX_STRENGTH_PERMILLE - TractorEmitterExtension.MIN_STRENGTH_PERMILLE;
+        int step = Math.max(-span, Math.min(span, steps * STRENGTH_STEP_PERMILLE));
+        return new TacticalFirePresets.Submit(
+                StationCommandKinds.TRACTOR_SET_STRENGTH,
+                new CommandTarget.OnComponent(new ComponentKey(emitter.orElseThrow())),
+                new CommandPayload.TractorStrengthPayload(step, true));
+    }
 }

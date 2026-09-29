@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.ship.ShipKey;
@@ -100,6 +101,24 @@ class TractorPresetsTest {
                 ((TacticalFirePresets.Submit) TractorPresets.strength(source, SHIP, 1, 0)).payload());
         assertEquals(new CommandPayload.TractorStrengthPayload(1000),
                 ((TacticalFirePresets.Submit) TractorPresets.strength(source, SHIP, 1, 5_000)).payload());
+    }
+
+    @Test
+    @DisplayName("strength steps are relative, a tenth each, and never more than the whole range at once")
+    void strengthStepsAreRelative() {
+        Stub source = new Stub();
+        source.emitters = List.of(40L);
+
+        assertEquals(new CommandPayload.TractorStrengthPayload(-200, true),
+                ((TacticalFirePresets.Submit) TractorPresets.strengthStep(source, SHIP, 1, -2)).payload());
+        assertEquals(new CommandPayload.TractorStrengthPayload(900, true),
+                ((TacticalFirePresets.Submit) TractorPresets.strengthStep(source, SHIP, 1, 40)).payload());
+        assertEquals(new TacticalFirePresets.Refused(TractorPresets.NO_TRACTOR_EMITTER),
+                TractorPresets.strengthStep(source, SHIP, 2, 1));
+        assertThrows(IllegalArgumentException.class, () -> new CommandPayload.TractorStrengthPayload(950, true),
+                "a step past the whole range is not a payload");
+        assertThrows(IllegalArgumentException.class, () -> new CommandPayload.TractorStrengthPayload(50),
+                "nor is a setting below the floor");
     }
 
     /** Answers only what the tractor keys ask; every other readout is empty. */
