@@ -6,7 +6,14 @@
 - **Verification:**
   - `VsCapitalAerodynamicsTest` (5 tests): the capital bound, the exact threshold, empty and
     overflowing bounds, and exactly the three switches thrown.
-  - The live check is `verification/uss-cosco/capture.sh`; see Consequences for what it has shown.
+  - **Live, 2026-09-29.** `verification/uss-cosco/capture.sh` ran with Valkyrien Skies' default
+    config:
+    - the adapter logged "aerodynamics off for ship#1" while she streamed in;
+    - the engine logged no "Too many game frames" warning in the whole run;
+    - she was RUNNING 188 s after Launch;
+    - the client drew her.
+
+    The three runs before this fix had held the server at about one tick a second.
 
 ## Context
 
@@ -62,8 +69,10 @@ existing live run therefore still measures what it measured before.
 
 ## Consequences
 
-- **A capital hull coasts.** Nothing slows it but its own thrusters, so the Helm's ALL STOP and the
-  autopilot's braking are what bring it to rest, as they do in space.
+- **A capital hull coasts.** Nothing slows it but its own thrusters. The Helm's All Stop only centres
+  the stick (`HelmManeuvers.ALL_STOP`: "the hull coasts; it does not brake"). On the live run she coasted
+  from one maneuver into the next and 1.1 km out of the arena. Emergency Stop, and the autopilot's
+  HOLD, are what bring her to rest.
 - **Stated limit: the event queue.** A disabled controller still queues an event for every block
   change on its ship, and it drains that queue only while enabled. The queue therefore holds about
   the whole hull once for a hull disabled as it streams in: the Cosco's 1.18 million events, tens of
