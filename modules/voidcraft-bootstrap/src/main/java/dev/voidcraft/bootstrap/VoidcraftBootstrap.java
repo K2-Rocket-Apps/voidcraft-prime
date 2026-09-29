@@ -1522,7 +1522,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     shields, propulsion, projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts,
                     ships.directory(), ships.state(), ships.blocks(), protection, scenarioCrew,
                     scenarioDamage, airlocks, ships::tick,
-                    new ShipBuildProgress(discovery, atmosphere, power), tractors);
+                    new ShipBuildProgress(discovery, atmosphere, power), tractors, atmosphereGas);
             FabricScenarioStage scenarioStage = new FabricScenarioStage(server, new ScenarioShipFactory() {
                 @Override
                 public ScenarioStage.PlateTicket spawnPlate(

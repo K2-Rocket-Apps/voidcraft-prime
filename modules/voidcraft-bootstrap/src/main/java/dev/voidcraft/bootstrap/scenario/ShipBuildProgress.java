@@ -90,6 +90,14 @@ public final class ShipBuildProgress {
 
     /**
      * @param ship the ship
+     * @return the version of the compartment topology last published for her, or -1 before the first
+     */
+    public long compartmentsVersion(ShipKey ship) {
+        return atmosphere.published(ship).map(view -> view.topologyVersion()).orElse(-1L);
+    }
+
+    /**
+     * @param ship the ship
      * @return the compartment topology's state
      */
     public Topology compartments(ShipKey ship) {

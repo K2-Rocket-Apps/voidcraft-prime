@@ -70,13 +70,28 @@ final class CoscoSandbox {
     static final int ARENA_MARGIN = 24;
 
     /** How many damage controllers open her doors, each with the station's own submission budget. */
-    static final int DOOR_CREW = 4;
+    static final int DOOR_CREW = 8;
 
     /** How long a door press may go unanswered before it is pressed again. */
     static final int DOOR_RETRY_TICKS = 40;
 
-    /** How long the doors may make no progress before the rest are reported shut and left. */
+    /**
+     * How long the doors may make no progress before the rest are reported shut and left. A compartment
+     * topology still publishing is progress: the crew waits for it rather than pressing against it.
+     */
     static final int DOOR_STALL_TICKS = 600;
+
+    /**
+     * Below this largest single-room pressure change in a tick, with life support making nothing, her gas
+     * is settled: an interlock refusal then is an answer rather than "not yet".
+     */
+    static final double AIR_SETTLED_PASCALS_PER_TICK = 1.0;
+
+    /**
+     * The longest the door crew works however much is still moving: a room life support can never fill
+     * must not keep them at it forever. Five minutes of server ticks.
+     */
+    static final int DOOR_LIMIT_TICKS = 6_000;
 
     /** The longest her plan may take, in wall-clock time: the planner is off the server's clock. */
     static final long PLAN_LIMIT_MILLIS = 10L * 60L * 1_000L;
@@ -320,6 +335,15 @@ final class CoscoSandbox {
         private int done;
         private long lastProgress;
         private int presses;
+        private long lastVersion = Long.MIN_VALUE;
+        private int waited;
+        private long startTick;
+
+        /** A door whose motor can answer: not wrecked, not inoperative. */
+        private static boolean working(ComponentRecord record) {
+            return record.operatingState() != dev.voidcraft.model.component.ComponentOperatingState.DESTROYED
+                    && record.operatingState() != dev.voidcraft.model.component.ComponentOperatingState.INOPERATIVE;
+        }
 
         void start(ScenarioRun run, CoscoHull hull) {
             ScenarioContext ctx = run.context();
@@ -347,24 +371,47 @@ final class CoscoSandbox {
             }
             ctx.resources().hold(COSCO + " door crew", () -> crew.forEach(seat -> ctx.crew().release(seat, ctx.now())));
             lastProgress = run.elapsedTicks();
+            startTick = run.elapsedTicks();
             run.note(COSCO + ": " + DOOR_CREW + " damage controllers open " + doors.size() + " interior doors");
         }
 
         StepOutcome poll(ScenarioRun run) {
             ScenarioContext ctx = run.context();
             ScenarioShip ship = ctx.ship(COSCO);
+            ShipBuildProgress build = ctx.systems().build();
             int budget = StationPolicy.standard().maxSubmissionsPerTick();
+            // A press is answered against her compartment topology and her gas: Automatic needs the topology
+            // settled, and Open is refused by the pressure interlock while the rooms either side of the leaf
+            // differ by more than its rating. Every door that moves republishes the topology, and on a slow
+            // server its worker is many ticks behind; live on a laptop running 18-25 s behind, presses came
+            // back COMPONENT_UNAVAILABLE (the interlock) until the crew gave up with 574 doors shut. So the
+            // crew presses only against a settled topology and a solved atmosphere, and a refusal is "not
+            // yet" for as long as either is still moving: a topology still publishing, or gas still flowing
+            // or being made by life support, counts as progress, not as a stall.
+            long version = build.compartmentsVersion(ship.key());
+            boolean topologyMoved = version != lastVersion;
+            lastVersion = version;
+            var air = ctx.systems().atmosphere().last(ship.key());
+            boolean airSolved = air.map(view -> view.solvable()).orElse(false);
+            boolean airMoving = air.map(view -> !view.solvable()
+                    || view.maxPressureChangePascals() > AIR_SETTLED_PASCALS_PER_TICK
+                    || view.lifeSupportAddedMoles() > 0.0).orElse(true);
+            boolean pressable = build.compartments(ship.key()).current() && airSolved;
             int seat = 0;
             int usedBySeat = 0;
             int settled = 0;
             for (ComponentKey door : doors) {
-                DoorExtension state = ctx.systems().registry().get(door, ship.key()).isAvailable()
-                        ? ctx.systems().registry().get(door, ship.key()).orElseThrow().extension()
-                                .filter(DoorExtension.class::isInstance).map(DoorExtension.class::cast)
-                                .orElse(DoorExtension.CLOSED)
+                var record = ctx.systems().registry().get(door, ship.key());
+                DoorExtension state = record.isAvailable()
+                        ? record.orElseThrow().extension().filter(DoorExtension.class::isInstance)
+                                .map(DoorExtension.class::cast).orElse(DoorExtension.CLOSED)
                         : DoorExtension.CLOSED;
                 if (state.open() && state.controlMode() == DoorControlMode.AUTOMATIC) {
                     settled++;
+                    continue;
+                }
+                if (!pressable || !record.isAvailable() || !working(record.orElseThrow())) {
+                    // Not yet: a door that is not working, or a topology still catching up, is waited for.
                     continue;
                 }
                 long last = pressed.getOrDefault(door, Long.MIN_VALUE / 2);
@@ -380,16 +427,21 @@ final class CoscoSandbox {
                     usedBySeat = 0;
                 }
             }
-            if (settled > done) {
-                done = settled;
+            if (!pressable) {
+                waited++;
+            }
+            if (settled > done || topologyMoved || airMoving) {
+                done = Math.max(done, settled);
                 lastProgress = run.elapsedTicks();
             }
-            if (done == doors.size() || run.elapsedTicks() - lastProgress >= DOOR_STALL_TICKS) {
+            if (done == doors.size() || run.elapsedTicks() - lastProgress >= DOOR_STALL_TICKS
+                    || run.elapsedTicks() - startTick >= DOOR_LIMIT_TICKS) {
                 String unsettled = unsettled(ctx, ship);
                 crew.forEach(held -> ctx.crew().release(held, ctx.now()));
                 crew.clear();
                 run.beat(COSCO + ": " + done + " of " + doors.size() + " interior doors open and automatic ("
-                        + presses + " presses)" + (done == doors.size() ? ""
+                        + presses + " presses, " + waited + " ticks waiting for her compartments)"
+                        + (done == doors.size() ? ""
                         : "; not settled: " + unsettled + " - /voidcraftdev door works one by hand"));
                 return StepOutcome.DONE;
             }

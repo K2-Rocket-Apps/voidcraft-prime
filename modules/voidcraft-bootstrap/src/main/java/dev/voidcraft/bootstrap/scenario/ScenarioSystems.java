@@ -5,6 +5,7 @@ import dev.voidcraft.application.damage.DamageProtectionRuntime;
 import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.domain.alert.ShipAlertSystem;
 import dev.voidcraft.domain.atmosphere.AirlockSystem;
+import dev.voidcraft.domain.atmosphere.CompartmentAtmosphereSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.lock.LockRegistry;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
@@ -58,6 +59,7 @@ import java.util.function.Supplier;
  * @param clock the current server tick
  * @param build how much of a new ship discovery, the atmosphere mirror and the topologies still owe (Issue #270)
  * @param tractors tractor links, which {@code scenario tow} waits on (ADR-0072)
+ * @param atmosphere compartment gas, which holds a streamed hull's air until she has arrived (Issue #279)
  */
 public record ScenarioSystems(
         StationGateway gateway,
@@ -83,7 +85,8 @@ public record ScenarioSystems(
         AirlockSystem airlocks,
         Supplier<TickStamp> clock,
         ShipBuildProgress build,
-        TractorSystem tractors) {
+        TractorSystem tractors,
+        CompartmentAtmosphereSystem atmosphere) {
 
     public ScenarioSystems {
         Objects.requireNonNull(gateway, "gateway");
@@ -110,6 +113,7 @@ public record ScenarioSystems(
         Objects.requireNonNull(clock, "clock");
         Objects.requireNonNull(build, "build");
         Objects.requireNonNull(tractors, "tractors");
+        Objects.requireNonNull(atmosphere, "atmosphere");
     }
 
     /** @return the current server tick */
