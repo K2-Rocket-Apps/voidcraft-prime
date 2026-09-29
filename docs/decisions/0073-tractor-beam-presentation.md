@@ -230,3 +230,14 @@ steady banded colour), so reduced flash has nothing to stop; every key has a too
   the client's own font widths and their keys are proven through the server pipeline in process; no
   capture or live run has drawn them. `docs/tactical-console.md` ("Tractor beams") says how a live run
   should exercise the page.
+- **A key names its emitter by slot.** The server maps T1 or T2 to an emitter at the press, from the
+  ship's emitters in key order. The page numbers them from the last report, which is up to 4 ticks
+  old, plus the round trip. Rotating a placed emitter registers it again under a new key, and
+  removing T1 moves T2 up, so a press in that window acts on the emitter now in that slot. It is
+  always one of the ship's own emitters, under the pressing seat's own lease, as with the fire-slot
+  keys (ADR-0067). An independent review on 2026-09-29 found this and it was accepted as a limit. The
+  same review found no authority or disclosure defect in D6.
+- **The Bridge readout has no version field.** Since 2026-09-29, `BridgeReadoutPacket.read` refuses
+  bytes left over after the last field (`BridgeReadoutPacketTest`). A layout that adds a field, as
+  D6's tow byte did, is therefore refused by a reader that does not know it, not half-read. A client
+  built before that check still misreads a newer readout; mixed builds are unsupported.
