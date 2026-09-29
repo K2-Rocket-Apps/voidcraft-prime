@@ -218,6 +218,20 @@ class BridgeReadoutPacketTest {
     }
 
     @Test
+    @DisplayName("a readout or a removal with bytes left over is refused, not half-read")
+    void trailingBytesAreRefused() {
+        FriendlyByteBuf readout = new FriendlyByteBuf(Unpooled.buffer());
+        BridgeReadoutPacket.write(readout, BridgeReadoutPacket.Payload.readout(884_211L, maximumReadout()));
+        readout.writeByte(0);
+        assertThrows(IllegalArgumentException.class, () -> BridgeReadoutPacket.read(readout));
+
+        FriendlyByteBuf clear = new FriendlyByteBuf(Unpooled.buffer());
+        BridgeReadoutPacket.write(clear, BridgeReadoutPacket.Payload.clear(77L));
+        clear.writeByte(1);
+        assertThrows(IllegalArgumentException.class, () -> BridgeReadoutPacket.read(clear));
+    }
+
+    @Test
     @DisplayName("an entitlement removal round-trips with no readout at all")
     void entitlementRemovalRoundTrips() {
         BridgeReadoutPacket.Payload clear = BridgeReadoutPacket.Payload.clear(77L);

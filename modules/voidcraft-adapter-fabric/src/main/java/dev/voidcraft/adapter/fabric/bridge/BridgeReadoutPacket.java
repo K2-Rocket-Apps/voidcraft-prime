@@ -153,6 +153,7 @@ public final class BridgeReadoutPacket {
         }
         long shipId = buf.readLong();
         if (!buf.readBoolean()) {
+            requireConsumed(buf, "bridge readout removal carries trailing bytes");
             return Payload.clear(shipId);
         }
         long stateVersion = buf.readLong();
@@ -165,11 +166,20 @@ public final class BridgeReadoutPacket {
         TacticalStationProjection tactical = readTactical(buf);
         ScienceStationProjection science = readScience(buf);
         DamageControlStationProjection damageControl = readDamageControl(buf);
+        // No version field: a layout this reader does not know must not parse as one it does. A
+        // field added in the middle (Issue #276's tow byte) leaves bytes over at the end.
+        requireConsumed(buf, "bridge readout packet carries trailing bytes");
         return Payload.readout(
                 shipId,
                 new BridgeReadoutProjection(
                         true, stateVersion, alerts, helm, engineering, crew, omittedCrew, control,
                         tactical, science, damageControl));
+    }
+
+    private static void requireConsumed(FriendlyByteBuf buf, String message) {
+        if (buf.isReadable()) {
+            throw new IllegalArgumentException(message);
+        }
     }
 
     // ------------------------------------------------------------------ alerts
