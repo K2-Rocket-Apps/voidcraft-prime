@@ -10,6 +10,7 @@ import dev.voidcraft.model.block.ShipStructureChange;
 import dev.voidcraft.model.block.StructureChangeKind;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentEvent;
+import dev.voidcraft.model.component.ComponentExtension;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
@@ -854,6 +855,12 @@ public final class IncrementalComponentDiscovery
                     predecessor == null ? discovered.health() : predecessor.health();
             ComponentOperatingState operatingState =
                     predecessor == null ? discovered.operatingState() : predecessor.operatingState();
+            // And the extension is the authored one, re-authored from the predecessor's where the type keeps
+            // state across a turn (ComponentExtension#reauthoredFrom): a tractor emitter's heat and trip.
+            Optional<ComponentExtension> extension = predecessor == null || predecessor.extension().isEmpty()
+                    ? discovered.extension()
+                    : discovered.extension().map(fresh -> fresh.reauthoredFrom(
+                            predecessor.extension().orElseThrow()));
             // Registered before the predecessor is removed, deliberately. A refused
             // registration throws below, and under the other order the cell would already be
             // empty when it did — losing the component to a failure that changed nothing.
@@ -867,7 +874,7 @@ public final class IncrementalComponentDiscovery
                             discovered.placement(),
                             health,
                             operatingState,
-                            discovered.extension(),
+                            extension,
                             cause,
                             tick));
             if (!registered.isAvailable()) {

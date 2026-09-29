@@ -129,4 +129,20 @@ public record TractorEmitterExtension(
     public TractorEmitterExtension withTowLength(int decimetres) {
         return new TractorEmitterExtension(typeId, strengthPermille, heat, tripped, decimetres);
     }
+
+    /**
+     * A turned emitter keeps everything it had (ADR-0081): its heat and its trip, so a turn is not a way to
+     * cool a beam or clear an overheat, and the crew's strength and tow length. Nothing here follows the axis.
+     *
+     * @param predecessor the displaced emitter's payload
+     * @return the predecessor's state on this type, or this payload if the predecessor was not an emitter's
+     */
+    @Override
+    public TractorEmitterExtension reauthoredFrom(ComponentExtension predecessor) {
+        if (!(predecessor instanceof TractorEmitterExtension previous)) {
+            return this;
+        }
+        return new TractorEmitterExtension(typeId, previous.strengthPermille(), previous.heat(), previous.tripped(),
+                previous.towLengthDecimetres());
+    }
 }

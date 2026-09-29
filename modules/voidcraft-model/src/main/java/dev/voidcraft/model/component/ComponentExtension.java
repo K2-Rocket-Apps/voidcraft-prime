@@ -32,4 +32,18 @@ public interface ComponentExtension {
     default String diagnosticSummary() {
         return typeId().toString();
     }
+
+    /**
+     * This payload, freshly authored by discovery for a block that replaced a same-class predecessor in the
+     * same cell — a rotation — with whatever of the predecessor's state the type keeps across that turn.
+     * Discovery re-authors a turned block as a new component, because placement is immutable; what the
+     * rule authors wins by default, which is right for state that follows the axis (a main engine's
+     * alignment cone), and wrong for state a turn must not erase (a tractor emitter's heat and trip).
+     *
+     * @param predecessor the displaced component's payload, of the same type
+     * @return the payload to register; this one unless the type overrides it
+     */
+    default ComponentExtension reauthoredFrom(ComponentExtension predecessor) {
+        return this;
+    }
 }

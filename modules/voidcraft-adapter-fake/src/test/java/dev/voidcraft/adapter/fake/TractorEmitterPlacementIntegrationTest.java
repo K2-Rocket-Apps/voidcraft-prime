@@ -15,6 +15,7 @@ import dev.voidcraft.domain.tractor.TractorViews;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.PlanId;
+import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.physics.Wrench;
 import dev.voidcraft.model.space.BlockCell;
@@ -25,6 +26,7 @@ import dev.voidcraft.model.tractor.TractorEmitterExtension;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorMode;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -85,6 +87,29 @@ class TractorEmitterPlacementIntegrationTest {
         assertEquals(new ModelVector(0, 1, 0), after.placement().forward());
         assertNotEquals(before.key(), after.key(), "placement is immutable; a rotation is a new component");
         assertFalse(rig.registry.get(before.key(), rig.source).isAvailable(), "the old axis is gone");
+    }
+
+    @Test
+    @DisplayName("rotating a hot, tripped emitter keeps its heat, its trip, its strength and its tow length: a turn"
+            + " is not a way to cool a beam")
+    void rotatingKeepsTheEmittersState() {
+        place(TractorWorld.EMITTER_CELL, BlockFacing.NORTH);
+        ComponentRecord before = onlyEmitter();
+        TractorEmitterExtension hot = ((TractorEmitterExtension) before.extension().orElseThrow())
+                .withHeat(870, true).withStrength(400).withTowLength(300);
+        rig.registry.update(before.key(), rig.source, before.revision(), before.health(), before.operatingState(),
+                Optional.of(hot), ComponentCause.EXPLICIT_MUTATION, rig.world.tick()).orElseThrow();
+
+        place(TractorWorld.EMITTER_CELL, BlockFacing.UP);
+
+        ComponentRecord after = onlyEmitter();
+        assertNotEquals(before.key(), after.key(), "still a new component along the new axis");
+        assertEquals(hot, after.extension().orElseThrow(), "the turned emitter is as hot and as tripped as before");
+        TractorViews.Emitter view = rig.tractors.emittersOf(rig.source).get(0);
+        assertEquals(870.0, view.heat(), 0.0);
+        assertTrue(view.tripped());
+        assertEquals(400, view.strengthPermille());
+        assertEquals(30.0, view.towLengthSetting(), 1e-9);
     }
 
     @Test
