@@ -11,7 +11,7 @@ The panel is 476×266 scaled pixels. At the GUI scale a 1080p display picks auto
 on one screen with no scrolling.
 
 ```
-┌ Tactical console   Condition !! CRITICAL ──────────────────────────────── [Shields: BLUE ▸] ─┐
+┌ Tactical console   Condition !! CRITICAL ─────────────────── [ENGAGE ALL] [Shields: BLUE ▸] ─┐
 │ Port !! collapsed   Fore ! overcharge stress   +2 more                          (alert band) │
 │ TARGET                                     │ WEAPONS                    Cap        Heat      │
 │  Tgt 7   Scan classified 99%               │  W1 spin  ~ CYCLE 3s       ! 100% low  !! 200%   │
@@ -49,7 +49,8 @@ command kind; the shield colour control (below) submits `voidcraft:shield.set_co
 Banks page (below, [ADR-0071](decisions/0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md))
 submits `voidcraft:weapon.request_bank_fire` and `voidcraft:pointdefense.set_mode_all`, and the
 Tractor page (below, [ADR-0072](decisions/0072-tractor-beam-simulation.md)) submits
-`voidcraft:tractor.set_mode` and `voidcraft:tractor.set_strength`.
+`voidcraft:tractor.set_mode` and `voidcraft:tractor.set_strength`. The ENGAGE ALL key (below,
+[ADR-0087](decisions/0087-engage-all-ship-automation.md)) submits `voidcraft:weapon.set_engage_all`.
 
 **Pages.** The view selector on the designation row (the Plot button's place) steps what shows over
 the section boxes: **Sections → Plot → Banks → Tractor**, then back to Sections. Its label names the
@@ -414,6 +415,34 @@ player looking at it ([ADR-0063 D13](decisions/0063-shield-balance-impact-locali
 - It stays live while the plot view is open, and hides with the rest of the panel in the overlay
   view. Its tooltip names the current colour and the one a press changes it to.
 
+## ENGAGE ALL
+
+The key left of the shield colour control, on the title row, hands the ship to her own automation
+([ADR-0087](decisions/0087-engage-all-ship-automation.md)): it takes the Helm and this console as two
+server seats and fights every hostile her sensors hold, one after another, until none is left, then holds
+station. It uses this console's own commands — designate, Fire All Bearing, the torpedo salvo, point
+defense AUTO — and the Helm's autopilot FOLLOW, so readiness, arcs, the own-hull interlock and fire results
+apply to it as to a person's press.
+
+- **The press.** Button id `108` submits `voidcraft:weapon.set_engage_all` (WEAPONS, aimed at this seat's
+  own ship), so it needs this console's lease and a Tactical seat. The seat that pressed it hands its lease
+  to the automation and stays open, watching. It refuses to start (`the Helm or Tactical is crewed`) while
+  another crew member holds the Helm.
+- **The label.** `ENGAGE ALL`, or `DISENGAGE` while the automation holds the console; a DISENGAGE press
+  takes the console back and stands it down. Any other control pressed here, except the main viewer's
+  keys, does the same, and so does sitting down at the Helm, All Stop, Emergency Stop or a Helm maneuver key.
+- **The line.** While it runs, or after it has stood down, its state leads the alert band, in words:
+  `ENGAGE ALL: taking station`, `ENGAGE ALL: searching, 2 hostile held`, `ENGAGE ALL: engaging at 62 m, 1
+  done, 2 held`, `ENGAGE ALL: complete, 2 done, holding station`, `ENGAGE ALL ended: a crew member took the
+  Helm`. The alerts follow it on the same row. It names no contact: the automation's target is its own
+  seat's contact number, which means nothing here; the range does. A ship that never engaged shows nothing.
+- **Status words.** Six, from `TAC_IDX_ENGAGE` (index 2): phase, last end (ordinal plus one), targets
+  fought, hostiles held, range in whole metres (-1 with none) and rules (`EngageAllWords`).
+- **Taken back.** A player who sits down at the Helm or this console, and so stands it down, is told
+  `ENGAGE ALL stood down: you have the controls` on the action bar.
+- **Developer command.** `/voidcraftdev engage <ship> on|off [hostile|all]` and `/voidcraftdev inspect
+  combat <ship>` ([dev-commands.md](dev-commands.md), "ENGAGE ALL from the console").
+
 ## Declared absent
 
 | Control or value | Why | Follow-up |
@@ -421,6 +450,7 @@ player looking at it ([ADR-0063 D13](decisions/0063-shield-balance-impact-locali
 | Setting one point-defense mount other than slot 1 | The command bar's mode keys set the primary mount; the Banks page sets every mount at once | #211 |
 | Firing a mount numbered beyond W64 or L16 from the mount list | A container button id is one signed byte; such a mount is fired with its bank | — |
 | Numeric shield allocation weights | These are `POWER`-domain detail and belong on Engineering (ADR-0047 D3); Tactical is shown whether each region is fed | — |
+| ENGAGE ALL from the Captain's console | ADR-0019 D3 keeps the Captain's console presence, not authority; its first command is the owner's call (ADR-0087 D8) | — |
 | An engaged seat inside ADR-0003 p95 at the widest | The Science report re-sends its whole knowledge set on each structural change | #210 |
 
 ## Accessibility

@@ -261,6 +261,14 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   ("Firing feedback"), [`docs/damage-protection.md`](docs/damage-protection.md) and
   [ADR-0067](docs/decisions/0067-fire-result-channel.md); `BlockBuiltBlindFireIntegrationTest` is
   the in-process proof on two hand-built ships.
+- `/voidcraftdev engage <ship> on|off [hostile|all]` orders ADR-0087's ENGAGE ALL (the Tactical
+  console's key, button `108`): two server seats at the ship's own Tactical and Helm consoles designate,
+  lock, fire and fly the autopilot against every hostile her sensors hold, one after another, until none
+  is left, then hold station. `/voidcraftdev inspect combat <ship>` shows its target, score, doctrine,
+  seats and decisions, or why it last stood down. See [`docs/dev-commands.md`](docs/dev-commands.md)
+  ("ENGAGE ALL from the console"), [`docs/tactical-console.md`](docs/tactical-console.md) and
+  [ADR-0087](docs/decisions/0087-engage-all-ship-automation.md); `EngageAllIntegrationTest` is the
+  in-process run. It has not been run live yet.
 - `/voidcraftdev scenario hangar` builds the *Tender*, a carrier with a docked shuttle and a docked
   escape pod, and registers her bays with `HangarService` (ADR-0076). A `voidcraft:hangar_console`
   beside a bay launches, boards and recovers its craft; `/voidcraftdev hangar status|launch|board|recover|pod

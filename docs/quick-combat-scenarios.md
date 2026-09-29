@@ -419,6 +419,16 @@ its cores, or with no cores left). The battle ends in **victory** when every cor
 in **defeat** when her last warp core is gone. After fifteen minutes it is called **undecided**.
 Every one of those is read from committed state.
 
+**Letting her fight on her own.** After `fleet start`, press **ENGAGE ALL** on her Tactical console (or
+`/voidcraftdev engage <her id> on` with nobody at her Helm or Tactical): her automation
+([ADR-0087](decisions/0087-engage-all-ship-automation.md)) takes both consoles, sets point defense to AUTO,
+designates the best-scored corvette that has fired on her, flies the Helm's autopilot to hold her
+weapons' best side on it, and fires until her sensors no longer hold it, then takes the next.
+`/voidcraftdev inspect combat <her id>` shows its target, score, doctrine and every decision. It fights a
+corvette until the corvette is **gone from her sensors**, not merely out: a corvette whose turret is
+destroyed but whose hull remains stays its target. Any control pressed at Tactical, sitting down at the
+Helm, All Stop or DISENGAGE hands her back.
+
 `FleetScenarioIntegrationTest` fights `fleet 3` on every build. It checks all three are built and
 crewed, that their fire reaches her shields, and that a player at her Tactical console puts
 Corvette 1 out while the other two keep fighting. It also checks that stopping gives everything
