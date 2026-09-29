@@ -28,9 +28,9 @@ import java.util.List;
  * <ul>
  *   <li><b>Shuttle bay</b> ({@code x = -7..7, y = 1..8, z = -18..3}): open astern, the docked
  *       shuttle on the centreline with its bow toward the opening, and the bay's console against the
- *       forward wall. A tractor emitter on the deck against the forward wall looks straight out of the
- *       mouth, on its own light core, with a Tactical console beside it to work it: the beam that
- *       DOCKs the shuttle back in (ADR-0081 D3), since the bay's dock cell is its dock point.
+ *       forward wall. A capital tractor emitter on the deck against the forward wall looks straight out
+ *       of the mouth, on its own capital core, with a Tactical console beside it to work it: the beam
+ *       that DOCKs the shuttle back in (ADR-0081 D3), since the bay's dock cell is its dock point.
  *   <li><b>Pod bay</b>, a blister on the starboard side ({@code x = -13..-9, y = 1..6, z = -2..3}):
  *       reached from the shuttle bay through an open doorway, the docked pod facing its launch hatch
  *       — two pressure-door leaves in the outer wall — its console and a Damage Control console
@@ -67,12 +67,18 @@ public final class TenderHull {
     /**
      * The shuttle bay's tractor emitter (ADR-0081 D3): on the deck against the forward wall, on the
      * centreline, looking out of the mouth, so its boresight runs the length of the bay and out astern
-     * to where a launched shuttle stands. A standard emitter: a light one's 0.5 MN is less than the ice
-     * holds a resting shuttle with.
+     * to where a launched shuttle stands. A capital emitter, because a DOCK beam lifts: a launch stands
+     * the shuttle on the ground outside the bay, a cell below the deck she docks on, so the beam must
+     * carry her weight (about 1.5 MN, weighed as Valkyrien Skies weighs her) over the bay's lip. A
+     * standard emitter's 1.5 MN cannot, and working flat out against it trips on heat within seconds.
      */
     public static final BlockCell BAY_TRACTOR = new BlockCell(0, 1, FORWARD - 1);
-    /** The light core under it, in the deck, which it draws on directly: no conduit to overload. */
+    /**
+     * The capital core under it, in the deck, which it draws on directly: no conduit to overload, and
+     * coolable at its whole 4,096 W, so nothing need cap it (#241). The emitter asks up to 1,440 W.
+     */
     public static final BlockCell BAY_TRACTOR_CORE = new BlockCell(0, 0, FORWARD - 1);
+    static final BlockTypeId BAY_CORE = GradedBlocks.variant(PowerTypes.REACTOR_CORE_BLOCK, ComponentGrade.CAPITAL);
     /** The Tactical console that works the bay's tractor emitter, beside it against the forward wall. */
     public static final BlockCell BAY_TACTICAL = new BlockCell(2, 1, FORWARD - 1);
     public static final List<BlockCell> POD_HATCH = List.of(new BlockCell(POD_OUTER, 1, POD_ROW),
@@ -109,8 +115,8 @@ public final class TenderHull {
         ship.set(SHUTTLE_CONSOLE, HangarConsoleTypes.CONSOLE_BLOCK, BlockFacing.NORTH);
         ship.set(POD_CONSOLE, HangarConsoleTypes.CONSOLE_BLOCK, BlockFacing.NORTH);
         ship.set(DAMAGE_CONTROL, ScenarioHulls.DAMAGE_CONTROL_CONSOLE, BlockFacing.NORTH);
-        ship.set(BAY_TRACTOR_CORE, CORE);
-        ship.set(BAY_TRACTOR, TractorTypes.EMITTER_BLOCK, BlockFacing.NORTH);
+        ship.set(BAY_TRACTOR_CORE, BAY_CORE);
+        ship.set(BAY_TRACTOR, TractorTypes.EMITTER_CAPITAL_BLOCK, BlockFacing.NORTH);
         ship.set(BAY_TACTICAL, ScenarioHulls.TACTICAL_CONSOLE, BlockFacing.NORTH);
         for (HangarSite bay : BAYS) {
             bay.placeShell(ship);
