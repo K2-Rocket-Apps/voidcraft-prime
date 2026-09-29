@@ -37,6 +37,9 @@ final class VsShipRecord {
     private TickStamp stateEnteredAt;
     private LifecycleReason lastTransitionReason;
     private boolean aerodynamicsDisabled;
+    private int activeChunkCount = -1;
+    private ShipPhysicsResidency.ChunkRect worldFootprint;
+    private boolean worldFootprintRefused;
 
     VsShipRecord(ShipKey key, long engineId, DimensionKey dimension, int ringCapacity, TickStamp tick) {
         this.key = Objects.requireNonNull(key, "key");
@@ -77,6 +80,33 @@ final class VsShipRecord {
     }
 
     /** @return whether ADR-0082 has turned this ship's Valkyrien Skies aerodynamics off */
+    /** @return how many shipyard chunks the engine last reported her blocks in, -1 before the first */
+    int activeChunkCount() {
+        return activeChunkCount;
+    }
+
+    void activeChunkCount(int count) {
+        activeChunkCount = count;
+    }
+
+    /** @return the world chunks last ticketed for her physics, or null when none are (she is at rest) */
+    ShipPhysicsResidency.ChunkRect worldFootprint() {
+        return worldFootprint;
+    }
+
+    void worldFootprint(ShipPhysicsResidency.ChunkRect footprint) {
+        worldFootprint = footprint;
+    }
+
+    /** @return whether a footprint too large to ticket has already been reported for her */
+    boolean worldFootprintRefused() {
+        return worldFootprintRefused;
+    }
+
+    void markWorldFootprintRefused() {
+        worldFootprintRefused = true;
+    }
+
     boolean aerodynamicsDisabled() {
         return aerodynamicsDisabled;
     }

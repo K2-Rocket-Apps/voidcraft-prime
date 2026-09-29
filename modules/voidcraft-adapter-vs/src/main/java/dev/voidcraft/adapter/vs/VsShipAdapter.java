@@ -115,6 +115,7 @@ import org.joml.Matrix3dc;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBdc;
 import org.joml.primitives.AABBic;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -122,6 +123,7 @@ import org.valkyrienskies.core.api.event.RegisteredListener;
 import org.valkyrienskies.core.api.ships.LoadedServerShip;
 import org.valkyrienskies.core.api.ships.PhysShip;
 import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.core.api.ships.properties.IShipActiveChunksSet;
 import org.valkyrienskies.core.api.world.PhysLevel;
 import org.valkyrienskies.core.api.world.ServerShipWorld;
 import org.valkyrienskies.mod.api.ValkyrienSkies;
@@ -220,6 +222,24 @@ public final class VsShipAdapter {
             "voidcraft_ship_block_residency",
             Comparator.comparingLong(ChunkPos::toLong),
             BLOCK_RESIDENCY_TICKET_LIFESPAN_TICKS);
+
+    /**
+     * Issue #279: one ticket at each chunk Valkyrien Skies' physics has to hold for a ship to keep moving,
+     * at the chunk's own position, which is the only kind the engine counts ({@link ShipPhysicsResidency}).
+     * Timed like {@link #BLOCK_RESIDENCY_TICKET}, and for the same reason: renewed while needed, it simply
+     * lapses after, with no release path to forget and nothing written to the saved forced-chunk state.
+     */
+    private static final TicketType<ChunkPos> PHYSICS_RESIDENCY_TICKET = TicketType.create(
+            "voidcraft_ship_physics_residency",
+            Comparator.comparingLong(ChunkPos::toLong),
+            ShipPhysicsResidency.TICKET_LIFESPAN_TICKS);
+
+    /**
+     * {@code -Dvoidcraft.vs.worldResidency=false} stops the world half of {@link ShipPhysicsResidency} (the
+     * terrain ahead of a moving hull) while keeping the shipyard half, so a live run can tell the two apart.
+     */
+    private static final boolean WORLD_RESIDENCY =
+            !"false".equalsIgnoreCase(System.getProperty("voidcraft.vs.worldResidency", "true"));
 
     /**
      * How long a ship may sit in {@code RECONCILING} before Issue #8's non-goal applies: "do not
@@ -715,6 +735,7 @@ public final class VsShipAdapter {
             record.markSeen();
             record.dimension(dimensionKeyOf(ship.getChunkClaimDimension()));
             keepBlockRegionResident(ship, record.dimension());
+            keepPhysicsResident(ship, record);
             disableCapitalAerodynamics(ship, record);
 
             ShipResult<ShipFrame> frame =
@@ -790,6 +811,62 @@ public final class VsShipAdapter {
                 chunkTicketFootprintFor(voxels, BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN);
         level.getChunkSource().addRegionTicket(
                 BLOCK_RESIDENCY_TICKET, footprint.centre(), footprint.radius(), footprint.centre());
+    }
+
+    /**
+     * Keeps what the engine's physics needs of a ship loaded whatever the players are doing
+     * ({@link ShipPhysicsResidency}): a ticket at every shipyard chunk her blocks are in, and, while she is
+     * moving, at every world chunk under her and just ahead of her. Renewals are spread over
+     * {@link ShipPhysicsResidency#RENEW_PERIOD_TICKS}; a chunk new to either set is ticketed at once.
+     */
+    private void keepPhysicsResident(LoadedServerShip ship, VsShipRecord record) {
+        ServerLevel level = levelOf(record.dimension());
+        if (level == null) {
+            return;
+        }
+        long now = tick.tick();
+        IShipActiveChunksSet active = ship.getActiveChunksSet();
+        boolean changed = active.getSize() != record.activeChunkCount();
+        record.activeChunkCount(active.getSize());
+        active.forEach((chunkX, chunkZ) -> {
+            if (changed || ShipPhysicsResidency.renewsOn(chunkX, chunkZ, now)) {
+                ticketPhysics(level, chunkX, chunkZ);
+            }
+        });
+        Vector3dc velocity = ship.getVelocity();
+        if (!WORLD_RESIDENCY || !ShipPhysicsResidency.moving(velocity.length(), ship.getOmega().length())) {
+            record.worldFootprint(null);
+            return;
+        }
+        AABBdc bound = ship.getWorldAABB();
+        ShipPhysicsResidency.ChunkRect footprint = ShipPhysicsResidency.worldFootprint(
+                bound.minX(), bound.minZ(), bound.maxX(), bound.maxZ(), velocity.x(), velocity.z());
+        if (footprint.count() > ShipPhysicsResidency.MAX_WORLD_CHUNKS) {
+            if (record.worldFootprint() != null || !record.worldFootprintRefused()) {
+                LOGGER.warn("Issue #279: {} spans {} world chunks moving, more than the {} its physics residency"
+                        + " tickets; the terrain around it is left to the engine", record.key(), footprint.count(),
+                        ShipPhysicsResidency.MAX_WORLD_CHUNKS);
+                record.markWorldFootprintRefused();
+            }
+            record.worldFootprint(null);
+            return;
+        }
+        ShipPhysicsResidency.ChunkRect last = record.worldFootprint();
+        for (int chunkX = footprint.minX(); chunkX <= footprint.maxX(); chunkX++) {
+            for (int chunkZ = footprint.minZ(); chunkZ <= footprint.maxZ(); chunkZ++) {
+                if (last == null || !last.contains(chunkX, chunkZ)
+                        || ShipPhysicsResidency.renewsOn(chunkX, chunkZ, now)) {
+                    ticketPhysics(level, chunkX, chunkZ);
+                }
+            }
+        }
+        record.worldFootprint(footprint);
+    }
+
+    /** A ticking ticket at one chunk's own position (level 32: the engine reads only ticking chunks). */
+    private static void ticketPhysics(ServerLevel level, int chunkX, int chunkZ) {
+        ChunkPos pos = new ChunkPos(chunkX, chunkZ);
+        level.getChunkSource().addRegionTicket(PHYSICS_RESIDENCY_TICKET, pos, 1, pos);
     }
 
     /**

@@ -120,3 +120,51 @@ port has to keep resident.
   the server log and is not fed into the committed JSONL evidence `checkWeaponCombatEvidence`
   re-judges on every build, unlike the `APPLIED`/`REJECTED`/disconnect claims. Re-proving live block
   destruction after a future change needs another live run of that script, not just `./gradlew build`.
+
+## Amendment (Issue #279, 2026-09-29) — tickets the physics world counts
+
+The block-residency ticket above keeps a ship's shipyard chunks loaded for Voidcraft's own reads. It
+is one region ticket at the centre chunk, and that is not what Valkyrien Skies' physics counts. The
+live USS Cosco tour found the difference: 1.1 km from where she was built, with a spectator camera
+about 330 m away, she froze in place while the server kept publishing and applying her wrench, and
+`inspect flight` showed her velocity held at 22.8 m/s and her pose unchanged.
+
+What 2.4.11 does, read from its code rather than run:
+
+- `MixinServerLevel.postTick` adds a chunk to the physics world only while the chunk holds a ticket
+  **at its own position** (`DistanceManager.getTickets().containsKey(pos)`) and its ticking future is
+  present, and deletes a known chunk that has gone a hundred ticks without both. A region ticket's
+  propagated level does not count; only the chunk it is registered at does.
+- A ship whose own voxel chunks are not all present is not "fully loaded"
+  (`ShipData.areVoxelsFullyLoaded`), and the engine holds such a ship — and every ship jointed to it
+  — where it is for `shipLoadFreezeSeconds`, renewed while it stays so. Its velocity is kept and forces
+  are still applied; it simply is not integrated. That is the logged symptom exactly.
+- The engine tickets a ship's shipyard chunks one by one (`ChunkManagement`, vanilla `FORCED`) only
+  while a player is within `shipLoadDistance` of the ship's position, and releases them past
+  `shipUnloadDistance` (128 m and 196 m by default). The distance is to the ship's position, her
+  centre of mass: on a 523 m hull a player in her nacelles is already past it.
+- World terrain follows the same per-position rule, and the physics voxel shapes distinguish unloaded
+  chunks from air (`Voxel.definedArea`: "considered air by default, rather than unloaded"; the mod
+  sends an explicit empty update for every all-air section it loads). What the native solver does with
+  a body over unloaded terrain is not visible from the Java side.
+
+**Decision.** `VsShipAdapter.keepPhysicsResident` adds its own timed ticket,
+`voidcraft_ship_physics_residency` (level 32, sixty-tick lifespan), at the chunk's own position:
+
+1. at every shipyard chunk in the ship's active chunk set, always; and
+2. while the ship is moving (faster than 0.25 m/s or turning faster than 0.005 rad/s), at every world
+   chunk under her world bound stretched three seconds along her horizontal velocity and padded by one
+   chunk, up to 4,096 chunks; a larger footprint is refused with one warning, not truncated.
+
+Each chunk is renewed once every twenty ticks, spread over the period by its position, and at once
+when it is new to the set, so a thousand-chunk footprint costs about fifty renewals a tick.
+`-Dvoidcraft.vs.worldResidency=false` turns the world half off and keeps the shipyard half, so a live
+run can tell the two apart. The arithmetic is `ShipPhysicsResidency` and `ShipPhysicsResidencyTest`;
+what the tickets do inside the engine is a live question, left to a live run.
+
+**Consequences.** A Voidcraft ship keeps simulating in Valkyrien Skies with no player near her, as she
+already did in Voidcraft's own systems; the two no longer disagree about whether she is flying. A
+moving hull loads, and if never generated generates, the terrain under and ahead of her, as a player
+flying her would; a hull at rest far from every player is left to the engine's own rules. Whether
+the world half is needed at all — whether the native solver freezes a body over unloaded terrain — is
+the one question this amendment could not settle from source, which is why it can be switched off.
