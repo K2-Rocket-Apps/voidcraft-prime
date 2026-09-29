@@ -145,6 +145,38 @@ final class CoscoSandbox {
     }
 
     /**
+     * The room {@code scenario fleet ship cosco} needs: her silhouette's bounds, with room on every side
+     * for corvettes laid on her rim at their standoff and their pads.
+     *
+     * @param standoff the farthest a corvette stands from the point of hers it is laid on
+     * @return the arena
+     */
+    static ArenaPlan fleetArena(double standoff) {
+        BlockRegion b = new CoscoShape(CoscoSpec.LENGTH).bounds();
+        int reach = ARENA_MARGIN + (int) Math.ceil(standoff) + 24;
+        return new ArenaPlan(b.min().x() - reach, b.max().x() + reach, b.min().z() - reach, b.max().z() + reach,
+                Math.min(ArenaPlan.MAX_HEIGHT, b.max().y() + 16));
+    }
+
+    /**
+     * The point of her hull farthest along a horizontal direction: of her outward mounts and emitters,
+     * the one that reaches farthest that way, so a ship laid on it from that side is laid on her skin.
+     *
+     * @param hull her plan
+     * @param dx the direction's x, in her hull's frame
+     * @param dz the direction's z
+     * @return the cell, in hull coordinates
+     */
+    static BlockCell outermost(CoscoHull hull, double dx, double dz) {
+        return java.util.stream.Stream.of(CoscoBlocks.Block.PHASER_ARRAY, CoscoBlocks.Block.BEAM_MOUNT,
+                        CoscoBlocks.Block.SHIELD_EMITTER)
+                .flatMap(kind -> hull.systemBlocks(kind).stream())
+                .map(CoscoHull.SystemBlock::cell)
+                .max(Comparator.comparingDouble(c -> c.x() * dx + c.z() * dz))
+                .orElseThrow(() -> new ScenarioException("the USS Cosco has no outward mount"));
+    }
+
+    /**
      * What discovery must author before she counts as fitted: every component her blocks declare, and
      * a bound console of every role.
      *
@@ -169,6 +201,36 @@ final class CoscoSandbox {
         CrewedShip cosco = new CrewedShip(COSCO);
         CoscoHull[] hull = new CoscoHull[1];
         SandboxScenario.Keeper[] keeper = new SandboxScenario.Keeper[1];
+        List<ScenarioStep> steps = new ArrayList<>(build(run, cosco, hull, keeper));
+        steps.addAll(drone(hull));
+        steps.add(SandboxScenario.claims(COSCO));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "airlock-keeper", "find her airlock controllers",
+                r -> keeper[0].locate(r, cosco)));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "briefing", "tell the player where everything is",
+                r -> briefing(r, hull[0])));
+        steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "yours", "you to fly and fight the USS Cosco",
+                SandboxScenario.HOLD_TICKS + 1, held -> { },
+                held -> held.stepElapsedTicks() >= SandboxScenario.HOLD_TICKS ? StepOutcome.goTo("yours")
+                        : StepOutcome.CONTINUE,
+                held -> "the USS Cosco is yours; /voidcraftdev scenario stop takes her away"));
+        return steps;
+    }
+
+    /**
+     * What every scenario that gives the player the USS Cosco starts with: her plan, the survey, her pad
+     * and pylons, her streamed build, the wait for her topology to settle, her doors opened and her buses
+     * split. It adds the monitors that narrate her and mind her airlocks. The keeper is made once her
+     * plan is known; a script finds its controllers with {@link SandboxScenario.Keeper#locate} after
+     * these steps.
+     *
+     * @param run the run
+     * @param cosco her crew record
+     * @param hull receives her plan
+     * @param keeper receives her airlock keeper
+     * @return the steps
+     */
+    static List<ScenarioStep> build(ScenarioRun run, CrewedShip cosco, CoscoHull[] hull,
+            SandboxScenario.Keeper[] keeper) {
         run.monitor(CombatSteps.narrator(cosco));
         run.monitor(r -> {
             if (keeper[0] != null) {
@@ -202,17 +264,6 @@ final class CoscoSandbox {
         steps.add(settle());
         steps.add(doors(hull));
         steps.add(buses());
-        steps.addAll(drone(hull));
-        steps.add(SandboxScenario.claims(COSCO));
-        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "airlock-keeper", "find her airlock controllers",
-                r -> keeper[0].locate(r, cosco)));
-        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "briefing", "tell the player where everything is",
-                r -> briefing(r, hull[0])));
-        steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "yours", "you to fly and fight the USS Cosco",
-                SandboxScenario.HOLD_TICKS + 1, held -> { },
-                held -> held.stepElapsedTicks() >= SandboxScenario.HOLD_TICKS ? StepOutcome.goTo("yours")
-                        : StepOutcome.CONTINUE,
-                held -> "the USS Cosco is yours; /voidcraftdev scenario stop takes her away"));
         return steps;
     }
 
