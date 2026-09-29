@@ -20,10 +20,12 @@ package dev.voidcraft.adapter.vs;
  *
  * <p>The world she flies through is the second half. The engine's terrain is the same per-position rule over
  * world chunks, and a hull that leaves the ground a player has loaded is flying through terrain the physics
- * world has not been given. So while she is moving, the world chunks under her world bound, stretched
- * {@value #LOOKAHEAD_SECONDS} s along her velocity and padded by {@value #WORLD_MARGIN_CHUNKS} chunk, are
- * ticketed too, up to {@value #MAX_WORLD_CHUNKS} of them; a hull at rest far from every player is left to
- * the engine's own rules.
+ * world has not been given. So the world chunks under her world bound, stretched {@value #LOOKAHEAD_SECONDS} s
+ * along her velocity and padded by {@value #WORLD_MARGIN_CHUNKS} chunk, are ticketed too, up to
+ * {@value #MAX_WORLD_CHUNKS} of them, whether she is moving or at rest. At first they were ticketed only while
+ * she moved, and live run 6 found the hole in that: the Cosco braked to rest out past the arena's
+ * force-loaded chunks, the world half dropped, the engine stopped integrating her, and a hull that cannot
+ * move never counts as moving again, so no maneuver after it moved her at all.
  *
  * <p>Each chunk's ticket lapses {@value #TICKET_LIFESPAN_TICKS} ticks after its last renewal, and is renewed
  * once every {@value #RENEW_PERIOD_TICKS} ticks, spread over the period by the chunk's position, so a
@@ -47,12 +49,6 @@ final class ShipPhysicsResidency {
     /** The most world chunks one ship's footprint may ticket; a larger one is refused, not truncated. */
     static final int MAX_WORLD_CHUNKS = 4_096;
 
-    /** Below this speed, and turning slower than {@link #TURNING_RADIANS_PER_SECOND}, a hull is at rest. */
-    static final double MOVING_METRES_PER_SECOND = 0.25;
-
-    /** See {@link #MOVING_METRES_PER_SECOND}. */
-    static final double TURNING_RADIANS_PER_SECOND = 0.005;
-
     private ShipPhysicsResidency() {
     }
 
@@ -75,17 +71,6 @@ final class ShipPhysicsResidency {
         boolean contains(int chunkX, int chunkZ) {
             return chunkX >= minX && chunkX <= maxX && chunkZ >= minZ && chunkZ <= maxZ;
         }
-    }
-
-    /**
-     * Whether a hull is moving enough that the world ahead of her must be loaded for the physics world.
-     *
-     * @param speed her speed, m/s
-     * @param turnRate the magnitude of her angular velocity, rad/s
-     * @return true when she is moving or turning
-     */
-    static boolean moving(double speed, double turnRate) {
-        return speed > MOVING_METRES_PER_SECOND || turnRate > TURNING_RADIANS_PER_SECOND;
     }
 
     /**
