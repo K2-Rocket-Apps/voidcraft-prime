@@ -721,6 +721,55 @@ final class ScenarioHarness {
     }
 
     /**
+     * Per-stage wall time of {@link #step}, when a test asks for it: stage name to the nanoseconds each
+     * tick spent in it (summed over ships for a per-ship stage). Null, and free, otherwise.
+     */
+    private java.util.Map<String, long[]> stageTimes;
+    private int timedTicks;
+
+    /**
+     * Starts timing every stage of {@link #step} for the next {@code ticks} ticks.
+     *
+     * @param ticks how many ticks to keep
+     */
+    void timeStages(int ticks) {
+        stageTimes = new java.util.LinkedHashMap<>();
+        stageTicks = ticks;
+        timedTicks = 0;
+    }
+
+    private int stageTicks;
+
+    /** @return each stage's nanoseconds per timed tick, in {@link #step}'s order */
+    java.util.Map<String, long[]> stageTimes() {
+        return stageTimes;
+    }
+
+    /** @return how many ticks were timed */
+    int timedTicks() {
+        return timedTicks;
+    }
+
+    private void time(String stage, Runnable work) {
+        if (stageTimes == null || timedTicks >= stageTicks) {
+            work.run();
+            return;
+        }
+        long started = System.nanoTime();
+        work.run();
+        stageTimes.computeIfAbsent(stage, k -> new long[stageTicks])[timedTicks] += System.nanoTime() - started;
+    }
+
+    private <T> T timeValue(String stage, java.util.function.Supplier<T> work) {
+        Object[] out = new Object[1];
+        Runnable run = () -> out[0] = work.get();
+        time(stage, run);
+        @SuppressWarnings("unchecked")
+        T result = (T) out[0];
+        return result;
+    }
+
+    /**
      * One whole server tick in {@code VoidcraftBootstrap}'s order, with a scenario manager advanced
      * where production advances it.
      *
@@ -729,88 +778,93 @@ final class ScenarioHarness {
     void step(ScenarioManager scenarios) {
         TickStamp tick = world.tick();
         // startTick
-        world.reconcileLifecycle();
-        flight.ingestPhysics(world.directory(), world.physics());
-        components.applyStructureEvents(tick);
-        atmosphereDriver.applyStructureEvents(tick);
-        bindConsoles();
-        stationDriver.bind(world.directory());
-        List<CommandAcknowledgement> answers = stationDriver.ingest(tick);
+        time("P0 reconcileLifecycle", () -> world.reconcileLifecycle());
+        time("P0 flight.ingestPhysics", () -> flight.ingestPhysics(world.directory(), world.physics()));
+        time("P1 components.applyStructureEvents", () -> components.applyStructureEvents(tick));
+        time("P1 atmosphere.applyStructureEvents", () -> atmosphereDriver.applyStructureEvents(tick));
+        time("P2 bindConsoles", () -> bindConsoles());
+        time("P2 station.bind", () -> stationDriver.bind(world.directory()));
+        List<CommandAcknowledgement> answers = timeValue("P3 station.ingest", () -> stationDriver.ingest(tick));
         drained.addAll(answers);
-        fireResults.observeDrain(answers, tick);
+        time("P3 fireResults.observeDrain", () -> fireResults.observeDrain(answers, tick));
         if (scenarios != null) {
-            scenarios.tick(answers);
+            time("P3 scenarios.tick", () -> scenarios.tick(answers));
         }
         if (hangars != null) {
-            hangars.tick();
+            time("P3 hangars.tick", () -> hangars.tick());
         }
-        repairDriver.advance(tick);
-        shields.bindActiveFrames(world.directory(), world.state(), tick);
-        damageDriver.begin(tick);
+        time("P3 repair.advance", () -> repairDriver.advance(tick));
+        time("P3 shields.bindActiveFrames", () -> shields.bindActiveFrames(world.directory(), world.state(), tick));
+        time("P3 damage.begin", () -> damageDriver.begin(tick));
         for (ShipHandle ship : world.directory().activeShips()) {
-            shieldDriver.declareDemand(ship, tick);
-            weapons.declareDemand(ship, tick);
-            atmosphereDriver.declareLifeSupportDemand(ship, tick);
-            decompression.declareBulkheadDemand(ship, tick);
-            airlocks.declareDemand(ship, tick);
-            launchers.declareDemand(ship, tick);
-            pointDefense.declareDemand(ship, tick);
+            time("P4 shield.declareDemand", () -> shieldDriver.declareDemand(ship, tick));
+            time("P4 weapons.declareDemand", () -> weapons.declareDemand(ship, tick));
+            time("P4 atmosphere.declareLifeSupportDemand", () -> atmosphereDriver.declareLifeSupportDemand(ship, tick));
+            time("P4 decompression.declareBulkheadDemand", () -> decompression.declareBulkheadDemand(ship, tick));
+            time("P4 airlocks.declareDemand", () -> airlocks.declareDemand(ship, tick));
+            time("P4 launchers.declareDemand", () -> launchers.declareDemand(ship, tick));
+            time("P4 pointDefense.declareDemand", () -> pointDefense.declareDemand(ship, tick));
         }
-        tractors.declareDemand(tick);
-        flight.bind(world.directory(), world.state());
-        tractors.bind(world.directory(), flight.pinned(world.state()));
+        time("P4 tractors.declareDemand", () -> tractors.declareDemand(tick));
+        time("P4 flight.bind", () -> flight.bind(world.directory(), world.state()));
+        time("P4 tractors.bind", () -> tractors.bind(world.directory(), flight.pinned(world.state())));
         // endTick
-        powerDriver.publishTopology();
-        atmosphereDriver.publishTopology();
+        time("P4 power.publishTopology", () -> powerDriver.publishTopology());
+        time("P4 atmosphere.publishTopology", () -> atmosphereDriver.publishTopology());
         for (ShipHandle ship : world.directory().activeShips()) {
-            powerDriver.solvePower(ship, tick).ifPresent(repairs::observePowerOverload);
-            powerDriver.solveThermal(ship, tick);
-            shieldDriver.step(ship, tick);
-            weapons.solve(ship, tick);
-            atmosphereDriver.solveAtmosphere(ship, tick);
-            decompression.solve(ship, tick);
-            airlocks.solve(ship, tick);
-            hazards.solve(ship.ship(), tick);
-            magazineAssociation.reconcile(ship, tick);
-            launchers.solve(ship, tick);
-            pointDefense.solve(ship, tick);
+            time("P5 power.solvePower",
+                    () -> powerDriver.solvePower(ship, tick).ifPresent(repairs::observePowerOverload));
+            time("P5 power.solveThermal", () -> powerDriver.solveThermal(ship, tick));
+            time("P6 shield.step", () -> shieldDriver.step(ship, tick));
+            time("P6 weapons.solve", () -> weapons.solve(ship, tick));
+            time("P6 atmosphere.solveAtmosphere", () -> atmosphereDriver.solveAtmosphere(ship, tick));
+            time("P6 decompression.solve", () -> decompression.solve(ship, tick));
+            time("P6 airlocks.solve", () -> airlocks.solve(ship, tick));
+            time("P6 hazards.solve", () -> hazards.solve(ship.ship(), tick));
+            time("P6 magazineAssociation.reconcile", () -> magazineAssociation.reconcile(ship, tick));
+            time("P6 launchers.solve", () -> launchers.solve(ship, tick));
+            time("P6 pointDefense.solve", () -> pointDefense.solve(ship, tick));
         }
-        tractors.solve(tick);
-        flight.solve(world.directory(), tick);
-        iff.refresh(tick);
-        sensorDriver.tick(tick);
-        locks.tick(tick);
+        time("P6 tractors.solve", () -> tractors.solve(tick));
+        time("P6 flight.solve", () -> flight.solve(world.directory(), tick));
+        time("P7 iff.refresh", () -> iff.refresh(tick));
+        time("P7 sensors.tick", () -> sensorDriver.tick(tick));
+        time("P7 locks.tick", () -> locks.tick(tick));
         for (ShipHandle ship : world.directory().activeShips()) {
-            weapons.resolveFire(ship, tick);
-            fireResults.launched(launchers.resolveLaunches(ship, tick), tick);
+            time("P8 weapons.resolveFire", () -> weapons.resolveFire(ship, tick));
+            time("P8 launchers.resolveLaunches",
+                    () -> fireResults.launched(launchers.resolveLaunches(ship, tick), tick));
         }
-        tractors.resolve(world.directory(), tick);
-        projectiles.tick(FakeShipWorld.OVERWORLD, tick);
+        time("P8 tractors.resolve", () -> tractors.resolve(world.directory(), tick));
+        time("P8 projectiles.tick", () -> projectiles.tick(FakeShipWorld.OVERWORLD, tick));
         for (ShipHandle ship : world.directory().activeShips()) {
-            pointDefense.engage(ship, tick);
+            time("P8 pointDefense.engage", () -> pointDefense.engage(ship, tick));
         }
-        damageDriver.resolve();
-        damageDriver.commit();
-        fireResults.endTick(tick);
+        time("P9 damage.resolve", () -> damageDriver.resolve());
+        time("P9 damage.commit", () -> damageDriver.commit());
+        time("P9 fireResults.endTick", () -> fireResults.endTick(tick));
         for (ShipHandle ship : world.directory().activeShips()) {
-            decompression.commit(ship, tick);
-            airlocks.commit(ship, tick);
-            hazards.commitComponentDamage(ship.ship(), tick);
-            hazards.commitBlockDamage(ship.ship());
+            time("P9 decompression.commit", () -> decompression.commit(ship, tick));
+            time("P9 airlocks.commit", () -> airlocks.commit(ship, tick));
+            time("P9 hazards.commitComponentDamage", () -> hazards.commitComponentDamage(ship.ship(), tick));
+            time("P9 hazards.commitBlockDamage", () -> hazards.commitBlockDamage(ship.ship()));
         }
-        repairDriver.commit(tick);
-        atmosphereDriver.applyCommittedMutations(tick);
+        time("P9 repair.commit", () -> repairDriver.commit(tick));
+        time("P9 atmosphere.applyCommittedMutations", () -> atmosphereDriver.applyCommittedMutations(tick));
         for (ShipHandle ship : world.directory().activeShips()) {
-            powerDriver.commitThermal(ship, tick);
-            shieldDriver.commit(ship, tick);
+            time("P9 power.commitThermal", () -> powerDriver.commitThermal(ship, tick));
+            time("P9 shield.commit", () -> shieldDriver.commit(ship, tick));
         }
-        tractors.commit(tick);
-        flight.commit(world.directory(), tick);
-        refreshAlerts(tick);
-        flight.publish(world.physics(), world.directory(), tick);
-        simulatePhysics();
-        recentreChangedShips();
+        time("P9 tractors.commit", () -> tractors.commit(tick));
+        time("P9 flight.commit", () -> flight.commit(world.directory(), tick));
+        time("P10 refreshAlerts", () -> refreshAlerts(tick));
+        time("P10 flight.publish", () -> flight.publish(world.physics(), world.directory(), tick));
+        time("fake physics", () -> simulatePhysics());
+        time("fake recentre", () -> recentreChangedShips());
         world.advanceTick();
+        if (stageTimes != null && timedTicks < stageTicks) {
+            timedTicks++;
+        }
     }
 
     /**

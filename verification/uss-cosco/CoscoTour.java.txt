@@ -419,6 +419,9 @@ public final class CoscoTour {
             }
             if (elapsed() == hold / 2) {
                 grab(client, "fly-" + name);
+                // The flight chain while the key is held, not only after the stop: what the Helm asked
+                // for, what the allocator gave, and what the engine applied, mid-maneuver.
+                command(client, "voidcraftdev inspect flight " + shipKey);
             }
             if (elapsed() < hold) {
                 return false;

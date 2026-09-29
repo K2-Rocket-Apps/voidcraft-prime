@@ -218,6 +218,10 @@ public final class PointDefenseSystem {
         for (ComponentRecord record : operationalMounts(ship.ship())) {
             PointDefenseExtension extension = extensionOf(record);
             PointDefenseState next = advance(extension.state(), tuningOf(record));
+            if (next.equals(extension.state())) {
+                // A mount with nothing to cool or cycle is not rewritten every tick (Issue #279).
+                continue;
+            }
             components.update(
                     record.key(), ship.ship(), record.revision(), record.health(), record.operatingState(),
                     Optional.of(extension.withState(next)), ComponentCause.EXPLICIT_MUTATION, tick);
