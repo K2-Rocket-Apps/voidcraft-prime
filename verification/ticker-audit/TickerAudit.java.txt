@@ -1,0 +1,192 @@
+package dev.voidcraft.adapter.fabric.client.cosco;
+
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.TickingBlockEntity;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness: what the client level's block-entity ticker list holds, and whose chunks
+ * those tickers belong to. A Java Flight Recording of the Cosco's client showed the render thread in
+ * {@code ClientLevel.tickEntities -> LevelChunk$BoundTickingBlockEntity.tick -> LevelChunk.isTicking ->
+ * ServerLevel.areEntitiesLoaded}: a ticker bound to an integrated-server chunk, ticked by the client.
+ * This counts them by block-entity type and by the level each ticker's chunk and block entity belong to.
+ */
+public final class TickerAudit {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/ticker-audit");
+    private static final String SCENARIO = System.getProperty("voidcraft.tickerAudit.scenario",
+            "voidcraftdev scenario sandbox ship endeavour");
+    private static final List<String> CHAT = new ArrayList<>();
+    private static int phase;
+    private static int wait;
+    private static int ticks;
+    private static int audits;
+    private static int runningAt = -1;
+
+    private TickerAudit() {
+    }
+
+    public static void register() {
+        LOGGER.info("TICKERAUDIT harness installed; scenario '{}'", SCENARIO);
+        ClientTickEvents.END_CLIENT_TICK.register(TickerAudit::tick);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (!overlay) {
+                synchronized (CHAT) {
+                    CHAT.add(message.getString());
+                }
+                LOGGER.info("TICKERAUDIT chat: {}", message.getString().replace('\n', ' '));
+            }
+        });
+    }
+
+    private static void tick(Minecraft client) {
+        if (wait > 0) {
+            wait--;
+            return;
+        }
+        switch (phase) {
+            case 0 -> {
+                if (client.screen instanceof AccessibilityOnboardingScreen) {
+                    client.options.onboardAccessibility = false;
+                    client.setScreen(new TitleScreen());
+                    return;
+                }
+                if (!(client.screen instanceof TitleScreen)) {
+                    return;
+                }
+                client.options.pauseOnLostFocus = false;
+                GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+                client.createWorldOpenFlows().createFreshLevel("ticker-audit",
+                        new LevelSettings("ticker-audit", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                                new GameRules(), WorldDataConfiguration.DEFAULT),
+                        new WorldOptions(279L, false, false),
+                        registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                                .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+                phase = 1;
+                wait = 40;
+            }
+            case 1 -> {
+                if (client.player == null || client.player.connection == null) {
+                    return;
+                }
+                client.player.connection.sendCommand("gamerule doDaylightCycle false");
+                client.player.connection.sendCommand("tp @s 0 -60 0");
+                audit(client, "before-scenario");
+                client.player.connection.sendCommand(SCENARIO);
+                phase = 2;
+                wait = 20;
+            }
+            case 2 -> {
+                ticks++;
+                boolean running;
+                synchronized (CHAT) {
+                    running = CHAT.stream().anyMatch(line -> line.contains("Phase: RUNNING") || line.contains("is yours"));
+                }
+                if (running && runningAt < 0) {
+                    runningAt = ticks;
+                    LOGGER.info("TICKERAUDIT scenario running after {} ticks", ticks);
+                }
+                if (runningAt >= 0 && (ticks - runningAt) % 200 == 100) {
+                    audit(client, "running+" + (ticks - runningAt));
+                    if (++audits >= 3) {
+                        LOGGER.info("TICKERAUDIT DONE");
+                        phase = 3;
+                    }
+                }
+                if (ticks > 20 * 60 * 30) {
+                    LOGGER.info("TICKERAUDIT FAILED timeout");
+                    phase = 3;
+                }
+            }
+            default -> { }
+        }
+    }
+
+    private static void audit(Minecraft client, String when) {
+        try {
+            LOGGER.info("TICKERAUDIT client {} {}", when, census(client.level));
+            var server = client.getSingleplayerServer();
+            if (server != null) {
+                CompletableFuture<String> onServer = CompletableFuture.supplyAsync(() -> {
+                    try {
+                        return census(server.overworld());
+                    } catch (ReflectiveOperationException broken) {
+                        return broken.toString();
+                    }
+                }, server);
+                LOGGER.info("TICKERAUDIT server {} {}", when, onServer.get(10, TimeUnit.SECONDS));
+            }
+        } catch (Exception broken) {
+            LOGGER.error("TICKERAUDIT audit failed", broken);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String census(Level level) throws ReflectiveOperationException {
+        Field tickersField = Level.class.getDeclaredField("blockEntityTickers");
+        tickersField.setAccessible(true);
+        Field pendingField = Level.class.getDeclaredField("pendingBlockEntityTickers");
+        pendingField.setAccessible(true);
+        List<TickingBlockEntity> tickers = new ArrayList<>((List<TickingBlockEntity>) tickersField.get(level));
+        int pending = ((List<TickingBlockEntity>) pendingField.get(level)).size();
+        Map<String, Integer> counts = new TreeMap<>();
+        List<String> samples = new ArrayList<>();
+        for (TickingBlockEntity ticker : tickers) {
+            TickingBlockEntity inner = ticker;
+            if (inner.getClass().getSimpleName().contains("Rebindable")) {
+                Field innerField = inner.getClass().getDeclaredField("ticker");
+                innerField.setAccessible(true);
+                inner = (TickingBlockEntity) innerField.get(inner);
+            }
+            String chunkLevel = "-";
+            String entityLevel = "-";
+            if (inner.getClass().getSimpleName().contains("BoundTicking")) {
+                LevelChunk chunk = null;
+                for (Field candidate : inner.getClass().getDeclaredFields()) {
+                    if (LevelChunk.class.isAssignableFrom(candidate.getType())) {
+                        candidate.setAccessible(true);
+                        chunk = (LevelChunk) candidate.get(inner);
+                    }
+                }
+                chunkLevel = chunk == null ? "no-chunk-field" : chunk.getLevel() == null ? "null"
+                        : chunk.getLevel().getClass().getSimpleName();
+                Field entityField = inner.getClass().getDeclaredField("blockEntity");
+                entityField.setAccessible(true);
+                BlockEntity entity = (BlockEntity) entityField.get(inner);
+                entityLevel = entity.getLevel() == null ? "null" : entity.getLevel().getClass().getSimpleName();
+            }
+            String key = ticker.getType() + " inner=" + inner.getClass().getSimpleName() + " chunkLevel=" + chunkLevel
+                    + " entityLevel=" + entityLevel;
+            counts.merge(key, 1, Integer::sum);
+            if (samples.size() < 4 && !chunkLevel.equals("-") && !chunkLevel.equals(level.getClass().getSimpleName())) {
+                samples.add(ticker.getType() + "@" + ticker.getPos());
+            }
+        }
+        return "level=" + level.getClass().getSimpleName() + " tickers=" + tickers.size() + " pending=" + pending
+                + " byKind=" + counts + " foreignSamples=" + samples;
+    }
+}

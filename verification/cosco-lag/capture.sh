@@ -7,7 +7,8 @@
 # and is left in the output directory as lag.jfr; summarise it with verification/cosco-lag/jfr-summary.py.
 #
 # Usage: verification/cosco-lag/capture.sh [out-dir]   (needs JDK 17, Xvfb)
-#   COSCO_LAG_RENDER_DISTANCE (default 12), COSCO_LAG_HEAP (default 7G), COSCO_LAG_TIMEOUT (default 3600 s)
+#   COSCO_LAG_RENDER_DISTANCE (default 12), COSCO_LAG_HEAP (default 7G), COSCO_LAG_TIMEOUT (default 3600 s),
+#   COSCO_LAG_EXTRA_ARGS (more -D flags for ./gradlew runClient, e.g. -Dvoidcraft.viewscreen.pass=off)
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -42,6 +43,7 @@ xvfb_pid=""
 ffmpeg_pid=""
 
 restore() {
+    [ -n "${client_pid:-}" ] && kill -TERM "${client_pid}" 2>/dev/null
     [ -n "${ffmpeg_pid}" ] && kill -INT "${ffmpeg_pid}" 2>/dev/null && sleep 3
     if [ -n "${process_group}" ]; then
         kill -TERM "-${process_group}" 2>/dev/null
@@ -111,7 +113,7 @@ export DISPLAY="${display_number}"
 
 echo "==> launching the development client (-Xmx${heap}) with the Cosco lag probe installed on ${DISPLAY}"
 setsid ./gradlew runClient --no-daemon --console=plain -Dorg.gradle.workers.max=2 -Dvoidcraft.devCommands=true \
-    "-Dvoidcraft.runHeap=${heap}" > "${log}" 2>&1 &
+    -Dvoidcraft.bridgeDiagnostics=true "-Dvoidcraft.runHeap=${heap}" ${COSCO_LAG_EXTRA_ARGS:-} > "${log}" 2>&1 &
 launcher_pid=$!
 sleep 1
 process_group="$(ps -o pgid= -p "${launcher_pid}" 2>/dev/null | tr -d ' ' || echo "")"
@@ -134,14 +136,15 @@ until grep -qE "LAGPROBE (DONE|FAILED) " "${log}" 2>/dev/null; do
         break
     fi
     if [ "${jfr}" -eq 0 ] && grep -q "LAGPROBE PHASE-BEGIN still-turbolift" "${log}" 2>/dev/null; then
-        # The client JVM is the one java process in this run's process group running Knot.
-        client_pid="$(ps -eo pid=,pgid=,args= | awk -v g="${process_group}" '$2 == g && /KnotClient|devlaunchinjector/ {print $1; exit}')"
+        # The client JVM is the development client launched from this checkout. Gradle's single-use
+        # daemon starts it in its own process group, so it is found by its launch arguments.
+        client_pid="$(ps -eo pid=,args= | awk -v r="${root}" 'index($0, "-Dfabric.dli.env=client") && index($0, r "/.gradle/loom-cache") {print $1; exit}')"
         if [ -n "${client_pid}" ]; then
             "${JAVA_HOME:+${JAVA_HOME}/bin/}jcmd" "${client_pid}" JFR.start name=lag settings=profile \
                 "filename=${out}/lag.jfr" > "${out}/jfr-start.txt" 2>&1
             echo "==> Java Flight Recording started on client pid ${client_pid}"
         else
-            echo "WARN: no client JVM found in process group ${process_group}; no recording" >&2
+            echo "WARN: no development client JVM found for ${root}; no recording" >&2
         fi
         jfr=1
     fi
