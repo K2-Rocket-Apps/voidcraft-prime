@@ -14,6 +14,7 @@ import dev.voidcraft.adapter.fabric.power.PowerIds;
 import dev.voidcraft.adapter.fabric.propulsion.PropulsionIds;
 import dev.voidcraft.adapter.fabric.sensor.SensorIds;
 import dev.voidcraft.adapter.fabric.shield.ShieldIds;
+import dev.voidcraft.adapter.fabric.tractor.TractorIds;
 import dev.voidcraft.adapter.fabric.weapon.WeaponIds;
 import dev.voidcraft.domain.atmosphere.AtmosphereDiscoveryRules;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
@@ -34,6 +35,8 @@ import dev.voidcraft.domain.sensor.SensorDiscoveryRules;
 import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.shield.ShieldDiscoveryRules;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.tractor.TractorDiscoveryRules;
+import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.domain.weapon.WeaponDiscoveryRules;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.block.BlockTypeId;
@@ -78,7 +81,7 @@ class ComponentClassAssetsTest {
     /** The Fabric id classes that declare a class variant. */
     private static final List<Class<?>> ID_CLASSES = List.of(WeaponIds.class, LauncherIds.class,
             PointDefenseIds.class, PropulsionIds.class, PowerIds.class, ShieldIds.class, SensorIds.class,
-            AtmosphereIds.class, EwarIds.class, HullIds.class);
+            AtmosphereIds.class, EwarIds.class, HullIds.class, TractorIds.class);
 
     private static Map<BlockTypeId, Set<ComponentGrade>> families() {
         Map<BlockTypeId, Set<ComponentGrade>> families = new LinkedHashMap<>();
@@ -99,6 +102,7 @@ class ComponentClassAssetsTest {
         families.put(AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK, AtmosphereTypes.LIFE_SUPPORT_GRADES);
         families.put(EwarTypes.JAMMER_ARRAY_BLOCK, EwarTypes.GRADES);
         families.put(EwarTypes.DECOY_LAUNCHER_BLOCK, EwarTypes.GRADES);
+        families.put(TractorTypes.EMITTER_BLOCK, TractorTypes.GRADES);
         return families;
     }
 
@@ -127,7 +131,7 @@ class ComponentClassAssetsTest {
                 .filter(path -> !path.equals(HullIds.HULL_MARKING_LIGHT.getPath()))
                 .collect(Collectors.toCollection(TreeSet::new));
         assertEquals(expectedVariants, declaredVariants);
-        assertEquals(33, expectedVariants.size(), "sixteen families in two classes, spinal mounts in one");
+        assertEquals(35, expectedVariants.size(), "seventeen families in two classes, spinal mounts in one");
     }
 
     @Test
@@ -143,6 +147,7 @@ class ComponentClassAssetsTest {
         WeaponDiscoveryRules.registerInto(discovery);
         LauncherDiscoveryRules.registerInto(discovery);
         PointDefenseDiscoveryRules.registerInto(discovery);
+        TractorDiscoveryRules.registerInto(discovery);
         MaterialCatalog materials = ProductionMaterialCatalog.create();
         for (Map.Entry<BlockTypeId, Set<ComponentGrade>> family : FAMILIES.entrySet()) {
             BlockTypeId standard = family.getKey();

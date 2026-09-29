@@ -22,6 +22,8 @@ import dev.voidcraft.domain.sensor.SensorDiscoveryRules;
 import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.shield.ShieldDiscoveryRules;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.tractor.TractorDiscoveryRules;
+import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.domain.viewscreen.HullCameraDiscoveryRules;
 import dev.voidcraft.domain.weapon.WeaponDiscoveryRules;
 import dev.voidcraft.domain.weapon.WeaponTypes;
@@ -92,6 +94,7 @@ class GradedDiscoveryParityTest {
         SensorDiscoveryRules.registerInto(catalog);
         EwarDiscoveryRules.registerInto(catalog);
         HullCameraDiscoveryRules.registerInto(catalog);
+        TractorDiscoveryRules.registerInto(catalog);
         return catalog;
     }
 
@@ -154,6 +157,9 @@ class GradedDiscoveryParityTest {
                 axis -> Optional.of(new EwarExtension(EwarTypes.JAMMER_ARRAY, EwarMode.STANDBY))));
         blocks.put(EwarTypes.DECOY_LAUNCHER_BLOCK, new Expected(EwarTypes.DECOY_LAUNCHER, unoriented,
                 axis -> Optional.of(new EwarExtension(EwarTypes.DECOY_LAUNCHER, EwarMode.STANDBY))));
+        blocks.put(TractorTypes.EMITTER_BLOCK, new Expected(TractorTypes.EMITTER, barrel,
+                axis -> Optional.of(new dev.voidcraft.model.tractor.TractorEmitterExtension(
+                        TractorTypes.EMITTER, 1000, 0, false))));
         return blocks;
     }
 
@@ -214,6 +220,7 @@ class GradedDiscoveryParityTest {
         families.put(AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK, AtmosphereTypes.LIFE_SUPPORT_GRADES);
         families.put(EwarTypes.JAMMER_ARRAY_BLOCK, EwarTypes.GRADES);
         families.put(EwarTypes.DECOY_LAUNCHER_BLOCK, EwarTypes.GRADES);
+        families.put(TractorTypes.EMITTER_BLOCK, TractorTypes.GRADES);
         int variants = 0;
         for (Map.Entry<BlockTypeId, java.util.Set<ComponentGrade>> family : families.entrySet()) {
             BlockSample standardSample = BlockSample.oriented(CELL, family.getKey(), true, BlockFacing.EAST);
@@ -237,9 +244,9 @@ class GradedDiscoveryParityTest {
                 variants++;
             }
         }
-        // Sixteen families, fifteen with a light class (no light spinal mount), sixteen with a
-        // capital one.
-        assertEquals(33, variants, "sixteen families in two classes, spinal mounts in one");
+        // Seventeen families (the tractor emitter joined in ADR-0081), sixteen with a light class (no
+        // light spinal mount), seventeen with a capital one.
+        assertEquals(35, variants, "seventeen families in two classes, spinal mounts in one");
         assertTrue(catalog.find(GradedBlocks.variant(WeaponTypes.SPINAL_MOUNT_BLOCK, ComponentGrade.LIGHT)).isEmpty(),
                 "a light spinal mount block would author a class the spinal type refuses");
     }

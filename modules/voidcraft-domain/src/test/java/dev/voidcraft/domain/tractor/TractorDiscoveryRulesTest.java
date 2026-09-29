@@ -12,12 +12,15 @@ import dev.voidcraft.domain.propulsion.ThrusterDiscoveryRules;
 import dev.voidcraft.domain.weapon.WeaponDiscoveryRules;
 import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.topology.InvalidationTopic;
 import dev.voidcraft.model.tractor.TractorEmitterExtension;
+import dev.voidcraft.model.tractor.TractorTuning;
 import java.util.HashSet;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -96,6 +99,49 @@ class TractorDiscoveryRulesTest {
         assertTrue(TractorDiscoveryRules.isEmitterBlock(TractorTypes.EMITTER_BLOCK));
         assertFalse(TractorDiscoveryRules.isEmitterBlock(new BlockTypeId("voidcraft", "beam_mount")));
         assertFalse(TractorDiscoveryRules.isEmitterBlock(BlockTypeId.AIR));
+    }
+
+    @Test
+    @DisplayName("each class's block is discovered as the one emitter type in its own grade, health and tuning"
+            + " (ADR-0081 D1)")
+    void eachClassIsDiscoveredWithItsGrade() {
+        ComponentDiscoveryCatalog catalog = catalog();
+        assertEquals(new BlockTypeId("voidcraft", "tractor_emitter_light"), TractorTypes.EMITTER_LIGHT_BLOCK);
+        assertEquals(new BlockTypeId("voidcraft", "tractor_emitter_capital"), TractorTypes.EMITTER_CAPITAL_BLOCK);
+        record Want(BlockTypeId block, ComponentGrade grade, int health, double force, double range, int power) {
+        }
+        for (Want want : java.util.List.of(
+                new Want(TractorTypes.EMITTER_LIGHT_BLOCK, ComponentGrade.LIGHT, 60, 500_000.0, 64.0, 500),
+                new Want(TractorTypes.EMITTER_BLOCK, ComponentGrade.STANDARD, 100, 1_500_000.0, 96.0, 1000),
+                new Want(TractorTypes.EMITTER_CAPITAL_BLOCK, ComponentGrade.CAPITAL, 250, 12_000_000.0, 160.0,
+                        6000))) {
+            ComponentDiscoveryCatalog.Entry entry = catalog.find(want.block())
+                    .orElseThrow(() -> new AssertionError(want.block() + " has no rule"));
+            assertEquals(TractorTypes.EMITTER, entry.componentType(), want.block().toString());
+            assertEquals(Set.of(InvalidationTopic.POWER_TOPOLOGY, InvalidationTopic.COMPONENT_INDEX), entry.topics());
+            DiscoveredComponent authored = entry.rule()
+                    .discover(BlockSample.oriented(CELL, want.block(), true, BlockFacing.NORTH))
+                    .orElseThrow(() -> new AssertionError(want.block() + " authored nothing"));
+            assertEquals(want.grade(), authored.grade(), want.block().toString());
+            assertEquals(want.health(), authored.health().maximum(), want.block().toString());
+            assertEquals(want.health(), authored.health().current(), want.block().toString());
+            assertEquals(new ModelVector(0, 0, -1), authored.placement().forward(), "every class aims by its facing");
+            assertEquals(TractorEmitterExtension.initial(TractorTypes.EMITTER), authored.extension().orElseThrow());
+            TractorTuning tuning = TractorTypes.tuningOf(TractorTypes.EMITTER, want.grade()).orElseThrow();
+            assertEquals(want.grade().id(), tuning.grade());
+            assertEquals(want.force(), tuning.maxForceNewtons());
+            assertEquals(want.range(), tuning.rangeMetres());
+            assertEquals(want.power(), tuning.powerMultiplierPermille());
+            assertTrue(TractorDiscoveryRules.isEmitterBlock(want.block()));
+            assertTrue(entry.rule().discover(new BlockSample(CELL, want.block(), true)).isEmpty(),
+                    "every class refuses a sample with no facing");
+        }
+        assertSame(TractorTuning.STANDARD, TractorTypes.tuningOf(TractorTypes.EMITTER).orElseThrow(),
+                "a type with no grade yet is the standard class");
+        assertTrue(TractorTypes.tuningOf(new ComponentTypeId("voidcraft", "weapon/beam_mount"), ComponentGrade.CAPITAL)
+                .isEmpty());
+        assertTrue(TractorTypes.catalog().find(TractorTypes.EMITTER).orElseThrow().supportedGrades()
+                .containsAll(Set.of(ComponentGrade.LIGHT, ComponentGrade.STANDARD, ComponentGrade.CAPITAL)));
     }
 
     private static ComponentDiscoveryCatalog catalog() {

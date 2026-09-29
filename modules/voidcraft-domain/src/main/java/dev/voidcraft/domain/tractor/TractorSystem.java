@@ -1050,7 +1050,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
 
     private TractorBehaviour behaviourOf(Link link) {
         return components.get(link.emitterId.emitter(), link.emitterId.ship()).value()
-                .flatMap(record -> TractorTypes.tuningOf(record.typeId()))
+                .flatMap(TractorTypes::tuningOf)
                 .map(TractorTuning::behaviour)
                 .orElse(TractorBehaviour.DEFAULT);
     }
@@ -1174,7 +1174,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
     }
 
     private static TractorTuning tuningOf(ComponentRecord record) {
-        return TractorTypes.tuningOf(record.typeId())
+        return TractorTypes.tuningOf(record)
                 .orElseThrow(() -> new IllegalStateException(record.key() + " is not a tractor emitter"));
     }
 

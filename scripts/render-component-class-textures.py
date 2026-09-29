@@ -61,6 +61,7 @@ FAMILIES = {
     "jammer_array": BOTH,
     "decoy_launcher": BOTH,
     "phaser_array": BOTH,
+    "tractor_emitter": BOTH,
 }
 
 BLUE_GREY = (118, 150, 196)
