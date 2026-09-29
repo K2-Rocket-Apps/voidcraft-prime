@@ -257,7 +257,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
                 parsedAim = dev.voidcraft.model.tractor.TractorAim.valueOf(aim.toUpperCase(java.util.Locale.ROOT));
             } catch (IllegalArgumentException unknown) {
                 throw new DevCommandException("unknown tractor mode '" + mode + "' or aim '" + aim
-                        + "'; expected hold, pull, push or release, and boresight or designated");
+                        + "'; expected hold, pull, push, release, tow or dock, and boresight or designated");
             }
             return ctx.stationCommands().tractorMode(ctx, ship, actor, emitter, parsedMode, parsedAim);
         });
@@ -266,6 +266,11 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     @Override
     public String tractorStrength(ShipHandle ship, ActorKey actor, ComponentKey emitter, int permille) {
         return translating(() -> ctx.stationCommands().tractorStrength(ctx, ship, actor, emitter, permille));
+    }
+
+    @Override
+    public String tractorLength(ShipHandle ship, ActorKey actor, ComponentKey emitter, double metres) {
+        return translating(() -> ctx.stationCommands().tractorLength(ctx, ship, actor, emitter, metres));
     }
 
     @Override

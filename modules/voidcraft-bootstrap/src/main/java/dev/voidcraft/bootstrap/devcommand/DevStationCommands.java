@@ -272,6 +272,35 @@ public final class DevStationCommands {
                 "refused, NO_FIRE_CONTROL_STATION", "voidcraft:tactical_console", " (strength " + permille + ")");
     }
 
+    /**
+     * Sets one tractor emitter's tow length through the Tactical station path, from a server seat
+     * (ADR-0081 D2). The server clamps it to the emitter class's standoff and range.
+     *
+     * @param ctx the dev command context
+     * @param ship the ship the emitter is on
+     * @param actor the actor the seat is opened for
+     * @param emitter the emitter component
+     * @param metres the length asked for
+     * @return the submission-stage outcome
+     * @throws DevCommandException when the component is not a tractor emitter, the length is not one a payload
+     *     carries, or no station may command it
+     */
+    public String tractorLength(DevCommandContext ctx, ShipHandle ship, ActorKey actor, ComponentKey emitter,
+            double metres) {
+        Objects.requireNonNull(ctx, "ctx");
+        requireEmitter(ctx.registry(), ship, emitter);
+        CommandPayload.TractorLengthPayload payload;
+        try {
+            payload = new CommandPayload.TractorLengthPayload((int) Math.round(metres * 10.0));
+        } catch (IllegalArgumentException outOfRange) {
+            throw new DevCommandException("refused, MALFORMED: " + outOfRange.getMessage());
+        }
+        return submit(ctx.stationGateway(), ctx.stations(), ctx.stationProtocol().permissions(), ctx.tick(),
+                ship, actor, StationCommandKinds.TRACTOR_SET_LENGTH, emitter, payload,
+                "refused, NO_FIRE_CONTROL_STATION", "voidcraft:tactical_console",
+                String.format(java.util.Locale.ROOT, " (tow length %.1f m)", metres));
+    }
+
     private static void requireEmitter(ComponentRegistry registry, ShipHandle ship, ComponentKey emitter) {
         ComponentResult<ComponentRecord> found = registry.get(emitter, ship.ship());
         if (!found.isAvailable()) {

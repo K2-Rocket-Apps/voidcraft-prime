@@ -90,6 +90,28 @@ class TractorBeamGeometryTest {
     }
 
     @Test
+    @DisplayName("a tow carries a bar across the beam and a dock a diamond, each told apart by shape (ADR-0081)")
+    void towAndDockMarkersAreShapes() {
+        Vector3d[] ends = TractorBeamGeometry.worldEnds(SOURCE, TARGET, sample(TractorMode.TOW, 0));
+        Vector3d along = new Vector3d(ends[1]).sub(ends[0]).normalize();
+        Look still = new Look(true, false, false);
+
+        Quad bar = chevronOf(build(TractorMode.TOW, still, new Vector3d()));
+        double barLength = new Vector3d(bar.a()).sub(bar.b()).length();
+        double barWidth = new Vector3d(bar.b()).sub(bar.c()).length();
+        assertTrue(barWidth > 4.0 * barLength, "a tow bar is wide across the beam and thin along it");
+        assertTrue(Math.abs(new Vector3d(bar.b()).sub(bar.c()).normalize().dot(along)) < 1e-9,
+                "and lies across it");
+
+        Quad diamond = chevronOf(build(TractorMode.DOCK, still, new Vector3d()));
+        Vector3d tipToBack = new Vector3d(diamond.a()).sub(diamond.c());
+        Vector3d wingToWing = new Vector3d(diamond.b()).sub(diamond.d());
+        assertTrue(Math.abs(tipToBack.normalize().dot(along)) > 1.0 - 1e-9, "its points lie along the beam");
+        assertTrue(Math.abs(wingToWing.normalize().dot(along)) < 1e-9, "and its wings across it");
+        assertTrue(new Vector3d(diamond.a()).sub(diamond.c()).dot(along) < 0.0, "a dock points home");
+    }
+
+    @Test
     @DisplayName("reduced motion parks the chevron at the middle and draws a static gradient")
     void reducedMotionIsStatic() {
         Look still = new Look(true, false, false);
