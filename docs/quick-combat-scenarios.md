@@ -12,7 +12,9 @@ pasting or scripting.
 /voidcraftdev scenario ambush           three ships: two raiders ambush a patrol ship
 /voidcraftdev scenario damage-control   a hull cascade, the repair, and the comeback
 /voidcraftdev scenario shield-stress    two gunboats drain, collapse and re-collapse a shielded target
-/voidcraftdev scenario sandbox          the Endeavour, every console on her bridge, nobody aboard: fly her yourself
+/voidcraftdev scenario sandbox          your ship, every console on her bridge, nobody aboard: fly her yourself
+/voidcraftdev scenario sandbox ship cosco       the million-block USS Cosco (the default): two bridges, eight airlocks
+/voidcraftdev scenario sandbox ship endeavour   the Endeavour: one deck, built in seconds
 /voidcraftdev scenario fleet [count]    stage you, alone on the Endeavour's bridge, against 1-8 corvettes (5 by default)
 /voidcraftdev scenario fleet start      begin the staged fleet battle (STAGED -> ACTIVE)
 /voidcraftdev scenario fleet status     STAGING / STAGED / ACTIVE / ENDED, shields, crews, what it waits on
@@ -25,10 +27,11 @@ pasting or scripting.
 ```
 
 `sandbox` and `fleet` ask which ship is yours before they build anything: typed by a player without
-a ship, they open a picker with the default selected (today the Endeavour, the only ship they offer;
-the USS Cosco joins as the default when her generator lands). Launch starts it; Cancel, or a minute
-without a choice, starts nothing. Scripts name the ship instead — `scenario sandbox ship endeavour`
-— and the server console always gets the default. See
+a ship, they open a picker with the default selected. `sandbox` offers the USS Cosco (the default) and
+the Endeavour; `fleet` offers the Endeavour alone. The Cosco takes minutes to build and needs a server
+with room for her ([`uss-cosco.md`](uss-cosco.md)); choose the Endeavour for a ship built in seconds.
+Launch starts it; Cancel, or a minute without a choice, starts nothing. Scripts name the ship instead —
+`scenario sandbox ship endeavour` — and the server console always gets the default. See
 [ADR-0074](decisions/0074-scenario-ship-picker.md).
 
 The suite needs permission level 4 (`/op`). One scenario runs at a time. A finished or failed
@@ -187,7 +190,8 @@ Valkyrien Skies moves nothing with no player connected.
 
 ## Sandbox — the Endeavour
 
-`/voidcraftdev scenario sandbox` — a real ship, every console on its bridge, nobody at any of them.
+`/voidcraftdev scenario sandbox ship endeavour` — a real ship, every console on its bridge, nobody at any
+of them.
 
 The *Endeavour* is built beside you: a 1,900-block starship with a tapered nose, a raised bridge,
 two nacelles on pylons and four main engines. The briefing in chat gives her outer airlock door's
@@ -234,6 +238,38 @@ you — may damage either ship.
 
 It stands until `/voidcraftdev scenario stop`, which removes both ships, their pads and force-loads,
 the damage claims, and puts your game mode back.
+
+## Sandbox — the USS Cosco
+
+`/voidcraftdev scenario sandbox ship cosco`, and the sandbox's default — the capital flagship
+([`uss-cosco.md`](uss-cosco.md)): 266 × 156 × 523 blocks, 1,180,202 of them, 29 decks, two bridges
+each with all seven consoles, eight airlocks, 208 turbolift pads, and a target drone off her bow.
+Nobody is aboard once she is built.
+
+She takes a while. Her plan is made off the server thread while the survey finds room (about 15–20 s
+of one core), then she is streamed in at 16,384 blocks a tick, discovery authors her 28,640
+components and binds both bridges, the atmosphere mirror and both topologies catch up with her, and
+four damage controllers open every interior blast door through her Damage Control console's door key
+and put it on its automatic policy (so it shuts itself on a pressure hazard) before standing down.
+`/voidcraftdev scenario status` says which of those it is waiting on. The server needs heap for her
+(give it 6 GB) and a raised Valkyrien Skies `shipLoadDistance`, or her far end unloads.
+
+**Boarding.** Any of her eight airlocks: the four on her saucer rim (bow, port, starboard, aft; deck
+6), two on the secondary hull (deck 23) and one on each nacelle (deck 3). The briefing prints every
+boarding pad's coordinates. Walk onto a pad and that lock cycles you in; step into the lock and it
+cycles you through — the same keeper as the Endeavour's, minding all eight. Her airlocks are high on
+her hull; the scenario puts you in Creative, so fly up to one.
+
+**Where things are.** The main bridge is deck 1, atop the saucer; the battle bridge is deck 18, in the
+secondary hull. Each has Helm and Tactical facing the main viewscreen, the Captain and the viewscreen
+console behind them, Science and Damage Control to one side and Engineering to the other. Main
+engineering and the warp core are on deck 24. Stairwells join every deck; turbolifts ride between
+them. Her capital reactor cores run uncapped.
+
+**The drone** stands 90 m ahead of her foremost bow beam mount, level with it, on a floating pad; the
+briefing prints the `/voidcraftdev fire` line that makes it shoot back. For this run you — and only
+you — may damage either ship. `/voidcraftdev scenario stop` removes both ships, the pads, the drydock
+pylons under her, the force-loads and the claims.
 
 ## Fleet action — you against the corvettes
 

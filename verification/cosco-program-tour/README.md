@@ -28,7 +28,9 @@ Pads are set into her deck with `/setblock`. The waypoint is sent with the seate
 From the client's own `FEATURETOUR` lines:
 
 1. `/voidcraftdev scenario sandbox` with no ship opened the picker (`ScenarioPickerScreen`).
-2. Launch started the sandbox, and the server answered "Your ship: Endeavour".
+2. Choosing the Endeavour — the picker's second card, since the USS Cosco became its default — started
+   the sandbox, and the server answered "Your ship: Endeavour". (The runs recorded below predate the
+   Cosco joining the picker, when the Endeavour was its only and default card.)
 3. The turbolift panel on the bridge pad listed both pads.
 4. A ride to engineering landed the player on top of that pad, within 1 m of its centre and 0.6 m of its
    top.
@@ -73,7 +75,8 @@ NAV page, the autopilot en route and arriving, and the arrival under way. The fi
 
 ## What this does not prove
 
-- It does not cover the Cosco herself. Her generator is still being built. This tour runs on the
-  Endeavour, the picker's only ship so far, and the Cosco's own run will add her.
+- It does not cover the Cosco herself. This tour runs on the Endeavour; the Cosco's sandbox is proved
+  in-process by `./gradlew capitalScenarioTest` and has no live run yet
+  ([`docs/uss-cosco.md`](../../docs/uss-cosco.md)).
 - Rendering is llvmpipe under Xvfb: frame rate and shading are not a GPU's.
 - One rider, one client: a crowded lift is not exercised.

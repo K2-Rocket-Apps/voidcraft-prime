@@ -50,6 +50,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `scripts/client-smoke.sh` | development client starts under Xvfb without errors |
   | `scripts/torpedo-cascade-smoke.sh` | a real torpedo, fired through the Tactical station pipeline on four dedicated-server boots, breaches Issue #31's hull, isolates its forward power run, closes its blast door, and survives restarts — including one mid-cascade — with nothing lost or repeated ([ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md)) |
   | `scripts/gate-failure-experiments.sh` | every gate above still fails on a seeded defect |
+  | `./gradlew capitalScenarioTest` | not part of `build`: the `@Tag("capital")` in-process tests with a 4 GB heap — the million-block USS Cosco built, fitted and boarded through `scenario sandbox ship cosco` ([`docs/uss-cosco.md`](docs/uss-cosco.md)) |
 
   [`CONTRIBUTING.md`](CONTRIBUTING.md) documents each of these, the dependency-update flow, and troubleshooting. Never pass `--write-locks`, `--refresh-dependencies`, or `--write-verification-metadata` outside the deliberate update flow: those flags rewrite the state the gates exist to protect.
 - **Independent review by a separate agent context is the review bar, and it is
@@ -210,6 +211,15 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `scripts/combat-scenarios-live.sh <name> [--stop-restart]` is its live check against a real
   dedicated server and client; the in-process half is `DogfightScenarioIntegrationTest` and its two
   siblings, which run on every build.
+- `/voidcraftdev scenario sandbox ship cosco` builds the USS Cosco (Issue #279): the generated
+  million-block flagship — two bridges of seven consoles, eight airlocks the sandbox keeper minds, her
+  interior blast doors opened and put on their automatic policy by a scripted Damage Control crew that
+  then stands down, and a target drone off her bow. Her plan (`CoscoHull`) is made on a daemon thread
+  and kept; everything else is the streamed build of ADR-0069. She is the picker's default; scripts and
+  harnesses that want the Endeavour name her (`ship endeavour`).
+  See [`docs/uss-cosco.md`](docs/uss-cosco.md) (her decks, systems, measured flight, what is missing and
+  the live-run commands) and [`docs/quick-combat-scenarios.md`](docs/quick-combat-scenarios.md);
+  `./gradlew capitalScenarioTest` is her in-process end-to-end run.
 - `/voidcraftdev scenario shield-stress` fires two beam gunboats' volleys into a shielded target's
   one-emitter starboard and two-emitter port faces for two minutes and reports every shot in the
   shield system's own numbers (absorbed energy, collapse, charge against capacity); the run fails if

@@ -67,8 +67,10 @@ class SectionReadParityTest {
         ScenarioManager manager = new ScenarioManager(new ScenarioRegistry()
                 .register(new SandboxScenario()).register(new ScaleProbeScenario()), harness.systems, stage);
         harness.step(null);
-        manager.start(scenario, new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
-                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER), size));
+        ScenarioStartRequest request = new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER), size);
+        // The sandbox's own ship is named: its default is the million-block Cosco, a capital test's.
+        manager.start(scenario, "sandbox".equals(scenario) ? request.withShip(CommandShips.ENDEAVOUR.id()) : request);
         ScenarioRun run = manager.active().orElseThrow();
         harness.runUntil(manager, 12_000,
                 () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());

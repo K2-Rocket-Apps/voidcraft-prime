@@ -5,7 +5,8 @@
 #
 # Copies FeatureTour.java.txt into the client source tree for one run and takes it out again, and
 # films the run. Asserts from the client's own FEATURETOUR lines:
-#   - the bare /voidcraftdev scenario sandbox opened the picker, and Launch started the Endeavour;
+#   - the bare /voidcraftdev scenario sandbox opened the picker (the USS Cosco its default), and choosing
+#     the Endeavour, the second card, started her;
 #   - a turbolift panel listed both pads, and each ride landed the player on top of the other pad;
 #   - the Helm opened, its NAV page turned, and /helm goto moved her more than 20 m by autopilot.
 #   - a ride taken while she flies forward lands the held rider on the pad in her own frame.

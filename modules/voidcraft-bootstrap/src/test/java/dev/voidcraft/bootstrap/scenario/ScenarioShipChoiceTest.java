@@ -36,7 +36,9 @@ class ScenarioShipChoiceTest {
     void theCommandShipScenariosOfferTheirShipsAndTheFightsOfferNone() {
         ScenarioManager manager = manager(new ScenarioHarness());
 
-        assertEquals(List.of(CommandShips.ENDEAVOUR), manager.ships("sandbox"));
+        // The Cosco is the sandbox's default (SandboxCoscoIntegrationTest builds her end to end); the fleet
+        // still fights from the Endeavour alone.
+        assertEquals(List.of(CommandShips.COSCO, CommandShips.ENDEAVOUR), manager.ships("sandbox"));
         assertEquals(List.of(CommandShips.ENDEAVOUR), manager.ships("fleet"));
         assertEquals(List.of(), manager.ships("dogfight"));
         assertThrows(ScenarioException.class, () -> manager.ships("nowhere"));
@@ -48,10 +50,15 @@ class ScenarioShipChoiceTest {
         ScenarioManager manager = manager(harness);
         harness.step(null);
 
+        // Started and stopped before its first tick: nothing is planned or built.
         List<String> lines = manager.start("sandbox", request(Optional.empty()));
 
+        assertTrue(lines.stream().anyMatch(line -> line.startsWith("Your ship: USS Cosco")), lines.toString());
+        assertEquals(Optional.of("cosco"), manager.active().orElseThrow().context().request().ship());
+        manager.stop();
+
+        lines = manager.start("fleet", request(Optional.empty()));
         assertTrue(lines.stream().anyMatch(line -> line.startsWith("Your ship: Endeavour")), lines.toString());
-        assertEquals(Optional.of("endeavour"), manager.active().orElseThrow().context().request().ship());
         manager.stop();
     }
 
@@ -63,7 +70,7 @@ class ScenarioShipChoiceTest {
 
         ScenarioException unknown = assertThrows(ScenarioException.class,
                 () -> manager.start("sandbox", request(Optional.of("enterprise"))));
-        assertTrue(unknown.getMessage().contains("choose endeavour"), unknown.getMessage());
+        assertTrue(unknown.getMessage().contains("choose cosco or endeavour"), unknown.getMessage());
         ScenarioException none = assertThrows(ScenarioException.class,
                 () -> manager.start("dogfight", request(Optional.of("endeavour"))));
         assertTrue(none.getMessage().contains("no ship to choose"), none.getMessage());

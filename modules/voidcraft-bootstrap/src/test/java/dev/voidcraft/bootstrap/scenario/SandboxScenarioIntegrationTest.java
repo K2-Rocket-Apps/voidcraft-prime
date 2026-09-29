@@ -40,7 +40,8 @@ class SandboxScenarioIntegrationTest {
                 new ScenarioRegistry().register(new SandboxScenario()), harness.systems, stage);
         harness.step(null);
         manager.start("sandbox", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
-                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER)));
+                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER))
+                .withShip(CommandShips.ENDEAVOUR.id()));
         ScenarioRun run = manager.active().orElseThrow();
         harness.runUntil(manager, 6_000, () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());
         String transcript = String.join("\n", stage.announcements());

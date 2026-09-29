@@ -372,6 +372,22 @@ public final class ScriptedCrew {
     }
 
     /**
+     * Damage Control's door key: open or close one door, or hand it to its automatic policy — the
+     * press {@code /voidcraftdev door} makes, through the same station command.
+     *
+     * @param controller the Damage Control seat, holding its lease
+     * @param door the door
+     * @param command what to ask of it
+     * @return what the press came to
+     */
+    public CrewAction door(
+            CrewSeat controller, ComponentKey door, dev.voidcraft.model.atmosphere.DoorControlCommand command) {
+        String what = command.name().toLowerCase(java.util.Locale.ROOT) + " door component#" + door.value();
+        return submit(controller, what, StationCommandKinds.ATMOSPHERE_REQUEST_DOOR,
+                new CommandTarget.OnComponent(door), new CommandPayload.DoorControlPayload(command));
+    }
+
+    /**
      * Damage Control starts work on one of the server's repair work orders.
      *
      * @param controller the Damage Control crew member

@@ -1,0 +1,215 @@
+# The USS Cosco
+
+The USS Cosco (NCC-1797, [Issue #279](https://github.com/CrazyMan28/voidcraft-prime/issues/279)) is
+the capital flagship: an original ship in the Enterprise's idiom — a saucer, a neck, a secondary hull
+and two nacelles on pylons — at about a million blocks. The owner's brief was "absurdly large" and "do
+not downscale because it is difficult"; her size is the measured result of
+[ADR-0069](decisions/0069-streamed-capital-hulls-and-the-cosco-size.md) D6, not a guess.
+
+She is generated, not saved: `dev.voidcraft.bootstrap.scenario.cosco.CoscoHull` is a `HullSource` that
+paints any 16-cube section of her on demand from a plan (`CoscoLayout`) of a few numbers per feature,
+then lays the systems pass (`CoscoSystems`) over it. The same section always yields the same blocks.
+
+## Her numbers
+
+Everything here is counted from the generator's own output at `CoscoSpec.LENGTH = 520`; the tests
+named at the end hold her to it.
+
+| | |
+|---|---|
+| Size | **266 × 156 × 523** blocks (hull-relative x −133..132, y 1..156, z −172..350; her bow is +z) |
+| Blocks | **1,180,202**, in 1,334 occupied sections |
+| Mass | 1.198 × 10⁹ kg, weighed as Valkyrien Skies 2.4.11 weighs each block (1,000 kg a Voidcraft block) |
+| Centre of mass | (−0.1, 101.4, 120.8), hull-relative: under the saucer, far forward of and above the keel |
+| Plan | 29 decks, 2,310 rooms, 30 pressure zones, 11 stairwells, 8 airlocks, 15 turbolift banks |
+| Components | **28,640** discovered from her blocks, 23,594 of them conduit |
+| Planning time | about 15–18 s on the development host (4 CPUs), off the server thread (see below) |
+
+## Decks
+
+Deck 1 is the top of the saucer; deck 29 is the keel. Decks are five blocks apart (four of air over a
+floor).
+
+| Deck | Floor y | Hull parts | What is there |
+|---:|---:|---|---|
+| 1 | 142 | bridge module, nacelles | **Main bridge** (all seven consoles, main viewscreen), captain's ready room, observation and conference room; nacelle engine rooms and their life support |
+| 2–3 | 137, 132 | saucer, nacelles | science labs, offices, briefing rooms, officers' and captain's quarters; saucer life-support and environmental rooms; nacelle warp-coil rooms and the nacelle airlocks (deck 3) |
+| 4–5 | 127, 122 | saucer, nacelles | crew quarters, gymnasiums, stores, damage-control workshops and spare-parts stores; impulse engineering (deck 4); sickbay, mess hall, transporter rooms, escape pods (deck 5) |
+| 6 | 117 | saucer | saucer reactor plants, shield generator rooms, forward torpedo rooms, stellar cartography, arboretums, observation lounges; the **four rim airlocks** (bow, port, starboard, aft) |
+| 7 | 112 | saucer | computer core, offices, labs, quarters |
+| 8 | 107 | saucer, neck | the saucer's lowest deck, where the neck meets it |
+| 9–16 | 102–67 | neck | turbolift banks, stairs, conduit cross-ties, quarters, lounges and briefing rooms |
+| 17 | 62 | secondary hull, neck | secondary-hull frame life support, workshops |
+| 18 | 57 | secondary hull | **Battle bridge** (all seven consoles), aft torpedo room |
+| 19–20 | 52, 47 | secondary hull | quarters, labs, stores, workshops |
+| 21 | 42 | secondary hull | **main shuttle bay** (great door aft), quarters |
+| 22 | 37 | secondary hull | quarters, stores |
+| 23 | 32 | secondary hull | reactor plant, deflector control, shield generator room, escape pods; the **two secondary-hull airlocks** |
+| 24 | 27 | secondary hull | **main engineering**: the reactor plant and the warp core |
+| 25–28 | 22–7 | secondary hull | quarters, stores, cargo holds |
+| 29 | 2 | secondary hull | keel lift-engine rooms |
+
+Stairwells join every deck, so she is walkable without turbolifts (`CoscoWalkabilityTest`); 208
+turbolift pads in 15 banks ride between them.
+
+## Her systems
+
+The systems pass puts a real system block in every cell the plan reserved and grows one power grid
+through her structure to every one of them.
+
+- **Power.** 64 capital reactor cores (4,096 W each, 262,144 W in all): four plants of four, and a
+  48-core warp core, four levels of twelve round a lit column in main engineering. One ship-wide grid
+  of conduit, grown outward from the plants a batch of terminals at a time along her walls, decks and
+  ribs (never her outer skin), reaches every powered block and both leaves of every door. Capital
+  cores are coolable flat out (ADR-0070), so nothing caps them.
+- **Propulsion.** 718 capital lift engines in a grid under her decks (#268 weight support), 220 capital
+  main-class engines — 54 main, 58 retro, 70 lateral and 38 dorsal — and 373 capital manoeuvring
+  thrusters at her bow shoulders and nacelle tails for yaw.
+- **Weapons.** 87 capital beam mounts on the saucer rim and rings, the secondary hull and the pylons
+  (standing in for phaser arrays, which have not merged); six capital torpedo tubes, each with its own
+  two capital magazines; 106 point-defense mounts, 13 of them capital.
+- **Shields.** 42 capital emitters, at least four on every face of her field, across at least three
+  pressure zones each.
+- **Sensors.** Three capital search arrays and three capital survey arrays, the deflector's below its
+  dish.
+- **Life.** 60 capital life-support units across her 30 zones, and 60 capital artificial-gravity
+  generators (ADR-0079; the capital class reaches twice as far for four times the watts).
+- **Bridges.** Two, each with all seven consoles — Helm, Tactical, Captain, Science, Damage Control,
+  Engineering and the viewscreen console — and a main viewscreen; seven hull cameras.
+- **Doors.** 3,069 doors: 3,037 blast doors — 2,749 wherever a corridor crosses a pressure-zone
+  bulkhead, and the leaves of the shuttle bay's and hangars' great doors — and the 32 pressure doors of
+  her eight airlocks. A blast door is placed only where the corridor carries on through it inside the
+  same zone: where a corridor runs into her curving skin, the bulkhead stays solid.
+
+## Flying her
+
+Computed by the game's own `ControlAllocator` at its production sweep cap, over the actuators the
+production rules author from her blocks, with her Valkyrien Skies mass, centre of mass and moment of
+inertia (`CoscoPropulsionTest`):
+
+| Axis | Delivered, with her weight held up |
+|---|---|
+| Lift, balanced over her centre of mass | 2.2 g |
+| Fore / aft | 2.0 / 2.1 m/s² |
+| Port / starboard | about 1.5 m/s² |
+| Down, on thrust alone | ≥ 0.5 m/s² |
+| Pitch / yaw / roll | 0.069 / 0.0065 / 0.127 rad/s² |
+
+Yaw is her weakest axis by an order of magnitude: a ship 523 m long and 266 m wide turns slowly.
+
+## Commanding her: `scenario sandbox ship cosco`
+
+`/voidcraftdev scenario sandbox ship cosco` builds her beside you, crewless, with a target drone off
+her bow ([`quick-combat-scenarios.md`](quick-combat-scenarios.md), "Sandbox — the USS Cosco"). The
+picker offers her **first, as the default**, with the Endeavour second: `SandboxCoscoIntegrationTest`
+builds, fits and boards her end to end in-process, which was the condition for making her the default.
+The server console's bare `scenario sandbox` gets her too. She takes minutes to build on a live server
+and needs a server with room for her (below); `scenario sandbox ship endeavour` is the ship that starts
+in seconds.
+
+What the run does, in order:
+
+1. **Plans her off the server thread.** The first step starts `new CoscoHull(520)` on a daemon thread
+   (`voidcraft-cosco-plan`) while the survey looks for room; the server thread only polls the future.
+   The plan is a pure function of her length, touches no world state and is immutable once made; it
+   reaches the server thread through the future's completion, and every block is then committed on
+   the server thread. It is kept, so a second run on the same server starts streaming at once; a
+   failed plan is forgotten and made again. The wait is watched in wall-clock time (ten minutes),
+   because the planner does not run on the server's clock.
+2. **Finds room**: an arena of 311 × 686 blocks and 175 high (her silhouette with a 24-block margin, and
+   the drone's line off her bow).
+3. **Lays a keel pad and raises drydock pylons**: packed-ice columns under her saucer and keel
+   (`CoscoHull.supportColumns`), because her centre of mass is far forward of her keel.
+4. **Streams her in** through `ScenarioBuild.streamedShip`: her whole shipyard footprint is
+   force-loaded in slices, and her 1,334 sections are committed keel-up as plans of up to 4,096
+   blocks, at most 16,384 blocks a tick (`-Dvoidcraft.scenario.buildMutationsPerTick`).
+5. **Waits for discovery** to author every one of her 28,640 components and to bind a console of every
+   role.
+6. **Waits for the atmosphere mirror** to classify her and for her compartment and power topologies to
+   publish.
+7. **Opens her interior doors.** Four damage controllers sit at her Damage Control console and, through
+   its own door key (the command `/voidcraftdev door` sends), open every interior blast door and hand it
+   to its automatic policy, so it shuts itself on a pressure hazard; then they stand down. Her airlocks'
+   pressure doors and her great hangar doors stay shut.
+8. **Places the drone** 90 m ahead of her foremost bow beam mount, level with it, on a floating pad.
+9. **Grants you, and only you, damage claims** on her and the drone for this run.
+10. **Finds her eight airlock controllers** and briefs you: every airlock's boarding pad, both bridges,
+    the turbolifts, and the command that makes the drone shoot back.
+
+In-process (`SandboxCoscoIntegrationTest`, the fake Ship API adapter, one JVM with a 4 GB heap on the
+4-CPU development host) the whole run reached RUNNING after **1,702 ticks and 90 s of wall time**:
+streaming 21 s (344 plans over 64 ticks; commit p50 2.7 ms, p95 8.0 ms, max 36 ms a plan), discovery
+36 s, the mirror and both topologies 29 s (compartments 7,327 regions of tier S's 8,192; power graph
+50,125 of tier L's 65,536), and the doors 3 s — all 2,749 opened and put on automatic in 5,562 presses.
+Her plan took 11–18 s of one core. These are in-process times: they say nothing about a live server's
+tick, which is what ADR-0069 D6 still has to measure.
+
+Then she is yours until `/voidcraftdev scenario stop`, which removes both ships, the pads, the pylons,
+the force-loads and the claims. The keeper minds all eight airlocks: walk onto any boarding pad and
+that lock cycles you in; step into the lock and it cycles you through.
+
+### Running her live
+
+She has not yet been run on a live server; these are the commands a live run should use. The server
+needs heap for a million-block ship (ADR-0069 measured 2.6 GB for the 1M probe; give it 6 GB), and
+Valkyrien Skies' `shipLoadDistance` (128 m by default) is shorter than she is — raise it in the server's
+Valkyrien Skies config, as `scripts/combat-scenario-smoke.sh` does, or her far end unloads. The mod
+never edits Valkyrien Skies' configuration.
+
+```
+# run/config/valkyrienskies/vs-core-server.toml: shipLoadDistance = 640.0, shipUnloadDistance = 720.0
+./gradlew runServer -Dvoidcraft.devCommands=true -Dvoidcraft.runHeap=6G
+# in game, as an operator (permission level 4), standing somewhere with open sky:
+/voidcraftdev scenario sandbox ship cosco
+/voidcraftdev scenario status                                    # the step, and what it waits on
+/voidcraftdev inspect component <ship> voidcraft:atmosphere/door # every door, open or shut
+/voidcraftdev inspect power <ship>                               # one network, 262,144 W
+/voidcraftdev inspect atmosphere <ship>                          # her rooms, zones and gas
+/voidcraftdev inspect airlock <ship>                             # her eight locks
+/voidcraftdev helm <ship> up                                     # lift, with the hover assist armed
+/voidcraftdev inspect flight <ship>                              # the whole flight chain
+/voidcraftdev helm <ship> stop
+/voidcraftdev scenario stop
+```
+
+`scripts/cosco-scale-probe.sh` is the live measurement harness for a hull of her silhouette; a live
+tour of the real Cosco would drive the sandbox above with the same measurements.
+
+## What proves it
+
+On every `./gradlew build` (the `cosco` package's static tests run the production discovery catalog,
+registry, power network and allocation, magazine association and control allocator over her emitted
+blocks):
+
+| Test | What it holds her to |
+|---|---|
+| `CoscoHullDimensionsTest` | 900k–1.2M blocks, her extents, deck count, palette, skin and liner layers |
+| `CoscoSilhouetteTest` | her silhouette: saucer, neck, secondary hull, nacelles, pylons |
+| `CoscoLetteringTest` | her name and registry on the hull |
+| `CoscoZonesTest` | every pressure zone has life support standing in its air |
+| `CoscoWalkabilityTest` | a player walks from every airlock to every room, console and lift pad without turbolifts |
+| `CoscoSystemsReservationTest` | every reserved cell holds its system block; two bridges of seven consoles; the warp core |
+| `CoscoComponentTypesTest` | what the sandbox waits for is exactly what production discovery authors from her |
+| `CoscoPowerTest` | one network; every powered block and door leaf touches it; every load at once, nothing shed |
+| `CoscoPropulsionTest` | the table under "Flying her" |
+| `CoscoShieldsTest` | at least four capital emitters on every face, across at least three zones |
+| `CoscoMagazineAssociationTest` | each tube fed by exactly its own two magazines, unambiguously |
+| `CoscoBuildScenarioTest` | a 200-long Cosco streamed, discovered and settled in-process |
+
+In its own task, `./gradlew capitalScenarioTest` (4 GB heap, `@Tag("capital")`):
+`SandboxCoscoIntegrationTest` runs `scenario sandbox ship cosco` end to end in-process, at her full
+size.
+
+## What she does not have yet
+
+- **Phaser arrays.** Her arrays are capital beam mounts (an 8° arc each) until phasers merge; a
+  line-of-fire coverage test over a sphere of bearings (`CoscoLineOfFireTest`) waits for them.
+- **A/B buses and no single point of failure.** Her grid is one network grown from four plants and the
+  warp core. The plan's split buses, normally-open cross-ties and the zone-and-plant removal sweep
+  (`CoscoSinglePointOfFailureTest`) are not built.
+- **Spinal mount, missile racks, EWAR, tractor emitters and docking clamps**: none are placed.
+- **Stocked workshops.** Her damage-control workshops and spare-parts stores are rooms; nothing stocks
+  them with the Issue #33 repair items.
+- **The fleet scenario** still offers only the Endeavour.
+- **A live run.** Everything above is measured in-process or statically; the binding check of
+  ADR-0069 D6 — a live build, tour and flight of the fitted Cosco — has not been made.

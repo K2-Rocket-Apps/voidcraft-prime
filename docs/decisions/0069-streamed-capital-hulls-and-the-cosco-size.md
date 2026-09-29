@@ -12,7 +12,8 @@
   [ADR-0058](0058-one-command-combat-scenarios.md) (scenario builds).
 - **Verification:** `HullSourceTest`, `SectionReadParityTest`, `SectionReadDiscoveryTest`,
   `ScaleProbeScenarioTest`, `CoscoBuildScenarioTest` and the `cosco` package's static tests on every
-  `./gradlew build`; `scripts/cosco-scale-probe.sh` live (the numbers below).
+  `./gradlew build`; `SandboxCoscoIntegrationTest` in `./gradlew capitalScenarioTest` (D7);
+  `scripts/cosco-scale-probe.sh` live (the numbers below).
 
 ## Context
 
@@ -98,8 +99,8 @@ acceleration and stop time are not in this record**: they were not captured in t
 was written from, and are not claimed.
 
 **Decision.** The Cosco is sized for about a million blocks: `CoscoSpec.LENGTH = 520`, which the
-generator turns into **1,179,928 blocks, 266 × 156 × 523**, 29 decks (`CoscoHullDimensionsTest` counts
-her own output and holds her to 900k–1.2M). She is denser than the probe — real decks and rooms
+generator turns into **1,180,202 blocks, 266 × 156 × 523**, 29 decks, once the systems pass has fitted
+her (`CoscoHullDimensionsTest` counts her own output and holds her to 900k–1.2M). She is denser than the probe — real decks and rooms
 rather than a grid — so the same block budget is a shorter ship.
 
 **Why provisional.** She is 11% more blocks than the probe that was measured, and once the systems
@@ -113,6 +114,44 @@ number to lower.
 measurements (a full-height rim band, a bridge module, an impulse deck, a blunter secondary hull), so
 the probe was refitted: `lengthFor` is now blocks ≈ 216k × (length / 300)^2.61, and `scaleprobe 1000`
 builds about 540 long and a million blocks again.
+
+### D7. The Cosco is a sandbox ship, and the picker's default
+
+`scenario sandbox` offers `cosco` ("USS Cosco") first and `endeavour` second (ADR-0074), and a bare
+start — a player's picker, the server console — gets the Cosco. The condition set for making her the
+default was that the sandbox can build and fit her end to end in-process, and
+`SandboxCoscoIntegrationTest` (`./gradlew capitalScenarioTest`, `@Tag("capital")`, a 4 GB heap, not part
+of `build`) does: every one of her 1,180,202 blocks is committed exactly as emitted, discovery authors
+exactly the 28,640 components her blocks declare and binds both bridges, the mirror and both
+topologies publish, every interior door is opened and put on automatic, every magazine feeds its own
+tube, and a player walking onto an airlock's boarding pad is cycled in. In-process it reaches RUNNING
+after 1,702 ticks, 90 s of wall time, on the 4-CPU development host.
+
+- **Her plan is made off the server thread.** `CoscoSandbox.plan()` runs `new CoscoHull(520)` on a
+  daemon thread and keeps the future for the server's life; the server thread only polls it, and a
+  failed plan is forgotten and retried on the next run. The plan is a pure function of her length —
+  it reads no world or registry state — and immutable once its constructor returns, and it reaches the
+  server thread through the future's completion; every world mutation is the server thread's own
+  streamed block commit. A stopped run leaves the plan to finish and be kept; nothing is cancelled
+  because nothing it holds is the run's. The wait has a wall-clock watchdog (ten minutes), because the
+  planner does not run on the server's clock.
+- **Her doors are opened by crew, not by the generator.** A blast door is discovered shut. Four
+  scripted damage controllers open each interior door through Damage Control's door key and then hand
+  it to its automatic policy — at most eight presses a seat a tick (`StationPolicy.standard()`), inside
+  the 32 bulkhead actions a ship may stage a tick (`DecompressionTuning`) — and stand down. A door is
+  generated only where the corridor carries on through it inside the same zone, so none separates
+  nothing (two did before, and could not take the automatic policy).
+- **The airlock keeper minds a list of locks.** The Endeavour's one lock keeps its exact boxes; the
+  Cosco's eight are given the same boxes turned into each lock's own frame (`AirlockModule.frameOf`).
+- **The in-process stand-ins had to scale too.** The fake adapter keeps a ship's extent between block
+  changes, and the scenario harness counts blocks through `occupiedBlockCountOf` and binds consoles from
+  the ship's own blocks: sampling the whole extent, which a capital hull's is too large for, had
+  silently answered zero, so a large ship was never recentred and never had its consoles bound. The
+  harness now also registers turbolift and gravity-generator discovery, as the bootstrap does.
+
+**Not established here.** A live run of `scenario sandbox ship cosco`: its tick cost, heap, reload and
+flight are D6's open measurements, and `docs/uss-cosco.md` lists the commands. The fleet scenario still
+offers only the Endeavour.
 
 ## Consequences
 

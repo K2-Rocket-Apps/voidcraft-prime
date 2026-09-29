@@ -139,8 +139,10 @@ public final class FeatureTour {
             waitTicks = 20;
             return;
         }
-        LOGGER.info("{} PICKER launch (button 0, the default ship)", TAG);
-        client.gameMode.handleInventoryButtonClick(client.player.containerMenu.containerId, 0);
+        // The sandbox offers the USS Cosco first (the default) and the Endeavour second; this tour rides
+        // the Endeavour's turbolifts and flies her Helm, so it chooses her: button 1.
+        LOGGER.info("{} PICKER launch (button 1, the Endeavour; the USS Cosco is the default)", TAG);
+        client.gameMode.handleInventoryButtonClick(client.player.containerMenu.containerId, 1);
         phase = Phase.FIND;
         waitTicks = 200;
     }

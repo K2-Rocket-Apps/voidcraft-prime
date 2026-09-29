@@ -48,6 +48,7 @@ and runs all of the checks below. CI runs exactly this and nothing more.
 | `./gradlew checkForceEvidence` | the committed Issue #11 force/torque/backend evidence still satisfies its acceptance criteria |
 | `./gradlew writeResolutionManifest` | records server/client classpaths with SHA-256 |
 | `./gradlew :voidcraft-build-tools:jacocoTestCoverageVerification` | coverage floor on the build tooling |
+| `./gradlew capitalScenarioTest` | *not part of `build`*: the `@Tag("capital")` tests, in a JVM of their own with a 4 GB heap — today `SandboxCoscoIntegrationTest`, the million-block USS Cosco streamed, fitted and boarded in-process ([`docs/uss-cosco.md`](docs/uss-cosco.md)); `./gradlew test` excludes the tag |
 
 Reports land under `build/reports/` and `build/subprojects/<module>/reports/`. CI
 retains them as artifacts for 14 days.

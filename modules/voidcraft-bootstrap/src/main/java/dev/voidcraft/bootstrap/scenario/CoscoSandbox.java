@@ -1,0 +1,498 @@
+package dev.voidcraft.bootstrap.scenario;
+
+import dev.voidcraft.bootstrap.scenario.cosco.AirlockModule;
+import dev.voidcraft.bootstrap.scenario.cosco.CoscoBlocks;
+import dev.voidcraft.bootstrap.scenario.cosco.CoscoHull;
+import dev.voidcraft.bootstrap.scenario.cosco.CoscoLayout;
+import dev.voidcraft.bootstrap.scenario.cosco.CoscoShape;
+import dev.voidcraft.bootstrap.scenario.cosco.CoscoSpec;
+import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.atmosphere.DoorExtension;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.atmosphere.DoorControlCommand;
+import dev.voidcraft.model.atmosphere.DoorControlMode;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.station.StationPolicy;
+import dev.voidcraft.model.station.StationRoles;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * {@code /voidcraftdev scenario sandbox ship cosco}: the USS Cosco (Issue #279) — every console on both
+ * her bridges and nobody at any of them, her interior blast doors open and on their automatic policy,
+ * and a shielded target drone off her bow — for a player to board, walk, fly and fight by hand.
+ *
+ * <p><b>Her plan is made off the server thread.</b> Planning her ({@link CoscoHull}) takes seconds, so
+ * the run starts it on a daemon thread the moment it begins, while the survey looks for room, and the
+ * server thread only polls the future. The plan is a pure function of her design length and immutable
+ * once made; it touches no world state, and it reaches the server thread through the future's
+ * completion. Every block she is made of is then committed on the server thread through
+ * {@link ScenarioBuild#streamedShip}, a bounded number a tick. The plan is kept for the next run, so a
+ * second {@code sandbox ship cosco} on the same server starts streaming at once; a failed plan is
+ * forgotten and made again on the next run.
+ *
+ * <p><b>Nobody is aboard.</b> For the moment it takes, four damage controllers sit at her Damage
+ * Control console, open every interior blast door through the console's own door key and hand each to
+ * its automatic policy — so a door shuts itself on a pressure hazard and otherwise stays open for a
+ * player to walk through — and then stand down. Her airlocks' pressure doors and her great hangar doors
+ * are left as they were built: shut. Her capital reactor cores are coolable flat out (ADR-0070), so
+ * nobody caps them.
+ *
+ * <p><b>Boarding.</b> The keeper ({@link SandboxScenario.Keeper}) minds all eight of her airlocks the
+ * way the Endeavour's keeper minds her one: walk up to an outer door and that lock cycles you in.
+ */
+final class CoscoSandbox {
+
+    static final String COSCO = "USS Cosco";
+
+    /** Metres from her bow beam mount to the drone's face: inside a capital beam's 192 cells. */
+    static final int DRONE_RANGE = 90;
+
+    /** Room left round her in the arena. */
+    static final int ARENA_MARGIN = 24;
+
+    /** How many damage controllers open her doors, each with the station's own submission budget. */
+    static final int DOOR_CREW = 4;
+
+    /** How long a door press may go unanswered before it is pressed again. */
+    static final int DOOR_RETRY_TICKS = 40;
+
+    /** How long the doors may make no progress before the rest are reported shut and left. */
+    static final int DOOR_STALL_TICKS = 600;
+
+    /** The longest her plan may take, in wall-clock time: the planner is off the server's clock. */
+    static final long PLAN_LIMIT_MILLIS = 10L * 60L * 1_000L;
+
+    private static final AtomicReference<CompletableFuture<CoscoHull>> PLAN = new AtomicReference<>();
+
+    private CoscoSandbox() {
+    }
+
+    /**
+     * Her plan: started on a daemon thread the first time it is asked for, then kept. A plan that failed
+     * is replaced by a fresh attempt.
+     *
+     * @return the plan, done or in progress
+     */
+    static CompletableFuture<CoscoHull> plan() {
+        while (true) {
+            CompletableFuture<CoscoHull> current = PLAN.get();
+            if (current != null && !current.isCompletedExceptionally()) {
+                return current;
+            }
+            CompletableFuture<CoscoHull> next = new CompletableFuture<>();
+            if (PLAN.compareAndSet(current, next)) {
+                Thread planner = new Thread(() -> {
+                    try {
+                        next.complete(new CoscoHull(CoscoSpec.LENGTH));
+                    } catch (RuntimeException | Error failed) {
+                        next.completeExceptionally(failed);
+                    }
+                }, "voidcraft-cosco-plan");
+                planner.setDaemon(true);
+                planner.start();
+                return next;
+            }
+        }
+    }
+
+    /**
+     * The room she needs: her silhouette's bounds with a margin, and the drone's line off her bow.
+     *
+     * @return the arena
+     */
+    static ArenaPlan arena() {
+        BlockRegion b = new CoscoShape(CoscoSpec.LENGTH).bounds();
+        return new ArenaPlan(b.min().x() - ARENA_MARGIN, b.max().x() + ARENA_MARGIN, b.min().z() - ARENA_MARGIN,
+                b.max().z() + DRONE_RANGE + 2 * ARENA_MARGIN, Math.min(ArenaPlan.MAX_HEIGHT, b.max().y() + 16));
+    }
+
+    /**
+     * What discovery must author before she counts as fitted: every component her blocks declare, and
+     * a bound console of every role.
+     *
+     * @param hull her plan
+     * @return the promise
+     */
+    static ScenarioBuild.Fitted fitted(CoscoHull hull) {
+        Map<ComponentTypeId, Integer> components = new LinkedHashMap<>();
+        hull.componentCounts().forEach((type, count) -> components.put(type, Math.toIntExact(count)));
+        return new ScenarioBuild.Fitted(components, List.of(StationRoles.HELM, StationRoles.TACTICAL,
+                StationRoles.ENGINEERING, StationRoles.SCIENCE, StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL,
+                StationRoles.VIEWSCREEN));
+    }
+
+    /**
+     * The Cosco sandbox's steps.
+     *
+     * @param run the run
+     * @return the steps
+     */
+    static List<ScenarioStep> script(ScenarioRun run) {
+        CrewedShip cosco = new CrewedShip(COSCO);
+        CoscoHull[] hull = new CoscoHull[1];
+        SandboxScenario.Keeper[] keeper = new SandboxScenario.Keeper[1];
+        run.monitor(CombatSteps.narrator(cosco));
+        run.monitor(r -> {
+            if (keeper[0] != null) {
+                keeper[0].observe(r);
+            }
+        });
+        List<ScenarioStep> steps = new ArrayList<>();
+        long[] planStarted = new long[1];
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "cosco-plan-start", "start planning the USS Cosco",
+                r -> {
+                    planStarted[0] = System.currentTimeMillis();
+                    plan();
+                }));
+        steps.add(ScenarioBuild.survey());
+        steps.add(new ScenarioStep("cosco-plan", "the USS Cosco's plan, made off the server thread",
+                ScenarioLifecycle.SETUP, 1_200, r -> { },
+                r -> planned(r, hull, keeper, planStarted[0]),
+                r -> "her plan is still being made after "
+                        + (System.currentTimeMillis() - planStarted[0]) / 1_000 + " s", true));
+        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "cosco-pad", r -> {
+            BlockCell at = r.context().requireSite().cell(0, 1, 0);
+            int keel = (int) Math.round(0.22 * CoscoSpec.LENGTH);
+            return BlockRegion.between(new BlockCell(at.x() - 6, at.y() - 1, at.z() - keel),
+                    new BlockCell(at.x() + 6, at.y() - 1, at.z() + keel));
+        }));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "cosco-pylons", "raise her drydock pylons",
+                r -> pylons(r, hull[0])).asStaging());
+        steps.addAll(ScenarioBuild.streamedShip(ScenarioLifecycle.SETUP, COSCO,
+                r -> r.context().requireSite().cell(0, 1, 0), (r, ship) -> ship.plateCentre(), (r, ship) -> hull[0],
+                r -> fitted(hull[0])));
+        steps.add(settle());
+        steps.add(doors(hull));
+        steps.addAll(drone(hull));
+        steps.add(SandboxScenario.claims(COSCO));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "airlock-keeper", "find her airlock controllers",
+                r -> keeper[0].locate(r, cosco)));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "briefing", "tell the player where everything is",
+                r -> briefing(r, hull[0])));
+        steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "yours", "you to fly and fight the USS Cosco",
+                SandboxScenario.HOLD_TICKS + 1, held -> { },
+                held -> held.stepElapsedTicks() >= SandboxScenario.HOLD_TICKS ? StepOutcome.goTo("yours")
+                        : StepOutcome.CONTINUE,
+                held -> "the USS Cosco is yours; /voidcraftdev scenario stop takes her away"));
+        return steps;
+    }
+
+    private static StepOutcome planned(ScenarioRun run, CoscoHull[] hull, SandboxScenario.Keeper[] keeper,
+            long started) {
+        CompletableFuture<CoscoHull> plan = plan();
+        if (!plan.isDone()) {
+            if (System.currentTimeMillis() - started > PLAN_LIMIT_MILLIS) {
+                return StepOutcome.fail("her plan took more than " + PLAN_LIMIT_MILLIS / 1_000 + " s");
+            }
+            // The planner is working; the server's clock is not what it runs on.
+            return StepOutcome.PROGRESS;
+        }
+        try {
+            hull[0] = plan.join();
+        } catch (RuntimeException failed) {
+            Throwable cause = failed.getCause() == null ? failed : failed.getCause();
+            return StepOutcome.fail("her plan failed: " + cause);
+        }
+        List<SandboxScenario.AirlockSite> sites = new ArrayList<>();
+        for (AirlockModule lock : hull[0].layout().airlocks()) {
+            sites.add(new SandboxScenario.AirlockSite(lock.name(), lock.controller(), p -> zoneOf(lock, p)));
+        }
+        keeper[0] = new SandboxScenario.Keeper(COSCO, sites);
+        BlockRegion b = hull[0].bounds();
+        run.beat(String.format(Locale.ROOT, "USS Cosco planned in %.1f s: %d blocks, %d x %d x %d, %d decks, %d"
+                        + " components", (System.currentTimeMillis() - started) / 1_000.0, hull[0].blockCount(),
+                b.max().x() - b.min().x() + 1, b.max().y() - b.min().y() + 1, b.max().z() - b.min().z() + 1,
+                hull[0].layout().decks().size(),
+                hull[0].componentCounts().values().stream().mapToLong(Long::longValue).sum()));
+        return StepOutcome.DONE;
+    }
+
+    /**
+     * Where a hull-relative position stands about one of her airlocks, with the Endeavour's boxes
+     * turned into the lock's own frame: the outer doorway and the boarding pad beyond it are outside,
+     * the lock's four columns are the lock, and the inner doorway and the corridor inside it are inside.
+     */
+    static SandboxScenario.Zone zoneOf(AirlockModule lock, ModelPoint hull) {
+        double[] f = lock.frameOf(hull.x(), hull.y(), hull.z());
+        double u = f[0];
+        double v = f[1];
+        double w = f[2];
+        if (u >= -2.5 && u < -0.5 && v >= -0.5 && v < 1.5 && w >= -0.5 && w < 2.0) {
+            return SandboxScenario.Zone.LOCK;
+        }
+        if (u >= -0.5 && u < 4.5 && v >= -1.5 && v < 1.5 && w >= -1.5 && w < 2.5) {
+            return SandboxScenario.Zone.OUTSIDE;
+        }
+        if (u >= -5.5 && u < -2.5 && v >= -1.5 && v < 1.5 && w >= -0.5 && w < 2.5) {
+            return SandboxScenario.Zone.INSIDE;
+        }
+        return SandboxScenario.Zone.ELSEWHERE;
+    }
+
+    /** Raises her drydock pylons: world columns under her saucer and keel, from the pad to her plating. */
+    private static void pylons(ScenarioRun run, CoscoHull hull) {
+        ScenarioContext ctx = run.context();
+        BlockCell origin = ctx.requireSite().cell(0, 1, 0);
+        int laid = 0;
+        for (CoscoHull.SupportColumn column : hull.supportColumns()) {
+            int top = origin.y() + column.top().y();
+            if (top < origin.y()) {
+                continue;
+            }
+            BlockCell at = new BlockCell(origin.x() + column.top().x(), 0, origin.z() + column.top().z());
+            BlockRegion region = BlockRegion.between(new BlockCell(at.x(), origin.y(), at.z()),
+                    new BlockCell(at.x(), top, at.z()));
+            try {
+                var pad = ctx.stage().layPad(ctx.dimension(), region, ScenarioBuild.PAD_BLOCK);
+                ctx.resources().hold("pylon " + region.min() + ".." + region.max(), () -> ctx.stage().removePad(pad));
+                laid++;
+            } catch (dev.voidcraft.application.scenario.ScenarioStageException refused) {
+                throw new ScenarioException(refused.getMessage());
+            }
+        }
+        run.note(laid + " drydock pylons raised under her saucer and keel");
+    }
+
+    /** Discovery, the atmosphere mirror and her compartment topology have all caught up with her. */
+    private static ScenarioStep settle() {
+        String[] last = new String[1];
+        return new ScenarioStep("cosco-settle", "the atmosphere mirror and compartment topology to catch up with her",
+                ScenarioLifecycle.SETUP, 2_400, r -> { },
+                r -> {
+                    ScenarioContext ctx = r.context();
+                    ShipKey ship = ctx.ship(COSCO).key();
+                    ShipBuildProgress build = ctx.systems().build();
+                    ShipBuildProgress.Topology compartments = build.compartments(ship);
+                    ShipBuildProgress.Topology power = build.power(ship);
+                    String snapshot = build.discoveryPendingCells(ship) + "/" + build.atmospherePendingCells(ship)
+                            + "/" + build.atmosphereWholeShipPending(ship) + "/" + compartments + "/" + power;
+                    if (build.discoveryPendingCells(ship) == 0 && build.atmospherePendingCells(ship) == 0
+                            && !build.atmosphereWholeShipPending(ship) && compartments.current() && power.current()) {
+                        r.beat(COSCO + " settled: compartments " + compartments + ", power " + power);
+                        return StepOutcome.DONE;
+                    }
+                    boolean moved = !snapshot.equals(last[0]);
+                    last[0] = snapshot;
+                    return moved ? StepOutcome.PROGRESS : StepOutcome.CONTINUE;
+                },
+                r -> "last readings (discovery/atmosphere/whole-ship/compartments/power) " + last[0], true)
+                .asStaging();
+    }
+
+    /**
+     * Opens every interior blast door through her Damage Control console's door key and hands each to
+     * its automatic policy, then stands the damage controllers down.
+     */
+    private static ScenarioStep doors(CoscoHull[] hull) {
+        DoorWork work = new DoorWork();
+        return new ScenarioStep("cosco-doors", "her damage controllers to open every interior door",
+                ScenarioLifecycle.SETUP, DOOR_STALL_TICKS + 200,
+                r -> work.start(r, hull[0]),
+                r -> work.poll(r),
+                r -> work.describe(), true).asStaging();
+    }
+
+    /** The door step's state: who is pressing, which doors are left, and what each was last asked. */
+    private static final class DoorWork {
+        private final List<CrewSeat> crew = new ArrayList<>();
+        private final List<ComponentKey> doors = new ArrayList<>();
+        private final Map<ComponentKey, Long> pressed = new HashMap<>();
+        private final Map<ComponentKey, CrewAction> answered = new HashMap<>();
+        private int done;
+        private long lastProgress;
+        private int presses;
+
+        void start(ScenarioRun run, CoscoHull hull) {
+            ScenarioContext ctx = run.context();
+            ScenarioShip ship = ctx.ship(COSCO);
+            List<BlockCell> shut = new ArrayList<>();
+            for (AirlockModule lock : hull.layout().airlocks()) {
+                shut.addAll(lock.outerDoor());
+                shut.addAll(lock.innerDoor());
+            }
+            List<BlockRegion> great = hull.layout().hullDoors();
+            for (ComponentRecord record : new ScenarioReadouts(ctx.systems()).components(ship.key(),
+                    AtmosphereTypes.DOOR)) {
+                BlockCell c = record.placement().cell();
+                BlockCell h = new BlockCell(c.x() - ship.hullOrigin().x(), c.y() - ship.hullOrigin().y(),
+                        c.z() - ship.hullOrigin().z());
+                if (shut.contains(h) || great.stream().anyMatch(region -> region.contains(h))) {
+                    continue;
+                }
+                doors.add(record.key());
+            }
+            doors.sort(Comparator.comparingLong(ComponentKey::value));
+            for (int i = 0; i < DOOR_CREW; i++) {
+                crew.add(ctx.crew().seat(COSCO + " damage controller " + (i + 1), ship, StationRoles.DAMAGE_CONTROL,
+                        true));
+            }
+            ctx.resources().hold(COSCO + " door crew", () -> crew.forEach(seat -> ctx.crew().release(seat, ctx.now())));
+            lastProgress = run.elapsedTicks();
+            run.note(COSCO + ": " + DOOR_CREW + " damage controllers open " + doors.size() + " interior doors");
+        }
+
+        StepOutcome poll(ScenarioRun run) {
+            ScenarioContext ctx = run.context();
+            ScenarioShip ship = ctx.ship(COSCO);
+            int budget = StationPolicy.standard().maxSubmissionsPerTick();
+            int seat = 0;
+            int usedBySeat = 0;
+            int settled = 0;
+            for (ComponentKey door : doors) {
+                DoorExtension state = ctx.systems().registry().get(door, ship.key()).isAvailable()
+                        ? ctx.systems().registry().get(door, ship.key()).orElseThrow().extension()
+                                .filter(DoorExtension.class::isInstance).map(DoorExtension.class::cast)
+                                .orElse(DoorExtension.CLOSED)
+                        : DoorExtension.CLOSED;
+                if (state.open() && state.controlMode() == DoorControlMode.AUTOMATIC) {
+                    settled++;
+                    continue;
+                }
+                long last = pressed.getOrDefault(door, Long.MIN_VALUE / 2);
+                if (seat >= crew.size() || run.elapsedTicks() - last < DOOR_RETRY_TICKS) {
+                    continue;
+                }
+                answered.put(door, ctx.crew().door(crew.get(seat), door, state.open() ? DoorControlCommand.AUTOMATIC
+                        : DoorControlCommand.OPEN));
+                pressed.put(door, run.elapsedTicks());
+                presses++;
+                if (++usedBySeat >= budget) {
+                    seat++;
+                    usedBySeat = 0;
+                }
+            }
+            if (settled > done) {
+                done = settled;
+                lastProgress = run.elapsedTicks();
+            }
+            if (done == doors.size() || run.elapsedTicks() - lastProgress >= DOOR_STALL_TICKS) {
+                String unsettled = unsettled(ctx, ship);
+                crew.forEach(held -> ctx.crew().release(held, ctx.now()));
+                crew.clear();
+                run.beat(COSCO + ": " + done + " of " + doors.size() + " interior doors open and automatic ("
+                        + presses + " presses)" + (done == doors.size() ? ""
+                        : "; not settled: " + unsettled + " - /voidcraftdev door works one by hand"));
+                return StepOutcome.DONE;
+            }
+            return run.elapsedTicks() == lastProgress ? StepOutcome.PROGRESS : StepOutcome.CONTINUE;
+        }
+
+        String describe() {
+            return done + " of " + doors.size() + " doors open and automatic after " + presses + " presses";
+        }
+
+        /** The first few doors left unsettled: where (hull-relative), what state, and the last answer. */
+        private String unsettled(ScenarioContext ctx, ScenarioShip ship) {
+            List<String> left = new ArrayList<>();
+            for (ComponentKey door : doors) {
+                var record = ctx.systems().registry().get(door, ship.key());
+                if (!record.isAvailable()) {
+                    left.add("component#" + door.value() + " gone");
+                    continue;
+                }
+                DoorExtension state = record.orElseThrow().extension().filter(DoorExtension.class::isInstance)
+                        .map(DoorExtension.class::cast).orElse(DoorExtension.CLOSED);
+                if (state.open() && state.controlMode() == DoorControlMode.AUTOMATIC) {
+                    continue;
+                }
+                BlockCell c = record.orElseThrow().placement().cell();
+                String answer = java.util.Optional.ofNullable(answered.get(door)).flatMap(ctx.crew()::drainOf)
+                        .map(ack -> ack.status() + ack.reason().map(reason -> " " + reason).orElse(""))
+                        .orElse("unanswered");
+                left.add(String.format(Locale.ROOT, "component#%d at %d %d %d %s %s (%s)", door.value(),
+                        c.x() - ship.hullOrigin().x(), c.y() - ship.hullOrigin().y(), c.z() - ship.hullOrigin().z(),
+                        state.open() ? "open" : "shut", state.controlMode(), answer));
+                if (left.size() == 4) {
+                    break;
+                }
+            }
+            return String.join("; ", left);
+        }
+    }
+
+    /** The target drone, on the line of her foremost bow beam mount, at that mount's height. */
+    private static List<ScenarioStep> drone(CoscoHull[] hull) {
+        BlockCell[] plate = new BlockCell[1];
+        List<ScenarioStep> steps = new ArrayList<>();
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "drone-place", "measure where the drone stands", r -> {
+            ScenarioContext ctx = r.context();
+            ScenarioShip ship = ctx.ship(COSCO);
+            BlockCell mount = bowBeam(hull[0]);
+            WorldPoint muzzle = new ScenarioReadouts(ctx.systems()).world(ship, ship.local(mount))
+                    .orElseThrow(() -> new ScenarioException(COSCO + " has no readable frame"));
+            // The drone's face is three blocks above its plate (EndeavourHull.targetDrone).
+            plate[0] = new BlockCell((int) Math.floor(muzzle.x()), (int) Math.floor(muzzle.y()) - 3,
+                    (int) Math.floor(muzzle.z()) + DRONE_RANGE + 4);
+        }));
+        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "drone-pad", r -> BlockRegion.between(
+                new BlockCell(plate[0].x() - 8, plate[0].y() - 1, plate[0].z() - 6),
+                new BlockCell(plate[0].x() + 8, plate[0].y() - 1, plate[0].z() + 6))));
+        steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, SandboxScenario.DRONE, r -> plate[0],
+                (r, ship) -> ship.plateCentre(), (r, ship) -> EndeavourHull.targetDrone(),
+                ScenarioBuild.fitted(List.of(StationRoles.TACTICAL), PowerTypes.GENERATOR, 2,
+                        ShieldEmitterTypes.EMITTER, 1, WeaponTypes.BEAM_MOUNT, 1)));
+        return steps;
+    }
+
+    /** Her foremost bow-facing beam mount, nearest her centreline. */
+    static BlockCell bowBeam(CoscoHull hull) {
+        return hull.systemBlocks(CoscoBlocks.Block.BEAM_MOUNT).stream()
+                .filter(b -> b.facing().filter(f -> f == BlockFacing.SOUTH).isPresent())
+                .map(CoscoHull.SystemBlock::cell)
+                .max(Comparator.comparingInt(BlockCell::z).thenComparingInt(c -> -Math.abs(c.x())))
+                .orElseThrow(() -> new ScenarioException("the USS Cosco has no bow beam mount"));
+    }
+
+    private static void briefing(ScenarioRun run, CoscoHull hull) {
+        ScenarioContext ctx = run.context();
+        ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
+        ScenarioShip ship = ctx.ship(COSCO);
+        CoscoLayout layout = hull.layout();
+        List<String> locks = new ArrayList<>();
+        for (AirlockModule lock : layout.airlocks()) {
+            read.world(ship, ship.local(lock.padStanding())).ifPresent(p -> locks.add(String.format(Locale.ROOT,
+                    "%s %.0f %.0f %.0f", lock.name(), p.x(), p.y(), p.z())));
+        }
+        run.beat("The USS Cosco is yours: " + hull.blockCount() + " blocks, " + layout.decks().size()
+                + " decks, ship " + ship.key().value() + " to /voidcraftdev. Board through any of her "
+                + layout.airlocks().size() + " airlocks - walk onto a boarding pad and that lock cycles you in: "
+                + String.join("; ", locks) + ".");
+        List<CoscoLayout.Reservation> consoles = layout.reservations(CoscoLayout.ReservationKind.CONSOLE);
+        CoscoLayout.Reservation top = consoles.stream().max(Comparator.comparingInt(c -> c.cell().y())).orElseThrow();
+        CoscoLayout.Reservation low = consoles.stream().min(Comparator.comparingInt(c -> c.cell().y())).orElseThrow();
+        WorldPoint bridge = read.world(ship, ship.local(top.cell())).orElseThrow(
+                () -> new ScenarioException(COSCO + " has no readable frame"));
+        WorldPoint battle = read.world(ship, ship.local(low.cell())).orElseThrow(
+                () -> new ScenarioException(COSCO + " has no readable frame"));
+        run.beat(String.format(Locale.ROOT, "Main bridge: deck %d, atop her saucer (%.0f %.0f %.0f). Battle"
+                        + " bridge: deck %d, in her secondary hull (%.0f %.0f %.0f). Each carries all seven consoles:"
+                        + " Helm and Tactical facing the main viewscreen, Captain and the viewscreen console behind"
+                        + " them, Science, Engineering and Damage Control round the walls.",
+                layout.deckNumber(top.cell().y() - 1), bridge.x(), bridge.y(), bridge.z(),
+                layout.deckNumber(low.cell().y() - 1), battle.x(), battle.y(), battle.z()));
+        run.beat("Turbolifts ride between her decks (" + layout.liftBanks().size() + " banks); stairwells join every"
+                + " deck as well. Her interior blast doors stand open on their automatic policy: they shut"
+                + " themselves on a pressure hazard. Her capital reactor cores run uncapped.");
+        run.beat("Make the drone shoot back: /voidcraftdev fire " + ctx.ship(SandboxScenario.DRONE).key().value()
+                + " " + read.components(ctx.ship(SandboxScenario.DRONE).key(), WeaponTypes.BEAM_MOUNT).get(0).key()
+                        .value() + "   The drone stands " + DRONE_RANGE + " m off her bow, level with her bow beams.");
+    }
+}
