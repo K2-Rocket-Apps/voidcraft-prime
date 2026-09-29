@@ -197,6 +197,7 @@ public final class CoscoLagProbe {
             return true;
         }));
         STEPS.add(new Step("find-ship", 400, CoscoLagProbe::findShip));
+        act("ticker-census-built", 5, client -> tickerCensus(client, "built"));
         act("creative", 20, client -> {
             fix(null, null);
             command(client, "gamemode creative");
@@ -240,6 +241,8 @@ public final class CoscoLagProbe {
         act("estop-corridor", 5, client -> command(client, "voidcraftdev helm " + shipKey + " estop"));
         measure("after-estop-corridor", 200);
 
+        act("ticker-census-end", 5, client -> tickerCensus(client, "end"));
+
         // 4. Stop.
         STEPS.add(new Step("stop", 2_400, client -> {
             if (!entered()) {
@@ -250,6 +253,73 @@ public final class CoscoLagProbe {
         }));
     }
 
+
+    // ------------------------------------------------------------------ block-entity ticker census
+
+    /** Logs what the client and server levels' block-entity ticker lists hold (verification/ticker-audit). */
+    private static void tickerCensus(Minecraft client, String when) {
+        try {
+            log("TICKERS client {} {}", when, census(client.level));
+            var server = client.getSingleplayerServer();
+            if (server != null) {
+                java.util.concurrent.CompletableFuture<String> onServer = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                    try {
+                        return census(server.overworld());
+                    } catch (ReflectiveOperationException broken) {
+                        return broken.toString();
+                    }
+                }, server);
+                log("TICKERS server {} {}", when, onServer.get(20, java.util.concurrent.TimeUnit.SECONDS));
+            }
+        } catch (Exception broken) {
+            LOGGER.error("{} ticker census failed", TAG, broken);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String census(net.minecraft.world.level.Level level) throws ReflectiveOperationException {
+        java.lang.reflect.Field tickersField = net.minecraft.world.level.Level.class.getDeclaredField("blockEntityTickers");
+        tickersField.setAccessible(true);
+        java.lang.reflect.Field pendingField = net.minecraft.world.level.Level.class.getDeclaredField("pendingBlockEntityTickers");
+        pendingField.setAccessible(true);
+        List<net.minecraft.world.level.block.entity.TickingBlockEntity> tickers = new ArrayList<>((List<net.minecraft.world.level.block.entity.TickingBlockEntity>) tickersField.get(level));
+        int pending = ((List<net.minecraft.world.level.block.entity.TickingBlockEntity>) pendingField.get(level)).size();
+        Map<String, Integer> counts = new java.util.TreeMap<>();
+        List<String> samples = new ArrayList<>();
+        for (net.minecraft.world.level.block.entity.TickingBlockEntity ticker : tickers) {
+            net.minecraft.world.level.block.entity.TickingBlockEntity inner = ticker;
+            if (inner.getClass().getSimpleName().contains("Rebindable")) {
+                java.lang.reflect.Field innerField = inner.getClass().getDeclaredField("ticker");
+                innerField.setAccessible(true);
+                inner = (net.minecraft.world.level.block.entity.TickingBlockEntity) innerField.get(inner);
+            }
+            String chunkLevel = "-";
+            String entityLevel = "-";
+            if (inner.getClass().getSimpleName().contains("BoundTicking")) {
+                net.minecraft.world.level.chunk.LevelChunk chunk = null;
+                for (java.lang.reflect.Field candidate : inner.getClass().getDeclaredFields()) {
+                    if (net.minecraft.world.level.chunk.LevelChunk.class.isAssignableFrom(candidate.getType())) {
+                        candidate.setAccessible(true);
+                        chunk = (net.minecraft.world.level.chunk.LevelChunk) candidate.get(inner);
+                    }
+                }
+                chunkLevel = chunk == null ? "no-chunk-field" : chunk.getLevel() == null ? "null"
+                        : chunk.getLevel().getClass().getSimpleName();
+                java.lang.reflect.Field entityField = inner.getClass().getDeclaredField("blockEntity");
+                entityField.setAccessible(true);
+                net.minecraft.world.level.block.entity.BlockEntity entity = (net.minecraft.world.level.block.entity.BlockEntity) entityField.get(inner);
+                entityLevel = entity.getLevel() == null ? "null" : entity.getLevel().getClass().getSimpleName();
+            }
+            String key = ticker.getType() + " inner=" + inner.getClass().getSimpleName() + " chunkLevel=" + chunkLevel
+                    + " entityLevel=" + entityLevel;
+            counts.merge(key, 1, Integer::sum);
+            if (samples.size() < 4 && !chunkLevel.equals("-") && !chunkLevel.equals(level.getClass().getSimpleName())) {
+                samples.add(ticker.getType() + "@" + ticker.getPos());
+            }
+        }
+        return "level=" + level.getClass().getSimpleName() + " list@" + Integer.toHexString(System.identityHashCode(tickersField.get(level))) + " tickers=" + tickers.size() + " pending=" + pending
+                + " byKind=" + counts + " foreignSamples=" + samples;
+    }
     // ------------------------------------------------------------------ frame timing
 
     private static final Object FRAMES_LOCK = new Object();

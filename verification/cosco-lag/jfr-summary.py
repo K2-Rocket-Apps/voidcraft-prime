@@ -21,7 +21,11 @@ import re
 import subprocess
 import sys
 
-TIME = re.compile(r"startTime = (\d\d):(\d\d):(\d\d)\.(\d{3}) \((\d{4})-(\d\d)-(\d\d)\)")
+TIME = re.compile(r"startTime = (\d\d):(\d\d):(\d\d)\.(\d{3})(?: \((\d{4})-(\d\d)-(\d\d)\))?")
+START = re.compile(r"Start: (\d{4})-(\d\d)-(\d\d)")
+# jfr print omits the date from a timestamp on the recording's own start day; that day is read from
+# jfr summary. A recording that runs past midnight UTC is not handled.
+DAY = [None]
 THREAD = re.compile(r'(?:sampledThread|eventThread) = "([^"]*)"')
 DURATION = re.compile(r"(duration|longestPause|sumOfPauses) = ([\d.]+) (ms|s|us)")
 GC_NAME = re.compile(r'name = "([^"]*)"')
@@ -30,7 +34,8 @@ INTERESTING = ("dev.voidcraft.", "org.valkyrienskies.", "net.minecraft.", "com.m
 
 
 def epoch_ms(match):
-    hh, mm, ss, ms, y, mo, d = (int(g) for g in match.groups())
+    hh, mm, ss, ms = (int(g) for g in match.groups()[:4])
+    y, mo, d = (int(g) for g in match.groups()[4:]) if match.group(5) else DAY[0]
     moment = datetime.datetime(y, mo, d, hh, mm, ss, ms * 1000, tzinfo=datetime.timezone.utc)
     return int(moment.timestamp() * 1000)
 
@@ -40,10 +45,13 @@ def to_ms(value, unit):
     return value * 1000 if unit == "s" else value / 1000 if unit == "us" else value
 
 
+def jfr_tool():
+    return os.path.join(os.environ["JAVA_HOME"], "bin", "jfr") if os.environ.get("JAVA_HOME") else "jfr"
+
+
 def jfr_lines(path, events, depth):
-    jfr = os.path.join(os.environ.get("JAVA_HOME", ""), "bin", "jfr") if os.environ.get("JAVA_HOME") else "jfr"
-    process = subprocess.Popen([jfr, "print", "--stack-depth", str(depth), "--events", events, path],
-                               stdout=subprocess.PIPE, text=True, errors="replace")
+    process = subprocess.Popen([jfr_tool(), "print", "--stack-depth", str(depth), "--events", events, path],
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace")
     yield from process.stdout
     process.wait()
 
@@ -63,6 +71,11 @@ def main():
     parser.add_argument("--top", type=int, default=25)
     parser.add_argument("--depth", type=int, default=48)
     args = parser.parse_args()
+    for line in subprocess.run([jfr_tool(), "summary", args.recording], capture_output=True, text=True).stdout.splitlines():
+        found = START.search(line)
+        if found:
+            DAY[0] = tuple(int(g) for g in found.groups())
+            break
 
     self_counts = collections.Counter()
     inclusive = collections.Counter()
