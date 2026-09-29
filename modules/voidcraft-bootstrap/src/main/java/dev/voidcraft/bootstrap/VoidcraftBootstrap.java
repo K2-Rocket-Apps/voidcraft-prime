@@ -1309,8 +1309,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         Path powerDirectory = server.getWorldPath(LevelResource.ROOT)
                 .resolve("voidcraft")
                 .resolve("power");
-        PowerPersister powerPersister = new PowerPersister(
-                new FilePowerStore(powerDirectory, new PowerCodec()));
+        // ADR-0089: encoded and written on its own thread; a capital hull's grid made every tick it
+        // changed tens of milliseconds longer on the server thread.
+        PowerPersister powerPersister = PowerPersister.offThread(
+                new FilePowerStore(powerDirectory, new PowerCodec()), PowerPersister.DEFAULT_CAPTURE_INTERVAL);
         try {
             powerPersister.loadAll(power);
         } catch (RuntimeException corruptOrUnsupported) {
@@ -1895,7 +1897,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.persistence().flush(active.registry(), failure ->
                     LOGGER.error("Voidcraft component persistence did not flush during shutdown", failure));
             active.shieldPersister().saveDirty(active.shields());
-            active.powerPersister().saveDirty(active.power());
+            active.powerPersister().flush(active.power());
             active.allocationPersister().saveDirty(active.allocation());
             active.reactorPersister().saveDirty(active.reactors());
             active.emergencyCablePersister().saveDirty(active.emergencyCables(), active.ships().tick());
