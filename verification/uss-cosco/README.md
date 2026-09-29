@@ -77,7 +77,9 @@ The checks come from the client's own `COSCOTOUR` lines (`tour.txt`):
 7. The Tactical console opened. Its selector was pressed twice, and the Banks page shows FIRE ALL
    BEARING.
 8. The server's answers:
-   - `inspect power` answered `networks=1 isolated=0`;
+   - her engineer opened every cross-tie between her two buses (the build's "bus A and bus B run apart"
+     line), and `inspect power` counts two networks more than there are open ties — bus A, bus B and each
+     open tie on its own — with nothing isolated;
    - `inspect atmosphere` counted her compartments;
    - `inspect airlock` counted eight airlocks.
 9. Each maneuver moved her the way it names:

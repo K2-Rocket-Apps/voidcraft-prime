@@ -18,11 +18,11 @@ named at the end hold her to it.
 | | |
 |---|---|
 | Size | **266 × 156 × 523** blocks (hull-relative x −133..132, y 1..156, z −172..350; her bow is +z) |
-| Blocks | **1,180,202**, in 1,334 occupied sections |
+| Blocks | **1,180,242**, in 1,334 occupied sections |
 | Mass | 1.195 × 10⁹ kg, weighed as Valkyrien Skies 2.4.11 weighs each block (1,000 kg a Voidcraft block) |
 | Centre of mass | (−0.1, 101.4, 120.8), hull-relative: under the saucer, far forward of and above the keel |
 | Plan | 29 decks, 2,310 rooms, 30 pressure zones, 11 stairwells, 8 airlocks, 15 turbolift banks |
-| Components | **28,375** discovered from her blocks, 23,314 of them conduit |
+| Components | **39,561** discovered from her blocks, 34,251 of them conduit and 143 cross-ties |
 | Planning time | about 15–18 s on the development host (4 CPUs), off the server thread (see below) |
 
 ## Decks
@@ -54,17 +54,32 @@ turbolift pads in 15 banks ride between them.
 
 ## Her systems
 
-The systems pass puts a real system block in every cell the plan reserved and grows one power grid
-through her structure to every one of them.
+The systems pass puts a real system block in every cell the plan reserved and grows two power grids,
+bus A and bus B, through her structure to every one of them.
 
-- **Power.** 64 capital reactor cores (4,096 W each, 262,144 W in all): four plants of four, and a
-  48-core warp core, four levels of twelve round a lit column in main engineering. One ship-wide grid
-  of conduit, grown outward from the plants a batch of terminals at a time along her walls, decks and
-  ribs (never her outer skin), reaches every powered block and both leaves of every door. Capital
-  cores are coolable flat out (ADR-0070), so nothing caps them.
-- **Propulsion.** 718 capital lift engines in a grid under her decks (#268 weight support), 219 capital
-  main-class engines — main, retro, lateral and dorsal — and 373 capital manoeuvring thrusters at her
-  bow shoulders and nacelle tails for yaw.
+- **Power.** 80 capital reactor cores (4,096 W each, 327,680 W in all), in six plants and the warp
+  core. Reactor Plants 2 and 3 in the saucer have eight cores each. Plants 4 and 5, port and starboard,
+  have four each. Plants 6 and 7 in the nacelles have eight each, a bank at each end. The warp core has
+  forty, four levels of ten round a lit column in main engineering, split by a seam. Every plant has a
+  bank on each bus.
+  - **Two buses.** Her conduit grows outward from the plants a batch of terminals at a time, along her
+    walls, decks and ribs (never her outer skin). It forms two grids that never touch. Her life
+    support, engines, shield emitters, sensors and mounts are split between them, each thing touching
+    its own bus only. A door leaf is fed by whichever bus reaches it.
+  - **Cross-ties.** In every pressure zone a `voidcraft:power_breaker` stands between the buses: 143
+    in all. Discovery places them closed, and her engineer opens every one once she is fitted, so in
+    service the buses run apart. Closing a tie carries one bus's loads on the other's plants.
+  - **No single point of failure.** The plan takes each pressure zone and each plant out of her in
+    turn, with every surviving tie closed. For every critical load left on a dead piece of grid it
+    lays one more run of that load's own bus round the loss. Only two of her 718 lift engines cannot
+    be kept fed this way, each through one neighbouring zone's loss, and the plan names them
+    (`CoscoSinglePointOfFailureTest`, below).
+  - Capital cores are coolable flat out (ADR-0070), so nothing caps them.
+- **Propulsion.** 718 capital lift engines in a grid under her decks (#268 weight support), 309 capital
+  main-class engines — main, retro, lateral and dorsal, with main engines on her transom and both
+  nacelles' tails and retro engines round the saucer's forward shoulders so that no one zone holds half
+  her thrust along any axis — and 373 capital manoeuvring thrusters at her bow shoulders and nacelle
+  tails for yaw.
 - **Weapons.** 95 capital phaser arrays (ADR-0071: 60° of arc each, aimed by the server at the seat's
   designation) on the saucer's dorsal and ventral rings and rim, the secondary hull's spine and flanks,
   the nacelles, and — for her arcs astern — the nacelles' tails and the transom's shoulders; a capital
@@ -99,10 +114,10 @@ inertia (`CoscoPropulsionTest`):
 | Axis | Delivered, with her weight held up |
 |---|---|
 | Lift, balanced over her centre of mass | 2.2 g |
-| Fore / aft | 2.0 / 2.1 m/s² |
+| Fore / aft | 4.3 / 2.9 m/s² |
 | Port / starboard | about 1.5 m/s² |
-| Down, on thrust alone | ≥ 0.5 m/s² |
-| Pitch / yaw / roll | 0.069 / 0.0065 / 0.127 rad/s² |
+| Down, on thrust alone | 0.85 m/s² |
+| Pitch / yaw / roll | 0.069 / 0.0065 / 0.135 rad/s² |
 
 Yaw is her weakest axis by an order of magnitude: a ship 523 m long and 266 m wide turns slowly.
 `CoscoTickCostTest` flies the built ship in-process through the production Helm, allocator and power
@@ -143,7 +158,7 @@ What the run does, in order:
    back until she has arrived (ADR-0034 D6's Issue #279 amendment), so however far behind the stream
    the server runs, every room she has is given air at once rather than only the rooms enclosed when her
    compartment topology first came clean.
-5. **Waits for discovery** to author every one of her 28,375 components and to bind a console of every
+5. **Waits for discovery** to author every one of her 39,561 components and to bind a console of every
    role.
 6. **Waits for the atmosphere mirror** to classify her and for her compartment and power topologies to
    publish.
@@ -155,18 +170,27 @@ What the run does, in order:
    topology still publishing) is "not yet" while the topology is republishing or her gas is still moving;
    they report the doors left shut after 30 s with nothing moving, or after five minutes in all. The beat
    says how many ticks they spent waiting for her compartments.
-8. **Places the drone** 90 m ahead of her foremost bow beam mount, level with it, on a floating pad.
-9. **Grants you, and only you, damage claims** on her and the drone for this run.
-10. **Finds her eight airlock controllers** and briefs you: every airlock's boarding pad, both bridges,
+8. **Runs her buses apart.** Her engineer sits at her Engineering console and, through its breaker key
+   (the throw `/voidcraftdev power breaker` makes), opens every cross-tie. He then stands down, and the
+   step waits for her split power topology to publish and for no engine of hers to be starved. Its
+   beat says how long that took: a plant that idled on the shared grid ramps its reactors up to its
+   own bus's load.
+9. **Places the drone** 90 m ahead of her foremost bow beam mount, level with it, on a floating pad.
+10. **Grants you, and only you, damage claims** on her and the drone for this run.
+11. **Finds her eight airlock controllers** and briefs you: every airlock's boarding pad, both bridges,
     the turbolifts, and the command that makes the drone shoot back.
 
 In-process (`SandboxCoscoIntegrationTest`, the fake Ship API adapter, one JVM with a 4 GB heap on the
 4-CPU development host) the whole run reaches RUNNING after **1,702 ticks, 81–93 s of wall time** over
-the runs made: streaming 22 s (344 plans over 64 ticks; commit p50 2.6 ms, p95 9.6 ms, max 35 ms a
-plan), discovery 37 s, the mirror and both topologies 30 s (compartments 7,327 regions of tier S's
-8,192; power graph 49,508 of tier L's 65,536), and the doors 4 s — all 2,749 opened and put on
-automatic in 5,562 presses. Her plan took 11–18 s of one core. These are in-process times: they say
-nothing about a live server's tick, which is what ADR-0069 D6 still has to measure.
+the runs made before her two buses: streaming 22 s (344 plans over 64 ticks; commit p50 2.6 ms, p95
+9.6 ms, max 35 ms a plan), discovery 37 s, the mirror and both topologies 30 s (compartments 7,327
+regions of tier S's 8,192; power graph 49,508 of tier L's 65,536), and the doors 4 s — all 2,749
+opened and put on automatic in 5,562 presses. With the buses (on a VM with other builds running), it
+took 2,257 ticks and 138.5 s. Her power graph is 71,912 now, past tier L, so it is scheduled at the
+next tier's 262,144. Her engineer's 143 ties took 1,567 throws: a throw is retried every 40 ticks until
+the tie reads open. Her power settled 5 ticks after the last one. Her plan took 11–20 s of one core.
+These are in-process times: they say nothing about a live server's tick, which is what ADR-0069 D6
+still has to measure.
 
 **Her tick, in-process.** `CoscoTickCostTest` (capital) builds her to RUNNING and warms up for 200 idle
 ticks. It then times every stage of the harness's `VoidcraftBootstrap`-ordered tick for 400 idle ticks,
@@ -209,7 +233,7 @@ world half off for a comparison.
 /voidcraftdev scenario sandbox ship cosco
 /voidcraftdev scenario status                                    # the step, and what it waits on
 /voidcraftdev inspect component <ship> voidcraft:atmosphere/door # every door, open or shut
-/voidcraftdev inspect power <ship>                               # one network, 262,144 W
+/voidcraftdev inspect power <ship>                               # bus A, bus B, 143 open ties
 /voidcraftdev inspect atmosphere <ship>                          # her rooms, zones and gas
 /voidcraftdev inspect airlock <ship>                             # her eight locks
 /voidcraftdev helm <ship> up                                     # lift, with the hover assist armed
@@ -241,7 +265,8 @@ blocks):
 | `CoscoSystemsReservationTest` | every reserved cell holds its system block; two bridges of seven consoles; the warp core |
 | `CoscoBlockEntityBudgetTest` | no vanilla block of hers ticks on either side or has a block-entity renderer, except the bridges' ready-room lecterns; her Voidcraft block entities within their caps; prints the total (9,165: 8,894 barrels, 208 lift pads, 48 viewscreen panels, 14 consoles, 1 lectern) |
 | `CoscoComponentTypesTest` | what the sandbox waits for is exactly what production discovery authors from her |
-| `CoscoPowerTest` | one network; every powered block and door leaf touches it; every load at once, nothing shed |
+| `CoscoPowerTest` | with her cross-ties closed as discovery places them, one network; every powered block and door leaf touches it; every load at once, nothing shed |
+| `CoscoSinglePointOfFailureTest` | her buses apart: two networks with generation, no load touching both, each zone's life support, every shield face, her sensors and her thrust split across both, each bus carrying its own loads with nothing shed; then every pressure zone and every plant lost in turn, surviving ties closed: a whole bridge in a breathing zone, at least half her thrust along every axis, life support in every other zone, a sensor, an emitter on every face, and no critical load cut off but the two lift engines her plan names (`build/reports/cosco/spof.csv`) |
 | `CoscoPropulsionTest` | the table under "Flying her" |
 | `CoscoShieldsTest` | at least four capital emitters on every face, across at least three zones |
 | `CoscoMagazineAssociationTest` | each tube fed by exactly its own two magazines, unambiguously |
@@ -257,13 +282,10 @@ is the tick measurement above.
 
 ## What she does not have yet
 
-- **A/B buses and no single point of failure.** Her grid is one network grown from four plants and the
-  warp core, tree-like: most conduit runs are articulation points. The plan's split buses,
-  normally-open cross-ties and the zone-and-plant removal sweep (`CoscoSinglePointOfFailureTest`) are
-  not built. The warp core is the largest single point of failure: it holds 48 of her 64 cores
-  (196,608 W), and her four plants alone (65,536 W) do not cover her engines' constant draw (718 lift
-  engines and 219 main-class engines at 64 W and 373 thrusters at 32 W, about 72 kW), so losing it
-  would shed propulsion before anything else is asked for.
+- **Two lift engines with one feed.** Each sits in a pocket of the saucer's underside skin that the
+  other bus's trunk fences in, so its only run of its own bus crosses the neighbouring pressure zone.
+  Losing that zone costs her that one engine. Her plan names both (`CoscoSystems#unrepaired`), and her
+  thrust along every axis still holds at least half with either one gone.
 - **Missile racks, EWAR, hangar tractor emitters and docking clamps**: none are placed, and her
   tractor emitters are the standard class until Issue #289's capital emitter lands. Her shuttle bay
   and hangars are rooms with great doors; they are not ADR-0076 hangar bays (`HangarSite`) with craft.

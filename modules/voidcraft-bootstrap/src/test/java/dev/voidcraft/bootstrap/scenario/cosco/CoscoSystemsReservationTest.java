@@ -259,13 +259,14 @@ class CoscoSystemsReservationTest {
                 cores++;
             }
             assertTrue(block == null || block == CoscoBlocks.Block.REACTOR_CORE || block == CoscoBlocks.Block.CONDUIT
-                    || block == CoscoBlocks.Block.SEA_LANTERN, "the core's shaft holds only the core at " + r.cell()
-                    + ": " + block);
+                    || block == CoscoBlocks.Block.SEA_LANTERN || block == CoscoBlocks.Block.CATWALK,
+                    "the core's shaft holds only the core at " + r.cell() + ": " + block);
         }
         int low = levels.stream().min(Integer::compare).orElseThrow();
         int high = levels.stream().max(Integer::compare).orElseThrow();
         assertEquals(high - low + 1, levels.size(), "the core column is unbroken from " + low + " to " + high);
         assertTrue(high - low >= 3 * CoscoSpec.DECK_PITCH, "it rises through at least three decks");
-        assertEquals(12 * CoscoSystems.WARP_CORE_LEVELS, cores, "a ring of twelve capital cores on each level");
+        assertEquals(CoscoSystems.WARP_CORE_RING * CoscoSystems.WARP_CORE_LEVELS, cores,
+                "a ring of twelve capital cores on each level, less its seam");
     }
 }

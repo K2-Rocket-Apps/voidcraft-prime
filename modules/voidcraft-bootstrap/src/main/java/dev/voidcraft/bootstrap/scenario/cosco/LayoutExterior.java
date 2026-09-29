@@ -480,6 +480,63 @@ final class LayoutExterior {
         rcs();
         manoeuvringEngines();
         liftGrid();
+        redundantEngines();
+    }
+
+    /**
+     * The engines that keep her thrust with any one zone lost (Issue #279, {@code
+     * CoscoSinglePointOfFailureTest}): her impulse engines all stand in the saucer's aft sector and her
+     * retro engines mostly on the dish, so main engines are added on the secondary hull's transom and both
+     * nacelles' tails, pushing her ahead, and retro engines further round the saucer's forward rim, in its
+     * fore-port and fore-starboard sectors. No one zone then holds half her thrust along any axis.
+     */
+    private void redundantEngines() {
+        CoscoShape shape = layout.shape();
+        CoscoShape.Ellipsoid hull = shape.secondary();
+        int stern = (int) Math.floor(hull.sternZ()) - 4;
+        int n = 0;
+        for (int y = (int) Math.floor(hull.cy() - 0.8 * hull.ry()); y <= hull.cy() + 0.8 * hull.ry() && n < 40;
+                y += 3) {
+            for (int x = -24; x <= 24 && n < 40; x += 3) {
+                if (engineSite(CoscoLayout.ReservationKind.MAIN_ENGINE, "Transom main engine " + (n + 1),
+                        "transom main", new BlockCell(x, y, stern), BlockFacing.NORTH, 60)) {
+                    n++;
+                }
+            }
+        }
+        for (NacellePlan plan : List.of(layout.portNacelle, layout.starboardNacelle)) {
+            CoscoShape.Capsule c = plan.capsule();
+            String side = plan.mirrored() ? "Starboard" : "Port";
+            int k = 0;
+            for (int dy = -4; dy <= 4 && k < 14; dy += 2) {
+                for (int dx = -4; dx <= 4 && k < 14; dx += 2) {
+                    if (engineSite(CoscoLayout.ReservationKind.MAIN_ENGINE, side + " nacelle main engine " + (k + 1),
+                            side.toLowerCase(Locale.ROOT) + " nacelle main",
+                            new BlockCell((int) Math.floor(c.cx()) + dx, (int) Math.floor(c.cy()) + dy,
+                                    (int) Math.floor(c.rearZ()) - 4), BlockFacing.NORTH, 12)) {
+                        k++;
+                    }
+                }
+            }
+        }
+        CoscoShape.Saucer s = shape.saucer();
+        double r = s.radius();
+        int mid = (int) Math.round(s.cy());
+        for (int side : new int[] {1, -1}) {
+            int k = 0;
+            for (int degrees = 26; degrees <= 44 && k < 16; degrees += 3) {
+                double bearing = side * Math.toRadians(degrees);
+                int x = (int) Math.floor(s.cx() + r * Math.sin(bearing));
+                for (int y : new int[] {mid - 3, mid, mid + 3}) {
+                    if (k < 16 && engineSite(CoscoLayout.ReservationKind.RETRO_ENGINE,
+                            (side > 0 ? "Port" : "Starboard") + " shoulder retro engine " + (k + 1),
+                            side > 0 ? "port shoulder retro" : "starboard shoulder retro",
+                            new BlockCell(x, y, (int) Math.floor(s.cz() + r) + 4), BlockFacing.SOUTH, 90)) {
+                        k++;
+                    }
+                }
+            }
+        }
     }
 
     /** Sites round the saucer's rim, each facing out along the axis nearest its bearing. */

@@ -302,6 +302,38 @@ public final class CoscoLayout {
         return zones.zoneOf(x, y, z);
     }
 
+    /**
+     * The pressure zone a system block or a conduit belongs to, for the power grid's zones (Issue #279):
+     * its own zone, or for a mount set into her skin the nearest zone within six cells of it — the zone
+     * whose loss takes the block with it.
+     *
+     * @param x cell x
+     * @param y cell y
+     * @param z cell z
+     * @return the zone, 0 when no zone is that near
+     */
+    public int systemZoneOf(int x, int y, int z) {
+        int own = zoneOf(x, y, z);
+        if (own != 0) {
+            return own;
+        }
+        for (int distance = 1; distance <= 6; distance++) {
+            for (int dx = -distance; dx <= distance; dx++) {
+                int ry = distance - Math.abs(dx);
+                for (int dy = -ry; dy <= ry; dy++) {
+                    int rz = ry - Math.abs(dy);
+                    for (int dz : rz == 0 ? new int[] {0} : new int[] {-rz, rz}) {
+                        int zone = zoneOf(x + dx, y + dy, z + dz);
+                        if (zone != 0) {
+                            return zone;
+                        }
+                    }
+                }
+            }
+        }
+        return 0;
+    }
+
     // ------------------------------------------------------------------ probes
 
     /** Whether a cell is inside the hull. */

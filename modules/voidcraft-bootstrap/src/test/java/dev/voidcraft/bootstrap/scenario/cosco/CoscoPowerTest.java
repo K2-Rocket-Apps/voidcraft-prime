@@ -80,6 +80,15 @@ class CoscoPowerTest {
         final PowerPublishedView view;
 
         Grid() {
+            this(f -> true);
+        }
+
+        /**
+         * Her grid with only some of her components: the rest never built, or lost.
+         *
+         * @param keep which of the components discovery authors from her blocks she has
+         */
+        Grid(java.util.function.Predicate<CoscoComponents.Found> keep) {
             raster = CoscoRaster.of(CoscoSpec.LENGTH);
             registry = new ComponentRegistry(CoscoComponents.typeCatalog());
             PowerTopologyScheduler scheduler = new PowerTopologyScheduler(
@@ -100,7 +109,7 @@ class CoscoPowerTest {
                 power.onLifecycleTransition(t);
                 allocation.onLifecycleTransition(t);
             }
-            records = CoscoComponents.register(registry, SHIP, CoscoComponents.discover(raster));
+            records = CoscoComponents.register(registry, SHIP, found().stream().filter(keep).toList());
             PowerPublishedView published = null;
             for (int i = 0; i < 10_000; i++) {
                 published = power.published(SHIP).orElse(null);
@@ -115,6 +124,15 @@ class CoscoPowerTest {
     }
 
     private static Grid grid;
+    private static List<CoscoComponents.Found> found;
+
+    /** @return every component discovery authors from her blocks, found once */
+    static synchronized List<CoscoComponents.Found> found() {
+        if (found == null) {
+            found = List.copyOf(CoscoComponents.discover(CoscoRaster.of(CoscoSpec.LENGTH)));
+        }
+        return found;
+    }
 
     static synchronized Grid grid() {
         if (grid == null) {
@@ -128,13 +146,15 @@ class CoscoPowerTest {
         Grid g = grid();
         long generators = g.records.stream().filter(r -> r.typeId().equals(PowerTypes.GENERATOR)).count();
         long conduits = g.records.stream().filter(r -> r.typeId().equals(PowerTypes.CONDUIT)).count();
-        assertEquals(64, generators, "four plants of four capital cores and forty-eight in the warp core");
+        long ties = g.records.stream().filter(r -> r.typeId().equals(PowerTypes.BREAKER)).count();
+        assertEquals(80, generators, "two plants of four capital cores and four of eight, and forty in the warp core");
         assertTrue(conduits > 5_000, "she has a grid: " + conduits + " conduits");
-        assertEquals(1, g.view.aggregates().size(), "every generator and conduit is one network: "
-                + g.view.aggregates().size());
+        assertTrue(ties >= 30, "a cross-tie in every zone: " + ties);
+        assertEquals(1, g.view.aggregates().size(), "with her cross-ties closed as discovery places them, every"
+                + " generator, conduit and tie is one network: " + g.view.aggregates().size());
         PowerNetworkAggregates only = g.view.aggregates().values().iterator().next();
-        assertEquals(generators + conduits, only.nodeCount(), "no power block is left out of it");
-        assertEquals(64 * 4_096, only.generationCapacity(), "each capital core declares 4,096 W");
+        assertEquals(generators + conduits + ties, only.nodeCount(), "no power block is left out of it");
+        assertEquals(80 * 4_096, only.generationCapacity(), "each capital core declares 4,096 W");
         assertTrue(g.view.isolated().isEmpty(), "no node is isolated: " + g.view.isolated().size());
     }
 
