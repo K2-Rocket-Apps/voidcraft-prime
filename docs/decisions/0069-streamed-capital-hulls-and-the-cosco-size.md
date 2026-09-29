@@ -122,10 +122,10 @@ start — a player's picker, the server console — gets the Cosco. The conditio
 default was that the sandbox can build and fit her end to end in-process, and
 `SandboxCoscoIntegrationTest` (`./gradlew capitalScenarioTest`, `@Tag("capital")`, a 4 GB heap, not part
 of `build`) does: every one of her 1,180,202 blocks is committed exactly as emitted, discovery authors
-exactly the 28,640 components her blocks declare and binds both bridges, the mirror and both
+exactly the 28,375 components her blocks declare and binds both bridges, the mirror and both
 topologies publish, every interior door is opened and put on automatic, every magazine feeds its own
 tube, and a player walking onto an airlock's boarding pad is cycled in. In-process it reaches RUNNING
-after 1,702 ticks, 90 s of wall time, on the 4-CPU development host.
+after 1,702 ticks, 81–93 s of wall time, on the 4-CPU development host.
 
 - **Her plan is made off the server thread.** `CoscoSandbox.plan()` runs `new CoscoHull(520)` on a
   daemon thread and keeps the future for the server's life; the server thread only polls it, and a

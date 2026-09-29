@@ -261,7 +261,7 @@ each with all seven consoles, eight airlocks, 208 turbolift pads, and a target d
 Nobody is aboard once she is built.
 
 She takes a while. Her plan is made off the server thread while the survey finds room (about 15–20 s
-of one core), then she is streamed in at 16,384 blocks a tick, discovery authors her 28,640
+of one core), then she is streamed in at 16,384 blocks a tick, discovery authors her 28,375
 components and binds both bridges, the atmosphere mirror and both topologies catch up with her, and
 four damage controllers open every interior blast door through her Damage Control console's door key
 and put it on its automatic policy (so it shuts itself on a pressure hazard) before standing down.

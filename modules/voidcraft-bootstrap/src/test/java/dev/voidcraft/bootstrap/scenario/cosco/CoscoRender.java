@@ -39,6 +39,9 @@ final class CoscoRender {
         COLOURS.put(CoscoBlocks.Block.LIFT_ENGINE, 0x8A5040);
         COLOURS.put(CoscoBlocks.Block.THRUSTER, 0xA06050);
         COLOURS.put(CoscoBlocks.Block.BEAM_MOUNT, 0xF0B020);
+        COLOURS.put(CoscoBlocks.Block.PHASER_ARRAY, 0xF08020);
+        COLOURS.put(CoscoBlocks.Block.SPINAL_MOUNT, 0xFF5020);
+        COLOURS.put(CoscoBlocks.Block.TRACTOR_EMITTER, 0x40E0C0);
         COLOURS.put(CoscoBlocks.Block.POINT_DEFENSE, 0xD09030);
         COLOURS.put(CoscoBlocks.Block.POINT_DEFENSE_CAPITAL, 0xD09030);
         COLOURS.put(CoscoBlocks.Block.LAUNCHER, 0x604020);

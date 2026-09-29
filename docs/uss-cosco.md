@@ -22,7 +22,7 @@ named at the end hold her to it.
 | Mass | 1.198 × 10⁹ kg, weighed as Valkyrien Skies 2.4.11 weighs each block (1,000 kg a Voidcraft block) |
 | Centre of mass | (−0.1, 101.4, 120.8), hull-relative: under the saucer, far forward of and above the keel |
 | Plan | 29 decks, 2,310 rooms, 30 pressure zones, 11 stairwells, 8 airlocks, 15 turbolift banks |
-| Components | **28,640** discovered from her blocks, 23,594 of them conduit |
+| Components | **28,375** discovered from her blocks, 23,314 of them conduit |
 | Planning time | about 15–18 s on the development host (4 CPUs), off the server thread (see below) |
 
 ## Decks
@@ -62,12 +62,21 @@ through her structure to every one of them.
   of conduit, grown outward from the plants a batch of terminals at a time along her walls, decks and
   ribs (never her outer skin), reaches every powered block and both leaves of every door. Capital
   cores are coolable flat out (ADR-0070), so nothing caps them.
-- **Propulsion.** 718 capital lift engines in a grid under her decks (#268 weight support), 220 capital
-  main-class engines — 54 main, 58 retro, 70 lateral and 38 dorsal — and 373 capital manoeuvring
-  thrusters at her bow shoulders and nacelle tails for yaw.
-- **Weapons.** 87 capital beam mounts on the saucer rim and rings, the secondary hull and the pylons
-  (standing in for phaser arrays, which have not merged); six capital torpedo tubes, each with its own
-  two capital magazines; 106 point-defense mounts, 13 of them capital.
+- **Propulsion.** 718 capital lift engines in a grid under her decks (#268 weight support), 219 capital
+  main-class engines — main, retro, lateral and dorsal — and 373 capital manoeuvring thrusters at her
+  bow shoulders and nacelle tails for yaw.
+- **Weapons.** 95 capital phaser arrays (ADR-0071: 60° of arc each, aimed by the server at the seat's
+  designation) on the saucer's dorsal and ventral rings and rim, the secondary hull's spine and flanks,
+  the nacelles, and — for her arcs astern — the nacelles' tails and the transom's shoulders; a capital
+  spinal mount on the plated bow under the deflector dish, looking straight ahead; four capital beam
+  mounts, two at the saucer's bow and two on the transom; six capital torpedo tubes, each with its own
+  two capital magazines; 105 point-defense mounts, 13 of them capital. Every bearing more than 10° off
+  her keel can be fired along by at least three mounts clear of her own hull (`CoscoLineOfFireTest`;
+  the median bearing has fourteen).
+- **Tractor beams.** Four `voidcraft:tractor_emitter`s, two at the saucer's bow and two either side of
+  the shuttle bay door, looking astern (ADR-0072). They are the **standard** class for now: the
+  capital emitter is Issue #289's, and `CoscoBlocks.Block.TRACTOR_EMITTER` is the one line to switch
+  when it lands.
 - **Shields.** 42 capital emitters, at least four on every face of her field, across at least three
   pressure zones each.
 - **Sensors.** Three capital search arrays and three capital survey arrays, the deflector's below its
@@ -123,7 +132,7 @@ What the run does, in order:
 4. **Streams her in** through `ScenarioBuild.streamedShip`: her whole shipyard footprint is
    force-loaded in slices, and her 1,334 sections are committed keel-up as plans of up to 4,096
    blocks, at most 16,384 blocks a tick (`-Dvoidcraft.scenario.buildMutationsPerTick`).
-5. **Waits for discovery** to author every one of her 28,640 components and to bind a console of every
+5. **Waits for discovery** to author every one of her 28,375 components and to bind a console of every
    role.
 6. **Waits for the atmosphere mirror** to classify her and for her compartment and power topologies to
    publish.
@@ -137,12 +146,12 @@ What the run does, in order:
     the turbolifts, and the command that makes the drone shoot back.
 
 In-process (`SandboxCoscoIntegrationTest`, the fake Ship API adapter, one JVM with a 4 GB heap on the
-4-CPU development host) the whole run reached RUNNING after **1,702 ticks and 90 s of wall time**:
-streaming 21 s (344 plans over 64 ticks; commit p50 2.7 ms, p95 8.0 ms, max 36 ms a plan), discovery
-36 s, the mirror and both topologies 29 s (compartments 7,327 regions of tier S's 8,192; power graph
-50,125 of tier L's 65,536), and the doors 3 s — all 2,749 opened and put on automatic in 5,562 presses.
-Her plan took 11–18 s of one core. These are in-process times: they say nothing about a live server's
-tick, which is what ADR-0069 D6 still has to measure.
+4-CPU development host) the whole run reaches RUNNING after **1,702 ticks, 81–93 s of wall time** over
+the runs made: streaming 22 s (344 plans over 64 ticks; commit p50 2.6 ms, p95 9.6 ms, max 35 ms a
+plan), discovery 37 s, the mirror and both topologies 30 s (compartments 7,327 regions of tier S's
+8,192; power graph 49,508 of tier L's 65,536), and the doors 4 s — all 2,749 opened and put on
+automatic in 5,562 presses. Her plan took 11–18 s of one core. These are in-process times: they say
+nothing about a live server's tick, which is what ADR-0069 D6 still has to measure.
 
 Then she is yours until `/voidcraftdev scenario stop`, which removes both ships, the pads, the pylons,
 the force-loads and the claims. The keeper minds all eight airlocks: walk onto any boarding pad and
@@ -194,6 +203,7 @@ blocks):
 | `CoscoPropulsionTest` | the table under "Flying her" |
 | `CoscoShieldsTest` | at least four capital emitters on every face, across at least three zones |
 | `CoscoMagazineAssociationTest` | each tube fed by exactly its own two magazines, unambiguously |
+| `CoscoLineOfFireTest` | every mount clear along its facing to full reach, and ≥ 2 clear mounts on every bearing but the keel's, by the production own-hull interlock (`build/reports/cosco/coverage.csv`) |
 | `CoscoBuildScenarioTest` | a 200-long Cosco streamed, discovered and settled in-process |
 
 In its own task, `./gradlew capitalScenarioTest` (4 GB heap, `@Tag("capital")`):
@@ -202,12 +212,12 @@ size.
 
 ## What she does not have yet
 
-- **Phaser arrays.** Her arrays are capital beam mounts (an 8° arc each) until phasers merge; a
-  line-of-fire coverage test over a sphere of bearings (`CoscoLineOfFireTest`) waits for them.
 - **A/B buses and no single point of failure.** Her grid is one network grown from four plants and the
   warp core. The plan's split buses, normally-open cross-ties and the zone-and-plant removal sweep
   (`CoscoSinglePointOfFailureTest`) are not built.
-- **Spinal mount, missile racks, EWAR, tractor emitters and docking clamps**: none are placed.
+- **Missile racks, EWAR, hangar tractor emitters and docking clamps**: none are placed, and her
+  tractor emitters are the standard class until Issue #289's capital emitter lands. Her shuttle bay
+  and hangars are rooms with great doors; they are not ADR-0076 hangar bays (`HangarSite`) with craft.
 - **Stocked workshops.** Her damage-control workshops and spare-parts stores are rooms; nothing stocks
   them with the Issue #33 repair items.
 - **The fleet scenario** still offers only the Endeavour.

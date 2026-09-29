@@ -254,7 +254,10 @@ final class CoscoSystems {
                 case GRAVITY_GENERATOR -> CoscoBlocks.Block.GRAVITY_GENERATOR;
                 case TORPEDO_LAUNCHER -> CoscoBlocks.Block.LAUNCHER;
                 case TORPEDO_MAGAZINE -> CoscoBlocks.Block.MAGAZINE;
-                case PHASER -> CoscoBlocks.Block.BEAM_MOUNT;
+                case PHASER -> CoscoBlocks.Block.PHASER_ARRAY;
+                case BEAM -> CoscoBlocks.Block.BEAM_MOUNT;
+                case SPINAL -> CoscoBlocks.Block.SPINAL_MOUNT;
+                case TRACTOR_EMITTER -> CoscoBlocks.Block.TRACTOR_EMITTER;
                 case POINT_DEFENSE -> n % CAPITAL_POINT_DEFENSE_EVERY == 0 ? CoscoBlocks.Block.POINT_DEFENSE_CAPITAL
                         : CoscoBlocks.Block.POINT_DEFENSE;
                 case SENSOR -> n % 2 == 1 ? CoscoBlocks.Block.SEARCH_ARRAY : CoscoBlocks.Block.SURVEY_ARRAY;

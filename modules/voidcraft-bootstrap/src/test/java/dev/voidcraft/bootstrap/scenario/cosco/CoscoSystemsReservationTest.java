@@ -39,10 +39,14 @@ class CoscoSystemsReservationTest {
             CoscoLayout.ReservationKind.MAIN_ENGINE, CoscoLayout.ReservationKind.RETRO_ENGINE,
             CoscoLayout.ReservationKind.LATERAL_ENGINE, CoscoLayout.ReservationKind.DORSAL_ENGINE,
             CoscoLayout.ReservationKind.RCS, CoscoLayout.ReservationKind.LIFT_ENGINE,
-            CoscoLayout.ReservationKind.SHIELD_EMITTER);
+            CoscoLayout.ReservationKind.SHIELD_EMITTER, CoscoLayout.ReservationKind.BEAM,
+            CoscoLayout.ReservationKind.SPINAL, CoscoLayout.ReservationKind.TRACTOR_EMITTER);
 
+    /** What must see clear along its facing: every weapon, and the tractor emitters. */
     private static final Set<CoscoLayout.ReservationKind> WEAPONS = EnumSet.of(CoscoLayout.ReservationKind.PHASER,
-            CoscoLayout.ReservationKind.POINT_DEFENSE, CoscoLayout.ReservationKind.TORPEDO_LAUNCHER);
+            CoscoLayout.ReservationKind.POINT_DEFENSE, CoscoLayout.ReservationKind.TORPEDO_LAUNCHER,
+            CoscoLayout.ReservationKind.BEAM, CoscoLayout.ReservationKind.SPINAL,
+            CoscoLayout.ReservationKind.TRACTOR_EMITTER);
 
     private static final int LINE_OF_FIRE = 192;
 
@@ -143,6 +147,22 @@ class CoscoSystemsReservationTest {
                 .allMatch(r -> r.facing().orElseThrow().stepX() != 0), "lateral engines exhaust to a side");
         assertTrue(layout.reservations(CoscoLayout.ReservationKind.SENSOR).size() >= 4, "sensors");
         assertTrue(layout.reservations(CoscoLayout.ReservationKind.RCS).size() >= 8, "RCS quads");
+        // The heavy mounts: a spinal mount looking ahead, two capital beams and two tractor emitters
+        // at each end.
+        assertEquals(List.of(BlockFacing.SOUTH), facings(layout, CoscoLayout.ReservationKind.SPINAL), "spinal mount");
+        assertEquals(List.of(BlockFacing.SOUTH, BlockFacing.SOUTH, BlockFacing.NORTH, BlockFacing.NORTH),
+                facings(layout, CoscoLayout.ReservationKind.BEAM), "two beams forward and two aft");
+        assertEquals(List.of(BlockFacing.SOUTH, BlockFacing.SOUTH, BlockFacing.NORTH, BlockFacing.NORTH),
+                facings(layout, CoscoLayout.ReservationKind.TRACTOR_EMITTER), "two tractor emitters at each end");
+        assertEquals(CoscoBlocks.Block.SPINAL_MOUNT,
+                raster.at(layout.reservations(CoscoLayout.ReservationKind.SPINAL).get(0).cell()));
+        assertTrue(layout.reservations(CoscoLayout.ReservationKind.PHASER).stream()
+                .allMatch(r -> raster.at(r.cell()) == CoscoBlocks.Block.PHASER_ARRAY), "her arrays are phaser arrays");
+    }
+
+    private static List<BlockFacing> facings(CoscoLayout layout, CoscoLayout.ReservationKind kind) {
+        return layout.reservations(kind).stream().map(r -> r.facing().orElseThrow())
+                .sorted(java.util.Comparator.comparingInt(f -> -f.stepZ())).toList();
     }
 
     @Test

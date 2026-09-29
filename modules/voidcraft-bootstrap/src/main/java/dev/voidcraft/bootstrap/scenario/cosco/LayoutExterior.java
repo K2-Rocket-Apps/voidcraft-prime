@@ -252,11 +252,29 @@ final class LayoutExterior {
                             floor + 1, floor + height, stern - 4);
                     layout.features.add(door);
                     layout.hullDoors.add(door.box());
+                    bayTractors(-half, half - 1, floor, height, stern);
                     return;
                 }
             }
         }
         layout.notes.add("the transom is too small for a bay door");
+    }
+
+    /**
+     * A tractor emitter either side of the shuttle bay door, looking astern: what brings a craft in to
+     * the bay and holds a tow behind her. Clear of the door by the three cells {@link #free} keeps round it.
+     */
+    private void bayTractors(int x0, int x1, int floor, int height, int stern) {
+        int y = floor + Math.max(2, height / 2);
+        for (int[] xs : new int[][] {{x0 - 4, x0 - 6, x0 - 8}, {x1 + 4, x1 + 6, x1 + 8}}) {
+            String name = xs[0] < 0 ? "Starboard" : "Port";
+            if (!firstClearSite(CoscoLayout.ReservationKind.TRACTOR_EMITTER, name + " stern tractor emitter",
+                    BlockFacing.NORTH, 16, new BlockCell(xs[0], y, stern - 4), new BlockCell(xs[1], y, stern - 4),
+                    new BlockCell(xs[2], y, stern - 4), new BlockCell(xs[0], y + 3, stern - 4))) {
+                layout.notes.add("no clear site for the " + name.toLowerCase(java.util.Locale.ROOT)
+                        + " stern tractor emitter");
+            }
+        }
     }
 
     private boolean transomHolds(int y0, int y1, int half, int stern) {
@@ -295,6 +313,17 @@ final class LayoutExterior {
                     skin, BlockFacing.NORTH, true)) {
                 magazines(skin, BlockFacing.NORTH, "Aft torpedo tube " + (n + 1));
                 n++;
+            }
+        }
+        // Her two aft capital beams, outboard of the tubes on the same transom.
+        for (int side : new int[] {1, -1}) {
+            String name = side > 0 ? "Port" : "Starboard";
+            if (!firstClearSite(CoscoLayout.ReservationKind.BEAM, name + " stern beam", BlockFacing.NORTH, 16,
+                    new BlockCell(side * 12, y, room.z0() - 6), new BlockCell(side * 14, y, room.z0() - 6),
+                    new BlockCell(side * 12, y + 3, room.z0() - 6), new BlockCell(side * 10, y + 3, room.z0() - 6),
+                    new BlockCell(side * 16, y, room.z0() - 6), new BlockCell(side * 11, y - 2, room.z0() - 6),
+                    new BlockCell(side * 13, y + 5, room.z0() - 6), new BlockCell(side * 18, y + 2, room.z0() - 6))) {
+                layout.notes.add("no clear site for the " + name.toLowerCase(java.util.Locale.ROOT) + " stern beam");
             }
         }
         layout.belts.add(LayoutFit.grow(room.box(), 10, 10));
@@ -389,6 +418,21 @@ final class LayoutExterior {
                 }
             }
         }
+        // And arrays on the transom's shoulders, above and beside the shuttle bay door, looking astern.
+        n = 0;
+        for (int x : new int[] {-20, 19, -16, 15, -24, 23}) {
+            if (n >= 4) {
+                break;
+            }
+            for (int dy : new int[] {5, -3}) {
+                BlockCell aft = outermost(new BlockCell(x, (int) Math.round(hull.centreYAt(-1.0)) + dy, stern - 6),
+                        BlockFacing.NORTH, 30);
+                if (n < 4 && site(CoscoLayout.ReservationKind.PHASER, "Stern phaser array " + (n + 1), aft,
+                        BlockFacing.NORTH, true)) {
+                    n++;
+                }
+            }
+        }
         // The nacelles: outboard, dorsal, ventral, and their tails.
         for (NacellePlan plan : List.of(layout.portNacelle, layout.starboardNacelle)) {
             CoscoShape.Capsule c = plan.capsule();
@@ -415,9 +459,23 @@ final class LayoutExterior {
                 site(CoscoLayout.ReservationKind.POINT_DEFENSE, side + " nacelle tail point defense", tail,
                         BlockFacing.NORTH, true);
             }
+            // Her arcs astern (CoscoLineOfFireTest): an array either side of each nacelle's tail cap.
+            int tx = (int) Math.floor(c.cx());
+            int ty = (int) Math.floor(c.cy());
+            int tz = (int) Math.floor(c.rearZ()) - 4;
+            for (int dx : new int[] {-6, 6}) {
+                String which = dx * outboard.stepX() > 0 ? "outboard" : "inboard";
+                if (!firstClearSite(CoscoLayout.ReservationKind.PHASER, side + " nacelle tail phaser " + which,
+                        BlockFacing.NORTH, 10, new BlockCell(tx + dx, ty, tz), new BlockCell(tx + dx, ty + 2, tz),
+                        new BlockCell(tx + dx / 2, ty - 2, tz))) {
+                    layout.notes.add("no clear site for a " + side.toLowerCase(java.util.Locale.ROOT)
+                            + " nacelle tail phaser");
+                }
+            }
         }
         engines();
         sensorsAndCameras();
+        heavyMounts();
         shieldEmitters();
         rcs();
         manoeuvringEngines();
@@ -533,6 +591,56 @@ final class LayoutExterior {
         firstSite(CoscoLayout.ReservationKind.HULL_CAMERA, "Starboard camera", BlockFacing.WEST, 60,
                 new BlockCell((int) Math.floor(s.cx() - s.radius()) - 5, mid + 5, cz),
                 new BlockCell((int) Math.floor(s.cx() - s.radius()) - 5, mid - 5, cz));
+    }
+
+    /**
+     * Her heavy mounts at the bow (Issue #279, M5b): a capital spinal mount in the deflector dish's centre,
+     * looking straight ahead under the saucer, and at the saucer's bow two capital beam mounts and two
+     * tractor emitters, all facing forward. The aft pair of each is set into the transom beside the aft
+     * torpedo tubes and the shuttle bay door ({@link #aftTubes}, {@link #bayDoor}).
+     */
+    private void heavyMounts() {
+        CoscoShape shape = layout.shape();
+        CoscoShape.Saucer s = shape.saucer();
+        CoscoShape.Ellipsoid hull = shape.secondary();
+        int bow = (int) Math.floor(s.cz() + s.radius()) + 4;
+        int mid = (int) Math.round(s.cy());
+        // On the plated bow below the deflector dish, under its sensor: the dish itself is glass, which no
+        // conduit is laid through.
+        int below = (int) Math.round(hull.dishY() - hull.dishRadius());
+        int above = (int) Math.round(hull.dishY() + hull.dishRadius());
+        int nose = (int) Math.ceil(hull.bowZ()) + 4;
+        if (!firstClearSite(CoscoLayout.ReservationKind.SPINAL, "Spinal mount", BlockFacing.SOUTH, 20,
+                new BlockCell(0, below - 6, nose), new BlockCell(0, below - 8, nose), new BlockCell(3, below - 5, nose),
+                new BlockCell(0, above + 6, nose))) {
+            layout.notes.add("no clear bow site for the spinal mount");
+        }
+        for (int side : new int[] {1, -1}) {
+            String name = side > 0 ? "Port" : "Starboard";
+            if (!firstClearSite(CoscoLayout.ReservationKind.BEAM, name + " bow beam", BlockFacing.SOUTH, 30,
+                    new BlockCell(side * 24, mid - 2, bow), new BlockCell(side * 26, mid - 2, bow),
+                    new BlockCell(side * 24, mid + 1, bow), new BlockCell(side * 30, mid - 2, bow))) {
+                layout.notes.add("no clear site for the " + name.toLowerCase(java.util.Locale.ROOT) + " bow beam");
+            }
+            if (!firstClearSite(CoscoLayout.ReservationKind.TRACTOR_EMITTER, name + " bow tractor emitter",
+                    BlockFacing.SOUTH, 30, new BlockCell(side * 32, mid - 2, bow),
+                    new BlockCell(side * 34, mid - 2, bow), new BlockCell(side * 32, mid + 1, bow),
+                    new BlockCell(side * 20, mid - 2, bow))) {
+                layout.notes.add("no clear site for the " + name.toLowerCase(java.util.Locale.ROOT)
+                        + " bow tractor emitter");
+            }
+        }
+    }
+
+    /** {@link #firstSite}, for a mount that must see clear along its facing: a weapon or an emitter. */
+    private boolean firstClearSite(CoscoLayout.ReservationKind kind, String label, BlockFacing out, int limit,
+            BlockCell... starts) {
+        for (BlockCell start : starts) {
+            if (site(kind, label, outermost(start, out, limit), out, true)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The first of several candidate starts that yields a free skin cell facing {@code out}. */

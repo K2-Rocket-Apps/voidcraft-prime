@@ -14,6 +14,7 @@ import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.domain.power.PowerTopologyScheduler;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.power.SpanningForestEngine;
+import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.atmosphere.AtmosphereTuning;
 import dev.voidcraft.model.atmosphere.LifeSupportMath;
@@ -38,6 +39,8 @@ import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.tractor.TractorPowerHeatMath;
+import dev.voidcraft.model.tractor.TractorTuning;
 import dev.voidcraft.model.weapon.WeaponKind;
 import dev.voidcraft.model.weapon.WeaponTuning;
 import java.util.ArrayList;
@@ -57,8 +60,9 @@ import org.junit.jupiter.api.Test;
  * <p>What it proves: every one of her generators and conduits is one network; every powered component
  * and every door leaf touches that network, so the allocator attaches it; and her plants carry
  * everything at once — every engine and thruster, every gravity generator, sensor and camera, every
- * beam charging, every tube launching, every point-defense mount engaging and every life-support unit
- * pumping — with nothing shed. The shuttle bay's and hangars' great doors are the stated exception
+ * phaser array, beam and the spinal mount charging, every tube launching, every point-defense mount
+ * engaging, every tractor emitter pulling at full strength and every life-support unit pumping — with
+ * nothing shed. The shuttle bay's and hangars' great doors are the stated exception
  * ({@link CoscoSystems}).
  */
 class CoscoPowerTest {
@@ -177,8 +181,13 @@ class CoscoPowerTest {
         int reserved = 0;
         for (ComponentRecord r : g.records) {
             int watts = 0;
-            if (r.typeId().equals(WeaponTypes.BEAM_MOUNT)) {
-                watts = WeaponTuning.forKind(WeaponKind.BEAM, r.grade()).chargeRateWattsPerTick();
+            java.util.Optional<WeaponKind> weapon = WeaponTypes.kindOf(r.typeId());
+            if (weapon.isPresent()) {
+                watts = WeaponTuning.forKind(weapon.orElseThrow(), r.grade()).chargeRateWattsPerTick();
+            } else if (TractorTypes.isEmitter(r.typeId())) {
+                // Engaged at full strength at the end of its beam: the most an emitter asks for.
+                TractorTuning tractor = TractorTypes.tuningOf(r.typeId()).orElseThrow();
+                watts = TractorPowerHeatMath.demandWatts(tractor, 1_000, tractor.rangeMetres());
             } else if (r.typeId().equals(LauncherTypes.LAUNCHER_MOUNT)) {
                 watts = LauncherTuning.forKind(MunitionKind.TORPEDO, r.grade()).launchPowerWatts();
             } else if (r.typeId().equals(PointDefenseTypes.MOUNT)) {
@@ -220,7 +229,7 @@ class CoscoPowerTest {
                 || path.startsWith("pointdefense/") || path.startsWith("sensor/") || path.startsWith("shield/")
                 || path.equals("atmosphere/life_support") || path.equals("atmosphere/door")
                 || path.equals("atmosphere/airlock_controller") || path.startsWith("gravity/")
-                || path.startsWith("viewscreen/");
+                || path.startsWith("viewscreen/") || path.startsWith("tractor/");
     }
 
     private static boolean hullDoor(CoscoLayout layout, BlockCell c) {

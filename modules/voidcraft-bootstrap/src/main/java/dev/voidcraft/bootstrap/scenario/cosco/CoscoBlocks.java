@@ -9,6 +9,7 @@ import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.domain.transit.TurboliftTypes;
 import dev.voidcraft.domain.viewscreen.HullCameraTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
@@ -82,6 +83,13 @@ public final class CoscoBlocks {
         GRAVITY_GENERATOR(capital(GravityGeneratorTypes.GENERATOR_BLOCK), Role.SYSTEM),
         SHIELD_EMITTER(capital(ShieldEmitterTypes.EMITTER_BLOCK), Role.SYSTEM),
         BEAM_MOUNT(capital(WeaponTypes.BEAM_MOUNT_BLOCK), Role.SYSTEM),
+        PHASER_ARRAY(capital(WeaponTypes.PHASER_ARRAY_BLOCK), Role.SYSTEM),
+        SPINAL_MOUNT(capital(WeaponTypes.SPINAL_MOUNT_BLOCK), Role.SYSTEM),
+        /**
+         * The standard tractor emitter, for now: the capital class is Issue #289's, and when
+         * {@code tractor_emitter_capital} lands this is the one line to change.
+         */
+        TRACTOR_EMITTER(TractorTypes.EMITTER_BLOCK, Role.SYSTEM),
         POINT_DEFENSE(PointDefenseTypes.MOUNT_BLOCK, Role.SYSTEM),
         POINT_DEFENSE_CAPITAL(capital(PointDefenseTypes.MOUNT_BLOCK), Role.SYSTEM),
         LAUNCHER(capital(LauncherTypes.LAUNCHER_MOUNT_BLOCK), Role.SYSTEM),
@@ -255,6 +263,9 @@ public final class CoscoBlocks {
             MAP.put(Block.GRAVITY_GENERATOR, GravityGeneratorTypes.GENERATOR);
             MAP.put(Block.SHIELD_EMITTER, ShieldEmitterTypes.EMITTER);
             MAP.put(Block.BEAM_MOUNT, WeaponTypes.BEAM_MOUNT);
+            MAP.put(Block.PHASER_ARRAY, WeaponTypes.PHASER_ARRAY);
+            MAP.put(Block.SPINAL_MOUNT, WeaponTypes.SPINAL_MOUNT);
+            MAP.put(Block.TRACTOR_EMITTER, TractorTypes.EMITTER);
             MAP.put(Block.POINT_DEFENSE, PointDefenseTypes.MOUNT);
             MAP.put(Block.POINT_DEFENSE_CAPITAL, PointDefenseTypes.MOUNT);
             MAP.put(Block.LAUNCHER, LauncherTypes.LAUNCHER_MOUNT);
