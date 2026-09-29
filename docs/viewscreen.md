@@ -103,7 +103,10 @@ Every pass is timed. On `voidcraft/viewscreen`, at `DEBUG` (`INFO` with
 `-Dvoidcraft.bridgeDiagnostics=true`), a change of rate and, every ten seconds while passes run, a summary
 line say the near and distant rates and the last window's p50 and p95. **`-Dvoidcraft.viewscreen.pass=off`**
 turns the pass off altogether — every panel shows its status field — so a frame-time problem can be put on
-the viewscreen or cleared of it by comparing a run with and without it.
+the viewscreen or cleared of it by comparing a run with and without it. `./gradlew runClient
+-Dvoidcraft.viewscreen.pass=off` forwards it to the game JVM by name, as it does
+`-Dvoidcraft.bridgeDiagnostics=true` (`gradle/runtime-checks.gradle`); a launcher or any other run
+configuration needs it in the game's own JVM arguments.
 
 `motionReduced` in `config/voidcraft-accessibility.json` replaces degraded motion with deterministic
 static/noise and text. All failure states retain their text label in the full-screen overlay.

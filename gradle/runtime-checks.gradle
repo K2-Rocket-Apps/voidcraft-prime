@@ -29,6 +29,12 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (Boolean.getBoolean("voidcraft.bridgeDiagnostics")) {
             it.jvmArgs("-Dvoidcraft.bridgeDiagnostics=true")
         }
+        // ADR-0083 D1: the main viewscreen's hull-camera pass switch, forwarded by name for the same reason
+        // and on the same terms. `off` turns the pass off, so a frame-time problem can be put on the
+        // viewscreen or cleared of it by comparing two runs; unset, or any other value, leaves it on.
+        if ("off".equalsIgnoreCase(System.getProperty("voidcraft.viewscreen.pass", ""))) {
+            it.jvmArgs("-Dvoidcraft.viewscreen.pass=off")
+        }
         // Issue #270: a streamed scenario build's per-tick mutation budget, forwarded by name so the
         // scale probe can measure more than one budget without editing code. Unset, the default in
         // ScenarioBuild applies.
