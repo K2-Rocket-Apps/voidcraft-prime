@@ -290,6 +290,16 @@ molar amounts. Nothing derived is added — no ids, no connections, no membershi
 - Corruption and unknown schemas are refused by name and the file is left on disk, unchanged from
   ADR-0033 D4. The safe direction to be wrong in is unchanged too: a ship that cannot read its gas
   rebuilds at nominal rather than inventing a vacuum nobody caused.
+- **A ship still being built into the world is held** (Issue #279 amendment). Nominal seeding happens at
+  a ship's first reconciliation, and a room enclosed after that is newly enclosed space and starts as
+  vacuum. A hull a scenario streams in over hundreds of ticks is one ship arriving, but which of her rooms
+  existed at her first reconciliation depended on when her compartment topology happened to be clean
+  mid-build: a server behind the stream reconciled her half built, and the rooms closed after it were
+  vacuum behind doors the pressure interlock would not open. `CompartmentAtmosphereSystem.holdArrival`
+  makes her solves degrade as `ARRIVING` and reconcile nothing; `arrived` ends the hold and, if she
+  holds no gas at all and has none staged, makes her next clean topology her first reconciliation, so
+  every room she has is seeded at once. A ship that already holds gas is never refilled by it.
+  `ScenarioBuild.streamedShip` holds a hull from assembly until discovery has authored her.
 
 ## Decision D7 — Clients get their own ship's rooms and an enemy's nothing
 

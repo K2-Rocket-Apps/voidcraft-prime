@@ -131,15 +131,22 @@ What the run does, in order:
    (`CoscoHull.supportColumns`), because her centre of mass is far forward of her keel.
 4. **Streams her in** through `ScenarioBuild.streamedShip`: her whole shipyard footprint is
    force-loaded in slices, and her 1,334 sections are committed keel-up as plans of up to 4,096
-   blocks, at most 16,384 blocks a tick (`-Dvoidcraft.scenario.buildMutationsPerTick`).
+   blocks, at most 16,384 blocks a tick (`-Dvoidcraft.scenario.buildMutationsPerTick`). Her air is held
+   back until she has arrived (ADR-0034 D6's Issue #279 amendment), so however far behind the stream
+   the server runs, every room she has is given air at once rather than only the rooms enclosed when her
+   compartment topology first came clean.
 5. **Waits for discovery** to author every one of her 28,375 components and to bind a console of every
    role.
 6. **Waits for the atmosphere mirror** to classify her and for her compartment and power topologies to
    publish.
-7. **Opens her interior doors.** Four damage controllers sit at her Damage Control console and, through
+7. **Opens her interior doors.** Eight damage controllers sit at her Damage Control console and, through
    its own door key (the command `/voidcraftdev door` sends), open every interior blast door and hand it
    to its automatic policy, so it shuts itself on a pressure hazard; then they stand down. Her airlocks'
-   pressure doors and her great hangar doors stay shut.
+   pressure doors and her great hangar doors stay shut. They press only while her compartment topology is
+   current and her atmosphere solved, and a refusal (the pressure interlock, or Automatic against a
+   topology still publishing) is "not yet" while the topology is republishing or her gas is still moving;
+   they report the doors left shut after 30 s with nothing moving, or after five minutes in all. The beat
+   says how many ticks they spent waiting for her compartments.
 8. **Places the drone** 90 m ahead of her foremost bow beam mount, level with it, on a floating pad.
 9. **Grants you, and only you, damage claims** on her and the drone for this run.
 10. **Finds her eight airlock controllers** and briefs you: every airlock's boarding pad, both bridges,

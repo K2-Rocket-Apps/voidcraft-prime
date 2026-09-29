@@ -713,7 +713,7 @@ final class ScenarioHarness {
                 stationGateway, stations, bridgeStatus, registry, power, allocation, reactors, shields, propulsion,
                 projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts, world.directory(), world.state(),
                 world.blocks(), protection, roster, scenarioDamage, airlocks, world::tick,
-                new ShipBuildProgress(discovery, atmosphere, power), tractors);
+                new ShipBuildProgress(discovery, atmosphere, power), tractors, gas);
     }
 
     TickStamp tick() {

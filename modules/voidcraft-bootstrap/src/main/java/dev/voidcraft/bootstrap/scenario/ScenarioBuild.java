@@ -494,6 +494,14 @@ public final class ScenarioBuild {
                     ctx.resources().hold(name + " shipyard force-load (" + chunks + " chunks)",
                             () -> forced.forEach(ctx.stage()::release));
                     cursor.start(source.value);
+                    // Her rooms are given their air once she has arrived, not whenever the compartment
+                    // topology happens to be clean mid-stream (Issue #279): a server that falls behind
+                    // the stream would otherwise seed only the rooms enclosed so far, and every room
+                    // closed after it would be vacuum behind doors the pressure interlock will not open.
+                    ShipKey arriving = ship.key();
+                    ctx.systems().atmosphere().holdArrival(arriving);
+                    ctx.resources().hold(name + " atmosphere arrival hold",
+                            () -> ctx.systems().atmosphere().arrived(arriving));
                     run.note(name + " assembled as " + ship + ", plate centre " + ship.plateCentre()
                             + "; streaming " + source.value.blockCount() + " blocks in "
                             + source.value.sections().size() + " sections, " + chunks + " shipyard chunks forced");
@@ -547,6 +555,9 @@ public final class ScenarioBuild {
                     if (missing.isEmpty()) {
                         ScenarioShip ship = run.context().ship(name);
                         new ScenarioReadouts(run.context().systems()).frame(ship).ifPresent(ship::fitted);
+                        // Every block is in and discovery has authored her: the next clean topology
+                        // reconciles her whole, and every room she has gets its air at once.
+                        run.context().systems().atmosphere().arrived(ship.key());
                         return StepOutcome.DONE;
                     }
                     String summary = String.join(", ", missing);

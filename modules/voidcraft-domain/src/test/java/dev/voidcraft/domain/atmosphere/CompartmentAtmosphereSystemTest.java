@@ -431,6 +431,76 @@ class CompartmentAtmosphereSystemTest {
     }
 
     @Test
+    @DisplayName("a ship held while she is built gets air in every room she has when she arrives")
+    void anArrivingShipIsSeededWhole() {
+        // Issue #279: a streamed hull whose topology was clean with half her rooms enclosed was
+        // reconciled then, and every room closed after it was vacuum behind an interlocked door.
+        atmosphere.holdArrival(SHIP);
+        topology.publish(SHIP, new AtmosphereTopologyStub.Builder(SHIP, 1L)
+                .room(A, 8, cell(0), cell(1))
+                .build());
+        AtmosphereShipView held = solve();
+        assertEquals(AtmosphereDegradeReason.ARRIVING, held.degrade());
+        assertFalse(atmosphere.reconciled(SHIP), "nothing is reconciled while she is arriving");
+        assertEquals(0.0, moles(A), 0.0);
+
+        publishTwoRooms(ConnectionKind.DOOR, false, 2L);
+        assertEquals(AtmosphereDegradeReason.ARRIVING, solve().degrade());
+        atmosphere.arrived(SHIP);
+        assertFalse(atmosphere.arriving(SHIP));
+        assertTrue(solve().solvable());
+        assertEquals(TUNING.nominalPressurePascals(), pressure(A), 1e-6);
+        assertEquals(TUNING.nominalPressurePascals(), pressure(B), 1e-6,
+                "the room enclosed last has air too");
+    }
+
+    @Test
+    @DisplayName("a ship reconciled empty before her hold is still seeded whole when she arrives")
+    void anArrivalAfterAnEmptyReconcileSeeds() {
+        // Her plate reconciled with no rooms at all before the stream began: that is not an arrival.
+        topology.publish(SHIP, new AtmosphereTopologyStub.Builder(SHIP, 1L).build());
+        assertTrue(solve().solvable());
+        assertTrue(atmosphere.reconciled(SHIP));
+        atmosphere.holdArrival(SHIP);
+        publishTwoRooms(ConnectionKind.DOOR, false, 2L);
+        solve();
+        atmosphere.arrived(SHIP);
+        solve();
+        assertEquals(TUNING.nominalPressurePascals(), pressure(A), 1e-6);
+        assertEquals(TUNING.nominalPressurePascals(), pressure(B), 1e-6);
+    }
+
+    @Test
+    @DisplayName("an arrival never refills a ship that already holds gas, and a second release is nothing")
+    void anArrivalDoesNotRefillAShipWithGas() {
+        publishTwoRooms(ConnectionKind.DOOR, false);
+        solve();
+        double before = totalMoles();
+        assertTrue(before > 0.0);
+        atmosphere.holdArrival(SHIP);
+        topology.publish(SHIP, new AtmosphereTopologyStub.Builder(SHIP, 2L)
+                .room(A, 8, cell(0), cell(1))
+                .room(B, 24, cell(10), cell(11))
+                .room(C, 8, cell(30), cell(31))
+                .link(ConnectionKind.DOOR, false, 4, A, B)
+                .build());
+        solve();
+        atmosphere.arrived(SHIP);
+        atmosphere.arrived(SHIP);
+        solve();
+        assertEquals(before, totalMoles(), 1e-9, "the gas she had is the gas she has");
+        assertEquals(0.0, moles(C), 1e-12, "a room she gained holding gas is new space, and vacuum");
+    }
+
+    @Test
+    @DisplayName("retiring a held ship drops the hold")
+    void retiringDropsTheHold() {
+        atmosphere.holdArrival(SHIP);
+        atmosphere.onLifecycleTransition(retireTransition());
+        assertFalse(atmosphere.arriving(SHIP));
+    }
+
+    @Test
     @DisplayName("reconciliation happens before flow, so no gas crosses a stale graph")
     void reconciliationPrecedesFlow() {
         publishTwoRooms(ConnectionKind.DOOR, false);

@@ -23,5 +23,10 @@ public enum AtmosphereDegradeReason {
     OWNERSHIP_INVALID,
 
     /** The ship is not admitted, or the caller's incarnation has been superseded. */
-    SHIP_NOT_LIVE
+    SHIP_NOT_LIVE,
+    /**
+     * The ship is still being built into the world, so her rooms have not all been enclosed yet: she
+     * is given her air, all of it at once, when she has arrived (Issue #279).
+     */
+    ARRIVING
 }
