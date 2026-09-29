@@ -445,4 +445,22 @@ public sealed interface CommandPayload {
             }
         }
     }
+
+    /**
+     * A tractor emitter's tow length, in tenths of a metre (ADR-0081 D2). Only a plausible length is a
+     * payload at all; the server clamps it to the emitter's own standoff and range, which the client does
+     * not know.
+     *
+     * @param decimetres 1 to {@value dev.voidcraft.model.tractor.TractorEmitterExtension#MAX_TOW_LENGTH_DECIMETRES}
+     */
+    record TractorLengthPayload(int decimetres) implements CommandPayload {
+        public TractorLengthPayload {
+            if (decimetres < 1
+                    || decimetres > dev.voidcraft.model.tractor.TractorEmitterExtension.MAX_TOW_LENGTH_DECIMETRES) {
+                throw new IllegalArgumentException("tractor tow length must be 1.."
+                        + dev.voidcraft.model.tractor.TractorEmitterExtension.MAX_TOW_LENGTH_DECIMETRES
+                        + " decimetres, got " + decimetres);
+            }
+        }
+    }
 }

@@ -398,6 +398,8 @@
   "voidcraft.tactical.tractor.fault.numeric_fault": "numeric fault",
   "voidcraft.tactical.tractor.fault.released_by_crew": "released by the crew",
   "voidcraft.tactical.tractor.fault.pushed_clear": "pushed clear",
+  "voidcraft.tactical.tractor.fault.no_dock_point": "this ship has no dock point for her",
+  "voidcraft.tactical.tractor.fault.dock_unfit": "she does not fit the bay",
   "voidcraft.tactical.tractor.key.hold": "Hold",
   "voidcraft.tactical.tractor.key.pull": "Pull",
   "voidcraft.tactical.tractor.key.push": "Push",

@@ -55,6 +55,14 @@ package dev.voidcraft.model.tractor;
  * @param heatTrip the heat that trips it and breaks its link as {@code EMITTER_OVERHEATED}
  * @param heatCeiling the most heat it can hold
  * @param heatQuantum how much heat must change before it is written back to the component
+ * @param dockApproachMetresPerSecond how fast a DOCK beam carries its rest point toward the dock point
+ *     (ADR-0081 D3): the closing speed a docking craft is led at
+ * @param dockTurnRadiansPerSecond the fastest relative turn a DOCK beam's alignment asks for
+ * @param dockLeadMetres how far a DOCK beam's rest point may run ahead of the craft before it waits for
+ *     her, so a craft the ground holds back is not left behind a rest point already at the dock
+ * @param dockedPositionMetres how near the dock point a craft must stand to be reported DOCKED
+ * @param dockedAttitudeDegrees how near the dock's attitude a craft must lie to be reported DOCKED
+ * @param dockedSpeedMetresPerSecond how slowly a craft must move relative to the carrier to be DOCKED
  */
 public record TractorBehaviour(
         int basePowerWatts,
@@ -93,7 +101,13 @@ public record TractorBehaviour(
         int heatDamage,
         int heatTrip,
         int heatCeiling,
-        int heatQuantum) {
+        int heatQuantum,
+        double dockApproachMetresPerSecond,
+        double dockTurnRadiansPerSecond,
+        double dockLeadMetres,
+        double dockedPositionMetres,
+        double dockedAttitudeDegrees,
+        double dockedSpeedMetresPerSecond) {
 
     /** The seconds one Voidcraft tick stands for at 1.0×. */
     public static final double TICK_SECONDS = 0.05;
@@ -113,6 +127,10 @@ public record TractorBehaviour(
      * {@code r} and makes the take-up {@code r} times slower along a mobile direction; κ was 0.2 before the
      * correction and is 0.4 after it, so the Tow scenario's Drone (r ≈ 0.4 on the Tug's stern beam) is
      * taken up in about half the time 0.2 would now take.
+     *
+     * <p>DOCK (ADR-0081 D3) leads a craft in at 1 m/s and turns her at no more than 0.15 rad/s (8.6°/s),
+     * waits for her when she lags 2 m behind, and calls her DOCKED within 0.5 m, 3° and 0.2 m/s: inside a
+     * hangar recovery's 1 m bay tolerance and 0.5 m/s, and the issue's 5°.
      */
     public static final TractorBehaviour DEFAULT = new TractorBehaviour(
             40, 200,
@@ -130,7 +148,8 @@ public record TractorBehaviour(
             5, 8,
             2.0,
             8, 128,
-            10, 3, 600, 800, 900, 1000, 10);
+            10, 3, 600, 800, 900, 1000, 10,
+            1.0, 0.15, 2.0, 0.5, 3.0, 0.2);
 
     public TractorBehaviour {
         requirePositive(basePowerWatts, "basePowerWatts");
@@ -194,6 +213,12 @@ public record TractorBehaviour(
             throw new IllegalArgumentException("heat thresholds must satisfy 0 < warning <= damage, trip <= ceiling");
         }
         requirePositive(heatQuantum, "heatQuantum");
+        requirePositive(dockApproachMetresPerSecond, "dockApproachMetresPerSecond");
+        requirePositive(dockTurnRadiansPerSecond, "dockTurnRadiansPerSecond");
+        requirePositive(dockLeadMetres, "dockLeadMetres");
+        requirePositive(dockedPositionMetres, "dockedPositionMetres");
+        requirePositive(dockedAttitudeDegrees, "dockedAttitudeDegrees");
+        requirePositive(dockedSpeedMetresPerSecond, "dockedSpeedMetresPerSecond");
     }
 
     /**
@@ -215,6 +240,15 @@ public record TractorBehaviour(
      */
     public double reelMetresPerTick(int strengthPermille) {
         return reelMetresPerSecond * TICK_SECONDS * clampPermille(strengthPermille) / 1000.0;
+    }
+
+    /**
+     * How far one tick of a DOCK approach carries the rest point.
+     *
+     * @return metres per tick
+     */
+    public double dockApproachMetresPerTick() {
+        return dockApproachMetresPerSecond * TICK_SECONDS;
     }
 
     private static int clampPermille(int permille) {

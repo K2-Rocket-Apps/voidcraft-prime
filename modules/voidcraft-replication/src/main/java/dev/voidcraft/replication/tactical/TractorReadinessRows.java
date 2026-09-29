@@ -71,8 +71,10 @@ public final class TractorReadinessRows {
                     : sighting.relation();
             contact = relation == FireTargetRelation.UNIDENTIFIED ? Optional.empty() : sighting.contact();
         }
+        // The v3 row carries HOLD, PULL and PUSH in two bits; a TOW or DOCK link reads as held there.
         Optional<TractorMode> linkMode = link.map(TractorViews.Link::mode)
-                .filter(mode -> mode != TractorMode.RELEASE);
+                .filter(mode -> mode != TractorMode.RELEASE)
+                .map(mode -> mode == TractorMode.TOW || mode == TractorMode.DOCK ? TractorMode.HOLD : mode);
         if (link.isPresent() && linkMode.isEmpty()) {
             // A link the crew just released is still in the table until the commit ends it; it reads as held
             // until then, by the mode it was held in, and never as RELEASE.

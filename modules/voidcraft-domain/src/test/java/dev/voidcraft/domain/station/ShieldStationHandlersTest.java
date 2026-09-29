@@ -197,6 +197,7 @@ class ShieldStationHandlersTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.POINT_DEFENSE_SET_MODE_ALL));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_MODE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_STRENGTH));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_LENGTH));
         // This suite never submits a launcher or point-defense command either; both real handlers
         // exist only to satisfy start()'s "every declared kind has a handler" invariant now that
         // Issue #26 registers those two kinds too, exactly as the weapon handler above does for
