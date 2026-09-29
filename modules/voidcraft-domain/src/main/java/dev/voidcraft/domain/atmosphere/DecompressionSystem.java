@@ -159,8 +159,107 @@ public final class DecompressionSystem
                 return DoorRequestResult.refused(DoorRequestFault.PRESSURE_INTERLOCK);
             }
         }
-        work.requests.add(new DoorRequest(door, command, tick, false));
+        work.requests.add(new DoorRequest(door, command, tick, false, false));
         return DoorRequestResult.accepted();
+    }
+
+    /**
+     * Stage a crew member's presence at an automatic door (Issue #279, ADR-0049 D8): open it for someone
+     * who walked up to it, or close it behind them once they have gone. The door stays on its automatic
+     * policy either way; a door on a manual policy is left exactly as it is.
+     *
+     * <p>Every other stage of the door path applies: the ship's lifecycle, the per-ship action queue, the
+     * pressure interlock on opening (decided again against P6's clean topology), the motor's watts, and a
+     * closing leaf is refused while someone stands in it. What a presence cannot do is change a door's
+     * policy: that stays a Damage Control command or a crew member's own hand on the door.
+     *
+     * @param ship the incarnation
+     * @param door the door component
+     * @param open true to open it for someone arriving, false to close it behind someone gone
+     * @param tick the ingesting tick
+     * @return acceptance, or the named refusal
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public DoorRequestResult requestPresence(ShipHandle ship, ComponentKey door, boolean open, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(door, "door");
+        Objects.requireNonNull(tick, "tick");
+        ShipWork work = ships.get(ship.ship());
+        if (work == null || work.handle == null) {
+            return DoorRequestResult.refused(DoorRequestFault.SHIP_UNKNOWN);
+        }
+        if (!work.handle.epoch().equals(ship.epoch())) {
+            return DoorRequestResult.refused(DoorRequestFault.EPOCH_SUPERSEDED);
+        }
+        if (work.lifecycle != ShipLifecycleState.ACTIVE) {
+            return DoorRequestResult.refused(DoorRequestFault.SHIP_NOT_ACTIVE);
+        }
+        ComponentResult<ComponentRecord> found = components.get(door, ship.ship());
+        if (!found.isAvailable()) {
+            return DoorRequestResult.refused(DoorRequestFault.COMPONENT_UNKNOWN);
+        }
+        ComponentRecord record = found.orElseThrow();
+        if (!AtmosphereTypes.DOOR.equals(record.typeId())) {
+            return DoorRequestResult.refused(DoorRequestFault.NOT_A_DOOR);
+        }
+        if (open && interlockAt(ship.ship(), record, false).refused()) {
+            return DoorRequestResult.refused(DoorRequestFault.PRESSURE_INTERLOCK);
+        }
+        DoorControlCommand command = open ? DoorControlCommand.OPEN : DoorControlCommand.CLOSE;
+        for (DoorRequest queued : work.requests) {
+            if (queued.presence() && queued.door().equals(door) && queued.command() == command) {
+                // Already asked and not yet decided (a topology still publishing holds the queue): asking
+                // again would only fill the queue Damage Control's own keys share.
+                return DoorRequestResult.accepted();
+            }
+        }
+        if (work.requests.size() >= tuning.maximumBulkheadActionsPerShip()) {
+            return DoorRequestResult.refused(DoorRequestFault.QUEUE_FULL);
+        }
+        work.requests.add(new DoorRequest(door, command, tick, false, true));
+        return DoorRequestResult.accepted();
+    }
+
+    /**
+     * What the pressure interlock would decide about opening a door now, from the last published gas
+     * solve: for telling a crew member why a door will not open, and how far apart its sides are. The
+     * decision that moves the door is still taken in P6.
+     *
+     * @param ship the ship
+     * @param door the door component
+     * @return the decision, or {@link PressureInterlock#notEvaluated()} when the door or its topology is
+     *     not known
+     */
+    public PressureInterlock interlockOf(ShipKey ship, ComponentKey door) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(door, "door");
+        ComponentResult<ComponentRecord> found = components.get(door, ship);
+        if (!found.isAvailable() || !AtmosphereTypes.DOOR.equals(found.orElseThrow().typeId())) {
+            return PressureInterlock.notEvaluated();
+        }
+        return interlockAt(ship, found.orElseThrow(), false);
+    }
+
+    /**
+     * Whether a door's doorway touches the exterior, by the last topology published: a door that opens the
+     * hull. A crew member's hand or presence does not open one; that is an airlock's work, and the
+     * exterior-access entitlement's (ADR-0049 D6). A door whose doorway the topology has not published is
+     * not known to open the hull.
+     *
+     * @param ship the ship
+     * @param door the door component
+     * @return true when the door's connection also touches exterior air
+     */
+    public boolean opensHull(ShipKey ship, ComponentKey door) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(door, "door");
+        ComponentResult<ComponentRecord> found = components.get(door, ship);
+        if (!found.isAvailable() || !AtmosphereTypes.DOOR.equals(found.orElseThrow().typeId())) {
+            return false;
+        }
+        CompartmentConnection connection =
+                connectionAt(topology.published(ship).orElse(null), found.orElseThrow().placement().cell());
+        return connection != null && connection.vacuum();
     }
 
     /**
@@ -207,7 +306,7 @@ public final class DecompressionSystem
         if (work.requests.size() >= tuning.maximumBulkheadActionsPerShip()) {
             return DoorRequestResult.refused(DoorRequestFault.QUEUE_FULL);
         }
-        work.requests.add(new DoorRequest(door, DoorControlCommand.OPEN, tick, true));
+        work.requests.add(new DoorRequest(door, DoorControlCommand.OPEN, tick, true, false));
         return DoorRequestResult.accepted();
     }
 
@@ -564,16 +663,26 @@ public final class DecompressionSystem
                 continue;
             }
             DoorExtension before = extension(record, working);
-            DoorExtension desired = switch (request.command()) {
-                case OPEN -> before.withControlMode(DoorControlMode.MANUAL_OPEN);
-                case CLOSE -> before.withControlMode(DoorControlMode.MANUAL_CLOSED);
-                case AUTOMATIC -> before.withControlMode(DoorControlMode.AUTOMATIC);
-            };
-            BulkheadOutcome success = switch (request.command()) {
-                case OPEN -> BulkheadOutcome.MANUAL_OPEN;
-                case CLOSE -> BulkheadOutcome.MANUAL_CLOSED;
-                case AUTOMATIC -> BulkheadOutcome.AUTOMATIC_ARMED;
-            };
+            if (request.presence() && before.controlMode() != DoorControlMode.AUTOMATIC) {
+                // Put on a manual policy since the presence was staged: a crew member's hand, or
+                // Damage Control, has the door now, and walking past it changes nothing.
+                continue;
+            }
+            DoorExtension desired = request.presence()
+                    ? before.withOpen(request.command() == DoorControlCommand.OPEN)
+                    : switch (request.command()) {
+                        case OPEN -> before.withControlMode(DoorControlMode.MANUAL_OPEN);
+                        case CLOSE -> before.withControlMode(DoorControlMode.MANUAL_CLOSED);
+                        case AUTOMATIC -> before.withControlMode(DoorControlMode.AUTOMATIC);
+                    };
+            BulkheadOutcome success = request.presence()
+                    ? (request.command() == DoorControlCommand.OPEN
+                            ? BulkheadOutcome.PRESENCE_OPENED : BulkheadOutcome.PRESENCE_CLOSED)
+                    : switch (request.command()) {
+                        case OPEN -> BulkheadOutcome.MANUAL_OPEN;
+                        case CLOSE -> BulkheadOutcome.MANUAL_CLOSED;
+                        case AUTOMATIC -> BulkheadOutcome.AUTOMATIC_ARMED;
+                    };
             applyDoorDecision(
                     ship, frame, view, record, before, desired, success, request.override(),
                     statuses, nextDemand, working, work);
@@ -1027,9 +1136,12 @@ public final class DecompressionSystem
      * @param override whether this request is a manual override of the pressure interlock; only
      *     ever true for an {@link DoorControlCommand#OPEN}, because the interlock has nothing to
      *     say about closing a door
+     * @param presence whether this is a crew member's presence at an automatic door
+     *     ({@link #requestPresence}): it moves the door and keeps its automatic policy
      */
     private record DoorRequest(
-            ComponentKey door, DoorControlCommand command, TickStamp received, boolean override) {
+            ComponentKey door, DoorControlCommand command, TickStamp received, boolean override,
+            boolean presence) {
     }
 
     private record PressureSides(

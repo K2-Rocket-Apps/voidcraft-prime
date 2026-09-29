@@ -128,9 +128,10 @@ public final class DecompressionHudPresentation {
      * @param open the committed {@code BulkheadProjection#open()}
      * @param outcome the committed {@code BulkheadProjection#outcome()}, a {@code
      *     dev.voidcraft.model.atmosphere.BulkheadOutcome} name
-     * @return 0 ({@code NOMINAL}) for a normally closed bulkhead, 1 ({@code CAUTION}) for one open
-     *     by command, 2 ({@code WARNING}) for one unpowered or held shut by the pressure interlock,
-     *     3 ({@code CRITICAL}) for one obstructed, damaged, or refused by a commit conflict
+     * @return 0 ({@code NOMINAL}) for a normally closed bulkhead or an automatic one working for the
+     *     crew, 1 ({@code CAUTION}) for one open by command, 2 ({@code WARNING}) for one unpowered or
+     *     held shut by the pressure interlock, 3 ({@code CRITICAL}) for one obstructed, damaged, or
+     *     refused by a commit conflict
      */
     public static int bulkheadAlertOrdinal(boolean open, String outcome) {
         Objects.requireNonNull(outcome, "outcome");
@@ -145,6 +146,11 @@ public final class DecompressionHudPresentation {
                 // it would fall through to "closed and fine" — which is exactly what the crew
                 // member who just pressed the key is trying to work out it is not.
                 return 2;
+            case "PRESENCE_OPENED":
+            case "PRESENCE_CLOSED":
+                // An automatic door working for the crew walking through it (ADR-0049 D8) is the ship
+                // doing what it should: not a door left open by command.
+                return 0;
             default:
                 return open ? 1 : 0;
         }

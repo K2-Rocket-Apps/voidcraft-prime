@@ -67,6 +67,13 @@ class DecompressionHudPresentationTest {
     }
 
     @Test
+    @DisplayName("an automatic door opening for crew and closing behind them reads as nominal")
+    void aDoorWorkingForTheCrewIsNominal() {
+        assertEquals(0, DecompressionHudPresentation.bulkheadAlertOrdinal(true, "PRESENCE_OPENED"));
+        assertEquals(0, DecompressionHudPresentation.bulkheadAlertOrdinal(false, "PRESENCE_CLOSED"));
+    }
+
+    @Test
     @DisplayName("an interlocked bulkhead does not read as a healthy closed one")
     void interlockedBulkheadIsNotNominal() {
         // It always accompanies a door that did not move, so without its own case it falls through

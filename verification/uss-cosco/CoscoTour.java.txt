@@ -105,7 +105,7 @@ public final class CoscoTour {
             new Cue("USS Cosco planned", "build-planned", 20),
             new Cue("USS Cosco built:", "build-streamed", 40),
             new Cue("USS Cosco settled", "build-settled", 20),
-            new Cue("interior doors open and automatic", "build-doors-open", 20));
+            new Cue("interior doors automatic", "build-doors-automatic", 20));
 
     private enum Phase { TITLE, JOIN, RUN, DONE }
 
@@ -579,7 +579,7 @@ public final class CoscoTour {
             }
         }
         for (String progress : List.of("Your ship: ", "USS Cosco planned", "USS Cosco built:", "USS Cosco settled",
-                "interior doors open", "The USS Cosco is yours", "FAILED at")) {
+                "interior doors automatic", "The USS Cosco is yours", "FAILED at")) {
             if (line.contains(progress) && launchedAt >= 0) {
                 log("BUILD beat t={} s: {}", num((System.nanoTime() - launchedNanos) / 1e9), line);
             }

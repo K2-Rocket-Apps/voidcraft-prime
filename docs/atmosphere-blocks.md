@@ -27,6 +27,19 @@ Damage Control station path from Issue #100 changes that component on the author
 state write is excluded from authored-structure observation; the component event already invalidates
 the atmosphere topology. A client cannot open a door by changing its local blockstate.
 
+## Doors for people
+
+Players work doors too, through the same server path ([ADR-0049 D8](decisions/0049-pressure-interlock-airlock-cycle-and-exterior-access.md#decision-d8--doors-for-people-issue-279-amendment-2026-09-29)).
+A door on its automatic policy opens when somebody walks to within 2 m of its doorway, and shuts once
+they have gone. Adjacent door blocks count as one doorway, so a two-block-tall door opens and shuts
+as one. Right-clicking a door holds it open, or holds it shut. Sneak-right-click with an empty hand
+puts a blast door back on automatic. The block decides none of it. The server queues the hand for its
+next tick and checks, from its own record of the player, that they are within 4.5 m of the door. It
+then asks the same door intake Damage Control's key reaches, so the pressure interlock, the motor's
+watts and a closing leaf with somebody in it decide as they would for a console. A door that would
+not open says why on the player's action bar, and a door onto space is never a hand's to open: that
+is the airlock controller's cycle, below.
+
 ## The airlock controller
 
 The controller carries the cycle's own state — its phase, which side it is working toward, and how

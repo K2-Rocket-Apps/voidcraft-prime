@@ -447,6 +447,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
      */
     private volatile SimulationClock simulationClock;
     private volatile dev.voidcraft.bootstrap.gravity.CrewGravityHook crewGravity;
+    /** Issue #279, ADR-0049 D8: automatic doors open for the crew who walk up to them. */
+    private volatile dev.voidcraft.bootstrap.atmosphere.CrewDoorHook crewDoors;
     private volatile SimulationTimescaleBroadcast timescaleBroadcast;
 
     @Override
@@ -495,6 +497,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.gravity.CrewGravityHook gravityHook = crewGravity;
             if (gravityHook != null) {
                 gravityHook.disconnect(handler.getPlayer());
+            }
+            dev.voidcraft.bootstrap.atmosphere.CrewDoorHook doorHook = crewDoors;
+            if (doorHook != null) {
+                doorHook.disconnect(handler.getPlayer());
             }
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
@@ -757,6 +763,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 AirlockTuning.defaults(),
                 DecompressionTuning.defaults().pressureInterlockThresholdPascals());
         ships.lifecycle().addLifecycleListener(airlocks);
+        // Issue #279, ADR-0049 D8: doors for people. A walk-up and a hand on a door both reach the door
+        // intake above, with the interlock in front of it; this only says who is standing where.
+        dev.voidcraft.domain.atmosphere.CrewDoorSystem crewDoorSystem =
+                new dev.voidcraft.domain.atmosphere.CrewDoorSystem(registry, decompression);
+        registry.addListener(crewDoorSystem);
+        ships.lifecycle().addLifecycleListener(crewDoorSystem);
+        dev.voidcraft.bootstrap.atmosphere.CrewDoorHook doorHook =
+                new dev.voidcraft.bootstrap.atmosphere.CrewDoorHook(ships, crewDoorSystem);
+        crewDoors = doorHook;
+        dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock.installUseHandler(doorHook::queueUse);
         // ADR-0068: a block a fire burns through is owed a rebuild like a block a hit destroyed. The
         // repair system is built below, so the burn observer reaches it through this holder.
         java.util.concurrent.atomic.AtomicReference<RepairSystem> burnRepairs =
@@ -1654,6 +1670,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // bay, reading last tick's committed state as a scenario step does.
             hangars.tick();
         }
+        dev.voidcraft.bootstrap.atmosphere.CrewDoorHook doorHook = crewDoors;
+        if (doorHook != null) {
+            // P3, before the door motors declare below: a crew member's hand on a door, queued since the
+            // last tick, and every walk-up, reach the same door intake Damage Control's key does.
+            doorHook.tick(server, active.ships().tick());
+        }
         active.atmosphereDoorProjection().sync(active.ships().directory().activeShips());
         active.repairGateway().drain(active.ships().tick());
         active.repairDriver().advance(active.ships().tick());
@@ -1862,6 +1884,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
+            crewDoors = null;
+            dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock.installUseHandler(null);
             return;
         }
         try {
@@ -1945,6 +1969,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
+            crewDoors = null;
+            dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock.installUseHandler(null);
             simulationClock = null;
             timescaleBroadcast = null;
             runtime = null;

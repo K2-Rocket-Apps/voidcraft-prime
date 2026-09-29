@@ -37,10 +37,11 @@ public final class AtmosphereRegistrations {
     /**
      * Issue #129's airlock controller: an ordinary solid machine block.
      *
-     * <p>It has no blockstate property and no {@code use} handler, which is the same posture the
-     * door blocks take. A cycle is commanded through the station protocol and decided on the
-     * server; a block that opened its own lock when right-clicked would be a second command path
-     * into the one decision this whole issue exists to keep in one place.
+     * <p>It has no blockstate property and no {@code use} handler. A cycle is commanded through the
+     * station protocol and decided on the server; a block that opened its own lock when right-clicked
+     * would be a second command path into the one decision this whole issue exists to keep in one
+     * place. A door block's hand goes to the server's door intake instead (ADR-0049 D8), which never
+     * opens the hull: that stays this controller's cycle.
      */
     public static final Block AIRLOCK_CONTROLLER_BLOCK = block(
             MapColor.COLOR_CYAN, 4.0f, 10.0f, SoundType.METAL);

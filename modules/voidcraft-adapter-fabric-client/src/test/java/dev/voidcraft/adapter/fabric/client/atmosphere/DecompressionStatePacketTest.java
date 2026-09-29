@@ -78,7 +78,9 @@ class DecompressionStatePacketTest {
                         "DAMAGED",
                         "COMMIT_CONFLICT",
                         "NOT_BULKHEAD",
-                        "PRESSURE_INTERLOCK"),
+                        "PRESSURE_INTERLOCK",
+                        "PRESENCE_OPENED",
+                        "PRESENCE_CLOSED"),
                 java.util.Arrays.stream(
                                 dev.voidcraft.model.atmosphere.BulkheadOutcome.values())
                         .map(Enum::name)

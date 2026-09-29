@@ -216,8 +216,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   siblings, which run on every build.
 - `/voidcraftdev scenario sandbox ship cosco` builds the USS Cosco (Issue #279): the generated
   million-block flagship — two bridges of seven consoles, eight airlocks the sandbox keeper minds, her
-  interior blast doors opened and put on their automatic policy by a scripted Damage Control crew that
-  then stands down, and a target drone off her bow. Her plan (`CoscoHull`) is made on a daemon thread
+  interior blast doors put on their automatic policy (shut, opening for whoever walks up to one) by a
+  scripted Damage Control crew that then stands down, and a target drone off her bow. Her plan (`CoscoHull`) is made on a daemon thread
   and kept; everything else is the streamed build of ADR-0069. She is the picker's default; scripts and
   harnesses that want the Endeavour name her (`ship endeavour`).
   See [`docs/uss-cosco.md`](docs/uss-cosco.md) (her decks, systems, measured flight, what is missing and

@@ -8,6 +8,7 @@ import dev.voidcraft.bootstrap.scenario.cosco.AirlockModule;
 import dev.voidcraft.bootstrap.scenario.cosco.CoscoBlocks;
 import dev.voidcraft.bootstrap.scenario.cosco.CoscoHull;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.atmosphere.CrewDoorSystem;
 import dev.voidcraft.domain.atmosphere.DoorExtension;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.power.PowerLinkExtension;
@@ -22,6 +23,7 @@ import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.launcher.MagazineExtension;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
@@ -39,9 +41,10 @@ import org.junit.jupiter.api.Test;
  * {@code scenario sandbox ship cosco} in-process, end to end: the whole USS Cosco — every block her
  * generator emits — is streamed into a ship through the production block commit, discovery authors
  * every component her blocks declare and binds both her bridges' consoles, the atmosphere mirror and
- * both topologies catch up with her, her damage controllers open every interior door through the
- * Damage Control door key and hand it to its automatic policy, nobody is left aboard, and a player
- * walking up to one of her airlocks is cycled in by the keeper.
+ * both topologies catch up with her, her damage controllers put every interior door on its automatic
+ * policy through the Damage Control door key, nobody is left aboard, a crew member walking up to one of
+ * her interior doors has it open for them and shut behind them, and a player walking up to one of her
+ * airlocks is cycled in by the keeper.
  *
  * <p>Tagged {@code capital}: it runs in {@code ./gradlew capitalScenarioTest} with its own 4 GB heap,
  * not on every build. Her plan is made before the run starts, as a server has made it by the time
@@ -79,7 +82,7 @@ class SandboxCoscoIntegrationTest {
                 (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) >> 20));
         assertEquals(ScenarioLifecycle.RUNNING, run.lifecycle(), run.failure() + "\n" + transcript);
         DogfightScenarioIntegrationTest.assertBeats(stage, "USS Cosco planned", "USS Cosco built:",
-                "USS Cosco settled", "interior doors open and automatic", "bus A and bus B run apart",
+                "USS Cosco settled", "interior doors automatic", "bus A and bus B run apart",
                 "The USS Cosco is yours",
                 "Main bridge: deck 1,", "Tour: bridge at ", "tactical console ", "; battle bridge at ",
                 "; engineering at ", "; shuttle bay at ", "; corridor at ", "; turbolift at ");
@@ -118,8 +121,11 @@ class SandboxCoscoIntegrationTest {
         }
         assertTrue(ctx.crew().seats().isEmpty(), "nobody is aboard once setup is done: " + ctx.crew().seats());
 
-        // Every interior door stands open on its automatic policy; her airlocks' doors stay shut.
-        int open = 0;
+        // Every interior door rests shut on its automatic policy; her airlocks' doors stay shut.
+        int automatic = 0;
+        ComponentRecord walkedTo = null;
+        BlockCell standing = null;
+        Map<BlockCell, dev.voidcraft.model.block.BlockTypeId> blocks = harness.world.placedBlocks(ship);
         int airlockDoorsShut = 0;
         List<BlockCell> lockDoors = new java.util.ArrayList<>();
         for (AirlockModule lock : hull.layout().airlocks()) {
@@ -136,13 +142,54 @@ class SandboxCoscoIntegrationTest {
                 airlockDoorsShut += state.open() ? 0 : 1;
             } else if (hull.layout().hullDoors().stream().noneMatch(great -> great.contains(h))) {
                 interior++;
-                open += state.open() && state.controlMode() == DoorControlMode.AUTOMATIC ? 1 : 0;
+                automatic += !state.open() && state.controlMode() == DoorControlMode.AUTOMATIC ? 1 : 0;
+                if (walkedTo == null && blocks.get(new BlockCell(c.x(), c.y() - 1, c.z())) != null
+                        && !AtmosphereTypes.DOOR.equals(read.componentAt(ship, AtmosphereTypes.DOOR,
+                                new BlockCell(c.x(), c.y() - 1, c.z())).map(ComponentRecord::typeId).orElse(null))) {
+                    // The lowest leaf of a doorway, with deck under it: stand on the deck beside it.
+                    for (int[] side : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                        BlockCell beside = new BlockCell(c.x() + side[0], c.y(), c.z() + side[1]);
+                        if (blocks.get(beside) == null && blocks.get(new BlockCell(beside.x(), beside.y() - 1,
+                                beside.z())) != null) {
+                            walkedTo = door;
+                            standing = beside;
+                            break;
+                        }
+                    }
+                }
             }
         }
         assertTrue(interior > 2_000, interior + " interior doors");
-        assertEquals(interior, open, "every interior door is open and automatic");
+        assertEquals(interior, automatic, "every interior door is automatic, and shut until somebody walks up");
         assertEquals(lockDoors.size(), airlockDoorsShut, "every airlock door is shut");
         assertTrue(read.starved(ship).isEmpty(), "no engine or thruster is starved: " + starvation(ctx, ship));
+
+        // A crew member walks up to one of them (ADR-0049 D8): its doorway opens for them, on its automatic
+        // policy still, and shuts once they have gone. With nobody aboard, not one of her doors was looked at.
+        assertEquals(0, harness.crewDoorsExamined.getOrDefault(ship, 0), "nobody aboard: no door looked at");
+        assertTrue(walkedTo != null, "an interior door with deck beside it");
+        ComponentKey leaf = walkedTo.key();
+        BlockCell leafCell = walkedTo.placement().cell();
+        Optional<ComponentKey> upper = read.componentAt(ship, AtmosphereTypes.DOOR,
+                new BlockCell(leafCell.x(), leafCell.y() + 1, leafCell.z())).map(ComponentRecord::key);
+        harness.crewAboard.put(ship, List.of(new CrewDoorSystem.Crew(PLAYER,
+                new ModelPoint(standing.x() + 0.5, standing.y(), standing.z() + 0.5))));
+        int openedAfter = harness.runUntil(manager, 40, () -> doorOf(ctx, ship, leaf).open());
+        assertTrue(doorOf(ctx, ship, leaf).open(), "it opened for the crew member beside it at " + standing + ": "
+                + harness.doorNotices + " " + doorOf(ctx, ship, leaf));
+        assertEquals(DoorControlMode.AUTOMATIC, doorOf(ctx, ship, leaf).controlMode(), "and is still automatic");
+        upper.ifPresent(key -> assertTrue(doorOf(ctx, ship, key).open(), "the leaf above it opened with it"));
+        int examined = harness.crewDoorsExamined.getOrDefault(ship, 0);
+        assertTrue(examined > 0 && examined <= 64, "the doors round one crew member were looked at: " + examined);
+        harness.crewAboard.clear();
+        int shutAfter = harness.runUntil(manager, CrewDoorSystem.CLOSE_DELAY_TICKS + CrewDoorSystem.RETRY_TICKS * 4,
+                () -> !doorOf(ctx, ship, leaf).open());
+        System.out.println("COSCO DOORS a crew member at " + standing + " had the door open after " + openedAfter
+                + " ticks, looking at " + examined + " door entries a tick; it shut " + shutAfter
+                + " ticks after they left");
+        assertTrue(!doorOf(ctx, ship, leaf).open(), "it shut behind them: " + doorOf(ctx, ship, leaf));
+        upper.ifPresent(key -> assertTrue(!doorOf(ctx, ship, key).open(), "the leaf above it too"));
+        assertEquals(DoorControlMode.AUTOMATIC, doorOf(ctx, ship, leaf).controlMode());
 
         // Her engineer opened every cross-tie: bus A and bus B run apart, each a network with generation,
         // and every open tie stands alone.
@@ -198,6 +245,11 @@ class SandboxCoscoIntegrationTest {
         assertEquals(0, stage.liveShips(), "ships");
         assertEquals(0, harness.roster.size(), "enlisted crew");
         assertEquals(0, harness.protection.scoped().size(), "scoped damage claims");
+    }
+
+    private static DoorExtension doorOf(ScenarioContext ctx, ShipKey ship, ComponentKey door) {
+        return ctx.systems().registry().get(door, ship).orElseThrow().extension().map(DoorExtension.class::cast)
+                .orElseThrow();
     }
 
     private static long distanceSquared(BlockCell a, BlockCell b) {
