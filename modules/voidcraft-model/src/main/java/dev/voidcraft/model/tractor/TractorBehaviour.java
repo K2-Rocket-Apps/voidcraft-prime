@@ -233,6 +233,37 @@ public record TractorBehaviour(
     }
 
     /**
+     * How much stiffer a TOW tether is than a hold's spring (ADR-0081 D2): its natural frequency is this many
+     * times the hold's. A rope is stiffer than a hold's field. At the hold's ω a tether met a towed hull's load
+     * with stretch alone until the load integral caught up: a corvette resisting with its engine and its
+     * friction, {@code 2·μ_f·g/ω²} more once it stops being held and starts being dragged, stretched a 60 m
+     * tether past a sixth of its length. At 1.5 ω the same step is 2.7 m. The ratio is bounded by the slowest
+     * cadence a developer timescale asks of the spring (0.1×, a 0.5 s step): {@code 2ζωT} stays below 2 there,
+     * so the held damping force still damps (TractorTowDockStabilityTest).
+     */
+    public static final double TETHER_FREQUENCY_RATIO = 1.5;
+
+    /**
+     * The behaviour a TOW tether solves with: this one with {@link #TETHER_FREQUENCY_RATIO} times the natural
+     * frequency, and everything else as it is. Its load integral is still within {@code κ < ζω³/2}, with more room.
+     *
+     * @return the tether's behaviour
+     */
+    public TractorBehaviour tether() {
+        return new TractorBehaviour(
+                basePowerWatts, strengthPowerWatts, engageConeDegrees, holdConeDegrees, minStandoffMetres,
+                reelMetresPerSecond, maxAccelerationMetresPerSecondSquared,
+                naturalFrequencyRadiansPerSecond * TETHER_FREQUENCY_RATIO, dampingRatio, loadIntegralPerSecondCubed,
+                loadDeadbandMetres, loadLeakPerSecond, angularDampingPerSecond, torqueArmMetres, latchRampTicks,
+                fullForceRangeFraction, farForceFraction, breakRangeFactor, pushReleaseRangeFraction, strainLimit,
+                strainDecayPerTick, powerLostServedPermille, powerLostTicks, occlusionGraceTicks, viewLostTicks,
+                lineCheckIntervalTicks, lineChecksPerTick, reLatchRadiusMetres, maxLinksPerShip, maxLinksServer,
+                heatPerTickAtFullForce, heatCoolingPerTick, heatWarning, heatDamage, heatTrip, heatCeiling,
+                heatQuantum, dockApproachMetresPerSecond, dockTurnRadiansPerSecond, dockLeadMetres,
+                dockedPositionMetres, dockedAttitudeDegrees, dockedSpeedMetresPerSecond);
+    }
+
+    /**
      * How far one tick of reeling moves the commanded length at a strength.
      *
      * @param strengthPermille the emitter's strength, 0..1000

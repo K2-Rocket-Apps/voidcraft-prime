@@ -43,13 +43,16 @@ class TractorTowDockStabilityTest {
         assertTrue(outcome[0] <= BEHAVIOUR.loadDeadbandMetres() + 1e-2, "stretch " + outcome[0] + " m at the end");
         // At 1× the beam's brake brings the target in to its length and no further. At 0.2× and 0.1× one hold
         // period's brake, applied unchanged for 0.25–0.5 s, can outlast the approach it was braking, as a
-        // hold's spring overshoots at those cadences (ADR-0072 D2): the target is let back out once, by well
-        // under a metre, and is taken in again.
-        double bounce = period <= 0.1 ? BEHAVIOUR.loadDeadbandMetres() + 1e-2 : 0.75;
+        // hold's spring overshoots at those cadences (ADR-0072 D2): the target is let back out once, by under a
+        // metre, and is taken in again. The tether's ω is 1.5 times the hold's (ADR-0081 D2), so at 0.1× its
+        // step is 0.75 rad of its period, and its one bounce between two equal hulls is 0.84 m, where the
+        // hold's ω gave under 0.75 m.
+        double bounce = period <= 0.1 ? BEHAVIOUR.loadDeadbandMetres() + 1e-2 : 1.0;
         assertTrue(outcome[3] <= bounce, "once in, it stretched again to " + outcome[3] + " m: a rope that bounces");
         // What is left is a slow coast inward — a rope cannot push — carrying under half a per cent of the
-        // energy the 10 m stretch began with (½μω²a² against ½μv² on the same effective mass).
-        double residual = outcome[1] * outcome[1] / (BEHAVIOUR.omega() * BEHAVIOUR.omega() * 100.0);
+        // energy the 10 m stretch began with (½μω²a² against ½μv² on the same effective mass, at the tether's ω).
+        double omega = BEHAVIOUR.tether().omega();
+        double residual = outcome[1] * outcome[1] / (omega * omega * 100.0);
         assertTrue(residual <= 0.005, "coasting in at " + outcome[1] + " m/s keeps " + residual * 100 + " % of it");
     }
 

@@ -22,6 +22,8 @@ import org.junit.jupiter.api.Test;
 class TractorTetherMathTest {
 
     private static final TractorBehaviour BEHAVIOUR = TractorBehaviour.DEFAULT;
+    /** What a tether solves with: the hold's at {@link TractorBehaviour#TETHER_FREQUENCY_RATIO} times its ω. */
+    private static final TractorBehaviour TETHER = BEHAVIOUR.tether();
     private static final ModelPoint CELL = new ModelPoint(0.5, 0.5, 0.5);
     private static final double MASS = 10_000.0;
 
@@ -50,10 +52,11 @@ class TractorTetherMathTest {
         assertEquals(-1.0, force.dot(along) / force.length(), 1e-9, "only along the beam, toward the emitter");
         assertEquals(10.0, result.error().length(), 1e-9);
         double mu = result.effectiveMass();
-        double spring = mu * BEHAVIOUR.omega() * BEHAVIOUR.omega() * 10.0;
+        double spring = mu * TETHER.omega() * TETHER.omega() * 10.0;
+        assertEquals(1.5 * BEHAVIOUR.omega(), TETHER.omega(), 1e-12, "a tether is stiffer than a hold's spring");
         double load = mu * BEHAVIOUR.loadIntegralPerSecondCubed() * 10.0 * TractorBehaviour.TICK_SECONDS;
         assertEquals(spring + load, force.length(), 1e-6,
-                "at rest the pull is the hold's spring on the stretch, k·a, plus one tick of load taken up");
+                "at rest the pull is the tether's spring on the stretch, k·a, plus one tick of load taken up");
         assertEquals(spring, result.unclampedForce().length(), 1e-6, "the ask strained against is the spring's");
         // Both hulls are unturned, so each one's model axes are the world's.
         ModelVector sum = result.onSource().forceNewtons().plus(result.onTarget().forceNewtons());
@@ -68,12 +71,12 @@ class TractorTetherMathTest {
                 TractorSpringMath.FRESH_LOAD, 1e9);
         TractorSpringMath.Result still = solve(at(20.5, 0, 0), WorldVector.ZERO, 20.0, TractorSpringMath.FRESH_LOAD,
                 1e9);
-        double c = 2.0 * BEHAVIOUR.dampingRatio() * away.effectiveMass() * BEHAVIOUR.omega();
+        double c = 2.0 * TETHER.dampingRatio() * away.effectiveMass() * TETHER.omega();
         assertEquals(still.unclampedForce().length() + c * 3.0, away.unclampedForce().length(), 1e-6);
         TractorSpringMath.Result closing = solve(at(20.5, 0, 0), new WorldVector(-8, 0, 0), 20.0,
                 TractorSpringMath.FRESH_LOAD, 1e9);
         assertTrue(closing.finite());
-        double k = closing.effectiveMass() * BEHAVIOUR.omega() * BEHAVIOUR.omega();
+        double k = closing.effectiveMass() * TETHER.omega() * TETHER.omega();
         assertEquals(k * 0.5 - c * 8.0, -closing.unclampedForce().x(), 1e-6,
                 "a hull closing fast while still beyond its length is braked");
         assertTrue(closing.force().x() > 0.0, "the brake acts away from the emitter: " + closing.force());

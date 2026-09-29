@@ -28,8 +28,11 @@ import java.util.Objects;
  * </pre>
  *
  * with {@code k = μω²} and {@code c = 2ζμω} on the same worst-axis generalised effective mass
- * {@link TractorSpringMath#effectiveMass} the hold uses, and the same caps. So along a taut beam a tow is
- * exactly the hold's spring and load observer (ADR-0072 D2, D13 and its correction) — including its
+ * {@link TractorSpringMath#effectiveMass} the hold uses, and the same caps, but at
+ * {@link TractorBehaviour#TETHER_FREQUENCY_RATIO} times the hold's ω ({@link TractorBehaviour#tether()}): a rope
+ * is stiffer than a hold's field, and a towed hull that fights its tether is held about its length rather than
+ * stretching it by a sixth. So along a taut beam a tow is the hold's spring and load observer (ADR-0072 D2,
+ * D13 and its correction), stiffer — including its
  * damping, which brakes a target closing on its length so it arrives there rather than overrunning it —
  * and inside its length it applies nothing: it never holds a target off. Across the beam, and in attitude,
  * it applies nothing either, and a towed hull trails and swings behind a turning ship. The one-sided
@@ -67,7 +70,7 @@ public final class TractorTetherMath {
      * @param loadIntegral {@code w} carried from the last tick, metre-seconds;
      *     {@link TractorSpringMath#FRESH_LOAD} at a latch
      * @param forceCap the derated cap from {@link TractorSpringMath#forceCap}, newtons
-     * @param behaviour the shared behaviour
+     * @param behaviour the shared behaviour; the tether solves with {@link TractorBehaviour#tether()}
      * @return the result: {@code restWorld} is where the tether's end would rest along the beam,
      *     {@code error} the stretch along it, {@code torque} zero; not {@link TractorSpringMath.Result#finite()}
      *     if anything was not a number
@@ -80,6 +83,13 @@ public final class TractorTetherMath {
         Objects.requireNonNull(emitter, "emitter");
         Objects.requireNonNull(attachment, "attachment");
         Objects.requireNonNull(behaviour, "behaviour");
+        return solveTether(source, target, emitter, attachment, towLength, loadIntegral, forceCap, behaviour,
+                behaviour.tether());
+    }
+
+    private static TractorSpringMath.Result solveTether(TractorSpringMath.Body source, TractorSpringMath.Body target,
+            ModelPoint emitter, ModelPoint attachment, double towLength, double loadIntegral, double forceCap,
+            TractorBehaviour caps, TractorBehaviour behaviour) {
         WorldPoint emitterWorld = source.frame().toWorld(emitter);
         WorldPoint attachmentWorld = target.frame().toWorld(attachment);
         WorldVector beam = attachmentWorld.minus(emitterWorld);
@@ -113,7 +123,7 @@ public final class TractorTetherMath {
         double stiffness = mu * omega * omega;
         double damping = 2.0 * behaviour.dampingRatio() * mu * omega;
         double cap = Math.min(Math.max(0.0, forceCap),
-                TractorSpringMath.accelerationCap(behaviour, source.mass().massKg(), target.mass().massKg()));
+                TractorSpringMath.accelerationCap(caps, source.mass().massKg(), target.mass().massKg()));
         double opening = relative.dot(along);
         // The spring's own ask: only a taut tether acts, pulling on its stretch and braking a target that
         // closes on its length; inside its length it asks nothing.
