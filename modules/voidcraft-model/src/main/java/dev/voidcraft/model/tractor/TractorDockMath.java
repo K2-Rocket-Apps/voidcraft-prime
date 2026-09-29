@@ -11,22 +11,27 @@ import java.util.Objects;
  * A DOCK beam as pure arithmetic (ADR-0081 D3): lead a craft to a dock point on the source hull, turn her
  * to the dock's attitude, slowly, and hold her there.
  *
- * <p><b>Position.</b> A hold's spring and load integral (ADR-0072 D2, D13), with two differences. The
+ * <p><b>Position.</b> A hold's spring and load integral (ADR-0072 D2, D13), with three differences. The
  * point held is the craft's own reference point {@code R} (target model space) — for a hangar craft the
- * cell her hull origin sits at when she is docked — not the latched cell, and the force is applied there.
- * And the rest point {@code P*} (source model space) is not fixed: {@link #advance} carries it from where
+ * cell her hull origin sits at when she is docked — not the latched cell. The force is applied at her
+ * centre of mass {@code C}, so the position loop never turns her: a craft whose reference point is on her
+ * belly, towed against a drag that force applied at {@code R} would have to overcome, would be pitched by
+ * it, and the attitude spring, which has no integral, would hold her a few degrees off the dock's
+ * attitude for as long as the drag lasted — seven, for the Tender's shuttle in the harness. Turning her is
+ * the attitude loop's alone. And the rest point {@code P*} (source model space) is not fixed:
+ * {@link #advance} carries it from where
  * the craft was when DOCK began to the dock point {@code D} at {@code dockApproachMetresPerSecond}, and
  * waits whenever the craft lags more than {@code dockLeadMetres} behind it. So the craft closes at the
  * approach speed however far out she started, and arrives gently: the spring only ever has a short error
  * to work on. A dock's error has no one beam axis, so the load observer (ADR-0072 D13 and its correction)
- * is a vector here, on the pair's mobility matrix {@code W = W_S(E) + W_T(R)} (relative acceleration per
+ * is a vector here, on the pair's mobility matrix {@code W = W_S(E) + W_T(C)} (relative acceleration per
  * newton, world axes) and its inverse, the effective-mass matrix {@code M = W⁻¹}:
  *
  * <pre>
  *   e      = R_w − P*_w,   v = v_T(R_w) − v_S(P*_w)
  *   p      = M·v / k                                the pair's momentum over k
  *   z      = step(w + p, e, v)                      per world axis, the deadband on |e|
- *   F      = clamp(−(k·e + c·v) − μ²κ·W·z)          k = μω², c = 2ζμω, μ at E and R
+ *   F      = clamp(−(k·e + c·v) − μ²κ·W·z)          k = μω², c = 2ζμω, μ at E and C
  *   w      = z − p                                  carried to the next tick
  * </pre>
  *
@@ -49,7 +54,7 @@ import java.util.Objects;
  * limit the rotational loop is the translational one's second-order form at the same ω and ζ, so the
  * stability table of ADR-0072 D2 is its table; outside it, it is a damper toward a constant spin.
  *
- * <p>The craft receives {@code F} at {@code R} and {@code τ}; the source {@code −F} at its emitter and
+ * <p>The craft receives {@code F} at {@code C} and {@code τ}; the source {@code −F} at its emitter and
  * {@code −τ}. Linear momentum is conserved; angular momentum is not, on purpose, as for a hold.
  */
 public final class TractorDockMath {
@@ -205,11 +210,14 @@ public final class TractorDockMath {
         double beamLength = referenceWorld.distanceTo(emitterWorld);
         double toDock = referenceWorld.distanceTo(dockWorld);
         WorldVector error = referenceWorld.minus(restWorld);
+        // The force goes through the craft's centre of mass, so it is her effective mass there that the
+        // spring sees: her reference point moves under it with her centre, and turning is the attitude loop's.
+        ModelPoint centre = target.mass().centreOfMassInModel();
         WorldVector relative;
         double mu;
         try {
             relative = target.velocityAt(referenceWorld).minus(source.velocityAt(restWorld));
-            mu = TractorSpringMath.effectiveMass(source, link.emitter(), target, link.reference());
+            mu = TractorSpringMath.effectiveMass(source, link.emitter(), target, centre);
         } catch (IllegalArgumentException | IllegalStateException unusable) {
             return nonFinite(emitterWorld, restWorld, referenceWorld, beamLength, error);
         }
@@ -220,11 +228,12 @@ public final class TractorDockMath {
         double cap = Math.min(Math.max(0.0, forceCap),
                 TractorSpringMath.accelerationCap(behaviour, source.mass().massKg(), target.mass().massKg()));
 
-        double[][] mobility = mobilityMatrix(source, link.emitter(), target, link.reference());
+        double[][] mobility = mobilityMatrix(source, link.emitter(), target, centre);
         // The observer's gain, scaled down as a hold's is (TractorSpringMath#observerRatio) so the loop stays
         // stable when the ground holds either hull: the least favourable world axis sets it.
         double kappa = Double.isFinite(mu)
-                ? behaviour.loadIntegralPerSecondCubed() * heldScale(source, target, link, mu, behaviour)
+                ? behaviour.loadIntegralPerSecondCubed() * heldScale(source, target, link.emitter(), centre, mu,
+                        behaviour)
                 : 0.0;
         double[][] mass = inverse(mobility);
         WorldVector next = WorldVector.ZERO;
@@ -272,8 +281,7 @@ public final class TractorDockMath {
         Alignment alignment = alignment(source, target, link);
         WorldVector torque = alignmentTorque(source, target, alignment.error(), behaviour, cap);
 
-        Wrench onTarget = Wrench.fromForceAt(
-                target.frame().toModel(force), link.reference(), target.mass().centreOfMassInModel())
+        Wrench onTarget = Wrench.fromForceAt(target.frame().toModel(force), centre, centre)
                 .plus(new Wrench(ModelVector.ZERO, target.frame().toModel(torque)));
         Wrench onSource = Wrench.fromForceAt(
                 source.frame().toModel(force.scaled(-1.0)), link.emitter(), source.mass().centreOfMassInModel())
@@ -286,14 +294,13 @@ public final class TractorDockMath {
     }
 
     /** The least, over the world axes, of the observer's ratio over the pair's whole mobility ratio. */
-    private static double heldScale(TractorSpringMath.Body source, TractorSpringMath.Body target, Link link, double mu,
-            TractorBehaviour behaviour) {
+    private static double heldScale(TractorSpringMath.Body source, TractorSpringMath.Body target, ModelPoint emitter,
+            ModelPoint centre, double mu, TractorBehaviour behaviour) {
         double scale = 1.0;
         WorldVector[] axes = {new WorldVector(1, 0, 0), new WorldVector(0, 1, 0), new WorldVector(0, 0, 1)};
         for (WorldVector axis : axes) {
-            double whole = TractorSpringMath.mobilityRatio(source, link.emitter(), target, link.reference(), axis, mu);
-            double held = TractorSpringMath.observerRatio(source, link.emitter(), target, link.reference(), axis, mu,
-                    behaviour);
+            double whole = TractorSpringMath.mobilityRatio(source, emitter, target, centre, axis, mu);
+            double held = TractorSpringMath.observerRatio(source, emitter, target, centre, axis, mu, behaviour);
             if (whole > 0.0) {
                 scale = Math.min(scale, held / whole);
             }
@@ -313,9 +320,10 @@ public final class TractorDockMath {
     }
 
     /**
-     * The pair's mobility matrix, world axes: column {@code j} is how the craft's reference point accelerates
-     * away from the carrier's emitter under a newton along world axis {@code j} at the one and its reaction
-     * at the other, {@code W = W_S(E) + W_T(R)} with {@code W_B(P)·f = f/m + (I⁻¹(r × f)) × r}.
+     * The pair's mobility matrix, world axes: column {@code j} is how the craft's point accelerates away from
+     * the carrier's emitter under a newton along world axis {@code j} at the one and its reaction at the
+     * other, {@code W = W_S(E) + W_T(P)} with {@code W_B(P)·f = f/m + (I⁻¹(r × f)) × r}; the DOCK solve takes
+     * {@code P} at the craft's centre of mass, where its force is applied.
      */
     static double[][] mobilityMatrix(TractorSpringMath.Body source, ModelPoint emitter, TractorSpringMath.Body target,
             ModelPoint reference) {

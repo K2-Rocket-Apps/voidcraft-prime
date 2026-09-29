@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.scenario;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.hangar.HangarConsoleTypes;
 import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
@@ -109,10 +110,11 @@ public final class HangarScenario implements ScenarioDefinition {
     }
 
     static ScenarioBuild.Fitted fitted() {
-        return ScenarioBuild.fitted(List.of(StationRoles.DAMAGE_CONTROL),
+        return ScenarioBuild.fitted(List.of(StationRoles.DAMAGE_CONTROL, StationRoles.TACTICAL),
                 HangarConsoleTypes.CONSOLE, TenderHull.BAYS.size(),
-                PowerTypes.GENERATOR, 1,
-                AtmosphereTypes.DOOR, TenderHull.POD_HATCH.size());
+                PowerTypes.GENERATOR, 2,
+                AtmosphereTypes.DOOR, TenderHull.POD_HATCH.size(),
+                TractorTypes.EMITTER, 1);
     }
 
     private static BlockRegion padAround(ScenarioRun run, int minX, int maxX, int minZ, int maxZ) {
@@ -136,6 +138,9 @@ public final class HangarScenario implements ScenarioDefinition {
         run.beat("Shuttle: LAUNCH builds her about 10 m aft of the bay; LAUNCH & BOARD also puts you at her Helm."
                 + " Any Helm key arms hover. Fly her back into the bay, stop, walk out through her rear hatch (it"
                 + " cycles as you walk up to it) and press RECOVER.");
+        run.beat("Or bring her in on the bay's tractor beam: from the Tactical console beside the emitter on the"
+                + " bay's forward wall, press DOCK on T1 with her astern of the mouth and nobody at her Helm. The"
+                + " beam leads her to her dock cell, bow out, and reports DOCKED; RELEASE, then RECOVER.");
         String hatch = read.components(carrier.key(), AtmosphereTypes.DOOR).stream()
                 .map(ComponentRecord::key).map(key -> String.valueOf(key.value())).toList().toString();
         run.beat(String.format(Locale.ROOT, "Escape pod: the pod bay is through the doorway to starboard; its"

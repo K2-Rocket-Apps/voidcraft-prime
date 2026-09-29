@@ -83,6 +83,29 @@ class TractorDockMathTest {
     }
 
     @Test
+    @DisplayName("position: the force goes through the craft's centre of mass, so a reference point on her belly is"
+            + " led without the pull turning her")
+    void thePositionForceDoesNotTurnTheCraft() {
+        TractorSpringMath.Body source = still(frame(0, 0, 0, 0.0));
+        TractorSpringMath.Body target = still(frame(0, 0, 13, 0.0));
+        // Her reference two metres below her centre of mass, as a hangar craft's hull origin is on her belly,
+        // and two metres beyond the rest point, as a craft being led in is.
+        ModelPoint belly = new ModelPoint(0.5, -1.5, 0.5);
+        ModelPoint rest = new ModelPoint(0.5, -1.5, 11.5);
+        TractorDockMath.Result result = TractorDockMath.solve(source, target,
+                new TractorDockMath.Link(EMITTER, rest, rest, FORWARD, UP, belly, FORWARD, UP), WorldVector.ZERO,
+                1e12, BEHAVIOUR);
+        assertEquals(2.0, result.spring().error().z(), 1e-9);
+        double pull = result.spring().onTarget().forceNewtons().length();
+        assertTrue(pull > 0.0, "she is pulled");
+        // Applied at her belly this pull would pitch her by 2 m times itself; through her centre it does not.
+        assertEquals(0.0, result.spring().onTarget().torqueNewtonMetres().length(), 1e-9 * pull,
+                "aligned, the only torque on her is the attitude loop's, and that is none");
+        assertEquals(TractorSpringMath.effectiveMass(source, EMITTER, target, CENTRE),
+                result.spring().effectiveMass(), 1e-6, "the spring sees her mass where the force is applied");
+    }
+
+    @Test
     @DisplayName("attitude: a small error is a rotational spring I·ω²·θ on the pair's effective inertia")
     void aSmallTurnIsARotationalSpring() {
         double yaw = Math.toRadians(4);

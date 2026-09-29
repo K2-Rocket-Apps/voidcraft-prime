@@ -8,11 +8,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.application.damage.DamageClaim;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.atmosphere.DoorExtension;
 import dev.voidcraft.domain.gravity.GravityGeneratorTypes;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
+import dev.voidcraft.domain.tractor.TractorDocks;
+import dev.voidcraft.domain.tractor.TractorTypes;
+import dev.voidcraft.domain.tractor.TractorViews;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.atmosphere.DoorControlCommand;
 import dev.voidcraft.model.block.BlockMutation;
@@ -34,6 +38,8 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
@@ -41,6 +47,8 @@ import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationAccessMode;
 import dev.voidcraft.model.station.StationDescriptor;
 import dev.voidcraft.model.station.StationRoles;
+import dev.voidcraft.model.tractor.TractorFaultCode;
+import dev.voidcraft.model.tractor.TractorMode;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -80,6 +88,16 @@ class HangarServiceTest {
 
         /** A server that allows fewer craft out than a real one, so two bays can reach the limit. */
         Rig(int craftLimit) {
+            this(craftLimit, false);
+        }
+
+        /**
+         * @param craftLimit the most craft out at once
+         * @param blockInertia whether every hull turns with its own blocks' inertia, as a beam that turns
+         *     a craft needs (ADR-0081 D3), rather than the fake's one-metre-cube default
+         */
+        Rig(int craftLimit, boolean blockInertia) {
+            harness.blockInertia = blockInertia;
             hangars = new HangarService(harness.systems, stage, harness.world.locator(), harness.world.proximity(),
                     () -> devTools, permitted::contains, craftLimit);
             harness.hangars = hangars;
@@ -511,6 +529,106 @@ class HangarServiceTest {
         // One action, once: a pod does not come back.
         assertRefused(HangarFault.NOT_OFFERED, rig.press(PLAYER, TenderHull.POD_CONSOLE, HangarAction.RECOVER));
         assertRefused(HangarFault.NOT_DOCKED, rig.press(PLAYER, TenderHull.POD_CONSOLE, HangarAction.LAUNCH_POD));
+    }
+
+    // ------------------------------------------------------------------ DOCK (ADR-0081 D3)
+
+    @Test
+    void aDockBeamLeadsTheShuttleToHerDockCellAlignedAndSheIsThenRecovered() {
+        Rig rig = new Rig(HangarService.MAX_CRAFT_OUT, true);
+        rig.harness.tractors.useDocks(rig.hangars);
+        rig.harness.world.integrateRotation(true);
+        ScenarioShip carrier = rig.carrier();
+        ScenarioShip shuttle = rig.launch(rig.shuttleBay, TenderHull.SHUTTLE_CONSOLE, HangarAction.LAUNCH);
+        // Live, the Tender stands on her pad and the beam's reaction does not turn her. The fake has no
+        // contact, and nothing damps a free hull's spin, so she is weighed here as the ground holds her: a
+        // thousand tonnes a block, too heavy for the reaction to move. The shuttle is free to turn.
+        rig.harness.world.recentreOnBlocks(carrier.key(), 1.0e6);
+        rig.harness.world.inertiaFromBlocks(carrier.key(), 1.0e6);
+
+        // Left 20 degrees off her bay's heading and 2 m to one side, as a pilot might leave her.
+        ShipFrame out = rig.frame(shuttle);
+        rig.harness.world.reposition(shuttle.key(), out.worldAnchor().plus(new WorldVector(2.0, 0.0, 0.0)),
+                Rotation.ofAxisAngle(0.0, 1.0, 0.0, Math.toRadians(20.0)));
+        double before = attitudeDegrees(rig, carrier, shuttle);
+        assertTrue(before > 19.0, "she starts turned away: " + before);
+
+        // The bay's gunner owns the shuttle for the beam, and presses DOCK on T1 down the bay.
+        ScriptedCrew crew = rig.run.context().crew();
+        CrewSeat gunner = crew.seat("Tender gunner", carrier, StationRoles.TACTICAL, true);
+        rig.harness.systems.protection().scoped().grant(rig.run.context().scope(), shuttle.key(),
+                new DamageClaim(gunner.actor(), Set.of()), rig.harness.systems.protection().fileClaims());
+        assertEquals(1, rig.read().components(carrier.key(), TractorTypes.EMITTER).size());
+        CrewAction dock = crew.tractor(gunner, 1, TractorMode.DOCK);
+        assertTrue(dock.accepted(), dock.describe());
+        rig.runUntil(6_000, () -> link(rig, carrier).flatMap(TractorViews.Link::dock)
+                .filter(TractorViews.Dock::docked).isPresent());
+        TractorViews.Link held = link(rig, carrier).orElseThrow(() -> new AssertionError(
+                "the beam let go: " + rig.harness.tractors.emittersOf(carrier.key()) + "; " + crew.drainReport(dock)));
+        TractorViews.Dock progress = held.dock().orElseThrow();
+        assertTrue(progress.docked(), "DOCKED within the budget: " + progress);
+        assertEquals("Shuttle Bay", progress.name());
+        assertEquals(TractorMode.DOCK, held.mode());
+
+        // What the issue asks, measured from the two frames rather than taken from the beam's report.
+        double attitude = attitudeDegrees(rig, carrier, shuttle);
+        assertTrue(attitude <= 5.0, "aligned within 5 degrees: " + attitude);
+        ShipFrame carrierFrame = rig.frame(carrier);
+        ModelPoint reference = carrierFrame.toModel(rig.frame(shuttle).toWorld(shuttle.hullOrigin().centreInModel()));
+        ModelPoint dockCell = rig.site(TenderHull.SHUTTLE_BAY).dock().centreInModel();
+        assertTrue(reference.minus(dockCell).length() <= 0.5, "at her dock cell: " + reference + " vs " + dockCell);
+        double relative = HangarService.relativeSpeed(
+                rig.harness.world.state().kinematicsOf(rig.harness.world.handleOf(carrier.key())).orElseThrow(),
+                rig.harness.world.state().kinematicsOf(rig.harness.world.handleOf(shuttle.key())).orElseThrow());
+        assertTrue(relative < HangarService.MAX_RELATIVE_SPEED, "at rest relative to the Tender: " + relative);
+
+        // RELEASE ends the link at once, and the recovery the dock was for then succeeds.
+        crew.tractor(gunner, 1, TractorMode.RELEASE);
+        rig.runUntil(4, () -> link(rig, carrier).isEmpty());
+        assertTrue(link(rig, carrier).isEmpty(), "released");
+        rig.standAt(PLAYER, TenderHull.SHUTTLE_CONSOLE);
+        HangarResponse recover = rig.press(PLAYER, TenderHull.SHUTTLE_CONSOLE, HangarAction.RECOVER);
+        assertInstanceOf(HangarResponse.Accepted.class, recover, recover.toString());
+        rig.runUntil(800, () -> rig.state(rig.shuttleBay) != HangarBayState.RECOVERING);
+        assertEquals(HangarBayState.DOCKED, rig.state(rig.shuttleBay), rig.transcript());
+    }
+
+    @Test
+    void aDockIsRefusedWithNoBayAndForAHullTheBayWasNotBuiltFor() {
+        Rig rig = new Rig();
+        ScenarioShip carrier = rig.carrier();
+        ShipHandle tender = carrier.handle(rig.harness.systems.directory()).orElseThrow();
+        ModelPoint emitter = carrier.local(TenderHull.BAY_TRACTOR).centreInModel();
+
+        // Nothing is out: the shuttle's bay has no craft for a beam to lead in.
+        TractorDocks.Resolution nothingOut = rig.hangars.resolve(tender, emitter, tender);
+        assertEquals(Optional.of(TractorFaultCode.DOCK_UNFIT), nothingOut.refusal(), nothingOut.detail());
+
+        ScenarioShip shuttle = rig.launch(rig.shuttleBay, TenderHull.SHUTTLE_CONSOLE, HangarAction.LAUNCH);
+        ShipHandle craft = shuttle.handle(rig.harness.systems.directory()).orElseThrow();
+        // The shuttle has no bay of her own, so nothing may be docked into her.
+        TractorDocks.Resolution fromTheShuttle = rig.hangars.resolve(craft, ModelPoint.ORIGIN, tender);
+        assertEquals(Optional.of(TractorFaultCode.NO_DOCK_POINT), fromTheShuttle.refusal(), fromTheShuttle.detail());
+        // Her own bay takes her: bow out of the mouth, deck level, her hull origin to the dock cell.
+        TractorDocks.DockPoint point = rig.hangars.resolve(tender, emitter, craft).point().orElseThrow();
+        assertEquals("Shuttle Bay", point.name());
+        assertEquals(rig.site(TenderHull.SHUTTLE_BAY).dock().centreInModel(), point.dock());
+        assertEquals(new ModelVector(0, 0, -1), point.dockForward());
+        assertEquals(shuttle.hullOrigin().centreInModel(), point.reference());
+    }
+
+    private static Optional<TractorViews.Link> link(Rig rig, ScenarioShip carrier) {
+        return rig.harness.tractors.emittersOf(carrier.key()).stream().flatMap(emitter -> emitter.link().stream())
+                .findFirst();
+    }
+
+    /** The angle between the shuttle's bow and her bay's outward direction, both in the world. */
+    private static double attitudeDegrees(Rig rig, ScenarioShip carrier, ScenarioShip shuttle) {
+        WorldVector outward = rig.frame(carrier).toWorld(new ModelVector(0, 0, -1));
+        WorldVector bow = rig.frame(shuttle).toWorld(new ModelVector(0, 0, -1));
+        double cos = (outward.x() * bow.x() + outward.y() * bow.y() + outward.z() * bow.z())
+                / (outward.length() * bow.length());
+        return Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, cos))));
     }
 
     // ------------------------------------------------------------------ cleanup

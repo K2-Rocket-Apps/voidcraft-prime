@@ -4,6 +4,7 @@ import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.domain.hangar.HangarConsoleTypes;
 import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.space.BlockCell;
@@ -27,7 +28,9 @@ import java.util.List;
  * <ul>
  *   <li><b>Shuttle bay</b> ({@code x = -7..7, y = 1..8, z = -18..3}): open astern, the docked
  *       shuttle on the centreline with its bow toward the opening, and the bay's console against the
- *       forward wall.
+ *       forward wall. A tractor emitter on the deck against the forward wall looks straight out of the
+ *       mouth, on its own light core, with a Tactical console beside it to work it: the beam that
+ *       DOCKs the shuttle back in (ADR-0081 D3), since the bay's dock cell is its dock point.
  *   <li><b>Pod bay</b>, a blister on the starboard side ({@code x = -13..-9, y = 1..6, z = -2..3}):
  *       reached from the shuttle bay through an open doorway, the docked pod facing its launch hatch
  *       — two pressure-door leaves in the outer wall — its console and a Damage Control console
@@ -61,6 +64,17 @@ public final class TenderHull {
     public static final BlockCell POD_CONSOLE = new BlockCell(-12, 1, FORWARD - 1);
     public static final BlockCell DAMAGE_CONTROL = new BlockCell(-10, 1, FORWARD - 1);
     public static final BlockCell REACTOR = new BlockCell(-10, 0, POD_AFT + 1);
+    /**
+     * The shuttle bay's tractor emitter (ADR-0081 D3): on the deck against the forward wall, on the
+     * centreline, looking out of the mouth, so its boresight runs the length of the bay and out astern
+     * to where a launched shuttle stands. A standard emitter: a light one's 0.5 MN is less than the ice
+     * holds a resting shuttle with.
+     */
+    public static final BlockCell BAY_TRACTOR = new BlockCell(0, 1, FORWARD - 1);
+    /** The light core under it, in the deck, which it draws on directly: no conduit to overload. */
+    public static final BlockCell BAY_TRACTOR_CORE = new BlockCell(0, 0, FORWARD - 1);
+    /** The Tactical console that works the bay's tractor emitter, beside it against the forward wall. */
+    public static final BlockCell BAY_TACTICAL = new BlockCell(2, 1, FORWARD - 1);
     public static final List<BlockCell> POD_HATCH = List.of(new BlockCell(POD_OUTER, 1, POD_ROW),
             new BlockCell(POD_OUTER, 2, POD_ROW));
 
@@ -95,6 +109,9 @@ public final class TenderHull {
         ship.set(SHUTTLE_CONSOLE, HangarConsoleTypes.CONSOLE_BLOCK, BlockFacing.NORTH);
         ship.set(POD_CONSOLE, HangarConsoleTypes.CONSOLE_BLOCK, BlockFacing.NORTH);
         ship.set(DAMAGE_CONTROL, ScenarioHulls.DAMAGE_CONTROL_CONSOLE, BlockFacing.NORTH);
+        ship.set(BAY_TRACTOR_CORE, CORE);
+        ship.set(BAY_TRACTOR, TractorTypes.EMITTER_BLOCK, BlockFacing.NORTH);
+        ship.set(BAY_TACTICAL, ScenarioHulls.TACTICAL_CONSOLE, BlockFacing.NORTH);
         for (HangarSite bay : BAYS) {
             bay.placeShell(ship);
         }

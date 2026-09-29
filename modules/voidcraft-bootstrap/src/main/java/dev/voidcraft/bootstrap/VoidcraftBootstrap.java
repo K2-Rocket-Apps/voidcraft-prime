@@ -1584,6 +1584,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 return online != null && online.hasPermissions(4);
                             });
             hangarService = hangars;
+            // ADR-0081 D3: a bay's dock cell is where a DOCK tractor beam from its carrier leads its craft.
+            scenarioSystems.tractors().useDocks(hangars);
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.install(hangars);
             ScenarioManager scenarios = new ScenarioManager(
                     ScenarioCatalog.builtIn(hangars), scenarioSystems, scenarioStage);
