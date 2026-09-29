@@ -331,13 +331,16 @@ public final class CoscoTour {
             return elapsed() >= 100;
         }));
         shot("underside-lift-grid");
-        for (String maneuver : List.of("forward", "back", "port", "starboard", "yawleft", "yawright")) {
+        // The drone stands 90 m off her bow, so she backs away from it first and goes ahead last, and
+        // not as far as she backed.
+        for (String maneuver : List.of("back", "port", "starboard", "yawleft", "yawright")) {
             maneuver(maneuver, 200, 160);
         }
         for (String maneuver : List.of("pitchup", "pitchdown", "rollleft", "rollright")) {
             maneuver(maneuver, 100, 200);
         }
         maneuver("down", 100, 160);
+        maneuver("forward", 120, 160);
 
         // 9. Stop, and count what is left.
         STEPS.add(new Step("stop", 2_400, client -> {
@@ -432,6 +435,8 @@ public final class CoscoTour {
             return true;
         }));
         act("stop-after-" + name, settle, client -> command(client, "voidcraftdev helm " + shipKey + " stop"));
+        // The server's own account of the flight chain, so a maneuver that moves nothing says why.
+        act("inspect-after-" + name, 20, client -> command(client, "voidcraftdev inspect flight " + shipKey));
     }
 
     // ------------------------------------------------------------------ the tick
@@ -669,7 +674,8 @@ public final class CoscoTour {
             State s = state.get();
             Vector3d bow = flightStart == null ? s.bow : flightStart.bow;
             Vector3d port = flightStart == null ? s.port : flightStart.port;
-            Vector3d mark = new Vector3d(s.com).fma(-420, bow).fma(150, port).add(0, 170, 0);
+            // Astern, to port and above, near enough that her 523 m fill the frame.
+            Vector3d mark = new Vector3d(s.com).fma(-330, bow).fma(140, port).add(0, 120, 0);
             if (camera == null || camera.distance(mark) > 200) {
                 camera = new Vector3d(mark);
             } else {
