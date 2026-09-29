@@ -1,11 +1,14 @@
 # The Master Systems Display (the Captain's console)
 
 Right-click a Captain's console aboard your ship to open the **Master Systems Display**. Your ship
-fills the middle of it as a turning hologram of her own blocks, standing on a projector ring. Six
+fills the middle of it as a turning 3D hologram of her own blocks, block for block, standing on a
+projector ring: lit plates with panel lines ruled across them, a bright rim where a surface is seen
+edge-on, crisp lines along her folds, soft scanlines and a scan band climbing through her. Six
 status chips run down the left, and a card for the current mode sits on the right. Along the bottom
 are seven tabs, one per mode. Everything the display shows is what the server holds for your ship
 at that moment. [ADR-0061](decisions/0061-whole-ship-systems-display-and-the-captains-feed.md)
-records the decisions, the disclosure rule and the budgets (D8 is the redesign).
+records the decisions, the disclosure rule and the budgets (D8 is the redesign), and
+[ADR-0084](decisions/0084-msd-hologram-on-the-gpu.md) how the hologram is built and drawn.
 
 ## The modes
 
@@ -24,6 +27,11 @@ and fades its overlays in over about a third of a second.
 
 The left and right arrow keys step through the tabs. Clicking a chip opens its mode, and clicking
 the chip of the mode already open goes back to the Overview.
+
+Every mark is drawn in the hologram's own depth. Where the hull is in front of a mark — a reactor
+deep in her engineering section, the far side of the shield bubble, the part of the sensor ring
+behind her — the mark glows dimmed through the plate; where nothing is in front of it, it is drawn in
+full. The fainter a mode draws the hull, the less it hides.
 
 ## Alerts on the hull
 
@@ -85,7 +93,17 @@ Hover over a mark on the hologram to name it:
 
 - **Drag** on the hologram to turn it and tip it. It starts turning by itself again four seconds
   later (the Sensors plan settles bow-up instead).
-- **Scroll** on it to zoom.
+- **Scroll** on it to zoom. The view is a slight perspective: zooming narrows the lens rather than
+  moving into her, so the bow never balloons. Drawn near enough, her edges and panel lines sharpen
+  in.
+- **I** opens the **interior cutaway**: everything above one of her decks is taken away, so its floor,
+  its rooms and their walls are in view from above, and the plate the cut passes through is drawn as
+  a pale section. It opens on her widest deck. **]** or **Page Up** moves it a deck up, **[** or
+  **Page Down** a deck down, and **I** closes it. The footer names the deck ("Deck 12 of 28"),
+  counting the floors the display found from the top — which is not necessarily the ship's own deck
+  plan. Rooms, power runs and bearings above the cut are not drawn, so in the Atmosphere mode it shows
+  one deck's rooms at a time; every system, hit and breach is still marked, dimmed where plate hides
+  it. The cutaway and its deck are kept until the game closes, as the mode is.
 - **1–7**, **←/→**, a tab or a chip change mode. The mode you leave it in is kept until the game
   closes.
 - **8** or **V**, or the **Viewer** tab after the seven, opens the main viewer's controls
@@ -94,9 +112,15 @@ Hover over a mark on the hologram to name it:
   views, **C** chase, **T** track, **+/−** zoom and **R** reset; **←/→** or **8** go back to the modes.
 
 Reduced motion stops the automatic turn, every pulse and every transition: a mode or a shield's
-charge changes at once, and the Sensors plan is put bow-up. A change still lights up where it
-happened, fading without growing. Reduced flashing holds flashing marks steady. The display issues no commands: changing anything is the other consoles'
-job. The one exception is the Viewer page, whose keys are the main viewer's station commands.
+charge changes at once, and the Sensors plan is put bow-up. The hologram's scanlines hold still, its
+scan band is gone and it does not shimmer. A change still lights up where it happened, fading
+without growing. Reduced flashing holds flashing marks steady, and the hologram's shimmer with them.
+The display issues no commands: changing anything is the other consoles' job. The one exception is
+the Viewer page, whose keys are the main viewer's station commands.
+
+The words along the bottom of the hologram — the hull's status note, the cutaway's deck and the
+controls hint — each have a row of their own unless two fit side by side; the hint is left out
+before anything overlaps, and while alerts are pinned.
 
 ## Which way round
 
@@ -113,13 +137,16 @@ so the display, the Tactical console, the Helm keys and every scenario line name
   normally arrives within half a second of sitting down. If it never does, the likely causes are:
   - your seat's role does not hold the `COMMAND` domain on this server's permission table;
   - your client and the server are different builds.
-- *Scanning hull…* — the hologram's skin is still being read (a large hull takes a few frames).
-  Every overlay is drawn meanwhile.
-- *Hull drawn at N-block detail* — the hull's surface was larger than the display's face budget, so
-  it is drawn from coarser cells. Every system is still marked where it is.
-- *Hull too large to draw* — the ship's extent is larger than the display reads (262,144 cells).
-  Every overlay the projection describes is still drawn. The power runs and the mounts' bearing fans
-  are not, because they come from the hull's blocks.
+- *Scanning hull…* — the hologram's skin is still being read and built (the million-block Cosco
+  takes a second or two; a small hull a frame or two). Every overlay is drawn meanwhile. Reopening
+  the console on the same ship shows her at once: the last ship's hologram is kept.
+- *Hull drawn at N-block detail* — the hull's quads and edges were more than the display's GPU budget
+  (1,500,000), so it is drawn from coarser cells. Every system is still marked where it is. The Cosco
+  is drawn at one block a cell; only a pathological hull, such as a checkerboard, is coarsened.
+- *Hull too large to draw* — the ship's extent is larger than the display reads (1,024 blocks on a
+  side, or 134 million cells: 600 × 320 × 640 fits). Every overlay the projection describes is still
+  drawn. The power runs and the mounts' bearing fans are not, because they come from the hull's
+  blocks.
 - *Not aboard a ship* — the console could not find the ship you are standing on.
 
 ## What reaches the client, and how often
@@ -145,15 +172,24 @@ its own ship.
 
 Anything past a ceiling is counted, and the card shows it as "+N more".
 
-What the client adds is bounded too:
+What the client adds is bounded too ([ADR-0084](decisions/0084-msd-hologram-on-the-gpu.md)):
 
-- the hull is read 16,384 cells a frame (a hull of 65,536 cells or fewer is read in one frame the
-  first time it is seen), and read again every two seconds;
-- its mesh is rebuilt only when that read finds a block, a block's system or a mount's facing
-  changed, and it is drawn with at most 24,576 faces;
-- the power walk records at most 4,096 links, runs again only when the hull or the projection
-  changes, and names nothing dark when it stopped at that cap;
-- a frame draws from a fixed pool of projected points and allocates none for them;
+- the hull is read from the blocks the client already holds, a 16-cube section at a time, at most
+  262,144 cells and 0.75 ms a frame (1.5 ms while nothing is shown yet); a section with no block in
+  it is skipped whole; she is read again every two seconds;
+- it is kept in a paletted store — the Cosco's 21.7 million cells in 1.4 MB — frozen once read;
+- only the parts of the mesh a changed section touches are rebuilt: the hull is meshed in regions
+  of 64 cells a side on two background threads, never on the render thread, and a read that finds
+  nothing changed rebuilds nothing;
+- the render thread hands the GPU at most 4 MB and about a millisecond of finished vertices a frame;
+  after that the hull is drawn from its vertex buffers with one matrix, and turning, tipping and
+  zooming it costs nothing more;
+- the mesh is at most 1,500,000 quads and edge segments (120 MB of vertices); the Cosco is 296,631
+  quads and 424,277 edges, 58 MB;
+- the power walk records at most 4,096 links, runs on a background thread when the hull or the
+  projection changes, and names nothing dark when it stopped at that cap or the hull held more power
+  blocks than it kept;
+- a frame places its marks from a fixed pool of projected points and allocates none for them;
 - at most 48 change flashes are live at once.
 
 ## Seeing it for yourself
@@ -174,5 +210,9 @@ change her state and watch the display follow:
 ```
 
 `verification/systems-display/capture.sh` does all of this from a real development client under Xvfb.
-It visits every mode and records the result. Its README says what the frames show and what they do
-not prove.
+It visits every mode, draws the hologram in near and opens the cutaway, and records the result. Its
+README says what the frames show and what they do not prove.
+
+To see the Cosco's hologram, build her with `/voidcraftdev scenario sandbox ship cosco`, go up to her
+main bridge on deck 1 ([`uss-cosco.md`](uss-cosco.md)) and right-click the Captain's console behind
+Helm and Tactical on the centreline.
