@@ -1,8 +1,13 @@
 package dev.voidcraft.bootstrap.scenario;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.atmosphere.DoorExtension;
+import dev.voidcraft.domain.power.PowerLinkExtension;
+import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.model.alert.ShipAlertCondition;
 import dev.voidcraft.model.alert.ShipAlertKind;
 import dev.voidcraft.model.bridge.AlertLevel;
@@ -12,6 +17,7 @@ import dev.voidcraft.model.power.PowerConsumerShare;
 import dev.voidcraft.model.power.PowerNodeId;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.station.StationRoles;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +35,12 @@ import org.junit.jupiter.api.Test;
  * CAUTION and back to NOMINAL every few seconds after RUNNING, and the ship-alert channel raised and
  * cleared POWER_SUPPLY_LOW with it. Here she is built in-process to RUNNING and left alone for
  * {@value #IDLE} ticks, and her condition, as every surface reads it, must not move.
+ *
+ * <p>Nor may her blocks. The owner saw her blocks flicker: each block-state write re-meshes a chunk section
+ * for every client that can see it. Voidcraft writes three block-state properties from simulation state,
+ * each only when the state it shows changes: a console's alert light (the ship level her bridge alert view
+ * gives, the same one on every console), a breaker's lever and a door's leaf. So an idle Cosco must change
+ * none of the three. What each would write is counted by type, tick by tick.
  */
 @Tag("capital")
 class CoscoSteadyStateTest {
@@ -64,8 +76,31 @@ class CoscoSteadyStateTest {
         List<String> log = new ArrayList<>();
         Map<String, Integer> kindChanges = new TreeMap<>();
         long minPermille = Long.MAX_VALUE;
+        int consoles = 0;
+        for (var role : List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING,
+                StationRoles.SCIENCE, StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN)) {
+            consoles += harness.systems.stations().stationsOf(ship, role).size();
+        }
+        Map<String, Integer> blockWrites = new TreeMap<>(Map.of("console alert_level", 0, "breaker open", 0,
+                "door open", 0));
+        Map<ComponentKey, Boolean> shown = projected(harness, ship);
+        int light = harness.bridgeStatus.shipAlertLevel(ship);
         for (int i = 0; i < IDLE; i++) {
             harness.step(manager);
+            int nextLight = harness.bridgeStatus.shipAlertLevel(ship);
+            if (nextLight != light) {
+                blockWrites.merge("console alert_level", consoles, Integer::sum);
+                light = nextLight;
+            }
+            Map<ComponentKey, Boolean> now = projected(harness, ship);
+            for (Map.Entry<ComponentKey, Boolean> entry : now.entrySet()) {
+                if (!entry.getValue().equals(shown.get(entry.getKey()))) {
+                    String type = harness.registry.get(entry.getKey(), ship).orElseThrow().typeId()
+                            .equals(AtmosphereTypes.DOOR) ? "door open" : "breaker open";
+                    blockWrites.merge(type, 1, Integer::sum);
+                }
+            }
+            shown = now;
             ShipCondition condition = harness.shipConditions.current(ship);
             Set<String> kinds = new TreeSet<>();
             boolean low = false;
@@ -104,8 +139,13 @@ class CoscoSteadyStateTest {
                 + minPermille + "‰, causes " + lastKinds + ", cause changes " + kindChanges + "; " + vacuum
                 + " of " + statuses.size() + " compartments below 95 kPa");
         log.forEach(line -> System.out.println("STEADY " + line));
+        System.out.println("STEADY block-state writes over " + IDLE + " idle ticks, by type: " + blockWrites + " ("
+                + consoles + " consoles lit " + AlertLevel.values()[light] + ", " + shown.size()
+                + " doors and breakers)");
         assertEquals(0, transitions, "her condition holds: " + log);
         assertEquals(0, supplyToggles, "POWER_SUPPLY_LOW holds");
+        assertEquals(Map.of("console alert_level", 0, "breaker open", 0, "door open", 0), blockWrites,
+                "an idle Cosco writes no block state");
 
         // A player at three of her airlocks' boarding pads in turn, and away again: the keeper cycles each
         // lock out to him and back, and her condition must not move for it.
@@ -122,6 +162,20 @@ class CoscoSteadyStateTest {
             stage.walk(PLAYER, new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 400, 0.5));
             assertEquals(0, watch("away from " + lock.name(), harness, manager, ship, 300));
         }
+
+        // The counter sees a real change: a crew member steps into one of her interior doorways, and the
+        // door opens for him (ADR-0049 D8).
+        var door = harness.registry.recordsOf(ship).stream()
+                .filter(record -> record.extension().orElse(null) instanceof DoorExtension leaf
+                        && leaf.controlMode() == dev.voidcraft.model.atmosphere.DoorControlMode.AUTOMATIC)
+                .findFirst().orElseThrow();
+        Map<ComponentKey, Boolean> before = projected(harness, ship);
+        var cell = door.placement().cell();
+        harness.crewAboard.put(ship, List.of(new dev.voidcraft.domain.atmosphere.CrewDoorSystem.Crew(PLAYER,
+                new dev.voidcraft.model.space.ModelPoint(cell.x() + 0.5, cell.y(), cell.z() + 0.5))));
+        harness.runUntil(manager, 20, () -> !before.equals(projected(harness, ship)));
+        assertTrue(!before.equals(projected(harness, ship)), "the counter sees the door that opened for him");
+        harness.crewAboard.clear();
     }
 
     /** Steps a phase and reports its condition transitions, lowest supply and rooms below 95 kPa. */
@@ -167,6 +221,20 @@ class CoscoSteadyStateTest {
                 + " rooms below 95 kPa");
         log.forEach(line -> System.out.println("STEADY   " + line));
         return transitions;
+    }
+
+    /** What her door leaves and breaker levers show: each door's open and each breaker's closed flag. */
+    private static Map<ComponentKey, Boolean> projected(ScenarioHarness harness, ShipKey ship) {
+        Map<ComponentKey, Boolean> out = new java.util.HashMap<>();
+        for (var record : harness.registry.recordsOf(ship)) {
+            if (record.extension().orElse(null) instanceof DoorExtension door) {
+                out.put(record.key(), door.open());
+            } else if (record.typeId().equals(PowerTypes.BREAKER)
+                    && record.extension().orElse(null) instanceof PowerLinkExtension link) {
+                out.put(record.key(), link.closed());
+            }
+        }
+        return out;
     }
 
     /** Her supply as ADR-0068 reads it: served over demanded, in permille. */
