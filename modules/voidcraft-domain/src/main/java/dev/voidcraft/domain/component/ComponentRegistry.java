@@ -632,6 +632,27 @@ public final class ComponentRegistry {
     }
 
     /**
+     * Whether a live component on a ship declares a capability: one lookup in the capability index,
+     * for a caller that has a handful of keys and must not walk every holder of the capability.
+     *
+     * @param ship the ship
+     * @param key the component
+     * @param capability the capability
+     * @return true when the component is live on that ship and declares it
+     */
+    public boolean hasCapability(ShipKey ship, ComponentKey key, CapabilityId capability) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(capability, "capability");
+        Map<CapabilityId, LinkedHashSet<ComponentKey>> byCapability = capabilityByShip.get(ship);
+        if (byCapability == null) {
+            return false;
+        }
+        LinkedHashSet<ComponentKey> keys = byCapability.get(capability);
+        return keys != null && keys.contains(key);
+    }
+
+    /**
      * Live records on a ship that declare {@code capability}, in registration order.
      *
      * @param ship the ship

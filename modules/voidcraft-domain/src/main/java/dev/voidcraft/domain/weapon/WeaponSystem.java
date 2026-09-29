@@ -196,7 +196,10 @@ public final class WeaponSystem {
             if (result.damagingTick() && damageBudgetRemaining > 0) {
                 damageBudgetRemaining--;
                 applyOverheatDamage(ship.ship(), record, nextExtension, tick);
-            } else {
+            } else if (!nextExtension.equals(extension)) {
+                // A mount whose charge, heat and cooldown did not move is not rewritten: an idle,
+                // charged bank would otherwise publish a component event for every mount every
+                // tick (Issue #279: a capital hull carries two hundred of them).
                 components.update(
                         record.key(), ship.ship(), record.revision(), record.health(), record.operatingState(),
                         Optional.of(nextExtension), ComponentCause.EXPLICIT_MUTATION, tick);

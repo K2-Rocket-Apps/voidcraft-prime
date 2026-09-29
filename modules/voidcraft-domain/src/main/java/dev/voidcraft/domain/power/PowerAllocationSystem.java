@@ -16,6 +16,7 @@ import dev.voidcraft.domain.gravity.GravityGeneratorTypes;
 import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.domain.viewscreen.HullCameraTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.component.CapabilityId;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentEvent;
 import dev.voidcraft.model.component.ComponentKey;
@@ -54,6 +55,7 @@ import dev.voidcraft.model.thread.TickPhase;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.topology.InvalidationTopic;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -428,7 +430,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // emitter is not a load and does not churn generation. The per-record zero-demand checks
         // below preserve that rule while allowing continuous attached loads such as sensors and
         // hull cameras to run on ticks with no transient command demand.
-        for (ComponentRecord record : components.byCapability(ship, ShieldEmitterTypes.SHIELD_EMITTER)) {
+        for (ComponentRecord record : reserving(ship, ShieldEmitterTypes.SHIELD_EMITTER, extra)) {
             if (record.operatingState() == ComponentOperatingState.INOPERATIVE
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
@@ -447,7 +449,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // Weapon mounts draw only what Issue #25 reserved this tick while charging, the same
         // same-tick-transient idiom shield emitters use (ADR-0016 D7): an idle or fully-charged
         // weapon is not a load and does not churn generation.
-        for (ComponentRecord record : components.byCapability(ship, WeaponTypes.WEAPON_MOUNT)) {
+        for (ComponentRecord record : reserving(ship, WeaponTypes.WEAPON_MOUNT, extra)) {
             if (record.operatingState() == ComponentOperatingState.INOPERATIVE
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
@@ -468,7 +470,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // all, which is why the demand is reserved against the unit's own component and joined to a
         // network by its placement rather than declared by the atmosphere system.
         for (ComponentRecord record
-                : components.byCapability(ship, AtmosphereTypes.LIFE_SUPPORT_UNIT)) {
+                : reserving(ship, AtmosphereTypes.LIFE_SUPPORT_UNIT, extra)) {
             if (record.operatingState() == ComponentOperatingState.INOPERATIVE
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
@@ -488,7 +490,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // reserves watts only while a cycle is actually moving gas, and a pump that is served less
         // than it asked for stalls its cycle in a reported state rather than finishing anyway.
         for (ComponentRecord record
-                : components.byCapability(ship, AtmosphereTypes.AIRLOCK_CONTROL)) {
+                : reserving(ship, AtmosphereTypes.AIRLOCK_CONTROL, extra)) {
             if (record.operatingState() == ComponentOperatingState.INOPERATIVE
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
@@ -507,7 +509,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // Door motors are transient CRITICAL loads. An idle door draws nothing; Issue #30 reserves
         // watts only while a manual movement or automatic bulkhead retry is pending.
         for (ComponentRecord record
-                : components.byCapability(ship, AtmosphereTypes.DOOR_CONTROLLABLE)) {
+                : reserving(ship, AtmosphereTypes.DOOR_CONTROLLABLE, extra)) {
             if (record.operatingState() == ComponentOperatingState.INOPERATIVE
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
@@ -530,7 +532,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // PointDefenseSystem.engage's per-engagement power check could never observe a nonzero
         // delivered share in practice, and every mount would be permanently power-starved
         // regardless of how much generation the ship has.
-        for (ComponentRecord record : components.byCapability(ship, PointDefenseTypes.CAPABILITY)) {
+        for (ComponentRecord record : reserving(ship, PointDefenseTypes.CAPABILITY, extra)) {
             if (record.operatingState() == ComponentOperatingState.INOPERATIVE
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
@@ -550,7 +552,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // idiom weapon mounts, shield emitters, and point-defense mounts use: a launcher with no
         // reserved demand this tick is not a load and does not churn generation.
         for (ComponentRecord record
-                : components.byCapability(ship, LauncherTypes.LAUNCHER_CAPABILITY)) {
+                : reserving(ship, LauncherTypes.LAUNCHER_CAPABILITY, extra)) {
             if (record.operatingState() == ComponentOperatingState.INOPERATIVE
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
@@ -614,7 +616,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // the same same-tick transient idiom weapon mounts use: an idle emitter is not a load and does
         // not churn generation. NORMAL by default, with shields and sensors and below the guns and
         // thrusters; Engineering can raise it with power.set_priority, since isLoad knows the type.
-        for (ComponentRecord record : components.byCapability(ship, TractorTypes.TRACTOR_EMITTER)) {
+        for (ComponentRecord record : reserving(ship, TractorTypes.TRACTOR_EMITTER, extra)) {
             if (record.operatingState() == ComponentOperatingState.INOPERATIVE
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
@@ -682,6 +684,35 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     ranks.getOrDefault(node, PowerPriority.NORMAL)));
         }
         return loads;
+    }
+
+    /**
+     * The components of one capability that reserved watts this tick, in key order, found from the
+     * tick's reservations rather than by walking every holder of the capability (Issue #279: a capital
+     * hull's 2,749 doors, and hundreds of mounts, walked every tick for the handful that asked).
+     * Allocation is ordered by priority and key, so the order they are listed in decides nothing.
+     */
+    private List<ComponentRecord> reserving(
+            ShipKey ship, CapabilityId capability, Map<PowerNodeId, Integer> extra) {
+        if (extra.isEmpty()) {
+            return List.of();
+        }
+        List<ComponentRecord> found = new ArrayList<>();
+        for (Map.Entry<PowerNodeId, Integer> reservation : extra.entrySet()) {
+            if (reservation.getValue() <= 0) {
+                continue;
+            }
+            ComponentKey key = new ComponentKey(reservation.getKey().value());
+            if (!components.hasCapability(ship, key, capability)) {
+                continue;
+            }
+            ComponentResult<ComponentRecord> record = components.get(key, ship);
+            if (record.isAvailable()) {
+                found.add(record.orElseThrow());
+            }
+        }
+        found.sort(Comparator.comparingLong(record -> record.key().value()));
+        return found;
     }
 
     /**

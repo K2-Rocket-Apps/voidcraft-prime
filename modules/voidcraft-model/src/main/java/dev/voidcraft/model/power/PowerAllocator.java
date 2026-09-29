@@ -11,6 +11,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Bounded deterministic P5 allocator: declared watts in, conserved flows out.
@@ -165,6 +167,14 @@ public final class PowerAllocator {
         private final Map<PowerNetworkId, List<PowerNodeId>> sortedMembers;
         private final List<PowerNodeId> consumers;
         private final List<PowerNodeId> storage;
+        private final List<PowerNodeId> generators;
+        private final Map<PowerNetworkId, List<PowerNodeId>> breakers;
+        /**
+         * Which network a load at a cell attaches to, remembered per cell: the answer is a function of
+         * this view alone, and a ship's actuators ask it from the same cells every tick. Filled as
+         * cells are asked about, so it holds the ship's load cells and nothing else.
+         */
+        private final Map<BlockCell, Optional<PowerNetworkId>> attachments = new ConcurrentHashMap<>();
 
         private Index(PowerPublishedView view) {
             this.networkOf = view.networkOf();
@@ -179,18 +189,25 @@ public final class PowerAllocator {
             this.networks = List.copyOf(ordered);
             Map<PowerNetworkId, List<PowerNodeId>> bySource = new HashMap<>();
             Map<PowerNetworkId, List<PowerNodeId>> bySorted = new HashMap<>();
+            Map<PowerNetworkId, List<PowerNodeId>> byBreaker = new HashMap<>();
             for (PowerNetworkId network : ordered) {
                 List<PowerNodeId> members = view.members().getOrDefault(network, List.of());
                 List<PowerNodeId> supply = new ArrayList<>();
+                List<PowerNodeId> switches = new ArrayList<>();
                 for (PowerNodeId member : members) {
                     PowerNodeContribution contribution = contributions.get(member);
                     if (contribution != null && (contribution.role() == PowerNodeRole.GENERATOR
                             || contribution.role() == PowerNodeRole.STORAGE)) {
                         supply.add(member);
+                    } else if (contribution != null && contribution.role() == PowerNodeRole.BREAKER) {
+                        switches.add(member);
                     }
                 }
                 supply.sort(Comparator.comparingLong(PowerNodeId::value));
                 bySource.put(network, List.copyOf(supply));
+                if (!switches.isEmpty()) {
+                    byBreaker.put(network, List.copyOf(switches));
+                }
                 if (links.containsKey(network)) {
                     List<PowerNodeId> sorted = new ArrayList<>(members);
                     sorted.sort(Comparator.comparingLong(PowerNodeId::value));
@@ -199,17 +216,58 @@ public final class PowerAllocator {
             }
             this.sources = Collections.unmodifiableMap(bySource);
             this.sortedMembers = Collections.unmodifiableMap(bySorted);
+            this.breakers = Collections.unmodifiableMap(byBreaker);
             List<PowerNodeId> loads = new ArrayList<>();
             List<PowerNodeId> batteries = new ArrayList<>();
+            List<PowerNodeId> cores = new ArrayList<>();
             for (Map.Entry<PowerNodeId, PowerNodeContribution> entry : contributions.entrySet()) {
                 if (entry.getValue().role() == PowerNodeRole.CONSUMER) {
                     loads.add(entry.getKey());
                 } else if (entry.getValue().role() == PowerNodeRole.STORAGE) {
                     batteries.add(entry.getKey());
+                } else if (entry.getValue().role() == PowerNodeRole.GENERATOR) {
+                    cores.add(entry.getKey());
                 }
             }
             this.consumers = List.copyOf(loads);
             this.storage = List.copyOf(batteries);
+            this.generators = List.copyOf(cores);
+        }
+
+        /**
+         * The network a load at a cell joins: the lowest-id network among the nodes at and beside it.
+         *
+         * @param cell the load's cell
+         * @return the network, or null when no conducting node touches it
+         */
+        PowerNetworkId attached(BlockCell cell) {
+            Optional<PowerNetworkId> known = attachments.get(cell);
+            if (known == null) {
+                known = Optional.ofNullable(attach(cell, cellNetwork));
+                attachments.put(cell, known);
+            }
+            return known.orElse(null);
+        }
+
+        /** @return every generator the view knows, conducting or not, in the view's own order */
+        public List<PowerNodeId> generators() {
+            return generators;
+        }
+
+        /**
+         * @param network a published network
+         * @return its generators and storage, in node-id order; empty for an unknown network
+         */
+        public List<PowerNodeId> sources(PowerNetworkId network) {
+            return sources.getOrDefault(network, List.of());
+        }
+
+        /**
+         * @param network a published network
+         * @return the breakers among its members, in member order; empty for an unknown network
+         */
+        public List<PowerNodeId> breakers(PowerNetworkId network) {
+            return breakers.getOrDefault(network, List.of());
         }
 
         /**
@@ -276,7 +334,6 @@ public final class PowerAllocator {
             Map<PowerNodeId, Integer> extraDemand,
             List<PowerAttachedLoad> attached,
             Map<PowerNodeId, Integer> generationCeiling) {
-        Map<BlockCell, PowerNetworkId> cellNetwork = index.cellNetwork;
         PowerDeliveryLimits limits = view.delivery();
         Map<PowerNetworkId, List<PowerCutLink>> cutLinks = index.cutLinks;
         Map<BlockCell, PowerNodeId> cellNode = index.cellNode;
@@ -305,7 +362,7 @@ public final class PowerAllocator {
             }
         }
         for (PowerAttachedLoad load : attached) {
-            PowerNetworkId network = attach(load.cell(), cellNetwork);
+            PowerNetworkId network = index.attached(load.cell());
             if (network == null) {
                 attachedShares.put(
                         load.key(),
