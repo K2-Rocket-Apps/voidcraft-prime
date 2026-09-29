@@ -260,6 +260,16 @@ public final class StationCommandKinds {
     public static final StationCommandKind NAV_SET_TARGET = new StationCommandKind(
             "voidcraft", "nav.set_target", CommandDomain.NAVIGATION, CommandDisposition.DESIRED_STATE);
 
+    /**
+     * ENGAGE ALL on or off (ADR-0087): hand the ship's Helm and Tactical to the engagement automation,
+     * which designates, locks, fires and flies through the same station commands a crew presses, or
+     * take them back. Tactical's WEAPONS-domain order about the commanding ship itself
+     * ({@link CommandTarget.OnShip}); desired state, so the last of an on and an off pressed before one
+     * drain is the one that stands.
+     */
+    public static final StationCommandKind WEAPON_SET_ENGAGE_ALL = new StationCommandKind(
+            "voidcraft", "weapon.set_engage_all", CommandDomain.WEAPONS, CommandDisposition.DESIRED_STATE);
+
     private StationCommandKinds() {
     }
 
@@ -301,6 +311,7 @@ public final class StationCommandKinds {
                 HELM_SET_THROTTLE,
                 NAV_SET_AUTOPILOT,
                 NAV_SET_TARGET,
-                TRACTOR_SET_LENGTH);
+                TRACTOR_SET_LENGTH,
+                WEAPON_SET_ENGAGE_ALL);
     }
 }

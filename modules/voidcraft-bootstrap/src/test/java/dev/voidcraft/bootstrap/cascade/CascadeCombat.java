@@ -343,6 +343,9 @@ final class CascadeCombat {
         bus.register(new AutopilotHandler(
                 harness.helmCommands, ObserverDirectory.ofLedger(harness.knowledge), navigable));
         bus.register(new NavTargetHandler(ObserverDirectory.ofLedger(harness.knowledge), navigable));
+        // ADR-0087's ENGAGE ALL key: a real handler, though nobody here orders it.
+        bus.register(new dev.voidcraft.domain.station.EngageAllHandler(
+                new dev.voidcraft.domain.automation.EngagementOrders()));
         bus.start();
         stationDriver = new StationTickDriver(protocol, bus);
         harness.world.lifecycle().addLifecycleListener(stationDriver);

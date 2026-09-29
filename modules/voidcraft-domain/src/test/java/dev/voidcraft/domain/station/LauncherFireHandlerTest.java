@@ -197,6 +197,7 @@ class LauncherFireHandlerTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_MODE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_STRENGTH));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_LENGTH));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
         bus.register(new ViewerRequestHandler(new dev.voidcraft.domain.viewscreen.ViewerSelectionBook()));
         // Issue #283 declares the Helm's throttle and two NAVIGATION kinds; this suite submits none,
         // so these stand in only to satisfy start()'s "every declared kind has a handler" invariant.

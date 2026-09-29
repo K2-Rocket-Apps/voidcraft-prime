@@ -218,6 +218,9 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "station" -> DevInspections.station(ctx, ship.ship());
             case "lock" -> DevInspections.lock(ctx, ship.ship());
             case "tractor" -> DevInspections.tractor(ctx, ship.ship());
+            case "combat" -> ctx.engagements()
+                    .orElseThrow(() -> new DevCommandException("ENGAGE ALL is not composed on this server"))
+                    .inspect(ship.ship(), ctx.tick());
             default -> throw new DevCommandException("unknown inspection kind '" + kind + "'");
         });
     }
@@ -260,6 +263,31 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
                         + "'; expected hold, pull, push, release, tow or dock, and boresight or designated");
             }
             return ctx.stationCommands().tractorMode(ctx, ship, actor, emitter, parsedMode, parsedAim);
+        });
+    }
+
+    @Override
+    public String engage(ShipHandle ship, ActorKey actor, String mode, String rules) {
+        return translating(() -> {
+            boolean on;
+            switch (mode.toLowerCase(java.util.Locale.ROOT)) {
+                case "on" -> on = true;
+                case "off" -> on = false;
+                default -> throw new DevCommandException("expected on or off, got '" + mode + "'");
+            }
+            dev.voidcraft.model.automation.EngagementRules parsed = switch (rules.toLowerCase(java.util.Locale.ROOT)) {
+                case "hostile" -> dev.voidcraft.model.automation.EngagementRules.HOSTILE;
+                case "all" -> dev.voidcraft.model.automation.EngagementRules.WEAPONS_FREE;
+                default -> throw new DevCommandException("expected hostile or all, got '" + rules + "'");
+            };
+            dev.voidcraft.application.automation.EngageAllAutomation automation = ctx.engagements()
+                    .orElseThrow(() -> new DevCommandException("ENGAGE ALL is not composed on this server"));
+            if (!automation.order(ship, on, parsed, actor, ctx.tick())) {
+                throw new DevCommandException("refused, RATE_LIMITED: too many ENGAGE ALL orders are waiting");
+            }
+            return "ENGAGE ALL " + (on ? "ON under " + parsed + " rules" : "OFF") + " ordered for ship#"
+                    + ship.ship().value() + "; it acts on the next tick. Read it with /voidcraftdev inspect combat "
+                    + ship.ship().value();
         });
     }
 

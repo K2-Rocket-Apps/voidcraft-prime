@@ -128,7 +128,8 @@ public interface DevCommandGateway {
      * One subsystem's bounded diagnostic view of a ship, as chat-sized lines.
      *
      * @param kind one of {@code ship}, {@code component}, {@code power}, {@code reactor},
-     *     {@code shield}, {@code propulsion}, {@code helm}, {@code station}, {@code airlock}
+     *     {@code shield}, {@code propulsion}, {@code helm}, {@code station}, {@code airlock},
+     *     {@code combat} (ADR-0087)
      * @param ship the ship to inspect
      * @return the formatted lines, never empty
      * @throws DevCommandGatewayException when {@code kind} is not recognised
@@ -330,6 +331,21 @@ public interface DevCommandGateway {
      * @return the submission-stage outcome
      */
     String tractorMode(ShipHandle ship, ActorKey actor, ComponentKey emitter, String mode, String aim);
+
+    /**
+     * {@code engage <ship> on|off [hostile|all]} (ADR-0087): orders the ship's ENGAGE ALL automation on
+     * or off, as its Tactical console's key does, from no seat. On the next tick the automation seats
+     * itself at the ship's Helm and Tactical consoles in the invoking actor's name, takes both leases —
+     * refusing, by name, when a crew member holds either — and fights every contact its sensors hold that
+     * the rules allow, one after another, through the station pipeline. {@code inspect combat} reads it.
+     *
+     * @param ship the ship
+     * @param actor the invoking operator, in whose name its seats act
+     * @param mode {@code on} or {@code off}
+     * @param rules {@code hostile}, the console key's rules, or {@code all}, weapons free
+     * @return what was ordered
+     */
+    String engage(ShipHandle ship, ActorKey actor, String mode, String rules);
 
     /**
      * Sets one tractor emitter's tow length through the Tactical station pipeline (ADR-0081 D2): the tether a

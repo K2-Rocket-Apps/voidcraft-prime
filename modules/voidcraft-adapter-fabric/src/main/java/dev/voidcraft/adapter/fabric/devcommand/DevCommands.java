@@ -99,6 +99,7 @@ public final class DevCommands {
                 .then(helmCommands())
                 .then(fireCommands())
                 .then(tractorCommands())
+                .then(engageCommands())
                 .then(doorCommands())
                 .then(airlockCommands())
                 .then(smokeCommands())
@@ -208,7 +209,8 @@ public final class DevCommands {
                 .then(inspectNode("flight"))
                 .then(inspectNode("station"))
                 .then(inspectNode("lock"))
-                .then(inspectNode("tractor"));
+                .then(inspectNode("tractor"))
+                .then(inspectNode("combat"));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> lintCommands() {
@@ -391,6 +393,34 @@ public final class DevCommands {
                         }))
                         .then(targetArg);
         return Commands.literal("fire").then(shipArgument("ship", mountArg));
+    }
+
+    /**
+     * {@code engage <ship> on|off [hostile|all]} (ADR-0087): ENGAGE ALL, as the Tactical console's key
+     * orders it but from no seat. The automation seats itself at the ship's own Helm and Tactical consoles
+     * on the next tick and fights through the station pipeline; {@code inspect combat <ship>} reads it.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> engageCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, String> rulesArg =
+                Commands.argument("rules", StringArgumentType.word())
+                        .suggests((ctx, builder) -> builder.suggest("hostile").suggest("all").buildFuture())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.engage(handle, actorFor(ctx), StringArgumentType.getString(ctx, "mode"),
+                                    StringArgumentType.getString(ctx, "rules"));
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, String> modeArg =
+                Commands.argument("mode", StringArgumentType.word())
+                        .suggests((ctx, builder) -> builder.suggest("on").suggest("off").buildFuture())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.engage(handle, actorFor(ctx), StringArgumentType.getString(ctx, "mode"),
+                                    "hostile");
+                        }))
+                        .then(rulesArg);
+        return Commands.literal("engage").then(shipArgument("ship", modeArg));
     }
 
     /**

@@ -102,6 +102,7 @@ public final class DevCommandContext {
     private dev.voidcraft.domain.tractor.TractorSystem tractors;
     private dev.voidcraft.diagnostics.tractor.PermissionedTractorInspector tractorInspector;
     private dev.voidcraft.domain.navigation.NavigableContacts navigation;
+    private dev.voidcraft.application.automation.EngageAllAutomation engagements;
 
     public DevCommandContext(
             ComponentRegistry registry,
@@ -239,6 +240,21 @@ public final class DevCommandContext {
      */
     public void attachNavigation(dev.voidcraft.domain.navigation.NavigableContacts navigation) {
         this.navigation = Objects.requireNonNull(navigation, "navigation");
+    }
+
+    /**
+     * Attaches ADR-0087's ENGAGE ALL automation, which {@code engage} orders and {@code inspect combat}
+     * reads.
+     *
+     * @param engagements the automation
+     */
+    public void attachEngagements(dev.voidcraft.application.automation.EngageAllAutomation engagements) {
+        this.engagements = Objects.requireNonNull(engagements, "engagements");
+    }
+
+    /** @return the attached ENGAGE ALL automation, if the composition root attached it */
+    public java.util.Optional<dev.voidcraft.application.automation.EngageAllAutomation> engagements() {
+        return java.util.Optional.ofNullable(engagements);
     }
 
     /** @return the attached navigation targets, if the composition root attached them */
