@@ -278,7 +278,9 @@ In its own task, `./gradlew capitalScenarioTest` (4 GB heap, `@Tag("capital")`):
 size. `SandboxCoscoSlowStreamTest` builds her one plan a tick, with the compartment worker 30 ticks
 behind. Half way through, the server keeps ticking without the scenario until her half-built
 topology is clean, and every interior door must still open and every room hold air. `CoscoTickCostTest`
-is the tick measurement above.
+is the tick measurement above. `CoscoSteadyStateTest` leaves her RUNNING for 2,000 idle ticks and then
+walks a player to three airlocks' boarding pads and away. Her condition must not change once, and
+POWER_SUPPLY_LOW must never toggle (ADR-0068 D8).
 
 ## What she does not have yet
 
