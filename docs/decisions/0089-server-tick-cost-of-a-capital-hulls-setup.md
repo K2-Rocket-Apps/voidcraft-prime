@@ -97,4 +97,25 @@ tick it is thrown.
   third of the server thread aboard. That is Minecraft's and Valkyrien Skies' own per-chunk work, and
   this record does not change it.
 
-**Measured after:** see the re-run recorded below.
+**Measured.** `verification/cosco-lag/capture.sh` on the VM: 4 CPU cores, no GPU, integrated server,
+both build slots held. Before is bd813e7; after is 1ca1c5d (this record's commit plus `ship spawn`,
+which is idle unless typed).
+
+| | Before | After |
+|---|---|---|
+| Setup, command to handed over | 288.5 s | 189.8 s |
+| Discovery step | 93 s, 107 s behind | 10 s, 24 s behind |
+| Settle step | 84 s | 83 s |
+| Doors, then the bus split | 16 s, then 26 s | 17 s, then 24 s |
+| Server tick aboard (the probe's `serverMspt` per phase) | 22.2–31.0 ms | 13.4–21.3 ms |
+| Client fps aboard (llvmpipe) | 3.95–6.29 | 4.96–8.45 |
+| `Too many physics frames` lines | 0 | 0 |
+
+- **Setup is back to its pre-3c81158 length.** The earlier runs took 193 s and 200 s, and she now has
+  11,000 more components.
+- **The physics-frame warning never appeared on the VM, before or after.** Its physics thread is starved
+  of CPU along with everything else. The owner's laptop, whose physics thread keeps producing frames, is
+  where the warning shows.
+- **Settle is now the longest step.** Her compartment topology and atmosphere mirror catch up while the
+  server ticks the chunks she keeps loaded. It is unchanged by this record, and it is the next thing to
+  measure.
