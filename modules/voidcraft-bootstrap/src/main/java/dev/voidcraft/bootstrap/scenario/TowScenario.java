@@ -471,7 +471,7 @@ public final class TowScenario implements ScenarioDefinition {
      * pulling with beside the most it may, which together tell a reel that has finished with a hull
      * that did not follow (ADR-0072 D13) from a mode that never changed.
      */
-    private static String describe(ScenarioContext ctx, CrewedShip side, BlockCell cell) {
+    static String describe(ScenarioContext ctx, CrewedShip side, BlockCell cell) {
         return emitter(ctx, side, cell).map(emitter -> "emitter " + emitter.state() + ", served "
                 + emitter.servedWatts() + "/" + emitter.demandWatts() + " W, heat " + Math.round(emitter.heat())
                 + emitter.pendingMode().map(mode -> ", " + mode + " pending").orElse("")
@@ -492,7 +492,7 @@ public final class TowScenario implements ScenarioDefinition {
                 .orElseThrow(() -> new ScenarioException(side + " has no readable frame"));
     }
 
-    private static double distance(ScenarioRun r, CrewedShip a, CrewedShip b) {
+    static double distance(ScenarioRun r, CrewedShip a, CrewedShip b) {
         return CombatSteps.distance(anchor(r, a), anchor(r, b));
     }
 
