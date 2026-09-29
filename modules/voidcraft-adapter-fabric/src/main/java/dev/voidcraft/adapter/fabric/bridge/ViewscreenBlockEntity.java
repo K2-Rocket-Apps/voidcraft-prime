@@ -11,6 +11,7 @@ import dev.voidcraft.model.viewscreen.ViewerView;
 import dev.voidcraft.model.viewscreen.ViewscreenFeed;
 import dev.voidcraft.model.viewscreen.ViewscreenSignalState;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -64,6 +65,13 @@ public final class ViewscreenBlockEntity extends BlockEntity implements MenuProv
 
     /** Set in {@link #IDX_CAMERA_FACING} when the view is taken from a camera. */
     public static final int HAS_CAMERA = 1 << 8;
+
+    /**
+     * How many times a client-side screen tile has been loaded, updated, rotated or removed (ADR-0083). A
+     * panel's shape and its tiles' view change only then, so the client's panel detection keeps its answers
+     * until this moves instead of flood-filling every panel every frame.
+     */
+    private static final AtomicLong SHAPE_GENERATION = new AtomicLong();
 
     private final SimpleContainerData data = new SimpleContainerData(STATUS_SIZE);
     private ViewscreenPersistedState state = ViewscreenPersistedState.EMPTY;
@@ -203,8 +211,49 @@ public final class ViewscreenBlockEntity extends BlockEntity implements MenuProv
     @Override
     public void load(CompoundTag tag) {
         super.load(tag);
-        state = ViewscreenPersistedState.read(tag);
+        ViewscreenPersistedState loaded = ViewscreenPersistedState.read(tag);
+        if (!loaded.equals(state)) {
+            shapeChanged();
+        }
+        state = loaded;
         writeData();
+    }
+
+    @Override
+    public void setRemoved() {
+        super.setRemoved();
+        shapeChanged();
+    }
+
+    @Override
+    public void clearRemoved() {
+        super.clearRemoved();
+        shapeChanged();
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    public void setBlockState(BlockState blockState) {
+        super.setBlockState(blockState);
+        shapeChanged();
+    }
+
+    /**
+     * The client's shape-change count: it moves whenever a screen tile on the client is loaded, changes
+     * what it shows, is rotated or is removed. Panel detection is valid while it stands still.
+     *
+     * @return the count
+     */
+    public static long shapeGeneration() {
+        return SHAPE_GENERATION.get();
+    }
+
+    private void shapeChanged() {
+        // A server tile's changes reach the client as its own load or removal; counting them here as well
+        // would only make a singleplayer client re-detect for nothing.
+        if (level == null || level.isClientSide()) {
+            SHAPE_GENERATION.incrementAndGet();
+        }
     }
 
     @Override

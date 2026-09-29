@@ -4,12 +4,15 @@ import com.mojang.blaze3d.pipeline.TextureTarget;
 import dev.voidcraft.adapter.fabric.client.hud.TacticalOverlayView;
 import dev.voidcraft.client.hud.ViewZoom;
 import dev.voidcraft.client.viewscreen.ViewerHeader;
+import dev.voidcraft.client.viewscreen.ViewscreenImage;
 import dev.voidcraft.client.viewscreen.ViewscreenPassScheduler;
 import dev.voidcraft.client.viewscreen.ViewscreenPassTimings;
 import dev.voidcraft.client.viewscreen.ViewscreenPose;
 import dev.voidcraft.client.viewscreen.ViewscreenRenderPlan;
 import dev.voidcraft.model.viewscreen.ViewerView;
 import dev.voidcraft.model.viewscreen.ViewscreenSignalState;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
@@ -26,24 +29,32 @@ import org.slf4j.LoggerFactory;
  * sent (ADR-0078 D4). Every screen on a ship shows the ship's one view, so a full-screen view or a console
  * preview can borrow whichever pooled image of that view this frame already rendered.
  *
- * <p>ADR-0083 D1 bounds the pass by time ({@link ViewscreenPassScheduler}): a leased picture refreshes at
- * most 20 times a second near and 8 beyond 16 m, at most one pass runs in a frame — the two slots
- * alternate — and while the pass's 95th percentile is over 4 ms the rate halves, down to 2 a second. Each
- * pass is timed ({@link #passTimings()}); a change of rate, and every ten seconds of passes, is logged on
- * {@code voidcraft/viewscreen} at {@code DEBUG}, or {@code INFO} with {@code -Dvoidcraft.bridgeDiagnostics=true}.
- * {@code -Dvoidcraft.viewscreen.pass=off} turns the pass off altogether, so a frame-time problem can be
- * put on it or cleared of it: every panel then shows its status field.
+ * <p>ADR-0083:
  *
- * <p>A slot's framebuffer is created the first time the slot is leased and kept until the level changes;
- * approaching a screen never allocates one.
+ * <ul>
+ *   <li><b>D1, a bounded pass.</b> {@link ViewscreenPassScheduler}: a leased picture refreshes at most 20
+ *       times a second near and 8 beyond 16 m, at most one pass runs in a frame — the two slots
+ *       alternate — and while the pass's 95th percentile is over 4 ms the rate halves, down to 2 a second.
+ *       Each pass is timed ({@link #passTimings()}); a change of rate, and every ten seconds of passes, is
+ *       logged on {@code voidcraft/viewscreen} at {@code DEBUG}, or {@code INFO} with
+ *       {@code -Dvoidcraft.bridgeDiagnostics=true}. {@code -Dvoidcraft.viewscreen.pass=off} turns the pass
+ *       off altogether, so a frame-time problem can be put on it or cleared of it: every panel then shows
+ *       its status field.</li>
+ *   <li><b>D3, allocated once and reused.</b> A slot's framebuffer is created the first time the slot is
+ *       leased and kept until the level changes. It only ever grows — to the largest picture any panel it
+ *       has held needs ({@link ViewscreenImage#forPanel}), at most 1280×720 — and a smaller or more
+ *       distant picture is rendered into its lower-left corner by narrowing the target's view rectangle,
+ *       which is what {@code RenderTarget.bindWrite} sets the viewport from. Walking up to a screen never
+ *       allocates. Worst case, two 1280×720 colour and depth buffers: about 14.7 MB.</li>
+ * </ul>
  */
 public final class ViewscreenRenderTargets {
 
-    /** Fixed target size from Issue #215's frame-budget contract. */
-    public static final int TARGET_WIDTH = 512;
+    /** Issue #215's picture width: the smallest picture, and still every small panel's. */
+    public static final int TARGET_WIDTH = ViewscreenImage.SMALLEST.width();
 
-    /** Fixed target size from Issue #215's frame-budget contract. */
-    public static final int TARGET_HEIGHT = 288;
+    /** Issue #215's picture height. */
+    public static final int TARGET_HEIGHT = ViewscreenImage.SMALLEST.height();
 
     /** The system property that turns the exterior pass off: {@code -Dvoidcraft.viewscreen.pass=off}. */
     public static final String PASS_PROPERTY = "voidcraft.viewscreen.pass";
@@ -54,14 +65,9 @@ public final class ViewscreenRenderTargets {
 
     private static final int MAX_CANDIDATES = 256;
     private final Slot[] slots = {new Slot(), new Slot()};
+    private final Candidate[] candidates = new Candidate[MAX_CANDIDATES];
     private final ViewscreenPassScheduler scheduler = new ViewscreenPassScheduler();
     private final ViewscreenPassTimings timings = new ViewscreenPassTimings();
-    private boolean passesEnabled = !"off".equalsIgnoreCase(System.getProperty(PASS_PROPERTY, "on"));
-    private boolean syncTiming;
-    private long allocations;
-    private int passesThisFrame;
-    private long lastSummaryNanos = Long.MIN_VALUE;
-    private final Candidate[] candidates = new Candidate[MAX_CANDIDATES];
     // Retained after a frame strictly for the package-local evidence/test seam. This reports
     // scheduler facts, not a new rendering capability or an externally observable game state.
     private int lastEligibleCandidateCount;
@@ -70,11 +76,28 @@ public final class ViewscreenRenderTargets {
     private long frame = -1L;
     private long zoomedView;
     private int zoom = ViewZoom.minimum();
+    private boolean passesEnabled = !"off".equalsIgnoreCase(System.getProperty(PASS_PROPERTY, "on"));
+    private boolean syncTiming;
+    private long allocations;
+    private int passesThisFrame;
+    private long lastSummaryNanos = Long.MIN_VALUE;
 
     public ViewscreenRenderTargets() {
         for (int index = 0; index < candidates.length; index++) {
             candidates[index] = new Candidate();
         }
+    }
+
+    /**
+     * A finished picture: the texture and the part of it the picture fills, from its lower-left corner.
+     *
+     * @param texture the colour texture
+     * @param uMax the picture's right edge in texture coordinates
+     * @param vMax the picture's top edge in texture coordinates
+     * @param width the picture's width in pixels
+     * @param height the picture's height in pixels
+     */
+    public record Picture(int texture, float uMax, float vMax, int width, int height) {
     }
 
     /** Starts a new collection window for block-entity render submissions. */
@@ -91,13 +114,13 @@ public final class ViewscreenRenderTargets {
             ViewscreenSignalState signal,
             ViewscreenPose pose) {
         submit(panelId, viewKey, 0L, distanceMetres, signal, pose, ViewZoom.minimum(), ViewerView.FWD,
-                ViewerHeader.Track.OFF);
+                ViewerHeader.Track.OFF, ViewscreenImage.SMALLEST, ViewscreenImage.SMALLEST);
     }
 
     /**
-     * Retains the nearest tile observation for one validated panel identity in this frame, with the
-     * engine id of the ship the panel is on (whose bridge tactical picture its image carries), the ship's
-     * viewer zoom, and what the header says about the view.
+     * Retains one panel's observation in this frame: which ship it is on (whose bridge tactical picture its
+     * image carries), the ship's viewer zoom, what the header says about the view, the picture its panel
+     * needs and the picture it needs as it is being seen.
      */
     public void submit(
             long panelId,
@@ -108,7 +131,9 @@ public final class ViewscreenRenderTargets {
             ViewscreenPose pose,
             int shipZoom,
             ViewerView view,
-            ViewerHeader.Track track) {
+            ViewerHeader.Track track,
+            ViewscreenImage panelImage,
+            ViewscreenImage seenImage) {
         Candidate candidate = findCandidate(panelId);
         if (candidate.frame != frame || distanceMetres < candidate.distanceMetres) {
             candidate.set(frame, panelId, viewKey, distanceMetres, signal, pose);
@@ -116,6 +141,8 @@ public final class ViewscreenRenderTargets {
             candidate.zoom = shipZoom;
             candidate.view = view;
             candidate.track = track;
+            candidate.panelImage = Objects.requireNonNull(panelImage, "panelImage");
+            candidate.seenImage = Objects.requireNonNull(seenImage, "seenImage");
         }
     }
 
@@ -136,15 +163,10 @@ public final class ViewscreenRenderTargets {
                 second = candidate;
             }
         }
-        for (int index = 0; index < slots.length; index++) {
-            Slot slot = slots[index];
+        for (Slot slot : slots) {
             boolean retained = slot.panelId == panelIdOf(first) || slot.panelId == panelIdOf(second);
             if (!retained) {
-                slot.panelId = 0L;
-                slot.viewKey = 0L;
-                slot.shipId = 0L;
-                slot.pose = null;
-                slot.ready = false;
+                slot.release();
             }
         }
         lease(first);
@@ -170,7 +192,7 @@ public final class ViewscreenRenderTargets {
         }
         Slot slot = slotFor(candidate.panelId);
         if (slot.assign(candidate.panelId, candidate.viewKey)) {
-            scheduler.leased(indexOf(slot));
+            scheduler.leased(slot == slots[0] ? 0 : 1);
         }
     }
 
@@ -186,17 +208,17 @@ public final class ViewscreenRenderTargets {
         return second != null && second.panelId == panelId ? second : null;
     }
 
-    private int indexOf(Slot slot) {
-        return slot == slots[0] ? 0 : 1;
-    }
-
     private void renderCandidate(int index, Candidate candidate, float partialTick, long now) {
         Slot slot = slots[index];
-        if (slot.ensureTarget()) {
+        ViewscreenImage image = candidate.seenImage;
+        if (slot.ensureTarget(candidate.panelImage)) {
             allocations++;
         }
         int zoom = zoomFor(candidate.viewKey, candidate.zoom);
         double fov = ViewZoom.fovDegrees(ViewscreenPose.VERTICAL_FOV_DEGREES, zoom);
+        // The picture fills the target's lower-left corner; bindWrite(true) sets the viewport from these.
+        slot.target.viewWidth = image.width();
+        slot.target.viewHeight = image.height();
         if (syncTiming) {
             GL11.glFinish();
         }
@@ -210,10 +232,10 @@ public final class ViewscreenRenderTargets {
             return;
         }
         try {
-            // The picture's own pose and field of view: the reticle is part of the image, so it is on the ship
-            // in the image wherever and however large the image is shown (ADR-0066 D3).
+            // The picture's own pose and field of view: the reticle is part of the image, so it is on the
+            // ship in the image wherever and however large the image is shown (ADR-0066 D3).
             ViewscreenTacticalOverlay.draw(slot.target, slot.overlay, candidate.pose, fov, zoom,
-                    candidate.shipId, candidate.view, candidate.track);
+                    candidate.shipId, candidate.view, candidate.track, image);
         } finally {
             ViewscreenWorldRenderer.finish(slot.target);
         }
@@ -222,29 +244,30 @@ public final class ViewscreenRenderTargets {
         }
         long passNanos = System.nanoTime() - start;
         timings.record(passNanos);
-        if (scheduler.rendered(index, frame, now, passNanos)) {
-            report("viewscreen pass rate now {} Hz near and {} Hz beyond 16 m: the last {} passes took p50 {} ms,"
-                    + " p95 {} ms against a {} ms budget", now);
-        } else if (lastSummaryNanos == Long.MIN_VALUE || now - lastSummaryNanos >= SUMMARY_INTERVAL_NANOS) {
-            report("viewscreen pass rate {} Hz near and {} Hz beyond 16 m: the last {} passes took p50 {} ms,"
-                    + " p95 {} ms against a {} ms budget", now);
+        if (scheduler.rendered(index, frame, now, passNanos)
+                || lastSummaryNanos == Long.MIN_VALUE || now - lastSummaryNanos >= SUMMARY_INTERVAL_NANOS) {
+            report(now, image);
         }
         slot.pose = candidate.pose;
         slot.shipId = candidate.shipId;
         slot.fovDegrees = fov;
         slot.zoom = zoom;
+        slot.image = image;
         slot.ready = true;
     }
 
-    private void report(String message, long now) {
+    private void report(long now, ViewscreenImage image) {
         lastSummaryNanos = now;
+        String message = "viewscreen pass rate {} Hz near and {} Hz beyond 16 m: the last window's passes took"
+                + " p50 {} ms, p95 {} ms against a {} ms budget; this picture {}x{}";
         Object[] args = {
-            String.format(java.util.Locale.ROOT, "%.1f", scheduler.nearHz()),
-            String.format(java.util.Locale.ROOT, "%.1f", scheduler.distantHz()),
-            ViewscreenPassScheduler.WINDOW,
-            String.format(java.util.Locale.ROOT, "%.2f", scheduler.lastP50Ms()),
-            String.format(java.util.Locale.ROOT, "%.2f", scheduler.lastP95Ms()),
+            String.format(Locale.ROOT, "%.1f", scheduler.nearHz()),
+            String.format(Locale.ROOT, "%.1f", scheduler.distantHz()),
+            String.format(Locale.ROOT, "%.2f", scheduler.lastP50Ms()),
+            String.format(Locale.ROOT, "%.2f", scheduler.lastP95Ms()),
             ViewscreenPassScheduler.BUDGET_MS,
+            image.width(),
+            image.height(),
         };
         if (VERBOSE) {
             LOGGER.info(message, args);
@@ -253,65 +276,35 @@ public final class ViewscreenRenderTargets {
         }
     }
 
-    /** @return every exterior pass's cost since the level was entered */
-    ViewscreenPassTimings passTimings() {
-        return timings;
-    }
-
-    /** @return the pass scheduler, for the capture harness's rate */
-    ViewscreenPassScheduler scheduler() {
-        return scheduler;
-    }
-
-    /** @return how many framebuffers have been created since the level was entered */
-    long allocations() {
-        return allocations;
-    }
-
-    /** @return how many exterior passes ran in the last frame: never more than one */
-    int passesThisFrame() {
-        return passesThisFrame;
-    }
-
-    /** Turns the exterior pass on or off, as {@code -Dvoidcraft.viewscreen.pass=off} does at start-up. */
-    void passesEnabled(boolean enabled) {
-        passesEnabled = enabled;
-    }
-
-    /** @return whether the exterior pass runs */
-    boolean passesEnabled() {
-        return passesEnabled;
-    }
-
-    /** Makes each timed pass wait for the GPU on both sides, so its time includes the GPU's work. */
-    void syncTiming(boolean sync) {
-        syncTiming = sync;
-    }
-
     /**
      * @param panelId selected camera/panel key
-     * @return current pooled color texture, or empty before its first completed render
+     * @return the current pooled picture, or empty before its first completed render
      */
-    public OptionalInt textureFor(long panelId) {
+    public Optional<Picture> pictureFor(long panelId) {
         for (Slot slot : slots) {
             if (slot.panelId == panelId && slot.ready && slot.target != null) {
-                return OptionalInt.of(slot.target.getColorTextureId());
+                return Optional.of(slot.picture());
             }
         }
-        return OptionalInt.empty();
+        return Optional.empty();
+    }
+
+    /** @return the texture of {@link #pictureFor}, for callers that sample the whole of it */
+    public OptionalInt textureFor(long panelId) {
+        return pictureFor(panelId).map(picture -> OptionalInt.of(picture.texture())).orElse(OptionalInt.empty());
     }
 
     /**
      * Finds a completed image of a view for the full-screen interaction view.
      *
-     * <p>The physical tile uses {@link #textureFor(long)} and therefore can show only its own eligible
+     * <p>The physical tile uses {@link #pictureFor(long)} and therefore can show only its own eligible
      * panel lease. A full-screen menu holds the view key rather than a client-only rectangle identity, so
      * it may consume any currently active local panel for that same view without gaining world data or
      * scheduling an additional pass.
      */
-    public OptionalInt textureForView(long viewKey) {
+    public Optional<Picture> pictureForView(long viewKey) {
         Slot slot = readyView(viewKey);
-        return slot == null ? OptionalInt.empty() : OptionalInt.of(slot.target.getColorTextureId());
+        return slot == null ? Optional.empty() : Optional.of(slot.picture());
     }
 
     /**
@@ -319,15 +312,15 @@ public final class ViewscreenRenderTargets {
      * preview's picture. Every screen on a ship shows the same view, so any of them will do.
      *
      * @param shipId the ship's engine id
-     * @return the texture, empty while none of her screens has an image this frame
+     * @return the picture, empty while none of her screens has an image this frame
      */
-    public OptionalInt textureForShip(long shipId) {
+    public Optional<Picture> pictureForShip(long shipId) {
         for (Slot slot : slots) {
             if (shipId != 0L && slot.shipId == shipId && slot.ready && slot.target != null) {
-                return OptionalInt.of(slot.target.getColorTextureId());
+                return Optional.of(slot.picture());
             }
         }
-        return OptionalInt.empty();
+        return Optional.empty();
     }
 
     /**
@@ -367,6 +360,53 @@ public final class ViewscreenRenderTargets {
             }
         }
         return active;
+    }
+
+    /** @return every exterior pass's cost since the level was entered */
+    ViewscreenPassTimings passTimings() {
+        return timings;
+    }
+
+    /** @return the pass scheduler, for the capture harness's rate */
+    ViewscreenPassScheduler scheduler() {
+        return scheduler;
+    }
+
+    /** @return how many framebuffers have been created or grown since the level was entered */
+    long allocations() {
+        return allocations;
+    }
+
+    /** @return how many exterior passes ran in the last frame: never more than one */
+    int passesThisFrame() {
+        return passesThisFrame;
+    }
+
+    /** @return the pixels each slot's framebuffer holds, then the picture last rendered into it: {w, h, pw, ph} */
+    int[][] slotSizes() {
+        int[][] sizes = new int[slots.length][];
+        for (int index = 0; index < slots.length; index++) {
+            Slot slot = slots[index];
+            sizes[index] = slot.target == null
+                    ? new int[] {0, 0, 0, 0}
+                    : new int[] {slot.target.width, slot.target.height, slot.image.width(), slot.image.height()};
+        }
+        return sizes;
+    }
+
+    /** Turns the exterior pass on or off, as {@code -Dvoidcraft.viewscreen.pass=off} does at start-up. */
+    void passesEnabled(boolean enabled) {
+        passesEnabled = enabled;
+    }
+
+    /** @return whether the exterior pass runs */
+    boolean passesEnabled() {
+        return passesEnabled;
+    }
+
+    /** Makes each timed pass wait for the GPU on both sides, so its time includes the GPU's work. */
+    void syncTiming(boolean sync) {
+        syncTiming = sync;
     }
 
     /**
@@ -425,11 +465,7 @@ public final class ViewscreenRenderTargets {
                 slot.target.destroyBuffers();
                 slot.target = null;
             }
-            slot.panelId = 0L;
-            slot.viewKey = 0L;
-            slot.shipId = 0L;
-            slot.pose = null;
-            slot.ready = false;
+            slot.release();
         }
         lastEligibleCandidateCount = 0;
         frame = -1L;
@@ -506,6 +542,8 @@ public final class ViewscreenRenderTargets {
         private int zoom = ViewZoom.minimum();
         private ViewerView view = ViewerView.FWD;
         private ViewerHeader.Track track = ViewerHeader.Track.OFF;
+        private ViewscreenImage panelImage = ViewscreenImage.SMALLEST;
+        private ViewscreenImage seenImage = ViewscreenImage.SMALLEST;
 
         private void set(
                 long nextFrame,
@@ -540,6 +578,8 @@ public final class ViewscreenRenderTargets {
             zoom = ViewZoom.minimum();
             view = ViewerView.FWD;
             track = ViewerHeader.Track.OFF;
+            panelImage = ViewscreenImage.SMALLEST;
+            seenImage = ViewscreenImage.SMALLEST;
         }
     }
 
@@ -552,9 +592,10 @@ public final class ViewscreenRenderTargets {
         private double fovDegrees = ViewscreenPose.VERTICAL_FOV_DEGREES;
         private int zoom = ViewZoom.minimum();
         private boolean ready;
+        private ViewscreenImage image = ViewscreenImage.SMALLEST;
         private final TacticalOverlayView overlay = new TacticalOverlayView();
 
-        /** @return true if this assignment displaced a prior panel image */
+        /** @return true if this assignment displaced a prior panel image: a different panel starts again */
         private boolean assign(long nextPanelId, long nextViewKey) {
             boolean changed = panelId != nextPanelId;
             if (changed) {
@@ -567,14 +608,45 @@ public final class ViewscreenRenderTargets {
             return changed;
         }
 
-        /** @return whether a framebuffer was created: only the first time the slot is ever leased */
-        private boolean ensureTarget() {
+        private void release() {
+            panelId = 0L;
+            viewKey = 0L;
+            shipId = 0L;
+            pose = null;
+            ready = false;
+        }
+
+        /**
+         * Makes sure the framebuffer holds a panel's largest picture: created on first use, grown only when a
+         * larger panel is leased, never shrunk or re-created for a smaller one or a change of distance.
+         *
+         * @return whether a framebuffer was created or grown
+         */
+        private boolean ensureTarget(ViewscreenImage largest) {
             if (target == null) {
-                target = new TextureTarget(TARGET_WIDTH, TARGET_HEIGHT, true, Minecraft.ON_OSX);
+                target = new TextureTarget(largest.width(), largest.height(), true, Minecraft.ON_OSX);
                 target.setClearColor(0.01f, 0.02f, 0.03f, 1.0f);
                 return true;
             }
+            if (target.width < largest.width() || target.height < largest.height()) {
+                target.resize(Math.max(target.width, largest.width()), Math.max(target.height, largest.height()),
+                        Minecraft.ON_OSX);
+                return true;
+            }
             return false;
+        }
+
+        private Picture picture() {
+            return new Picture(target.getColorTextureId(), extent(image.width(), target.width),
+                    extent(image.height(), target.height), image.width(), image.height());
+        }
+
+        /**
+         * How far across the texture a picture reaches. A picture narrower than its target stops half a texel
+         * short of its edge, so nearest sampling never reads the texel beyond it.
+         */
+        private static float extent(int picture, int target) {
+            return picture >= target ? 1.0f : (picture - 0.5f) / target;
         }
     }
 }

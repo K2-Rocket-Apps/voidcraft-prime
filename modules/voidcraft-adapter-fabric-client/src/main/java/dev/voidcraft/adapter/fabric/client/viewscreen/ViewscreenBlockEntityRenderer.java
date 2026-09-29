@@ -10,9 +10,8 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.bridge.ViewscreenBlock;
 import dev.voidcraft.adapter.fabric.bridge.ViewscreenBlockEntity;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.client.viewscreen.ViewscreenPanel;
 import dev.voidcraft.client.viewscreen.ViewscreenPresentation;
-import java.util.Optional;
-import java.util.OptionalInt;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -23,7 +22,14 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL20;
 
-/** Draws one tile's portion of a pooled exterior render target on its outward face. */
+/**
+ * Draws a viewscreen panel's pooled exterior picture on its outward face.
+ *
+ * <p>ADR-0083: the first of a panel's tiles drawn in a frame draws the whole panel, picture or status
+ * field, as one quad from its own pose; the panel's other tiles draw nothing that frame. A tile that is in
+ * no legal panel shows its own status field, as before. Issue #215 drew one quad per tile, each with its
+ * own state capture and draw call — 1,296 of each a frame for a 48×27 wall.
+ */
 public final class ViewscreenBlockEntityRenderer implements BlockEntityRenderer<ViewscreenBlockEntity> {
 
     private static final float FACE_OFFSET = 0.002f;
@@ -44,21 +50,18 @@ public final class ViewscreenBlockEntityRenderer implements BlockEntityRenderer<
             // third camera. The retained texture is deliberately not drawn into the target either.
             return;
         }
-        Optional<ViewscreenRenderer.SubmittedPanel> panel = ViewscreenRenderer.submit(screen);
-        OptionalInt texture = panel.isPresent()
-                ? ViewscreenRenderer.textureFor(panel.orElseThrow().panelId())
-                : OptionalInt.empty();
+        ViewscreenRenderer.TileFrame frame = ViewscreenRenderer.frameFor(screen);
+        if (frame.kind() == ViewscreenRenderer.TileFrame.Kind.SKIP) {
+            return;
+        }
         Direction facing = screen.getBlockState().getValue(ViewscreenBlock.FACING);
         Matrix4f matrix = poses.last().pose();
-        if (texture.isPresent()) {
-            drawTexture(
-                    matrix,
-                    facing,
-                    panel.orElseThrow().tile(),
-                    texture.getAsInt(),
-                    screen.signal().ordinal());
+        if (frame.kind() == ViewscreenRenderer.TileFrame.Kind.OWN_STATUS) {
+            drawStatus(matrix, facing, null, screen);
+        } else if (frame.picture().isPresent()) {
+            drawTexture(matrix, facing, frame.tile(), frame.picture().orElseThrow(), screen.signal().ordinal());
         } else {
-            drawStatus(matrix, facing, screen);
+            drawStatus(matrix, facing, frame.tile(), screen);
         }
     }
 
@@ -66,7 +69,7 @@ public final class ViewscreenBlockEntityRenderer implements BlockEntityRenderer<
             Matrix4f matrix,
             Direction facing,
             ViewscreenPanelFinder.PanelTile tile,
-            int texture,
+            ViewscreenRenderTargets.Picture picture,
             int signalOrdinal) {
         float[] tint = signalOrdinal == dev.voidcraft.model.viewscreen.ViewscreenSignalState.DEGRADED.ordinal()
                 ? DEGRADED_TINT
@@ -80,12 +83,14 @@ public final class ViewscreenBlockEntityRenderer implements BlockEntityRenderer<
         SurfaceState.depthTested();
         try {
             RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
-            RenderSystem.setShaderTexture(0, texture);
+            RenderSystem.setShaderTexture(0, picture.texture());
             Tesselator tesselator = Tesselator.getInstance();
             BufferBuilder buffer = tesselator.getBuilder();
             buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
             try {
-                appendTextureFace(buffer, matrix, facing, tile, tint);
+                for (float[] vertex : panelFace(facing, tile, picture.uMax(), picture.vMax())) {
+                    vertex(buffer, matrix, vertex[0], vertex[1], vertex[2], vertex[3], vertex[4], tint);
+                }
             } finally {
                 tesselator.end();
             }
@@ -94,7 +99,13 @@ public final class ViewscreenBlockEntityRenderer implements BlockEntityRenderer<
         }
     }
 
-    private static void drawStatus(Matrix4f matrix, Direction facing, ViewscreenBlockEntity screen) {
+    /**
+     * The status field: the whole panel's when the tile is in one, otherwise the tile's own face.
+     *
+     * @param tile the tile's slot in its panel, or null for a tile in no legal panel
+     */
+    private static void drawStatus(Matrix4f matrix, Direction facing, ViewscreenPanelFinder.PanelTile tile,
+            ViewscreenBlockEntity screen) {
         int color = ViewscreenPresentation.statusArgb(screen.signal());
         if (screen.signal() == dev.voidcraft.model.viewscreen.ViewscreenSignalState.DEGRADED
                 && AccessibilityHolder.get().motionReduced()) {
@@ -111,7 +122,11 @@ public final class ViewscreenBlockEntityRenderer implements BlockEntityRenderer<
             BufferBuilder buffer = tesselator.getBuilder();
             buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
             try {
-                appendColourFace(buffer, matrix, facing, color);
+                if (tile == null) {
+                    appendColourFace(buffer, matrix, facing, color);
+                } else {
+                    appendColourPanel(buffer, matrix, facing, tile, color);
+                }
             } finally {
                 tesselator.end();
             }
@@ -120,15 +135,52 @@ public final class ViewscreenBlockEntityRenderer implements BlockEntityRenderer<
         }
     }
 
-    private static void appendTextureFace(
-            BufferBuilder buffer,
-            Matrix4f matrix,
-            Direction facing,
-            ViewscreenPanelFinder.PanelTile tile,
-            float[] tint) {
-        float[][] vertices = texturedFace(facing, tile);
-        for (float[] vertex : vertices) {
-            vertex(buffer, matrix, vertex[0], vertex[1], vertex[2], vertex[3], vertex[4], tint);
+    /**
+     * A whole panel's front face as four {@code x, y, z, u, v} vertices, in the block space of one of its
+     * tiles: the quad runs from the panel's first column and bottom row to past its last, whichever tile's
+     * pose it is drawn from, and its UVs are the ones {@link #texturedFace} gives each tile's corners, scaled
+     * to the part of the texture the picture fills.
+     *
+     * <p>Every tile of a panel is on the same ship, so offsetting one tile's pose by whole blocks in its own
+     * block space lands exactly on the others.
+     *
+     * @param facing the panel's face
+     * @param tile the drawing tile's slot in its panel
+     * @param uMax the picture's right edge in texture coordinates
+     * @param vMax the picture's top edge in texture coordinates
+     * @return the four vertices in winding order
+     */
+    static float[][] panelFace(Direction facing, ViewscreenPanelFinder.PanelTile tile, float uMax, float vMax) {
+        ViewscreenPanel panel = tile.panel();
+        float first = -tile.across();
+        float last = panel.width() - tile.across();
+        float bottom = -tile.vertical();
+        float top = panel.height() - tile.vertical();
+        return switch (facing) {
+            case NORTH -> new float[][] {
+                {last, bottom, -FACE_OFFSET, 0, 0}, {first, bottom, -FACE_OFFSET, uMax, 0},
+                {first, top, -FACE_OFFSET, uMax, vMax}, {last, top, -FACE_OFFSET, 0, vMax}};
+            case SOUTH -> new float[][] {
+                {first, bottom, 1 + FACE_OFFSET, 0, 0}, {last, bottom, 1 + FACE_OFFSET, uMax, 0},
+                {last, top, 1 + FACE_OFFSET, uMax, vMax}, {first, top, 1 + FACE_OFFSET, 0, vMax}};
+            case WEST -> new float[][] {
+                {-FACE_OFFSET, bottom, first, 0, 0}, {-FACE_OFFSET, bottom, last, uMax, 0},
+                {-FACE_OFFSET, top, last, uMax, vMax}, {-FACE_OFFSET, top, first, 0, vMax}};
+            case EAST -> new float[][] {
+                {1 + FACE_OFFSET, bottom, last, 0, 0}, {1 + FACE_OFFSET, bottom, first, uMax, 0},
+                {1 + FACE_OFFSET, top, first, uMax, vMax}, {1 + FACE_OFFSET, top, last, 0, vMax}};
+            case UP, DOWN -> throw new IllegalArgumentException("viewscreen must be horizontal");
+        };
+    }
+
+    private static void appendColourPanel(BufferBuilder buffer, Matrix4f matrix, Direction facing,
+            ViewscreenPanelFinder.PanelTile tile, int argb) {
+        float red = ((argb >> 16) & 0xFF) / 255.0f;
+        float green = ((argb >> 8) & 0xFF) / 255.0f;
+        float blue = (argb & 0xFF) / 255.0f;
+        float alpha = ((argb >>> 24) & 0xFF) / 255.0f;
+        for (float[] vertex : panelFace(facing, tile, 1.0f, 1.0f)) {
+            colourVertex(buffer, matrix, vertex[0], vertex[1], vertex[2], red, green, blue, alpha);
         }
     }
 

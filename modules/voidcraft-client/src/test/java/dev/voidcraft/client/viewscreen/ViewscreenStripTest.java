@@ -54,16 +54,45 @@ class ViewscreenStripTest {
     private static final ToIntFunction<String> WIDE = text -> vanillaWidth(text) * 3 / 2 + text.length();
 
     @Test
-    @DisplayName("no header line ever reaches the badge, for every view, zoom, track, crew state and read-out")
+    @DisplayName("no header line ever reaches the badge, for every view, zoom, track, crew state, read-out and"
+            + " overlay layout")
     void neverReachesTheBadge() {
+        int checked = 0;
+        for (ViewscreenImage.Layout layout : ViewscreenImage.Layout.values()) {
+            checked += neverReachesTheBadge(layout.width());
+        }
+        assertEquals(STRIP_WIDTH, ViewscreenImage.Layout.SMALL.width(), "Issue #215's strip is the small layout's");
+        assertTrue(checked > 3_000, "checked " + checked);
+    }
+
+    /**
+     * ADR-0083: a larger panel's overlay is laid out wider, and every layout's strip keeps its lines short of
+     * its badge; a wider strip lets a line keep more of its fields, never fewer.
+     */
+    @Test
+    @DisplayName("a wider layout's strip keeps at least as much of every header line")
+    void aWiderLayoutKeepsMore() {
+        for (TargetStatus status : statuses()) {
+            int badgeWidth = FONT.applyAsInt(resolve(ViewerHeader.tactical(status.source())));
+            int previousForm = Integer.MAX_VALUE;
+            for (ViewscreenImage.Layout layout : ViewscreenImage.Layout.values()) {
+                ViewscreenStrip.Line line = ViewscreenStrip.fit(resolveAll(status.compactForms()),
+                        ViewscreenStrip.room(layout.width(), badgeWidth), FONT);
+                assertTrue(line.form() <= previousForm, layout + ": " + line);
+                previousForm = line.form();
+            }
+        }
+    }
+
+    private static int neverReachesTheBadge(int stripWidth) {
         int checked = 0;
         for (ToIntFunction<String> font : List.of(FONT, WIDE)) {
             for (TargetStatus status : statuses()) {
                 String badge = resolve(ViewerHeader.tactical(status.source()));
                 int badgeWidth = font.applyAsInt(badge);
-                int badgeX = ViewscreenStrip.badgeX(STRIP_WIDTH, badgeWidth);
-                int room = ViewscreenStrip.room(STRIP_WIDTH, badgeWidth);
-                assertEquals(STRIP_WIDTH - ViewscreenStrip.MARGIN, badgeX + badgeWidth, "the badge is right-aligned");
+                int badgeX = ViewscreenStrip.badgeX(stripWidth, badgeWidth);
+                int room = ViewscreenStrip.room(stripWidth, badgeWidth);
+                assertEquals(stripWidth - ViewscreenStrip.MARGIN, badgeX + badgeWidth, "the badge is right-aligned");
                 ViewscreenStrip.Line readout = ViewscreenStrip.fit(resolveAll(status.compactForms()), room, font);
                 assertClear(readout, badgeX, font, status.compact().key());
                 for (ViewerView view : ViewerView.values()) {
@@ -71,14 +100,14 @@ class ViewscreenStripTest {
                         for (ViewerHeader.Track track : ViewerHeader.Track.values()) {
                             ViewscreenStrip.Line camera = ViewscreenStrip.fit(
                                     resolveAll(ViewerHeader.leftForms(view, zoom, track)), room, font);
-                            assertClear(camera, badgeX, font, view + " " + zoom + "x " + track);
+                            assertClear(camera, badgeX, font, stripWidth + ": " + view + " " + zoom + "x " + track);
                             checked++;
                         }
                     }
                 }
             }
         }
-        assertTrue(checked > 1_000, "checked " + checked);
+        return checked;
     }
 
     @Test

@@ -16,7 +16,6 @@ import dev.voidcraft.model.viewscreen.ViewerSectorState;
 import dev.voidcraft.model.viewscreen.ViewerStatus;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.function.IntConsumer;
 import java.util.function.IntUnaryOperator;
 import net.minecraft.client.gui.Font;
@@ -232,12 +231,13 @@ public final class ViewerControlPanel {
     private void drawPreview(GuiGraphics graphics, Font font, Rect preview, Optional<ViewerStatus> status,
             Optional<Long> shipId, AccessibilityConfig config) {
         graphics.fill(preview.x() - 1, preview.y() - 1, preview.right() + 1, preview.bottom() + 1, PREVIEW_FRAME);
-        OptionalInt texture = shipId.isPresent() && status.map(viewer -> viewer.signal().ordinal() >= 2).orElse(false)
-                ? ViewscreenRenderer.textureForShip(shipId.get())
-                : OptionalInt.empty();
+        Optional<ViewscreenRenderTargets.Picture> texture = shipId.isPresent()
+                && status.map(viewer -> viewer.signal().ordinal() >= 2).orElse(false)
+                ? ViewscreenRenderer.pictureForShip(shipId.get())
+                : Optional.empty();
         if (texture.isPresent()) {
             ViewscreenFullscreenScreen.drawTarget(graphics, preview.x(), preview.y(), preview.width(), preview.height(),
-                    texture.getAsInt());
+                    texture.get());
             return;
         }
         graphics.fill(preview.x(), preview.y(), preview.right(), preview.bottom(), 0xFF07131D);
