@@ -55,6 +55,7 @@ public final class ShipConditionSystem {
     private final LongSupplier clock;
     private final Map<ShipKey, ShipCondition> cache = new HashMap<>();
     private final Map<ShipKey, PowerAllocationView> lastSolvable = new HashMap<>();
+    private final ConditionHysteresis hysteresis = new ConditionHysteresis();
     private long derivations;
 
     /**
@@ -67,7 +68,9 @@ public final class ShipConditionSystem {
     }
 
     /**
-     * One ship's condition now: the cached derivation when it is fresh, a new one otherwise.
+     * One ship's condition now, as every surface shows it: the cached one when it is fresh, a new
+     * derivation otherwise, with its CAUTION flicker removed by {@link ConditionHysteresis} (a WARNING or
+     * CRITICAL cause still shows, and clears, at once).
      *
      * @param ship the ship
      * @return its condition
@@ -79,15 +82,15 @@ public final class ShipConditionSystem {
         if (cached != null && !BridgeReadoutCadence.pastInterval(cached.computedAt(), now)) {
             return cached;
         }
-        ShipCondition derived = ShipConditionDerivation.derive(inputs(ship, now));
+        ShipCondition derived = hysteresis.steady(ShipConditionDerivation.derive(inputs(ship, now)), now);
         derivations++;
         cache.put(ship, derived);
         return derived;
     }
 
     /**
-     * Derives one ship's condition afresh, bypassing and not touching the cache: for a caller that
-     * keeps its own cadence, and for tests.
+     * Derives one ship's condition afresh, bypassing and not touching the cache or the hysteresis: the raw
+     * derivation, for a caller that keeps its own cadence, for diagnostics, and for tests.
      *
      * @param ship the ship
      * @return its condition now
@@ -117,6 +120,7 @@ public final class ShipConditionSystem {
         Objects.requireNonNull(active, "active");
         cache.keySet().removeIf(ship -> !active.contains(ship));
         lastSolvable.keySet().removeIf(ship -> !active.contains(ship));
+        hysteresis.retainOnly(active);
         sources.ledger().ifPresent(ledger -> ledger.retainOnly(active));
     }
 
