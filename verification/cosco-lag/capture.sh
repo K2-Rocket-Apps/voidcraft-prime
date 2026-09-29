@@ -111,6 +111,9 @@ xvfb_pid=$!
 sleep 2
 export DISPLAY="${display_number}"
 
+# Without DebugNonSafepoints a sample is attributed to the nearest safepoint's debug info, which can
+# name the wrong branch of code the JIT inlined (it named ServerChunkCache under a ClientLevel call).
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -XX:+UnlockDiagnosticVMOptions -XX:+DebugNonSafepoints"
 echo "==> launching the development client (-Xmx${heap}) with the Cosco lag probe installed on ${DISPLAY}"
 setsid ./gradlew runClient --no-daemon --console=plain -Dorg.gradle.workers.max=2 -Dvoidcraft.devCommands=true \
     -Dvoidcraft.bridgeDiagnostics=true "-Dvoidcraft.runHeap=${heap}" ${COSCO_LAG_EXTRA_ARGS:-} > "${log}" 2>&1 &
