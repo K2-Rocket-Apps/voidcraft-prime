@@ -1,0 +1,292 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CopyOnWriteArrayList;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.Vec3;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBdc;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for {@code /voidcraftdev scenario fleet ship cosco}. It must never be
+ * committed into the mod source tree; it lives in {@code verification/fleet-cosco/} as a
+ * {@code .java.txt} and {@code capture.sh} copies it in for one run and takes it out again.
+ *
+ * <p>It types what a player types: {@code scenario fleet ship cosco 3}, then, once she is staged and the
+ * player stands at her Tactical console, {@code scenario fleet start}. It photographs her bridge, a
+ * corvette laid on her bow, and the whole fleet from above, before and while the corvettes fire. Where
+ * the ships are comes from Valkyrien Skies' own client ship list. Every server reply is logged as a
+ * {@code FLEETTOUR reply} line, and {@code capture.sh} decides pass or fail from those lines.
+ */
+public final class FleetCoscoTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/fleet-cosco-tour");
+    private static final String TAG = "FLEETTOUR";
+
+    private static final List<String> CHAT = new CopyOnWriteArrayList<>();
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int waited;
+    private static int step;
+    private static Vec3 bridge;
+    private static float bridgeYaw;
+    private static float bridgePitch;
+    private static AABBdc cosco;
+    private static AABBdc ahead;
+
+    private FleetCoscoTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(FleetCoscoTour::tick);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (overlay) {
+                return;
+            }
+            for (String line : message.getString().split("\n")) {
+                LOGGER.info("{} reply: {}", TAG, line);
+                CHAT.add(line);
+            }
+        });
+    }
+
+    private enum Phase { TITLE, JOIN, FLEET, STAGED_WAIT, STAGED, START_WAIT, FIRING, DONE }
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case FLEET -> {
+                command(client, "voidcraftdev scenario fleet ship cosco 3");
+                phase = Phase.STAGED_WAIT;
+                waited = 0;
+            }
+            case STAGED_WAIT -> awaitChat("STAGED. Nothing fires until you say so", 16_000, () -> {
+                phase = Phase.STAGED;
+                step = 0;
+                // Her bridge's light has to be recomputed around the player before the frame.
+                waitTicks = 400;
+            });
+            case STAGED -> staged(client);
+            case START_WAIT -> awaitChat("OPEN FIRE: 3 corvettes engage the USS Cosco", 400, () -> {
+                phase = Phase.FIRING;
+                step = 0;
+                waitTicks = 300;
+            });
+            case FIRING -> firing(client);
+            case DONE -> { }
+        }
+    }
+
+    /** At her console, then the corvette on her bow, then the fleet from above; then the start. */
+    private static void staged(Minecraft client) {
+        switch (step++) {
+            case 0 -> {
+                bridge = client.player.position();
+                bridgeYaw = client.player.getYRot();
+                bridgePitch = client.player.getXRot();
+                LOGGER.info("{} aboard at {} {} {}", TAG, fmt(bridge.x), fmt(bridge.y), fmt(bridge.z));
+                grab(client, "01-bridge-staged");
+                command(client, "voidcraftdev scenario fleet status");
+                if (!locate(client)) {
+                    fail("Valkyrien Skies lists no USS Cosco and corvette near the player");
+                    return;
+                }
+            }
+            case 1 -> {
+                // A spectator does not fall from the vantage before the frame is taken.
+                command(client, "gamemode spectator");
+                aheadVantage(client);
+            }
+            case 2 -> grab(client, "02-corvette-on-her-bow");
+            case 3 -> overheadVantage(client);
+            case 4 -> grab(client, "03-fleet-staged");
+            case 5 -> {
+                command(client, String.format(Locale.ROOT, "tp @s %s %s %s %s %s", fmt(bridge.x), fmt(bridge.y),
+                        fmt(bridge.z), fmt(bridgeYaw), fmt(bridgePitch)));
+            }
+            default -> {
+                command(client, "voidcraftdev scenario fleet start");
+                phase = Phase.START_WAIT;
+                waited = 0;
+                return;
+            }
+        }
+        waitTicks = step % 2 == 0 ? 20 : 200;
+    }
+
+    private static void firing(Minecraft client) {
+        switch (step++) {
+            case 0 -> grab(client, "04-bridge-under-fire");
+            case 1 -> aheadVantage(client);
+            case 2 -> grab(client, "05-corvette-firing");
+            case 3 -> command(client, "voidcraftdev scenario fleet status");
+            case 4 -> overheadVantage(client);
+            case 5 -> grab(client, "06-fleet-under-fire");
+            default -> {
+                command(client, "voidcraftdev scenario fleet status");
+                LOGGER.info("{} DONE", TAG);
+                phase = Phase.DONE;
+                return;
+            }
+        }
+        waitTicks = step % 2 == 1 ? 200 : 100;
+    }
+
+    /** Her, the largest ship Valkyrien Skies has sent this client, and the corvette farthest ahead of her. */
+    private static boolean locate(Minecraft client) {
+        Vec3 at = client.player.position();
+        List<Ship> ships = new ArrayList<>();
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 800, at.y - 300, at.z - 800, at.x + 800, at.y + 300, at.z + 800))) {
+            if (ship.getWorldAABB() != null) {
+                ships.add(ship);
+            }
+        }
+        ships.sort(Comparator.comparingDouble(FleetCoscoTour::volume).reversed());
+        for (Ship ship : ships) {
+            AABBdc box = ship.getWorldAABB();
+            LOGGER.info("{} ship {} world ({},{},{})..({},{},{})", TAG, ship.getId(), fmt(box.minX()), fmt(box.minY()),
+                    fmt(box.minZ()), fmt(box.maxX()), fmt(box.maxY()), fmt(box.maxZ()));
+        }
+        LOGGER.info("{} ships {}", TAG, ships.size());
+        if (ships.size() < 2) {
+            return false;
+        }
+        cosco = ships.get(0).getWorldAABB();
+        double centreX = (cosco.minX() + cosco.maxX()) / 2;
+        // Corvette 1 stands beyond her bow and nearest her centre line; the torpedo boat off her bow
+        // quarter reaches as far forward, but stands 190 m to the side.
+        ahead = ships.subList(1, ships.size()).stream().map(Ship::getWorldAABB)
+                .filter(box -> box.minZ() > cosco.maxZ() - 5)
+                .min(Comparator.comparingDouble(box -> Math.abs((box.minX() + box.maxX()) / 2 - centreX)))
+                .orElse(null);
+        return ahead != null;
+    }
+
+    private static double volume(Ship ship) {
+        AABBdc box = ship.getWorldAABB();
+        return (box.maxX() - box.minX()) * (box.maxY() - box.minY()) * (box.maxZ() - box.minZ());
+    }
+
+    /** Off the corvette on her bow, looking at it with her saucer behind it. */
+    private static void aheadVantage(Minecraft client) {
+        double cx = (ahead.minX() + ahead.maxX()) / 2;
+        double cy = (ahead.minY() + ahead.maxY()) / 2;
+        double cz = (ahead.minZ() + ahead.maxZ()) / 2;
+        tpFacing(client, cx + 28, cy + 12, cz + 30, cx - 4, cy + 2, cz - 12);
+    }
+
+    /** Above and ahead of her bow, looking down at her forward half and the corvettes round it. */
+    private static void overheadVantage(Minecraft client) {
+        double cx = (cosco.minX() + cosco.maxX()) / 2;
+        double cy = (cosco.minY() + cosco.maxY()) / 2;
+        tpFacing(client, cx + 70, cosco.maxY() + 90, cosco.maxZ() + 170, cx, cy, cosco.maxZ() - 120);
+    }
+
+    private static void awaitChat(String text, int limit, Runnable then) {
+        if (CHAT.stream().anyMatch(line -> line.contains(text))) {
+            LOGGER.info("{} saw \"{}\" after {} s", TAG, text, waited);
+            then.run();
+            return;
+        }
+        if (CHAT.stream().anyMatch(line -> line.contains("FAILED at step") || line.contains("FAILED:"))) {
+            fail("the scenario failed while waiting for \"" + text + "\"");
+            return;
+        }
+        if (++waited > limit / 20) {
+            fail("never saw \"" + text + "\"");
+            return;
+        }
+        waitTicks = 20;
+    }
+
+    private static void fail(String why) {
+        LOGGER.error("{} FAILED {}", TAG, why);
+        phase = Phase.DONE;
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        client.createWorldOpenFlows().createFreshLevel("fleet-cosco",
+                new LevelSettings("fleet-cosco", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(151L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set noon");
+        command(client, "tp @s 0 -60 0 0 0");
+        phase = Phase.FLEET;
+        waitTicks = 60;
+    }
+
+    private static void tpFacing(Minecraft client, double x, double y, double z, double fx, double fy, double fz) {
+        command(client, String.format(Locale.ROOT, "tp @s %s %s %s facing %s %s %s", fmt(x), fmt(y), fmt(z), fmt(fx),
+                fmt(fy), fmt(fz)));
+    }
+
+    private static String fmt(double value) {
+        return String.format(Locale.ROOT, "%.1f", value);
+    }
+
+    private static void command(Minecraft client, String command) {
+        LOGGER.info("{} command /{}", TAG, command);
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        LOGGER.info("{} shot {}", TAG, name);
+    }
+}
