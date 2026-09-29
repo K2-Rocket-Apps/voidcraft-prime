@@ -43,6 +43,35 @@ final class ArenaSurveyor {
      * @return candidate origin columns as {x, z}
      */
     static List<int[]> candidates(ScenarioStartRequest request, ArenaPlan plan) {
+        return candidates(request, plan, GAP);
+    }
+
+    /**
+     * The candidate origins for an arena at several distances from the player: every direction at
+     * the nearest distance first, then every direction at the next. A player standing aboard a hull
+     * larger than the first ring still has somewhere beyond it to try.
+     *
+     * @param request who asked, and from where
+     * @param plan the room needed
+     * @param gaps blocks between the player and each ring's nearest arena edge, nearest first
+     * @return candidate origin columns as {x, z}
+     */
+    static List<int[]> candidates(ScenarioStartRequest request, ArenaPlan plan, int... gaps) {
+        if (gaps.length == 0) {
+            throw new IllegalArgumentException("a survey needs at least one distance");
+        }
+        List<int[]> origins = new ArrayList<>();
+        for (int gap : gaps) {
+            if (gap < GAP) {
+                throw new IllegalArgumentException("an arena stays at least " + GAP + " blocks from the player, not "
+                        + gap);
+            }
+            origins.addAll(ring(request, plan, gap));
+        }
+        return origins;
+    }
+
+    private static List<int[]> ring(ScenarioStartRequest request, ArenaPlan plan, int gap) {
         int px = (int) Math.floor(request.origin().x());
         int pz = (int) Math.floor(request.origin().z());
         // Minecraft yaw: 0 faces +Z, 90 faces -X.
@@ -58,11 +87,11 @@ final class ArenaSurveyor {
             int ox;
             int oz;
             if (sx != 0) {
-                ox = sx > 0 ? px + GAP - plan.minDx() : px - GAP - plan.maxDx();
+                ox = sx > 0 ? px + gap - plan.minDx() : px - gap - plan.maxDx();
                 oz = pz - centreDz;
             } else {
                 ox = px - centreDx;
-                oz = sz > 0 ? pz + GAP - plan.minDz() : pz - GAP - plan.maxDz();
+                oz = sz > 0 ? pz + gap - plan.minDz() : pz - gap - plan.maxDz();
             }
             origins.add(new int[] {ox, oz});
         }

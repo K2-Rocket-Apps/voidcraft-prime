@@ -116,7 +116,52 @@ public final class DevCommands {
                 .then(Commands.literal("list").executes(ctx -> runReporting(ctx, () -> requireGateway().shipList())))
                 .then(Commands.literal("here").executes(ctx -> runReporting(ctx, () ->
                         "you are on " + resolveHere(ctx, requireGateway()))))
-                .then(spawnFixtureCommand());
+                .then(spawnFixtureCommand())
+                .then(spawnCommand())
+                .then(Commands.literal("spawned").executes(ctx -> runLines(ctx,
+                        () -> requireGateway().shipSpawned())))
+                .then(Commands.literal("despawn").then(Commands.argument("which", StringArgumentType.word())
+                        .suggests((ctx, builder) -> {
+                            builder.suggest("all");
+                            return builder.buildFuture();
+                        })
+                        .executes(ctx -> runLines(ctx, () -> requireGateway().shipDespawn(
+                                StringArgumentType.getString(ctx, "which"))))));
+    }
+
+    /**
+     * {@code ship spawn <kind> [<x> <y> <z>]}: a whole ship built beside the player, or beside a
+     * named point from the console, without starting or stopping a scenario or touching any ship one
+     * holds. {@code ship spawned} lists what it made and {@code ship despawn <number|all>} takes it
+     * away.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> spawnCommand() {
+        RequiredArgumentBuilder<CommandSourceStack, Integer> z =
+                Commands.argument("z", IntegerArgumentType.integer())
+                        .executes(ctx -> runLines(ctx, () -> requireGateway().shipSpawn(
+                                StringArgumentType.getString(ctx, "kind"), dimensionOf(ctx),
+                                new WorldPoint(IntegerArgumentType.getInteger(ctx, "x") + 0.5,
+                                        IntegerArgumentType.getInteger(ctx, "y"),
+                                        IntegerArgumentType.getInteger(ctx, "z") + 0.5),
+                                0.0f, Optional.empty())));
+        return Commands.literal("spawn").then(Commands.argument("kind", StringArgumentType.word())
+                .suggests((ctx, builder) -> {
+                    DevCommandBridge.gateway().ifPresent(gateway -> gateway.shipSpawnKinds().forEach(builder::suggest));
+                    return builder.buildFuture();
+                })
+                .executes(ctx -> runLines(ctx, () -> {
+                    ServerPlayer player = ctx.getSource().getPlayer();
+                    if (player == null) {
+                        throw new DevCommandGatewayException("from the console, name where to build it: /voidcraftdev"
+                                + " ship spawn " + StringArgumentType.getString(ctx, "kind") + " <x> <y> <z>");
+                    }
+                    Vec3 position = player.position();
+                    return requireGateway().shipSpawn(StringArgumentType.getString(ctx, "kind"), dimensionOf(ctx),
+                            new WorldPoint(position.x, position.y, position.z), player.getYRot(),
+                            Optional.of(player.getUUID()));
+                }))
+                .then(Commands.argument("x", IntegerArgumentType.integer())
+                        .then(Commands.argument("y", IntegerArgumentType.integer()).then(z))));
     }
 
     /**

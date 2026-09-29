@@ -442,6 +442,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile DevCommandContext devContext;
     private volatile ScenarioManager scenarioManager;
     private volatile dev.voidcraft.bootstrap.scenario.HangarService hangarService;
+    private volatile dev.voidcraft.bootstrap.scenario.ShipSpawnService spawnService;
     /**
      * ADR-0059's developer timescale: decides which server ticks run the P0 to P10 pipeline and
      * which Voidcraft tick they stamp. One per server run, at 1.0 until a developer changes it.
@@ -1592,8 +1593,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             ScenarioManager scenarios = new ScenarioManager(
                     ScenarioCatalog.builtIn(hangars), scenarioSystems, scenarioStage);
             scenarioManager = scenarios;
+            // /voidcraftdev ship spawn: a whole ship built beside the player, apart from any scenario.
+            dev.voidcraft.bootstrap.scenario.ShipSpawnService spawns =
+                    new dev.voidcraft.bootstrap.scenario.ShipSpawnService(scenarioSystems, scenarioStage);
+            spawnService = spawns;
             DevCommandBridge.install(
-                    new DevCommandGatewayImpl(devContext, new ScenarioControl(scenarios), hangars, clock));
+                    new DevCommandGatewayImpl(devContext, new ScenarioControl(scenarios), hangars, spawns, clock));
         }
     }
 
@@ -1660,6 +1665,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // ADR-0076: a launch or recovery advances here, after the scenario that registered its
             // bay, reading last tick's committed state as a scenario step does.
             hangars.tick();
+        }
+        dev.voidcraft.bootstrap.scenario.ShipSpawnService spawns = spawnService;
+        if (spawns != null) {
+            // A spawned ship's build advances here, as a scenario's does; its setup engineer's
+            // presses drain next tick like any seat's.
+            spawns.tick(drained);
         }
         active.atmosphereDoorProjection().sync(active.ships().directory().activeShips());
         active.repairGateway().drain(active.ships().tick());
@@ -1888,6 +1899,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     hangars.shutdown();
                 } catch (RuntimeException failed) {
                     LOGGER.error("Voidcraft hangar cleanup failed during shutdown", failed);
+                }
+            }
+            dev.voidcraft.bootstrap.scenario.ShipSpawnService spawns = spawnService;
+            spawnService = null;
+            if (spawns != null) {
+                try {
+                    spawns.shutdown();
+                } catch (RuntimeException failed) {
+                    LOGGER.error("Voidcraft spawned-ship cleanup failed during shutdown", failed);
                 }
             }
             devContext = null;

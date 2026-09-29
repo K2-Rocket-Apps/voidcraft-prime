@@ -35,6 +35,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     private final DevCommandContext ctx;
     private final DevScenarioControl scenarios;
     private final DevHangarControl hangars;
+    private final DevShipSpawnControl spawns;
     private final SimulationClock clock;
 
     /**
@@ -54,10 +55,44 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
      */
     public DevCommandGatewayImpl(DevCommandContext ctx, DevScenarioControl scenarios, DevHangarControl hangars,
             SimulationClock clock) {
+        this(ctx, scenarios, hangars, DevShipSpawnControl.NONE, clock);
+    }
+
+    /**
+     * @param ctx the live systems
+     * @param scenarios the scenario manager, which lives outside this package
+     * @param hangars the hangar service (ADR-0076), which lives outside this package
+     * @param spawns the ship spawn service, which lives outside this package
+     * @param clock the server run's simulation clock, which {@code timescale} reads and changes
+     */
+    public DevCommandGatewayImpl(DevCommandContext ctx, DevScenarioControl scenarios, DevHangarControl hangars,
+            DevShipSpawnControl spawns, SimulationClock clock) {
         this.ctx = Objects.requireNonNull(ctx, "ctx");
         this.scenarios = Objects.requireNonNull(scenarios, "scenarios");
         this.hangars = Objects.requireNonNull(hangars, "hangars");
+        this.spawns = Objects.requireNonNull(spawns, "spawns");
         this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    @Override
+    public List<String> shipSpawnKinds() {
+        return spawns.kinds();
+    }
+
+    @Override
+    public List<String> shipSpawn(String kind, DimensionKey dimension, WorldPoint origin, float yawDegrees,
+            Optional<UUID> player) {
+        return translating(() -> spawns.spawn(kind, dimension, origin, yawDegrees, player));
+    }
+
+    @Override
+    public List<String> shipSpawned() {
+        return translating(spawns::spawned);
+    }
+
+    @Override
+    public List<String> shipDespawn(String which) {
+        return translating(() -> spawns.despawn(which));
     }
 
     @Override
