@@ -820,7 +820,13 @@ public final class CoscoHull implements HullSource {
                         int other = c.zone(nx, ny, nz);
                         if (other != 0 && other < zone) {
                             lower = true;
-                            if (i < 4 && layout.passage(nx, ny, nz)) {
+                            // A door is walked straight through, so the cell beyond it must be inside
+                            // her, in the door's own zone. Where a corridor runs into her curving skin the
+                            // far side is shell, and a door there would join the corridor to nothing — a
+                            // door that separates no two rooms, which no automatic policy can govern.
+                            int ox = x - steps[i][0];
+                            int oz = z - steps[i][2];
+                            if (i < 4 && layout.passage(nx, ny, nz) && c.zone(ox, y, oz) == zone) {
                                 lowerPassage = true;
                             }
                         }
