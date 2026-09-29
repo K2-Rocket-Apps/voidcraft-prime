@@ -36,6 +36,7 @@ final class VsShipRecord {
     private boolean seenThisReconciliation;
     private TickStamp stateEnteredAt;
     private LifecycleReason lastTransitionReason;
+    private boolean aerodynamicsDisabled;
 
     VsShipRecord(ShipKey key, long engineId, DimensionKey dimension, int ringCapacity, TickStamp tick) {
         this.key = Objects.requireNonNull(key, "key");
@@ -73,6 +74,15 @@ final class VsShipRecord {
 
     ShipPhysicsBridge bridge() {
         return bridge;
+    }
+
+    /** @return whether ADR-0082 has turned this ship's Valkyrien Skies aerodynamics off */
+    boolean aerodynamicsDisabled() {
+        return aerodynamicsDisabled;
+    }
+
+    void markAerodynamicsDisabled() {
+        aerodynamicsDisabled = true;
     }
 
 

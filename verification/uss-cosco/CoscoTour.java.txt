@@ -77,13 +77,15 @@ public final class CoscoTour {
 
     private static final Pattern ARENA = Pattern.compile("Arena: x=(-?\\d+) y=(-?\\d+) z=(-?\\d+)");
     private static final Pattern SHIP_KEY = Pattern.compile("ship (\\d+) to /voidcraftdev");
+    /** A signed decimal, and never a sentence's closing full stop after it. */
+    private static final String NUM = "(-?\\d+(?:\\.\\d+)?)";
     private static final Pattern PLACE = Pattern.compile("(bridge|battle bridge|engineering|shuttle bay|corridor"
-            + "|turbolift) at (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+)");
-    private static final Pattern CONSOLE = Pattern.compile("tactical console (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+) from"
-            + " (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+)");
+            + "|turbolift) at " + NUM + " " + NUM + " " + NUM);
+    private static final Pattern CONSOLE = Pattern.compile("tactical console " + NUM + " " + NUM + " " + NUM
+            + " from " + NUM + " " + NUM + " " + NUM);
 
     /** How long she may take to become the player's: a live build of a million blocks takes minutes. */
-    private static final int BUILD_TICKS = 20 * 60 * 25;
+    private static final int BUILD_TICKS = 20 * 60 * 40;
 
     /** A frame to take a number of ticks after a beat that contains some text. */
     private record Cue(String needle, String name, int delay) {
@@ -329,13 +331,19 @@ public final class CoscoTour {
             return elapsed() >= 100;
         }));
         shot("underside-lift-grid");
-        for (String maneuver : List.of("forward", "back", "port", "starboard", "yawleft", "yawright")) {
-            maneuver(maneuver, 200, 160);
+        // The drone stands 90 m off her bow, so she backs away from it first and goes ahead last, and
+        // not as far as she backed.
+        for (String maneuver : List.of("back", "port", "starboard")) {
+            maneuver(maneuver, 200, 300);
+        }
+        for (String maneuver : List.of("yawleft", "yawright")) {
+            maneuver(maneuver, 400, 300);
         }
         for (String maneuver : List.of("pitchup", "pitchdown", "rollleft", "rollright")) {
-            maneuver(maneuver, 100, 200);
+            maneuver(maneuver, 100, 300);
         }
-        maneuver("down", 100, 160);
+        maneuver("down", 100, 300);
+        maneuver("forward", 120, 300);
 
         // 9. Stop, and count what is left.
         STEPS.add(new Step("stop", 2_400, client -> {
@@ -429,7 +437,11 @@ public final class CoscoTour {
                     num(a.roll()), num(b.roll()));
             return true;
         }));
-        act("stop-after-" + name, settle, client -> command(client, "voidcraftdev helm " + shipKey + " stop"));
+        // Emergency Stop, not All Stop: All Stop only centres the stick, and a capital hull, which flies
+        // without Valkyrien Skies' drag (ADR-0082), would coast on into the next maneuver's measurement.
+        act("stop-after-" + name, settle, client -> command(client, "voidcraftdev helm " + shipKey + " estop"));
+        // The server's own account of the flight chain, so a maneuver that moves nothing says why.
+        act("inspect-after-" + name, 20, client -> command(client, "voidcraftdev inspect flight " + shipKey));
     }
 
     // ------------------------------------------------------------------ the tick
@@ -667,7 +679,8 @@ public final class CoscoTour {
             State s = state.get();
             Vector3d bow = flightStart == null ? s.bow : flightStart.bow;
             Vector3d port = flightStart == null ? s.port : flightStart.port;
-            Vector3d mark = new Vector3d(s.com).fma(-420, bow).fma(150, port).add(0, 170, 0);
+            // Astern, to port and above, near enough that her 523 m fill the frame.
+            Vector3d mark = new Vector3d(s.com).fma(-330, bow).fma(140, port).add(0, 120, 0);
             if (camera == null || camera.distance(mark) > 200) {
                 camera = new Vector3d(mark);
             } else {

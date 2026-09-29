@@ -105,8 +105,9 @@ cat > run/options.txt <<'OPTIONS'
 onboardAccessibility:false
 pauseOnLostFocus:false
 guiScale:2
-renderDistance:12
+renderDistance:32
 simulationDistance:8
+renderClouds:"false"
 fov:0.5
 narrator:0
 tutorialStep:none
