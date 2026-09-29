@@ -333,14 +333,17 @@ public final class CoscoTour {
         shot("underside-lift-grid");
         // The drone stands 90 m off her bow, so she backs away from it first and goes ahead last, and
         // not as far as she backed.
-        for (String maneuver : List.of("back", "port", "starboard", "yawleft", "yawright")) {
-            maneuver(maneuver, 200, 160);
+        for (String maneuver : List.of("back", "port", "starboard")) {
+            maneuver(maneuver, 200, 300);
+        }
+        for (String maneuver : List.of("yawleft", "yawright")) {
+            maneuver(maneuver, 400, 300);
         }
         for (String maneuver : List.of("pitchup", "pitchdown", "rollleft", "rollright")) {
-            maneuver(maneuver, 100, 200);
+            maneuver(maneuver, 100, 300);
         }
-        maneuver("down", 100, 160);
-        maneuver("forward", 120, 160);
+        maneuver("down", 100, 300);
+        maneuver("forward", 120, 300);
 
         // 9. Stop, and count what is left.
         STEPS.add(new Step("stop", 2_400, client -> {
@@ -434,7 +437,9 @@ public final class CoscoTour {
                     num(a.roll()), num(b.roll()));
             return true;
         }));
-        act("stop-after-" + name, settle, client -> command(client, "voidcraftdev helm " + shipKey + " stop"));
+        // Emergency Stop, not All Stop: All Stop only centres the stick, and a capital hull, which flies
+        // without Valkyrien Skies' drag (ADR-0082), would coast on into the next maneuver's measurement.
+        act("stop-after-" + name, settle, client -> command(client, "voidcraftdev helm " + shipKey + " estop"));
         // The server's own account of the flight chain, so a maneuver that moves nothing says why.
         act("inspect-after-" + name, 20, client -> command(client, "voidcraftdev inspect flight " + shipKey));
     }
