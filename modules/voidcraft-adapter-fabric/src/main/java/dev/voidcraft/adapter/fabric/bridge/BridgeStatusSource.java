@@ -94,6 +94,22 @@ public interface BridgeStatusSource {
     ViewscreenFeed viewscreenFeed(ShipKey ship, BlockCell viewscreenCell, Optional<ViewerSelection> saved);
 
     /**
+     * {@link #viewscreenFeed(ShipKey, BlockCell, Optional)} for a tile ticking in a known server tick, so a
+     * source can resolve a ship's feed once per tick for all of its tiles rather than once per tile
+     * (ADR-0083: a 48×27 wall is 1,296 tiles).
+     *
+     * @param ship owning viewscreen ship
+     * @param viewscreenCell viewscreen's ship-local cell
+     * @param saved the selection the tile last showed and saved, empty for none
+     * @param tick the server tick the tile is ticking in
+     * @return the viewer and its camera
+     */
+    default ViewscreenFeed viewscreenFeed(ShipKey ship, BlockCell viewscreenCell, Optional<ViewerSelection> saved,
+            long tick) {
+        return viewscreenFeed(ship, viewscreenCell, saved);
+    }
+
+    /**
      * The ship's main viewer as a console shows it (ADR-0078 D4): what it shows, tracking and zoom, and
      * what each hull sector's cameras can show. Carried on every console's status words, so any console
      * page can host the viewer's controls.

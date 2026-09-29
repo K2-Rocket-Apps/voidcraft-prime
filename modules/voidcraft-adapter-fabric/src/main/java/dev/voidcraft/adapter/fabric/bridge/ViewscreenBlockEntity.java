@@ -103,7 +103,8 @@ public final class ViewscreenBlockEntity extends BlockEntity implements MenuProv
         ViewerSelection saved = state.savedSelection();
         ViewscreenFeed feed = BridgeStationBridge.statusSource()
                 .map(source -> source.viewscreenFeed(site.orElseThrow().ship().ship(), site.orElseThrow().cell(),
-                        saved.equals(ViewerSelection.DEFAULT) ? Optional.empty() : Optional.of(saved)))
+                        saved.equals(ViewerSelection.DEFAULT) ? Optional.empty() : Optional.of(saved),
+                        level.getGameTime()))
                 .orElseGet(ViewscreenFeed::noSignal);
         apply(level, feed);
     }
