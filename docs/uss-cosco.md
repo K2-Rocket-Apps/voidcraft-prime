@@ -105,6 +105,14 @@ inertia (`CoscoPropulsionTest`):
 | Pitch / yaw / roll | 0.069 / 0.0065 / 0.127 rad/s² |
 
 Yaw is her weakest axis by an order of magnitude: a ship 523 m long and 266 m wide turns slowly.
+`CoscoTickCostTest` flies the built ship in-process through the production Helm, allocator and power
+solve. It lifts her, stops her and holds Yaw Left for 200 ticks. The allocator saturates at
+1.55 × 10¹¹ N·m against her 2.32 × 10¹³ kg·m² about the vertical axis: 0.0067 rad/s², as in the
+table.
+
+**She coasts.** A capital hull flies without Valkyrien Skies' drag (ADR-0082), so nothing slows her but
+her own thrusters. ALL STOP centres the stick and keeps her weight carried, but it does not brake her.
+Emergency Stop does: it arms damping, or station-keeping when hover was armed. So does the autopilot.
 
 ## Commanding her: `scenario sandbox ship cosco`
 
@@ -160,6 +168,22 @@ plan), discovery 37 s, the mirror and both topologies 30 s (compartments 7,327 r
 automatic in 5,562 presses. Her plan took 11–18 s of one core. These are in-process times: they say
 nothing about a live server's tick, which is what ADR-0069 D6 still has to measure.
 
+**Her tick, in-process.** `CoscoTickCostTest` (capital) builds her to RUNNING and warms up for 200 idle
+ticks. It then times every stage of the harness's `VoidcraftBootstrap`-ordered tick for 400 idle ticks,
+with a stack sampler running, and writes `build/reports/cosco/tick-cost.csv`. Measured on the 4-CPU VM
+with other builds running:
+
+| | Whole Voidcraft tick, idle | P5 power solve | P5 reactor thermal |
+|---|---|---|---|
+| c64e33f (before) | p50 27.8 ms, p95 71.7 ms | 15.3 ms p50 | 15.9 ms p50 |
+| bf6ff21 | p50 6.5 ms, p95 14.2 ms | 2.6 ms p50 | 0.17 ms p50 |
+
+Flying (a held yaw), the whole tick is 8.7 ms p50 and 13.4 ms p95. The power solve reads an index built
+once per published topology (`PowerAllocator.Index`). Reactor thermal reads the same index instead of
+walking her grid three times a tick. Weapons and point defense no longer rewrite every mount every
+tick. And the transient loads — shields, weapons, doors, pumps — are found from the tick's own
+reservations rather than by walking all 2,749 doors.
+
 Then she is yours until `/voidcraftdev scenario stop`, which removes both ships, the pads, the pylons,
 the force-loads and the claims. The keeper minds all eight airlocks: walk onto any boarding pad and
 that lock cycles you in; step into the lock and it cycles you through.
@@ -170,7 +194,11 @@ She has not yet been run on a live server; these are the commands a live run sho
 needs heap for a million-block ship (ADR-0069 measured 2.6 GB for the 1M probe; give it 6 GB), and
 Valkyrien Skies' `shipLoadDistance` (128 m by default) is shorter than she is — raise it in the server's
 Valkyrien Skies config, as `scripts/combat-scenario-smoke.sh` does, or her far end unloads. The mod
-never edits Valkyrien Skies' configuration.
+never edits Valkyrien Skies' configuration. It does ticket every chunk Valkyrien Skies' physics counts
+for her: each of her shipyard chunks, always, and, while she moves, the world chunks she will cross in
+the next three seconds. Without those tickets she froze 1.1 km out, still under thrust, when the
+players were farther from her centre of mass than that distance. See the Issue #279 amendment to
+ADR-0030; `-Dvoidcraft.vs.worldResidency=false` turns the world half off for a comparison.
 
 ```
 # run/config/valkyrienskies/vs-core-server.toml: shipLoadDistance = 640.0, shipUnloadDistance = 720.0
@@ -219,7 +247,10 @@ blocks):
 
 In its own task, `./gradlew capitalScenarioTest` (4 GB heap, `@Tag("capital")`):
 `SandboxCoscoIntegrationTest` runs `scenario sandbox ship cosco` end to end in-process, at her full
-size.
+size. `SandboxCoscoSlowStreamTest` builds her one plan a tick, with the compartment worker 30 ticks
+behind. Half way through, the server keeps ticking without the scenario until her half-built
+topology is clean, and every interior door must still open and every room hold air. `CoscoTickCostTest`
+is the tick measurement above.
 
 ## What she does not have yet
 
