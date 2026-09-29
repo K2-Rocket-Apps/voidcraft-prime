@@ -181,8 +181,12 @@ never edits Valkyrien Skies' configuration.
 /voidcraftdev scenario stop
 ```
 
-`scripts/cosco-scale-probe.sh` is the live measurement harness for a hull of her silhouette; a live
-tour of the real Cosco would drive the sandbox above with the same measurements.
+`verification/uss-cosco/capture.sh` is her real-client tour: it opens the picker with the bare
+command, times her build to the briefing, photographs her outside and in, opens her Tactical console's
+Banks page, flies her on every axis under a chase camera and stops the scenario, asserting each step
+from the client's own log ([its README](../verification/uss-cosco/README.md)). It sets the load
+distances above for the run and puts the config back. `scripts/cosco-scale-probe.sh` is the tick-time
+and heap measurement for a hull of her silhouette on a dedicated server.
 
 ## What proves it
 

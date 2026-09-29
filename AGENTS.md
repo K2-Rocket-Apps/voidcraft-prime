@@ -222,7 +222,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   harnesses that want the Endeavour name her (`ship endeavour`).
   See [`docs/uss-cosco.md`](docs/uss-cosco.md) (her decks, systems, measured flight, what is missing and
   the live-run commands) and [`docs/quick-combat-scenarios.md`](docs/quick-combat-scenarios.md);
-  `./gradlew capitalScenarioTest` is her in-process end-to-end run.
+  `./gradlew capitalScenarioTest` is her in-process end-to-end run; `verification/uss-cosco/capture.sh`
+  is her real-client tour (picker, build time, exterior and interior frames, Tactical's Banks page, a
+  flight on every axis, the stop), which raises Valkyrien Skies' ship load distances for the run and
+  gives the client `-Xmx7G`. It has not been run yet.
 - `/voidcraftdev scenario shield-stress` fires two beam gunboats' volleys into a shielded target's
   one-emitter starboard and two-emitter port faces for two minutes and reports every shot in the
   shield system's own numbers (absorbed energy, collapse, charge against capacity); the run fails if

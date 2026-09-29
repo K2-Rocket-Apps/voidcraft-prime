@@ -4,6 +4,7 @@ import dev.voidcraft.bootstrap.scenario.cosco.AirlockModule;
 import dev.voidcraft.bootstrap.scenario.cosco.CoscoBlocks;
 import dev.voidcraft.bootstrap.scenario.cosco.CoscoHull;
 import dev.voidcraft.bootstrap.scenario.cosco.CoscoLayout;
+import dev.voidcraft.bootstrap.scenario.cosco.CoscoRooms;
 import dev.voidcraft.bootstrap.scenario.cosco.CoscoShape;
 import dev.voidcraft.bootstrap.scenario.cosco.CoscoSpec;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
@@ -461,6 +462,46 @@ final class CoscoSandbox {
                 .orElseThrow(() -> new ScenarioException("the USS Cosco has no bow beam mount"));
     }
 
+    /**
+     * Where to stand to see her, as world positions a player's feet go to ({@code /tp} them), and the
+     * main bridge's Tactical console with the place its operator stands: one line a person reads and a
+     * tour harness parses.
+     */
+    static String tour(ScenarioReadouts read, ScenarioShip ship, CoscoLayout layout) {
+        List<String> places = new ArrayList<>();
+        room(read, ship, layout, CoscoRooms.Kind.BRIDGE, "bridge", places);
+        CoscoLayout.Reservation tactical = layout.reservations(CoscoLayout.ReservationKind.CONSOLE).stream()
+                .filter(r -> r.label().equals("TACTICAL")).max(Comparator.comparingInt(r -> r.cell().y()))
+                .orElseThrow();
+        BlockCell stand = tactical.access().orElse(tactical.cell().offset(0, 0, -1));
+        read.world(ship, ship.local(tactical.cell())).ifPresent(console -> read.world(ship, ship.local(stand))
+                .ifPresent(feet -> places.add(String.format(Locale.ROOT, "tactical console %.1f %.1f %.1f from %s",
+                        console.x(), console.y(), console.z(), feet(feet)))));
+        room(read, ship, layout, CoscoRooms.Kind.BATTLE_BRIDGE, "battle bridge", places);
+        room(read, ship, layout, CoscoRooms.Kind.MAIN_ENGINEERING, "engineering", places);
+        room(read, ship, layout, CoscoRooms.Kind.SHUTTLE_BAY, "shuttle bay", places);
+        layout.airlocks().stream().filter(lock -> lock.name().startsWith("Starboard rim")).findFirst()
+                .flatMap(lock -> read.world(ship, ship.local(lock.innerThreshold())))
+                .ifPresent(p -> places.add("corridor at " + feet(p)));
+        layout.liftBanks().stream().flatMap(bank -> bank.pads().stream())
+                .max(Comparator.comparingInt(pad -> pad.cell().y()))
+                .flatMap(pad -> read.world(ship, ship.local(pad.cell().offset(0, 1, 0))))
+                .ifPresent(p -> places.add("turbolift at " + feet(p)));
+        return "Tour: " + String.join("; ", places) + ".";
+    }
+
+    private static void room(ScenarioReadouts read, ScenarioShip ship, CoscoLayout layout, CoscoRooms.Kind kind,
+            String name, List<String> into) {
+        layout.rooms().stream().filter(room -> room.kind() == kind).findFirst()
+                .flatMap(room -> read.world(ship, ship.local(room.anchor())))
+                .ifPresent(p -> into.add(name + " at " + feet(p)));
+    }
+
+    /** A cell centre in the world, as the position a player's feet take in that cell. */
+    private static String feet(WorldPoint centre) {
+        return String.format(Locale.ROOT, "%.1f %.1f %.1f", centre.x(), centre.y() - 0.5, centre.z());
+    }
+
     private static void briefing(ScenarioRun run, CoscoHull hull) {
         ScenarioContext ctx = run.context();
         ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
@@ -491,6 +532,7 @@ final class CoscoSandbox {
         run.beat("Turbolifts ride between her decks (" + layout.liftBanks().size() + " banks); stairwells join every"
                 + " deck as well. Her interior blast doors stand open on their automatic policy: they shut"
                 + " themselves on a pressure hazard. Her capital reactor cores run uncapped.");
+        run.beat(tour(read, ship, layout));
         run.beat("Make the drone shoot back: /voidcraftdev fire " + ctx.ship(SandboxScenario.DRONE).key().value()
                 + " " + read.components(ctx.ship(SandboxScenario.DRONE).key(), WeaponTypes.BEAM_MOUNT).get(0).key()
                         .value() + "   The drone stands " + DRONE_RANGE + " m off her bow, level with her bow beams.");

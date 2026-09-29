@@ -78,7 +78,8 @@ class SandboxCoscoIntegrationTest {
         assertEquals(ScenarioLifecycle.RUNNING, run.lifecycle(), run.failure() + "\n" + transcript);
         DogfightScenarioIntegrationTest.assertBeats(stage, "USS Cosco planned", "USS Cosco built:",
                 "USS Cosco settled", "interior doors open and automatic", "The USS Cosco is yours",
-                "Main bridge: deck 1,");
+                "Main bridge: deck 1,", "Tour: bridge at ", "tactical console ", "; battle bridge at ",
+                "; engineering at ", "; shuttle bay at ", "; corridor at ", "; turbolift at ");
 
         ScenarioContext ctx = run.context();
         ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
