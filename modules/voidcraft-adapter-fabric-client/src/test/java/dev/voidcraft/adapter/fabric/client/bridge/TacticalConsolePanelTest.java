@@ -367,6 +367,26 @@ class TacticalConsolePanelTest {
     }
 
     @Test
+    @DisplayName("a page that covers the sections draws none of them: no heading, no lock row")
+    void aCoveringPageDrawsNoSections() {
+        LockTracker locks = tracker(new LockRow(new ContactToken(TARGET), LockState.LOCKED, LockCause.SUSTAINED,
+                800, 1000, InterferenceBand.NONE));
+        Recorder covered = new Recorder();
+        TacticalConsolePanel.render(covered, LEFT, TOP,
+                Component.translatable("screen.voidcraft.tactical_console.title"),
+                true, 0, worstCase(locks), locks, 0L, CONFIG, false);
+        assertTrue(covered.rows.isEmpty(), "no lock row under a covering page");
+        for (TacticalSection.Id id : TacticalSection.Id.values()) {
+            if (id != TacticalSection.Id.ALERTS) {
+                assertFalse(covered.drew(id.titleKey()), id + " heading under a covering page");
+            }
+        }
+        assertEquals(1, covered.panels.size(), "the panel itself is still drawn");
+        Recorder shown = render(worstCase(locks), locks, true, 0, CONFIG);
+        assertEquals(1, shown.rows.size(), "the Sections page still draws the lock row");
+    }
+
+    @Test
     @DisplayName("every section heading is drawn on a bound console, in its own box")
     void everySectionIsDrawn() {
         Recorder recorder = render(empty(), tracker(), true, 0, CONFIG);

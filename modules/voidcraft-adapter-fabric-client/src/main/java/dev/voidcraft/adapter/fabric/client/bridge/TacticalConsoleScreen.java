@@ -531,7 +531,8 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 view,
                 locks,
                 ScienceClientState.tick(),
-                accessibility);
+                accessibility,
+                !page.coversSections());
         boolean present = menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0;
         banks.update(banksViewOf(readouts), page == TacticalPage.BANKS && present);
         TacticalTractorView tractorView = tractorViewOf(readouts);

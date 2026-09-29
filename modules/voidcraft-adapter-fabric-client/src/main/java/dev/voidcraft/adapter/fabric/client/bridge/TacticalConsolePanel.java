@@ -496,6 +496,34 @@ public final class TacticalConsolePanel {
             LockTracker locks,
             long clientTick,
             AccessibilityConfig config) {
+        render(surface, left, top, title, present, shipAlertOrdinal, view, locks, clientTick, config, true);
+    }
+
+    /**
+     * Draws the panel, with or without its section boxes.
+     *
+     * <p>A page that covers the sections (the plot, Banks, Tractor) draws over {@link #plotRegion},
+     * so the boxes under it are not drawn at all. The Banks page's first live run showed the
+     * designated lock's row ("Lock 1 — locked", "80% strong") drawn over its bank rows although the
+     * page covers that region; nothing a covering page hides is drawn under it now, so nothing of it
+     * can show through.
+     *
+     * @param sections whether to draw the section boxes; false when the page covers them
+     * @see #render(Surface, int, int, Component, boolean, int, TacticalConsoleView, LockTracker, long,
+     *     AccessibilityConfig)
+     */
+    public static void render(
+            Surface surface,
+            int left,
+            int top,
+            Component title,
+            boolean present,
+            int shipAlertOrdinal,
+            TacticalConsoleView view,
+            LockTracker locks,
+            long clientTick,
+            AccessibilityConfig config,
+            boolean sections) {
         Objects.requireNonNull(surface, "surface");
         Objects.requireNonNull(view, "view");
         Objects.requireNonNull(locks, "locks");
@@ -509,6 +537,9 @@ public final class TacticalConsolePanel {
             return;
         }
         drawAlerts(surface, left, top, surface.width(title), view.section(TacticalSection.Id.ALERTS), config);
+        if (!sections) {
+            return;
+        }
         for (Box box : BOXES) {
             TacticalSection section = view.section(box.id());
             Component heading = Component.translatable(section.id().titleKey());
