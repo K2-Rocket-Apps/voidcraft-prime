@@ -715,6 +715,7 @@ public final class VsShipAdapter {
             record.markSeen();
             record.dimension(dimensionKeyOf(ship.getChunkClaimDimension()));
             keepBlockRegionResident(ship, record.dimension());
+            disableCapitalAerodynamics(ship, record);
 
             ShipResult<ShipFrame> frame =
                     VsConversions.frameOf(record.handle(), record.dimension(), ship.getTransform());
@@ -740,6 +741,24 @@ public final class VsShipAdapter {
         }
 
         republishPhysicsViews(shipWorld);
+    }
+
+    /**
+     * ADR-0082: once a ship's voxel bound reaches the capital size, turns its Valkyrien Skies drag
+     * controller off, whose per-physics-step walk over the hull's blocks a capital hull cannot
+     * afford. Checked each reconciliation until done, so a hull that streams in is caught as its
+     * bound grows; one bound read per ship per tick until then, nothing after.
+     */
+    private void disableCapitalAerodynamics(LoadedServerShip ship, VsShipRecord record) {
+        if (record.aerodynamicsDisabled() || !VsCapitalAerodynamics.applies(ship.getShipAABB())) {
+            return;
+        }
+        VsCapitalAerodynamics.disable(ship.getDragController());
+        record.markAerodynamicsDisabled();
+        AABBic voxels = ship.getShipAABB();
+        LOGGER.info("ADR-0082: Valkyrien Skies aerodynamics off for {} (engine ship {}), a capital hull"
+                + " of {} x {} x {} voxels", record.key(), record.engineId(), voxels.maxX() - voxels.minX(),
+                voxels.maxY() - voxels.minY(), voxels.maxZ() - voxels.minZ());
     }
 
     /**
