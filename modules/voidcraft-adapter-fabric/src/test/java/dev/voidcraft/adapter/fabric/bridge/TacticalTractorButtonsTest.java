@@ -42,7 +42,8 @@ class TacticalTractorButtonsTest {
             long emitter = 39L + slot;
             for (TacticalTractorButtons.Key key : List.of(TacticalTractorButtons.Key.HOLD,
                     TacticalTractorButtons.Key.PULL, TacticalTractorButtons.Key.PUSH,
-                    TacticalTractorButtons.Key.RELEASE)) {
+                    TacticalTractorButtons.Key.RELEASE, TacticalTractorButtons.Key.TOW,
+                    TacticalTractorButtons.Key.DOCK)) {
                 assertEquals(Optional.of(new TacticalFirePresets.Submit(StationCommandKinds.TRACTOR_SET_MODE,
                         new CommandTarget.OnComponent(new ComponentKey(emitter)),
                         new CommandPayload.TractorModePayload(key.mode().orElseThrow(), TractorAim.BORESIGHT))),
@@ -67,23 +68,36 @@ class TacticalTractorButtonsTest {
     }
 
     @Test
-    @DisplayName("a strength key steps the emitter's committed setting by a tenth, clamped into 100..1000")
-    void strengthKeysStepTheCommittedSetting() {
+    @DisplayName("a strength key is a step of a tenth, which the server applies to the setting it finds when the"
+            + " command drains")
+    void strengthKeysAreSteps() {
         Stub source = new Stub();
         source.emitters = List.of(40L, 41L);
-        source.strengths.put(41L, 600);
 
         assertEquals(new TacticalFirePresets.Submit(StationCommandKinds.TRACTOR_SET_STRENGTH,
-                new CommandTarget.OnComponent(new ComponentKey(41L)), new CommandPayload.TractorStrengthPayload(500)),
+                new CommandTarget.OnComponent(new ComponentKey(41L)),
+                new CommandPayload.TractorStrengthPayload(-100, true)),
                 press(source, TacticalTractorButtons.id(2, TacticalTractorButtons.Key.WEAKER), GUNNER).orElseThrow());
-        assertEquals(new CommandPayload.TractorStrengthPayload(700),
-                payload(press(source, TacticalTractorButtons.id(2, TacticalTractorButtons.Key.STRONGER), GUNNER)));
-        assertEquals(new CommandPayload.TractorStrengthPayload(1000),
+        assertEquals(new CommandPayload.TractorStrengthPayload(100, true),
                 payload(press(source, TacticalTractorButtons.id(1, TacticalTractorButtons.Key.STRONGER), GUNNER)),
-                "already at full strength: the clamp holds it there");
-        source.strengths.put(40L, 100);
-        assertEquals(new CommandPayload.TractorStrengthPayload(100),
-                payload(press(source, TacticalTractorButtons.id(1, TacticalTractorButtons.Key.WEAKER), GUNNER)));
+                "the step does not depend on a setting the client never knew");
+    }
+
+    @Test
+    @DisplayName("a tow length key is a five metre step, which the server applies to the setting it finds")
+    void towLengthKeysAreSteps() {
+        Stub source = new Stub();
+        source.emitters = List.of(40L, 41L);
+
+        assertEquals(new TacticalFirePresets.Submit(StationCommandKinds.TRACTOR_SET_LENGTH,
+                new CommandTarget.OnComponent(new ComponentKey(41L)),
+                new CommandPayload.TractorLengthPayload(-50, true)),
+                press(source, TacticalTractorButtons.id(2, TacticalTractorButtons.Key.SHORTER), GUNNER).orElseThrow());
+        assertEquals(new CommandPayload.TractorLengthPayload(50, true),
+                payload(press(source, TacticalTractorButtons.id(1, TacticalTractorButtons.Key.LONGER), GUNNER)));
+        source.emitters = List.of(40L);
+        assertEquals(Optional.of(new TacticalFirePresets.Refused(TractorPresets.NO_TRACTOR_EMITTER)),
+                press(source, TacticalTractorButtons.id(2, TacticalTractorButtons.Key.LONGER), GUNNER));
     }
 
     @Test
@@ -114,7 +128,6 @@ class TacticalTractorButtonsTest {
     private static final class Stub implements BridgeStatusSource {
 
         List<Long> emitters = List.of();
-        java.util.Map<Long, Integer> strengths = new java.util.HashMap<>();
         java.util.Map<SessionKey, ShipKey> designations = new java.util.HashMap<>();
 
         @Override
@@ -122,11 +135,6 @@ class TacticalTractorButtonsTest {
             return ship.equals(SHIP) && slot >= 1 && slot <= emitters.size()
                     ? Optional.of(emitters.get(slot - 1))
                     : Optional.empty();
-        }
-
-        @Override
-        public Optional<Integer> tractorStrengthPermille(ShipKey ship, int slot) {
-            return tractorEmitterComponentKey(ship, slot).map(key -> strengths.getOrDefault(key, 1000));
         }
 
         @Override

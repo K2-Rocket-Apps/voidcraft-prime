@@ -324,11 +324,24 @@ public interface DevCommandGateway {
      * @param ship the ship the emitter is on
      * @param actor the invoking operator
      * @param emitter the emitter component
-     * @param mode {@code hold}, {@code pull}, {@code push}, or {@code release}
+     * @param mode {@code hold}, {@code pull}, {@code push}, {@code release}, {@code tow} or {@code dock}
+     *     (ADR-0081)
      * @param aim {@code boresight} or {@code designated}
      * @return the submission-stage outcome
      */
     String tractorMode(ShipHandle ship, ActorKey actor, ComponentKey emitter, String mode, String aim);
+
+    /**
+     * Sets one tractor emitter's tow length through the Tactical station pipeline (ADR-0081 D2): the tether a
+     * TOW beam holds its target at. The server clamps it into the emitter class's standoff and range.
+     *
+     * @param ship the ship the emitter is on
+     * @param actor the invoking operator
+     * @param emitter the emitter component
+     * @param metres the length asked for
+     * @return the submission-stage outcome
+     */
+    String tractorLength(ShipHandle ship, ActorKey actor, ComponentKey emitter, double metres);
 
     /**
      * Commands one tractor emitter's strength through the Tactical station pipeline (ADR-0072).

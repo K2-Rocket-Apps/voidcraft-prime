@@ -13,6 +13,7 @@ import dev.voidcraft.domain.ship.ProximityQuery;
 import dev.voidcraft.domain.ship.ProximityVerdict;
 import dev.voidcraft.domain.ship.ShipLocatorPort;
 import dev.voidcraft.domain.ship.ShipProximityPort;
+import dev.voidcraft.domain.tractor.TractorDocks;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.atmosphere.AirlockPhase;
 import dev.voidcraft.model.atmosphere.AirlockSide;
@@ -59,6 +60,7 @@ import dev.voidcraft.model.station.StationDescriptor;
 import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
+import dev.voidcraft.model.tractor.TractorFaultCode;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -106,10 +108,14 @@ import org.slf4j.LoggerFactory;
  * when it stops ({@link #unregisterScope}), which deletes every craft they have out; a server stop
  * does the same for every bay ({@link #shutdown}).
  *
+ * <p><b>Dock points.</b> A bay's dock cell is the dock point a DOCK tractor beam from its carrier leads
+ * the bay's own craft to (ADR-0081 D3, {@link #resolve}); the recovery itself is still this service's,
+ * asked for at a console once she is in.
+ *
  * <p>Composed only when {@code -Dvoidcraft.devCommands=true}. Server thread only.
  */
 @CalledOn(ThreadRole.GAME)
-public final class HangarService implements HangarControl, DevHangarControl {
+public final class HangarService implements HangarControl, DevHangarControl, TractorDocks {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft-hangar");
 
@@ -303,6 +309,65 @@ public final class HangarService implements HangarControl, DevHangarControl {
     public List<Integer> bays() {
         return List.copyOf(bays.keySet());
     }
+
+    // ------------------------------------------------------------------ dock points
+
+    /**
+     * Where a DOCK beam from a carrier leads a hull (ADR-0081 D3): to the dock cell of the bay whose own
+     * craft she is, her hull origin brought to it, bow out of the mouth and deck level with the bay's,
+     * which is exactly where her shell stands when she is docked. A carrier with no registered bay has
+     * no dock point. A bay is shaped for the one craft it holds, so any other hull — another ship, or
+     * this bay's craft while she is still being launched or already being recovered — does not fit it.
+     * When a carrier has several bays out, the one nearest the emitter is the one asked.
+     *
+     * @param source the carrier
+     * @param emitter the emitter's cell centre, the carrier's model space
+     * @param target the hull the beam holds
+     * @return the dock point, or {@code NO_DOCK_POINT} or {@code DOCK_UNFIT}
+     */
+    @Override
+    public TractorDocks.Resolution resolve(ShipHandle source, ModelPoint emitter, ShipHandle target) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(emitter, "emitter");
+        Objects.requireNonNull(target, "target");
+        Bay fit = null;
+        Bay busy = null;
+        int carried = 0;
+        double nearest = Double.POSITIVE_INFINITY;
+        for (Bay bay : bays.values()) {
+            if (!bay.carrier.equals(source.ship())) {
+                continue;
+            }
+            carried++;
+            if (bay.craft == null || !bay.craft.ship.key().equals(target.ship())) {
+                continue;
+            }
+            if (bay.state != HangarBayState.OUT) {
+                busy = bay;
+                continue;
+            }
+            double distance = bay.site.dock().centreInModel().minus(emitter).length();
+            if (distance < nearest) {
+                nearest = distance;
+                fit = bay;
+            }
+        }
+        if (carried == 0) {
+            return TractorDocks.Resolution.refused(TractorFaultCode.NO_DOCK_POINT,
+                    "ship#" + source.ship().value() + " has no hangar bay");
+        }
+        if (fit == null) {
+            return TractorDocks.Resolution.refused(TractorFaultCode.DOCK_UNFIT, busy != null
+                    ? "the " + busy.site.craft().name() + " is " + busy.state.name().toLowerCase(Locale.ROOT)
+                    : "ship#" + target.ship().value() + " is not the craft of any of ship#" + source.ship().value()
+                            + "'s " + carried + " bay(s)");
+        }
+        HangarSite site = fit.site;
+        return TractorDocks.Resolution.of(new TractorDocks.DockPoint(site.name(), site.dock().centreInModel(),
+                unit(site.outward()), UP, fit.craft.ship.hullOrigin().centreInModel(), unit(fit.craft.bow), UP));
+    }
+
+    private static final ModelVector UP = new ModelVector(0, 1, 0);
 
     // ------------------------------------------------------------------ the tick
 

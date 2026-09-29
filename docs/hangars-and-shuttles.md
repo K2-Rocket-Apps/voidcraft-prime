@@ -84,6 +84,22 @@ A recovery needs:
 - nobody aboard her, or standing where her shell goes;
 - nothing built where her shell goes.
 
+### Docking her on the bay's beam
+
+Or let the carrier bring her in. The Tender's shuttle bay has a capital tractor emitter
+(`voidcraft:tractor_emitter_capital`) on its deck against the forward wall, looking aft down the bay and
+out of its mouth, fed by a capital reactor core in the deck beneath it, and a Tactical console beside
+it. With the shuttle out and nobody at her Helm, press **Dock** on that console's Tractor page (or `/voidcraftdev tractor <carrier> <emitter> dock`). The beam
+latches her, lifts her over the bay's lip, leads her in at 1 m/s, turns her to the bay, and holds her
+at her dock cell; the page then reads `DOCKED` (within 0.5 m, 3° and 0.2 m/s), and **Recover** stows
+her while the beam still holds her. The beam lets go `TARGET_GONE` as her ship is deleted.
+
+A dock point is the bay itself: the beam leads its own bay's craft to the bay's dock cell, so it is
+refused `NO_DOCK_POINT` on a ship with no bay and `DOCK_UNFIT` for any hull that is not the craft of one
+of the carrier's bays, or whose bay is busy. The tractor side is
+[ADR-0081](decisions/0081-tractor-classes-tow-and-dock.md) D3 and
+[`tractor-beams.md`](tractor-beams.md).
+
 ## Escape pods
 
 **Launch Pod** builds the pod about 10 m outside its hatch. It is a small capsule with a light

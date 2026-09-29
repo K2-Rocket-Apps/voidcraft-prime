@@ -25,7 +25,6 @@ import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.domain.tractor.TractorSystem;
-import dev.voidcraft.domain.tractor.TractorViews;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -102,6 +101,7 @@ public final class BridgeReadoutReplicationHook {
     private final SeatAim seatAim;
     private TractorSystem tractors;
     private SeatContacts seatContacts = SeatContacts.NONE;
+    private TractorSeatRows.AimChoice tractorAim = TractorSeatRows.AimChoice.BORESIGHT;
     private final Map<ShipKey, Long> engineIds = new LinkedHashMap<>();
     private final Map<ShipKey, ShipHandle> handles = new LinkedHashMap<>();
     private Map<Long, ServerPlayer> online = Map.of();
@@ -202,8 +202,14 @@ public final class BridgeReadoutReplicationHook {
         }
         Set<Long> sentReadout = new HashSet<>();
         int published = coordinator.publish(sources, frame, tick, new FabricSink(sentReadout), sentScience::contains);
+        // The tractor rows read each ship's emitters and open seats once for this whole publish.
+        TractorSeatRows tractorRows = tractors == null ? null
+                : new TractorSeatRows(tractors::emittersOf, stations::sessionsOf, seatContacts, tractorAim);
         published += readiness.publish(components, allocation::last, frame, tick, new ReadinessSink(),
-                sentScience::contains, (ship, observer) -> targetOf(ship, observer, tick), this::tractorRowsOf);
+                sentScience::contains, (ship, observer) -> targetOf(ship, observer, tick),
+                (ship, observer) -> tractorRows == null
+                        ? TractorReadinessRows.NONE
+                        : tractorRows.rowsOf(ship, observer));
         // The systems display is the largest of the three, so it also waits out any tick its seat was
         // just sent a readout on: it never shares a tick with a Science report or a readout.
         published += systems.publish(systemsSources, frame, tick, new SystemsSink(),
@@ -219,10 +225,28 @@ public final class BridgeReadoutReplicationHook {
      *
      * @param tractors the authoritative tractor system
      * @param contacts each seat's own contact identity for a ship
+     * @param designated the ship a seat's designation names, the one question a tractor key's press asks
+     *     to choose its aim: the rows carry the same answer, so the page says what the press will do
      */
-    public void useTractors(TractorSystem tractors, SeatContacts contacts) {
+    public void useTractors(TractorSystem tractors, SeatContacts contacts, DesignatedShip designated) {
         this.tractors = Objects.requireNonNull(tractors, "tractors");
         this.seatContacts = Objects.requireNonNull(contacts, "contacts");
+        Objects.requireNonNull(designated, "designated");
+        this.tractorAim = (session, ship, role) -> designated.of(session, ship, role).isPresent();
+    }
+
+    /** The ship behind a seat's designation, as {@code BridgeStatusSource#designatedTarget} answers it. */
+    @FunctionalInterface
+    public interface DesignatedShip {
+
+        /**
+         * @param session the seat
+         * @param ship the seat's ship
+         * @param role the seat's role
+         * @return the designated ship, empty when the seat has none it can still see
+         */
+        Optional<ShipKey> of(dev.voidcraft.model.station.SessionKey session, ShipKey ship,
+                dev.voidcraft.model.station.StationRole role);
     }
 
     /**
@@ -234,31 +258,6 @@ public final class BridgeReadoutReplicationHook {
             return TowState.NONE;
         }
         return TowState.of(tractors.towing(ship), tractors.heldStrain(ship).isPresent());
-    }
-
-    /**
-     * One seat's tractor rows: its ship's first emitters, each held hull named as this seat's own session
-     * knows it. Called only for a pair the readiness interval gate admitted.
-     */
-    private TractorReadinessRows.Rows tractorRowsOf(ShipKey ship, BridgeReadoutCoordinator.Observer observer) {
-        if (tractors == null) {
-            return TractorReadinessRows.NONE;
-        }
-        List<TractorViews.Emitter> emitters = tractors.emittersOf(ship);
-        if (emitters.isEmpty()) {
-            return TractorReadinessRows.NONE;
-        }
-        StationSession seat = null;
-        for (StationSession session : stations.sessionsOf(ship)) {
-            if (session.state() == SessionState.OPEN && session.actor().value() == observer.id()
-                    && session.station().equals(observer.station())) {
-                seat = session;
-                break;
-            }
-        }
-        StationSession known = seat;
-        return TractorReadinessRows.of(emitters, held -> known == null ? SeatContacts.Sighting.UNIDENTIFIED
-                : seatContacts.identify(known.key(), ship, held));
     }
 
     /**

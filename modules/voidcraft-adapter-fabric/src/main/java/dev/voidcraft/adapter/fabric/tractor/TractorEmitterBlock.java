@@ -1,7 +1,14 @@
 package dev.voidcraft.adapter.fabric.tractor;
 
+import dev.voidcraft.adapter.fabric.content.ComponentClassTooltip;
+import java.util.List;
+import java.util.Objects;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
@@ -9,6 +16,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A placed tractor emitter (ADR-0072, issue #274). Plain block, not a block entity: <b>the block is
@@ -20,18 +28,38 @@ import net.minecraft.world.level.block.state.properties.DirectionProperty;
  * was looking</b> — stand inside a hull, look out through a gap in the plating, and the beam goes out
  * through it. Turning it with the orientation dialog is a new block state, which discovery notices
  * and re-authors the axis from.
+ *
+ * <p>Each class (ADR-0081 D1) is its own block of this kind; its item tooltip names the class and quotes
+ * that class's force, reach and draw from the model tuning the server runs.
  */
 public final class TractorEmitterBlock extends Block {
 
     /** Which way the beam leaves. */
     public static final DirectionProperty FACING = BlockStateProperties.FACING;
 
+    /** The class line and key stats this block's item shows. */
+    private final ComponentClassTooltip componentClass;
+
     /**
      * @param properties the block's behaviour
+     * @param componentClass its class line and key stats
      */
-    public TractorEmitterBlock(Properties properties) {
+    public TractorEmitterBlock(Properties properties, ComponentClassTooltip componentClass) {
         super(properties);
+        this.componentClass = Objects.requireNonNull(componentClass, "componentClass");
         registerDefaultState(getStateDefinition().any().setValue(FACING, Direction.NORTH));
+    }
+
+    /** @return the class line and key stats this block's item shows */
+    public ComponentClassTooltip componentClass() {
+        return componentClass;
+    }
+
+    @Override
+    public void appendHoverText(
+            ItemStack stack, @Nullable BlockGetter level, List<Component> lines, TooltipFlag flag) {
+        super.appendHoverText(stack, level, lines, flag);
+        componentClass.appendTo(lines);
     }
 
     @Override

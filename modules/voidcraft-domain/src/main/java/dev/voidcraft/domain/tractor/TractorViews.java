@@ -44,6 +44,7 @@ public final class TractorViews {
      * @param link its link, if latched
      * @param lastFault the last refusal or end, if any
      * @param lastFaultTick when that was, or zero
+     * @param towLengthSetting the crew's tow length setting in metres, zero when none is set (ADR-0081 D2)
      */
     public record Emitter(
             ComponentKey emitter,
@@ -62,7 +63,8 @@ public final class TractorViews {
             int servedWatts,
             Optional<Link> link,
             Optional<TractorFaultCode> lastFault,
-            long lastFaultTick) {
+            long lastFaultTick,
+            double towLengthSetting) {
         public Emitter {
             Objects.requireNonNull(emitter, "emitter");
             Objects.requireNonNull(cell, "cell");
@@ -75,6 +77,36 @@ public final class TractorViews {
             Objects.requireNonNull(link, "link");
             Objects.requireNonNull(lastFault, "lastFault");
         }
+
+        /**
+         * An emitter view with no tow length set, as every view was before ADR-0081.
+         *
+         * @param emitter the component
+         * @param cell its cell
+         * @param forward its beam axis
+         * @param state its operating state
+         * @param healthPermille its health
+         * @param grade its class
+         * @param strengthPermille the strength setting
+         * @param heat its heat
+         * @param tripped whether it is tripped
+         * @param alarm its heat alarm
+         * @param pendingMode a pending engage's mode
+         * @param pendingAim a pending engage's aim
+         * @param demandWatts its demand
+         * @param servedWatts what it was served
+         * @param link its link
+         * @param lastFault its last fault
+         * @param lastFaultTick when
+         */
+        public Emitter(ComponentKey emitter, BlockCell cell, ModelVector forward, ComponentOperatingState state,
+                int healthPermille, String grade, int strengthPermille, double heat, boolean tripped,
+                ThermalAlarmLevel alarm, Optional<TractorMode> pendingMode, Optional<TractorAim> pendingAim,
+                int demandWatts, int servedWatts, Optional<Link> link, Optional<TractorFaultCode> lastFault,
+                long lastFaultTick) {
+            this(emitter, cell, forward, state, healthPermille, grade, strengthPermille, heat, tripped, alarm,
+                    pendingMode, pendingAim, demandWatts, servedWatts, link, lastFault, lastFaultTick, 0.0);
+        }
     }
 
     /**
@@ -83,8 +115,9 @@ public final class TractorViews {
      * @param id the link id
      * @param target the ship held
      * @param attachmentCell the latched cell, in the target's model space
-     * @param mode hold, pull or push
-     * @param holdLength the commanded length, metres
+     * @param mode hold, pull, push, tow or dock
+     * @param holdLength the commanded length, metres: a hold's rest distance, a reel's current length, a
+     *     tow's tether length
      * @param beamLength the length last solved, metres
      * @param strain the accumulated strain
      * @param strainLimit the strain that breaks it
@@ -95,6 +128,8 @@ public final class TractorViews {
      * @param onTarget the wrench last written for the target
      * @param ticksSolved how many ticks it has been solved
      * @param grace a line fault inside its grace, if any
+     * @param lengthSetting the length a tow is reeling its tether to, when the crew set one (ADR-0081 D2)
+     * @param dock where a DOCK link is leading its craft, and how far it has come (ADR-0081 D3)
      */
     public record Link(
             long id,
@@ -111,7 +146,9 @@ public final class TractorViews {
             Wrench onSource,
             Wrench onTarget,
             long ticksSolved,
-            Optional<TractorFaultCode> grace) {
+            Optional<TractorFaultCode> grace,
+            Optional<Double> lengthSetting,
+            Optional<Dock> dock) {
         public Link {
             Objects.requireNonNull(target, "target");
             Objects.requireNonNull(attachmentCell, "attachmentCell");
@@ -121,6 +158,52 @@ public final class TractorViews {
             Objects.requireNonNull(onSource, "onSource");
             Objects.requireNonNull(onTarget, "onTarget");
             Objects.requireNonNull(grace, "grace");
+            Objects.requireNonNull(lengthSetting, "lengthSetting");
+            Objects.requireNonNull(dock, "dock");
+        }
+
+        /**
+         * A link view with no tow setting and no dock, as every link was before ADR-0081.
+         *
+         * @param id the link id
+         * @param target the ship held
+         * @param attachmentCell the latched cell
+         * @param mode its mode
+         * @param holdLength the commanded length
+         * @param beamLength the beam's length
+         * @param strain its strain
+         * @param strainLimit the strain that breaks it
+         * @param forceCap its cap
+         * @param force its force on the target
+         * @param torque its torque on the target
+         * @param onSource the source's wrench
+         * @param onTarget the target's wrench
+         * @param ticksSolved ticks solved
+         * @param grace a line fault inside its grace
+         */
+        public Link(long id, ShipKey target, BlockCell attachmentCell, TractorMode mode, double holdLength,
+                double beamLength, double strain, double strainLimit, double forceCap, WorldVector force,
+                WorldVector torque, Wrench onSource, Wrench onTarget, long ticksSolved,
+                Optional<TractorFaultCode> grace) {
+            this(id, target, attachmentCell, mode, holdLength, beamLength, strain, strainLimit, forceCap, force, torque,
+                    onSource, onTarget, ticksSolved, grace, Optional.empty(), Optional.empty());
+        }
+    }
+
+    /**
+     * A DOCK link's progress (ADR-0081 D3).
+     *
+     * @param name the dock point's name, such as a bay's
+     * @param distanceMetres how far the craft's reference point stands from the dock point
+     * @param attitudeErrorDegrees how far her attitude lies from the dock's
+     * @param relativeSpeedMetresPerSecond how fast her reference point moves relative to the carrier there
+     * @param restAtDock whether the beam's rest point has reached the dock point
+     * @param docked whether she is docked: the rest point there, and she within the docked tolerances
+     */
+    public record Dock(String name, double distanceMetres, double attitudeErrorDegrees,
+            double relativeSpeedMetresPerSecond, boolean restAtDock, boolean docked) {
+        public Dock {
+            Objects.requireNonNull(name, "name");
         }
     }
 

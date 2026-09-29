@@ -2,8 +2,10 @@ package dev.voidcraft.domain.tractor;
 
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.DiscoveredComponent;
+import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
@@ -35,12 +37,16 @@ import java.util.Set;
  * <p><b>Invalidates</b> {@link InvalidationTopic#POWER_TOPOLOGY}, because the emitter joins the power
  * allocator by face adjacency (ADR-0016 D5) exactly as a weapon mount does, and
  * {@link InvalidationTopic#COMPONENT_INDEX}, because {@code TractorSystem} finds emitters by capability
- * query and caches no per-ship set of its own. Every placed emitter is the standard class: the
- * component-class work gives a block a grade, and a graded block is then one more rule here.
+ * query and caches no per-ship set of its own.
+ *
+ * <p><b>Classes</b> (ADR-0070, ADR-0081 D1): {@code tractor_emitter_light}, {@code tractor_emitter} and
+ * {@code tractor_emitter_capital} each author the same {@link TractorTypes#EMITTER} component, in the
+ * grade its block id names, at that grade's fresh health, through {@link GradedBlocks#register}; the
+ * tuning the system runs it at is {@code TractorTypes.tuningOf(record)}.
  */
 public final class TractorDiscoveryRules {
 
-    /** Structural hit points every freshly placed emitter starts with. */
+    /** Structural hit points every freshly placed standard emitter starts with. */
     public static final ComponentHealth DEFAULT_HEALTH = new ComponentHealth(100, 100);
 
     private static final Set<InvalidationTopic> TOPICS =
@@ -55,7 +61,8 @@ public final class TractorDiscoveryRules {
      * @param catalog the catalog to extend
      */
     public static void registerInto(ComponentDiscoveryCatalog catalog) {
-        catalog.register(TractorTypes.EMITTER_BLOCK, TractorTypes.EMITTER, TOPICS, TractorDiscoveryRules::discover);
+        GradedBlocks.register(catalog, TractorTypes.EMITTER_BLOCK, TractorTypes.GRADES, TractorTypes.EMITTER, TOPICS,
+                TractorDiscoveryRules::discover);
     }
 
     /**
@@ -72,13 +79,13 @@ public final class TractorDiscoveryRules {
      * Whether a block type is the one this class registers.
      *
      * @param block the block type
-     * @return true when placing it authors a tractor emitter
+     * @return true when placing it authors a tractor emitter, in any class
      */
     public static boolean isEmitterBlock(BlockTypeId block) {
-        return TractorTypes.EMITTER_BLOCK.equals(block);
+        return GradedBlocks.isVariantOf(block, TractorTypes.EMITTER_BLOCK, TractorTypes.GRADES);
     }
 
-    private static Optional<DiscoveredComponent> discover(BlockSample sample) {
+    private static Optional<DiscoveredComponent> discover(BlockSample sample, ComponentGrade grade) {
         Optional<BlockFacing> facing = sample.facing();
         if (facing.isEmpty()) {
             return Optional.empty();
@@ -86,8 +93,9 @@ public final class TractorDiscoveryRules {
         return Optional.of(new DiscoveredComponent(
                 TractorTypes.EMITTER,
                 new ComponentPlacement(sample.cell(), beamAxisOf(facing.orElseThrow())),
-                DEFAULT_HEALTH,
+                grade.freshHealth(),
                 ComponentOperatingState.OPERATIONAL,
-                Optional.of(TractorEmitterExtension.initial(TractorTypes.EMITTER))));
+                Optional.of(TractorEmitterExtension.initial(TractorTypes.EMITTER)),
+                grade));
     }
 }

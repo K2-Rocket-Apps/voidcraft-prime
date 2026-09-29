@@ -394,8 +394,9 @@ public final class DevCommands {
     }
 
     /**
-     * {@code tractor <ship> <emitter> <hold|pull|push|release> [boresight|designated]} and
-     * {@code tractor <ship> <emitter> strength <permille>} (ADR-0072).
+     * {@code tractor <ship> <emitter> <hold|pull|push|release|tow|dock> [boresight|designated]},
+     * {@code tractor <ship> <emitter> strength <permille>} (ADR-0072) and
+     * {@code tractor <ship> <emitter> length <metres>}, a TOW beam's tether (ADR-0081).
      *
      * <p>Like {@code fire}, this does not call the tractor system. It seats the invoking actor at the
      * ship's own Tactical station with a server-origin seat, takes that station's lease, and submits the
@@ -430,9 +431,18 @@ public final class DevCommands {
                             return gateway.tractorStrength(handle, actorFor(ctx), componentArg(ctx, "emitter"),
                                     IntegerArgumentType.getInteger(ctx, "permille"));
                         }));
+        RequiredArgumentBuilder<CommandSourceStack, Double> metresArg =
+                Commands.argument("metres", DoubleArgumentType.doubleArg(0.1, 300.0))
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.tractorLength(handle, actorFor(ctx), componentArg(ctx, "emitter"),
+                                    DoubleArgumentType.getDouble(ctx, "metres"));
+                        }));
         RequiredArgumentBuilder<CommandSourceStack, Long> emitterArg =
                 Commands.argument("emitter", LongArgumentType.longArg(1))
                         .then(Commands.literal("strength").then(permilleArg))
+                        .then(Commands.literal("length").then(metresArg))
                         .then(modeArg);
         return Commands.literal("tractor").then(shipArgument("ship", emitterArg));
     }

@@ -55,6 +55,7 @@ import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -143,6 +144,18 @@ public final class FakeShipWorld {
     private double groundFrictionCoefficient;
     /** Zero unless {@link #restOnGround} was asked for: the ground stand-in is off. */
     private double groundGravity;
+    /**
+     * Where each hull's ground is under {@link #restOnGround}: a point of the hull and the world height it
+     * stood at when it was first integrated. A point of the hull, not its anchor, so re-anchoring it at a
+     * new centre of mass does not move its ground.
+     */
+    private final Map<ShipKey, GroundMark> grounds = new HashMap<>();
+
+    /** How far above its ground a hull may stand and still be on it, metres. */
+    static final double GROUND_CONTACT_METRES = 0.05;
+
+    private record GroundMark(ModelPoint point, double worldY) {
+    }
 
     // -----------------------------------------------------------------
     // Construction
@@ -407,6 +420,8 @@ public final class FakeShipWorld {
      */
     public void reposition(ShipKey key, WorldPoint at, Rotation rotation) {
         FakeShip ship = require(key);
+        // Put down somewhere else: under restOnGround its ground is wherever it next stands.
+        grounds.remove(key);
         ShipFrame current = ship.frame();
         ship.frame(new ShipFrame(
                 current.dimension(), current.modelAnchor(), at, rotation, current.scale()));
@@ -595,11 +610,22 @@ public final class FakeShipWorld {
      * <p>{@link #linearDamping} is a viscous stand-in: any force, however small, moves a hull through
      * it. The engine's contact is not like that, and a force that never exceeds a grounded hull's
      * static friction moves it not at all — which is the difference between the in-process tow and
-     * the first live one (ADR-0072 D13). The coefficient is the pair's combined one: the physics engine
-     * under Valkyrien Skies averages the two blocks' own ({@code vs_mass}: stone 0.6, packed ice
-     * 0.02). The fake has no terrain, so "the ground" is wherever each hull stands; the friction is
-     * taken from the full weight, whatever the force's vertical part. Off (zero) by default. Only
-     * meaningful with {@link #integratePublishedWrenches}.
+     * the first live one (ADR-0072 D13). The coefficient stands for the pair's combined one; which rule
+     * the engine under Valkyrien Skies combines the two blocks' own with ({@code vs_mass}: stone 0.6,
+     * packed ice 0.02) has not been measured — ADR-0001 records {@code KRUNCH_CLASSIC} as the default
+     * backend the live runs use — and the callers take the mean. These are the fake's assumptions, not
+     * the engine's measured contact: one coefficient for static and kinetic friction alike, and the
+     * attitude held outright (the angular velocity is zeroed every step). The fake has no terrain, so
+     * "the ground" is wherever each hull stood when it was first integrated; the friction is taken from
+     * the full weight, whatever the force's vertical part. Off (zero) by default. Only meaningful with
+     * {@link #integratePublishedWrenches}.
+     *
+     * <p><b>Taking off and landing</b> (ADR-0081): a hull whose applied force lifts more than its weight
+     * rises off its ground, and a hull more than {@value #GROUND_CONTACT_METRES} m above it flies: gravity
+     * pulls it (the world's own, or this weight per kilogram when the world has none), nothing bears or
+     * brakes it, and it turns freely under {@link #integrateRotation}. It lands when it comes back down to
+     * its ground, which stops its fall there. That is how a hull on lift engines hovers over hulls that
+     * rest on their pads in one world, as the capture scenario's command ship does.
      *
      * @param coefficient the combined friction coefficient, non-negative
      * @param gravity the hull's weight per kilogram, m/s², positive
@@ -864,24 +890,47 @@ public final class FakeShipWorld {
         double mass = ship.mass().massKg();
         Rotation rotation = ship.frame().rotation();
         WorldVector forceInWorld = rotation.rotate(wrench.forceNewtons());
-        WorldVector linear = grounded(ship.linearVelocity().plus(forceInWorld.scaled(step / mass))
-                .plus(new WorldVector(0.0, -gravityMetresPerSecondSquared * step, 0.0)), step)
-                .scaled(Math.exp(-linearDampingPerSecond * step));
+        GroundMark ground = groundGravity > 0.0
+                ? grounds.computeIfAbsent(ship.key(), key -> new GroundMark(ship.frame().modelAnchor(),
+                        ship.frame().worldAnchor().y()))
+                : null;
+        boolean onGround = ground != null
+                && ship.frame().toWorld(ground.point()).y() <= ground.worldY() + GROUND_CONTACT_METRES;
+        WorldVector free = ship.linearVelocity().plus(forceInWorld.scaled(step / mass));
+        WorldVector linear;
+        if (ground != null && !onGround) {
+            // In the air: its weight pulls it, and nothing bears or brakes it.
+            double fall = Math.max(gravityMetresPerSecondSquared, groundGravity);
+            linear = free.plus(new WorldVector(0.0, -fall * step, 0.0));
+        } else {
+            linear = grounded(free.plus(new WorldVector(0.0, -gravityMetresPerSecondSquared * step, 0.0)), step);
+        }
+        linear = linear.scaled(Math.exp(-linearDampingPerSecond * step));
         // One shared adjugate inverse (InertiaTensor#inverseTimes), the same one the tractor beam's
         // effective mass uses (ADR-0072); a fixture tensor whose determinant vanishes is a defect.
         ModelVector angularDeltaInModel =
                 ship.momentOfInertia().inverseTimes(wrench.torqueNewtonMetres()).scaled(step);
-        WorldVector angular = groundGravity > 0.0
+        WorldVector angular = onGround
                 ? WorldVector.ZERO
                 : ship.angularVelocity().plus(rotation.rotate(angularDeltaInModel));
-        ship.velocities(linear, angular);
         ShipFrame frame = ship.frame();
-        ship.frame(new ShipFrame(
+        ShipFrame next = new ShipFrame(
                 frame.dimension(),
                 frame.modelAnchor(),
                 frame.worldAnchor().plus(linear.scaled(step)),
                 integrateRotation ? turned(frame.rotation(), angular, step) : frame.rotation(),
-                frame.scale()));
+                frame.scale());
+        if (ground != null) {
+            double below = ground.worldY() - next.toWorld(ground.point()).y();
+            if (below > 0.0) {
+                // Landed: it stops on its ground rather than falling through it.
+                next = new ShipFrame(next.dimension(), next.modelAnchor(),
+                        next.worldAnchor().plus(new WorldVector(0.0, below, 0.0)), next.rotation(), next.scale());
+                linear = new WorldVector(linear.x(), Math.max(0.0, linear.y()), linear.z());
+            }
+        }
+        ship.velocities(linear, angular);
+        ship.frame(next);
     }
 
     /**

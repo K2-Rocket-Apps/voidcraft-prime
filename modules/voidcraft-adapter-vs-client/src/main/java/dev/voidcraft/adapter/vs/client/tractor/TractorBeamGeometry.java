@@ -213,7 +213,8 @@ public final class TractorBeamGeometry {
             Vector3d centre = new Vector3d(end).sub(start).mul(along).add(start);
             Vector3d pointing = new Vector3d(axis).mul(direction);
             double brightness = shown * strain;
-            quads.add(chevron(centre, pointing, right, scaled(core, brightness)));
+            quads.add(chevron(TractorBeamStyle.chevronShape(sample.mode()), centre, pointing, right,
+                    scaled(core, brightness)));
         }
         quads.add(billboard(Layer.EMITTER_DISC, start, TractorBeamStyle.EMITTER_DISC_RADIUS_METRES,
                 scaled(glow, atEmitter)));
@@ -240,10 +241,40 @@ public final class TractorBeamGeometry {
     }
 
     /**
+     * The marker that travels the beam, one quad in the shape its mode is told apart by (ADR-0081): an
+     * arrowhead for a reel, a bar across the beam for a tow, a diamond for a dock.
+     */
+    private static Quad chevron(TractorBeamStyle.ChevronShape shape, Vector3dc centre, Vector3dc pointing,
+            Vector3dc side, int argb) {
+        double half = TractorBeamStyle.CHEVRON_HALF_SIZE_METRES;
+        return switch (shape) {
+            case BAR -> {
+                // A tow bar: wide across the beam, a fifth as deep along it.
+                Vector3d along = new Vector3d(pointing).mul(half * 0.2);
+                Vector3d wing = new Vector3d(side).mul(half);
+                yield new Quad(Layer.CHEVRON,
+                        new Vector3d(centre).add(along).add(wing),
+                        new Vector3d(centre).sub(along).add(wing),
+                        new Vector3d(centre).sub(along).sub(wing),
+                        new Vector3d(centre).add(along).sub(wing),
+                        argb, argb, argb, argb);
+            }
+            case DIAMOND -> {
+                Vector3d tip = new Vector3d(pointing).mul(half * 0.5).add(centre);
+                Vector3d back = new Vector3d(pointing).mul(-half * 0.5).add(centre);
+                Vector3d wing = new Vector3d(side).mul(half * 0.6);
+                yield new Quad(Layer.CHEVRON, tip, new Vector3d(centre).add(wing), back,
+                        new Vector3d(centre).sub(wing), argb, argb, argb, argb);
+            }
+            case ARROW, NONE -> arrowhead(centre, pointing, side, argb);
+        };
+    }
+
+    /**
      * An arrowhead: tip, one wing, the notch, the other wing. Drawn as two triangles split on the
      * tip-to-notch diagonal, which is what makes a four-cornered quad a chevron rather than a diamond.
      */
-    private static Quad chevron(Vector3dc centre, Vector3dc pointing, Vector3dc side, int argb) {
+    private static Quad arrowhead(Vector3dc centre, Vector3dc pointing, Vector3dc side, int argb) {
         double half = TractorBeamStyle.CHEVRON_HALF_SIZE_METRES;
         Vector3d tip = new Vector3d(pointing).mul(half * 0.5).add(centre);
         Vector3d back = new Vector3d(pointing).mul(-half * CHEVRON_DEPTH).add(tip);

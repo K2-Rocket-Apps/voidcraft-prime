@@ -43,11 +43,13 @@ import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.topology.InvalidationTopic;
 import dev.voidcraft.model.tractor.TractorAim;
 import dev.voidcraft.model.tractor.TractorBehaviour;
+import dev.voidcraft.model.tractor.TractorDockMath;
 import dev.voidcraft.model.tractor.TractorEmitterExtension;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorMode;
 import dev.voidcraft.model.tractor.TractorPowerHeatMath;
 import dev.voidcraft.model.tractor.TractorSpringMath;
+import dev.voidcraft.model.tractor.TractorTetherMath;
 import dev.voidcraft.model.tractor.TractorTuning;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -90,7 +92,13 @@ import java.util.TreeMap;
  * no state here at all. Line walks are budgeted server-wide.
  *
  * <p><b>Links are not persisted.</b> A restart, or any lifecycle transition of either ship, ends every
- * link that ship was part of; heat and strength persist on the component.
+ * link that ship was part of; heat, strength and the tow length setting persist on the component.
+ *
+ * <p><b>Modes</b> (ADR-0081). HOLD, PULL and PUSH are ADR-0072's spring with its rest point carried rigidly
+ * with the source. TOW is a one-sided tether at the crew's tow length ({@link TractorTetherMath}), reeled to
+ * {@link #setTowLength}'s setting. DOCK leads the craft to a dock point {@link TractorDocks} names and turns
+ * her to its attitude ({@link TractorDockMath}). The emitter's hold cone breaks a latched PULL or PUSH only:
+ * a hold, a tow or a dock survives its ship turning the cone away from what it holds.
  */
 @CalledOn(ThreadRole.GAME)
 public final class TractorSystem implements ShipLifecycleListener, ComponentListener, DamageCommitObserver {
@@ -109,6 +117,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
     private Optional<TractorLineOfFire> lineOfFire = Optional.empty();
     private TractorProtection protection = TractorProtection.DENY_ALL;
     private TractorDesignations designations = TractorDesignations.NONE;
+    private TractorDocks docks = TractorDocks.NONE;
     private Optional<BoundedCausalJournal> journal = Optional.empty();
     private long nextLinkId = 1L;
     private long cursor;
@@ -155,6 +164,16 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
      */
     public void useDesignations(TractorDesignations resolver) {
         this.designations = Objects.requireNonNull(resolver, "resolver");
+    }
+
+    /**
+     * Installs where DOCK beams may lead craft. The default knows no dock point, so every DOCK is refused
+     * {@code NO_DOCK_POINT}.
+     *
+     * @param dockPoints the dock points
+     */
+    public void useDocks(TractorDocks dockPoints) {
+        this.docks = Objects.requireNonNull(dockPoints, "dockPoints");
     }
 
     /**
@@ -244,10 +263,14 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             return TractorCommandResult.applied();
         }
         if (held != null) {
-            if (held.mode != mode) {
-                held.mode = mode;
-                events.add(event(TractorLinkHook.Kind.MODE_CHANGED, held, Optional.empty(), tick));
+            if (held.mode == mode) {
+                return TractorCommandResult.applied();
             }
+            Optional<TractorFaultCode> refused = changeMode(held, mode, state, tick);
+            if (refused.isPresent()) {
+                return TractorCommandResult.refused(refused.get(), "DOCK");
+            }
+            events.add(event(TractorLinkHook.Kind.MODE_CHANGED, held, Optional.empty(), tick));
             return TractorCommandResult.applied();
         }
         if (state.tripped) {
@@ -258,6 +281,182 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         }
         state.pending = new Pending(mode, aim, observer, principal, ship, tick);
         return TractorCommandResult.applied();
+    }
+
+    /**
+     * Changes a held link's mode (ADR-0081). Entering DOCK asks {@link TractorDocks} where to lead the craft
+     * and is refused, the link unchanged, when there is nowhere. Entering TOW takes the emitter's tow length
+     * setting, if it has one, as the length the tether reels to. Leaving TOW or DOCK for a hold, a pull or a
+     * push re-captures the rest point where the target is now, so a hold does not yank a hull that swung on
+     * a tether back to where it was latched. Every change between these families starts the load integral
+     * afresh, because it is taken up along a different axis.
+     */
+    private Optional<TractorFaultCode> changeMode(Link held, TractorMode mode, EmitterState state, TickStamp tick) {
+        boolean wasShaped = held.mode == TractorMode.TOW || held.mode == TractorMode.DOCK;
+        if (mode == TractorMode.DOCK) {
+            TractorDocks.Resolution dock = docks.resolve(held.source, held.emitter, held.target);
+            if (dock.refusal().isPresent()) {
+                state.lastFault = dock.refusal().get();
+                state.lastFaultTick = tick.tick();
+                events.add(new TractorLinkHook.Event(TractorLinkHook.Kind.REFUSED, held.id, held.source.ship(),
+                        held.emitterId.emitter(), Optional.of(held.target.ship()), TractorMode.DOCK, dock.refusal(),
+                        strainPermille(held), tick));
+                return dock.refusal();
+            }
+            held.dock = new DockState(dock.point().orElseThrow());
+            held.lengthTarget = Double.NaN;
+        } else if (mode == TractorMode.TOW) {
+            held.dock = null;
+            held.lengthTarget = towSettingOf(held.emitterId);
+            if (held.mode == TractorMode.DOCK) {
+                held.holdLength = held.beamLength;
+            }
+        } else if (wasShaped) {
+            held.dock = null;
+            held.lengthTarget = Double.NaN;
+            recapture(held);
+        }
+        if (wasShaped || mode == TractorMode.TOW || mode == TractorMode.DOCK) {
+            held.loadIntegral = TractorSpringMath.FRESH_LOAD;
+            held.dockIntegral = null;
+        }
+        held.mode = mode;
+        return Optional.empty();
+    }
+
+    /** A hold's rest point re-taken where the target is now: its direction and length off the emitter. */
+    private void recapture(Link held) {
+        ShipKinematics sourceView = views.get(held.source.ship());
+        ShipKinematics targetView = views.get(held.target.ship());
+        if (sourceView == null || targetView == null) {
+            held.holdLength = held.beamLength;
+            return;
+        }
+        WorldVector beam = targetView.frame().toWorld(held.attachment).minus(sourceView.frame().toWorld(held.emitter));
+        double length = beam.length();
+        if (length >= TractorLineOfFire.MIN_CHECKED_LENGTH_METRES) {
+            held.holdDirection = normalised(sourceView.frame().toModel(beam));
+            held.holdLength = length;
+        }
+    }
+
+    /** The emitter's tow length setting in metres, clamped into its class, or NaN when none is set. */
+    private double towSettingOf(EmitterId id) {
+        ComponentResult<ComponentRecord> found = components.get(id.emitter(), id.ship());
+        if (!found.isAvailable() || !TractorTypes.isEmitter(found.orElseThrow().typeId())) {
+            return Double.NaN;
+        }
+        TractorEmitterExtension extension = extensionOf(found.orElseThrow());
+        if (!extension.hasTowLength()) {
+            return Double.NaN;
+        }
+        return clampTowLength(tuningOf(found.orElseThrow()), extension.towLengthMetres());
+    }
+
+    /**
+     * A tow length clamped into an emitter class's reach: no shorter than the standoff a pull reels to, no
+     * longer than its range.
+     *
+     * @param tuning the emitter's class
+     * @param metres the length asked for
+     * @return the length the tether is set to
+     */
+    public static double clampTowLength(TractorTuning tuning, double metres) {
+        Objects.requireNonNull(tuning, "tuning");
+        return Math.max(tuning.behaviour().minStandoffMetres(), Math.min(tuning.rangeMetres(), metres));
+    }
+
+    /**
+     * Stores one emitter's tow length setting on its component (ADR-0081 D2), clamped to its class's
+     * standoff and range; a TOW link the emitter holds reels its tether to it at the reel rate.
+     *
+     * @param origin who asked; only {@link TractorCommandOrigin#SERVER} is honoured
+     * @param ship the incarnation
+     * @param emitter the emitter
+     * @param decimetres the length asked for, tenths of a metre, 1 to
+     *     {@value TractorEmitterExtension#MAX_TOW_LENGTH_DECIMETRES}
+     * @param tick the ingesting tick
+     * @return applied, or the named refusal
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public TractorCommandResult setTowLength(
+            TractorCommandOrigin origin, ShipHandle ship, ComponentKey emitter, int decimetres, TickStamp tick) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(emitter, "emitter");
+        Objects.requireNonNull(tick, "tick");
+        if (origin != TractorCommandOrigin.SERVER) {
+            return TractorCommandResult.refused(TractorFaultCode.UNAUTHORIZED_ORIGIN, "client origin refused");
+        }
+        if (decimetres < 1 || decimetres > TractorEmitterExtension.MAX_TOW_LENGTH_DECIMETRES) {
+            return TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, "tow length out of range");
+        }
+        ComponentResult<ComponentRecord> found = components.get(emitter, ship.ship());
+        if (!found.isAvailable() || !TractorTypes.isEmitter(found.orElseThrow().typeId())) {
+            return TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, emitter.toString());
+        }
+        ComponentRecord record = found.orElseThrow();
+        double clamped = clampTowLength(tuningOf(record), decimetres / 10.0);
+        int stored = (int) Math.round(clamped * 10.0);
+        TractorEmitterExtension extension = extensionOf(record);
+        EmitterState state = emitters.get(new EmitterId(ship.ship(), emitter));
+        Link held = state == null || state.linkId == null ? null : links.get(state.linkId);
+        if (held != null && held.mode == TractorMode.TOW) {
+            held.lengthTarget = stored / 10.0;
+        }
+        if (extension.towLengthDecimetres() == stored) {
+            return TractorCommandResult.applied();
+        }
+        ComponentResult<ComponentRecord> updated = components.update(
+                record.key(), ship.ship(), record.revision(), record.health(), record.operatingState(),
+                Optional.of(extension.withTowLength(stored)), ComponentCause.EXPLICIT_MUTATION, tick);
+        return updated.isAvailable()
+                ? TractorCommandResult.applied()
+                : TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, "component refused the update");
+    }
+
+    /**
+     * Steps one emitter's tow length from where it stands now (ADR-0081 D2): its setting, or, when the crew
+     * never made one, the tether a TOW link holds, or else the class's standoff, the shortest a tow may be.
+     * Clamped into the class's standoff and range, as a setting is.
+     *
+     * @param origin who asked; only {@link TractorCommandOrigin#SERVER} is honoured
+     * @param ship the incarnation
+     * @param emitter the emitter
+     * @param stepDecimetres the step, positive for longer
+     * @param tick the ingesting tick
+     * @return applied, or the named refusal
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public TractorCommandResult stepTowLength(
+            TractorCommandOrigin origin, ShipHandle ship, ComponentKey emitter, int stepDecimetres, TickStamp tick) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(emitter, "emitter");
+        if (origin != TractorCommandOrigin.SERVER) {
+            return TractorCommandResult.refused(TractorFaultCode.UNAUTHORIZED_ORIGIN, "client origin refused");
+        }
+        ComponentResult<ComponentRecord> found = components.get(emitter, ship.ship());
+        if (!found.isAvailable() || !TractorTypes.isEmitter(found.orElseThrow().typeId())) {
+            return TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, emitter.toString());
+        }
+        ComponentRecord record = found.orElseThrow();
+        TractorTuning tuning = tuningOf(record);
+        TractorEmitterExtension extension = extensionOf(record);
+        double from;
+        EmitterState state = emitters.get(new EmitterId(ship.ship(), emitter));
+        Link held = state == null || state.linkId == null ? null : links.get(state.linkId);
+        if (extension.hasTowLength()) {
+            from = extension.towLengthMetres();
+        } else if (held != null && held.mode == TractorMode.TOW) {
+            from = held.holdLength;
+        } else {
+            from = tuning.behaviour().minStandoffMetres();
+        }
+        double next = clampTowLength(tuning, from + stepDecimetres / 10.0);
+        int decimetres = (int) Math.max(1, Math.min(TractorEmitterExtension.MAX_TOW_LENGTH_DECIMETRES,
+                Math.round(next * 10.0)));
+        return setTowLength(origin, ship, emitter, decimetres, tick);
     }
 
     /**
@@ -299,6 +498,37 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         return updated.isAvailable()
                 ? TractorCommandResult.applied()
                 : TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, "component refused the update");
+    }
+
+    /**
+     * Steps one emitter's strength from the setting it holds now, clamped into 100..1000 (Issue #276's
+     * review): a console key's step lands where the setting is when the command drains, so two presses
+     * before one drain are two steps.
+     *
+     * @param origin who asked; only {@link TractorCommandOrigin#SERVER} is honoured
+     * @param ship the incarnation
+     * @param emitter the emitter
+     * @param stepPermille the step, positive for stronger
+     * @param tick the ingesting tick
+     * @return applied, or the named refusal
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public TractorCommandResult stepStrength(
+            TractorCommandOrigin origin, ShipHandle ship, ComponentKey emitter, int stepPermille, TickStamp tick) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(emitter, "emitter");
+        if (origin != TractorCommandOrigin.SERVER) {
+            return TractorCommandResult.refused(TractorFaultCode.UNAUTHORIZED_ORIGIN, "client origin refused");
+        }
+        ComponentResult<ComponentRecord> found = components.get(emitter, ship.ship());
+        if (!found.isAvailable() || !TractorTypes.isEmitter(found.orElseThrow().typeId())) {
+            return TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, emitter.toString());
+        }
+        int current = extensionOf(found.orElseThrow()).strengthPermille();
+        int next = Math.max(TractorEmitterExtension.MIN_STRENGTH_PERMILLE,
+                Math.min(TractorEmitterExtension.MAX_STRENGTH_PERMILLE, current + stepPermille));
+        return setStrength(origin, ship, emitter, next, tick);
     }
 
     /**
@@ -455,6 +685,12 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         } else if (link.mode == TractorMode.PUSH) {
             link.holdLength = Math.min(tuning.pushReleaseMetres(),
                     link.holdLength + behaviour.reelMetresPerTick(strength));
+        } else if (link.mode == TractorMode.TOW && !Double.isNaN(link.lengthTarget)) {
+            // ADR-0081 D2: the tether is reeled to the crew's tow length at the reel rate, either way.
+            double reel = behaviour.reelMetresPerTick(strength);
+            double remaining = link.lengthTarget - link.holdLength;
+            link.holdLength = Math.abs(remaining) <= reel
+                    ? link.lengthTarget : link.holdLength + Math.copySign(reel, remaining);
         }
 
         TractorSpringMath.Body source = TractorSpringMath.Body.of(sourceView);
@@ -472,7 +708,8 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             return;
         }
         WorldVector axis = source.frame().toWorld(record.placement().forward());
-        if (length >= TractorLineOfFire.MIN_CHECKED_LENGTH_METRES
+        // ADR-0081 D2: the cone governs acquisition; only a reel along the emitter's own axis keeps it.
+        if (link.mode.keepsHoldCone() && length >= TractorLineOfFire.MIN_CHECKED_LENGTH_METRES
                 && angleDegrees(axis, beam) > behaviour.holdConeDegrees()) {
             stageBreak(link, TractorFaultCode.OUT_OF_ARC);
             return;
@@ -486,10 +723,18 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
                 ? 0.0
                 : (double) record.health().current() / record.health().maximum();
         double cap = TractorSpringMath.forceCap(tuning, strength, served, health, length, link.ticksSolved + 1);
-        TractorSpringMath.Result result = TractorSpringMath.solve(
-                source, target,
-                new TractorSpringMath.Link(link.emitter, link.holdDirection, link.holdLength, link.attachment),
-                link.loadIntegral, cap, behaviour);
+        TractorSpringMath.Result result;
+        if (link.mode == TractorMode.TOW) {
+            result = TractorTetherMath.solve(source, target, link.emitter, link.attachment, link.holdLength,
+                    link.loadIntegral, cap, behaviour);
+        } else if (link.mode == TractorMode.DOCK && link.dock != null) {
+            result = solveDock(link, source, target, cap, behaviour);
+        } else {
+            result = TractorSpringMath.solve(
+                    source, target,
+                    new TractorSpringMath.Link(link.emitter, link.holdDirection, link.holdLength, link.attachment),
+                    link.loadIntegral, cap, behaviour);
+        }
         if (!result.finite()) {
             stageBreak(link, TractorFaultCode.NUMERIC_FAULT);
             return;
@@ -522,6 +767,35 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         state.lastLength = length;
         ledger.put(link.id, link.source, tick, result.onSource());
         ledger.put(link.id, link.target, tick, result.onTarget());
+    }
+
+    /**
+     * One tick of a DOCK link (ADR-0081 D3): the rest point is first taken where the craft is, then carried
+     * toward the dock point, and the craft is led and turned to it; the link records how far she has come.
+     */
+    private TractorSpringMath.Result solveDock(Link link, TractorSpringMath.Body source, TractorSpringMath.Body target,
+            double cap, TractorBehaviour behaviour) {
+        DockState dock = link.dock;
+        TractorDocks.DockPoint point = dock.point;
+        WorldPoint referenceWorld = target.frame().toWorld(point.reference());
+        if (dock.rest == null) {
+            dock.rest = source.frame().toModel(referenceWorld);
+        }
+        double lag = referenceWorld.distanceTo(source.frame().toWorld(dock.rest));
+        dock.rest = TractorDockMath.advance(dock.rest, point.dock(), lag, behaviour);
+        TractorDockMath.Result result = TractorDockMath.solve(source, target,
+                new TractorDockMath.Link(link.emitter, dock.rest, point.dock(), point.dockForward(), point.dockUp(),
+                        point.reference(), point.craftForward(), point.craftUp()),
+                link.dockIntegral, cap, behaviour);
+        if (result.finite()) {
+            link.dockIntegral = result.loadIntegral();
+            dock.distance = result.distanceToDockMetres();
+            dock.attitudeDegrees = Math.toDegrees(result.attitudeErrorRadians());
+            dock.relativeSpeed = result.spring().relativeVelocity().length();
+            dock.restAtDock = dock.rest.equals(point.dock());
+            dock.docked = result.docked(dock.restAtDock, behaviour);
+        }
+        return result.spring();
     }
 
     /**
@@ -742,8 +1016,22 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         ModelVector hold = length >= TractorLineOfFire.MIN_CHECKED_LENGTH_METRES
                 ? normalised(frame.toModel(beam))
                 : normalised(forward);
+        DockState dock = null;
+        if (pending.mode == TractorMode.DOCK) {
+            // ADR-0081 D3: a DOCK engage latches only a hull this ship has a dock point for.
+            TractorDocks.Resolution resolution = docks.resolve(pending.ship, emitter, latch.target());
+            if (resolution.refusal().isPresent()) {
+                refuse(state, resolution.refusal().get(), tick);
+                return true;
+            }
+            dock = new DockState(resolution.point().orElseThrow());
+        }
         Link link = new Link(nextLinkId++, state.id, pending.ship, latch.target(), emitter, latch.cell(),
                 hold, length, pending.mode, tick);
+        link.dock = dock;
+        if (pending.mode == TractorMode.TOW) {
+            link.lengthTarget = towSettingOf(state.id);
+        }
         link.nextCheck = tick.tick() + behaviour.lineCheckIntervalTicks();
         link.beamLength = length;
         latching.add(link);
@@ -937,7 +1225,8 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
                     state == null ? 0 : state.servedWatts,
                     link == null ? Optional.empty() : Optional.of(viewOf(link)),
                     state == null ? Optional.empty() : Optional.ofNullable(state.lastFault),
-                    state == null ? 0L : state.lastFaultTick));
+                    state == null ? 0L : state.lastFaultTick,
+                    extension.towLengthMetres()));
         }
         return views;
     }
@@ -1043,14 +1332,21 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
     // -----------------------------------------------------------------
 
     private TractorViews.Link viewOf(Link link) {
+        Optional<TractorViews.Dock> dock = link.dock == null
+                ? Optional.empty()
+                : Optional.of(new TractorViews.Dock(link.dock.point.name(), link.dock.distance,
+                        link.dock.attitudeDegrees, link.dock.relativeSpeed, link.dock.restAtDock, link.dock.docked));
         return new TractorViews.Link(link.id, link.target.ship(), link.attachmentCell, link.mode, link.holdLength,
                 link.beamLength, link.strain, behaviourOf(link).strainLimit(), link.cap, link.force, link.torque,
-                link.onSource, link.onTarget, link.ticksSolved, Optional.ofNullable(link.graceCode));
+                link.onSource, link.onTarget, link.ticksSolved, Optional.ofNullable(link.graceCode),
+                link.mode == TractorMode.TOW && !Double.isNaN(link.lengthTarget)
+                        ? Optional.of(link.lengthTarget) : Optional.empty(),
+                link.mode == TractorMode.DOCK ? dock : Optional.empty());
     }
 
     private TractorBehaviour behaviourOf(Link link) {
         return components.get(link.emitterId.emitter(), link.emitterId.ship()).value()
-                .flatMap(record -> TractorTypes.tuningOf(record.typeId()))
+                .flatMap(TractorTypes::tuningOf)
                 .map(TractorTuning::behaviour)
                 .orElse(TractorBehaviour.DEFAULT);
     }
@@ -1174,7 +1470,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
     }
 
     private static TractorTuning tuningOf(ComponentRecord record) {
-        return TractorTypes.tuningOf(record.typeId())
+        return TractorTypes.tuningOf(record)
                 .orElseThrow(() -> new IllegalStateException(record.key() + " is not a tractor emitter"));
     }
 
@@ -1253,6 +1549,22 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         }
     }
 
+    /** A DOCK link's dock point, its moving rest point, and how far the craft has come (ADR-0081 D3). */
+    private static final class DockState {
+        final TractorDocks.DockPoint point;
+        /** The rest point in the source's model space; null until the first solve takes it. */
+        ModelPoint rest;
+        double distance = Double.NaN;
+        double attitudeDegrees = Double.NaN;
+        double relativeSpeed = Double.NaN;
+        boolean restAtDock;
+        boolean docked;
+
+        DockState(TractorDocks.DockPoint point) {
+            this.point = point;
+        }
+    }
+
     /** One latched link. */
     private static final class Link {
         final long id;
@@ -1265,8 +1577,14 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         ModelPoint attachment;
         ModelVector holdDirection;
         double holdLength;
-        /** ADR-0072 D13's load integral along the beam, metre-seconds; zero at the latch. */
-        double loadIntegral;
+        /** ADR-0072 D13's load integral along the beam, metre-seconds; fresh at the latch. */
+        double loadIntegral = TractorSpringMath.FRESH_LOAD;
+        /** A DOCK link's load integral, world axes (ADR-0081 D3); null while fresh. */
+        WorldVector dockIntegral;
+        /** The tow length a TOW link reels its tether to, metres; NaN when the crew set none. */
+        double lengthTarget = Double.NaN;
+        /** Where a DOCK link leads its craft; null in every other mode. */
+        DockState dock;
         TractorMode mode;
         long ticksSolved;
         double strain;

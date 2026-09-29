@@ -328,10 +328,12 @@ travel: from 22 m to 12 m, at most 10 m. With the stern emitter seven metres fro
 mass the worst-axis μ is about 41 t, so the most the spring ever asked of the Drone was about
 0.41 MN (2.5 m/s² on it) — while the emitter's cap was 1.5 MN. Valkyrien Skies weighs the Drone's 67
 stone blocks at 2,500 kg each (167.5 t), and its engine combines the two blocks' friction (`vs_mass`:
-stone 0.6, packed ice 0.02); the library links PhysX, whose default combination is the mean, 0.31,
-which holds the Drone with about 0.52 MN until something pulls harder. Nothing did, so it stood
-still, and the spring, never asking past its cap, never strained. The combination rule was not
-measured; the conclusion holds for the mean and for the larger of the two, and the one rule under
+stone 0.6, packed ice 0.02) by a rule that was not measured. (This record first said the engine was
+PhysX and averaged them. That was not established: ADR-0001 records `KRUNCH_CLASSIC` as the upstream
+default backend, ADR-0005's runs used it, and `combat-scenarios-live.sh` configures none, so the live
+tow ran on it.) Taken as the mean, 0.31, the pad holds the Drone with about 0.52 MN until something
+pulls harder. Nothing did, so it stood still, and the spring, never asking past its cap, never
+strained. The conclusion holds for the mean and for the larger of the two, and the one rule under
 which the Drone would have slid — the smaller — is ruled out by ADR-0062's Endeavour, which did not
 yaw on a blue-ice pad (friction 0) under 33 MN·m. In process, `ScenarioHarness`'s viscous damping (a
 stand-in for the pad) lets any force at all move a hull, which is why `TractorScenarioIntegrationTest`
@@ -353,7 +355,8 @@ z     ·= exp(−λ·Δt)   while |a| ≤ d                lets go once the targ
 F_w    = clamp(−(k·e + c·v_rel) − μκz·u_w)
 ```
 
-κ = 0.2 s⁻³, d = 0.25 m, λ = 1 s⁻¹ (`TractorBehaviour`). The integral takes the whole axial error
+κ = 0.2 s⁻³ (0.4 since the correction below), d = 0.25 m, λ = 1 s⁻¹ (`TractorBehaviour`). The integral
+takes the whole axial error
 outside the deadband, not its excess: with the excess, a grounded target creeping in stopped just
 outside the deadband with the beam holding its full friction for ever. It resets when it would push
 the target the wrong way, which is what stops a target that broke free from being hunted back and
@@ -368,7 +371,8 @@ forth across its rest point. Three things do not change:
 - **The bare spring** is still `solve(source, target, link, cap, behaviour)`, bit for bit; the golden
   and stability tests of D2 exercise it unchanged.
 
-**Stability.** Along the beam the closed loop is `s³ + 2ζωr·s² + ω²r·s + κr`, with `r ≤ 1` the
+**Stability** (as first recorded; the correction below replaces it). Along the beam the closed loop is
+`s³ + 2ζωr·s² + ω²r·s + κr`, with `r ≤ 1` the
 spring's effective mass over the moving body's; Routh–Hurwitz asks `κ < 2ζω³r`. `TractorBehaviour`
 refuses `κ ≥ ζω³/2`, which covers `r ≥ 1/4` (a pull at the tip of a long hull), and
 `TractorStabilityTest` proves the shipped κ there and at 1, at every cadence, with a physics step of
@@ -388,7 +392,10 @@ envelopes, station pipeline and tick order on a fake world that differs from
 `TractorScenarioIntegrationTest`'s in the three ways the live one does: hulls weighed as the engine
 weighs them (`ScenarioHarness.ENGINE_MASSES`), resting on the ground with that friction
 (`FakeShipWorld.restOnGround`: the ground bears the weight, holds the attitude, and brakes with
-Coulomb friction), and three physics steps per server tick. With κ = 0 — D2's spring — it fails as
+Coulomb friction), and three physics steps per server tick. The ground is the fake's, with the fake's
+assumptions, not a measurement of the engine's contact: one coefficient (the mean) for static and
+kinetic friction alike, and the attitude held outright — every hull's angular velocity is zeroed every
+physics step. With κ = 0 — D2's spring — it fails as
 the live run did: `timed out after 2400 ticks ... HOLD ship#2 at 22.0 m (commanded 12.0 m), force
 411 of 1500 kN, strain 0.0/20; Tug gunner pressed Tractor pull T1 (seq 5, submitted at tick 429):
 drained APPLIED at tick 430`. With D13 it runs to `COMPLETED`: reeled in to 13 m, towed 27.5 m,
@@ -407,6 +414,83 @@ engine takes the larger coefficient (0.6), the Drone's grip is about 1.0 MN: the
 (the cap is 1.5 MN), but at two thirds of full force the emitter heats by about 3.7 a tick and would
 trip `EMITTER_OVERHEATED` about 12 s into a pull that has not yet moved it — a named end, which the
 step's failure line would carry.
+
+### D13 correction (2026-09-29, Issue #289's physics review)
+
+An independent review of the load integral as first shipped found it unstable and found every
+free-space pull overshooting. Both are fixed, and κ is retuned.
+
+**1. The loop was unstable at a small mobility ratio.** `r` above is not bounded below by a quarter:
+along the beam it is `μ·(w_S(u) + w_T(u))`, and a tug whose emitter sits at the end of a long boom, or
+a hull the ground holds, puts it far lower (a 10 m conduit boom on a 5³ stone core pulling a 7³ stone
+block: r ≈ 0.05). With the gain `μκ` the loop needs `κ < 2ζω³r`; at κ = 0.2 that is `r > 0.1`, and
+below it the swing grew every cycle — the reviewer's boom case ended `OVERSTRAINED` 538 s into a hold
+the bare spring settles. Nor is `r ≤ 1`: μ is taken over the world axes, so along a diagonal `r` can
+exceed one. The gain is now `μκr`, with `r` computed along the beam each tick
+(`TractorSpringMath.mobilityRatio`).
+
+**2. Every free-space pull overshot its standoff.** Integrating the bare error took up the reel's
+tracking lag (a critically damped spring follows a moving rest point `2ζ/ω · v` behind) and every
+approach's own error as if they were loads, and handed them back as extra pull: closest approaches of
+11.23, 10.06, 9.00 and 7.05 m at r = 1, 0.396, 0.25 and 0.128 against the bare spring's 12.00, 11.47,
+10.73 and 9.34 m. The integral now carries the spring's own impulse along the beam over its stiffness,
+`w = ∫(a + τȧ)dt` with `τ = c/k = 2ζ/ω`, and the load it takes up is what that impulse did not buy in
+momentum, `z = w + μ_ax·ȧ/k = w + ȧ/(rω²)` (`μ_ax = μ/r`, the pair's effective mass along the beam):
+a disturbance observer on `μ_ax·ä = F_spring + F_load + F_other`. With nothing else pushing, `z` does
+not move — a reel's lag and a target's approach take up nothing — and a force the target does not
+answer with motion (a grounded hull's friction, a runner's engines) is taken up at the rate `κr/ω²`.
+The deadband, the leak, the reset that never pushes a target past its rest point, and the anti-windup
+cap all act on `z`; `w = z − ȧ/(rω²)` is what a link carries to the next tick. The closest approaches
+are now 11.99, 11.47, 10.73 and 9.34 m.
+
+**3. Stability now.** The loop along the beam factors exactly: `(s² + 2ζωr·s + ω²r)(s + κr/ω²)` — the
+bare spring's own poles and one real observer pole, stable at every κ and every r in continuous time.
+The validator's bound (`κ < ζω³/2`) is kept as the margin the discrete cadence and a hull the ground
+holds still spend: such a hull is counted in `r` but does not move, and the observer's momentum term
+then misjudges it. With a true mobility `r_p` against the computed `r` the loop stays stable while
+`r_p/r > κ/((2ζω + κ/ω²)(ω² + 2ζκr/ω))`, which at the shipped κ is under one sixth at any `r`.
+
+**4. κ = 0.4.** Scaling the gain by `r` makes the take-up `r` times slower along a mobile direction,
+and on the Tow scenario's stern beam `r ≈ 0.4` (the stern emitter seven metres from the Tug's centre of
+mass sets μ across the beam, not along it). At κ = 0.2 the fake's grounded Drone took about 32 s to
+reel in and the stern emitter crossed its 800 damage threshold during the push, lost health and cap,
+and the push ended `OVERSTRAINED` short of release. κ is doubled to 0.4: the reel-in takes about 16 s
+(it was about 6 s before the correction), the push is a steady 2 m/s against the Drone's friction
+instead of the stop-and-lurch the overshoot gave it, and the peak heat is 727 (it was 490). That heat
+is the risk this correction adds to the live tow: the push holds the Drone's 0.52 MN — 35 % of the
+standard emitter's force, just past the point where it heats faster than it cools — for the whole
+37 s reel, and a pad that grips harder than the mean would take the emitter past 800.
+
+**5. The observer integrates the force as applied, starts from nothing, and allows for a held hull.**
+Three refinements keep it honest outside the linear case it was derived for.
+
+- *As applied.* `w` advances by `−(F_applied + μκr·z)/k` along the beam, which is the spring's ask
+  `a + τȧ` whenever nothing clamps it (`TractorSpringMath.carriedLoad`). When the cap bites, or a one-sided
+  tether is slack (ADR-0081), only what was actually applied is taken up; integrating the ask instead read
+  the unapplied part as a load and wound the observer up.
+- *From nothing.* A link starts from `TractorSpringMath.FRESH_LOAD`, read as `w = −ȧ/(rω²)`, so `z = 0`
+  whatever the pair's momentum at the latch. A plain zero read that momentum as a load some other force had
+  bought, and pulled against it until it decayed. A change of mode that takes the load along a new axis
+  (to or from TOW and DOCK) starts it fresh too.
+- *A held hull.* The momentum term assumes both hulls free. When the ground holds one, only the other's
+  share of `r` moves, `r_p = ρr`, and the loop `ρ(2r + κr_g)(1 + 2κr_g) > κr_g` (ω = ζ = 1, gain scaled by
+  `r_g`) fails at `r_g = r` once `ρ` is under about a tenth: a 1,000 t free carrier on a 20 t grounded craft
+  (`ρ ≈ 0.02`) swung about its rest point, ±1.5 m, and never settled. The gain is now scaled by
+  `r_g = min(r, (ζω³/κ)·min(r_S, r_T))` (`TractorSpringMath.observerRatio`), which keeps the loop stable with
+  a factor of two whichever hull the ground holds, and whole when the pair is evenly matched. A share under
+  10⁻⁴ of `r` is a hull too heavy to swing on and is left out, so a beam from something that heavy keeps
+  the observer whole. The cost is speed where the source is much the heavier: the take-up is then paced
+  by the lighter share.
+
+**How it is proven.** `TractorStabilityTest` runs the observer's loop at r from 1.3 down to 0.01 and
+at κ 0.4 and 0.49, at 1×, 0.2× and 0.1× cadence with a physics step of lag, and asserts it settles
+and never swings wider than it started; flies the reviewer's boom tug (four sizes) with the shipped
+spring, which reels a free block in and holds it without strain; and asserts a free-space pull's peak
+overshoot, not only its end state, against the bare spring's at four ratios; and holds a light grounded
+hull from a heavy free one (five rows) to a settled pair. `TractorSpringMathTest` pins the step, the
+momentum term, the applied-force carry, the fresh start and the held-hull cap. `TowOnTheGroundTest` and `TractorScenarioIntegrationTest` run
+unchanged: reeled in to 13.0 m, towed 24.8 m, pushed clear at 94 m; the corvette still tears free at
+35 m.
 
 ## Consequences and limits
 

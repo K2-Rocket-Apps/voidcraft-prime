@@ -266,6 +266,7 @@ import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.domain.station.StationSwitchAuthority;
 import dev.voidcraft.domain.station.TractorModeHandler;
+import dev.voidcraft.domain.station.TractorLengthHandler;
 import dev.voidcraft.domain.station.TractorStrengthHandler;
 import dev.voidcraft.domain.station.WeaponFireHandler;
 import dev.voidcraft.domain.tractor.TractorDesignations;
@@ -1096,6 +1097,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ObserverDirectory.ofLedger(knowledge), targetDesignations));
         stationBus.register(new TractorModeHandler(registry, tractors, ObserverDirectory.ofLedger(knowledge)));
         stationBus.register(new TractorStrengthHandler(registry, tractors));
+        stationBus.register(new TractorLengthHandler(registry, tractors));
         // The main viewer's one selection per ship (ADR-0078): written by a seated officer's press
         // through this pipeline, read by every screen and console, forgotten when the ship retires.
         ViewerSelectionBook viewerSelections = new ViewerSelectionBook();
@@ -1223,7 +1225,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 Optional.of(decompression), breachCells, Optional.of(shipConditions),
                 Optional.of(navigableContacts), seatAim);
         // Issue #276 (tractor T4): the Tactical Tractor page's rows ride the seat's readiness report.
-        bridgeReadouts.useTractors(tractors, SeatContacts.of(knowledge, targetDesignations));
+        bridgeReadouts.useTractors(tractors, SeatContacts.of(knowledge, targetDesignations),
+                bridgeStatus::designatedTarget);
         // Issue #161: the typed ship alerts, aggregated before they are projected, routed by the
         // station permission table, and delivered to seated crew and to crew standing aboard.
         ShipAlertReplicationHook shipAlertReplication = new ShipAlertReplicationHook(
@@ -1581,6 +1584,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 return online != null && online.hasPermissions(4);
                             });
             hangarService = hangars;
+            // ADR-0081 D3: a bay's dock cell is where a DOCK tractor beam from its carrier leads its craft.
+            scenarioSystems.tractors().useDocks(hangars);
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.install(hangars);
             ScenarioManager scenarios = new ScenarioManager(
                     ScenarioCatalog.builtIn(hangars), scenarioSystems, scenarioStage);

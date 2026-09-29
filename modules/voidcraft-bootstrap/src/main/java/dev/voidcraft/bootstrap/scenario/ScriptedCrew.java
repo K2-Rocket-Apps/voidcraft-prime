@@ -285,6 +285,19 @@ public final class ScriptedCrew {
     }
 
     /**
+     * The Helm's throttle lever set to a value, as {@code /voidcraftdev helm <ship> throttle} sets it (Issue #283):
+     * it scales every stick the Helm sends, the autopilot's included.
+     *
+     * @param pilot the Helm seat
+     * @param percent the lever, 0 to 100
+     * @return what the press came to
+     */
+    public CrewAction throttle(CrewSeat pilot, int percent) {
+        return submit(pilot, "set the throttle to " + percent + " %", StationCommandKinds.HELM_SET_THROTTLE,
+                CommandTarget.NONE, new CommandPayload.HelmThrottlePayload(percent * 10, false));
+    }
+
+    /**
      * The Helm's Go To key with a waypoint typed on its keypad, or given to {@code /helm goto}.
      *
      * @param pilot the Helm seat
@@ -375,6 +388,20 @@ public final class ScriptedCrew {
     public CrewAction tractorStrength(CrewSeat gunner, int slot, int permille) {
         return press(gunner, "set Tractor T" + slot + " strength " + permille,
                 TractorPresets.strength(systems.bridge(), gunner.ship(), slot, permille));
+    }
+
+    /**
+     * Tactical's tow length for one emitter slot (ADR-0081 D2): the tether a TOW beam holds its target at.
+     * The server clamps it to the emitter class's standoff and range.
+     *
+     * @param gunner the Tactical seat
+     * @param slot the emitter slot, 1-based
+     * @param metres the length
+     * @return what the press came to
+     */
+    public CrewAction tractorLength(CrewSeat gunner, int slot, double metres) {
+        return press(gunner, String.format(java.util.Locale.ROOT, "set Tractor T%d tow length %.1f m", slot, metres),
+                TractorPresets.towLength(systems.bridge(), gunner.ship(), slot, metres));
     }
 
     /**

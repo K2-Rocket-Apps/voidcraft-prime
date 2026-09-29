@@ -221,6 +221,110 @@ class TractorSpringMathTest {
     }
 
     @Test
+    @DisplayName("the load is the spring's carried impulse less the momentum it bought: ȧ/(rω²) along the beam")
+    void momentumOverStiffness() {
+        // 2 m/s along a beam whose pair is a quarter as mobile as the worst axis: μ_ax = 4μ, so the momentum
+        // over k = μω² is 4μ·2/(μ·1) = 8 m·s.
+        assertEquals(8.0, TractorSpringMath.momentumOverStiffness(2.0, 0.25, BEHAVIOUR), 1e-12);
+        assertEquals(-2.0, TractorSpringMath.momentumOverStiffness(-2.0, 1.0, BEHAVIOUR), 1e-12);
+        assertEquals(0.0, TractorSpringMath.momentumOverStiffness(2.0, 0.0, BEHAVIOUR), 0.0);
+        assertEquals(0.0, TractorSpringMath.momentumOverStiffness(Double.NaN, 1.0, BEHAVIOUR), 0.0);
+    }
+
+    @Test
+    @DisplayName("the observer's gain is capped by the lesser hull's share of the motion, so the ground may hold"
+            + " either; a hull too heavy to swing on is left out")
+    void theObserverRatioIsCappedByTheLesserShare() {
+        WorldVector along = new WorldVector(1, 0, 0);
+        TractorSpringMath.Body even = TractorBodies.still(SOURCE, 1e4, CELL, TractorBodies.diagonal(1e6));
+        TractorSpringMath.Body twin = TractorBodies.still(TARGET, 1e4, CELL, TractorBodies.diagonal(1e6));
+        double mu = TractorSpringMath.effectiveMass(even, CELL, twin, CELL);
+        assertEquals(1.0, TractorSpringMath.mobilityRatio(even, CELL, twin, CELL, along, mu), 1e-9);
+        assertEquals(1.0, TractorSpringMath.observerRatio(even, CELL, twin, CELL, along, mu, BEHAVIOUR), 1e-9,
+                "two equal hulls: each holds half, and ζω³/κ = 2.5 times a half is more than the whole");
+        // A 1,000 t carrier on a 20 t craft: the carrier's share is about 2 %, and it is what moves while the
+        // ground holds the craft.
+        TractorSpringMath.Body carrier = TractorBodies.still(SOURCE, 1e6, CELL, TractorBodies.diagonal(1e9));
+        TractorSpringMath.Body craft = TractorBodies.still(TARGET, 2e4, CELL, TractorBodies.diagonal(1e6));
+        double pair = TractorSpringMath.effectiveMass(carrier, CELL, craft, CELL);
+        double share = pair / 1e6;
+        assertEquals(2.5 * share,
+                TractorSpringMath.observerRatio(carrier, CELL, craft, CELL, along, pair, BEHAVIOUR), 1e-9);
+        // A hull ten thousand times heavier than the other is not swung on at all: the observer is whole.
+        TractorSpringMath.Body anchor = TractorBodies.still(SOURCE, 1e12, CELL, TractorBodies.diagonal(1e15));
+        double held = TractorSpringMath.effectiveMass(anchor, CELL, craft, CELL);
+        assertEquals(TractorSpringMath.mobilityRatio(anchor, CELL, craft, CELL, along, held),
+                TractorSpringMath.observerRatio(anchor, CELL, craft, CELL, along, held, BEHAVIOUR), 1e-12);
+    }
+
+    @Test
+    @DisplayName("what is carried integrates the force as applied: a capped pull takes up only what it pulled")
+    void theCarriedLoadIntegratesTheAppliedForce() {
+        double dt = TractorBehaviour.TICK_SECONDS;
+        double k = 1e4;
+        double gain = 4e3;
+        // Unclamped, the spring applied −k(a + τȧ) − G·z: exactly the step, less the momentum term.
+        double shaped = 1.0;
+        double load = TractorSpringMath.loadIntegralStep(shaped, 3.0, 0.0, BEHAVIOUR);
+        double applied = -k * 3.0 - gain * load;
+        assertEquals(load - 0.25, TractorSpringMath.carriedLoad(shaped, load, 0.25, 3.0, applied, gain, k, 1e9,
+                BEHAVIOUR), 1e-12);
+        // Capped at half of that, only what was applied beyond the load is taken up.
+        double capped = applied / 2.0;
+        assertEquals(shaped - (capped + gain * load) / k * dt - 0.25,
+                TractorSpringMath.carriedLoad(shaped, load, 0.25, 3.0, capped, gain, k, 1e9, BEHAVIOUR), 1e-12);
+        // Inside the deadband nothing is integrated: the leaked load is carried as it is.
+        assertEquals(0.9, TractorSpringMath.carriedLoad(0.9, 0.9, 0.0, 0.1, -5e4, gain, k, 1e9, BEHAVIOUR), 0.0);
+        // And never past the anti-windup limit.
+        assertEquals(2.0 - 0.25, TractorSpringMath.carriedLoad(5.0, 5.0, 0.25, 3.0, -1e9, gain, k, 2.0, BEHAVIOUR),
+                1e-12);
+    }
+
+    @Test
+    @DisplayName("a fresh link holds no load whatever the pair's momentum: a latch on a moving hull is not a load")
+    void aFreshLinkHoldsNoLoad() {
+        TractorSpringMath.Body source = TractorBodies.still(SOURCE, 1e4, CELL, TractorBodies.diagonal(1e5));
+        TractorSpringMath.Body receding = TractorBodies.body(TARGET, 1e4, CELL, TractorBodies.diagonal(1e5),
+                new WorldVector(6, 0, 0), WorldVector.ZERO);
+        TractorSpringMath.Link link = new TractorSpringMath.Link(CELL, PLUS_X, 20.0, CELL);
+        TractorSpringMath.Result fresh = TractorSpringMath.solve(source, receding, link,
+                TractorSpringMath.FRESH_LOAD, 1e9, BEHAVIOUR);
+        double mu = fresh.effectiveMass();
+        double lead = 2.0 * BEHAVIOUR.dampingRatio() / BEHAVIOUR.omega();
+        double step = (10.0 + lead * 6.0) * TractorBehaviour.TICK_SECONDS;
+        assertEquals(mu * BEHAVIOUR.loadIntegralPerSecondCubed() * step, fresh.loadForce().length(), 1e-6,
+                "one tick of the spring's ask, and nothing for the 6 m/s the target already had");
+        TractorSpringMath.Result zero = TractorSpringMath.solve(source, receding, link, 0.0, 1e9, BEHAVIOUR);
+        assertTrue(zero.loadForce().length() > 5.0 * fresh.loadForce().length(),
+                "a plain zero reads that momentum as a load: " + zero.loadForce() + " against " + fresh.loadForce());
+    }
+
+    @Test
+    @DisplayName("the load integral takes up the spring's own axial ask, a + τȧ, so a lag the target is already"
+            + " closing is not a load")
+    void loadIntegralTakesUpTheSpringsAsk() {
+        double dt = TractorBehaviour.TICK_SECONDS;
+        double lead = 2.0 * BEHAVIOUR.dampingRatio() / BEHAVIOUR.omega();
+        // A reel's steady tracking lag: 2 m behind a rest point moving in at 1 m/s, the target following at
+        // the same 1 m/s — the spring asks nothing (k·2 − c·1 = 0), and nothing is taken up.
+        assertEquals(2.0, lead, 1e-12, "τ = c/k = 2ζ/ω for the shipped spring");
+        assertEquals(0.0, TractorSpringMath.loadIntegralStep(0.0, 2.0, -1.0, BEHAVIOUR), 1e-12);
+        // Standing still 3 m out, held back by something: the whole error is taken up, as the 3-arg step does.
+        assertEquals(3.0 * dt, TractorSpringMath.loadIntegralStep(0.0, 3.0, 0.0, BEHAVIOUR), 1e-12);
+        assertEquals(TractorSpringMath.loadIntegralStep(0.5, 3.0, BEHAVIOUR),
+                TractorSpringMath.loadIntegralStep(0.5, 3.0, 0.0, BEHAVIOUR), 0.0);
+        // Drawing away at 0.5 m/s: the spring asks more than the error alone, and that is taken up.
+        assertEquals(1.0 + (3.0 + lead * 0.5) * dt, TractorSpringMath.loadIntegralStep(1.0, 3.0, 0.5, BEHAVIOUR),
+                1e-12);
+        // Closing faster than the spring would bring it in: the ask has turned, and what was taken up unwinds.
+        assertEquals(1.0 + (3.0 - lead * 2.5) * dt, TractorSpringMath.loadIntegralStep(1.0, 3.0, -2.5, BEHAVIOUR),
+                1e-12);
+        // Inside the deadband the speed changes nothing: it only leaks.
+        assertEquals(TractorSpringMath.loadIntegralStep(4.0, 0.1, BEHAVIOUR),
+                TractorSpringMath.loadIntegralStep(4.0, 0.1, -3.0, BEHAVIOUR), 0.0);
+    }
+
+    @Test
     @DisplayName("the load integral pulls along the beam only, adds to the spring, and is carried in the result")
     void theLoadIntegralPullsAlongTheBeam() {
         TractorSpringMath.Body source = TractorBodies.still(SOURCE, 1e4, CELL, TractorBodies.diagonal(1e5));

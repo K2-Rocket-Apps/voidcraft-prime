@@ -8,6 +8,7 @@ import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.tractor.TractorCommandOrigin;
 import dev.voidcraft.domain.tractor.TractorCommandResult;
 import dev.voidcraft.domain.tractor.TractorDesignations;
+import dev.voidcraft.domain.tractor.TractorDocks;
 import dev.voidcraft.domain.tractor.TractorLinkHook;
 import dev.voidcraft.domain.tractor.TractorViews;
 import dev.voidcraft.model.block.BlockMutation;
@@ -269,6 +270,23 @@ class TractorFaultTest {
         scenarios.put(TractorFaultCode.PUSHED_CLEAR, () -> {
             TractorWorld rig = latched(TractorMode.PUSH);
             return endedWithin(rig, 3_000);
+        });
+        scenarios.put(TractorFaultCode.NO_DOCK_POINT, () -> {
+            // A held link asked to DOCK on a ship with no dock point: refused, and the hold stands.
+            TractorWorld rig = latched(TractorMode.HOLD);
+            TractorFaultCode refused = rig.command(TractorMode.DOCK).refusal().orElseThrow();
+            assertEquals(TractorMode.HOLD, link(rig).mode(), "the refused DOCK leaves the hold as it was");
+            return refused;
+        });
+        scenarios.put(TractorFaultCode.DOCK_UNFIT, () -> {
+            // A DOCK engage at a hull the carrier's dock cannot take: refused when it would latch.
+            TractorWorld rig = new TractorWorld();
+            rig.tractors.useDocks((source, emitter, target) -> TractorDocks.Resolution.refused(
+                    TractorFaultCode.DOCK_UNFIT, "the hull is wider than the bay"));
+            assertTrue(rig.command(TractorMode.DOCK).isApplied(), "an engage is accepted in P3 and decided in P7");
+            rig.ticks(2);
+            assertTrue(rig.tractors.linkCount() == 0, "nothing latched");
+            return lastRefusal(rig);
         });
         return scenarios;
     }

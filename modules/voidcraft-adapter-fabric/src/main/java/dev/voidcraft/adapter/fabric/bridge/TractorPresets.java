@@ -36,6 +36,9 @@ public final class TractorPresets {
     /** How far one strength step moves the setting, in permille. */
     public static final int STRENGTH_STEP_PERMILLE = 100;
 
+    /** How far one tow length step moves the setting, in metres (ADR-0081). */
+    public static final int TOW_STEP_METRES = 5;
+
     private TractorPresets() {
     }
 
@@ -92,5 +95,84 @@ public final class TractorPresets {
                 StationCommandKinds.TRACTOR_SET_STRENGTH,
                 new CommandTarget.OnComponent(new ComponentKey(emitter.orElseThrow())),
                 new CommandPayload.TractorStrengthPayload(clamped));
+    }
+
+    /**
+     * A tow length setting for one emitter slot (ADR-0081 D2), in metres, for a script or a command that
+     * names a length. The server clamps it into the emitter's own standoff and range.
+     *
+     * @param source the server's bridge status
+     * @param ship the ship the console is on
+     * @param slot the emitter slot, 1-based
+     * @param metres the length asked for
+     * @return the envelope body, or a named refusal
+     */
+    public static TacticalFirePresets.Press towLength(BridgeStatusSource source, ShipKey ship, int slot,
+            double metres) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(ship, "ship");
+        Optional<Long> emitter = source.tractorEmitterComponentKey(ship, slot);
+        if (emitter.isEmpty()) {
+            return new TacticalFirePresets.Refused(NO_TRACTOR_EMITTER);
+        }
+        int decimetres = (int) Math.max(1, Math.min(TractorEmitterExtension.MAX_TOW_LENGTH_DECIMETRES,
+                Math.round(metres * 10.0)));
+        return new TacticalFirePresets.Submit(
+                StationCommandKinds.TRACTOR_SET_LENGTH,
+                new CommandTarget.OnComponent(new ComponentKey(emitter.orElseThrow())),
+                new CommandPayload.TractorLengthPayload(decimetres));
+    }
+
+    /**
+     * Tow length steps for one emitter slot, applied on the server to the setting the emitter holds when the
+     * command drains (ADR-0081 D2), as strength steps are: the Tactical page's tow length keys.
+     *
+     * @param source the server's bridge status
+     * @param ship the ship the console is on
+     * @param slot the emitter slot, 1-based
+     * @param steps how many {@link #TOW_STEP_METRES} steps, negative for shorter
+     * @return the envelope body, or a named refusal
+     */
+    public static TacticalFirePresets.Press towLengthStep(BridgeStatusSource source, ShipKey ship, int slot,
+            int steps) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(ship, "ship");
+        Optional<Long> emitter = source.tractorEmitterComponentKey(ship, slot);
+        if (emitter.isEmpty()) {
+            return new TacticalFirePresets.Refused(NO_TRACTOR_EMITTER);
+        }
+        int span = TractorEmitterExtension.MAX_TOW_LENGTH_DECIMETRES;
+        int step = Math.max(-span, Math.min(span, steps * TOW_STEP_METRES * 10));
+        return new TacticalFirePresets.Submit(
+                StationCommandKinds.TRACTOR_SET_LENGTH,
+                new CommandTarget.OnComponent(new ComponentKey(emitter.orElseThrow())),
+                new CommandPayload.TractorLengthPayload(step, true));
+    }
+
+    /**
+     * Strength steps for one emitter slot, applied on the server to the setting the emitter holds when the
+     * command drains (Issue #276's review): the Tactical page's Weaker and Stronger keys. Two pressed before
+     * one drain are two steps, since the kind is an action and a step is not read from a stale setting.
+     *
+     * @param source the server's bridge status
+     * @param ship the ship the console is on
+     * @param slot the emitter slot, 1-based
+     * @param steps how many {@link #STRENGTH_STEP_PERMILLE} steps, negative for weaker
+     * @return the envelope body, or a named refusal
+     */
+    public static TacticalFirePresets.Press strengthStep(BridgeStatusSource source, ShipKey ship, int slot,
+            int steps) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(ship, "ship");
+        Optional<Long> emitter = source.tractorEmitterComponentKey(ship, slot);
+        if (emitter.isEmpty()) {
+            return new TacticalFirePresets.Refused(NO_TRACTOR_EMITTER);
+        }
+        int span = TractorEmitterExtension.MAX_STRENGTH_PERMILLE - TractorEmitterExtension.MIN_STRENGTH_PERMILLE;
+        int step = Math.max(-span, Math.min(span, steps * STRENGTH_STEP_PERMILLE));
+        return new TacticalFirePresets.Submit(
+                StationCommandKinds.TRACTOR_SET_STRENGTH,
+                new CommandTarget.OnComponent(new ComponentKey(emitter.orElseThrow())),
+                new CommandPayload.TractorStrengthPayload(step, true));
     }
 }

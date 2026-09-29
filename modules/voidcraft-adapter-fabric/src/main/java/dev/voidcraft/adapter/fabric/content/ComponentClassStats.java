@@ -13,6 +13,9 @@ import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.propulsion.ThrusterRatings;
 import dev.voidcraft.model.sensor.SensorArrayTuning;
 import dev.voidcraft.model.shield.ShieldEmitterSupport;
+import dev.voidcraft.model.tractor.TractorEmitterExtension;
+import dev.voidcraft.model.tractor.TractorPowerHeatMath;
+import dev.voidcraft.model.tractor.TractorTuning;
 import dev.voidcraft.model.weapon.WeaponKind;
 import dev.voidcraft.model.weapon.WeaponTuning;
 import java.util.ArrayList;
@@ -65,6 +68,21 @@ public final class ComponentClassStats {
                 stat("tooltip.voidcraft.stat.shot", tuning.shotEnergyCost()),
                 stat("tooltip.voidcraft.stat.range_blocks", tuning.maxRangeCells()),
                 stat("tooltip.voidcraft.stat.charge_watts", tuning.chargeRateWattsPerTick()));
+    }
+
+    /**
+     * A tractor emitter (ADR-0081 D1): the most force it pulls with, its reach, and its draw at full
+     * strength across its range, from the same {@link TractorTuning} the server runs it at.
+     */
+    public static ComponentClassTooltip tractorEmitter(ComponentGrade grade) {
+        TractorTuning tuning = TractorTuning.forGrade(grade);
+        return tooltip(grade,
+                stat("tooltip.voidcraft.stat.tractor_force", thrust(tuning.maxForceNewtons())),
+                stat("tooltip.voidcraft.stat.range_metres", trim(tuning.rangeMetres())),
+                stat("tooltip.voidcraft.stat.watts_span",
+                        TractorPowerHeatMath.demandWatts(tuning, TractorEmitterExtension.MIN_STRENGTH_PERMILLE, 0.0),
+                        TractorPowerHeatMath.demandWatts(tuning, TractorEmitterExtension.MAX_STRENGTH_PERMILLE,
+                                tuning.rangeMetres())));
     }
 
     /** A launcher mount: what it chambers and what it draws. */

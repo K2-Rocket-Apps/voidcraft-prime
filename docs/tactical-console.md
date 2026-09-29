@@ -227,21 +227,23 @@ client on the Endeavour and asserts every answer from the server's own fire-resu
 
 Issue #276 (tractor T4, [ADR-0072](decisions/0072-tractor-beam-simulation.md) D8 and
 [ADR-0073](decisions/0073-tractor-beam-presentation.md)) is the Tractor page: every emitter the
-readiness report carries, and its keys.
+readiness report carries, and its keys. Issue #289
+([ADR-0081](decisions/0081-tractor-classes-tow-and-dock.md) D4) added Tow, Dock and the tow length
+keys, and the readiness rows that carry them.
 
 ```
 ┌ Tactical console   Condition ! CAUTION ────────────────────────────────── [Shields: BLUE ▸] ─┐
 │ Port ! overcharge stress                                                    (alert band)    │
 │ Target  > #7 hostile                          LOCK LOCKED · quality 82% good                 │
 │ Aim  Hold, Pull and Push aim at your designation, #7 (a guiding lock is needed)              │
-│ C T1 tractor  PULLING      > #7 (designated)                               42 m              │
+│ C T1 tractor  TOW 60 m     > #7 (designated)                               63 m              │
 │   Strain 30%    Strength 60%    Power low      Heat warning                                  │
 │   Last: nothing refused or let go                                                            │
-│   [Hold][Pull][Push][Release ][-10%][+10%]                                                   │
+│   [Hold][Pull][Push][Release ][-10%][+10%][Tow ][Dock][-5 m][+5 m]                           │
 │ S T2 tractor  IDLE         holding nothing                                 no beam           │
 │   Strain -      Strength 100%   Power idle     Heat nominal                                  │
-│   Last: no hull on the line                                                                  │
-│   [Hold][Pull][Push][Release ][-10%][+10%]                                                   │
+│   Last: this ship has no dock point for her                                                  │
+│   [Hold][Pull][Push][Release ][-10%][+10%][Tow ][Dock][-5 m][+5 m]                           │
 │ [Next target] [Release] [Sections TOW] [View]  │ [Fire W1][▸][All][Launch L1][▸][off][auto][man]│
 └──────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -264,14 +266,22 @@ it holds no contact on. Another seat's designation is never shown here.
 | `IDLE` | holding nothing and not reaching for anything |
 | `ENGAGING` | a Hold, Pull or Push is waiting to latch at the next resolve |
 | `HOLDING` / `PULLING` / `PUSHING` | the beam holds a hull in that mode |
+| `TOW n m` | the beam tows a hull on a tether n metres long (ADR-0081 D2) |
+| `DOCK n m` / `DOCKED` | the beam is leading a craft to this ship's dock point, n metres to go (rounded up), or holds her there aligned and at rest (ADR-0081 D3) |
 | `OVERHEATED` | too hot to engage; the mode keys are greyed until it cools |
 | `OFFLINE` | destroyed, disabled or unusable |
 
-**Keys.** **Hold**, **Pull** and **Push** engage (or, when the beam already holds a hull, change what
-it does to it: retargeting needs a Release first). **Release** lets go of whatever it holds or is
-reaching for. **-10%** and **+10%** step the emitter's strength by a tenth, from 10% to 100%, from the
-setting the server holds. A greyed key's tooltip says why. Whether a beam latches, and why not, is the
-server's answer, shown on `Last:` when it comes back. Nothing on this page sends a ship, a point, a
+**Keys.** **Hold**, **Pull**, **Push**, **Tow** and **Dock** engage (or, when the beam already holds a
+hull, change what it does to it: retargeting needs a Release first). **Release** lets go of whatever it
+holds or is reaching for. **-10%** and **+10%** step the emitter's strength by a tenth, from 10% to 100%.
+**-5 m** and **+5 m** step the tow length by five metres, within the class's 12 m standoff and its range
+(64, 96 or 160 m); a TOW beam reels its tether to the new length at 2 m/s. Every step is applied by the
+server at the drain to the setting it holds then (or, for a length with none set, to the tether a TOW
+holds, else the standoff), so two presses before a drain move two steps. **Dock** needs a dock point:
+on a ship with none (every hull but the *Tender* today) a held beam's press answers `TARGET_UNAVAILABLE`
+and `Last:` reads `this ship has no dock point for her`; a hull that is not the craft of one of her bays
+reads `she does not fit the bay`. A greyed key's tooltip says why. Whether a beam latches, and why not,
+is the server's answer, shown on `Last:` when it comes back. Nothing on this page sends a ship, a point, a
 strength or a target: a key sends its id and the server decides the rest for the pressing seat.
 
 **Authority.** A key is a WEAPONS command under the seat's own lease: a seat without the lease is
@@ -280,14 +290,27 @@ from a seat that designated nothing is refused on resolution as `no designation 
 (`TacticalTractorKeysAuthorityTest`).
 
 **Button ids** (pinned by `TacticalButtonIdTest`): T1's `-109` Hold, `-110` Pull, `-111` Push, `-112`
-Release, `-113` -10%, `-114` +10%; T2's `-115` to `-120` in the same order. `-121..-128` are free.
+Release, `-113` -10%, `-114` +10%; T2's `-115` to `-120` in the same order. T1's `-121` Tow, `-122`
+Dock, `-123` -5 m, `-124` +5 m; T2's `-125` to `-128` in the same order. Tow and Dock send
+`voidcraft:tractor.set_mode`; the length keys send `voidcraft:tractor.set_length` as a relative step
+(an ACTION, like `voidcraft:tractor.set_strength` since Issue #289).
 
 **Emitters past T2.** A hull with more than two emitters shows `+N more emitters` under T2, and how
 many of them hold a hull; the selector's `TOW` cue counts them too. They have no keys here: operate them
 with `/voidcraftdev tractor` ([`tractor-beams.md`](tractor-beams.md)).
 
-**Live check.** No client has drawn this page yet, and no harness drives it. A live run should, with
-`-Dvoidcraft.bridgeDiagnostics=true`: in `/voidcraftdev scenario tow`, open the Tug's Tactical console and
+**Live check (Issue #289).** Not yet run. In `/voidcraftdev scenario capture`, open the Endeavour's
+Tactical console on Tractor while her scripted gunner works (it holds the lease, so this seat watches).
+She carries three keel beams, so the page shows two of them, in component-key order, and `+1 more
+emitters`. The light beam reads `HOLDING` and then `Last: overstrained: the beam broke`; a capital beam
+reads `TOW n m`, with n climbing to 60 while she turns; and the selector reads `… TOW` on every page while
+the corvette is held. The Tender's Tactical console, beside her bay beam, reads `DOCK n m` counting down
+and then `DOCKED`.
+From a seat with its own lease, press Tow and the length keys and compare with `inspect tractor`'s
+`towLength=` and `towTo=`.
+
+**Live check (Issue #276).** No client has drawn this page yet, and no harness drives it. A live run
+should, with `-Dvoidcraft.bridgeDiagnostics=true`: in `/voidcraftdev scenario tow`, open the Tug's Tactical console and
 step the selector to Tractor while her scripted gunner works (it holds the lease, so this seat watches:
 its own presses are refused `NO_CONTROL_LEASE`). Three emitters read T1, T2 and `+1 more emitters`; the
 port beam's `Last:` reads the Bastion's shield blocking it, the forward beam's `overstrained: the beam
@@ -302,10 +325,14 @@ refuses it as `the target's shield blocks the beam`, and an unshielded hull latc
 `> #N (designated)`), step -10% and +10% and watch Strength move, and Release (`Last: released by the
 crew`). Compare every row with `/voidcraftdev inspect tractor <ship>`.
 
-**The wire.** The rows ride `voidcraft:tactical_readiness` version 3, to WEAPONS seats only: five bytes
+**The wire.** The rows ride `voidcraft:tactical_readiness` version 4, to WEAPONS seats only: six bytes
 each plus an eight-byte token when the held hull is one this seat knows, at most two rows, an omitted
-count and how many of those hold a hull. The widest report is 815 bytes, 4,075 B/s at the interval gate
-(`TacticalBandwidthBudgetTest`).
+count and how many of those hold a hull. The sixth byte is a TOW's tether length, a DOCK's distance to
+go, or else the crew's tow length setting; the strength byte's high bit is a third mode bit, so TOW and
+DOCK ride; the fault byte's spare bits say DOCKED and whether this seat's engage keys aim at its
+designation, which is the server's own choice for the press (`TractorSeatRows`), so the Aim line and
+every tooltip read it rather than guess from the target read-out. Version 3 is refused. The widest
+report is 817 bytes, 4,085 B/s at the interval gate (`TacticalBandwidthBudgetTest`).
 
 ## Firing feedback
 

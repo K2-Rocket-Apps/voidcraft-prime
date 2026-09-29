@@ -1,22 +1,23 @@
 package dev.voidcraft.model.tractor;
 
+import dev.voidcraft.model.component.ComponentGrade;
 import java.util.Objects;
 
 /**
  * One tractor emitter class: its force, its reach, and its power scale, over the shared
- * {@link TractorBehaviour} (ADR-0072 D4).
+ * {@link TractorBehaviour} (ADR-0072 D4, ADR-0081 D1).
  *
- * <p><b>Only {@link #STANDARD} ships.</b> The owner's LIGHT (0.5 MN, 64 m) and CAPITAL (12 MN, 160 m,
- * power ×6) classes arrive with the component-class work that gives a placed block a grade; each is
- * one more constant here, for example
- * {@code new TractorTuning("capital", 12_000_000.0, 160.0, 6_000, TractorBehaviour.DEFAULT)}, and a
- * matching entry in {@code TractorTypes.tuningOf}. Nothing else in the simulation reads a grade: every
- * force, range, cone and wattage is taken from the emitter's own tuning, so several emitters of
- * different classes on one target simply add.
+ * <p>Three classes ship, one per component grade (ADR-0070): {@link #LIGHT} for shuttles and small
+ * hulls, {@link #STANDARD} for ordinary towing, {@link #CAPITAL} for a flagship's beam that grabs and
+ * moves whole ships. {@code TractorTypes.tuningOf} picks one from the emitter's grade. Nothing else in
+ * the simulation reads a grade: every force, range, cone and wattage is taken from the emitter's own
+ * tuning, so several emitters of different classes on one target simply add.
  *
  * <p>1.5 MN out-pulls a maneuvering thruster (250 kN) and loses to a main engine's full burn
  * (2.5 MN): a disabled hull can be towed, and a hull under power can fight its way out
- * ({@code OVERSTRAINED}).
+ * ({@code OVERSTRAINED}). A light beam's 0.5 MN loses to that engine at once; a capital beam's 12 MN out-pulls
+ * it several times over. Whatever the class, the shared acceleration limit ({@link TractorBehaviour}) still
+ * caps a beam at the lighter hull's mass times the Helm stick's 20 m/s².
  *
  * @param grade the class name, lower-case, for diagnostics
  * @param maxForceNewtons the emitter's force cap at full strength, power, health and range
@@ -28,9 +29,17 @@ public record TractorTuning(
         String grade, double maxForceNewtons, double rangeMetres, int powerMultiplierPermille,
         TractorBehaviour behaviour) {
 
+    /** The light emitter, for shuttles and small hulls: 0.5 MN, 64 m, half the standard draw (20–120 W). */
+    public static final TractorTuning LIGHT =
+            new TractorTuning("light", 500_000.0, 64.0, 500, TractorBehaviour.DEFAULT);
+
     /** The standard emitter: 1.5 MN, 96 m, 40–240 W. */
     public static final TractorTuning STANDARD =
             new TractorTuning("standard", 1_500_000.0, 96.0, 1000, TractorBehaviour.DEFAULT);
+
+    /** The capital emitter, a flagship's: 12 MN, 160 m, six times the standard draw (240–1,440 W). */
+    public static final TractorTuning CAPITAL =
+            new TractorTuning("capital", 12_000_000.0, 160.0, 6_000, TractorBehaviour.DEFAULT);
 
     public TractorTuning {
         Objects.requireNonNull(grade, "grade");
@@ -47,6 +56,21 @@ public record TractorTuning(
         if (powerMultiplierPermille <= 0) {
             throw new IllegalArgumentException("powerMultiplierPermille must be positive");
         }
+    }
+
+    /**
+     * The tuning of one class: the one place a grade becomes a tractor's force, range and draw.
+     *
+     * @param grade the emitter's class
+     * @return {@link #LIGHT}, {@link #STANDARD} or {@link #CAPITAL}
+     */
+    public static TractorTuning forGrade(ComponentGrade grade) {
+        Objects.requireNonNull(grade, "grade");
+        return switch (grade) {
+            case LIGHT -> LIGHT;
+            case STANDARD -> STANDARD;
+            case CAPITAL -> CAPITAL;
+        };
     }
 
     /** @return the length past which a latched link breaks as {@code OUT_OF_RANGE} */

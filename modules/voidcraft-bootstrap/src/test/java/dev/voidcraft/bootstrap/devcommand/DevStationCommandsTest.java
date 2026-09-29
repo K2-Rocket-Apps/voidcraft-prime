@@ -229,6 +229,33 @@ class DevStationCommandsTest {
     }
 
     @Test
+    @DisplayName("a tow length is written to the emitter's component by the shipped handler, clamped to its class, and"
+            + " inspect tractor shows it (ADR-0081)")
+    void aTowLengthIsApplied() {
+        bindTactical();
+        ComponentKey emitter = fixtureEmitter();
+        harness.drainStations();
+        String submitted = harness.context().stationCommands().tractorLength(
+                harness.context(), harness.handle(), harness.actor(), emitter, 30.0);
+        assertTrue(submitted.startsWith("ACCEPTED voidcraft:tractor.set_length"), submitted);
+        assertTrue(submitted.contains("(tow length 30.0 m)"), submitted);
+        harness.advanceTick();
+        assertEquals(CommandStatus.APPLIED, drain().get(0).status());
+        assertEquals(30.0, harness.tractors().emittersOf(harness.ship()).get(0).towLengthSetting(), 1e-9);
+        List<String> lines = DevInspections.tractor(harness.context(), harness.ship());
+        assertTrue(lines.get(1).contains("towLength=30.0m"), lines.toString());
+
+        // Shorter than a beam's standoff is clamped up to it by the server, not refused.
+        harness.drainStations();
+        harness.context().stationCommands().tractorLength(harness.context(), harness.handle(), harness.actor(),
+                emitter, 2.0);
+        harness.advanceTick();
+        assertEquals(CommandStatus.APPLIED, drain().get(0).status());
+        assertEquals(dev.voidcraft.model.tractor.TractorBehaviour.DEFAULT.minStandoffMetres(),
+                harness.tractors().emittersOf(harness.ship()).get(0).towLengthSetting(), 1e-9);
+    }
+
+    @Test
     @DisplayName("a tractor command names a component that is not an emitter: refused before submission")
     void aTractorCommandOnAnotherComponentIsRefused() {
         bindTactical();

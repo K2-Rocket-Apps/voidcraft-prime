@@ -46,7 +46,6 @@ import dev.voidcraft.model.viewscreen.ViewerStatus;
 import dev.voidcraft.model.viewscreen.ViewscreenFeed;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationRole;
-import dev.voidcraft.model.tractor.TractorEmitterExtension;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -508,15 +507,6 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         }
         keys.sort(Long::compare);
         return slot <= keys.size() ? Optional.of(keys.get(slot - 1)) : Optional.empty();
-    }
-
-    @Override
-    public Optional<Integer> tractorStrengthPermille(ShipKey ship, int slot) {
-        return tractorEmitterComponentKey(ship, slot)
-                .flatMap(key -> components.get(new ComponentKey(key), ship).value())
-                .flatMap(record -> record.extension())
-                .filter(TractorEmitterExtension.class::isInstance)
-                .map(extension -> ((TractorEmitterExtension) extension).strengthPermille());
     }
 
     @Override
