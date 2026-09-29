@@ -233,8 +233,14 @@ check(re.search(r"COSCOTOUR KEY voidcraft.tactical.banks.fire_all_bearing visibl
       "the Banks page shows FIRE ALL BEARING")
 
 # 5. The server's summaries.
+ties = re.search(r"bus A and bus B run apart, (\d+) of (\d+) cross-ties open", "\n".join(chat_lines))
+check(ties is not None and ties.group(1) == ties.group(2) and int(ties.group(2)) >= 30,
+      "her engineer opened every cross-tie" + (f" ({ties.group(1)} of {ties.group(2)})" if ties else ""))
 power = chat("power: networks=")
-check(power is not None and "networks=1 isolated=0" in power, "inspect power: " + (power or "no answer"))
+counted = re.search(r"networks=(\d+) isolated=(\d+)", power or "")
+check(counted is not None and ties is not None and int(counted.group(1)) == int(ties.group(2)) + 2
+      and counted.group(2) == "0",
+      "inspect power: bus A, bus B and each open cross-tie on its own: " + (power or "no answer"))
 compartments = chat(" compartments, ")
 check(compartments is not None, "inspect atmosphere: " + (compartments or "no answer"))
 airlocks = chat("airlocks topology=")

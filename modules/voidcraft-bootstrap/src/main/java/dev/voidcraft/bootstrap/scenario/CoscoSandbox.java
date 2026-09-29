@@ -9,6 +9,7 @@ import dev.voidcraft.bootstrap.scenario.cosco.CoscoShape;
 import dev.voidcraft.bootstrap.scenario.cosco.CoscoSpec;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.atmosphere.DoorExtension;
+import dev.voidcraft.domain.power.PowerLinkExtension;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
@@ -92,6 +93,9 @@ final class CoscoSandbox {
      * must not keep them at it forever. Five minutes of server ticks.
      */
     static final int DOOR_LIMIT_TICKS = 6_000;
+
+    /** The longest the bus step waits, after the last cross-tie is thrown, for her power to settle. */
+    static final int BUS_SETTLE_TICKS = 600;
 
     /** The longest her plan may take, in wall-clock time: the planner is off the server's clock. */
     static final long PLAN_LIMIT_MILLIS = 10L * 60L * 1_000L;
@@ -197,6 +201,7 @@ final class CoscoSandbox {
                 r -> fitted(hull[0])));
         steps.add(settle());
         steps.add(doors(hull));
+        steps.add(buses());
         steps.addAll(drone(hull));
         steps.add(SandboxScenario.claims(COSCO));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "airlock-keeper", "find her airlock controllers",
@@ -478,6 +483,106 @@ final class CoscoSandbox {
                 }
             }
             return String.join("; ", left);
+        }
+    }
+
+    /**
+     * Opens every cross-tie between her A and B buses through her Engineering console's breaker key, so
+     * her buses run apart in service (Issue #279), then stands the engineer down. Discovery places a
+     * breaker closed; a cross-tie is normally open.
+     */
+    private static ScenarioStep buses() {
+        BusWork work = new BusWork();
+        return new ScenarioStep("cosco-buses", "her engineer to open every cross-tie between her two buses",
+                ScenarioLifecycle.SETUP, DOOR_STALL_TICKS + BUS_SETTLE_TICKS + 200,
+                r -> work.start(r),
+                r -> work.poll(r),
+                r -> work.describe(), true).asStaging();
+    }
+
+    /** The cross-tie step's state: the engineer, the ties, and when each was last thrown. */
+    private static final class BusWork {
+        private CrewSeat engineer;
+        private final List<ComponentKey> ties = new ArrayList<>();
+        private final Map<ComponentKey, Long> thrown = new HashMap<>();
+        private int open;
+        private long lastProgress;
+        private int presses;
+        /** When her engineer stood down, or null while the ties are still being thrown. */
+        private Long stoodDown;
+
+        void start(ScenarioRun run) {
+            ScenarioContext ctx = run.context();
+            ScenarioShip ship = ctx.ship(COSCO);
+            for (ComponentRecord record : new ScenarioReadouts(ctx.systems()).components(ship.key(),
+                    PowerTypes.BREAKER)) {
+                ties.add(record.key());
+            }
+            ties.sort(Comparator.comparingLong(ComponentKey::value));
+            engineer = ctx.crew().seat(COSCO + " engineer", ship, StationRoles.ENGINEERING, true);
+            CrewSeat seat = engineer;
+            ctx.resources().hold(COSCO + " engineer", () -> ctx.crew().release(seat, ctx.now()));
+            lastProgress = run.elapsedTicks();
+            run.note(COSCO + ": her engineer opens " + ties.size() + " cross-ties between bus A and bus B");
+        }
+
+        StepOutcome poll(ScenarioRun run) {
+            ScenarioContext ctx = run.context();
+            ScenarioShip ship = ctx.ship(COSCO);
+            int budget = StationPolicy.standard().maxSubmissionsPerTick();
+            int used = 0;
+            int opened = 0;
+            for (ComponentKey tie : ties) {
+                boolean closed = ctx.systems().registry().get(tie, ship.key()).isAvailable()
+                        && ctx.systems().registry().get(tie, ship.key()).orElseThrow().extension()
+                                .filter(PowerLinkExtension.class::isInstance).map(PowerLinkExtension.class::cast)
+                                .map(PowerLinkExtension::closed).orElse(true);
+                if (!closed) {
+                    opened++;
+                    continue;
+                }
+                long last = thrown.getOrDefault(tie, Long.MIN_VALUE / 2);
+                if (stoodDown != null || used >= budget || run.elapsedTicks() - last < DOOR_RETRY_TICKS) {
+                    continue;
+                }
+                ctx.crew().breaker(engineer, tie, false);
+                thrown.put(tie, run.elapsedTicks());
+                presses++;
+                used++;
+            }
+            if (opened > open) {
+                open = opened;
+                lastProgress = run.elapsedTicks();
+            }
+            // Once she stands down the count is only read: a tie that closes itself again stays counted shut.
+            open = Math.min(open, opened);
+            if (stoodDown == null
+                    && (open == ties.size() || run.elapsedTicks() - lastProgress >= DOOR_STALL_TICKS)) {
+                ctx.crew().release(engineer, ctx.now());
+                stoodDown = run.elapsedTicks();
+            }
+            if (stoodDown == null) {
+                return run.elapsedTicks() == lastProgress ? StepOutcome.PROGRESS : StepOutcome.CONTINUE;
+            }
+            // Apart, each bus carries its own loads on its own plants, and a plant that was idling on the
+            // shared grid is at its reactors' idle headroom: they ramp to the load a few hundred watts a tick
+            // each. Her engines are reported fed only once the split topology is published and nothing of
+            // hers is starved, so the beat says what she is, not what she was a moment after the throw.
+            ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
+            int starved = read.starved(ship.key()).size();
+            boolean settled = ctx.systems().build().power(ship.key()).current() && starved == 0;
+            if (!settled && run.elapsedTicks() - stoodDown < BUS_SETTLE_TICKS) {
+                return StepOutcome.CONTINUE;
+            }
+            run.beat(COSCO + ": bus A and bus B run apart, " + open + " of " + ties.size() + " cross-ties open ("
+                    + presses + " throws); her power settled " + (run.elapsedTicks() - stoodDown) + " ticks after"
+                    + (starved == 0 ? "" : ", with " + starved + " engines still starved")
+                    + "; /voidcraftdev power breaker " + ship.key().value() + " <tie> true closes one.");
+            return StepOutcome.DONE;
+        }
+
+        String describe() {
+            return open + " of " + ties.size() + " cross-ties open after " + presses + " throws";
         }
     }
 

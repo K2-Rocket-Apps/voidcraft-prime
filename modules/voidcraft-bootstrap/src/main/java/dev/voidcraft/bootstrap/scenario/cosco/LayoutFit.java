@@ -503,13 +503,17 @@ final class LayoutFit {
         plant.doorway(door, b[1] - 2, floor, false);
         int cx = (x0 + x1) / 2;
         int cz = (a[0] + b[1]) / 2;
-        List<BlockCell> cores = List.of(new BlockCell(cx, floor + 1, cz), new BlockCell(cx + 1, floor + 1, cz),
-                new BlockCell(cx, floor + 1, cz + 1), new BlockCell(cx + 1, floor + 1, cz + 1));
+        // Two banks of two, a cell apart, so neither bus's bank touches the other's (Issue #279).
+        List<BlockCell> bankA = List.of(new BlockCell(cx, floor + 1, cz), new BlockCell(cx + 1, floor + 1, cz));
+        List<BlockCell> bankB = List.of(new BlockCell(cx, floor + 1, cz + 2), new BlockCell(cx + 1, floor + 1, cz + 2));
+        List<BlockCell> cores = new ArrayList<>(bankA);
+        cores.addAll(bankB);
         plant.fit(c -> plantFittings(c, plant, cores));
         addBox(plant, new BlockCell(port ? x0 + 1 : x1 - 1, floor + 1, a[0] + 1));
         for (BlockCell cell : cores) {
             if (layout.interiorAt(cell.x(), cell.y(), cell.z())) {
-                reserve(CoscoLayout.ReservationKind.REACTOR_CORE, name, cell, null, null, name);
+                reserve(CoscoLayout.ReservationKind.REACTOR_CORE, bankA.contains(cell) ? BANK_A : BANK_B, cell, null,
+                        null, name);
             }
         }
         layout.belts.add(grow(plant.box(), 12, 30));
@@ -1184,8 +1188,13 @@ final class LayoutFit {
                 if (slot == null || !plainKind(room.kind())) {
                     continue;
                 }
-                List<BlockCell> cells = fitCells(slot, List.of(new BlockCell(-3, 0, -1), new BlockCell(-3, 0, 1),
-                        new BlockCell(-3, 0, 0)));
+                List<BlockCell> cells = null;
+                for (List<BlockCell> frame : LIFE_SUPPORT_FRAMES) {
+                    cells = fitCells(slot, frame);
+                    if (cells != null) {
+                        break;
+                    }
+                }
                 if (cells != null) {
                     lsRoom = retitle(room, CoscoRooms.Kind.LIFE_SUPPORT, "Life Support, " + CoscoZones.nameOf(zone));
                     lifeSupport.add(cells.get(0));
@@ -1263,14 +1272,101 @@ final class LayoutFit {
                     }
                 }
             }
-            if (room.kind() == CoscoRooms.Kind.REACTOR_PLANT || room.kind() == CoscoRooms.Kind.IMPULSE_ENGINEERING) {
-                List<BlockCell> cells = fitCells(slot, List.of(new BlockCell(-5, 0, 0), new BlockCell(-5, 0, 1),
-                        new BlockCell(-6, 0, 0), new BlockCell(-6, 0, 1)));
-                if (cells != null) {
-                    for (BlockCell cell : cells) {
-                        reserve(CoscoLayout.ReservationKind.REACTOR_CORE, room.name(), cell, null, null, room.name());
+            if (room.kind() == CoscoRooms.Kind.REACTOR_PLANT) {
+                reserveBanks(room.name(), slot, SAUCER_BANKS);
+            }
+        }
+        planNacellePlant(CoscoZones.NACELLE_PORT, "Reactor Plant 6 (port nacelle)");
+        planNacellePlant(CoscoZones.NACELLE_STARBOARD, "Reactor Plant 7 (starboard nacelle)");
+    }
+
+    /** The label of a reactor core on her A bus; every plant has a bank on each (Issue #279). */
+    static final String BANK_A = "bank A";
+
+    /** The label of a reactor core on her B bus. */
+    static final String BANK_B = "bank B";
+
+    private static List<BlockCell> square(int u, int w) {
+        return List.of(new BlockCell(u, 0, w), new BlockCell(u, 0, w + 1), new BlockCell(u - 1, 0, w),
+                new BlockCell(u - 1, 0, w + 1));
+    }
+
+    /**
+     * Where a saucer plant's two banks of four may stand, in its room's frame, tried in order: a bank per
+     * bus, a clear row between them so they never touch.
+     */
+    private static final List<List<List<BlockCell>>> SAUCER_BANKS = List.of(
+            List.of(square(-5, 0), square(-5, 3)),
+            List.of(square(-5, -3), square(-5, 0)),
+            List.of(square(-5, 0), square(-8, 0)),
+            List.of(square(-4, -1), square(-4, 2)),
+            List.of(square(-3, 0), square(-6, 0)));
+
+    /** Where one bank of a nacelle plant may stand in an engine room, tried in order. */
+    private static final List<List<List<BlockCell>>> NACELLE_BANK = List.of(
+            List.of(square(-5, 0)), List.of(square(-4, 0)), List.of(square(-3, 0)), List.of(square(-4, -1)),
+            List.of(square(-3, -1)), List.of(square(-5, -1)), List.of(square(-6, 0)));
+
+    /**
+     * Reserves a plant's banks in a room: the first arrangement that fits, the first bank on bus A and the
+     * second on bus B.
+     *
+     * @return whether one fitted
+     */
+    private boolean reserveBanks(String plant, Slot slot, List<List<List<BlockCell>>> arrangements) {
+        for (List<List<BlockCell>> banks : arrangements) {
+            List<BlockCell> frame = new ArrayList<>();
+            banks.forEach(frame::addAll);
+            List<BlockCell> cells = fitCells(slot, frame);
+            if (cells == null) {
+                continue;
+            }
+            int i = 0;
+            for (int bank = 0; bank < banks.size(); bank++) {
+                for (int k = 0; k < banks.get(bank).size(); k++) {
+                    reserve(CoscoLayout.ReservationKind.REACTOR_CORE, bank == 0 ? BANK_A : BANK_B, cells.get(i++),
+                            null, null, plant);
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * A nacelle's plant (Issue #279): a bank of four capital cores in a warp-coil engine room at each end,
+     * bus A's aft and bus B's forward. Each end of a nacelle is a pressure zone beyond her pylon's, so a
+     * lost pylon zone leaves each end its own generation.
+     */
+    private void planNacellePlant(int nacelle, String plant) {
+        String[] ends = {"aft", "forward"};
+        for (int end = 0; end < 2; end++) {
+            int zone = nacelle + (end == 0 ? 0 : 2);
+            List<CoscoLayout.Room> rooms = new ArrayList<>();
+            for (CoscoLayout.Room room : layout.rooms) {
+                if (room.zone() == zone && room.kind() == CoscoRooms.Kind.ENGINE_ROOM && slotOf.containsKey(room)) {
+                    rooms.add(room);
+                }
+            }
+            rooms.sort(Comparator.comparing(CoscoLayout.Room::id));
+            for (CoscoLayout.Room room : rooms) {
+                Slot slot = slotOf.get(room);
+                List<BlockCell> cells = null;
+                for (List<List<BlockCell>> bank : NACELLE_BANK) {
+                    cells = fitCells(slot, bank.get(0));
+                    if (cells != null) {
+                        break;
                     }
                 }
+                if (cells == null) {
+                    continue;
+                }
+                retitle(room, CoscoRooms.Kind.REACTOR_PLANT, plant.replace(")", ", " + ends[end] + " bank)"));
+                for (BlockCell cell : cells) {
+                    reserve(CoscoLayout.ReservationKind.REACTOR_CORE, end == 0 ? BANK_A : BANK_B, cell, null, null,
+                            plant);
+                }
+                break;
             }
         }
     }
@@ -1437,11 +1533,38 @@ final class LayoutFit {
         return longest;
     }
 
-    /** Both life-support units and the bus A gravity generator on open floor near a seed, or nothing. */
+    /**
+     * Where a zone's two life-support units and its bus A gravity generator stand in a room, in the
+     * room's frame: unit A, unit B, the generator. Unit B stands at least four cells from the other two,
+     * so the feeds of bus A and bus B that reach them never have to pass within two cells of the other
+     * bus's load (Issue #279, {@link CoscoSystems}).
+     */
+    private static final List<List<BlockCell>> LIFE_SUPPORT_FRAMES = List.of(
+            List.of(new BlockCell(-3, 0, -1), new BlockCell(-5, 0, 2), new BlockCell(-3, 0, -2)),
+            List.of(new BlockCell(-3, 0, -2), new BlockCell(-3, 0, 2), new BlockCell(-3, 0, -3)),
+            List.of(new BlockCell(-3, 0, -1), new BlockCell(-3, 0, 3), new BlockCell(-3, 0, -2)),
+            List.of(new BlockCell(-2, 0, -1), new BlockCell(-5, 0, 1), new BlockCell(-2, 0, -2)),
+            List.of(new BlockCell(-4, 0, -1), new BlockCell(-4, 0, 3), new BlockCell(-4, 0, -2)),
+            List.of(new BlockCell(-3, 0, 1), new BlockCell(-5, 0, -2), new BlockCell(-3, 0, 2)));
+
+    /**
+     * Both life-support units and the bus A gravity generator on open floor near a seed, or nothing; unit
+     * B at least four cells from the other two, for the reason {@link #LIFE_SUPPORT_FRAMES} gives.
+     */
     private List<BlockCell> openFloorReservations(int zone, BlockCell seed) {
         BlockCell a = openFloorCell(zone, seed, 3);
-        BlockCell b = openFloorCell(zone, seed, 4);
-        BlockCell g = openFloorCell(zone, seed, 5);
+        BlockCell g = openFloorCell(zone, seed, 4);
+        BlockCell b = null;
+        for (int nth = 5; nth <= 60 && a != null && g != null; nth++) {
+            BlockCell candidate = openFloorCell(zone, seed, nth);
+            if (candidate == null) {
+                break;
+            }
+            if (manhattan(candidate, a) >= 4 && manhattan(candidate, g) >= 4) {
+                b = candidate;
+                break;
+            }
+        }
         if (a == null || b == null || g == null) {
             return List.of();
         }
@@ -1450,6 +1573,10 @@ final class LayoutFit {
         reserve(CoscoLayout.ReservationKind.LIFE_SUPPORT, "Life support unit B", b, null, null, zoneName);
         reserve(CoscoLayout.ReservationKind.GRAVITY_GENERATOR, "Gravity generator, bus A", g, null, null, "A");
         return List.of(a, b);
+    }
+
+    private static int manhattan(BlockCell p, BlockCell q) {
+        return Math.abs(p.x() - q.x()) + Math.abs(p.y() - q.y()) + Math.abs(p.z() - q.z());
     }
 
     /** A clear floor cell of a zone against a wall, found by walking out from a seed. */

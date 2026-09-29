@@ -34,6 +34,7 @@ final class CoscoRender {
         COLOURS.put(CoscoBlocks.Block.BLAST_DOOR, 0xD08A2A);
         COLOURS.put(CoscoBlocks.Block.AIRLOCK_CONTROLLER, 0x38C8C8);
         COLOURS.put(CoscoBlocks.Block.CONDUIT, 0xE06030);
+        COLOURS.put(CoscoBlocks.Block.BREAKER, 0xF0C020);
         COLOURS.put(CoscoBlocks.Block.REACTOR_CORE, 0x40D0F0);
         COLOURS.put(CoscoBlocks.Block.MAIN_ENGINE, 0xC03020);
         COLOURS.put(CoscoBlocks.Block.LIFT_ENGINE, 0x8A5040);

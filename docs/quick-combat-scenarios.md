@@ -317,15 +317,17 @@ the damage claims, and puts your game mode back.
 ## Sandbox — the USS Cosco
 
 `/voidcraftdev scenario sandbox ship cosco`, and the sandbox's default — the capital flagship
-([`uss-cosco.md`](uss-cosco.md)): 266 × 156 × 523 blocks, 1,180,202 of them, 29 decks, two bridges
+([`uss-cosco.md`](uss-cosco.md)): 266 × 156 × 523 blocks, 1,180,242 of them, 29 decks, two bridges
 each with all seven consoles, eight airlocks, 208 turbolift pads, and a target drone off her bow.
 Nobody is aboard once she is built.
 
 She takes a while. Her plan is made off the server thread while the survey finds room (about 15–20 s
-of one core), then she is streamed in at 16,384 blocks a tick, discovery authors her 28,375
+of one core), then she is streamed in at 16,384 blocks a tick, discovery authors her 39,561
 components and binds both bridges, the atmosphere mirror and both topologies catch up with her, and
-four damage controllers open every interior blast door through her Damage Control console's door key
+eight damage controllers open every interior blast door through her Damage Control console's door key
 and put it on its automatic policy (so it shuts itself on a pressure hazard) before standing down.
+Then her engineer opens the 143 cross-ties between her two power buses through her Engineering
+console's breaker key, so bus A and bus B run apart in service.
 `/voidcraftdev scenario status` says which of those it is waiting on. The server needs heap for her
 (give it 6 GB) and a raised Valkyrien Skies `shipLoadDistance`, or her far end unloads.
 

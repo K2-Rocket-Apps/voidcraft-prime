@@ -78,6 +78,8 @@ public final class CoscoBlocks {
         VENT(AtmosphereTypes.ATMOSPHERE_VENT, Role.STRUCTURE),
         AIRLOCK_CONTROLLER(AtmosphereTypes.AIRLOCK_CONTROLLER_BLOCK, Role.SYSTEM),
         CONDUIT(PowerTypes.CONDUIT_BLOCK, Role.SYSTEM),
+        /** A cross-tie between her A and B buses (Issue #279): placed closed, opened by her engineers. */
+        BREAKER(PowerTypes.BREAKER_BLOCK, Role.SYSTEM),
         REACTOR_CORE(capital(PowerTypes.REACTOR_CORE_BLOCK), Role.SYSTEM),
         LIFE_SUPPORT(capital(AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK), Role.SYSTEM),
         GRAVITY_GENERATOR(capital(GravityGeneratorTypes.GENERATOR_BLOCK), Role.SYSTEM),
@@ -270,6 +272,7 @@ public final class CoscoBlocks {
             MAP.put(Block.AIRLOCK_CONTROLLER, AtmosphereTypes.AIRLOCK_CONTROLLER);
             MAP.put(Block.LIFE_SUPPORT, AtmosphereTypes.LIFE_SUPPORT);
             MAP.put(Block.CONDUIT, PowerTypes.CONDUIT);
+            MAP.put(Block.BREAKER, PowerTypes.BREAKER);
             MAP.put(Block.REACTOR_CORE, PowerTypes.GENERATOR);
             MAP.put(Block.GRAVITY_GENERATOR, GravityGeneratorTypes.GENERATOR);
             MAP.put(Block.SHIELD_EMITTER, ShieldEmitterTypes.EMITTER);

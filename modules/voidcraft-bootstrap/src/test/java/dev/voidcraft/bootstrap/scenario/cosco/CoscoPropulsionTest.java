@@ -132,6 +132,7 @@ class CoscoPropulsionTest {
     void sheHoversAtOnePointTwoGeesBalancedOverHerCentreOfMass() {
         Ship s = ship();
         double g = s.largest(k -> s.translates(ModelVector.ZERO, new ModelVector(0, k * s.mass * G, 0)), 5.0);
+        System.out.println("COSCO FLIGHT balanced lift " + g + " g");
         assertTrue(g >= 1.2, "balanced lift " + g + " g");
     }
 
@@ -144,6 +145,7 @@ class CoscoPropulsionTest {
         double port = s.largest(a -> s.translates(weight, new ModelVector(s.mass * a, 0, 0)), 10.0);
         double starboard = s.largest(a -> s.translates(weight, new ModelVector(-s.mass * a, 0, 0)), 10.0);
         String got = "fore " + fore + ", aft " + aft + ", port " + port + ", starboard " + starboard + " m/s^2";
+        System.out.println("COSCO FLIGHT " + got);
         assertTrue(fore >= 1.0 && aft >= 1.0, got);
         assertTrue(port >= 0.5 && starboard >= 0.5, got);
     }
@@ -152,6 +154,7 @@ class CoscoPropulsionTest {
     void herDorsalEnginesPushHerDownOnThrustAlone() {
         Ship s = ship();
         double down = s.largest(a -> s.translates(ModelVector.ZERO, new ModelVector(0, -s.mass * a, 0)), 10.0);
+        System.out.println("COSCO FLIGHT down " + down + " m/s^2");
         assertTrue(down >= 0.5, "down " + down + " m/s^2 without gravity's help");
     }
 
@@ -169,6 +172,7 @@ class CoscoPropulsionTest {
             got.append(names[i]).append(' ').append(alpha).append(" rad/s^2; ");
             all &= alpha >= ROTATION_TARGET;
         }
+        System.out.println("COSCO FLIGHT " + got);
         assertTrue(all, got.toString());
     }
 }

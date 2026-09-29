@@ -10,6 +10,8 @@ import dev.voidcraft.bootstrap.scenario.cosco.CoscoHull;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.atmosphere.DoorExtension;
 import dev.voidcraft.domain.launcher.LauncherTypes;
+import dev.voidcraft.domain.power.PowerLinkExtension;
+import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.model.atmosphere.AirlockPhase;
 import dev.voidcraft.model.atmosphere.AirlockSide;
 import dev.voidcraft.model.atmosphere.AirlockStatus;
@@ -77,7 +79,8 @@ class SandboxCoscoIntegrationTest {
                 (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) >> 20));
         assertEquals(ScenarioLifecycle.RUNNING, run.lifecycle(), run.failure() + "\n" + transcript);
         DogfightScenarioIntegrationTest.assertBeats(stage, "USS Cosco planned", "USS Cosco built:",
-                "USS Cosco settled", "interior doors open and automatic", "The USS Cosco is yours",
+                "USS Cosco settled", "interior doors open and automatic", "bus A and bus B run apart",
+                "The USS Cosco is yours",
                 "Main bridge: deck 1,", "Tour: bridge at ", "tactical console ", "; battle bridge at ",
                 "; engineering at ", "; shuttle bay at ", "; corridor at ", "; turbolift at ");
 
@@ -139,7 +142,21 @@ class SandboxCoscoIntegrationTest {
         assertTrue(interior > 2_000, interior + " interior doors");
         assertEquals(interior, open, "every interior door is open and automatic");
         assertEquals(lockDoors.size(), airlockDoorsShut, "every airlock door is shut");
-        assertTrue(read.starved(ship).isEmpty(), "no engine or thruster is starved: " + read.starved(ship));
+        assertTrue(read.starved(ship).isEmpty(), "no engine or thruster is starved: " + starvation(ctx, ship));
+
+        // Her engineer opened every cross-tie: bus A and bus B run apart, each a network with generation,
+        // and every open tie stands alone.
+        List<ComponentRecord> ties = read.components(ship, PowerTypes.BREAKER);
+        assertTrue(ties.size() >= hull.layout().zones().size(), ties.size() + " cross-ties");
+        for (ComponentRecord tie : ties) {
+            assertTrue(!((PowerLinkExtension) tie.extension().orElseThrow()).closed(), "open: " + tie);
+        }
+        var power = ctx.systems().power().published(ship).orElseThrow();
+        List<dev.voidcraft.model.power.PowerNetworkAggregates> buses = power.aggregates().values().stream()
+                .filter(a -> a.nodeCount() > a.breakerCount()).toList();
+        assertEquals(2, buses.size(), "two buses: " + buses);
+        buses.forEach(bus -> assertTrue(bus.generationCapacity() > 0, "each bus has generation: " + bus));
+        assertEquals(ties.size(), power.aggregates().size() - 2, "every other network is one open cross-tie");
 
         // The production association fed every magazine from the tube the plan put it beside: the nearest.
         List<BlockCell> tubes = hull.systemBlocks(CoscoBlocks.Block.LAUNCHER).stream()
@@ -198,5 +215,27 @@ class SandboxCoscoIntegrationTest {
     private static boolean unlockedTo(ScenarioContext ctx, ShipKey ship, ComponentKey controller, AirlockSide side) {
         return lock(ctx, ship, controller).map(status -> status.phase() == AirlockPhase.UNLOCKED
                 && status.target() == side).orElse(false);
+    }
+
+    /** Why her starved actuators are starved: a few shares, and every network's flow. */
+    private static String starvation(ScenarioContext ctx, ShipKey ship) {
+        var starved = new ScenarioReadouts(ctx.systems()).starved(ship);
+        if (starved.isEmpty()) {
+            return "none";
+        }
+        StringBuilder out = new StringBuilder(starved.size() + " starved");
+        ctx.systems().allocation().last(ship).ifPresent(view -> {
+            Map<Object, Long> reasons = starved.stream().map(key -> view.attached().get(key))
+                    .collect(Collectors.groupingBy(share -> share == null ? "unattached" : share.reason(),
+                            Collectors.counting()));
+            out.append(", by reason ").append(reasons);
+            starved.stream().limit(5).forEach(key -> out.append("; ").append(key).append(' ')
+                    .append(view.attached().get(key)));
+            view.flows().values().stream().filter(flow -> flow.generation() + flow.consumption() > 0)
+                    .forEach(flow -> out.append("; ").append(flow));
+            out.append("; degrade ").append(view.degrade()).append(", isolated demand ")
+                    .append(view.isolatedDemand());
+        });
+        return out.toString();
     }
 }

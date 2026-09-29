@@ -419,6 +419,21 @@ public final class ScriptedCrew {
     }
 
     /**
+     * Engineering's breaker key: open or close one breaker — the throw {@code /voidcraftdev power breaker}
+     * makes, here through the station command a seated engineer sends.
+     *
+     * @param engineer the Engineering seat, holding its lease
+     * @param breaker the breaker
+     * @param closed whether to close it
+     * @return what the press came to
+     */
+    public CrewAction breaker(CrewSeat engineer, ComponentKey breaker, boolean closed) {
+        return submit(engineer, (closed ? "closed" : "opened") + " breaker component#" + breaker.value(),
+                StationCommandKinds.POWER_REQUEST_BREAKER, new CommandTarget.OnComponent(breaker),
+                new CommandPayload.BreakerPayload(closed));
+    }
+
+    /**
      * Engineering's reactor restart.
      *
      * @param engineer the Engineering seat
