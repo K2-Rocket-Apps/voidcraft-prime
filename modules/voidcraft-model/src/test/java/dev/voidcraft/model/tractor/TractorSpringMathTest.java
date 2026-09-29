@@ -221,6 +221,42 @@ class TractorSpringMathTest {
     }
 
     @Test
+    @DisplayName("the load is the spring's carried impulse less the momentum it bought: ȧ/(rω²) along the beam")
+    void momentumOverStiffness() {
+        // 2 m/s along a beam whose pair is a quarter as mobile as the worst axis: μ_ax = 4μ, so the momentum
+        // over k = μω² is 4μ·2/(μ·1) = 8 m·s.
+        assertEquals(8.0, TractorSpringMath.momentumOverStiffness(2.0, 0.25, BEHAVIOUR), 1e-12);
+        assertEquals(-2.0, TractorSpringMath.momentumOverStiffness(-2.0, 1.0, BEHAVIOUR), 1e-12);
+        assertEquals(0.0, TractorSpringMath.momentumOverStiffness(2.0, 0.0, BEHAVIOUR), 0.0);
+        assertEquals(0.0, TractorSpringMath.momentumOverStiffness(Double.NaN, 1.0, BEHAVIOUR), 0.0);
+    }
+
+    @Test
+    @DisplayName("the load integral takes up the spring's own axial ask, a + τȧ, so a lag the target is already"
+            + " closing is not a load")
+    void loadIntegralTakesUpTheSpringsAsk() {
+        double dt = TractorBehaviour.TICK_SECONDS;
+        double lead = 2.0 * BEHAVIOUR.dampingRatio() / BEHAVIOUR.omega();
+        // A reel's steady tracking lag: 2 m behind a rest point moving in at 1 m/s, the target following at
+        // the same 1 m/s — the spring asks nothing (k·2 − c·1 = 0), and nothing is taken up.
+        assertEquals(2.0, lead, 1e-12, "τ = c/k = 2ζ/ω for the shipped spring");
+        assertEquals(0.0, TractorSpringMath.loadIntegralStep(0.0, 2.0, -1.0, BEHAVIOUR), 1e-12);
+        // Standing still 3 m out, held back by something: the whole error is taken up, as the 3-arg step does.
+        assertEquals(3.0 * dt, TractorSpringMath.loadIntegralStep(0.0, 3.0, 0.0, BEHAVIOUR), 1e-12);
+        assertEquals(TractorSpringMath.loadIntegralStep(0.5, 3.0, BEHAVIOUR),
+                TractorSpringMath.loadIntegralStep(0.5, 3.0, 0.0, BEHAVIOUR), 0.0);
+        // Drawing away at 0.5 m/s: the spring asks more than the error alone, and that is taken up.
+        assertEquals(1.0 + (3.0 + lead * 0.5) * dt, TractorSpringMath.loadIntegralStep(1.0, 3.0, 0.5, BEHAVIOUR),
+                1e-12);
+        // Closing faster than the spring would bring it in: the ask has turned, and what was taken up unwinds.
+        assertEquals(1.0 + (3.0 - lead * 2.5) * dt, TractorSpringMath.loadIntegralStep(1.0, 3.0, -2.5, BEHAVIOUR),
+                1e-12);
+        // Inside the deadband the speed changes nothing: it only leaks.
+        assertEquals(TractorSpringMath.loadIntegralStep(4.0, 0.1, BEHAVIOUR),
+                TractorSpringMath.loadIntegralStep(4.0, 0.1, -3.0, BEHAVIOUR), 0.0);
+    }
+
+    @Test
     @DisplayName("the load integral pulls along the beam only, adds to the spring, and is carried in the result")
     void theLoadIntegralPullsAlongTheBeam() {
         TractorSpringMath.Body source = TractorBodies.still(SOURCE, 1e4, CELL, TractorBodies.diagonal(1e5));

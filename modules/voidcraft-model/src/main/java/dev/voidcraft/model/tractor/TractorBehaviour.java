@@ -25,7 +25,7 @@ package dev.voidcraft.model.tractor;
  * @param dampingRatio ζ of the spring; one is critically damped
  * @param loadIntegralPerSecondCubed κ of the load integral along the beam (ADR-0072 D13): how fast the
  *     beam takes up a steady load it is holding against, per second cubed, on the spring's own
- *     effective mass; zero is the bare spring
+ *     effective mass times the pair's mobility ratio along the beam; zero is the bare spring
  * @param loadDeadbandMetres how far along the beam the target may stand from its rest point before the
  *     load integral takes up anything
  * @param loadLeakPerSecond how fast the load integral lets go, per second, once the target stands within
@@ -106,9 +106,13 @@ public record TractorBehaviour(
      * damage, trip: past 800 an emitter holding its full force loses a health point a tick for the
      * dozen ticks it takes to reach its 900 trip, which is what holding on too long costs.
      *
-     * <p>The load integral (κ = 0.2 s⁻³, a 0.25 m deadband, a 1/s leak inside it) is ADR-0072 D13's:
+     * <p>The load integral (κ = 0.4 s⁻³, a 0.25 m deadband, a 1/s leak inside it) is ADR-0072 D13's:
      * without it a grounded hull whose static friction exceeds what the spring asks at the reel's whole
-     * travel, {@code μω²·(ℓ − standoff)}, is never moved at all, whatever the emitter is rated for.
+     * travel, {@code μω²·(ℓ − standoff)}, is never moved at all, whatever the emitter is rated for. Its
+     * gain is {@code μκr} (the D13 correction), which keeps its loop stable at every mobility ratio
+     * {@code r} and makes the take-up {@code r} times slower along a mobile direction; κ was 0.2 before the
+     * correction and is 0.4 after it, so the Tow scenario's Drone (r ≈ 0.4 on the Tug's stern beam) is
+     * taken up in about half the time 0.2 would now take.
      */
     public static final TractorBehaviour DEFAULT = new TractorBehaviour(
             40, 200,
@@ -116,7 +120,7 @@ public record TractorBehaviour(
             12.0, 2.0,
             20.0,
             1.0, 1.0,
-            0.2, 0.25, 1.0,
+            0.4, 0.25, 1.0,
             1.0, 4.0,
             20,
             0.5, 0.4, 1.1, 0.9,
@@ -140,9 +144,13 @@ public record TractorBehaviour(
         requirePositive(naturalFrequencyRadiansPerSecond, "naturalFrequencyRadiansPerSecond");
         requirePositive(dampingRatio, "dampingRatio");
         requireNonNegative(loadIntegralPerSecondCubed, "loadIntegralPerSecondCubed");
-        // Routh-Hurwitz for s^3 + 2ζωr·s^2 + ω²r·s + κr, the load integral's closed loop along the beam,
-        // where r <= 1 is the spring's effective mass over the moving body's: stable while κ < 2ζω³r.
-        // TractorStabilityTest proves the shipped κ down to r = 1/4, a pull at the tip of a long hull.
+        // The load integral's closed loop along the beam (TractorSpringMath) is
+        // (s² + 2ζωr·s + ω²r)(s + κr/ω²), with r = μ·(w_S + w_T) along the beam — any positive value, near one
+        // along the worst axis and far below it at a boom's tip: the bare spring and one observer pole, stable
+        // at any κ in continuous time. Before the D13 correction it was s³ + 2ζωr·s² + ω²r·s + κr, stable only
+        // while κ < 2ζω³r. This bound is kept as the margin the discrete cadence and a hull the ground holds
+        // still (counted in r, not moving: the observer's momentum term then misjudges it) spend;
+        // TractorStabilityTest runs κ near it.
         if (!(loadIntegralPerSecondCubed < 0.5 * dampingRatio * Math.pow(naturalFrequencyRadiansPerSecond, 3))) {
             throw new IllegalArgumentException("loadIntegralPerSecondCubed must stay below ζω³/2, got "
                     + loadIntegralPerSecondCubed);

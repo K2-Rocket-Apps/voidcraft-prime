@@ -30,8 +30,13 @@ import java.util.Objects;
  * {@code μ = 1/(w_S + w_T)} with {@code w = 1/m + (r×n)·I⁻¹(r×n)}, taken at the least favourable of
  * the three world axes. A point off the centre of mass is lighter than the hull it belongs to — a push
  * there turns the hull as well as moving it — and a gain computed from the hull masses would be
- * over-stiff exactly there. With μ, the relative motion of the two points along any axis is a
- * critically damped oscillator at no more than ω.
+ * over-stiff exactly there. Along a direction {@code n} the two points' relative motion is
+ * {@code ẍ = −r(ω²x + 2ζωẋ)} with {@code r = μ·(w_S(n) + w_T(n))}: a natural frequency {@code ω√r} and a
+ * damping ratio {@code ζ√r}. Along the least favourable world axis {@code r = 1} and the pair is critically
+ * damped at ω; along a more mobile direction {@code r} is smaller and the motion is softer and
+ * <em>under</em>damped (a boom's tip, a dense core, one hull held by the ground); and because μ is taken
+ * over the world axes only, {@code r} can exceed one slightly along a diagonal. Every case is stable — a
+ * damped oscillator is, at any positive {@code r} — which {@code TractorStabilityTest} sweeps.
  *
  * <p><b>Both ships.</b> The target receives {@code F_w} at {@code A}, the source {@code −F_w} at
  * {@code E}, each through {@link Wrench#fromForceAt} on its own model axes about its own centre of
@@ -46,21 +51,47 @@ import java.util.Objects;
  * hull's static friction, a thrusting target) leaves it a steady error of load / k. A grounded hull
  * whose friction exceeds what the spring asks at the reel's whole travel is therefore never moved,
  * however strong the emitter. {@link #solve(Body, Body, Link, double, double, TractorBehaviour)}
- * carries a load integral {@code z} (metre-seconds) of that axial error from tick to tick, as a winch
- * takes up a load on its line:
+ * takes up the load it is holding against along the beam's own axis, as a winch takes up a load on its
+ * line. It carries one number from tick to tick, {@code w} (metre-seconds), and takes up {@code z}:
  *
  * <pre>
  *   a      = e · u_w                       the axial error, metres
- *   z      = 0            if |a| > d and a·z < 0    it never pushes a target past its rest point
- *   z     += a·Δt         while |a| > d             Δt is one Voidcraft tick
- *   z     ·= exp(−λ·Δt)   while |a| ≤ d             it lets go once the target is in place
- *   |μκz| ≤ the force cap                           anti-windup
- *   F_w    = clamp(−(k·e + c·v_rel) − μκz·u_w)      within the same cap as the bare spring
+ *   ȧ      = v_rel · u_w                   how fast it grows, m/s
+ *   p      = ȧ / (rω²)                     the pair's momentum along the beam over k, metre-seconds
+ *   z      = w + p                         the load: the spring's impulse less the momentum it bought
+ *   z      = 0              if |a| > d and a·z < 0    it never pushes a target past its rest point
+ *   z     += (a + τ·ȧ)·Δt   while |a| > d             the spring's ask over k; τ = c/k = 2ζ/ω; Δt a tick
+ *   z     ·= exp(−λ·Δt)     while |a| ≤ d             it lets go once the target is in place
+ *   |μκr·z| ≤ the force cap                           anti-windup
+ *   w      = z − p                         carried to the next tick
+ *   F_w    = clamp(−(k·e + c·v_rel) − μκr·z·u_w)      within the same cap as the bare spring
  * </pre>
  *
  * <p>Outside the deadband the whole error is taken up, not its excess over the deadband: a grounded
  * target creeping in on a load that only matches its friction would otherwise stop just short of the
  * deadband with the beam holding its full friction for ever, never letting go, and heating.
+ *
+ * <p><b>The integral's gain is scaled by {@code r} along the beam</b> (the D13 correction). With the gain
+ * {@code μκ} alone the loop along the beam is {@code s³ + 2ζωr·s² + ω²r·s + κr}, stable only while
+ * {@code κ < 2ζω³r}: below {@code r ≈ 0.1} at the κ it shipped with (0.2) it grows without bound — a tug
+ * with a long boom, or a hull held by the ground, swings wider every cycle until the beam overstrains. With the gain
+ * {@code μκr} and the bare error it would be {@code s³ + 2ζωr·s² + ω²r·s + κr²}, Routh-stable for
+ * {@code κ < 2ζω³} at every {@code r}; with the observer below it is stable at any κ. {@code r} is taken
+ * along the beam itself, so it is exact for the axis the integral acts on: at most one along a world axis
+ * (one along the worst, which set μ), and a little more along a diagonal.
+ *
+ * <p><b>Only a load is taken up, not the target's own motion.</b> D13 first integrated the bare axial
+ * error, which took up the reel's tracking lag and every approach's error as if they were loads and made
+ * every free-space pull overshoot its standoff. What is carried now is the spring's own impulse along the
+ * beam over its stiffness, {@code w = ∫(a + τȧ)dt}, and the load is what that impulse did not buy in
+ * momentum, {@code z = w + μ_ax·ȧ/k} with {@code μ_ax = μ/r} the pair's effective mass along the beam: a
+ * disturbance observer on the balance {@code μ_ax·ä = F_spring + F_load + F_other}. With nothing else
+ * pushing, {@code z} stays where it is — a reel's lag and a target's approach take up nothing — and only a
+ * force the target does not answer with motion (a grounded hull's friction, a runner's engines) is taken
+ * up, at the rate {@code κr/ω²}. The loop along the beam factors exactly into the bare spring and that
+ * one real pole: {@code (s² + 2ζωr·s + ω²r)(s + κr/ω²)}, stable at every {@code κ} and {@code r} in
+ * continuous time; {@link TractorBehaviour}'s bound on κ is kept as the margin the discrete cadence and
+ * a hull the ground holds still spend.
  *
  * <p>Across the beam the hold is the spring alone, as before: a held target still sags under gravity
  * (ADR-0072 D2 has no gravity feed-forward), unless the beam itself points up. Strain is unchanged: it is
@@ -175,10 +206,12 @@ public final class TractorSpringMath {
      * @param torque the capped damping torque on the target, world axes
      * @param onSource the source's wrench, its own model axes about its own centre of mass
      * @param onTarget the target's wrench, its own model axes about its own centre of mass
-     * @param loadIntegral {@code z} after this tick, metre-seconds: the state the caller carries to the
-     *     next solve; zero when no load integral was asked for
-     * @param loadForce the load integral's force on the target, world axes, added to the spring's
-     *     {@code unclampedForce} before the cap: {@code force = clamp(unclampedForce + loadForce)}
+     * @param loadIntegral {@code w} after this tick, metre-seconds: the spring's impulse along the beam over
+     *     its stiffness, the state the caller carries to the next solve; zero when no load integral was
+     *     asked for
+     * @param loadForce the load taken up, as a force on the target, world axes, added to the spring's
+     *     {@code unclampedForce} before the cap: {@code force = clamp(unclampedForce + loadForce)}; its
+     *     magnitude is {@code μκr·z}, {@code z = w + ȧ/(rω²)}
      * @param finite false when any input or output was not a finite number
      */
     public record Result(
@@ -362,12 +395,12 @@ public final class TractorSpringMath {
     /**
      * Solves one link for one tick with its load integral (ADR-0072 D13): the spring, plus the load it
      * has taken up along the beam, carried from the last tick in {@code loadIntegral} and advanced by
-     * this tick's axial error. The caller keeps {@link Result#loadIntegral()} for the next tick.
+     * this tick's axial ask. The caller keeps {@link Result#loadIntegral()} for the next tick.
      *
      * @param source the source ship's pinned body
      * @param target the target ship's pinned body
      * @param link what the link holds
-     * @param loadIntegral {@code z} carried from the last tick, metre-seconds; zero at a latch
+     * @param loadIntegral {@code w} carried from the last tick, metre-seconds; zero at a latch
      * @param forceCap the derated cap from {@link #forceCap}, newtons
      * @param behaviour the shared behaviour
      * @return the result; {@link Result#finite()} is false if anything was not a number
@@ -378,9 +411,45 @@ public final class TractorSpringMath {
     }
 
     /**
-     * One tick of the load integral before its anti-windup clamp: outside the deadband the axial error
-     * accumulates — from zero, if what was taken up would push the target the wrong way — and within the
-     * deadband what was taken up leaks away.
+     * How mobile the pair is along one direction, relative to the worst world axis the gains were set on:
+     * {@code r = μ·(w_S(n) + w_T(n))}. The relative motion along {@code n} is {@code ẍ = −r·(F/μ)}; the load
+     * integral's gain is scaled by it so its loop stays stable however small it is.
+     *
+     * @param source the source body
+     * @param emitter the source's attachment point, its model space
+     * @param target the target body
+     * @param attachment the target's attachment point, its model space
+     * @param direction the world direction, any non-zero length
+     * @param effectiveMass μ, from {@link #effectiveMass}
+     * @return {@code r}, positive
+     */
+    public static double mobilityRatio(Body source, ModelPoint emitter, Body target, ModelPoint attachment,
+            WorldVector direction, double effectiveMass) {
+        return effectiveMass
+                * (pointMobility(source, emitter, direction) + pointMobility(target, attachment, direction));
+    }
+
+    /**
+     * The pair's momentum along the beam over the spring's stiffness, {@code μ_ax·ȧ/k = ȧ/(rω²)}: what a
+     * solve adds to the carried {@code w} to find the load {@code z} it holds, and takes away again after
+     * the step. Zero for a ratio that is not a positive number.
+     *
+     * @param axialRate {@code ȧ = v_rel · u_w}, m/s
+     * @param ratio {@code r} along the beam, from {@link #mobilityRatio}
+     * @param behaviour the shared behaviour
+     * @return metre-seconds
+     */
+    public static double momentumOverStiffness(double axialRate, double ratio, TractorBehaviour behaviour) {
+        Objects.requireNonNull(behaviour, "behaviour");
+        if (!(ratio > 0.0) || !Double.isFinite(ratio) || !Double.isFinite(axialRate)) {
+            return 0.0;
+        }
+        return axialRate / (ratio * behaviour.omega() * behaviour.omega());
+    }
+
+    /**
+     * One tick of the load integral before its anti-windup clamp, for a target standing still against the
+     * beam: {@link #loadIntegralStep(double, double, double, TractorBehaviour)} with no axial speed.
      *
      * @param loadIntegral {@code z}, metre-seconds
      * @param axialError {@code e · u_w}, metres; positive when the target stands beyond its rest point
@@ -388,12 +457,30 @@ public final class TractorSpringMath {
      * @return the next {@code z}
      */
     public static double loadIntegralStep(double loadIntegral, double axialError, TractorBehaviour behaviour) {
+        return loadIntegralStep(loadIntegral, axialError, 0.0, behaviour);
+    }
+
+    /**
+     * One tick of the load taken up, {@code z}, before its anti-windup clamp: outside the deadband the
+     * spring's axial ask over its stiffness, {@code a + τ·ȧ} with {@code τ = 2ζ/ω}, accumulates — from zero,
+     * if what was taken up would push the target the wrong way — and within the deadband what was taken up
+     * leaks away. A solve advances {@code w + ȧ/(rω²)} with it ({@link #momentumOverStiffness}).
+     *
+     * @param loadIntegral {@code z}, metre-seconds
+     * @param axialError {@code a = e · u_w}, metres; positive when the target stands beyond its rest point
+     * @param axialRate {@code ȧ = v_rel · u_w}, m/s; positive while the target draws away from its rest point
+     * @param behaviour the shared behaviour
+     * @return the next {@code z}
+     */
+    public static double loadIntegralStep(double loadIntegral, double axialError, double axialRate,
+            TractorBehaviour behaviour) {
         Objects.requireNonNull(behaviour, "behaviour");
         if (Math.abs(axialError) <= behaviour.loadDeadbandMetres()) {
             return loadIntegral * Math.exp(-behaviour.loadLeakPerSecond() * TractorBehaviour.TICK_SECONDS);
         }
         double carried = axialError * loadIntegral < 0.0 ? 0.0 : loadIntegral;
-        return carried + axialError * TractorBehaviour.TICK_SECONDS;
+        double lead = 2.0 * behaviour.dampingRatio() / behaviour.omega();
+        return carried + (axialError + lead * axialRate) * TractorBehaviour.TICK_SECONDS;
     }
 
     private static Result solve(Body source, Body target, Link link, boolean integrate, double loadIntegral,
@@ -428,21 +515,33 @@ public final class TractorSpringMath {
         double damping = 2.0 * behaviour.dampingRatio() * mu * omega;
         double cap = Math.min(Math.max(0.0, forceCap),
                 accelerationCap(behaviour, source.mass().massKg(), target.mass().massKg()));
-        // The load integral, along the beam's own axis only (D13); zero for the bare spring.
+        // The load taken up along the beam's own axis only (D13); zero for the bare spring. Its gain is μκr,
+        // with r the pair's mobility along the beam over the worst axis's, and the load is the spring's
+        // carried impulse less the momentum it bought (see the class comment).
         double nextIntegral = 0.0;
         double lx = 0.0;
         double ly = 0.0;
         double lz = 0.0;
-        double gain = mu * behaviour.loadIntegralPerSecondCubed();
-        boolean loaded = integrate && finite(mu) && Double.isFinite(loadIntegral) && gain > 0.0;
+        WorldVector axis = source.frame().toWorld(link.holdDirection());
+        double ratio = 0.0;
+        double gain = 0.0;
+        if (integrate && finite(mu)) {
+            ratio = mobilityRatio(source, link.emitter(), target, link.attachment(), axis, mu);
+            gain = mu * behaviour.loadIntegralPerSecondCubed() * ratio;
+        }
+        boolean loaded = integrate && finite(mu) && Double.isFinite(loadIntegral) && Double.isFinite(gain)
+                && gain > 0.0;
         if (loaded) {
-            WorldVector axis = source.frame().toWorld(link.holdDirection());
-            nextIntegral = loadIntegralStep(loadIntegral, error.dot(axis), behaviour);
+            double axial = error.dot(axis);
+            double rate = relative.dot(axis);
+            double momentum = momentumOverStiffness(rate, ratio, behaviour);
+            double load = loadIntegralStep(loadIntegral + momentum, axial, rate, behaviour);
             double limit = cap / gain;
-            nextIntegral = Math.max(-limit, Math.min(limit, nextIntegral));
-            lx = gain * nextIntegral * axis.x();
-            ly = gain * nextIntegral * axis.y();
-            lz = gain * nextIntegral * axis.z();
+            load = Math.max(-limit, Math.min(limit, load));
+            nextIntegral = load - momentum;
+            lx = gain * load * axis.x();
+            ly = gain * load * axis.y();
+            lz = gain * load * axis.z();
         }
         // In doubles first, for the same reason: an overflowed gain times error must be reported, not thrown.
         double ux = -stiffness * error.x() - damping * relative.x();

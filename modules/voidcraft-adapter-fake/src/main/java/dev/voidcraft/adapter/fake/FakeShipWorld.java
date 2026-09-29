@@ -583,11 +583,15 @@ public final class FakeShipWorld {
      * <p>{@link #linearDamping} is a viscous stand-in: any force, however small, moves a hull through
      * it. The engine's contact is not like that, and a force that never exceeds a grounded hull's
      * static friction moves it not at all — which is the difference between the in-process tow and
-     * the first live one (ADR-0072 D13). The coefficient is the pair's combined one: the physics engine
-     * under Valkyrien Skies averages the two blocks' own ({@code vs_mass}: stone 0.6, packed ice
-     * 0.02). The fake has no terrain, so "the ground" is wherever each hull stands; the friction is
-     * taken from the full weight, whatever the force's vertical part. Off (zero) by default. Only
-     * meaningful with {@link #integratePublishedWrenches}.
+     * the first live one (ADR-0072 D13). The coefficient stands for the pair's combined one; which rule
+     * the engine under Valkyrien Skies combines the two blocks' own with ({@code vs_mass}: stone 0.6,
+     * packed ice 0.02) has not been measured — ADR-0001 records {@code KRUNCH_CLASSIC} as the default
+     * backend the live runs use — and the callers take the mean. These are the fake's assumptions, not
+     * the engine's measured contact: one coefficient for static and kinetic friction alike, and the
+     * attitude held outright (the angular velocity is zeroed every step). The fake has no terrain, so
+     * "the ground" is wherever each hull stands; the friction is taken from the full weight, whatever
+     * the force's vertical part. Off (zero) by default. Only meaningful with
+     * {@link #integratePublishedWrenches}.
      *
      * @param coefficient the combined friction coefficient, non-negative
      * @param gravity the hull's weight per kilogram, m/s², positive
