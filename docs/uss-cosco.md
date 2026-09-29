@@ -19,7 +19,7 @@ named at the end hold her to it.
 |---|---|
 | Size | **266 × 156 × 523** blocks (hull-relative x −133..132, y 1..156, z −172..350; her bow is +z) |
 | Blocks | **1,180,202**, in 1,334 occupied sections |
-| Mass | 1.198 × 10⁹ kg, weighed as Valkyrien Skies 2.4.11 weighs each block (1,000 kg a Voidcraft block) |
+| Mass | 1.195 × 10⁹ kg, weighed as Valkyrien Skies 2.4.11 weighs each block (1,000 kg a Voidcraft block) |
 | Centre of mass | (−0.1, 101.4, 120.8), hull-relative: under the saucer, far forward of and above the keel |
 | Plan | 29 decks, 2,310 rooms, 30 pressure zones, 11 stairwells, 8 airlocks, 15 turbolift banks |
 | Components | **28,375** discovered from her blocks, 23,314 of them conduit |
@@ -105,6 +105,14 @@ inertia (`CoscoPropulsionTest`):
 | Pitch / yaw / roll | 0.069 / 0.0065 / 0.127 rad/s² |
 
 Yaw is her weakest axis by an order of magnitude: a ship 523 m long and 266 m wide turns slowly.
+`CoscoTickCostTest` flies the built ship in-process through the production Helm, allocator and power
+solve. It lifts her, stops her and holds Yaw Left for 200 ticks. The allocator saturates at
+1.55 × 10¹¹ N·m against her 2.32 × 10¹³ kg·m² about the vertical axis: 0.0067 rad/s², as in the
+table.
+
+**She coasts.** A capital hull flies without Valkyrien Skies' drag (ADR-0082), so nothing slows her but
+her own thrusters. ALL STOP centres the stick and keeps her weight carried, but it does not brake her.
+Emergency Stop does: it arms damping, or station-keeping when hover was armed. So does the autopilot.
 
 ## Commanding her: `scenario sandbox ship cosco`
 
@@ -160,6 +168,22 @@ plan), discovery 37 s, the mirror and both topologies 30 s (compartments 7,327 r
 automatic in 5,562 presses. Her plan took 11–18 s of one core. These are in-process times: they say
 nothing about a live server's tick, which is what ADR-0069 D6 still has to measure.
 
+**Her tick, in-process.** `CoscoTickCostTest` (capital) builds her to RUNNING and warms up for 200 idle
+ticks. It then times every stage of the harness's `VoidcraftBootstrap`-ordered tick for 400 idle ticks,
+with a stack sampler running, and writes `build/reports/cosco/tick-cost.csv`. Measured on the 4-CPU VM
+with other builds running:
+
+| | Whole Voidcraft tick, idle | P5 power solve | P5 reactor thermal |
+|---|---|---|---|
+| c64e33f (before) | p50 27.8 ms, p95 71.7 ms | 15.3 ms p50 | 15.9 ms p50 |
+| bf6ff21 | p50 6.5 ms, p95 14.2 ms | 2.6 ms p50 | 0.17 ms p50 |
+
+Flying (a held yaw), the whole tick is 8.7 ms p50 and 13.4 ms p95. The power solve reads an index built
+once per published topology (`PowerAllocator.Index`). Reactor thermal reads the same index instead of
+walking her grid three times a tick. Weapons and point defense no longer rewrite every mount every
+tick. And the transient loads — shields, weapons, doors, pumps — are found from the tick's own
+reservations rather than by walking all 2,749 doors.
+
 Then she is yours until `/voidcraftdev scenario stop`, which removes both ships, the pads, the pylons,
 the force-loads and the claims. The keeper minds all eight airlocks: walk onto any boarding pad and
 that lock cycles you in; step into the lock and it cycles you through.
@@ -170,7 +194,11 @@ She has not yet been run on a live server; these are the commands a live run sho
 needs heap for a million-block ship (ADR-0069 measured 2.6 GB for the 1M probe; give it 6 GB), and
 Valkyrien Skies' `shipLoadDistance` (128 m by default) is shorter than she is — raise it in the server's
 Valkyrien Skies config, as `scripts/combat-scenario-smoke.sh` does, or her far end unloads. The mod
-never edits Valkyrien Skies' configuration.
+never edits Valkyrien Skies' configuration. It does ticket every chunk Valkyrien Skies' physics counts
+for her: each of her shipyard chunks, always, and, while she moves, the world chunks she will cross in
+the next three seconds. Without those tickets she froze 1.1 km out, still under thrust, when the
+players were farther from her centre of mass than that distance. See the Issue #279 amendment to
+ADR-0030; `-Dvoidcraft.vs.worldResidency=false` turns the world half off for a comparison.
 
 ```
 # run/config/valkyrienskies/vs-core-server.toml: shipLoadDistance = 640.0, shipUnloadDistance = 720.0
@@ -209,6 +237,7 @@ blocks):
 | `CoscoZonesTest` | every pressure zone has life support standing in its air |
 | `CoscoWalkabilityTest` | a player walks from every airlock to every room, console and lift pad without turbolifts |
 | `CoscoSystemsReservationTest` | every reserved cell holds its system block; two bridges of seven consoles; the warp core |
+| `CoscoBlockEntityBudgetTest` | no vanilla block of hers ticks on either side or has a block-entity renderer, except the bridges' ready-room lecterns; her Voidcraft block entities within their caps; prints the total (9,165: 8,894 barrels, 208 lift pads, 48 viewscreen panels, 14 consoles, 1 lectern) |
 | `CoscoComponentTypesTest` | what the sandbox waits for is exactly what production discovery authors from her |
 | `CoscoPowerTest` | one network; every powered block and door leaf touches it; every load at once, nothing shed |
 | `CoscoPropulsionTest` | the table under "Flying her" |
@@ -219,7 +248,10 @@ blocks):
 
 In its own task, `./gradlew capitalScenarioTest` (4 GB heap, `@Tag("capital")`):
 `SandboxCoscoIntegrationTest` runs `scenario sandbox ship cosco` end to end in-process, at her full
-size.
+size. `SandboxCoscoSlowStreamTest` builds her one plan a tick, with the compartment worker 30 ticks
+behind. Half way through, the server keeps ticking without the scenario until her half-built
+topology is clean, and every interior door must still open and every room hold air. `CoscoTickCostTest`
+is the tick measurement above.
 
 ## What she does not have yet
 

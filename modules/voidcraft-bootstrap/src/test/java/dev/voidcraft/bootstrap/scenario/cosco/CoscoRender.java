@@ -74,7 +74,6 @@ final class CoscoRender {
         COLOURS.put(CoscoBlocks.Block.RED_CARPET, 0xA02828);
         COLOURS.put(CoscoBlocks.Block.GRAY_CARPET, 0x4A4E54);
         COLOURS.put(CoscoBlocks.Block.BLUE_CARPET, 0x34448C);
-        COLOURS.put(CoscoBlocks.Block.CHEST, 0xA07030);
         COLOURS.put(CoscoBlocks.Block.BARREL, 0x80582C);
         COLOURS.put(CoscoBlocks.Block.BOOKSHELF, 0x8A6A40);
         COLOURS.put(CoscoBlocks.Block.WHITE_WOOL, 0xF0F0F0);

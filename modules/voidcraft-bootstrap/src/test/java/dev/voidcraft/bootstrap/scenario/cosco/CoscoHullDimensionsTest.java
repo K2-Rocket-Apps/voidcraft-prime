@@ -94,7 +94,7 @@ class CoscoHullDimensionsTest {
         for (CoscoBlocks.Block needed : List.of(CoscoBlocks.Block.HULL_PLATE, CoscoBlocks.Block.ARMOUR,
                 CoscoBlocks.Block.SPALL_LINER, CoscoBlocks.Block.BULKHEAD, CoscoBlocks.Block.BLAST_DOOR,
                 CoscoBlocks.Block.PRESSURE_DOOR, CoscoBlocks.Block.VIEWPORT, CoscoBlocks.Block.MARKING,
-                CoscoBlocks.Block.QUARTZ_STAIRS, CoscoBlocks.Block.CHEST)) {
+                CoscoBlocks.Block.QUARTZ_STAIRS, CoscoBlocks.Block.BARREL)) {
             assertTrue(counts.getOrDefault(needed, 0L) > 0, "she has " + needed);
         }
     }

@@ -69,10 +69,13 @@ existing live run therefore still measures what it measured before.
 
 ## Consequences
 
-- **A capital hull coasts.** Nothing slows it but its own thrusters. The Helm's All Stop only centres
-  the stick (`HelmManeuvers.ALL_STOP`: "the hull coasts; it does not brake"). On the live run she coasted
-  from one maneuver into the next and 1.1 km out of the arena. Emergency Stop, and the autopilot's
-  HOLD, are what bring her to rest.
+- **A capital hull coasts.** Nothing slows it but its own thrusters. The Helm's ALL STOP only
+  centres the stick: her weight stays carried, but no damping is armed, so she keeps the velocity she
+  had. The live Cosco tour found this when she coasted 1.1 km out of her arena between maneuvers.
+  Emergency Stop and the autopilot's braking are what bring her to rest: Emergency Stop zeroes the
+  stick and arms damping, or station-keeping when hover was armed (`HelmIntent.emergencyStopped`). The
+  tour now brakes with it. Whether ALL STOP should arm damping on a drag-free hull is a Helm change this
+  record does not make.
 - **Stated limit: the event queue.** A disabled controller still queues an event for every block
   change on its ship, and it drains that queue only while enabled. The queue therefore holds about
   the whole hull once for a hull disabled as it streams in: the Cosco's 1.18 million events, tens of
@@ -81,7 +84,11 @@ existing live run therefore still measures what it measured before.
 - **Not solved here.** Valkyrien Skies' physics thread was one cost, and the server thread had
   others. The dumps also show:
   - Voidcraft's P5 power allocation re-solving the Cosco's single 49,508-node network every tick
-    (`PowerAllocator.solve`);
+    (`PowerAllocator.solve`). Since then it solves against an index built once per published
+    topology (`PowerAllocator.Index`), and reactor thermal, weapons and point defense stopped walking
+    or rewriting her whole grid every tick. `CoscoTickCostTest` measures an idle, RUNNING Cosco
+    in-process at 6.5 ms p50 and 14.2 ms p95 for the whole Voidcraft tick, down from 27.8 ms and
+    71.7 ms (see `docs/uss-cosco.md`);
   - compartment snapshots;
   - vanilla chunk ticking over the scenario's roughly 880 force-loaded arena chunks, through Valkyrien
     Skies' `anyPlayerCloseEnoughForSpawning` mixin.

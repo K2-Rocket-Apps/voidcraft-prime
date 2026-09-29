@@ -225,7 +225,7 @@ public final class CoscoRooms {
         put(b, -1, 0, 0, CoscoBlocks.Block.QUARTZ_SLAB);
         put(b, -3, 0, -3, CoscoBlocks.Block.POTTED_AZALEA);
         put(b, -3, 0, 3, CoscoBlocks.Block.POTTED_FERN);
-        put(b, 0, 0, -3, CoscoBlocks.Block.JUKEBOX);
+        put(b, 0, 0, -3, CoscoBlocks.Block.NOTE_BLOCK);
         for (int z = -2; z <= 2; z++) {
             put(b, -2, 0, z, CoscoBlocks.Block.CYAN_CARPET);
         }
@@ -248,12 +248,12 @@ public final class CoscoRooms {
             for (int z = -2; z <= 2; z++) {
                 put(b, x, 0, z, CoscoBlocks.Block.SMOOTH_QUARTZ);
             }
-            put(b, x, 1, -2, CoscoBlocks.Block.BREWING_STAND);
+            put(b, x, 1, -2, CoscoBlocks.Block.FLOWER_POT);
             put(b, x, 1, 2, CoscoBlocks.Block.POTTED_FERN);
             put(b, x + 1, 0, 0, CoscoBlocks.Block.QUARTZ_STAIRS, BlockFacing.EAST);
             put(b, x + 1, 0, -1, CoscoBlocks.Block.QUARTZ_STAIRS, BlockFacing.EAST);
         }
-        put(b, -4, 0, 3, CoscoBlocks.Block.LECTERN, BlockFacing.EAST);
+        put(b, -4, 0, 3, CoscoBlocks.Block.CARTOGRAPHY_TABLE);
         put(b, -1, 0, 3, CoscoBlocks.Block.CARTOGRAPHY_TABLE);
         return b;
     }
@@ -263,7 +263,7 @@ public final class CoscoRooms {
         for (int z = -1; z <= 1; z++) {
             put(b, -1, 0, z, CoscoBlocks.Block.SMOOTH_QUARTZ);
         }
-        put(b, -1, 1, -1, CoscoBlocks.Block.BREWING_STAND);
+        put(b, -1, 1, -1, CoscoBlocks.Block.FLOWER_POT);
         put(b, 0, 0, 0, CoscoBlocks.Block.QUARTZ_STAIRS, BlockFacing.EAST);
         return b;
     }
@@ -276,7 +276,7 @@ public final class CoscoRooms {
             put(b, -3, 0, z, CoscoBlocks.Block.WHITE_WOOL);
             put(b, -3, 1, z, CoscoBlocks.Block.LIGHT_BLUE_CARPET);
             put(b, -4, 0, z + 1, CoscoBlocks.Block.WHITE_CONCRETE);
-            put(b, -4, 1, z + 1, CoscoBlocks.Block.BREWING_STAND);
+            put(b, -4, 1, z + 1, CoscoBlocks.Block.POTTED_AZALEA);
         }
         put(b, -1, 0, -3, CoscoBlocks.Block.SMOOTH_QUARTZ);
         put(b, -1, 0, -2, CoscoBlocks.Block.SMOOTH_QUARTZ);
@@ -322,9 +322,8 @@ public final class CoscoRooms {
         for (int row = 0; row < 2; row++) {
             int x = -1 - 3 * row;
             for (int z = -2; z <= 2; z++) {
-                put(b, x, 0, z, CoscoBlocks.Block.CHEST, BlockFacing.EAST);
-                put(b, x, 1, z, z == 0 ? CoscoBlocks.Block.CHEST : CoscoBlocks.Block.BARREL,
-                        z == 0 ? BlockFacing.EAST : null);
+                put(b, x, 0, z, CoscoBlocks.Block.BARREL, BlockFacing.EAST);
+                put(b, x, 1, z, CoscoBlocks.Block.BARREL, z == 0 ? BlockFacing.EAST : null);
             }
         }
         return b;
@@ -336,12 +335,12 @@ public final class CoscoRooms {
         put(b, -4, 0, -1, CoscoBlocks.Block.CRAFTING_TABLE);
         put(b, -4, 0, 0, CoscoBlocks.Block.GRINDSTONE);
         put(b, -4, 0, 1, CoscoBlocks.Block.IRON_BLOCK);
-        put(b, -4, 0, 2, CoscoBlocks.Block.CHEST, BlockFacing.EAST);
+        put(b, -4, 0, 2, CoscoBlocks.Block.BARREL, BlockFacing.EAST);
         put(b, -1, 0, -2, CoscoBlocks.Block.POLISHED_ANDESITE);
         put(b, -1, 0, -1, CoscoBlocks.Block.POLISHED_ANDESITE);
         put(b, -1, 1, -1, CoscoBlocks.Block.CRAFTING_TABLE);
         put(b, 0, 0, -1, CoscoBlocks.Block.QUARTZ_STAIRS, BlockFacing.EAST);
-        put(b, -1, 0, 2, CoscoBlocks.Block.CHEST, BlockFacing.EAST);
+        put(b, -1, 0, 2, CoscoBlocks.Block.BARREL, BlockFacing.EAST);
         return b;
     }
 
@@ -349,7 +348,7 @@ public final class CoscoRooms {
         Blueprint b = new Blueprint();
         put(b, -1, 0, -1, CoscoBlocks.Block.SMITHING_TABLE);
         put(b, -1, 0, 0, CoscoBlocks.Block.CRAFTING_TABLE);
-        put(b, -1, 0, 1, CoscoBlocks.Block.CHEST, BlockFacing.EAST);
+        put(b, -1, 0, 1, CoscoBlocks.Block.BARREL, BlockFacing.EAST);
         return b;
     }
 
@@ -397,7 +396,7 @@ public final class CoscoRooms {
             put(b, -5, 0, z, CoscoBlocks.Block.SMOOTH_QUARTZ);
             put(b, -5, 1, z, CoscoBlocks.Block.LIGHT_BLUE_GLASS);
         }
-        put(b, 0, 0, -2, CoscoBlocks.Block.LECTERN, BlockFacing.WEST);
+        put(b, 0, 0, -2, CoscoBlocks.Block.CARTOGRAPHY_TABLE);
         return b;
     }
 

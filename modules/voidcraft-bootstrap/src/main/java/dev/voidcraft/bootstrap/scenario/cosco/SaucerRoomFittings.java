@@ -124,7 +124,7 @@ final class SaucerRoomFittings implements CoscoFeature {
                 if (above >= 6 && h % 37 == 0) {
                     c.set(x, y, z, h % 2 == 0 ? CoscoBlocks.Block.SEA_LANTERN : CoscoBlocks.Block.SHROOMLIGHT);
                 } else if (above == 1 && h % 29 == 0) {
-                    c.set(x, y, z, CoscoBlocks.Block.LECTERN, facingAway(x, z));
+                    c.set(x, y, z, CoscoBlocks.Block.CARTOGRAPHY_TABLE);
                 }
             }
             case REACTOR_PLANT, IMPULSE_ENGINEERING -> {
