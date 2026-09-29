@@ -210,6 +210,14 @@ treats a new tow state as a display change. The Helm draws it as an eighteenth f
 `ConsolePalette.stateArgb`, so the colour-safe palette applies; nothing on the page flashes (strain is a
 steady banded colour), so reduced flash has nothing to stop; every key has a tooltip.
 
+**Amended by [ADR-0081](0081-tractor-classes-tow-and-dock.md) D4 (issue #289).** The page has ten keys per
+emitter: Tow, Dock and a tow length step each way take ids `-121..-124` (T1) and `-125..-128` (T2). The
+strength keys no longer read `BridgeStatusSource.tractorStrengthPermille`, which is removed: they send a
+relative step that the server applies at the drain, as `TRACTOR_SET_STRENGTH` is now an ACTION. The aim
+line reads the server's own choice for the seat, carried on the rows, and not the target read-out.
+Readiness goes to version 4: six bytes a row, and the widest report is 817 bytes, 4,085 B/s. The beam's
+travelling marker has a shape per mode.
+
 ## Consequences and limits
 
 - **Captures are recorded** (2026-09-28): all 16 shots, under llvmpipe software rendering. The

@@ -101,7 +101,8 @@ import org.junit.jupiter.api.Test;
  *       lease, and all six shield regions.
  *   <li>{@code voidcraft:tactical_readiness}: a full weapon complement — every list at its ceiling
  *       and every launcher with a magazine — in version 2's widest shape (Issue #272, ADR-0071): a
- *       seat holding a target, every row bearing, and all 24 weapon banks reported.
+ *       seat holding a target, every row bearing, and all 24 weapon banks reported; and version 4's
+ *       two widest tractor rows (Issue #289, ADR-0081).
  * </ul>
  *
  * <p>The tick check follows the composition root's sequencing: Science publishes first and the
@@ -299,8 +300,9 @@ class TacticalBandwidthBudgetTest {
             banks.add(new BankReadiness(bank, 255, 254, 255, 254, ComponentGrade.CAPITAL, BankHold.OVERHEATED, 2000,
                     BankReadiness.MAXIMUM_SECONDS, bank.family() == BankFamily.LAUNCHER ? 255 : 0));
         }
-        // Version 3 (Issue #276): both tractor rows hold a hull the seat names by its own token, the widest a
-        // row rides, and the hull has the most emitters beyond them a byte can count, every one holding.
+        // Version 4 (Issue #289, ADR-0081; the rows are version 3's, Issue #276, with a sixth byte that is always
+        // written): both tractor rows hold a hull the seat names by its own token, the widest a row rides, and
+        // the hull has the most emitters beyond them a byte can count, every one holding.
         List<TractorEmitterReadiness> tractors = new ArrayList<>();
         for (int slot = 1; slot <= TacticalReadinessProjection.MAXIMUM_TRACTORS; slot++) {
             tractors.add(new TractorEmitterReadiness(slot, ComponentGrade.CAPITAL, true, true,

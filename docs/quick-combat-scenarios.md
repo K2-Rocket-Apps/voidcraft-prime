@@ -19,6 +19,7 @@ pasting or scripting.
 /voidcraftdev scenario fleet stop       end it, remove everything, put you back where you stood
 /voidcraftdev scenario hangar           the Tender, a carrier with a docked shuttle and escape pod: launch, board, recover
 /voidcraftdev scenario tow              a tug's tractor beams: refused, torn off, then a tow held, pulled, flown and pushed
+/voidcraftdev scenario capture          a capital beam grabs a running corvette and carries it off; a bay beam docks a shuttle
 /voidcraftdev scenario status           name, elapsed time, phase, the step it is waiting on, crews, cost
 /voidcraftdev scenario stop             ends it and removes everything it built
 /voidcraftdev scenario <name> <x> <y> <z> [count]   from the server console: stage it beside a position
@@ -199,6 +200,66 @@ beam, the commanded length beside the beam's own and the force beside the cap. F
 `COMBAT_SCENARIOS_SERVER_ARGS=-Dvoidcraft.bridgeDiagnostics=true scripts/combat-scenarios-live.sh tow`
 also logs every station command the pipeline refuses at INFO.
 
+## Capture — a capital beam, a tow and a dock
+
+`/voidcraftdev scenario capture` — the *Endeavour* drops in over a running corvette, grabs it, turns
+round and flies off with it on a tether, and a carrier's bay beam brings her shuttle home
+([ADR-0081](decisions/0081-tractor-classes-tow-and-dock.md), issue #289).
+
+The *Endeavour* is refitted for the run with three tractor emitters in her keel, all looking straight
+down, a metre to port of her centre line: a `voidcraft:tractor_emitter_light` aft, a
+`voidcraft:tractor_emitter_capital` amidships and a second capital one forward, fed by a capital reactor
+core set into her deck. Her assembler plate is taken off her keel, so no stone of her own stands on a
+shallow beam's line. Round her stand the *Corvette* 45 m ahead, ballasted to about 395 t with a pilot at
+its Helm; the *Bastion* off to port with its shields up; and the *Tender* off to starboard with her
+shuttle docked. Crews press Tactical's tractor keys (`ScriptedCrew.tractor`, `tractorLength`) and fly
+the Helm (`goTo`, `throttle`, `helm`) exactly as a player would; the hangar is worked as
+`/voidcraftdev hangar` works it. These are the chat beats, in order:
+
+1. `Endeavour: gunner sets both capital beams' tow length to 60 m`.
+2. `Endeavour: pilot presses GO TO … over the Corvette`, then `Endeavour: hovering over the Corvette, her
+   emitter … m above it` — the autopilot puts the light emitter 20 m over the corvette's deck.
+3. `Endeavour: gunner presses HOLD on T… (light) at Corvette`, `Endeavour: light beam LATCHED Corvette …`.
+4. `Corvette: pilot presses FORWARD and runs`, then `Endeavour: light beam BROKE OVERSTRAINED - the
+   Corvette tore free at … m`. A light beam's 0.5 MN cannot hold a main engine.
+5. `Endeavour: capital beam TOW LATCHED the running Corvette at … m (… presses, …)` — the gunner presses
+   TOW every tick the boresight finds no hull (`NO_HULL_ON_LINE`) until the running corvette crosses it;
+   then `Endeavour: second capital beam TOW LATCHED …`, and `Endeavour: two capital beams on the Corvette,
+   forces ADD: … MN + … MN = … MN against its engine`.
+6. `Endeavour: gunner presses RELEASE - second capital beam LET GO RELEASED_BY_CREW; the capital beam
+   holds the Corvette alone` — a beam at her bow towing astern would swing her round.
+7. `Endeavour: pilot sets the throttle to 30 % and presses GO TO …, 150 m away from it: she turns round with
+   the Corvette in tow`, then `Endeavour: the Corvette is held on a … m tether against its engine …` once
+   the tether has paid out to 60 m. From that tick on, the step fails the run if the corvette strays past
+   15 % of the tow length.
+8. `Endeavour: TURNED … degrees with the Corvette on a … m tether` (at least 150), `Endeavour: tether … m,
+   pulling … MN; pilot opens the throttle to 40 %` (then 50 and 60), and `Endeavour: CARRIED the Corvette
+   … m after turning … degrees, its tether … to … m of 60 m, its engine still pulling` (at least 100 m from
+   where she had turned).
+9. `Endeavour: gunner presses RELEASE - capital beam LET GO RELEASED_BY_CREW; the Corvette is free`.
+10. `Endeavour: hovering over the Bastion …`, then `Endeavour: capital beam REFUSED TARGET_SHIELDED …`:
+    not even a capital beam reaches through a holding face.
+11. `Tender: shuttle LAUNCHED, astern of her bay`, `Tender: gunner presses DOCK on the bay's beam`,
+    `Tender: bay beam DOCK LATCHED the shuttle at … m`, and `Tender: shuttle DOCKED in the Shuttle Bay, …
+    m and … degrees off her dock cell at … m/s`. The bay's capital beam lifts her over the bay's lip,
+    leads her in at 1 m/s and turns her to the bay.
+12. `Tender: RECOVER pressed with the shuttle held DOCKED in the bay's beam`, then `Tender: shuttle
+    RECOVERED into her bay; the bay's beam lets go TARGET_GONE`.
+
+The outcome is `CAPTURE COMPLETE: the light beam broke OVERSTRAINED at … m; two capital beams' forces
+added on the running Corvette, and one held it on a 60 m tether through a … degree turn and … m (… to …
+m); Bastion refused TARGET_SHIELDED; the Shuttle DOCKED … m and … degrees off her dock cell and was
+recovered`. In process at 1.0x the tether stayed between 60.5 and 66.6 m through a 193° turn and a 100 m
+carry, and the shuttle docked 0.50 m and 0.0° off at 0.06 m/s.
+
+`CaptureScenarioIntegrationTest` runs it at 1.0 and at 0.25x (hull motion in real time, Voidcraft every
+fourth tick), on hulls weighed and grounded as `TowOnTheGroundTest`'s, with the Endeavour free to turn,
+and checks the beats and the tractor system's own ends in order; a restart mid-carry leaves no link and
+none re-forms. It has not been run live yet. What a live run risks that the fake does not: Valkyrien
+Skies contact between the corvette and the lane while it is dragged, the 60 m tether's room in the
+lane, the Endeavour's hover clearance over the Bastion's shield field (17 m), and the lift of the
+shuttle over the bay's lip.
+
 ## Sandbox — the Endeavour
 
 `/voidcraftdev scenario sandbox` — a real ship, every console on its bridge, nobody at any of them.
@@ -340,9 +401,15 @@ an inert shell of blocks in her carrier, because Valkyrien Skies 2.4.11 cannot c
 another. A launch builds her fresh as a ship of her own. `/voidcraftdev hangar status` lists the bays.
 `scenario stop` deletes every craft out, then the Tender.
 
+The shuttle bay also has a capital tractor emitter, with a Tactical console beside it: its **Dock**
+key leads a launched shuttle back to her dock cell, lifted over the bay's lip and turned to the bay,
+and holds her there `DOCKED` for Recover ([ADR-0081](decisions/0081-tractor-classes-tow-and-dock.md)
+D3). `scenario capture` plays it.
+
 The player guide is [`hangars-and-shuttles.md`](hangars-and-shuttles.md) and the design is
 [ADR-0076](decisions/0076-hangars-shuttles-and-escape-pods.md). `HangarServiceTest` builds her,
-launches and recovers both craft and refuses every precondition by name on every build.
+launches and recovers both craft, docks the shuttle on the bay's beam and refuses every precondition by
+name on every build.
 
 ## What you see
 
