@@ -83,6 +83,18 @@ public interface ScenarioStage {
     Optional<String> obstruction(DimensionKey dimension, BlockRegion region, Optional<UUID> except);
 
     /**
+     * The first entity standing inside a volume, other than the named player. Unlike
+     * {@link #obstruction} this does not look for physics-engine ships: a hangar asks it about a
+     * volume inside or beside its own carrier, whose bounds would always answer.
+     *
+     * @param dimension the dimension
+     * @param region the block volume, which must be loaded
+     * @param except a player to ignore
+     * @return what is standing there and where, or empty when nothing is
+     */
+    Optional<String> occupant(DimensionKey dimension, BlockRegion region, Optional<UUID> except);
+
+    /**
      * Whether any chunk of a rectangle lies in the physics engine's shipyard, where nothing may be
      * built by hand.
      *

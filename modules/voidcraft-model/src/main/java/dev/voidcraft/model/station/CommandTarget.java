@@ -30,7 +30,10 @@ public sealed interface CommandTarget {
     }
 
     /**
-     * Another ship: a contact, an ally, or a formation leader.
+     * A ship: a contact, an ally, a formation leader — or the commanding ship itself, for a command
+     * addressed to its whole armament rather than to one component of it (a bank fire, every
+     * point-defense mount's mode; ADR-0071). A handler states which it accepts, and resolves any other
+     * ship as unavailable.
      *
      * @param ship the ship
      */

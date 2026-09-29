@@ -5,14 +5,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.station.BankFireObserver;
 import dev.voidcraft.domain.weapon.WeaponShotObserver;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.firecontrol.BankFamily;
+import dev.voidcraft.model.firecontrol.BankSector;
+import dev.voidcraft.model.firecontrol.BankSelector;
 import dev.voidcraft.model.firecontrol.FireMount;
 import dev.voidcraft.model.firecontrol.FireOutcome;
 import dev.voidcraft.model.firecontrol.FireRefusal;
 import dev.voidcraft.model.firecontrol.FireResult;
+import dev.voidcraft.model.firecontrol.SalvoCount;
+import dev.voidcraft.model.firecontrol.SalvoResult;
+import dev.voidcraft.model.firecontrol.WeaponBank;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelVector;
@@ -106,6 +113,74 @@ class FireResultLedgerTest {
         assertEquals(ShieldRegion.FORWARD, FireResultLedger.facingOf(new ModelVector(0, 0, 1)));
         assertEquals(ShieldRegion.PORT, FireResultLedger.facingOf(new ModelVector(1, 0, 0)));
         assertEquals(ShieldRegion.AFT, FireResultLedger.facingOf(new ModelVector(0, 0, -1)));
+    }
+
+    @Test
+    @DisplayName("Issue #272: an interlocked shot held at resolution is answered REFUSED OWN HULL IN LINE")
+    void anInterlockedShotIsRefused() {
+        ledger.onWeaponFireCommand(SEAT, 1L, SHIP, new ComponentKey(9L), Optional.empty(), NOW);
+        ledger.onShotResolved(shot(1L, WeaponShotObserver.End.INTERLOCKED));
+        ledger.onWeaponFireCommand(SEAT, 2L, SHIP, new ComponentKey(9L),
+                Optional.of(new WeaponFault(WeaponFaultCode.OWN_HULL_IN_LINE, "OWN_HULL")), NOW);
+        List<FireResult> results = ledger.resultsOf(SEAT);
+        assertEquals(Optional.of(FireRefusal.OWN_HULL_IN_LINE), results.get(0).refusal());
+        assertEquals(Optional.of(FireRefusal.OWN_HULL_IN_LINE), results.get(1).refusal());
+    }
+
+    @Test
+    @DisplayName("Issue #272: a bank fire is one salvo counted per bank, and never floods the four-result history")
+    void aBankFireIsOneSalvo() {
+        WeaponBank bowPhasers = new WeaponBank(BankFamily.PHASER, BankSector.BOW);
+        WeaponBank portPhasers = new WeaponBank(BankFamily.PHASER, BankSector.PORT);
+        ledger.onBankFirePlanned(SEAT, 7L, SHIP, BankSelector.ALL_BEARING, List.of(
+                new BankFireObserver.Planned(new ComponentKey(20L), FireMount.WEAPON, portPhasers,
+                        FireRefusal.NOT_BEARING),
+                new BankFireObserver.Planned(new ComponentKey(21L), FireMount.WEAPON, bowPhasers,
+                        FireRefusal.OWN_HULL_IN_LINE)), NOW);
+        for (long mount = 10L; mount < 16L; mount++) {
+            ledger.onBankWeaponShot(SEAT, 7L, SHIP, new ComponentKey(mount), bowPhasers, Optional.empty(), NOW);
+        }
+        ledger.onBankWeaponShot(SEAT, 7L, SHIP, new ComponentKey(16L), bowPhasers,
+                Optional.of(new WeaponFault(WeaponFaultCode.ON_COOLDOWN, "")), NOW);
+        // Each shot is correlated by its own mount, though all six share one command sequence.
+        ledger.onShotResolved(shotFrom(10L, 7L, WeaponShotObserver.End.MISS));
+        ledger.onShotResolved(shotFrom(11L, 7L, WeaponShotObserver.End.INTERLOCKED));
+
+        SalvoResult salvo = ledger.salvoOf(SEAT).orElseThrow();
+        assertEquals(7L, salvo.sequence());
+        assertEquals(Optional.of(BankSelector.ALL_BEARING), salvo.selector());
+        SalvoResult.Bank bow = salvo.bank(bowPhasers).orElseThrow();
+        assertEquals(5, bow.count(SalvoCount.FIRED), "six fired, one then held by the resolution-time interlock");
+        assertEquals(2, bow.count(SalvoCount.OWN_HULL));
+        assertEquals(1, bow.count(SalvoCount.COOLING));
+        assertEquals(1, salvo.bank(portPhasers).orElseThrow().count(SalvoCount.NOT_BEARING));
+        assertTrue(ledger.resultsOf(SEAT).isEmpty(), "no single-press result was pushed off the history");
+        assertEquals(4, ledger.pending(), "four shots are still in flight to P7");
+    }
+
+    @Test
+    @DisplayName("Issue #272: a bank fire the drain refused before planning is a salvo refused as a whole")
+    void aRefusedBankFire() {
+        ledger.observeDrain(List.of(new CommandAcknowledgement(SEAT, 3L, StationCommandKinds.WEAPON_REQUEST_BANK_FIRE,
+                CommandStatus.REJECTED, Optional.of(StationFaultCode.NO_CONTROL_LEASE), NOW.tick(), 0L)), NOW);
+        SalvoResult salvo = ledger.salvoOf(SEAT).orElseThrow();
+        assertEquals(Optional.of(FireRefusal.NOT_AT_CONSOLE), salvo.refused());
+        assertTrue(salvo.banks().isEmpty());
+
+        // A planned salvo keeps its counts whatever the drain then says about the whole command.
+        ledger.onBankFirePlanned(SEAT, 4L, SHIP, BankSelector.ALL_BEARING, List.of(new BankFireObserver.Planned(
+                new ComponentKey(1L), FireMount.WEAPON, new WeaponBank(BankFamily.BEAM, BankSector.AFT),
+                FireRefusal.NO_DESIGNATION)), NOW);
+        ledger.observeDrain(List.of(new CommandAcknowledgement(SEAT, 4L, StationCommandKinds.WEAPON_REQUEST_BANK_FIRE,
+                CommandStatus.REJECTED, Optional.of(StationFaultCode.COMPONENT_UNAVAILABLE), NOW.tick(), 0L)), NOW);
+        assertEquals(1, ledger.salvoOf(SEAT).orElseThrow().total(SalvoCount.NO_TARGET));
+        assertTrue(ledger.salvoOf(SEAT).orElseThrow().refused().isEmpty());
+    }
+
+    private static WeaponShotObserver.Shot shotFrom(long mount, long sequence, WeaponShotObserver.End end) {
+        return new WeaponShotObserver.Shot(SHIP, new ComponentKey(mount), sequence,
+                Optional.of(DamageProvenance.station(new ActorKey(1L), SHIP, SEAT)), end, Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), 128, NOW);
     }
 
     private static WeaponShotObserver.Shot shot(long sequence, WeaponShotObserver.End end) {

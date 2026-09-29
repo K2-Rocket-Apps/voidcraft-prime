@@ -207,6 +207,19 @@ public final class StationGateway {
     }
 
     /**
+     * Every lease on one station, in acquire order, lapsed or not: a caller that asks whether a
+     * console is held checks {@link ControlLease#expiredAt}. A read, for a check that must know
+     * whether anybody is flying a ship (ADR-0076: a shuttle is recovered only when nobody holds
+     * its Helm).
+     *
+     * @param station the station
+     * @return its leases
+     */
+    public java.util.List<ControlLease> leasesAt(StationId station) {
+        return protocol.leasesAt(Objects.requireNonNull(station, "station"));
+    }
+
+    /**
      * Seats an operator at a station.
      *
      * @param key the session and incarnation being opened

@@ -66,12 +66,19 @@ ride depends on, from authoritative state, when the ride is asked for:
 |---|---|
 | The pad used is an in-service pad of an active ship | `NOT_A_PAD` |
 | The rider is within 4.5 m of it, by the ship's own proximity verdict | `OUT_OF_REACH` |
+| The rider's feet are on its top, in the ship's own frame: within 0.5 m of the pad's cell across the deck and 0.5 m below to 1.5 m above its top, found from the server's record of their eye along her down (`TurboliftRider`). Under way, the box is also tried up to 0.25 s of her own travel back, because a client places its player through its copy of her transform, which trails the server's (measured live: 3.6 m aft at 28 m/s). That allowance lies only along her velocity, so across her deck and up through her hull the rule stays as tight as at rest | `OUT_OF_REACH` |
 | The destination is not the pad itself | `SAME_PAD` |
 | The destination is a pad of *this* ship; another ship's key is never a destination | `UNKNOWN_DESTINATION` |
 | The destination is still in service | `DESTINATION_OUT_OF_SERVICE` |
 | The rider has not ridden within 40 ticks | `COOLING_DOWN` |
 | Two cells above the destination are clear | `DESTINATION_OBSTRUCTED` |
 | The ship's frame and blocks can be read | `SHIP_UNAVAILABLE` |
+
+Distance alone was the first cut's rule. A review found that a stranger on the hull over a pad, or
+on the far side of a wall beside it, is within 4.5 m, and a ride from there carries them past every
+airlock and bulkhead (ADR-0049). The panel opens, and stays open, only for a rider standing on the
+pad by the same rule. It sends the client only each stop's label and deck and which one it is at:
+a pad's key and ship-local cell are interior layout (ADR-0033, ADR-0040), and stay on the server.
 
 Only then is the destination's top face carried through the ship's live frame
 (`ShipFrame.toWorld`). The platform moves that one player there with `teleportTo`, on the server

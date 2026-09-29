@@ -26,6 +26,7 @@ public final class ScenarioShip {
     private final BlockCell plateCentre;
     private BlockCell hullOrigin;
     private ShipFrame fittedFrame;
+    private dev.voidcraft.application.scenario.ScenarioStage.PlateTicket ticket;
 
     /**
      * @param name the ship's name in the scenario, such as {@code Resolute}
@@ -66,6 +67,24 @@ public final class ScenarioShip {
      */
     void hullOrigin(BlockCell origin) {
         this.hullOrigin = Objects.requireNonNull(origin, "origin");
+    }
+
+    /**
+     * The engine ticket the ship's plate became, which is what deletes exactly this ship.
+     *
+     * @return the ticket, empty for a ship a scenario did not assemble itself
+     */
+    public Optional<dev.voidcraft.application.scenario.ScenarioStage.PlateTicket> ticket() {
+        return Optional.ofNullable(ticket);
+    }
+
+    /**
+     * Records the engine ticket the ship's plate became.
+     *
+     * @param plate the ticket
+     */
+    void ticket(dev.voidcraft.application.scenario.ScenarioStage.PlateTicket plate) {
+        this.ticket = Objects.requireNonNull(plate, "plate");
     }
 
     /**

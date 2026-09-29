@@ -40,6 +40,7 @@ import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.weapon.WeaponExtension;
 import dev.voidcraft.model.weapon.WeaponFault;
 import dev.voidcraft.model.weapon.WeaponFaultCode;
+import dev.voidcraft.model.weapon.WeaponKind;
 import dev.voidcraft.model.weapon.WeaponPowerHeatMath;
 import dev.voidcraft.model.weapon.WeaponResult;
 import dev.voidcraft.model.weapon.WeaponState;
@@ -220,7 +221,26 @@ public final class WeaponSystem {
             WeaponCommandOrigin origin, ShipHandle ship, ComponentKey weapon,
             ModelVector aimDirectionModel, long sequence, TickStamp tick) {
         return requestFire(origin, ship, weapon, aimDirectionModel,
-                Optional.empty(), sequence, tick);
+                Optional.empty(), sequence, tick, OwnHullInterlock.OFF);
+    }
+
+    /**
+     * A request with no resolved actor, under an own-hull interlock (Issue #272). A phaser array's
+     * request is always at least {@link OwnHullInterlock#ENFORCED}.
+     *
+     * @param origin who is asking; only {@link WeaponCommandOrigin#SERVER} is honored
+     * @param ship the commanding ship
+     * @param weapon the mount to fire
+     * @param aimDirectionModel the requested ship-local aim direction
+     * @param sequence the originating command's sequence
+     * @param tick the committing tick
+     * @param interlock whether the shot is traced against, and guarded from, its own hull
+     * @return empty on success, or a named fault
+     */
+    public WeaponResult<Void> requestFire(
+            WeaponCommandOrigin origin, ShipHandle ship, ComponentKey weapon,
+            ModelVector aimDirectionModel, long sequence, TickStamp tick, OwnHullInterlock interlock) {
+        return requestFire(origin, ship, weapon, aimDirectionModel, Optional.empty(), sequence, tick, interlock);
     }
 
     /** Captures an already-resolved server actor with the shot before P7 raycast. */
@@ -228,9 +248,54 @@ public final class WeaponSystem {
             WeaponCommandOrigin origin, ShipHandle ship, ComponentKey weapon,
             ModelVector aimDirectionModel, StationAttackPrincipal principal,
             long sequence, TickStamp tick) {
+        return requestFire(origin, ship, weapon, aimDirectionModel, principal, sequence, tick,
+                OwnHullInterlock.OFF);
+    }
+
+    /**
+     * Captures an already-resolved server actor with the shot, under an own-hull interlock (Issue
+     * #272, ADR-0071). A phaser array's request is always at least {@link OwnHullInterlock#ENFORCED}.
+     *
+     * @param origin who is asking; only {@link WeaponCommandOrigin#SERVER} is honored
+     * @param ship the commanding ship
+     * @param weapon the mount to fire
+     * @param aimDirectionModel the requested ship-local aim direction
+     * @param principal the seat's resolved server actor
+     * @param sequence the originating command's sequence
+     * @param tick the committing tick
+     * @param interlock whether the shot is traced against, and guarded from, its own hull
+     * @return empty on success, or a named fault
+     */
+    public WeaponResult<Void> requestFire(
+            WeaponCommandOrigin origin, ShipHandle ship, ComponentKey weapon,
+            ModelVector aimDirectionModel, StationAttackPrincipal principal,
+            long sequence, TickStamp tick, OwnHullInterlock interlock) {
         DamageProvenance provenance = Objects.requireNonNull(principal, "principal").provenance();
         return requestFire(origin, ship, weapon, aimDirectionModel,
-                Optional.of(provenance), sequence, tick);
+                Optional.of(provenance), sequence, tick, interlock);
+    }
+
+    /**
+     * Traces one mount's line against its own ship's blocks, out to its reach (Issue #272): the
+     * question the own-hull interlock asks before a guarded shot is queued, offered to a caller that
+     * plans several shots at once so it is asked once per shot, not twice.
+     *
+     * @param ship the firing ship
+     * @param mount the mount's committed record
+     * @param aimDirectionModel the aim, ship-local
+     * @return the verdict; {@link OwnHullLine.Verdict#UNREADABLE} when the ship has no frame this tick
+     */
+    public OwnHullLine.Verdict lineOfFire(ShipHandle ship, ComponentRecord mount, ModelVector aimDirectionModel) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(mount, "mount");
+        Objects.requireNonNull(aimDirectionModel, "aimDirectionModel");
+        ShipResult<ShipFrame> frame = shipState.frameOf(ship);
+        if (!frame.isAvailable() || aimDirectionModel.length() == 0.0) {
+            return OwnHullLine.Verdict.UNREADABLE;
+        }
+        WeaponExtension extension = extensionOf(mount);
+        return OwnHullLine.trace(blocks, ship, frame.orElseThrow(), mount.placement().cell().centreInModel(),
+                aimDirectionModel, tuningFor(mount, extension).maxRangeCells());
     }
 
     /** Resolves an automation actor from server-owned state, with no actor in the fire request. */
@@ -246,13 +311,14 @@ public final class WeaponSystem {
             return WeaponResult.unavailable(new WeaponFault(
                     WeaponFaultCode.WEAPON_UNKNOWN, "ATTACKER_UNKNOWN"));
         }
-        return requestFire(origin, ship, weapon, aimDirectionModel, actor, sequence, tick);
+        return requestFire(origin, ship, weapon, aimDirectionModel, actor, sequence, tick, OwnHullInterlock.OFF);
     }
 
     private WeaponResult<Void> requestFire(
             WeaponCommandOrigin origin, ShipHandle ship, ComponentKey weapon,
             ModelVector aimDirectionModel, Optional<DamageProvenance> provenance,
-            long sequence, TickStamp tick) {
+            long sequence, TickStamp tick, OwnHullInterlock requested) {
+        Objects.requireNonNull(requested, "interlock");
         Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(weapon, "weapon");
@@ -288,13 +354,25 @@ public final class WeaponSystem {
         if (!fired.isAvailable()) {
             return WeaponResult.unavailable(fired.fault().orElseThrow());
         }
+        // Issue #272: a phaser array is always interlocked, whatever the caller asked for; a turret
+        // or spinal mount only when the caller asks (a bank fire). Traced last, after every cheaper
+        // refusal, so a cooling mount is never traced at all.
+        OwnHullInterlock interlock = extension.kind() == WeaponKind.PHASER_ARRAY && requested == OwnHullInterlock.OFF
+                ? OwnHullInterlock.ENFORCED
+                : requested;
+        if (interlock == OwnHullInterlock.ENFORCED) {
+            OwnHullLine.Verdict line = lineOfFire(ship, record, aimDirectionModel);
+            if (!line.clear()) {
+                return WeaponResult.unavailable(new WeaponFault(WeaponFaultCode.OWN_HULL_IN_LINE, line.name()));
+            }
+        }
         components.update(
                 record.key(), ship.ship(), record.revision(), record.health(), record.operatingState(),
                 Optional.of(extension.withState(fired.orElseThrow())), ComponentCause.EXPLICIT_MUTATION, tick);
         pendingFires.computeIfAbsent(ship.ship(), ignored -> new ArrayList<>())
                 .add(new PendingFire(ship, weapon, aimDirectionModel, tuning.maxRangeCells(),
                         extension.frequencyDeciGhz(), tuning.shotEnergyCost(), sequence,
-                        provenance));
+                        provenance, interlock.guarded()));
         return WeaponResult.available(null);
     }
 
@@ -414,6 +492,16 @@ public final class WeaponSystem {
                 // swept segment is the shooter's own segment carried rigidly into world space, so
                 // its parameter means the same thing here.
                 endpointModel = lerp(originModel, ownEndpointModel, contact.entry());
+            } else if (ownHit.isPresent() && fire.interlocked()) {
+                // Issue #272's guard: an interlocked shot whose line meets its own hull first strikes
+                // nothing. Its queue-time trace was clear, so only a block placed between then and
+                // now can land here; it was paid for, and it is reported refused, not fired.
+                notifyShot(new WeaponShotObserver.Shot(
+                        ship.ship(), fire.weapon(), fire.sequence(), fire.provenance(),
+                        WeaponShotObserver.End.INTERLOCKED, Optional.empty(), Optional.empty(),
+                        Optional.of(frame.toWorld(originModel)),
+                        Optional.of(frame.toWorld(record.placement().forward())), fire.maxRangeCells(), tick));
+                continue;
             } else {
                 end = ownHit.isPresent() ? WeaponShotObserver.End.OWN_HULL : WeaponShotObserver.End.MISS;
                 strike = ownHit.map(hit -> new Strike(ship, frameVersion, hit.worldImpact()));
@@ -548,6 +636,6 @@ public final class WeaponSystem {
     private record PendingFire(
             ShipHandle source, ComponentKey weapon, ModelVector aimDirectionModel, int maxRangeCells,
             int frequencyDeciGhz, int shotEnergyCost, long sequence,
-            Optional<DamageProvenance> provenance) {
+            Optional<DamageProvenance> provenance, boolean interlocked) {
     }
 }

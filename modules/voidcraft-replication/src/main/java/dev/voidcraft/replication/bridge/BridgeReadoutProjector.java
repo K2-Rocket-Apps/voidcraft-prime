@@ -6,6 +6,7 @@ import dev.voidcraft.contract.bridge.DamageControlStationProjection;
 import dev.voidcraft.contract.bridge.EngineeringStationProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
 import dev.voidcraft.contract.bridge.NavTargetProjection;
+import dev.voidcraft.contract.bridge.TowState;
 import dev.voidcraft.model.helm.KinematicsSample;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.SessionState;
@@ -125,11 +126,12 @@ public final class BridgeReadoutProjector {
                 sources.helm(), sources.components(), ship, relation, observer.flightPermitted());
         if (helmProjection.present()) {
             // Issue #283: the seat's own navigation target rides only inside the Helm projection a
-            // FLIGHT-holding seat already receives, and only for that seat.
+            // FLIGHT-holding seat already receives, and only for that seat. Issue #276: so does the
+            // hull's tow state, which names no other hull.
             Optional<NavTargetProjection> navTarget = navTargetOf(sources, ship, observer);
-            if (navTarget.isPresent()) {
-                helmProjection = new HelmStationProjection(true, helmProjection.kinematics(),
-                        helmProjection.authority(), helmProjection.degradedActuators(), navTarget);
+            TowState tow = Objects.requireNonNull(sources.tow().apply(ship), "tow");
+            if (navTarget.isPresent() || tow != TowState.NONE) {
+                helmProjection = helmProjection.with(navTarget, tow);
             }
         }
         EngineeringStationProjection engineeringProjection =

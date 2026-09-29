@@ -61,6 +61,7 @@ FAMILIES = {
     "jammer_array": BOTH,
     "decoy_launcher": BOTH,
     "gravity_generator": (CAPITAL,),
+    "phaser_array": BOTH,
 }
 
 BLUE_GREY = (118, 150, 196)
@@ -363,7 +364,79 @@ def render_capital_hull():
         write_cube(block, block)
 
 
+# ---------------------------------------------------------------------------------- phaser array
+
+# Issue #272's phaser array has no pre-existing standard texture to derive from, so its standard
+# front and side are drawn here, before the class pass derives its light and capital variants from
+# them exactly as it does every other family's. The front is a gunmetal mount carrying a long
+# golden emitter strip - the part of a phaser array that glows when it fires - between dark end
+# caps, kept in the upper half so the light and capital class bands below never run into it; the
+# side is the mount's plating with the strip's edge showing as a dim gold line.
+
+PHASER_PLATE = (86, 93, 102)
+PHASER_FRAME = (42, 46, 52)
+PHASER_CORE = (255, 214, 92)
+PHASER_EDGE = (200, 132, 30)
+PHASER_CAP = (30, 32, 36)
+PHASER_DIM = (154, 106, 30)
+
+
+def phaser_front():
+    rows = []
+    for y in range(SIZE):
+        row = []
+        for x in range(SIZE):
+            if x in (0, SIZE - 1) or y in (0, SIZE - 1):
+                colour = PHASER_FRAME
+            elif 4 <= y <= 7 and x in (1, 2, SIZE - 3, SIZE - 2):
+                colour = PHASER_CAP
+            elif y in (5, 6) and 3 <= x <= SIZE - 4:
+                colour = shade(PHASER_CORE, 6 * grain(x, y, 5))[:3]
+            elif y in (4, 7) and 3 <= x <= SIZE - 4:
+                colour = shade(PHASER_EDGE, 8 * grain(x, y, 6))[:3]
+            elif y in (2, 9) and x % 3 == 1:
+                colour = PHASER_FRAME
+            else:
+                colour = shade(PHASER_PLATE, 5 * grain(x, y, 7))[:3]
+            row.append(colour + (255,))
+        rows.append(row)
+    return rows
+
+
+def phaser_side():
+    rows = []
+    for y in range(SIZE):
+        row = []
+        for x in range(SIZE):
+            if x in (0, SIZE - 1) or y in (0, SIZE - 1) or y in (3, 9):
+                colour = PHASER_FRAME
+            elif y == 6 and 2 <= x <= SIZE - 3:
+                colour = PHASER_DIM
+            else:
+                colour = shade(PHASER_PLATE, 5 * grain(x, y, 8))[:3]
+            row.append(colour + (255,))
+        rows.append(row)
+    return rows
+
+
+def render_phaser_array():
+    write_png(TEXTURES / "phaser_array_front.png", phaser_front())
+    write_png(TEXTURES / "phaser_array_side.png", phaser_side())
+    (ASSETS / "blockstates" / "phaser_array.json").write_text(
+        (ASSETS / "blockstates" / "beam_mount.json").read_text()
+        .replace('"voidcraft:block/beam_mount"', '"voidcraft:block/phaser_array"'))
+    (ASSETS / "models" / "block" / "phaser_array.json").write_text(
+        '{\n  "parent": "block/orientable",\n  "textures": {\n'
+        '    "top": "voidcraft:block/phaser_array_side",\n'
+        '    "front": "voidcraft:block/phaser_array_front",\n'
+        '    "side": "voidcraft:block/phaser_array_side"\n  }\n}\n')
+    (ASSETS / "models" / "item" / "phaser_array.json").write_text(
+        '{\n  "parent": "voidcraft:block/phaser_array"\n}\n')
+    print("wrote assets for voidcraft:phaser_array")
+
+
 def main():
+    render_phaser_array()
     render_class_variants()
     render_capital_hull()
 

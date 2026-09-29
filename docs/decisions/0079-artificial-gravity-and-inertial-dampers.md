@@ -32,6 +32,27 @@
     they had been.
   - **Turbolift under way, 2026-09-28** — `verification/cosco-program-tour/capture.sh`. A turbolift
     ride taken at 31.4 m/s landed the held rider 0.00 m from the pad in her frame.
+  - **Client review fixes, 2026-09-28** — an independent review of the client simulation found six
+    defects, all now fixed:
+    - **Walk speed.** Held players walked a third faster than vanilla: the ×0.91 damping had been
+      put in the speed's friction cube. The fix is `ShipSpaceMotion.groundImpulse`, pinned at 4.317
+      and 5.612 m/s. A new live check measures 15 ticks of walking: 3.19 blocks, against vanilla's
+      2.98 and the old 3.95.
+    - **Release fling.** Letting go of a player still over her deck added her velocity on top of
+      Valkyrien Skies' own carrying, and flung them along the deck. The hull's velocity is now handed
+      over only to a player leaving her deck.
+    - **Knockback.** Knockback, a breach's blast (`setDeltaMovement` on the server) and explosions
+      never reached a held player. They now enter the ship-frame simulation, through
+      `handleSetEntityMotion` and `handleExplosion`.
+    - **Terrain culling.** Terrain culling went stale while she turned under a still mouse. The view
+      now forces a frustum update every 2° she turns.
+    - **Sneaking.** A crouching player could walk off an edge. Vanilla's back-off-from-edge now runs
+      in her frame.
+    - **Fall limit.** The fall limit was measured from where the player boarded, so walking down
+      stairs on a tall hull let them go. It now runs from the deck they last stood on.
+    - **Minors:** a sleeper is not held; the jump delay resets on release; a placement named before
+      a later server move is dropped; `ShipSpaceMotionTest` asserts that the camera looks where the
+      entity looks.
 
 ## Context
 
@@ -69,16 +90,28 @@ Ship API, and cost nothing when nobody is aboard.
 - a solid block of that ship lies within three cells under those feet, along the *ship's* down.
 
 The second condition is ADR-0006's claim-is-not-occupancy rule: a player beside the hull, inside a
-generator's reach but over nothing, is not aboard.
+generator's reach but over nothing, is not aboard. "Solid" is the Ship API's `BlockSample.solid`,
+which the Valkyrien Skies adapter reports for every block that is not air. The client's own deck
+check uses the same rule, "not air", so the two never disagree about a floor torch or a sign.
 
 The feet are found from the eye, `eyeHeight` along the ship's down, because a held player stands
 along the ship's up.
 
 `CrewGravityHook` (bootstrap) evaluates every online player every 2 server ticks, using the
 existing `VsShipAdapter.shipCarrying` aboard lookup. It tells each player's own client on change
-(`voidcraft:crew_gravity`: held flag plus VS ship id), shows an action-bar message, and clears
-held players' fall distance every tick. It runs on server ticks, ahead of ADR-0059's slow-motion
-gate, because players move at full speed.
+(`voidcraft:crew_gravity`: held flag plus VS ship id) and shows an action-bar message. It runs on
+server ticks, ahead of ADR-0059's slow-motion gate, because players move at full speed.
+- **A state is recorded only once it has gone out** (`CrewGravityLedger`). A client still joining
+  has not registered the channel yet. Recording its state anyway would leave the server holding a
+  player whose client never heard, with nothing left to correct it, so an unsent state is offered
+  again at the next evaluation.
+- **Fall distance is cleared only for a player settled on a deck**, held at this evaluation and the
+  one before. A player dropping down a shaft passes the deck search's few cells within one
+  evaluation, so the tick that happened to catch the fall never forgives it. Ship motion still never
+  deals fall damage to anyone standing on her.
+- **A turbolift arrival** where no field holds the rider releases their hold at once, rather than
+  at the next evaluation. It applies the same gates as an evaluation: spectators, passengers,
+  sleepers and elytra flyers are never held.
 
 **D3. A held player moves in the ship's frame.** On the client (`CrewGravityClient`, reached from
 a mixin at the head of `Player.travel`), the local player's feet, velocity and look live in
@@ -151,6 +184,8 @@ positions is VS's default (`enableMovementChecks = false`), exactly as for any p
     third-person model can stutter in that window.
   - A very fast roll can rubber-band, because the server evaluates membership only every other
     tick.
-- **Cost.** Per online player: one aboard lookup and at most four block samples every other tick,
-  plus one pass over that ship's generators. Client: one AABB collision per tick for the local
-  player. None of it runs for a player not aboard.
+- **Cost.** Every online player gets one aboard lookup (`shipCarrying`) every other tick. A player
+  aboard also gets at most four block samples and one pass over that ship's generators. On the
+  client: one AABB collision per tick for the local player, and none of it while not held.
+- A generator is an Engineering load like an array (`PowerAllocationSystem.isLoad`). It sheds in
+  the NORMAL band by default, and Engineering can raise it.

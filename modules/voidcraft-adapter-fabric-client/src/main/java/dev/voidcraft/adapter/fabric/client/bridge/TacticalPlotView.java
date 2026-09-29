@@ -77,10 +77,24 @@ public final class TacticalPlotView {
         int x = left + region.x();
         int y = top + region.y();
         graphics.drawManaged(() -> {
-            // Opaque, where the panel's own background is slightly translucent: nothing of the sections
-            // under the view may show through it.
-            graphics.fill(x, y, x + region.width(), y + region.height(), ConsolePalette.BACKGROUND | 0xFF000000);
+            cover(graphics, left, top);
             ContactPlotPanel.render(surface, x, y, prepared, locks, tick, accessibility, page);
         });
+    }
+
+    /**
+     * Covers the section boxes with the panel's background, opaque where the panel's own is slightly
+     * translucent, so nothing of the sections under a view shows through it. The plot view, the
+     * Banks page (Issue #272) and the Tractor page (Issue #276) draw over it.
+
+     *
+     * @param graphics this frame's graphics
+     * @param left the console panel's left edge
+     * @param top the console panel's top edge
+     */
+    public static void cover(GuiGraphics graphics, int left, int top) {
+        int x = left + REGION.x();
+        int y = top + REGION.y();
+        graphics.fill(x, y, x + REGION.width(), y + REGION.height(), ConsolePalette.BACKGROUND | 0xFF000000);
     }
 }

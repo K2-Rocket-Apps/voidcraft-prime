@@ -32,6 +32,9 @@ public final class ConsoleAlertStrip {
 
     private final ShipAlertPresentation presentation = new ShipAlertPresentation();
 
+    /** The top edge of the strip as last drawn, or {@link Integer#MAX_VALUE} when the last draw drew none. */
+    private int lastTop = Integer.MAX_VALUE;
+
     /**
      * Draws the strip for the ship the viewer is aboard.
      *
@@ -43,6 +46,7 @@ public final class ConsoleAlertStrip {
      * @param height the console panel's height
      */
     public void draw(GuiGraphics graphics, Minecraft minecraft, int left, int top, int width, int height) {
+        lastTop = Integer.MAX_VALUE;
         if (minecraft == null || minecraft.player == null) {
             return;
         }
@@ -63,8 +67,18 @@ public final class ConsoleAlertStrip {
         }
         ShipAlertPresentation.Frame frame =
                 presentation.frame(shown, AccessibilityHolder.get(), ShipAlertClientState.tick());
-        ShipAlertDrawing.draw(
-                graphics, minecraft.font, frame, placement.x(), placement.yFor(frame), placement.width(), true);
+        lastTop = placement.yFor(frame);
+        ShipAlertDrawing.draw(graphics, minecraft.font, frame, placement.x(), lastTop, placement.width(), true);
+    }
+
+    /**
+     * The top edge of the strip as last drawn, so a screen that draws words of its own over the view — the
+     * Tactical View's overlay — can keep them above it on the next frame.
+     *
+     * @return the edge in GUI pixels, or {@link Integer#MAX_VALUE} when the last draw drew no strip
+     */
+    public int lastTop() {
+        return lastTop;
     }
 
     /**

@@ -129,6 +129,8 @@ class StationCommandBusTest {
         bus.register(new RecordingHandler(StationCommandKinds.TARGETING_SELECT));
         bus.register(new RecordingHandler(StationCommandKinds.EWAR_SET_MODE));
         bus.register(new RecordingHandler(StationCommandKinds.TARGETING_RELEASE));
+        bus.register(new RecordingHandler(StationCommandKinds.WEAPON_REQUEST_BANK_FIRE));
+        bus.register(new RecordingHandler(StationCommandKinds.POINT_DEFENSE_SET_MODE_ALL));
         bus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_MODE));
         bus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_STRENGTH));
         bus.register(new RecordingHandler(StationCommandKinds.VIEWSCREEN_REQUEST_VIEW));
@@ -400,6 +402,8 @@ class StationCommandBusTest {
             narrowBus.register(new RecordingHandler(StationCommandKinds.TARGETING_SELECT));
             narrowBus.register(new RecordingHandler(StationCommandKinds.EWAR_SET_MODE));
             narrowBus.register(new RecordingHandler(StationCommandKinds.TARGETING_RELEASE));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.WEAPON_REQUEST_BANK_FIRE));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.POINT_DEFENSE_SET_MODE_ALL));
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_MODE));
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_STRENGTH));
             narrowBus.register(new RecordingHandler(StationCommandKinds.VIEWSCREEN_REQUEST_VIEW));

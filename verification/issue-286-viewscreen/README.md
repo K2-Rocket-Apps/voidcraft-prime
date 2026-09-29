@@ -7,9 +7,19 @@ Evidence harness for [ADR-0078](../../docs/decisions/0078-one-click-external-vie
 JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 verification/issue-286-viewscreen/capture.sh [output-dir]
 ```
 
-**Status: written, not yet run.** It was added with the change while no development client could be
-launched on the build machine, so there are no captures, `audit.txt` or `frames.txt` beside it yet. The
-first run's output belongs in this directory, with the host it ran on.
+**Status: run live, 2026-09-28, PASS.** Host: the cloud build container (Linux, 16 GB, no GPU), with
+Xvfb and Mesa llvmpipe. All 23 frames were captured.
+- `audit.txt`: every viewer key fits (11 keys, 0 clipped). Every "AUDIT strip" line is ok: the
+  header ends before its badge. The "AUDIT view" lines for frames 13 and 14 are ok: 9 keys on one row
+  at y 344–356, and the read-out at y 280–341 above them.
+
+The first valid capture of frames 13–14 found three overlaps:
+- the header ran under TAC MANNED;
+- the HUD drew a second target tag over the viewscreen's own tag;
+- the View's keys sat across its read-out.
+
+All three were fixed, and the re-capture shows them gone. Before that, frames 09–14 had been invalid,
+because a gravity bug kept the player where their ship-space feet were (ADR-0079).
 
 It copies `ViewerTour.java.txt` into the client source tree (package
 `dev.voidcraft.adapter.fabric.client.viewscreen`, so it can read the render-target pool's counters), adds
@@ -36,11 +46,18 @@ right-click and a mouse click make — so every press travels the station pipeli
 | `08-viewer-full-view` | `F` | the main viewer's picture across the window, the shortcuts along its foot |
 | `09-main-viewscreen-aft`, `10-main-viewscreen-chase` | AFT, then CHASE, and standing before the 7×3 screen | the screen's header reading `AFT CAM` / `CHASE VIEW`; the picture astern; then her whole hull from behind |
 | `11-captain-viewer-page`, `12-captain-viewer-fwd` | the Captain's console, `8`, then FWD | the same panel on the Viewer tab, pressed from the Captain's seat |
-| `13-tactical-view-acquiring`, `14-lock-1..4` | Tactical: Designate next, then its View, with TRACK on from the Captain's page | the drone's hull box and bracket on the HUD and, in the viewscreen above the console, the same marks tracked to the picture's centre; the lock ring closing as the acquisition fills and snapping at LOCKED; the target card with token, IFF, range, closing and lock line; the range ladder |
+| `13-tactical-view-acquiring`, `14-lock-1..4` | Tactical: Designate next, then its View, with TRACK on from the Captain's page | in the viewscreen above the console, the drone tracked to the picture's centre with its hull box, bracket, lock ring closing as the acquisition fills and snapping at LOCKED, target card and range ladder; on the HUD, the same contact seen through the hull as a faint bracket and ring with **no** tag, card or ladder of its own; the View's keys (Next target, Release, ZOOM, Panel, Fire, All, Launch) on one row at the foot of the screen, over the hotbar, with the read-out standing on it and no key over any of its lines, the firing feedback as its last line, and the ship's alert strip on the read-out; and the viewscreen's header ending clear of its TAC badge |
 
 The log's `AUDIT` lines give each viewer key's English label width in the client's own font against the
 room its key leaves beside the shortcut digit; any `CLIPPED` is a failure of the layout the unit test
-(`ViewerPanelLayoutTest`) only estimates. The `frames` lines give p50/p95/p99/max frame times over 240
+(`ViewerPanelLayoutTest`) only estimates. `AUDIT strip` lines give the main viewscreen's header as drawn at
+frames 09, 10, 13 and 14 — both lines' widths, the Tactical badge's left edge and width, and the limit
+the lines must end by; any `OVER_BADGE` is a failure of the rule `ViewscreenStripTest` pins. `AUDIT view`
+lines give Tactical's View at frames 13 and 14 — how many keys it shows and the rows they span, and the
+read-out's backing and line count, in GUI pixels; any `KEY_OVER_READOUT` names a key that reaches into the
+read-out, a failure of the rule `TacticalConsolePanelTest.theViewsKeysStayClearOfItsReadout` pins. The run sets
+`tutorialStep:none` and `sendCommandFeedback false`, so no tutorial toast or command echo lies over the
+HUD's text in a frame. The `frames` lines give p50/p95/p99/max frame times over 240
 consecutive frames in the full view, the AFT and CHASE views and Tactical's View with a lock, with the
 number of exterior targets active.
 

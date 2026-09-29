@@ -4,6 +4,7 @@ import dev.voidcraft.domain.firecontrol.ArmamentSlots;
 import dev.voidcraft.model.firecontrol.FireMount;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
+import dev.voidcraft.adapter.fabric.bridge.ConsoleSelection;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStatusSource;
 import dev.voidcraft.adapter.fabric.bridge.HelmStatusWords;
 import dev.voidcraft.domain.navigation.NavigableContacts;
@@ -45,6 +46,7 @@ import dev.voidcraft.model.viewscreen.ViewerStatus;
 import dev.voidcraft.model.viewscreen.ViewscreenFeed;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationRole;
+import dev.voidcraft.model.tractor.TractorEmitterExtension;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -175,7 +177,49 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
             return Optional.empty();
         }
         ReactorThermalView view = last.get();
-        ReactorStatus status = view.reactors().values().iterator().next();
+        return Optional.of(engineeringStatusOf(ship, view, view.reactors().values().iterator().next()));
+    }
+
+    @Override
+    public Optional<int[]> engineeringStatus(ShipKey ship, long reactor) {
+        Optional<ReactorThermalView> last = reactors.last(ship);
+        if (last.isEmpty()) {
+            return Optional.empty();
+        }
+        ReactorThermalView view = last.get();
+        return view.reactors().entrySet().stream()
+                .filter(entry -> entry.getKey().value() == reactor)
+                .findFirst()
+                .map(entry -> engineeringStatusOf(ship, view, entry.getValue()));
+    }
+
+    /**
+     * Every reactor on the ship, the primary one first and the rest in key order, so a console's
+     * default selection is the reactor it commanded before a ship could have two (ADR-0071).
+     */
+    @Override
+    public List<Long> reactorComponentKeys(ShipKey ship) {
+        Optional<Long> primary = primaryReactorComponentKey(ship);
+        List<Long> keys = new ArrayList<>();
+        primary.ifPresent(keys::add);
+        reactors.last(ship).ifPresent(view -> view.reactors().keySet().stream()
+                .map(node -> node.value())
+                .filter(key -> primary.map(first -> !first.equals(key)).orElse(true))
+                .sorted()
+                .limit(ConsoleSelection.MAXIMUM_QUEUED - keys.size())
+                .forEach(keys::add));
+        return List.copyOf(keys);
+    }
+
+    @Override
+    public List<Long> sensorArrayComponentKeys(ShipKey ship) {
+        return components.byCapability(ship, SensorTypes.SENSOR_ARRAY).stream()
+                .limit(ConsoleSelection.MAXIMUM_QUEUED)
+                .map(record -> record.key().value())
+                .toList();
+    }
+
+    private int[] engineeringStatusOf(ShipKey ship, ReactorThermalView view, ReactorStatus status) {
         ReactorProfile profile = reactors.tuning().profileFor(status.declaredCapacityWatts());
         int heatPermille = profile.damageHeat() > 0
                 ? (int) Math.min(2_000L, (long) status.state().heat() * 1_000 / profile.damageHeat())
@@ -195,7 +239,7 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         out[BridgeStationBlockEntity.ENG_IDX_SHIP_ALERT] = alerts.view(ship).shipLevel().ordinal();
         out[BridgeStationBlockEntity.ENG_IDX_NETWORK_OVERLOADED] = anyOverloaded ? 1 : 0;
         out[BridgeStationBlockEntity.ENG_IDX_QUEUED_TRIPS] = view.queuedTripCount();
-        return Optional.of(out);
+        return out;
     }
 
     @Override
@@ -464,6 +508,15 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         }
         keys.sort(Long::compare);
         return slot <= keys.size() ? Optional.of(keys.get(slot - 1)) : Optional.empty();
+    }
+
+    @Override
+    public Optional<Integer> tractorStrengthPermille(ShipKey ship, int slot) {
+        return tractorEmitterComponentKey(ship, slot)
+                .flatMap(key -> components.get(new ComponentKey(key), ship).value())
+                .flatMap(record -> record.extension())
+                .filter(TractorEmitterExtension.class::isInstance)
+                .map(extension -> ((TractorEmitterExtension) extension).strengthPermille());
     }
 
     @Override

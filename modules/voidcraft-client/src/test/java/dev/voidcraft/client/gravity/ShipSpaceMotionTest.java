@@ -97,7 +97,8 @@ class ShipSpaceMotionTest {
         // With no pitch, the camera's up is the ship's up: standing upright on a rolled deck.
         Quaterniond level = ShipSpaceMotion.cameraRotation(ship, new ShipSpaceMotion.YawPitch(30, 0));
         assertVector(ShipSpaceMotion.up(ship), level.transform(new Vector3d(0, 1, 0)));
-        assertEquals(1.0, worldLook.length(), EPSILON);
+        // And the entity's world look (what rays and the server's reach use) is where the camera looks.
+        assertVector(forward, worldLook);
     }
 
     @Test
@@ -116,5 +117,18 @@ class ShipSpaceMotionTest {
         assertEquals(361.0, ShipSpaceMotion.unwrapNear(359.0, 1.0), EPSILON);
         assertEquals(-179.0, ShipSpaceMotion.unwrapNear(-170.0, 181.0), EPSILON);
         assertEquals(45.0, ShipSpaceMotion.unwrapNear(40.0, 45.0), EPSILON);
+    }
+
+    @Test
+    void aHeldPlayerWalksAndSprintsAtVanillaSpeedOnAPlainDeck() {
+        // Vanilla walks at 4.317 m/s and sprints at 5.612 m/s on stone (friction 0.6); a held player
+        // must match, not walk a third faster. Steady state: the impulse (0.98 of full input) over what a
+        // tick loses to damping.
+        double slip = 0.6;
+        double keep = slip * ShipSpaceMotion.GROUND_DAMPING;
+        double walk = 0.98 * ShipSpaceMotion.groundImpulse(0.1, slip) / (1.0 - keep);
+        double sprint = 0.98 * ShipSpaceMotion.groundImpulse(0.13, slip) / (1.0 - keep);
+        assertEquals(4.317, walk * 20.0, 0.01);
+        assertEquals(5.612, sprint * 20.0, 0.01);
     }
 }

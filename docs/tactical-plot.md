@@ -112,15 +112,18 @@ scan, no solution, no lock, no interference and no point-defense readout
 
 ## The Tactical console's plot view
 
-The Tactical console has a **Plot** button on its designation row. It swaps the section boxes for the
-same plot (`TacticalPlotView`, drawing the same `ContactPlotPanel` from the same report and lock
+The Tactical console's view selector on its designation row steps Sections → Plot → Banks → Tractor
+([ADR-0071](decisions/0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md),
+[ADR-0073](decisions/0073-tractor-beam-presentation.md) D6); on **Plot** it swaps
+the section boxes for the same plot (`TacticalPlotView`, drawing the same `ContactPlotPanel` from the same report and lock
 tracker), over `TacticalConsolePanel.plotRegion()`.
 
 - **Covers every section.** The view is opaque, so no section shows through.
 - **Keeps the controls.** The title, the alert band, the designation buttons and the command bar stay
   where they are and keep working. The plot's content ends above every one of them.
 - **Buttons.** The shield overcharge buttons sit in a section the view covers, so they are hidden while
-  it is open. **Sections** closes the view. **Page** turns the legend like the key does, and appears
+  it is open. The selector, reading **Banks**, moves on to the Banks page, and from there
+  **Sections** goes back. **Page** turns the legend like the key does, and appears
   only when the legend has more than one page.
 - **Nothing sent.** Opening the view or paging it sends nothing to the server.
 - **Empty report.** Unlike the HUD, the view draws a vacant report as an empty sky reading

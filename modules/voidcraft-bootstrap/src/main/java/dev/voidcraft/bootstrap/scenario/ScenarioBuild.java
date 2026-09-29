@@ -283,6 +283,7 @@ public final class ScenarioBuild {
                             plateExtent.min().y(),
                                     plateExtent.min().z() + (plateExtent.max().z() - plateExtent.min().z()) / 2);
                     ScenarioShip built = new ScenarioShip(name, ship, centre);
+                    built.ticket(ticket.value);
                     ctx.addShip(built);
                     ctx.stage().nameShip(ship, "voidcraft-" + ctx.scope() + "-" + key);
                     ScenarioStage.ForcedChunks forced = ctx.stage().forceLoad(ctx.dimension(),
@@ -604,6 +605,7 @@ public final class ScenarioBuild {
                 plateExtent.min().y(),
                 plateExtent.min().z() + (plateExtent.max().z() - plateExtent.min().z()) / 2);
         ScenarioShip built = new ScenarioShip(name, ship, centre);
+        built.ticket(ticket);
         ctx.addShip(built);
         ctx.stage().nameShip(ship, "voidcraft-" + ctx.scope() + "-" + ScenarioShip.keyOf(name));
         return Optional.of(built);

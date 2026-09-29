@@ -123,6 +123,23 @@ public final class ShipSpaceMotion {
         return toWorldPoint(shipToWorld, new Vector3d(localFeet).add(0, eyeHeight, 0));
     }
 
+    /** What a tick keeps of a grounded walker's horizontal speed, times the block's own friction. */
+    public static final double GROUND_DAMPING = 0.91;
+
+    /**
+     * How hard a grounded walker pushes in one tick ({@code LivingEntity.getFrictionInfluencedSpeed}):
+     * the movement-speed attribute scaled by the block's own friction cubed. The {@link #GROUND_DAMPING}
+     * belongs to the damping only; putting it in the cube too made held players walk a third faster
+     * than anyone else.
+     *
+     * @param movementSpeed the player's movement-speed attribute (0.1 walking, 0.13 sprinting)
+     * @param slipperiness the friction of the block under them (0.6 for most)
+     * @return the impulse's size
+     */
+    public static double groundImpulse(double movementSpeed, double slipperiness) {
+        return movementSpeed * (0.21600002 / (slipperiness * slipperiness * slipperiness));
+    }
+
     /**
      * Minecraft's own walk impulse ({@code Entity.getInputVector}), in whichever frame the yaw is.
      *

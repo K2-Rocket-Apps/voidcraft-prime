@@ -169,7 +169,12 @@ public final class ProductionMaterialCatalog {
                 "launcher_magazine_light",
                 "launcher_magazine_capital",
                 "pointdefense_mount_light",
-                "pointdefense_mount_capital")) {
+                "pointdefense_mount_capital",
+                // Issue #272's phaser array, in all three classes: a weapon mount like its
+                // neighbours, priced as one.
+                "phaser_array",
+                "phaser_array_light",
+                "phaser_array_capital")) {
             catalog.register(new BlockTypeId("voidcraft", path), system);
         }
         // A hull camera carries a 100-point component health record and remains physically
@@ -188,6 +193,8 @@ public final class ProductionMaterialCatalog {
         catalog.register(new BlockTypeId("voidcraft", "gravity_generator"), system);
         // Its capital class (Issue #279) is priced like it, as every class variant is its family's.
         catalog.register(new BlockTypeId("voidcraft", "gravity_generator_capital"), system);
+        // ADR-0076: a hangar console is a bridge fitting like any other console.
+        catalog.register(new BlockTypeId("voidcraft", "hangar_console"), system);
     }
 
     private static void register(

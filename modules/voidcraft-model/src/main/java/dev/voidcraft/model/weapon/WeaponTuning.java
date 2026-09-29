@@ -92,7 +92,46 @@ public record WeaponTuning(
         return switch (kind) {
             case BEAM -> beamDefaults();
             case SPINAL -> spinalDefaults();
+            case PHASER_ARRAY -> phaserArrayDefaults();
         };
+    }
+
+    /**
+     * A standard phaser array (Issue #272, ADR-0071): a lighter shot than the turret's, on a
+     * slightly slower cycle, bought back by a 45-degree half-arc the server aims at the seat's
+     * designation. Twenty percent less energy a shot than the standard turret (200 against 250) is
+     * the price of the arc: a phaser engages what a turret would need the ship turned for, and a
+     * turret on the right bearing still hits harder. Heat follows the turret's pattern — 35 a shot
+     * against one a tick of cooling over a 24-tick cycle climbs 11 a cycle to WARNING at 50 — so a
+     * phaser held on the trigger self-limits exactly as a turret does.
+     *
+     * @return the standard phaser array tuning
+     */
+    public static WeaponTuning phaserArrayDefaults() {
+        return new WeaponTuning(WeaponKind.PHASER_ARRAY, 800, 160, 200, 24, 35, 1, 50, 80, 110, 128, 45_000, 4);
+    }
+
+    /**
+     * A light phaser array (Issue #272): three fifths of the standard array's capacitor, charge and
+     * shot, a light hull's shorter reach, and a 30-degree half-arc. Cycle and heat are the standard
+     * array's, so a light array fires as often and simply hits for less, as a light turret does.
+     *
+     * @return the light phaser array tuning
+     */
+    public static WeaponTuning lightPhaserArray() {
+        return new WeaponTuning(WeaponKind.PHASER_ARRAY, 480, 96, 120, 24, 35, 1, 50, 80, 110, 96, 30_000, 4);
+    }
+
+    /**
+     * A capital phaser array (Issue #272): two and a half times the standard array's capacitor,
+     * charge and shot, on a longer cycle and reach, with a 60-degree half-arc. Heat scales with the
+     * shot as the capital turret's does — 70 a shot against three a tick over a 28-tick cycle — with
+     * thresholds three times the standard's, so one shot reads NOMINAL.
+     *
+     * @return the capital phaser array tuning
+     */
+    public static WeaponTuning capitalPhaserArray() {
+        return new WeaponTuning(WeaponKind.PHASER_ARRAY, 2000, 400, 500, 28, 70, 3, 150, 240, 330, 192, 60_000, 4);
     }
 
     /**
@@ -169,8 +208,12 @@ public record WeaponTuning(
         }
         return switch (grade) {
             case STANDARD -> forKind(kind);
-            case LIGHT -> lightBeam();
-            case CAPITAL -> kind == WeaponKind.BEAM ? capitalBeam() : capitalSpinal();
+            case LIGHT -> kind == WeaponKind.PHASER_ARRAY ? lightPhaserArray() : lightBeam();
+            case CAPITAL -> switch (kind) {
+                case BEAM -> capitalBeam();
+                case SPINAL -> capitalSpinal();
+                case PHASER_ARRAY -> capitalPhaserArray();
+            };
         };
     }
 

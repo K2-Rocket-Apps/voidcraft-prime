@@ -19,6 +19,7 @@ pasting or scripting.
 /voidcraftdev scenario fleet start      begin the staged fleet battle (STAGED -> ACTIVE)
 /voidcraftdev scenario fleet status     STAGING / STAGED / ACTIVE / ENDED, shields, crews, what it waits on
 /voidcraftdev scenario fleet stop       end it, remove everything, put you back where you stood
+/voidcraftdev scenario hangar           the Tender, a carrier with a docked shuttle and escape pod: launch, board, recover
 /voidcraftdev scenario tow              a tug's tractor beams: refused, torn off, then a tow held, pulled, flown and pushed
 /voidcraftdev scenario status           name, elapsed time, phase, the step it is waiting on, crews, cost
 /voidcraftdev scenario stop             ends it and removes everything it built
@@ -164,8 +165,10 @@ crater straight through. See [ADR-0063](decisions/0063-shield-balance-impact-loc
 issue #278).
 
 The *Tug* is a one-deck hull with three placed `voidcraft:tractor_emitter` blocks — astern, ahead and to
-port — two reactor cores its engineer caps at 450 W, maneuvering thrusters fore and aft, and Helm,
-Tactical and Engineering consoles. Around her: the *Drone*, a dead block of stone 30 m astern; the
+port — two reactor cores its engineer caps at 450 W, two main engines and maneuvering thrusters astern
+and a pair at the bow, and Helm, Tactical and Engineering consoles. (The main engines are there because,
+weighed as Valkyrien Skies weighs her, her grip on the pad is about 1 MN — all her four maneuvering
+thrusters give; [ADR-0072](decisions/0072-tractor-beam-simulation.md) D13.) Around her: the *Drone*, a dead block of stone 30 m astern; the
 *Corvette*, a light hull with one main engine and a pilot at its Helm, 32 m ahead; and the *Bastion*
 (the shield-stress target) 34 m to port with its shields up. Her gunner works Tactical's tractor keys
 exactly as a player would (`ScriptedCrew.tractor`, through `TractorPresets` and the station pipeline):
@@ -185,8 +188,19 @@ The outcome line names the corvette's break distance, the standoff the pull reac
 was towed and where the push let go. Watch it from above the Tug's port quarter (the chat names the
 point): each beam is drawn and sounds as [`tractor-beams.md`](tractor-beams.md) describes. In process,
 `TractorScenarioIntegrationTest` runs the same scenario at 1.0 and at 0.25x and proves a restart leaves
-no link; live, `scripts/combat-scenarios-live.sh tow` is what records the hulls moving, because
-Valkyrien Skies moves nothing with no player connected.
+no link, and `TowOnTheGroundTest` runs it on hulls weighed and grounded as Valkyrien Skies grounds them
+(Coulomb friction on the pad, three physics steps a tick) — the difference that let the first live run
+reel the stern beam in while the Drone never moved (ADR-0072 D13). Live,
+`scripts/combat-scenarios-live.sh tow` is what records the hulls moving, because Valkyrien Skies moves
+nothing with no player connected. `verification/tow-tour/capture.sh` films the same scenario from a
+client whose camera follows each beat, and asserts the reel-in, the tow and the push from where that
+client draws the hulls. Its last run passed; its README has the numbers.
+
+When a step times out, its failure line says what became of the press it was waiting on — refused at
+the console, refused at submission, not yet drained, or drained with its status and reason — and, for a
+beam, the commanded length beside the beam's own and the force beside the cap. For more from the server,
+`COMBAT_SCENARIOS_SERVER_ARGS=-Dvoidcraft.bridgeDiagnostics=true scripts/combat-scenarios-live.sh tow`
+also logs every station command the pipeline refuses at INFO.
 
 ## Sandbox — the Endeavour
 
@@ -347,6 +361,25 @@ crewed, that their fire reaches her shields, and that a player at her Tactical c
 Corvette 1 out while the other two keep fighting. It also checks that stopping gives everything
 back, that `fleet 9` is refused, and that `sandbox 2` is refused.
 
+## Hangar — the Tender
+
+`/voidcraftdev scenario hangar` builds the *Tender*, a small carrier with no engines, on packed ice
+with aprons astern and to starboard. She carries a **shuttle** docked in a bay open astern and an
+**escape pod** docked behind a closed two-leaf hatch, each with a Hangar Console beside it. Nothing
+fires and nobody is seated; the arena is not guarded.
+
+From the shuttle bay's console, **Launch** builds the shuttle about 10 m astern of the bay,
+**Launch & Board** also puts you at her Helm, and **Recover** stows her again once you have flown her
+back in, stopped and left her Helm. From the pod bay's console, **Launch Pod** sends the pod out once
+its hatch is open (`/voidcraftdev door <carrier> <door> open`; chat gives the ids). A docked craft is
+an inert shell of blocks in her carrier, because Valkyrien Skies 2.4.11 cannot carry one ship inside
+another. A launch builds her fresh as a ship of her own. `/voidcraftdev hangar status` lists the bays.
+`scenario stop` deletes every craft out, then the Tender.
+
+The player guide is [`hangars-and-shuttles.md`](hangars-and-shuttles.md) and the design is
+[ADR-0076](decisions/0076-hangars-shuttles-and-escape-pods.md). `HangarServiceTest` builds her,
+launches and recovers both craft and refuses every precondition by name on every build.
+
 ## What you see
 
 You are switched to Creative where you stand — never moved, never spectator — so you can fly freely
@@ -425,4 +458,5 @@ Things worth knowing before you type it in a world you care about:
 | — | Damage claims let each side's gunners hit only the other side's ships, never their own side's; in `sandbox`, only you may damage either ship |
 | The airlock cycle, its pump, pressure interlock and doors (`AirlockSystem`) | In `sandbox`, the scenario requests the cycle when you walk up to the lock, as a door sensor would, because a pressure door has no handle; it reads where you stand and never moves you |
 | — | `shield-stress` gunboats and the `sandbox` drone are hulls built for the test (a stone-cored, belt-armoured target), not ships a player designed |
+| A launched shuttle or pod: discovery authors every system from her blocks, her reactor feeds them, her Helm, engines, airlock and doors are the production ones | In `hangar`, a docked craft is an inert shell of blocks in the carrier, and a launch builds her as a new ship with the assembler item (a recovery deletes her with `vs delete`), because 2.4.11 cannot carry one ship inside another. Her damage is not carried to the next launch. The service cycles her rear airlock for the players who used her bay's console as they walk up to it, as a door sensor would |
 | The corvettes' shots, shields and power, and when one is out of the fight (its turret destroyed or starved) | In `fleet`, the corvettes' gunners are scripted seats pressing Fire in turn; they neither aim nor manoeuvre, because a fixed mount aims with its hull and a corvette has no helm. They are **not** enemy AI (#46, #47) |

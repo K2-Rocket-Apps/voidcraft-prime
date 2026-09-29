@@ -183,6 +183,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   keys; `TractorScenarioIntegrationTest` runs it in process (1.0, 0.25x and a restart) and
   `scripts/combat-scenarios-live.sh tow` is its live run — see
   [`docs/quick-combat-scenarios.md`](docs/quick-combat-scenarios.md) ("Tow").
+  `verification/tow-tour/capture.sh` films the same scenario from a real client whose camera follows
+  each beat, and asserts the reel-in, tow and push from where the client draws the hulls. It passed
+  live on 2026-09-28 (21/21).
 - `scripts/combat-scenario-smoke.sh` fights Issue #171's whole two-ship engagement on one dedicated
   server with one real development client under Xvfb, and records it to video. The player is put
   aboard with `/tp`. The client then flies the Helm and locks, fires and launches from the Tactical
@@ -248,6 +251,15 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   ("Firing feedback"), [`docs/damage-protection.md`](docs/damage-protection.md) and
   [ADR-0067](docs/decisions/0067-fire-result-channel.md); `BlockBuiltBlindFireIntegrationTest` is
   the in-process proof on two hand-built ships.
+- `/voidcraftdev scenario hangar` builds the *Tender*, a carrier with a docked shuttle and a docked
+  escape pod, and registers her bays with `HangarService` (ADR-0076). A `voidcraft:hangar_console`
+  beside a bay launches, boards and recovers its craft; `/voidcraftdev hangar status|launch|board|recover|pod
+  <bay>` drives the same checks without a console. A docked craft is an inert shell of blocks in her
+  carrier, and a launch builds her as a new ship with the assembler item. `HangarSite` is how a
+  generator lane declares a bay. See [`docs/hangars-and-shuttles.md`](docs/hangars-and-shuttles.md) and
+  [ADR-0076](docs/decisions/0076-hangars-shuttles-and-escape-pods.md); `HangarServiceTest` is the
+  in-process proof. `verification/hangar-tour/capture.sh` is the real-client live check: it boards,
+  flies back and recovers the shuttle, and launches the pod. It passed live on 2026-09-28 (40/40).
 - `/voidcraftdev timescale <0.1-1.0>|reset` slows **Voidcraft's simulation, not the server**, for
   watching a fight: the whole P0–P10 pipeline runs only on the server ticks an integer accumulator
   admits, and the Voidcraft tick is the server tick minus the ticks skipped, so every cooldown,
@@ -345,8 +357,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `verification/tractor-beam-vfx/` assembles two fixture plates and photographs the real tractor beam
   renderer between them in every mode, band 3's flicker, each accessibility switch, at 120 m and
   through a break's fade ([`docs/tractor-beams.md`](docs/tractor-beams.md),
-  [ADR-0073](docs/decisions/0073-tractor-beam-presentation.md)); it was written with the change and
-  has not been run yet.
+  [ADR-0073](docs/decisions/0073-tractor-beam-presentation.md)). It was run live on 2026-09-28, and all
+  16 shots were taken.
+  `verification/hangar-tour/` flies ADR-0076's whole hangar procedure in a real client: launch and
+  board, fly her back in by autopilot, walk out through her hatch, recover, relaunch, both refusals,
+  and the escape pod. It passed live on 2026-09-28 (40/40).
   Reach for one when an issue says its acceptance is judged from screenshots — and read what each one
   says it does *not* prove.
 - The main viewscreen capture matrix and 0/1/2-target timing record live in
@@ -357,7 +372,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   views: it presses every key on the Endeavour's `voidcraft:viewscreen_console` and the Captain's Viewer
   page in `scenario sandbox`, photographs the main viewscreen in the AFT and CHASE views and Tactical's
   View while a lock is made (lock-on v2), and logs the viewer keys' label widths in the client's own font
-  and frame-time percentiles per view. It was written with the change and has not been run yet; see
+  and frame-time percentiles per view. Its "AUDIT strip" and "AUDIT view" lines check that the
+  header clears its badge and that the View's keys clear its read-out. It was last run live on
+  2026-09-28 and passed, with all 23 frames and the audits ok; see
   [`docs/viewscreen.md`](docs/viewscreen.md) and
   [ADR-0078](docs/decisions/0078-one-click-external-views-and-lock-on-overlay-v2.md).
 - `scripts/player-usability-live.sh` is the player-usability acceptance run: a real dedicated server
@@ -387,6 +404,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   (ADR-0077), then takes one more ride while she flies at speed, asserting the held rider lands on the
   pad in her own frame (ADR-0079). Its README records the last run and one intermittent integrated-server
   crash that is not yet explained.
+- `verification/tactical-banks/capture.sh` is the live check for the Tactical Banks page (ADR-0071). On
+  the Endeavour it sets powered phaser arrays into her hull with `/setblock`, steps the view selector
+  to Banks, and fires a bank along its facings. With the drone locked it fires everything bearing, a
+  torpedo salvo and one mount, then sets point defense off and on. Last, an array fires through her
+  own front wall and must be refused. It asserts each answer from the server's `voidcraft/fire-result`
+  salvo lines (run with `-Dvoidcraft.bridgeDiagnostics=true`) and from `inspect component`. See its
+  README; it passed live on 2026-09-29 (48/48).
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.

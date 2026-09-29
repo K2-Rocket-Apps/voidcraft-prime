@@ -38,6 +38,12 @@ public final class CombatAudio {
     private static final float SPINAL_PITCH = 0.6f;
     private static final double SPINAL_WEIGHT = 1.0;
 
+    /**
+     * A phaser array's weight (Issue #272): a bank fires several arrays at once, so each is a little
+     * quieter than a turret and the volley, not any one array, carries the level.
+     */
+    private static final double PHASER_WEIGHT = 0.6;
+
     /** The heavier round sounds lower. */
     private static final float TORPEDO_PITCH = 0.9f;
     private static final float MISSILE_PITCH = 1.2f;
@@ -63,6 +69,7 @@ public final class CombatAudio {
         return switch (kind) {
             case BEAM -> play(CombatCue.BEAM_DISCHARGE, BEAM_WEIGHT, BEAM_PITCH, config);
             case SPINAL -> play(CombatCue.BEAM_DISCHARGE, SPINAL_WEIGHT, SPINAL_PITCH, config);
+            case PHASER_ARRAY -> play(CombatCue.PHASER_FIRE, PHASER_WEIGHT, NATURAL_PITCH, config);
         };
     }
 

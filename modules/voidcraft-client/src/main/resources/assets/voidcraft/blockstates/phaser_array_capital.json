@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "facing=north": { "model": "voidcraft:block/phaser_array_capital" },
+    "facing=east": { "model": "voidcraft:block/phaser_array_capital", "y": 90 },
+    "facing=south": { "model": "voidcraft:block/phaser_array_capital", "y": 180 },
+    "facing=west": { "model": "voidcraft:block/phaser_array_capital", "y": 270 },
+    "facing=up": { "model": "voidcraft:block/phaser_array_capital", "x": 270 },
+    "facing=down": { "model": "voidcraft:block/phaser_array_capital", "x": 90 }
+  }
+}

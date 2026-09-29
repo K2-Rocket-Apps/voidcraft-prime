@@ -189,6 +189,9 @@ each `component#N`.
 | `/voidcraftdev scenario <name> ship <id> [<count> \| <x> <y> <z> [<count>]]` | Names the ship the player commands and skips the ship picker that `sandbox` and `fleet` open for a player who names none; an id the scenario does not offer is refused with the list. Scripts and harnesses use this form (`scenario sandbox ship endeavour`). [ADR-0074](decisions/0074-scenario-ship-picker.md). |
 | `/voidcraftdev scenario status` | The running scenario's name, run number, lifecycle, elapsed ticks, arena, ships, each crew seat and whether it holds its lease, the step it is waiting on with its watchdog, the outcome or failure, the last eight beats, and the controller's and server's tick cost. |
 | `/voidcraftdev scenario stop` | Cancels the scenario if it is still running and gives back everything it took, newest first: seats, scoped damage claims, damage watches, the observer's game mode, ships, pads and force-loads. Reports any release that failed. |
+| `/voidcraftdev scenario hangar` | Builds the *Tender*, a hangar carrier with a docked shuttle and a docked escape pod, on packed-ice aprons, and registers her two bays. Nothing fires and nobody is seated; the bays are yours. See [`docs/hangars-and-shuttles.md`](hangars-and-shuttles.md) and [ADR-0076](decisions/0076-hangars-shuttles-and-escape-pods.md). |
+| `/voidcraftdev hangar status` | Every registered hangar bay: its number, name, carrier, state (`DOCKED`, `LAUNCHING`, `OUT`, `RECOVERING`), door, craft and the actions it offers. |
+| `/voidcraftdev hangar launch\|board\|recover\|pod <bay>` | One hangar action at a bay, as its console would ask it, with the command's permission standing in for the console's reach; every other check (carrier state, bay state, speed, door, launch site, recovery preconditions) is the hangar service's. `board` launches and then moves the player who typed it to the shuttle's cockpit, so it refuses from the server console. A refusal names its `HangarFault`. |
 | `/voidcraftdev timescale` | Prints the developer simulation timescale, e.g. `Voidcraft simulation timescale: 0.25x`, and, below 1.0, how many server ticks each Voidcraft step takes. See "Slow motion" below and [ADR-0059](decisions/0059-developer-simulation-timescale.md). |
 | `/voidcraftdev timescale <scale>` | Runs Voidcraft's whole P0–P10 pipeline on only a fraction of server ticks: `0.1` to `1.0`, at most three decimal places (`0.25` = every fourth tick). Takes effect on the next server tick. Values above 1.0, below 0.1, or with more decimals are refused with the reason. Not persisted: every server start is 1.0. |
 | `/voidcraftdev timescale reset` | Back to `1.0x`; the same as `timescale 1`. No restart needed. |
@@ -890,6 +893,15 @@ the server loads classes lazily from `build/classes`, and a build that recompile
 the server a stale scenario catalog and then a `NoClassDefFoundError`, which a player's command
 reports as nothing at all. The script refuses to start while one is running, or while any other
 development server from this checkout is up.
+
+`COMBAT_SCENARIOS_SERVER_ARGS` is appended, word by word, to the script's `./gradlew runServer` line,
+and recorded as `SERVER_ARGS` in `state.txt`: `COMBAT_SCENARIOS_SERVER_ARGS=-Dvoidcraft.bridgeDiagnostics=true
+scripts/combat-scenarios-live.sh tow` reruns the tow with every station command the pipeline refuses
+logged at INFO. Only the properties `gradle/runtime-checks.gradle` forwards by name reach the game JVM
+(`voidcraft.devCommands`, `voidcraft.bridgeDiagnostics`, `voidcraft.scenario.buildMutationsPerTick`,
+`voidcraft.runJfr`, `voidcraft.runHeap`). A `scenario tow` step, or any scenario's Helm burn, that times
+out waiting on a press already names that press's drain answer in its failure line, with or without the
+flag (`ScriptedCrew.drainReport`).
 
 ## Shield balance profiles (`-Dvoidcraft.shieldTuning`)
 

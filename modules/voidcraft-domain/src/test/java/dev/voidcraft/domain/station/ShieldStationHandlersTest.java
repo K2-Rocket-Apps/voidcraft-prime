@@ -193,6 +193,8 @@ class ShieldStationHandlersTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TARGETING_SELECT));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.EWAR_SET_MODE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TARGETING_RELEASE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.WEAPON_REQUEST_BANK_FIRE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.POINT_DEFENSE_SET_MODE_ALL));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_MODE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_STRENGTH));
         // This suite never submits a launcher or point-defense command either; both real handlers

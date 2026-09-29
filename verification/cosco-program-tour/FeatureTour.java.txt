@@ -1,7 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.transit.TurboliftMenu;
-import dev.voidcraft.model.transit.TurboliftStop;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import java.util.ArrayList;
 import java.util.List;
@@ -304,7 +303,10 @@ public final class FeatureTour {
         add("stand-bridge-pad-again", 40, () -> stand(client,
                 new double[] {BRIDGE_PAD[0] + 0.5, 2.0, BRIDGE_PAD[2] + 0.5},
                 new double[] {BRIDGE_PAD[0] + 0.5, 1.5, BRIDGE_PAD[2] + 2.5}));
-        add("helm-forward", 180, () -> command(client, "voidcraftdev helm here forward"));
+        add("helm-forward", 1, () -> command(client, "voidcraftdev helm here forward"));
+        for (int i = 0; i < 18; i++) {
+            add("accelerating", 10, () -> drift(client, "accelerating", BRIDGE_PAD));
+        }
         add("use-bridge-pad-underway", 30, () -> use(client, BRIDGE_PAD, Direction.UP));
         add("ride-aft-underway", 30, () -> {
             speed(client, "before-underway-ride");
@@ -316,6 +318,21 @@ public final class FeatureTour {
             grab(client, "12-arrived-underway");
         });
         add("helm-stop", 20, () -> command(client, "voidcraftdev helm here stop"));
+    }
+
+    /** Where the field holds the rider's feet on her deck while she accelerates, and why they moved. */
+    private static void drift(Minecraft client, String label, int[] pad) {
+        Optional<Vector3d> velocity = VsClientShipTransforms.worldVelocityAt(client.level, endeavourId,
+                client.player.getX(), client.player.getEyeY(), client.player.getZ());
+        String feet = dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient.status()
+                .map(held -> String.format(Locale.ROOT, "feet=(%.2f,%.2f,%.2f) onGround=%s",
+                        held.feetX() - originX, held.feetY() - originY, held.feetZ() - originZ, held.onGround()))
+                .orElse("not-held");
+        LOGGER.info("{} DRIFT {} speed={} {} padCentre=({},{}) serverMoves={} boardings={}", TAG, label,
+                velocity.map(v -> String.format(Locale.ROOT, "%.2f", v.length())).orElse("?"), feet,
+                pad[0] + 0.5, pad[2] + 0.5,
+                dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient.serverMoves(),
+                dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient.boardings());
     }
 
     private static void speed(Minecraft client, String label) {
@@ -336,10 +353,11 @@ public final class FeatureTour {
     private static void logStops(Minecraft client) {
         if (client.player.containerMenu instanceof TurboliftMenu menu) {
             StringBuilder stops = new StringBuilder();
-            for (TurboliftStop stop : menu.stops()) {
-                stops.append(" [").append(stop.label()).append(stop.equals(menu.here()) ? " (here)" : "").append("]");
+            for (int i = 0; i < menu.shown().size(); i++) {
+                stops.append(" [").append(menu.shown().get(i).label()).append(i == menu.hereIndex() ? " (here)" : "")
+                        .append("]");
             }
-            LOGGER.info("{} TURBOLIFT panel here={} stops={}", TAG, menu.here().label(), stops);
+            LOGGER.info("{} TURBOLIFT panel here={} stops={}", TAG, menu.shown().get(menu.hereIndex()).label(), stops);
         } else {
             LOGGER.info("{} TURBOLIFT no panel open: menu={}", TAG, client.player.containerMenu.getClass().getSimpleName());
         }
@@ -350,10 +368,10 @@ public final class FeatureTour {
             LOGGER.info("{} TURBOLIFT cannot ride to {}: no panel open", TAG, place);
             return;
         }
-        List<TurboliftStop> stops = menu.stops();
+        List<TurboliftMenu.Shown> stops = menu.shown();
         for (int i = 0; i < stops.size(); i++) {
             if (stops.get(i).label().contains(place)) {
-                if (stops.get(i).equals(menu.here())) {
+                if (i == menu.hereIndex()) {
                     LOGGER.info("{} TURBOLIFT already at [{}]: nothing to ride to", TAG, stops.get(i).label());
                     return;
                 }

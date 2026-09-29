@@ -41,10 +41,12 @@ public final class TacticalOverlayView {
     private AccessibilityConfig drawAccessibility;
     /** Negative for the full layout; otherwise the compact layout, keeping this many pixels at the top clear. */
     private int drawReservedTop = -1;
+    /** In the full layout, the pixels at the foot of the view the caller's own controls occupy. */
+    private int drawReservedBottom;
     private final Runnable draw = () -> {
         if (drawReservedTop < 0) {
             TacticalOverlayPanel.render(surface, drawLeft, drawTop, drawWidth, drawHeight, frame, prepared, drawLocks,
-                    drawTick, drawAccessibility);
+                    drawTick, drawAccessibility, drawReservedBottom);
         } else {
             TacticalOverlayPanel.renderCompact(surface, drawLeft, drawTop, drawWidth, drawHeight, frame, prepared,
                     drawLocks, drawTick, drawAccessibility, drawReservedTop);
@@ -95,6 +97,35 @@ public final class TacticalOverlayView {
     public void render(GuiGraphics graphics, Font font, int left, int top, ViewPose pose,
             Optional<ScienceProjection> report, LockTracker locks, long tick, AccessibilityConfig accessibility,
             double roundSpeed, int reportHeldTicks, TacticalOverlay.LineOfSight sight, int reservedTop) {
+        render(graphics, font, left, top, pose, report, locks, tick, accessibility, roundSpeed, reportHeldTicks, sight,
+                reservedTop, 0);
+    }
+
+    /**
+     * Draws the overlay, with a line-of-sight test, a choice of layout, and room kept at the foot of the view
+     * for the caller's own controls.
+     *
+     * @param graphics this frame's graphics
+     * @param font the font
+     * @param left the viewport's left edge
+     * @param top the viewport's top edge
+     * @param pose the view, whose width and height are the viewport's
+     * @param report the picture, if one has arrived
+     * @param locks the lock tracker the rings are drawn from
+     * @param tick the client tick
+     * @param accessibility the viewer's accessibility settings
+     * @param roundSpeed the fire-control mount's round speed, NaN when there is none
+     * @param reportHeldTicks client ticks since the report arrived
+     * @param sight what blocks the view's line of sight to a believed position
+     * @param reservedTop negative for the full layout with its text column; otherwise the compact layout,
+     *     keeping this many pixels at the top of the view free of tags for the caller's status strip
+     * @param reservedBottom in the full layout, how many pixels at the foot of the view the caller's own
+     *     controls occupy, which the overlay's words stay above ({@link TacticalOverlayPanel#render})
+     */
+    public void render(GuiGraphics graphics, Font font, int left, int top, ViewPose pose,
+            Optional<ScienceProjection> report, LockTracker locks, long tick, AccessibilityConfig accessibility,
+            double roundSpeed, int reportHeldTicks, TacticalOverlay.LineOfSight sight, int reservedTop,
+            int reservedBottom) {
         ScienceProjection current = report.orElse(null);
         if (current != decodedReport) {
             decodedReport = current;
@@ -102,6 +133,7 @@ public final class TacticalOverlayView {
         }
         TacticalOverlay.compute(pose, contacts, accessibility, roundSpeed, tick, reportHeldTicks, sight, frame);
         drawReservedTop = reservedTop;
+        drawReservedBottom = Math.max(0, reservedBottom);
         surface = surface == null ? new GuiOverlaySurface(graphics, font) : surface.bind(graphics, font);
         prepared = TacticalOverlayPanel.prepare(prepared, contacts, accessibility, surface);
         drawLeft = left;

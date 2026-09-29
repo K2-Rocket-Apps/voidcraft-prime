@@ -1,9 +1,9 @@
 # ADR-0073: Tractor beam presentation — a beam packet that discloses nothing, its cadence, two-transform geometry, and cues from transitions
 
-- **Status:** **Accepted** (captures outstanding — see Consequences)
+- **Status:** **Accepted**
 - **Decision date:** 2026-09-28
-- **Owning issue:** #277 (Tractor T5), child of #269. The simulation it presents is
-  [ADR-0072](0072-tractor-beam-simulation.md) (#273–#275).
+- **Owning issues:** #277 (Tractor T5) and, for D6, #276 (Tractor T4), children of #269. The
+  simulation it presents is [ADR-0072](0072-tractor-beam-simulation.md) (#273–#275).
 - **Plan:** [`docs/superpowers/plans/2026-09-27-tractor-beams.md`](../superpowers/plans/2026-09-27-tractor-beams.md)
   §8 "Visuals" and §9, where this record is called ADR-0062.
 - **Verification:** `TractorBeamPacketTest` (size, round trip, disclosure by reflection, defensive
@@ -12,8 +12,17 @@
   `TractorLoopControllerTest` (the hum), `TractorBeamGeometryTest` (two transforms, six quads, the
   48-quad frame, accessibility), `TractorBeamStyleTest`, `TractorBeamClientStateTimescaleTest`,
   `ClientAssetCompletenessTest` (the three cues' assets, unchanged from ADR-0072 D11). Captures:
-  [`verification/tractor-beam-vfx/`](../../verification/tractor-beam-vfx/README.md) is written and
-  compile-checked but **has not been run**.
+  [`verification/tractor-beam-vfx/`](../../verification/tractor-beam-vfx/README.md) was run live on
+  2026-09-28 in a real development client, and all 16 shots were taken and looked at.
+  D6 (T4): `TacticalReadinessCodecTest` (the v3 tractor row's
+  golden bytes and its refusals), `TacticalReadinessProjectionTest` (row invariants),
+  `TractorReadinessRowsTest` (per-seat naming, slot order, the omitted count), `TacticalTractorButtonsTest`
+  and `TacticalButtonIdTest` (ids), `TacticalTractorPresentationTest`, `TacticalPageTest`,
+  `TacticalLangKeysTest`, `TacticalTractorPanelTest` and `TacticalConsolePanelTest` (layout audits in the
+  client's own font widths), `TacticalBandwidthBudgetTest`, `TacticalTractorKeysAuthorityTest` (the keys
+  through the whole pipeline), `TowStateTest`, `BridgeReadoutPacketTest`, `BridgeReadoutCoordinatorTest`,
+  `HelmConsolePresentationTest` and `HelmConsolePanelTest` (the Helm tow row). No client has drawn the
+  Tractor page yet (see Consequences).
 
 ## Context
 
@@ -146,11 +155,65 @@ the loudest kept; pitch 0.9 + 0.1 per strain band, glided. `TractorLoopClient` r
 point on its beam every tick; an unplaceable or out-of-earshot beam asks for no hum. The worst case
 the audio system can sound is now 26 one-shots + 6 engine loops + 4 hums = 36 voices.
 
+## Decision D6 — The console: a Tractor page on Tactical, readiness v3, and a tow row on the Helm (issue #276)
+
+**The page.** `TacticalPage` gains `TRACTOR` after `BANKS`, so the view selector steps Sections → Plot →
+Banks → Tractor (ADR-0071 left it that way for this). The page draws over `plotRegion()` like the plot
+and the Banks page, and keeps the title, alert band, designation row and command bar live. It shows the
+seat's target and lock (the Banks page's header, from the seat's own Science report), one line saying
+what Hold, Pull and Push will aim at — the seat's own designation when it has one, the emitter's axis
+when it has none, which is `TractorPresets`' choice read here only to say it — and one block per emitter
+the report carried: class glyph and name, one state word, what it holds, beam length, strain, strength,
+power, heat, the last refusal or break in the fault's own words, and six keys. `TacticalTractorPresentation`
+decides it; `TacticalTractorPanel` places it at fixed slots.
+
+**Keys and ids.** Hold, Pull, Push, Release, one step weaker and one stronger, for T1 and T2: ids
+`-109..-114` and `-115..-120` (`TacticalTractorButtons`), pinned with every other Tactical id by
+`TacticalButtonIdTest`; `-121..-128` stay free. The id is all the client sends. On the server a mode key
+becomes `TractorPresets.mode` for the pressing seat's own session — aimed `DESIGNATED` only when *that*
+seat holds a designation — and a strength key steps the emitter's committed setting, read on the server
+(`BridgeStatusSource.tractorStrengthPermille`), by `TractorPresets.STRENGTH_STEP_PERMILLE`, clamped to
+100..1000. A key with no emitter behind it is refused locally with an action-bar line and never
+submitted. The keys are `ConsoleButton`s (mouse only, no hold-to-activate), live only when the page
+says an action could do something, and a greyed key's tooltip says why.
+
+**Readiness v3.** `TacticalReadinessCodec.VERSION` goes 2 → 3: after the banks, a count, an omitted
+count, how many of the omitted emitters hold a hull (counted, never named, so the engaged cue below
+covers a beam past T2), and one `TractorEmitterReadiness` row per emitter, at most `MAXIMUM_TRACTORS` = 2, in
+component-key order — five packed bytes (grade, operational, engaging, link mode and power; strength
+in 10‰ steps; alarm, relation and strain in 100‰ bands; metres, saturating at 255; last fault) plus an
+eight-byte token when the held hull is one the seat knows. The held hull goes in as a ship key and
+comes out as that seat's own `SeatContacts.identify` answer: `DESIGNATED` with its token, `OTHER_CONTACT`
+with its token, or `UNIDENTIFIED` with none — never a ship key, a position, a force or another seat's
+designation, which is ADR-0067's rule for a struck ship. Rows are WEAPONS seats' only, as the report
+is, and `TacticalReadinessCoordinator` hands seats with the same target and the same rows one report
+object. The plan and the issue budgeted "at most 4 rows of about 14 B"; the widest v3 report is 815
+bytes, **4,075 B/s** at the interval gate against the armament channel's 4,096 B/s allowance (half of
+ADR-0003's patrol mean), so two more rows at their widest (26 B, 130 B/s) would not fit. Two rows is
+the page's size too; an emitter past T2 is counted as `+N more` and is operated with
+`/voidcraftdev tractor`, the plan's "mount selection past slot 1 (like #211)" non-goal.
+
+**The engaged cue and breaks.** While any emitter holds a hull — a row's link, or the omitted-holding
+count — the selector's label carries `TOW` after
+the page name on every page, with a tooltip saying why, so a held beam is never out of sight behind
+another page. A break already surfaces in the alert band as `TRACTOR_LOST` (ADR-0072 D10) and on the
+emitter's own `Last:` line.
+
+**The Helm tow row.** `HelmStationProjection` gains `tow`, a `TowState` — `NONE`, `TOWING`, `HELD`,
+`TOWING_AND_HELD` — one byte on `voidcraft:bridge_readout`, inside the projection only a FLIGHT seat
+receives. `BridgeReadoutSources.tow` supplies it from `TractorSystem.towing` (a live link from one of the
+hull's own emitters) and `heldStrain` (one holding it); neither names the other hull. The coordinator
+treats a new tow state as a display change. The Helm draws it as an eighteenth fixed row, `Tow:`, with
+`HELD` as a warning, since another hull's beam fights every command she flies.
+
+**Accessibility.** Every state is a word, not only a colour; colours go through
+`ConsolePalette.stateArgb`, so the colour-safe palette applies; nothing on the page flashes (strain is a
+steady banded colour), so reduced flash has nothing to stop; every key has a tooltip.
+
 ## Consequences and limits
 
-- **Captures are not recorded.** Issue #277's "Captures are recorded" is open: the harness could not
-  be run where this was written (no client launches). What the beam looks like has been judged by no
-  one; its geometry, colours and budgets are unit-tested only.
+- **Captures are recorded** (2026-09-28): all 16 shots, under llvmpipe software rendering. The
+  harness's README says what each frame shows and how the paired frames were compared.
 - The harness writes to the store directly, so a capture will show what a client does with a beam it
   was told about, not that the server told it; the wire and the server side are the tests above plus
   `scripts/block-built-tractor-smoke.sh`, which asserts the frames, not the pixels.
@@ -163,3 +226,7 @@ the audio system can sound is now 26 one-shots + 6 engine loops + 4 hums = 36 vo
   projectile tracks share the rest and are still unmeasured, as `ThrusterPlumeBandwidthTest` already
   records.
 - Shader work is #251 and out of scope.
+- **The Tractor page and the Helm tow row have not been seen in a client.** Their layout is audited in
+  the client's own font widths and their keys are proven through the server pipeline in process; no
+  capture or live run has drawn them. `docs/tactical-console.md` ("Tractor beams") says how a live run
+  should exercise the page.

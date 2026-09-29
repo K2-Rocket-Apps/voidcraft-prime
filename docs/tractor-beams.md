@@ -70,6 +70,15 @@ Engaging aims one of two ways:
 A mode sent to an emitter that already holds something changes only the mode; to grab something else,
 release first. Strength is 10 % to 100 %.
 
+The reel moves the length the beam **commands** at 2 m/s; the held hull follows as fast as the beam
+can move it. Whatever holds the hull back along the beam — its grip on the ground, a runner's engine —
+the beam takes up over a few seconds, up to its force cap, the way a winch takes up a load on its line
+([ADR-0072](decisions/0072-tractor-beam-simulation.md) D13). A dead hull resting on a pad is dragged
+in; one the ground holds harder than the cap is held at the cap until the emitter overheats. So a pull
+reads `HOLD` once its reel reaches the standoff, whether or not the hull has arrived: `inspect tractor`
+and a scenario's failure line show the commanded length beside the beam's own, and the force beside
+the cap.
+
 Who may send them is the station pipeline's to decide, as for every other command: only a seat whose
 role holds WEAPONS (Tactical — never the Helm), under its own control lease, at a console of the ship
 whose emitter it names. A designated engage spends that seat's own designation and lock and nobody
@@ -77,8 +86,19 @@ else's; the command carries no ship at all. `TractorPresets` is the one mapping 
 command, shared by the console's tractor view, `ScriptedCrew` (`tractor`, `tractorStrength`) and any
 future crew.
 
-Until the Tactical console's tractor view lands (Tractor T4), the way to operate a beam by hand is the
-developer command, which uses the same pipeline from a server seat at the ship's Tactical console:
+At the console, a beam is operated from the Tactical console's **Tractor page** (Tractor T4, Issue
+#276): step the view selector on the designation row past Banks to Tractor. It shows the hull's first
+two emitters, T1 and T2, each with its state, what it holds (by this seat's own contact token, or
+`UNKNOWN (no contact)`), the beam's length, strain, strength, power, heat and the reason it last
+refused or let go, and six keys each: **Hold**, **Pull**, **Push**, **Release**, **-10%** and
+**+10%**. Hold, Pull and Push aim at the seat's own designation when it has one and down the
+emitter's axis when it has none, and the page says which before you press. While any beam holds a
+hull the selector reads `TOW` on every page. The Helm's own console has a **Tow** row: `TOWING`,
+`HELD`, both, or `—`. See [`tactical-console.md`](tactical-console.md) ("Tractor beams") and
+[`helm-console.md`](helm-console.md).
+
+The developer command uses the same pipeline from a server seat at the ship's Tactical console, and
+reaches any emitter, not only T1 and T2:
 
 ```
 /voidcraftdev tractor <ship> <emitter> <hold|pull|push|release> [boresight|designated]
@@ -148,8 +168,8 @@ flickers. Each end is welded to its own hull, so the beam follows both ships as 
   power, heat or fault code leaves the server, and an idle emitter is not mentioned at all.
 - Beyond 96 m from the viewer a beam is drawn as a single ribbon, and a client draws at most eight
   beams at once (the brightest).
-- `verification/tractor-beam-vfx/` is the capture harness for all of the above; it has not been run
-  yet, so no captures are recorded.
+- `verification/tractor-beam-vfx/` is the capture harness for all of the above. Its last run, on
+  2026-09-28, took all 16 shots; its README says what each one shows.
 
 ## Trying it: `scenario tow`
 
@@ -168,10 +188,11 @@ flies, and pushed until the beam lets go `PUSHED_CLEAR`. See
   a second) and asks for more than the cap only at a long stretch. A lighter hold — lower strength — is
   what a determined runner tears off, as `scenario tow` shows at 10 %.
 - A beam cannot grab terrain or entities, is not saved across a restart, and does not compensate for
-  gravity: a held target sags about 10 m.
+  gravity across the beam: a target held on a level beam sags about 10 m.
 - A static target discards the force on it, but the reaction still applies, so a beam on a pinned
   station pulls the source to it.
 - Valkyrien Skies does not move hulls with no player connected, so a headless run proves the forces
   reach each ship's frame, not the motion; the motion is proven in process
-  (`TractorFakeShipIntegrationTest`, `TractorScenarioIntegrationTest`) and, live, by
+  (`TractorFakeShipIntegrationTest`, `TractorScenarioIntegrationTest`, and `TowOnTheGroundTest` on
+  hulls weighed and grounded as Valkyrien Skies grounds them) and, live, by
   `scripts/combat-scenarios-live.sh tow` with a real client.

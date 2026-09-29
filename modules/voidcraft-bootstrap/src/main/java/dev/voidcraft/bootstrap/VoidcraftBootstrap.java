@@ -440,6 +440,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private RuntimeState runtime;
     private volatile DevCommandContext devContext;
     private volatile ScenarioManager scenarioManager;
+    private volatile dev.voidcraft.bootstrap.scenario.HangarService hangarService;
     /**
      * ADR-0059's developer timescale: decides which server ticks run the P0 to P10 pipeline and
      * which Voidcraft tick they stamp. One per server run, at 1.0 until a developer changes it.
@@ -463,6 +464,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.gravity.GravityRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.devcommand.ScenarioPickerMenu.registerAll();
         LauncherRegistrations.registerAll();
         PointDefenseRegistrations.registerAll();
@@ -557,6 +559,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         HullCameraTypes.registerInto(componentTypes);
         dev.voidcraft.domain.transit.TurboliftTypes.registerInto(componentTypes);
         dev.voidcraft.domain.gravity.GravityGeneratorTypes.registerInto(componentTypes);
+        dev.voidcraft.domain.hangar.HangarConsoleTypes.registerInto(componentTypes);
         ComponentRegistry registry = new ComponentRegistry(componentTypes);
         PropulsionSystem propulsion = new PropulsionSystem(registry);
         PropulsionCommands propulsionCommands = new PropulsionCommands(propulsion, registry);
@@ -589,6 +592,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         HullCameraDiscoveryRules.registerInto(discoveryCatalog);
         dev.voidcraft.domain.transit.TurboliftDiscoveryRules.registerInto(discoveryCatalog);
         dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules.registerInto(discoveryCatalog);
+        dev.voidcraft.domain.hangar.HangarConsoleDiscoveryRules.registerInto(discoveryCatalog);
         ThrusterDiscoveryRules.registerInto(discoveryCatalog);
         ShieldDiscoveryRules.registerInto(discoveryCatalog);
         SensorDiscoveryRules.registerInto(discoveryCatalog);
@@ -1068,7 +1072,20 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new ShieldFrequencyHandler(shieldPower));
         stationBus.register(new ShieldReinforcementHandler(shieldPower));
         stationBus.register(new ShieldColourHandler(shieldPower));
-        stationBus.register(new WeaponFireHandler(registry, weapons, fireResultLedger));
+        // ADR-0071: a phaser array, and every mount a bank fire names, is aimed on the server at the
+        // pressing seat's own designation, never at anything a client sent.
+        dev.voidcraft.domain.firecontrol.SeatAim seatAim = dev.voidcraft.domain.firecontrol.SeatAim.of(
+                ObserverDirectory.ofLedger(knowledge), targetDesignations, targetSolutions, ships.state());
+        stationBus.register(new WeaponFireHandler(registry, weapons, fireResultLedger, seatAim));
+        // ADR-0071: every ship's weapon banks, kept by the registry's own commit events, so a bank fire
+        // and the readiness report never walk a hull's components to find the port phasers.
+        dev.voidcraft.domain.firecontrol.WeaponBankIndex weaponBanks =
+                new dev.voidcraft.domain.firecontrol.WeaponBankIndex(registry);
+        registry.addCommitListener(weaponBanks);
+        ships.lifecycle().addLifecycleListener(weaponBanks);
+        stationBus.register(new dev.voidcraft.domain.station.WeaponBankFireHandler(registry, weaponBanks, weapons,
+                launchers, seatAim, ships.state(), ships.blocks(), fireResultLedger));
+        stationBus.register(new dev.voidcraft.domain.station.PointDefenseModeAllHandler(registry, pointDefense));
         stationBus.register(new LauncherFireHandler(registry, launchers, fireResultLedger));
         stationBus.register(new PointDefenseModeHandler(registry, pointDefense));
         stationBus.register(new SensorModeHandler(registry, new ComponentCommands(registry)));
@@ -1204,7 +1221,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 server, ships, stationProtocol, bridgeAlerts, helm, registry, reactors, stations,
                 shields, hazards, repairs, shieldPower, allocation, shipSystems,
                 Optional.of(decompression), breachCells, Optional.of(shipConditions),
-                Optional.of(navigableContacts));
+                Optional.of(navigableContacts), seatAim);
+        // Issue #276 (tractor T4): the Tactical Tractor page's rows ride the seat's readiness report.
+        bridgeReadouts.useTractors(tractors, SeatContacts.of(knowledge, targetDesignations));
         // Issue #161: the typed ship alerts, aggregated before they are projected, routed by the
         // station permission table, and delivered to seated crew and to crew standing aboard.
         ShipAlertReplicationHook shipAlertReplication = new ShipAlertReplicationHook(
@@ -1498,63 +1517,76 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // operations no Voidcraft system owns.
             damage.addCommitObserver(scenarioDamage);
             VsTestShipFixture scenarioShips = VsTestShipFixture.attachedTo(server);
+            ScenarioSystems scenarioSystems = new ScenarioSystems(
+                    stationGateway, stations, bridgeStatus, registry, power, allocation, reactors,
+                    shields, propulsion, projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts,
+                    ships.directory(), ships.state(), ships.blocks(), protection, scenarioCrew,
+                    scenarioDamage, airlocks, ships::tick,
+                    new ShipBuildProgress(discovery, atmosphere, power), tractors);
+            FabricScenarioStage scenarioStage = new FabricScenarioStage(server, new ScenarioShipFactory() {
+                @Override
+                public ScenarioStage.PlateTicket spawnPlate(
+                        DimensionKey dimension, int centreX, int centreY, int centreZ) {
+                    try {
+                        var spawned = scenarioShips.spawn(dimension, new VsTestShipPlan(centreX, centreY,
+                                centreZ));
+                        return new ScenarioStage.PlateTicket(
+                                spawned.engineShipId(), centreX, centreY, centreZ);
+                    } catch (VsTestShipSpawnException refused) {
+                        throw new ScenarioStageException(refused.getMessage(), refused);
+                    }
+                }
+
+                @Override
+                public Optional<ShipKey> shipOf(ScenarioStage.PlateTicket ticket) {
+                    for (var active : ships.directory().activeShips()) {
+                        if (ships.engineIdFor(active.ship()).filter(id -> id == ticket.engineShipId())
+                                .isPresent()) {
+                            return Optional.of(active.ship());
+                        }
+                    }
+                    return Optional.empty();
+                }
+
+                @Override
+                public boolean nameShip(ShipKey ship, String name) {
+                    return ships.engineIdFor(ship).map(id -> scenarioShips.name(id, name)).orElse(false);
+                }
+
+                @Override
+                public boolean deleteShip(long engineShipId) {
+                    return scenarioShips.delete(engineShipId);
+                }
+
+                @Override
+                public Optional<String> shipIntersecting(DimensionKey dimension, int minX, int minY, int minZ,
+                        int maxX, int maxY, int maxZ) {
+                    return scenarioShips.shipIntersecting(dimension, minX, minY, minZ, maxX, maxY, maxZ);
+                }
+
+                @Override
+                public boolean isShipyardChunk(DimensionKey dimension, int chunkX, int chunkZ) {
+                    return scenarioShips.isShipyardChunk(dimension, chunkX, chunkZ);
+                }
+            });
+            // ADR-0076: hangar bays, shuttles and escape pods. Bays are registered by the scenario
+            // that built their carrier; a console reaches the service through the application-level
+            // HangarControl, and every request re-checks this flag and the player's permission.
+            dev.voidcraft.bootstrap.scenario.HangarService hangars =
+                    new dev.voidcraft.bootstrap.scenario.HangarService(scenarioSystems, scenarioStage,
+                            ships.locator(), ships.proximity(), () -> Boolean.getBoolean(DEV_COMMANDS_PROPERTY),
+                            player -> {
+                                net.minecraft.server.level.ServerPlayer online =
+                                        server.getPlayerList().getPlayer(player);
+                                return online != null && online.hasPermissions(4);
+                            });
+            hangarService = hangars;
+            dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.install(hangars);
             ScenarioManager scenarios = new ScenarioManager(
-                    ScenarioCatalog.builtIn(),
-                    new ScenarioSystems(
-                            stationGateway, stations, bridgeStatus, registry, power, allocation, reactors,
-                            shields, propulsion, projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts,
-                            ships.directory(), ships.state(), ships.blocks(), protection, scenarioCrew,
-                            scenarioDamage, airlocks, ships::tick,
-                            new ShipBuildProgress(discovery, atmosphere, power), tractors),
-                    new FabricScenarioStage(server, new ScenarioShipFactory() {
-                        @Override
-                        public ScenarioStage.PlateTicket spawnPlate(
-                                DimensionKey dimension, int centreX, int centreY, int centreZ) {
-                            try {
-                                var spawned = scenarioShips.spawn(dimension, new VsTestShipPlan(centreX, centreY,
-                                        centreZ));
-                                return new ScenarioStage.PlateTicket(
-                                        spawned.engineShipId(), centreX, centreY, centreZ);
-                            } catch (VsTestShipSpawnException refused) {
-                                throw new ScenarioStageException(refused.getMessage(), refused);
-                            }
-                        }
-
-                        @Override
-                        public Optional<ShipKey> shipOf(ScenarioStage.PlateTicket ticket) {
-                            for (var active : ships.directory().activeShips()) {
-                                if (ships.engineIdFor(active.ship()).filter(id -> id == ticket.engineShipId())
-                                        .isPresent()) {
-                                    return Optional.of(active.ship());
-                                }
-                            }
-                            return Optional.empty();
-                        }
-
-                        @Override
-                        public boolean nameShip(ShipKey ship, String name) {
-                            return ships.engineIdFor(ship).map(id -> scenarioShips.name(id, name)).orElse(false);
-                        }
-
-                        @Override
-                        public boolean deleteShip(long engineShipId) {
-                            return scenarioShips.delete(engineShipId);
-                        }
-
-                        @Override
-                        public Optional<String> shipIntersecting(DimensionKey dimension, int minX, int minY, int minZ,
-                                int maxX, int maxY, int maxZ) {
-                            return scenarioShips.shipIntersecting(dimension, minX, minY, minZ, maxX, maxY, maxZ);
-                        }
-
-                        @Override
-                        public boolean isShipyardChunk(DimensionKey dimension, int chunkX, int chunkZ) {
-                            return scenarioShips.isShipyardChunk(dimension, chunkX, chunkZ);
-                        }
-                    }));
+                    ScenarioCatalog.builtIn(hangars), scenarioSystems, scenarioStage);
             scenarioManager = scenarios;
             DevCommandBridge.install(
-                    new DevCommandGatewayImpl(devContext, new ScenarioControl(scenarios), clock));
+                    new DevCommandGatewayImpl(devContext, new ScenarioControl(scenarios), hangars, clock));
         }
     }
 
@@ -1615,6 +1647,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // the drain, reading last tick's committed state; what they submit drains next tick,
             // exactly as a console's presses do.
             scenarios.tick(drained);
+        }
+        dev.voidcraft.bootstrap.scenario.HangarService hangars = hangarService;
+        if (hangars != null) {
+            // ADR-0076: a launch or recovery advances here, after the scenario that registered its
+            // bay, reading last tick's committed state as a scenario step does.
+            hangars.tick();
         }
         active.atmosphereDoorProjection().sync(active.ships().directory().activeShips());
         active.repairGateway().drain(active.ships().tick());
@@ -1822,6 +1860,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             PowerBlockBridge.uninstall();
             RepairInteractionBridge.uninstall();
             dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
+            dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
             return;
         }
@@ -1833,6 +1872,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     scenarios.shutdown();
                 } catch (RuntimeException failed) {
                     LOGGER.error("Voidcraft scenario cleanup failed during shutdown", failed);
+                }
+            }
+            dev.voidcraft.bootstrap.scenario.HangarService hangars = hangarService;
+            hangarService = null;
+            if (hangars != null) {
+                try {
+                    hangars.shutdown();
+                } catch (RuntimeException failed) {
+                    LOGGER.error("Voidcraft hangar cleanup failed during shutdown", failed);
                 }
             }
             devContext = null;
@@ -1895,6 +1943,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             PowerBlockBridge.uninstall();
             RepairInteractionBridge.uninstall();
             dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
+            dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
             simulationClock = null;
             timescaleBroadcast = null;

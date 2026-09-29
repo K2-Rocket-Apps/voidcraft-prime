@@ -49,6 +49,27 @@ public final class ViewerHeader {
      * @return the line
      */
     public static ConsoleText left(ViewerView view, int zoom, Track track) {
+        return left(view, zoom, track, false);
+    }
+
+    /**
+     * The header's left half in the forms a narrow strip chooses from, fullest first: as {@link #left}
+     * says it, then with a tracking warning in its short words. The camera, the zoom and whether it is
+     * tracking are in every form.
+     *
+     * @param view what the screen shows
+     * @param zoom its magnification
+     * @param track what tracking is doing
+     * @return one form, or two when tracking has something to warn about
+     */
+    public static java.util.List<ConsoleText> leftForms(ViewerView view, int zoom, Track track) {
+        Objects.requireNonNull(track, "track");
+        return track == Track.OUT_OF_ARC || track == Track.NO_TARGET
+                ? java.util.List.of(left(view, zoom, track, false), left(view, zoom, track, true))
+                : java.util.List.of(left(view, zoom, track, false));
+    }
+
+    private static ConsoleText left(ViewerView view, int zoom, Track track, boolean brief) {
         Objects.requireNonNull(view, "view");
         Objects.requireNonNull(track, "track");
         ConsoleText camera = ConsoleText.of(ViewerKeys.cameraKey(view));
@@ -56,8 +77,8 @@ public final class ViewerHeader {
         ConsoleText mode = switch (track) {
             case OFF -> ConsoleText.of(ViewerKeys.EMPTY);
             case CENTRED -> ConsoleText.of(ViewerKeys.TRACK);
-            case OUT_OF_ARC -> ConsoleText.of(ViewerKeys.TRACK_OUT_OF_ARC);
-            case NO_TARGET -> ConsoleText.of(ViewerKeys.TRACK_NO_TARGET);
+            case OUT_OF_ARC -> ConsoleText.of(brief ? ViewerKeys.TRACK_OUT_OF_ARC_SHORT : ViewerKeys.TRACK_OUT_OF_ARC);
+            case NO_TARGET -> ConsoleText.of(brief ? ViewerKeys.TRACK_NO_TARGET_SHORT : ViewerKeys.TRACK_NO_TARGET);
         };
         return ConsoleText.of(ViewerKeys.HEADER, camera, zoomed, mode);
     }

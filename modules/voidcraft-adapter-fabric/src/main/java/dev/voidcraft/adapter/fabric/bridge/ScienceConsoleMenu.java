@@ -11,8 +11,8 @@ import org.jetbrains.annotations.Nullable;
  * The synced menu behind the Science console screen. Same shape as {@link HelmConsoleMenu}: a
  * button-click command surface with no inventory slots. Science's live sensor/knowledge detail
  * travels the {@code voidcraft:bridge_readout} and {@code voidcraft:science} channels rather than
- * this {@link ContainerData}; the data holder exists only so this menu shares {@link
- * BridgeStationBlockEntity}'s one synced-data lifecycle.
+ * this {@link ContainerData}; what the data holder does carry is the console's own server-held array
+ * selection (Issue #272, ADR-0071: {@code SCI_IDX_*}).
  */
 public final class ScienceConsoleMenu extends AbstractContainerMenu {
 
@@ -39,6 +39,16 @@ public final class ScienceConsoleMenu extends AbstractContainerMenu {
         this.data = data;
         this.blockEntity = blockEntity;
         addDataSlots(data);
+    }
+
+    /**
+     * The live status field at one index.
+     *
+     * @param index the index, see {@link BridgeStationBlockEntity}'s {@code SCI_IDX_*} constants
+     * @return the value
+     */
+    public int status(int index) {
+        return data.get(index);
     }
 
     @Override

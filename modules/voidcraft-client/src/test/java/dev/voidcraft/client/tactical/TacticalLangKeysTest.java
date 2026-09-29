@@ -7,12 +7,15 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.voidcraft.contract.tactical.PowerFeed;
 import dev.voidcraft.model.bridge.AlertSource;
+import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SubsystemClass;
 import dev.voidcraft.model.shield.ShieldAlarmCause;
 import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.tractor.TractorFaultCode;
+import dev.voidcraft.model.tractor.TractorMode;
 import dev.voidcraft.model.weapon.WeaponKind;
 import java.io.IOException;
 import java.io.InputStream;
@@ -92,6 +95,28 @@ class TacticalLangKeysTest {
         keys.add(ShieldColourControl.TOOLTIP_KEY);
         keys.add(ShieldColourControl.TOOLTIP_UNKNOWN_KEY);
         keys.add(ShieldColourControl.UNKNOWN_KEY);
+        // Issue #272's view selector names every page, and its tooltip names two of them.
+        for (TacticalPage page : TacticalPage.values()) {
+            keys.add(page.nameKey());
+        }
+        keys.add(TacticalPage.SELECTOR_TOOLTIP_KEY);
+        keys.add(TacticalPage.ENGAGED_LABEL_KEY);
+        keys.add(TacticalPage.ENGAGED_TOOLTIP_KEY);
+        // Issue #276's Tractor page: every state, fault, alarm and key word it builds from an enum.
+        for (TractorFaultCode fault : TractorFaultCode.values()) {
+            keys.add(key("voidcraft.tactical.tractor.fault", fault));
+        }
+        for (ThermalAlarmLevel alarm : ThermalAlarmLevel.values()) {
+            keys.add(key("voidcraft.tactical.tractor.alarm", alarm));
+        }
+        for (TractorMode mode : List.of(TractorMode.HOLD,
+                TractorMode.PULL, TractorMode.PUSH)) {
+            keys.add(key("voidcraft.tactical.tractor.state", mode));
+            keys.add(key("voidcraft.tactical.tractor.does", mode));
+        }
+        for (TacticalTractorView.KeyKind kind : TacticalTractorView.KeyKind.values()) {
+            keys.add(key("voidcraft.tactical.tractor.key", kind));
+        }
         JsonObject lang = lang();
         Set<String> missing = new TreeSet<>();
         for (String key : keys) {

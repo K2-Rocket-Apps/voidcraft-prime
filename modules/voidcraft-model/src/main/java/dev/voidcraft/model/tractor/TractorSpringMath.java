@@ -41,6 +41,33 @@ import java.util.Objects;
  * pair {@code τ_T = −c_rot·(ω_T − ω_S)}, {@code τ_S = −τ_T}, with {@code c_rot} the angular damping
  * rate times the effective inertia about the relative spin axis.
  *
+ * <p><b>The load integral</b> (ADR-0072 D13). Along the beam's own axis {@code u_w} — {@code u₀} in
+ * world axes — the spring is a proportional hold, and a steady load it holds against (a grounded
+ * hull's static friction, a thrusting target) leaves it a steady error of load / k. A grounded hull
+ * whose friction exceeds what the spring asks at the reel's whole travel is therefore never moved,
+ * however strong the emitter. {@link #solve(Body, Body, Link, double, double, TractorBehaviour)}
+ * carries a load integral {@code z} (metre-seconds) of that axial error from tick to tick, as a winch
+ * takes up a load on its line:
+ *
+ * <pre>
+ *   a      = e · u_w                       the axial error, metres
+ *   z      = 0            if |a| > d and a·z < 0    it never pushes a target past its rest point
+ *   z     += a·Δt         while |a| > d             Δt is one Voidcraft tick
+ *   z     ·= exp(−λ·Δt)   while |a| ≤ d             it lets go once the target is in place
+ *   |μκz| ≤ the force cap                           anti-windup
+ *   F_w    = clamp(−(k·e + c·v_rel) − μκz·u_w)      within the same cap as the bare spring
+ * </pre>
+ *
+ * <p>Outside the deadband the whole error is taken up, not its excess over the deadband: a grounded
+ * target creeping in on a load that only matches its friction would otherwise stop just short of the
+ * deadband with the beam holding its full friction for ever, never letting go, and heating.
+ *
+ * <p>Across the beam the hold is the spring alone, as before: a held target still sags under gravity
+ * (ADR-0072 D2 has no gravity feed-forward), unless the beam itself points up. Strain is unchanged: it is
+ * still the spring's own ask past the cap ({@link Result#overload}), so a runner tears a beam off exactly
+ * as before; a load heavier than the cap is carried at the cap, and the heat of carrying it is what
+ * ends it ({@code EMITTER_OVERHEATED}).
+ *
  * <p><b>Clamps.</b> {@code |F|} is limited by the caller's force cap (strength, served power, health,
  * range and latch ramp — {@link #forceCap}) and by {@code a_max · min(m_S, m_T)}; the torque pair by
  * the cap times {@link TractorBehaviour#torqueArmMetres()}. Nothing here returns a non-finite number
@@ -148,6 +175,10 @@ public final class TractorSpringMath {
      * @param torque the capped damping torque on the target, world axes
      * @param onSource the source's wrench, its own model axes about its own centre of mass
      * @param onTarget the target's wrench, its own model axes about its own centre of mass
+     * @param loadIntegral {@code z} after this tick, metre-seconds: the state the caller carries to the
+     *     next solve; zero when no load integral was asked for
+     * @param loadForce the load integral's force on the target, world axes, added to the spring's
+     *     {@code unclampedForce} before the cap: {@code force = clamp(unclampedForce + loadForce)}
      * @param finite false when any input or output was not a finite number
      */
     public record Result(
@@ -163,6 +194,8 @@ public final class TractorSpringMath {
             WorldVector torque,
             Wrench onSource,
             Wrench onTarget,
+            double loadIntegral,
+            WorldVector loadForce,
             boolean finite) {
 
         /**
@@ -313,7 +346,7 @@ public final class TractorSpringMath {
     }
 
     /**
-     * Solves one link for one tick.
+     * Solves one link for one tick with the bare spring of ADR-0072 D2: no load integral.
      *
      * @param source the source ship's pinned body
      * @param target the target ship's pinned body
@@ -323,6 +356,48 @@ public final class TractorSpringMath {
      * @return the result; {@link Result#finite()} is false if anything was not a number
      */
     public static Result solve(Body source, Body target, Link link, double forceCap, TractorBehaviour behaviour) {
+        return solve(source, target, link, false, 0.0, forceCap, behaviour);
+    }
+
+    /**
+     * Solves one link for one tick with its load integral (ADR-0072 D13): the spring, plus the load it
+     * has taken up along the beam, carried from the last tick in {@code loadIntegral} and advanced by
+     * this tick's axial error. The caller keeps {@link Result#loadIntegral()} for the next tick.
+     *
+     * @param source the source ship's pinned body
+     * @param target the target ship's pinned body
+     * @param link what the link holds
+     * @param loadIntegral {@code z} carried from the last tick, metre-seconds; zero at a latch
+     * @param forceCap the derated cap from {@link #forceCap}, newtons
+     * @param behaviour the shared behaviour
+     * @return the result; {@link Result#finite()} is false if anything was not a number
+     */
+    public static Result solve(Body source, Body target, Link link, double loadIntegral, double forceCap,
+            TractorBehaviour behaviour) {
+        return solve(source, target, link, true, loadIntegral, forceCap, behaviour);
+    }
+
+    /**
+     * One tick of the load integral before its anti-windup clamp: outside the deadband the axial error
+     * accumulates — from zero, if what was taken up would push the target the wrong way — and within the
+     * deadband what was taken up leaks away.
+     *
+     * @param loadIntegral {@code z}, metre-seconds
+     * @param axialError {@code e · u_w}, metres; positive when the target stands beyond its rest point
+     * @param behaviour the shared behaviour
+     * @return the next {@code z}
+     */
+    public static double loadIntegralStep(double loadIntegral, double axialError, TractorBehaviour behaviour) {
+        Objects.requireNonNull(behaviour, "behaviour");
+        if (Math.abs(axialError) <= behaviour.loadDeadbandMetres()) {
+            return loadIntegral * Math.exp(-behaviour.loadLeakPerSecond() * TractorBehaviour.TICK_SECONDS);
+        }
+        double carried = axialError * loadIntegral < 0.0 ? 0.0 : loadIntegral;
+        return carried + axialError * TractorBehaviour.TICK_SECONDS;
+    }
+
+    private static Result solve(Body source, Body target, Link link, boolean integrate, double loadIntegral,
+            double forceCap, TractorBehaviour behaviour) {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(link, "link");
@@ -351,19 +426,37 @@ public final class TractorSpringMath {
         double omega = behaviour.omega();
         double stiffness = mu * omega * omega;
         double damping = 2.0 * behaviour.dampingRatio() * mu * omega;
+        double cap = Math.min(Math.max(0.0, forceCap),
+                accelerationCap(behaviour, source.mass().massKg(), target.mass().massKg()));
+        // The load integral, along the beam's own axis only (D13); zero for the bare spring.
+        double nextIntegral = 0.0;
+        double lx = 0.0;
+        double ly = 0.0;
+        double lz = 0.0;
+        double gain = mu * behaviour.loadIntegralPerSecondCubed();
+        boolean loaded = integrate && finite(mu) && Double.isFinite(loadIntegral) && gain > 0.0;
+        if (loaded) {
+            WorldVector axis = source.frame().toWorld(link.holdDirection());
+            nextIntegral = loadIntegralStep(loadIntegral, error.dot(axis), behaviour);
+            double limit = cap / gain;
+            nextIntegral = Math.max(-limit, Math.min(limit, nextIntegral));
+            lx = gain * nextIntegral * axis.x();
+            ly = gain * nextIntegral * axis.y();
+            lz = gain * nextIntegral * axis.z();
+        }
         // In doubles first, for the same reason: an overflowed gain times error must be reported, not thrown.
         double ux = -stiffness * error.x() - damping * relative.x();
         double uy = -stiffness * error.y() - damping * relative.y();
         double uz = -stiffness * error.z() - damping * relative.z();
         if (!finite(mu) || !Double.isFinite(ux) || !Double.isFinite(uy) || !Double.isFinite(uz)
-                || !Double.isFinite(Math.sqrt(ux * ux + uy * uy + uz * uz))) {
+                || !Double.isFinite(Math.sqrt(ux * ux + uy * uy + uz * uz)) || !Double.isFinite(nextIntegral)) {
             return nonFinite(emitterWorld, restWorld, attachmentWorld, beamLength, error, relative);
         }
         WorldVector unclamped = new WorldVector(ux, uy, uz);
+        WorldVector loadForce = loaded ? new WorldVector(-lx, -ly, -lz) : WorldVector.ZERO;
 
-        double cap = Math.min(Math.max(0.0, forceCap),
-                accelerationCap(behaviour, source.mass().massKg(), target.mass().massKg()));
-        WorldVector force = clampMagnitude(unclamped, cap);
+        // The spring's ask, strained against on its own (D2), plus the load taken up (D13), within the cap.
+        WorldVector force = clampMagnitude(loaded ? unclamped.plus(loadForce) : unclamped, cap);
 
         WorldVector torque = dampingTorque(source, target, behaviour, cap);
 
@@ -380,7 +473,7 @@ public final class TractorSpringMath {
                 && finite(unclamped) && finite(force) && finite(torque)
                 && finite(onTarget) && finite(onSource);
         return new Result(emitterWorld, restWorld, attachmentWorld, beamLength, error, relative, mu,
-                unclamped, force, torque, onSource, onTarget, finite);
+                unclamped, force, torque, onSource, onTarget, nextIntegral, loadForce, finite);
     }
 
     /**
@@ -427,7 +520,8 @@ public final class TractorSpringMath {
     private static Result nonFinite(WorldPoint emitterWorld, WorldPoint restWorld, WorldPoint attachmentWorld,
             double beamLength, WorldVector error, WorldVector relative) {
         return new Result(emitterWorld, restWorld, attachmentWorld, beamLength, error, relative, Double.NaN,
-                WorldVector.ZERO, WorldVector.ZERO, WorldVector.ZERO, Wrench.ZERO, Wrench.ZERO, false);
+                WorldVector.ZERO, WorldVector.ZERO, WorldVector.ZERO, Wrench.ZERO, Wrench.ZERO, 0.0,
+                WorldVector.ZERO, false);
     }
 
     private static double clamp01(double value) {

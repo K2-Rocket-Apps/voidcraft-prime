@@ -73,6 +73,7 @@ public final class GravityTour {
     private static int originY;
     private static int originZ;
     private static volatile boolean listening;
+    private static double walkFrom;
 
     private GravityTour() {
     }
@@ -223,6 +224,19 @@ public final class GravityTour {
         add("board", 80, () -> stand(client, new double[] {0.5, DECK_TOP, 14.5}, new double[] {0.5, 3.2, 18.5}));
         sample(client, "aboard", 6);
         add("01-bridge-level", 2, () -> grab(client, "01-bridge-level"));
+        // Walking speed, while she rests level: 15 ticks of W from a standstill on her deck. Vanilla
+        // covers 2.98 blocks; the held simulation once walked a third faster.
+        add("walk-start", 30, () -> stand(client, new double[] {-0.5, DECK_TOP, 10.5},
+                new double[] {-0.5, 3.2, 18.5}));
+        add("walk-go", 15, () -> {
+            walkFrom = CrewGravityClient.status().map(held -> held.feetZ()).orElse(Double.NaN);
+            client.options.keyUp.setDown(true);
+        });
+        add("walk-measure", 20, () -> {
+            double to = CrewGravityClient.status().map(held -> held.feetZ()).orElse(Double.NaN);
+            client.options.keyUp.setDown(false);
+            LOGGER.info("{} WALK distance={} ticks=15", TAG, String.format(Locale.ROOT, "%.3f", to - walkFrom));
+        });
         maneuver(client, "up", 5);
         maneuver(client, "stop", 4);
         maneuver(client, "rollleft", 8);

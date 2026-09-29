@@ -69,8 +69,9 @@ import java.util.TreeMap;
  *       ({@link #setStrength}); {@link #declareDemand} reserves every engaged or engaging emitter's
  *       watts; after {@code FlightTickDriver.bind}, {@link #bind} pins the one physics view both
  *       ships of every link are solved against — the same pinned view propulsion reads (ADR-0002 G5).
- *   <li><b>P6</b> — {@link #solve}: reel, range, arc, served power, the spring, strain and heat for
- *       every link, and each link's two wrenches into the {@link TractorWrenchLedger}. Breaks are
+ *   <li><b>P6</b> — {@link #solve}: reel, range, arc, served power, the spring and its load integral
+ *       (ADR-0072 D13), strain and heat for every link, and each link's two wrenches into the
+ *       {@link TractorWrenchLedger}. Breaks are
  *       staged, never committed here (ADR-0002 G3).
  *   <li><b>P7</b> — {@link #resolve}, after the locks advance: pending engages are resolved against
  *       the line of fire, the designation, the lock and the protection policy, and held links' lines
@@ -488,11 +489,14 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         TractorSpringMath.Result result = TractorSpringMath.solve(
                 source, target,
                 new TractorSpringMath.Link(link.emitter, link.holdDirection, link.holdLength, link.attachment),
-                cap, behaviour);
+                link.loadIntegral, cap, behaviour);
         if (!result.finite()) {
             stageBreak(link, TractorFaultCode.NUMERIC_FAULT);
             return;
         }
+        // D13: the load the beam has taken up along its axis is carried to the next tick, so a grounded
+        // hull's friction or a thrusting target's pull is met with up to the cap, not with a fixed stretch.
+        link.loadIntegral = result.loadIntegral();
         double effectiveCap = Math.min(cap, TractorSpringMath.accelerationCap(
                 behaviour, source.mass().massKg(), target.mass().massKg()));
         link.strain = TractorSpringMath.strainStep(link.strain, result.overload(effectiveCap), behaviour);
@@ -976,6 +980,24 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
     }
 
     /**
+     * Whether one of a hull's own emitters holds another hull, for its Helm's tow row (Issue #276). The
+     * counterpart of {@link #heldStrain}: a link that is breaking holds nothing. Bounded by the
+     * server-wide link cap, and allocates nothing.
+     *
+     * @param source the hull
+     * @return whether any live link has it as its source
+     */
+    public boolean towing(ShipKey source) {
+        Objects.requireNonNull(source, "source");
+        for (Link link : links.values()) {
+            if (link.source.ship().equals(source) && link.breaking == null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Every ship holding at least one link, for the beam presentation's publisher (ADR-0073). Bounded
      * by the server-wide link cap.
      *
@@ -1243,6 +1265,8 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         ModelPoint attachment;
         ModelVector holdDirection;
         double holdLength;
+        /** ADR-0072 D13's load integral along the beam, metre-seconds; zero at the latch. */
+        double loadIntegral;
         TractorMode mode;
         long ticksSolved;
         double strain;

@@ -30,8 +30,9 @@ import org.joml.Vector3d;
  * against exact, axis-aligned blocks, with "down" always the deck. Each tick the result is carried
  * out to the world through her live transform. Because the ship's own motion never enters the
  * simulation, her roll, pitch, turns and accelerations never reach the player: that is the
- * inertial damper. The entity is placed so its eye (and so every ray it casts, and every reach the
- * server measures) is exactly where the camera is.
+ * inertial damper. The entity is placed so its eye is where the feet put it along her up, through
+ * the tick transform; the camera draws through her render transform, so the two agree to within a
+ * tick of her motion, and Valkyrien Skies' own dragging of the entity is overwritten each tick.
  *
  * <p>The server decides membership; this only follows it. When it is withdrawn (the generator
  * lost power, was destroyed, or the player walked out of range) the player is handed back to
@@ -43,11 +44,15 @@ public final class CrewGravityClient {
 
     /** How far a boarding player may be lifted to clear a deck they were standing half inside. */
     static final double BOARDING_LIFT_LIMIT = 1.5;
-    /** How far below their boarding point a held player may fall, in ship space, before they are let go. */
+    /** How far below the deck they last stood on a held player may fall, in ship space, before they are let go. */
     static final double FALL_LIMIT = 64.0;
     /** Minecraft's own walking step, used for stairs and slabs on the deck. */
     static final double STEP_HEIGHT = 0.6;
-    /** How far below the feet a boarding player's deck is looked for: the server's own rule. */
+    /**
+     * How far below the feet a boarding player's deck is looked for: the server's own rule
+     * ({@code CrewGravityService.DECK_SEARCH_CELLS}), and like it any block that is not air counts,
+     * because the Ship API's block sample reports every non-air block as solid (ADR-0006).
+     */
     static final int DECK_SEARCH_CELLS = 3;
 
     private static long serverShip;
@@ -58,12 +63,16 @@ public final class CrewGravityClient {
     private static final Vector3d feet = new Vector3d();
     private static final Vector3d feetOld = new Vector3d();
     private static final Vector3d velocity = new Vector3d();
-    private static double boardingY;
+    /** The ship-space height of the deck they last stood on (or boarded at), which a fall is measured from. */
+    private static double groundedY;
     private static double yaw;
     private static double pitch;
     private static boolean onGround;
     private static int jumpCooldown;
     private static boolean cameraPlaced;
+    /** Diagnostics for evidence harnesses: server moves seen, and boardings made. */
+    private static long serverMoves;
+    private static long boardings;
     /** Where the server last put the player's feet in a ship's own frame, until they board there. */
     private static Optional<ModelPoint> placedAt = Optional.empty();
     private static long placedOn;
@@ -80,9 +89,10 @@ public final class CrewGravityClient {
         serverHeld = payload.held();
         serverShip = payload.shipId();
         if (payload.placedAt().isPresent()) {
+            // A turbolift's move packet arrives before this one, so the placement is the latest word.
+            dropHold();
             placedAt = payload.placedAt();
             placedOn = payload.shipId();
-            onServerTeleport();
         } else if (!payload.held()) {
             placedAt = Optional.empty();
         }
@@ -95,8 +105,48 @@ public final class CrewGravityClient {
      * them, facing where it faced them, if a field still holds them there.
      */
     public static void onServerTeleport() {
+        serverMoves++;
+        // A placement named before this move no longer describes where they are.
+        placedAt = Optional.empty();
+        dropHold();
+    }
+
+    private static void dropHold() {
         active = false;
         cameraPlaced = false;
+    }
+
+    /**
+     * The server set the local player's velocity (a blow's knockback, a breach's blast of air).
+     * Its vector is what they are thrown at relative to where they stand, so a held player takes it
+     * in the ship's frame; without this the next tick's placement would overwrite it and a held
+     * player could never be knocked back or blown out of a breached room.
+     *
+     * @param x the velocity, world x, blocks per tick
+     * @param y the velocity, world y
+     * @param z the velocity, world z
+     */
+    public static void onServerMotion(LocalPlayer player, double x, double y, double z) {
+        worldToShip(player).ifPresent(inverse -> inverse.transformDirection(new Vector3d(x, y, z), velocity));
+    }
+
+    /**
+     * An explosion's push on the local player, added to what they are doing, in the ship's frame.
+     *
+     * @param x the push, world x, blocks per tick
+     * @param y the push, world y
+     * @param z the push, world z
+     */
+    public static void onServerImpulse(LocalPlayer player, double x, double y, double z) {
+        worldToShip(player).ifPresent(inverse -> velocity.add(inverse.transformDirection(new Vector3d(x, y, z))));
+    }
+
+    private static Optional<Matrix4d> worldToShip(LocalPlayer player) {
+        if (!active || player == null) {
+            return Optional.empty();
+        }
+        return VsClientShipTransforms.tickShipToWorld(player.level(), ship)
+                .map(toWorld -> new Matrix4d(toWorld).invert());
     }
 
     /** Forgets everything, on disconnect. */
@@ -131,6 +181,16 @@ public final class CrewGravityClient {
             double pitchDegrees) {
     }
 
+    /** @return how many times the server has moved the local player since the client started */
+    public static long serverMoves() {
+        return serverMoves;
+    }
+
+    /** @return how many times the local player has been taken into a ship's frame */
+    public static long boardings() {
+        return boardings;
+    }
+
     /** @return the field's hold on the local player this tick, empty when none holds them */
     public static Optional<Status> status() {
         return active ? Optional.of(new Status(ship, feet.x(), feet.y(), feet.z(), onGround, yaw, pitch))
@@ -151,7 +211,9 @@ public final class CrewGravityClient {
      */
     public static boolean travel(LocalPlayer player, Vec3 input) {
         Level level = player.level();
-        boolean wanted = serverHeld && !player.isPassenger() && !player.isSpectator() && !player.isFallFlying();
+        // The server's own gates (CrewGravityHook.mayBeHeld): a sleeper is not stood on the deck.
+        boolean wanted = serverHeld && !player.isPassenger() && !player.isSpectator() && !player.isFallFlying()
+                && !player.isSleeping();
         Optional<Matrix4dc> transform = wanted
                 ? VsClientShipTransforms.tickShipToWorld(level, serverShip)
                 : Optional.empty();
@@ -166,7 +228,10 @@ public final class CrewGravityClient {
             return false;
         }
         simulate(player, level, input);
-        if (feet.y() < boardingY - FALL_LIMIT) {
+        if (onGround) {
+            groundedY = feet.y();
+        }
+        if (feet.y() < groundedY - FALL_LIMIT) {
             release(player);
             return false;
         }
@@ -284,7 +349,7 @@ public final class CrewGravityClient {
         ship = serverShip;
         feet.set(boarding);
         feetOld.set(feet);
-        boardingY = feet.y();
+        groundedY = feet.y();
         Matrix4d worldToShip = new Matrix4d(shipToWorld).invert();
         Vec3 delta = player.getDeltaMovement();
         worldToShip.transformDirection(new Vector3d(delta.x, delta.y, delta.z), velocity);
@@ -295,6 +360,7 @@ public final class CrewGravityClient {
         onGround = false;
         jumpCooldown = 0;
         active = true;
+        boardings++;
         return true;
     }
 
@@ -303,8 +369,7 @@ public final class CrewGravityClient {
         int y = Mth.floor(localFeet.y());
         int z = Mth.floor(localFeet.z());
         for (int below = 0; below <= DECK_SEARCH_CELLS; below++) {
-            BlockPos cell = new BlockPos(x, y - below, z);
-            if (!level.getBlockState(cell).getCollisionShape(level, cell).isEmpty()) {
+            if (!level.getBlockState(new BlockPos(x, y - below, z)).isAir()) {
                 return true;
             }
         }
@@ -319,9 +384,15 @@ public final class CrewGravityClient {
             return;
         }
         Vector3d world = transform.get().transformDirection(new Vector3d(velocity), new Vector3d());
-        Optional<Vector3d> carried = VsClientShipTransforms.worldVelocityAt(player.level(), ship,
-                player.getX(), player.getEyeY(), player.getZ());
-        carried.ifPresent(perSecond -> world.add(perSecond.x() / 20.0, perSecond.y() / 20.0, perSecond.z() / 20.0));
+        // Over her deck, Valkyrien Skies goes on carrying them with her hull, so the hull's own
+        // velocity is not theirs to keep as well: handing it over too would count her motion twice and
+        // fling them along the deck at her speed. Only off her deck do they leave with it.
+        if (!overDeck(player.level(), feet)) {
+            Optional<Vector3d> carried = VsClientShipTransforms.worldVelocityAt(player.level(), ship,
+                    player.getX(), player.getEyeY(), player.getZ());
+            carried.ifPresent(perSecond -> world.add(perSecond.x() / 20.0, perSecond.y() / 20.0,
+                    perSecond.z() / 20.0));
+        }
         player.setDeltaMovement(world.x(), world.y(), world.z());
     }
 
@@ -330,18 +401,22 @@ public final class CrewGravityClient {
         boolean flying = player.getAbilities().flying;
         BlockState below = level.getBlockState(BlockPos.containing(feet.x(), feet.y() - 0.5000001, feet.z()));
         float slipperiness = onGround ? below.getBlock().getFriction() : 1.0f;
-        float friction = slipperiness * 0.91f;
+        // Vanilla's split: the block's own friction sets the walking speed, and that times 0.91 damps.
+        float friction = slipperiness * (float) ShipSpaceMotion.GROUND_DAMPING;
         float walk = (float) player.getAttributeValue(Attributes.MOVEMENT_SPEED);
         float speed;
         if (onGround && !flying) {
-            speed = walk * (0.21600002f / (friction * friction * friction));
+            speed = (float) ShipSpaceMotion.groundImpulse(walk, slipperiness);
         } else if (flying) {
             speed = player.getAbilities().getFlyingSpeed() * (player.isSprinting() ? 2.0f : 1.0f);
         } else {
             speed = player.isSprinting() ? 0.025999999f : 0.02f;
         }
         velocity.add(ShipSpaceMotion.inputVector(input.x, input.z, speed, yaw));
-        if (jumpCooldown > 0) {
+        if (!player.input.jumping) {
+            // Vanilla zeroes its jump delay whenever jump is let go; only a held key repeats slowly.
+            jumpCooldown = 0;
+        } else if (jumpCooldown > 0) {
             jumpCooldown--;
         }
         if (flying) {
@@ -368,6 +443,9 @@ public final class CrewGravityClient {
         }
         Vec3 wanted = new Vec3(velocity.x, velocity.y, velocity.z);
         AABB box = box(player, feet.x(), feet.y(), feet.z());
+        if (!flying && wanted.y <= 0.0 && onGround && player.isShiftKeyDown()) {
+            wanted = backOffFromEdge(level, box, wanted);
+        }
         Vec3 moved = collide(level, box, wanted, onGround);
         boolean blockedX = !Mth.equal(wanted.x, moved.x);
         boolean blockedZ = !Mth.equal(wanted.z, moved.z);
@@ -399,6 +477,28 @@ public final class CrewGravityClient {
             velocity.x *= friction;
             velocity.z *= friction;
         }
+    }
+
+    /**
+     * Vanilla's sneak at an edge ({@code Player.maybeBackOffFromEdge}), in the ship's frame: a
+     * crouching player's step is cut back, 0.05 at a time, until a step's worth below it is not
+     * empty. On an open hull in vacuum, a step off is fatal.
+     */
+    static Vec3 backOffFromEdge(Level level, AABB box, Vec3 movement) {
+        double step = 0.05;
+        double x = movement.x;
+        double z = movement.z;
+        while (x != 0.0 && level.noCollision(box.move(x, -STEP_HEIGHT, 0.0))) {
+            x = x < step && x >= -step ? 0.0 : x > 0.0 ? x - step : x + step;
+        }
+        while (z != 0.0 && level.noCollision(box.move(0.0, -STEP_HEIGHT, z))) {
+            z = z < step && z >= -step ? 0.0 : z > 0.0 ? z - step : z + step;
+        }
+        while (x != 0.0 && z != 0.0 && level.noCollision(box.move(x, -STEP_HEIGHT, z))) {
+            x = x < step && x >= -step ? 0.0 : x > 0.0 ? x - step : x + step;
+            z = z < step && z >= -step ? 0.0 : z > 0.0 ? z - step : z + step;
+        }
+        return new Vec3(x, movement.y, z);
     }
 
     /**

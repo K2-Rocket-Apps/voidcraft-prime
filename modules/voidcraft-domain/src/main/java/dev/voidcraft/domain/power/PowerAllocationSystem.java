@@ -858,8 +858,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         return record.typeId().equals(PowerTypes.CONSUMER)
                 || ThrusterTypes.isActuatorType(record.typeId())
                 || record.typeId().equals(ShieldEmitterTypes.EMITTER)
-                || record.typeId().equals(WeaponTypes.BEAM_MOUNT)
-                || record.typeId().equals(WeaponTypes.SPINAL_MOUNT)
+                || WeaponTypes.isMountType(record.typeId())
                 || record.typeId().equals(AtmosphereTypes.LIFE_SUPPORT)
                 || record.typeId().equals(AtmosphereTypes.DOOR)
                 || record.typeId().equals(AtmosphereTypes.AIRLOCK_CONTROLLER)
@@ -867,14 +866,14 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT)
                 || SensorTypes.tuningOf(record.typeId()).isPresent()
                 || HullCameraTypes.tuningOf(record.typeId()).isPresent()
+                || GravityGeneratorTypes.tuningOf(record).isPresent()
                 || EwarTypes.tuningOf(record.typeId()).isPresent()
                 || TractorTypes.isEmitter(record.typeId());
     }
 
     private static PowerPriority defaultPriority(ComponentRecord record) {
         if (ThrusterTypes.isActuatorType(record.typeId())
-                || record.typeId().equals(WeaponTypes.BEAM_MOUNT)
-                || record.typeId().equals(WeaponTypes.SPINAL_MOUNT)
+                || WeaponTypes.isMountType(record.typeId())
                 || record.typeId().equals(PointDefenseTypes.MOUNT)
                 || record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT)) {
             return PowerPriority.HIGH;
@@ -894,6 +893,11 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
             return PowerPriority.NORMAL;
         }
         if (HullCameraTypes.tuningOf(record.typeId()).isPresent()) {
+            return PowerPriority.NORMAL;
+        }
+        if (GravityGeneratorTypes.tuningOf(record).isPresent()) {
+            // A gravity generator (ADR-0079) sheds with the arrays and cameras: losing the deck is a
+            // consequence a crew can fight through, losing the air is not. Engineering can raise it.
             return PowerPriority.NORMAL;
         }
         if (record.typeId().equals(AtmosphereTypes.LIFE_SUPPORT)

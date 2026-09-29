@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.client.bridge.ConsoleText;
 import dev.voidcraft.contract.bridge.NavTargetProjection;
+import dev.voidcraft.contract.bridge.TowState;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
 import dev.voidcraft.model.helm.AutopilotMode;
 import dev.voidcraft.model.helm.AutopilotRelease;
@@ -309,6 +310,25 @@ class HelmConsolePresentationTest {
                 Optional.of(new NavTargetProjection(7L, NavTargetProjection.UNRESOLVED))));
         assertEquals(ConsoleText.of("voidcraft.helm.target_lost", 7L), lost.targetText());
         assertEquals(ConsoleState.WARNING, lost.targetState());
+    }
+
+    @Test
+    @DisplayName("Issue #276: the tow row reads TOWING, HELD, both or a dash, and being held is a warning")
+    void towRow() {
+        HelmNavView none = HelmConsolePresentation.navViewOf(HelmNavReadings.NONE);
+        assertEquals(ConsoleText.of("voidcraft.helm.direction.none"), none.towText());
+        assertEquals(ConsoleState.NORMAL, none.towState());
+        List<String> keys = List.of("voidcraft.helm.direction.none", "voidcraft.helm.tow.towing",
+                "voidcraft.helm.tow.held", "voidcraft.helm.tow.towing_and_held");
+        List<ConsoleState> states = List.of(ConsoleState.NORMAL, ConsoleState.SELECTED, ConsoleState.WARNING,
+                ConsoleState.WARNING);
+        for (TowState tow : TowState.values()) {
+            HelmNavView nav = HelmConsolePresentation.navViewOf(new HelmNavReadings(1000, 0, 0,
+                    HelmNavReadings.Autopilot.OFF, HelmNavReadings.Keypad.EMPTY, Optional.empty(), tow));
+            assertEquals(ConsoleText.of(keys.get(tow.ordinal())), nav.towText(), tow.name());
+            assertEquals(states.get(tow.ordinal()), nav.towState(), tow.name());
+            assertTrue(nav.towText().args().isEmpty(), "the row names no hull, beam or strain: " + tow);
+        }
     }
 
     @Test

@@ -329,9 +329,15 @@ public final class CombatSteps {
                 },
                 run -> {
                     ScenarioReadouts read = new ScenarioReadouts(run.context().systems());
-                    return String.format(Locale.ROOT, "speed %.2f m/s, moved %.1f m",
+                    // Which press the wait is stuck behind, and what became of it: a Forward the pipeline
+                    // never drained reads differently from a hull that was pushed and did not move.
+                    return String.format(Locale.ROOT, "speed %.2f m/s, moved %.1f m; %s; %s",
                             read.speed(side.ship(run.context())),
-                            displacement(read, side.ship(run.context()), start.value));
+                            displacement(read, side.ship(run.context()), start.value),
+                            run.context().crew().drainReport(forward.value),
+                            stop.value == null
+                                    ? "ALL STOP not pressed yet"
+                                    : run.context().crew().drainReport(stop.value));
                 });
     }
 

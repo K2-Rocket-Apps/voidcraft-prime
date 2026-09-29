@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.transit;
 
 import dev.voidcraft.application.transit.TurboliftCar;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.transit.TurboliftFault;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -77,6 +78,15 @@ public final class TurboliftPadBlock extends BaseEntityBlock {
         }
         if (car.orElseThrow().stops().size() < 2) {
             rider.displayClientMessage(Component.translatable("voidcraft.turbolift.only_stop"), true);
+            return InteractionResult.CONSUME;
+        }
+        // Stand on it, use it: a car opened from beside the pad, behind a wall or on the hull over it
+        // would list the ship's decks to someone who is not in it (ADR-0075).
+        boolean standing = TurboliftRegistrations.gateway().map(gateway -> gateway.standingOn(
+                TurboliftRegistrations.riderOf(rider), TurboliftRegistrations.dimensionOf(server),
+                new BlockCell(pos.getX(), pos.getY(), pos.getZ()))).orElse(false);
+        if (!standing) {
+            rider.displayClientMessage(Component.translatable(TurboliftFault.OUT_OF_REACH.translationKey()), true);
             return InteractionResult.CONSUME;
         }
         rider.openMenu(TurboliftMenu.factory(pos.immutable(), car.orElseThrow()));

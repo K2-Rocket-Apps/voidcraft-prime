@@ -242,6 +242,23 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * A bank fire (Issue #272, ADR-0071): which mounts, and whether to aim them at the seat's own
+     * designation or along their own facings. The ship is the envelope's own ({@code OnShip}); the
+     * target, every aim and every mount's identity are decided on the server, so this carries only
+     * two choices a button can make.
+     *
+     * @param selector which mounts
+     * @param aim how they are aimed
+     */
+    record BankFirePayload(dev.voidcraft.model.firecontrol.BankSelector selector,
+            dev.voidcraft.model.firecontrol.AimMode aim) implements CommandPayload {
+        public BankFirePayload {
+            Objects.requireNonNull(selector, "selector");
+            Objects.requireNonNull(aim, "aim");
+        }
+    }
+
+    /**
      * A launcher mount's requested launch: an optional designated target and the requested
      * ship-local aim direction. The mount is named by the envelope's target, not here, matching
      * {@link WeaponFireRequestPayload}.

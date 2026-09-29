@@ -3,7 +3,6 @@ package dev.voidcraft.adapter.fabric.transit;
 import dev.voidcraft.application.transit.TurboliftCar;
 import dev.voidcraft.application.transit.TurboliftGateway;
 import dev.voidcraft.application.transit.TurboliftRide;
-import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.transit.TurboliftFault;
@@ -34,20 +33,41 @@ import net.minecraft.world.level.Level;
  * reach, the destination's service and headroom, the cooldown — and answers with where the rider's
  * feet go in the world now, or why not. The rider is moved here, on the server thread, and nobody
  * else is.
+ *
+ * <p>A client is sent only what its panel shows: each stop's label and deck, and which one it is
+ * at. A pad's key and ship-local cell stay on the server, because a ship's interior layout is
+ * exactly what ADR-0033 and ADR-0040 keep from anyone who is not meant to have it.
  */
 public final class TurboliftMenu extends AbstractContainerMenu {
 
+    /**
+     * One stop as a panel shows it.
+     *
+     * @param label its label
+     * @param deck its deck, counted from the top
+     */
+    public record Shown(String label, int deck) {
+    }
+
     private final BlockPos pos;
-    private final TurboliftStop here;
+    private final int hereIndex;
+    private final List<Shown> shown;
+    /** The stops themselves, on the server's menu only; the client's copy holds none. */
     private final List<TurboliftStop> stops;
     private final Level level;
 
-    private TurboliftMenu(int syncId, BlockPos pos, TurboliftStop here, List<TurboliftStop> stops, Level level) {
+    private TurboliftMenu(int syncId, BlockPos pos, int hereIndex, List<Shown> shown, List<TurboliftStop> stops,
+            Level level) {
         super(TurboliftRegistrations.menuType(), syncId);
         this.pos = pos;
-        this.here = here;
+        this.hereIndex = hereIndex;
+        this.shown = List.copyOf(shown);
         this.stops = List.copyOf(stops);
         this.level = level;
+    }
+
+    private static List<Shown> shownOf(List<TurboliftStop> stops) {
+        return stops.stream().map(stop -> new Shown(stop.label(), stop.deck())).toList();
     }
 
     /**
@@ -61,7 +81,7 @@ public final class TurboliftMenu extends AbstractContainerMenu {
         return new ExtendedScreenHandlerFactory() {
             @Override
             public void writeScreenOpeningData(ServerPlayer target, FriendlyByteBuf buf) {
-                write(buf, pos, car.here(), car.stops());
+                write(buf, pos, car.stops().indexOf(car.here()), shownOf(car.stops()));
             }
 
             @Override
@@ -71,7 +91,8 @@ public final class TurboliftMenu extends AbstractContainerMenu {
 
             @Override
             public AbstractContainerMenu createMenu(int syncId, Inventory inventory, Player opener) {
-                return new TurboliftMenu(syncId, pos, car.here(), car.stops(), opener.level());
+                return new TurboliftMenu(syncId, pos, car.stops().indexOf(car.here()), shownOf(car.stops()),
+                        car.stops(), opener.level());
             }
         };
     }
@@ -88,64 +109,50 @@ public final class TurboliftMenu extends AbstractContainerMenu {
         BlockPos pos = buf.readBlockPos();
         int hereIndex = buf.readVarInt();
         int count = Math.min(buf.readVarInt(), TurboliftRegistrations.MAX_BUTTONS);
-        List<TurboliftStop> stops = new ArrayList<>(count);
+        List<Shown> shown = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
-            stops.add(readStop(buf));
+            int deck = buf.readVarInt();
+            shown.add(new Shown(buf.readUtf(TurboliftStop.MAX_LABEL_LENGTH), deck));
         }
-        TurboliftStop here = stops.get(Math.max(0, Math.min(hereIndex, stops.size() - 1)));
-        return new TurboliftMenu(syncId, pos, here, stops, inventory.player.level());
+        return new TurboliftMenu(syncId, pos, Math.max(0, Math.min(hereIndex, shown.size() - 1)), shown, List.of(),
+                inventory.player.level());
     }
 
-    static void write(FriendlyByteBuf buf, BlockPos pos, TurboliftStop here, List<TurboliftStop> stops) {
+    static void write(FriendlyByteBuf buf, BlockPos pos, int hereIndex, List<Shown> shown) {
         buf.writeBlockPos(pos);
-        buf.writeVarInt(stops.indexOf(here));
-        buf.writeVarInt(stops.size());
-        for (TurboliftStop stop : stops) {
-            buf.writeLong(stop.padKey());
-            buf.writeInt(stop.cell().x());
-            buf.writeInt(stop.cell().y());
-            buf.writeInt(stop.cell().z());
+        buf.writeVarInt(hereIndex);
+        buf.writeVarInt(shown.size());
+        for (Shown stop : shown) {
             buf.writeVarInt(stop.deck());
             buf.writeUtf(stop.label(), TurboliftStop.MAX_LABEL_LENGTH);
         }
     }
 
-    private static TurboliftStop readStop(FriendlyByteBuf buf) {
-        long key = buf.readLong();
-        BlockCell cell = new BlockCell(buf.readInt(), buf.readInt(), buf.readInt());
-        int deck = buf.readVarInt();
-        String label = buf.readUtf(TurboliftStop.MAX_LABEL_LENGTH);
-        return new TurboliftStop(key, cell, deck, label);
+    /** @return which of {@link #shown()} this car is at */
+    public int hereIndex() {
+        return hereIndex;
     }
 
-    /** @return the stop this car is at */
-    public TurboliftStop here() {
-        return here;
-    }
-
-    /** @return every stop, this one included, in deck order */
-    public List<TurboliftStop> stops() {
-        return stops;
+    /** @return every stop as the panel shows it, this one included, in deck order */
+    public List<Shown> shown() {
+        return shown;
     }
 
     @Override
     public boolean clickMenuButton(Player player, int id) {
-        if (id < 0 || id >= stops.size()) {
-            return false;
-        }
-        TurboliftStop wanted = stops.get(id);
-        if (wanted.equals(here)) {
+        if (id < 0 || id >= shown.size() || id == hereIndex) {
             return false;
         }
         if (!(level instanceof ServerLevel server) || !(player instanceof ServerPlayer rider)) {
             // The client's copy never moves anyone; it only reports the press.
             return true;
         }
+        TurboliftStop wanted = stops.get(id);
         Optional<TurboliftGateway> gateway = TurboliftRegistrations.gateway();
         if (gateway.isEmpty()) {
             return false;
         }
-        TurboliftRide ride = gateway.orElseThrow().ride(ActorKeys.fromUuid(rider.getUUID()),
+        TurboliftRide ride = gateway.orElseThrow().ride(TurboliftRegistrations.riderOf(rider),
                 TurboliftRegistrations.dimensionOf(server), new BlockCell(pos.getX(), pos.getY(), pos.getZ()),
                 wanted.padKey(), server.getServer().getTickCount());
         if (ride instanceof TurboliftRide.Refused refused) {
@@ -176,14 +183,15 @@ public final class TurboliftMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        if (!(level.getBlockState(pos).getBlock() instanceof TurboliftPadBlock)) {
+        // Loaded first: a panel left open on a pad whose chunk unloaded closes, rather than loading it.
+        if (!level.isLoaded(pos) || !(level.getBlockState(pos).getBlock() instanceof TurboliftPadBlock)) {
             return false;
         }
-        if (!(level instanceof ServerLevel server)) {
+        if (!(level instanceof ServerLevel server) || !(player instanceof ServerPlayer rider)) {
             return true;
         }
         return TurboliftRegistrations.gateway()
-                .map(gateway -> gateway.withinReach(ActorKeys.fromUuid(player.getUUID()),
+                .map(gateway -> gateway.standingOn(TurboliftRegistrations.riderOf(rider),
                         TurboliftRegistrations.dimensionOf(server),
                         new BlockCell(pos.getX(), pos.getY(), pos.getZ())))
                 .orElse(false);

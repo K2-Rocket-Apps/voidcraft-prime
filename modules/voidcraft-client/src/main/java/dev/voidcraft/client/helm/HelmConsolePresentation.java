@@ -2,6 +2,7 @@ package dev.voidcraft.client.helm;
 
 import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.client.bridge.ConsoleText;
+import dev.voidcraft.contract.bridge.TowState;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
 import dev.voidcraft.model.helm.AutopilotMode;
 import dev.voidcraft.model.helm.AutopilotRelease;
@@ -264,7 +265,8 @@ public final class HelmConsolePresentation {
     }
 
     /**
-     * Issue #283's readouts: throttle, altitude, autopilot, keypad and the seat's navigation target.
+     * Issue #283's readouts: throttle, altitude, autopilot, keypad and the seat's navigation target;
+     * and Issue #276's tow row.
      *
      * @param nav the readings
      * @return the view
@@ -317,7 +319,39 @@ public final class HelmConsolePresentation {
                 target,
                 targetState,
                 List.of(keypadLine(nav.keypad(), 0), keypadLine(nav.keypad(), 1), keypadLine(nav.keypad(), 2)),
-                nav.keypad().selected());
+                nav.keypad().selected(),
+                towText(nav.tow()),
+                towState(nav.tow()));
+    }
+
+    /**
+     * Issue #276's tow row: TOWING, HELD, both, or a dash — the words and nothing else, since the
+     * readout names neither the other hull nor the beam.
+     *
+     * @param tow the hull's tow state
+     * @return the line's value
+     */
+    static ConsoleText towText(TowState tow) {
+        return ConsoleText.of(switch (tow) {
+            case NONE -> "voidcraft.helm.direction.none";
+            case TOWING -> "voidcraft.helm.tow.towing";
+            case HELD -> "voidcraft.helm.tow.held";
+            case TOWING_AND_HELD -> "voidcraft.helm.tow.towing_and_held";
+        });
+    }
+
+    /**
+     * How the tow row reads: a tow the Helm is flying is selected, and being held by another hull is a
+     * warning, since it fights every command she flies.
+     *
+     * @param tow the hull's tow state
+     * @return the line's state
+     */
+    static ConsoleState towState(TowState tow) {
+        if (tow.held()) {
+            return ConsoleState.WARNING;
+        }
+        return tow.towing() ? ConsoleState.SELECTED : ConsoleState.NORMAL;
     }
 
     private static ConsoleText etaText(HelmNavReadings.Autopilot autopilot) {

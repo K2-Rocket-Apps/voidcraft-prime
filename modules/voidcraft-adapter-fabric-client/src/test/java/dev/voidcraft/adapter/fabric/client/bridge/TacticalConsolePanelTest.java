@@ -23,6 +23,7 @@ import dev.voidcraft.client.sensor.ScienceHudPresentation.LockRow;
 import dev.voidcraft.client.tactical.ShieldColourControl;
 import dev.voidcraft.client.tactical.TacticalConsolePresentation;
 import dev.voidcraft.client.tactical.TacticalConsoleView;
+import dev.voidcraft.client.tactical.TacticalPage;
 import dev.voidcraft.client.tactical.TacticalReading;
 import dev.voidcraft.client.tactical.TacticalSection;
 import dev.voidcraft.contract.bridge.BridgeAlertProjection;
@@ -366,6 +367,26 @@ class TacticalConsolePanelTest {
     }
 
     @Test
+    @DisplayName("a page that covers the sections draws none of them: no heading, no lock row")
+    void aCoveringPageDrawsNoSections() {
+        LockTracker locks = tracker(new LockRow(new ContactToken(TARGET), LockState.LOCKED, LockCause.SUSTAINED,
+                800, 1000, InterferenceBand.NONE));
+        Recorder covered = new Recorder();
+        TacticalConsolePanel.render(covered, LEFT, TOP,
+                Component.translatable("screen.voidcraft.tactical_console.title"),
+                true, 0, worstCase(locks), locks, 0L, CONFIG, false);
+        assertTrue(covered.rows.isEmpty(), "no lock row under a covering page");
+        for (TacticalSection.Id id : TacticalSection.Id.values()) {
+            if (id != TacticalSection.Id.ALERTS) {
+                assertFalse(covered.drew(id.titleKey()), id + " heading under a covering page");
+            }
+        }
+        assertEquals(1, covered.panels.size(), "the panel itself is still drawn");
+        Recorder shown = render(worstCase(locks), locks, true, 0, CONFIG);
+        assertEquals(1, shown.rows.size(), "the Sections page still draws the lock row");
+    }
+
+    @Test
     @DisplayName("every section heading is drawn on a bound console, in its own box")
     void everySectionIsDrawn() {
         Recorder recorder = render(empty(), tracker(), true, 0, CONFIG);
@@ -496,6 +517,47 @@ class TacticalConsolePanelTest {
     }
 
     @Test
+    @DisplayName("ADR-0078: the View keeps its keys on one row at its foot that never moves, the read-out above it")
+    void theViewsKeysStayClearOfItsReadout() {
+        // The first live capture of a lock from the View: the keys stayed at their panel rows and the read-out,
+        // growing up from the bottom, ran under them — the designation keys lay across its first line.
+        List<TacticalConsolePanel.Slot> row = TacticalConsolePanel.viewRowSlots();
+        assertEquals(9, row.size(), "designate, release, zoom, view; fire, cycle, all, launch, cycle");
+        for (int a = 0; a < row.size(); a++) {
+            TacticalConsolePanel.Slot slot = row.get(a);
+            assertTrue(slot.x() >= 0 && slot.x() + slot.width() <= TacticalConsolePanel.WIDTH, slot.toString());
+            for (int b = a + 1; b < row.size(); b++) {
+                TacticalConsolePanel.Slot other = row.get(b);
+                assertFalse(slot.x() < other.x() + other.width() && other.x() < slot.x() + slot.width(),
+                        "on one row, " + slot + " would overlap " + other);
+            }
+        }
+        int panelTop = (360 - TacticalConsolePanel.HEIGHT) / 2;
+        int liveReadoutTop = 360 - 8 - 4 * TacticalConsolePanel.VIEW_LINE - 3;
+        assertTrue(panelTop + TacticalConsolePanel.designateSlot().y() + TacticalConsolePanel.BUTTON_HEIGHT
+                > liveReadoutTop, "the fault: at the panel's row, Next target lay across the live four-line read-out");
+        for (int guiHeight : new int[] {240, 266, 270, 300, 360, 405, 480, 540, 1080}) {
+            TacticalConsolePanel.ViewFoot empty = TacticalConsolePanel.viewFoot(guiHeight, 0);
+            assertTrue(empty.rowY() + TacticalConsolePanel.BUTTON_HEIGHT < guiHeight, "the row is on the screen");
+            // The fullest read-out: five target lines, through-the-hull, the zoom and the firing feedback.
+            for (int lines = 1; lines <= 8; lines++) {
+                TacticalConsolePanel.ViewFoot foot = TacticalConsolePanel.viewFoot(guiHeight, lines);
+                String what = guiHeight + " px, " + lines + " lines: " + foot;
+                assertEquals(empty.rowY(), foot.rowY(), "the row stays put as lines come and go, " + what);
+                assertEquals(empty.readoutBottom(), foot.readoutBottom(), "the read-out stands on the row, " + what);
+                assertTrue(foot.readoutBottom() + TacticalConsolePanel.VIEW_ROW_GAP <= foot.rowY(),
+                        "no read-out line reaches a key, " + what);
+                assertEquals(foot.firstLineY() + lines * TacticalConsolePanel.VIEW_LINE
+                        + TacticalConsolePanel.VIEW_READOUT_PAD, foot.readoutBottom(), "every line is inside, " + what);
+                assertEquals(foot.firstLineY() - TacticalConsolePanel.VIEW_READOUT_PAD, foot.readoutTop(), what);
+                assertEquals(TacticalConsolePanel.VIEW_LINE,
+                        TacticalConsolePanel.viewFoot(guiHeight, lines - 1).readoutTop() - foot.readoutTop(),
+                        "a line more raises only the read-out's top, " + what);
+            }
+        }
+    }
+
+    @Test
     @DisplayName("every command button's widest label is drawn whole in Minecraft's own font, never scrolled")
     void everyButtonLabelFitsItsButton() {
         VanillaFontWidths font = VanillaFontWidths.load();
@@ -522,8 +584,12 @@ class TacticalConsolePanelTest {
                 misfits);
         fit(font, TacticalConsolePanel.releaseSlot(), Component.translatable("voidcraft.tactical.release_target"),
                 misfits);
-        for (String key : List.of("voidcraft.tactical.plot.show", "voidcraft.tactical.plot.hide")) {
-            fit(font, TacticalConsolePanel.plotSlot(), Component.translatable(key), misfits);
+        // Issue #272's view selector names the page a press shows next: every page's name, whole, and with
+        // the cue an engaged tractor beam adds to it (Issue #276).
+        for (TacticalPage page : TacticalPage.values()) {
+            fit(font, TacticalConsolePanel.plotSlot(), Component.translatable(page.nameKey()), misfits);
+            fit(font, TacticalConsolePanel.plotSlot(), Component.translatable(TacticalPage.ENGAGED_LABEL_KEY,
+                    Component.translatable(page.nameKey())), misfits);
         }
         for (int zoom = ViewZoom.minimum(); zoom <= ViewZoom.maximum(); zoom = ViewZoom.in(zoom)) {
             fit(font, TacticalConsolePanel.plotSlot(), Component.translatable(OverlayKeys.ZOOM, zoom), misfits);

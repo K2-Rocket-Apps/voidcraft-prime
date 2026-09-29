@@ -3,8 +3,8 @@
 - **Status:** **Accepted**
 - **Decision date:** 2026-09-28
 - **Owning issues:** #273 (Tractor T1), #274 (Tractor T2), #275 (Tractor T3), #278 (Tractor T6),
-  children of #269. The presentation (T5, #277) is [ADR-0073](0073-tractor-beam-presentation.md); the
-  Tactical view (T4, #276) is not built (see Consequences).
+  children of #269. The presentation (T5, #277) is [ADR-0073](0073-tractor-beam-presentation.md), and so
+  is the console (T4, #276: the Tactical Tractor page, readiness v3 and the Helm tow row, its D6).
 - **Plan:** [`docs/superpowers/plans/2026-09-27-tractor-beams.md`](../superpowers/plans/2026-09-27-tractor-beams.md),
   written against `3c567d3` and re-verified against `6d2739f` (PR #268: lift engines, ADR-0064; the
   fire-result channel, ADR-0067; multi-mount Tactical fire). The plan named this record ADR-0061;
@@ -15,7 +15,7 @@
   several emitters' forces add; boresight grabs are allowed; non-damaging interactions are allowed
   when protection is unconfigured; an active beam is not hostile IFF conduct; terrain, entity
   targets, persistence and gravity feed-forward are out of scope; the Plot button becomes the view
-  selector (T4, not here).
+  selector (T4: ADR-0073 D6).
 - **Verification:** `TractorSpringMathTest`, `TractorStabilityTest`, `TractorPowerHeatMathTest`,
   `InertiaTensorInverseTest`, `TractorCoordinateGoldenTest`, `TractorPublishedWrenchTest`,
   `TractorFakeShipIntegrationTest`, `PermissionedTractorInspectorTest`, `DevStationCommandsTest`
@@ -27,7 +27,13 @@
   `ShipConditionDerivationTest` (T3); `TractorScenarioIntegrationTest` (1.0, 0.25x, restart),
   `TractorBudgetTest`, `ScenarioFrameworkTest`, and the `tractor-reaction-sign` and
   `tractor-external-dropped` experiments in `scripts/gate-failure-experiments.sh` (T6, D12); every
-  build. `scripts/combat-scenarios-live.sh tow` is the live run and has not been run yet.
+  build. `scripts/combat-scenarios-live.sh tow` is the live run: its first run failed at `tow-pull`,
+  which D13 records with its fix and `TowOnTheGroundTest`, the in-process run on the ground.
+  After D13, `verification/tow-tour/capture.sh` ran the scenario live in a real client and passed
+  (2026-09-28, 21/21). It measured, as the client drew the hulls, the reel-in from 30.0 m to
+  21.0 m, the Drone following the Tug's 28.2 m burn by 29.8 m, and a push to 92 m. The same day,
+  `scripts/combat-scenarios-live.sh tow` passed all 8 of its checks on a dedicated server: the Drone
+  was reeled in to 13.0 m, towed 28.0 m and pushed clear at 92 m, and the Corvette broke free at 37 m.
 
 ## Context
 
@@ -236,7 +242,8 @@ client-origin call is `UNAUTHORIZED_ORIGIN`; and a designated engage is `NO_DESI
 designated, `NO_LOCK` while the seat's lock is still acquiring, and latches once it guides.
 `TractorPresets` (adapter-fabric) maps a key to the envelope — Hold/Pull/Push at the seat's
 designation when it has one, down the axis otherwise — for the T4 console view and `ScriptedCrew`
-alike.
+alike. The T4 page's keys (ADR-0073 D6) go through it, and `TacticalTractorKeysAuthorityTest` repeats
+the pressing-seat checks through those keys.
 
 ## Decision D11 — The placed emitter (issue #274)
 
@@ -306,6 +313,101 @@ The two gate experiments seed a reaction applied with the wrong sign (the spring
 fail) and a publisher that ignores the ledger (the published-wrench test must fail); both were run in
 place against the seeded source with the targeted Gradle tests and failed as named, then reverted.
 
+## Decision D13 — A load integral along the beam, after the first live tow
+
+**What the live run showed.** `scripts/combat-scenarios-live.sh tow` passed every beat up to the tow
+and then timed out in `tow-pull` after 2,400 ticks with the stern beam reading `HOLD ship#2 at 21.6 m,
+strain 0.0/20`. `HOLD` there was not a PULL that never arrived. The command path is the one the
+in-process run uses — the press is drained `APPLIED` the tick after it is pressed, the held link
+changes to PULL on that tick, and the reel runs the commanded length from 22 m to the 12 m standoff in
+a hundred ticks and then, as D2's reel always has, becomes a hold there (`TowOnTheGroundTest`, first
+case). The reel finished; the Drone never followed.
+
+**Why it never followed.** The spring asks for `μω²·e`, and a pull's error is bounded by the reel's
+travel: from 22 m to 12 m, at most 10 m. With the stern emitter seven metres from the Tug's centre of
+mass the worst-axis μ is about 41 t, so the most the spring ever asked of the Drone was about
+0.41 MN (2.5 m/s² on it) — while the emitter's cap was 1.5 MN. Valkyrien Skies weighs the Drone's 67
+stone blocks at 2,500 kg each (167.5 t), and its engine combines the two blocks' friction (`vs_mass`:
+stone 0.6, packed ice 0.02); the library links PhysX, whose default combination is the mean, 0.31,
+which holds the Drone with about 0.52 MN until something pulls harder. Nothing did, so it stood
+still, and the spring, never asking past its cap, never strained. The combination rule was not
+measured; the conclusion holds for the mean and for the larger of the two, and the one rule under
+which the Drone would have slid — the smaller — is ruled out by ADR-0062's Endeavour, which did not
+yaw on a blue-ice pad (friction 0) under 33 MN·m. In process, `ScenarioHarness`'s viscous damping (a
+stand-in for the pad) lets any force at all move a hull, which is why `TractorScenarioIntegrationTest`
+passed the same step.
+
+A proportional hold has a steady error of load / k against any steady load. For a hull resting on
+the ground that error exceeds the reel's whole travel, so the defect is D2's, not the scenario's: a
+beam rated to drag the Drone could not.
+
+**Decision.** `TractorSpringMath` carries a load integral `z` (metre-seconds) of the error along the
+beam's own axis `u_w` from tick to tick, as a winch takes up a load on its line:
+
+```
+a      = e · u_w                                   the axial error
+z      = 0            if |a| > d and a·z < 0       never pushes a target past its rest point
+z     += a·Δt         while |a| > d                Δt one Voidcraft tick
+z     ·= exp(−λ·Δt)   while |a| ≤ d                lets go once the target is in place
+|μκz| ≤ the force cap                               anti-windup
+F_w    = clamp(−(k·e + c·v_rel) − μκz·u_w)
+```
+
+κ = 0.2 s⁻³, d = 0.25 m, λ = 1 s⁻¹ (`TractorBehaviour`). The integral takes the whole axial error
+outside the deadband, not its excess: with the excess, a grounded target creeping in stopped just
+outside the deadband with the beam holding its full friction for ever. It resets when it would push
+the target the wrong way, which is what stops a target that broke free from being hunted back and
+forth across its rest point. Three things do not change:
+
+- **Across the beam** the hold is still the spring alone, so a held target still sags under gravity
+  (no gravity feed-forward, as the owner scoped it), unless the beam itself points up.
+- **Strain** is still the spring's own ask past the cap (`Result.overload`, D2): a runner tears a
+  light beam off, and a full-strength beam still lets a runner go by range (D12). A load heavier than
+  the cap is carried at the cap, and the heat of carrying it — full force trips an emitter in 6.45 s
+  (D5) — is what ends it, as `EMITTER_OVERHEATED`.
+- **The bare spring** is still `solve(source, target, link, cap, behaviour)`, bit for bit; the golden
+  and stability tests of D2 exercise it unchanged.
+
+**Stability.** Along the beam the closed loop is `s³ + 2ζωr·s² + ω²r·s + κr`, with `r ≤ 1` the
+spring's effective mass over the moving body's; Routh–Hurwitz asks `κ < 2ζω³r`. `TractorBehaviour`
+refuses `κ ≥ ζω³/2`, which covers `r ≥ 1/4` (a pull at the tip of a long hull), and
+`TractorStabilityTest` proves the shipped κ there and at 1, at every cadence, with a physics step of
+lag; that two free bodies settle to the deadband with nothing pulling; and that a grounded 10 t
+target the bare spring cannot move at all is reeled in and then let go. At 0.1× the integral
+accrues per Voidcraft tick, so in real time it is a tenth as strong and only more stable.
+
+**What else the run found: the Tug could not fly.** Weighed as the engine weighs her (326 t), the
+Tug's static friction on the pad is about 1.0 MN — what her four 250 kN maneuvering thrusters give.
+Past `tow-pull` she could not have started `tow-burn`, let alone with the Drone in tow. That is the
+scenario's hull, not the thrusters' rating (ADR-0070), so `TowScenario.tug()` now carries two
+2.5 MN main engines astern either side of the stern emitter, on the conduit row that feeds the
+thrusters beside them.
+
+**How it is proven.** `TowOnTheGroundTest` flies the whole script through the same crews,
+envelopes, station pipeline and tick order on a fake world that differs from
+`TractorScenarioIntegrationTest`'s in the three ways the live one does: hulls weighed as the engine
+weighs them (`ScenarioHarness.ENGINE_MASSES`), resting on the ground with that friction
+(`FakeShipWorld.restOnGround`: the ground bears the weight, holds the attitude, and brakes with
+Coulomb friction), and three physics steps per server tick. With κ = 0 — D2's spring — it fails as
+the live run did: `timed out after 2400 ticks ... HOLD ship#2 at 22.0 m (commanded 12.0 m), force
+411 of 1500 kN, strain 0.0/20; Tug gunner pressed Tractor pull T1 (seq 5, submitted at tick 429):
+drained APPLIED at tick 430`. With D13 it runs to `COMPLETED`: reeled in to 13 m, towed 27.5 m,
+pushed clear at 94 m. The corvette tears free at 35 m, as it did live at 36 m.
+
+**Diagnostics.** That failure line is the other half of the change: every `scenario tow` step that
+waits on a press now names, on timeout, what became of it (`ScriptedCrew.drainReport`: refused at the
+console, refused at submission, accepted with no drain answer yet, or drained with its status and
+reason, each with its sequence and tick), and a beam's description gives the commanded length beside
+the beam's own and the force beside the cap. `CombatSteps.helmBurn` names its Forward and All Stop
+the same way. `COMBAT_SCENARIOS_SERVER_ARGS` passes properties such as
+`-Dvoidcraft.bridgeDiagnostics=true` to the live run's server.
+
+**Not yet proven.** The live rerun. The combination rule above is inferred, not measured. If the
+engine takes the larger coefficient (0.6), the Drone's grip is about 1.0 MN: the pull still moves it
+(the cap is 1.5 MN), but at two thirds of full force the emitter heats by about 3.7 a tick and would
+trip `EMITTER_OVERHEATED` about 12 s into a pull that has not yet moved it — a named end, which the
+step's failure line would carry.
+
 ## Consequences and limits
 
 - Valkyrien Skies does not integrate motion with no player connected, so a headless smoke proves the
@@ -313,13 +415,15 @@ place against the seeded source with the targeted Gradle tests and failed as nam
   fake's integration and, for a live hull, is T6's `combat-scenarios-live.sh tow`.
 - Publication is not atomic across the two ships' frames (both publish in the same P10); the momentum
   error is bounded by ΔF × 1/60 s.
-- Gravity: a held target sags g/ω² ≈ 10 m; there is no feed-forward (VS owns gravity; space has none).
+- Gravity: a held target sags g/ω² ≈ 10 m across a level beam; there is no feed-forward (VS owns
+  gravity; space has none). D13's load integral acts only along the beam, so a beam pointing up does
+  carry its load.
 - A static target discards its force; the reaction still applies, so a beam on a pinned station
   pulls the source to it.
 - Terrain and entity targets, persistence of links and gravity feed-forward are out of scope.
-- The Tactical tractor view and readiness v2 (T4, #276) are not built: they depend on the weapon-bank
-  work (#272 — the view selector and readiness codec v2, with `TacticalReadinessCodec.VERSION` still 1
-  here) and overlap #285's Tactical console changes. A crew commands tractors today through the
-  Tactical station commands (`TractorPresets`, `/voidcraftdev tractor`) and reads them with `inspect
-  tractor`. The beam packet, renderer and audio playback (T5) are
-  [ADR-0073](0073-tractor-beam-presentation.md)'s.
+- The Tactical tractor view (T4, #276) is built on #272's view selector and readiness codec
+  ([ADR-0071](0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md)) and recorded in
+  [ADR-0073](0073-tractor-beam-presentation.md) D6: `TacticalPage.TRACTOR` after `BANKS`, readiness
+  version 3 with two tractor rows per seat, keys `-109..-120`, and a tow row on the Helm. It has not yet
+  been drawn by a client. An emitter past T2 has no key on the page and is still operated with
+  `/voidcraftdev tractor`. The beam packet, renderer and audio playback (T5) are ADR-0073 D1–D5.

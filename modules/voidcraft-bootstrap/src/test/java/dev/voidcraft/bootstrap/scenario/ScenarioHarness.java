@@ -332,6 +332,13 @@ final class ScenarioHarness {
     final ScenarioSystems systems;
     /** ADR-0067: what became of each seat's presses, wired exactly as VoidcraftBootstrap wires it. */
     final dev.voidcraft.domain.firecontrol.FireResultLedger fireResults;
+    final dev.voidcraft.domain.firecontrol.WeaponBankIndex weaponBanks;
+
+    /**
+     * The hangar service ADR-0076's tests compose over these systems, ticked where production ticks
+     * it: after the scenario manager, in P3.
+     */
+    HangarService hangars;
 
     /** Every drain answer, oldest first. */
     final List<CommandAcknowledgement> drained = new ArrayList<>();
@@ -345,6 +352,27 @@ final class ScenarioHarness {
      * beam's effective mass is the first thing here that a hull's length changes.
      */
     boolean blockInertia;
+
+    /**
+     * How each block type is weighed when a ship is re-anchored, or null for the uniform 500 kg every
+     * scenario test was tuned against. {@link #ENGINE_MASSES} weighs them as Valkyrien Skies does, which
+     * a test needs when a fixed thrust rating or a friction force must mean what it means live.
+     */
+    java.util.function.ToDoubleFunction<BlockTypeId> blockMass;
+
+    /**
+     * Physics steps per server tick. One by default, which every earlier test was tuned against; the
+     * engine takes three (ADR-0011: 1/60 s steps under a 1/20 s tick), so a hull covers three times the
+     * ground per tick live that it covers here by default.
+     */
+    int physicsStepsPerTick = 1;
+
+    /**
+     * Valkyrien Skies' own block masses ({@code vs_mass}): stone 2,500 kg, and 1,000 kg for a block it
+     * does not list, which every Voidcraft block is. The masses {@code EnemyHullDressingTest} uses.
+     */
+    static final java.util.function.ToDoubleFunction<BlockTypeId> ENGINE_MASSES =
+            type -> type.equals(ScenarioHulls.STONE) ? 2_500.0 : 1_000.0;
 
     ScenarioHarness() {
         this(dev.voidcraft.application.damage.UnclaimedShips.PROTECTED);
@@ -372,11 +400,12 @@ final class ScenarioHarness {
         SensorTypes.registerInto(types);
         EwarTypes.registerInto(types);
         HullCameraTypes.registerInto(types);
-        dev.voidcraft.domain.tractor.TractorTypes.registerInto(types);
-        // Turbolift pads and gravity generators, registered as VoidcraftBootstrap registers them: until
-        // the USS Cosco (Issue #279) waited for hers, no in-process scenario noticed they were missing.
+        // Turbolift pads, registered as VoidcraftBootstrap registers them: until the USS Cosco (Issue #279)
+        // waited for hers, no in-process scenario noticed they were missing.
         dev.voidcraft.domain.transit.TurboliftTypes.registerInto(types);
         dev.voidcraft.domain.gravity.GravityGeneratorTypes.registerInto(types);
+        dev.voidcraft.domain.hangar.HangarConsoleTypes.registerInto(types);
+        dev.voidcraft.domain.tractor.TractorTypes.registerInto(types);
         registry = new ComponentRegistry(types);
         propulsion = new PropulsionSystem(registry, Optional.of(journal));
         helm = new HelmSystem(propulsion, new PropulsionCommands(propulsion, registry), Optional.empty(),
@@ -394,6 +423,7 @@ final class ScenarioHarness {
         dev.voidcraft.domain.viewscreen.HullCameraDiscoveryRules.registerInto(rules);
         dev.voidcraft.domain.transit.TurboliftDiscoveryRules.registerInto(rules);
         dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules.registerInto(rules);
+        dev.voidcraft.domain.hangar.HangarConsoleDiscoveryRules.registerInto(rules);
         ThrusterDiscoveryRules.registerInto(rules);
         ShieldDiscoveryRules.registerInto(rules);
         SensorDiscoveryRules.registerInto(rules);
@@ -611,9 +641,19 @@ final class ScenarioHarness {
         damage.addOutcomeObserver(fireResults);
         projectiles.addEffectHook(fireResults);
         pointDefense.addEffectHook(fireResults);
-        stationBus.register(new WeaponFireHandler(registry, weapons, fireResults));
+        // As VoidcraftBootstrap composes them (ADR-0071): a phaser array and a bank fire are aimed at the
+        // pressing seat's own designation, and the banks are kept by the registry's commit events.
+        dev.voidcraft.domain.firecontrol.SeatAim seatAim = dev.voidcraft.domain.firecontrol.SeatAim.of(
+                ObserverDirectory.ofLedger(knowledge), targetDesignations, targetSolutions, world.state());
+        stationBus.register(new WeaponFireHandler(registry, weapons, fireResults, seatAim));
         stationBus.register(new LauncherFireHandler(registry, launchers, fireResults));
         stationBus.register(new PointDefenseModeHandler(registry, pointDefense));
+        weaponBanks = new dev.voidcraft.domain.firecontrol.WeaponBankIndex(registry);
+        registry.addCommitListener(weaponBanks);
+        world.lifecycle().addLifecycleListener(weaponBanks);
+        stationBus.register(new dev.voidcraft.domain.station.WeaponBankFireHandler(registry, weaponBanks, weapons,
+                launchers, seatAim, world.state(), world.blocks(), fireResults));
+        stationBus.register(new dev.voidcraft.domain.station.PointDefenseModeAllHandler(registry, pointDefense));
         stationBus.register(new SensorModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetSelectionHandler(
                 ObserverDirectory.ofLedger(knowledge), targetSolutions, targetDesignations));
@@ -701,6 +741,9 @@ final class ScenarioHarness {
         if (scenarios != null) {
             scenarios.tick(answers);
         }
+        if (hangars != null) {
+            hangars.tick();
+        }
         repairDriver.advance(tick);
         shields.bindActiveFrames(world.directory(), world.state(), tick);
         damageDriver.begin(tick);
@@ -765,9 +808,7 @@ final class ScenarioHarness {
         flight.commit(world.directory(), tick);
         refreshAlerts(tick);
         flight.publish(world.physics(), world.directory(), tick);
-        for (ShipHandle active : world.directory().activeShips()) {
-            world.simulatePhysicsTick(active.ship());
-        }
+        simulatePhysics();
         recentreChangedShips();
         world.advanceTick();
     }
@@ -790,11 +831,18 @@ final class ScenarioHarness {
             return true;
         }
         if (hullMotionInRealTime) {
+            simulatePhysics();
+        }
+        return false;
+    }
+
+    /** One server tick's physics steps for every active ship: {@link #physicsStepsPerTick} of them. */
+    private void simulatePhysics() {
+        for (int substep = 0; substep < physicsStepsPerTick; substep++) {
             for (ShipHandle active : world.directory().activeShips()) {
                 world.simulatePhysicsTick(active.ship());
             }
         }
-        return false;
     }
 
     /**
@@ -857,6 +905,13 @@ final class ScenarioHarness {
             int count = blockCountOf(ship.ship());
             Integer before = blockCounts.put(ship.ship(), count);
             if (before == null || before != count) {
+                if (blockMass != null) {
+                    world.recentreOnBlocks(ship.ship(), blockMass);
+                    if (blockInertia) {
+                        world.inertiaFromBlocks(ship.ship(), blockMass);
+                    }
+                    continue;
+                }
                 world.recentreOnBlocks(ship.ship(), 500.0);
                 if (blockInertia) {
                     world.inertiaFromBlocks(ship.ship(), 500.0);

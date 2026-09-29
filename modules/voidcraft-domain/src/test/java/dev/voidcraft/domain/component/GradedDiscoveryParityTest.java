@@ -202,6 +202,7 @@ class GradedDiscoveryParityTest {
         families.put(ThrusterTypes.LIFT_ENGINE_BLOCK, ThrusterTypes.GRADES);
         families.put(WeaponTypes.BEAM_MOUNT_BLOCK, WeaponTypes.BEAM_GRADES);
         families.put(WeaponTypes.SPINAL_MOUNT_BLOCK, WeaponTypes.SPINAL_GRADES);
+        families.put(WeaponTypes.PHASER_ARRAY_BLOCK, WeaponTypes.PHASER_ARRAY_GRADES);
         families.put(LauncherTypes.LAUNCHER_MOUNT_BLOCK, LauncherTypes.GRADES);
         families.put(LauncherTypes.MAGAZINE_BLOCK, LauncherTypes.GRADES);
         families.put(PointDefenseTypes.MOUNT_BLOCK, PointDefenseTypes.GRADES);
@@ -238,7 +239,7 @@ class GradedDiscoveryParityTest {
         }
         // Sixteen families, fifteen with a light class (no light spinal mount), sixteen with a
         // capital one.
-        assertEquals(31, variants);
+        assertEquals(33, variants, "sixteen families in two classes, spinal mounts in one");
         assertTrue(catalog.find(GradedBlocks.variant(WeaponTypes.SPINAL_MOUNT_BLOCK, ComponentGrade.LIGHT)).isEmpty(),
                 "a light spinal mount block would author a class the spinal type refuses");
     }

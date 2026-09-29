@@ -144,6 +144,10 @@ in the full-screen view, and at every zoom:
   `NO TARGET`, or `TACTICAL UNMANNED` when no one is seated at Tactical.
 - **Full-screen view:** the full read-out under the picture — target, lock state and acquisition or
   quality, geometry, the reason a lock is not holding, and other locks held.
+- **Seen from Tactical's View:** the seat's own HUD gives a contact behind the hull only a faint bracket
+  and lock ring — no tag, card or range-ladder tick — because the screen's picture carries that contact's
+  words on target, and the two sets were drawn over each other in the first live capture
+  ([tactical-overlay.md](tactical-overlay.md#from-inside-your-own-hull)).
 - **Who sees it:** a player aboard the ship within 48 m of a screen showing a picture. The server sends
   it; the panel requests nothing. Walk away, or let the screen lose power, and the picture is cleared.
 - **Same identity as Tactical:** it is the Tactical seat's report under the same contact numbers, so the
@@ -162,6 +166,13 @@ client's image of the screen, starting from the ship's zoom, and are dropped whe
 The picture's top strip says what it is on its first line — the camera or `CHASE VIEW`, the zoom when
 above 1×, and `· TRACK` (or why tracking cannot follow) — and whether Tactical is manned; the Tactical
 seat's target read-out is on the second line.
+
+Both lines end short of the `TAC MANNED` badge's column. Each is measured with the font and takes the
+fullest of its forms that fits the room left of the badge: the read-out drops its closing rate, then its
+bearing, then its range, and keeps the target, its relation and its lock; a tracking warning shortens to
+`· TRACK: out of arc` or `· TRACK: no target`. Only a line whose shortest form still does not fit is cut
+with `…`. On a panel seen at an angle, a read-out that ran the width of the picture lay across the badge
+(`ViewscreenStrip`, `ViewscreenStripTest`).
 
 ## Client evidence harness
 

@@ -1,0 +1,452 @@
+package dev.voidcraft.adapter.fabric.client.tractor;
+
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
+import org.joml.primitives.AABBd;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for {@code /voidcraftdev scenario tow} (ADR-0072, issue #278), from a
+ * real development client. It lives in {@code verification/tow-tour/} as a {@code .java.txt};
+ * {@code capture.sh} copies it in for one run and takes it out again.
+ *
+ * <p>It is a camera, not a crew. It types the one command, {@code /voidcraftdev scenario tow}, and
+ * from then on the scenario's own scripted crews press every key. The harness reads the beats the
+ * scenario announces in chat, finds the four hulls on this client where the briefing says they stand,
+ * and keeps a spectator camera side-on to the Tug and whichever hull her beam is working on, so the
+ * film shows the beam and the motion rather than wherever the player happened to spawn. It takes a
+ * frame at each beat, and every half second it logs where each hull is (through the transform this
+ * client draws it with) and how many tractor beams the client's store is drawing.
+ */
+public final class TowTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/tow-tour");
+    private static final String TAG = "TOWTOUR";
+    private static final String WORLD = "tow-tour";
+
+    /** Where each hull stands from the Tug, in world blocks (TowScenario: no rotation). */
+    private static final Map<Hull, double[]> OFFSETS = new EnumMap<>(Map.of(
+            Hull.TUG, new double[] {0, 0, 0},
+            Hull.DRONE, new double[] {0, 0, -30},
+            Hull.CORVETTE, new double[] {0, 0, 32},
+            Hull.BASTION, new double[] {34, 0, 0}));
+
+    private static final Pattern ARENA = Pattern.compile("Arena: x=(-?\\d+) y=(-?\\d+) z=(-?\\d+)");
+    private static final Pattern WHERE = Pattern.compile("Tug is at (-?\\d+) (-?\\d+) (-?\\d+)\\.");
+
+    /** The camera eases toward its mark by this fraction a tick, and cuts when the mark jumps. */
+    private static final double EASE = 0.06;
+    private static final double CUT_METRES = 60.0;
+
+    private enum Hull { TUG, DRONE, CORVETTE, BASTION }
+
+    private enum Phase { TITLE, JOIN, START, WATCH, STOPPING, DONE }
+
+    /** A frame to take a number of ticks after a beat that contains some text. */
+    private record Cue(String needle, String name, int delay) {
+    }
+
+    private record Pending(String name, int at) {
+    }
+
+    private static final List<Cue> CUES = List.of(
+            new Cue("REFUSED TARGET_SHIELDED", "shield-refused", 2),
+            new Cue("beam LATCHED Corvette", "corvette-latched", 12),
+            new Cue("Corvette: pilot presses FORWARD", "corvette-runs-a", 20),
+            new Cue("Corvette: pilot presses FORWARD", "corvette-runs-b", 45),
+            new Cue("BROKE OVERSTRAINED", "corvette-tore-free", 1),
+            new Cue("TRACTOR BEAM LOST", "beam-lost", 10),
+            new Cue("beam LATCHED Drone", "drone-held", 12),
+            new Cue("presses PULL", "pull-a", 30),
+            new Cue("presses PULL", "pull-b", 80),
+            new Cue("presses PULL", "pull-c", 140),
+            new Cue("reeled in to the standoff", "reeled-in", 3),
+            new Cue("Tug: pilot presses FORWARD", "tow-burn-a", 25),
+            new Cue("Tug: pilot presses FORWARD", "tow-burn-b", 60),
+            new Cue("followed under tow", "towed", 3),
+            new Cue("presses PUSH", "push-a", 20),
+            new Cue("presses PUSH", "push-b", 50),
+            new Cue("LET GO PUSHED_CLEAR", "pushed-clear", 2),
+            new Cue("TOW COMPLETE", "complete", 30));
+
+    private static final List<String> CHAT = new ArrayList<>();
+    private static final List<Pending> PENDING = new ArrayList<>();
+    private static final Map<Hull, Long> IDS = new EnumMap<>(Hull.class);
+    /** Each hull's centre of mass in her own shipyard, so the client can place her every frame. */
+    private static final Map<Hull, Vector3d> COM = new EnumMap<>(Hull.class);
+    private static final Map<Hull, Vector3d> FIRST = new EnumMap<>(Hull.class);
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int ticks;
+    private static int read;
+    private static int shots;
+    private static Vector3d arena;
+    private static Vector3d camera;
+    private static Hull focus = null;
+    private static int endedAt = -1;
+    private static boolean failed;
+    private static int stopAt = -1;
+
+    private TowTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(TowTour::tick);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (overlay) {
+                return;
+            }
+            for (String line : message.getString().split("\\n")) {
+                synchronized (CHAT) {
+                    CHAT.add(line);
+                }
+                LOGGER.info("{} chat: {}", TAG, line);
+            }
+        });
+    }
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case START -> start(client);
+            case WATCH, STOPPING -> {
+                if (client.player != null && client.level != null) {
+                    ticks++;
+                    watch(client);
+                }
+            }
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        log("creating a superflat creative world");
+        client.createWorldOpenFlows().createFreshLevel(WORLD,
+                new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(278L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set 1000");
+        command(client, "tp @s 0 -60 0 0 0");
+        phase = Phase.START;
+        waitTicks = 60;
+    }
+
+    private static void start(Minecraft client) {
+        client.options.hideGui = false;
+        command(client, "voidcraftdev scenario tow");
+        phase = Phase.WATCH;
+    }
+
+    // ------------------------------------------------------------------ watching
+
+    private static void watch(Minecraft client) {
+        for (String line : newChat()) {
+            beat(client, line);
+        }
+        placeCamera(client);
+        for (Pending pending : List.copyOf(PENDING)) {
+            if (ticks >= pending.at()) {
+                PENDING.remove(pending);
+                grab(client, pending.name());
+            }
+        }
+        if (ticks % 10 == 0 && !IDS.isEmpty()) {
+            sample(client);
+        }
+        if (phase == Phase.WATCH && endedAt >= 0 && ticks >= endedAt + 80 && PENDING.isEmpty()) {
+            command(client, "voidcraftdev scenario stop");
+            phase = Phase.STOPPING;
+            stopAt = ticks;
+        }
+        if (phase == Phase.STOPPING && (seen("Cleanup complete") || ticks > stopAt + 1_200)) {
+            log("stopped cleanup={}", seen("Cleanup complete"));
+            log("{} {} shots", failed ? "FAILED" : "DONE", shots);
+            phase = Phase.DONE;
+        }
+        if (phase == Phase.WATCH && endedAt < 0 && ticks > 20 * 60 * 12) {
+            log("TIMEOUT the scenario reported no outcome in 12 minutes");
+            failed = true;
+            endedAt = ticks;
+        }
+    }
+
+    private static void beat(Minecraft client, String line) {
+        Matcher arenaLine = ARENA.matcher(line);
+        if (arenaLine.find() && arena == null) {
+            arena = new Vector3d(Double.parseDouble(arenaLine.group(1)), Double.parseDouble(arenaLine.group(2)),
+                    Double.parseDouble(arenaLine.group(3)));
+            command(client, "gamemode spectator");
+            log("ARENA {}", fmt(arena));
+        }
+        if (line.contains("Tug built with three tractor emitters")) {
+            // The establishing frame, before anyone presses a key: the Tug with all three hulls around her.
+            PENDING.add(new Pending("built", ticks + 60));
+        }
+        Matcher where = WHERE.matcher(line);
+        if (where.find()) {
+            Vector3d tug = new Vector3d(Double.parseDouble(where.group(1)), Double.parseDouble(where.group(2)),
+                    Double.parseDouble(where.group(3)));
+            findHulls(client, tug);
+        }
+        if (line.contains("port beam") || line.contains("at Bastion")) {
+            focus(Hull.BASTION, line);
+        } else if (line.contains("forward beam") || line.contains("Corvette:") || line.contains("at Corvette")) {
+            focus(Hull.CORVETTE, line);
+        } else if (line.contains("stern beam") || line.contains("at Drone") || line.contains("Drone")) {
+            focus(Hull.DRONE, line);
+        }
+        for (Cue cue : CUES) {
+            if (line.contains(cue.needle())) {
+                PENDING.add(new Pending(cue.name(), ticks + cue.delay()));
+            }
+        }
+        if (line.contains("TOW COMPLETE")) {
+            log("OUTCOME {}", line);
+            endedAt = ticks;
+        }
+        if (line.contains("FAILED at")) {
+            log("OUTCOME {}", line);
+            failed = true;
+            endedAt = ticks;
+            PENDING.add(new Pending("failed", ticks + 5));
+        }
+        if (line.contains("reeled in to the standoff") || line.contains("LATCHED Drone")
+                || line.contains("followed under tow") || line.contains("PUSHED_CLEAR")
+                || line.contains("at rest after the burn") || line.contains("Tug: pilot presses FORWARD")) {
+            measure(client, line);
+        }
+    }
+
+    private static void focus(Hull hull, String because) {
+        if (focus != hull) {
+            focus = hull;
+            log("FOCUS {} because '{}'", hull, because);
+        }
+    }
+
+    /** Finds each hull on this client where the briefing says it stands, before anything moves. */
+    private static void findHulls(Minecraft client, Vector3d tug) {
+        for (Hull hull : Hull.values()) {
+            double[] offset = OFFSETS.get(hull);
+            Vector3d expected = new Vector3d(tug).add(offset[0], offset[1], offset[2]);
+            AABBd box = new AABBd(expected.x - 8, expected.y - 6, expected.z - 8, expected.x + 8, expected.y + 10,
+                    expected.z + 8);
+            Ship best = null;
+            double bestDistance = Double.MAX_VALUE;
+            for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level, box)) {
+                Vector3dc com = ship.getTransform().getPositionInWorld();
+                double distance = com.distance(expected);
+                if (distance < bestDistance) {
+                    best = ship;
+                    bestDistance = distance;
+                }
+            }
+            if (best == null) {
+                log("HULL {} not found near {}", hull, fmt(expected));
+                continue;
+            }
+            IDS.put(hull, best.getId());
+            COM.put(hull, new Vector3d(best.getTransform().getPositionInShip()));
+            FIRST.put(hull, new Vector3d(best.getTransform().getPositionInWorld()));
+            log("HULL {} ship#{} at {} ({} m from where the briefing puts her)", hull, best.getId(),
+                    fmt(best.getTransform().getPositionInWorld()), num(bestDistance));
+        }
+    }
+
+    /** Where a hull is drawn this frame: her centre of mass through the client's render transform. */
+    private static Optional<Vector3d> at(Minecraft client, Hull hull) {
+        Long id = IDS.get(hull);
+        Vector3d com = COM.get(hull);
+        if (id == null || com == null) {
+            return Optional.empty();
+        }
+        return VsClientShipTransforms.renderShipToWorld(client.level, id)
+                .map(matrix -> matrix.transformPosition(new Vector3d(com)));
+    }
+
+    private static void placeCamera(Minecraft client) {
+        Vector3d look;
+        Vector3d mark;
+        Optional<Vector3d> tug = at(client, Hull.TUG);
+        Optional<Vector3d> other = focus == null ? Optional.empty() : at(client, focus);
+        if (tug.isPresent() && other.isPresent()) {
+            Vector3d a = tug.get();
+            Vector3d b = other.get();
+            look = new Vector3d(a).add(b).mul(0.5);
+            double dx = b.x - a.x;
+            double dz = b.z - a.z;
+            double span = Math.sqrt(dx * dx + dz * dz);
+            // Side-on to the pair, from starboard (-x) and a little astern, so the Bastion to port never
+            // stands between the camera and the beam; the pair along x is watched from astern instead.
+            Vector3d side = Math.abs(dz) >= Math.abs(dx) ? new Vector3d(-0.94, 0, -0.34)
+                    : new Vector3d(-0.45, 0, -0.89);
+            double distance = Math.max(30.0, 0.8 * span + 16.0);
+            mark = new Vector3d(look).add(side.mul(distance)).add(0, 0.42 * distance, 0);
+        } else if (tug.isPresent()) {
+            look = new Vector3d(tug.get()).add(12, 0, 0);
+            mark = new Vector3d(tug.get()).add(-48, 30, -6);
+        } else if (arena != null) {
+            // Before the hulls are found: the whole arena from off the Tug's starboard side.
+            look = new Vector3d(arena).add(12, 1, 0);
+            mark = new Vector3d(arena).add(-48, 30, -6);
+        } else {
+            return;
+        }
+        if (camera == null || camera.distance(mark) > CUT_METRES) {
+            camera = new Vector3d(mark);
+        } else {
+            camera.lerp(mark, EASE);
+        }
+        client.player.setPos(camera.x, camera.y, camera.z);
+        client.player.setDeltaMovement(Vec3.ZERO);
+        double eye = camera.y + client.player.getEyeHeight();
+        double dx = look.x - camera.x;
+        double dy = look.y - eye;
+        double dz = look.z - camera.z;
+        double horizontal = Math.sqrt(dx * dx + dz * dz);
+        client.player.setYRot((float) Math.toDegrees(Math.atan2(-dx, dz)));
+        client.player.setXRot((float) -Math.toDegrees(Math.atan2(dy, horizontal)));
+    }
+
+    private static void sample(Minecraft client) {
+        StringBuilder line = new StringBuilder("SAMPLE t=").append(ticks).append(" focus=").append(focus);
+        for (Hull hull : Hull.values()) {
+            Optional<Vector3d> here = at(client, hull);
+            line.append(' ').append(hull.name().toLowerCase(Locale.ROOT)).append('=')
+                    .append(here.map(TowTour::fmt).orElse("?"));
+            if (here.isPresent() && FIRST.containsKey(hull)) {
+                line.append(" moved=").append(num(here.get().distance(FIRST.get(hull))));
+            }
+        }
+        Optional<Vector3d> tug = at(client, Hull.TUG);
+        Optional<Vector3d> drone = at(client, Hull.DRONE);
+        if (tug.isPresent() && drone.isPresent()) {
+            line.append(" tugDrone=").append(num(tug.get().distance(drone.get())));
+        }
+        Optional<Vector3d> corvette = at(client, Hull.CORVETTE);
+        if (tug.isPresent() && corvette.isPresent()) {
+            line.append(" tugCorvette=").append(num(tug.get().distance(corvette.get())));
+        }
+        line.append(" beams=").append(TractorBeamClientState.effects()
+                .beams(TractorBeamClientState.tick(), 0.0).size());
+        log("{}", line);
+    }
+
+    /** At a tow beat: where the Tug and the Drone are, and how far apart, as this client draws them. */
+    private static void measure(Minecraft client, String because) {
+        Optional<Vector3d> tug = at(client, Hull.TUG);
+        Optional<Vector3d> drone = at(client, Hull.DRONE);
+        log("MEASURE '{}' tug={} drone={} tugMoved={} droneMoved={} tugDrone={} beams={}", because,
+                tug.map(TowTour::fmt).orElse("?"), drone.map(TowTour::fmt).orElse("?"),
+                moved(tug, Hull.TUG), moved(drone, Hull.DRONE),
+                tug.isPresent() && drone.isPresent() ? num(tug.get().distance(drone.get())) : "?",
+                TractorBeamClientState.effects().beams(TractorBeamClientState.tick(), 0.0).size());
+    }
+
+    private static String moved(Optional<Vector3d> here, Hull hull) {
+        Vector3d first = FIRST.get(hull);
+        return here.isEmpty() || first == null ? "?" : num(here.get().distance(first));
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private static List<String> newChat() {
+        synchronized (CHAT) {
+            List<String> fresh = new ArrayList<>(CHAT.subList(read, CHAT.size()));
+            read = CHAT.size();
+            return fresh;
+        }
+    }
+
+    private static boolean seen(String needle) {
+        synchronized (CHAT) {
+            return CHAT.stream().anyMatch(line -> line.contains(needle));
+        }
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+            log("command /{}", command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        String file = String.format(Locale.ROOT, "%02d-%s", ++shots, name);
+        Screenshot.grab(client.gameDirectory, file + ".png", client.getMainRenderTarget(), message -> { });
+        log("shot {} focus={} beams={}", file, focus,
+                TractorBeamClientState.effects().beams(TractorBeamClientState.tick(), 0.0).size());
+    }
+
+    private static void log(String format, Object... args) {
+        LOGGER.info(TAG + " " + format, args);
+    }
+
+    private static String fmt(Vector3dc v) {
+        return String.format(Locale.ROOT, "(%.2f, %.2f, %.2f)", v.x(), v.y(), v.z());
+    }
+
+    private static String num(double value) {
+        return Double.isNaN(value) ? "?" : String.format(Locale.ROOT, "%.2f", value);
+    }
+}

@@ -48,6 +48,26 @@ class TacticalOverlayLineOfSightTest {
     }
 
     @Test
+    @DisplayName("ADR-0078: a mark seen through the hull carries no words, the designated target's included")
+    void throughTheHullNoWords() {
+        ScienceProjection report = report().with(hostileAt(1, 30, 0, -400), hostileAt(2, -30, 0, -400))
+                .select(1).build();
+        OverlayFrame blocked = decide(report, (x, y, z) -> x > 0.0);
+        for (int index = 0; index < blocked.size(); index++) {
+            OverlayMark mark = blocked.mark(index);
+            assertEquals(!mark.occluded(), mark.worded(), mark.toString());
+        }
+        OverlayMark target = blocked.mark(0).token().value() == 1 ? blocked.mark(0) : blocked.mark(1);
+        assertEquals(OverlayMark.Emphasis.SELECTED, target.emphasis());
+        assertTrue(target.occluded());
+        assertFalse(target.worded(), "on a bridge the main viewscreen carries the target's words, on target");
+        OverlayFrame clear = decide(report, TacticalOverlay.LineOfSight.CLEAR);
+        for (int index = 0; index < clear.size(); index++) {
+            assertTrue(clear.mark(index).worded(), "a viewscreen's own picture sees everything, so words it all");
+        }
+    }
+
+    @Test
     @DisplayName("with nothing in the way the frame is exactly the frame without a line-of-sight test")
     void clearSightChangesNothing() {
         ScienceProjection report = report().with(hostileAt(1, 30, 0, -400)).select(1).build();

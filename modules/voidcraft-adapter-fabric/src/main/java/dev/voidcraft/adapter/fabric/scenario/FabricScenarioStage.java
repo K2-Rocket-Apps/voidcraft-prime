@@ -256,6 +256,16 @@ public final class FabricScenarioStage implements ScenarioStage {
 
     @Override
     public Optional<String> obstruction(DimensionKey dimension, BlockRegion region, Optional<UUID> except) {
+        Optional<String> entity = occupant(dimension, region, except);
+        if (entity.isPresent()) {
+            return entity;
+        }
+        return ships.shipIntersecting(dimension, region.min().x(), region.min().y(), region.min().z(),
+                region.max().x(), region.max().y(), region.max().z());
+    }
+
+    @Override
+    public Optional<String> occupant(DimensionKey dimension, BlockRegion region, Optional<UUID> except) {
         ServerLevel level = level(dimension);
         if (level == null) {
             return Optional.of("the dimension is not loaded");
@@ -264,14 +274,13 @@ public final class FabricScenarioStage implements ScenarioStage {
                 region.max().x() + 1.0, region.max().y() + 1.0, region.max().z() + 1.0);
         List<net.minecraft.world.entity.Entity> found = level.getEntities((net.minecraft.world.entity.Entity) null, box,
                 entity -> except.map(uuid -> !entity.getUUID().equals(uuid)).orElse(true));
-        if (!found.isEmpty()) {
-            net.minecraft.world.entity.Entity first = found.get(0);
-            return Optional.of(found.size() + " entit" + (found.size() == 1 ? "y" : "ies") + ", first "
-                    + BuiltInRegistries.ENTITY_TYPE.getKey(first.getType()) + " at "
-                    + first.blockPosition().toShortString());
+        if (found.isEmpty()) {
+            return Optional.empty();
         }
-        return ships.shipIntersecting(dimension, region.min().x(), region.min().y(), region.min().z(),
-                region.max().x(), region.max().y(), region.max().z());
+        net.minecraft.world.entity.Entity first = found.get(0);
+        return Optional.of(found.size() + " entit" + (found.size() == 1 ? "y" : "ies") + ", first "
+                + BuiltInRegistries.ENTITY_TYPE.getKey(first.getType()) + " at "
+                + first.blockPosition().toShortString());
     }
 
     @Override

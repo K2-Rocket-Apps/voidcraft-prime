@@ -21,17 +21,25 @@ import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.contract.sensor.TargetSolutionProjection;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
 import dev.voidcraft.contract.station.StationSessionProjection;
+import dev.voidcraft.contract.tactical.BankHold;
+import dev.voidcraft.contract.tactical.BankReadiness;
 import dev.voidcraft.contract.tactical.LauncherReadiness;
 import dev.voidcraft.contract.tactical.MagazineReadiness;
 import dev.voidcraft.contract.tactical.PointDefenseMountReadiness;
 import dev.voidcraft.contract.tactical.PowerFeed;
 import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
+import dev.voidcraft.contract.tactical.TractorEmitterReadiness;
 import dev.voidcraft.contract.tactical.WeaponMountReadiness;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.bridge.AlertLevel;
 import dev.voidcraft.model.bridge.AlertSource;
 import dev.voidcraft.model.bridge.BridgeAlert;
 import dev.voidcraft.model.bridge.BridgeReadoutCadence;
+import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.firecontrol.BankFamily;
+import dev.voidcraft.model.firecontrol.BankSector;
+import dev.voidcraft.model.firecontrol.FireTargetRelation;
+import dev.voidcraft.model.firecontrol.WeaponBank;
 import dev.voidcraft.model.ewar.InterferenceBand;
 import dev.voidcraft.model.launcher.LauncherFaultCode;
 import dev.voidcraft.model.lock.LockCause;
@@ -59,6 +67,8 @@ import dev.voidcraft.model.station.ControlSharing;
 import dev.voidcraft.model.station.SessionState;
 import dev.voidcraft.model.station.StationAccessMode;
 import dev.voidcraft.model.station.StationRole;
+import dev.voidcraft.model.tractor.TractorFaultCode;
+import dev.voidcraft.model.tractor.TractorMode;
 import dev.voidcraft.model.weapon.WeaponFaultCode;
 import dev.voidcraft.model.weapon.WeaponKind;
 import io.netty.buffer.Unpooled;
@@ -90,7 +100,8 @@ import org.junit.jupiter.api.Test;
  *       alert at the widest cause key, a full crew roster at the role and name caps, a control
  *       lease, and all six shield regions.
  *   <li>{@code voidcraft:tactical_readiness}: a full weapon complement — every list at its ceiling
- *       and every launcher with a magazine.
+ *       and every launcher with a magazine — in version 2's widest shape (Issue #272, ADR-0071): a
+ *       seat holding a target, every row bearing, and all 24 weapon banks reported.
  * </ul>
  *
  * <p>The tick check follows the composition root's sequencing: Science publishes first and the
@@ -268,23 +279,41 @@ class TacticalBandwidthBudgetTest {
         List<WeaponMountReadiness> weapons = new ArrayList<>();
         for (int slot = 1; slot <= TacticalReadinessProjection.MAXIMUM_WEAPONS; slot++) {
             weapons.add(new WeaponMountReadiness(slot, WeaponKind.SPINAL, Optional.of(WeaponFaultCode.OVERHEATED),
-                    1000, 1000, PowerFeed.SHORT, ThermalAlarmLevel.DAMAGING, 2000, 3600));
+                    1000, 1000, PowerFeed.SHORT, ThermalAlarmLevel.DAMAGING, 2000, 3600, ComponentGrade.CAPITAL,
+                    BankSector.VENTRAL, true));
         }
         List<LauncherReadiness> launchers = new ArrayList<>();
         for (int slot = 1; slot <= TacticalReadinessProjection.MAXIMUM_LAUNCHERS; slot++) {
             launchers.add(new LauncherReadiness(slot, MunitionKind.TORPEDO, Optional.of(LauncherFaultCode.ON_COOLDOWN),
                     PowerFeed.SHORT, ThermalAlarmLevel.DAMAGING, 2000, 3600,
-                    Optional.of(new MagazineReadiness(MunitionKind.TORPEDO, 255, 255, 3600, true))));
+                    Optional.of(new MagazineReadiness(MunitionKind.TORPEDO, 255, 255, 3600, true)),
+                    ComponentGrade.CAPITAL, BankSector.VENTRAL, true));
         }
         List<PointDefenseMountReadiness> pointDefense = new ArrayList<>();
         for (int slot = 1; slot <= TacticalReadinessProjection.MAXIMUM_POINT_DEFENSE; slot++) {
             pointDefense.add(new PointDefenseMountReadiness(slot, PointDefenseMode.MANUAL, true, true,
-                    PowerFeed.SHORT, ThermalAlarmLevel.DAMAGING, 2000));
+                    PowerFeed.SHORT, ThermalAlarmLevel.DAMAGING, 2000, ComponentGrade.CAPITAL));
+        }
+        List<BankReadiness> banks = new ArrayList<>();
+        for (WeaponBank bank : WeaponBank.all()) {
+            banks.add(new BankReadiness(bank, 255, 254, 255, 254, ComponentGrade.CAPITAL, BankHold.OVERHEATED, 2000,
+                    BankReadiness.MAXIMUM_SECONDS, bank.family() == BankFamily.LAUNCHER ? 255 : 0));
+        }
+        // Version 3 (Issue #276): both tractor rows hold a hull the seat names by its own token, the widest a
+        // row rides, and the hull has the most emitters beyond them a byte can count, every one holding.
+        List<TractorEmitterReadiness> tractors = new ArrayList<>();
+        for (int slot = 1; slot <= TacticalReadinessProjection.MAXIMUM_TRACTORS; slot++) {
+            tractors.add(new TractorEmitterReadiness(slot, ComponentGrade.CAPITAL, true, true,
+                    Optional.of(TractorMode.PUSH), 1000, PowerFeed.SHORT, ThermalAlarmLevel.DAMAGING,
+                    FireTargetRelation.OTHER_CONTACT, Optional.of(new ContactToken(Long.MAX_VALUE)),
+                    TractorEmitterReadiness.MAXIMUM_METRES, 1000, Optional.of(TractorFaultCode.OVERSTRAINED)));
         }
         TacticalReadinessProjection report = new TacticalReadinessProjection(
                 weapons, TacticalReadinessProjection.MAXIMUM_OMITTED,
                 launchers, TacticalReadinessProjection.MAXIMUM_OMITTED,
-                pointDefense, TacticalReadinessProjection.MAXIMUM_OMITTED);
+                pointDefense, TacticalReadinessProjection.MAXIMUM_OMITTED, true, banks, tractors,
+                TacticalReadinessProjection.MAXIMUM_OMITTED_TRACTORS,
+                TacticalReadinessProjection.MAXIMUM_OMITTED_TRACTORS);
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         TacticalReadinessPacket.write(buf, TacticalReadinessPacket.Payload.report(Long.MAX_VALUE, report));
         return buf.readableBytes();

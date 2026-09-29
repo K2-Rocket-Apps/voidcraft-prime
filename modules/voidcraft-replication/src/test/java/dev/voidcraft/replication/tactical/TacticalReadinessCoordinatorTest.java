@@ -2,6 +2,7 @@ package dev.voidcraft.replication.tactical;
 
 import static dev.voidcraft.replication.tactical.TacticalArmamentFixture.weaponState;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -13,6 +14,7 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.station.StationId;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.weapon.WeaponExtension;
@@ -205,6 +207,43 @@ class TacticalReadinessCoordinatorTest {
                 new TickStamp(101L + INTERVAL), sink, id -> id == TACTICAL));
         assertEquals(1, publish(102L + INTERVAL, frame(tactical(TACTICAL))), "a change is only a tick late");
         assertTrue(sink.clears.isEmpty());
+    }
+
+    @Test
+    @DisplayName("each seat is told what bears on its own target; seats sharing a target share one projection")
+    void eachSeatIsToldWhatBearsOnItsOwnTarget() {
+        long third = 204L;
+        ModelPoint portBeam = new ModelPoint(600.5, 0.5, 0.5);
+        java.util.Map<Long, ModelPoint> designated = new java.util.HashMap<>();
+        designated.put(TACTICAL, portBeam);
+        designated.put(third, portBeam);
+        TacticalReadinessCoordinator.SeatTargets targets =
+                (hull, observer) -> Optional.ofNullable(designated.get(observer.id()));
+
+        assertEquals(3, coordinator.publish(fixture.components, allocation,
+                frame(tactical(TACTICAL), tactical(SECOND_TACTICAL), tactical(third)), new TickStamp(100L), sink,
+                id -> false, targets));
+
+        TacticalReadinessProjection aimed = sink.sends.get(0).report();
+        TacticalReadinessProjection blind = sink.sends.get(1).report();
+        assertTrue(aimed.targetKnown());
+        assertTrue(aimed.weapons().get(0).bearing(), "the port-facing mount bears on the port beam");
+        assertFalse(blind.targetKnown(), "another seat's designation is not this seat's");
+        assertFalse(blind.weapons().get(0).bearing());
+        assertEquals(project(), blind);
+        assertEquals(aimed, sink.sends.get(2).report());
+        assertEquals(2, allocation.calls, "one projection per distinct target, not one per seat");
+
+        // The aimed seat's target swings behind the mount: after the interval its report changes;
+        // the blind seat's does not, so it is not sent again.
+        designated.put(TACTICAL, new ModelPoint(-600.5, 0.5, 0.5));
+        assertEquals(1, coordinator.publish(fixture.components, allocation,
+                frame(tactical(TACTICAL), tactical(SECOND_TACTICAL)), new TickStamp(100L + INTERVAL), sink,
+                id -> false, targets));
+        Send moved = sink.sends.get(3);
+        assertEquals(TACTICAL, moved.observerId());
+        assertTrue(moved.report().targetKnown());
+        assertFalse(moved.report().weapons().get(0).bearing());
     }
 
     private void startCooldown() {
