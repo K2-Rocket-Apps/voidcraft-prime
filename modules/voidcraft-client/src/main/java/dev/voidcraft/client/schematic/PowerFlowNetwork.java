@@ -1,5 +1,9 @@
 package dev.voidcraft.client.schematic;
 
+import dev.voidcraft.contract.systems.ShipSystemsProjection;
+import dev.voidcraft.contract.systems.SystemsComponentRow;
+import dev.voidcraft.contract.systems.SystemsReactorRow;
+import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
 import java.util.ArrayDeque;
@@ -147,6 +151,66 @@ public final class PowerFlowNetwork {
         }
         dark.sort(PowerFlowNetwork::order);
         return new PowerFlowNetwork(links, dark, deepest, truncated);
+    }
+
+    /**
+     * Walks a ship's power blocks as the systems display draws them: out from every running reactor and
+     * every working generator the projection lists, through the power blocks the hull holds, entering
+     * none the projection reports destroyed or offline. Pure, and cheap enough to run on a worker thread
+     * against a frozen hull and an immutable projection, which is where the hologram runs it (ADR-0084):
+     * a capital hull holds tens of thousands of power blocks.
+     *
+     * @param projection the Captain's systems projection
+     * @param powerCells every power block the hull holds
+     * @param complete whether {@code powerCells} is every power block the hull holds; a walk over part of
+     *     them names nothing dark, since an unreached block may only be unread
+     * @return the paths
+     */
+    public static PowerFlowNetwork ofShip(ShipSystemsProjection projection, Set<BlockCell> powerCells,
+            boolean complete) {
+        Objects.requireNonNull(projection, "projection");
+        Objects.requireNonNull(powerCells, "powerCells");
+        Set<BlockCell> conductors = new HashSet<>(powerCells);
+        Set<BlockCell> reactors = new HashSet<>();
+        List<BlockCell> sources = new ArrayList<>();
+        for (SystemsReactorRow reactor : projection.reactors()) {
+            if (reactor.mode() == ReactorMode.RUNNING) {
+                sources.add(reactor.cell());
+            }
+            conductors.add(reactor.cell());
+            reactors.add(reactor.cell());
+        }
+        Set<BlockCell> listed = new HashSet<>();
+        List<BlockCell> broken = new ArrayList<>();
+        for (SystemsComponentRow row : projection.components()) {
+            listed.add(row.cell());
+            String type = projection.typeOf(row);
+            if (SystemsDisplayPresentation.familyOfType(type) != SchematicPalette.Family.POWER) {
+                continue;
+            }
+            conductors.add(row.cell());
+            SystemsDisplayPresentation.Condition condition = SystemsDisplayPresentation.conditionOf(row);
+            if (condition == SystemsDisplayPresentation.Condition.DESTROYED
+                    || condition == SystemsDisplayPresentation.Condition.OFFLINE) {
+                broken.add(row.cell());
+            } else if (SystemsDisplayPresentation.typeKey(type).equals("voidcraft.systems.type.power.generator")
+                    && !reactors.contains(row.cell())) {
+                sources.add(row.cell());
+            }
+        }
+        // Past the component list's ceiling a conduit's condition is not the server's to have said:
+        // power reaching beyond one is the blocks' shape, drawn in doubt rather than as fact.
+        Set<BlockCell> unknown = new HashSet<>();
+        if (projection.omittedComponents() > 0) {
+            for (BlockCell cell : powerCells) {
+                if (!listed.contains(cell) && !reactors.contains(cell)) {
+                    unknown.add(cell);
+                }
+            }
+        }
+        PowerFlowNetwork network = of(conductors, sources, broken, unknown);
+        return complete || network.dark.isEmpty() ? network
+                : new PowerFlowNetwork(network.links, List.of(), network.deepest, network.truncated);
     }
 
     private static int order(BlockCell a, BlockCell b) {
