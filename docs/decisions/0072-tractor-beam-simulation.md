@@ -459,12 +459,34 @@ is the risk this correction adds to the live tow: the push holds the Drone's 0.5
 standard emitter's force, just past the point where it heats faster than it cools — for the whole
 37 s reel, and a pad that grips harder than the mean would take the emitter past 800.
 
+**5. The observer integrates the force as applied, starts from nothing, and allows for a held hull.**
+Three refinements keep it honest outside the linear case it was derived for.
+
+- *As applied.* `w` advances by `−(F_applied + μκr·z)/k` along the beam, which is the spring's ask
+  `a + τȧ` whenever nothing clamps it (`TractorSpringMath.carriedLoad`). When the cap bites, or a one-sided
+  tether is slack (ADR-0081), only what was actually applied is taken up; integrating the ask instead read
+  the unapplied part as a load and wound the observer up.
+- *From nothing.* A link starts from `TractorSpringMath.FRESH_LOAD`, read as `w = −ȧ/(rω²)`, so `z = 0`
+  whatever the pair's momentum at the latch. A plain zero read that momentum as a load some other force had
+  bought, and pulled against it until it decayed. A change of mode that takes the load along a new axis
+  (to or from TOW and DOCK) starts it fresh too.
+- *A held hull.* The momentum term assumes both hulls free. When the ground holds one, only the other's
+  share of `r` moves, `r_p = ρr`, and the loop `ρ(2r + κr_g)(1 + 2κr_g) > κr_g` (ω = ζ = 1, gain scaled by
+  `r_g`) fails at `r_g = r` once `ρ` is under about a tenth: a 1,000 t free carrier on a 20 t grounded craft
+  (`ρ ≈ 0.02`) swung about its rest point, ±1.5 m, and never settled. The gain is now scaled by
+  `r_g = min(r, (ζω³/κ)·min(r_S, r_T))` (`TractorSpringMath.observerRatio`), which keeps the loop stable with
+  a factor of two whichever hull the ground holds, and whole when the pair is evenly matched. A share under
+  10⁻⁴ of `r` is a hull too heavy to swing on and is left out, so a beam from something that heavy keeps
+  the observer whole. The cost is speed where the source is much the heavier: the take-up is then paced
+  by the lighter share.
+
 **How it is proven.** `TractorStabilityTest` runs the observer's loop at r from 1.3 down to 0.01 and
 at κ 0.4 and 0.49, at 1×, 0.2× and 0.1× cadence with a physics step of lag, and asserts it settles
 and never swings wider than it started; flies the reviewer's boom tug (four sizes) with the shipped
 spring, which reels a free block in and holds it without strain; and asserts a free-space pull's peak
-overshoot, not only its end state, against the bare spring's at four ratios. `TractorSpringMathTest`
-pins the step and the momentum term. `TowOnTheGroundTest` and `TractorScenarioIntegrationTest` run
+overshoot, not only its end state, against the bare spring's at four ratios; and holds a light grounded
+hull from a heavy free one (five rows) to a settled pair. `TractorSpringMathTest` pins the step, the
+momentum term, the applied-force carry, the fresh start and the held-hull cap. `TowOnTheGroundTest` and `TractorScenarioIntegrationTest` run
 unchanged: reeled in to 13.0 m, towed 24.8 m, pushed clear at 94 m; the corvette still tears free at
 35 m.
 

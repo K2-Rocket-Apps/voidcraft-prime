@@ -1265,8 +1265,8 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         ModelPoint attachment;
         ModelVector holdDirection;
         double holdLength;
-        /** ADR-0072 D13's load integral along the beam, metre-seconds; zero at the latch. */
-        double loadIntegral;
+        /** ADR-0072 D13's load integral along the beam, metre-seconds; fresh at the latch. */
+        double loadIntegral = TractorSpringMath.FRESH_LOAD;
         TractorMode mode;
         long ticksSolved;
         double strain;

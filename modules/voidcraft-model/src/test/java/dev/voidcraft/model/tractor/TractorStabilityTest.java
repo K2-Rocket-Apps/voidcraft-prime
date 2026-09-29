@@ -150,6 +150,23 @@ class TractorStabilityTest {
         assertTrue(loaded[1] < 0.1 * 70_000, "and the load let go: " + loaded[1] + " N");
     }
 
+    @ParameterizedTest(name = "source {0} kg, target {1} kg, T = {2} s")
+    @CsvSource({
+        "1000000, 20000, 0.05", "1000000, 20000, 0.5", "300000, 20000, 0.05", "2500000, 220000, 0.05",
+        "2500000, 220000, 0.5"
+    })
+    @DisplayName("a heavy free ship holding a light hull the ground holds is not swung about by its own load"
+            + " integral: the pair comes together and lets go")
+    void aHeavyFreeSourceOnAGroundedTarget(double sourceMass, double targetMass, double period) {
+        // The target is held by 4 m/s² of friction, so until its load is taken up only the source moves: the
+        // pair's mobility is the source's share alone, a fiftieth of what the observer's momentum term assumes
+        // for the first row. With the gain scaled by the whole ratio the source swung wider every cycle; with it
+        // capped by the lesser share (TractorSpringMath#observerRatio) the pair settles.
+        double[] outcome = pull(sourceMass, targetMass, period, false, 4.0, true, 600.0);
+        assertTrue(outcome[0] <= TractorBehaviour.DEFAULT.loadDeadbandMetres() + 0.1,
+                "the pair settled " + outcome[0] + " m from the rest point");
+    }
+
     @ParameterizedTest(name = "r = {0}, κ = {1}, T = {2} s")
     @CsvSource({
         "1.0, 0.4, 0.05", "1.0, 0.4, 0.5", "0.5, 0.4, 0.05", "0.5, 0.4, 0.5", "0.25, 0.4, 0.05",

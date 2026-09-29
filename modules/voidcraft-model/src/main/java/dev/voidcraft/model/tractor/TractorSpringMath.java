@@ -400,7 +400,7 @@ public final class TractorSpringMath {
      * @param source the source ship's pinned body
      * @param target the target ship's pinned body
      * @param link what the link holds
-     * @param loadIntegral {@code w} carried from the last tick, metre-seconds; zero at a latch
+     * @param loadIntegral {@code w} carried from the last tick, metre-seconds; {@link #FRESH_LOAD} at a latch
      * @param forceCap the derated cap from {@link #forceCap}, newtons
      * @param behaviour the shared behaviour
      * @return the result; {@link Result#finite()} is false if anything was not a number
@@ -428,6 +428,53 @@ public final class TractorSpringMath {
         return effectiveMass
                 * (pointMobility(source, emitter, direction) + pointMobility(target, attachment, direction));
     }
+
+    /**
+     * The mobility ratio the load observer's gain is scaled by: {@code r}, but no more than
+     * {@code (ζω³/κ)·min(r_S, r_T)}, with {@code r_S = μ·w_S(n)} and {@code r_T = μ·w_T(n)} each hull's own
+     * share of {@code r}. The observer's momentum term assumes both hulls free; when the ground holds one of
+     * them only the other's share moves, and the loop then stays stable only while its gain is small against
+     * that share. With the gain capped here it is stable, with a factor of two to spare, whichever of the two
+     * the ground holds (ADR-0072, D13 correction). A share under {@value #IMMOVABLE_SHARE} of {@code r} is a
+     * hull too heavy to swing on — the loop's motion there is that fraction of the other's, and it grows, if
+     * at all, over minutes — and is left out, so a beam from a hull that heavy keeps the observer whole.
+     *
+     * @param source the source body
+     * @param emitter the source's attachment point, its model space
+     * @param target the target body
+     * @param attachment the target's attachment point, its model space
+     * @param direction the world direction, any non-zero length
+     * @param effectiveMass μ, from {@link #effectiveMass}
+     * @param behaviour the shared behaviour
+     * @return the observer's ratio, non-negative, at most {@link #mobilityRatio}
+     */
+    public static double observerRatio(Body source, ModelPoint emitter, Body target, ModelPoint attachment,
+            WorldVector direction, double effectiveMass, TractorBehaviour behaviour) {
+        Objects.requireNonNull(behaviour, "behaviour");
+        double sourceShare = effectiveMass * pointMobility(source, emitter, direction);
+        double targetShare = effectiveMass * pointMobility(target, attachment, direction);
+        double ratio = sourceShare + targetShare;
+        double kappa = behaviour.loadIntegralPerSecondCubed();
+        if (!(kappa > 0.0)) {
+            return ratio;
+        }
+        double margin = behaviour.dampingRatio() * Math.pow(behaviour.omega(), 3) / kappa;
+        double floor = IMMOVABLE_SHARE * ratio;
+        double least = sourceShare < floor ? targetShare : targetShare < floor ? sourceShare
+                : Math.min(sourceShare, targetShare);
+        return Math.min(ratio, margin * least);
+    }
+
+    /** The share of the pair's mobility below which {@link #observerRatio} takes a hull to be immovable. */
+    static final double IMMOVABLE_SHARE = 1.0e-4;
+
+    /**
+     * The load integral a link starts from — at its latch, and whenever it starts taking a load up along a
+     * new axis: the load it holds is nothing, whatever the pair's momentum then. A solve reads it as
+     * {@code w = −ȧ/(rω²)}, so {@code z = 0}. (A plain zero would read the pair's momentum at that moment
+     * as a load some other force had bought, and pull against it until it decayed.)
+     */
+    public static final double FRESH_LOAD = Double.NaN;
 
     /**
      * The pair's momentum along the beam over the spring's stiffness, {@code μ_ax·ȧ/k = ȧ/(rω²)}: what a
@@ -474,13 +521,56 @@ public final class TractorSpringMath {
      */
     public static double loadIntegralStep(double loadIntegral, double axialError, double axialRate,
             TractorBehaviour behaviour) {
+        double shaped = loadShape(loadIntegral, axialError, behaviour);
+        if (Math.abs(axialError) <= behaviour.loadDeadbandMetres()) {
+            return shaped;
+        }
+        double lead = 2.0 * behaviour.dampingRatio() / behaviour.omega();
+        return shaped + (axialError + lead * axialRate) * TractorBehaviour.TICK_SECONDS;
+    }
+
+    /**
+     * The load taken up, shaped before a tick adds to it: inside the deadband it leaks, and outside it a load
+     * that would push the target past its rest point is dropped.
+     *
+     * @param load {@code z}, metre-seconds
+     * @param axialError {@code a = e · u_w}, metres
+     * @param behaviour the shared behaviour
+     * @return the shaped {@code z}
+     */
+    public static double loadShape(double load, double axialError, TractorBehaviour behaviour) {
         Objects.requireNonNull(behaviour, "behaviour");
         if (Math.abs(axialError) <= behaviour.loadDeadbandMetres()) {
-            return loadIntegral * Math.exp(-behaviour.loadLeakPerSecond() * TractorBehaviour.TICK_SECONDS);
+            return load * Math.exp(-behaviour.loadLeakPerSecond() * TractorBehaviour.TICK_SECONDS);
         }
-        double carried = axialError * loadIntegral < 0.0 ? 0.0 : loadIntegral;
-        double lead = 2.0 * behaviour.dampingRatio() / behaviour.omega();
-        return carried + (axialError + lead * axialRate) * TractorBehaviour.TICK_SECONDS;
+        return axialError * load < 0.0 ? 0.0 : load;
+    }
+
+    /**
+     * What a solve carries to the next tick, {@code w}, once its force is known: the shaped load plus the
+     * tick's share of what was actually applied along the beam — {@code −(F_applied + μκr·z)/k}, which is
+     * the spring's ask {@code a + τȧ} unless the cap or a one-sided tether took some of it away — within the
+     * anti-windup limit, less the momentum term. Integrating the force as applied, not as asked, is what
+     * keeps the observer honest when a clamp bites: a capped pull or a slack tether is not a load.
+     *
+     * @param shaped {@link #loadShape} of this tick's {@code z}
+     * @param load the {@code z} this tick's force used
+     * @param momentum {@link #momentumOverStiffness} this tick
+     * @param axialError {@code a}, metres
+     * @param appliedAxial the force applied to the target along the beam, newtons
+     * @param gain {@code μκr}
+     * @param stiffness {@code k = μω²}
+     * @param limit the anti-windup limit on {@code |z|}
+     * @param behaviour the shared behaviour
+     * @return {@code w} for the next tick
+     */
+    public static double carriedLoad(double shaped, double load, double momentum, double axialError,
+            double appliedAxial, double gain, double stiffness, double limit, TractorBehaviour behaviour) {
+        if (Math.abs(axialError) <= behaviour.loadDeadbandMetres()) {
+            return load - momentum;
+        }
+        double settled = shaped - (appliedAxial + gain * load) / stiffness * TractorBehaviour.TICK_SECONDS;
+        return Math.max(-limit, Math.min(limit, settled)) - momentum;
     }
 
     private static Result solve(Body source, Body target, Link link, boolean integrate, double loadIntegral,
@@ -527,18 +617,25 @@ public final class TractorSpringMath {
         double gain = 0.0;
         if (integrate && finite(mu)) {
             ratio = mobilityRatio(source, link.emitter(), target, link.attachment(), axis, mu);
-            gain = mu * behaviour.loadIntegralPerSecondCubed() * ratio;
+            gain = mu * behaviour.loadIntegralPerSecondCubed()
+                    * observerRatio(source, link.emitter(), target, link.attachment(), axis, mu, behaviour);
         }
-        boolean loaded = integrate && finite(mu) && Double.isFinite(loadIntegral) && Double.isFinite(gain)
+        boolean loaded = integrate && finite(mu) && !Double.isInfinite(loadIntegral) && Double.isFinite(gain)
                 && gain > 0.0;
+        double axial = 0.0;
+        double momentum = 0.0;
+        double shaped = 0.0;
+        double load = 0.0;
+        double limit = 0.0;
         if (loaded) {
-            double axial = error.dot(axis);
+            axial = error.dot(axis);
             double rate = relative.dot(axis);
-            double momentum = momentumOverStiffness(rate, ratio, behaviour);
-            double load = loadIntegralStep(loadIntegral + momentum, axial, rate, behaviour);
-            double limit = cap / gain;
+            momentum = momentumOverStiffness(rate, ratio, behaviour);
+            double carried = Double.isNaN(loadIntegral) ? -momentum : loadIntegral;
+            shaped = loadShape(carried + momentum, axial, behaviour);
+            load = loadIntegralStep(carried + momentum, axial, rate, behaviour);
+            limit = cap / gain;
             load = Math.max(-limit, Math.min(limit, load));
-            nextIntegral = load - momentum;
             lx = gain * load * axis.x();
             ly = gain * load * axis.y();
             lz = gain * load * axis.z();
@@ -548,7 +645,7 @@ public final class TractorSpringMath {
         double uy = -stiffness * error.y() - damping * relative.y();
         double uz = -stiffness * error.z() - damping * relative.z();
         if (!finite(mu) || !Double.isFinite(ux) || !Double.isFinite(uy) || !Double.isFinite(uz)
-                || !Double.isFinite(Math.sqrt(ux * ux + uy * uy + uz * uz)) || !Double.isFinite(nextIntegral)) {
+                || !Double.isFinite(Math.sqrt(ux * ux + uy * uy + uz * uz)) || !Double.isFinite(load)) {
             return nonFinite(emitterWorld, restWorld, attachmentWorld, beamLength, error, relative);
         }
         WorldVector unclamped = new WorldVector(ux, uy, uz);
@@ -556,6 +653,10 @@ public final class TractorSpringMath {
 
         // The spring's ask, strained against on its own (D2), plus the load taken up (D13), within the cap.
         WorldVector force = clampMagnitude(loaded ? unclamped.plus(loadForce) : unclamped, cap);
+        if (loaded) {
+            nextIntegral = carriedLoad(shaped, load, momentum, axial, force.dot(axis), gain, stiffness, limit,
+                    behaviour);
+        }
 
         WorldVector torque = dampingTorque(source, target, behaviour, cap);
 
@@ -570,7 +671,7 @@ public final class TractorSpringMath {
 
         boolean finite = finite(beamLength) && finite(mu) && finite(error) && finite(relative)
                 && finite(unclamped) && finite(force) && finite(torque)
-                && finite(onTarget) && finite(onSource);
+                && finite(onTarget) && finite(onSource) && Double.isFinite(nextIntegral);
         return new Result(emitterWorld, restWorld, attachmentWorld, beamLength, error, relative, mu,
                 unclamped, force, torque, onSource, onTarget, nextIntegral, loadForce, finite);
     }
