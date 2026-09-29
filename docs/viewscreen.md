@@ -79,12 +79,31 @@ visibility or tracking.
 
 | Limit | Value |
 |---|---:|
-| pooled exterior targets | 2 |
+| pooled exterior targets | 2, each framebuffer created once and kept until the level changes |
 | target resolution | 512×288 |
-| full refresh distance | ≤16 m |
-| distant refresh interval | every third frame, >16–48 m |
+| exterior passes per frame | at most 1; the two pictures alternate |
+| near picture rate (≤16 m) | at most 20 a second |
+| distant picture rate (>16–48 m) | at most 8 a second, and only on every third frame |
+| adaptive rate | halves while the pass's p95 is over 4 ms, to a floor of 2 a second; doubles back under 2 ms |
 | maximum player distance | 48 m |
 | panel bound | 8×5 tiles |
+
+**The pass runs at a rate, not every frame**
+([ADR-0083](decisions/0083-massive-main-viewscreens-and-a-bounded-hull-camera-pass.md) D1). Issue #215
+re-rendered a near picture on every frame, so its cost grew with the frame rate: 300 world renders a second
+at 300 frames a second, both pictures sometimes in the same frame, and every one of them making the
+player's own next frame re-apply its frustum — which has Valkyrien Skies rebuild its ship-section list —
+because the nested pass leaves its own there. A live profile of the USS Cosco's main bridge put 14% of the
+render thread in that pass before its GL work. Now a new picture (a new lease: a view change, or walking
+into range) renders at once, a refresh waits for its interval, and only one pass runs in any frame. The
+panel is still drawn every frame at the ship's current pose; the picture on it, with its overlay, changes
+at the pass rate. The player's frustum is re-applied only after a frame that ran a pass.
+
+Every pass is timed. On `voidcraft/viewscreen`, at `DEBUG` (`INFO` with
+`-Dvoidcraft.bridgeDiagnostics=true`), a change of rate and, every ten seconds while passes run, a summary
+line say the near and distant rates and the last window's p50 and p95. **`-Dvoidcraft.viewscreen.pass=off`**
+turns the pass off altogether — every panel shows its status field — so a frame-time problem can be put on
+the viewscreen or cleared of it by comparing a run with and without it.
 
 `motionReduced` in `config/voidcraft-accessibility.json` replaces degraded motion with deterministic
 static/noise and text. All failure states retain their text label in the full-screen overlay.

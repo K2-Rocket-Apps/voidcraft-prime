@@ -66,7 +66,11 @@ import org.valkyrienskies.mod.api.ValkyrienSkies;
  * <p>Two measurements go into the log. {@code AUDIT} lines give each viewer key's label width in the
  * client's own font against its key, which {@code ViewerPanelLayoutTest} only estimates. {@code frames}
  * lines give frame-time percentiles over 240 consecutive frames in each view, with the number of exterior
- * targets active; under Xvfb these are software-rasteriser numbers and say nothing about a GPU.
+ * targets active; under Xvfb these are software-rasteriser numbers and say nothing about a GPU. Each
+ * {@code frames} line is followed by a {@code passes} line (ADR-0083 D1): how many hull-camera passes ran in
+ * those frames, their min, p50 and p95, the rate the scheduler had chosen and how many framebuffers had been
+ * created. The AFT view is sampled three times: as played, with the pass off (the A/B that says what the
+ * viewscreen costs), and with each pass timed through {@code glFinish} so its GPU work is counted.
  */
 public final class ViewerTour {
 
@@ -270,6 +274,16 @@ public final class ViewerTour {
         add("09-look", 2, () -> grab(client, "09-main-viewscreen-aft"));
         add("09-look", 2, () -> stripAudit("09-main-viewscreen-aft"));
         add("09-look", 2, () -> sample("viewscreen-aft"));
+        add("09-pass-off", 2, () -> {
+            ViewscreenRenderer.passesEnabled(false);
+            sample("viewscreen-aft-pass-off");
+        });
+        add("09-pass-synced", 2, () -> {
+            ViewscreenRenderer.passesEnabled(true);
+            ViewscreenRenderer.syncTiming(true);
+            sample("viewscreen-aft-gpu-synced");
+        });
+        add("09-pass-unsynced", 2, () -> ViewscreenRenderer.syncTiming(false));
         add("10-reopen", 40, () -> stand(client, new double[] {2.5, 2.0, 11.2}, new double[] {2.5, 2.5, 12.5}));
         add("10-reopen", 40, () -> use(client, new int[] {2, 2, 12}, Direction.NORTH));
         add("10-chase", 20, () -> press(client, ViewerButtons.idOf(ViewerRequest.SHOW_CHASE)));
@@ -389,6 +403,8 @@ public final class ViewerTour {
         sampling = label;
         sampled = 0;
         lastFrame = 0L;
+        // The ring is evidence only: clearing it makes the passes line cover exactly these frames.
+        ViewscreenRenderer.passTimings().clear();
     }
 
     private static void frame() {
@@ -407,6 +423,12 @@ public final class ViewerTour {
                     FRAME_SAMPLES, millis(sorted[FRAME_SAMPLES / 2]), millis(sorted[FRAME_SAMPLES * 95 / 100]),
                     millis(sorted[FRAME_SAMPLES * 99 / 100]), millis(sorted[FRAME_SAMPLES - 1]),
                     ViewscreenRenderer.activeTargetCount());
+            dev.voidcraft.client.viewscreen.ViewscreenPassScheduler scheduler = ViewscreenRenderer.passScheduler();
+            LOGGER.info("{} passes {} {} enabled={} rate={}/{}Hz divisor={} allocations={}", TAG, sampling,
+                    ViewscreenRenderer.passTimings().summary().line(), ViewscreenRenderer.passesEnabled(),
+                    String.format(Locale.ROOT, "%.1f", scheduler.nearHz()),
+                    String.format(Locale.ROOT, "%.1f", scheduler.distantHz()), scheduler.divisor(),
+                    ViewscreenRenderer.allocations());
             sampling = null;
         }
     }

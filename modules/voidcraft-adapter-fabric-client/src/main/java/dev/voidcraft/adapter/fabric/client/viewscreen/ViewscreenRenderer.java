@@ -249,6 +249,41 @@ public final class ViewscreenRenderer {
         return TARGETS.activeTargetCount();
     }
 
+    /** Package-local evidence for the capture harness: every exterior pass's cost (ADR-0083 D1). */
+    static dev.voidcraft.client.viewscreen.ViewscreenPassTimings passTimings() {
+        return TARGETS.passTimings();
+    }
+
+    /** Package-local evidence for the capture harness: the pass rate the scheduler has chosen. */
+    static dev.voidcraft.client.viewscreen.ViewscreenPassScheduler passScheduler() {
+        return TARGETS.scheduler();
+    }
+
+    /** Package-local evidence for the capture harness: framebuffers created in this level. */
+    static long allocations() {
+        return TARGETS.allocations();
+    }
+
+    /** Package-local evidence for the capture harness: exterior passes in the last frame. */
+    static int passesThisFrame() {
+        return TARGETS.passesThisFrame();
+    }
+
+    /** Package-local switch for the capture harness, as {@code -Dvoidcraft.viewscreen.pass=off} at start-up. */
+    static void passesEnabled(boolean enabled) {
+        TARGETS.passesEnabled(enabled);
+    }
+
+    /** @return whether the exterior pass runs */
+    static boolean passesEnabled() {
+        return TARGETS.passesEnabled();
+    }
+
+    /** Package-local switch for the capture harness: time each pass with the GPU finished on both sides. */
+    static void syncTiming(boolean sync) {
+        TARGETS.syncTiming(sync);
+    }
+
     /** Releases GPU buffers when the current world is unloaded or the client exits. */
     public static void close() {
         TARGETS.close();
