@@ -66,7 +66,8 @@ The checks come from the client's own `COSCOTOUR` lines (`tour.txt`):
 2. The bare command opened the picker. The Cosco was its first, preselected card, the Endeavour was
    offered beside her, Launch was pressed, and the server answered "Your ship: USS Cosco".
 3. The briefing arrived. The script reports the build time from Launch.
-4. Her blocks were streamed in, and every interior door was opened and put on automatic.
+4. Her blocks were streamed in, and every interior door was put on automatic (shut, opening for whoever
+   walks up to it: ADR-0049 D8).
 5. This client found her hull where the briefing puts her bridge, at least 480 m long and 140 m high.
 6. Frames were taken of:
    - the picker;

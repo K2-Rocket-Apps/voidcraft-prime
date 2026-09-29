@@ -38,8 +38,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * {@code /voidcraftdev scenario sandbox ship cosco}: the USS Cosco (Issue #279) — every console on both
- * her bridges and nobody at any of them, her interior blast doors open and on their automatic policy,
- * and a shielded target drone off her bow — for a player to board, walk, fly and fight by hand.
+ * her bridges and nobody at any of them, her interior blast doors on their automatic policy, and a
+ * shielded target drone off her bow — for a player to board, walk, fly and fight by hand.
  *
  * <p><b>Her plan is made off the server thread.</b> Planning her ({@link CoscoHull}) takes seconds, so
  * the run starts it on a daemon thread the moment it begins, while the survey looks for room, and the
@@ -50,11 +50,11 @@ import java.util.concurrent.atomic.AtomicReference;
  * second {@code sandbox ship cosco} on the same server starts streaming at once; a failed plan is
  * forgotten and made again on the next run.
  *
- * <p><b>Nobody is aboard.</b> For the moment it takes, four damage controllers sit at her Damage
- * Control console, open every interior blast door through the console's own door key and hand each to
- * its automatic policy — so a door shuts itself on a pressure hazard and otherwise stays open for a
- * player to walk through — and then stand down. Her airlocks' pressure doors and her great hangar doors
- * are left as they were built: shut. Her capital reactor cores are coolable flat out (ADR-0070), so
+ * <p><b>Nobody is aboard.</b> For the moment it takes, damage controllers sit at her Damage Control
+ * console, put every interior blast door on its automatic policy through the console's own door key, and
+ * then stand down. An automatic door rests shut, opens for whoever walks up to it and shuts behind them
+ * (ADR-0049 D8), and shuts itself on a pressure hazard. Her airlocks' pressure doors and her great hangar
+ * doors are left as they were built: shut. Her capital reactor cores are coolable flat out (ADR-0070), so
  * nobody caps them.
  *
  * <p><b>Boarding.</b> The keeper ({@link SandboxScenario.Keeper}) minds all eight of her airlocks the
@@ -70,21 +70,21 @@ final class CoscoSandbox {
     /** Room left round her in the arena. */
     static final int ARENA_MARGIN = 24;
 
-    /** How many damage controllers open her doors, each with the station's own submission budget. */
+    /** How many damage controllers arm her doors, each with the station's own submission budget. */
     static final int DOOR_CREW = 8;
 
     /** How long a door press may go unanswered before it is pressed again. */
     static final int DOOR_RETRY_TICKS = 40;
 
     /**
-     * How long the doors may make no progress before the rest are reported shut and left. A compartment
+     * How long the doors may make no progress before the rest are reported and left held shut. A compartment
      * topology still publishing is progress: the crew waits for it rather than pressing against it.
      */
     static final int DOOR_STALL_TICKS = 600;
 
     /**
      * Below this largest single-room pressure change in a tick, with life support making nothing, her gas
-     * is settled: an interlock refusal then is an answer rather than "not yet".
+     * is settled: a refusal then is an answer rather than "not yet".
      */
     static final double AIR_SETTLED_PASCALS_PER_TICK = 1.0;
 
@@ -370,12 +370,13 @@ final class CoscoSandbox {
     }
 
     /**
-     * Opens every interior blast door through her Damage Control console's door key and hands each to
-     * its automatic policy, then stands the damage controllers down.
+     * Puts every interior blast door on its automatic policy through her Damage Control console's door key,
+     * then stands the damage controllers down. The doors stay shut: an automatic door opens for whoever walks
+     * up to it (ADR-0049 D8).
      */
     private static ScenarioStep doors(CoscoHull[] hull) {
         DoorWork work = new DoorWork();
-        return new ScenarioStep("cosco-doors", "her damage controllers to open every interior door",
+        return new ScenarioStep("cosco-doors", "her damage controllers to put every interior door on automatic",
                 ScenarioLifecycle.SETUP, DOOR_STALL_TICKS + 200,
                 r -> work.start(r, hull[0]),
                 r -> work.poll(r),
@@ -428,7 +429,8 @@ final class CoscoSandbox {
             ctx.resources().hold(COSCO + " door crew", () -> crew.forEach(seat -> ctx.crew().release(seat, ctx.now())));
             lastProgress = run.elapsedTicks();
             startTick = run.elapsedTicks();
-            run.note(COSCO + ": " + DOOR_CREW + " damage controllers open " + doors.size() + " interior doors");
+            run.note(COSCO + ": " + DOOR_CREW + " damage controllers put " + doors.size()
+                    + " interior doors on automatic");
         }
 
         StepOutcome poll(ScenarioRun run) {
@@ -436,14 +438,12 @@ final class CoscoSandbox {
             ScenarioShip ship = ctx.ship(COSCO);
             ShipBuildProgress build = ctx.systems().build();
             int budget = StationPolicy.standard().maxSubmissionsPerTick();
-            // A press is answered against her compartment topology and her gas: Automatic needs the topology
-            // settled, and Open is refused by the pressure interlock while the rooms either side of the leaf
-            // differ by more than its rating. Every door that moves republishes the topology, and on a slow
-            // server its worker is many ticks behind; live on a laptop running 18-25 s behind, presses came
-            // back COMPONENT_UNAVAILABLE (the interlock) until the crew gave up with 574 doors shut. So the
-            // crew presses only against a settled topology and a solved atmosphere, and a refusal is "not
-            // yet" for as long as either is still moving: a topology still publishing, or gas still flowing
-            // or being made by life support, counts as progress, not as a stall.
+            // A press is answered against her compartment topology: Automatic needs it settled, to know the
+            // door is a bulkhead. Her topology is many ticks behind her blocks on a slow server, so the crew
+            // presses only against a settled topology and a solved atmosphere, and a refusal is "not yet" for
+            // as long as either is still moving: a topology still publishing, or gas still flowing or being
+            // made by life support, counts as progress, not as a stall. Nothing is opened: an automatic door
+            // rests shut until somebody walks up to it (ADR-0049 D8), so no press meets the interlock.
             long version = build.compartmentsVersion(ship.key());
             boolean topologyMoved = version != lastVersion;
             lastVersion = version;
@@ -462,7 +462,7 @@ final class CoscoSandbox {
                         ? record.orElseThrow().extension().filter(DoorExtension.class::isInstance)
                                 .map(DoorExtension.class::cast).orElse(DoorExtension.CLOSED)
                         : DoorExtension.CLOSED;
-                if (state.open() && state.controlMode() == DoorControlMode.AUTOMATIC) {
+                if (state.controlMode() == DoorControlMode.AUTOMATIC) {
                     settled++;
                     continue;
                 }
@@ -474,8 +474,7 @@ final class CoscoSandbox {
                 if (seat >= crew.size() || run.elapsedTicks() - last < DOOR_RETRY_TICKS) {
                     continue;
                 }
-                answered.put(door, ctx.crew().door(crew.get(seat), door, state.open() ? DoorControlCommand.AUTOMATIC
-                        : DoorControlCommand.OPEN));
+                answered.put(door, ctx.crew().door(crew.get(seat), door, DoorControlCommand.AUTOMATIC));
                 pressed.put(door, run.elapsedTicks());
                 presses++;
                 if (++usedBySeat >= budget) {
@@ -495,7 +494,7 @@ final class CoscoSandbox {
                 String unsettled = unsettled(ctx, ship);
                 crew.forEach(held -> ctx.crew().release(held, ctx.now()));
                 crew.clear();
-                run.beat(COSCO + ": " + done + " of " + doors.size() + " interior doors open and automatic ("
+                run.beat(COSCO + ": " + done + " of " + doors.size() + " interior doors automatic ("
                         + presses + " presses, " + waited + " ticks waiting for her compartments)"
                         + (done == doors.size() ? ""
                         : "; not settled: " + unsettled + " - /voidcraftdev door works one by hand"));
@@ -505,7 +504,7 @@ final class CoscoSandbox {
         }
 
         String describe() {
-            return done + " of " + doors.size() + " doors open and automatic after " + presses + " presses";
+            return done + " of " + doors.size() + " doors automatic after " + presses + " presses";
         }
 
         /** The first few doors left unsettled: where (hull-relative), what state, and the last answer. */
@@ -519,7 +518,7 @@ final class CoscoSandbox {
                 }
                 DoorExtension state = record.orElseThrow().extension().filter(DoorExtension.class::isInstance)
                         .map(DoorExtension.class::cast).orElse(DoorExtension.CLOSED);
-                if (state.open() && state.controlMode() == DoorControlMode.AUTOMATIC) {
+                if (state.controlMode() == DoorControlMode.AUTOMATIC) {
                     continue;
                 }
                 BlockCell c = record.orElseThrow().placement().cell();

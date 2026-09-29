@@ -292,6 +292,18 @@ final class ScenarioHarness {
     final AtmosphereTickDriver atmosphereDriver;
     final DecompressionSystem decompression;
     final AirlockSystem airlocks;
+    /** ADR-0049 D8: doors for people, observed where production observes them, in P3. */
+    final dev.voidcraft.domain.atmosphere.CrewDoorSystem crewDoors;
+    /**
+     * Who a test has standing aboard each ship, feet in her own frame: the harness's stand-in for the
+     * players {@code CrewDoorHook} finds aboard with {@code shipCarrying}.
+     */
+    final java.util.Map<ShipKey, List<dev.voidcraft.domain.atmosphere.CrewDoorSystem.Crew>> crewAboard =
+            new java.util.HashMap<>();
+    /** Everything the crew door path told anyone, oldest first. */
+    final List<dev.voidcraft.domain.atmosphere.CrewDoorSystem.Notice> doorNotices = new ArrayList<>();
+    /** How many door entries the crew door path looked at for each ship on the last tick. */
+    final java.util.Map<ShipKey, Integer> crewDoorsExamined = new java.util.HashMap<>();
     final HazardSystem hazards;
     final ScenarioCrewRoster roster = new ScenarioCrewRoster();
     final RepairSystem repairs;
@@ -500,6 +512,9 @@ final class ScenarioHarness {
         airlocks = new AirlockSystem(registry, atmosphere, gas, allocation, decompression, decompression,
                 AirlockTuning.defaults(), DecompressionTuning.defaults().pressureInterlockThresholdPascals());
         world.lifecycle().addLifecycleListener(airlocks);
+        crewDoors = new dev.voidcraft.domain.atmosphere.CrewDoorSystem(registry, decompression);
+        registry.addListener(crewDoors);
+        world.lifecycle().addLifecycleListener(crewDoors);
         RepairSystem[] burnRepairs = new RepairSystem[1];
         hazards = new HazardSystem(
                 HazardTuning.defaults(),
@@ -798,6 +813,12 @@ final class ScenarioHarness {
         }
         if (spawns != null) {
             time("P3 spawns.tick", () -> spawns.tick(answers));
+        }
+        for (ShipHandle ship : world.directory().activeShips()) {
+            time("P3 crewDoors.observe", () -> {
+                doorNotices.addAll(crewDoors.observe(ship, crewAboard.getOrDefault(ship.ship(), List.of()), tick));
+                crewDoorsExamined.put(ship.ship(), crewDoors.lastExamined());
+            });
         }
         time("P3 repair.advance", () -> repairDriver.advance(tick));
         time("P3 shields.bindActiveFrames", () -> shields.bindActiveFrames(world.directory(), world.state(), tick));

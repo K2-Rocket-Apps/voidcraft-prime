@@ -22,7 +22,9 @@
 - **Verification harness:** `PressureInterlockTest`, `DoorInterlockTest`, `AirlockLayoutTest`,
   `AirlockExtensionCodecTest`, `AirlockSystemTest`, `AirlockStationPathTest`,
   `AirlockFakeShipIntegrationTest`, `AtmosphereDiscoveryRulesTest`,
-  `AtmosphereBlockRegistrationTest` and `ClientAssetCompletenessTest`, on every `./gradlew build`
+  `AtmosphereBlockRegistrationTest` and `ClientAssetCompletenessTest`, on every `./gradlew build`;
+  D8's `CrewDoorSystemTest`, `DecompressionSystemTest` and `CrewDoorHookTest` there too, and
+  `SandboxCoscoIntegrationTest` in `./gradlew capitalScenarioTest`
 
 ## Context
 
@@ -249,6 +251,80 @@ dead?" would be both gameable, since anyone holding a Power lease can open a bre
 since the hull a crew most needs to crank open is exactly the one whose instrumentation has stopped
 answering. The answer to abuse here is the entitlement and the audit, and that is a policy a server
 operator can tighten rather than a mechanism this ADR can invent.
+
+## Decision D8 — Doors for people (Issue #279 amendment, 2026-09-29)
+
+Until this amendment a door moved only when a Damage Control seat pressed its key, a cycle drove it, or
+a breach shut it. The owner walked up to the USS Cosco's doors and nothing happened, which is correct by
+D1 to D7 and useless to a crew. A door now works for the people aboard, on every ship, through the door
+path this ADR already owns.
+
+**A walk-up is a presence, not a policy.** `DecompressionSystem.requestPresence(ship, door, open, tick)` is
+a third staging call beside `requestDoor` and `requestOverride`, into the same per-ship queue, decided in
+the same P6 and committed through the same revision-fenced P8 write. It moves a door on
+`DoorControlMode.AUTOMATIC` and never changes its policy; a request staged for a door that is on a manual
+policy by the time P6 decides is dropped, so a hand or a Damage Control key always wins. Every other
+stage still applies: the ship's lifecycle, the shared action budget, the interlock in P3 and again in P6
+(D2), the motor's watts, and a closing leaf with somebody standing in it. A presence already queued for
+the same door and direction is not queued again, so a crew member waiting while the topology republishes
+does not fill the queue Damage Control's keys share. `BulkheadOutcome` gained `PRESENCE_OPENED` and
+`PRESENCE_CLOSED`, appended after `PRESSURE_INTERLOCK` for the reason that entry gives, and both read as
+nominal on the HUD and on Damage Control's page: an automatic door working for the crew is not a door left
+open by command.
+
+**`CrewDoorSystem` says who is standing where.** Each P3, after the station drain and the scenario and
+hangar steps and before the door motors declare, `CrewDoorHook` finds every online, non-spectator player's
+ship with `VsShipAdapter.shipCarrying` and their feet in her own frame from the server's own record of
+their eye, and `CrewDoorSystem.observe` does the rest:
+
+- An automatic door that is shut opens for anyone within 2 m of its doorway (horizontally from a door
+  cell's centre, with the cell beside their body). A doorway is the face-connected cluster of door cells
+  the topology calls one connection, at most 16, so a two-high door opens and closes as one.
+- An automatic door that a crew member has come within 2.5 m of shuts 20 ticks after the last of them
+  has gone. The wider hold radius stops a door chattering at its edge.
+- An automatic door nobody has come near keeps whatever position it has. A bulkhead Damage Control set
+  open and automatic, so that it seals itself on a breach, stays exactly that until somebody walks
+  through it. This is deliberate. Issue #31's cascade hull, and every save made before this amendment,
+  keeps its behaviour on a server with nobody aboard. A door opened for somebody when the server stopped
+  comes back open and automatic, and shuts after the next person walks through it.
+- A door held open or held shut is left alone by people walking past.
+
+A door that will not open for someone at it tells them why on their action bar, once in every five
+seconds: `Door sealed: vacuum beyond (0 kPa)` when its lower side is below 5 kPa,
+`Door sealed: 18 kPa across it` otherwise. The walk-up is asked again every 5 ticks while they stand
+there, so the door opens as soon as the interlock allows.
+
+**A hand works a door, and its authority is a crew member's.** A right-click with the main hand on a
+`voidcraft:pressure_door` or `voidcraft:blast_door` decides nothing in the block. The server queues it and
+serves it in the next P3. `ShipLocatorPort.shipOwningPlacedBlock` names the ship and the cell, and
+`CrewDoorSystem.use` then applies these rules:
+
+- The player must be within 4.5 m of the door, measured from their chest in her own frame and from the
+  server's record of where they stand. Nothing a client says about a door is read.
+- A shut door is held open and an open one is held shut. This is `requestDoor(OPEN)` or
+  `requestDoor(CLOSE)` on every cell of the doorway, the same call `AtmosphereDoorHandler` makes for
+  Damage Control's key. With sneak (and an empty hand, as vanilla requires) it goes back on automatic,
+  which only a bulkhead accepts.
+- A door whose doorway touches the exterior is refused with `That door opens the hull: cycle an
+  airlock`. This holds even with vacuum on both sides, where the interlock has nothing to refuse. D6 is
+  why: opening the hull is the airlock's work and needs the exterior-access entitlement, and a hand has
+  neither a station nor a lease to hold it. A walk-up never opens one either.
+
+That is less than a Damage Control seat can do, and deliberately no more: D6 already lets any role with
+the Damage Control domain open, close and automate every interior bulkhead, and anyone aboard can take
+that seat.
+
+**Bounded.** A ship's doors are filed by 4-cell bucket the first time somebody is aboard her, and kept
+by component events after that. Each crew member costs the doors in the buckets round their feet, and the
+only doors looked at with nobody near them are the ones somebody was near that may still need closing. A
+ship nobody is aboard costs one map lookup a tick. `CrewDoorSystemTest.noPerTickScan` holds 10,000 doors
+and one crew member to at most 25 door entries a tick, and `SandboxCoscoIntegrationTest` holds the Cosco's
+2,000-odd interior doors to 64. Block-state writes follow committed changes only: the door projection
+writes `OPEN` when the component's committed position changes, and walking up to a door is such a change.
+
+**The Cosco's doors rest shut.** Her door step now only puts every interior blast door on automatic
+through the Damage Control key. It no longer opens them first, so she comes up the way a Starfleet ship
+looks: every door shut until somebody walks up to it.
 
 ## Consequences
 
