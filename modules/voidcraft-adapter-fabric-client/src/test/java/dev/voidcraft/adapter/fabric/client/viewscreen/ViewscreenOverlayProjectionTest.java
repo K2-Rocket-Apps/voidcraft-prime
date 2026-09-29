@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.client.hud.ViewPose;
 import dev.voidcraft.client.hud.ViewProjection;
 import dev.voidcraft.client.hud.ViewZoom;
+import dev.voidcraft.client.viewscreen.ViewscreenImage;
 import dev.voidcraft.client.viewscreen.ViewscreenPanel;
 import dev.voidcraft.client.viewscreen.ViewscreenPose;
 import dev.voidcraft.model.space.BlockCell;
@@ -67,6 +68,40 @@ class ViewscreenOverlayProjectionTest {
                 }
             }
         }
+    }
+
+    @Test
+    @DisplayName("ADR-0083: at every picture size and overlay layout, the overlay lands where the pass draws the world")
+    void overlayMatchesTheWorldPassAtEveryImageSize() {
+        Matrix4d shipToWorld = new Matrix4d().translation(5.0, 80.0, 5.0).rotateY(Math.toRadians(37.0))
+                .rotateZ(Math.toRadians(12.0));
+        ViewscreenPose pose = ViewscreenPose.from(shipToWorld, new BlockCell(2, 3, -7), ViewscreenPanel.Facing.NORTH);
+        int checked = 0;
+        for (ViewscreenImage.Layout layout : ViewscreenImage.Layout.values()) {
+            for (int scale = ViewscreenImage.MIN_SCALE; scale <= layout.maxScale(); scale++) {
+                ViewscreenImage image = new ViewscreenImage(layout, scale);
+                for (int zoom = ViewZoom.minimum(); zoom <= ViewZoom.maximum(); zoom *= 2) {
+                    double fov = ViewZoom.fovDegrees(ViewscreenPose.VERTICAL_FOV_DEGREES, zoom);
+                    double spread = 60.0 / zoom;
+                    for (double[] local : new double[][] {{0, 0}, {spread, 0}, {-spread, spread / 2}}) {
+                        Vector3d world = ahead(pose, 300.0, local[0], local[1]);
+                        double[] pass = worldPassPixel(pose, fov, world, image.width(), image.height());
+                        ViewProjection.ViewPoint point = new ViewProjection.ViewPoint();
+                        assertTrue(ViewProjection.toView(pose.overlayView(fov, image.overlayWidth(),
+                                image.overlayHeight()), world.x, world.y, world.z, point));
+                        assertEquals(pass[0], point.screenX() * image.scale(), 0.5, image + " x");
+                        assertEquals(pass[1], point.screenY() * image.scale(), 0.5, image + " y");
+                        checked++;
+                    }
+                }
+            }
+        }
+        int images = 0;
+        for (ViewscreenImage.Layout layout : ViewscreenImage.Layout.values()) {
+            images += layout.maxScale() - ViewscreenImage.MIN_SCALE + 1;
+        }
+        assertEquals(images * 4 * 3, checked, "every image, zoom and point");
+        assertTrue(images >= 9, "images " + images);
     }
 
     @Test
@@ -225,6 +260,11 @@ class ViewscreenOverlayProjectionTest {
 
     /** Where the exterior pass draws a world point, in the image's pixels from its top-left. */
     private static double[] worldPassPixel(ViewscreenPose pose, double fovDegrees, Vector3d world) {
+        return worldPassPixel(pose, fovDegrees, world, IMAGE_WIDTH, IMAGE_HEIGHT);
+    }
+
+    private static double[] worldPassPixel(ViewscreenPose pose, double fovDegrees, Vector3d world, int imageWidth,
+            int imageHeight) {
         Vector3f forward =
                 new Vector3f((float) pose.forward().x(), (float) pose.forward().y(), (float) pose.forward().z());
         Vector3f up = new Vector3f((float) pose.up().x(), (float) pose.up().y(), (float) pose.up().z());
@@ -235,10 +275,10 @@ class ViewscreenOverlayProjectionTest {
                 (float) (world.z - pose.eye().z()))
                 .rotate(view);
         Matrix4f projection = new Matrix4f().setPerspective(
-                (float) Math.toRadians(fovDegrees), IMAGE_WIDTH / (float) IMAGE_HEIGHT, 0.05f, 1024.0f);
+                (float) Math.toRadians(fovDegrees), imageWidth / (float) imageHeight, 0.05f, 1024.0f);
         Vector4f clip = new Vector4f(relative, 1.0f).mul(projection);
         double ndcX = clip.x / clip.w;
         double ndcY = clip.y / clip.w;
-        return new double[] {(ndcX + 1.0) / 2.0 * IMAGE_WIDTH, (1.0 - ndcY) / 2.0 * IMAGE_HEIGHT};
+        return new double[] {(ndcX + 1.0) / 2.0 * imageWidth, (1.0 - ndcY) / 2.0 * imageHeight};
     }
 }

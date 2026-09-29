@@ -30,8 +30,9 @@ import java.util.List;
  * {@code y = 1}, so people stand in {@code y = 2..3}.
  *
  * <ul>
- *   <li><b>Bridge</b> ({@code z = 10..18}, four cells of headroom): a seven-by-three main viewscreen
- *       across the front wall; Helm and Tactical facing it; the Captain's console behind them on the
+ *   <li><b>Bridge</b> ({@code z = 10..18}, four cells of headroom): a nine-by-four main viewscreen that
+ *       is the front wall itself, deck to deckhead and side to side, backed by the nose (ADR-0083); Helm
+ *       and Tactical facing it; the Captain's console behind them on the
  *       centreline with the viewscreen console beside it; Science and Damage Control to starboard;
  *       Engineering and an instrument viewport to port; windows down both sides.
  *   <li><b>Midships</b> ({@code z = 1..8}): the starboard airlock — a two-by-two lock between an outer
@@ -100,10 +101,17 @@ public final class EndeavourHull {
      */
     public static final BlockCell BRIDGE_STANDING = new BlockCell(0, 2, 14);
 
-    /** The main viewscreen: seven tiles wide and three high, one cell in front of the front wall. */
-    public static final int SCREEN_Z = FRONT - 1;
-    public static final int SCREEN_HALF_WIDTH = 3;
-    public static final int SCREEN_LOW = 3;
+    /**
+     * The main viewscreen: nine tiles wide and four high, set into the front wall itself — every cell of it
+     * the bridge's air meets, from the deck ({@code y = 2}) to the deckhead ({@code y = 5}) and from side to
+     * side ({@code x = -4..4}), where the nose narrows the hull to eleven — with the nose's plating behind
+     * it. ADR-0083 made it as large as her front wall allows; Issue #215's was seven by three, standing in
+     * the bridge's last row. Set into the wall rather than in front of it, it adds no block ahead of her
+     * centre of mass (the lift engines are centred on it) and gives the bridge its last row back.
+     */
+    public static final int SCREEN_Z = FRONT;
+    public static final int SCREEN_HALF_WIDTH = 4;
+    public static final int SCREEN_LOW = 2;
     public static final int SCREEN_HIGH = 5;
 
     // ------------------------------------------------------------------ the hull cameras (ADR-0078 D6)
@@ -423,7 +431,8 @@ public final class EndeavourHull {
                 ship.set(new BlockCell(x, y, SCREEN_Z), VIEWSCREEN, BlockFacing.NORTH);
             }
         }
-        // Windows down both sides of the bridge and either side of the screen.
+        // Windows down both sides of the bridge. The screen now fills the front wall, so the windows that
+        // stood either side of it would look out from behind it.
         for (int z = 10; z <= 15; z++) {
             if (z == 13) {
                 continue;
@@ -432,10 +441,6 @@ public final class EndeavourHull {
                 ship.set(new BlockCell(-7, y, z), WINDOW);
                 ship.set(new BlockCell(7, y, z), WINDOW);
             }
-        }
-        for (int y = 3; y <= 5; y++) {
-            ship.set(new BlockCell(-4, y, FRONT), WINDOW);
-            ship.set(new BlockCell(4, y, FRONT), WINDOW);
         }
         // Light strips framing the screen.
         for (int x = -SCREEN_HALF_WIDTH; x <= SCREEN_HALF_WIDTH; x++) {
@@ -525,10 +530,10 @@ public final class EndeavourHull {
         for (BlockCell generator : GRAVITY_GENERATORS) {
             ship.set(generator, GravityGeneratorTypes.GENERATOR_BLOCK);
         }
-        // The nose spine: up the front wall behind the screen and out to the beam turret.
-        for (int y = 2; y <= 3; y++) {
-            ship.set(new BlockCell(0, y, FRONT), CONDUIT);
-        }
+        // The nose spine: from the trunk's end into the nose, up inside it behind the screen, and out to the
+        // beam turret. It climbed the front wall until the main viewscreen became the wall (ADR-0083).
+        ship.set(new BlockCell(0, 1, FRONT + 1), CONDUIT);
+        ship.set(new BlockCell(0, 2, FRONT + 1), CONDUIT);
         for (int z = 20; z <= 25; z++) {
             ship.set(new BlockCell(0, 3, z), CONDUIT);
         }

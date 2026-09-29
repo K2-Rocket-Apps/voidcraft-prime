@@ -21,6 +21,7 @@ import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
 import dev.voidcraft.client.lock.LockTracker;
 import dev.voidcraft.client.tactical.TargetStatus;
 import dev.voidcraft.client.viewscreen.ViewerHeader;
+import dev.voidcraft.client.viewscreen.ViewscreenImage;
 import dev.voidcraft.client.viewscreen.ViewscreenStrip;
 import dev.voidcraft.client.viewscreen.ViewscreenPose;
 import dev.voidcraft.model.viewscreen.ViewerView;
@@ -47,8 +48,11 @@ import org.lwjgl.opengl.GL11;
  * read-out ({@link TargetStatus#compact}). The hull camera is outside the hull, so nothing blocks its line
  * of sight and no mark is ghosted.
  *
- * <p>The image is 512×288; the overlay is drawn at {@link #SCALE}× into a {@link #WIDTH}×{@link #HEIGHT}
- * logical view, so its text is legible from across a bridge.
+ * <p>ADR-0083: the image is sized for its panel ({@link ViewscreenImage}), from 512×288 to 1920×1080, and
+ * the overlay is laid out in the image's own logical view — 256×144, 320×180 or 384×216 by the panel's
+ * height — drawn at a whole number of pixels per overlay pixel, so a large screen's text is large on it
+ * rather than a sixtieth of its height. Issue #215's layout, {@link #WIDTH}×{@link #HEIGHT} at
+ * {@link #SCALE}×, is still every small panel's.
  *
  * <p>ADR-0078 D7: the strip is a two-line header. The first line says what the picture is — the camera,
  * the zoom, whether it is tracking and whether the track holds — and, on the right, whether anybody is
@@ -58,14 +62,14 @@ import org.lwjgl.opengl.GL11;
  */
 final class ViewscreenTacticalOverlay {
 
-    /** Real pixels per overlay pixel. */
-    static final int SCALE = 2;
+    /** Real pixels per overlay pixel on Issue #215's picture. */
+    static final int SCALE = ViewscreenImage.SMALLEST.scale();
 
-    /** The overlay's logical width. */
-    static final int WIDTH = ViewscreenRenderTargets.TARGET_WIDTH / SCALE;
+    /** The overlay's logical width on a small panel: Issue #215's layout. */
+    static final int WIDTH = ViewscreenImage.SMALLEST.overlayWidth();
 
-    /** The overlay's logical height. */
-    static final int HEIGHT = ViewscreenRenderTargets.TARGET_HEIGHT / SCALE;
+    /** The overlay's logical height on a small panel. */
+    static final int HEIGHT = ViewscreenImage.SMALLEST.overlayHeight();
 
     /** The header's height at the top of the view, which tags keep clear of: two lines. */
     static final int STRIP = 21;
@@ -89,15 +93,18 @@ final class ViewscreenTacticalOverlay {
      * @param shipId the engine id of the ship the screen is on
      * @param viewerView what the ship's viewer shows, for the header
      * @param track what tracking is doing, for the header
+     * @param image the picture's size and the overlay's layout in it
      */
     static void draw(RenderTarget target, TacticalOverlayView overlay, ViewscreenPose pose, double fovDegrees,
-            int zoom, long shipId, ViewerView viewerView, ViewerHeader.Track track) {
+            int zoom, long shipId, ViewerView viewerView, ViewerHeader.Track track, ViewscreenImage image) {
         Optional<TacticalPictureProjection> picture = TacticalPictureClientState.pictureFor(shipId);
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null) {
             return;
         }
-        ViewPose view = viewOf(pose, fovDegrees, minecraft, shipId);
+        int width = image.overlayWidth();
+        int height = image.overlayHeight();
+        ViewPose view = viewOf(pose, fovDegrees, minecraft, shipId, width, height);
         Optional<ScienceProjection> report = picture.filter(TacticalPictureProjection::manned)
                 .map(TacticalPictureProjection::picture);
         LockTracker locks = TacticalPictureClientState.locks();
@@ -119,7 +126,7 @@ final class ViewscreenTacticalOverlay {
         RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
         SAVED_PROJECTION.set(RenderSystem.getProjectionMatrix());
         VertexSorting savedSorting = RenderSystem.getVertexSorting();
-        RenderSystem.setProjectionMatrix(ORTHO.setOrtho(0.0f, WIDTH, HEIGHT, 0.0f, 1000.0f, 21000.0f),
+        RenderSystem.setProjectionMatrix(ORTHO.setOrtho(0.0f, width, height, 0.0f, 1000.0f, 21000.0f),
                 VertexSorting.ORTHOGRAPHIC_Z);
         PoseStack modelView = RenderSystem.getModelViewStack();
         modelView.pushPose();
@@ -133,7 +140,7 @@ final class ViewscreenTacticalOverlay {
                         TacticalPictureClientState.tick(), accessibility, roundSpeed,
                         TacticalPictureClientState.ticksSincePicture(), TacticalOverlay.LineOfSight.CLEAR, STRIP);
             }
-            drawStrip(graphics, minecraft, status, zoom, accessibility, viewerView, track);
+            drawStrip(graphics, minecraft, status, zoom, accessibility, viewerView, track, width);
             graphics.flush();
         } finally {
             modelView.popPose();
@@ -143,20 +150,20 @@ final class ViewscreenTacticalOverlay {
     }
 
     private static void drawStrip(GuiGraphics graphics, Minecraft minecraft, TargetStatus status, int zoom,
-            AccessibilityConfig accessibility, ViewerView viewerView, ViewerHeader.Track track) {
+            AccessibilityConfig accessibility, ViewerView viewerView, ViewerHeader.Track track, int width) {
         boolean manned = status.source() == TargetStatus.Source.PICTURE;
-        graphics.fill(0, 0, WIDTH, manned ? STRIP : STRIP / 2 + 1, STRIP_BACKING);
+        graphics.fill(0, 0, width, manned ? STRIP : STRIP / 2 + 1, STRIP_BACKING);
         // The badge on the right of line one: whether anybody is at Tactical.
         Component tactical = TacticalConsolePanel.componentOf(ViewerHeader.tactical(status.source()));
         int badgeWidth = minecraft.font.width(tactical);
-        int badgeX = ViewscreenStrip.badgeX(WIDTH, badgeWidth);
+        int badgeX = ViewscreenStrip.badgeX(width, badgeWidth);
         int tacticalColour = manned
                 ? ConsolePalette.stateArgb(dev.voidcraft.client.bridge.ConsoleState.NORMAL, accessibility)
                 : ConsolePalette.stateArgb(dev.voidcraft.client.bridge.ConsoleState.WARNING, accessibility);
         graphics.drawString(minecraft.font, tactical, badgeX, 2, tacticalColour, true);
         // Both header lines stop short of the badge's column, each in the fullest of its forms that fits
         // there (ADR-0078 D7): seen at an angle, a line that ran on under the badge lay across it.
-        int room = ViewscreenStrip.room(WIDTH, badgeWidth);
+        int room = ViewscreenStrip.room(width, badgeWidth);
         ViewscreenStrip.Line camera = ViewscreenStrip.fit(
                 resolved(ViewerHeader.leftForms(viewerView, zoom, track)), room, minecraft.font::width);
         int cameraColour = track == ViewerHeader.Track.OUT_OF_ARC || track == ViewerHeader.Track.NO_TARGET
@@ -178,6 +185,7 @@ final class ViewscreenTacticalOverlay {
         lastReadoutWidth = readoutWidth;
         lastBadgeX = badgeX;
         lastBadgeWidth = badgeWidth;
+        lastStripWidth = width;
     }
 
     /** The widths the last strip was drawn with, for a harness that audits it; see {@link #lastStrip}. */
@@ -185,16 +193,17 @@ final class ViewscreenTacticalOverlay {
     private static volatile int lastReadoutWidth;
     private static volatile int lastBadgeX;
     private static volatile int lastBadgeWidth;
+    private static volatile int lastStripWidth = WIDTH;
 
     /**
      * The last header drawn, measured with the client's own font: the camera line's width, the read-out's,
-     * the badge's left edge and its width, in overlay pixels. Both lines start at
+     * the badge's left edge and its width, and the strip's own width, in overlay pixels. Both lines start at
      * {@link ViewscreenStrip#MARGIN} and end before the badge's left edge less {@link ViewscreenStrip#BADGE_GAP}.
      *
-     * @return {camera width, read-out width, badge x, badge width}
+     * @return {camera width, read-out width, badge x, badge width, strip width}
      */
     static int[] lastStrip() {
-        return new int[] {lastCameraWidth, lastReadoutWidth, lastBadgeX, lastBadgeWidth};
+        return new int[] {lastCameraWidth, lastReadoutWidth, lastBadgeX, lastBadgeWidth, lastStripWidth};
     }
 
     private static List<String> resolved(List<ConsoleText> forms) {
@@ -209,8 +218,9 @@ final class ViewscreenTacticalOverlay {
      * The overlay's view: the image's own eye and axes, the field of view it was projected with, and the
      * hull's own velocity at the camera, so closing rates and lead are relative to the ship.
      */
-    static ViewPose viewOf(ViewscreenPose pose, double fovDegrees, Minecraft minecraft, long shipId) {
-        ViewPose view = pose.overlayView(fovDegrees, WIDTH, HEIGHT);
+    static ViewPose viewOf(ViewscreenPose pose, double fovDegrees, Minecraft minecraft, long shipId, int width,
+            int height) {
+        ViewPose view = pose.overlayView(fovDegrees, width, height);
         Optional<Vector3d> velocity = VsClientShipTransforms.worldVelocityAt(
                 minecraft.level, shipId, pose.eye().x(), pose.eye().y(), pose.eye().z());
         return velocity.map(v -> view.withObserverVelocity(v.x, v.y, v.z)).orElse(view);

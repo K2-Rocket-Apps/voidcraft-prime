@@ -20,6 +20,7 @@ import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.viewscreen.HullCameraPowerPort;
 import dev.voidcraft.domain.viewscreen.ViewscreenCameraResolver;
 import dev.voidcraft.domain.viewscreen.ViewscreenDisplayIndex;
+import dev.voidcraft.domain.viewscreen.ViewscreenFeedMemo;
 import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.domain.sensor.KnowledgeLedger;
 import dev.voidcraft.domain.sensor.ObserverKnowledge;
@@ -76,6 +77,7 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     private final BridgeAlertSystem alerts;
     private final ViewscreenCameraResolver viewscreens;
     private final ViewscreenDisplayIndex displays = new ViewscreenDisplayIndex();
+    private final ViewscreenFeedMemo feedMemo = new ViewscreenFeedMemo();
     private final ViewerSelectionBook viewerSelections;
     private final Optional<NavigableContacts> navigable;
 
@@ -440,6 +442,17 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         ViewscreenFeed feed = viewscreens.feed(ship, viewerSelections.selection(ship));
         // ADR-0066: a screen showing a picture is a display the bridge tactical picture can be read
         // from; the tile's own tick is the one place that knows it exists.
+        displays.observe(ship, viewscreenCell, feed.signal());
+        return feed;
+    }
+
+    @Override
+    public ViewscreenFeed viewscreenFeed(
+            ShipKey ship, BlockCell viewscreenCell, Optional<ViewerSelection> saved, long tick) {
+        saved.ifPresent(selection -> viewerSelections.restore(ViewerOrigin.SERVER, ship, selection));
+        ViewerSelection selection = viewerSelections.selection(ship);
+        // ADR-0083: one resolution per ship per tick, however many tiles its walls of screens hold.
+        ViewscreenFeed feed = feedMemo.feed(ship, selection, tick, () -> viewscreens.feed(ship, selection));
         displays.observe(ship, viewscreenCell, feed.signal());
         return feed;
     }
