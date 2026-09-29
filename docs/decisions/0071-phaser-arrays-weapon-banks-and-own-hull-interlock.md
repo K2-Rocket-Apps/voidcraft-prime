@@ -144,5 +144,14 @@ reactor's.
 - A gunner cannot fire an array or a bank through their own ship, and cannot aim at a point of their
   choosing: every aim is the server's, from the seat's own designation.
 - The readiness report is per seat, not per hull, whenever a seat holds a target.
-- Open: the Banks page and the selection keys were verified by unit and layout tests only. No live
-  server or client run was made for this change, so how it looks and feels in play is unverified.
+- **Live check.** The Banks page was run in a real client on 2026-09-29
+  (`verification/tactical-banks/capture.sh`) and passed all 48 checks:
+  - a bank fired along its facings;
+  - FIRE ALL BEARING fired only the mounts that bore and hit the drone;
+  - the torpedo salvo and a single mount fired;
+  - point defense switched off and back to auto;
+  - an array behind her own front wall answered `OWN_HULL`.
+
+  The run also found stray text: the Sections page's lock row was drawn over the bank rows. The
+  console now skips the section boxes under a covering page. The selection keys of Engineering and
+  Science were not part of that run.

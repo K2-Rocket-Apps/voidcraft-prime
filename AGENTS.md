@@ -400,7 +400,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   torpedo salvo and one mount, then sets point defense off and on. Last, an array fires through her
   own front wall and must be refused. It asserts each answer from the server's `voidcraft/fire-result`
   salvo lines (run with `-Dvoidcraft.bridgeDiagnostics=true`) and from `inspect component`. See its
-  README; it has not been run yet.
+  README; it passed live on 2026-09-29 (48/48).
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.

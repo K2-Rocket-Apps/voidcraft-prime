@@ -71,12 +71,33 @@ Component facts come from the `inspect` replies.
     behind her front wall, while the clear bow array still `FIRED 1`.
 11. No bounded wait ran out, and every frame the harness took was written.
 
-## Last run
+## Last run — 2026-09-29, PASS (48 of 48)
 
-Not run yet. The harness was written with Issue #272's Banks page and compile-checked by copying it
-into the client source set and running `compileClientJava`. The assertions were exercised only
-against a hand-written log in the record formats they parse. A first live run may still find a
-position, a timing or a string to correct.
+Host: the cloud build container (Linux, 16 GB, no GPU), with Xvfb and Mesa llvmpipe software rendering.
+
+| Beat | The server's answer |
+|---|---|
+| Arrays | 7 phaser arrays, all operational: 2 LIGHT, 2 CAPITAL and 3 STANDARD. 3 face port, 3 face starboard, 1 faces the bow. |
+| Forged FIRE ALL BEARING, no target | all 8 energy mounts `NO_TARGET`, nothing fired |
+| PORT PHASERS, no target | `FIRED 3` along their facings |
+| FIRE ALL BEARING, drone locked | Bow turret `FIRED 1`, `HIT 1`. Bow array `FIRED 1`, `HIT 1`. Port and starboard `NOT_BEARING 3` each. |
+| TORPEDO SALVO | the bow tube `FIRED 1` |
+| A mount key | exactly one mount fired: W1, the bow beam |
+| PD OFF, then PD AUTO | `inspect` read `mode=OFF`, then `mode=AUTO` |
+| BOW PHASERS, with an array behind her front wall | `OWN_HULL 1` for that array, while the clear bow array fired and hit |
+
+The film is `tactical-banks.mp4`, and the run saved 12 frames.
+
+It took three runs, and the first two found three things:
+- **Extraction.** `capture.sh` stripped each log prefix with one greedy `sed` alternation. That cut
+  "bank fire result" to "fire result", so no answer matched and every fire check failed although
+  the server had answered each press correctly. Each prefix now has its own anchor, and `grep -a`
+  reads past a stray control byte.
+- **The selector.** After Banks, the selector now offers Tractor (ADR-0073 D6), not Sections.
+- **Stray lock text.** The designated lock's row from the Sections page ("Lock 1 — locked",
+  "80% strong") was drawn over the PORT and STBD bank rows. Flushing before the Banks page's cover
+  did not stop it. The panel now skips its section boxes whenever a page covers them, and the third
+  run's frames are clean. `TacticalConsolePanelTest` pins it.
 
 ## What this does not prove
 

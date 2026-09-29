@@ -220,7 +220,8 @@ launch from L1..L16, `-81..-104` fire bank 0..23, `-105` fire all bearing, `-106
 
 **Live check.** `verification/tactical-banks/capture.sh` drives this page from a real development
 client on the Endeavour and asserts every answer from the server's own fire-result lines and
-`inspect` output; its README lists the beats and what they do not prove.
+`inspect` output; its README lists the beats and what they do not prove. It passed live on
+2026-09-29, and its README records what the first runs found.
 
 ## Tractor beams
 
