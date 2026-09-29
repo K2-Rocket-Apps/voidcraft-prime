@@ -431,6 +431,15 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   own front wall and must be refused. It asserts each answer from the server's `voidcraft/fire-result`
   salvo lines (run with `-Dvoidcraft.bridgeDiagnostics=true`) and from `inspect component`. See its
   README; it passed live on 2026-09-29 (48/48).
+- `verification/cosco-lag/capture.sh` measures the client's frame times aboard the USS Cosco in a real
+  development client. It stands the player at the main bridge's turbolift, walks to the Tactical console
+  with the movement keys, flies her from the bridge and from a corridor, and logs `FRAMES` percentiles and
+  every 100 ms `HITCH` per phase. It also records a Java Flight Recording of the client, taken with
+  `-XX:+DebugNonSafepoints` so inlined frames are attributed correctly. `jfr-summary.py` slices that
+  recording to a phase's window. `verification/ticker-audit/` counts what the client and server levels'
+  block-entity ticker lists hold. See
+  [ADR-0085](docs/decisions/0085-client-frame-cost-aboard-capital-hulls.md), which records what they found
+  (Valkyrien Skies' per-ship particle pass, her chests, the hull-camera pass), and the fair before/after.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.

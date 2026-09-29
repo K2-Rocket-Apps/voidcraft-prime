@@ -37,8 +37,25 @@ slices that recording to a phase's window and prints:
 
 ## Runs
 
-The first run was in progress when this README was written. The results and the fix they led to
-will be recorded here.
+All three runs were on the VM described below, at render distance 12 with the client heap at 7 GB.
+The measured phases and their numbers are in
+[ADR-0085](../../docs/decisions/0085-client-frame-cost-aboard-capital-hulls.md).
+
+**Run 1, at ad2f9e2.** Other agents' Gradle builds shared the machine.
+- The client ran at 0.3–1.2 fps and the server at 41–460 ms a tick.
+- The flight recording put about a third of the render thread in Valkyrien Skies' `animateTickVS`. That
+  led to ADR-0085 D1.
+- It put 14% in the hull-camera pass, which led to ADR-0083 D1.
+- It put 18–38% in client block-entity ticking, which led to the census and to D2.
+- Its "before" numbers are not used, because of the contention.
+
+**Run 2, after, at 20fad0e.** The machine's two build slots were held, so no other build ran. The
+census found 4,530 client `minecraft:chest` tickers and 368 server `minecraft:brewing_stand` tickers.
+
+**Run 3, baseline, at 502f33a.** Same conditions as run 2.
+
+Near and on the bridge, fps rose 15–25% from run 3 to run 2. In the corridor the runs are within
+variation of each other.
 
 ## What this does not prove
 
