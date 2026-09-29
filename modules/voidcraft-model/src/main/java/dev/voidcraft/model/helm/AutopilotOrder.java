@@ -22,8 +22,12 @@ import java.util.Optional;
  * @param waypoint the world point to fly to, present exactly for {@code GOTO}
  * @param standoffMetres the distance to keep from the target, positive exactly for {@code APPROACH}
  *     and {@code FOLLOW}, zero otherwise
+ * @param aspectDegrees where {@code APPROACH} and {@code FOLLOW} hold the target off her bow, degrees
+ *     positive to port ({@link WaypointGeometry#facePointForAspect}): zero, the default, faces it;
+ *     {@code +90} or {@code -90} presents a broadside (ADR-0087). Zero for every other mode.
  */
-public record AutopilotOrder(AutopilotMode mode, Optional<WorldPoint> waypoint, double standoffMetres) {
+public record AutopilotOrder(
+        AutopilotMode mode, Optional<WorldPoint> waypoint, double standoffMetres, double aspectDegrees) {
 
     /** How far east-west or north-south a waypoint may lie: the vanilla world border. */
     public static final double MAX_HORIZONTAL_METRES = 30_000_000.0;
@@ -42,6 +46,9 @@ public record AutopilotOrder(AutopilotMode mode, Optional<WorldPoint> waypoint, 
      * Endeavour's own forty-metre hull with room to turn.
      */
     public static final double DEFAULT_STANDOFF_METRES = 60.0;
+
+    /** The widest aspect an order may name: dead astern, either way round. */
+    public static final double MAX_ASPECT_DEGREES = 180.0;
 
     /** Turn the autopilot off. */
     public static final AutopilotOrder OFF = new AutopilotOrder(AutopilotMode.OFF, Optional.empty(), 0.0);
@@ -78,6 +85,24 @@ public record AutopilotOrder(AutopilotMode mode, Optional<WorldPoint> waypoint, 
         } else if (standoffMetres != 0.0) {
             throw new IllegalArgumentException("only APPROACH and FOLLOW name a standoff, not " + mode);
         }
+        if (!Double.isFinite(aspectDegrees) || Math.abs(aspectDegrees) > MAX_ASPECT_DEGREES) {
+            throw new IllegalArgumentException(
+                    "aspect must be within " + MAX_ASPECT_DEGREES + " degrees of the bow, got " + aspectDegrees);
+        }
+        if (!mode.needsTarget() && aspectDegrees != 0.0) {
+            throw new IllegalArgumentException("only APPROACH and FOLLOW hold a target at an aspect, not " + mode);
+        }
+    }
+
+    /**
+     * An order that faces its target, as every order did before ADR-0087.
+     *
+     * @param mode what to fly
+     * @param waypoint the world point to fly to, present exactly for {@code GOTO}
+     * @param standoffMetres the distance to keep from the target
+     */
+    public AutopilotOrder(AutopilotMode mode, Optional<WorldPoint> waypoint, double standoffMetres) {
+        this(mode, waypoint, standoffMetres, 0.0);
     }
 
     /**
@@ -108,5 +133,17 @@ public record AutopilotOrder(AutopilotMode mode, Optional<WorldPoint> waypoint, 
      */
     public static AutopilotOrder follow(double standoffMetres) {
         return new AutopilotOrder(AutopilotMode.FOLLOW, Optional.empty(), standoffMetres);
+    }
+
+    /**
+     * Keep station at a standoff from the Helm's target, holding it at a bearing off her bow: the
+     * order ADR-0087's engagement automation gives to bring her broadside, or her bow, to bear.
+     *
+     * @param standoffMetres the distance to keep
+     * @param aspectDegrees where to hold the target, degrees off her bow, positive to port
+     * @return the order
+     */
+    public static AutopilotOrder follow(double standoffMetres, double aspectDegrees) {
+        return new AutopilotOrder(AutopilotMode.FOLLOW, Optional.empty(), standoffMetres, aspectDegrees);
     }
 }

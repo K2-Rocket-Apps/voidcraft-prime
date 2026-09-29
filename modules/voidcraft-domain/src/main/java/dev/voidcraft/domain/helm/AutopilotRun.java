@@ -116,7 +116,10 @@ final class AutopilotRun {
                 } else {
                     lostPoint = Optional.empty();
                     NavFix believed = fix.get();
-                    Optional<WorldPoint> face = Optional.of(believed.position());
+                    // ADR-0087: an order may hold its target off her bow, to bring a broadside to bear;
+                    // zero, every order before it, faces the target itself.
+                    Optional<WorldPoint> face = Optional.of(WaypointGeometry.facePointForAspect(
+                            frame, believed.position(), order.aspectDegrees()));
                     if (order.mode() == AutopilotMode.APPROACH) {
                         WorldPoint stand = arrivalPoint.orElseGet(
                                 () -> standoffPoint(frame, believed.position(), order.standoffMetres()));
