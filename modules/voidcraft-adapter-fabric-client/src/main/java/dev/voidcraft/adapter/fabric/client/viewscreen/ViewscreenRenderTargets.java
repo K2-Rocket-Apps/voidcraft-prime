@@ -4,6 +4,8 @@ import com.mojang.blaze3d.pipeline.TextureTarget;
 import dev.voidcraft.adapter.fabric.client.hud.TacticalOverlayView;
 import dev.voidcraft.client.hud.ViewZoom;
 import dev.voidcraft.client.viewscreen.ViewerHeader;
+import dev.voidcraft.client.viewscreen.ViewscreenPassScheduler;
+import dev.voidcraft.client.viewscreen.ViewscreenPassTimings;
 import dev.voidcraft.client.viewscreen.ViewscreenPose;
 import dev.voidcraft.client.viewscreen.ViewscreenRenderPlan;
 import dev.voidcraft.model.viewscreen.ViewerView;
@@ -12,6 +14,9 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import net.minecraft.client.Minecraft;
+import org.lwjgl.opengl.GL11;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Owns the two pooled exterior render targets and releases their leases deterministically.
@@ -20,6 +25,17 @@ import net.minecraft.client.Minecraft;
  * taken from ({@code ViewscreenBlockEntity.viewKey}) — never by a component key, which the client is not
  * sent (ADR-0078 D4). Every screen on a ship shows the ship's one view, so a full-screen view or a console
  * preview can borrow whichever pooled image of that view this frame already rendered.
+ *
+ * <p>ADR-0083 D1 bounds the pass by time ({@link ViewscreenPassScheduler}): a leased picture refreshes at
+ * most 20 times a second near and 8 beyond 16 m, at most one pass runs in a frame — the two slots
+ * alternate — and while the pass's 95th percentile is over 4 ms the rate halves, down to 2 a second. Each
+ * pass is timed ({@link #passTimings()}); a change of rate, and every ten seconds of passes, is logged on
+ * {@code voidcraft/viewscreen} at {@code DEBUG}, or {@code INFO} with {@code -Dvoidcraft.bridgeDiagnostics=true}.
+ * {@code -Dvoidcraft.viewscreen.pass=off} turns the pass off altogether, so a frame-time problem can be
+ * put on it or cleared of it: every panel then shows its status field.
+ *
+ * <p>A slot's framebuffer is created the first time the slot is leased and kept until the level changes;
+ * approaching a screen never allocates one.
  */
 public final class ViewscreenRenderTargets {
 
@@ -29,8 +45,22 @@ public final class ViewscreenRenderTargets {
     /** Fixed target size from Issue #215's frame-budget contract. */
     public static final int TARGET_HEIGHT = 288;
 
+    /** The system property that turns the exterior pass off: {@code -Dvoidcraft.viewscreen.pass=off}. */
+    public static final String PASS_PROPERTY = "voidcraft.viewscreen.pass";
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/viewscreen");
+    private static final boolean VERBOSE = Boolean.getBoolean("voidcraft.bridgeDiagnostics");
+    private static final long SUMMARY_INTERVAL_NANOS = 10_000_000_000L;
+
     private static final int MAX_CANDIDATES = 256;
     private final Slot[] slots = {new Slot(), new Slot()};
+    private final ViewscreenPassScheduler scheduler = new ViewscreenPassScheduler();
+    private final ViewscreenPassTimings timings = new ViewscreenPassTimings();
+    private boolean passesEnabled = !"off".equalsIgnoreCase(System.getProperty(PASS_PROPERTY, "on"));
+    private boolean syncTiming;
+    private long allocations;
+    private int passesThisFrame;
+    private long lastSummaryNanos = Long.MIN_VALUE;
     private final Candidate[] candidates = new Candidate[MAX_CANDIDATES];
     // Retained after a frame strictly for the package-local evidence/test seam. This reports
     // scheduler facts, not a new rendering capability or an externally observable game state.
@@ -50,6 +80,7 @@ public final class ViewscreenRenderTargets {
     /** Starts a new collection window for block-entity render submissions. */
     public void beginFrame() {
         frame++;
+        passesThisFrame = 0;
     }
 
     /** Retains the nearest tile observation for one validated panel identity in this frame. */
@@ -105,7 +136,8 @@ public final class ViewscreenRenderTargets {
                 second = candidate;
             }
         }
-        for (Slot slot : slots) {
+        for (int index = 0; index < slots.length; index++) {
+            Slot slot = slots[index];
             boolean retained = slot.panelId == panelIdOf(first) || slot.panelId == panelIdOf(second);
             if (!retained) {
                 slot.panelId = 0L;
@@ -115,44 +147,145 @@ public final class ViewscreenRenderTargets {
                 slot.ready = false;
             }
         }
-        renderCandidate(first, partialTick);
-        renderCandidate(second, partialTick);
+        lease(first);
+        lease(second);
+        if (!passesEnabled) {
+            return;
+        }
+        // At most one pass this frame, at the scheduler's rate (ADR-0083 D1).
+        long now = System.nanoTime();
+        Candidate zero = candidateIn(0, first, second);
+        Candidate one = candidateIn(1, first, second);
+        int slot = scheduler.pick(frame, now, zero != null, zero == null ? 0.0 : zero.distanceMetres,
+                one != null, one == null ? 0.0 : one.distanceMetres);
+        if (slot != ViewscreenPassScheduler.NONE) {
+            renderCandidate(slot, slot == 0 ? zero : one, partialTick, now);
+        }
     }
 
-    private void renderCandidate(Candidate candidate, float partialTick) {
+    /** Binds a slot to a candidate; a slot bound to a new panel has no picture and is due at once. */
+    private void lease(Candidate candidate) {
         if (candidate == null) {
             return;
         }
         Slot slot = slotFor(candidate.panelId);
-        boolean freshLease = slot.assign(candidate.panelId, candidate.viewKey);
-        boolean scheduled = candidate.distanceMetres <= ViewscreenRenderPlan.FULL_RATE_DISTANCE_METRES
-                || Math.floorMod(frame, ViewscreenRenderPlan.DISTANT_FRAME_INTERVAL) == 0L;
-        // A distant panel may normally wait for the cadence boundary, but it must never draw
-        // bytes left by a previous lease. Its first lease therefore renders immediately.
-        if (freshLease || scheduled) {
-            slot.ensureTarget();
-            int zoom = zoomFor(candidate.viewKey, candidate.zoom);
-            double fov = ViewZoom.fovDegrees(ViewscreenPose.VERTICAL_FOV_DEGREES, zoom);
-            if (!ViewscreenWorldRenderer.render(slot.target, candidate.pose, fov, partialTick)) {
-                // Nothing was drawn (Fabulous graphics, or no level): the panel shows its status field
-                // rather than an image left over from before.
-                slot.ready = false;
-                return;
-            }
-            try {
-                // The picture's own pose and field of view: the reticle is part of the image, so it is on
-                // the ship in the image wherever and however large the image is shown (ADR-0066 D3).
-                ViewscreenTacticalOverlay.draw(slot.target, slot.overlay, candidate.pose, fov, zoom,
-                        candidate.shipId, candidate.view, candidate.track);
-            } finally {
-                ViewscreenWorldRenderer.finish(slot.target);
-            }
-            slot.pose = candidate.pose;
-            slot.shipId = candidate.shipId;
-            slot.fovDegrees = fov;
-            slot.zoom = zoom;
-            slot.ready = true;
+        if (slot.assign(candidate.panelId, candidate.viewKey)) {
+            scheduler.leased(indexOf(slot));
         }
+    }
+
+    /** @return the candidate leased to a slot this frame, or null */
+    private Candidate candidateIn(int index, Candidate first, Candidate second) {
+        long panelId = slots[index].panelId;
+        if (panelId == 0L) {
+            return null;
+        }
+        if (first != null && first.panelId == panelId) {
+            return first;
+        }
+        return second != null && second.panelId == panelId ? second : null;
+    }
+
+    private int indexOf(Slot slot) {
+        return slot == slots[0] ? 0 : 1;
+    }
+
+    private void renderCandidate(int index, Candidate candidate, float partialTick, long now) {
+        Slot slot = slots[index];
+        if (slot.ensureTarget()) {
+            allocations++;
+        }
+        int zoom = zoomFor(candidate.viewKey, candidate.zoom);
+        double fov = ViewZoom.fovDegrees(ViewscreenPose.VERTICAL_FOV_DEGREES, zoom);
+        if (syncTiming) {
+            GL11.glFinish();
+        }
+        long start = System.nanoTime();
+        passesThisFrame++;
+        if (!ViewscreenWorldRenderer.render(slot.target, candidate.pose, fov, partialTick)) {
+            // Nothing was drawn (Fabulous graphics, or no level): the panel shows its status field rather
+            // than an image left over from before. The attempt still counts, so it is not retried every frame.
+            slot.ready = false;
+            scheduler.rendered(index, frame, now, 0L);
+            return;
+        }
+        try {
+            // The picture's own pose and field of view: the reticle is part of the image, so it is on the ship
+            // in the image wherever and however large the image is shown (ADR-0066 D3).
+            ViewscreenTacticalOverlay.draw(slot.target, slot.overlay, candidate.pose, fov, zoom,
+                    candidate.shipId, candidate.view, candidate.track);
+        } finally {
+            ViewscreenWorldRenderer.finish(slot.target);
+        }
+        if (syncTiming) {
+            GL11.glFinish();
+        }
+        long passNanos = System.nanoTime() - start;
+        timings.record(passNanos);
+        if (scheduler.rendered(index, frame, now, passNanos)) {
+            report("viewscreen pass rate now {} Hz near and {} Hz beyond 16 m: the last {} passes took p50 {} ms,"
+                    + " p95 {} ms against a {} ms budget", now);
+        } else if (lastSummaryNanos == Long.MIN_VALUE || now - lastSummaryNanos >= SUMMARY_INTERVAL_NANOS) {
+            report("viewscreen pass rate {} Hz near and {} Hz beyond 16 m: the last {} passes took p50 {} ms,"
+                    + " p95 {} ms against a {} ms budget", now);
+        }
+        slot.pose = candidate.pose;
+        slot.shipId = candidate.shipId;
+        slot.fovDegrees = fov;
+        slot.zoom = zoom;
+        slot.ready = true;
+    }
+
+    private void report(String message, long now) {
+        lastSummaryNanos = now;
+        Object[] args = {
+            String.format(java.util.Locale.ROOT, "%.1f", scheduler.nearHz()),
+            String.format(java.util.Locale.ROOT, "%.1f", scheduler.distantHz()),
+            ViewscreenPassScheduler.WINDOW,
+            String.format(java.util.Locale.ROOT, "%.2f", scheduler.lastP50Ms()),
+            String.format(java.util.Locale.ROOT, "%.2f", scheduler.lastP95Ms()),
+            ViewscreenPassScheduler.BUDGET_MS,
+        };
+        if (VERBOSE) {
+            LOGGER.info(message, args);
+        } else {
+            LOGGER.debug(message, args);
+        }
+    }
+
+    /** @return every exterior pass's cost since the level was entered */
+    ViewscreenPassTimings passTimings() {
+        return timings;
+    }
+
+    /** @return the pass scheduler, for the capture harness's rate */
+    ViewscreenPassScheduler scheduler() {
+        return scheduler;
+    }
+
+    /** @return how many framebuffers have been created since the level was entered */
+    long allocations() {
+        return allocations;
+    }
+
+    /** @return how many exterior passes ran in the last frame: never more than one */
+    int passesThisFrame() {
+        return passesThisFrame;
+    }
+
+    /** Turns the exterior pass on or off, as {@code -Dvoidcraft.viewscreen.pass=off} does at start-up. */
+    void passesEnabled(boolean enabled) {
+        passesEnabled = enabled;
+    }
+
+    /** @return whether the exterior pass runs */
+    boolean passesEnabled() {
+        return passesEnabled;
+    }
+
+    /** Makes each timed pass wait for the GPU on both sides, so its time includes the GPU's work. */
+    void syncTiming(boolean sync) {
+        syncTiming = sync;
     }
 
     /**
@@ -300,6 +433,10 @@ public final class ViewscreenRenderTargets {
         }
         lastEligibleCandidateCount = 0;
         frame = -1L;
+        scheduler.reset();
+        timings.clear();
+        allocations = 0L;
+        lastSummaryNanos = Long.MIN_VALUE;
     }
 
     private Slot readyView(long viewKey) {
@@ -430,11 +567,14 @@ public final class ViewscreenRenderTargets {
             return changed;
         }
 
-        private void ensureTarget() {
+        /** @return whether a framebuffer was created: only the first time the slot is ever leased */
+        private boolean ensureTarget() {
             if (target == null) {
                 target = new TextureTarget(TARGET_WIDTH, TARGET_HEIGHT, true, Minecraft.ON_OSX);
                 target.setClearColor(0.01f, 0.02f, 0.03f, 1.0f);
+                return true;
             }
+            return false;
         }
     }
 }

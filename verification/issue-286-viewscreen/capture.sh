@@ -115,7 +115,7 @@ fi
 
 grep -E "VIEWERTOUR" "${log}" | sed 's/^.*VIEWERTOUR/VIEWERTOUR/' > "${out}/shots.txt"
 grep -E "VIEWERTOUR AUDIT" "${out}/shots.txt" > "${out}/audit.txt" || true
-grep -E "VIEWERTOUR frames" "${out}/shots.txt" > "${out}/frames.txt" || true
+grep -E "VIEWERTOUR (frames|passes)" "${out}/shots.txt" > "${out}/frames.txt" || true
 shots="$(grep -c "VIEWERTOUR shot " "${out}/shots.txt")"
 [ "${shots}" -gt 0 ] || {
     echo "FAIL: the harness reported DONE without taking a shot" >&2
