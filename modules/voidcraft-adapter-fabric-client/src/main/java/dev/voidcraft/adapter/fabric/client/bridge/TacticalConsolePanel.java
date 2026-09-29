@@ -504,7 +504,7 @@ public final class TacticalConsolePanel {
      *
      * <p>A page that covers the sections (the plot, Banks, Tractor) draws over {@link #plotRegion},
      * so the boxes under it are not drawn at all. The Banks page's first live run showed the
-     * designated lock's row ("Lock 1 — locked", "80% strong") drawn over its bank rows although the
+     * designated lock's row (its name, state and strength) drawn over its bank rows although the
      * page covers that region; nothing a covering page hides is drawn under it now, so nothing of it
      * can show through.
      *
