@@ -6,7 +6,9 @@ import dev.voidcraft.contract.tactical.PowerFeed;
 import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import dev.voidcraft.contract.tactical.TractorEmitterReadiness;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
+import dev.voidcraft.model.tractor.TractorBehaviour;
 import dev.voidcraft.model.tractor.TractorMode;
+import dev.voidcraft.model.tractor.TractorTuning;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -19,16 +21,20 @@ import java.util.Optional;
  *
  * <p>Pure and engine-agnostic, on {@link TacticalBanksPresentation}'s rules: every word is a lang key,
  * every value is something the server sent this seat, and nothing is predicted. A held hull is named only
- * as the report names it — this seat's own contact token, or UNKNOWN (no contact). Hold, Pull and Push are
- * live when the emitter can act; their tooltip says what the press will aim at, which is this seat's own
- * designation when it holds one and the emitter's axis when it holds none — the choice the server makes
- * for the press, read here only to say it. Whether a beam latches, and why not, is the server's answer,
- * shown on the emitter's own last-reason line when it comes back.
+ * as the report names it — this seat's own contact token, or UNKNOWN (no contact). Hold, Pull, Push, Tow
+ * and Dock are live when the emitter can act; their tooltip says what the press will aim at — this seat's
+ * designation or the emitter's axis — which is the server's own choice for the press, carried on the rows
+ * (Issue #276's review), never guessed here from the target read-out. Whether a beam latches, and why not,
+ * is the server's answer, shown on the emitter's own last-reason line when it comes back. A TOW row reads
+ * its tether's length and a DOCK row its distance to the dock, or DOCKED (ADR-0081).
  */
 public final class TacticalTractorPresentation {
 
     /** A strength key moves the setting by this much, permille: one tenth. */
     public static final int STRENGTH_STEP_PERMILLE = 100;
+
+    /** A tow length key moves the setting by this much, metres. */
+    public static final int TOW_STEP_METRES = 5;
 
     private TacticalTractorPresentation() {
     }
@@ -46,11 +52,20 @@ public final class TacticalTractorPresentation {
         List<ConsoleText> header = TacticalBanksPresentation.headerOf(target);
         boolean designated = target.target().isPresent() && target.targetHeld();
         ConsoleState targetState = designated ? ConsoleState.SELECTED : ConsoleState.DISABLED;
-        TacticalReading aim = designated
-                ? TacticalReading.known(ConsoleText.of("voidcraft.tactical.tractor.aim.designated",
-                        target.target().orElseThrow().value()), ConsoleState.SELECTED)
-                : TacticalReading.known(ConsoleText.of("voidcraft.tactical.tractor.aim.boresight"),
-                        ConsoleState.NORMAL);
+        // What a press will aim at is the server's choice for this seat, which every row carries.
+        boolean aimsAtDesignation = readiness.map(report -> report.tractors().stream()
+                .anyMatch(TractorEmitterReadiness::aimsAtDesignation)).orElse(false);
+        TacticalReading aim;
+        if (!aimsAtDesignation) {
+            aim = TacticalReading.known(ConsoleText.of("voidcraft.tactical.tractor.aim.boresight"),
+                    ConsoleState.NORMAL);
+        } else if (target.target().isPresent()) {
+            aim = TacticalReading.known(ConsoleText.of("voidcraft.tactical.tractor.aim.designated",
+                    target.target().orElseThrow().value()), ConsoleState.SELECTED);
+        } else {
+            aim = TacticalReading.known(ConsoleText.of("voidcraft.tactical.tractor.aim.designation"),
+                    ConsoleState.SELECTED);
+        }
         if (readiness.isEmpty()) {
             return new TacticalTractorView(header, targetState, aim, List.of(),
                     ConsoleText.of("voidcraft.tactical.tractor.no_report"), 0, 0, false);
@@ -60,7 +75,7 @@ public final class TacticalTractorPresentation {
         // An emitter past T2 holding a hull counts too: the cue is for every beam, not only the keyed ones.
         boolean engaged = report.omittedTractorsHolding() > 0;
         for (TractorEmitterReadiness emitter : report.tractors()) {
-            rows.add(rowOf(emitter, designated));
+            rows.add(rowOf(emitter, aimsAtDesignation));
             engaged |= emitter.linkMode().isPresent();
         }
         return new TacticalTractorView(header, targetState, aim, rows,
@@ -104,6 +119,16 @@ public final class TacticalTractorPresentation {
         }
         if (emitter.linkMode().isPresent()) {
             TractorMode mode = emitter.linkMode().get();
+            if (mode == TractorMode.TOW) {
+                return TacticalReading.known(ConsoleText.of("voidcraft.tactical.tractor.state.tow",
+                        emitter.towMetres()), ConsoleState.SELECTED);
+            }
+            if (mode == TractorMode.DOCK) {
+                return emitter.docked()
+                        ? word("voidcraft.tactical.tractor.state.docked", ConsoleState.SELECTED)
+                        : TacticalReading.known(ConsoleText.of("voidcraft.tactical.tractor.state.dock",
+                                emitter.towMetres()), ConsoleState.SELECTED);
+            }
             return word(keyOf("voidcraft.tactical.tractor.state", mode.name()), ConsoleState.SELECTED);
         }
         if (overheated(emitter)) {
@@ -140,7 +165,7 @@ public final class TacticalTractorPresentation {
                 ConsoleText.of(keyOf("voidcraft.tactical.tractor.fault", fault.name()))), state);
     }
 
-    /** The six keys: whether each could do anything now, and what its tooltip says. */
+    /** The ten keys: whether each could do anything now, and what its tooltip says. */
     static List<TacticalTractorView.Command> keysOf(TractorEmitterReadiness emitter, boolean designated) {
         List<TacticalTractorView.Command> keys = new ArrayList<>(TacticalTractorView.KeyKind.values().length);
         boolean holding = emitter.linkMode().isPresent();
@@ -167,7 +192,35 @@ public final class TacticalTractorPresentation {
                 "voidcraft.tactical.tractor.key.weaker.lowest"));
         keys.add(strengthKey(strength, Math.min(1000, strength + STRENGTH_STEP_PERMILLE),
                 "voidcraft.tactical.tractor.key.stronger.highest"));
+        // TOW and DOCK engage as Hold does, or change what a held beam does.
+        TractorMode mode = emitter.linkMode().orElse(null);
+        int length = mode == TractorMode.DOCK ? 0 : emitter.towMetres();
+        int shortest = (int) Math.round(TractorBehaviour.DEFAULT.minStandoffMetres());
+        ConsoleText tows = length > 0
+                ? ConsoleText.of("voidcraft.tactical.tractor.does.tow", length)
+                : ConsoleText.of("voidcraft.tactical.tractor.does.tow.latched");
+        for (ConsoleText does : List.of(tows, ConsoleText.of("voidcraft.tactical.tractor.does.dock"))) {
+            keys.add(blocked != null
+                    ? new TacticalTractorView.Command(false, blocked)
+                    : new TacticalTractorView.Command(true,
+                            ConsoleText.of("voidcraft.tactical.tractor.key.engage", does, aim)));
+        }
+        // The tow length steps from the setting, or from the tether a TOW holds, or from the standoff.
+        int longest = (int) Math.round(TractorTuning.forGrade(emitter.grade()).rangeMetres());
+        int from = length > 0 ? length : shortest;
+        keys.add(lengthKey(from, Math.max(shortest, from - TOW_STEP_METRES),
+                "voidcraft.tactical.tractor.key.shorter.lowest"));
+        keys.add(lengthKey(from, Math.min(longest, from + TOW_STEP_METRES),
+                "voidcraft.tactical.tractor.key.longer.highest"));
         return keys;
+    }
+
+    private static TacticalTractorView.Command lengthKey(int from, int to, String atLimitKey) {
+        if (from == to) {
+            return new TacticalTractorView.Command(false, ConsoleText.of(atLimitKey, from));
+        }
+        return new TacticalTractorView.Command(true,
+                ConsoleText.of("voidcraft.tactical.tractor.key.length.tooltip", from, to));
     }
 
     private static TacticalTractorView.Command strengthKey(int from, int to, String atLimitKey) {

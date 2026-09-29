@@ -371,6 +371,15 @@ final class LayoutFit {
         register(room.kind(), room.name(), anchor, region == null ? CoscoShape.Region.SECONDARY : region, null);
     }
 
+    /**
+     * The battle bridge's viewscreen (ADR-0083): its whole front wall between the two doorways that keep the
+     * deck walkable fore and aft past it, deck to deckhead — twelve by four, where Issue #215's was eight by
+     * three. The room is one deck under the secondary hull's top skin, so four is as tall as it can be.
+     */
+    static final int BATTLE_SCREEN_LEFT = -6;
+    static final int BATTLE_SCREEN_RIGHT = 5;
+    static final int BATTLE_SCREEN_TOP = 4;
+
     private void planBattleBridge(SecondaryPlan plan, int zone) {
         int[] span = plan.roomSpan(zone, Math.min(1, plan.roomsIn(zone) - 1));
         int z0 = span[0] - 1;
@@ -418,8 +427,8 @@ final class LayoutFit {
                 reserve(CoscoLayout.ReservationKind.CONSOLE, console.role(), console.cell(), console.facing(),
                         console.operator(), "Battle Bridge");
             }
-            for (int x = -4; x <= 3; x++) {
-                for (int level = 2; level <= 4; level++) {
+            for (int x = BATTLE_SCREEN_LEFT; x <= BATTLE_SCREEN_RIGHT; x++) {
+                for (int level = 1; level <= BATTLE_SCREEN_TOP; level++) {
                     reserve(CoscoLayout.ReservationKind.VIEWSCREEN, "Battle bridge viewscreen",
                             new BlockCell(x, floor + level, z1), BlockFacing.NORTH, null, "Battle Bridge");
                 }
@@ -679,8 +688,8 @@ final class LayoutFit {
                 }
             }
         }
-        for (int x = -4; x <= 3; x++) {
-            for (int level = 2; level <= 4; level++) {
+        for (int x = BATTLE_SCREEN_LEFT; x <= BATTLE_SCREEN_RIGHT; x++) {
+            for (int level = 1; level <= BATTLE_SCREEN_TOP; level++) {
                 int y = f + level;
                 int z = room.z1();
                 if (c.contains(x, y, z) && c.interior(x, y, z)) {

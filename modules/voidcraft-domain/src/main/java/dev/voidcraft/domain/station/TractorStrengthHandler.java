@@ -56,9 +56,13 @@ public final class TractorStrengthHandler implements StationCommandHandler {
     @Override
     public Optional<StationFault> apply(AdmittedCommand command) {
         ComponentKey emitter = ((CommandTarget.OnComponent) command.envelope().target()).component();
-        int permille = ((CommandPayload.TractorStrengthPayload) command.envelope().payload()).permille();
-        TractorCommandResult result = tractors.setStrength(
-                TractorCommandOrigin.SERVER, command.envelope().ship(), emitter, permille, command.tick());
+        CommandPayload.TractorStrengthPayload payload =
+                (CommandPayload.TractorStrengthPayload) command.envelope().payload();
+        TractorCommandResult result = payload.relative()
+                ? tractors.stepStrength(TractorCommandOrigin.SERVER, command.envelope().ship(), emitter,
+                        payload.permille(), command.tick())
+                : tractors.setStrength(TractorCommandOrigin.SERVER, command.envelope().ship(), emitter,
+                        payload.permille(), command.tick());
         if (result.isApplied()) {
             return Optional.empty();
         }

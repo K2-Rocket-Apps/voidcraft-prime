@@ -6,7 +6,14 @@
 - **Verification:**
   - `VsCapitalAerodynamicsTest` (5 tests): the capital bound, the exact threshold, empty and
     overflowing bounds, and exactly the three switches thrown.
-  - The live check is `verification/uss-cosco/capture.sh`; see Consequences for what it has shown.
+  - **Live, 2026-09-29.** `verification/uss-cosco/capture.sh` ran with Valkyrien Skies' default
+    config:
+    - the adapter logged "aerodynamics off for ship#1" while she streamed in;
+    - the engine logged no "Too many game frames" warning in the whole run;
+    - she was RUNNING 188 s after Launch;
+    - the client drew her.
+
+    The three runs before this fix had held the server at about one tick a second.
 
 ## Context
 

@@ -43,14 +43,21 @@ public final class TacticalReadinessCodec {
      * hull's bank rows. Version 3 (Issue #276, tractor T4) is version 2 with the tractor rows after the
      * bank rows: a count, an omitted count, how many of the omitted hold a hull, and per row five packed
      * bytes and, when the row names the seat's own contact, its token. A row's slot is its position.
+     * Version 4 (ADR-0081, Issue #289) is version 3 with a sixth byte per tractor row — a tow length or the
+     * distance to a dock — a third bit for what the beam is doing, so TOW and DOCK ride too, and in the fault
+     * byte's spare bits whether a DOCK reports its craft docked and whether this seat's engage keys aim at its
+     * designation.
      */
-    public static final int VERSION = 3;
+    public static final int VERSION = 4;
 
     /** Bytes one bank row takes on the wire, fixed. */
     public static final int BANK_ROW_BYTES = 9;
 
     /** Bytes one tractor row takes on the wire before its optional contact token. */
-    public static final int TRACTOR_ROW_BYTES = 5;
+    public static final int TRACTOR_ROW_BYTES = 6;
+
+    /** The largest fault code a tractor row's fault byte carries in its low five bits, plus one. */
+    private static final int TRACTOR_FAULT_MASK = 0x1F;
 
     /**
      * Encodes one report.
@@ -245,21 +252,25 @@ public final class TacticalReadinessCodec {
     }
 
     /**
-     * One tractor row: class in bits 0-1 of the first byte, operational 2, engaging 3, what its beam is doing
-     * 4-5 (none, hold, pull, push) and its power feed 6-7; its strength in tens of permille; its heat alarm
-     * in bits 0-1 of the third byte, how the seat knows the held hull 2-3 and its strain in tenths 4-7; the
-     * beam's length in metres; the last fault, zero for none; then the seat's own token for the held hull
-     * when the row names one.
+     * One tractor row: class in bits 0-1 of the first byte, operational 2, engaging 3, the low two bits of
+     * what its beam is doing 4-5 and its power feed 6-7; its strength in tens of permille in bits 0-6 of the
+     * second byte and the high bit of what its beam is doing in bit 7 — none, or the mode's ordinal plus one,
+     * so hold, pull, push, tow, dock; its heat alarm in bits 0-1 of the third byte, how the seat knows the
+     * held hull 2-3 and its strain in tenths 4-7; the beam's length in metres; the last fault in bits 0-4 of
+     * the fifth byte, zero for none, docked in bit 5 and the seat's aim in bit 6; the tow length or distance
+     * to the dock in metres; then the seat's own token for the held hull when the row names one.
      */
     private static void writeTractor(DataOutputStream out, TractorEmitterReadiness row) throws IOException {
         int mode = row.linkMode().map(value -> value.ordinal() + 1).orElse(0);
         out.writeByte(row.grade().ordinal() | (row.operational() ? 1 << 2 : 0) | (row.engaging() ? 1 << 3 : 0)
-                | mode << 4 | row.power().ordinal() << 6);
-        out.writeByte(row.strengthPermille() / TractorEmitterReadiness.STRENGTH_STEP_PERMILLE);
+                | (mode & 0x3) << 4 | row.power().ordinal() << 6);
+        out.writeByte(row.strengthPermille() / TractorEmitterReadiness.STRENGTH_STEP_PERMILLE | (mode >>> 2) << 7);
         out.writeByte(row.alarm().ordinal() | row.relation().ordinal() << 2
                 | row.strainPermille() / TractorEmitterReadiness.STRAIN_STEP_PERMILLE << 4);
         out.writeByte(row.beamMetres());
-        writeOptionalOrdinal(out, row.lastFault().map(Enum::ordinal));
+        int fault = row.lastFault().map(value -> value.ordinal() + 1).orElse(0);
+        out.writeByte(fault | (row.docked() ? 1 << 5 : 0) | (row.aimsAtDesignation() ? 1 << 6 : 0));
+        out.writeByte(row.towMetres());
         if (row.contact().isPresent()) {
             out.writeLong(row.contact().get().value());
         }
@@ -268,11 +279,11 @@ public final class TacticalReadinessCodec {
     private static TractorEmitterReadiness readTractor(DataInputStream in, int slot) throws IOException {
         int state = in.readUnsignedByte();
         ComponentGrade grade = constant(ComponentGrade.values(), state & 0x3);
-        int mode = (state >>> 4) & 0x3;
-        Optional<TractorMode> linkMode = mode == 0 ? Optional.empty() : Optional.of(constant(
-                new TractorMode[] {TractorMode.HOLD, TractorMode.PULL, TractorMode.PUSH}, mode - 1));
+        int strengthByte = in.readUnsignedByte();
+        int mode = (state >>> 4) & 0x3 | (strengthByte >>> 7) << 2;
+        Optional<TractorMode> linkMode = optionalConstant(TractorMode.values(), mode);
         PowerFeed power = constant(PowerFeed.values(), state >>> 6);
-        int strength = in.readUnsignedByte();
+        int strength = strengthByte & 0x7F;
         if (strength > 1000 / TractorEmitterReadiness.STRENGTH_STEP_PERMILLE) {
             throw new IllegalArgumentException("a tractor's strength is out of range");
         }
@@ -281,12 +292,19 @@ public final class TacticalReadinessCodec {
         FireTargetRelation relation = constant(FireTargetRelation.values(), (packed >>> 2) & 0x3);
         int strain = packed >>> 4;
         int metres = in.readUnsignedByte();
-        Optional<TractorFaultCode> lastFault = optionalConstant(TractorFaultCode.values(), in.readUnsignedByte());
+        int faultByte = in.readUnsignedByte();
+        if (faultByte >>> 7 != 0) {
+            throw new IllegalArgumentException("a tractor's fault byte carries an unknown bit");
+        }
+        Optional<TractorFaultCode> lastFault =
+                optionalConstant(TractorFaultCode.values(), faultByte & TRACTOR_FAULT_MASK);
+        int towMetres = in.readUnsignedByte();
         boolean named = relation == FireTargetRelation.DESIGNATED || relation == FireTargetRelation.OTHER_CONTACT;
         Optional<ContactToken> contact = named ? Optional.of(new ContactToken(in.readLong())) : Optional.empty();
         return new TractorEmitterReadiness(slot, grade, (state & 1 << 2) != 0, (state & 1 << 3) != 0, linkMode,
                 strength * TractorEmitterReadiness.STRENGTH_STEP_PERMILLE, power, alarm, relation, contact, metres,
-                strain * TractorEmitterReadiness.STRAIN_STEP_PERMILLE, lastFault);
+                strain * TractorEmitterReadiness.STRAIN_STEP_PERMILLE, lastFault, (faultByte & 1 << 6) != 0,
+                towMetres, (faultByte & 1 << 5) != 0);
     }
 
     /** A mount row's class, sector and bearing flag in one byte: class in bits 0-1, sector 2-4, bearing 5. */

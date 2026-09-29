@@ -13,7 +13,6 @@ import dev.voidcraft.client.viewscreen.ViewerKeys;
 import dev.voidcraft.client.viewscreen.ViewerPanelLayout;
 import dev.voidcraft.model.viewscreen.ViewerStatus;
 import java.util.Optional;
-import java.util.OptionalInt;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
@@ -130,11 +129,11 @@ public final class ViewscreenConsoleScreen extends AbstractContainerScreen<Views
         int x = (width - pictureWidth) / 2;
         int y = Math.max(0, (height - 24 - pictureHeight) / 2);
         Optional<ViewerStatus> status = status();
-        OptionalInt texture = ship().filter(ignored -> status.map(viewer -> viewer.signal().ordinal() >= 2)
-                        .orElse(false))
-                .map(ViewscreenRenderer::textureForShip).orElse(OptionalInt.empty());
+        Optional<ViewscreenRenderTargets.Picture> texture = ship().filter(ignored -> status
+                        .map(viewer -> viewer.signal().ordinal() >= 2).orElse(false))
+                .flatMap(ViewscreenRenderer::pictureForShip);
         if (texture.isPresent()) {
-            ViewscreenFullscreenScreen.drawTarget(graphics, x, y, pictureWidth, pictureHeight, texture.getAsInt());
+            ViewscreenFullscreenScreen.drawTarget(graphics, x, y, pictureWidth, pictureHeight, texture.get());
         } else {
             graphics.fill(x, y, x + pictureWidth, y + pictureHeight, 0xFF07131D);
             Component note = Component.translatable(status.map(viewer -> viewer.signal().ordinal() >= 2

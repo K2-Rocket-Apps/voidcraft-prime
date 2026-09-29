@@ -78,9 +78,10 @@ class TacticalTractorPresentationTest {
     }
 
     @Test
-    @DisplayName("the aim line and the engage keys' tooltips say what a press will aim at")
-    void aimFollowsTheSeatsOwnDesignation() {
-        TacticalTractorView designated = TacticalTractorPresentation.viewOf(report(0, idle(1, 1000)), DESIGNATED);
+    @DisplayName("the aim line and the engage keys' tooltips say what the server will aim a press at: the row's aim"
+            + " bit, never the target read-out's guess")
+    void aimFollowsTheServersChoice() {
+        TacticalTractorView designated = TacticalTractorPresentation.viewOf(report(0, aiming(1, true)), DESIGNATED);
         assertEquals("voidcraft.tactical.tractor.aim.designated", designated.aim().text().key());
         assertEquals(List.of(7L), designated.aim().text().args());
         TacticalTractorView.Command hold = designated.emitters().get(0).key(TacticalTractorView.KeyKind.HOLD);
@@ -88,10 +89,24 @@ class TacticalTractorPresentationTest {
         assertEquals("voidcraft.tactical.tractor.key.at_designation",
                 ((ConsoleText) hold.tooltip().args().get(1)).key());
 
-        TacticalTractorView boresight = TacticalTractorPresentation.viewOf(report(0, idle(1, 1000)), NOTHING);
-        assertEquals("voidcraft.tactical.tractor.aim.boresight", boresight.aim().text().key());
-        assertEquals("voidcraft.tactical.tractor.key.at_boresight", ((ConsoleText) boresight.emitters().get(0)
+        // The read-out shows a held target, but the server will not aim at it (its contact is no longer
+        // plotted for this seat, say): the page says boresight, as the press will do.
+        TacticalTractorView disagrees = TacticalTractorPresentation.viewOf(report(0, aiming(1, false)), DESIGNATED);
+        assertEquals("voidcraft.tactical.tractor.aim.boresight", disagrees.aim().text().key());
+        assertEquals("voidcraft.tactical.tractor.key.at_boresight", ((ConsoleText) disagrees.emitters().get(0)
                 .key(TacticalTractorView.KeyKind.PULL).tooltip().args().get(1)).key());
+
+        // And the other way: the server will aim at the seat's designation though the read-out has no token.
+        TacticalTractorView unseen = TacticalTractorPresentation.viewOf(report(0, aiming(1, true)), NOTHING);
+        assertEquals("voidcraft.tactical.tractor.aim.designation", unseen.aim().text().key());
+        assertEquals("voidcraft.tactical.tractor.key.at_designation", ((ConsoleText) unseen.emitters().get(0)
+                .key(TacticalTractorView.KeyKind.PUSH).tooltip().args().get(1)).key());
+    }
+
+    private static TractorEmitterReadiness aiming(int slot, boolean atDesignation) {
+        return new TractorEmitterReadiness(slot, ComponentGrade.STANDARD, true, false, Optional.empty(), 1000,
+                PowerFeed.IDLE, ThermalAlarmLevel.NOMINAL, FireTargetRelation.NONE, Optional.empty(), 0, 0,
+                Optional.empty(), atDesignation, 0, false);
     }
 
     @Test
@@ -163,6 +178,74 @@ class TacticalTractorPresentationTest {
     }
 
     @Test
+    @DisplayName("a TOW row reads its tether, a DOCK row its distance to go or DOCKED, and Tow and Dock engage as Hold"
+            + " does (ADR-0081)")
+    void towAndDockRows() {
+        TacticalTractorView.EmitterRow towing = TacticalTractorPresentation.viewOf(report(0,
+                tow(1, TractorMode.TOW, 40, false)), NOTHING).emitters().get(0);
+        assertEquals("voidcraft.tactical.tractor.state.tow", towing.state().text().key());
+        assertEquals(List.of(40), towing.state().text().args());
+        assertEquals(ConsoleState.SELECTED, towing.state().state());
+        TacticalTractorView.EmitterRow docking = TacticalTractorPresentation.viewOf(report(0,
+                tow(1, TractorMode.DOCK, 7, false)), NOTHING).emitters().get(0);
+        assertEquals("voidcraft.tactical.tractor.state.dock", docking.state().text().key());
+        assertEquals(List.of(7), docking.state().text().args());
+        TacticalTractorView.EmitterRow docked = TacticalTractorPresentation.viewOf(report(0,
+                tow(1, TractorMode.DOCK, 0, true)), NOTHING).emitters().get(0);
+        assertEquals("voidcraft.tactical.tractor.state.docked", docked.state().text().key());
+
+        // An idle emitter with a 30 m setting: Tow says so, and Dock and Tow aim as Hold would.
+        TacticalTractorView.EmitterRow idle = TacticalTractorPresentation.viewOf(report(0,
+                withSetting(1, 30)), NOTHING).emitters().get(0);
+        TacticalTractorView.Command tow = idle.key(TacticalTractorView.KeyKind.TOW);
+        assertTrue(tow.enabled());
+        ConsoleText does = (ConsoleText) tow.tooltip().args().get(0);
+        assertEquals("voidcraft.tactical.tractor.does.tow", does.key());
+        assertEquals(List.of(30), does.args());
+        assertEquals("voidcraft.tactical.tractor.key.at_boresight", ((ConsoleText) tow.tooltip().args().get(1)).key());
+        assertTrue(idle.key(TacticalTractorView.KeyKind.DOCK).enabled());
+        assertEquals("voidcraft.tactical.tractor.does.dock",
+                ((ConsoleText) idle.key(TacticalTractorView.KeyKind.DOCK).tooltip().args().get(0)).key());
+        // With no setting, a tow keeps the length the beam has.
+        assertEquals("voidcraft.tactical.tractor.does.tow.latched", ((ConsoleText) TacticalTractorPresentation
+                .viewOf(report(0, idle(1, 1000)), NOTHING).emitters().get(0).key(TacticalTractorView.KeyKind.TOW)
+                .tooltip().args().get(0)).key());
+    }
+
+    @Test
+    @DisplayName("the tow length keys step five metres within the class's standoff and range, and say so at a limit")
+    void towLengthKeys() {
+        TacticalTractorView.EmitterRow thirty = TacticalTractorPresentation.viewOf(report(0, withSetting(1, 30)),
+                NOTHING).emitters().get(0);
+        assertEquals(List.of(30, 25), thirty.key(TacticalTractorView.KeyKind.SHORTER).tooltip().args());
+        assertEquals(List.of(30, 35), thirty.key(TacticalTractorView.KeyKind.LONGER).tooltip().args());
+        // No setting: the server steps from the 12 m standoff, the shortest a tow may be.
+        TacticalTractorView.EmitterRow unset = TacticalTractorPresentation.viewOf(report(0, idle(1, 1000)),
+                NOTHING).emitters().get(0);
+        assertFalse(unset.key(TacticalTractorView.KeyKind.SHORTER).enabled());
+        assertEquals("voidcraft.tactical.tractor.key.shorter.lowest",
+                unset.key(TacticalTractorView.KeyKind.SHORTER).tooltip().key());
+        assertEquals(List.of(12, 17), unset.key(TacticalTractorView.KeyKind.LONGER).tooltip().args());
+        // A standard emitter reaches 96 m.
+        TacticalTractorView.EmitterRow longest = TacticalTractorPresentation.viewOf(report(0, withSetting(1, 96)),
+                NOTHING).emitters().get(0);
+        assertFalse(longest.key(TacticalTractorView.KeyKind.LONGER).enabled());
+        assertEquals(List.of(96), longest.key(TacticalTractorView.KeyKind.LONGER).tooltip().args());
+    }
+
+    private static TractorEmitterReadiness tow(int slot, TractorMode mode, int metres, boolean docked) {
+        return new TractorEmitterReadiness(slot, ComponentGrade.STANDARD, true, false, Optional.of(mode), 1000,
+                PowerFeed.FED, ThermalAlarmLevel.NOMINAL, FireTargetRelation.UNIDENTIFIED, Optional.empty(), 38, 100,
+                Optional.empty(), false, metres, docked);
+    }
+
+    private static TractorEmitterReadiness withSetting(int slot, int metres) {
+        return new TractorEmitterReadiness(slot, ComponentGrade.STANDARD, true, false, Optional.empty(), 1000,
+                PowerFeed.IDLE, ThermalAlarmLevel.NOMINAL, FireTargetRelation.NONE, Optional.empty(), 0, 0,
+                Optional.empty(), false, metres, false);
+    }
+
+    @Test
     @DisplayName("the last line names the reason: a refusal warns, a break is critical, a crew's own release is not")
     void theLastLineNamesTheReason() {
         assertEquals(ConsoleState.WARNING, TacticalTractorPresentation.lastOf(withFault(TractorFaultCode.NO_LOCK))
@@ -208,6 +291,12 @@ class TacticalTractorPresentationTest {
                 rows.add(holding(1, mode, relation, 500));
             }
         }
+        rows.add(tow(1, TractorMode.TOW, 40, false));
+        rows.add(tow(1, TractorMode.DOCK, 7, false));
+        rows.add(tow(1, TractorMode.DOCK, 0, true));
+        rows.add(withSetting(1, 96));
+        rows.add(withSetting(1, 12));
+        rows.add(aiming(1, true));
         for (TractorFaultCode fault : TractorFaultCode.values()) {
             rows.add(withFault(fault));
         }

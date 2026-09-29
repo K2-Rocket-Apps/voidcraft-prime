@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.ship.ShipKey;
@@ -100,6 +101,45 @@ class TractorPresetsTest {
                 ((TacticalFirePresets.Submit) TractorPresets.strength(source, SHIP, 1, 0)).payload());
         assertEquals(new CommandPayload.TractorStrengthPayload(1000),
                 ((TacticalFirePresets.Submit) TractorPresets.strength(source, SHIP, 1, 5_000)).payload());
+    }
+
+    @Test
+    @DisplayName("strength steps are relative, a tenth each, and never more than the whole range at once")
+    void strengthStepsAreRelative() {
+        Stub source = new Stub();
+        source.emitters = List.of(40L);
+
+        assertEquals(new CommandPayload.TractorStrengthPayload(-200, true),
+                ((TacticalFirePresets.Submit) TractorPresets.strengthStep(source, SHIP, 1, -2)).payload());
+        assertEquals(new CommandPayload.TractorStrengthPayload(900, true),
+                ((TacticalFirePresets.Submit) TractorPresets.strengthStep(source, SHIP, 1, 40)).payload());
+        assertEquals(new TacticalFirePresets.Refused(TractorPresets.NO_TRACTOR_EMITTER),
+                TractorPresets.strengthStep(source, SHIP, 2, 1));
+        assertThrows(IllegalArgumentException.class, () -> new CommandPayload.TractorStrengthPayload(950, true),
+                "a step past the whole range is not a payload");
+        assertThrows(IllegalArgumentException.class, () -> new CommandPayload.TractorStrengthPayload(50),
+                "nor is a setting below the floor");
+    }
+
+    @Test
+    @DisplayName("a tow length is sent in decimetres, a setting clamped into what a payload carries, a step relative")
+    void towLengths() {
+        Stub source = new Stub();
+        source.emitters = List.of(40L);
+
+        assertEquals(new TacticalFirePresets.Submit(StationCommandKinds.TRACTOR_SET_LENGTH,
+                new CommandTarget.OnComponent(new ComponentKey(40L)), new CommandPayload.TractorLengthPayload(405)),
+                TractorPresets.towLength(source, SHIP, 1, 40.5));
+        assertEquals(new CommandPayload.TractorLengthPayload(3_000),
+                ((TacticalFirePresets.Submit) TractorPresets.towLength(source, SHIP, 1, 1_000.0)).payload(),
+                "the server clamps to the class's range; the payload only to what it can carry");
+        assertEquals(new CommandPayload.TractorLengthPayload(-100, true),
+                ((TacticalFirePresets.Submit) TractorPresets.towLengthStep(source, SHIP, 1, -2)).payload());
+        assertEquals(new TacticalFirePresets.Refused(TractorPresets.NO_TRACTOR_EMITTER),
+                TractorPresets.towLength(source, SHIP, 2, 30.0));
+        assertThrows(IllegalArgumentException.class, () -> new CommandPayload.TractorLengthPayload(0),
+                "no setting is shorter than a decimetre");
+        assertThrows(IllegalArgumentException.class, () -> new CommandPayload.TractorLengthPayload(-3_001, true));
     }
 
     /** Answers only what the tractor keys ask; every other readout is empty. */

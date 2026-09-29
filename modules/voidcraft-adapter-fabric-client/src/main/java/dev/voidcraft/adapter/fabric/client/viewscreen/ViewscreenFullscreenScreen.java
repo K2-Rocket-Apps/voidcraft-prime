@@ -27,10 +27,13 @@ import net.minecraft.client.gui.components.Tooltip;
 import org.joml.Vector3d;
 import dev.voidcraft.client.viewscreen.ViewerHeader;
 import dev.voidcraft.client.viewscreen.ViewerKeys;
+import dev.voidcraft.client.viewscreen.ViewscreenPanel;
 import dev.voidcraft.client.viewscreen.ViewscreenPresentation;
 import dev.voidcraft.model.viewscreen.ViewscreenSignalState;
-import java.util.OptionalInt;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.network.chat.Component;
@@ -54,6 +57,9 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
     private static final int VIEW_HEIGHT = 162;
     private static final int ZOOM_BUTTON = 16;
 
+    /** The screen tile the player right-clicked to open this view, as the client's crosshair saw it. */
+    private final Optional<BlockPos> panelTile;
+
     /** @param menu synced, server-owned viewscreen data */
     public ViewscreenFullscreenScreen(ViewscreenMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, Component.translatable("screen.voidcraft.viewscreen.title"));
@@ -61,6 +67,9 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
         imageHeight = 274;
         inventoryLabelY = Integer.MIN_VALUE;
         titleLabelY = Integer.MIN_VALUE;
+        panelTile = Minecraft.getInstance().hitResult instanceof BlockHitResult hit
+                ? Optional.of(hit.getBlockPos().immutable())
+                : Optional.empty();
     }
 
     @Override
@@ -132,14 +141,14 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
         int y = topPos + 28;
         ViewscreenSignalState signal = signal();
         boolean staticTreatment = ViewscreenPresentation.useStaticTreatment(signal, AccessibilityHolder.get());
-        OptionalInt texture = staticTreatment
-                ? OptionalInt.empty()
-                : ViewscreenRenderer.textureForView(menu.viewKey());
+        Optional<ViewscreenRenderTargets.Picture> texture = staticTreatment
+                ? Optional.empty()
+                : ViewscreenRenderer.pictureForView(menu.viewKey());
         graphics.fill(leftPos, topPos, leftPos + imageWidth, topPos + imageHeight, PANEL_BACKGROUND);
         graphics.drawCenteredString(font, title, leftPos + imageWidth / 2, topPos + 9, 0xFF80FFC0);
         graphics.fill(x - 2, y - 2, x + VIEW_WIDTH + 2, y + VIEW_HEIGHT + 2, FRAME);
         if (texture.isPresent()) {
-            drawTarget(graphics, x, y, VIEW_WIDTH, VIEW_HEIGHT, texture.getAsInt());
+            drawTarget(graphics, x, y, VIEW_WIDTH, VIEW_HEIGHT, texture.get());
             if (signal == ViewscreenSignalState.DEGRADED) {
                 drawDegradedLines(graphics, x, y);
             }
@@ -156,6 +165,16 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
             Component state = Component.translatable(ViewscreenPresentation.textKey(signal));
             graphics.drawCenteredString(font, state, leftPos + imageWidth / 2, y + VIEW_HEIGHT / 2 - 4,
                     statusTextColor(signal));
+            // A wall of screens that makes no legal panel shows static; say which rule it broke (ADR-0083).
+            refusal().ifPresent(reason -> {
+                List<FormattedCharSequence> lines = font.split(
+                        TacticalConsolePanel.componentOf(reason), VIEW_WIDTH - 16);
+                int line = y + VIEW_HEIGHT / 2 + 8;
+                for (FormattedCharSequence text : lines) {
+                    graphics.drawCenteredString(font, text, leftPos + imageWidth / 2, line, 0xFFFFC060);
+                    line += 10;
+                }
+            });
         }
         drawTargetLines(graphics, x, y + VIEW_HEIGHT + 4);
         // What the picture is, as the panel's own header says it: the camera, the zoom here, tracking.
@@ -218,6 +237,15 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
                 0xFF9FD8FF, false);
     }
 
+    /**
+     * Why the screen this view was opened from is in no panel, when it is in none: the tile the player
+     * right-clicked, read from the client's own panel detection.
+     */
+    private Optional<ConsoleText> refusal() {
+        return panelTile.flatMap(pos -> ViewscreenRenderer.shapeAt(Minecraft.getInstance().level, pos))
+                .flatMap(ViewscreenPanel.Shape::reason);
+    }
+
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
@@ -239,14 +267,23 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
         };
     }
 
-    static void drawTarget(GuiGraphics graphics, int x, int y, int width, int height, int texture) {
+    /**
+     * Draws a finished picture into a rectangle of the GUI.
+     *
+     * @param picture the texture and the part of it the picture fills (ADR-0083: a picture smaller than its
+     *     pooled target fills the target's lower-left corner)
+     */
+    static void drawTarget(GuiGraphics graphics, int x, int y, int width, int height,
+            ViewscreenRenderTargets.Picture picture) {
         // Opaque, like the panel: the target's alpha is zero wherever the level pass drew nothing.
         boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
         RenderSystem.disableBlend();
         RenderSystem.disableDepthTest();
         try {
             RenderSystem.setShader(GameRenderer::getPositionTexShader);
-            RenderSystem.setShaderTexture(0, texture);
+            RenderSystem.setShaderTexture(0, picture.texture());
+            float u = picture.uMax();
+            float v = picture.vMax();
             Matrix4f matrix = graphics.pose().last().pose();
             Tesselator tesselator = Tesselator.getInstance();
             BufferBuilder buffer = tesselator.getBuilder();
@@ -256,9 +293,9 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
                 // its top face at V=1, so full-screen must use the same orientation rather than
                 // turning an exterior horizon upside down.
                 buffer.vertex(matrix, x, y + height, 0).uv(0, 0).endVertex();
-                buffer.vertex(matrix, x + width, y + height, 0).uv(1, 0).endVertex();
-                buffer.vertex(matrix, x + width, y, 0).uv(1, 1).endVertex();
-                buffer.vertex(matrix, x, y, 0).uv(0, 1).endVertex();
+                buffer.vertex(matrix, x + width, y + height, 0).uv(u, 0).endVertex();
+                buffer.vertex(matrix, x + width, y, 0).uv(u, v).endVertex();
+                buffer.vertex(matrix, x, y, 0).uv(0, v).endVertex();
             } finally {
                 tesselator.end();
             }

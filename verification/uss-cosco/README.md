@@ -98,5 +98,30 @@ The checks come from the client's own `COSCOTOUR` lines (`tour.txt`):
 - **Rendering is llvmpipe under Xvfb.** Frame rate and shading are not a GPU's.
 - **The flight checks are bounded.** They show each key moves her on its axis, not her full envelope
   or how she stops.
-- **It has not been run yet.** It was compiled against the client source set (`compileClientJava`
-  with the harness copied in) and nothing more.
+
+## Last run: 2026-09-29, run 6 at 3cb5136, 38 of 47 checks
+
+The run was on the cloud VM (4 cores, no GPU, llvmpipe under Xvfb), and both build slots were held.
+
+**Passed:**
+- The picker opened with the Cosco preselected, and the Endeavour was offered beside her.
+- She was the player's 209 s after Launch.
+- All 2,749 interior doors opened and were put on automatic.
+- Every exterior and interior frame was taken: 43 frames, plus a 13.7-minute film.
+- Tactical opened to its Banks page, and `inspect power|atmosphere|airlock` answered: 1 network, 494 compartments, 8 airlocks.
+- The Captain's Master Systems Display (ADR-0084) scanned her whole hull to READY in 47 s. The seven modes, a turn, a zoom and the deck cutaway were all photographed.
+- She climbed 185 m, backed 133 m and slid 105 m to port.
+- `scenario stop` left no ship.
+
+**Failed: the nine maneuvers after port.** Starboard, both yaws, both pitches, both rolls, down and forward each moved 0 m and 0°.
+- After the port hold she came to rest at x ≈ 228, outside the force-loaded arena, and never moved again.
+- `inspect flight` in the middle of the yaw hold shows the whole chain working up to Valkyrien Skies:
+  - it demanded 1.55×10¹¹ N·m, the saturated yaw torque, which matches `CoscoTickCostTest`;
+  - the physics thread applied it;
+  - the body was neither static nor asleep.
+- But her speed stayed at 0.0071 m/s and her rotation at zero. That is Valkyrien Skies' load-freeze: forces are applied, velocity is kept, and the pose is frozen.
+- The residency tickets of ADR-0030 (c5f4c76) did not hold her world footprint once she was at rest there. This is being fixed.
+- Her yaw authority itself is not the problem: at 0.0067 rad/s² a 20 s hold turns her about 75°.
+
+**Also seen:** the battle bridge's 12×4 screen (ADR-0083) shows the picture on its right two-thirds only.
+

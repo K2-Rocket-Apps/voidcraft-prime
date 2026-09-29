@@ -296,6 +296,81 @@ public final class CoscoTour {
             }
         });
 
+        // 6b. The main bridge's Captain's console: the Master Systems Display's 3D hologram (ADR-0084).
+        STEPS.add(new Step("captain-stand", 60, client -> {
+            if (!entered()) {
+                captain = findBlock(client, "voidcraft:captain_console", console, 14);
+                if (captain.isEmpty()) {
+                    log("CAPTAIN no voidcraft:captain_console within 14 cells of {}", fmt(console));
+                    return true;
+                }
+                Vector3d at = captain.get().world();
+                Vector3d toward = new Vector3d(console).sub(at);
+                toward.y = 0;
+                if (toward.lengthSquared() < 1e-6) {
+                    toward.set(1, 0, 0);
+                }
+                toward.normalize(2.2);
+                Vector3d feet = new Vector3d(at).add(toward).add(0, -0.5, 0);
+                tp(client, feet, new Vector3d(at).add(0, 0.2, 0));
+                log("CAPTAIN console at {} standing at {}", fmt(at), fmt(feet));
+            }
+            return elapsed() >= 40;
+        }));
+        STEPS.add(new Step("captain-open", 120, client -> {
+            if (captain.isEmpty()) {
+                return true;
+            }
+            if (!entered()) {
+                useFound(client, captain.get(), "CAPTAIN");
+                msdOpenedAt = ticks;
+                return false;
+            }
+            return client.screen != null && client.screen.getClass().getSimpleName().contains("Captain");
+        }));
+        act("msd-scanning", 10, client -> grab(client, "msd-scanning"));
+        STEPS.add(new Step("msd-hull-ready", 20 * 60 * 6, client -> {
+            String status = msdStatus(client);
+            if (elapsed() % 100 == 0) {
+                log("MSD status {} after {} ticks fps={}", status, ticks - msdOpenedAt, client.getFps());
+            }
+            if ("READY".equals(status) || "COARSE".equals(status) || "TOO_LARGE".equals(status) || "?".equals(status)) {
+                log("MSD hull {} after {} ticks ({} s) fps={}", status, ticks - msdOpenedAt,
+                        num((ticks - msdOpenedAt) / 20.0), client.getFps());
+                return true;
+            }
+            return false;
+        }));
+        act("msd-overview-settle", 60, client -> { });
+        act("msd-overview", 10, client -> grab(client, "msd-overview"));
+        for (int mode = 2; mode <= 7; mode++) {
+            int key = GLFW.GLFW_KEY_1 + mode - 1;
+            String name = "msd-mode-" + mode;
+            act(name + "-key", 40, client -> msdKey(client, key));
+            act(name, 10, client -> grab(client, name));
+        }
+        act("msd-mode-1-key", 30, client -> msdKey(client, GLFW.GLFW_KEY_1));
+        act("msd-turn", 30, client -> msdView(client, "drag", 1.1, 0.35));
+        act("msd-turned", 10, client -> grab(client, "msd-turned"));
+        act("msd-zoom", 30, client -> msdView(client, "zoom", Math.pow(1.12, 11)));
+        act("msd-zoomed", 10, client -> grab(client, "msd-zoomed"));
+        act("msd-unzoom", 20, client -> msdView(client, "zoom", Math.pow(1.12, -11)));
+        act("msd-cutaway-key", 40, client -> msdKey(client, GLFW.GLFW_KEY_I));
+        act("msd-cutaway", 10, client -> grab(client, "msd-cutaway"));
+        act("msd-cutaway-up", 40, client -> {
+            msdKey(client, GLFW.GLFW_KEY_RIGHT_BRACKET);
+            msdKey(client, GLFW.GLFW_KEY_RIGHT_BRACKET);
+            msdKey(client, GLFW.GLFW_KEY_RIGHT_BRACKET);
+        });
+        act("msd-cutaway-up-shot", 10, client -> grab(client, "msd-cutaway-up"));
+        act("msd-close", 20, client -> {
+            log("MSD open fps={}", client.getFps());
+            if (client.player != null) {
+                client.player.closeContainer();
+            }
+        });
+        act("msd-closed-fps", 40, client -> log("MSD closed fps={}", client.getFps()));
+
         // 7. What the server says about her.
         for (String what : List.of("power", "atmosphere", "airlock")) {
             STEPS.add(new Step("inspect-" + what, 80, client -> {
@@ -729,6 +804,106 @@ public final class CoscoTour {
         double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
         command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", feet.x, feet.y, feet.z, yaw,
                 pitch));
+    }
+
+
+    // ------------------------------------------------------------------ the Master Systems Display
+
+    private record Found(BlockPos pos, long ship, Vector3d world) {
+    }
+
+    private static Optional<Found> captain = Optional.empty();
+    private static int msdOpenedAt;
+
+    /** Finds a block by id within a radius of a world point, on any ship there, searching ship space. */
+    private static Optional<Found> findBlock(Minecraft client, String id, Vector3d near, int radius) {
+        if (near == null) {
+            return Optional.empty();
+        }
+        for (Ship candidate : ValkyrienSkies.getShipsIntersecting(client.level, box(near, radius + 2))) {
+            Vector3d inShip = candidate.getWorldToShip().transformPosition(new Vector3d(near));
+            BlockPos centre = BlockPos.containing(inShip.x, inShip.y, inShip.z);
+            BlockPos best = null;
+            double bestDistance = Double.MAX_VALUE;
+            for (BlockPos pos : BlockPos.betweenClosed(centre.offset(-radius, -4, -radius), centre.offset(radius, 4, radius))) {
+                if (id.equals(blockId(client, pos))) {
+                    double distance = pos.distSqr(centre);
+                    if (distance < bestDistance) {
+                        bestDistance = distance;
+                        best = pos.immutable();
+                    }
+                }
+            }
+            if (best != null) {
+                Vector3d world = candidate.getShipToWorld().transformPosition(
+                        new Vector3d(best.getX() + 0.5, best.getY() + 0.5, best.getZ() + 0.5));
+                return Optional.of(new Found(best, candidate.getId(), world));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Right-clicks a found block on the face toward the player, as useConsole does for Tactical. */
+    private static void useFound(Minecraft client, Found found, String tag) {
+        Ship carrier = ValkyrienSkies.getShipById(client.level, found.ship());
+        Vector3d eye = carrier.getWorldToShip().transformPosition(new Vector3d(client.player.getX(),
+                client.player.getEyeY(), client.player.getZ()));
+        BlockPos pos = found.pos();
+        double dx = eye.x - (pos.getX() + 0.5);
+        double dz = eye.z - (pos.getZ() + 0.5);
+        Direction face = Math.abs(dx) >= Math.abs(dz) ? (dx >= 0 ? Direction.EAST : Direction.WEST)
+                : (dz >= 0 ? Direction.SOUTH : Direction.NORTH);
+        Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+        InteractionResult result = client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND,
+                new BlockHitResult(hit, face, pos, false));
+        client.player.swing(InteractionHand.MAIN_HAND);
+        log("{} use {} face={} -> {} screen={}", tag, pos.toShortString(), face, result, screenName(client));
+    }
+
+    /** The hologram's status on an open Captain's console, read reflectively: READY, SCANNING, COARSE, TOO_LARGE, or ?. */
+    private static String msdStatus(Minecraft client) {
+        try {
+            if (client.screen == null) {
+                return "?";
+            }
+            java.lang.reflect.Field field = client.screen.getClass().getDeclaredField("schematic");
+            field.setAccessible(true);
+            Object schematic = field.get(client.screen);
+            java.lang.reflect.Method status = schematic.getClass().getDeclaredMethod("status");
+            status.setAccessible(true);
+            return String.valueOf(status.invoke(schematic));
+        } catch (ReflectiveOperationException | RuntimeException broken) {
+            log("MSD status unreadable: {}", broken.toString());
+            return "?";
+        }
+    }
+
+    private static void msdKey(Minecraft client, int key) {
+        if (client.screen != null) {
+            boolean handled = client.screen.keyPressed(key, 0, 0);
+            log("MSD key {} handled={}", GLFW.glfwGetKeyName(key, 0), handled);
+        }
+    }
+
+    /** Turns or zooms the hologram's view directly, as a drag or a scroll over it would. */
+    private static void msdView(Minecraft client, String what, double... args) {
+        try {
+            java.lang.reflect.Field field = client.screen.getClass().getDeclaredField("view");
+            field.setAccessible(true);
+            Object view = field.get(client.screen);
+            if ("drag".equals(what)) {
+                java.lang.reflect.Method drag = view.getClass().getDeclaredMethod("drag", double.class, double.class);
+                drag.setAccessible(true);
+                drag.invoke(view, args[0], args[1]);
+            } else {
+                java.lang.reflect.Method zoom = view.getClass().getDeclaredMethod("zoom", double.class);
+                zoom.setAccessible(true);
+                zoom.invoke(view, args[0]);
+            }
+            log("MSD view {}", what);
+        } catch (ReflectiveOperationException | RuntimeException broken) {
+            log("MSD view {} failed: {}", what, broken.toString());
+        }
     }
 
     /** Right-clicks the Tactical console the briefing names, on the face toward the player. */

@@ -410,9 +410,14 @@ public final class PowerTopologyScheduler implements PowerAllocationContract {
         return state;
     }
 
+    /**
+     * The view with its ownership flag set. The same view when the flag already reads so: a view's
+     * constructor checks every node it names, so building one per mutation made a capital hull's
+     * discovery quadratic in her conduit count (ADR-0089).
+     */
     private static PowerPublishedView withOwnership(PowerPublishedView view, boolean valid) {
-        if (view == null) {
-            return null;
+        if (view == null || view.ownershipValid() == valid) {
+            return view;
         }
         return new PowerPublishedView(
                 view.ship(),
@@ -427,9 +432,10 @@ public final class PowerTopologyScheduler implements PowerAllocationContract {
                 view.delivery());
     }
 
+    /** The view with its dirty flag set; the same view when it already reads so ({@link #withOwnership}). */
     private static PowerPublishedView withDirty(PowerPublishedView view, boolean dirty) {
-        if (view == null) {
-            return null;
+        if (view == null || view.dirty() == dirty) {
+            return view;
         }
         return new PowerPublishedView(
                 view.ship(),

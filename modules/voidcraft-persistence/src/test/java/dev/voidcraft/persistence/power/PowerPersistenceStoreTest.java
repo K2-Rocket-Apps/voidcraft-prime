@@ -124,6 +124,103 @@ class PowerPersistenceStoreTest {
     }
 
     @Test
+    void offTheThreadAShipIsWrittenByTheWriterAndAcknowledgedOnALaterCall() {
+        Fixture fixture = Fixture.create();
+        ShipKey ship = new ShipKey(11L);
+        admit(fixture.system(), ship);
+        conduit(fixture.registry(), ship, 0, ComponentOperatingState.OPERATIONAL);
+        conduit(fixture.registry(), ship, 1, ComponentOperatingState.OPERATIONAL);
+        ConcurrentPowerStore store = new ConcurrentPowerStore();
+        PowerPersister persister = PowerPersister.offThread(store, 5);
+
+        persister.saveDirty(fixture.system());
+        persister.awaitWriter();
+        assertEquals(1, store.saves());
+        // Written, but acknowledged only on the game thread's next call.
+        assertEquals(List.of(ship), fixture.system().persistDirtyShips());
+        persister.saveDirty(fixture.system());
+        assertTrue(fixture.system().persistDirtyShips().isEmpty());
+
+        // A change inside the interval waits for it: one capture per five calls, however busy the grid.
+        conduit(fixture.registry(), ship, 2, ComponentOperatingState.OPERATIONAL);
+        for (int call = 3; call <= 5; call++) {
+            persister.saveDirty(fixture.system());
+        }
+        assertEquals(1, store.saves());
+        persister.saveDirty(fixture.system());
+        persister.awaitWriter();
+        assertEquals(2, store.saves());
+        persister.saveDirty(fixture.system());
+        assertTrue(fixture.system().persistDirtyShips().isEmpty());
+        assertEquals(fixture.system().graph(ship).orElseThrow().version(),
+                store.load(ship).orElseThrow().snapshot().topologyVersion());
+    }
+
+    @Test
+    void flushWritesWhatIsStillDirtyAndARetiredShipsFileGoesAfterItsLastWrite(@TempDir Path directory) {
+        Fixture fixture = Fixture.create();
+        ShipKey ship = new ShipKey(12L);
+        ShipHandle active = admit(fixture.system(), ship);
+        conduit(fixture.registry(), ship, 0, ComponentOperatingState.OPERATIONAL);
+        FilePowerStore store = new FilePowerStore(directory, new PowerCodec());
+        PowerPersister persister = PowerPersister.offThread(store, 20);
+        persister.saveDirty(fixture.system());
+        conduit(fixture.registry(), ship, 1, ComponentOperatingState.OPERATIONAL);
+
+        // Retired while its first write may still be in flight: the delete is queued behind it.
+        ShipHandle retired = new ShipHandle(ship, active.epoch().next());
+        fixture.system().onLifecycleTransition(new ShipLifecycleTransition(
+                active, retired, ShipLifecycleState.ACTIVE, ShipLifecycleState.RETIRED,
+                LifecycleReason.RETENTION_WINDOW_EXPIRED, TICK));
+        persister.saveDirty(fixture.system());
+        persister.flush(fixture.system());
+        assertTrue(store.load(ship).isEmpty(), "the retired ship's file is gone, not rewritten");
+        assertTrue(fixture.system().retired().isEmpty());
+
+        // A second ship, dirty and never captured in time, is written by the flush itself.
+        Fixture other = Fixture.create();
+        ShipKey second = new ShipKey(13L);
+        admit(other.system(), second);
+        conduit(other.registry(), second, 0, ComponentOperatingState.OPERATIONAL);
+        PowerPersister closing = PowerPersister.offThread(store, 1_000);
+        closing.flush(other.system());
+        assertTrue(store.load(second).isPresent());
+        assertTrue(other.system().persistDirtyShips().isEmpty());
+    }
+
+    /** A store the writer thread and the test can share. */
+    private static final class ConcurrentPowerStore implements PowerStore {
+
+        private final Map<ShipKey, PowerGraphPersistState> saved = new java.util.concurrent.ConcurrentHashMap<>();
+        private final java.util.concurrent.atomic.AtomicInteger saves = new java.util.concurrent.atomic.AtomicInteger();
+
+        int saves() {
+            return saves.get();
+        }
+
+        @Override
+        public Optional<PowerGraphPersistState> load(ShipKey ship) {
+            return Optional.ofNullable(saved.get(ship));
+        }
+
+        @Override
+        public void save(PowerGraphPersistState state) {
+            saved.put(state.ship(), state);
+            saves.incrementAndGet();
+        }
+
+        @Override
+        public void delete(ShipKey ship) {
+            saved.remove(ship);
+        }
+
+        @Override
+        public List<PowerGraphPersistState> loadAll() {
+            return List.copyOf(saved.values());
+        }
+    }
+
+    @Test
     void corruptBytesAreRefusedAndTheFileIsLeftInPlace(@TempDir Path directory)
             throws IOException {
         Path file = directory.resolve("ship-9.dat");

@@ -7,6 +7,9 @@ Evidence harness for [ADR-0078](../../docs/decisions/0078-one-click-external-vie
 JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 verification/issue-286-viewscreen/capture.sh [output-dir]
 ```
 
+**ADR-0083 (Issue #290) changed what this photographs** — the 9×4 screen, the passes lines, the A/B and
+the `AUDIT panel` lines — and that version has not been run yet. The record below is the ADR-0078 run.
+
 **Status: run live, 2026-09-28, PASS.** Host: the cloud build container (Linux, 16 GB, no GPU), with
 Xvfb and Mesa llvmpipe. All 23 frames were captured.
 - `audit.txt`: every viewer key fits (11 keys, 0 clipped). Every "AUDIT strip" line is ok: the
@@ -44,7 +47,7 @@ right-click and a mouse click make — so every press travels the station pipeli
 | `06-viewer-track-nothing-designated` | TRACK TARGET | TRACK lit; the header saying nothing is designated |
 | `07-viewer-reset` | RESET | FWD (the ship's default) lit, `1×`, TRACK off, "(ship default)" |
 | `08-viewer-full-view` | `F` | the main viewer's picture across the window, the shortcuts along its foot |
-| `09-main-viewscreen-aft`, `10-main-viewscreen-chase` | AFT, then CHASE, and standing before the 7×3 screen | the screen's header reading `AFT CAM` / `CHASE VIEW`; the picture astern; then her whole hull from behind |
+| `09-main-viewscreen-aft`, `10-main-viewscreen-chase` | AFT, then CHASE, and standing 4.5 m before the 9×4 screen that is her front wall (ADR-0083) | the whole screen, deck to deckhead and side to side; its header reading `AFT CAM` / `CHASE VIEW` at the overlay's size for the panel; the picture astern; then her whole hull from behind |
 | `11-captain-viewer-page`, `12-captain-viewer-fwd` | the Captain's console, `8`, then FWD | the same panel on the Viewer tab, pressed from the Captain's seat |
 | `13-tactical-view-acquiring`, `14-lock-1..4` | Tactical: Designate next, then its View, with TRACK on from the Captain's page | in the viewscreen above the console, the drone tracked to the picture's centre with its hull box, bracket, lock ring closing as the acquisition fills and snapping at LOCKED, target card and range ladder; on the HUD, the same contact seen through the hull as a faint bracket and ring with **no** tag, card or ladder of its own; the View's keys (Next target, Release, ZOOM, Panel, Fire, All, Launch) on one row at the foot of the screen, over the hotbar, with the read-out standing on it and no key over any of its lines, the firing feedback as its last line, and the ship's alert strip on the read-out; and the viewscreen's header ending clear of its TAC badge |
 
@@ -59,7 +62,12 @@ read-out, a failure of the rule `TacticalConsolePanelTest.theViewsKeysStayClearO
 `tutorialStep:none` and `sendCommandFeedback false`, so no tutorial toast or command echo lies over the
 HUD's text in a frame. The `frames` lines give p50/p95/p99/max frame times over 240
 consecutive frames in the full view, the AFT and CHASE views and Tactical's View with a lock, with the
-number of exterior targets active.
+number of exterior targets active. After each `frames` line a `passes` line (ADR-0083 D1) gives the hull-camera
+pass's min, p50 and p95 in those frames, the scheduler's rate and the framebuffers created. The AFT view is
+sampled three times: as played, with the pass off (the A/B that says what the viewscreen costs), and with
+each pass timed through `glFinish` so its GPU work is counted. `AUDIT panel` lines (frames 09 and 10) give
+the panel floods since the level was entered — one per panel per change of shape, never one a frame — and
+each pooled framebuffer's size against the picture last rendered into it: 768×432 for the 9×4 wall.
 
 ## What it does not prove
 

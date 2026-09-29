@@ -43,10 +43,32 @@ class TractorBlockRegistrationTest {
     }
 
     @Test
+    @DisplayName("the light and capital ids are the domain's graded variants, and each is registered (ADR-0081 D1)")
+    void theClassIdsAgreeWithTheDomain() {
+        assertEquals(TractorIds.TRACTOR_EMITTER_LIGHT.getPath(), TractorTypes.EMITTER_LIGHT_BLOCK.path());
+        assertEquals(TractorIds.TRACTOR_EMITTER_CAPITAL.getPath(), TractorTypes.EMITTER_CAPITAL_BLOCK.path());
+        assertEquals(TractorIds.TRACTOR_EMITTER_LIGHT.getNamespace(), TractorTypes.EMITTER_LIGHT_BLOCK.namespace());
+        assertEquals(TractorIds.TRACTOR_EMITTER_CAPITAL.getNamespace(),
+                TractorTypes.EMITTER_CAPITAL_BLOCK.namespace());
+        String registrations = sourceOf("modules", "voidcraft-adapter-fabric", "src", "main", "java",
+                "dev", "voidcraft", "adapter", "fabric", "tractor", "TractorRegistrations.java");
+        assertTrue(registrations.contains("Registry.register(BuiltInRegistries.BLOCK, "
+                + "TractorIds.TRACTOR_EMITTER_LIGHT, TRACTOR_EMITTER_LIGHT_BLOCK)"), "no light emitter to place");
+        assertTrue(registrations.contains("Registry.register(BuiltInRegistries.BLOCK, "
+                + "TractorIds.TRACTOR_EMITTER_CAPITAL, TRACTOR_EMITTER_CAPITAL_BLOCK)"), "no capital emitter to place");
+        assertTrue(registrations.contains("ComponentClassStats.tractorEmitter(grade)"),
+                "each class's item quotes its own class's tuning");
+    }
+
+    @Test
     @DisplayName("a placed emitter takes ship-system damage, like the weapon mounts beside it")
     void theMaterialCatalogPricesIt() {
         assertEquals(new MaterialId("voidcraft", "ship_system"),
                 ProductionMaterialCatalog.create().profileOf(TractorTypes.EMITTER_BLOCK).id());
+        assertEquals(new MaterialId("voidcraft", "ship_system"),
+                ProductionMaterialCatalog.create().profileOf(TractorTypes.EMITTER_LIGHT_BLOCK).id());
+        assertEquals(new MaterialId("voidcraft", "ship_system"),
+                ProductionMaterialCatalog.create().profileOf(TractorTypes.EMITTER_CAPITAL_BLOCK).id());
     }
 
     @Test
@@ -112,6 +134,14 @@ class TractorBlockRegistrationTest {
         assertVariant(blockstate, "west", "{\"model\":\"" + model + "\",\"y\":270}");
         assertVariant(blockstate, "up", "{\"model\":\"" + model + "\",\"x\":270}");
         assertVariant(blockstate, "down", "{\"model\":\"" + model + "\",\"x\":90}");
+        for (String variant : new String[] {"tractor_emitter_light", "tractor_emitter_capital"}) {
+            String graded = sourceOf("modules", "voidcraft-client", "src", "main", "resources",
+                    "assets", "voidcraft", "blockstates", variant + ".json").replaceAll("\\s+", "");
+            String gradedModel = "voidcraft:block/" + variant;
+            assertVariant(graded, "north", "{\"model\":\"" + gradedModel + "\"}");
+            assertVariant(graded, "up", "{\"model\":\"" + gradedModel + "\",\"x\":270}");
+            assertVariant(graded, "down", "{\"model\":\"" + gradedModel + "\",\"x\":90}");
+        }
     }
 
     private static void assertVariant(String collapsed, String facing, String expected) {

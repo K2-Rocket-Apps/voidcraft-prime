@@ -266,6 +266,7 @@ import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.domain.station.StationSwitchAuthority;
 import dev.voidcraft.domain.station.TractorModeHandler;
+import dev.voidcraft.domain.station.TractorLengthHandler;
 import dev.voidcraft.domain.station.TractorStrengthHandler;
 import dev.voidcraft.domain.station.WeaponFireHandler;
 import dev.voidcraft.domain.tractor.TractorDesignations;
@@ -441,6 +442,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile DevCommandContext devContext;
     private volatile ScenarioManager scenarioManager;
     private volatile dev.voidcraft.bootstrap.scenario.HangarService hangarService;
+    private volatile dev.voidcraft.bootstrap.scenario.ShipSpawnService spawnService;
     /**
      * ADR-0059's developer timescale: decides which server ticks run the P0 to P10 pipeline and
      * which Voidcraft tick they stamp. One per server run, at 1.0 until a developer changes it.
@@ -1112,6 +1114,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ObserverDirectory.ofLedger(knowledge), targetDesignations));
         stationBus.register(new TractorModeHandler(registry, tractors, ObserverDirectory.ofLedger(knowledge)));
         stationBus.register(new TractorStrengthHandler(registry, tractors));
+        stationBus.register(new TractorLengthHandler(registry, tractors));
         // The main viewer's one selection per ship (ADR-0078): written by a seated officer's press
         // through this pipeline, read by every screen and console, forgotten when the ship retires.
         ViewerSelectionBook viewerSelections = new ViewerSelectionBook();
@@ -1239,7 +1242,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 Optional.of(decompression), breachCells, Optional.of(shipConditions),
                 Optional.of(navigableContacts), seatAim);
         // Issue #276 (tractor T4): the Tactical Tractor page's rows ride the seat's readiness report.
-        bridgeReadouts.useTractors(tractors, SeatContacts.of(knowledge, targetDesignations));
+        bridgeReadouts.useTractors(tractors, SeatContacts.of(knowledge, targetDesignations),
+                bridgeStatus::designatedTarget);
         // Issue #161: the typed ship alerts, aggregated before they are projected, routed by the
         // station permission table, and delivered to seated crew and to crew standing aboard.
         ShipAlertReplicationHook shipAlertReplication = new ShipAlertReplicationHook(
@@ -1322,8 +1326,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         Path powerDirectory = server.getWorldPath(LevelResource.ROOT)
                 .resolve("voidcraft")
                 .resolve("power");
-        PowerPersister powerPersister = new PowerPersister(
-                new FilePowerStore(powerDirectory, new PowerCodec()));
+        // ADR-0089: encoded and written on its own thread; a capital hull's grid made every tick it
+        // changed tens of milliseconds longer on the server thread.
+        PowerPersister powerPersister = PowerPersister.offThread(
+                new FilePowerStore(powerDirectory, new PowerCodec()), PowerPersister.DEFAULT_CAPTURE_INTERVAL);
         try {
             powerPersister.loadAll(power);
         } catch (RuntimeException corruptOrUnsupported) {
@@ -1597,12 +1603,18 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 return online != null && online.hasPermissions(4);
                             });
             hangarService = hangars;
+            // ADR-0081 D3: a bay's dock cell is where a DOCK tractor beam from its carrier leads its craft.
+            scenarioSystems.tractors().useDocks(hangars);
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.install(hangars);
             ScenarioManager scenarios = new ScenarioManager(
                     ScenarioCatalog.builtIn(hangars), scenarioSystems, scenarioStage);
             scenarioManager = scenarios;
+            // /voidcraftdev ship spawn: a whole ship built beside the player, apart from any scenario.
+            dev.voidcraft.bootstrap.scenario.ShipSpawnService spawns =
+                    new dev.voidcraft.bootstrap.scenario.ShipSpawnService(scenarioSystems, scenarioStage);
+            spawnService = spawns;
             DevCommandBridge.install(
-                    new DevCommandGatewayImpl(devContext, new ScenarioControl(scenarios), hangars, clock));
+                    new DevCommandGatewayImpl(devContext, new ScenarioControl(scenarios), hangars, spawns, clock));
         }
     }
 
@@ -1669,6 +1681,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // ADR-0076: a launch or recovery advances here, after the scenario that registered its
             // bay, reading last tick's committed state as a scenario step does.
             hangars.tick();
+        }
+        dev.voidcraft.bootstrap.scenario.ShipSpawnService spawns = spawnService;
+        if (spawns != null) {
+            // A spawned ship's build advances here, as a scenario's does; its setup engineer's
+            // presses drain next tick like any seat's.
+            spawns.tick(drained);
         }
         dev.voidcraft.bootstrap.atmosphere.CrewDoorHook doorHook = crewDoors;
         if (doorHook != null) {
@@ -1907,6 +1925,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     LOGGER.error("Voidcraft hangar cleanup failed during shutdown", failed);
                 }
             }
+            dev.voidcraft.bootstrap.scenario.ShipSpawnService spawns = spawnService;
+            spawnService = null;
+            if (spawns != null) {
+                try {
+                    spawns.shutdown();
+                } catch (RuntimeException failed) {
+                    LOGGER.error("Voidcraft spawned-ship cleanup failed during shutdown", failed);
+                }
+            }
             devContext = null;
             DevCommandBridge.uninstall();
             active.repairs().interruptAll(RepairFaultCode.INTERRUPTED);
@@ -1914,7 +1941,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.persistence().flush(active.registry(), failure ->
                     LOGGER.error("Voidcraft component persistence did not flush during shutdown", failure));
             active.shieldPersister().saveDirty(active.shields());
-            active.powerPersister().saveDirty(active.power());
+            active.powerPersister().flush(active.power());
             active.allocationPersister().saveDirty(active.allocation());
             active.reactorPersister().saveDirty(active.reactors());
             active.emergencyCablePersister().saveDirty(active.emergencyCables(), active.ships().tick());

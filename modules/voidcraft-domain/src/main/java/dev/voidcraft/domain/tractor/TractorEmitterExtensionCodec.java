@@ -7,10 +7,15 @@ import dev.voidcraft.model.tractor.TractorEmitterExtension;
 import java.nio.ByteBuffer;
 import java.util.Objects;
 
-/** Codec for {@link TractorEmitterExtension}: schema 1 is three fixed-width big-endian ints. */
+/**
+ * Codec for {@link TractorEmitterExtension}. Schema 2 (ADR-0081) is four fixed-width big-endian ints —
+ * strength, heat, tripped, tow length in decimetres. Schema 1 (ADR-0072) is the first three, and decodes
+ * with no tow length set; it is re-saved at 2.
+ */
 public final class TractorEmitterExtensionCodec implements ComponentExtensionCodec {
 
-    private static final int LENGTH = Integer.BYTES * 3;
+    private static final int VERSION_1_LENGTH = Integer.BYTES * 3;
+    private static final int LENGTH = Integer.BYTES * 4;
 
     private final ComponentTypeId typeId;
 
@@ -44,19 +49,21 @@ public final class TractorEmitterExtensionCodec implements ComponentExtensionCod
         buffer.putInt(emitter.strengthPermille());
         buffer.putInt(emitter.heat());
         buffer.putInt(emitter.tripped() ? 1 : 0);
+        buffer.putInt(emitter.towLengthDecimetres());
         return buffer.array();
     }
 
     @Override
     public ComponentExtension decode(byte[] payload, int schemaVersion) {
         Objects.requireNonNull(payload, "payload");
-        if (schemaVersion != TractorEmitterExtension.SCHEMA_VERSION) {
+        if (schemaVersion != 1 && schemaVersion != TractorEmitterExtension.SCHEMA_VERSION) {
             throw new IllegalArgumentException("unsupported tractor emitter extension schema " + schemaVersion
-                    + "; this codec reads version " + TractorEmitterExtension.SCHEMA_VERSION);
+                    + "; this codec reads versions 1 and " + TractorEmitterExtension.SCHEMA_VERSION);
         }
-        if (payload.length != LENGTH) {
-            throw new IllegalArgumentException(
-                    "tractor emitter extension payload must be " + LENGTH + " bytes, got " + payload.length);
+        int expected = schemaVersion == 1 ? VERSION_1_LENGTH : LENGTH;
+        if (payload.length != expected) {
+            throw new IllegalArgumentException("tractor emitter extension schema " + schemaVersion + " payload must be "
+                    + expected + " bytes, got " + payload.length);
         }
         ByteBuffer buffer = ByteBuffer.wrap(payload);
         int strength = buffer.getInt();
@@ -65,6 +72,7 @@ public final class TractorEmitterExtensionCodec implements ComponentExtensionCod
         if (tripped != 0 && tripped != 1) {
             throw new IllegalArgumentException("unknown tractor tripped flag " + tripped);
         }
-        return new TractorEmitterExtension(typeId, strength, heat, tripped == 1);
+        int towLength = schemaVersion == 1 ? 0 : buffer.getInt();
+        return new TractorEmitterExtension(typeId, strength, heat, tripped == 1, towLength);
     }
 }

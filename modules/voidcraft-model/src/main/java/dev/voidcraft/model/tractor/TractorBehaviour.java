@@ -25,7 +25,7 @@ package dev.voidcraft.model.tractor;
  * @param dampingRatio ζ of the spring; one is critically damped
  * @param loadIntegralPerSecondCubed κ of the load integral along the beam (ADR-0072 D13): how fast the
  *     beam takes up a steady load it is holding against, per second cubed, on the spring's own
- *     effective mass; zero is the bare spring
+ *     effective mass times the pair's mobility ratio along the beam; zero is the bare spring
  * @param loadDeadbandMetres how far along the beam the target may stand from its rest point before the
  *     load integral takes up anything
  * @param loadLeakPerSecond how fast the load integral lets go, per second, once the target stands within
@@ -55,6 +55,14 @@ package dev.voidcraft.model.tractor;
  * @param heatTrip the heat that trips it and breaks its link as {@code EMITTER_OVERHEATED}
  * @param heatCeiling the most heat it can hold
  * @param heatQuantum how much heat must change before it is written back to the component
+ * @param dockApproachMetresPerSecond how fast a DOCK beam carries its rest point toward the dock point
+ *     (ADR-0081 D3): the closing speed a docking craft is led at
+ * @param dockTurnRadiansPerSecond the fastest relative turn a DOCK beam's alignment asks for
+ * @param dockLeadMetres how far a DOCK beam's rest point may run ahead of the craft before it waits for
+ *     her, so a craft the ground holds back is not left behind a rest point already at the dock
+ * @param dockedPositionMetres how near the dock point a craft must stand to be reported DOCKED
+ * @param dockedAttitudeDegrees how near the dock's attitude a craft must lie to be reported DOCKED
+ * @param dockedSpeedMetresPerSecond how slowly a craft must move relative to the carrier to be DOCKED
  */
 public record TractorBehaviour(
         int basePowerWatts,
@@ -93,7 +101,13 @@ public record TractorBehaviour(
         int heatDamage,
         int heatTrip,
         int heatCeiling,
-        int heatQuantum) {
+        int heatQuantum,
+        double dockApproachMetresPerSecond,
+        double dockTurnRadiansPerSecond,
+        double dockLeadMetres,
+        double dockedPositionMetres,
+        double dockedAttitudeDegrees,
+        double dockedSpeedMetresPerSecond) {
 
     /** The seconds one Voidcraft tick stands for at 1.0×. */
     public static final double TICK_SECONDS = 0.05;
@@ -106,9 +120,17 @@ public record TractorBehaviour(
      * damage, trip: past 800 an emitter holding its full force loses a health point a tick for the
      * dozen ticks it takes to reach its 900 trip, which is what holding on too long costs.
      *
-     * <p>The load integral (κ = 0.2 s⁻³, a 0.25 m deadband, a 1/s leak inside it) is ADR-0072 D13's:
+     * <p>The load integral (κ = 0.4 s⁻³, a 0.25 m deadband, a 1/s leak inside it) is ADR-0072 D13's:
      * without it a grounded hull whose static friction exceeds what the spring asks at the reel's whole
-     * travel, {@code μω²·(ℓ − standoff)}, is never moved at all, whatever the emitter is rated for.
+     * travel, {@code μω²·(ℓ − standoff)}, is never moved at all, whatever the emitter is rated for. Its
+     * gain is {@code μκr} (the D13 correction), which keeps its loop stable at every mobility ratio
+     * {@code r} and makes the take-up {@code r} times slower along a mobile direction; κ was 0.2 before the
+     * correction and is 0.4 after it, so the Tow scenario's Drone (r ≈ 0.4 on the Tug's stern beam) is
+     * taken up in about half the time 0.2 would now take.
+     *
+     * <p>DOCK (ADR-0081 D3) leads a craft in at 1 m/s and turns her at no more than 0.15 rad/s (8.6°/s),
+     * waits for her when she lags 2 m behind, and calls her DOCKED within 0.5 m, 3° and 0.2 m/s: inside a
+     * hangar recovery's 1 m bay tolerance and 0.5 m/s, and the issue's 5°.
      */
     public static final TractorBehaviour DEFAULT = new TractorBehaviour(
             40, 200,
@@ -116,7 +138,7 @@ public record TractorBehaviour(
             12.0, 2.0,
             20.0,
             1.0, 1.0,
-            0.2, 0.25, 1.0,
+            0.4, 0.25, 1.0,
             1.0, 4.0,
             20,
             0.5, 0.4, 1.1, 0.9,
@@ -126,7 +148,8 @@ public record TractorBehaviour(
             5, 8,
             2.0,
             8, 128,
-            10, 3, 600, 800, 900, 1000, 10);
+            10, 3, 600, 800, 900, 1000, 10,
+            1.0, 0.15, 2.0, 0.5, 3.0, 0.2);
 
     public TractorBehaviour {
         requirePositive(basePowerWatts, "basePowerWatts");
@@ -140,9 +163,13 @@ public record TractorBehaviour(
         requirePositive(naturalFrequencyRadiansPerSecond, "naturalFrequencyRadiansPerSecond");
         requirePositive(dampingRatio, "dampingRatio");
         requireNonNegative(loadIntegralPerSecondCubed, "loadIntegralPerSecondCubed");
-        // Routh-Hurwitz for s^3 + 2ζωr·s^2 + ω²r·s + κr, the load integral's closed loop along the beam,
-        // where r <= 1 is the spring's effective mass over the moving body's: stable while κ < 2ζω³r.
-        // TractorStabilityTest proves the shipped κ down to r = 1/4, a pull at the tip of a long hull.
+        // The load integral's closed loop along the beam (TractorSpringMath) is
+        // (s² + 2ζωr·s + ω²r)(s + κr/ω²), with r = μ·(w_S + w_T) along the beam — any positive value, near one
+        // along the worst axis and far below it at a boom's tip: the bare spring and one observer pole, stable
+        // at any κ in continuous time. Before the D13 correction it was s³ + 2ζωr·s² + ω²r·s + κr, stable only
+        // while κ < 2ζω³r. This bound is kept as the margin the discrete cadence and a hull the ground holds
+        // still (counted in r, not moving: the observer's momentum term then misjudges it) spend;
+        // TractorStabilityTest runs κ near it.
         if (!(loadIntegralPerSecondCubed < 0.5 * dampingRatio * Math.pow(naturalFrequencyRadiansPerSecond, 3))) {
             throw new IllegalArgumentException("loadIntegralPerSecondCubed must stay below ζω³/2, got "
                     + loadIntegralPerSecondCubed);
@@ -186,6 +213,12 @@ public record TractorBehaviour(
             throw new IllegalArgumentException("heat thresholds must satisfy 0 < warning <= damage, trip <= ceiling");
         }
         requirePositive(heatQuantum, "heatQuantum");
+        requirePositive(dockApproachMetresPerSecond, "dockApproachMetresPerSecond");
+        requirePositive(dockTurnRadiansPerSecond, "dockTurnRadiansPerSecond");
+        requirePositive(dockLeadMetres, "dockLeadMetres");
+        requirePositive(dockedPositionMetres, "dockedPositionMetres");
+        requirePositive(dockedAttitudeDegrees, "dockedAttitudeDegrees");
+        requirePositive(dockedSpeedMetresPerSecond, "dockedSpeedMetresPerSecond");
     }
 
     /**
@@ -200,6 +233,37 @@ public record TractorBehaviour(
     }
 
     /**
+     * How much stiffer a TOW tether is than a hold's spring (ADR-0081 D2): its natural frequency is this many
+     * times the hold's. A rope is stiffer than a hold's field. At the hold's ω a tether met a towed hull's load
+     * with stretch alone until the load integral caught up: a corvette resisting with its engine and its
+     * friction, {@code 2·μ_f·g/ω²} more once it stops being held and starts being dragged, stretched a 60 m
+     * tether past a sixth of its length. At 1.5 ω the same step is 2.7 m. The ratio is bounded by the slowest
+     * cadence a developer timescale asks of the spring (0.1×, a 0.5 s step): {@code 2ζωT} stays below 2 there,
+     * so the held damping force still damps (TractorTowDockStabilityTest).
+     */
+    public static final double TETHER_FREQUENCY_RATIO = 1.5;
+
+    /**
+     * The behaviour a TOW tether solves with: this one with {@link #TETHER_FREQUENCY_RATIO} times the natural
+     * frequency, and everything else as it is. Its load integral is still within {@code κ < ζω³/2}, with more room.
+     *
+     * @return the tether's behaviour
+     */
+    public TractorBehaviour tether() {
+        return new TractorBehaviour(
+                basePowerWatts, strengthPowerWatts, engageConeDegrees, holdConeDegrees, minStandoffMetres,
+                reelMetresPerSecond, maxAccelerationMetresPerSecondSquared,
+                naturalFrequencyRadiansPerSecond * TETHER_FREQUENCY_RATIO, dampingRatio, loadIntegralPerSecondCubed,
+                loadDeadbandMetres, loadLeakPerSecond, angularDampingPerSecond, torqueArmMetres, latchRampTicks,
+                fullForceRangeFraction, farForceFraction, breakRangeFactor, pushReleaseRangeFraction, strainLimit,
+                strainDecayPerTick, powerLostServedPermille, powerLostTicks, occlusionGraceTicks, viewLostTicks,
+                lineCheckIntervalTicks, lineChecksPerTick, reLatchRadiusMetres, maxLinksPerShip, maxLinksServer,
+                heatPerTickAtFullForce, heatCoolingPerTick, heatWarning, heatDamage, heatTrip, heatCeiling,
+                heatQuantum, dockApproachMetresPerSecond, dockTurnRadiansPerSecond, dockLeadMetres,
+                dockedPositionMetres, dockedAttitudeDegrees, dockedSpeedMetresPerSecond);
+    }
+
+    /**
      * How far one tick of reeling moves the commanded length at a strength.
      *
      * @param strengthPermille the emitter's strength, 0..1000
@@ -207,6 +271,15 @@ public record TractorBehaviour(
      */
     public double reelMetresPerTick(int strengthPermille) {
         return reelMetresPerSecond * TICK_SECONDS * clampPermille(strengthPermille) / 1000.0;
+    }
+
+    /**
+     * How far one tick of a DOCK approach carries the rest point.
+     *
+     * @return metres per tick
+     */
+    public double dockApproachMetresPerTick() {
+        return dockApproachMetresPerSecond * TICK_SECONDS;
     }
 
     private static int clampPermille(int permille) {

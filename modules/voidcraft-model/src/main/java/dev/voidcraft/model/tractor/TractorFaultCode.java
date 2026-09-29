@@ -10,6 +10,9 @@ package dev.voidcraft.model.tractor;
  * <p>Two codes are not faults at all — {@link #RELEASED_BY_CREW} and {@link #PUSHED_CLEAR} end a
  * link the way it was meant to end — and {@link #isFault()} says so, which is what keeps a deliberate
  * release off the {@code TRACTOR_LOST} alert.
+ *
+ * <p><b>Declaration order is wire order</b>: the journal and the Tactical readiness row carry an ordinal,
+ * so a new code is appended, never inserted.
  */
 public enum TractorFaultCode {
 
@@ -89,7 +92,16 @@ public enum TractorFaultCode {
     RELEASED_BY_CREW(false, true, false),
 
     /** A push reached its release length and let go. Not a fault. */
-    PUSHED_CLEAR(false, true, false);
+    PUSHED_CLEAR(false, true, false),
+
+    /**
+     * DOCK was asked of a ship that offers no dock point this emitter can lead a craft to: it has no
+     * hangar bay a craft can be recovered into (ADR-0081 D3). Appended, so every earlier ordinal holds.
+     */
+    NO_DOCK_POINT(true, false, true),
+
+    /** DOCK was asked for a hull that does not fit the dock point's bay (ADR-0081 D3). */
+    DOCK_UNFIT(true, false, true);
 
     private final boolean refusesEngage;
     private final boolean breaksLink;

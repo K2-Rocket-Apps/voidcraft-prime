@@ -1,0 +1,28 @@
+{
+    "blend": {
+        "func": "add",
+        "srcrgb": "srcalpha",
+        "dstrgb": "1"
+    },
+    "vertex": "voidcraft:hologram_hull",
+    "fragment": "voidcraft:hologram_hull",
+    "attributes": [
+        "Position",
+        "Color",
+        "Normal"
+    ],
+    "samplers": [
+    ],
+    "uniforms": [
+        { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "ColorModulator", "type": "float", "count": 4, "values": [ 1.0, 1.0, 1.0, 1.0 ] },
+        { "name": "FamilyLow", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "FamilyHigh", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "HoloLight", "type": "float", "count": 4, "values": [ -0.4, 0.75, 0.53, 0.35 ] },
+        { "name": "HoloShade", "type": "float", "count": 4, "values": [ 0.8, 0.12, 3.0, 0.0 ] },
+        { "name": "HoloBand", "type": "float", "count": 4, "values": [ 0.0, 1.0, 0.0, 1000000000.0 ] },
+        { "name": "HoloCut", "type": "float", "count": 4, "values": [ 0.6, 0.9, 1.0, 0.8 ] },
+        { "name": "HoloGrid", "type": "float", "count": 4, "values": [ 4.0, 0.0, 0.0, 0.0 ] }
+    ]
+}

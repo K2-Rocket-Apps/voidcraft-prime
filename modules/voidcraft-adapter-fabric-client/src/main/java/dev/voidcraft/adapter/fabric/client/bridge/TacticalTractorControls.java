@@ -13,7 +13,7 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 
 /**
- * The Tractor page's keys (Issue #276, tractor T4): six for each emitter block, created once per screen
+ * The Tractor page's keys (Issue #276, tractor T4; ADR-0081): ten for each emitter block, created once per screen
  * layout at {@link TacticalTractorPanel}'s slots and brought up to date with the page each frame.
  *
  * <p>A key sends the id {@link TacticalTractorButtons} pins for its slot and kind — nothing else, never a

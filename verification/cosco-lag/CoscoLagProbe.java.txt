@@ -1,0 +1,963 @@
+package dev.voidcraft.adapter.fabric.client.cosco;
+
+import dev.voidcraft.adapter.fabric.client.scenario.ScenarioPickerScreen;
+import dev.voidcraft.adapter.fabric.devcommand.ScenarioPickerMenu;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBdc;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness: where the frames go on the USS Cosco. It lives in
+ * {@code verification/cosco-lag/} as a {@code .java.txt}; {@code capture.sh} copies it in for one run
+ * and takes it out again. It is built from {@code verification/uss-cosco/CoscoTour.java.txt}'s
+ * mechanics (picker, build wait, briefing places, hull lookup).
+ *
+ * <p>It builds her from the picker, then acts as the owner did when the client fell from 300 fps to 9:
+ * it stands on her main bridge at the turbolift, walks to the Tactical console with the movement keys,
+ * stands there, walks back and in again; it flies her ahead with the player at the console and astern
+ * with the player in a corridor far from either bridge. Every frame's duration is recorded from the HUD
+ * pass; each phase logs {@code FRAMES} (count, fps, p50/p95/p99/max, frames over 50 and 100 ms, the
+ * integrated server's average tick) and every frame of 100 ms or more logs a {@code HITCH} with its
+ * wall-clock time, so a Java Flight Recording taken alongside can be sliced to it.
+ */
+public final class CoscoLagProbe {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/cosco-lag");
+    private static final String TAG = "LAGPROBE";
+    private static final String WORLD = "cosco-lag";
+
+    private static final Pattern ARENA = Pattern.compile("Arena: x=(-?\\d+) y=(-?\\d+) z=(-?\\d+)");
+    private static final Pattern SHIP_KEY = Pattern.compile("ship (\\d+) to /voidcraftdev");
+    /** A signed decimal, and never a sentence's closing full stop after it. */
+    private static final String NUM = "(-?\\d+(?:\\.\\d+)?)";
+    private static final Pattern PLACE = Pattern.compile("(bridge|battle bridge|engineering|shuttle bay|corridor"
+            + "|turbolift) at " + NUM + " " + NUM + " " + NUM);
+    private static final Pattern CONSOLE = Pattern.compile("tactical console " + NUM + " " + NUM + " " + NUM
+            + " from " + NUM + " " + NUM + " " + NUM);
+
+    /** How long she may take to become the player's: a live build of a million blocks takes minutes. */
+    private static final int BUILD_TICKS = 20 * 60 * 40;
+
+    /** A frame to take a number of ticks after a beat that contains some text. */
+    private record Cue(String needle, String name, int delay) {
+    }
+
+    private record Pending(String name, int at) {
+    }
+
+    /**
+     * One step of the tour: {@code run} is called every tick until it answers true, or until
+     * {@code maxTicks} have passed, which is logged as a TIMEOUT and the tour moves on.
+     */
+    private record Step(String name, int maxTicks, Predicate<Minecraft> run) {
+    }
+
+    private static final List<Cue> CUES = List.of(
+            new Cue("USS Cosco planned", "build-planned", 20),
+            new Cue("USS Cosco built:", "build-streamed", 40),
+            new Cue("USS Cosco settled", "build-settled", 20),
+            new Cue("interior doors open and automatic", "build-doors-open", 20));
+
+    private enum Phase { TITLE, JOIN, RUN, DONE }
+
+    private static final List<String> CHAT = new ArrayList<>();
+    private static final List<Pending> PENDING = new ArrayList<>();
+    private static final List<Step> STEPS = new ArrayList<>();
+    private static final Map<String, Vector3d> PLACES = new LinkedHashMap<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int ticks;
+    private static int read;
+    private static int shots;
+    private static int step;
+    private static int stepStart;
+    private static boolean stepEntered;
+    private static boolean failed;
+
+    private static Vector3d arena;
+    private static long shipKey = -1;
+    private static long vsId = -1;
+    private static Vector3d comInShip;
+    private static Vector3d console;
+    private static Vector3d consoleFrom;
+    private static int launchedAt = -1;
+    private static long launchedNanos;
+
+    /** Where the camera is, and where it is going, in spectator mode. */
+    private static Vector3d camera;
+    private static Vector3d cameraMark;
+    private static Vector3d cameraLook;
+    private static boolean chase;
+
+    /** Her state when a maneuver began. */
+    private static State flightStart;
+
+    private CoscoLagProbe() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(CoscoLagProbe::tick);
+        net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register((graphics, delta) -> frame());
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (overlay) {
+                return;
+            }
+            for (String line : message.getString().split("\\n")) {
+                synchronized (CHAT) {
+                    CHAT.add(line);
+                }
+                LOGGER.info("{} chat: {}", TAG, line);
+            }
+        });
+        plan();
+    }
+
+    // ------------------------------------------------------------------ the plan
+
+    private static void plan() {
+        // 1. The Cosco, launched from the picker exactly as the tour does it.
+        STEPS.add(new Step("picker-open", 400, client -> {
+            if (!entered()) {
+                command(client, "voidcraftdev scenario sandbox");
+                return false;
+            }
+            return client.screen instanceof ScenarioPickerScreen;
+        }));
+        STEPS.add(new Step("picker-launch", 40, client -> {
+            if (!(client.screen instanceof ScenarioPickerScreen screen)) {
+                log("PICKER launch: the picker is not open ({})", screenName(client));
+                return true;
+            }
+            for (var child : screen.children()) {
+                if (child instanceof Button button && "screen.voidcraft.scenario_picker.launch".equals(labelKey(button))) {
+                    button.onPress();
+                    launchedAt = ticks;
+                    launchedNanos = System.nanoTime();
+                    return true;
+                }
+            }
+            log("PICKER launch: no Launch key on the picker");
+            return true;
+        }));
+        STEPS.add(new Step("build", BUILD_TICKS, client -> {
+            if (seen("FAILED at").isPresent()) {
+                log("BUILD FAILED {}", seen("FAILED at").get());
+                failed = true;
+                return true;
+            }
+            if (seen("The USS Cosco is yours").isEmpty() || !seenAll("Tour: ")) {
+                return false;
+            }
+            log("BUILD RUNNING after {} s shipKey={} console={} from={}", num((System.nanoTime() - launchedNanos) / 1e9),
+                    shipKey, console == null ? "?" : fmt(console), consoleFrom == null ? "?" : fmt(consoleFrom));
+            return true;
+        }));
+        STEPS.add(new Step("find-ship", 400, CoscoLagProbe::findShip));
+        act("ticker-census-built", 5, client -> tickerCensus(client, "built"));
+        act("creative", 20, client -> {
+            fix(null, null);
+            command(client, "gamemode creative");
+        });
+
+        // 2. On her main bridge: stand at the turbolift, walk to the Tactical console, stand, walk back.
+        STEPS.add(new Step("stand-turbolift", 300, client -> {
+            if (!entered()) {
+                Vector3d lift = PLACES.get("turbolift");
+                if (lift == null || consoleFrom == null) {
+                    log("STAND no turbolift or console in the briefing");
+                    failed = true;
+                    return true;
+                }
+                client.player.getAbilities().flying = false;
+                client.player.onUpdateAbilities();
+                tp(client, lift, new Vector3d(consoleFrom).add(0, 1.62, 0));
+            }
+            return elapsed() >= 300;
+        }));
+        measure("still-turbolift", 200);
+        walk("walk-to-console", () -> consoleFrom, 400);
+        measure("still-console", 200);
+        walk("walk-to-turbolift", () -> PLACES.get("turbolift"), 400);
+        walk("walk-to-console-again", () -> consoleFrom, 400);
+
+        // 3. Flying, with the player standing at the console, then in a corridor far from any bridge.
+        fly("fly-forward-bridge", "forward", 200);
+        act("estop-bridge", 5, client -> command(client, "voidcraftdev helm " + shipKey + " estop"));
+        measure("after-estop-bridge", 200);
+        STEPS.add(new Step("stand-corridor", 200, client -> {
+            if (!entered()) {
+                stand(client, "corridor");
+                client.player.getAbilities().flying = false;
+                client.player.onUpdateAbilities();
+            }
+            return elapsed() >= 200;
+        }));
+        measure("still-corridor", 200);
+        fly("fly-back-corridor", "back", 200);
+        act("estop-corridor", 5, client -> command(client, "voidcraftdev helm " + shipKey + " estop"));
+        measure("after-estop-corridor", 200);
+
+        act("ticker-census-end", 5, client -> tickerCensus(client, "end"));
+
+        // 4. Stop.
+        STEPS.add(new Step("stop", 2_400, client -> {
+            if (!entered()) {
+                command(client, "voidcraftdev scenario stop");
+                return false;
+            }
+            return seen("Cleanup complete").isPresent() || seen("could not be given back").isPresent();
+        }));
+    }
+
+
+    // ------------------------------------------------------------------ block-entity ticker census
+
+    /** Logs what the client and server levels' block-entity ticker lists hold (verification/ticker-audit). */
+    private static void tickerCensus(Minecraft client, String when) {
+        try {
+            log("TICKERS client {} {}", when, census(client.level));
+            var server = client.getSingleplayerServer();
+            if (server != null) {
+                java.util.concurrent.CompletableFuture<String> onServer = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                    try {
+                        return census(server.overworld());
+                    } catch (ReflectiveOperationException broken) {
+                        return broken.toString();
+                    }
+                }, server);
+                log("TICKERS server {} {}", when, onServer.get(20, java.util.concurrent.TimeUnit.SECONDS));
+            }
+        } catch (Exception broken) {
+            LOGGER.error("{} ticker census failed", TAG, broken);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String census(net.minecraft.world.level.Level level) throws ReflectiveOperationException {
+        java.lang.reflect.Field tickersField = net.minecraft.world.level.Level.class.getDeclaredField("blockEntityTickers");
+        tickersField.setAccessible(true);
+        java.lang.reflect.Field pendingField = net.minecraft.world.level.Level.class.getDeclaredField("pendingBlockEntityTickers");
+        pendingField.setAccessible(true);
+        List<net.minecraft.world.level.block.entity.TickingBlockEntity> tickers = new ArrayList<>((List<net.minecraft.world.level.block.entity.TickingBlockEntity>) tickersField.get(level));
+        int pending = ((List<net.minecraft.world.level.block.entity.TickingBlockEntity>) pendingField.get(level)).size();
+        Map<String, Integer> counts = new java.util.TreeMap<>();
+        List<String> samples = new ArrayList<>();
+        for (net.minecraft.world.level.block.entity.TickingBlockEntity ticker : tickers) {
+            net.minecraft.world.level.block.entity.TickingBlockEntity inner = ticker;
+            if (inner.getClass().getSimpleName().contains("Rebindable")) {
+                java.lang.reflect.Field innerField = inner.getClass().getDeclaredField("ticker");
+                innerField.setAccessible(true);
+                inner = (net.minecraft.world.level.block.entity.TickingBlockEntity) innerField.get(inner);
+            }
+            String chunkLevel = "-";
+            String entityLevel = "-";
+            if (inner.getClass().getSimpleName().contains("BoundTicking")) {
+                net.minecraft.world.level.chunk.LevelChunk chunk = null;
+                for (java.lang.reflect.Field candidate : inner.getClass().getDeclaredFields()) {
+                    if (net.minecraft.world.level.chunk.LevelChunk.class.isAssignableFrom(candidate.getType())) {
+                        candidate.setAccessible(true);
+                        chunk = (net.minecraft.world.level.chunk.LevelChunk) candidate.get(inner);
+                    }
+                }
+                chunkLevel = chunk == null ? "no-chunk-field" : chunk.getLevel() == null ? "null"
+                        : chunk.getLevel().getClass().getSimpleName();
+                java.lang.reflect.Field entityField = inner.getClass().getDeclaredField("blockEntity");
+                entityField.setAccessible(true);
+                net.minecraft.world.level.block.entity.BlockEntity entity = (net.minecraft.world.level.block.entity.BlockEntity) entityField.get(inner);
+                entityLevel = entity.getLevel() == null ? "null" : entity.getLevel().getClass().getSimpleName();
+            }
+            String key = ticker.getType() + " inner=" + inner.getClass().getSimpleName() + " chunkLevel=" + chunkLevel
+                    + " entityLevel=" + entityLevel;
+            counts.merge(key, 1, Integer::sum);
+            if (samples.size() < 4 && !chunkLevel.equals("-") && !chunkLevel.equals(level.getClass().getSimpleName())) {
+                samples.add(ticker.getType() + "@" + ticker.getPos());
+            }
+        }
+        return "level=" + level.getClass().getSimpleName() + " list@" + Integer.toHexString(System.identityHashCode(tickersField.get(level))) + " tickers=" + tickers.size() + " pending=" + pending
+                + " byKind=" + counts + " foreignSamples=" + samples;
+    }
+    // ------------------------------------------------------------------ frame timing
+
+    private static final Object FRAMES_LOCK = new Object();
+    private static String phaseName = "setup";
+    private static long lastFrameNanos;
+    private static final float[] FRAME_MS = new float[200_000];
+    private static int frameCount;
+    private static int fpsLogTick;
+
+    /** Called once a frame, from the HUD pass. */
+    private static void frame() {
+        long now = System.nanoTime();
+        if (lastFrameNanos != 0) {
+            float ms = (now - lastFrameNanos) / 1e6f;
+            synchronized (FRAMES_LOCK) {
+                if (frameCount < FRAME_MS.length) {
+                    FRAME_MS[frameCount++] = ms;
+                }
+            }
+            if (ms >= 100f) {
+                Minecraft client = Minecraft.getInstance();
+                log("HITCH phase={} ms={} epochMs={} pos={} screen={}", phaseName, num(ms), System.currentTimeMillis(),
+                        client.player == null ? "?" : fmt(new Vector3d(client.player.getX(), client.player.getY(),
+                                client.player.getZ())), screenName(client));
+            }
+        }
+        lastFrameNanos = now;
+    }
+
+    private static void beginPhase(String name) {
+        synchronized (FRAMES_LOCK) {
+            frameCount = 0;
+        }
+        phaseName = name;
+        log("PHASE-BEGIN {} epochMs={}", name, System.currentTimeMillis());
+    }
+
+    private static void endPhase() {
+        float[] copy;
+        synchronized (FRAMES_LOCK) {
+            copy = java.util.Arrays.copyOf(FRAME_MS, frameCount);
+        }
+        java.util.Arrays.sort(copy);
+        double total = 0;
+        for (float ms : copy) {
+            total += ms;
+        }
+        int n = copy.length;
+        var server = Minecraft.getInstance().getSingleplayerServer();
+        log("FRAMES phase={} n={} fps={} p50={} p95={} p99={} max={} over50={} over100={} serverMspt={} epochMs={}",
+                phaseName, n, n == 0 ? "0" : num(n * 1000.0 / total), pct(copy, 0.50), pct(copy, 0.95), pct(copy, 0.99),
+                n == 0 ? "0" : num(copy[n - 1]), count(copy, 50f), count(copy, 100f),
+                server == null ? "?" : num(server.getAverageTickTime()), System.currentTimeMillis());
+        phaseName = "between";
+    }
+
+    private static String pct(float[] sorted, double p) {
+        return sorted.length == 0 ? "0" : num(sorted[Math.min(sorted.length - 1, (int) Math.floor(p * sorted.length))]);
+    }
+
+    private static int count(float[] sorted, float over) {
+        int c = 0;
+        for (float ms : sorted) {
+            if (ms >= over) {
+                c++;
+            }
+        }
+        return c;
+    }
+
+    /** Stands still and times every frame. */
+    private static void measure(String name, int ticksLong) {
+        STEPS.add(new Step(name, ticksLong + 1, client -> {
+            if (!entered()) {
+                beginPhase(name);
+            }
+            if (elapsed() >= ticksLong) {
+                endPhase();
+                return true;
+            }
+            return false;
+        }));
+    }
+
+    /** Walks to a place with the movement keys, as a player would, timing every frame. */
+    private static void walk(String name, java.util.function.Supplier<Vector3d> target, int maxTicks) {
+        STEPS.add(new Step(name, maxTicks + 1, client -> {
+            if (!entered()) {
+                beginPhase(name);
+            }
+            Vector3d to = target.get();
+            double dx = to.x - client.player.getX();
+            double dz = to.z - client.player.getZ();
+            double distance = Math.sqrt(dx * dx + dz * dz);
+            if (distance < 1.2 || elapsed() >= maxTicks - 1) {
+                client.options.keyUp.setDown(false);
+                client.options.keyJump.setDown(false);
+                log("WALK {} ended {} m short after {} ticks", name, num(distance), elapsed());
+                endPhase();
+                return true;
+            }
+            client.player.setYRot((float) Math.toDegrees(Math.atan2(-dx, dz)));
+            client.options.keyUp.setDown(true);
+            client.options.keyJump.setDown(elapsed() % 40 == 39);
+            if (elapsed() % 20 == 0) {
+                log("WALK {} distance={} fps={}", name, num(distance), client.getFps());
+            }
+            return false;
+        }));
+    }
+
+    /** Holds a Helm maneuver, timing every frame. */
+    private static void fly(String name, String maneuver, int hold) {
+        STEPS.add(new Step(name, hold + 1, client -> {
+            if (!entered()) {
+                beginPhase(name);
+                command(client, "voidcraftdev helm " + shipKey + " " + maneuver);
+            }
+            if (elapsed() % 20 == 0) {
+                log("FLY {} fps={} state={}", name, client.getFps(), state(client).map(Object::toString).orElse("not drawn"));
+            }
+            if (elapsed() >= hold) {
+                endPhase();
+                return true;
+            }
+            return false;
+        }));
+    }
+
+    private static int mark;
+
+    /** A step that does one thing and then waits. */
+    private static void act(String name, int wait, Consumer<Minecraft> action) {
+        STEPS.add(new Step(name, wait + 1, client -> {
+            if (!entered()) {
+                action.accept(client);
+            }
+            return elapsed() >= wait;
+        }));
+    }
+
+    /** Three steps: the HUD off, the frame, the HUD back on. */
+    private static void shot(String name) {
+        act("hud-off-" + name, 5, client -> client.options.hideGui = true);
+        act(name, 5, client -> grab(client, name));
+        act("hud-on-" + name, 5, client -> client.options.hideGui = false);
+    }
+
+    /** A still camera outside her, set in her own frame from the centre of her world box, then a frame. */
+    private static void exterior(String name, double alongBow, double alongPort, double alongUp) {
+        STEPS.add(new Step("camera-" + name, 120, client -> {
+            if (!entered()) {
+                Optional<State> state = state(client);
+                Optional<AABBdc> box = worldBox(client);
+                if (state.isEmpty() || box.isEmpty()) {
+                    log("SHOT {} skipped: she is not drawn", name);
+                    return true;
+                }
+                Vector3d centre = centre(box.get());
+                double length = Math.max(box.get().maxX() - box.get().minX(), box.get().maxZ() - box.get().minZ());
+                Vector3d eye = new Vector3d(centre).fma(alongBow * 0.62 * length, state.get().bow)
+                        .fma(alongPort * 0.62 * length, state.get().port).fma(alongUp * 0.62 * length, state.get().up);
+                fix(eye, centre);
+                log("CAMERA {} eye={} look={} distance={}", name, fmt(eye), fmt(centre), num(eye.distance(centre)));
+            }
+            return elapsed() >= 90;
+        }));
+        shot("outside-" + name);
+    }
+
+    /** One maneuver held, then All Stop, with her state logged at its start and at its end. */
+    private static void maneuver(String name, int hold, int settle) {
+        STEPS.add(new Step("fly-" + name, hold + 5, client -> {
+            if (!entered()) {
+                chase = true;
+                flightStart = state(client).orElse(null);
+                log("FLY {} start {}", name, flightStart == null ? "not drawn" : flightStart);
+                command(client, "voidcraftdev helm " + shipKey + " " + name);
+            }
+            if (elapsed() == hold / 2) {
+                grab(client, "fly-" + name);
+            }
+            if (elapsed() < hold) {
+                return false;
+            }
+            Optional<State> end = state(client);
+            if (flightStart == null || end.isEmpty()) {
+                log("FLY {} end not drawn", name);
+                return true;
+            }
+            State a = flightStart;
+            State b = end.get();
+            Vector3d moved = new Vector3d(b.com).sub(a.com);
+            log("FLY {} end {} held={} moved={} alongBow={} alongPort={} alongUp={} yaw={}->{} pitch={}->{}"
+                            + " roll={}->{}", name, b, hold, num(moved.length()), num(moved.dot(a.bow)),
+                    num(moved.dot(a.port)), num(moved.y), num(a.yaw()), num(b.yaw()), num(a.pitch()), num(b.pitch()),
+                    num(a.roll()), num(b.roll()));
+            return true;
+        }));
+        // Emergency Stop, not All Stop: All Stop only centres the stick, and a capital hull, which flies
+        // without Valkyrien Skies' drag (ADR-0082), would coast on into the next maneuver's measurement.
+        act("stop-after-" + name, settle, client -> command(client, "voidcraftdev helm " + shipKey + " estop"));
+        // The server's own account of the flight chain, so a maneuver that moves nothing says why.
+        act("inspect-after-" + name, 20, client -> command(client, "voidcraftdev inspect flight " + shipKey));
+    }
+
+    // ------------------------------------------------------------------ the tick
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case RUN -> {
+                if (client.player != null && client.level != null) {
+                    ticks++;
+                    run(client);
+                }
+            }
+            case DONE -> { }
+        }
+    }
+
+    private static void run(Minecraft client) {
+        for (String line : newChat()) {
+            beat(client, line);
+        }
+        for (Pending pending : List.copyOf(PENDING)) {
+            if (ticks >= pending.at()) {
+                PENDING.remove(pending);
+                grab(client, pending.name());
+            }
+        }
+        placeCamera(client);
+        if (step >= STEPS.size()) {
+            log("{} {} shots", failed ? "FAILED" : "DONE", shots);
+            phase = Phase.DONE;
+            return;
+        }
+        Step current = STEPS.get(step);
+        boolean done;
+        try {
+            done = current.run().test(client);
+        } catch (RuntimeException broken) {
+            LOGGER.error("{} step {} threw", TAG, current.name(), broken);
+            log("STEP {} threw {}", current.name(), broken.toString());
+            done = true;
+        }
+        stepEntered = true;
+        if (!done && ticks - stepStart >= current.maxTicks()) {
+            log("TIMEOUT step {} after {} ticks", current.name(), ticks - stepStart);
+            done = true;
+        }
+        if (done) {
+            step++;
+            stepStart = ticks;
+            stepEntered = false;
+        }
+    }
+
+    private static boolean entered() {
+        return stepEntered;
+    }
+
+    private static int elapsed() {
+        return ticks - stepStart;
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        log("creating a superflat creative world");
+        client.createWorldOpenFlows().createFreshLevel(WORLD,
+                new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(279L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set 1000");
+        command(client, "tp @s 0 -60 0 0 0");
+        phase = Phase.RUN;
+        waitTicks = 60;
+    }
+
+    // ------------------------------------------------------------------ what the scenario says
+
+    private static void beat(Minecraft client, String line) {
+        Matcher arenaLine = ARENA.matcher(line);
+        if (arenaLine.find() && arena == null) {
+            arena = new Vector3d(Double.parseDouble(arenaLine.group(1)), Double.parseDouble(arenaLine.group(2)),
+                    Double.parseDouble(arenaLine.group(3)));
+            log("ARENA {}", fmt(arena));
+            command(client, "gamemode spectator");
+            // Off her port side and a little forward, high enough to see the saucer stream in.
+            fix(new Vector3d(arena).add(400, 170, 110), new Vector3d(arena).add(0, 70, 90));
+        }
+        Matcher key = SHIP_KEY.matcher(line);
+        if (key.find()) {
+            shipKey = Long.parseLong(key.group(1));
+        }
+        if (line.startsWith("Tour: ") || line.contains(" Tour: ")) {
+            Matcher place = PLACE.matcher(line);
+            while (place.find()) {
+                PLACES.putIfAbsent(place.group(1), new Vector3d(Double.parseDouble(place.group(2)),
+                        Double.parseDouble(place.group(3)), Double.parseDouble(place.group(4))));
+            }
+            Matcher tactical = CONSOLE.matcher(line);
+            if (tactical.find()) {
+                console = new Vector3d(Double.parseDouble(tactical.group(1)), Double.parseDouble(tactical.group(2)),
+                        Double.parseDouble(tactical.group(3)));
+                consoleFrom = new Vector3d(Double.parseDouble(tactical.group(4)),
+                        Double.parseDouble(tactical.group(5)), Double.parseDouble(tactical.group(6)));
+            }
+        }
+        for (String progress : List.of("Your ship: ", "USS Cosco planned", "USS Cosco built:", "USS Cosco settled",
+                "interior doors open", "The USS Cosco is yours", "FAILED at")) {
+            if (line.contains(progress) && launchedAt >= 0) {
+                log("BUILD beat t={} s: {}", num((System.nanoTime() - launchedNanos) / 1e9), line);
+            }
+        }
+        for (Cue cue : CUES) {
+            if (line.contains(cue.needle())) {
+                PENDING.add(new Pending(cue.name(), ticks + cue.delay()));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ her hull on this client
+
+    /** What this client draws: her centre of mass and her own axes in the world. */
+    private record State(Vector3d com, Vector3d bow, Vector3d port, Vector3d up) {
+
+        double yaw() {
+            return Math.toDegrees(Math.atan2(-bow.x, bow.z));
+        }
+
+        double pitch() {
+            return Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, bow.y))));
+        }
+
+        double roll() {
+            return Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, port.y))));
+        }
+
+        @Override
+        public String toString() {
+            return "com=" + fmt(com) + " bow=" + fmt(bow) + " up=" + fmt(up) + " yaw=" + num(yaw()) + " pitch="
+                    + num(pitch()) + " roll=" + num(roll());
+        }
+    }
+
+    private static boolean findShip(Minecraft client) {
+        Vector3d bridge = PLACES.get("bridge");
+        if (bridge == null) {
+            log("SHIP no bridge in the briefing");
+            failed = true;
+            return true;
+        }
+        Ship best = null;
+        double bestVolume = -1;
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level, box(bridge, 40))) {
+            AABBdc world = ship.getWorldAABB();
+            double volume = (world.maxX() - world.minX()) * (world.maxY() - world.minY()) * (world.maxZ() - world.minZ());
+            if (volume > bestVolume) {
+                best = ship;
+                bestVolume = volume;
+            }
+        }
+        if (best == null) {
+            return false;
+        }
+        vsId = best.getId();
+        comInShip = new Vector3d(best.getTransform().getPositionInShip());
+        AABBdc world = best.getWorldAABB();
+        log("SHIP vs={} key={} worldBox=({} x {} x {}) {}", vsId, shipKey, num(world.maxX() - world.minX()),
+                num(world.maxY() - world.minY()), num(world.maxZ() - world.minZ()),
+                state(client).map(State::toString).orElse("not drawn"));
+        return true;
+    }
+
+    private static Optional<State> state(Minecraft client) {
+        if (vsId < 0 || comInShip == null) {
+            return Optional.empty();
+        }
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, vsId);
+        return transform.map(m -> new State(m.transformPosition(new Vector3d(comInShip)),
+                m.transformDirection(new Vector3d(0, 0, 1)).normalize(),
+                m.transformDirection(new Vector3d(1, 0, 0)).normalize(),
+                m.transformDirection(new Vector3d(0, 1, 0)).normalize()));
+    }
+
+    private static Optional<AABBdc> worldBox(Minecraft client) {
+        Ship ship = vsId < 0 ? null : ValkyrienSkies.getShipById(client.level, vsId);
+        return ship == null ? Optional.empty() : Optional.of(ship.getWorldAABB());
+    }
+
+    private static Vector3d centre(AABBdc box) {
+        return new Vector3d((box.minX() + box.maxX()) / 2, (box.minY() + box.maxY()) / 2, (box.minZ() + box.maxZ()) / 2);
+    }
+
+    // ------------------------------------------------------------------ the camera and the player
+
+    /** A still spectator camera (both null: the camera is released). */
+    private static void fix(Vector3d eye, Vector3d look) {
+        cameraMark = eye;
+        cameraLook = look;
+        camera = eye == null ? null : new Vector3d(eye);
+    }
+
+    private static void placeCamera(Minecraft client) {
+        if (chase) {
+            Optional<State> state = state(client);
+            if (state.isEmpty()) {
+                return;
+            }
+            State s = state.get();
+            Vector3d bow = flightStart == null ? s.bow : flightStart.bow;
+            Vector3d port = flightStart == null ? s.port : flightStart.port;
+            // Astern, to port and above, near enough that her 523 m fill the frame.
+            Vector3d mark = new Vector3d(s.com).fma(-330, bow).fma(140, port).add(0, 120, 0);
+            if (camera == null || camera.distance(mark) > 200) {
+                camera = new Vector3d(mark);
+            } else {
+                camera.lerp(mark, 0.08);
+            }
+            cameraLook = s.com;
+        } else if (cameraMark == null || cameraLook == null) {
+            return;
+        }
+        if (camera == null) {
+            return;
+        }
+        client.player.setPos(camera.x, camera.y, camera.z);
+        client.player.setDeltaMovement(Vec3.ZERO);
+        double eye = camera.y + client.player.getEyeHeight();
+        double dx = cameraLook.x - camera.x;
+        double dy = cameraLook.y - eye;
+        double dz = cameraLook.z - camera.z;
+        double horizontal = Math.sqrt(dx * dx + dz * dz);
+        client.player.setYRot((float) Math.toDegrees(Math.atan2(-dx, dz)));
+        client.player.setXRot((float) -Math.toDegrees(Math.atan2(dy, horizontal)));
+    }
+
+    /** Stands where the briefing says, flying so nothing moves the player, facing her bow. */
+    private static void stand(Minecraft client, String place) {
+        Vector3d feet = PLACES.get(place);
+        if (feet == null) {
+            log("STAND {} not in the briefing", place);
+            return;
+        }
+        client.player.getAbilities().flying = true;
+        client.player.onUpdateAbilities();
+        Vector3d bow = state(client).map(s -> s.bow).orElse(new Vector3d(0, 0, 1));
+        tp(client, feet, new Vector3d(feet).fma(20, bow).add(0, 1.62, 0));
+        log("STAND {} at {}", place, fmt(feet));
+    }
+
+    private static void tp(Minecraft client, Vector3d feet, Vector3d look) {
+        double dx = look.x - feet.x;
+        double dy = look.y - (feet.y + 1.62);
+        double dz = look.z - feet.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", feet.x, feet.y, feet.z, yaw,
+                pitch));
+    }
+
+    /** Right-clicks the Tactical console the briefing names, on the face toward the player. */
+    private static void useConsole(Minecraft client) {
+        Optional<BlockPos> found = Optional.empty();
+        long ship = -1;
+        for (Ship candidate : ValkyrienSkies.getShipsIntersecting(client.level, box(console, 16))) {
+            Vector3d inShip = candidate.getWorldToShip().transformPosition(new Vector3d(console));
+            BlockPos centre = BlockPos.containing(inShip.x, inShip.y, inShip.z);
+            for (BlockPos pos : BlockPos.betweenClosed(centre.offset(-2, -2, -2), centre.offset(2, 2, 2))) {
+                if ("voidcraft:tactical_console".equals(blockId(client, pos))) {
+                    found = Optional.of(pos.immutable());
+                    ship = candidate.getId();
+                    break;
+                }
+            }
+            if (found.isPresent()) {
+                break;
+            }
+        }
+        if (found.isEmpty()) {
+            log("TACTICAL no voidcraft:tactical_console within 2 cells of {}", fmt(console));
+            return;
+        }
+        BlockPos pos = found.get();
+        Ship carrier = ValkyrienSkies.getShipById(client.level, ship);
+        Vector3d eye = carrier.getWorldToShip().transformPosition(new Vector3d(client.player.getX(),
+                client.player.getEyeY(), client.player.getZ()));
+        double dx = eye.x - (pos.getX() + 0.5);
+        double dz = eye.z - (pos.getZ() + 0.5);
+        Direction face = Math.abs(dx) >= Math.abs(dz) ? (dx >= 0 ? Direction.EAST : Direction.WEST)
+                : (dz >= 0 ? Direction.SOUTH : Direction.NORTH);
+        Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+        InteractionResult result = client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND,
+                new BlockHitResult(hit, face, pos, false));
+        client.player.swing(InteractionHand.MAIN_HAND);
+        log("TACTICAL use {} face={} -> {} screen={}", pos.toShortString(), face, result, screenName(client));
+    }
+
+    /** Presses the Tactical view selector, as the mouse would, and logs what it named before and after. */
+    private static void selector(Minecraft client) {
+        Optional<Button> key = pageSelector(client);
+        if (key.isEmpty()) {
+            log("SELECTOR not found on {}", screenName(client));
+            return;
+        }
+        String before = labelKey(key.get());
+        key.get().onPress();
+        log("SELECTOR pressed {} now {}", before, pageSelector(client).map(CoscoLagProbe::labelKey).orElse("gone"));
+    }
+
+    private static Optional<Button> pageSelector(Minecraft client) {
+        if (client.screen == null) {
+            return Optional.empty();
+        }
+        for (var child : client.screen.children()) {
+            if (child instanceof Button button && button.visible
+                    && labelKey(button).startsWith("voidcraft.tactical.page.")) {
+                return Optional.of(button);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static void keyState(Minecraft client, String labelKey) {
+        boolean any = false;
+        if (client.screen != null) {
+            for (var child : client.screen.children()) {
+                if (child instanceof Button button && labelKey.equals(labelKey(button))) {
+                    log("KEY {} visible={} active={}", labelKey, button.visible, button.active);
+                    any = true;
+                }
+            }
+        }
+        if (!any) {
+            log("KEY {} not on screen {}", labelKey, screenName(client));
+        }
+    }
+
+    private static String labelKey(Button button) {
+        return button.getMessage().getContents() instanceof TranslatableContents translatable
+                ? translatable.getKey() : button.getMessage().getString();
+    }
+
+    // ------------------------------------------------------------------ plumbing
+
+    private static List<String> newChat() {
+        synchronized (CHAT) {
+            List<String> fresh = new ArrayList<>(CHAT.subList(read, CHAT.size()));
+            read = CHAT.size();
+            return fresh;
+        }
+    }
+
+    private static int chatSize() {
+        synchronized (CHAT) {
+            return CHAT.size();
+        }
+    }
+
+    private static List<String> chatSince(int from) {
+        synchronized (CHAT) {
+            return new ArrayList<>(CHAT.subList(Math.min(from, CHAT.size()), CHAT.size()));
+        }
+    }
+
+    private static Optional<String> seen(String needle) {
+        synchronized (CHAT) {
+            return CHAT.stream().filter(line -> line.contains(needle)).findFirst();
+        }
+    }
+
+    private static boolean seenAll(String needle) {
+        return seen(needle).isPresent();
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+            log("command /{}", command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        String file = String.format(Locale.ROOT, "%02d-%s", ++shots, name);
+        Screenshot.grab(client.gameDirectory, file + ".png", client.getMainRenderTarget(), message -> { });
+        log("shot {} screen={}", file, screenName(client));
+    }
+
+    private static String screenName(Minecraft client) {
+        return client.screen == null ? "none" : client.screen.getClass().getSimpleName();
+    }
+
+    private static AABBd box(Vector3dc at, double half) {
+        return new AABBd(at.x() - half, at.y() - half, at.z() - half, at.x() + half, at.y() + half, at.z() + half);
+    }
+
+    private static String blockId(Minecraft client, BlockPos pos) {
+        return BuiltInRegistries.BLOCK.getKey(client.level.getBlockState(pos).getBlock()).toString();
+    }
+
+    private static void log(String format, Object... args) {
+        LOGGER.info(TAG + " " + format, args);
+    }
+
+    private static String fmt(Vector3dc v) {
+        return String.format(Locale.ROOT, "(%.2f, %.2f, %.2f)", v.x(), v.y(), v.z());
+    }
+
+    private static String num(double value) {
+        return Double.isNaN(value) ? "?" : String.format(Locale.ROOT, "%.2f", value);
+    }
+}

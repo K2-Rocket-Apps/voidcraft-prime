@@ -169,9 +169,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1` for `scripts/gate-failure-experiments.sh` to prove it fails on
   a seeded defect. See [`docs/dev-commands.md`](docs/dev-commands.md) ("Firing at a hull on a live
   server") and [ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md).
-- `/voidcraftdev tractor <ship> <emitter> <hold|pull|push|release> [boresight|designated]` (and
-  `... strength <permille>`) commands a tractor emitter through the same Tactical station pipeline
-  and server seat as `fire`; `/voidcraftdev inspect tractor <ship>` (permissioned, like `inspect
+- `/voidcraftdev tractor <ship> <emitter> <hold|pull|push|release|tow|dock> [boresight|designated]`
+  (and `... strength <permille>`, `... length <metres>`) commands a tractor emitter through the same
+  Tactical station pipeline and server seat as `fire`; `/voidcraftdev inspect tractor <ship>` (permissioned, like `inspect
   lock`) shows each emitter's link, strain, power, heat and last fault by name, and `inspect flight`'s
   line **4b** is the tractor wrench folded into that ship's one actuator frame.
   `scripts/block-built-tractor-smoke.sh` places an emitter on one of two hand-built hulls and
@@ -186,6 +186,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `verification/tow-tour/capture.sh` films the same scenario from a real client whose camera follows
   each beat, and asserts the reel-in, tow and push from where the client draws the hulls. It passed
   live on 2026-09-28 (21/21).
+  Issue #289 ([ADR-0081](docs/decisions/0081-tractor-classes-tow-and-dock.md)) adds light and capital
+  emitters, TOW (a one-sided tether at the crew's tow length) and DOCK (to a hangar bay's dock cell,
+  which `HangarService` names), and `/voidcraftdev scenario capture`. In it the Endeavour's capital beam
+  catches a running corvette, she turns round and carries it off on a 60 m tether, and the Tender's bay
+  beam docks and recovers her shuttle. `CaptureScenarioIntegrationTest` runs it in process (1.0, 0.25x and
+  a restart). It has not been run live yet; its chat beats are listed in
+  [`docs/quick-combat-scenarios.md`](docs/quick-combat-scenarios.md) ("Capture").
 - `scripts/combat-scenario-smoke.sh` fights Issue #171's whole two-ship engagement on one dedicated
   server with one real development client under Xvfb, and records it to video. The player is put
   aboard with `/tp`. The client then flies the Helm and locks, fires and launches from the Tactical
@@ -214,6 +221,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `scripts/combat-scenarios-live.sh <name> [--stop-restart]` is its live check against a real
   dedicated server and client; the in-process half is `DogfightScenarioIntegrationTest` and its two
   siblings, which run on every build.
+- `/voidcraftdev ship spawn <endeavour|drone> [x y z]` builds a whole Endeavour (or the target drone)
+  beside the player without starting, stopping or touching a running scenario or any ship it holds;
+  `ship spawned` lists them and `ship despawn <number|all>` takes one away with its pad and chunks.
+  `ShipSpawnService` runs each spawn as its own run from the sandbox's own build steps; see
+  [`docs/dev-commands.md`](docs/dev-commands.md) ("Spawning a ship beside you") and
+  `ShipSpawnServiceTest`.
 - `/voidcraftdev scenario sandbox ship cosco` builds the USS Cosco (Issue #279): the generated
   million-block flagship — two bridges of seven consoles, eight airlocks the sandbox keeper minds, her
   interior blast doors put on their automatic policy (shut, opening for whoever walks up to one) by a
@@ -225,7 +238,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `./gradlew capitalScenarioTest` is her in-process end-to-end run; `verification/uss-cosco/capture.sh`
   is her real-client tour (picker, build time, exterior and interior frames, Tactical's Banks page, a
   flight on every axis, the stop), which raises Valkyrien Skies' ship load distances for the run and
-  gives the client `-Xmx7G`. It has not been run yet.
+  gives the client `-Xmx7G`. Its last run (2026-09-29, 38/47) passed everything but the flight checks after she came to rest outside the arena; see its README.
 - `/voidcraftdev scenario shield-stress` fires two beam gunboats' volleys into a shielded target's
   one-emitter starboard and two-emitter port faces for two minutes and reports every shot in the
   shield system's own numbers (absorbed energy, collapse, charge against capacity); the run fails if
@@ -367,6 +380,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   and the escape pod. It passed live on 2026-09-28 (40/40).
   Reach for one when an issue says its acceptance is judged from screenshots — and read what each one
   says it does *not* prove.
+- `-Dvoidcraft.viewscreen.pass=off` turns the main viewscreen's hull-camera pass off — every panel shows
+  its status field — so a frame-time problem can be put on the viewscreen or cleared of it by comparing two
+  runs. The pass runs at a bounded, adaptive rate (at most one a frame, 20 a second near, 8 beyond 16 m,
+  halving to 2 while its p95 is over 4 ms), and its rate, p50 and p95 are logged on `voidcraft/viewscreen`
+  at `DEBUG`, or `INFO` with `-Dvoidcraft.bridgeDiagnostics=true`. See
+  [`docs/viewscreen.md`](docs/viewscreen.md) ("Render budget") and
+  [ADR-0083](docs/decisions/0083-massive-main-viewscreens-and-a-bounded-hull-camera-pass.md).
 - The main viewscreen capture matrix and 0/1/2-target timing record live in
   [`verification/issue-215-main-viewscreen/`](verification/issue-215-main-viewscreen/README.md).
   It records the real hull-camera/panel states and exactly what a capture can and cannot establish;
@@ -379,7 +399,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   header clears its badge and that the View's keys clear its read-out. It was last run live on
   2026-09-28 and passed, with all 23 frames and the audits ok; see
   [`docs/viewscreen.md`](docs/viewscreen.md) and
-  [ADR-0078](docs/decisions/0078-one-click-external-views-and-lock-on-overlay-v2.md).
+  [ADR-0078](docs/decisions/0078-one-click-external-views-and-lock-on-overlay-v2.md). ADR-0083 (massive
+  screens, up to 48×27) added a `passes` line after every `frames` line (pass min/p50/p95 and rate), an
+  A/B frame with the pass off, and `AUDIT panel` lines (floods, framebuffer allocations and sizes); those
+  additions have not been run live yet.
 - `scripts/player-usability-live.sh` is the player-usability acceptance run: a real dedicated server
   and a real development client driven by `verification/player-usability/PlayerDriver.java.txt`
   (copied in for the run and removed afterwards), which acts only through a player's keys and
@@ -414,6 +437,15 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   own front wall and must be refused. It asserts each answer from the server's `voidcraft/fire-result`
   salvo lines (run with `-Dvoidcraft.bridgeDiagnostics=true`) and from `inspect component`. See its
   README; it passed live on 2026-09-29 (48/48).
+- `verification/cosco-lag/capture.sh` measures the client's frame times aboard the USS Cosco in a real
+  development client. It stands the player at the main bridge's turbolift, walks to the Tactical console
+  with the movement keys, flies her from the bridge and from a corridor, and logs `FRAMES` percentiles and
+  every 100 ms `HITCH` per phase. It also records a Java Flight Recording of the client, taken with
+  `-XX:+DebugNonSafepoints` so inlined frames are attributed correctly. `jfr-summary.py` slices that
+  recording to a phase's window. `verification/ticker-audit/` counts what the client and server levels'
+  block-entity ticker lists hold. See
+  [ADR-0085](docs/decisions/0085-client-frame-cost-aboard-capital-hulls.md), which records what they found
+  (Valkyrien Skies' per-ship particle pass, her chests, the hull-camera pass), and the fair before/after.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.

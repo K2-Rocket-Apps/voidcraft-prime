@@ -430,19 +430,64 @@ public sealed interface CommandPayload {
     }
 
     /**
-     * A tractor emitter's strength setting, in permille of its full force (ADR-0072).
+     * A tractor emitter's strength (ADR-0072): a setting in permille of its full force, or a step from the
+     * setting the emitter holds when the command is applied (Issue #276's review). A console's Weaker and
+     * Stronger keys are steps, so two pressed before one drain are two steps, as the Helm's throttle keys are.
      *
-     * @param permille 100..1000
+     * @param permille the setting, 100..1000; or, relative, the step, −900..900
+     * @param relative whether {@code permille} is a step from the current setting
      */
-    record TractorStrengthPayload(int permille) implements CommandPayload {
+    record TractorStrengthPayload(int permille, boolean relative) implements CommandPayload {
         public TractorStrengthPayload {
-            if (permille < dev.voidcraft.model.tractor.TractorEmitterExtension.MIN_STRENGTH_PERMILLE
-                    || permille > dev.voidcraft.model.tractor.TractorEmitterExtension.MAX_STRENGTH_PERMILLE) {
-                throw new IllegalArgumentException("tractor strength must be "
-                        + dev.voidcraft.model.tractor.TractorEmitterExtension.MIN_STRENGTH_PERMILLE + ".."
-                        + dev.voidcraft.model.tractor.TractorEmitterExtension.MAX_STRENGTH_PERMILLE
-                        + " permille, got " + permille);
+            int min = dev.voidcraft.model.tractor.TractorEmitterExtension.MIN_STRENGTH_PERMILLE;
+            int max = dev.voidcraft.model.tractor.TractorEmitterExtension.MAX_STRENGTH_PERMILLE;
+            int low = relative ? min - max : min;
+            int high = relative ? max - min : max;
+            if (permille < low || permille > high) {
+                throw new IllegalArgumentException("tractor strength " + (relative ? "step" : "setting")
+                        + " must be " + low + ".." + high + " permille, got " + permille);
             }
+        }
+
+        /**
+         * A setting.
+         *
+         * @param permille 100..1000
+         */
+        public TractorStrengthPayload(int permille) {
+            this(permille, false);
+        }
+    }
+
+    /**
+     * A tractor emitter's tow length, in tenths of a metre (ADR-0081 D2): a setting, or a step from the
+     * setting the emitter holds when the command is applied, as a strength step is. Only a plausible length
+     * is a payload at all; the server clamps it to the emitter's own standoff and range, which the client
+     * does not know.
+     *
+     * @param decimetres the setting, 1 to
+     *     {@value dev.voidcraft.model.tractor.TractorEmitterExtension#MAX_TOW_LENGTH_DECIMETRES}; or, relative,
+     *     the step, of at most that much either way
+     * @param relative whether {@code decimetres} is a step from the current setting
+     */
+    record TractorLengthPayload(int decimetres, boolean relative) implements CommandPayload {
+        public TractorLengthPayload {
+            int max = dev.voidcraft.model.tractor.TractorEmitterExtension.MAX_TOW_LENGTH_DECIMETRES;
+            int low = relative ? -max : 1;
+            if (decimetres < low || decimetres > max) {
+                throw new IllegalArgumentException("tractor tow length " + (relative ? "step" : "setting")
+                        + " must be " + low + ".." + max + " decimetres, got " + decimetres);
+            }
+        }
+
+        /**
+         * A setting.
+         *
+         * @param decimetres 1 to
+         *     {@value dev.voidcraft.model.tractor.TractorEmitterExtension#MAX_TOW_LENGTH_DECIMETRES}
+         */
+        public TractorLengthPayload(int decimetres) {
+            this(decimetres, false);
         }
     }
 }

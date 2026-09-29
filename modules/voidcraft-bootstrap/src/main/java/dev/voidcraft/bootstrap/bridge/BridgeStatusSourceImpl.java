@@ -20,6 +20,7 @@ import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.viewscreen.HullCameraPowerPort;
 import dev.voidcraft.domain.viewscreen.ViewscreenCameraResolver;
 import dev.voidcraft.domain.viewscreen.ViewscreenDisplayIndex;
+import dev.voidcraft.domain.viewscreen.ViewscreenFeedMemo;
 import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.domain.sensor.KnowledgeLedger;
 import dev.voidcraft.domain.sensor.ObserverKnowledge;
@@ -46,7 +47,6 @@ import dev.voidcraft.model.viewscreen.ViewerStatus;
 import dev.voidcraft.model.viewscreen.ViewscreenFeed;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationRole;
-import dev.voidcraft.model.tractor.TractorEmitterExtension;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -77,6 +77,7 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     private final BridgeAlertSystem alerts;
     private final ViewscreenCameraResolver viewscreens;
     private final ViewscreenDisplayIndex displays = new ViewscreenDisplayIndex();
+    private final ViewscreenFeedMemo feedMemo = new ViewscreenFeedMemo();
     private final ViewerSelectionBook viewerSelections;
     private final Optional<NavigableContacts> navigable;
 
@@ -446,6 +447,17 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     }
 
     @Override
+    public ViewscreenFeed viewscreenFeed(
+            ShipKey ship, BlockCell viewscreenCell, Optional<ViewerSelection> saved, long tick) {
+        saved.ifPresent(selection -> viewerSelections.restore(ViewerOrigin.SERVER, ship, selection));
+        ViewerSelection selection = viewerSelections.selection(ship);
+        // ADR-0083: one resolution per ship per tick, however many tiles its walls of screens hold.
+        ViewscreenFeed feed = feedMemo.feed(ship, selection, tick, () -> viewscreens.feed(ship, selection));
+        displays.observe(ship, viewscreenCell, feed.signal());
+        return feed;
+    }
+
+    @Override
     public ViewerStatus viewerStatus(ShipKey ship) {
         return viewscreens.feed(ship, viewerSelections.selection(ship)).viewer();
     }
@@ -508,15 +520,6 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         }
         keys.sort(Long::compare);
         return slot <= keys.size() ? Optional.of(keys.get(slot - 1)) : Optional.empty();
-    }
-
-    @Override
-    public Optional<Integer> tractorStrengthPermille(ShipKey ship, int slot) {
-        return tractorEmitterComponentKey(ship, slot)
-                .flatMap(key -> components.get(new ComponentKey(key), ship).value())
-                .flatMap(record -> record.extension())
-                .filter(TractorEmitterExtension.class::isInstance)
-                .map(extension -> ((TractorEmitterExtension) extension).strengthPermille());
     }
 
     @Override

@@ -6,17 +6,23 @@ import dev.voidcraft.adapter.fabric.client.sensor.TacticalPictureClientState;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.hud.OverlayContacts;
 import dev.voidcraft.client.viewscreen.ViewerHeader;
+import dev.voidcraft.client.viewscreen.ViewscreenImage;
 import dev.voidcraft.client.viewscreen.ViewscreenPanel;
+import dev.voidcraft.client.viewscreen.ViewscreenPanelDetector;
+import dev.voidcraft.client.viewscreen.ViewscreenPassTimings;
 import dev.voidcraft.client.viewscreen.ViewscreenPose;
 import dev.voidcraft.client.viewscreen.ViewscreenPresentation;
+import dev.voidcraft.client.viewscreen.ViewscreenRenderPlan;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.contract.sensor.TacticalPictureProjection;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.viewscreen.ViewerView;
+import java.util.HashSet;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
+import java.util.Set;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.event.Event;
 import net.minecraft.resources.ResourceLocation;
@@ -26,6 +32,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4d;
 import org.joml.Matrix4dc;
 import org.joml.Vector3d;
 
@@ -40,6 +47,12 @@ import org.joml.Vector3d;
  * synchronized camera cell and facing; the chase view from the ship's render transform and block
  * extent; and a tracking view turns toward the designated contact's believed position in the ship's own
  * bridge tactical picture — the same position the overlay brackets — and never toward anything else.
+ *
+ * <p>ADR-0083: a panel is dealt with once per frame, by whichever of its tiles is drawn first. That tile
+ * looks the panel up ({@link ViewscreenPanelFinder}, one map read), submits it, and draws the whole
+ * panel's picture as one quad; every other tile of the panel is skipped with one more set read. Issue
+ * #215's renderer flood-filled, submitted and drew per tile, which a 48×27 wall would have made 1,296
+ * floods and 1,296 draws a frame.
  */
 public final class ViewscreenRenderer {
 
@@ -49,6 +62,8 @@ public final class ViewscreenRenderer {
     private static ScienceProjection decodedPicture;
     private static OverlayContacts decodedContacts = OverlayContacts.EMPTY;
     private static final double[] TARGET = new double[3];
+    /** Panels already drawn this frame, by their detection key. */
+    private static final Set<Long> DRAWN = new HashSet<>();
 
     private ViewscreenRenderer() {
     }
@@ -102,31 +117,66 @@ public final class ViewscreenRenderer {
     }
 
     /**
-     * Offers a visible tile to the current frame's bounded scheduler.
+     * What one tile is to draw this frame.
      *
      * @param screen server-synchronized screen tile being drawn by the block-entity renderer
-     * @return a validated, currently eligible panel lease, or empty when no render request is valid
+     * @return skip it (its panel is drawn), draw its own status (it is in no panel), or draw its panel
      */
-    static Optional<SubmittedPanel> submit(ViewscreenBlockEntity screen) {
-        if (ViewscreenWorldRenderer.isSecondaryPass()
-                || ViewscreenPresentation.useStaticTreatment(screen.signal(), AccessibilityHolder.get())) {
-            return Optional.empty();
+    static TileFrame frameFor(ViewscreenBlockEntity screen) {
+        if (ViewscreenWorldRenderer.isSecondaryPass()) {
+            return TileFrame.SKIP;
         }
         Level level = screen.getLevel();
-        ViewerView view = screen.view();
-        Optional<BlockCell> cameraCell = screen.cameraCell();
-        if (level == null || (view != ViewerView.CHASE && cameraCell.isEmpty())) {
-            return Optional.empty();
+        if (level == null) {
+            return TileFrame.OWN_STATUS;
         }
-        long viewKey = screen.viewKey();
         BlockPos position = screen.getBlockPos();
         Direction screenFacing = screen.getBlockState().getValue(
                 dev.voidcraft.adapter.fabric.bridge.ViewscreenBlock.FACING);
-        Optional<ViewscreenPanelFinder.PanelTile> panel = ViewscreenPanelFinder.find(
-                level, position, viewKey, screenFacing);
-        if (panel.isEmpty()) {
+        ViewscreenPanelDetector.Detection detection = ViewscreenPanelFinder.detect(
+                level, position, screen.viewKey(), screenFacing);
+        ViewscreenPanelFinder.PanelTile tile = ViewscreenPanelFinder.PanelTile.of(detection);
+        if (tile == null) {
+            return TileFrame.OWN_STATUS;
+        }
+        if (!DRAWN.add(detection.key())) {
+            return TileFrame.SKIP;
+        }
+        return new TileFrame(tile, submit(screen, level, position, screenFacing, tile.panel()));
+    }
+
+    /**
+     * The shape a tile's screens make, for the full-screen view to say why a panel shows static.
+     *
+     * @param level the client level
+     * @param position a screen tile's position
+     * @return the tile's shape, empty when no screen tile stands there
+     */
+    static Optional<ViewscreenPanel.Shape> shapeAt(Level level, BlockPos position) {
+        if (level == null
+                || !(level.getBlockEntity(position) instanceof ViewscreenBlockEntity screen)) {
             return Optional.empty();
         }
+        Direction facing = screen.getBlockState().getValue(dev.voidcraft.adapter.fabric.bridge.ViewscreenBlock.FACING);
+        return Optional.of(ViewscreenPanelFinder.detect(level, position, screen.viewKey(), facing).shape());
+    }
+
+    /**
+     * Offers a panel, through the first of its tiles drawn this frame, to the bounded scheduler.
+     *
+     * @return the panel's last completed picture, or empty when it has none or no render request is valid
+     */
+    private static Optional<ViewscreenRenderTargets.Picture> submit(ViewscreenBlockEntity screen, Level level,
+            BlockPos position, Direction screenFacing, ViewscreenPanel panel) {
+        if (ViewscreenPresentation.useStaticTreatment(screen.signal(), AccessibilityHolder.get())) {
+            return Optional.empty();
+        }
+        ViewerView view = screen.view();
+        Optional<BlockCell> cameraCell = screen.cameraCell();
+        if (view != ViewerView.CHASE && cameraCell.isEmpty()) {
+            return Optional.empty();
+        }
+        long viewKey = screen.viewKey();
         Optional<Long> shipId = VsClientShipTransforms.shipOwningPlacedBlock(level, position);
         if (shipId.isEmpty()) {
             return Optional.empty();
@@ -135,20 +185,30 @@ public final class ViewscreenRenderer {
         if (shipToWorld.isEmpty()) {
             return Optional.empty();
         }
-        Vector3d screenWorld = screenCentre(shipToWorld.get(), position);
-        double distance = distanceToScreen(screenWorld);
-        boolean visible = facesPlayer(shipToWorld.get(), screenFacing, screenWorld);
-        if (!visible || distance > dev.voidcraft.client.viewscreen.ViewscreenRenderPlan.MAX_DISTANCE_METRES) {
+        Vec3 observer = observer();
+        Vector3d centre = shipToWorld.get().transformPosition(panelCentre(panel));
+        double distance = distanceToPanel(shipToWorld.get(), panel, observer);
+        boolean visible = facesPlayer(shipToWorld.get(), screenFacing, centre, observer);
+        if (!visible || distance > ViewscreenRenderPlan.MAX_DISTANCE_METRES) {
             return Optional.empty();
         }
         Optional<Framed> framed = pose(level, shipId.get(), shipToWorld.get(), view, cameraCell, screen);
         if (framed.isEmpty()) {
             return Optional.empty();
         }
-        long panelId = panelId(shipId.get(), viewKey, panel.orElseThrow().panel());
+        long panelId = panelId(shipId.get(), viewKey, panel);
+        ViewscreenImage panelImage = ViewscreenImage.forPanel(panel.width(), panel.height());
+        ViewscreenImage seen = panelImage.atCoverage(coverage(panel, distance));
         TARGETS.submit(panelId, viewKey, shipId.get(), distance, screen.signal(), framed.get().pose(),
-                screen.zoom(), view, framed.get().track());
-        return panel.map(tile -> new SubmittedPanel(panelId, tile));
+                screen.zoom(), view, framed.get().track(), panelImage, seen);
+        return TARGETS.pictureFor(panelId);
+    }
+
+    /** How many picture pixels across the panel covers in the player's window, from where they stand. */
+    private static double coverage(ViewscreenPanel panel, double distance) {
+        Minecraft client = Minecraft.getInstance();
+        return ViewscreenImage.coverage(panel.width(), panel.height(), distance, client.getWindow().getWidth(),
+                client.getWindow().getHeight(), client.options.fov().get());
     }
 
     /**
@@ -214,14 +274,14 @@ public final class ViewscreenRenderer {
         return TARGETS.textureFor(panelId);
     }
 
-    /** @return an active exterior target for a full-screen view's view */
-    public static OptionalInt textureForView(long viewKey) {
-        return TARGETS.textureForView(viewKey);
+    /** @return an active exterior picture for a full-screen view's view */
+    public static Optional<ViewscreenRenderTargets.Picture> pictureForView(long viewKey) {
+        return TARGETS.pictureForView(viewKey);
     }
 
-    /** @return an active exterior target of one ship's main viewer, for a console preview */
-    public static OptionalInt textureForShip(long shipId) {
-        return TARGETS.textureForShip(shipId);
+    /** @return an active exterior picture of one ship's main viewer, for a console preview */
+    public static Optional<ViewscreenRenderTargets.Picture> pictureForShip(long shipId) {
+        return TARGETS.pictureForShip(shipId);
     }
 
     /** @return where the full-screen view's current image of a view was taken from */
@@ -249,9 +309,56 @@ public final class ViewscreenRenderer {
         return TARGETS.activeTargetCount();
     }
 
+    /** Package-local evidence for the capture harness: every exterior pass's cost (ADR-0083 D1). */
+    static ViewscreenPassTimings passTimings() {
+        return TARGETS.passTimings();
+    }
+
+    /** Package-local evidence for the capture harness: the pass rate the scheduler has chosen. */
+    static dev.voidcraft.client.viewscreen.ViewscreenPassScheduler passScheduler() {
+        return TARGETS.scheduler();
+    }
+
+    /** Package-local evidence for the capture harness: framebuffers created or grown in this level. */
+    static long allocations() {
+        return TARGETS.allocations();
+    }
+
+    /** Package-local evidence for the capture harness: exterior passes in the last frame. */
+    static int passesThisFrame() {
+        return TARGETS.passesThisFrame();
+    }
+
+    /** Package-local evidence for the capture harness: each slot's framebuffer and last picture size. */
+    static int[][] slotSizes() {
+        return TARGETS.slotSizes();
+    }
+
+    /** Package-local switch for the capture harness, as {@code -Dvoidcraft.viewscreen.pass=off} at start-up. */
+    static void passesEnabled(boolean enabled) {
+        TARGETS.passesEnabled(enabled);
+    }
+
+    /** @return whether the exterior pass runs */
+    static boolean passesEnabled() {
+        return TARGETS.passesEnabled();
+    }
+
+    /** Package-local switch for the capture harness: time each pass with the GPU finished on both sides. */
+    static void syncTiming(boolean sync) {
+        TARGETS.syncTiming(sync);
+    }
+
+    /** Package-local evidence for the capture harness: how many panel floods have run. */
+    static long panelFloods() {
+        return ViewscreenPanelFinder.detector().floods();
+    }
+
     /** Releases GPU buffers when the current world is unloaded or the client exits. */
     public static void close() {
         TARGETS.close();
+        ViewscreenPanelFinder.clear();
+        DRAWN.clear();
         observedLevel = null;
         decodedPicture = null;
         decodedContacts = OverlayContacts.EMPTY;
@@ -263,35 +370,66 @@ public final class ViewscreenRenderer {
         }
         if (observedLevel != context.world()) {
             TARGETS.close();
+            ViewscreenPanelFinder.clear();
             observedLevel = context.world();
         }
+        DRAWN.clear();
         TARGETS.beginFrame();
     }
 
-    private static double distanceToScreen(Vector3d world) {
+    /**
+     * Where the player stands. The contract budgets by the player's distance, not a detached
+     * spectator/free-camera position: a client can move the latter arbitrarily without changing which
+     * local panel it has made relevant to the server-authoritative player.
+     */
+    private static Vec3 observer() {
         Minecraft client = Minecraft.getInstance();
-        // The contract budgets by the player's distance, not a detached spectator/free-camera
-        // position. A client can move the latter arbitrarily without changing which local panel
-        // it has made relevant to the server-authoritative player.
-        Vec3 camera = client.player != null
+        return client.player != null
                 ? client.player.position()
                 : client.gameRenderer.getMainCamera().getPosition();
-        return world.distance(camera.x, camera.y, camera.z);
     }
 
-    private static Vector3d screenCentre(Matrix4dc shipToWorld, BlockPos screen) {
-        return shipToWorld.transformPosition(
-                new Vector3d(screen.getX() + 0.5, screen.getY() + 0.5, screen.getZ() + 0.5));
+    /**
+     * The player's distance from the nearest point of a panel's face: a wall of screens is as near as its
+     * nearest edge, wherever along it the player stands (ADR-0083).
+     */
+    static double distanceToPanel(Matrix4dc shipToWorld, ViewscreenPanel panel, Vec3 observer) {
+        Vector3d local = shipToWorld.invert(new Matrix4d())
+                .transformPosition(new Vector3d(observer.x, observer.y, observer.z));
+        double[] face = faceBounds(panel);
+        Vector3d nearest = new Vector3d(
+                clamp(local.x, face[0], face[3]), clamp(local.y, face[1], face[4]), clamp(local.z, face[2], face[5]));
+        return shipToWorld.transformPosition(nearest).distance(observer.x, observer.y, observer.z);
+    }
+
+    /** @return the panel's outer face as {minX, minY, minZ, maxX, maxY, maxZ} in its level's block space */
+    static double[] faceBounds(ViewscreenPanel panel) {
+        BlockCell min = panel.minimumCell();
+        return switch (panel.facing()) {
+            case NORTH -> new double[] {min.x(), min.y(), min.z(), min.x() + panel.width(), min.y() + panel.height(),
+                min.z()};
+            case SOUTH -> new double[] {min.x(), min.y(), min.z() + 1, min.x() + panel.width(),
+                min.y() + panel.height(), min.z() + 1};
+            case WEST -> new double[] {min.x(), min.y(), min.z(), min.x(), min.y() + panel.height(),
+                min.z() + panel.width()};
+            case EAST -> new double[] {min.x() + 1, min.y(), min.z(), min.x() + 1, min.y() + panel.height(),
+                min.z() + panel.width()};
+        };
+    }
+
+    private static Vector3d panelCentre(ViewscreenPanel panel) {
+        double[] face = faceBounds(panel);
+        return new Vector3d((face[0] + face[3]) / 2.0, (face[1] + face[4]) / 2.0, (face[2] + face[5]) / 2.0);
+    }
+
+    private static double clamp(double value, double low, double high) {
+        return Math.max(low, Math.min(high, value));
     }
 
     private static boolean facesPlayer(
-            Matrix4dc shipToWorld, Direction facing, Vector3d screenWorld) {
-        Minecraft client = Minecraft.getInstance();
-        Vec3 observer = client.player != null
-                ? client.player.position()
-                : client.gameRenderer.getMainCamera().getPosition();
+            Matrix4dc shipToWorld, Direction facing, Vector3d panelWorld, Vec3 observer) {
         Vector3d normal = shipToWorld.transformDirection(localFacing(facing)).normalize();
-        return normal.dot(observer.x - screenWorld.x, observer.y - screenWorld.y, observer.z - screenWorld.z) > 0.0;
+        return normal.dot(observer.x - panelWorld.x, observer.y - panelWorld.y, observer.z - panelWorld.z) > 0.0;
     }
 
     private static Vector3d localFacing(Direction direction) {
@@ -323,7 +461,31 @@ public final class ViewscreenRenderer {
         return mixed ^ mixed >>> 33;
     }
 
-    /** One eligible tile layout and its client-local pooled-target identity. */
-    record SubmittedPanel(long panelId, ViewscreenPanelFinder.PanelTile tile) {
+    /**
+     * What one tile draws this frame.
+     *
+     * @param tile the tile's slot in its panel, null when it draws nothing or only its own status
+     * @param picture the panel's picture, when it has one
+     * @param kind which of the three it is
+     */
+    record TileFrame(ViewscreenPanelFinder.PanelTile tile, Optional<ViewscreenRenderTargets.Picture> picture,
+            Kind kind) {
+
+        /** Another tile of its panel drew the panel this frame. */
+        static final TileFrame SKIP = new TileFrame(null, Optional.empty(), Kind.SKIP);
+
+        /** The tile is in no legal panel: it shows its own status field. */
+        static final TileFrame OWN_STATUS = new TileFrame(null, Optional.empty(), Kind.OWN_STATUS);
+
+        TileFrame(ViewscreenPanelFinder.PanelTile tile, Optional<ViewscreenRenderTargets.Picture> picture) {
+            this(tile, picture, Kind.PANEL);
+        }
+
+        /** Which of the three a tile draws. */
+        enum Kind {
+            SKIP,
+            OWN_STATUS,
+            PANEL
+        }
     }
 }

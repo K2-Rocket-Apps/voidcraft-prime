@@ -324,11 +324,24 @@ public interface DevCommandGateway {
      * @param ship the ship the emitter is on
      * @param actor the invoking operator
      * @param emitter the emitter component
-     * @param mode {@code hold}, {@code pull}, {@code push}, or {@code release}
+     * @param mode {@code hold}, {@code pull}, {@code push}, {@code release}, {@code tow} or {@code dock}
+     *     (ADR-0081)
      * @param aim {@code boresight} or {@code designated}
      * @return the submission-stage outcome
      */
     String tractorMode(ShipHandle ship, ActorKey actor, ComponentKey emitter, String mode, String aim);
+
+    /**
+     * Sets one tractor emitter's tow length through the Tactical station pipeline (ADR-0081 D2): the tether a
+     * TOW beam holds its target at. The server clamps it into the emitter class's standoff and range.
+     *
+     * @param ship the ship the emitter is on
+     * @param actor the invoking operator
+     * @param emitter the emitter component
+     * @param metres the length asked for
+     * @return the submission-stage outcome
+     */
+    String tractorLength(ShipHandle ship, ActorKey actor, ComponentKey emitter, double metres);
 
     /**
      * Commands one tractor emitter's strength through the Tactical station pipeline (ADR-0072).
@@ -548,5 +561,53 @@ public interface DevCommandGateway {
      */
     default List<String> hangarAct(int bay, String action, Optional<UUID> player) {
         throw new DevCommandGatewayException("no hangar bays are available on this server");
+    }
+
+    /**
+     * The ships {@link #shipSpawn} builds, for tab completion.
+     *
+     * @return their names, such as {@code endeavour}
+     */
+    default List<String> shipSpawnKinds() {
+        return List.of();
+    }
+
+    /**
+     * Builds a ship beside a point, on clear ground nobody built on, without starting, stopping or
+     * touching a running scenario or any ship it holds: {@code /voidcraftdev ship spawn endeavour}.
+     *
+     * @param kind one of {@link #shipSpawnKinds()}
+     * @param dimension where
+     * @param origin where the asker stands, or the point named from the console
+     * @param yawDegrees which way the asker faces; the first site tried lies that way
+     * @param player who asked, told how the build goes; empty from the console
+     * @return what was started
+     * @throws DevCommandGatewayException when the kind is unknown, one is still being built, or the
+     *     server holds as many spawned ships as it allows
+     */
+    default List<String> shipSpawn(String kind, DimensionKey dimension, WorldPoint origin, float yawDegrees,
+            Optional<UUID> player) {
+        throw new DevCommandGatewayException("ships cannot be spawned on this server");
+    }
+
+    /**
+     * The ships {@link #shipSpawn} made, built or building, one line each with its number.
+     *
+     * @return the lines to show
+     */
+    default List<String> shipSpawned() {
+        return List.of("ships cannot be spawned on this server");
+    }
+
+    /**
+     * Takes away one spawned ship, or every one, with its pad and everything its build held. Only
+     * ships {@link #shipSpawn} made can be taken away this way.
+     *
+     * @param which a number {@link #shipSpawned()} lists, or {@code all}
+     * @return what was taken away
+     * @throws DevCommandGatewayException when there is no such spawned ship
+     */
+    default List<String> shipDespawn(String which) {
+        throw new DevCommandGatewayException("ships cannot be spawned on this server");
     }
 }

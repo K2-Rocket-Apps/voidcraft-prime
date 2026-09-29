@@ -2,9 +2,18 @@
 
 Issue #215 adds a physical `voidcraft:hull_camera` and `voidcraft:viewscreen`. Place a powered
 camera on a ship's hull — it looks out from the face you place it against, in any of six directions —
-then place adjacent screens with the same face. A contiguous solid rectangle from 1×1 through 8×5
-becomes one panel; any hole, mixed face, ninth column, or sixth row is intentionally refused rather than
-partly rendered. Right-click a panel for the full-screen view and its instrument overlay.
+then place adjacent screens with the same face. A contiguous solid rectangle from 1×1 through **48×27**
+(16:9, a whole bridge wall; [ADR-0083](decisions/0083-massive-main-viewscreens-and-a-bounded-hull-camera-pass.md))
+becomes one panel; any hole, mixed face, 49th column, or 28th row is intentionally refused rather than
+partly rendered, and the panel shows its static field. Right-click a panel for the full-screen view and its
+instrument overlay; for a refused wall it says which rule it broke — *Panel refused: 49 screens wide; the
+most is 48*, *… 28 screens tall …*, *… a gap in it …*, *… a screen facing another way touches it*.
+
+**Big screens.** The Endeavour's main viewscreen is her whole front wall, nine tiles by four, set into it
+with her nose behind it. The USS Cosco's main bridge carries sixteen by eight — the largest rectangle of
+her front wall under the dome's curve — and her battle bridge twelve by four, deck to deckhead between the
+doorways that keep its deck walkable fore and aft (it is one deck under her secondary hull's skin, so four
+is as tall as it can be).
 
 Every screen on a ship shows that ship's **main viewer**
 ([ADR-0078](decisions/0078-one-click-external-views-and-lock-on-overlay-v2.md)): one of six hull views or
@@ -79,12 +88,51 @@ visibility or tracking.
 
 | Limit | Value |
 |---|---:|
-| pooled exterior targets | 2 |
-| target resolution | 512×288 |
-| full refresh distance | ≤16 m |
-| distant refresh interval | every third frame, >16–48 m |
-| maximum player distance | 48 m |
-| panel bound | 8×5 tiles |
+| pooled exterior targets | 2, each framebuffer created once and kept until the level changes |
+| target resolution | about 64 px a tile, always 16:9: 512×288 for any panel up to eight tiles wide, then 768×432, 1024×576, … up to **1280×720**; a larger wall is upscaled |
+| resolution by view | a panel far off or small in the window renders at fewer pixels (a smaller whole-number scale of its own overlay layout), never more than its own |
+| framebuffers | created the first time a slot is leased, grown only for a larger panel, never for distance; worst case two 1280×720 colour and depth buffers, about **14.7 MB** |
+| exterior passes per frame | at most 1; the two pictures alternate |
+| near picture rate (≤16 m) | at most 20 a second |
+| distant picture rate (>16–48 m) | at most 8 a second, and only on every third frame |
+| adaptive rate | halves while the pass's p95 is over 4 ms, to a floor of 2 a second; doubles back under 2 ms |
+| maximum player distance | 48 m from the panel's **nearest point** — so from anywhere on a bridge the size of its wall |
+| panel bound | 48×27 tiles |
+| panel detection | one flood per panel per change of shape (a screen placed, broken, rotated or changing view), never per frame |
+| panel drawing | one quad per panel per frame, drawn by whichever of its tiles is drawn first; every other tile returns at once |
+
+**The picture is capped at 1280×720, below the issue's 1920×1080, on purpose.** The pass's cost is the
+nested world render, which a bigger picture only makes dearer; a 48-tile wall shows a 1280×720 or 1152×648
+picture upscaled, 24 to 27 px a tile. Every picture is 16:9 and stretched to its panel, as before: a 2:1
+panel (the Cosco's main bridge) widens it by an eighth, the Endeavour's 9×4 by about a quarter, and the
+Cosco's 3:1 battle bridge by two thirds. Build near 16:9 for an undistorted picture.
+
+**The overlay grows with the panel.** The tactical overlay is drawn into the picture in a layout of 256×144
+for panels up to nine tiles tall, 320×180 up to eighteen and 384×216 above, at a whole number of pixels per
+overlay pixel so the font stays crisp. A line of header text is a sixteenth of the picture on a small panel
+— 0.19 m on a three-tile screen, as before — and a twenty-fourth on the tallest, 1.1 m on a 27-tile wall. A
+larger layout gives the marks and tags more room, never less (`ViewscreenOverlayLayoutTest`,
+`ViewscreenStripTest`).
+
+**The pass runs at a rate, not every frame**
+([ADR-0083](decisions/0083-massive-main-viewscreens-and-a-bounded-hull-camera-pass.md) D1). Issue #215
+re-rendered a near picture on every frame, so its cost grew with the frame rate: 300 world renders a second
+at 300 frames a second, both pictures sometimes in the same frame, and every one of them making the
+player's own next frame re-apply its frustum — which has Valkyrien Skies rebuild its ship-section list —
+because the nested pass leaves its own there. A live profile of the USS Cosco's main bridge put 14% of the
+render thread in that pass before its GL work. Now a new picture (a new lease: a view change, or walking
+into range) renders at once, a refresh waits for its interval, and only one pass runs in any frame. The
+panel is still drawn every frame at the ship's current pose; the picture on it, with its overlay, changes
+at the pass rate. The player's frustum is re-applied only after a frame that ran a pass.
+
+Every pass is timed. On `voidcraft/viewscreen`, at `DEBUG` (`INFO` with
+`-Dvoidcraft.bridgeDiagnostics=true`), a change of rate and, every ten seconds while passes run, a summary
+line say the near and distant rates and the last window's p50 and p95. **`-Dvoidcraft.viewscreen.pass=off`**
+turns the pass off altogether — every panel shows its status field — so a frame-time problem can be put on
+the viewscreen or cleared of it by comparing a run with and without it. `./gradlew runClient
+-Dvoidcraft.viewscreen.pass=off` forwards it to the game JVM by name, as it does
+`-Dvoidcraft.bridgeDiagnostics=true` (`gradle/runtime-checks.gradle`); a launcher or any other run
+configuration needs it in the game's own JVM arguments.
 
 `motionReduced` in `config/voidcraft-accessibility.json` replaces degraded motion with deterministic
 static/noise and text. All failure states retain their text label in the full-screen overlay.
@@ -148,7 +196,10 @@ in the full-screen view, and at every zoom:
   and lock ring — no tag, card or range-ladder tick — because the screen's picture carries that contact's
   words on target, and the two sets were drawn over each other in the first live capture
   ([tactical-overlay.md](tactical-overlay.md#from-inside-your-own-hull)).
-- **Who sees it:** a player aboard the ship within 48 m of a screen showing a picture. The server sends
+- **Who sees it:** a player aboard the ship within 48 m of a screen showing a picture. The server tests
+  the player against a spread of the screen's tiles — every tile it holds a representative within seven blocks
+  of, however large the wall (ADR-0083) — so at the edge of that 48 m a player may see the picture a few
+  metres before its tactical marks arrive. The server sends
   it; the panel requests nothing. Walk away, or let the screen lose power, and the picture is cleared.
 - **Same identity as Tactical:** it is the Tactical seat's report under the same contact numbers, so the
   screen can never show a different designated or locked contact from the console.
@@ -186,4 +237,7 @@ only for the run and reverted afterwards.
 ADR-0078's one-click views, the viewscreen console, the Captain's Viewer page and the lock-on v2 marks
 have their own harness, [`verification/issue-286-viewscreen/`](../verification/issue-286-viewscreen/README.md),
 which also records the viewer keys' label widths in the client's font and frame-time percentiles per
-view. It was written with the change and has not yet been run.
+view. It passed live on 2026-09-28 for ADR-0078. ADR-0083 added to it — the 9×4 screen photographed whole,
+a `passes` line of the hull-camera pass's min, p50 and p95 after every `frames` line, the AFT view sampled
+with the pass off and with GPU-synced timing, and `AUDIT panel` lines — and that version has not been run
+yet.

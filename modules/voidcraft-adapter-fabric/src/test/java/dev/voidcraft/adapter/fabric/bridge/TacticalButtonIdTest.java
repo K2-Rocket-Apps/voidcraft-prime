@@ -60,7 +60,7 @@ class TacticalButtonIdTest {
         return ids;
     }
 
-    /** The Tractor page's keys (Issue #276): six for each of T1 and T2. */
+    /** The Tractor page's keys (Issue #276, ADR-0081): ten for each of T1 and T2. */
     private static List<Integer> tractorIds() {
         List<Integer> ids = new ArrayList<>();
         for (int slot = 1; slot <= TacticalTractorButtons.SLOTS; slot++) {
@@ -180,12 +180,13 @@ class TacticalButtonIdTest {
         for (int id : everyTacticalId()) {
             assertEquals(Optional.empty(), ViewerButtons.requestOf(id), id + " would be read as a viewer key");
         }
-        // Below the lowest tractor key, -121..-128 are left free for the next Tactical page's keys.
-        assertEquals(8, TacticalTractorButtons.LOWEST - Byte.MIN_VALUE);
+        // The tractor keys' second block (ADR-0081) took -121..-128, the last ids a button byte carries.
+        assertEquals(Byte.MIN_VALUE, TacticalTractorButtons.LOWEST);
     }
 
     @Test
-    @DisplayName("the tractor keys are pinned: T1 hold -109 to T1 stronger -114, T2 hold -115 to T2 stronger -120")
+    @DisplayName("the tractor keys are pinned: T1 hold -109 to stronger -114, T2 -115 to -120; then T1 tow -121 to"
+            + " longer -124, T2 -125 to -128")
     void tractorIdsArePinned() {
         assertEquals(TacticalBankButtons.LOWEST - 1, TacticalTractorButtons.FIRST, "right below the bank keys");
         assertEquals(-109, TacticalTractorButtons.id(1, TacticalTractorButtons.Key.HOLD));
@@ -196,7 +197,18 @@ class TacticalButtonIdTest {
         assertEquals(-114, TacticalTractorButtons.id(1, TacticalTractorButtons.Key.STRONGER));
         assertEquals(-115, TacticalTractorButtons.id(2, TacticalTractorButtons.Key.HOLD));
         assertEquals(-120, TacticalTractorButtons.id(2, TacticalTractorButtons.Key.STRONGER));
-        assertEquals(-120, TacticalTractorButtons.LOWEST);
+        // ADR-0081's second block, below the first so none of the first block's ids moved.
+        assertEquals(-121, TacticalTractorButtons.id(1, TacticalTractorButtons.Key.TOW));
+        assertEquals(-122, TacticalTractorButtons.id(1, TacticalTractorButtons.Key.DOCK));
+        assertEquals(-123, TacticalTractorButtons.id(1, TacticalTractorButtons.Key.SHORTER));
+        assertEquals(-124, TacticalTractorButtons.id(1, TacticalTractorButtons.Key.LONGER));
+        assertEquals(-125, TacticalTractorButtons.id(2, TacticalTractorButtons.Key.TOW));
+        assertEquals(-126, TacticalTractorButtons.id(2, TacticalTractorButtons.Key.DOCK));
+        assertEquals(-127, TacticalTractorButtons.id(2, TacticalTractorButtons.Key.SHORTER));
+        assertEquals(-128, TacticalTractorButtons.id(2, TacticalTractorButtons.Key.LONGER));
+        assertEquals(-128, TacticalTractorButtons.LOWEST);
+        assertEquals(20, tractorIds().size());
+        assertEquals(20, new java.util.HashSet<>(tractorIds()).size(), "no two keys share an id");
         for (int id : tractorIds()) {
             TacticalTractorButtons.Pressed pressed = TacticalTractorButtons.keyOf(id).orElseThrow();
             assertEquals(id, TacticalTractorButtons.id(pressed.slot(), pressed.key()), "an id reads back as itself");

@@ -92,9 +92,9 @@ public final class BanksTour {
             new Array("bow-standard", new int[] {5, 2, 20}, "voidcraft:phaser_array", "south"));
 
     /**
-     * An array on the bridge floor facing the bow, fed by the trunk under the deck: her front wall (and
-     * the nose spine's conduit in it) stands two cells ahead of its muzzle, so every line it could fire
-     * along meets her own hull.
+     * An array on the bridge floor facing the bow, fed by the trunk under the deck: her front wall (since
+     * ADR-0083 the main viewscreen, with the nose behind it) stands two cells ahead of its muzzle, so every
+     * line it could fire along meets her own hull.
      */
     private static final Array OWN_HULL = new Array("own-hull", new int[] {0, 2, 17}, "voidcraft:phaser_array",
             "south");

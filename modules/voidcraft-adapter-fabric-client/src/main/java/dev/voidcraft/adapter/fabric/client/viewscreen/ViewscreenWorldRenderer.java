@@ -87,9 +87,10 @@ final class ViewscreenWorldRenderer {
         // The same far plane as the player's own view. A shorter one clipped the ground well
         // inside the fog the level pass sets up for the full render distance, which left a hard
         // band of bare clear colour between the last terrain and the sky.
+        // The picture's own rectangle, which may be the lower-left corner of a larger target (ADR-0083 D4).
         SECONDARY_PROJECTION.setPerspective(
                 (float) Math.toRadians(fovDegrees),
-                target.width / (float) target.height,
+                target.viewWidth / (float) target.viewHeight,
                 0.05f,
                 Math.max(MINIMUM_FAR_PLANE, client.gameRenderer.getDepthFar()));
         Camera mainCamera = client.gameRenderer.getMainCamera();

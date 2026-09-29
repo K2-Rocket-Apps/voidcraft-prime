@@ -14,14 +14,15 @@ import java.util.Objects;
 import net.minecraft.network.chat.Component;
 
 /**
- * Where the Tactical console's Tractor page (Issue #276, tractor T4; ADR-0073) puts what
+ * Where the Tactical console's Tractor page (Issue #276, tractor T4; ADR-0073, ADR-0081) puts what
  * {@code TacticalTractorPresentation} decided, over the same region the plot and the Banks page use
  * ({@link TacticalConsolePanel#plotRegion}).
  *
- * <p>Across the top, the target and the lock on it, and what Hold, Pull and Push will aim at. Then one
+ * <p>Across the top, the target and the lock on it, and what the engage keys will aim at. Then one
  * block per emitter the report carried, T1 and T2: its class glyph and name, one state word, what it
  * holds (as this seat knows it) and the beam's length; its strain, strength, power and heat; the reason
- * it last refused or let go; and its six keys — Hold, Pull, Push, Release, and a step weaker or stronger.
+ * it last refused or let go; and its ten keys — Hold, Pull, Push, Release, a step weaker or stronger, and
+ * (ADR-0081) Tow, Dock, and a tow length step shorter or longer.
  * A hull with more emitters says how many more under the second block, and how many of them hold a hull.
  *
  * <p>Every row and key has a fixed place, so nothing moves when a value changes, and no line wraps.
@@ -55,8 +56,8 @@ public final class TacticalTractorPanel {
     /** The second line's columns: strain, strength, power, heat. */
     static final int[] LINE_TWO = {10, 96, 190, 280};
     /** The keys' left edges and widths, in {@link TacticalTractorView.KeyKind} order. */
-    static final int[] KEY_X = {10, 56, 102, 148, 206, 246};
-    static final int[] KEY_WIDTH = {42, 42, 42, 54, 36, 36};
+    static final int[] KEY_X = {10, 56, 102, 148, 206, 246, 292, 332, 382, 422};
+    static final int[] KEY_WIDTH = {42, 42, 42, 54, 36, 36, 36, 40, 36, 36};
 
     private TacticalTractorPanel() {
     }

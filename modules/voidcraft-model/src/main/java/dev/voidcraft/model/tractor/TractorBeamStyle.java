@@ -17,6 +17,11 @@ import java.util.Objects;
  * ({@link #BANDS_ALONG_BEAM}), which reads as a sweep, and the travelling chevron
  * ({@link #chevronAlong}) is what carries the direction.
  *
+ * <p><b>Tow and dock</b> (ADR-0081 D4). A tow shimmers in place like a hold, since its tether keeps one
+ * length, and carries a {@link ChevronShape#BAR} across the beam, a tow bar, travelling toward the emitter
+ * the way the tether pulls; a dock sweeps gently toward the emitter at half a pull's pace and carries a
+ * {@link ChevronShape#DIAMOND}. Each mode is told apart by shape as well as motion.
+ *
  * <p><b>Accessibility.</b> Reduced motion stops the sweep and parks the chevron at the middle (a
  * static gradient from emitter to target remains); reduced flash stops the near-break flicker; the
  * colour-safe palette draws the beam in the Okabe–Ito sky blue, and the chevron carries the mode
@@ -141,7 +146,10 @@ public final class TractorBeamStyle {
             case PULL -> band(t * BANDS_ALONG_BEAM + time * BAND_CYCLES_PER_SECOND);
             // A push drives them out toward the target.
             case PUSH -> band(t * BANDS_ALONG_BEAM - time * BAND_CYCLES_PER_SECOND);
-            case HOLD, RELEASE -> 0.8 + 0.2 * Math.sin(2.0 * Math.PI * time * SHIMMER_CYCLES_PER_SECOND);
+            // A dock leads the craft in: the pull's sweep, at half its pace.
+            case DOCK -> band(t * BANDS_ALONG_BEAM + time * BAND_CYCLES_PER_SECOND * 0.5);
+            // A tow keeps one length, so it shimmers in place like a hold.
+            case HOLD, TOW, RELEASE -> 0.8 + 0.2 * Math.sin(2.0 * Math.PI * time * SHIMMER_CYCLES_PER_SECOND);
         };
     }
 
@@ -169,15 +177,43 @@ public final class TractorBeamStyle {
      * Which way the chevron at the middle of the beam points.
      *
      * @param mode what the beam is doing
-     * @return {@code -1} toward the emitter (pulling), {@code +1} toward the target (pushing), {@code 0}
-     *     for a hold, which draws no chevron
+     * @return {@code -1} toward the emitter (pulling, towing, docking), {@code +1} toward the target
+     *     (pushing), {@code 0} for a hold, which draws no chevron
      */
     public static int chevronDirection(TractorMode mode) {
         Objects.requireNonNull(mode, "mode");
         return switch (mode) {
-            case PULL -> -1;
+            case PULL, TOW, DOCK -> -1;
             case PUSH -> 1;
             case HOLD, RELEASE -> 0;
+        };
+    }
+
+    /** The shape a beam's chevron is drawn in, so a mode reads by shape without colour (ADR-0081 D4). */
+    public enum ChevronShape {
+        /** No chevron: a hold. */
+        NONE,
+        /** An arrowhead pointing the way the hull is reeled: a pull or a push. */
+        ARROW,
+        /** A bar across the beam, a tow bar: a tow. */
+        BAR,
+        /** A diamond, a docking marker: a dock. */
+        DIAMOND
+    }
+
+    /**
+     * The chevron's shape for a mode.
+     *
+     * @param mode what the beam is doing
+     * @return its shape; {@link ChevronShape#NONE} exactly where {@link #chevronDirection} is zero
+     */
+    public static ChevronShape chevronShape(TractorMode mode) {
+        Objects.requireNonNull(mode, "mode");
+        return switch (mode) {
+            case PULL, PUSH -> ChevronShape.ARROW;
+            case TOW -> ChevronShape.BAR;
+            case DOCK -> ChevronShape.DIAMOND;
+            case HOLD, RELEASE -> ChevronShape.NONE;
         };
     }
 

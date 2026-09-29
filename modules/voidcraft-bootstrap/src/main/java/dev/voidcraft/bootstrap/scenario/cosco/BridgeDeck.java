@@ -10,7 +10,8 @@ import java.util.List;
  * Deck 1: the bridge module on the saucer's crown.
  *
  * <p>The main bridge fills the module's forward half under the dome: a viewscreen wall across its
- * front, Helm and Tactical facing it, the Captain behind them on the centreline, Science and Damage
+ * front — the largest rectangle of the front wall that faces the bridge's air, found from the hull's own
+ * shape (ADR-0083) — Helm and Tactical facing it, the Captain behind them on the centreline, Science and Damage
  * Control along the starboard side and Engineering to port, with a red aisle from the aft door. To port
  * is the captain's ready room and to starboard the conference room, each with a door off the bridge.
  * Aft is the lobby where the core stairwells and the aft turbolift bank arrive.
@@ -36,6 +37,10 @@ final class BridgeDeck implements CoscoFeature {
     private final int wingAft;
     private final BlockRegion box;
     private final List<ConsoleCell> consoles = new ArrayList<>();
+    /** The main viewscreen's columns, and its highest level; its lowest is level 1, the deck. */
+    private final int screenLeft;
+    private final int screenRight;
+    private final int screenTop;
 
     BridgeDeck(CoscoLayout layout) {
         this.layout = layout;
@@ -61,6 +66,90 @@ final class BridgeDeck implements CoscoFeature {
         consoles.add(console("ENGINEERING", 8, 7, BlockFacing.WEST));
         // ADR-0078's viewscreen console, beside the Captain's, facing the main viewscreen.
         consoles.add(console("VIEWSCREEN", 3, 6, BlockFacing.NORTH));
+        int[] screen = screenRectangle();
+        this.screenLeft = screen[0];
+        this.screenRight = screen[1];
+        this.screenTop = screen[2];
+    }
+
+    /**
+     * The widest panel the rule allows, and the tallest (ADR-0083; {@code ViewscreenPanel.MAX_WIDTH} and
+     * {@code MAX_HEIGHT}, which this main-source-set generator cannot name: {@code CoscoViewscreenTest} pins
+     * them equal).
+     */
+    static final int MAX_SCREEN_WIDTH = 48;
+    static final int MAX_SCREEN_HEIGHT = 27;
+
+    /**
+     * The main viewscreen's rectangle: of every rectangle standing on the deck in the front wall whose every
+     * cell is wall the bridge paints and faces a cell of the bridge's air, the one of greatest area — on a
+     * tie the one nearest 16:9 — within the panel bound. The dome curves down to the wall, so the wall is
+     * widest at the deck and narrows as it rises; the best rectangle trades width for height. At her
+     * length it is sixteen tiles by eight, where Issue #215's was eight by three.
+     *
+     * @return {left x, right x, top level}
+     */
+    private int[] screenRectangle() {
+        int left = Integer.MIN_VALUE;
+        int right = Integer.MAX_VALUE;
+        int[] best = {0, -1, 0};
+        long bestArea = 0;
+        double bestAspect = Double.MAX_VALUE;
+        for (int level = 1; level <= MAX_SCREEN_HEIGHT; level++) {
+            int[] span = faceSpan(level);
+            if (span == null) {
+                break;
+            }
+            left = Math.max(left, span[0]);
+            right = Math.min(right, span[1]);
+            if (right < left) {
+                break;
+            }
+            int width = right - left + 1;
+            int cut = Math.max(0, width - MAX_SCREEN_WIDTH);
+            int l = left + cut / 2;
+            int r = right - (cut - cut / 2);
+            long area = (long) (r - l + 1) * level;
+            double aspect = Math.abs(Math.log((r - l + 1) / (double) level / (16.0 / 9.0)));
+            if (area > bestArea || area == bestArea && aspect < bestAspect) {
+                best = new int[] {l, r, level};
+                bestArea = area;
+                bestAspect = aspect;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * The run of the front wall, at one level, whose cells the bridge paints as wall and which face the
+     * bridge's own air: the run through the centreline, or null when there is none.
+     */
+    private int[] faceSpan(int level) {
+        int y = floor + level;
+        int centre = -1;
+        if (!faces(centre, y)) {
+            return null;
+        }
+        int left = centre;
+        while (left - 1 > sideLo && faces(left - 1, y)) {
+            left--;
+        }
+        int right = centre;
+        while (right + 1 < sideHi && faces(right + 1, y)) {
+            right++;
+        }
+        return new int[] {left, right};
+    }
+
+    /** Whether a front-wall cell is painted by this deck and has the bridge's air in front of it. */
+    private boolean faces(int x, int y) {
+        int wall = czi + screenZ;
+        int front = wall - 1;
+        return x > sideLo && x < sideHi
+                && layout.interiorAt(x, y, wall)
+                && layout.shape().regionOf(x, y, wall) == CoscoShape.Region.BRIDGE
+                && layout.interiorAt(x, y, front)
+                && layout.shape().regionOf(x, y, front) == CoscoShape.Region.BRIDGE;
     }
 
     private int s(int value) {
@@ -82,9 +171,8 @@ final class BridgeDeck implements CoscoFeature {
     /** @return the viewscreen's cells: a panel in the front wall, facing aft into the bridge */
     List<BlockCell> viewscreen() {
         List<BlockCell> cells = new ArrayList<>();
-        int w = s(4);
-        for (int x = -w; x <= w - 1; x++) {
-            for (int level = 2; level <= 4; level++) {
+        for (int x = screenLeft; x <= screenRight; x++) {
+            for (int level = 1; level <= screenTop; level++) {
                 cells.add(new BlockCell(x, floor + level, czi + screenZ));
             }
         }
@@ -140,8 +228,7 @@ final class BridgeDeck implements CoscoFeature {
         }
         if (dz >= screenZ) {
             // The viewscreen wall and the solid bulk forward of it, to the hull.
-            return level <= 4 && dz == screenZ && isScreen(x, y) ? CoscoBlocks.Block.BLACK_CONCRETE
-                    : CoscoBlocks.Block.WALL_PANEL;
+            return dz == screenZ && isScreen(x, y) ? CoscoBlocks.Block.BLACK_CONCRETE : CoscoBlocks.Block.WALL_PANEL;
         }
         if (level >= 5) {
             // The bridge rises into the dome; everything else has a ceiling at level 5.
@@ -166,9 +253,8 @@ final class BridgeDeck implements CoscoFeature {
     }
 
     private boolean isScreen(int x, int y) {
-        int w = s(4);
         int level = y - floor;
-        return x >= -w && x <= w - 1 && level >= 2 && level <= 4;
+        return x >= screenLeft && x <= screenRight && level >= 1 && level <= screenTop;
     }
 
     @Override

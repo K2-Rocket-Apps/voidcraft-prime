@@ -20,12 +20,13 @@ public final class ScenarioCatalog {
     }
 
     /**
-     * Every built-in scenario, the hangar carrier (ADR-0076) included.
+     * Every built-in scenario, the hangar carrier (ADR-0076) and the capture (ADR-0081) included.
      *
-     * @param hangars the server's hangar service, which {@code scenario hangar} registers its bays with
+     * @param hangars the server's hangar service, which {@code scenario hangar} and {@code scenario capture}
+     *     register their bays with
      * @return a registry holding them
      */
     public static ScenarioRegistry builtIn(HangarService hangars) {
-        return builtIn().register(new HangarScenario(hangars));
+        return builtIn().register(new HangarScenario(hangars)).register(new CaptureScenario(hangars));
     }
 }

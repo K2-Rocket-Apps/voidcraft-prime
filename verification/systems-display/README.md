@@ -37,6 +37,10 @@ on the open screen.
 | `15-msd-overview-hurt` | `1` | The Overview again, the worst alerts pinned to where they are on the hull |
 | `16-msd-hover` | The mouse over the middle of the hologram | The mark under it named |
 | `17-msd-sensors-later` | `7`, and six more seconds of the fight | The plan moved on |
+| `18-msd-zoomed` | `1`, then six scroll clicks on the stage | ADR-0084's hull near: lit plates, panel lines and crisp feature edges; the marks still on their blocks |
+| `19-msd-cutaway` | `I` | The hull cut away above her widest deck: the floor, the rooms' walls, the cut plate as pale section; "Deck N of M" in the footer |
+| `20-msd-cutaway-up` | `]` | The cut a deck higher |
+| `21-msd-cutaway-atmosphere` | `6` | The rooms filled to their pressure, those above the cut left off |
 
 Every chip, card line, overlay and callout is the server's answer to those commands, arriving on
 the Captain seat's own `ship_systems` projection. The hull's shape is the blocks the client holds.
@@ -49,8 +53,12 @@ the Captain seat's own `ship_systems` projection. The hull's shape is the blocks
   each authoritative change, on every build.
 - **Frame rate.** Under Xvfb the client renders with Mesa's software rasteriser at a few frames a
   second, so the animation in the video is choppy and a transition takes more frames than it does
-  on a real GPU. The per-frame hull budget is pinned by `SchematicMeshBudgetTest`, not here.
+  on a real GPU. The per-frame hull budget is pinned by `HullScanTest` and `HologramBudgetTest`, not here.
 - **Mouse hit-testing of the tabs and chips** is not exercised: modes are chosen with the number
   keys, which go through the same `select` the clicks do.
-- **One ship and one arena.** A hull large enough to be coarsened, or too large to scan, is covered
-  by `SchematicMeshBudgetTest` and the display's own status line, not photographed here.
+- **One ship and one arena.** The million-block Cosco is not photographed here: this harness boards
+  the Endeavour by her blueprint. Her hologram's mesh is measured by `CoscoHologramTest` and
+  `HologramBudgetTest` (ADR-0084); a hull coarsened past the GPU budget, or too large to scan, by
+  `HologramBudgetTest` and the display's own status line.
+- **The GPU path under Mesa.** Xvfb renders with llvmpipe, which runs the hologram's shaders on the CPU;
+  frames show what is drawn, not how fast. The frame budget is ADR-0084's bounded scan and upload.

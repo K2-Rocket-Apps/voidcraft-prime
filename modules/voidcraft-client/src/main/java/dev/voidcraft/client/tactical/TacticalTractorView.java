@@ -12,7 +12,8 @@ import java.util.Objects;
  * @param target the designated target and the lock on it, one or two lines
  * @param targetState how the target line reads: {@link ConsoleState#SELECTED} when a designation is held,
  *     {@link ConsoleState#DISABLED} when there is none
- * @param aim what Hold, Pull and Push will aim at when pressed: the seat's designation, or boresight
+ * @param aim what an engage key will aim at when pressed: the seat's designation, or boresight — the
+ *     server's own choice for the press, as the readiness rows carry it
  * @param emitters one row per emitter the report carried, T1 and T2
  * @param emittersEmpty what the page says when it has no rows: no report yet, or no emitter aboard
  * @param omitted emitters the hull has beyond the rows, which the page has no keys for
@@ -60,7 +61,15 @@ public record TacticalTractorView(
         /** One strength step down. */
         WEAKER,
         /** One strength step up. */
-        STRONGER
+        STRONGER,
+        /** Keep the target on a tether at the tow length (ADR-0081). */
+        TOW,
+        /** Lead the target to this ship's dock point (ADR-0081). */
+        DOCK,
+        /** One tow length step shorter. */
+        SHORTER,
+        /** One tow length step longer. */
+        LONGER
     }
 
     /**
@@ -82,7 +91,8 @@ public record TacticalTractorView(
      * @param slot its slot, T1 or T2
      * @param glyph its class glyph
      * @param name its name, {@code T1 tractor}
-     * @param state one word: IDLE, ENGAGING, HOLDING, PULLING, PUSHING, OVERHEATED or OFFLINE
+     * @param state one word: IDLE, ENGAGING, HOLDING, PULLING, PUSHING, OVERHEATED or OFFLINE; a TOW with its
+     *     tether's length, a DOCK with its distance to go, or DOCKED
      * @param held what it holds, as this seat knows it
      * @param range the beam's length
      * @param strain the beam's strain over its breaking strain
@@ -90,7 +100,7 @@ public record TacticalTractorView(
      * @param power what the ship's power network did for it
      * @param heat its heat alarm
      * @param last why it last refused an engage or let go
-     * @param keys its six keys, in {@link KeyKind} order
+     * @param keys its ten keys, in {@link KeyKind} order
      */
     public record EmitterRow(
             int slot,

@@ -174,7 +174,10 @@ public final class ProductionMaterialCatalog {
                 // neighbours, priced as one.
                 "phaser_array",
                 "phaser_array_light",
-                "phaser_array_capital")) {
+                "phaser_array_capital",
+                // ADR-0081 D1: the light and capital tractor emitters, priced as the standard one.
+                "tractor_emitter_light",
+                "tractor_emitter_capital")) {
             catalog.register(new BlockTypeId("voidcraft", path), system);
         }
         // A hull camera carries a 100-point component health record and remains physically

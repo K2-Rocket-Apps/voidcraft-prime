@@ -351,6 +351,8 @@ final class ScenarioHarness {
      * it: after the scenario manager, in P3.
      */
     HangarService hangars;
+    /** Ticked after the scenario and the hangars, as the composition root ticks it. */
+    ShipSpawnService spawns;
 
     /** Every drain answer, oldest first. */
     final List<CommandAcknowledgement> drained = new ArrayList<>();
@@ -679,6 +681,7 @@ final class ScenarioHarness {
         stationBus.register(new dev.voidcraft.domain.station.TractorModeHandler(
                 registry, tractors, ObserverDirectory.ofLedger(knowledge)));
         stationBus.register(new dev.voidcraft.domain.station.TractorStrengthHandler(registry, tractors));
+        stationBus.register(new dev.voidcraft.domain.station.TractorLengthHandler(registry, tractors));
         stationBus.register(new dev.voidcraft.domain.station.ViewerRequestHandler(viewerSelections));
         stationBus.register(new HelmThrottleHandler(helmCommands));
         stationBus.register(new AutopilotHandler(
@@ -807,6 +810,9 @@ final class ScenarioHarness {
         }
         if (hangars != null) {
             time("P3 hangars.tick", () -> hangars.tick());
+        }
+        if (spawns != null) {
+            time("P3 spawns.tick", () -> spawns.tick(answers));
         }
         for (ShipHandle ship : world.directory().activeShips()) {
             time("P3 crewDoors.observe", () -> {

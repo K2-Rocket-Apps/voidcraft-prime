@@ -315,14 +315,34 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
     public List<PowerGraphPersistState> snapshotDirtyGraphs() {
         List<PowerGraphPersistState> dirty = new ArrayList<>();
         for (ShipKey ship : persistDirty) {
-            Optional<PowerGraph> graph = scheduler.graph(ship);
-            if (graph.isPresent()) {
-                dirty.add(PowerGraphPersistState.of(graph.get()));
-            } else if (pendingInstall.containsKey(ship)) {
-                dirty.add(pendingInstall.get(ship));
-            }
+            snapshotForPersist(ship).ifPresent(dirty::add);
         }
         return List.copyOf(dirty);
+    }
+
+    /**
+     * The ships whose durable graph is behind their live one, oldest change first.
+     *
+     * @return a copy, safe to iterate while capturing
+     */
+    public List<ShipKey> persistDirtyShips() {
+        return List.copyOf(persistDirty);
+    }
+
+    /**
+     * One ship's persistable state now, for a writer that captures ships one at a time rather than
+     * all of them every tick.
+     *
+     * @param ship the ship
+     * @return its live or staged graph's state, empty when it has neither
+     */
+    public Optional<PowerGraphPersistState> snapshotForPersist(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        Optional<PowerGraph> graph = scheduler.graph(ship);
+        if (graph.isPresent()) {
+            return Optional.of(PowerGraphPersistState.of(graph.get()));
+        }
+        return Optional.ofNullable(pendingInstall.get(ship));
     }
 
     /**

@@ -30,7 +30,10 @@ import org.junit.jupiter.params.provider.CsvSource;
  * and a 1/60 s-step simulation with exactly that lag decays for every ω up to 2 rad/s at 0.1×, so the
  * shipped ω = 1 has about twice the margin. (3) The shipped {@link TractorSpringMath} itself, not a
  * scalar stand-in, decays two real bodies of mass ratio 1:1, 1:100 and 100:1, against a static target,
- * and with the Helm's damping assist fighting it, at every cadence.
+ * and with the Helm's damping assist fighting it, at every cadence. (4) The load integral (D13), its gain
+ * scaled by the pair's mobility ratio r along the beam, is stable at every r down to 0.01 and near the
+ * validator's bound; a block-built boom tug that swung itself apart before that correction now reels a free
+ * hull in and holds it; and a free-space pull overshoots its standoff no further than the bare spring's.
  */
 class TractorStabilityTest {
 
@@ -147,41 +150,289 @@ class TractorStabilityTest {
         assertTrue(loaded[1] < 0.1 * 70_000, "and the load let go: " + loaded[1] + " N");
     }
 
-    @ParameterizedTest(name = "r = {0}, T = {1} s")
-    @CsvSource({"1.0, 0.05", "1.0, 0.5", "0.5, 0.05", "0.5, 0.5", "0.25, 0.05", "0.25, 0.25", "0.25, 0.5"})
-    @DisplayName("the load integral's loop is stable down to a quarter of the moving body's mass (Routh κ < 2ζω³r)")
-    void loadIntegralLoopIsStableDownToAQuarter(double ratio, double period) {
+    @ParameterizedTest(name = "source {0} kg, target {1} kg, T = {2} s")
+    @CsvSource({
+        "1000000, 20000, 0.05", "1000000, 20000, 0.5", "300000, 20000, 0.05", "2500000, 220000, 0.05",
+        "2500000, 220000, 0.5"
+    })
+    @DisplayName("a heavy free ship holding a light hull the ground holds is not swung about by its own load"
+            + " integral: the pair comes together and lets go")
+    void aHeavyFreeSourceOnAGroundedTarget(double sourceMass, double targetMass, double period) {
+        // The target is held by 4 m/s² of friction, so until its load is taken up only the source moves: the
+        // pair's mobility is the source's share alone, a fiftieth of what the observer's momentum term assumes
+        // for the first row. With the gain scaled by the whole ratio the source swung wider every cycle; with it
+        // capped by the lesser share (TractorSpringMath#observerRatio) the pair settles.
+        double[] outcome = pull(sourceMass, targetMass, period, false, 4.0, true, 600.0);
+        assertTrue(outcome[0] <= TractorBehaviour.DEFAULT.loadDeadbandMetres() + 0.1,
+                "the pair settled " + outcome[0] + " m from the rest point");
+    }
+
+    @ParameterizedTest(name = "r = {0}, κ = {1}, T = {2} s")
+    @CsvSource({
+        "1.0, 0.4, 0.05", "1.0, 0.4, 0.5", "0.5, 0.4, 0.05", "0.5, 0.4, 0.5", "0.25, 0.4, 0.05",
+        "0.25, 0.4, 0.25", "0.25, 0.4, 0.5", "0.1, 0.4, 0.05", "0.1, 0.4, 0.5", "0.05, 0.4, 0.05",
+        "0.05, 0.4, 0.25", "0.05, 0.4, 0.5", "0.02, 0.4, 0.05", "0.02, 0.4, 0.5", "0.01, 0.4, 0.05",
+        "1.3, 0.4, 0.05", "1.3, 0.4, 0.5",
+        "1.0, 0.49, 0.05", "1.0, 0.49, 0.5", "0.25, 0.49, 0.05", "0.25, 0.49, 0.25", "0.25, 0.49, 0.5",
+        "0.05, 0.49, 0.05", "0.05, 0.49, 0.5", "1.3, 0.49, 0.5", "0.01, 0.49, 0.05"
+    })
+    @DisplayName("the load integral's loop, its gain scaled by r, is stable at every mobility ratio and near the"
+            + " validator's bound (Routh κ < 2ζω³ at any r)")
+    void loadIntegralLoopIsStableAtEveryRatio(double ratio, double kappa, double period) {
         TractorBehaviour behaviour = TractorBehaviour.DEFAULT;
-        assertTrue(behaviour.loadIntegralPerSecondCubed() < 2 * ZETA * Math.pow(OMEGA, 3) * 0.25,
-                "the shipped κ inside the r = 1/4 envelope");
+        assertTrue(kappa < 0.5 * ZETA * Math.pow(OMEGA, 3), "inside the validator's bound, ζω³/2");
         // The relative coordinate of a pull whose effective mass is r times the moving body's: the spring
-        // and the load integral recomputed every hold from the state one physics step old, the integral
-        // advanced by the shipped step once per Voidcraft tick, as TractorSystem advances it.
+        // and the load integral recomputed every hold from the state one physics step old, the load's gain
+        // μκr and its momentum term ȧ/(rω²) as TractorSpringMath takes them, advanced by the shipped step once
+        // per Voidcraft tick. The loop is (s² + 2ζωr·s + ω²r)(s + κr/ω²); before the D13 correction it was
+        // s³ + 2ζωr·s² + ω²r·s + κr, and it grew without bound below r ≈ 0.1 at the κ then shipped (0.2).
+        // The slowest pole goes as r, so a small r is given the time it needs: 60/r seconds past five minutes.
         int stepsPerHold = (int) Math.round(period / PHYSICS_STEP);
         double x = 10.0;
         double v = 0.0;
         double laggedX = x;
         double laggedV = v;
-        double z = 0.0;
+        double carried = 0.0;
         double acceleration = 0.0;
         double worstLate = 0.0;
-        int steps = (int) (300.0 / PHYSICS_STEP);
+        double peak = 0.0;
+        double seconds = 300.0 + 60.0 / ratio;
+        int steps = (int) (seconds / PHYSICS_STEP);
         for (int step = 0; step < steps; step++) {
             if (step % stepsPerHold == 0) {
-                z = TractorSpringMath.loadIntegralStep(z, laggedX, behaviour);
-                acceleration = ratio * (-OMEGA * OMEGA * laggedX - 2 * ZETA * OMEGA * laggedV
-                        - behaviour.loadIntegralPerSecondCubed() * z);
+                double momentum = TractorSpringMath.momentumOverStiffness(laggedV, ratio, behaviour);
+                double load = TractorSpringMath.loadIntegralStep(carried + momentum, laggedX, laggedV, behaviour);
+                carried = load - momentum;
+                acceleration = ratio * (-OMEGA * OMEGA * laggedX - 2 * ZETA * OMEGA * laggedV - kappa * ratio * load);
             }
             laggedX = x;
             laggedV = v;
             v += acceleration * PHYSICS_STEP;
             x += v * PHYSICS_STEP;
+            peak = Math.max(peak, Math.abs(x));
             if (step > steps * 9 / 10) {
                 worstLate = Math.max(worstLate, Math.abs(x) + Math.abs(v));
             }
         }
         assertTrue(worstLate <= behaviour.loadDeadbandMetres() + 1e-2,
-                "r = " + ratio + " at T = " + period + " did not settle: |x| + |v| = " + worstLate);
+                "r = " + ratio + ", κ = " + kappa + " at T = " + period + " did not settle: |x| + |v| = " + worstLate);
+        assertTrue(peak <= 10.0 + 1e-9, "it never swung wider than it started: peak " + peak + " m");
+    }
+
+    @ParameterizedTest(name = "boom {0} m, target {1}³ stone, T = {2} s")
+    @CsvSource({"10, 7, 0.05", "10, 7, 0.5", "14, 10, 0.05", "6, 3, 0.05"})
+    @DisplayName("a block-built tug with its emitter on a boom reels a free hull in to the standoff and holds it,"
+            + " without overstraining or swinging wider")
+    void aBoomPullSettlesInFreeSpace(int boom, int size, double period) {
+        // The reviewer's case: a 5×5×5 stone core with a conduit boom, the emitter at its tip, pulling a stone
+        // block along the boom from 22 m to the 12 m standoff, both free. Pulling along the boom puts no
+        // couple on either hull, so a one-dimensional integration of the real spring is exact. Before the
+        // D13 correction the 10 m boom and the 7³ block (r ≈ 0.05) swung wider every cycle and ended
+        // OVERSTRAINED at 538 s; the bare spring settles at 12.0 m.
+        double[] outcome = boomPull(boom, size, period, 900.0);
+        assertTrue(outcome[3] < 0.5, "strain reached " + outcome[3] + " of the limit");
+        assertTrue(outcome[0] <= BEHAVIOUR_DEADBAND + 0.1, "settled " + outcome[0] + " m from the standoff");
+        assertTrue(outcome[1] < outcome[2] + 1e-6,
+                "the swing grew: last window " + outcome[1] + " m against the first " + outcome[2] + " m");
+        assertTrue(outcome[4] > 0.0 && outcome[4] < 0.25, "a boom's tip is mobile: r = " + outcome[4]);
+    }
+
+    @ParameterizedTest(name = "r = {0}")
+    @CsvSource({"1.0", "0.396", "0.25", "0.128"})
+    @DisplayName("a free-space pull overshoots its standoff no further with the load integral than without it")
+    void aPullDoesNotOvershootMoreThanTheBareSpring(double ratio) {
+        // The rest point reeled from 22 m to the 12 m standoff at 0.1 m a tick, then held: the relative
+        // coordinate at mobility ratio r, the load taken up as TractorSpringMath takes it — the spring's impulse
+        // less the momentum it bought, which a free pull leaves at nothing. Before the correction the bare error
+        // was integrated, the reel's tracking lag with it, and the closest approach was 11.23, 10.06, 9.00 and
+        // 7.05 m against the bare spring's 12.00, 11.47, 10.73 and 9.34 m. After it they are within a
+        // centimetre of the bare spring's: 11.99, 11.47, 10.73 and 9.34 m.
+        double bare = reel(ratio, false);
+        double loaded = reel(ratio, true);
+        assertTrue(loaded >= bare - 0.05, "closest approach " + loaded + " m with the integral, " + bare
+                + " m without it");
+        if (ratio == 1.0) {
+            assertTrue(loaded >= TractorBehaviour.DEFAULT.minStandoffMetres() - 0.05,
+                    "along the worst axis a pull stops at its standoff: " + loaded + " m");
+        }
+    }
+
+    private static final double BEHAVIOUR_DEADBAND = TractorBehaviour.DEFAULT.loadDeadbandMetres();
+
+    /** The closest approach of a free-space pull reeled from 22 m to 12 m, at mobility ratio r. */
+    private static double reel(double ratio, boolean loaded) {
+        TractorBehaviour behaviour = TractorBehaviour.DEFAULT;
+        double gap = 22.0;
+        double v = 0.0;
+        double laggedGap = gap;
+        double laggedV = 0.0;
+        double hold = 22.0;
+        double carried = 0.0;
+        double load = 0.0;
+        double acceleration = 0.0;
+        double closest = gap;
+        for (int step = 0; step < 60 * 180; step++) {
+            if (step % 3 == 0) {
+                hold = Math.max(behaviour.minStandoffMetres(), hold - behaviour.reelMetresPerTick(1000));
+                double x = laggedGap - hold;
+                if (loaded) {
+                    double momentum = TractorSpringMath.momentumOverStiffness(laggedV, ratio, behaviour);
+                    load = TractorSpringMath.loadIntegralStep(carried + momentum, x, laggedV, behaviour);
+                    carried = load - momentum;
+                }
+                double kappa = loaded ? behaviour.loadIntegralPerSecondCubed() : 0.0;
+                acceleration = ratio * (-OMEGA * OMEGA * x - 2 * ZETA * OMEGA * laggedV - kappa * ratio * load);
+            }
+            laggedGap = gap;
+            laggedV = v;
+            v += acceleration * PHYSICS_STEP;
+            gap += v * PHYSICS_STEP;
+            closest = Math.min(closest, gap);
+        }
+        return closest;
+    }
+
+    /**
+     * The reviewer's boom case, integrated along the boom with the shipped spring and its load integral, the
+     * reel run from 22 m to the standoff and then held, solved once per hold period from the state one physics
+     * step old. Returns the final distance from the standoff, the widest swing about it in the last 60 s and
+     * in the first 60 s after the reel ends, the peak strain as a fraction of the limit, and r along the boom.
+     */
+    private static double[] boomPull(int boom, int size, double period, double seconds) {
+        TractorTuning tuning = TractorTuning.STANDARD;
+        TractorBehaviour behaviour = tuning.behaviour();
+        java.util.List<double[]> tugCells = new java.util.ArrayList<>();
+        for (int x = -2; x <= 2; x++) {
+            for (int y = -2; y <= 2; y++) {
+                for (int z = -2; z <= 2; z++) {
+                    tugCells.add(new double[] {x, y, z, 2500});
+                }
+            }
+        }
+        for (int i = 1; i <= boom + 1; i++) {
+            tugCells.add(new double[] {-2 - i, 0, 0, 1000});
+        }
+        java.util.List<double[]> blockCells = new java.util.ArrayList<>();
+        for (int x = 0; x < size; x++) {
+            for (int y = 0; y < size; y++) {
+                for (int z = 0; z < size; z++) {
+                    blockCells.add(new double[] {x, y, z, 2500});
+                }
+            }
+        }
+        Hull tug = Hull.of(tugCells);
+        Hull block = Hull.of(blockCells);
+        ModelPoint emitter = new ModelPoint(-3 - boom + 0.5, 0.5, 0.5);
+        int mid = size / 2;
+        ModelPoint attachment = new ModelPoint(size - 1 + 0.5, mid + 0.5, mid + 0.5);
+        double sourceX = -(emitter.x() - tug.centre().x());
+        double targetX = -22.0 - (attachment.x() - block.centre().x());
+        double sourceV = 0.0;
+        double targetV = 0.0;
+        double[] lagged = {sourceX, targetX, 0.0, 0.0};
+        int stepsPerHold = (int) Math.round(period / PHYSICS_STEP);
+        double hold = 22.0;
+        double z = 0.0;
+        double force = 0.0;
+        double strain = 0.0;
+        double peakStrain = 0.0;
+        double ratio = 0.0;
+        double first = 0.0;
+        double last = 0.0;
+        double reelEnds = -1.0;
+        long ticks = 0;
+        int steps = (int) (seconds / PHYSICS_STEP);
+        for (int step = 0; step < steps; step++) {
+            double time = step * PHYSICS_STEP;
+            if (step % stepsPerHold == 0) {
+                ticks++;
+                double before = hold;
+                hold = Math.max(behaviour.minStandoffMetres(), hold - behaviour.reelMetresPerTick(1000));
+                if (hold == before && reelEnds < 0.0) {
+                    reelEnds = time;
+                }
+                TractorSpringMath.Body source = tug.body(lagged[0], lagged[2]);
+                TractorSpringMath.Body target = block.body(lagged[1], lagged[3]);
+                double beam = source.frame().toWorld(emitter).distanceTo(target.frame().toWorld(attachment));
+                double cap = TractorSpringMath.forceCap(tuning, 1000, 1.0, 1.0, beam, ticks);
+                TractorSpringMath.Result result = TractorSpringMath.solve(source, target,
+                        new TractorSpringMath.Link(emitter, new ModelVector(-1, 0, 0), hold, attachment), z,
+                        cap, behaviour);
+                assertTrue(result.finite());
+                z = result.loadIntegral();
+                double effective = Math.min(cap,
+                        TractorSpringMath.accelerationCap(behaviour, tug.mass(), block.mass()));
+                strain = TractorSpringMath.strainStep(strain, result.overload(effective), behaviour);
+                peakStrain = Math.max(peakStrain, strain / behaviour.strainLimit());
+                force = result.force().x();
+                ratio = TractorSpringMath.mobilityRatio(source, emitter, target, attachment,
+                        new WorldVector(-1, 0, 0), result.effectiveMass());
+            }
+            lagged = new double[] {sourceX, targetX, sourceV, targetV};
+            sourceV += -force / tug.mass() * PHYSICS_STEP;
+            sourceX += sourceV * PHYSICS_STEP;
+            targetV += force / block.mass() * PHYSICS_STEP;
+            targetX += targetV * PHYSICS_STEP;
+            double gap = (sourceX + emitter.x() - tug.centre().x()) - (targetX + attachment.x() - block.centre().x());
+            double swing = Math.abs(gap - behaviour.minStandoffMetres());
+            if (reelEnds >= 0.0 && time - reelEnds < 60.0) {
+                first = Math.max(first, swing);
+            }
+            if (time > seconds - 60.0) {
+                last = Math.max(last, swing);
+            }
+        }
+        double gap = (sourceX + emitter.x() - tug.centre().x()) - (targetX + attachment.x() - block.centre().x());
+        return new double[] {Math.abs(gap - behaviour.minStandoffMetres()), last, first, peakStrain, ratio};
+    }
+
+    /** A block-built hull: its mass, centre of mass and inertia tensor, as the fake weighs one. */
+    private record Hull(double mass, ModelPoint centre, dev.voidcraft.model.ship.InertiaTensor inertia) {
+
+        static Hull of(java.util.List<double[]> cells) {
+            double mass = 0.0;
+            double cx = 0.0;
+            double cy = 0.0;
+            double cz = 0.0;
+            for (double[] cell : cells) {
+                mass += cell[3];
+                cx += cell[3] * (cell[0] + 0.5);
+                cy += cell[3] * (cell[1] + 0.5);
+                cz += cell[3] * (cell[2] + 0.5);
+            }
+            cx /= mass;
+            cy /= mass;
+            cz /= mass;
+            double ixx = 0.0;
+            double iyy = 0.0;
+            double izz = 0.0;
+            double ixy = 0.0;
+            double ixz = 0.0;
+            double iyz = 0.0;
+            for (double[] cell : cells) {
+                double m = cell[3];
+                double own = m / 6.0;
+                double rx = cell[0] + 0.5 - cx;
+                double ry = cell[1] + 0.5 - cy;
+                double rz = cell[2] + 0.5 - cz;
+                ixx += m * (ry * ry + rz * rz) + own;
+                iyy += m * (rx * rx + rz * rz) + own;
+                izz += m * (rx * rx + ry * ry) + own;
+                ixy -= m * rx * ry;
+                ixz -= m * rx * rz;
+                iyz -= m * ry * rz;
+            }
+            return new Hull(mass, new ModelPoint(cx, cy, cz),
+                    new dev.voidcraft.model.ship.InertiaTensor(ixx, ixy, ixz, ixy, iyy, iyz, ixz, iyz, izz));
+        }
+
+        /** This hull with its centre of mass at world {@code (x, 100, 0)}, unturned, moving at {@code v} on X. */
+        TractorSpringMath.Body body(double x, double v) {
+            ShipFrame frame = new ShipFrame(TractorBodies.OVERWORLD, centre, new WorldPoint(x, 100, 0),
+                    Rotation.IDENTITY, 1.0);
+            return new TractorSpringMath.Body(frame, new dev.voidcraft.model.ship.MassProperties(mass, centre), inertia,
+                    new WorldVector(v, 0, 0), WorldVector.ZERO);
+        }
     }
 
     /**

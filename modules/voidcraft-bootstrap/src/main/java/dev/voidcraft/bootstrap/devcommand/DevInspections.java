@@ -464,6 +464,9 @@ final class DevInspections {
                     + " pending=" + emitter.pendingMode().map(mode -> mode + "/" + emitter.pendingAim().orElseThrow())
                             .orElse("none")
                     + " demand=" + emitter.demandWatts() + "W served=" + emitter.servedWatts() + "W"
+                    + (emitter.towLengthSetting() > 0.0
+                            ? String.format(Locale.ROOT, " towLength=%.1fm", emitter.towLengthSetting())
+                            : " towLength=unset")
                     + " lastFault=" + emitter.lastFault().map(Enum::name).orElse("none")
                     + (emitter.lastFault().isPresent() ? "@" + emitter.lastFaultTick() : ""));
             emitter.link().ifPresent(link -> lines.add("    link#" + link.id() + " target=" + link.target()
@@ -476,13 +479,22 @@ final class DevInspections {
                     + " onTarget=F" + vector(link.onTarget().forceNewtons().x(), link.onTarget().forceNewtons().y(),
                             link.onTarget().forceNewtons().z())
                     + " ticks=" + link.ticksSolved()
-                    + " grace=" + link.grace().map(Enum::name).orElse("none")));
+                    + " grace=" + link.grace().map(Enum::name).orElse("none")
+                    + link.lengthSetting().map(to -> String.format(Locale.ROOT, " towTo=%.1fm", to)).orElse("")
+                    + link.dock().map(DevInspections::dockLine).orElse("")));
         }
         for (var held : inspection.heldBy()) {
             lines.add("  held: mode=" + held.mode()
                     + String.format(Locale.ROOT, " strain=%.2f", held.strainFraction()));
         }
         return lines;
+    }
+
+    /** A DOCK link's progress (ADR-0081 D3): where it leads its craft, how far she has come, and whether in. */
+    private static String dockLine(dev.voidcraft.domain.tractor.TractorViews.Dock dock) {
+        return String.format(Locale.ROOT, " dock=\"%s\" dist=%.2fm attitude=%.1fdeg speed=%.2fm/s restAtDock=%s %s",
+                dock.name(), dock.distanceMetres(), dock.attitudeErrorDegrees(), dock.relativeSpeedMetresPerSecond(),
+                dock.restAtDock(), dock.docked() ? "DOCKED" : "approaching");
     }
 
     static List<String> station(DevCommandContext ctx, ShipKey ship) {

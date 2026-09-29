@@ -39,8 +39,8 @@ class ViewscreenDisplayIndexTest {
         for (int x = 0; x < 100; x++) {
             index.observe(SHIP, new BlockCell(x, 0, 0), ViewscreenSignalState.LIVE);
         }
-        // Sixteen tiles, then only tiles of another screen (more than eight blocks from any held),
-        // never more than the hard ceiling.
+        // Sixteen tiles, then one tile per eight-block cube no held tile is in, never more than the hard
+        // ceiling (ADR-0083).
         assertTrue(index.live(SHIP).size() <= ViewscreenDisplayIndex.MAXIMUM_CELLS_PER_SHIP,
                 index.live(SHIP).toString());
         assertTrue(index.live(SHIP).size() > ViewscreenDisplayIndex.MAXIMUM_DISPLAYS_PER_SHIP,

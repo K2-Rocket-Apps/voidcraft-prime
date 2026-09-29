@@ -289,12 +289,14 @@ final class DevCommandFixtureHarness {
         propulsion.useExternalWrenches(tractors.ledger());
         StationCommandBus stationBus = new StationCommandBus(stationProtocol, List.of(
                 StationCommandKinds.LAUNCHER_REQUEST_LAUNCH, StationCommandKinds.ATMOSPHERE_REQUEST_DOOR,
-                StationCommandKinds.TRACTOR_SET_MODE, StationCommandKinds.TRACTOR_SET_STRENGTH));
+                StationCommandKinds.TRACTOR_SET_MODE, StationCommandKinds.TRACTOR_SET_STRENGTH,
+                StationCommandKinds.TRACTOR_SET_LENGTH));
         stationBus.register(new LauncherFireHandler(registry, launchers));
         stationBus.register(new AtmosphereDoorHandler(registry, decompression));
         stationBus.register(new dev.voidcraft.domain.station.TractorModeHandler(
                 registry, tractors, session -> Optional.empty()));
         stationBus.register(new dev.voidcraft.domain.station.TractorStrengthHandler(registry, tractors));
+        stationBus.register(new dev.voidcraft.domain.station.TractorLengthHandler(registry, tractors));
         stationBus.start();
         stationDriver = new StationTickDriver(stationProtocol, stationBus);
         ships.lifecycle().addLifecycleListener(stationDriver);

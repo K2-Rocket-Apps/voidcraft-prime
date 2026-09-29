@@ -9,31 +9,35 @@ import java.util.Objects;
 /**
  * Bounded per-frame target leasing policy for exterior views.
  *
- * <p>The plan is allocation-free from the caller's perspective and names only panels already
- * known to the renderer. It does not discover blocks, load chunks, or promote a client observation
- * to an authoritative signal state.
+ * <p>The plan names only panels already known to the renderer. It does not discover blocks, load chunks,
+ * or promote a client observation to an authoritative signal state. It leases the two nearest eligible
+ * panels; which of them is rendered this frame — at most one — is the {@link ViewscreenPassScheduler}'s
+ * decision (ADR-0083 D1), lease {@code i} being the scheduler's slot {@code i}.
  *
  * @param leases eligible panels retaining one of two pooled targets
- * @param updates leased panels that receive a secondary world render this frame
+ * @param updates the leased panel that receives a secondary world render this frame, if any
  */
 public record ViewscreenRenderPlan(List<Lease> leases, List<Lease> updates) {
 
-    /** At most two secondary world targets render in one frame. */
+    /** At most two secondary world targets are held. */
     public static final int MAX_TARGETS = 2;
 
-    /** A panel at or inside this distance updates every frame. */
+    /** At most one secondary world render runs in one frame (ADR-0083 D1). */
+    public static final int MAX_PASSES_PER_FRAME = 1;
+
+    /** A panel at or inside this distance refreshes at the near rate. */
     public static final double FULL_RATE_DISTANCE_METRES = 16.0;
 
     /** A panel beyond this distance receives no target. */
     public static final double MAX_DISTANCE_METRES = 48.0;
 
-    /** Distant retained panels update one frame in three. */
+    /** Distant retained panels update at most one frame in three. */
     public static final int DISTANT_FRAME_INTERVAL = 3;
 
     public ViewscreenRenderPlan {
         leases = List.copyOf(leases);
         updates = List.copyOf(updates);
-        if (leases.size() > MAX_TARGETS || !leases.containsAll(updates)) {
+        if (leases.size() > MAX_TARGETS || updates.size() > MAX_PASSES_PER_FRAME || !leases.containsAll(updates)) {
             throw new IllegalArgumentException("viewscreen update must be a subset of bounded leases");
         }
     }
@@ -42,14 +46,18 @@ public record ViewscreenRenderPlan(List<Lease> leases, List<Lease> updates) {
      * Builds one frame's deterministic lease and render-update plan.
      *
      * @param frame non-negative client frame sequence
+     * @param nowNanos the frame's time
      * @param candidates visible screen panels already evaluated by the block renderer
+     * @param scheduler the pass scheduler, whose slot {@code i} is lease {@code i}
      * @return bounded target plan
      */
-    public static ViewscreenRenderPlan forFrame(long frame, List<Candidate> candidates) {
+    public static ViewscreenRenderPlan forFrame(long frame, long nowNanos, List<Candidate> candidates,
+            ViewscreenPassScheduler scheduler) {
         if (frame < 0L) {
             throw new IllegalArgumentException("frame must not be negative");
         }
         Objects.requireNonNull(candidates, "candidates");
+        Objects.requireNonNull(scheduler, "scheduler");
         List<Candidate> eligible = new ArrayList<>();
         for (Candidate candidate : candidates) {
             if (candidate.eligible()) {
@@ -59,19 +67,17 @@ public record ViewscreenRenderPlan(List<Lease> leases, List<Lease> updates) {
         eligible.sort(Comparator.comparingDouble(Candidate::distanceMetres)
                 .thenComparingLong(Candidate::panelId));
         List<Lease> leases = new ArrayList<>(Math.min(MAX_TARGETS, eligible.size()));
-        List<Lease> updates = new ArrayList<>(MAX_TARGETS);
         for (Candidate candidate : eligible) {
             if (leases.size() == MAX_TARGETS) {
                 break;
             }
-            Lease lease = new Lease(candidate.panelId(), candidate);
-            leases.add(lease);
-            if (candidate.distanceMetres() <= FULL_RATE_DISTANCE_METRES
-                    || Math.floorMod(frame, DISTANT_FRAME_INTERVAL) == 0L) {
-                updates.add(lease);
-            }
+            leases.add(new Lease(candidate.panelId(), candidate));
         }
-        return new ViewscreenRenderPlan(leases, updates);
+        int slot = scheduler.pick(frame, nowNanos,
+                !leases.isEmpty(), leases.isEmpty() ? 0.0 : leases.get(0).candidate().distanceMetres(),
+                leases.size() > 1, leases.size() > 1 ? leases.get(1).candidate().distanceMetres() : 0.0);
+        return new ViewscreenRenderPlan(leases, slot == ViewscreenPassScheduler.NONE ? List.of()
+                : List.of(leases.get(slot)));
     }
 
     /** One client-local panel candidate. */

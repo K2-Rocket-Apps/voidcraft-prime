@@ -201,10 +201,25 @@ public final class StationCommandKinds {
             "voidcraft", "tractor.set_mode", CommandDomain.WEAPONS,
             CommandDisposition.DESIRED_STATE);
 
-    /** One tractor emitter's strength setting. Desired state, like the mode it shapes. */
+    /**
+     * One tractor emitter's strength: a setting, or a step from the setting it holds when applied. An
+     * action, not desired state (Issue #276's review): the Tactical page's Weaker and Stronger keys are
+     * steps, and coalescing two pressed before one drain kept only the last, so two presses moved one step.
+     * Two settings in one tick still leave the newer standing, since they apply in order.
+     */
     public static final StationCommandKind TRACTOR_SET_STRENGTH = new StationCommandKind(
             "voidcraft", "tractor.set_strength", CommandDomain.WEAPONS,
-            CommandDisposition.DESIRED_STATE);
+            CommandDisposition.ACTION);
+
+    /**
+     * One tractor emitter's tow length (ADR-0081 D2): the tether a TOW beam holds its target at, as a setting
+     * or a step from the setting it holds when applied. An action, as the strength is: the Tactical page's
+     * tow length keys are steps, and two pressed before one drain are two steps. The server clamps it to the
+     * emitter's standoff and range.
+     */
+    public static final StationCommandKind TRACTOR_SET_LENGTH = new StationCommandKind(
+            "voidcraft", "tractor.set_length", CommandDomain.WEAPONS,
+            CommandDisposition.ACTION);
 
     /**
      * One press on the main viewer's controls (ADR-0078 D3): show a sector or the chase view, track,
@@ -285,6 +300,7 @@ public final class StationCommandKinds {
                 VIEWSCREEN_REQUEST_VIEW,
                 HELM_SET_THROTTLE,
                 NAV_SET_AUTOPILOT,
-                NAV_SET_TARGET);
+                NAV_SET_TARGET,
+                TRACTOR_SET_LENGTH);
     }
 }

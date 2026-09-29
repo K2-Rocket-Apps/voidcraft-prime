@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.model.alert.ShipAlertKind;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
@@ -179,6 +180,8 @@ public final class CombatSteps {
      * <p>This is the workaround for #241 — a placed reactor core declares more output than it can
      * cool — done the way Issue #241 says a crew would: from the Engineering console, through
      * {@code reactor.set_target} and {@code reactor.restart}. One key per tick, as a person would.
+     * Only standard cores are capped: a light or capital core is coolable at its whole declared output
+     * (Issue #271), so a ship refitted with one keeps all of it.
      *
      * @param phase setup or running
      * @param label the step label
@@ -199,7 +202,8 @@ public final class CombatSteps {
                     ScenarioContext ctx = run.context();
                     ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
                     ShipKey ship = side.ship(ctx).key();
-                    List<ComponentRecord> cores = read.generators(ship);
+                    List<ComponentRecord> cores = read.generators(ship).stream()
+                            .filter(core -> core.grade() == ComponentGrade.STANDARD).toList();
                     Map<PowerNodeId, ReactorStatus> reactors = read.reactors(ship);
                     if (cores.isEmpty()) {
                         return StepOutcome.CONTINUE;
