@@ -219,9 +219,15 @@ public final class HelmConsolePanel {
                 RIGHT_X + 3 * (width5 + GAP), KEYPAD_TOP + 3 * BUTTON_PITCH, wide, BUTTON_HEIGHT)));
         List<HelmNavKeys.Key> modes = List.of(HelmNavKeys.HOLD, HelmNavKeys.APPROACH, HelmNavKeys.FOLLOW,
                 HelmNavKeys.CRUISE, HelmNavKeys.OFF);
+        // Five keys in the width of five, each as wide as its label needs: APPROACH is the longest word on
+        // the page and HOLD the shortest, so the row gives one what the other does not use (ADR-0091).
+        int[] extra = {-9, 11, 2, -2, -2};
+        int x = RIGHT_X;
         for (int index = 0; index < modes.size(); index++) {
+            int width = width5 + extra[index];
             keys.add(new Placed(modes.get(index).translationKey(), modes.get(index).buttonId(),
-                    new Slot(RIGHT_X + index * (width5 + GAP), AUTOPILOT_KEYS_Y, width5, BUTTON_HEIGHT)));
+                    new Slot(x, AUTOPILOT_KEYS_Y, width, BUTTON_HEIGHT)));
+            x += width + GAP;
         }
         int width2 = columns(2);
         keys.add(new Placed(HelmNavKeys.NEXT_TARGET.translationKey(), HelmNavKeys.NEXT_TARGET.buttonId(),
