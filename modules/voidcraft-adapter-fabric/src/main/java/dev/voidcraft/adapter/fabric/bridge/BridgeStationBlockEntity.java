@@ -713,7 +713,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             host.forget(actor);
             return;
         }
-        host.leave(gateway, actor, tick(serverLevel));
+        TickStamp now = tick(serverLevel);
+        if (role.equals(StationRoles.HELM)) {
+            // ADR-0091: a pilot who stands up with a course set leaves it flying; the keeper takes the
+            // lease before this seat closes, so the course is handed over rather than ended.
+            host.sessionOf(actor).ifPresent(pilot -> BridgeStationBridge.courseKeeping()
+                    .ifPresent(keeper -> keeper.keep(pilot, now)));
+        }
+        host.leave(gateway, actor, now);
     }
 
     /**

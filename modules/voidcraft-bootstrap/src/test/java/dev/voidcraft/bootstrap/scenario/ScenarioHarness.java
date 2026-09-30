@@ -349,6 +349,7 @@ final class ScenarioHarness {
     final dev.voidcraft.domain.automation.EngagementOrders engagementOrders =
             new dev.voidcraft.domain.automation.EngagementOrders();
     final dev.voidcraft.application.automation.EngageAllAutomation engageAll;
+    final dev.voidcraft.application.automation.CourseKeeper courseKeeper;
 
     /**
      * The hangar service ADR-0076's tests compose over these systems, ticked where production ticks
@@ -707,7 +708,10 @@ final class ScenarioHarness {
                 new dev.voidcraft.application.automation.EngageAllAutomation.Ports(stationGateway, stations,
                         world.directory(), world.state(), knowledge, lockRegistry, targetDesignations,
                         navigableContacts, helm, weaponBanks, registry, engagementOrders, fireResults));
-        stationGateway.useLeaseYield(engageAll);
+        courseKeeper = new dev.voidcraft.application.automation.CourseKeeper(
+                new dev.voidcraft.application.automation.CourseKeeper.Ports(
+                        stationGateway, world.directory(), knowledge, navigableContacts, helm));
+        stationGateway.useLeaseYield(dev.voidcraft.application.station.LeaseYield.first(engageAll, courseKeeper));
         BridgeAlertSystem bridgeAlertEntries = new BridgeAlertSystem(
                 reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
         // ADR-0068, composed as VoidcraftBootstrap composes it: one ship condition, its component
@@ -826,6 +830,7 @@ final class ScenarioHarness {
             time("P3 spawns.tick", () -> spawns.tick(answers));
         }
         time("P3 engageAll.tick", () -> engageAll.tick(answers, tick));
+        time("P3 courseKeeper.tick", () -> courseKeeper.tick(tick));
         for (ShipHandle ship : world.directory().activeShips()) {
             time("P3 crewDoors.observe", () -> {
                 doorNotices.addAll(crewDoors.observe(ship, crewAboard.getOrDefault(ship.ship(), List.of()), tick));

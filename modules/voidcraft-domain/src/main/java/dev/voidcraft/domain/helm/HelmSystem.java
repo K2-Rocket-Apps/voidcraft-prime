@@ -187,8 +187,68 @@ public final class HelmSystem implements ShipLifecycleListener {
         ControlToken token = new ControlToken(leaseId, ship.ship(), holder, tick);
         session.token = Optional.of(token);
         session.status = HelmStatus.UNDER_CONTROL;
+        if (session.handedOver.isPresent() && session.handedOverAt == tick.tick()) {
+            // ADR-0091: the lease was handed to this token's holder this tick, so the course the
+            // previous holder set flies on under the successor's authority, latched points and all.
+            AutopilotRun run = session.handedOver.orElseThrow();
+            run.rebind(leaseId);
+            session.autopilot = Optional.of(run);
+            journalTransition(ship.ship(), tick, session, "helm:autopilot-handed-over");
+        }
+        session.handedOver = Optional.empty();
         journalTransition(ship.ship(), tick, session, "helm:grant");
         return HelmResult.of(token);
+    }
+
+    /**
+     * Revokes the live token because its station's lease is being handed to another seat (ADR-0091).
+     * Server-only.
+     *
+     * <p>It is {@link #revoke} with one difference: the autopilot is not released but set aside, and the
+     * successor's {@link #grant} in the same tick takes it up, so a course a pilot set keeps flying
+     * across the handover — to the ship's course keeper when the pilot stands up, and back to a crew
+     * member when one takes the controls. A handover no grant follows in the same tick leaves the
+     * autopilot released, as a revoke would.
+     *
+     * @param ship the incarnation
+     * @param tick the handover tick
+     * @return the revoked token, or {@code NO_CONTROL_TOKEN}
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    HelmResult<ControlToken> handOver(ShipHandle ship, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tick, "tick");
+        HelmResult<ShipHandle> live = requireLive(ship);
+        if (!live.isAvailable()) {
+            return HelmResult.unavailable(live.fault().orElseThrow());
+        }
+        HelmResult<ShipHandle> active = requireActive(ship);
+        if (!active.isAvailable()) {
+            return HelmResult.unavailable(active.fault().orElseThrow());
+        }
+        Session session = sessionOf(ship.ship());
+        if (session.token.isEmpty()) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.NO_CONTROL_TOKEN, ship));
+        }
+        ControlToken revoked = session.token.get();
+        session.handedOver = session.autopilot;
+        session.handedOverAt = tick.tick();
+        // Set aside, not released: clearControl would record CONTROL_LOST against a course that is not lost.
+        session.autopilot = Optional.empty();
+        clearControl(session, HelmStatus.DISCONNECTED);
+        journalTransition(ship.ship(), tick, session, "helm:hand-over");
+        return HelmResult.of(revoked);
+    }
+
+    /**
+     * The order the ship's autopilot is flying, as it was given.
+     *
+     * @param ship the ship
+     * @return the order, empty when the autopilot is off
+     */
+    public Optional<AutopilotOrder> autopilotOrderOf(ShipKey ship) {
+        Session session = sessions.get(ship);
+        return session == null ? Optional.empty() : session.autopilot.map(AutopilotRun::order);
     }
 
     /**
@@ -989,5 +1049,8 @@ public final class HelmSystem implements ShipLifecycleListener {
         private HelmThrottle throttle = HelmThrottle.FULL;
         private Optional<AutopilotRun> autopilot = Optional.empty();
         private Optional<AutopilotRelease> lastRelease = Optional.empty();
+        /** An engagement whose lease was handed over this tick, waiting for its successor's token. */
+        private Optional<AutopilotRun> handedOver = Optional.empty();
+        private long handedOverAt = Long.MIN_VALUE;
     }
 }

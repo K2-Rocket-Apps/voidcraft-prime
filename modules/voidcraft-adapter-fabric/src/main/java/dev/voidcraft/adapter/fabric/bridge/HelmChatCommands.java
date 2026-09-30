@@ -64,6 +64,7 @@ public final class HelmChatCommands {
                 .then(Commands.literal("autopilot")
                         .then(Commands.literal("off").executes(ctx -> order(ctx, AutopilotOrder.OFF)))
                         .then(Commands.literal("hold").executes(ctx -> order(ctx, AutopilotOrder.HOLD)))
+                        .then(Commands.literal("cruise").executes(ctx -> order(ctx, AutopilotOrder.CRUISE)))
                         .then(standoffOrder("approach", true))
                         .then(standoffOrder("follow", false)));
     }

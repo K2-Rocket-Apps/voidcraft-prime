@@ -103,6 +103,7 @@ public final class DevCommandContext {
     private dev.voidcraft.diagnostics.tractor.PermissionedTractorInspector tractorInspector;
     private dev.voidcraft.domain.navigation.NavigableContacts navigation;
     private dev.voidcraft.application.automation.EngageAllAutomation engagements;
+    private dev.voidcraft.application.automation.CourseKeeper courseKeeper;
 
     public DevCommandContext(
             ComponentRegistry registry,
@@ -250,6 +251,20 @@ public final class DevCommandContext {
      */
     public void attachEngagements(dev.voidcraft.application.automation.EngageAllAutomation engagements) {
         this.engagements = Objects.requireNonNull(engagements, "engagements");
+    }
+
+    /**
+     * Attaches the course keeper, for {@code inspect helm} (ADR-0091).
+     *
+     * @param keeper the keeper
+     */
+    public void attachCourseKeeper(dev.voidcraft.application.automation.CourseKeeper keeper) {
+        this.courseKeeper = Objects.requireNonNull(keeper, "keeper");
+    }
+
+    /** @return the attached course keeper, if the composition root attached it */
+    public java.util.Optional<dev.voidcraft.application.automation.CourseKeeper> courseKeeper() {
+        return java.util.Optional.ofNullable(courseKeeper);
     }
 
     /** @return the attached ENGAGE ALL automation, if the composition root attached it */

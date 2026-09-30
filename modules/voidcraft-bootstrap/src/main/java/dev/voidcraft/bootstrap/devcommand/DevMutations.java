@@ -445,6 +445,7 @@ final class DevMutations {
             order = switch (mode.toLowerCase(Locale.ROOT)) {
                 case "off" -> AutopilotOrder.OFF;
                 case "hold" -> AutopilotOrder.HOLD;
+                case "cruise" -> AutopilotOrder.CRUISE;
                 case "goto" -> AutopilotOrder.goTo(waypoint.orElseThrow(
                         () -> new DevCommandException("goto needs a waypoint: goto <x> <y> <z>")));
                 case "approach" -> AutopilotOrder.approach(
@@ -452,7 +453,7 @@ final class DevMutations {
                 case "follow" -> AutopilotOrder.follow(
                         AutopilotOrder.DEFAULT_STANDOFF_METRES);
                 default -> throw new DevCommandException(
-                        "unknown autopilot mode '" + mode + "'; expected off, hold, goto, approach or follow");
+                        "unknown autopilot mode '" + mode + "'; expected off, hold, goto, approach, follow or cruise");
             };
         } catch (IllegalArgumentException outside) {
             throw new DevCommandException("refused: " + outside.getMessage());

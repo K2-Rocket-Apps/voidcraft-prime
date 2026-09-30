@@ -39,7 +39,7 @@ class HelmNavKeysTest {
             assertTrue(key.translationKey().startsWith("voidcraft.helm."), key.toString());
             assertTrue(HelmManeuvers.forButton(key.buttonId()).isEmpty(), "no maneuver answers " + key);
         }
-        assertEquals(28, HelmNavKeys.all().size());
+        assertEquals(29, HelmNavKeys.all().size());
     }
 
     @Test
@@ -65,6 +65,8 @@ class HelmNavKeysTest {
         assertEquals(AutopilotMode.APPROACH, approach.mode());
         assertEquals(AutopilotOrder.DEFAULT_STANDOFF_METRES, approach.standoffMetres());
         assertEquals(AutopilotMode.FOLLOW, HelmNavKeys.fixedOrder(HelmNavKeys.FOLLOW.buttonId()).orElseThrow().mode());
+        assertEquals(Optional.of(AutopilotOrder.CRUISE), HelmNavKeys.fixedOrder(HelmNavKeys.CRUISE.buttonId()),
+                "ADR-0091: cruise ahead");
         assertTrue(HelmNavKeys.fixedOrder(HelmNavKeys.GO.buttonId()).isEmpty());
         assertTrue(HelmNavKeys.fixedOrder(HelmNavKeys.MARK.buttonId()).isEmpty());
     }

@@ -118,7 +118,11 @@ public final class HelmLeaseBridge implements StationLeaseListener {
             controlling.remove(lease.ship(), lease.id());
             return;
         }
-        if (helm.revoke(HelmCommandOrigin.SERVER, ship, tick).isAvailable()) {
+        // A lease handed to another seat hands the course over with it (ADR-0091); the successor's grant
+        // follows in the same tick. Every other end is a revoke, and releases the autopilot.
+        boolean handedOn = reason == LeaseEndReason.TRANSFERRED;
+        if ((handedOn ? helm.handOver(HelmCommandOrigin.SERVER, ship, tick)
+                : helm.revoke(HelmCommandOrigin.SERVER, ship, tick)).isAvailable()) {
             controlling.remove(lease.ship());
         } else {
             refusedBindings++;
