@@ -24,11 +24,18 @@ import net.minecraft.world.level.block.state.BlockState;
  * {@code PowerNetworkSystem.setBreaker}, reached from the Engineering console or
  * {@code /voidcraftdev power breaker}.
  *
- * <p>Re-derived every tick rather than latched, for the same reason {@code PhysicalStationHost}
- * re-derives its binding: a ship that unloads and returns, or a component discovery that has not
- * caught up yet, must recover on its own without this block entity needing a lifecycle listener.
+ * <p>Re-derived rather than latched, for the same reason {@code PhysicalStationHost} re-derives its
+ * binding: a ship that unloads and returns, or a component discovery that has not caught up yet,
+ * must recover on its own without this block entity needing a lifecycle listener. Re-derived every
+ * {@link #PROJECTION_PERIOD} ticks rather than every tick, each breaker on its own phase, once it
+ * has presented a state: the USS Cosco's 143 cross-ties asked the registry every tick for 8% of the
+ * server thread (ADR-0089), and a lever that follows its breaker a few ticks late shows nothing
+ * wrong.
  */
 public final class PowerBreakerBlockEntity extends BlockEntity {
+
+    /** Ticks between two looks at the committed breaker once one has been presented. */
+    static final int PROJECTION_PERIOD = 8;
 
     private Optional<Boolean> lastPresentedClosed = Optional.empty();
 
@@ -44,6 +51,10 @@ public final class PowerBreakerBlockEntity extends BlockEntity {
      */
     public void serverTick(Level level, BlockPos pos) {
         if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        if (lastPresentedClosed.isPresent()
+                && Math.floorMod(level.getGameTime() + Long.hashCode(pos.asLong()), PROJECTION_PERIOD) != 0) {
             return;
         }
         Optional<Boolean> closed = PowerBlockBridge.gateway()

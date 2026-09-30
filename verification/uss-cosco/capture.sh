@@ -204,9 +204,9 @@ running = re.search(r"COSCOTOUR BUILD RUNNING after ([\d.]+) s \((\d+) client ti
 check(running is not None, "she became the player's: the briefing arrived"
       + (f" {float(running.group(1)):.0f} s after Launch" if running else ""))
 check(chat("USS Cosco built:") is not None, "her blocks were streamed in: " + (chat("USS Cosco built:") or "?"))
-doors = re.search(r"(\d+) of (\d+) interior doors open and automatic", "\n".join(chat_lines))
+doors = re.search(r"(\d+) of (\d+) interior doors automatic", "\n".join(chat_lines))
 check(doors is not None and doors.group(1) == doors.group(2) and int(doors.group(2)) > 2000,
-      "every interior door opened and put on automatic" + (f" ({doors.group(1)} of {doors.group(2)})" if doors else ""))
+      "every interior door put on automatic" + (f" ({doors.group(1)} of {doors.group(2)})" if doors else ""))
 ship = re.search(r"COSCOTOUR SHIP vs=(\d+) key=(\d+) worldBox=\(([\d.]+) x ([\d.]+) x ([\d.]+)\)", tour)
 check(ship is not None, "this client found her hull where the briefing puts her bridge")
 if ship:

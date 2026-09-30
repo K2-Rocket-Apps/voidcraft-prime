@@ -137,7 +137,8 @@ after 1,702 ticks, 81–93 s of wall time, on the 4-CPU development host.
   planner does not run on the server's clock.
 - **Her doors are opened by crew, not by the generator.** A blast door is discovered shut. Four
   scripted damage controllers open each interior door through Damage Control's door key and then hand
-  it to its automatic policy — at most eight presses a seat a tick (`StationPolicy.standard()`), inside
+  it to its automatic policy (since ADR-0049 D8 they only hand it to its automatic policy, and it stays
+  shut until somebody walks up to it) — at most eight presses a seat a tick (`StationPolicy.standard()`), inside
   the 32 bulkhead actions a ship may stage a tick (`DecompressionTuning`) — and stand down. A door is
   generated only where the corridor carries on through it inside the same zone, so none separates
   nothing (two did before, and could not take the automatic policy).

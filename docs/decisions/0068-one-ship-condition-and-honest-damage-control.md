@@ -201,6 +201,61 @@ line is fitted to the panel's width with the client's font (`ConsoleChrome.fit`)
   (`ShieldCardLayout`). The dorsal and ventral rings are labelled with their charge. A raised face
   at 0% reads "DOWN", and a face with no emitters says so.
 
+### D8. A caution must hold before it shows (Issue #279 amendment)
+
+On the owner's laptop, the USS Cosco's Captain's display went CAUTION and back to NOMINAL every few
+seconds after she reached RUNNING. The ship-alert channel raised and cleared POWER_SUPPLY_LOW with it,
+and every console's alert light (`BridgeStationBlock.ALERT_LEVEL`) was rewritten with each change.
+Several CAUTION causes sit on thresholds a live ship crosses back and forth without anything having
+happened to her. Supply can dip a whisker under 98% for the few ticks her load-following reactors take
+to ramp to a new load (256 W of headroom per capital core, 128 W a tick). A shield face's charge can sit
+either side of a quarter.
+
+`ShipConditionSystem.current` — what every surface and the alert channel read — now passes each
+derivation through `ConditionHysteresis`:
+
+- a WARNING or CRITICAL cause shows the moment it is derived and clears the moment it is not, so damage,
+  a breach and a real shortfall are never delayed, and D3's "returns to NOMINAL exactly when every input
+  is clear" still holds for them;
+- a CAUTION cause shows only once it has been derived without a break for 60 ticks (3 s); one that comes
+  and goes faster never reaches a surface;
+- a CAUTION cause that has shown stays until 100 ticks (5 s) after it was last derived, so one that
+  flickers after it has held reads as the steady caution it is.
+
+The level is still the worst cause shown, so a surface and its cause list agree. `derive` stays the raw
+derivation, for diagnostics and tests. Nothing about the flapping could be reproduced in-process on the
+current build. `CoscoSteadyStateTest` runs a RUNNING Cosco for 2,000 idle ticks with no condition
+transition and no POWER_SUPPLY_LOW toggle. It then walks a player to three airlocks' boarding pads and
+away (each lock cycles, and its chamber is the one room below 95 kPa while it is out to him), again with
+no transition. `ConditionHysteresisTest` holds the policy.
+
+### D9. A block state is written on a lasting change, and an idle ship writes none (Issue #279 amendment)
+
+The owner also saw the Cosco's blocks flicker. Each block-state write re-meshes a chunk section for every
+client that can see it, and a capital hull's sections are full. Voidcraft writes three block-state
+properties from simulation state, and each is a projection written only when what it shows changes:
+
+- **A console's alert light** (`BridgeStationBlock.ALERT_LEVEL`) shows the ship level of her bridge alert
+  view: the worse of D8's steady condition and her worst bridge alert entry. It is the same level on every
+  console of hers. `ConsoleAlertLight` decides when it is written. A level it can read is shown the tick it
+  changes. A tick in which the console could read nothing, because its binding or its status came back
+  empty, used to put the light out, and the next tick lit it again: two writes a console for nothing that
+  happened to her. The light now goes out only once nothing has been readable for 40 ticks. A console bound
+  to a ship whose Helm or Engineering reading does not exist yet shows the ship's level rather than going
+  dark. Before writing, the console also checks that its block does not already show that level.
+- **A breaker's lever** (`PowerBreakerBlock.OPEN`) follows its committed breaker, re-derived every 8 ticks
+  once shown (ADR-0089).
+- **A door's leaf** (`AtmosphereDoorBlock.OPEN`) follows its committed door through
+  `AtmosphereDoorStateProjection`, which skips a door whose block already shows it.
+
+`CoscoSteadyStateTest` counts, tick by tick for 2,000 idle ticks of a RUNNING Cosco, what each of the three
+would write: her 14 consoles' light, her 3,212 doors and breakers. It asserts none. The counter does see a
+real change: a crew member who then steps into one of her doorways has it opened for him (ADR-0049 D8), and
+that door is counted.
+`ConsoleAlertLightTest` holds the light's rule. What this cannot see is a live client re-meshing a section for
+some other reason, a block entity's own data packet or Valkyrien Skies moving the hull for example. Nothing
+here claims those are gone.
+
 ## What was not verified
 
 - **Not in a live client.** No real client, and no dedicated server with a player standing at the

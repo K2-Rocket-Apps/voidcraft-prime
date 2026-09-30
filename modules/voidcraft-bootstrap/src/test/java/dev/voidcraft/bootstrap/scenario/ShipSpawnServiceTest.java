@@ -1,0 +1,193 @@
+package dev.voidcraft.bootstrap.scenario;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.bootstrap.devcommand.DevCommandException;
+import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.power.ReactorMode;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.station.StationRole;
+import dev.voidcraft.model.station.StationRoles;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/**
+ * {@code /voidcraftdev ship spawn}: a whole Endeavour, or a target drone, built beside the player
+ * while a scenario runs, without touching that scenario or any ship it holds, and taken away again
+ * with everything its build held.
+ */
+class ShipSpawnServiceTest {
+
+    private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-00000000c041");
+    /** Where the player stands to spawn: well clear of the sandbox's arena, which lies beside the origin. */
+    private static final WorldPoint ASIDE = new WorldPoint(-600.5, FakeScenarioStage.SURFACE_Y + 1, 0.5);
+
+    /** The in-process server with the sandbox's Endeavour and drone up and a spawn service beside it. */
+    private static final class Rig {
+        final ScenarioHarness harness = new ScenarioHarness();
+        final FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        final ShipSpawnService spawns = new ShipSpawnService(harness.systems, stage);
+        final ScenarioManager manager = new ScenarioManager(new ScenarioRegistry().register(new SandboxScenario()),
+                harness.systems, stage);
+        final ScenarioRun scenario;
+
+        Rig() {
+            harness.spawns = spawns;
+            harness.step(null);
+            manager.start("sandbox", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+                    new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER))
+                    .withShip(CommandShips.ENDEAVOUR.id()));
+            scenario = manager.active().orElseThrow();
+            harness.runUntil(manager, 6_000,
+                    () -> scenario.lifecycle() == ScenarioLifecycle.RUNNING || scenario.lifecycle().ended());
+            assertEquals(ScenarioLifecycle.RUNNING, scenario.lifecycle(), scenario.failure() + "\n" + transcript());
+        }
+
+        int spawn(String kind) {
+            List<String> lines = spawns.spawn(kind, FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));
+            assertTrue(lines.get(0).startsWith("Spawning the "), lines.toString());
+            return Integer.parseInt(lines.get(0).replaceAll(".* as spawned ship (\\d+):.*", "$1"));
+        }
+
+        void runUntilBuilt(int number) {
+            harness.runUntil(manager, 6_000, () -> spawns.built(number) || spawns.count() == 0);
+            assertTrue(spawns.built(number), "spawned ship " + number + " was built: " + spawns.spawned() + "\n"
+                    + transcript());
+        }
+
+        String transcript() {
+            return String.join("\n", stage.announcements());
+        }
+    }
+
+    @Test
+    void anEndeavourIsSpawnedBesideThePlayerWhileTheSandboxRunsAndTheSandboxIsNotTouched() {
+        Rig rig = new Rig();
+        List<ScenarioShip> before = rig.scenario.context().ships();
+        int ships = rig.stage.liveShips();
+
+        int number = rig.spawn("endeavour");
+        rig.runUntilBuilt(number);
+
+        // Hers is the sandbox's Endeavour, built by the sandbox's own steps: every console bound and
+        // free, her cores capped against #241 and running.
+        ScenarioShip spawned = rig.spawns.ship(number).orElseThrow();
+        ScenarioReadouts read = new ScenarioReadouts(rig.harness.systems);
+        for (StationRole role : List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING,
+                StationRoles.SCIENCE, StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN)) {
+            assertFalse(rig.harness.systems.stations().stationsOf(spawned.key(), role).isEmpty(), role + " bound");
+        }
+        assertFalse(read.reactors(spawned.key()).isEmpty(), "her warp cores were discovered");
+        read.reactors(spawned.key()).values().forEach(status -> {
+            assertEquals(SandboxScenario.CORE_CAP_WATTS, status.state().targetWatts());
+            assertEquals(ReactorMode.RUNNING, status.state().mode());
+        });
+        assertEquals(1, read.components(spawned.key(), WeaponTypes.BEAM_MOUNT).size());
+        assertTrue(rig.transcript().contains("[SPAWN] Endeavour spawned as ship#" + spawned.key().value()),
+                rig.transcript());
+        assertTrue(rig.transcript().contains("/voidcraftdev ship despawn " + number), rig.transcript());
+
+        // The sandbox did not notice: the same run, still running, with the same two ships.
+        assertSame(rig.scenario, rig.manager.active().orElseThrow());
+        assertEquals(ScenarioLifecycle.RUNNING, rig.scenario.lifecycle());
+        assertEquals(before, rig.scenario.context().ships());
+        assertEquals(ships + 1, rig.stage.liveShips());
+        assertTrue(rig.spawns.spawned().get(0).contains("built"), rig.spawns.spawned().toString());
+
+        // It stays standing while the sandbox runs on...
+        rig.harness.runUntil(rig.manager, ShipSpawnService.HOLD_TICKS + 40, () -> false);
+        assertTrue(rig.spawns.built(number), "a spawned ship holds past its step's renewal: " + rig.spawns.spawned());
+
+        // ...and despawn takes away her ship, her pad and her force-loads, and nothing of the sandbox's.
+        int pads = rig.stage.padsStanding();
+        int forced = rig.stage.forcedChunks();
+        List<String> lines = rig.spawns.despawn(Integer.toString(number));
+        assertTrue(lines.get(0).contains("given back"), lines.toString());
+        assertEquals(0, rig.spawns.count());
+        assertEquals(ships, rig.stage.liveShips());
+        assertEquals(pads - 1, rig.stage.padsStanding(), "her one pad is lifted");
+        assertTrue(rig.stage.forcedChunks() < forced, "her site's and shipyard's chunks are released");
+        rig.harness.step(rig.manager);
+        var state = rig.harness.systems.directory().stateOf(spawned.key());
+        assertTrue(!state.isAvailable() || state.orElseThrow() == ShipLifecycleState.RETIRED,
+                "her ship is retired or pruned: " + state);
+        assertEquals(ScenarioLifecycle.RUNNING, rig.scenario.lifecycle());
+        assertEquals(before, rig.scenario.context().ships());
+    }
+
+    @Test
+    void aDroneIsSpawnedAndALostOneGivesBackWhatItHeld() {
+        Rig rig = new Rig();
+        int pads = rig.stage.padsStanding();
+        int number = rig.spawn("drone");
+        rig.runUntilBuilt(number);
+        ScenarioShip drone = rig.spawns.ship(number).orElseThrow();
+        ScenarioReadouts read = new ScenarioReadouts(rig.harness.systems);
+        assertEquals(1, read.components(drone.key(), WeaponTypes.BEAM_MOUNT).size(), "the drone's one turret");
+        assertEquals(pads + 1, rig.stage.padsStanding());
+
+        // Deleted by an operator with the engine's own command: the service notices and lifts its pad.
+        rig.stage.deleteShip(drone.ticket().orElseThrow());
+        rig.harness.runUntil(rig.manager, ShipSpawnService.SUPERVISE_PERIOD * 3, () -> rig.spawns.count() == 0);
+        assertEquals(0, rig.spawns.count(), rig.spawns.spawned().toString());
+        assertEquals(pads, rig.stage.padsStanding(), "the lost drone's pad was lifted");
+        assertTrue(rig.transcript().contains("lost: ship#" + drone.key().value() + " is gone"), rig.transcript());
+        assertEquals(ScenarioLifecycle.RUNNING, rig.scenario.lifecycle());
+    }
+
+    @Test
+    void refusalsSayWhy() {
+        ScenarioHarness harness = new ScenarioHarness();
+        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        ShipSpawnService spawns = new ShipSpawnService(harness.systems, stage);
+        harness.spawns = spawns;
+        harness.step(null);
+
+        DevCommandException unknown = assertThrows(DevCommandException.class,
+                () -> spawns.spawn("enterprise", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER)));
+        assertTrue(unknown.getMessage().contains("endeavour, drone"), unknown.getMessage());
+
+        spawns.spawn("drone", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));
+        DevCommandException busy = assertThrows(DevCommandException.class,
+                () -> spawns.spawn("drone", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER)));
+        assertTrue(busy.getMessage().contains("still being built"), busy.getMessage());
+
+        assertThrows(DevCommandException.class, () -> spawns.despawn("7"));
+        assertThrows(DevCommandException.class, () -> spawns.despawn("seven"));
+        assertEquals(List.of("spawned ship 1 (Target Drone) despawned; everything its build held was given back"),
+                spawns.despawn("all"));
+        assertEquals(0, stage.liveShips() + stage.padsStanding(), "a build stopped halfway leaves nothing behind");
+        assertEquals(List.of("no spawned ships to take away"), spawns.despawn("all"));
+    }
+
+    @Test
+    void aFailedBuildGivesBackWhatItTookAndSaysWhy() {
+        ScenarioHarness harness = new ScenarioHarness();
+        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        ShipSpawnService spawns = new ShipSpawnService(harness.systems, stage);
+        harness.spawns = spawns;
+        harness.step(null);
+        // Somebody stands on every candidate site.
+        stage.occupy(dev.voidcraft.model.space.BlockRegion.between(
+                new dev.voidcraft.model.space.BlockCell(-2_000, 0, -2_000),
+                new dev.voidcraft.model.space.BlockCell(2_000, 300, 2_000)), "a villager");
+        spawns.spawn("endeavour", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));
+        harness.runUntil(null, ScenarioBuild.SURVEY_TIMEOUT + 20, () -> spawns.count() == 0);
+        assertEquals(0, spawns.count());
+        String transcript = String.join("\n", stage.announcements());
+        assertTrue(transcript.contains(
+                "[SPAWN] spawned ship 1 (Endeavour) failed: step survey: no safe arena near you"), transcript);
+        assertEquals(0, stage.forcedChunks(), "every candidate's chunks were released");
+        assertEquals(0, stage.liveShips());
+        int farthest = ShipSpawnService.RINGS[ShipSpawnService.RINGS.length - 1];
+        assertTrue(farthest >= 300, "the farthest ring clears a capital hull the player stands aboard");
+    }
+}

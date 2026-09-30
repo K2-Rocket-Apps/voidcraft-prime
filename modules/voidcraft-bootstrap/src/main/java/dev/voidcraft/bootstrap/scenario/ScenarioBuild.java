@@ -59,6 +59,18 @@ public final class ScenarioBuild {
      * @return the step
      */
     public static ScenarioStep survey() {
+        return survey(ArenaSurveyor.GAP);
+    }
+
+    /**
+     * {@link #survey()} with candidates at several distances from the player, nearest first
+     * ({@link ArenaSurveyor#candidates(ScenarioStartRequest, ArenaPlan, int...)}).
+     *
+     * @param gaps blocks between the player and each ring's nearest arena edge
+     * @return the step
+     */
+    static ScenarioStep survey(int... gaps) {
+        int[] rings = gaps.clone();
         Holder<List<int[]>> candidates = new Holder<>();
         Holder<Integer> index = new Holder<>();
         Holder<List<ScenarioStage.ForcedChunks>> loading = new Holder<>();
@@ -67,7 +79,7 @@ public final class ScenarioBuild {
                 SURVEY_TIMEOUT,
                 run -> {
                     ScenarioContext ctx = run.context();
-                    candidates.value = ArenaSurveyor.candidates(ctx.request(), run.definition().arena(run));
+                    candidates.value = ArenaSurveyor.candidates(ctx.request(), run.definition().arena(run), rings);
                     index.value = 0;
                     refusals.clear();
                     loading.value = null;

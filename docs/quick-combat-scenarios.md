@@ -15,7 +15,7 @@ pasting or scripting.
 /voidcraftdev scenario sandbox          your ship, every console on her bridge, nobody aboard: fly her yourself
 /voidcraftdev scenario sandbox ship cosco       the million-block USS Cosco (the default): two bridges, eight airlocks
 /voidcraftdev scenario sandbox ship endeavour   the Endeavour: one deck, built in seconds
-/voidcraftdev scenario fleet [count]    stage you, alone on the Endeavour's bridge, against 1-8 corvettes (5 by default)
+/voidcraftdev scenario fleet [count]    stage you, alone on the Endeavour's (or the USS Cosco's) bridge, against 1-8 corvettes (5 by default)
 /voidcraftdev scenario fleet start      begin the staged fleet battle (STAGED -> ACTIVE)
 /voidcraftdev scenario fleet status     STAGING / STAGED / ACTIVE / ENDED, shields, crews, what it waits on
 /voidcraftdev scenario fleet stop       end it, remove everything, put you back where you stood
@@ -324,8 +324,9 @@ Nobody is aboard once she is built.
 She takes a while. Her plan is made off the server thread while the survey finds room (about 15–20 s
 of one core), then she is streamed in at 16,384 blocks a tick, discovery authors her 39,561
 components and binds both bridges, the atmosphere mirror and both topologies catch up with her, and
-eight damage controllers open every interior blast door through her Damage Control console's door key
-and put it on its automatic policy (so it shuts itself on a pressure hazard) before standing down.
+eight damage controllers put every interior blast door on its automatic policy through her Damage
+Control console's door key before standing down: shut, opening for whoever walks up to it, and shutting
+itself on a pressure hazard (ADR-0049 D8).
 Then her engineer opens the 143 cross-ties between her two power buses through her Engineering
 console's breaker key, so bus A and bus B run apart in service.
 `/voidcraftdev scenario status` says which of those it is waiting on. The server needs heap for her
@@ -428,6 +429,28 @@ weapons' best side on it, and fires until her sensors no longer hold it, then ta
 corvette until the corvette is **gone from her sensors**, not merely out: a corvette whose turret is
 destroyed but whose hull remains stays its target. Any control pressed at Tactical, sitting down at the
 Helm, All Stop or DISENGAGE hands her back.
+
+### Fighting from the USS Cosco
+
+`/voidcraftdev scenario fleet` asks which ship you command, the *Endeavour* first. Pick the USS Cosco,
+or name her with `/voidcraftdev scenario fleet ship cosco [count]`, and the fleet is fought from her:
+
+- **Her build.** She is built exactly as `scenario sandbox` builds her: planned, streamed, settled, her
+  interior doors opened and her two buses split. It takes minutes, not seconds (see
+  [`uss-cosco.md`](uss-cosco.md)).
+- **Where the corvettes stand.** They take the same stations in the same order, but each is laid on
+  the point of her skin that reaches farthest toward it: her bow rim for Corvette 1, her starboard bow
+  rim for Corvette 2, and so on. Each stands on a pad of its own in the air, level with that point,
+  because her rim is far above the arena floor.
+- **Staged.** You are put at her main bridge's Tactical console. Its Banks page fires every phaser bank
+  that bears, so you do not have to turn her to answer a corvette on her beam.
+- **Shields.** Her charge wait allows three minutes rather than one: each of her faces holds four or
+  more capital emitters.
+
+`FleetCoscoIntegrationTest` (in `./gradlew capitalScenarioTest`) stages two corvettes on her and starts
+the battle. It checks that Corvette 1 is ahead of her bow and up at her rim, that Corvette 2 is off her
+starboard side, and that the player is on her bridge. It then checks that their fire reaches her
+shields, and that stopping deletes all three ships.
 
 `FleetScenarioIntegrationTest` fights `fleet 3` on every build. It checks all three are built and
 crewed, that their fire reaches her shields, and that a player at her Tactical console puts

@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * Her doors open, and her rooms hold air, when she is built slowly (Issue #279). On the owner's laptop her
+ * Her doors go on automatic, and her rooms hold air, when she is built slowly (Issue #279). On the owner's laptop her
  * 344 plans went in one a tick over 343 ticks, where in-process four go in a tick, and her damage
  * controllers then opened 2,175 of her 2,749 interior doors in 15,571 presses and gave up: the rest were
  * refused COMPONENT_UNAVAILABLE, in runs of neighbouring doors.
@@ -31,8 +31,8 @@ import org.junit.jupiter.api.Test;
  * server goes on ticking without the scenario until her compartment topology has caught up with the half
  * she has: a live stream waits like that whenever her next section's shipyard is not resident yet. Before
  * the arrival hold, that clean half-built topology was where her gas was first reconciled, and every room
- * enclosed after it was vacuum. Every interior door must still end open and automatic, and every room she
- * has must hold air.
+ * enclosed after it was vacuum. Every interior door must still end on its automatic policy (shut, until
+ * somebody walks up to it: ADR-0049 D8), and every room she has must hold air.
  */
 @Tag("capital")
 class SandboxCoscoSlowStreamTest {
@@ -114,7 +114,7 @@ class SandboxCoscoSlowStreamTest {
             lock.innerDoor().forEach(cell -> lockDoors.add(cosco.local(cell)));
         }
         int interior = 0;
-        int open = 0;
+        int automatic = 0;
         for (ComponentRecord door : new ScenarioReadouts(ctx.systems()).components(cosco.key(), AtmosphereTypes.DOOR)) {
             var c = door.placement().cell();
             var h = new dev.voidcraft.model.space.BlockCell(c.x() - cosco.hullOrigin().x(),
@@ -124,15 +124,15 @@ class SandboxCoscoSlowStreamTest {
             }
             interior++;
             DoorExtension state = door.extension().map(DoorExtension.class::cast).orElseThrow();
-            open += state.open() && state.controlMode() == DoorControlMode.AUTOMATIC ? 1 : 0;
+            automatic += state.controlMode() == DoorControlMode.AUTOMATIC ? 1 : 0;
         }
         assertTrue(interior > 2_000, interior + " interior doors");
         var statuses = harness.atmosphereDriver.gas().orElseThrow().statuses(cosco.key());
         long airless = statuses.values().stream().filter(status -> status.pressurePascals() < 95_000.0).count();
         System.out.println("SLOWSTREAM " + statuses.size() + " compartments, " + airless + " below 95 kPa; "
-                + open + " of " + interior + " interior doors open and automatic");
+                + automatic + " of " + interior + " interior doors automatic");
         assertEquals(0L, airless, "every room she has holds air");
-        assertEquals(interior, open, "every interior door is open and automatic behind a slow worker\n"
+        assertEquals(interior, automatic, "every interior door is automatic behind a slow worker\n"
                 + stage.announcements().stream().filter(line -> line.contains("doors")).toList());
         manager.stop();
     }

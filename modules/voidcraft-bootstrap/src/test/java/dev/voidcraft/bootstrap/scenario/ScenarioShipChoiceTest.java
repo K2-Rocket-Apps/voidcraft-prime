@@ -37,9 +37,9 @@ class ScenarioShipChoiceTest {
         ScenarioManager manager = manager(new ScenarioHarness());
 
         // The Cosco is the sandbox's default (SandboxCoscoIntegrationTest builds her end to end); the fleet
-        // still fights from the Endeavour alone.
+        // defaults to the Endeavour, built in seconds, and offers the Cosco (FleetCoscoIntegrationTest).
         assertEquals(List.of(CommandShips.COSCO, CommandShips.ENDEAVOUR), manager.ships("sandbox"));
-        assertEquals(List.of(CommandShips.ENDEAVOUR), manager.ships("fleet"));
+        assertEquals(List.of(CommandShips.ENDEAVOUR, CommandShips.COSCO), manager.ships("fleet"));
         assertEquals(List.of(), manager.ships("dogfight"));
         assertThrows(ScenarioException.class, () -> manager.ships("nowhere"));
     }

@@ -142,6 +142,10 @@ each `component#N`.
 | `/voidcraftdev ship here` | Reports the ship under the invoking player, or refuses if not standing on one. |
 | `/voidcraftdev ship spawnfixture` | Builds a deterministic 7×7 stone plate six blocks in front of the invoking player and assembles it into a real Valkyrien Skies ship. Player-only. See below. |
 | `/voidcraftdev ship spawnfixture <x> <y> <z>` | The same, with the plate's centre block given explicitly, so it works from the server console. |
+| `/voidcraftdev ship spawn <endeavour\|drone>` | Builds a whole ship beside the invoking player on clear ground: the sandbox's *Endeavour* (every console, her starboard airlock minded as you walk up, her cores capped at 450 W) or its shielded target drone. It does **not** start, stop or touch a running scenario or any ship one holds, so it works during `scenario sandbox`, `fleet` and the rest, aboard the USS Cosco included. See "Spawning a ship beside you" below. |
+| `/voidcraftdev ship spawn <kind> <x> <y> <z>` | The same, beside a named point, so it works from the server console. |
+| `/voidcraftdev ship spawned` | Lists the ships `ship spawn` made, numbered, with each one's ship id and whether it is built or still building. |
+| `/voidcraftdev ship despawn <number\|all>` | Takes a spawned ship away with her pad and every chunk her build force-loaded. Only ships `ship spawn` made; a scenario's ships go with `scenario stop`. |
 | `/voidcraftdev fixture cascade <ship>` | Builds Issue #31's canonical multi-deck cascade hull, as real blocks, on the untouched 7×7 plate `ship spawnfixture` made: six decks, a layered starboard flank, a Deck 6 centreline bulkhead with a powered blast door, two power trunks off a four-reactor plant, Deck 6 starboard fed through one critical conduit, and Helm, Engineering, and Damage Control consoles on Deck 1. Committed through `ShipBlockPort.commit`; **no component is registered** — discovery authors all of them. The reply names the shipyard cells of the aim point, critical conduit, thrusters, door, and Deck 6 samples, and the world point a shooter aims at. Refuses (`NOT_A_FRESH_PLATE`) anything but the bare plate, and (`REGION_NOT_RESIDENT`) a plate whose shipyard chunks are not loaded — `forceload` them. See "Firing at a hull on a live server" below. |
 | `/voidcraftdev fixture install <ship>` | Registers a deterministic 12-component, 2-station rig on the ship (see below). Refuses if one is already installed. |
 | `/voidcraftdev fixture remove <ship>` | Removes exactly the components and stations `fixture install` created. Refuses if none is installed. |
@@ -972,6 +976,33 @@ two beam gunboats drain, collapse and re-collapse a one-emitter face while a two
 and every shot's chat line gives the absorbed energy and the face's charge against its capacity.
 `scenario status` lists every face of every ship in the same terms. The run fails if the target's
 hull is touched while every face is up.
+
+## Spawning a ship beside you (`ship spawn`)
+
+`/voidcraftdev ship spawn endeavour` builds the *Endeavour* next to you with the same steps
+`scenario sandbox ship endeavour` builds her with, but on its own. Each spawn is a run of its own
+(`ShipSpawnService`, numbered from 500,000 so its plans, seats and setup crew never meet a scenario's
+or a hangar's), and nothing in it reads or changes the scenario manager. `drone` builds the sandbox's
+shielded target drone instead, one beam turret and all.
+
+- **Where.** The sandbox's arena survey, with candidate sites 24, 96 and 320 blocks from you (ahead,
+  either side, then behind, at each distance in turn). A site is refused if anything or any ship is in
+  it. The farthest ring clears the USS Cosco abeam from anywhere aboard her, so a spawn from her
+  bridge lands beside her, not in her. The pad goes one block above the highest ground under the site,
+  as a scenario's does.
+- **What she is.** Every bridge console bound and free, her warp cores capped at 450 W by a setup
+  engineer who then stands down (#241), and her starboard airlock cycled for whoever typed the command
+  as they walk up to it, as the sandbox's keeper does.
+- **Limits.** One build at a time, and at most six spawned ships standing. A spawned ship keeps her
+  site's chunks, her pad and her shipyard force-load until `ship despawn`, the server stopping, or the
+  ship being deleted some other way (Valkyrien Skies' `/vs delete`, say). Then the rest is given back
+  within a second, and the player who spawned her is told.
+- **Not here.** Spawning a ship *inside* another ship. Valkyrien Skies 2.4.11 has no ship-in-ship
+  parenting, and a hull built inside another's volume is Issue #40's problem, not this command's.
+
+The in-process proof is `ShipSpawnServiceTest`. It spawns an Endeavour while `scenario sandbox`
+runs and shows the sandbox's run and ships untouched. It then despawns her and shows her ship, pad and
+chunks given back, a lost drone cleaned up, and a failed survey leaving nothing behind.
 
 ## Flying the Endeavour by hand (`scenario sandbox`)
 

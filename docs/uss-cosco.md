@@ -162,14 +162,15 @@ What the run does, in order:
    role.
 6. **Waits for the atmosphere mirror** to classify her and for her compartment and power topologies to
    publish.
-7. **Opens her interior doors.** Eight damage controllers sit at her Damage Control console and, through
-   its own door key (the command `/voidcraftdev door` sends), open every interior blast door and hand it
-   to its automatic policy, so it shuts itself on a pressure hazard; then they stand down. Her airlocks'
-   pressure doors and her great hangar doors stay shut. They press only while her compartment topology is
-   current and her atmosphere solved, and a refusal (the pressure interlock, or Automatic against a
-   topology still publishing) is "not yet" while the topology is republishing or her gas is still moving;
-   they report the doors left shut after 30 s with nothing moving, or after five minutes in all. The beat
-   says how many ticks they spent waiting for her compartments.
+7. **Puts her interior doors on automatic.** Eight damage controllers sit at her Damage Control console
+   and, through its own door key (the command `/voidcraftdev door` sends), put every interior blast door
+   on its automatic policy; then they stand down. An automatic door rests shut, opens for whoever walks
+   up to it and shuts behind them, and shuts itself on a pressure hazard (ADR-0049 D8, "Doors" below).
+   Her airlocks' pressure doors and her great hangar doors stay shut on their manual policy. They press
+   only while her compartment topology is current and her atmosphere solved, and a refusal (Automatic
+   against a topology still publishing) is "not yet" while the topology is republishing or her gas is
+   still moving; they report the doors left on manual after 30 s with nothing moving, or after five
+   minutes in all. The beat says how many ticks they spent waiting for her compartments.
 8. **Runs her buses apart.** Her engineer sits at her Engineering console and, through its breaker key
    (the throw `/voidcraftdev power breaker` makes), opens every cross-tie. He then stands down, and the
    step waits for her split power topology to publish and for no engine of hers to be starved. Its
@@ -211,6 +212,19 @@ reservations rather than by walking all 2,749 doors.
 Then she is yours until `/voidcraftdev scenario stop`, which removes both ships, the pads, the pylons,
 the force-loads and the claims. The keeper minds all eight airlocks: walk onto any boarding pad and
 that lock cycles you in; step into the lock and it cycles you through.
+
+### Doors
+
+Every interior door on her rests shut on its automatic policy ([ADR-0049 D8](decisions/0049-pressure-interlock-airlock-cycle-and-exterior-access.md#decision-d8--doors-for-people-issue-279-amendment-2026-09-29)).
+Walk to within 2 m of one and its whole doorway opens. It shuts a second after you have gone more than
+2.5 m from it. It will not open onto a room that has lost its air, and your action bar tells you why:
+`Door sealed: vacuum beyond (0 kPa)`. Keep standing there and it opens as soon as the room beyond is
+repressurised. Right-click a door to hold it open, and again to hold it shut. Sneak and right-click
+with an empty hand to put it back on automatic. A door that opens onto space refuses a hand
+(`That door opens the hull: cycle an airlock`); that is the airlocks' work. All of it goes through the
+same door intake as Damage Control's key, so the interlock, the motor's watts and a closing leaf with
+somebody in it decide exactly as they do for a console. The same holds on every ship: an automatic
+door anywhere opens for the people who walk up to it.
 
 ### Running her live
 
@@ -277,8 +291,11 @@ In its own task, `./gradlew capitalScenarioTest` (4 GB heap, `@Tag("capital")`):
 `SandboxCoscoIntegrationTest` runs `scenario sandbox ship cosco` end to end in-process, at her full
 size. `SandboxCoscoSlowStreamTest` builds her one plan a tick, with the compartment worker 30 ticks
 behind. Half way through, the server keeps ticking without the scenario until her half-built
-topology is clean, and every interior door must still open and every room hold air. `CoscoTickCostTest`
-is the tick measurement above.
+topology is clean, and every interior door must still go on automatic and every room hold air. `CoscoTickCostTest`
+is the tick measurement above. `CoscoSteadyStateTest` leaves her RUNNING for 2,000 idle ticks and then
+walks a player to three airlocks' boarding pads and away. Her condition must not change once, and
+POWER_SUPPLY_LOW must never toggle (ADR-0068 D8). While idle she must write no block state either: no
+console light, breaker lever or door leaf changes (ADR-0068 D9).
 
 ## What she does not have yet
 

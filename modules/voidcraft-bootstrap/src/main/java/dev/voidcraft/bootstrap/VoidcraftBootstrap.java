@@ -442,12 +442,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile DevCommandContext devContext;
     private volatile ScenarioManager scenarioManager;
     private volatile dev.voidcraft.bootstrap.scenario.HangarService hangarService;
+    private volatile dev.voidcraft.bootstrap.scenario.ShipSpawnService spawnService;
     /**
      * ADR-0059's developer timescale: decides which server ticks run the P0 to P10 pipeline and
      * which Voidcraft tick they stamp. One per server run, at 1.0 until a developer changes it.
      */
     private volatile SimulationClock simulationClock;
     private volatile dev.voidcraft.bootstrap.gravity.CrewGravityHook crewGravity;
+    /** Issue #279, ADR-0049 D8: automatic doors open for the crew who walk up to them. */
+    private volatile dev.voidcraft.bootstrap.atmosphere.CrewDoorHook crewDoors;
     private volatile SimulationTimescaleBroadcast timescaleBroadcast;
 
     @Override
@@ -496,6 +499,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.gravity.CrewGravityHook gravityHook = crewGravity;
             if (gravityHook != null) {
                 gravityHook.disconnect(handler.getPlayer());
+            }
+            dev.voidcraft.bootstrap.atmosphere.CrewDoorHook doorHook = crewDoors;
+            if (doorHook != null) {
+                doorHook.disconnect(handler.getPlayer());
             }
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
@@ -758,6 +765,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 AirlockTuning.defaults(),
                 DecompressionTuning.defaults().pressureInterlockThresholdPascals());
         ships.lifecycle().addLifecycleListener(airlocks);
+        // Issue #279, ADR-0049 D8: doors for people. A walk-up and a hand on a door both reach the door
+        // intake above, with the interlock in front of it; this only says who is standing where.
+        dev.voidcraft.domain.atmosphere.CrewDoorSystem crewDoorSystem =
+                new dev.voidcraft.domain.atmosphere.CrewDoorSystem(registry, decompression);
+        registry.addListener(crewDoorSystem);
+        ships.lifecycle().addLifecycleListener(crewDoorSystem);
+        dev.voidcraft.bootstrap.atmosphere.CrewDoorHook doorHook =
+                new dev.voidcraft.bootstrap.atmosphere.CrewDoorHook(ships, crewDoorSystem);
+        crewDoors = doorHook;
+        dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock.installUseHandler(doorHook::queueUse);
         // ADR-0068: a block a fire burns through is owed a rebuild like a block a hit destroyed. The
         // repair system is built below, so the burn observer reaches it through this holder.
         java.util.concurrent.atomic.AtomicReference<RepairSystem> burnRepairs =
@@ -1324,8 +1341,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         Path powerDirectory = server.getWorldPath(LevelResource.ROOT)
                 .resolve("voidcraft")
                 .resolve("power");
-        PowerPersister powerPersister = new PowerPersister(
-                new FilePowerStore(powerDirectory, new PowerCodec()));
+        // ADR-0089: encoded and written on its own thread; a capital hull's grid made every tick it
+        // changed tens of milliseconds longer on the server thread.
+        PowerPersister powerPersister = PowerPersister.offThread(
+                new FilePowerStore(powerDirectory, new PowerCodec()), PowerPersister.DEFAULT_CAPTURE_INTERVAL);
         try {
             powerPersister.loadAll(power);
         } catch (RuntimeException corruptOrUnsupported) {
@@ -1606,8 +1625,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             ScenarioManager scenarios = new ScenarioManager(
                     ScenarioCatalog.builtIn(hangars), scenarioSystems, scenarioStage);
             scenarioManager = scenarios;
+            // /voidcraftdev ship spawn: a whole ship built beside the player, apart from any scenario.
+            dev.voidcraft.bootstrap.scenario.ShipSpawnService spawns =
+                    new dev.voidcraft.bootstrap.scenario.ShipSpawnService(scenarioSystems, scenarioStage);
+            spawnService = spawns;
             DevCommandBridge.install(
-                    new DevCommandGatewayImpl(devContext, new ScenarioControl(scenarios), hangars, clock));
+                    new DevCommandGatewayImpl(devContext, new ScenarioControl(scenarios), hangars, spawns, clock));
         }
     }
 
@@ -1675,9 +1698,21 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // bay, reading last tick's committed state as a scenario step does.
             hangars.tick();
         }
+        dev.voidcraft.bootstrap.scenario.ShipSpawnService spawns = spawnService;
+        if (spawns != null) {
+            // A spawned ship's build advances here, as a scenario's does; its setup engineer's
+            // presses drain next tick like any seat's.
+            spawns.tick(drained);
+        }
         // ADR-0087: ENGAGE ALL reads what the drain answered its seats and the orders it applied, and
         // presses its keys; what it submits drains next tick, as a console's presses do.
         active.engageAll().tick(drained, active.ships().tick());
+        dev.voidcraft.bootstrap.atmosphere.CrewDoorHook doorHook = crewDoors;
+        if (doorHook != null) {
+            // P3, before the door motors declare below: a crew member's hand on a door, queued since the
+            // last tick, and every walk-up, reach the same door intake Damage Control's key does.
+            doorHook.tick(server, active.ships().tick());
+        }
         active.atmosphereDoorProjection().sync(active.ships().directory().activeShips());
         active.repairGateway().drain(active.ships().tick());
         active.repairDriver().advance(active.ships().tick());
@@ -1886,6 +1921,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
+            crewDoors = null;
+            dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock.installUseHandler(null);
             return;
         }
         try {
@@ -1907,6 +1944,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     LOGGER.error("Voidcraft hangar cleanup failed during shutdown", failed);
                 }
             }
+            dev.voidcraft.bootstrap.scenario.ShipSpawnService spawns = spawnService;
+            spawnService = null;
+            if (spawns != null) {
+                try {
+                    spawns.shutdown();
+                } catch (RuntimeException failed) {
+                    LOGGER.error("Voidcraft spawned-ship cleanup failed during shutdown", failed);
+                }
+            }
             devContext = null;
             DevCommandBridge.uninstall();
             active.repairs().interruptAll(RepairFaultCode.INTERRUPTED);
@@ -1914,7 +1960,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.persistence().flush(active.registry(), failure ->
                     LOGGER.error("Voidcraft component persistence did not flush during shutdown", failure));
             active.shieldPersister().saveDirty(active.shields());
-            active.powerPersister().saveDirty(active.power());
+            active.powerPersister().flush(active.power());
             active.allocationPersister().saveDirty(active.allocation());
             active.reactorPersister().saveDirty(active.reactors());
             active.emergencyCablePersister().saveDirty(active.emergencyCables(), active.ships().tick());
@@ -1969,6 +2015,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
+            crewDoors = null;
+            dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock.installUseHandler(null);
             simulationClock = null;
             timescaleBroadcast = null;
             runtime = null;
