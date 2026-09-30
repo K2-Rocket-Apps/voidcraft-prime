@@ -66,10 +66,29 @@ What happened, from the server's own replies:
   - **"The Endeavour targeted the other ship":** her only report that named a target came after her sensors had
     already lost the Cosco.
   - **"The Cosco's shields took the Endeavour's hits (N1)":** she never came within reach.
-- **The Cosco never moved.** Her autopilot read `ORBIT EN_ROUTE` at 415 m for twelve minutes. In process
-  (`CoscoDuelIntegrationTest`) she circles at 15–25 m/s. The `inspect flight` lines were added so the next run
-  shows where the live flight chain stops.
+- **The Cosco's range held at 415 m** for twelve minutes, with her autopilot on `ORBIT EN_ROUTE`. That is what a
+  circle round the Endeavour holds, so the range alone does not say whether she moved. The `inspect flight` lines
+  were added after this run, and the bow run below shows her flying ORBIT live.
 - **The fight did not end.** The Cosco kept firing at a wreck her sensors still held, so the run stopped at 60
   frames.
 
 `DUEL_COSCO_ENGAGES=0` is how the owner's N1, the Endeavour's hits on the Cosco's shields, is shown live.
+
+### Bow run
+
+2026-09-30, at `45560db` plus the spawn fix, with `DUEL_SIDE=bow DUEL_FRAMES=24`: **12/12**. The fight was filmed
+(5 min 3 s) and photographed (26 frames).
+
+- **Where she was.** The Endeavour was built at cell (3, -59, 778), 210 m ahead of the Cosco's stem.
+- **What she fired at.** The Cosco's ENGAGE ALL chose the target drone, 90 m off her bow, first, and then the
+  Endeavour.
+- **Her fire.** Each phaser press answered `FIRED=22 NOT_BEARING=55 COOLING=1 OWN_HULL=11 OUT_OF_RANGE=6`.
+  Over 261 s she fired 515 energy volleys and made 126 torpedo salvo presses.
+- **What it did to the Endeavour.** Her shields were struck, `lastHit` on her AFT face. She went CRITICAL with
+  201 causes.
+- **Photographed.** Frame 24 shows a phaser volley lighting her shield, and blocks knocked off her hull.
+- **The Cosco flew.** `inspect flight` read her lifting from y = 45 to 62. She then flew ORBIT at 13 m/s, turning
+  her heading from 134° through 162°, -146°, -100° and -59° to 34°, with her autopilot TRACKING within 5 m of the
+  circle.
+- **The Endeavour did not fight.** She was spawned facing away, so she could not see the Cosco, and was not
+  engaged.

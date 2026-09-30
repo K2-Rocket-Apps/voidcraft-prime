@@ -16,7 +16,10 @@
   - `CoscoDuelIntegrationTest` (`./gradlew capitalScenarioTest`): the owner's duel in process.
   - `CoscoForwardFireIntegrationTest` (`./gradlew capitalScenarioTest`): FIRE ALL BEARING from her bridge
     at a drone 90 m and the Endeavour 250 m dead ahead of her bow.
-  - `WeaponBankPlannerTest`: out of reach; laid on the hull a turret bears on.
+  - `WeaponBankPlannerTest`: out of reach; laid on the hull a turret bears on; the mounts facing the target
+    traced first.
+  - Live: `DUEL_SIDE=bow verification/duel/capture.sh` (2026-09-30, 12/12). The Endeavour was 210 m dead ahead of
+    the Cosco's bow. The Cosco's ENGAGE ALL fired 22 phasers per press at her, and struck her shields.
 
 ## Context
 
