@@ -51,6 +51,11 @@ Every one of these was designed for a 1280×720 window at GUI scale 2 or 3.
   - The combat scenarios' alert-raised and alert-cleared beats use it. `scenario status` still lists them, and
     the alert panel shows them as they happen.
 
+- **D4. A steady range is not worded on a viewscreen tag.**
+  - The main viewscreen's tag read `#3 HOSTILE 150 m range steady` for every contact not closing or opening,
+    and `range steady` was most of its width.
+  - A tag now says `closing` or `opening` only when the range is changing.
+
 ## Consequences
 
 - **What is still shown.** Nothing the server sends is hidden for good: FULL restores the whole legend, and the

@@ -766,9 +766,11 @@ public final class TacticalOverlayPanel {
                     mark.rangeBucketCount());
             case NONE -> Component.empty();
         };
-        Component closing = mark.closing()
-                ? Component.translatable(OverlayKeys.closingKey(mark.closingMetresPerSecond()),
-                        OverlayKeys.closingMagnitude(mark.closingMetresPerSecond()))
+        // A steady range is no news: the tag says closing or opening only when it is (ADR-0094), and the
+        // words it saved were most of every tag's width on a viewscreen.
+        String closingKey = OverlayKeys.closingKey(mark.closingMetresPerSecond());
+        Component closing = mark.closing() && !OverlayKeys.TAG_STEADY.equals(closingKey)
+                ? Component.translatable(closingKey, OverlayKeys.closingMagnitude(mark.closingMetresPerSecond()))
                 : Component.empty();
         return Component.translatable(OverlayKeys.TAG, label, relation, range, closing);
     }
