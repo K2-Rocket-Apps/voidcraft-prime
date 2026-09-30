@@ -1,13 +1,18 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
+import dev.voidcraft.adapter.fabric.bridge.TacticalBankButtons;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.systems.ShipSystemsClientState;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.contract.lock.LockProjection;
+import dev.voidcraft.contract.sensor.ContactProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.contract.sensor.TargetSolutionProjection;
 import dev.voidcraft.model.lock.LockState;
+import dev.voidcraft.model.sensor.DisclosedField;
+import dev.voidcraft.model.sensor.DisclosedValue;
+import dev.voidcraft.model.sensor.KnowledgeField;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -85,6 +90,8 @@ public final class CombatFixesTour {
     private static final int BLUEPRINT_MIN_Z = -21;
     private static final int[] CAPTAIN = {0, 2, 12};
     private static final double[] BRIDGE_FEET = {0.5, 2.0, 14.2};
+    private static final int[] TACTICAL = {2, 2, 16};
+    private static final double[] TACTICAL_FEET = {2.5, 2.0, 15.2};
 
     private static final List<String> CHAT = new CopyOnWriteArrayList<>();
     private static final List<Step> STEPS = new ArrayList<>();
@@ -301,7 +308,126 @@ public final class CombatFixesTour {
         until("hover", 20, 20, () -> hover(client));
         add("12-endeavour-msd-hover", 2, () -> grab(client, "12-endeavour-msd-hover"));
         add("close-captain", 20, () -> client.player.closeContainer());
+
+        // 6. A second Endeavour astern of her, bow on her stern, fires on her from its own Tactical
+        // console: her shield must take it, and a torpedo must strike rather than dud.
+        add("spawn-astern", 40, () -> {
+            beat("spawn-astern");
+            int sx = (int) Math.floor((coscoBox.minX() + coscoBox.maxX()) / 2);
+            int sy = (int) Math.floor((coscoBox.minY() + coscoBox.maxY()) / 2) - 3;
+            int sz = (int) Math.floor(coscoBox.minZ()) - 75;
+            command(client, String.format(Locale.ROOT, "voidcraftdev ship spawn endeavour %d %d %d", sx, sy, sz));
+        });
+        until("spawned-astern", 20, 400, () -> spawnCount() >= 2);
+        until("find-astern", 20, 60, () -> findEndeavour(client));
+        add("stand-tactical", 60, () -> standAt(client, TACTICAL_FEET, TACTICAL));
+        add("open-endeavour-tactical", 100, () -> {
+            beat("open-endeavour-tactical");
+            use(client, endeavourCell(TACTICAL), Direction.NORTH);
+        });
+        add("13-endeavour-tactical", 2, () -> grab(client, "13-endeavour-tactical"));
+        until("designate-cosco", 40, 40, () -> {
+            if (stepAttempts == 0) {
+                beat("designate-cosco");
+            }
+            if (designatedCosco()) {
+                return true;
+            }
+            press(client, BridgeStationBlockEntity.BUTTON_TACTICAL_DESIGNATE_NEXT);
+            return false;
+        });
+        until("lock-cosco", 20, 120, () -> lock().filter(state -> state == LockState.LOCKED).isPresent());
+        // The console's menu stays open on the server, so every key below is the one its button sends;
+        // the screen is put away so the frames show her main viewscreen and the Cosco beyond it.
+        add("hide-screen", 10, () -> client.setScreen(null));
+        add("endeavour-fire", 4, () -> {
+            beat("endeavour-fire");
+            press(client, BridgeStationBlockEntity.BUTTON_TACTICAL_WEAPON_FIRE);
+        });
+        for (int frame = 1; frame <= 4; frame++) {
+            String name = String.format(Locale.ROOT, "14-endeavour-fire-%02d", frame);
+            add(name, 6, () -> grab(client, name));
+        }
+        add("endeavour-launch", 4, () -> {
+            beat("endeavour-launch");
+            press(client, BridgeStationBlockEntity.BUTTON_TACTICAL_LAUNCHER_FIRE);
+        });
+        for (int frame = 1; frame <= 6; frame++) {
+            String name = String.format(Locale.ROOT, "15-endeavour-torpedo-%02d", frame);
+            add(name, 8, () -> grab(client, name));
+        }
+        add("endeavour-fire-all", 4, () -> {
+            beat("endeavour-fire-all");
+            press(client, TacticalBankButtons.FIRE_ALL_BEARING);
+        });
+        for (int frame = 1; frame <= 4; frame++) {
+            String name = String.format(Locale.ROOT, "16-endeavour-fire-all-%02d", frame);
+            add(name, 6, () -> grab(client, name));
+        }
+        add("endeavour-torpedoes", 4, () -> {
+            beat("endeavour-torpedoes");
+            press(client, TacticalBankButtons.TORPEDO_SALVO);
+        });
+        for (int frame = 1; frame <= 6; frame++) {
+            String name = String.format(Locale.ROOT, "17-endeavour-torpedoes-%02d", frame);
+            add(name, 8, () -> grab(client, name));
+        }
+        add("endeavour-settle", 100, () -> beat("endeavour-settle"));
+        add("close-endeavour", 20, () -> client.player.closeContainer());
         add("status-end", 60, () -> command(client, "voidcraftdev scenario fleet status"));
+    }
+
+    private static int spawnCount() {
+        return (int) CHAT.stream().filter(line -> SPAWNED.matcher(line).find()).count();
+    }
+
+    /** Whether this seat's designation is the Cosco: its estimated position inside her world box. */
+    private static boolean designatedCosco() {
+        Optional<ScienceProjection> report = ScienceClientState.current();
+        Optional<TargetSolutionProjection> solution = report.flatMap(ScienceProjection::solution);
+        if (solution.isEmpty()) {
+            LOGGER.info("{} DESIGNATED none", TAG);
+            return false;
+        }
+        for (ContactProjection contact : report.get().knowledge().contacts()) {
+            if (!contact.token().equals(solution.get().contact())) {
+                continue;
+            }
+            for (DisclosedField field : contact.fields()) {
+                if (field.field() == KnowledgeField.ESTIMATED_POSITION
+                        && field.value() instanceof DisclosedValue.Vector at) {
+                    double x = at.x() / 100.0;
+                    double y = at.y() / 100.0;
+                    double z = at.z() / 100.0;
+                    boolean hers = x >= coscoBox.minX() - 40 && x <= coscoBox.maxX() + 40 && y >= coscoBox.minY() - 40
+                            && y <= coscoBox.maxY() + 40 && z >= coscoBox.minZ() - 40 && z <= coscoBox.maxZ() + 40;
+                    LOGGER.info("{} DESIGNATED #{} at {} {} {}: the Cosco {}", TAG, contact.token().value(),
+                            Math.round(x), Math.round(y), Math.round(z), hers);
+                    return hers;
+                }
+            }
+            LOGGER.info("{} DESIGNATED #{} with no position", TAG, contact.token().value());
+            return false;
+        }
+        return false;
+    }
+
+    private static void standAt(Minecraft client, double[] feet, int[] target) {
+        Optional<Matrix4dc> toWorld = VsClientShipTransforms.renderShipToWorld(client.level, endeavourVsId);
+        if (toWorld.isEmpty()) {
+            LOGGER.warn("{} no transform for the Endeavour", TAG);
+            return;
+        }
+        Vector3d at = toWorld.get().transformPosition(new Vector3d(endOriginX + feet[0], endOriginY + feet[1],
+                endOriginZ + feet[2]));
+        Vector3d look = toWorld.get().transformPosition(new Vector3d(endOriginX + target[0] + 0.5,
+                endOriginY + target[1] + 0.5, endOriginZ + target[2] + 0.5));
+        double dx = look.x - at.x;
+        double dy = look.y - (at.y + 1.62);
+        double dz = look.z - at.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", at.x, at.y, at.z, yaw, pitch));
     }
 
     private static void add(String label, int delay, Runnable action) {

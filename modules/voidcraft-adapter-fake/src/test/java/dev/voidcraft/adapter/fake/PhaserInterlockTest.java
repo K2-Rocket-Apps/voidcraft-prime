@@ -118,15 +118,15 @@ class PhaserInterlockTest {
     void theArcIsTheClasses() {
         Fixture fixture = fixture(List.of());
         ComponentRecord phaser = fixture.readyMount(WeaponTypes.PHASER_ARRAY, WeaponKind.PHASER_ARRAY, WEST);
-        // 40 degrees off its facing, inside a standard array's 45: fires.
-        ModelVector inside = new ModelVector(-Math.cos(Math.toRadians(40)), 0, Math.sin(Math.toRadians(40)));
+        // 70 degrees off its facing, inside a standard array's 75 (ADR-0090): fires.
+        ModelVector inside = new ModelVector(-Math.cos(Math.toRadians(70)), 0, Math.sin(Math.toRadians(70)));
         assertTrue(fixture.fire(phaser.key(), inside, OwnHullInterlock.OFF).isAvailable());
         fixture.resolveAndCommit();
 
         Fixture wide = fixture(List.of());
         ComponentRecord other = wide.readyMount(WeaponTypes.PHASER_ARRAY, WeaponKind.PHASER_ARRAY, WEST);
-        // 50 degrees: outside the standard arc.
-        ModelVector outside = new ModelVector(-Math.cos(Math.toRadians(50)), 0, Math.sin(Math.toRadians(50)));
+        // 80 degrees: outside the standard arc.
+        ModelVector outside = new ModelVector(-Math.cos(Math.toRadians(80)), 0, Math.sin(Math.toRadians(80)));
         WeaponResult<Void> refused = wide.fire(other.key(), outside, OwnHullInterlock.OFF);
         assertEquals(WeaponFaultCode.OUT_OF_ARC, refused.fault().orElseThrow().code());
     }

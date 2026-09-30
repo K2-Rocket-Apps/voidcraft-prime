@@ -279,6 +279,19 @@ hover = [l for l in lines if l.startswith("FIXTOUR HOVER at")]
 check("the mouse on a hologram mark names a component (B9)", bool(hover) and not hover[-1].endswith(": nothing"),
       hover[-1] if hover else "no hover")
 
+# The owner's second report: from an Endeavour, a shot at the Cosco showed no shield and torpedoes did nothing.
+designated = [l for l in lines if l.startswith("FIXTOUR DESIGNATED") and l.endswith("the Cosco true")]
+check("the Endeavour astern designated the Cosco", bool(designated), designated[-1] if designated else "")
+check("and locked her", any(re.search(r"FIXTOUR LOCK #\d+ state=LOCKED", l) for l in beats.get("designate-cosco", [])))
+astern = "\n".join(
+    l for b in ("endeavour-fire", "endeavour-launch", "endeavour-fire-all", "endeavour-torpedoes", "endeavour-settle")
+    for l in beats.get(b, []))
+shield_hits = re.findall(r"outcome=HIT_SHIELD", astern)
+check("her shots met the Cosco's shield (N1)", bool(shield_hits), f"{len(shield_hits)} shield hits")
+launched = re.findall(r"mount=LAUNCHER[^\n]*outcome=(HIT_SHIELD|HIT_HULL|DUD|MISS|INTERCEPTED|EXPIRED)", astern)
+check("her torpedoes struck the Cosco and none was a dud (N2)",
+      any(o.startswith("HIT_") for o in launched) and "DUD" not in launched, ", ".join(launched) or "no torpedo result")
+
 shots = re.findall(r"^FIXTOUR shot (\S+)", tour, re.M)
 present = [s for s in shots if os.path.exists(os.path.join(out, s + ".png"))
            and os.path.getsize(os.path.join(out, s + ".png")) > 0]
