@@ -12,6 +12,7 @@
 #   DUEL_DISPLAY  the Xvfb display (default :96)
 #   DUEL_COSCO_ENGAGES=0  leave the Cosco's guns cold (shows the Endeavour's hits on her shields)
 #   DUEL_SIDE=bow the Endeavour 160 m dead ahead of the Cosco's bow; only the Cosco engages
+#   DUEL_FRAMES   the most fight frames to take (default 60)
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

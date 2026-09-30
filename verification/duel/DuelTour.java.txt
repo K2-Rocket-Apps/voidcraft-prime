@@ -174,8 +174,8 @@ public final class DuelTour {
 
     private static final Pattern ENDEAVOUR_SPAWNED =
             Pattern.compile("\\[SPAWN\\] Endeavour spawned as ship#(\\d+) at cell\\((-?\\d+), (-?\\d+), (-?\\d+)\\)");
-    /** Fifteen minutes of fight at most, in ten-second frames. */
-    private static final int MAX_FRAMES = 60;
+    /** The most fight frames to take, about ten seconds each: fifteen minutes by default ({@code DUEL_FRAMES}). */
+    private static final int MAX_FRAMES = Integer.parseInt(System.getenv().getOrDefault("DUEL_FRAMES", "60"));
     /** {@code DUEL_SIDE=bow}: the Endeavour dead ahead of the Cosco's bow, and only the Cosco engages. */
     private static final boolean BOW = "bow".equals(System.getenv("DUEL_SIDE"));
 
