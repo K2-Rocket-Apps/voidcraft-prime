@@ -83,14 +83,15 @@ public record AutopilotOrder(
                         + MAX_STANDOFF_METRES + "] m, got " + standoffMetres);
             }
         } else if (standoffMetres != 0.0) {
-            throw new IllegalArgumentException("only APPROACH and FOLLOW name a standoff, not " + mode);
+            throw new IllegalArgumentException("only APPROACH, FOLLOW and ORBIT name a standoff, not " + mode);
         }
         if (!Double.isFinite(aspectDegrees) || Math.abs(aspectDegrees) > MAX_ASPECT_DEGREES) {
             throw new IllegalArgumentException(
                     "aspect must be within " + MAX_ASPECT_DEGREES + " degrees of the bow, got " + aspectDegrees);
         }
         if (!mode.needsTarget() && aspectDegrees != 0.0) {
-            throw new IllegalArgumentException("only APPROACH and FOLLOW hold a target at an aspect, not " + mode);
+            throw new IllegalArgumentException(
+                    "only APPROACH, FOLLOW and ORBIT hold a target at an aspect, not " + mode);
         }
     }
 
@@ -136,6 +137,18 @@ public record AutopilotOrder(
      */
     public static AutopilotOrder follow(double standoffMetres) {
         return new AutopilotOrder(AutopilotMode.FOLLOW, Optional.empty(), standoffMetres);
+    }
+
+    /**
+     * Circle the Helm's target at a standoff, fast, holding it at a bearing off her bow (ADR-0093): the order
+     * ENGAGE ALL gives so she fights on the move.
+     *
+     * @param standoffMetres the circle's radius
+     * @param aspectDegrees where to hold the target, degrees off her bow, positive to port
+     * @return the order
+     */
+    public static AutopilotOrder orbit(double standoffMetres, double aspectDegrees) {
+        return new AutopilotOrder(AutopilotMode.ORBIT, Optional.empty(), standoffMetres, aspectDegrees);
     }
 
     /**

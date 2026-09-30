@@ -203,14 +203,92 @@ public final class WeaponBankPlanner {
      */
     public static Plan plan(List<Candidate> candidates, Optional<ModelPoint> target, AimMode requested,
             LineOfFire line) {
+        return plan(candidates, target, requested, line, 0);
+    }
+
+    /**
+     * ADR-0093's {@link AimMode#EVERY_HOSTILE}: one press at a designation and at every other hostile
+     * beside it. The mounts are planned at the first target exactly as {@link AimMode#DESIGNATION} plans
+     * them. Every energy mount, and every whole phaser strip, refused only because it did not bear on it
+     * is then planned at the next target, and so on down the list; a mount fires at most once, at the first
+     * target it bears on. Tubes fire only at the first, because a round steers by the seat's own lock.
+     * Every target shares one {@link #MAXIMUM_FAN_OUT} of traces, so a press still traces at most that
+     * many lines, however many targets it names.
+     *
+     * @param candidates the mounts a selector named, in slot order
+     * @param targets where the seat believes each target is, ship-local: its designation first, then the
+     *     other hostiles nearest first; empty plans as a designation press with nothing designated
+     * @param line the own-hull trace
+     * @return the shots at every target together, and each unfired mount's refusal at the first target
+     */
+    public static Plan planAtEach(List<Candidate> candidates, List<ModelPoint> targets, LineOfFire line) {
+        Objects.requireNonNull(candidates, "candidates");
+        Objects.requireNonNull(targets, "targets");
+        Objects.requireNonNull(line, "line");
+        if (targets.isEmpty()) {
+            return plan(candidates, Optional.empty(), AimMode.DESIGNATION, line, 0);
+        }
+        Plan first = plan(candidates, Optional.of(targets.get(0)), AimMode.DESIGNATION, line, 0);
+        List<Shot> shots = new ArrayList<>(first.shots());
+        int traces = first.traces();
+        Map<Integer, List<Candidate>> strips = strips(candidates);
+        Map<Candidate, Integer> indexOf = new IdentityHashMap<>();
+        for (int index = 0; index < candidates.size(); index++) {
+            indexOf.put(candidates.get(index), index);
+        }
+        // What is still free to fire at another target: an energy mount, or a whole strip, that did not bear.
+        Set<Candidate> free = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Refusal refusal : first.refusals()) {
+            Candidate candidate = refusal.candidate();
+            if (refusal.reason() != FireRefusal.NOT_BEARING || candidate.mount() != FireMount.WEAPON) {
+                continue;
+            }
+            List<Candidate> strip = strips.get(indexOf.get(candidate));
+            free.addAll(strip == null ? List.of(candidate) : strip);
+        }
+        Set<Candidate> firedLater = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        for (int next = 1; next < targets.size() && !free.isEmpty() && traces < MAXIMUM_FAN_OUT; next++) {
+            List<Candidate> remaining = new ArrayList<>();
+            for (Candidate candidate : candidates) {
+                if (free.contains(candidate)) {
+                    remaining.add(candidate);
+                }
+            }
+            Plan at = plan(remaining, Optional.of(targets.get(next)), AimMode.DESIGNATION, line, traces);
+            traces = at.traces();
+            Map<Integer, List<Candidate>> remainingStrips = strips(remaining);
+            for (Shot shot : at.shots()) {
+                shots.add(shot);
+                int index = remaining.indexOf(shot.candidate());
+                List<Candidate> strip = remainingStrips.get(index);
+                for (Candidate fired : strip == null ? List.of(shot.candidate()) : strip) {
+                    free.remove(fired);
+                    firedLater.add(fired);
+                }
+            }
+        }
+        List<Refusal> refusals = new ArrayList<>(first.refusals().size());
+        for (Refusal refusal : first.refusals()) {
+            if (!firedLater.contains(refusal.candidate())) {
+                refusals.add(refusal);
+            }
+        }
+        return new Plan(shots, refusals, traces);
+    }
+
+    private static Plan plan(List<Candidate> candidates, Optional<ModelPoint> target, AimMode requested,
+            LineOfFire line, int tracesSoFar) {
         Objects.requireNonNull(candidates, "candidates");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(requested, "requested");
         Objects.requireNonNull(line, "line");
+        if (requested == AimMode.EVERY_HOSTILE) {
+            throw new IllegalArgumentException("an EVERY_HOSTILE press is planned with planAtEach");
+        }
         AimMode aim = requested.resolve(target.isPresent());
         List<Shot> shots = new ArrayList<>();
         List<Refusal> refusals = new ArrayList<>();
-        int traces = 0;
+        int traces = tracesSoFar;
         Map<Integer, List<Candidate>> strips = aim == AimMode.DESIGNATION && target.isPresent()
                 ? strips(candidates)
                 : Map.of();

@@ -150,6 +150,7 @@ public final class FakeShipWorld {
      * new centre of mass does not move its ground.
      */
     private final Map<ShipKey, GroundMark> grounds = new HashMap<>();
+    private final Set<ShipKey> anchored = new HashSet<>();
 
     /** How far above its ground a hull may stand and still be on it, metres. */
     static final double GROUND_CONTACT_METRES = 0.05;
@@ -842,7 +843,7 @@ public final class FakeShipWorld {
             return;
         }
         Optional<ActuatorFrame> held = incarnation.mailbox().read();
-        if (integratePublishedWrenches && held.isPresent()) {
+        if (integratePublishedWrenches && held.isPresent() && !anchored.contains(key)) {
             integrate(ship, held.get().wrench());
         }
         // Echo the held frame's identity when there is one, as the live adapter does; otherwise
@@ -871,6 +872,17 @@ public final class FakeShipWorld {
                     + metresPerSecondSquared);
         }
         this.gravityMetresPerSecondSquared = metresPerSecondSquared;
+    }
+
+    /**
+     * Holds one hull where it is: its published wrenches are not integrated, so it neither falls under
+     * {@link #gravity} nor moves under its own thrust. It stands in for a hull resting on its pad on real
+     * ground, which this world has none of, beside a hull that flies.
+     *
+     * @param ship the hull
+     */
+    public void anchor(ShipKey ship) {
+        anchored.add(require(ship).key());
     }
 
     /**

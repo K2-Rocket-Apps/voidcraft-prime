@@ -1,14 +1,23 @@
 package dev.voidcraft.domain.targeting;
 
+import dev.voidcraft.domain.sensor.BelievedField;
 import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.domain.sensor.DiscoveredSubsystems;
 import dev.voidcraft.domain.sensor.KnowledgeLedger;
 import dev.voidcraft.domain.sensor.ObserverContext;
 import dev.voidcraft.domain.sensor.SubsystemIdentity;
 import dev.voidcraft.model.lock.LockQuality;
+import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.DisclosedValue;
+import dev.voidcraft.model.sensor.IffRelation;
+import dev.voidcraft.model.sensor.KnowledgeField;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -50,6 +59,45 @@ public final class TargetSolutionService {
         this.ledger = Objects.requireNonNull(ledger, "ledger");
         this.discovered = Objects.requireNonNull(discovered, "discovered");
         this.tuning = Objects.requireNonNull(tuning, "tuning");
+    }
+
+    /**
+     * The contacts one seat's own sensors hold and rate hostile, nearest a point first: what ADR-0093's
+     * {@code EVERY_HOSTILE} fires at beside the seat's designation. Only the seat's own knowledge is read,
+     * and only a relation it has been disclosed; a contact it has not classified is not in the list.
+     *
+     * @param context the seat's observer
+     * @param from where distances are measured from, the firing ship's position
+     * @param limit the most to return
+     * @return their tokens, nearest first
+     */
+    public List<ContactToken> hostileContacts(ObserverContext context, WorldPoint from, int limit) {
+        Objects.requireNonNull(context, "context");
+        Objects.requireNonNull(from, "from");
+        List<ContactRecord> hostile = new ArrayList<>();
+        ledger.knowledgeOf(context.id()).ifPresent(knowledge -> {
+            for (ContactRecord record : knowledge.contacts()) {
+                if (record.state().plotted() && hostile(record)) {
+                    hostile.add(record);
+                }
+            }
+        });
+        hostile.sort(Comparator.comparingDouble((ContactRecord record) -> record.estimate().position().distanceTo(from))
+                .thenComparingLong(record -> record.token().value()));
+        List<ContactToken> tokens = new ArrayList<>(Math.min(limit, hostile.size()));
+        for (int index = 0; index < hostile.size() && index < limit; index++) {
+            tokens.add(hostile.get(index).token());
+        }
+        return List.copyOf(tokens);
+    }
+
+    private static boolean hostile(ContactRecord record) {
+        for (BelievedField field : record.believed()) {
+            if (field.field() == KnowledgeField.IFF_RELATION && field.value() instanceof DisclosedValue.Bucket bucket) {
+                return IffRelation.of(bucket).filter(relation -> relation == IffRelation.HOSTILE).isPresent();
+            }
+        }
+        return false;
     }
 
     /**

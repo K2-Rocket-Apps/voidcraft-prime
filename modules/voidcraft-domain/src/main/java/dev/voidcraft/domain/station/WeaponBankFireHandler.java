@@ -17,6 +17,7 @@ import dev.voidcraft.domain.weapon.WeaponSystem;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.firecontrol.AimMode;
 import dev.voidcraft.model.firecontrol.BankFamily;
 import dev.voidcraft.model.firecontrol.BankSelector;
 import dev.voidcraft.model.firecontrol.FireMount;
@@ -28,6 +29,7 @@ import dev.voidcraft.model.launcher.MagazineExtension;
 import dev.voidcraft.model.lock.TargetRef;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.station.CommandTarget;
@@ -153,12 +155,26 @@ public final class WeaponBankFireHandler implements StationCommandHandler {
         Optional<SeatAim.Target> target = aim.designated(command.session(), ship, command.tick());
         List<WeaponBankPlanner.Candidate> candidates = candidates(ship.ship(), named);
         ShipResult<ShipFrame> frame = ships.frameOf(ship);
-        WeaponBankPlanner.Plan plan = WeaponBankPlanner.plan(
-                candidates, target.map(SeatAim.Target::believedModel), payload.aim(),
-                (candidate, direction) -> frame.isAvailable()
-                        ? OwnHullLine.trace(blocks, ship, frame.orElseThrow(), candidate.muzzle(), direction,
-                                candidate.rangeMetres())
-                        : OwnHullLine.Verdict.UNREADABLE);
+        WeaponBankPlanner.LineOfFire line = (candidate, direction) -> frame.isAvailable()
+                ? OwnHullLine.trace(blocks, ship, frame.orElseThrow(), candidate.muzzle(), direction,
+                        candidate.rangeMetres())
+                : OwnHullLine.Verdict.UNREADABLE;
+        WeaponBankPlanner.Plan plan;
+        if (payload.aim() == AimMode.EVERY_HOSTILE) {
+            // ADR-0093: the designation first, then the other hostiles this same seat's sensors hold.
+            List<ModelPoint> targets = new ArrayList<>();
+            if (target.isPresent()) {
+                targets.add(target.orElseThrow().believedModel());
+                for (SeatAim.Target other : aim.hostiles(command.session(), ship, command.tick())) {
+                    if (!other.ship().equals(target.orElseThrow().ship())) {
+                        targets.add(other.believedModel());
+                    }
+                }
+            }
+            plan = WeaponBankPlanner.planAtEach(candidates, targets, line);
+        } else {
+            plan = WeaponBankPlanner.plan(candidates, target.map(SeatAim.Target::believedModel), payload.aim(), line);
+        }
         List<BankFireObserver.Planned> refusals = new ArrayList<>(plan.refusals().size());
         for (WeaponBankPlanner.Refusal refusal : plan.refusals()) {
             refusals.add(new BankFireObserver.Planned(refusal.candidate().key(), refusal.candidate().mount(),

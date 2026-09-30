@@ -406,6 +406,7 @@ public final class HelmConsolePresentation {
             case APPROACH -> "voidcraft.helm.autopilot.mode.approach";
             case FOLLOW -> "voidcraft.helm.autopilot.mode.follow";
             case CRUISE -> "voidcraft.helm.autopilot.mode.cruise";
+            case ORBIT -> "voidcraft.helm.autopilot.mode.orbit";
         });
     }
 
