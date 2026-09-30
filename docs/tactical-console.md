@@ -420,7 +420,7 @@ player looking at it ([ADR-0063 D13](decisions/0063-shield-balance-impact-locali
 The key left of the shield colour control, on the title row, hands the ship to her own automation
 ([ADR-0087](decisions/0087-engage-all-ship-automation.md)): it takes the Helm and this console as two
 server seats and fights every hostile her sensors hold, one after another, until none is left, then holds
-station. It uses this console's own commands — designate, Fire All Bearing, the torpedo salvo, point
+station. It uses this console's own commands — designate, each energy family's bank fire, the torpedo salvo, point
 defense AUTO — and the Helm's autopilot FOLLOW, so readiness, arcs, the own-hull interlock and fire results
 apply to it as to a person's press.
 

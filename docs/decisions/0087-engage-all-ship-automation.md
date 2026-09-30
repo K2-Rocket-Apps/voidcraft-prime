@@ -17,7 +17,9 @@
   Helm's navigation target).
 - **Amends:** ADR-0077 D5 (an APPROACH or FOLLOW order may hold its target off her bow; see D6).
 - **Verification:** `EngagementRulesTest` (model); `WaypointGeometryTest`, `HelmAutopilotTest` (the
-  aspect); `EngageAllIntegrationTest` (bootstrap, in process on production systems); every
+  aspect); `EngageAllIntegrationTest` (bootstrap, in process on production systems: five tests, one of
+  which destroys two targets with her own fire and then holds station); `TacticalConsolePanelTest` (the
+  key and the line); every
   `./gradlew build`. **Not** run on a live server or client: see *What this record does not prove*.
 
 ## Context
@@ -43,7 +45,7 @@ pipeline's stages and the shipped handlers:
 |---|---|---|
 | Point defense to automatic on every mount, once | `pointdefense.set_mode_all` AUTO | Tactical |
 | Designate the chosen contact (the lock follows it, ADR-0040) | `targeting.select_target` | Tactical |
-| Fire every energy mount that bears | `weapon.request_bank_fire` ALL_BEARING, DESIGNATION | Tactical |
+| Fire every energy mount that bears | `weapon.request_bank_fire` Family(PHASER / BEAM / SPINAL), DESIGNATION, one press per family she carries | Tactical |
 | Launch every tube that bears, while the lock is good | `weapon.request_bank_fire` LAUNCHER family, DESIGNATION | Tactical |
 | Make the target the Helm's navigation target | `nav.set_target` | Helm |
 | Close to range and hold her best side on it | `nav.set_autopilot` FOLLOW (standoff, aspect) | Helm |
@@ -107,7 +109,7 @@ again and takes the next. With none left it orders HOLD, releases its designatio
 **ENGAGEMENT COMPLETE**, still watching; a new hostile is engaged the same way. A contact the pipeline
 refuses to let it designate is passed over for ten seconds rather than pressed forever.
 
-**Not yet complete.** For its first three seconds (`FIRST_LOOK_TICKS`) its new seat's picture is still
+**Not yet complete.** For its first ten seconds (`FIRST_LOOK_TICKS`) its new seat's picture is still
 filling, and a contact the seat holds whose relation is not yet disclosed (detection tier, no
 `IFF_RELATION`) may still turn out hostile: either one keeps it `SEARCHING` rather than complete, logged as
 "classifying N new contact(s)". While it searches with no target the autopilot holds where it lost the
@@ -116,7 +118,11 @@ for good; that is deliberate — it will not call a sky clear that it cannot cla
 
 ## Decision D4 — Firing
 
-Fire All Bearing every 10 ticks and the torpedo salvo every 40, both at the seat's designation. A press
+An energy volley every 10 ticks and the torpedo salvo every 40, both at the seat's designation. The volley
+is one `weapon.request_bank_fire` press per energy family she carries (phasers, beams, spinal mounts),
+not the console's Fire All Bearing: it names the families so that what Fire All Bearing covers can
+change (tubes that bear, for one) without letting torpedoes past the lock and arming gate below, and it
+relies only on the bank-fire contract — the planner decides which mounts bear, whatever their arcs. A press
 between shots is answered by the bank-fire handler with `COMPONENT_UNAVAILABLE` when no mount could fire
 (cycling, not bearing); the automation counts those rather than logging them, and the fire-result ledger
 counts every mount's reason per bank as it does for a person. The salvo is pressed only while the seat's
@@ -175,16 +181,20 @@ first command is the owner's decision to make, not this record's.
 - **No live run.** Nothing here was run on a dedicated server or a client. The console key, the alert-band
   line and the action-bar notice are laid out and audited in the client's own font by the panel tests, not
   photographed. See *What to watch live*.
-- **Destruction in process is a stand-in.** `EngageAllIntegrationTest` proves the sequencing on production
-  systems: the hunter chooses the nearer hostile, designates, locks and fires its phaser array through the
-  pipeline until the target's hull is visibly losing blocks, presses no torpedo salvo inside the arming run,
-  and fires a salvo at the far hostile on a good lock. The test then **deletes** each target's hull, as
-  Valkyrien Skies deletes a wreck, rather than waiting for the hunter to wear it to nothing: in the fake
-  world, beams tunnel (below) and torpedoes aimed at the snapped sensor belief of a 3-block target miss it by
-  a fraction of a metre, so physical destruction in test time was not reliable enough to assert. What is
-  proved is that the automation stays on a target, under fire, until its sensors lose it, then takes the
-  next and, with none left, completes. That it wears a real target down to deletion on a live server, and
-  that Valkyrien Skies 2.4.11 deletes the emptied hull, was not checked here.
+- **What is destroyed in process, and what is deleted.**
+  `destroysTwoHostilesWithItsOwnFireOneAfterTheOtherThenHoldsStation` is the destruction proof: two one-block
+  hostiles at 25 and 31 m, and nothing deleted by hand. Her phaser array destroys each hull's last block,
+  and the harness then deletes the emptied hull, as Valkyrien Skies does. Her sensors lose it and she takes
+  the next. With none left she reads ENGAGEMENT COMPLETE, holds station and stops firing.
+  `fightsEachHostileUntilItsSensorsLoseItThenTheNextThenHoldsStation` covers what that one cannot. Its
+  targets are 3-block cubes, one of them 185 m off, and it checks four things. The near one loses blocks to
+  her fire. No torpedo is launched inside the arming run. A salvo goes at the far one on a good lock. A
+  neutral her sensors hold is never engaged. That test **deletes** each target by hand once the point is
+  made, rather than waiting for it to be worn away. Fire control aims at her sensors' estimate (about ±2 m
+  from a search array; `inspect combat` prints it), so a small target is hit only when that error falls
+  across the line of fire. Beams also tunnel (below), so wearing a 27-block cube away, or hitting one block
+  48 m off, did not happen in test time. That the automation wears a real ship down to deletion on a live
+  server, and that Valkyrien Skies 2.4.11 deletes the emptied hull, was not checked here.
 - **A large hull is not "destroyed" quickly.** Beams and arrays strike the first solid cell on the line to
   the believed centre, so they tunnel: after a hole is bored through a target, later shots along the same
   line pass through it. The automation keeps firing until the sensors lose the target, as the owner asked,
@@ -211,7 +221,8 @@ Tactical console and press **ENGAGE ALL** (or `/voidcraftdev engage <her id> on`
    to its standoff.
 3. `voidcraft/fire-result` salvo lines from the automation's seat (`FIRED`, `HIT`, `NOT BEARING`,
    `COOLING`). Torpedoes launch only when the lock reads LOCKED at 500‰ or better and the target is past
-   ~165 m; closer, `inspect combat` counts no salvo presses.
+   ~165 m; closer, `inspect combat` counts no salvo presses. Against a small hull, many `MISS` answers
+   with a good lock mean the estimate (`inspect combat`'s `estimate ±… m`) is wider than the target.
 4. When a corvette's hull is gone, or leaves her sensors, `inspect combat` logs "no longer held by her
    sensors" within a few seconds and names the next. After the last, the band reads `complete, N done,
    holding station`, the autopilot HOLD, and fire-result lines stop. If it reads `searching` instead,

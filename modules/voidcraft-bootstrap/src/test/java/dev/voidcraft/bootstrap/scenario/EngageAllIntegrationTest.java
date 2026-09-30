@@ -153,6 +153,48 @@ class EngageAllIntegrationTest {
     }
 
     @Test
+    void destroysTwoHostilesWithItsOwnFireOneAfterTheOtherThenHoldsStation() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = hunter(harness);
+        // Two one-block hostiles off her bow, inside her phaser array's reach and short of a torpedo's
+        // arming run, and near. Fire control aims at her sensors' estimate of each (about 2 m wide here;
+        // `inspect combat` prints it), so one block is hit only when that error falls across the line of
+        // fire: at 25 and 31 m within seconds, at 48 m not once in two minutes.
+        ShipKey first = block(harness, new WorldPoint(4.5, DECK + 1, 24.5), 0);
+        ShipKey second = block(harness, new WorldPoint(-4.5, DECK + 1, 30.5), 0);
+        List<ShipKey> hostiles = List.of(first, second);
+        SessionKey seat = seatAt(harness, hunter, StationRoles.TACTICAL, 7_331L);
+        run(harness, hostiles, 200, () -> false);
+        assertEquals(CommandStatus.ACCEPTED, engage(harness, hunter, seat, true).status());
+
+        // Nothing is deleted by hand here: her fire destroys each hull's last block, and the harness then
+        // deletes the empty hull exactly as Valkyrien Skies does (deleteEmptyHulls).
+        run(harness, hostiles, 1_200, () -> targets(harness, hunter, first));
+        assertTrue(targets(harness, hunter, first), "the nearer hostile first: " + inspect(harness, hunter));
+        run(harness, hostiles, 2_400, () -> retired.contains(first));
+        assertTrue(retired.contains(first), "her fire destroyed it: " + inspect(harness, hunter));
+        assertTrue(harness.world.placedBlocks(second).size() > 0, "one at a time: the second is still whole");
+
+        run(harness, hostiles, 1_200, () -> targets(harness, hunter, second));
+        assertTrue(targets(harness, hunter, second), "then the next: " + inspect(harness, hunter));
+        run(harness, hostiles, 2_400, () -> retired.contains(second));
+        assertTrue(retired.contains(second), "and destroyed that too: " + inspect(harness, hunter));
+
+        // None left in her sensors: ENGAGEMENT COMPLETE, holding station, no more fire.
+        run(harness, hostiles, 600, () -> harness.engageAll.view(hunter).phase() == EngagementPhase.COMPLETE);
+        EngageAllAutomation.View done = harness.engageAll.view(hunter);
+        assertEquals(EngagementPhase.COMPLETE, done.phase(), inspect(harness, hunter));
+        assertEquals(2, done.targetsEngaged(), inspect(harness, hunter));
+        run(harness, hostiles, 60, () -> false);
+        assertEquals(AutopilotMode.HOLD, harness.helm.autopilotOf(hunter).mode(), "she holds station");
+        int firesAtComplete = firePresses(harness, hunter);
+        run(harness, hostiles, 200, () -> false);
+        assertEquals(firesAtComplete, firePresses(harness, hunter), "and stops firing");
+        assertTrue(inspect(harness, hunter).contains("and 0 torpedo salvo presses"),
+                "no torpedo inside the arming run: " + inspect(harness, hunter));
+    }
+
+    @Test
     void staysOnOneTargetUntilItLeavesSensorRangeThenTakesTheNext() {
         ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
         ShipKey hunter = hunter(harness);
@@ -455,7 +497,7 @@ class EngageAllIntegrationTest {
     }
 
     private static int firePresses(ScenarioHarness harness, ShipKey ship) {
-        java.util.regex.Matcher presses = java.util.regex.Pattern.compile("fire: ([0-9]+) Fire All Bearing")
+        java.util.regex.Matcher presses = java.util.regex.Pattern.compile("fire: ([0-9]+) energy volleys")
                 .matcher(inspect(harness, ship));
         return presses.find() ? Integer.parseInt(presses.group(1)) : -1;
     }

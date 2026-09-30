@@ -109,8 +109,11 @@ import java.util.Set;
  * stale, or gone — and only then chooses again. With nothing left to choose it orders the Helm to hold
  * station and reports {@link EngagementPhase#COMPLETE}, still watching.
  *
- * <p><b>Firing and flying.</b> On a target it presses Fire All Bearing every {@value #FIRE_EVERY_TICKS}
- * ticks, and the torpedo salvo every {@value #SALVO_EVERY_TICKS} ticks while its lock guides at
+ * <p><b>Firing and flying.</b> On a target it fires every energy family she carries — phasers, beams,
+ * spinal mounts, one bank-fire press per family at the designation, so the mounts that bear fire — every
+ * {@value #FIRE_EVERY_TICKS} ticks. It names each family rather than pressing Fire All Bearing, so what
+ * that console key covers can change without putting torpedoes outside this gate: the torpedo salvo,
+ * every {@value #SALVO_EVERY_TICKS} ticks while its lock guides at
  * {@value #GOOD_LOCK_PERMILLE}‰ or better and the target lies past a torpedo's arming run. It selects the
  * target as the Helm's navigation target and orders the autopilot to FOLLOW it at the range and on the
  * side {@link EngagementDoctrine} chooses for her weapon mix.
@@ -131,7 +134,7 @@ public final class EngageAllAutomation implements LeaseYield {
 
     /** How often the contacts are scored. */
     public static final int EVALUATE_EVERY_TICKS = 20;
-    /** How often Fire All Bearing is pressed on a target. */
+    /** How often the energy volley (one press per energy family she carries) is fired on a target. */
     public static final int FIRE_EVERY_TICKS = 10;
     /** How often the torpedo salvo is pressed while a lock is good. */
     public static final int SALVO_EVERY_TICKS = 40;
@@ -153,9 +156,10 @@ public final class EngageAllAutomation implements LeaseYield {
     public static final int MAX_REMEMBERED = 256;
     /**
      * How long its Tactical seat must have been an observer before an empty picture means nothing is
-     * there: a new seat's first sweeps and the crew's shared contacts take a few seconds to arrive.
+     * there: a new seat's first sweeps and the crew's shared contacts take several seconds to arrive (in
+     * process, about seven), and calling ENGAGEMENT COMPLETE before they have is a false report.
      */
-    public static final int FIRST_LOOK_TICKS = 60;
+    public static final int FIRST_LOOK_TICKS = 200;
 
     /**
      * Where the automation's session ids start: below the scripted scenario crews' band
@@ -437,7 +441,11 @@ public final class EngageAllAutomation implements LeaseYield {
             lines.add(String.format(Locale.ROOT, "  target: contact #%d (ship#%d), %s, %s; lock %s; chosen at tick %d,"
                     + " score %s", target.token.value(), target.ship.value(),
                     running.targetRange.isPresent() ? Math.round(running.targetRange.getAsDouble()) + " m" : "range ?",
-                    record.map(value -> value.state().name()).orElse("NOT HELD"),
+                    // The state, the scan tier her belief is held at, and how wide its position's
+                    // uncertainty is: fire control aims at the estimate, so shots at a target smaller than
+                    // that miss it however good the lock reads.
+                    record.map(value -> String.format(Locale.ROOT, "%s at %s, estimate ±%.1f m", value.state(),
+                            value.tier(), value.estimate().positionSigmaMetres())).orElse("NOT HELD"),
                     lock.map(value -> value.cycle().state() + " " + value.deliveredQualityPermille() + "‰")
                             .orElse("none"),
                     target.chosenAt, target.score.describe()));
@@ -450,8 +458,9 @@ public final class EngageAllAutomation implements LeaseYield {
                 running.orderedAutopilot == null ? "" : String.format(Locale.ROOT, ", ordered %s aspect %+.0f deg",
                         running.orderedAutopilot.mode(), running.orderedAutopilot.aspectDegrees())));
         Optional<SalvoResult> salvo = ports.fireResults().salvoOf(running.tactical);
-        lines.add(String.format(Locale.ROOT, "  fire: %d Fire All Bearing and %d torpedo salvo presses, %d of them"
-                + " answered that nothing could fire yet; last answer %s", running.firePresses, running.salvoPresses,
+        lines.add(String.format(Locale.ROOT, "  fire: %d energy volleys (%s) and %d torpedo salvo presses, %d"
+                + " presses answered that nothing could fire yet; last answer %s", running.firePresses,
+                running.energyFamilies.isEmpty() ? "no energy mount" : running.energyFamilies, running.salvoPresses,
                 running.quietRefusals, salvo.map(EngageAllAutomation::describe).orElse("none")));
         lines.add(String.format(Locale.ROOT, "  hostiles held %d; targets fought until the sensors lost them %d",
                 running.hostilesHeld, running.targetsEngaged));
@@ -787,13 +796,18 @@ public final class EngageAllAutomation implements LeaseYield {
             return;
         }
         EngagementDoctrine doctrine = engagement.doctrine;
-        if (doctrine != null && doctrine.energyMounts() > 0 && now.tick() - engagement.lastFired >= FIRE_EVERY_TICKS) {
+        if (doctrine != null && !engagement.energyFamilies.isEmpty()
+                && now.tick() - engagement.lastFired >= FIRE_EVERY_TICKS) {
             engagement.lastFired = now.tick();
             engagement.firePresses++;
-            submit(engagement, engagement.tactical, engagement.tacticalStation,
-                    StationCommandKinds.WEAPON_REQUEST_BANK_FIRE, onShip(engagement),
-                    new CommandPayload.BankFirePayload(BankSelector.ALL_BEARING, AimMode.DESIGNATION),
-                    Purpose.FIRE, now);
+            // One press per energy family she carries, each at the designation: the planner fires the
+            // mounts that bear and answers for the rest, exactly as a crew member's family key does.
+            for (BankFamily family : engagement.energyFamilies) {
+                submit(engagement, engagement.tactical, engagement.tacticalStation,
+                        StationCommandKinds.WEAPON_REQUEST_BANK_FIRE, onShip(engagement),
+                        new CommandPayload.BankFirePayload(new BankSelector.Family(family), AimMode.DESIGNATION),
+                        Purpose.FIRE, now);
+            }
         }
         if (doctrine != null && doctrine.launchers() > 0 && now.tick() - engagement.lastSalvo >= SALVO_EVERY_TICKS
                 && engagement.targetRange.isPresent()
@@ -865,6 +879,13 @@ public final class EngageAllAutomation implements LeaseYield {
             return;
         }
         engagement.bankCounts = counts;
+        EnumSet<BankFamily> families = EnumSet.noneOf(BankFamily.class);
+        counts.forEach((bank, count) -> {
+            if (count > 0 && bank.family() != BankFamily.LAUNCHER) {
+                families.add(bank.family());
+            }
+        });
+        engagement.energyFamilies = families;
         int shortest = Integer.MAX_VALUE;
         for (ComponentKey mount : ports.banks().energyMountsOf(ship)) {
             var record = ports.registry().get(mount, ship);
@@ -1004,6 +1025,8 @@ public final class EngageAllAutomation implements LeaseYield {
         EngagementPhase phase = EngagementPhase.STARTING;
         EngagementDoctrine doctrine;
         Map<WeaponBank, Integer> bankCounts = Map.of();
+        /** The energy families she carries, fired one press each; never the launchers. */
+        Set<BankFamily> energyFamilies = EnumSet.noneOf(BankFamily.class);
         long doctrineAt;
         Target target;
         OptionalDouble targetRange = OptionalDouble.empty();

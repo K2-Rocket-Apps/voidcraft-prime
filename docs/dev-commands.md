@@ -858,16 +858,20 @@ Tactical and Helm consoles' commands; the Tactical console's **ENGAGE ALL** key 
    have classified them).
 3. `/voidcraftdev inspect combat <her id>`: `ENGAGING under HOSTILE rules`, `lease held` twice, a doctrine,
    a target with its score, `autopilot FOLLOW`, and fire presses climbing. Run with
-   `-Dvoidcraft.bridgeDiagnostics=true` to see each Fire All Bearing's answer on `voidcraft/fire-result`.
+   `-Dvoidcraft.bridgeDiagnostics=true` to see each volley press's answer on `voidcraft/fire-result`.
 4. Take its target away — the fleet's corvettes are destroyed by her fire; a drone with `ship despawn
    <number>` — and `inspect combat`'s decisions read `#N is no longer held by her sensors`, then the next
    target. With none left: `ENGAGEMENT COMPLETE ... holding station and watching` and `autopilot HOLD`.
 5. `/voidcraftdev engage <her id> off`, or sit down at her Helm or Tactical console, and `inspect combat`
    reads `OFF; last engagement ... ended DISENGAGED` (or `CREW_TOOK_HELM`, `CREW_TOOK_TACTICAL`).
 
-While `SEARCHING` with no target it is either still in its first three seconds or holding off completion
+While `SEARCHING` with no target it is either still in its first ten seconds or holding off completion
 for a contact her sensors hold but have not classified (`classifying N new contact(s)`); ADR-0087 D3.
-`EngageAllIntegrationTest` is the in-process run.
+The target line gives her belief's scan tier and the width of its position estimate (`TRACKED at
+BETTER, estimate ±2.2 m`): fire control aims at that estimate, so a target much smaller than it is
+missed more often than hit, however good the lock reads. `EngageAllIntegrationTest` is the in-process
+run; `destroysTwoHostilesWithItsOwnFireOneAfterTheOtherThenHoldsStation` is the one where her own fire
+destroys two targets in turn.
 
 ## Fighting the Issue #171 engagement
 
