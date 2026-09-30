@@ -561,49 +561,63 @@ public final class VsShipAdapter {
      * candidate must also pass the membership rule the station proximity check already applies:
      * the player, converted into that ship's own model space, lies within its voxel bound inflated
      * by {@link #ABOARD_MARGIN_METRES}. A player the rule rejects for every candidate is aboard
-     * nothing.
+     * nothing. Of several world-volume candidates that pass, the one with the smallest voxel bound
+     * is the answer, as it is on the client: an Endeavour beside the USS Cosco stands inside the
+     * Cosco's bound, and a player on the Endeavour's deck is aboard the Endeavour.
      *
      * @param player the player
      * @return the ship's key, empty when the player is aboard no active ship
      */
     public Optional<ShipKey> shipCarrying(ServerPlayer player) {
         Objects.requireNonNull(player, "player");
-        List<Ship> candidates = new ArrayList<>(3);
-        Ship mounted = ValkyrienSkies.api().getShipMountedTo(player);
-        if (mounted != null) {
-            candidates.add(mounted);
+        WorldPoint position = new WorldPoint(player.getX(), player.getY(), player.getZ());
+        for (Ship certain : new Ship[] {ValkyrienSkies.api().getShipMountedTo(player),
+                ValkyrienSkies.getShipManagingEntity(player)}) {
+            if (certain != null && aboardVolume(certain, position) >= 0.0) {
+                return Optional.of(byEngineId.get(certain.getId()).handle().ship());
+            }
         }
-        Ship managing = ValkyrienSkies.getShipManagingEntity(player);
-        if (managing != null) {
-            candidates.add(managing);
-        }
+        Ship tightest = null;
+        double smallest = Double.POSITIVE_INFINITY;
         for (Ship intersecting : ValkyrienSkies.getShipsIntersecting(
                 player.level(), player.getX(), player.getY(), player.getZ())) {
-            candidates.add(intersecting);
-        }
-        WorldPoint position = new WorldPoint(player.getX(), player.getY(), player.getZ());
-        for (Ship candidate : candidates) {
-            VsShipRecord record = byEngineId.get(candidate.getId());
-            if (record == null || record.state() != ShipLifecycleState.ACTIVE) {
-                continue;
-            }
-            AABBic voxels = candidate.getShipAABB();
-            ShipResult<ShipFrame> frame =
-                    VsConversions.frameOf(record.handle(), record.dimension(), candidate.getTransform());
-            if (voxels == null || !frame.isAvailable()) {
-                continue;
-            }
-            ModelPoint inModel = frame.orElseThrow().toModel(position);
-            if (inModel.x() >= voxels.minX() - ABOARD_MARGIN_METRES
-                    && inModel.x() <= voxels.maxX() + 1 + ABOARD_MARGIN_METRES
-                    && inModel.y() >= voxels.minY() - ABOARD_MARGIN_METRES
-                    && inModel.y() <= voxels.maxY() + 1 + ABOARD_MARGIN_METRES
-                    && inModel.z() >= voxels.minZ() - ABOARD_MARGIN_METRES
-                    && inModel.z() <= voxels.maxZ() + 1 + ABOARD_MARGIN_METRES) {
-                return Optional.of(record.handle().ship());
+            double volume = aboardVolume(intersecting, position);
+            if (volume >= 0.0 && volume < smallest) {
+                smallest = volume;
+                tightest = intersecting;
             }
         }
-        return Optional.empty();
+        return tightest == null ? Optional.empty() : Optional.of(byEngineId.get(tightest.getId()).handle().ship());
+    }
+
+    /**
+     * The membership rule {@link #shipCarrying} applies to one candidate.
+     *
+     * @return the candidate's voxel volume when the point is aboard it, or {@code -1} when it is not an
+     *     active ship this adapter tracks or the point lies outside its grown voxel bound
+     */
+    private double aboardVolume(Ship candidate, WorldPoint position) {
+        VsShipRecord record = byEngineId.get(candidate.getId());
+        if (record == null || record.state() != ShipLifecycleState.ACTIVE) {
+            return -1.0;
+        }
+        AABBic voxels = candidate.getShipAABB();
+        ShipResult<ShipFrame> frame =
+                VsConversions.frameOf(record.handle(), record.dimension(), candidate.getTransform());
+        if (voxels == null || !frame.isAvailable()) {
+            return -1.0;
+        }
+        ModelPoint inModel = frame.orElseThrow().toModel(position);
+        if (inModel.x() >= voxels.minX() - ABOARD_MARGIN_METRES
+                && inModel.x() <= voxels.maxX() + 1 + ABOARD_MARGIN_METRES
+                && inModel.y() >= voxels.minY() - ABOARD_MARGIN_METRES
+                && inModel.y() <= voxels.maxY() + 1 + ABOARD_MARGIN_METRES
+                && inModel.z() >= voxels.minZ() - ABOARD_MARGIN_METRES
+                && inModel.z() <= voxels.maxZ() + 1 + ABOARD_MARGIN_METRES) {
+            return (double) (voxels.maxX() - voxels.minX() + 1) * (voxels.maxY() - voxels.minY() + 1)
+                    * (voxels.maxZ() - voxels.minZ() + 1);
+        }
+        return -1.0;
     }
 
     /**

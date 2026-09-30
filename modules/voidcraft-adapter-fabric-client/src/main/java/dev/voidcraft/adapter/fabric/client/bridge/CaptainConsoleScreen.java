@@ -959,11 +959,17 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         return layout.card().map(card -> !card.contains(mouseX, mouseY)).orElse(true);
     }
 
+    /**
+     * The console's own ship: the one the server sends this seat's display for, or before the first
+     * display arrives, the ship the player is standing in. A world-volume guess alone once showed the
+     * USS Cosco on an Endeavour's console spawned beside her.
+     */
     private Optional<Long> currentShip() {
         if (minecraft == null || minecraft.player == null) {
             return Optional.empty();
         }
-        return VsClientShipTransforms.shipCarrying(minecraft.player);
+        Optional<Long> seat = ShipSystemsClientState.latestShip();
+        return seat.isPresent() ? seat : VsClientShipTransforms.shipCarrying(minecraft.player);
     }
 
     private static Component conditionLine(int shipAlert) {

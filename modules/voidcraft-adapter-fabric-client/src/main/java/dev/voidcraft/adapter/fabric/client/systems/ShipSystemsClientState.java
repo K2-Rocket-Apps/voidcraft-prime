@@ -68,6 +68,25 @@ public final class ShipSystemsClientState {
         return Optional.ofNullable(SHIPS.get(shipId));
     }
 
+    /**
+     * The ship whose projection arrived last: the ship this client's Captain seat is at. The server
+     * sends a whole-ship display only to that seat, so this names the console's own ship even when the
+     * player stands inside another, larger hull's volume.
+     *
+     * @return the ship's rendered id, empty when nothing is held
+     */
+    public static Optional<Long> latestShip() {
+        Long latest = null;
+        long newest = Long.MIN_VALUE;
+        for (Map.Entry<Long, Received> entry : SHIPS.entrySet()) {
+            if (latest == null || entry.getValue().arrivedNanos() - newest > 0) {
+                latest = entry.getKey();
+                newest = entry.getValue().arrivedNanos();
+            }
+        }
+        return Optional.ofNullable(latest);
+    }
+
     /** Forgets every ship, on connect and on disconnect. */
     public static void reset() {
         SHIPS.clear();

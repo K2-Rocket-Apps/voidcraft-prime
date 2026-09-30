@@ -171,13 +171,20 @@ public final class VsClientShipTransforms {
      * sent, and nothing here can widen it. That is what makes the third branch below acceptable.
      *
      * <p>Three answers, in decreasing confidence. A mounted entity and an entity inside a ship's
-     * shipyard chunks are both authoritative. The last is a <b>heuristic</b>: the first ship whose
-     * world volume contains the entity's position. That is how "standing on the deck" is detected,
+     * shipyard chunks are both authoritative. The last is a <b>heuristic</b>: the ship whose world
+     * volume contains the entity's position. That is how "standing on the deck" is detected,
      * because Valkyrien Skies moves a standing player in world space rather than mounting them —
      * but it also matches a player who is merely inside a ship's bounding box without touching it,
      * who will then see that ship's interior feedback. The cost of being wrong is a flash on the
      * wrong screen, which is why a heuristic is tolerable here and would not be for anything the
      * server decides.
+     *
+     * <p>A world bounding box is loose, and a capital hull's is enormous: an Endeavour spawned beside
+     * the USS Cosco stands inside the Cosco's world box. So the heuristic asks the same question the
+     * server's {@code VsShipAdapter.shipCarrying} asks — the entity, carried into each ship's own
+     * frame, inside that ship's voxel bound grown by {@value #ABOARD_MARGIN_METRES} m — and when
+     * several ships pass it, it answers the one with the smallest voxel bound: the ship the entity is
+     * actually standing in, not the one whose box happens to swallow it.
      *
      * @param entity the viewer
      * @return the ship's id, empty when the entity is not aboard a ship
@@ -194,10 +201,39 @@ public final class VsClientShipTransforms {
         if (standing != null) {
             return Optional.of(standing.getId());
         }
+        Ship tightest = null;
+        double smallest = Double.POSITIVE_INFINITY;
+        Vector3d inShip = new Vector3d();
         for (Ship intersecting : ValkyrienSkies.getShipsIntersecting(
                 entity.level(), entity.getX(), entity.getY(), entity.getZ())) {
-            return Optional.of(intersecting.getId());
+            org.joml.primitives.AABBic voxels = intersecting.getShipAABB();
+            if (voxels == null) {
+                continue;
+            }
+            intersecting.getTransform().getWorldToShip()
+                    .transformPosition(inShip.set(entity.getX(), entity.getY(), entity.getZ()));
+            if (!within(inShip, voxels)) {
+                continue;
+            }
+            double volume = (double) (voxels.maxX() - voxels.minX() + 1) * (voxels.maxY() - voxels.minY() + 1)
+                    * (voxels.maxZ() - voxels.minZ() + 1);
+            if (volume < smallest) {
+                smallest = volume;
+                tightest = intersecting;
+            }
         }
-        return Optional.empty();
+        return tightest == null ? Optional.empty() : Optional.of(tightest.getId());
+    }
+
+    /** How far outside a ship's voxel bound an entity may stand and still be aboard: the server's margin. */
+    static final double ABOARD_MARGIN_METRES = 3.0;
+
+    private static boolean within(Vector3d inShip, org.joml.primitives.AABBic voxels) {
+        return inShip.x >= voxels.minX() - ABOARD_MARGIN_METRES
+                && inShip.x <= voxels.maxX() + 1 + ABOARD_MARGIN_METRES
+                && inShip.y >= voxels.minY() - ABOARD_MARGIN_METRES
+                && inShip.y <= voxels.maxY() + 1 + ABOARD_MARGIN_METRES
+                && inShip.z >= voxels.minZ() - ABOARD_MARGIN_METRES
+                && inShip.z <= voxels.maxZ() + 1 + ABOARD_MARGIN_METRES;
     }
 }
