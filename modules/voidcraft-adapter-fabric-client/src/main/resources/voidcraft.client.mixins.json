@@ -8,6 +8,7 @@
     "LevelRendererAccessor",
     "LevelRendererSecondaryPassMixin",
     "MinecraftMainTargetMixin",
+    "MinecraftProfilerAccessor",
     "RenderSystemAccessor",
     "CameraGravityMixin",
     "ClientPacketListenerGravityMixin",

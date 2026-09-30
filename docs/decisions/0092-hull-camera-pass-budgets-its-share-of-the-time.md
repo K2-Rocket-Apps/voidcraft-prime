@@ -47,6 +47,18 @@ frame.
 
 - **Logged.** The `voidcraft/viewscreen` summary now reads the window's mean, p50 and p95, and the share it is
   held to.
+- **Where a pass's time goes.** The owner's laptop measured about 30 ms a pass, and the number alone could not
+  say on what. With `-Dvoidcraft.bridgeDiagnostics=true`, one pass every ten seconds now runs under a sampling
+  profiler (`ViewscreenPassBreakdown`). It is swapped into the game in place of its own through
+  `MinecraftProfilerAccessor` and put back when the pass ends.
+  - `LevelRenderer.renderLevel` already names its stages to that profiler: `terrain`, `entities`,
+    `compilechunks`, `terrain_setup` and so on. The pass names its own: `visibility`, `cull_frustum`,
+    `overlay`, `finish` and `restore`.
+  - A `viewscreen pass breakdown` line lists the costliest, in milliseconds, with the children of any taking
+    more than 15%. The sections are render-thread CPU time. A GPU still drawing shows up only where a call
+    waits for it.
+  - The pass sits under `voidcraft_viewscreen` in the game's own profiler as well, so the F3 pie chart shows
+    it on any machine.
 
 ## Consequences
 

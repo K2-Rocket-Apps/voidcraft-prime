@@ -101,6 +101,11 @@ visibility or tracking.
 | panel detection | one flood per panel per change of shape (a screen placed, broken, rotated or changing view), never per frame |
 | panel drawing | one quad per panel per frame, drawn by whichever of its tiles is drawn first; every other tile returns at once |
 
+**Where a pass's time goes.** Run with `-Dvoidcraft.bridgeDiagnostics=true` and every ten seconds one pass is
+sampled: a `viewscreen pass breakdown` line on `voidcraft/viewscreen` names the stages that took its time
+(`terrain`, `entities`, `compilechunks`, `visibility`, `overlay` …) in milliseconds of render-thread CPU time.
+The pass is also the `voidcraft_viewscreen` section of the F3 pie chart ([ADR-0092](decisions/0092-hull-camera-pass-budgets-its-share-of-the-time.md)).
+
 **The picture is capped at 1280×720, below the issue's 1920×1080, on purpose.** The pass's cost is the
 nested world render, which a bigger picture only makes dearer; a 48-tile wall shows a 1280×720 or 1152×648
 picture upscaled, 24 to 27 px a tile. Every picture is 16:9 and stretched to its panel, as before: a 2:1

@@ -17,6 +17,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher;
 import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import net.minecraft.client.renderer.GameRenderer;
@@ -107,7 +108,11 @@ final class ViewscreenWorldRenderer {
         SAVED_RENDER_STATE.capture();
         SAVED_SHARED_STATE.capture(levelFields);
         RenderSystem.backupProjectionMatrix();
+        // Named sections, so a sampled pass (ViewscreenPassBreakdown) or the F3 pie chart says where it went.
+        ProfilerFiller profiler = client.getProfiler();
+        profiler.push("visibility");
         VISIBILITY.enter(visibilityFields, pose.eye().x(), pose.eye().y(), pose.eye().z());
+        profiler.pop();
         RenderPass.enterSecondary(target);
         boolean drawn = false;
         try {
@@ -128,8 +133,12 @@ final class ViewscreenWorldRenderer {
                     SECONDARY_CAMERA.rotation(), SECONDARY_VIEW_ROTATION));
             RenderSystem.setInverseViewRotationMatrix(
                     SECONDARY_INVERSE_VIEW_ROTATION.set(SECONDARY_POSES.last().normal()).invert());
+            profiler.push("cull_frustum");
             client.levelRenderer.prepareCullFrustum(
                     SECONDARY_POSES, SECONDARY_CAMERA.getPosition(), SECONDARY_PROJECTION);
+            // renderLevel names each of its own stages with popPush, which replaces this section rather
+            // than nesting under it; the pop after it closes whichever stage it named last.
+            profiler.popPush("level");
             // renderBlockOutline is false: the outline is the player's crosshair target, which has no
             // place in a picture taken by a hull camera.
             client.levelRenderer.renderLevel(
@@ -141,11 +150,13 @@ final class ViewscreenWorldRenderer {
                     client.gameRenderer,
                     client.gameRenderer.lightTexture(),
                     SECONDARY_PROJECTION);
+            profiler.pop();
             // A render-state shard can leave another target bound; the overlay draws into this one.
             target.bindWrite(true);
             drawn = true;
             return true;
         } finally {
+            profiler.push("restore");
             RenderPass.exitSecondary();
             VISIBILITY.exit(visibilityFields);
             SAVED_SHARED_STATE.restore(client, levelFields, mainCamera);
@@ -159,6 +170,7 @@ final class ViewscreenWorldRenderer {
                 // successful one leaves the target bound for the overlay, and finish() restores them.
                 SAVED_RENDER_STATE.restore();
             }
+            profiler.pop();
         }
     }
 

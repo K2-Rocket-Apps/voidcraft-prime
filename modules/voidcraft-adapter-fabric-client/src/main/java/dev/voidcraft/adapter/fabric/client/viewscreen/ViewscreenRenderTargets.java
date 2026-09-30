@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import net.minecraft.client.Minecraft;
+import net.minecraft.util.profiling.ProfilerFiller;
 import org.lwjgl.opengl.GL11;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -69,6 +70,7 @@ public final class ViewscreenRenderTargets {
     private final Candidate[] candidates = new Candidate[MAX_CANDIDATES];
     private final ViewscreenPassScheduler scheduler = new ViewscreenPassScheduler();
     private final ViewscreenPassTimings timings = new ViewscreenPassTimings();
+    private final ViewscreenPassBreakdown breakdown = new ViewscreenPassBreakdown(LOGGER, VERBOSE);
     // Retained after a frame strictly for the package-local evidence/test seam. This reports
     // scheduler facts, not a new rendering capability or an externally observable game state.
     private int lastEligibleCandidateCount;
@@ -225,25 +227,38 @@ public final class ViewscreenRenderTargets {
         }
         long start = System.nanoTime();
         passesThisFrame++;
-        if (!ViewscreenWorldRenderer.render(slot.target, candidate.pose, fov, partialTick)) {
-            // Nothing was drawn (Fabulous graphics, or no level): the panel shows its status field rather
-            // than an image left over from before. The attempt still counts, so it is not retried every frame.
-            slot.ready = false;
-            scheduler.rendered(index, frame, now, 0L);
-            return;
-        }
+        long passNanos = 0L;
+        breakdown.begin(now);
+        ProfilerFiller profiler = Minecraft.getInstance().getProfiler();
+        profiler.push(ViewscreenPassBreakdown.SECTION);
         try {
-            // The picture's own pose and field of view: the reticle is part of the image, so it is on the
-            // ship in the image wherever and however large the image is shown (ADR-0066 D3).
-            ViewscreenTacticalOverlay.draw(slot.target, slot.overlay, candidate.pose, fov, zoom,
-                    candidate.shipId, candidate.view, candidate.track, image);
+            if (!ViewscreenWorldRenderer.render(slot.target, candidate.pose, fov, partialTick)) {
+                // Nothing was drawn (Fabulous graphics, or no level): the panel shows its status field rather
+                // than an image left over from before. The attempt still counts, so it is not retried every
+                // frame.
+                slot.ready = false;
+                scheduler.rendered(index, frame, now, 0L);
+                return;
+            }
+            try {
+                // The picture's own pose and field of view: the reticle is part of the image, so it is on the
+                // ship in the image wherever and however large the image is shown (ADR-0066 D3).
+                profiler.push("overlay");
+                ViewscreenTacticalOverlay.draw(slot.target, slot.overlay, candidate.pose, fov, zoom,
+                        candidate.shipId, candidate.view, candidate.track, image);
+            } finally {
+                profiler.popPush("finish");
+                ViewscreenWorldRenderer.finish(slot.target);
+                if (syncTiming) {
+                    GL11.glFinish();
+                }
+                profiler.pop();
+            }
+            passNanos = System.nanoTime() - start;
         } finally {
-            ViewscreenWorldRenderer.finish(slot.target);
+            profiler.pop();
+            breakdown.end(passNanos);
         }
-        if (syncTiming) {
-            GL11.glFinish();
-        }
-        long passNanos = System.nanoTime() - start;
         timings.record(passNanos);
         if (scheduler.rendered(index, frame, now, passNanos)
                 || lastSummaryNanos == Long.MIN_VALUE || now - lastSummaryNanos >= SUMMARY_INTERVAL_NANOS) {
