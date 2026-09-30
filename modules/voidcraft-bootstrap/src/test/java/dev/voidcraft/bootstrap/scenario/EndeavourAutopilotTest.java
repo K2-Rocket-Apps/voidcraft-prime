@@ -144,6 +144,71 @@ class EndeavourAutopilotTest {
                 "a Forward key at 10% asks for a tenth of a full key's acceleration");
     }
 
+    @Test
+    @DisplayName("ORBIT (ADR-0093): she circles the drone broadside at the standoff, at her height")
+    void sheOrbitsTheDrone() {
+        Flight flight = Flight.start(true);
+        ScenarioShip drone = flight.ctx().ship(SandboxScenario.DRONE);
+        for (int press = 0; press < 8 && flight.autopilot().target().isEmpty() && !navSelected(flight); press++) {
+            flight.crew().nextNavTarget(flight.helm());
+            flight.run(2);
+        }
+        assertTrue(navSelected(flight), "the Helm selected a contact");
+        double standoff = 60.0;
+        assertTrue(flight.crew().autopilot(flight.helm(),
+                dev.voidcraft.model.helm.AutopilotOrder.orbit(standoff, 90.0)).accepted());
+        double height = flight.position().y();
+        flight.run(2);
+        assertEquals(AutopilotMode.ORBIT, flight.autopilot().mode(), flight.autopilot().toString());
+
+        // Settle onto the circle, then measure a minute of it.
+        flight.run(30 * 60);
+        double swept = 0.0;
+        double worstRadiusError = 0.0;
+        double speedSum = 0.0;
+        int samples = 0;
+        double previous = angleAround(flight, drone);
+        for (int second = 0; second < 60; second++) {
+            flight.run(20);
+            double angle = angleAround(flight, drone);
+            double step = angle - previous;
+            step = Math.atan2(Math.sin(step), Math.cos(step));
+            swept += step;
+            previous = angle;
+            worstRadiusError = Math.max(worstRadiusError, Math.abs(radiusFrom(flight, drone) - standoff));
+            speedSum += flight.speed();
+            samples++;
+        }
+        double sweptDegrees = Math.abs(Math.toDegrees(swept));
+        System.out.println(String.format(java.util.Locale.ROOT,
+                "adr-0093 endeavour-orbit swept=%.0fdeg/min meanSpeed=%.1fm/s worstRadiusError=%.1fm status=%s",
+                sweptDegrees, speedSum / samples, worstRadiusError, flight.autopilot().status()));
+        assertEquals(AutopilotMode.ORBIT, flight.autopilot().mode(), flight.autopilot().toString());
+        // Measured 96 degrees a minute at 5.1 m/s: her side thrust, which holds her on the circle, sets the pace.
+        assertTrue(sweptDegrees > 75.0, "she went most of a quarter of the way round in a minute: " + sweptDegrees);
+        assertTrue(speedSum / samples > 3.0, "and moved while she did: " + speedSum / samples + " m/s");
+        assertTrue(worstRadiusError < 25.0, "near the circle all the while: " + worstRadiusError + " m off");
+        assertTrue(Math.abs(flight.position().y() - height) < 5.0, "at the height she had: " + flight.position().y()
+                + " against " + height);
+    }
+
+    private static boolean navSelected(Flight flight) {
+        var observer = new dev.voidcraft.model.sensor.ObserverId(flight.helm().session().session());
+        return flight.harness().navigableContacts.selected(observer).isPresent();
+    }
+
+    private static double angleAround(Flight flight, ScenarioShip centre) {
+        WorldPoint c = flight.harness().world.frameOf(centre.key()).worldAnchor();
+        WorldPoint here = flight.position();
+        return Math.atan2(here.z() - c.z(), here.x() - c.x());
+    }
+
+    private static double radiusFrom(Flight flight, ScenarioShip centre) {
+        WorldPoint c = flight.harness().world.frameOf(centre.key()).worldAnchor();
+        WorldPoint here = flight.position();
+        return Math.hypot(here.x() - c.x(), here.z() - c.z());
+    }
+
     /** Her blocks as point masses about their own centroid: the tensor Valkyrien Skies integrates. */
     private static InertiaTensor inertiaOfBlocks() {
         var cells = EndeavourHull.blueprint().blocks().keySet();
@@ -200,6 +265,14 @@ class EndeavourAutopilotTest {
             ScenarioShip endeavour, CrewSeat helm) {
 
         static Flight start() {
+            return start(false);
+        }
+
+        /**
+         * @param grounded whether the drone rests where it was built, as it rests on its pad in the real world,
+         *     rather than falling under the gravity she flies against
+         */
+        static Flight start(boolean grounded) {
             ScenarioHarness harness = new ScenarioHarness();
             FakeScenarioStage stage = new FakeScenarioStage(harness.world);
             ScenarioManager manager = new ScenarioManager(
@@ -220,6 +293,9 @@ class EndeavourAutopilotTest {
             harness.world.setMomentOfInertia(endeavour.key(), inertiaOfBlocks());
             harness.world.integrateRotation(true);
             harness.world.gravity(AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED);
+            if (grounded) {
+                harness.world.anchor(ctx.ship(SandboxScenario.DRONE).key());
+            }
             // In the air: none of the harness's stand-in for a pad's friction.
             harness.world.linearDamping(0.0);
             Flight flight = new Flight(harness, manager, ctx, endeavour, helm);

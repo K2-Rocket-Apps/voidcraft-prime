@@ -101,6 +101,9 @@ stop), **FOLLOW** (keep that station as the target moves), or **OFF**.
   facing the target.
 - **Any maneuver or attitude key takes the stick back**, as do All Stop, Emergency Stop and AP OFF;
   the Autopilot row then reads why (`OFF (manual key)`).
+- **ORBIT** (ADR-0093) circles the Helm target at a standoff, at the height she had when it engaged, as fast
+  as her thrust can hold her on the circle (at most 30 m/s). It is what ENGAGE ALL flies; the console has no
+  key for it, and `/voidcraftdev helm <ship> autopilot` does not take it yet.
 - **CRUISE** keeps going: ahead on the heading she has when it engages, level at her height, at the
   throttle's share of cruising speed, until a key, All Stop or AP OFF stops it.
 - **A course keeps flying when you leave** (ADR-0091). If the autopilot is flying anything when you

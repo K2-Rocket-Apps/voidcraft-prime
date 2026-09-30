@@ -29,14 +29,21 @@ public enum AutopilotMode {
      * at the throttle's share of cruising speed, until told otherwise (ADR-0091). Appended, so every
      * earlier mode keeps its ordinal on the console's wire.
      */
-    CRUISE;
+    CRUISE,
+
+    /**
+     * Circle the Helm's target at a standoff distance, fast, holding it at a bearing off her bow as she goes
+     * round, so every weapon that bears keeps bearing while she is a moving target herself (ADR-0093). How
+     * fast is the throttle's share of what her thrust can hold on that circle. Appended.
+     */
+    ORBIT;
 
     /**
      * Whether this mode flies relative to a contact rather than a fixed point.
      *
-     * @return true for {@link #APPROACH} and {@link #FOLLOW}
+     * @return true for {@link #APPROACH}, {@link #FOLLOW} and {@link #ORBIT}
      */
     public boolean needsTarget() {
-        return this == APPROACH || this == FOLLOW;
+        return this == APPROACH || this == FOLLOW || this == ORBIT;
     }
 }

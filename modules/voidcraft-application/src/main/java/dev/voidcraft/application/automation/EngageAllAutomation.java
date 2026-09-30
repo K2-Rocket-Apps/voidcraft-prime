@@ -800,12 +800,13 @@ public final class EngageAllAutomation implements LeaseYield {
                 && now.tick() - engagement.lastFired >= FIRE_EVERY_TICKS) {
             engagement.lastFired = now.tick();
             engagement.firePresses++;
-            // One press per energy family she carries, each at the designation: the planner fires the
-            // mounts that bear and answers for the rest, exactly as a crew member's family key does.
+            // One press per energy family she carries, at the designation and every other hostile her seat
+            // holds (ADR-0093): the planner fires the mounts that bear on the target at it, the mounts that
+            // bear on another hostile at that one, and answers for the rest.
             for (BankFamily family : engagement.energyFamilies) {
                 submit(engagement, engagement.tactical, engagement.tacticalStation,
                         StationCommandKinds.WEAPON_REQUEST_BANK_FIRE, onShip(engagement),
-                        new CommandPayload.BankFirePayload(new BankSelector.Family(family), AimMode.DESIGNATION),
+                        new CommandPayload.BankFirePayload(new BankSelector.Family(family), AimMode.EVERY_HOSTILE),
                         Purpose.FIRE, now);
             }
         }
@@ -825,7 +826,11 @@ public final class EngageAllAutomation implements LeaseYield {
         }
     }
 
-    /** The Helm: select the target as its navigation target, then FOLLOW it at the doctrine's range and side. */
+    /**
+     * The Helm: select the target as its navigation target, then ORBIT it at the doctrine's range, holding it
+     * on the doctrine's side (ADR-0093): she circles it fast while every weapon that bears keeps bearing, rather
+     * than sitting at one point off it as a still target.
+     */
     private void steer(Engagement engagement, TickStamp now) {
         EngagementDoctrine doctrine = engagement.doctrine;
         if (doctrine == null) {
@@ -850,8 +855,8 @@ public final class EngageAllAutomation implements LeaseYield {
             }
             return;
         }
-        AutopilotOrder wanted = AutopilotOrder.follow(doctrine.standoffMetres(), doctrine.aspectDegrees());
-        boolean flying = ports.helm().autopilotOf(engagement.ship.ship()).mode() == AutopilotMode.FOLLOW;
+        AutopilotOrder wanted = AutopilotOrder.orbit(doctrine.standoffMetres(), doctrine.aspectDegrees());
+        boolean flying = ports.helm().autopilotOf(engagement.ship.ship()).mode() == AutopilotMode.ORBIT;
         if (!helmToken.equals(engagement.navFor) || !wanted.equals(engagement.orderedAutopilot) || !flying) {
             if (now.tick() - engagement.lastAutopilot >= RETRY_TICKS) {
                 engagement.navFor = helmToken;

@@ -255,8 +255,8 @@ class EngageAllIntegrationTest {
 
         // Engaged a third time, and the Helm's All Stop, from a server grant, ends it by name.
         engage(harness, hunter, seat, true);
-        run(harness, hostiles, 400, () -> harness.helm.autopilotOf(hunter).mode() == AutopilotMode.FOLLOW);
-        assertEquals(AutopilotMode.FOLLOW, harness.helm.autopilotOf(hunter).mode(), inspect(harness, hunter));
+        run(harness, hostiles, 400, () -> harness.helm.autopilotOf(hunter).mode() == AutopilotMode.ORBIT);
+        assertEquals(AutopilotMode.ORBIT, harness.helm.autopilotOf(hunter).mode(), inspect(harness, hunter));
         var token = harness.helm.tokenOf(hunter).orElseThrow();
         harness.helmCommands.submitIntent(dev.voidcraft.domain.helm.HelmCommandOrigin.SERVER,
                 harness.world.handleOf(hunter), token.holder(), token.id(), Long.MAX_VALUE / 2,

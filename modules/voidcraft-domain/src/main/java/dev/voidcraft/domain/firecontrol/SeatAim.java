@@ -14,12 +14,16 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.StationSession;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 /**
  * Where one seat's own designation lies, in its own ship's model space: what a phaser array and a
@@ -54,6 +58,23 @@ public interface SeatAim {
      */
     Optional<Target> designated(StationSession session, ShipHandle ship, TickStamp tick);
 
+    /** The most other hostiles one {@code EVERY_HOSTILE} press aims at beside the designation (ADR-0093). */
+    int MAX_OTHER_HOSTILES = 3;
+
+    /**
+     * The other hostiles one seat's own sensors hold, beside its designation, each solved exactly as a
+     * designation is: what {@code EVERY_HOSTILE} aims its leftover mounts at (ADR-0093). The seat names
+     * none of them; they are the contacts its own knowledge rates hostile, nearest first.
+     *
+     * @param session the seat, as the pipeline resolved it
+     * @param ship the seat's own ship
+     * @param tick the current tick
+     * @return at most {@link #MAX_OTHER_HOSTILES} targets, nearest first; none by default
+     */
+    default List<Target> hostiles(StationSession session, ShipHandle ship, TickStamp tick) {
+        return List.of();
+    }
+
     /**
      * The production resolver: the seat's own designation, solved from its own knowledge.
      *
@@ -72,32 +93,71 @@ public interface SeatAim {
         Objects.requireNonNull(designations, "designations");
         Objects.requireNonNull(solutions, "solutions");
         Objects.requireNonNull(ships, "ships");
-        return (session, ship, tick) -> {
-            Objects.requireNonNull(session, "session");
-            Objects.requireNonNull(ship, "ship");
-            Objects.requireNonNull(tick, "tick");
-            if (!session.ship().equals(ship.ship())) {
-                return Optional.empty();
+        return new SeatAim() {
+            @Override
+            public Optional<Target> designated(StationSession session, ShipHandle ship, TickStamp tick) {
+                Objects.requireNonNull(session, "session");
+                Objects.requireNonNull(ship, "ship");
+                Objects.requireNonNull(tick, "tick");
+                Optional<ObserverContext> observer = observerOn(session, ship);
+                if (observer.isEmpty()) {
+                    return Optional.empty();
+                }
+                Optional<TargetDesignation> designation = designations.of(observer.get().id());
+                if (designation.isEmpty()) {
+                    return Optional.empty();
+                }
+                return solved(observer.get(), designation.get(), ship, tick);
             }
-            Optional<ObserverContext> observer = observers.observerFor(session);
-            if (observer.isEmpty()) {
-                return Optional.empty();
+
+            @Override
+            public List<Target> hostiles(StationSession session, ShipHandle ship, TickStamp tick) {
+                Objects.requireNonNull(session, "session");
+                Objects.requireNonNull(ship, "ship");
+                Objects.requireNonNull(tick, "tick");
+                Optional<ObserverContext> observer = observerOn(session, ship);
+                ShipResult<ShipFrame> frame = ships.frameOf(ship);
+                if (observer.isEmpty() || !frame.isAvailable()) {
+                    return List.of();
+                }
+                Optional<ContactToken> designated = designations.of(observer.get().id())
+                        .map(TargetDesignation::contact);
+                WorldPoint here = frame.orElseThrow().worldAnchor();
+                List<Target> others = new ArrayList<>(MAX_OTHER_HOSTILES);
+                for (ContactToken contact : solutions.hostileContacts(observer.get(), here, MAX_OTHER_HOSTILES + 1)) {
+                    if (others.size() >= MAX_OTHER_HOSTILES) {
+                        break;
+                    }
+                    if (designated.filter(contact::equals).isPresent()) {
+                        continue;
+                    }
+                    solved(observer.get(), new TargetDesignation(contact, OptionalInt.empty(), tick), ship, tick)
+                            .ifPresent(others::add);
+                }
+                return List.copyOf(others);
             }
-            Optional<TargetDesignation> designation = designations.of(observer.get().id());
-            if (designation.isEmpty()) {
-                return Optional.empty();
+
+            private Optional<ObserverContext> observerOn(StationSession session, ShipHandle ship) {
+                if (!session.ship().equals(ship.ship())) {
+                    return Optional.empty();
+                }
+                return observers.observerFor(session);
             }
-            TargetSelection selection = solutions.solve(observer.get(), designation.get(), tick);
-            if (!selection.resolved()) {
-                return Optional.empty();
+
+            private Optional<Target> solved(ObserverContext observer, TargetDesignation designation, ShipHandle ship,
+                    TickStamp tick) {
+                TargetSelection selection = solutions.solve(observer, designation, tick);
+                if (!selection.resolved()) {
+                    return Optional.empty();
+                }
+                ShipResult<ShipFrame> frame = ships.frameOf(ship);
+                if (!frame.isAvailable()) {
+                    return Optional.empty();
+                }
+                TargetSolution solution = selection.solution().orElseThrow();
+                return Optional.of(new Target(
+                        frame.orElseThrow().toModel(solution.aimPoint()), solution.target(), solution.contact()));
             }
-            ShipResult<ShipFrame> frame = ships.frameOf(ship);
-            if (!frame.isAvailable()) {
-                return Optional.empty();
-            }
-            TargetSolution solution = selection.solution().orElseThrow();
-            return Optional.of(new Target(
-                    frame.orElseThrow().toModel(solution.aimPoint()), solution.target(), solution.contact()));
         };
     }
 

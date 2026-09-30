@@ -33,6 +33,11 @@ in sensor range, one after another, until nothing is left.
 is no AI-only rule set. Enemy AI (#46, #47) is not this record's; this is the player's own ship's
 automation, and the same class is what those issues can seat on an enemy hull.
 
+> **Amended by [ADR-0093](0093-engage-all-fights-every-hostile-on-the-move.md) (2026-09-30).** It fires each energy
+> family at the target *and* at every other hostile its seat holds, the mounts that do not bear on the target
+> taking the next hostile they bear on. It flies ORBIT, circling the target at the doctrine's standoff and
+> aspect, instead of FOLLOW.
+
 ## Decision D1 — ENGAGE ALL is a crew of two server seats
 
 `EngageAllAutomation` (`voidcraft-application`) seats two sessions with `StationAccessMode.SERVER` — which

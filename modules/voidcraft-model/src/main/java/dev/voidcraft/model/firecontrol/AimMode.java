@@ -22,7 +22,15 @@ public enum AimMode {
      * at the moment the command is applied. It is what a console's per-bank and per-mount keys send: a
      * gunner with a target fires at it, and one without fires the bank along its facing.
      */
-    DESIGNATION_OR_BORESIGHT;
+    DESIGNATION_OR_BORESIGHT,
+    /**
+     * {@link #DESIGNATION} first, then every other hostile at once (ADR-0093): the mounts that bear on the
+     * pressing seat's designation fire at it, and each energy mount that does not bear on it fires at the
+     * nearest other contact that same seat's own sensors hold and rate hostile, if it bears on that. Tubes
+     * fire only at the designation, because a round steers by the seat's lock. With nothing designated,
+     * nothing fires. Appended, so every earlier mode keeps its ordinal on the wire.
+     */
+    EVERY_HOSTILE;
 
     /**
      * The mode a command is actually planned under.

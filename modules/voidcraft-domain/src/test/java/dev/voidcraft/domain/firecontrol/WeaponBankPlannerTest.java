@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.firecontrol;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.component.ComponentRegistry;
@@ -257,6 +258,81 @@ class WeaponBankPlannerTest {
         assertTrue(plan.refusals().stream().allMatch(refusal -> refusal.reason() == FireRefusal.FAN_OUT_LIMIT));
         assertEquals(new ComponentKey(1000 + WeaponBankPlanner.MAXIMUM_FAN_OUT),
                 plan.refusals().get(0).candidate().key());
+    }
+
+    @Test
+    @DisplayName("EVERY_HOSTILE: mounts on the target fire at it, the rest at another hostile they bear on, once each")
+    void everyHostileFiresTheLeftoverMountsAtTheNextTarget() {
+        ModelVector aft = new ModelVector(0, 0, -1);
+        WeaponBankPlanner.Candidate bow = phaserAt(new BlockCell(20, 0, 0), BOW, true);
+        WeaponBankPlanner.Candidate stern = phaserAt(new BlockCell(22, 0, 0), aft, true);
+        WeaponBankPlanner.Candidate stripA = phaserAt(new BlockCell(24, 0, 0), aft, true);
+        WeaponBankPlanner.Candidate stripB = phaserAt(new BlockCell(25, 0, 0), aft, true);
+        WeaponBankPlanner.Candidate tube = launcher(BOW, 4);
+        List<WeaponBankPlanner.Candidate> all = List.of(bow, stern, stripA, stripB, tube);
+        ModelPoint ahead = targetAt(0).orElseThrow();
+        ModelPoint astern = targetAt(180).orElseThrow();
+
+        // Before: one target, and everything that does not bear on it is refused.
+        WeaponBankPlanner.Plan one = plan(all, Optional.of(ahead), AimMode.DESIGNATION);
+        assertEquals(List.of(bow.key(), tube.key()), keys(one));
+        assertEquals(List.of(FireRefusal.NOT_BEARING, FireRefusal.NOT_BEARING), reasons(one),
+                "the stern gun and strip");
+
+        // Now: the stern gun and the stern strip, once, fire at the hostile astern.
+        WeaponBankPlanner.Plan each = WeaponBankPlanner.planAtEach(all, List.of(ahead, astern), CLEAR);
+        assertEquals(List.of(bow.key(), tube.key(), stern.key(), stripA.key()), keys(each));
+        assertTrue(each.refusals().isEmpty(), "nothing left unfired: " + reasons(each));
+        ModelVector toAstern = astern.minus(stern.muzzle());
+        assertEquals(0.0, WeaponBankPlanner.angleMilliDegrees(each.shots().get(2).aim(), toAstern), 1.0,
+                "laid on the hostile astern");
+
+        // With no other hostile, it is a designation press.
+        WeaponBankPlanner.Plan alone = WeaponBankPlanner.planAtEach(all, List.of(ahead), CLEAR);
+        assertEquals(keys(one), keys(alone));
+        assertEquals(reasons(one), reasons(alone));
+        // With nothing designated, nothing fires.
+        assertTrue(WeaponBankPlanner.planAtEach(all, List.of(), CLEAR).shots().isEmpty());
+    }
+
+    @Test
+    @DisplayName("EVERY_HOSTILE: a tube fires only at the designation, and a mount that cannot fire is not retried")
+    void everyHostileKeepsTubesOnTheDesignationAndSkipsWhatCannotFire() {
+        ModelVector aft = new ModelVector(0, 0, -1);
+        WeaponTuning tuning = WeaponTuning.phaserArrayDefaults();
+        WeaponBankPlanner.Candidate aftTube = launcher(aft, 4);
+        WeaponBankPlanner.Candidate cooling = phaserAt(new BlockCell(40, 0, 0), BOW,
+                new WeaponState(tuning.capacitorCapacity(), 0, 5, ThermalAlarmLevel.NOMINAL));
+        ModelPoint ahead = targetAt(0).orElseThrow();
+        ModelPoint astern = targetAt(180).orElseThrow();
+        WeaponBankPlanner.Plan each = WeaponBankPlanner.planAtEach(List.of(aftTube, cooling), List.of(ahead, astern),
+                CLEAR);
+        assertTrue(each.shots().isEmpty(), "the aft tube does not launch at the hostile astern without a lock on it");
+        assertEquals(List.of(FireRefusal.NOT_BEARING, FireRefusal.COOLDOWN), reasons(each));
+        assertEquals(0, each.traces());
+        assertThrows(IllegalArgumentException.class,
+                () -> plan(List.of(cooling), Optional.of(ahead), AimMode.EVERY_HOSTILE));
+    }
+
+    @Test
+    @DisplayName("EVERY_HOSTILE: its targets share one fan-out, so a press still traces at most MAXIMUM_FAN_OUT lines")
+    void everyHostileSharesTheFanOut() {
+        List<WeaponBankPlanner.Candidate> many = new ArrayList<>();
+        for (int index = 0; index < WeaponBankPlanner.MAXIMUM_FAN_OUT; index++) {
+            ModelVector facing = index % 2 == 0 ? BOW : new ModelVector(0, 0, -1);
+            many.add(new WeaponBankPlanner.Candidate(new ComponentKey(2000 + index), FireMount.WEAPON, index + 1,
+                    new WeaponBank(BankFamily.BEAM, BankSector.BOW), new ModelPoint(index * 3, 0, 0), facing, 45_000,
+                    128.0, Optional.empty()));
+        }
+        WeaponBankPlanner.Plan each = WeaponBankPlanner.planAtEach(many,
+                List.of(new ModelPoint(0.5, 0.5, 400.5), new ModelPoint(0.5, 0.5, -400.5)), CLEAR);
+        assertTrue(each.traces() <= WeaponBankPlanner.MAXIMUM_FAN_OUT, "traces: " + each.traces());
+        assertTrue(each.shots().size() > WeaponBankPlanner.MAXIMUM_FAN_OUT / 2,
+                "both ways fired: " + each.shots().size());
+    }
+
+    private static List<ComponentKey> keys(WeaponBankPlanner.Plan plan) {
+        return plan.shots().stream().map(shot -> shot.candidate().key()).toList();
     }
 
     // ------------------------------------------------------------------------------ fixture

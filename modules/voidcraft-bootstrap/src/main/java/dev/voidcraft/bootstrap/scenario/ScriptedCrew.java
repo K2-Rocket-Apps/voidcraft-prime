@@ -310,6 +310,18 @@ public final class ScriptedCrew {
     }
 
     /**
+     * Any autopilot order from the Helm seat, as its NAV keys or {@code /helm autopilot} give one.
+     *
+     * @param pilot the Helm seat
+     * @param order the order
+     * @return what the press came to
+     */
+    public CrewAction autopilot(CrewSeat pilot, AutopilotOrder order) {
+        return submit(pilot, "ordered the autopilot to " + order.mode(), StationCommandKinds.NAV_SET_AUTOPILOT,
+                CommandTarget.NONE, new CommandPayload.AutopilotPayload(order));
+    }
+
+    /**
      * The Helm's Next Contact key: the server picks the seat's next navigable contact.
      *
      * @param pilot the Helm seat

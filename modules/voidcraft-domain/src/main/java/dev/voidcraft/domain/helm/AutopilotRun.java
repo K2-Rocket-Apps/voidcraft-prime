@@ -39,6 +39,9 @@ final class AutopilotRun {
     /** An arrival is let go of once she is this many tolerances from the point again. */
     static final double ARRIVAL_HYSTERESIS = 2.0;
 
+    /** The fastest ORBIT goes round (ADR-0093): quick enough to be a hard target, slow enough to shoot from. */
+    static final double ORBIT_MAX_METRES_PER_SECOND = 30.0;
+
     /**
      * How far ahead of her a {@link AutopilotMode#CRUISE} aims: far enough that the braking curve never
      * slows her for it, so she flies at the throttle's share of cruising speed.
@@ -57,6 +60,10 @@ final class AutopilotRun {
     private double braking;
     private AutopilotStatus status;
     private Optional<WorldPoint> destination = Optional.empty();
+    /** Which way ORBIT goes round, +1 or -1, chosen on its first step; 0 until then. */
+    private int orbitSense;
+    /** The height ORBIT flies at: hers when it engaged. */
+    private OptionalDouble orbitHeight = OptionalDouble.empty();
     private OptionalDouble distance = OptionalDouble.empty();
     private OptionalDouble bearing = OptionalDouble.empty();
     private OptionalDouble eta = OptionalDouble.empty();
@@ -138,7 +145,7 @@ final class AutopilotRun {
                         here.z() + heading.z() * CRUISE_LOOKAHEAD_METRES);
                 leg = new AutopilotGuidance.Leg(ahead, WorldVector.ZERO, Optional.of(ahead), false);
             }
-            case APPROACH, FOLLOW -> {
+            case APPROACH, FOLLOW, ORBIT -> {
                 Optional<NavFix> fix = fixes.fixOf(target.orElseThrow(), now);
                 if (fix.isEmpty()) {
                     lost = true;
@@ -157,6 +164,9 @@ final class AutopilotRun {
                         WorldPoint stand = arrivalPoint.orElseGet(
                                 () -> standoffPoint(frame, believed.position(), order.standoffMetres()));
                         leg = new AutopilotGuidance.Leg(stand, WorldVector.ZERO, face, false);
+                    } else if (order.mode() == AutopilotMode.ORBIT) {
+                        leg = orbitLeg(kinematics, believed, face,
+                                gains.stickLinearMetresPerSecondSquared() * throttle.fraction(), lastSolution);
                     } else {
                         leg = new AutopilotGuidance.Leg(
                                 standoffPoint(frame, believed.position(), order.standoffMetres()),
@@ -215,11 +225,71 @@ final class AutopilotRun {
         }
         return switch (order.mode()) {
             case HOLD -> AutopilotStatus.HOLDING;
-            case FOLLOW -> steer.distanceMetres() <= ARRIVAL_HYSTERESIS * AutopilotGuidance.ARRIVAL_TOLERANCE_METRES
+            case FOLLOW, ORBIT -> steer.distanceMetres()
+                    <= ARRIVAL_HYSTERESIS * AutopilotGuidance.ARRIVAL_TOLERANCE_METRES
                     ? AutopilotStatus.TRACKING
                     : AutopilotStatus.EN_ROUTE;
             default -> arrived ? AutopilotStatus.ARRIVED : AutopilotStatus.EN_ROUTE;
         };
+    }
+
+    /**
+     * ORBIT's leg (ADR-0093): hold the nearest point of the circle round the target, moving along it. The
+     * destination is where she would be on the circle, at the height she engaged at, so any radial error is flown
+     * out; the destination's velocity is the target's own plus the circle's tangent at the orbit's speed, so
+     * she arrives on the circle already going round it and never stops. Which way round is chosen once, the
+     * way she is already moving, so an order given mid-turn does not reverse her.
+     *
+     * @param kinematics her physics view this tick
+     * @param lateralAuthority the stick's full acceleration at the throttle, m/s²
+     * @param lastSolution the allocator's last answer, for what her thrusters can pull toward the centre
+     */
+    private AutopilotGuidance.Leg orbitLeg(ShipKinematics kinematics, NavFix believed, Optional<WorldPoint> face,
+            double lateralAuthority, Optional<PropulsionSolution> lastSolution) {
+        ShipFrame frame = kinematics.frame();
+        WorldVector velocity = kinematics.linearVelocityMetresPerSecond();
+        double radius = order.standoffMetres();
+        WorldPoint centre = believed.position();
+        if (orbitHeight.isEmpty()) {
+            // The circle is flown at the height she had when it engaged: a contact's believed height is the
+            // coarsest thing a seat knows about it, and a circle at a guessed height flew her into the ground.
+            orbitHeight = OptionalDouble.of(WaypointGeometry.shipPosition(frame).y());
+        }
+        WorldPoint beside = standoffPoint(frame, centre, radius);
+        WorldPoint onCircle = new WorldPoint(beside.x(), orbitHeight.getAsDouble(), beside.z());
+        WorldVector radial = beside.minus(centre).scaled(1.0 / radius);
+        WorldVector tangent = new WorldVector(-radial.z(), 0.0, radial.x());
+        if (orbitSense == 0) {
+            WorldVector relative = velocity.minus(believed.velocity());
+            orbitSense = relative.x() * tangent.x() + relative.z() * tangent.z() < 0.0 ? -1 : 1;
+        }
+        // As fast as what her own thrusters can pull her toward the centre will hold her on the circle: the
+        // stick's figure alone flung a hull with weak side thrust hundreds of metres off it.
+        double centripetal = lateralAuthority;
+        if (lastSolution.isPresent() && lastSolution.get().ship().equals(kinematics.ship())) {
+            centripetal = Math.min(centripetal, AutopilotGuidance.achievableAcceleration(lastSolution.get(),
+                    WaypointGeometry.onShipAxes(frame, radial.scaled(-1.0)), kinematics.mass().massKg()));
+        }
+        double speed = orbitSpeed(radius, centripetal);
+        WorldVector along = tangent.scaled(orbitSense * speed);
+        WorldVector level = new WorldVector(believed.velocity().x(), 0.0, believed.velocity().z());
+        return new AutopilotGuidance.Leg(onCircle, level.plus(along), face, false);
+    }
+
+    /**
+     * How fast to go round a circle: as fast as half the given acceleration holds her on it
+     * ({@code v = sqrt(a r / 2)}), and no faster than {@link #ORBIT_MAX_METRES_PER_SECOND}.
+     *
+     * @param radiusMetres the circle's radius
+     * @param lateralAuthority the acceleration toward the centre she can make, m/s²
+     * @return m/s
+     */
+    static double orbitSpeed(double radiusMetres, double lateralAuthority) {
+        if (!(lateralAuthority > 0.0)) {
+            return 0.0;
+        }
+        double held = Math.sqrt(0.5 * lateralAuthority * radiusMetres);
+        return Math.min(ORBIT_MAX_METRES_PER_SECOND, held);
     }
 
     /**
