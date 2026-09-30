@@ -395,7 +395,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - `-Dvoidcraft.viewscreen.pass=off` turns the main viewscreen's hull-camera pass off — every panel shows
   its status field — so a frame-time problem can be put on the viewscreen or cleared of it by comparing two
   runs. The pass runs at a bounded, adaptive rate (at most one a frame, 20 a second near, 8 beyond 16 m,
-  halving to 2 while its p95 is over 4 ms), and its rate, p50 and p95 are logged on `voidcraft/viewscreen`
+  slowed only as far as keeps its passes under a tenth of the time, never below 2 a second, ADR-0092), and
+  its rate, mean, p50 and p95 are logged on `voidcraft/viewscreen`
   at `DEBUG`, or `INFO` with `-Dvoidcraft.bridgeDiagnostics=true`. See
   [`docs/viewscreen.md`](docs/viewscreen.md) ("Render budget") and
   [ADR-0083](docs/decisions/0083-massive-main-viewscreens-and-a-bounded-hull-camera-pass.md).

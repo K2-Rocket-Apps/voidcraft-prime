@@ -4,7 +4,8 @@ import java.util.Arrays;
 
 /**
  * When the hull-camera pass runs: a wall-clock rate per leased picture, at most one pass a frame, and a
- * rate that halves while the pass costs more than a frame can spare (ADR-0083 D1).
+ * rate slowed only as far as keeps the pass's share of the client's time under a budget (ADR-0083 D1, as
+ * amended by ADR-0092).
  *
  * <p>Issue #215 re-rendered a near panel's picture on every frame and a distant one's on every third, so
  * the cost of the nested world render grew with the frame rate: at 300 frames a second it was 300 world
@@ -19,11 +20,14 @@ import java.util.Arrays;
  *   <li><b>One pass a frame.</b> When both pooled pictures are due, one renders now and the other next
  *       frame: the more overdue first, and on a tie the one that did not render last, so the two
  *       alternate.</li>
- *   <li><b>Adaptive.</b> Every {@value #WINDOW} passes, or every second once it has {@value #MIN_WINDOW},
- *       the scheduler takes their 95th percentile. Over {@value #BUDGET_MS} ms — a frame's worth at 250 frames
- *       a second — it halves the rate; under half that it doubles it back. The rate never falls below
- *       {@value #FLOOR_HZ} pictures a second, and while it is halved no two consecutive frames run a
- *       pass. From the full rate, a pass that stays over budget reaches the floor in about five seconds.</li>
+ *   <li><b>A share of the time, not a cost per pass.</b> Every {@value #WINDOW} passes, or every second once
+ *       it has {@value #MIN_WINDOW}, the scheduler takes their mean cost and stretches every picture's
+ *       interval just far enough that the passes of every leased picture together take at most
+ *       {@value #SHARE_PERCENT}% of the time: a 5 ms pass keeps one picture at the full 20 a second, an 8 ms
+ *       one gives 12.5, a 20 ms one 5. It never stretches past {@value #FLOOR_HZ} pictures a second, and while
+ *       it is stretched no two consecutive frames carry a pass. ADR-0083 halved the rate whenever the p95
+ *       was over 4 ms instead, whatever the rate already was, so every pass dearer than 4 ms — the nested
+ *       render of a capital hull's surroundings on an ordinary GPU — sat at 2 pictures a second.</li>
  * </ul>
  *
  * <p>The panel itself is still drawn every frame at the ship's current pose; only the picture on it
@@ -50,14 +54,8 @@ public final class ViewscreenPassScheduler {
     /** The longest interval the adaptive rate stretches to: 500 ms. */
     public static final long FLOOR_INTERVAL_NANOS = 1_000_000_000L / FLOOR_HZ;
 
-    /** A pass whose 95th percentile is over this is too expensive for the rate it runs at. */
-    public static final int BUDGET_MS = 4;
-
-    /** The pass budget in nanoseconds. */
-    public static final long BUDGET_NANOS = BUDGET_MS * 1_000_000L;
-
-    /** Under this, the rate is raised again. */
-    public static final long HEADROOM_NANOS = BUDGET_NANOS / 2;
+    /** The most of the client's time the passes of every leased picture may take together, per cent. */
+    public static final int SHARE_PERCENT = 10;
 
     /** How many passes an adjustment looks at, at most. */
     public static final int WINDOW = 20;
@@ -67,9 +65,6 @@ public final class ViewscreenPassScheduler {
 
     /** How long a window runs before it is judged on fewer than {@link #WINDOW} passes. */
     public static final long WINDOW_NANOS = 1_000_000_000L;
-
-    /** How far the intervals stretch: the full rate's near interval times this is the floor. */
-    public static final int MAX_DIVISOR = (int) (FLOOR_INTERVAL_NANOS / NEAR_INTERVAL_NANOS);
 
     /** A slot that has no picture yet. */
     public static final long NEVER = Long.MIN_VALUE;
@@ -82,11 +77,14 @@ public final class ViewscreenPassScheduler {
     private final long[] sorted = new long[WINDOW];
     private int windowSize;
     private long windowStart;
-    private int divisor = 1;
+    /** The interval the pass's cost asks for, zero while it asks for nothing longer than the full rate's. */
+    private long costInterval;
+    private int leasedSlots = 1;
     private int lastSlot = NONE;
     private long lastPassFrame = Long.MIN_VALUE;
     private double lastP50Ms;
     private double lastP95Ms;
+    private double lastMeanMs;
 
     public ViewscreenPassScheduler() {
         Arrays.fill(lastPass, NEVER);
@@ -111,7 +109,7 @@ public final class ViewscreenPassScheduler {
         long base = distanceMetres <= ViewscreenRenderPlan.FULL_RATE_DISTANCE_METRES
                 ? NEAR_INTERVAL_NANOS
                 : DISTANT_INTERVAL_NANOS;
-        return Math.min(FLOOR_INTERVAL_NANOS, base * divisor);
+        return Math.min(FLOOR_INTERVAL_NANOS, Math.max(base, costInterval));
     }
 
     /**
@@ -147,6 +145,7 @@ public final class ViewscreenPassScheduler {
      * @return the slot, or {@link #NONE}
      */
     public int pick(long frame, long nowNanos, boolean leased0, double distance0, boolean leased1, double distance1) {
+        leasedSlots = Math.max(1, (leased0 ? 1 : 0) + (leased1 ? 1 : 0));
         boolean due0 = leased0 && due(0, frame, nowNanos, distance0);
         boolean due1 = leased1 && due(1, frame, nowNanos, distance1);
         boolean fresh0 = due0 && lastPass[0] == NEVER;
@@ -158,7 +157,7 @@ public final class ViewscreenPassScheduler {
             }
             return fresh0 ? 0 : 1;
         }
-        if (divisor > 1 && frame - lastPassFrame < 2L) {
+        if (throttled() && frame - lastPassFrame < 2L) {
             // Throttled: no two consecutive frames carry a pass.
             return NONE;
         }
@@ -198,33 +197,39 @@ public final class ViewscreenPassScheduler {
         int size = windowSize;
         System.arraycopy(window, 0, sorted, 0, size);
         Arrays.sort(sorted, 0, size);
-        long p95 = sorted[(int) Math.ceil(0.95 * size) - 1];
-        lastP50Ms = sorted[(int) Math.ceil(0.50 * size) - 1] / 1_000_000.0;
-        lastP95Ms = p95 / 1_000_000.0;
-        windowSize = 0;
-        int before = divisor;
-        if (p95 > BUDGET_NANOS) {
-            divisor = Math.min(MAX_DIVISOR, divisor * 2);
-        } else if (p95 < HEADROOM_NANOS) {
-            divisor = Math.max(1, divisor / 2);
+        long total = 0L;
+        for (int i = 0; i < size; i++) {
+            total += sorted[i];
         }
-        return divisor != before;
+        long mean = total / size;
+        lastP50Ms = sorted[(int) Math.ceil(0.50 * size) - 1] / 1_000_000.0;
+        lastP95Ms = sorted[(int) Math.ceil(0.95 * size) - 1] / 1_000_000.0;
+        lastMeanMs = mean / 1_000_000.0;
+        windowSize = 0;
+        long before = interval(0.0);
+        // Each leased picture refreshes once an interval, so the passes take mean * slots / interval of
+        // the time: the interval that holds that to the share, and no longer.
+        long wanted = mean * leasedSlots * 100L / SHARE_PERCENT;
+        costInterval = wanted <= NEAR_INTERVAL_NANOS ? 0L : Math.min(FLOOR_INTERVAL_NANOS, wanted);
+        return interval(0.0) != before;
     }
 
     /** Forgets every slot and the rate, as a change of level does. */
     public void reset() {
         Arrays.fill(lastPass, NEVER);
         windowSize = 0;
-        divisor = 1;
+        costInterval = 0L;
+        leasedSlots = 1;
+        lastMeanMs = 0.0;
         lastSlot = NONE;
         lastPassFrame = Long.MIN_VALUE;
         lastP50Ms = 0.0;
         lastP95Ms = 0.0;
     }
 
-    /** @return how many times the full rate's intervals are stretched: 1 at the full rate */
-    public int divisor() {
-        return divisor;
+    /** @return whether the pass's cost has stretched the near picture's interval past the full rate's */
+    public boolean throttled() {
+        return costInterval > NEAR_INTERVAL_NANOS;
     }
 
     /** @return the near rate now, pictures a second */
@@ -245,5 +250,10 @@ public final class ViewscreenPassScheduler {
     /** @return the last adjustment window's 95th-percentile pass, milliseconds */
     public double lastP95Ms() {
         return lastP95Ms;
+    }
+
+    /** @return the last adjustment window's mean pass, milliseconds */
+    public double lastMeanMs() {
+        return lastMeanMs;
     }
 }

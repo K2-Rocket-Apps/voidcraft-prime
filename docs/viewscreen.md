@@ -95,7 +95,7 @@ visibility or tracking.
 | exterior passes per frame | at most 1; the two pictures alternate |
 | near picture rate (≤16 m) | at most 20 a second |
 | distant picture rate (>16–48 m) | at most 8 a second, and only on every third frame |
-| adaptive rate | halves while the pass's p95 is over 4 ms, to a floor of 2 a second; doubles back under 2 ms |
+| adaptive rate | slowed just far enough that every leased picture's passes take at most **10%** of the time, from their mean cost: a 5 ms pass keeps 20 a second, 8 ms gives 12.5, 20 ms gives 5; never below 2 a second ([ADR-0092](decisions/0092-hull-camera-pass-budgets-its-share-of-the-time.md)) |
 | maximum player distance | 48 m from the panel's **nearest point** — so from anywhere on a bridge the size of its wall |
 | panel bound | 48×27 tiles |
 | panel detection | one flood per panel per change of shape (a screen placed, broken, rotated or changing view), never per frame |

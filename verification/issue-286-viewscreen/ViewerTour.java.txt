@@ -447,10 +447,10 @@ public final class ViewerTour {
                     millis(sorted[FRAME_SAMPLES * 99 / 100]), millis(sorted[FRAME_SAMPLES - 1]),
                     ViewscreenRenderer.activeTargetCount());
             dev.voidcraft.client.viewscreen.ViewscreenPassScheduler scheduler = ViewscreenRenderer.passScheduler();
-            LOGGER.info("{} passes {} {} enabled={} rate={}/{}Hz divisor={} allocations={}", TAG, sampling,
+            LOGGER.info("{} passes {} {} enabled={} rate={}/{}Hz throttled={} allocations={}", TAG, sampling,
                     ViewscreenRenderer.passTimings().summary().line(), ViewscreenRenderer.passesEnabled(),
                     String.format(Locale.ROOT, "%.1f", scheduler.nearHz()),
-                    String.format(Locale.ROOT, "%.1f", scheduler.distantHz()), scheduler.divisor(),
+                    String.format(Locale.ROOT, "%.1f", scheduler.distantHz()), scheduler.throttled(),
                     ViewscreenRenderer.allocations());
             sampling = null;
         }

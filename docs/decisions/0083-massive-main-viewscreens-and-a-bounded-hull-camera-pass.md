@@ -61,6 +61,10 @@ picture entirely.
 
 ## Decision D1 — The hull-camera pass runs at a bounded, adaptive rate, one pass a frame
 
+> **Amended by [ADR-0092](0092-hull-camera-pass-budgets-its-share-of-the-time.md) (2026-09-30).** The
+> adaptive rule below, which halved the rate while the p95 was over 4 ms, left every pass dearer than 4 ms at
+> 2 pictures a second. The rate now keeps the passes' share of the time under 10%, from their mean cost.
+
 `ViewscreenPassScheduler` (voidcraft-client, pure) decides when a leased picture is rendered:
 
 - **A rate, not a cadence.** A picture whose panel is within 16 m refreshes at most 20 times a second; one

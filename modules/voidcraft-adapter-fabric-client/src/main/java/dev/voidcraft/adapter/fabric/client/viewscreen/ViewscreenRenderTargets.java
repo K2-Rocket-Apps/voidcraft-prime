@@ -34,7 +34,8 @@ import org.slf4j.LoggerFactory;
  * <ul>
  *   <li><b>D1, a bounded pass.</b> {@link ViewscreenPassScheduler}: a leased picture refreshes at most 20
  *       times a second near and 8 beyond 16 m, at most one pass runs in a frame — the two slots
- *       alternate — and while the pass's 95th percentile is over 4 ms the rate halves, down to 2 a second.
+ *       alternate — and the rate is slowed only as far as keeps every picture's passes together under a
+ *       tenth of the time (ADR-0092), down to 2 a second.
  *       Each pass is timed ({@link #passTimings()}); a change of rate, and every ten seconds of passes, is
  *       logged on {@code voidcraft/viewscreen} at {@code DEBUG}, or {@code INFO} with
  *       {@code -Dvoidcraft.bridgeDiagnostics=true}. {@code -Dvoidcraft.viewscreen.pass=off} turns the pass
@@ -259,13 +260,14 @@ public final class ViewscreenRenderTargets {
     private void report(long now, ViewscreenImage image) {
         lastSummaryNanos = now;
         String message = "viewscreen pass rate {} Hz near and {} Hz beyond 16 m: the last window's passes took"
-                + " p50 {} ms, p95 {} ms against a {} ms budget; this picture {}x{}";
+                + " mean {} ms, p50 {} ms, p95 {} ms, held to {}% of the time; this picture {}x{}";
         Object[] args = {
             String.format(Locale.ROOT, "%.1f", scheduler.nearHz()),
             String.format(Locale.ROOT, "%.1f", scheduler.distantHz()),
+            String.format(Locale.ROOT, "%.2f", scheduler.lastMeanMs()),
             String.format(Locale.ROOT, "%.2f", scheduler.lastP50Ms()),
             String.format(Locale.ROOT, "%.2f", scheduler.lastP95Ms()),
-            ViewscreenPassScheduler.BUDGET_MS,
+            ViewscreenPassScheduler.SHARE_PERCENT,
             image.width(),
             image.height(),
         };
