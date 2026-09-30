@@ -340,6 +340,16 @@ public final class ScriptedCrew {
     }
 
     /**
+     * The ship the seat's designation names, while it can still see it: what Launch would steer at.
+     *
+     * @param gunner the Tactical seat
+     * @return the designated ship, empty when the seat holds no designation it can still see
+     */
+    public Optional<dev.voidcraft.model.ship.ShipKey> designated(CrewSeat gunner) {
+        return systems.bridge().designatedTarget(gunner.session(), gunner.ship(), gunner.role());
+    }
+
+    /**
      * Tactical's Fire key, resolved exactly as the console resolves it.
      *
      * @param gunner the Tactical seat

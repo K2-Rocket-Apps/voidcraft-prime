@@ -528,12 +528,18 @@ public final class FleetScenario implements ScenarioDefinition {
                 CrewAction press;
                 if (STATIONS.get(index).torpedoBoat()) {
                     // A torpedo boat launches at what its own array has found and its gunner
-                    // designated: Next Target first, until the designation holds, then Launch.
-                    press = ctx.crew().launch(gunner);
-                    if (press.refusedLocally().isPresent()) {
+                    // designated, and its gunner designates the flagship: Next Target steps through
+                    // what the array holds — the other corvettes are contacts too — until the
+                    // designation names her, and only then is Launch pressed. A corvette never
+                    // launches at a corvette.
+                    Optional<ShipKey> held = ctx.crew().designated(gunner);
+                    if (held.isEmpty() || !held.orElseThrow().equals(endeavour.ship(ctx).key())) {
                         press = ctx.crew().nextTarget(gunner);
                     } else {
-                        battle.torpedoes++;
+                        press = ctx.crew().launch(gunner);
+                        if (press.refusedLocally().isEmpty()) {
+                            battle.torpedoes++;
+                        }
                     }
                 } else {
                     press = ctx.crew().fire(gunner);
