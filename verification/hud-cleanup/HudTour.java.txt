@@ -1,0 +1,399 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
+import dev.voidcraft.adapter.fabric.bridge.TacticalBankButtons;
+import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.adapter.fabric.client.systems.ShipSystemsClientState;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.contract.lock.LockProjection;
+import dev.voidcraft.contract.sensor.ContactProjection;
+import dev.voidcraft.contract.sensor.ScienceProjection;
+import dev.voidcraft.contract.sensor.TargetSolutionProjection;
+import dev.voidcraft.model.lock.LockState;
+import dev.voidcraft.model.sensor.DisclosedField;
+import dev.voidcraft.model.sensor.DisclosedValue;
+import dev.voidcraft.model.sensor.KnowledgeField;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BooleanSupplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBdc;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for ADR-0094's combat HUD cleanup. It must never be committed into the mod
+ * source tree; it lives in {@code verification/hud-cleanup/} as a {@code .java.txt} and {@code capture.sh}
+ * copies it in for one run and takes it out again.
+ *
+ * <p>It plays the owner's screenshot: {@code scenario fleet ship endeavour 3} under fire, at GUI scale 4 in
+ * a 1920x1080 window, the player at her Tactical console who has designated a corvette and stepped back from
+ * it, so the HUD carries that seat's contact picture. It photographs the HUD in COMPACT, FULL and OFF,
+ * cycled with the H key as a player presses it, then COMPACT at GUI scale 2.
+ */
+public final class HudTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/hud-tour");
+    private static final String TAG = "HUDTOUR";
+    private static final Pattern SHIPS = Pattern.compile("Endeavour=ship#(\\d+)");
+    private static final Pattern SPAWNED =
+            Pattern.compile("\\[SPAWN\\] Endeavour spawned as ship#(\\d+) at cell\\((-?\\d+), (-?\\d+), (-?\\d+)\\)");
+
+    /** The Endeavour's blueprint minimum, and her Captain console and where a player stands to use it. */
+    private static final int BLUEPRINT_MIN_X = -13;
+    private static final int BLUEPRINT_MIN_Z = -21;
+    private static final int[] CAPTAIN = {0, 2, 12};
+    private static final double[] BRIDGE_FEET = {0.5, 2.0, 14.2};
+    private static final int[] TACTICAL = {2, 2, 16};
+    private static final double[] TACTICAL_FEET = {2.5, 2.0, 15.2};
+
+    private static final List<String> CHAT = new CopyOnWriteArrayList<>();
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int stepIndex;
+    private static int stepAttempts;
+    private static int shots;
+    private static long coscoKey;
+    private static long coscoVsId;
+    private static long endeavourVsId;
+    private static int endOriginX;
+    private static int endOriginY;
+    private static int endOriginZ;
+    private static BlockPos tactical;
+    private static Vec3 bridge;
+    private static float bridgeYaw;
+    private static float bridgePitch;
+    private static AABBdc coscoBox;
+
+    private HudTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(HudTour::tick);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            for (String line : message.getString().split("\n")) {
+                LOGGER.info("{} reply overlay={}: {}", TAG, overlay, line);
+                if (!overlay) {
+                    CHAT.add(line);
+                }
+            }
+        });
+    }
+
+    private enum Phase { TITLE, JOIN, RUN, DONE }
+
+    private record Step(String label, int delayTicks, int attempts, BooleanSupplier action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case RUN -> next();
+            case DONE -> { }
+        }
+    }
+
+    private static void next() {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} DONE {} shots", TAG, shots);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex);
+        if (stepAttempts == 0) {
+            LOGGER.info("{} step {}", TAG, step.label());
+        }
+        boolean done;
+        try {
+            done = step.action().getAsBoolean();
+        } catch (RuntimeException failure) {
+            LOGGER.error("{} FAILED step {} threw", TAG, step.label(), failure);
+            phase = Phase.DONE;
+            return;
+        }
+        stepAttempts++;
+        if (!done && stepAttempts < step.attempts()) {
+            waitTicks = step.delayTicks();
+            return;
+        }
+        if (!done) {
+            LOGGER.warn("{} TIMEOUT {} after {} attempts", TAG, step.label(), stepAttempts);
+        }
+        stepIndex++;
+        stepAttempts = 0;
+        waitTicks = step.delayTicks();
+    }
+
+    // ------------------------------------------------------------------ the tour
+
+    private static void script(Minecraft client) {
+        add("fleet", 40, () -> command(client, "voidcraftdev scenario fleet ship endeavour 3"));
+        until("staged", 20, 900, () -> chatHas("STAGED. Nothing fires until you say so"));
+        add("settle", 200, () -> beat("staged"));
+        add("status", 40, () -> command(client, "voidcraftdev scenario fleet status"));
+        until("find", 20, 30, () -> find(client));
+        add("start", 40, () -> command(client, "voidcraftdev scenario fleet start"));
+        until("open-fire", 20, 60, () -> chatHas("OPEN FIRE:"));
+        // At her Tactical console, as the owner was: open it, designate, and step back from it. The seat stays
+        // open on the server, so the HUD carries this seat's picture over the bridge.
+        add("open-tactical", 60, () -> {
+            beat("open-tactical");
+            use(client, tactical, Direction.NORTH);
+        });
+        until("designate", 40, 12, () -> {
+            press(client, BridgeStationBlockEntity.BUTTON_TACTICAL_DESIGNATE_NEXT);
+            return ScienceClientState.current().flatMap(ScienceProjection::solution).isPresent();
+        });
+        add("leave-console", 200, () -> {
+            beat("leave-console");
+            client.setScreen(null);
+        });
+        until("contacts", 20, 60, () -> {
+            int held = ScienceClientState.current().map(report -> report.knowledge().contacts().size()).orElse(0);
+            LOGGER.info("{} CONTACTS held={} guiScale={} window={}x{}", TAG, held, client.getWindow().getGuiScale(),
+                    client.getWindow().getWidth(), client.getWindow().getHeight());
+            return held >= 3;
+        });
+        add("01-compact", 2, () -> {
+            density(client);
+            grab(client, "01-compact-gui4");
+        });
+        add("key-full", 10, () -> hudKey(client));
+        add("02-full", 2, () -> {
+            density(client);
+            grab(client, "02-full-gui4");
+        });
+        add("key-off", 10, () -> hudKey(client));
+        add("03-off", 2, () -> {
+            density(client);
+            grab(client, "03-off-gui4");
+        });
+        add("key-compact", 10, () -> hudKey(client));
+        add("gui2", 20, () -> {
+            client.options.guiScale().set(2);
+            client.resizeDisplay();
+        });
+        add("04-compact-gui2", 2, () -> {
+            density(client);
+            grab(client, "04-compact-gui2");
+        });
+        add("under-fire", 400, () -> beat("under-fire"));
+        add("05-compact-under-fire", 2, () -> {
+            density(client);
+            grab(client, "05-compact-under-fire-gui2");
+        });
+        add("stop", 60, () -> command(client, "voidcraftdev scenario fleet stop"));
+    }
+
+    /** The HUD key pressed as a player presses it: a click on its bound key, consumed on the next tick. */
+    private static void hudKey(Minecraft client) {
+        com.mojang.blaze3d.platform.InputConstants.Key h = com.mojang.blaze3d.platform.InputConstants.getKey(
+                GLFW.GLFW_KEY_H, 0);
+        net.minecraft.client.KeyMapping.click(h);
+        LOGGER.info("{} pressed H", TAG);
+    }
+
+    private static void density(Minecraft client) {
+        LOGGER.info("{} DENSITY {} guiScale={}", TAG, dev.voidcraft.adapter.fabric.client.sensor.HudLayout.density(),
+                client.getWindow().getGuiScale());
+    }
+
+    private static void add(String label, int delay, Runnable action) {
+        STEPS.add(new Step(label, delay, 1, () -> {
+            action.run();
+            return true;
+        }));
+    }
+
+    private static void until(String label, int delay, int attempts, BooleanSupplier action) {
+        STEPS.add(new Step(label, delay, attempts, action));
+    }
+
+    private static void beat(String name) {
+        LOGGER.info("{} beat {}", TAG, name);
+    }
+
+    private static boolean chatHas(String text) {
+        return CHAT.stream().anyMatch(line -> line.contains(text));
+    }
+
+    /** Her id from the status reply, her client ship, and the Tactical console the scenario stood us at. */
+    private static boolean find(Minecraft client) {
+        for (String line : CHAT) {
+            Matcher m = SHIPS.matcher(line);
+            if (m.find()) {
+                coscoKey = Long.parseLong(m.group(1));
+            }
+        }
+        Ship cosco = biggestNear(client);
+        if (coscoKey == 0 || cosco == null) {
+            LOGGER.info("{} FIND key={} ship={}", TAG, coscoKey, cosco);
+            return false;
+        }
+        coscoVsId = cosco.getId();
+        coscoBox = cosco.getWorldAABB();
+        bridge = client.player.position();
+        bridgeYaw = client.player.getYRot();
+        bridgePitch = client.player.getXRot();
+        Vector3d local = cosco.getTransform().getWorldToShip()
+                .transformPosition(new Vector3d(bridge.x, bridge.y, bridge.z));
+        BlockPos best = null;
+        double nearest = Double.MAX_VALUE;
+        for (int dx = -6; dx <= 6; dx++) {
+            for (int dy = -2; dy <= 3; dy++) {
+                for (int dz = -6; dz <= 6; dz++) {
+                    BlockPos pos = BlockPos.containing(local.x + dx, local.y + dy, local.z + dz);
+                    String id = BuiltInRegistries.BLOCK.getKey(client.level.getBlockState(pos).getBlock()).toString();
+                    double d = pos.distToCenterSqr(local.x, local.y, local.z);
+                    if ("voidcraft:tactical_console".equals(id) && d < nearest) {
+                        nearest = d;
+                        best = pos;
+                    }
+                }
+            }
+        }
+        LOGGER.info("{} FIND cosco key={} vs={} box={} tactical={} player={}", TAG, coscoKey, coscoVsId, coscoBox,
+                best, bridge);
+        if (best == null) {
+            return false;
+        }
+        tactical = best;
+        return true;
+    }
+
+    private static Ship biggestNear(Minecraft client) {
+        Vec3 at = client.player.position();
+        Ship biggest = null;
+        double volume = -1;
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 900, at.y - 300, at.z - 900, at.x + 900, at.y + 300, at.z + 900))) {
+            AABBdc box = ship.getWorldAABB();
+            if (box == null) {
+                continue;
+            }
+            double v = (box.maxX() - box.minX()) * (box.maxY() - box.minY()) * (box.maxZ() - box.minZ());
+            if (v > volume) {
+                volume = v;
+                biggest = ship;
+            }
+        }
+        return biggest;
+    }
+
+    private static void use(Minecraft client, BlockPos pos, Direction face) {
+        if (pos == null) {
+            LOGGER.warn("{} use: no position", TAG);
+            return;
+        }
+        Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+        InteractionResult result = client.gameMode.useItemOn(
+                client.player, InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, pos, false));
+        client.player.swing(InteractionHand.MAIN_HAND);
+        LOGGER.info("{} use {} -> {} screen={}", TAG, pos, result,
+                client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+    }
+
+    private static void press(Minecraft client, int id) {
+        if (client.player.containerMenu == null) {
+            return;
+        }
+        client.gameMode.handleInventoryButtonClick(client.player.containerMenu.containerId, id);
+        LOGGER.info("{} press {} on {}", TAG, id, client.player.containerMenu.getClass().getSimpleName());
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1920, 1080);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        client.createWorldOpenFlows().createFreshLevel("hud-cleanup",
+                new LevelSettings("hud-cleanup", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(151L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set noon");
+        command(client, "tp @s 0 -60 0 0 0");
+        script(client);
+        phase = Phase.RUN;
+        waitTicks = 60;
+    }
+
+    private static void command(Minecraft client, String command) {
+        LOGGER.info("{} command /{}", TAG, command);
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shots++;
+        LOGGER.info("{} shot {}", TAG, name);
+    }
+}

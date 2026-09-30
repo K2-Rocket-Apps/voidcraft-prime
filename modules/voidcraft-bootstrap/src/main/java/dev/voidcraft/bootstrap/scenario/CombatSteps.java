@@ -1325,7 +1325,8 @@ public final class CombatSteps {
             Set<ShipAlertKind> showing = read.alerts(ship.key());
             for (ShipAlertKind kind : showing) {
                 if (alerted.add(kind)) {
-                    run.beat(side + " alert: " + kind);
+                    // The alert panel shows it; chat need not repeat it every second (ADR-0094).
+                    run.quietBeat(side + " alert: " + kind);
                 }
             }
             // A condition alert lives exactly as long as its condition, so its clearing is news:
@@ -1334,7 +1335,7 @@ public final class CombatSteps {
                 if (!showing.contains(kind)) {
                     alerted.remove(kind);
                     if (kind.lifetimeTicks() == 0) {
-                        run.beat(side + " alert cleared: " + kind);
+                        run.quietBeat(side + " alert cleared: " + kind);
                     }
                 }
             }

@@ -9,6 +9,7 @@ import dev.voidcraft.client.sensor.ContactPlotLayout;
 import dev.voidcraft.contract.sensor.ScanProgressProjection;
 import dev.voidcraft.model.sensor.DisclosedField;
 import dev.voidcraft.model.sensor.DisclosedValue;
+import dev.voidcraft.model.sensor.IffRelation;
 import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.ScanTier;
 import java.util.ArrayList;
@@ -104,6 +105,11 @@ public final class ContactPlotPanel {
     static final String FACTS_KEY = "voidcraft.plot.facts";
     public static final String FACT_SEPARATOR_KEY = "voidcraft.plot.fact_separator";
     static final String FACTS_MORE_KEY = "voidcraft.plot.facts_more";
+    static final String COMPACT_ROW_KEY = "voidcraft.plot.row.compact";
+    static final String COMPACT_MORE_KEY = "voidcraft.plot.compact_more";
+
+    /** The widest a compact legend line may be (ADR-0094): a short line beside the plot, nothing under it. */
+    public static final int COMPACT_WIDTH = 150;
 
     private ContactPlotPanel() {
     }
@@ -190,6 +196,9 @@ public final class ContactPlotPanel {
         private final int[] pageStarts;
         private final int[] pageOf;
         private final Component[] pageLines;
+        private final Component[] compactRows;
+        private final boolean[] compactListed;
+        private final Component compactMore;
 
         private Prepared(
                 ContactPlot plot,
@@ -208,7 +217,10 @@ public final class ContactPlotPanel {
                 Component[][] facts,
                 int[] pageStarts,
                 int[] pageOf,
-                Component[] pageLines) {
+                Component[] pageLines,
+                Component[] compactRows,
+                boolean[] compactListed,
+                Component compactMore) {
             this.plot = plot;
             this.textAlternatives = textAlternatives;
             this.readouts = readouts;
@@ -226,6 +238,9 @@ public final class ContactPlotPanel {
             this.pageStarts = pageStarts;
             this.pageOf = pageOf;
             this.pageLines = pageLines;
+            this.compactRows = compactRows;
+            this.compactListed = compactListed;
+            this.compactMore = compactMore;
         }
 
         /**
@@ -394,6 +409,20 @@ public final class ContactPlotPanel {
         if (jam != null) {
             jam = fit.clip(jam, LEGEND_WIDTH);
         }
+        // ADR-0094's compact legend: one short line for each of the first few contacts in legend order.
+        Component[] compactRows = new Component[contacts.size()];
+        boolean[] compactListed = new boolean[contacts.size()];
+        for (int position = 0; position < order.length; position++) {
+            int index = order[position];
+            compactListed[index] = position < HudLayout.COMPACT_CONTACTS;
+            ContactPlot.Contact contact = contacts.get(index);
+            compactRows[index] = fit.clip(cued(Component.translatable(COMPACT_ROW_KEY, labels[index],
+                    relationWord(contact), rangeOf(contact), lockWord(trackFor(locks, contact))),
+                    ContactPlotLayout.stateOf(contact), config), COMPACT_WIDTH);
+        }
+        Component compactMore = order.length > HudLayout.COMPACT_CONTACTS
+                ? Component.translatable(COMPACT_MORE_KEY, order.length - HudLayout.COMPACT_CONTACTS)
+                : null;
         return new Prepared(plot, config.textAlternatives(), readouts, labels, labelWidths, order, rows, details,
                 Component.translatable(HEADING_KEY, contacts.size()),
                 Component.translatable(CAPTION_KEY),
@@ -403,7 +432,10 @@ public final class ContactPlotPanel {
                 facts,
                 pageStarts,
                 pageOf,
-                pageLines);
+                pageLines,
+                compactRows,
+                compactListed,
+                compactMore);
     }
 
     /**
@@ -478,6 +510,34 @@ public final class ContactPlotPanel {
             long tick,
             AccessibilityConfig config,
             int page) {
+        return render(surface, x, y, prepared, locks, tick, config, page, false);
+    }
+
+    /**
+     * Draws the plot and its legend, whole or compact (ADR-0094).
+     *
+     * @param surface what to draw on
+     * @param x the panel's left edge
+     * @param y the panel's top edge
+     * @param prepared the text, from {@link #prepare}
+     * @param locks the seat's own locks, the same tracker {@code prepared} was worded from
+     * @param tick the client tick
+     * @param config the viewer's accessibility settings
+     * @param page which legend page to show, when not compact
+     * @param compact true for the HUD's compact legend: one short line for each of the first
+     *     {@link HudLayout#COMPACT_CONTACTS} contacts, and how many more there are
+     * @return the height the panel used
+     */
+    public static int render(
+            Surface surface,
+            int x,
+            int y,
+            Prepared prepared,
+            LockTracker locks,
+            long tick,
+            AccessibilityConfig config,
+            int page,
+            boolean compact) {
         ContactPlot plot = prepared.plot;
         int centreX = x + MARGIN + RADIUS;
         int centreY = y + MARGIN + RADIUS;
@@ -491,13 +551,16 @@ public final class ContactPlotPanel {
             if (contact.drawn()) {
                 // Only the contacts on the legend page being read carry their label on the plot: a label
                 // then always matches a line beside it, and a crowded sky is not buried in names.
-                Component label = prepared.pageOf[index] == shownPage ? prepared.labels[index] : null;
+                boolean listed = compact ? prepared.compactListed[index] : prepared.pageOf[index] == shownPage;
+                Component label = listed ? prepared.labels[index] : null;
                 drawContact(surface, x, centreX, centreY, contact, label, prepared.labelWidths[index], locks, tick,
                         config);
             }
         }
         surface.text(prepared.caption, x + 2, y + PLOT_SIZE + 1, ConsolePalette.TEXT_UNIT);
-        int legendHeight = drawLegend(surface, x + LEGEND_X, y, prepared, config, shownPage);
+        int legendHeight = compact
+                ? drawCompactLegend(surface, x + LEGEND_X, y, prepared, config)
+                : drawLegend(surface, x + LEGEND_X, y, prepared, config, shownPage);
         return Math.max(PLOT_HEIGHT, legendHeight);
     }
 
@@ -628,6 +691,59 @@ public final class ContactPlotPanel {
         int px = centreX + ContactPlotLayout.offsetX(bearing, range, RADIUS);
         int py = centreY + ContactPlotLayout.offsetY(bearing, range, RADIUS);
         surface.fill(px, py, px + 1, py + 1, argb);
+    }
+
+    private static int drawCompactLegend(
+            Surface surface, int x, int y, Prepared prepared, AccessibilityConfig config) {
+        int line = 0;
+        surface.text(prepared.heading, x, y, ConsolePalette.TEXT_INFO);
+        line++;
+        ContactPlot plot = prepared.plot;
+        if (prepared.jam != null) {
+            int colour = ConsolePalette.stateArgb(ContactPlotLayout.jammingStateOf(plot.jamming().band()), config);
+            surface.text(prepared.jam, x, y + line * LINE, colour);
+            line++;
+        }
+        List<ContactPlot.Contact> contacts = plot.contacts();
+        if (contacts.isEmpty()) {
+            surface.text(prepared.empty, x, y + line * LINE, ConsolePalette.TEXT_UNIT);
+            return (line + 1) * LINE;
+        }
+        int listed = Math.min(prepared.order.length, HudLayout.COMPACT_CONTACTS);
+        for (int position = 0; position < listed; position++) {
+            int index = prepared.order[position];
+            surface.text(prepared.compactRows[index], x, y + line * LINE,
+                    ContactPlotLayout.colourOf(contacts.get(index), config));
+            line++;
+        }
+        if (prepared.compactMore != null) {
+            surface.text(prepared.compactMore, x, y + line * LINE, ConsolePalette.TEXT_UNIT);
+            line++;
+        }
+        return line * LINE;
+    }
+
+    /** A contact's disclosed relation as one word, or UNKNOWN when none is disclosed or it is off scale. */
+    private static Component relationWord(ContactPlot.Contact contact) {
+        ContactPlot.Identification identification = contact.identification();
+        Optional<IffRelation> relation = identification.relationBucket()
+                .flatMap(index -> IffRelation.of(new DisclosedValue.Bucket(index,
+                        identification.relationBucketCount())));
+        if (relation.isEmpty()) {
+            return Component.translatable("voidcraft.overlay.relation.unknown");
+        }
+        return Component.translatable(switch (relation.orElseThrow()) {
+            case HOSTILE -> "voidcraft.overlay.relation.hostile";
+            case SUSPECT -> "voidcraft.overlay.relation.suspect";
+            case NEUTRAL -> "voidcraft.overlay.relation.neutral";
+            case FRIENDLY -> "voidcraft.overlay.relation.friendly";
+        });
+    }
+
+    private static Component lockWord(LockTracker.Track track) {
+        return track == null
+                ? Component.translatable("voidcraft.plot.lock.none")
+                : Component.translatable(track.readout().stateKey());
     }
 
     private static int drawLegend(

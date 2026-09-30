@@ -144,6 +144,22 @@ public final class ScenarioRun {
     }
 
     /**
+     * Records a beat in the run's own record and the server log, but not in the player's chat: for
+     * news that comes and goes by the second, such as an alert raised and cleared, which the HUD's
+     * alert panel already shows and which buried the view in chat (ADR-0094). {@code scenario status}
+     * still lists it.
+     *
+     * @param text the beat
+     */
+    public void quietBeat(String text) {
+        beats.add(String.format(Locale.ROOT, "t+%.1fs %s", elapsedTicks() / 20.0, text));
+        if (beats.size() > MAX_BEATS) {
+            beats.remove(0);
+        }
+        LOGGER.info("[{}] {}", definition.title(), text);
+    }
+
+    /**
      * Records a detail in the server log only.
      *
      * @param text the detail

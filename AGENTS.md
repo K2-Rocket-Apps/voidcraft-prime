@@ -392,6 +392,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   and the escape pod. It passed live on 2026-09-28 (40/40).
   Reach for one when an issue says its acceptance is judged from screenshots — and read what each one
   says it does *not* prove.
+- The combat HUD is compact by default: the contact plot and one line for each of four contacts, drawn
+  no larger than at GUI scale 2 ([ADR-0094](docs/decisions/0094-a-compact-combat-hud.md)). The **Combat
+  HUD** key (H) cycles COMPACT, FULL (the whole paged legend) and OFF. Scenario alert beats go to
+  `scenario status` and the server log, not chat (`ScenarioRun.quietBeat`).
+  `verification/hud-cleanup/capture.sh` photographs all three at 1920×1080 and GUI scale 4 in
+  `scenario fleet ship endeavour 3`, and checks that no alert reaches chat.
 - `-Dvoidcraft.viewscreen.pass=off` turns the main viewscreen's hull-camera pass off — every panel shows
   its status field — so a frame-time problem can be put on the viewscreen or cleared of it by comparing two
   runs. The pass runs at a bounded, adaptive rate (at most one a frame, 20 a second near, 8 beyond 16 m,

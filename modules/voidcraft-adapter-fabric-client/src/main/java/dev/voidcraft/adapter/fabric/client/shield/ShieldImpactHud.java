@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.shield;
 
+import dev.voidcraft.adapter.fabric.client.sensor.HudLayout;
 import dev.voidcraft.client.shield.ShieldImpactEffects;
 import dev.voidcraft.model.shield.ShieldRegion;
 import java.util.Locale;
@@ -84,12 +85,15 @@ public final class ShieldImpactHud {
         Component status = Component.translatable(live.statusKey())
                 .append(Component.literal(" — "))
                 .append(Component.translatable(regionKey(live.region())));
+        // ADR-0094: the line at the size it has at GUI scale 2 at most, centred under the crosshair.
+        float factor = HudLayout.scale(client.getWindow().getGuiScale());
+        graphics.pose().scale(factor, factor, 1.0f);
         int textWidth = client.font.width(status);
         graphics.drawString(
                 client.font,
                 status,
-                (width - textWidth) / 2,
-                height / 2 + 18,
+                (int) ((width / factor - textWidth) / 2),
+                (int) ((height / 2 + 18) / factor),
                 live.colorArgb() | 0xFF000000,
                 true);
         graphics.pose().popPose();

@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.alert;
 
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.ConsoleScreens;
+import dev.voidcraft.adapter.fabric.client.sensor.HudLayout;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
 import dev.voidcraft.client.alert.ShipAlertBoard;
 import dev.voidcraft.client.alert.ShipAlertPresentation;
@@ -53,8 +54,14 @@ public final class ShipAlertHud {
         }
         ShipAlertPresentation.Frame frame =
                 PRESENTATION.frame(display.get(), AccessibilityHolder.get(), ShipAlertClientState.tick());
-        int width = Math.min(WIDTH, graphics.guiWidth() - 2 * MARGIN);
-        ShipAlertDrawing.draw(graphics, client.font, frame, graphics.guiWidth() - width - MARGIN, MARGIN, width,
-                true);
+        // ADR-0094: at the size it has at GUI scale 2 at most, anchored to the scaled screen's right edge.
+        float factor = HudLayout.push(graphics);
+        try {
+            int screenWidth = (int) Math.floor(graphics.guiWidth() / factor);
+            int width = Math.min(WIDTH, screenWidth - 2 * MARGIN);
+            ShipAlertDrawing.draw(graphics, client.font, frame, screenWidth - width - MARGIN, MARGIN, width, true);
+        } finally {
+            graphics.pose().popPose();
+        }
     }
 }
