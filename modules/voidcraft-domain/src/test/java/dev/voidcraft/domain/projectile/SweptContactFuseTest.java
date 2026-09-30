@@ -152,9 +152,9 @@ class SweptContactFuseTest {
     @Test
     @DisplayName("an unarmed round that meets another ship's hull stops there as a dud: no warhead, no pass-through")
     void anUnarmedRoundMeetingAHullIsADud() {
-        // Arms after 20 ticks; at 8 m/tick from x=0 it meets the hull on tick 13, long before it arms.
-        // Before ADR-0067 it skipped every contact test and flew straight through the hull.
-        spawn(1L, 8, 0.0, 20);
+        // Arms after 20 ticks or 24 m; at 8 m/tick from x=84 it meets the hull on tick 2, 16 m out,
+        // before either. Before ADR-0067 it skipped every contact test and flew straight through the hull.
+        spawn(1L, 8, 84.0, 20);
 
         List<ProjectileState> seen = new ArrayList<>();
         for (long tick = 1; tick <= 30; tick++) {
@@ -175,9 +175,24 @@ class SweptContactFuseTest {
     }
 
     @Test
+    @DisplayName("a round that has flown 24 m is armed before its delay runs: a near target takes a warhead, not a dud")
+    void aRoundArmsOnceItHasFlownClearOfItsTube() {
+        // Arms after 20 ticks or 24 m; at 8 m/tick from x=0 it meets the hull on tick 13, about 100 m
+        // out — armed by distance long before the delay, where it used to end as a dud.
+        spawn(1L, 8, 0.0, 20);
+
+        long detonatedAt = flyUntilImpact(30);
+
+        assertTrue(detonatedAt > 0, "the round detonated on the hull it met");
+        assertTrue(duds.isEmpty(), "armed by distance, it is not a dud");
+    }
+
+    @Test
     @DisplayName("an unarmed round leaving its own launcher's hull is not a dud: its own ship is never tested")
     void anUnarmedRoundLeavingItsOwnHullFliesOn() {
-        spawn(1L, 8, 0.0, 20, TARGET_SHIP);
+        // It crosses the whole of its own hull on its second tick, 16 m out, before it arms by distance
+        // (24 m) or by delay (20 ticks).
+        spawn(1L, 8, 87.0, 20, TARGET_SHIP);
 
         for (long tick = 1; tick <= 30; tick++) {
             tickAll(new TickStamp(tick));

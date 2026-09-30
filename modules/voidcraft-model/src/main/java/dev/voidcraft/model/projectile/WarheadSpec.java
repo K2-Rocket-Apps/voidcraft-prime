@@ -7,7 +7,8 @@ package dev.voidcraft.model.projectile;
  * @param fuseKind how detonation timing is decided
  * @param proximityRadiusMetres world-space trigger radius for a PROXIMITY fuse; unused otherwise
  * @param armDelayTicks ticks after launch before the fuse may trigger at all (prevents a
- *     just-launched torpedo detonating on its own launching ship)
+ *     just-launched torpedo detonating on its own launching ship), unless the round has already flown
+ *     {@link #CLEAR_ARM_METRES} ({@link #armed})
  */
 public record WarheadSpec(
         int energy, int blastRadiusCells, FuseKind fuseKind, int proximityRadiusMetres, int armDelayTicks) {
@@ -25,6 +26,27 @@ public record WarheadSpec(
         if (armDelayTicks < 0) {
             throw new IllegalArgumentException("armDelayTicks must not be negative, got " + armDelayTicks);
         }
+    }
+
+    /**
+     * How far a round flies before its fuse arms, whatever its delay: clear of its own tube and the
+     * hull around it. The delay alone was 20 ticks for a torpedo, about 150 m of flight, so every
+     * target nearer than that — a corvette laid on the USS Cosco's rim, the sandbox drone off the
+     * Endeavour's bow — took nothing but duds. The round's own ship is never tested while it is
+     * unarmed, so it leaves its tube cleanly either way.
+     */
+    public static final long CLEAR_ARM_METRES = 24;
+
+    /**
+     * Whether the fuse may trigger: once the delay has run, or once the round has flown
+     * {@link #CLEAR_ARM_METRES}, whichever comes first.
+     *
+     * @param elapsedTicks ticks since the round was launched
+     * @param travelledMetres metres it has flown
+     * @return true when the fuse is armed
+     */
+    public boolean armed(long elapsedTicks, long travelledMetres) {
+        return elapsedTicks >= armDelayTicks || travelledMetres >= CLEAR_ARM_METRES;
     }
 
     /** A torpedo: large warhead, contact fuse, arms slowly (it starts very close to its launching ship). */
