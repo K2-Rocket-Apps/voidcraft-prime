@@ -10,6 +10,8 @@
 #   DUEL_TIMEOUT  seconds before the run is abandoned (default 3600)
 #   DUEL_HEAP     the client JVM's -Xmx (default 7G)
 #   DUEL_DISPLAY  the Xvfb display (default :96)
+#   DUEL_COSCO_ENGAGES=0  leave the Cosco's guns cold (shows the Endeavour's hits on her shields)
+#   DUEL_SIDE=bow the Endeavour 160 m dead ahead of the Cosco's bow; only the Cosco engages
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -168,7 +170,14 @@ check("an Endeavour was spawned bow-on to her", bool(keys and cosco),
       f"Endeavour ship#{keys.group(1)}, Cosco ship#{cosco.group(1)}" if keys and cosco else "")
 ek, ck = (keys.group(1), cosco.group(1)) if keys and cosco else ("?", "?")
 engaged = re.findall(r"ENGAGE ALL ON under (\w+) rules ordered for ship#(\d+)", text)
-check("both were put on ENGAGE ALL, weapons free", {ek, ck} <= {s for _, s in engaged}, str(engaged))
+cosco_engages = os.environ.get("DUEL_COSCO_ENGAGES", "1") != "0"
+# DUEL_SIDE=bow: the Endeavour dead ahead of the Cosco's bow, built facing away; only the Cosco engages.
+bow = os.environ.get("DUEL_SIDE", "stern") == "bow"
+endeavour_engages = not bow
+fighters = ([("the Endeavour", ek, ck)] if endeavour_engages else []) + ([("the Cosco", ck, ek)] if cosco_engages else [])
+wanted = {ship for _, ship, _ in fighters}
+check("both were put on ENGAGE ALL, weapons free" if len(fighters) == 2 else fighters[0][0] + " was put on ENGAGE ALL",
+      wanted <= {s for _, s in engaged}, str(engaged))
 
 def combat(ship):
     blocks, current = [], None
@@ -183,7 +192,7 @@ def combat(ship):
             current.append(r)
     return blocks
 
-for name, ship, other in (("the Endeavour", ek, ck), ("the Cosco", ck, ek)):
+for name, ship, other in fighters:
     blocks = combat(ship)
     orbit = [b for b in blocks if any("helm: autopilot ORBIT" in l for l in b)]
     check(f"{name} flew ORBIT round her target", bool(orbit), orbit[-1][0][:120] if orbit else
@@ -200,15 +209,27 @@ def shield_hits(ship):
     hits = [int(m.group(1)) for r in replies for m in [re.search(r"(\d+) hits? taken", r)] if m and f"ship#{ship}" in r]
     return hits
 
-cosco_shields = [r for r in replies if re.search(r"USS Cosco shields:", r)]
-struck = [r for r in cosco_shields if re.search(r"\b[1-9]\d* hits? taken", r)]
-check("the Cosco's shields took the Endeavour's hits (N1)", bool(struck),
-      (struck or cosco_shields or ["no status reply"])[-1][:160])
+def last_hits(ship):
+    # `inspect shield <ship>` names the ship its last hit struck; "lastHit=none" until one does.
+    return [r for r in replies if re.search(r"shield: revision=\d+ lastHit=ShieldHitResult\[ship=ship#" + ship + "@", r)]
+
+if endeavour_engages:
+    struck = last_hits(ck)
+    check("the Cosco's shields took the Endeavour's hits (N1)", bool(struck),
+          (struck or [r for r in replies if r.startswith("shield: revision=")] or ["no shield reply"])[-1][:160])
+if cosco_engages:
+    answered = last_hits(ek)
+    check("the Cosco's forward fire struck the Endeavour, dead ahead of her bow" if bow
+          else "the Cosco's fire struck the Endeavour's shields", bool(answered),
+          (answered or ["no hit on her"])[-1][:160])
 conditions = [r for r in replies if re.search(r"condition|CRITICAL|CAUTION|NOMINAL", r)]
 gone = any("DUELTOUR beat endeavour-gone" in l for l in lines)
-damaged = any(re.search(r"CRITICAL|CAUTION|destroyed|breach", r) for r in conditions)
-check("the Endeavour was destroyed, or at least damaged", gone or damaged,
-      "gone: nothing left of her" if gone else (conditions[-1][:140] if conditions else "no condition reply"))
+# The last reply that says so: the `after` beat's condition line is the Cosco's own.
+hurt = [r for r in conditions if re.search(r"CRITICAL|CAUTION|destroyed|breach", r)]
+damaged = bool(hurt)
+if cosco_engages:
+    check("the Endeavour was destroyed, or at least damaged", gone or damaged,
+          "gone: nothing left of her" if gone else ((hurt or conditions or ["no condition reply"])[-1][:140]))
 frames = sorted(f for f in os.listdir(out) if f.endswith(".png"))
 check("the fight was photographed", len(frames) >= 5, f"{len(frames)} frames")
 video = os.path.join(out, "duel.mp4")

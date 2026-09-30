@@ -175,7 +175,9 @@ public final class DuelTour {
     private static final Pattern ENDEAVOUR_SPAWNED =
             Pattern.compile("\\[SPAWN\\] Endeavour spawned as ship#(\\d+) at cell\\((-?\\d+), (-?\\d+), (-?\\d+)\\)");
     /** Fifteen minutes of fight at most, in ten-second frames. */
-    private static final int MAX_FRAMES = 90;
+    private static final int MAX_FRAMES = 60;
+    /** {@code DUEL_SIDE=bow}: the Endeavour dead ahead of the Cosco's bow, and only the Cosco engages. */
+    private static final boolean BOW = "bow".equals(System.getenv("DUEL_SIDE"));
 
     private static long endeavourKey;
     private static Ship endeavour;
@@ -188,23 +190,32 @@ public final class DuelTour {
         add("settle", 200, () -> beat("built"));
         add("status", 60, () -> command(client, "voidcraftdev scenario status"));
         until("find", 20, 60, () -> find(client));
-        // The Endeavour, spawned north of her with her bow (+Z) on the Cosco: her search array sees 120 degrees
-        // either side of her bow, so one built facing away would never see the ship she is to fight.
+        // The Endeavour, spawned north of her, off her stern, with her bow (+Z) on the Cosco: her search array sees
+        // 120 degrees either side of her bow, so one built facing away would never see the ship she is to fight.
+        // DUEL_SIDE=bow spawns her 160 m off the Cosco's bow instead, dead ahead of her, where the owner saw the
+        // Cosco's forward weapons not fire. An Endeavour is always built bow +Z, so there she faces away and cannot
+        // see the Cosco: only the Cosco engages.
         add("spawn", 40, () -> {
             beat("spawn");
             int x = (int) Math.floor((coscoBox.minX() + coscoBox.maxX()) / 2);
             int y = (int) Math.floor(coscoBox.minY());
-            int z = (int) Math.floor(coscoBox.minZ()) - 160;
+            int z = BOW ? (int) Math.floor(coscoBox.maxZ()) + 160 : (int) Math.floor(coscoBox.minZ()) - 160;
             command(client, String.format(Locale.ROOT, "voidcraftdev ship spawn endeavour %d %d %d", x, y, z));
         });
         until("spawned", 20, 600, () -> spawned(client));
         add("vantage", 60, () -> follow(client));
         add("00-before", 2, () -> grab(client, "00-before"));
-        add("engage-endeavour", 20, () -> {
-            beat("engage");
-            command(client, "voidcraftdev engage " + endeavourKey + " on all");
-        });
-        add("engage-cosco", 20, () -> command(client, "voidcraftdev engage " + coscoKey + " on all"));
+        if (!BOW) {
+            add("engage-endeavour", 20, () -> {
+                beat("engage");
+                command(client, "voidcraftdev engage " + endeavourKey + " on all");
+            });
+        }
+        // DUEL_COSCO_ENGAGES=0 leaves the Cosco's guns cold: the run then shows what the Endeavour's own fire does
+        // to her shields (the owner's N1), which a Cosco that answers disarms her too soon to show.
+        if (!"0".equals(System.getenv("DUEL_COSCO_ENGAGES"))) {
+            add("engage-cosco", 20, () -> command(client, "voidcraftdev engage " + coscoKey + " on all"));
+        }
         until("fight", 200, MAX_FRAMES, () -> {
             frame++;
             follow(client);
@@ -216,11 +227,19 @@ public final class DuelTour {
                 command(client, "voidcraftdev inspect shield " + endeavourKey);
                 command(client, "voidcraftdev inspect condition " + endeavourKey);
                 command(client, "voidcraftdev scenario status");
+                // Why a ship on ORBIT is or is not moving: the Helm's demand down to what the body did.
+                command(client, "voidcraftdev inspect flight " + coscoKey);
+                command(client, "voidcraftdev inspect flight " + endeavourKey);
             }
             String name = String.format(Locale.ROOT, "fight-%02d", frame);
             grab(client, name);
             if (gone(client)) {
                 beat("endeavour-gone");
+                return true;
+            }
+            if (coscoStoodDown()) {
+                // Her sensors hold nothing her rules allow: the fight is over whatever is left of the Endeavour.
+                beat("cosco-stood-down");
                 return true;
             }
             return false;
@@ -265,6 +284,17 @@ public final class DuelTour {
     }
 
     /** Whether her client ship has gone: no longer among the ships round where she last was, three looks running. */
+    /** Whether the Cosco's last {@code inspect combat} said her engagement is over. */
+    private static boolean coscoStoodDown() {
+        String last = null;
+        for (String line : CHAT) {
+            if (line.startsWith("combat ship#" + coscoKey + ":")) {
+                last = line;
+            }
+        }
+        return last != null && last.contains(": COMPLETE under") && frame > 6;
+    }
+
     private static boolean gone(Minecraft client) {
         AABBdc box = endeavour.getWorldAABB();
         boolean present = false;

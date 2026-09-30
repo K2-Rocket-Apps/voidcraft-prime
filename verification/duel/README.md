@@ -12,9 +12,10 @@ is one the owner can type:
 4. Each ship flies ORBIT round the other and fires every energy mount at every hostile it holds. Torpedoes are
    salvoed on a good lock (ADR-0087, ADR-0093).
 5. The camera follows the Endeavour from behind and beside her, looking past her at the Cosco.
-   - It takes a frame every ten seconds.
-   - It sends `inspect combat`, `inspect shield`, `inspect condition` and `scenario status` every thirty.
-   - It stops when the Endeavour's ship is gone, or after fifteen minutes.
+   - It takes a frame every ten seconds or so (the client's pace), up to 60.
+   - Every third frame it sends `inspect combat`, `inspect shield`, `inspect condition`, `scenario status` and
+     `inspect flight` for both ships.
+   - It stops when the Endeavour's ship is gone, when the Cosco's engagement reads COMPLETE, or after 60 frames.
 
 It checks:
 
@@ -25,8 +26,19 @@ It checks:
   - she fired energy volleys;
   - she pressed torpedo salvos.
 - **Outcome:**
-  - the Cosco's shields took hits (the owner's N1);
+  - the Cosco's shields took hits (the owner's N1): `inspect shield` names a last hit on her;
+  - the Cosco's fire struck the Endeavour's shields;
   - the Endeavour was destroyed, or at least damaged.
+
+`DUEL_COSCO_ENGAGES=0` leaves the Cosco's guns cold. The run then shows only what the Endeavour's own fire does to
+the Cosco's shields, and skips the checks on the Cosco's fire.
+
+`DUEL_SIDE=bow` spawns the Endeavour 160 m dead ahead of the Cosco's bow instead of off her stern. That is the
+owner's report from her bridge: "with the Endeavour in the forward camera, my weapons don't fire in front".
+
+- An Endeavour is always built bow +Z, so there she faces away and cannot see the Cosco.
+- Only the Cosco engages.
+- Checked: the Cosco's forward fire strikes her.
 - **Evidence:** the fight was photographed and filmed.
 
 ```
@@ -35,4 +47,29 @@ verification/duel/capture.sh [out-dir]   # needs JDK 17, Xvfb, ffmpeg; 7 GB clie
 
 ## Last run
 
-Not run yet.
+2026-09-30, at `e7b24c1` (ADR-0095 D1–D8), with the harness as it is here except the `inspect flight` lines:
+**14/17**. The fight was filmed (13 min 51 s at 12 fps) and photographed (62 frames).
+
+What happened, from the server's own replies:
+
+- **The Cosco won in seconds.** The Endeavour was spawned 415 m from her and chose her as a target at tick 3505.
+  - Her first presses were refused `TARGET_UNAVAILABLE` while her lock formed.
+  - By tick 3645, seven seconds later, the Cosco's phasers had destroyed her only beam and her only launcher
+    (`0 energy mounts, 0 launchers`).
+  - By tick 3714 her sensors had lost the Cosco (`STALE`), and her engagement read COMPLETE.
+  - She fired 14 volleys and 3 torpedo salvos in that time. None reached the Cosco: her beam reaches 128 m.
+- **The Cosco's fire.** Each press answered `PHASER FIRED=17 NOT_BEARING=50 OWN_HULL=19 OUT_OF_RANGE=8`.
+  - Her fire collapsed every one of the Endeavour's shield faces to 0.
+  - It left the Endeavour CRITICAL with 226 causes, which settled at 210.
+- **The checks that failed:**
+  - **"The Endeavour flew ORBIT":** she was disarmed before she got the chance.
+  - **"The Endeavour targeted the other ship":** her only report that named a target came after her sensors had
+    already lost the Cosco.
+  - **"The Cosco's shields took the Endeavour's hits (N1)":** she never came within reach.
+- **The Cosco never moved.** Her autopilot read `ORBIT EN_ROUTE` at 415 m for twelve minutes. In process
+  (`CoscoDuelIntegrationTest`) she circles at 15–25 m/s. The `inspect flight` lines were added so the next run
+  shows where the live flight chain stops.
+- **The fight did not end.** The Cosco kept firing at a wreck her sensors still held, so the run stopped at 60
+  frames.
+
+`DUEL_COSCO_ENGAGES=0` is how the owner's N1, the Endeavour's hits on the Cosco's shields, is shown live.

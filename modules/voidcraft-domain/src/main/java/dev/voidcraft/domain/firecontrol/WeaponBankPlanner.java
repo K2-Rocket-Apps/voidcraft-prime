@@ -485,7 +485,28 @@ public final class WeaponBankPlanner {
                 ? strips(candidates)
                 : Map.of();
         Set<Candidate> planned = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        // ADR-0095 D9: every mount, and every whole strip, is tried in order of how squarely it faces the target,
+        // so the fan-out's traces go first to the mounts likeliest to have a clear line, not to whichever strip
+        // on the far side of a capital hull happens to hold the lowest slot. The answers are put back in slot
+        // order afterwards.
+        List<Integer> order = new ArrayList<>(candidates.size());
         for (int index = 0; index < candidates.size(); index++) {
+            order.add(index);
+        }
+        if (aim == AimMode.DESIGNATION && target.isPresent()) {
+            double[] facing = new double[candidates.size()];
+            for (int index = 0; index < candidates.size(); index++) {
+                Candidate each = candidates.get(index);
+                ModelVector toward = target.orElseThrow().pointFor(each).minus(each.muzzle());
+                facing[index] = toward.length() > 0.0 ? angleMilliDegrees(each.forward(), toward) : 0.0;
+            }
+            order.sort(java.util.Comparator.comparingDouble(index -> facing[index]));
+        }
+        Map<Candidate, Integer> slotOf = new IdentityHashMap<>();
+        for (int index = 0; index < candidates.size(); index++) {
+            slotOf.put(candidates.get(index), index);
+        }
+        for (int index : order) {
             Candidate candidate = candidates.get(index);
             if (planned.contains(candidate)) {
                 continue;
@@ -533,6 +554,8 @@ public final class WeaponBankPlanner {
             }
             shots.add(new Shot(candidate, direction));
         }
+        shots.sort(java.util.Comparator.comparingInt(shot -> slotOf.get(shot.candidate())));
+        refusals.sort(java.util.Comparator.comparingInt(refusal -> slotOf.get(refusal.candidate())));
         return new Plan(shots, refusals, traces);
     }
 

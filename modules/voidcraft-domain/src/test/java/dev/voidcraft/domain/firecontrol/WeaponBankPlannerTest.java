@@ -409,6 +409,37 @@ class WeaponBankPlannerTest {
                 CLEAR)));
     }
 
+    @Test
+    @DisplayName("ADR-0095 D9: the mounts facing the target most squarely are traced first; answers keep slot order")
+    void theMountsFacingTheTargetSquarelyAreTracedFirst() {
+        // More arrays than one press may trace, the first in slot order facing across the target and every
+        // one of those meeting its own hull; the last few face it squarely.
+        List<WeaponBankPlanner.Candidate> all = new ArrayList<>();
+        ModelVector across = new ModelVector(1, 0, 1);
+        for (int index = 0; index < WeaponBankPlanner.MAXIMUM_FAN_OUT; index++) {
+            all.add(phaserAt(new BlockCell(100 + 2 * index, 0, 0), across, true));
+        }
+        List<WeaponBankPlanner.Candidate> square = new ArrayList<>();
+        for (int index = 0; index < 3; index++) {
+            square.add(phaserAt(new BlockCell(100 + 2 * index, 10, 0), BOW, true));
+        }
+        all.addAll(square);
+        java.util.Set<WeaponBankPlanner.Candidate> blocked =
+                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        blocked.addAll(all.subList(0, WeaponBankPlanner.MAXIMUM_FAN_OUT));
+        WeaponBankPlanner.Plan plan = WeaponBankPlanner.plan(all,
+                Optional.of(new ModelPoint(150.5, 5.5, 2000.5)), AimMode.DESIGNATION,
+                (candidate, aim) -> blocked.contains(candidate) ? OwnHullLine.Verdict.OWN_HULL
+                        : OwnHullLine.Verdict.CLEAR);
+        assertEquals(square.stream().map(WeaponBankPlanner.Candidate::key).toList(), keys(plan),
+                "the squarely facing arrays fire, however late their slots");
+        assertEquals(WeaponBankPlanner.MAXIMUM_FAN_OUT, plan.traces());
+        assertEquals(3, plan.refusals().stream().filter(r -> r.reason() == FireRefusal.FAN_OUT_LIMIT).count(),
+                "the three worst-facing arrays are the ones held");
+        List<Integer> slots = plan.refusals().stream().map(r -> all.indexOf(r.candidate())).toList();
+        assertEquals(slots.stream().sorted().toList(), slots, "the answers are in slot order");
+    }
+
     // ------------------------------------------------------------------------------ fixture
 
     private static WeaponBankPlanner.Plan plan(

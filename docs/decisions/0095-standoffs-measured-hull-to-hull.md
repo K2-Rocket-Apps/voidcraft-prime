@@ -142,6 +142,15 @@ front". `CoscoForwardFireIntegrationTest` presses FIRE ALL BEARING from her brid
   where the ray leaves the firing ship's own extent. None of her blocks lies beyond it, so the answer is
   exact. A capital mount's walk costs her size along the ray, not its reach.
 
+### D9. The mounts facing the target most squarely are traced first
+
+A press traces at most `MAXIMUM_FAN_OUT` (96) lines. It used to trace mounts in slot order, so on a capital
+hull the budget could go to strips on her far side whose lines all meet her own hull, before the bow strips
+facing the target were tried. The planner now tries every mount, and every whole strip, in order of the angle
+between its facing and the line to the target. The answers are then put back in slot order, so readers see
+the same layout as before. `WeaponBankPlannerTest` holds 96 arrays facing across the target, all blocked,
+ahead of three facing it squarely: the three fire, and the three worst-facing arrays are the ones held.
+
 ## Consequences
 
 - **Measured in process.** In `CoscoDuelIntegrationTest`, under gravity and with both ships weighed and turned
