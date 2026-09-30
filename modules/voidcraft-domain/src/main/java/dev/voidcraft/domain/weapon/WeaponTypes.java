@@ -51,7 +51,7 @@ public final class WeaponTypes {
     /** The classes a spinal mount is built in (Issue #271): standard and capital; no light hull carries one. */
     public static final Set<ComponentGrade> SPINAL_GRADES = ComponentGrade.standardAndCapital();
 
-    /** The classes a phaser array is built in (Issue #272): all three, 30, 45 and 60 degrees of arc. */
+    /** The classes a phaser array is built in (Issue #272): all three, 60, 75 and 90 degrees of arc. */
     public static final Set<ComponentGrade> PHASER_ARRAY_GRADES = ComponentGrade.all();
 
     private WeaponTypes() {

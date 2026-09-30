@@ -90,8 +90,14 @@ final class LayoutExterior {
     }
 
     private boolean free(BlockCell cell) {
+        return free(cell, Set.of());
+    }
+
+    /** Whether a cell is free for a fitting, counting the cells in {@code own} as not in the way. */
+    private boolean free(BlockCell cell, Set<BlockCell> own) {
         for (BlockCell t : taken) {
-            if (Math.abs(t.x() - cell.x()) <= 1 && Math.abs(t.y() - cell.y()) <= 1 && Math.abs(t.z() - cell.z()) <= 1) {
+            if (!own.contains(t) && Math.abs(t.x() - cell.x()) <= 1 && Math.abs(t.y() - cell.y()) <= 1
+                    && Math.abs(t.z() - cell.z()) <= 1) {
                 return false;
             }
         }
@@ -130,6 +136,54 @@ final class LayoutExterior {
         taken.add(cell);
         fit.reserve(kind, label, cell, out, null, "exterior");
         return true;
+    }
+
+    /**
+     * A phaser strip (ADR-0090): the site, and up to {@value #STRIP_WING} more segments either side of
+     * it along {@code (tangentX, tangentZ)}, each the outermost skin cell there facing {@code out} with
+     * a clear ray. Neighbouring segments touch — a curved skin puts them a cell in or out, still
+     * adjacent — so the bank planner reads them as one strip and fires it from whichever segment bears
+     * best. A segment the skin or another fitting refuses shortens the strip; the site itself is
+     * placed exactly as {@link #site} places one.
+     *
+     * @return whether the strip's centre segment was placed
+     */
+    private boolean strip(CoscoLayout.ReservationKind kind, String label, BlockCell cell, BlockFacing out,
+            int tangentX, int tangentZ) {
+        if (!site(kind, label + "a", cell, out, true)) {
+            return false;
+        }
+        Set<BlockCell> own = new LinkedHashSet<>();
+        own.add(cell);
+        char segment = 'b';
+        for (int side : new int[] {1, -1}) {
+            BlockCell last = cell;
+            for (int step = 1; step <= STRIP_WING; step++) {
+                BlockCell probe = new BlockCell(last.x() + side * tangentX + out.stepX() * 3,
+                        last.y() + out.stepY() * 3, last.z() + side * tangentZ + out.stepZ() * 3);
+                BlockCell next = outermost(probe, out, 7);
+                if (next == null || Math.abs(next.x() - last.x()) > 1 || Math.abs(next.y() - last.y()) > 1
+                        || Math.abs(next.z() - last.z()) > 1 || !skinFacing(next, out) || !free(next, own)
+                        || !clearRay(next, out)) {
+                    break;
+                }
+                taken.add(next);
+                own.add(next);
+                fit.reserve(kind, label + segment++, next, out, null, "exterior");
+                last = next;
+            }
+        }
+        return true;
+    }
+
+    /** How many segments a phaser strip reaches either side of its site. */
+    static final int STRIP_WING = 1;
+
+    /** The strip tangent along a saucer ring at a bearing: the step, of -1, 0 or 1 per axis, nearest it. */
+    private static int[] ringTangent(double bearing) {
+        double tx = Math.cos(bearing);
+        double tz = -Math.sin(bearing);
+        return new int[] {(int) Math.round(tx), (int) Math.round(tz)};
     }
 
     // ------------------------------------------------------------------ airlocks
@@ -351,7 +405,9 @@ final class LayoutExterior {
             int x = (int) Math.floor(saucer.cx() + 0.72 * r * Math.sin(bearing));
             int z = (int) Math.floor(saucer.cz() + 0.72 * r * Math.cos(bearing));
             BlockCell top = outermost(new BlockCell(x, shape.bounds().max().y() + 2, z), BlockFacing.UP, 200);
-            if (site(CoscoLayout.ReservationKind.PHASER, "Dorsal phaser array " + (++n), top, BlockFacing.UP, true)) {
+            int[] along = ringTangent(bearing);
+            if (strip(CoscoLayout.ReservationKind.PHASER, "Dorsal phaser array " + (++n), top, BlockFacing.UP,
+                    along[0], along[1])) {
                 continue;
             }
             n--;
@@ -362,8 +418,9 @@ final class LayoutExterior {
             int x = (int) Math.floor(saucer.cx() + 0.72 * r * Math.sin(bearing));
             int z = (int) Math.floor(saucer.cz() + 0.72 * r * Math.cos(bearing));
             BlockCell bottom = outermost(new BlockCell(x, 1, z), BlockFacing.DOWN, 200);
-            if (site(CoscoLayout.ReservationKind.PHASER, "Ventral phaser array " + (n + 1), bottom, BlockFacing.DOWN,
-                    true)) {
+            int[] along = ringTangent(bearing);
+            if (strip(CoscoLayout.ReservationKind.PHASER, "Ventral phaser array " + (n + 1), bottom,
+                    BlockFacing.DOWN, along[0], along[1])) {
                 n++;
             }
         }
@@ -376,8 +433,8 @@ final class LayoutExterior {
         n = 0;
         for (int z = stern + 8; z < saucerAft; z += 14) {
             BlockCell top = outermost(new BlockCell(0, shape.bounds().max().y() + 2, z), BlockFacing.UP, 200);
-            if (site(CoscoLayout.ReservationKind.PHASER, "Secondary dorsal phaser " + (n + 1), top, BlockFacing.UP,
-                    true)) {
+            if (strip(CoscoLayout.ReservationKind.PHASER, "Secondary dorsal phaser " + (n + 1), top, BlockFacing.UP,
+                    0, 1)) {
                 n++;
             }
         }
@@ -401,7 +458,10 @@ final class LayoutExterior {
                 CoscoLayout.ReservationKind kind = (n % 2 == 0) ? CoscoLayout.ReservationKind.PHASER
                         : CoscoLayout.ReservationKind.POINT_DEFENSE;
                 String what = kind == CoscoLayout.ReservationKind.PHASER ? "phaser " : "point defense ";
-                if (site(kind, "Secondary flank " + what + (n + 1), side, out, true)) {
+                boolean placed = kind == CoscoLayout.ReservationKind.PHASER
+                        ? strip(kind, "Secondary flank " + what + (n + 1), side, out, 0, 1)
+                        : site(kind, "Secondary flank " + what + (n + 1), side, out, true);
+                if (placed) {
                     n++;
                 }
             }
@@ -427,8 +487,8 @@ final class LayoutExterior {
             for (int dy : new int[] {5, -3}) {
                 BlockCell aft = outermost(new BlockCell(x, (int) Math.round(hull.centreYAt(-1.0)) + dy, stern - 6),
                         BlockFacing.NORTH, 30);
-                if (n < 4 && site(CoscoLayout.ReservationKind.PHASER, "Stern phaser array " + (n + 1), aft,
-                        BlockFacing.NORTH, true)) {
+                if (n < 4 && strip(CoscoLayout.ReservationKind.PHASER, "Stern phaser array " + (n + 1), aft,
+                        BlockFacing.NORTH, 1, 0)) {
                     n++;
                 }
             }
@@ -442,8 +502,8 @@ final class LayoutExterior {
             for (int z = (int) Math.ceil(c.rearZ()) + 10; z < c.capStartZ() - 6; z += 24) {
                 int x = (int) Math.round(c.cx() + outboard.stepX() * (c.radius() + 4));
                 BlockCell out = outermost(new BlockCell(x, (int) Math.floor(c.cy()), z), outboard, 20);
-                site(CoscoLayout.ReservationKind.PHASER, side + " nacelle outboard phaser " + (++k), out, outboard,
-                        true);
+                strip(CoscoLayout.ReservationKind.PHASER, side + " nacelle outboard phaser " + (++k), out, outboard,
+                        0, 1);
                 BlockCell top = outermost(new BlockCell((int) Math.floor(c.cx()),
                         (int) Math.ceil(c.cy() + c.radius()) + 3, z + 12), BlockFacing.UP, 20);
                 site(CoscoLayout.ReservationKind.POINT_DEFENSE, side + " nacelle dorsal point defense " + k, top,
@@ -550,7 +610,10 @@ final class LayoutExterior {
             int x = (int) Math.floor(s.cx() + (s.radius() + 4) * Math.sin(bearing));
             int z = (int) Math.floor(s.cz() + (s.radius() + 4) * Math.cos(bearing));
             BlockCell rim = outermost(new BlockCell(x, y, z), out, 30);
-            if (site(kind, label + " " + (n + 1), rim, out, true)) {
+            boolean placed = kind == CoscoLayout.ReservationKind.PHASER
+                    ? strip(kind, label + " " + (n + 1), rim, out, out.stepZ() != 0 ? 1 : 0, out.stepX() != 0 ? 1 : 0)
+                    : site(kind, label + " " + (n + 1), rim, out, true);
+            if (placed) {
                 n++;
             }
         }

@@ -11,13 +11,13 @@ import org.junit.jupiter.api.Test;
 class PhaserArrayTuningTest {
 
     @Test
-    @DisplayName("a phaser array is built in all three classes, with 30, 45 and 60 degree half-arcs")
+    @DisplayName("a phaser array is built in all three classes, with 60, 75 and 90 degree half-arcs")
     void arcsByClass() {
-        assertEquals(30_000, WeaponTuning.forKind(WeaponKind.PHASER_ARRAY, ComponentGrade.LIGHT)
+        assertEquals(60_000, WeaponTuning.forKind(WeaponKind.PHASER_ARRAY, ComponentGrade.LIGHT)
                 .arcToleranceMilliDegrees());
-        assertEquals(45_000, WeaponTuning.forKind(WeaponKind.PHASER_ARRAY, ComponentGrade.STANDARD)
+        assertEquals(75_000, WeaponTuning.forKind(WeaponKind.PHASER_ARRAY, ComponentGrade.STANDARD)
                 .arcToleranceMilliDegrees());
-        assertEquals(60_000, WeaponTuning.forKind(WeaponKind.PHASER_ARRAY, ComponentGrade.CAPITAL)
+        assertEquals(90_000, WeaponTuning.forKind(WeaponKind.PHASER_ARRAY, ComponentGrade.CAPITAL)
                 .arcToleranceMilliDegrees());
         for (ComponentGrade grade : ComponentGrade.values()) {
             assertTrue(WeaponTuning.supports(WeaponKind.PHASER_ARRAY, grade), grade.name());

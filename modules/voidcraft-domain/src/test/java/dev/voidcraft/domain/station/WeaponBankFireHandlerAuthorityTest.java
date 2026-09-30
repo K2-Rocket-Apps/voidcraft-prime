@@ -277,9 +277,9 @@ class WeaponBankFireHandlerAuthorityTest {
     }
 
     @Test
-    @DisplayName("one envelope fans out to at most 64 mounts; the rest are held, not fired")
+    @DisplayName("one envelope fans out to at most MAXIMUM_FAN_OUT mounts; the rest are held, not fired")
     void fanOutIsBounded() {
-        for (int index = 0; index < 70; index++) {
+        for (int index = 0; index < WeaponBankPlanner.MAXIMUM_FAN_OUT + 6; index++) {
             readyPhaser(new BlockCell(index * 2, 5, 0), BOW);
         }
         seatAndLease(GUNNER_SESSION, GUNNER, tactical);

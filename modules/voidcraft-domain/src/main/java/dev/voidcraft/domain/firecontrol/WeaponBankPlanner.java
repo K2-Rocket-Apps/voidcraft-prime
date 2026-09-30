@@ -5,6 +5,7 @@ import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.firecontrol.AimMode;
+import dev.voidcraft.model.firecontrol.BankFamily;
 import dev.voidcraft.model.firecontrol.FireMount;
 import dev.voidcraft.model.firecontrol.FireRefusal;
 import dev.voidcraft.model.firecontrol.WeaponBank;
@@ -22,9 +23,13 @@ import dev.voidcraft.model.weapon.WeaponResult;
 import dev.voidcraft.model.weapon.WeaponState;
 import dev.voidcraft.model.weapon.WeaponTuning;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Decides which mounts one bank fire fires, and how each is aimed (Issue #272, ADR-0071).
@@ -51,6 +56,15 @@ import java.util.Optional;
  *       ({@code OWN HULL IN LINE}).</li>
  * </ol>
  *
+ * <p><b>Phaser strips</b> (ADR-0090). Phaser arrays whose cells touch — any of the 26 neighbouring
+ * cells — and that face the same way are one strip, as a strip of emitters along a hull is one array in
+ * a gunner's eyes. Under {@link AimMode#DESIGNATION} a strip fires once: from the segment nearest the
+ * target that is ready, bears and has a clear line, which is the part of the strip that can hit. The
+ * others hold their charge, so the next press fires the strip again from the next-best segment while
+ * the first cools. A strip none of whose segments can fire is refused once, for the reason that
+ * stopped the segment that came nearest to firing. Under {@link AimMode#BORESIGHT} every segment fires
+ * along its own facing, as any mount does.
+ *
  * <p>A phaser array or turret under {@link AimMode#DESIGNATION} is aimed along the line to the target;
  * a spinal mount always along its axis, which is what its zero arc means; a launcher along its facing,
  * its round steering to the named target from there. Under {@link AimMode#BORESIGHT} every mount fires
@@ -59,8 +73,11 @@ import java.util.Optional;
  */
 public final class WeaponBankPlanner {
 
-    /** The most mounts one bank-fire command fans out to, and so the most lines it traces. */
-    public static final int MAXIMUM_FAN_OUT = 64;
+    /**
+     * The most lines one bank-fire command traces, and so the most mounts it fires: enough for every
+     * strip and mount of a capital hull that bears on one target, with a strip's second try.
+     */
+    public static final int MAXIMUM_FAN_OUT = 96;
 
     /** How far off a tube's facing a target may lie and the tube still bear on it, in degrees. */
     public static final int TUBE_BEARING_DEGREES = 45;
@@ -194,7 +211,21 @@ public final class WeaponBankPlanner {
         List<Shot> shots = new ArrayList<>();
         List<Refusal> refusals = new ArrayList<>();
         int traces = 0;
-        for (Candidate candidate : candidates) {
+        Map<Integer, List<Candidate>> strips = aim == AimMode.DESIGNATION && target.isPresent()
+                ? strips(candidates)
+                : Map.of();
+        Set<Candidate> planned = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        for (int index = 0; index < candidates.size(); index++) {
+            Candidate candidate = candidates.get(index);
+            if (planned.contains(candidate)) {
+                continue;
+            }
+            List<Candidate> strip = strips.get(index);
+            if (strip != null) {
+                planned.addAll(strip);
+                traces = fireStrip(strip, target.orElseThrow(), line, traces, shots, refusals);
+                continue;
+            }
             if (candidate.blocked().isPresent()) {
                 refusals.add(new Refusal(candidate, candidate.blocked().orElseThrow()));
                 continue;
@@ -229,6 +260,149 @@ public final class WeaponBankPlanner {
             shots.add(new Shot(candidate, direction));
         }
         return new Plan(shots, refusals, traces);
+    }
+
+    /**
+     * Fires one strip at a target: its segments tried nearest the target first, the first that is
+     * ready, bears and has a clear line firing along the line to it.
+     *
+     * @return the traces spent so far, this strip's included
+     */
+    private static int fireStrip(List<Candidate> strip, ModelPoint target, LineOfFire line, int traces,
+            List<Shot> shots, List<Refusal> refusals) {
+        List<Candidate> nearestFirst = new ArrayList<>(strip);
+        nearestFirst.sort(java.util.Comparator.comparingDouble(segment -> target.minus(segment.muzzle()).length()));
+        // What stopped the segment that came nearest to firing: bearing but in its own hull's way, then
+        // bearing but not ready, then held by the fan-out, then not bearing at all.
+        FireRefusal why = null;
+        int rank = Integer.MAX_VALUE;
+        for (Candidate segment : nearestFirst) {
+            boolean bearing = bears(segment.muzzle(), segment.forward(), segment.arcMilliDegrees(), target);
+            if (!bearing) {
+                if (rank > 4) {
+                    rank = 4;
+                    why = FireRefusal.NOT_BEARING;
+                }
+                continue;
+            }
+            if (segment.blocked().isPresent()) {
+                if (rank > 2) {
+                    rank = 2;
+                    why = segment.blocked().orElseThrow();
+                }
+                continue;
+            }
+            if (traces >= MAXIMUM_FAN_OUT) {
+                if (rank > 3) {
+                    rank = 3;
+                    why = FireRefusal.FAN_OUT_LIMIT;
+                }
+                break;
+            }
+            traces++;
+            ModelVector toTarget = target.minus(segment.muzzle());
+            if (line.trace(segment, toTarget).clear()) {
+                shots.add(new Shot(segment, toTarget));
+                return traces;
+            }
+            if (rank > 1) {
+                rank = 1;
+                why = FireRefusal.OWN_HULL_IN_LINE;
+            }
+        }
+        refusals.add(new Refusal(nearestFirst.get(0), why == null ? FireRefusal.NOT_BEARING : why));
+        return traces;
+    }
+
+    /**
+     * The phaser strips among some candidates: phaser arrays whose cells touch, including across an
+     * edge or a corner, and that face the same way, as far as touching carries.
+     *
+     * @return each strip of two or more segments, its members in the order named, keyed by the index of
+     *     every member; a lone array is no strip and has no entry
+     */
+    static Map<Integer, List<Candidate>> strips(List<Candidate> candidates) {
+        int count = candidates.size();
+        int[] parent = new int[count];
+        Map<Long, Integer> byCell = new HashMap<>();
+        for (int index = 0; index < count; index++) {
+            parent[index] = index;
+            Candidate candidate = candidates.get(index);
+            if (candidate.bank().family() == BankFamily.PHASER) {
+                byCell.putIfAbsent(cellKey(candidate.muzzle(), 0, 0, 0), index);
+            }
+        }
+        if (byCell.size() < 2) {
+            return Map.of();
+        }
+        for (int index = 0; index < count; index++) {
+            Candidate candidate = candidates.get(index);
+            if (candidate.bank().family() != BankFamily.PHASER) {
+                continue;
+            }
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        if (dx == 0 && dy == 0 && dz == 0) {
+                            continue;
+                        }
+                        Integer other = byCell.get(cellKey(candidate.muzzle(), dx, dy, dz));
+                        if (other != null && other != index && sameFacing(candidate, candidates.get(other))) {
+                            union(parent, index, other);
+                        }
+                    }
+                }
+            }
+        }
+        Map<Integer, List<Candidate>> byRoot = new HashMap<>();
+        for (int index = 0; index < count; index++) {
+            if (candidates.get(index).bank().family() == BankFamily.PHASER) {
+                byRoot.computeIfAbsent(find(parent, index), root -> new ArrayList<>()).add(candidates.get(index));
+            }
+        }
+        Map<Integer, List<Candidate>> strips = new HashMap<>();
+        for (int index = 0; index < count; index++) {
+            if (candidates.get(index).bank().family() != BankFamily.PHASER) {
+                continue;
+            }
+            List<Candidate> members = byRoot.get(find(parent, index));
+            if (members.size() > 1) {
+                strips.put(index, members);
+            }
+        }
+        return strips;
+    }
+
+    private static boolean sameFacing(Candidate a, Candidate b) {
+        return a.forward().dot(b.forward()) >= 0.999 * a.forward().length() * b.forward().length();
+    }
+
+    private static long cellKey(ModelPoint point, int dx, int dy, int dz) {
+        long x = (long) Math.floor(point.x()) + dx + (1L << 20);
+        long y = (long) Math.floor(point.y()) + dy + (1L << 20);
+        long z = (long) Math.floor(point.z()) + dz + (1L << 20);
+        return (x & 0x1F_FFFFL) << 42 | (y & 0x1F_FFFFL) << 21 | (z & 0x1F_FFFFL);
+    }
+
+    private static int find(int[] parent, int index) {
+        int root = index;
+        while (parent[root] != root) {
+            root = parent[root];
+        }
+        while (parent[index] != root) {
+            int next = parent[index];
+            parent[index] = root;
+            index = next;
+        }
+        return root;
+    }
+
+    private static void union(int[] parent, int a, int b) {
+        int rootA = find(parent, a);
+        int rootB = find(parent, b);
+        if (rootA != rootB) {
+            parent[Math.max(rootA, rootB)] = Math.min(rootA, rootB);
+        }
     }
 
     /**

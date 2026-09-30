@@ -65,7 +65,7 @@ class WeaponBankPlannerTest {
     }
 
     @Test
-    @DisplayName("a phaser array bears within its class arc: 30, 45 and 60 degrees either side of its facing")
+    @DisplayName("a phaser array bears within its class arc: 60, 75 and 90 degrees either side of its facing")
     void arcsByClass() {
         for (ComponentGrade grade : ComponentGrade.values()) {
             int arc = WeaponTuning.forKind(WeaponKind.PHASER_ARRAY, grade).arcToleranceMilliDegrees() / 1000;
@@ -186,10 +186,66 @@ class WeaponBankPlannerTest {
     }
 
     @Test
-    @DisplayName("one command traces at most 64 lines; the mounts after that are held, in the order named")
+    @DisplayName("touching arrays facing one way are a strip: it fires once, from the segment nearest the target")
+    void aStripFiresOnceFromItsNearestSegment() {
+        WeaponBankPlanner.Candidate west = phaserAt(new BlockCell(-1, 0, 0), BOW, true);
+        WeaponBankPlanner.Candidate middle = phaserAt(new BlockCell(0, 0, 0), BOW, true);
+        WeaponBankPlanner.Candidate east = phaserAt(new BlockCell(1, 1, 0), BOW, true);
+        Optional<ModelPoint> eastward = Optional.of(new ModelPoint(60.5, 0.5, 80.5));
+        WeaponBankPlanner.Plan plan = plan(List.of(west, middle, east), eastward, AimMode.DESIGNATION);
+        assertEquals(List.of(east.key()), plan.shots().stream().map(shot -> shot.candidate().key()).toList(),
+                "one beam, from the segment nearest the target");
+        assertTrue(plan.refusals().isEmpty(), "the rest of the strip holds its charge; nothing is refused");
+        assertEquals(1, plan.traces());
+
+        // Its nearest segment's line meets the hull: the next segment along fires instead.
+        WeaponBankPlanner.Plan blocked = WeaponBankPlanner.plan(List.of(west, middle, east), eastward,
+                AimMode.DESIGNATION, (candidate, aim) -> candidate == east ? OwnHullLine.Verdict.OWN_HULL
+                        : OwnHullLine.Verdict.CLEAR);
+        assertEquals(List.of(middle.key()), blocked.shots().stream().map(shot -> shot.candidate().key()).toList());
+        assertEquals(2, blocked.traces());
+
+        // Nothing bears: the strip is refused once, not once a segment.
+        WeaponBankPlanner.Plan astern = plan(List.of(west, middle, east), targetAt(180), AimMode.DESIGNATION);
+        assertEquals(List.of(FireRefusal.NOT_BEARING), reasons(astern));
+    }
+
+    @Test
+    @DisplayName("a cooling segment is passed over, and a strip with none clear says why its best segment could not")
+    void aStripFiresFromWhicheverSegmentIsReady() {
+        WeaponTuning tuning = WeaponTuning.phaserArrayDefaults();
+        WeaponBankPlanner.Candidate cooling = phaserAt(new BlockCell(4, 0, 0), BOW,
+                new WeaponState(tuning.capacitorCapacity(), 0, 5, ThermalAlarmLevel.NOMINAL));
+        WeaponBankPlanner.Candidate ready = phaserAt(new BlockCell(3, 0, 0), BOW, true);
+        Optional<ModelPoint> ahead = Optional.of(new ModelPoint(40.5, 0.5, 80.5));
+        assertEquals(List.of(ready.key()), plan(List.of(ready, cooling), ahead, AimMode.DESIGNATION).shots().stream()
+                .map(shot -> shot.candidate().key()).toList(), "the cooling segment is nearer, the ready one fires");
+
+        WeaponBankPlanner.Plan walled = WeaponBankPlanner.plan(List.of(ready, cooling), ahead, AimMode.DESIGNATION,
+                (candidate, aim) -> OwnHullLine.Verdict.OWN_HULL);
+        assertEquals(List.of(FireRefusal.OWN_HULL_IN_LINE), reasons(walled));
+    }
+
+    @Test
+    @DisplayName("arrays facing different ways, or not touching, are separate strips; boresight fires every segment")
+    void stripsAreTouchingAndAlike() {
+        WeaponBankPlanner.Candidate bow = phaserAt(new BlockCell(10, 0, 0), BOW, true);
+        WeaponBankPlanner.Candidate dorsal = phaserAt(new BlockCell(11, 0, 0), new ModelVector(0, 1, 0), true);
+        WeaponBankPlanner.Candidate apart = phaserAt(new BlockCell(13, 0, 0), BOW, true);
+        assertTrue(WeaponBankPlanner.strips(List.of(bow, dorsal, apart)).isEmpty());
+        Optional<ModelPoint> high = Optional.of(new ModelPoint(11.5, 60.5, 60.5));
+        assertEquals(3, plan(List.of(bow, dorsal, apart), high, AimMode.DESIGNATION).shots().size());
+
+        WeaponBankPlanner.Candidate next = phaserAt(new BlockCell(14, 0, 0), BOW, true);
+        assertEquals(2, WeaponBankPlanner.strips(List.of(apart, next)).size(), "each member is keyed");
+        assertEquals(2, plan(List.of(apart, next), Optional.empty(), AimMode.BORESIGHT).shots().size());
+    }
+
+    @Test
+    @DisplayName("one command traces at most MAXIMUM_FAN_OUT lines; the mounts after that are held, in order")
     void fanOut() {
         List<WeaponBankPlanner.Candidate> many = new ArrayList<>();
-        for (int index = 0; index < 70; index++) {
+        for (int index = 0; index < WeaponBankPlanner.MAXIMUM_FAN_OUT + 6; index++) {
             many.add(new WeaponBankPlanner.Candidate(new ComponentKey(1000 + index), FireMount.WEAPON, index + 1,
                     new WeaponBank(BankFamily.PHASER, BankSector.BOW), new ModelPoint(index, 0, 0), BOW, 45_000,
                     128.0, Optional.empty()));
@@ -199,7 +255,8 @@ class WeaponBankPlannerTest {
         assertEquals(WeaponBankPlanner.MAXIMUM_FAN_OUT, plan.traces());
         assertEquals(6, plan.refusals().size());
         assertTrue(plan.refusals().stream().allMatch(refusal -> refusal.reason() == FireRefusal.FAN_OUT_LIMIT));
-        assertEquals(new ComponentKey(1064), plan.refusals().get(0).candidate().key());
+        assertEquals(new ComponentKey(1000 + WeaponBankPlanner.MAXIMUM_FAN_OUT),
+                plan.refusals().get(0).candidate().key());
     }
 
     // ------------------------------------------------------------------------------ fixture
@@ -229,6 +286,14 @@ class WeaponBankPlannerTest {
                 Optional.of(new WeaponExtension(WeaponTypes.PHASER_ARRAY, WeaponKind.PHASER_ARRAY, 500, charged)),
                 ComponentCause.FIXTURE, new TickStamp(tick++)).orElseThrow();
         return WeaponBankPlanner.weapon(record, WeaponBankIndex.bankOf(record).orElseThrow(), 1);
+    }
+
+    private WeaponBankPlanner.Candidate phaserAt(BlockCell cell, ModelVector facing, boolean ready) {
+        return phaserAt(cell, facing, ready(WeaponTuning.phaserArrayDefaults()));
+    }
+
+    private WeaponBankPlanner.Candidate phaserAt(BlockCell cell, ModelVector facing, WeaponState state) {
+        return weapon(WeaponTypes.PHASER_ARRAY, WeaponKind.PHASER_ARRAY, ComponentGrade.STANDARD, facing, state, cell);
     }
 
     private WeaponBankPlanner.Candidate weapon(
