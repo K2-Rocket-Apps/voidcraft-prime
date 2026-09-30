@@ -183,6 +183,7 @@ public final class DuelTour {
     private static Ship endeavour;
     private static int frame;
     private static int goneChecks;
+    private static boolean wentToSpawn;
 
     private static void script(Minecraft client) {
         add("sandbox", 40, () -> command(client, "voidcraftdev scenario sandbox ship cosco"));
@@ -270,6 +271,12 @@ public final class DuelTour {
         }
         if (cell == null) {
             return false;
+        }
+        if (!wentToSpawn) {
+            // A ship further off than the client's ship-load distance is never sent to it: off the Cosco's bow the
+            // Endeavour is built 800 m from where the harness stands, so go and look.
+            wentToSpawn = true;
+            tpFacing(client, cell[0] + 0.5, cell[1] + 30, cell[2] + 90, cell[0] + 0.5, cell[1], cell[2]);
         }
         for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
                 new AABBd(cell[0] - 80, cell[1] - 40, cell[2] - 80, cell[0] + 80, cell[1] + 60, cell[2] + 80))) {
