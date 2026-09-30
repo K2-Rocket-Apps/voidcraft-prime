@@ -119,6 +119,38 @@ public final class WeaponBankPlanner {
      * @param rangeMetres how far its line is traced
      * @param blocked why it cannot fire whatever the aim — offline or not ready — empty when it can
      */
+    /**
+     * Where to aim, and how far the target's hull may reach from there toward a mount (ADR-0095).
+     *
+     * @param point the target's believed position, in the firing ship's model space
+     * @param reachMetres how far its skin may lie nearer a mount than that point; infinite when nobody
+     *     measured it, and then every mount that bears is taken to reach
+     */
+    public record Aim(ModelPoint point, double reachMetres) {
+
+        public Aim {
+            Objects.requireNonNull(point, "point");
+            if (Double.isNaN(reachMetres) || reachMetres < 0.0) {
+                throw new IllegalArgumentException("reach must not be negative, got " + reachMetres);
+            }
+        }
+
+        /**
+         * A point whose hull nobody measured.
+         *
+         * @param point the point
+         * @return an aim every bearing mount reaches
+         */
+        public static Aim unmeasured(ModelPoint point) {
+            return new Aim(point, Double.POSITIVE_INFINITY);
+        }
+
+        /** Whether a mount's shot reaches the target's nearest skin. */
+        boolean reaches(Candidate candidate) {
+            return point.minus(candidate.muzzle()).length() - reachMetres <= candidate.rangeMetres();
+        }
+    }
+
     public record Candidate(
             ComponentKey key,
             FireMount mount,
@@ -203,6 +235,21 @@ public final class WeaponBankPlanner {
      */
     public static Plan plan(List<Candidate> candidates, Optional<ModelPoint> target, AimMode requested,
             LineOfFire line) {
+        return planAt(candidates, Objects.requireNonNull(target, "target").map(Aim::unmeasured), requested, line);
+    }
+
+    /**
+     * Plans one command at a target whose hull's reach is known (ADR-0095): a mount that bears but whose
+     * shot cannot reach the target's nearest skin is refused {@link FireRefusal#OUT_OF_RANGE}.
+     *
+     * @param candidates the mounts the command named, in the order they should be considered
+     * @param target the designation, ship-local, with its reach; empty when the seat has none
+     * @param requested how the command asked for the mounts to be aimed
+     * @param line the own-hull question
+     * @return the plan
+     */
+    public static Plan planAt(List<Candidate> candidates, Optional<Aim> target, AimMode requested,
+            LineOfFire line) {
         return plan(candidates, target, requested, line, 0);
     }
 
@@ -222,6 +269,20 @@ public final class WeaponBankPlanner {
      * @return the shots at every target together, and each unfired mount's refusal at the first target
      */
     public static Plan planAtEach(List<Candidate> candidates, List<ModelPoint> targets, LineOfFire line) {
+        Objects.requireNonNull(targets, "targets");
+        return planAtEachAim(candidates, targets.stream().map(Aim::unmeasured).toList(), line);
+    }
+
+    /**
+     * {@link #planAtEach} at targets whose hulls' reach is known (ADR-0095): a mount out of range of one target
+     * is free to fire at the next, as one that does not bear on it is.
+     *
+     * @param candidates the mounts a selector named, in slot order
+     * @param targets each target, ship-local, with its reach: the designation first
+     * @param line the own-hull trace
+     * @return the plan
+     */
+    public static Plan planAtEachAim(List<Candidate> candidates, List<Aim> targets, LineOfFire line) {
         Objects.requireNonNull(candidates, "candidates");
         Objects.requireNonNull(targets, "targets");
         Objects.requireNonNull(line, "line");
@@ -240,7 +301,8 @@ public final class WeaponBankPlanner {
         Set<Candidate> free = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
         for (Refusal refusal : first.refusals()) {
             Candidate candidate = refusal.candidate();
-            if (refusal.reason() != FireRefusal.NOT_BEARING || candidate.mount() != FireMount.WEAPON) {
+            if ((refusal.reason() != FireRefusal.NOT_BEARING && refusal.reason() != FireRefusal.OUT_OF_RANGE)
+                    || candidate.mount() != FireMount.WEAPON) {
                 continue;
             }
             List<Candidate> strip = strips.get(indexOf.get(candidate));
@@ -276,7 +338,7 @@ public final class WeaponBankPlanner {
         return new Plan(shots, refusals, traces);
     }
 
-    private static Plan plan(List<Candidate> candidates, Optional<ModelPoint> target, AimMode requested,
+    private static Plan plan(List<Candidate> candidates, Optional<Aim> target, AimMode requested,
             LineOfFire line, int tracesSoFar) {
         Objects.requireNonNull(candidates, "candidates");
         Objects.requireNonNull(target, "target");
@@ -314,10 +376,14 @@ public final class WeaponBankPlanner {
             }
             ModelVector direction = candidate.forward();
             if (aim == AimMode.DESIGNATION) {
-                ModelVector toTarget = target.orElseThrow().minus(candidate.muzzle());
-                ModelPoint aimPoint = target.orElseThrow();
+                ModelPoint aimPoint = target.orElseThrow().point();
+                ModelVector toTarget = aimPoint.minus(candidate.muzzle());
                 if (!bears(candidate.muzzle(), candidate.forward(), candidate.arcMilliDegrees(), aimPoint)) {
                     refusals.add(new Refusal(candidate, FireRefusal.NOT_BEARING));
+                    continue;
+                }
+                if (!candidate.guided() && !target.orElseThrow().reaches(candidate)) {
+                    refusals.add(new Refusal(candidate, FireRefusal.OUT_OF_RANGE));
                     continue;
                 }
                 // A turreted mount — a phaser array or a beam turret — is laid on the target; a spinal
@@ -346,22 +412,31 @@ public final class WeaponBankPlanner {
      *
      * @return the traces spent so far, this strip's included
      */
-    private static int fireStrip(List<Candidate> strip, ModelPoint target, LineOfFire line, int traces,
+    private static int fireStrip(List<Candidate> strip, Aim aimed, LineOfFire line, int traces,
             List<Shot> shots, List<Refusal> refusals) {
+        ModelPoint target = aimed.point();
         List<Candidate> nearestFirst = new ArrayList<>(strip);
         nearestFirst.sort(java.util.Comparator.comparingDouble(segment -> target.minus(segment.muzzle()).length()));
         // What stopped the segment that came nearest to firing: bearing but in its own hull's way, then
-        // bearing but not ready, then held by the fan-out, then not bearing at all.
+        // bearing but not ready, then held by the fan-out, then bearing but out of reach, then not bearing.
         FireRefusal why = null;
         int rank = Integer.MAX_VALUE;
         for (Candidate segment : nearestFirst) {
             boolean bearing = bears(segment.muzzle(), segment.forward(), segment.arcMilliDegrees(), target);
             if (!bearing) {
-                if (rank > 4) {
-                    rank = 4;
+                if (rank > 5) {
+                    rank = 5;
                     why = FireRefusal.NOT_BEARING;
                 }
                 continue;
+            }
+            if (!aimed.reaches(segment)) {
+                // Nearest first: every segment after this one is farther still.
+                if (rank > 4) {
+                    rank = 4;
+                    why = FireRefusal.OUT_OF_RANGE;
+                }
+                break;
             }
             if (segment.blocked().isPresent()) {
                 if (rank > 2) {

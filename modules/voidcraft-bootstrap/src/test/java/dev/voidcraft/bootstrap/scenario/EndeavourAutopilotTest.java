@@ -175,7 +175,7 @@ class EndeavourAutopilotTest {
             step = Math.atan2(Math.sin(step), Math.cos(step));
             swept += step;
             previous = angle;
-            worstRadiusError = Math.max(worstRadiusError, Math.abs(radiusFrom(flight, drone) - standoff));
+            worstRadiusError = Math.max(worstRadiusError, Math.abs(gapFrom(flight, drone) - standoff));
             speedSum += flight.speed();
             samples++;
         }
@@ -203,10 +203,23 @@ class EndeavourAutopilotTest {
         return Math.atan2(here.z() - c.z(), here.x() - c.x());
     }
 
-    private static double radiusFrom(Flight flight, ScenarioShip centre) {
-        WorldPoint c = flight.harness().world.frameOf(centre.key()).worldAnchor();
-        WorldPoint here = flight.position();
-        return Math.hypot(here.x() - c.x(), here.z() - c.z());
+    /**
+     * ADR-0095: the clear space between her box and the drone's across the horizontal, which is what ORBIT's
+     * standoff now holds; with no boxes, the distance between their anchors, as before.
+     */
+    private static double gapFrom(Flight flight, ScenarioShip centre) {
+        var hulls = flight.harness().navigableContacts;
+        var theirs = hulls.hullOf(centre.key());
+        var hers = hulls.hullOf(flight.endeavour().key());
+        WorldPoint c = theirs.map(dev.voidcraft.model.helm.HullBox::centre)
+                .orElse(flight.harness().world.frameOf(centre.key()).worldAnchor());
+        WorldPoint here = hers.map(dev.voidcraft.model.helm.HullBox::centre).orElse(flight.position());
+        dev.voidcraft.model.space.WorldVector away = new dev.voidcraft.model.space.WorldVector(
+                here.x() - c.x(), 0.0, here.z() - c.z());
+        double gap = away.length();
+        gap -= theirs.map(box -> box.reach(away)).orElse(0.0);
+        gap -= hers.map(box -> box.reach(away.scaled(-1.0))).orElse(0.0);
+        return gap;
     }
 
     /** Her blocks as point masses about their own centroid: the tensor Valkyrien Skies integrates. */

@@ -1,7 +1,9 @@
 package dev.voidcraft.domain.helm;
 
 import dev.voidcraft.model.helm.AutopilotTarget;
+import dev.voidcraft.model.helm.HullBox;
 import dev.voidcraft.model.helm.NavFix;
+import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Optional;
 
@@ -28,4 +30,15 @@ public interface AutopilotTargetFixes {
      * @return the fix, empty when that seat cannot navigate by that contact now
      */
     Optional<NavFix> fixOf(AutopilotTarget target, TickStamp now);
+
+    /**
+     * A ship's own hull box (ADR-0095): what a standoff is measured from on her side, as the fix's
+     * {@link NavFix#hull()} is on the target's. Her own shape is hers to know.
+     *
+     * @param ship the flying ship
+     * @return her box, empty when nothing measures it and her standoff is flown from her position
+     */
+    default Optional<HullBox> hullOf(ShipKey ship) {
+        return Optional.empty();
+    }
 }

@@ -335,6 +335,43 @@ class WeaponBankPlannerTest {
         return plan.shots().stream().map(shot -> shot.candidate().key()).toList();
     }
 
+    @Test
+    @DisplayName("ADR-0095: a mount that bears but cannot reach the target's nearest skin is refused OUT OF RANGE")
+    void aMountOutOfReachIsRefusedAndFreeForTheNextHostile() {
+        WeaponBankPlanner.Candidate lone = phaserAt(new BlockCell(40, 0, 0), BOW, true);
+        assertEquals(128.0, lone.rangeMetres(), 1e-9, "a standard array reaches 128 m");
+        ModelPoint far = new ModelPoint(40.5, 0.5, 200.5);
+        // A small hull 200 m off: its skin is 190 m off, beyond the array's reach.
+        WeaponBankPlanner.Plan beyond = WeaponBankPlanner.planAt(List.of(lone),
+                Optional.of(new WeaponBankPlanner.Aim(far, 10.0)), AimMode.DESIGNATION, CLEAR);
+        assertTrue(beyond.shots().isEmpty());
+        assertEquals(List.of(FireRefusal.OUT_OF_RANGE), reasons(beyond));
+        assertEquals(0, beyond.traces(), "no line is traced for a shot that could not reach");
+        // A capital hull whose centre is as far but whose skin reaches to within 128 m: it fires.
+        WeaponBankPlanner.Plan skin = WeaponBankPlanner.planAt(List.of(lone),
+                Optional.of(new WeaponBankPlanner.Aim(far, 80.0)), AimMode.DESIGNATION, CLEAR);
+        assertEquals(List.of(lone.key()), keys(skin));
+        // Unmeasured, as every caller before ADR-0095: it fires.
+        assertEquals(List.of(lone.key()), keys(plan(List.of(lone), Optional.of(far), AimMode.DESIGNATION)));
+
+        // A strip whose nearest segment is out of reach is refused once, OUT OF RANGE.
+        WeaponBankPlanner.Candidate west = phaserAt(new BlockCell(50, 0, 0), BOW, true);
+        WeaponBankPlanner.Candidate east = phaserAt(new BlockCell(51, 0, 0), BOW, true);
+        WeaponBankPlanner.Plan strip = WeaponBankPlanner.planAt(List.of(west, east),
+                Optional.of(new WeaponBankPlanner.Aim(new ModelPoint(51.5, 0.5, 300.5), 10.0)), AimMode.DESIGNATION,
+                CLEAR);
+        assertEquals(List.of(FireRefusal.OUT_OF_RANGE), reasons(strip));
+
+        // EVERY_HOSTILE: out of reach of the designation, it fires at the next hostile it reaches.
+        ModelPoint near = new ModelPoint(40.5, 0.5, 60.5);
+        WeaponBankPlanner.Plan each = WeaponBankPlanner.planAtEachAim(List.of(lone),
+                List.of(new WeaponBankPlanner.Aim(far, 10.0), new WeaponBankPlanner.Aim(near, 10.0)), CLEAR);
+        assertEquals(List.of(lone.key()), keys(each));
+        assertTrue(each.refusals().isEmpty(), reasons(each).toString());
+        assertEquals(0.0, WeaponBankPlanner.angleMilliDegrees(each.shots().get(0).aim(), near.minus(lone.muzzle())),
+                1.0, "laid on the hostile it reaches");
+    }
+
     // ------------------------------------------------------------------------------ fixture
 
     private static WeaponBankPlanner.Plan plan(

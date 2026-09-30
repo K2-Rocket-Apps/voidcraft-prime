@@ -76,6 +76,7 @@ import dev.voidcraft.model.weapon.WeaponTuning;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -457,11 +458,18 @@ public final class EngageAllAutomation implements LeaseYield {
                 autopilot.status(), autopilot.standoffMetres(),
                 running.orderedAutopilot == null ? "" : String.format(Locale.ROOT, ", ordered %s aspect %+.0f deg",
                         running.orderedAutopilot.mode(), running.orderedAutopilot.aspectDegrees())));
-        Optional<SalvoResult> salvo = ports.fireResults().salvoOf(running.tactical);
+        // Each family's own last press: one tick presses every energy family, and a single "last answer" was
+        // whichever came back last, never the phaser banks that carry a capital hull's fire.
+        StringBuilder answers = new StringBuilder();
+        running.pressed.forEach((family, sequence) -> {
+            answers.append(answers.length() == 0 ? "" : "; ").append(family).append(' ');
+            answers.append(ports.fireResults().salvoOf(running.tactical, sequence)
+                    .map(EngageAllAutomation::describe).orElse("seq " + sequence + " unanswered"));
+        });
         lines.add(String.format(Locale.ROOT, "  fire: %d energy volleys (%s) and %d torpedo salvo presses, %d"
-                + " presses answered that nothing could fire yet; last answer %s", running.firePresses,
+                + " presses answered that nothing could fire yet; last answers %s", running.firePresses,
                 running.energyFamilies.isEmpty() ? "no energy mount" : running.energyFamilies, running.salvoPresses,
-                running.quietRefusals, salvo.map(EngageAllAutomation::describe).orElse("none")));
+                running.quietRefusals, answers.length() == 0 ? "none" : answers));
         lines.add(String.format(Locale.ROOT, "  hostiles held %d; targets fought until the sensors lost them %d",
                 running.hostilesHeld, running.targetsEngaged));
         lines.add("  decisions (oldest first):");
@@ -804,10 +812,10 @@ public final class EngageAllAutomation implements LeaseYield {
             // holds (ADR-0093): the planner fires the mounts that bear on the target at it, the mounts that
             // bear on another hostile at that one, and answers for the rest.
             for (BankFamily family : engagement.energyFamilies) {
-                submit(engagement, engagement.tactical, engagement.tacticalStation,
+                engagement.pressed.put(family, submit(engagement, engagement.tactical, engagement.tacticalStation,
                         StationCommandKinds.WEAPON_REQUEST_BANK_FIRE, onShip(engagement),
                         new CommandPayload.BankFirePayload(new BankSelector.Family(family), AimMode.EVERY_HOSTILE),
-                        Purpose.FIRE, now);
+                        Purpose.FIRE, now));
             }
         }
         if (doctrine != null && doctrine.launchers() > 0 && now.tick() - engagement.lastSalvo >= SALVO_EVERY_TICKS
@@ -818,10 +826,10 @@ public final class EngageAllAutomation implements LeaseYield {
                     .filter(held -> held.deliveredQualityPermille() >= GOOD_LOCK_PERMILLE).isPresent()) {
                 engagement.lastSalvo = now.tick();
                 engagement.salvoPresses++;
-                submit(engagement, engagement.tactical, engagement.tacticalStation,
-                        StationCommandKinds.WEAPON_REQUEST_BANK_FIRE, onShip(engagement),
+                engagement.pressed.put(BankFamily.LAUNCHER, submit(engagement, engagement.tactical,
+                        engagement.tacticalStation, StationCommandKinds.WEAPON_REQUEST_BANK_FIRE, onShip(engagement),
                         new CommandPayload.BankFirePayload(new BankSelector.Family(BankFamily.LAUNCHER),
-                                AimMode.DESIGNATION), Purpose.SALVO, now);
+                                AimMode.DESIGNATION), Purpose.SALVO, now));
             }
         }
     }
@@ -914,7 +922,8 @@ public final class EngageAllAutomation implements LeaseYield {
 
     // -----------------------------------------------------------------
 
-    private void submit(Engagement engagement, SessionKey seat, StationId station, StationCommandKind kind,
+    /** @return the command's sequence */
+    private long submit(Engagement engagement, SessionKey seat, StationId station, StationCommandKind kind,
             CommandTarget target, CommandPayload payload, Purpose purpose, TickStamp now) {
         long sequence = engagement.nextSequence++;
         CommandAcknowledgement ack = ports.gateway().submit(new CommandEnvelope(
@@ -929,6 +938,7 @@ public final class EngageAllAutomation implements LeaseYield {
         } else {
             engagement.refused(purpose, ack, now);
         }
+        return sequence;
     }
 
     private static CommandTarget onShip(Engagement engagement) {
@@ -1018,6 +1028,8 @@ public final class EngageAllAutomation implements LeaseYield {
     private final class Engagement {
         final ShipHandle ship;
         final ActorKey actor;
+        /** Each bank family's last press, by its command's sequence, for {@code inspect combat}. */
+        final Map<BankFamily, Long> pressed = new EnumMap<>(BankFamily.class);
         final SessionKey tactical;
         final SessionKey helm;
         final StationId tacticalStation;

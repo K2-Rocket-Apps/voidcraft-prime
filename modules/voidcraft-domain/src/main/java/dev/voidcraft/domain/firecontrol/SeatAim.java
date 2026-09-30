@@ -155,8 +155,8 @@ public interface SeatAim {
                     return Optional.empty();
                 }
                 TargetSolution solution = selection.solution().orElseThrow();
-                return Optional.of(new Target(
-                        frame.orElseThrow().toModel(solution.aimPoint()), solution.target(), solution.contact()));
+                return Optional.of(new Target(frame.orElseThrow().toModel(solution.aimPoint()), solution.target(),
+                        solution.contact(), solution.sizeMetres() / 2.0));
             }
         };
     }
@@ -167,13 +167,34 @@ public interface SeatAim {
      * @param believedModel where the seat believes it is, in the firing ship's model space
      * @param ship the designated ship, server-side only, for a guided round's target
      * @param contact the seat's own token for it
+     * @param reachMetres how far its hull may reach from there toward a mount: half its disclosed size
+     *     (ADR-0095), so a mount is out of range only when its shot cannot reach the target's nearest skin
      */
-    record Target(ModelPoint believedModel, ShipKey ship, ContactToken contact) {
+    record Target(ModelPoint believedModel, ShipKey ship, ContactToken contact, double reachMetres) {
 
         public Target {
             Objects.requireNonNull(believedModel, "believedModel");
             Objects.requireNonNull(ship, "ship");
             Objects.requireNonNull(contact, "contact");
+            if (Double.isNaN(reachMetres) || reachMetres < 0.0) {
+                throw new IllegalArgumentException("reach must not be negative, got " + reachMetres);
+            }
+        }
+
+        /**
+         * A target whose size nobody measured: every mount that bears is taken to reach it.
+         *
+         * @param believedModel where the seat believes it is
+         * @param ship the designated ship
+         * @param contact the seat's own token for it
+         */
+        public Target(ModelPoint believedModel, ShipKey ship, ContactToken contact) {
+            this(believedModel, ship, contact, Double.POSITIVE_INFINITY);
+        }
+
+        /** @return the planner's aim at it */
+        public WeaponBankPlanner.Aim aim() {
+            return new WeaponBankPlanner.Aim(believedModel, reachMetres);
         }
     }
 }

@@ -193,6 +193,7 @@ public final class TargetSolutionService {
                 record.estimate().position(),
                 record.estimate().velocity(),
                 record.estimate().positionSigmaMetres(),
+                record.estimate().sizeMetres(),
                 new LockQuality(quality),
                 aim,
                 now);

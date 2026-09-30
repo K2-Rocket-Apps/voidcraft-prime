@@ -591,12 +591,15 @@ final class ScenarioHarness {
         SensorSuiteIndex sensorSuites = new SensorSuiteIndex(registry, SensorPowerPort.ofAllocation(allocation));
         iff = new IffAssessor(knowledge, lockRegistry, targetDesignations, Map::of, IffTuning.DEFAULTS);
         damage.addSubmitObserver(iff);
+        ShipDirectorySensorWorldView sensorWorld = new ShipDirectorySensorWorldView(world.directory(), world.state(),
+                new ShipEmissionSource(registry, shieldSnapshots), HullExtentSource.ofShields(shieldSnapshots, 32.0));
+        // ADR-0095, as the server wires it: standoffs are flown from box to box.
+        navigableContacts.useHulls(dev.voidcraft.domain.navigation.HullBoxes.ofShields(
+                shieldSnapshots, sensorWorld::frameOf));
         sensorSweep = new SensorSweep(
                 knowledge,
                 sensorSuites,
-                new ShipDirectorySensorWorldView(world.directory(), world.state(),
-                        new ShipEmissionSource(registry, shieldSnapshots),
-                        HullExtentSource.ofShields(shieldSnapshots, 32.0)),
+                sensorWorld,
                 PhysicalTruthAssembler.of(componentTruth, new ShieldTruthContributor(shieldSnapshots)),
                 componentTruth, discoveredSubsystems, spoofOverlay, SensorEnvironment.CLEAR,
                 SensorSweepBudget.DEFAULT, ScanThresholds.DEFAULT, EmissionTuning.DEFAULT, iff);

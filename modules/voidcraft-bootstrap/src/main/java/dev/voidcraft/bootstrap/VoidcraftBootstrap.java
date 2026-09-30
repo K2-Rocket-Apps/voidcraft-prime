@@ -910,6 +910,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         ships.state(),
                         new ShipEmissionSource(registry, shieldSnapshots),
                         HullExtentSource.ofShields(shieldSnapshots, NOMINAL_HULL_SIZE_METRES));
+        // ADR-0095: an autopilot's standoff is measured from box to box, the shield field box being the one
+        // Voidcraft fits to a hull; the Helm was built before the shield system and is handed the boxes now.
+        navigableContacts.useHulls(dev.voidcraft.domain.navigation.HullBoxes.ofShields(
+                shieldSnapshots, sensorWorld::frameOf));
         TargetDesignationRegistry targetDesignations = new TargetDesignationRegistry();
         LockRegistry lockRegistry = new LockRegistry(LockTuning.DEFAULT);
         // Issue #224: what each ship believes each contact to be, from how that contact has behaved

@@ -58,5 +58,11 @@ public enum FireRefusal {
      * One bank-fire command names more mounts than it may fan out to (ADR-0071's 64), and this one
      * was held back; it fires on the next press.
      */
-    FAN_OUT_LIMIT
+    FAN_OUT_LIMIT,
+    /**
+     * A bank fire's target bears, but lies farther from this mount than its shot reaches, even allowing for
+     * the target's hull reaching toward it (ADR-0095). Across a 523 m hull the strips on her far side bear on
+     * a ship off her beam and could never reach it; they no longer fire into empty space.
+     */
+    OUT_OF_RANGE
 }

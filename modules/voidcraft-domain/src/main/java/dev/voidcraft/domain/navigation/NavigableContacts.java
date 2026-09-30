@@ -5,7 +5,9 @@ import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.domain.sensor.KnowledgeLedger;
 import dev.voidcraft.domain.sensor.ObserverKnowledge;
 import dev.voidcraft.model.helm.AutopilotTarget;
+import dev.voidcraft.model.helm.HullBox;
 import dev.voidcraft.model.helm.NavFix;
+import dev.voidcraft.model.helm.WaypointGeometry;
 import dev.voidcraft.model.sensor.ContactToken;
 import dev.voidcraft.model.sensor.DisclosureMatrix;
 import dev.voidcraft.model.sensor.KnowledgeField;
@@ -51,6 +53,7 @@ public final class NavigableContacts implements AutopilotTargetFixes {
 
     private final KnowledgeLedger knowledge;
     private final NavTargetRegistry selections;
+    private HullBoxes hulls = HullBoxes.NONE;
 
     /**
      * @param knowledge the authoritative per-seat knowledge
@@ -212,8 +215,30 @@ public final class NavigableContacts implements AutopilotTargetFixes {
     @Override
     public Optional<NavFix> fixOf(AutopilotTarget target, TickStamp now) {
         Objects.requireNonNull(target, "target");
-        return resolve(target.observer(), target.contact())
-                .map(contact -> new NavFix(contact.estimate().position(), contact.estimate().velocity()));
+        return resolve(target.observer(), target.contact()).map(contact -> {
+            WorldPoint believed = contact.estimate().position();
+            // Her box as it is, carried to where the seat believes she is: its shape and attitude are what a
+            // seat that can navigate by her sees, and its position error is the estimate's own (ADR-0095).
+            Optional<HullBox> hull = hulls.hullOf(contact.target()).map(box -> box.movedBy(
+                    believed.minus(WaypointGeometry.shipPosition(box.axes()))));
+            return new NavFix(believed, contact.estimate().velocity(), hull);
+        });
+    }
+
+    @Override
+    public Optional<HullBox> hullOf(ShipKey ship) {
+        return hulls.hullOf(Objects.requireNonNull(ship, "ship"));
+    }
+
+    /**
+     * Wires where hulls are (ADR-0095). The ledger this is built on exists before the shield system does, so
+     * the composition root hands the boxes over once it has built them; until then every standoff is flown
+     * from a point.
+     *
+     * @param hulls the hull boxes
+     */
+    public void useHulls(HullBoxes hulls) {
+        this.hulls = Objects.requireNonNull(hulls, "hulls");
     }
 
     private Optional<ObserverKnowledge> seat(ObserverId observer, ShipKey ship, StationRole role) {

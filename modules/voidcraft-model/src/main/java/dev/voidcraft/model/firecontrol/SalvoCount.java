@@ -28,7 +28,9 @@ public enum SalvoCount {
     /** The command named more mounts than one press may fire; this one waits for the next press. */
     HELD,
     /** Nothing is designated for a mount that needs a target to fire. */
-    NO_TARGET;
+    NO_TARGET,
+    /** The target bears but lies beyond the mount's reach (ADR-0095). */
+    OUT_OF_RANGE;
 
     /**
      * The counter one refusal is tallied under.
@@ -45,6 +47,7 @@ public enum SalvoCount {
             case OWN_HULL_IN_LINE -> OWN_HULL;
             case FAN_OUT_LIMIT, RATE_LIMITED -> HELD;
             case NO_DESIGNATION, LOCK_REQUIRED -> NO_TARGET;
+            case OUT_OF_RANGE -> OUT_OF_RANGE;
             case INOPERATIVE, MOUNT_UNAVAILABLE, NO_MOUNT, REJECTED, SHIP_UNAVAILABLE, NOT_AT_CONSOLE,
                     NOT_PERMITTED -> OFFLINE;
         };

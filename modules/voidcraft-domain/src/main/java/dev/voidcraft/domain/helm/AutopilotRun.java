@@ -11,6 +11,7 @@ import dev.voidcraft.model.helm.AutopilotView;
 import dev.voidcraft.model.helm.FlightController;
 import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.helm.HelmThrottle;
+import dev.voidcraft.model.helm.HullBox;
 import dev.voidcraft.model.helm.NavFix;
 import dev.voidcraft.model.helm.WaypointGeometry;
 import dev.voidcraft.model.propulsion.PropulsionSolution;
@@ -122,6 +123,8 @@ final class AutopilotRun {
         WorldPoint here = WaypointGeometry.shipPosition(frame);
         AutopilotGuidance.Leg leg;
         boolean lost = false;
+        // ADR-0095: her own box, so a standoff is the clear space between two hulls rather than between two points.
+        Optional<HullBox> own = order.mode().needsTarget() ? fixes.hullOf(kinematics.ship().ship()) : Optional.empty();
         switch (order.mode()) {
             case HOLD -> {
                 if (holdPoint.isEmpty()) {
@@ -162,14 +165,13 @@ final class AutopilotRun {
                             frame, believed.position(), order.aspectDegrees()));
                     if (order.mode() == AutopilotMode.APPROACH) {
                         WorldPoint stand = arrivalPoint.orElseGet(
-                                () -> standoffPoint(frame, believed.position(), order.standoffMetres()));
+                                () -> standoffPoint(frame, believed, order.standoffMetres(), own));
                         leg = new AutopilotGuidance.Leg(stand, WorldVector.ZERO, face, false);
                     } else if (order.mode() == AutopilotMode.ORBIT) {
                         leg = orbitLeg(kinematics, believed, face,
-                                gains.stickLinearMetresPerSecondSquared() * throttle.fraction(), lastSolution);
+                                gains.stickLinearMetresPerSecondSquared() * throttle.fraction(), lastSolution, own);
                     } else {
-                        leg = new AutopilotGuidance.Leg(
-                                standoffPoint(frame, believed.position(), order.standoffMetres()),
+                        leg = new AutopilotGuidance.Leg(standoffPoint(frame, believed, order.standoffMetres(), own),
                                 believed.velocity(), face, false);
                     }
                 }
@@ -240,24 +242,37 @@ final class AutopilotRun {
      * she arrives on the circle already going round it and never stops. Which way round is chosen once, the
      * way she is already moving, so an order given mid-turn does not reverse her.
      *
+     * <p>ADR-0095: the circle is drawn round the target's hull box and kept the standoff clear of it, her own
+     * box included, so round a long hull it is a rounded oblong rather than a circle through her.
+     *
      * @param kinematics her physics view this tick
      * @param lateralAuthority the stick's full acceleration at the throttle, m/s²
      * @param lastSolution the allocator's last answer, for what her thrusters can pull toward the centre
+     * @param own her own hull box, when measured
      */
     private AutopilotGuidance.Leg orbitLeg(ShipKinematics kinematics, NavFix believed, Optional<WorldPoint> face,
-            double lateralAuthority, Optional<PropulsionSolution> lastSolution) {
+            double lateralAuthority, Optional<PropulsionSolution> lastSolution, Optional<HullBox> own) {
         ShipFrame frame = kinematics.frame();
         WorldVector velocity = kinematics.linearVelocityMetresPerSecond();
-        double radius = order.standoffMetres();
-        WorldPoint centre = believed.position();
+        WorldPoint here = WaypointGeometry.shipPosition(frame);
+        WorldPoint centre = believed.hull().map(HullBox::centre).orElse(believed.position());
         if (orbitHeight.isEmpty()) {
             // The circle is flown at the height she had when it engaged: a contact's believed height is the
             // coarsest thing a seat knows about it, and a circle at a guessed height flew her into the ground.
-            orbitHeight = OptionalDouble.of(WaypointGeometry.shipPosition(frame).y());
+            // ADR-0095: but never below a measured hull's believed position, which is what her weapons are
+            // laid on. Hover holds her level, and a turret laid within a few degrees of her bow cannot reach a
+            // capital hull's centre 85 m above her; level with it, it can. A target below her leaves her where
+            // she was.
+            double engaged = here.y();
+            orbitHeight = OptionalDouble.of(believed.hull().isPresent()
+                    ? Math.max(engaged, believed.position().y())
+                    : engaged);
         }
-        WorldPoint beside = standoffPoint(frame, centre, radius);
+        WorldVector ownOffset = own.map(box -> level(box.centre().minus(here))).orElse(WorldVector.ZERO);
+        WorldVector radial = horizontalUnit(frame, here.plus(ownOffset).minus(centre));
+        double radius = clearRadius(radial, order.standoffMetres(), believed.hull(), own);
+        WorldPoint beside = centre.plus(radial.scaled(radius)).plus(ownOffset.scaled(-1.0));
         WorldPoint onCircle = new WorldPoint(beside.x(), orbitHeight.getAsDouble(), beside.z());
-        WorldVector radial = beside.minus(centre).scaled(1.0 / radius);
         WorldVector tangent = new WorldVector(-radial.z(), 0.0, radial.x());
         if (orbitSense == 0) {
             WorldVector relative = velocity.minus(believed.velocity());
@@ -298,8 +313,51 @@ final class AutopilotRun {
      * a descending line would stop under its target rather than beside it.
      */
     static WorldPoint standoffPoint(ShipFrame frame, WorldPoint target, double standoffMetres) {
-        WorldVector away = WaypointGeometry.shipPosition(frame).minus(target);
-        WorldVector across = new WorldVector(away.x(), 0.0, away.z());
+        WorldVector across = horizontalUnit(frame, WaypointGeometry.shipPosition(frame).minus(target));
+        return target.plus(across.scaled(standoffMetres));
+    }
+
+    /**
+     * Where to stand off from a target measured hull to hull (ADR-0095): the standoff is the clear space
+     * between the target's box and hers along the horizontal line between them, so she stops that far off the
+     * USS Cosco's skin rather than that far from a point well inside it. With neither box it is
+     * {@link #standoffPoint(ShipFrame, WorldPoint, double)}.
+     *
+     * @param frame her frame
+     * @param target the believed target, with its box when measured
+     * @param standoffMetres the clear space wanted
+     * @param own her own box, when measured
+     * @return where her position should be
+     */
+    static WorldPoint standoffPoint(ShipFrame frame, NavFix target, double standoffMetres, Optional<HullBox> own) {
+        WorldPoint here = WaypointGeometry.shipPosition(frame);
+        WorldPoint centre = target.hull().map(HullBox::centre).orElse(target.position());
+        WorldVector ownOffset = own.map(box -> level(box.centre().minus(here))).orElse(WorldVector.ZERO);
+        WorldVector across = horizontalUnit(frame, here.plus(ownOffset).minus(centre));
+        double radius = clearRadius(across, standoffMetres, target.hull(), own);
+        return centre.plus(across.scaled(radius)).plus(ownOffset.scaled(-1.0));
+    }
+
+    /**
+     * How far apart two hulls' centres stand along a horizontal line for the standoff to lie clear between
+     * their boxes: the standoff, plus how far the target's box reaches toward her, plus how far hers reaches
+     * back toward it.
+     *
+     * @param away a unit horizontal direction from the target toward her
+     * @param standoffMetres the clear space wanted
+     * @param target the target's box, when measured
+     * @param own hers, when measured
+     * @return metres between the boxes' centres
+     */
+    static double clearRadius(WorldVector away, double standoffMetres, Optional<HullBox> target,
+            Optional<HullBox> own) {
+        return standoffMetres + target.map(box -> box.reach(away)).orElse(0.0)
+                + own.map(box -> box.reach(away.scaled(-1.0))).orElse(0.0);
+    }
+
+    /** The horizontal unit direction of {@code away}; straight above or below, astern of her own bow. */
+    private static WorldVector horizontalUnit(ShipFrame frame, WorldVector away) {
+        WorldVector across = level(away);
         double length = across.length();
         if (length < 1.0e-6) {
             // Straight above or below it: stand off astern of her own bow.
@@ -307,11 +365,14 @@ final class AutopilotRun {
             across = new WorldVector(-bow.x(), 0.0, -bow.z());
             length = across.length();
             if (length < 1.0e-6) {
-                across = new WorldVector(0.0, 0.0, -1.0);
-                length = 1.0;
+                return new WorldVector(0.0, 0.0, -1.0);
             }
         }
-        return target.plus(across.scaled(standoffMetres / length));
+        return across.scaled(1.0 / length);
+    }
+
+    private static WorldVector level(WorldVector vector) {
+        return new WorldVector(vector.x(), 0.0, vector.z());
     }
 
     /**

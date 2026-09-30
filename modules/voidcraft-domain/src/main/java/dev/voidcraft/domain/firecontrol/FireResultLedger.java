@@ -101,6 +101,9 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
     /** Ticks an accepted fire or launch may wait for P7 to resolve it. */
     static final long RESOLVE_TIMEOUT_TICKS = 4;
 
+    /** How many of a seat's salvos are kept by sequence: one tick's presses of every bank family, and more. */
+    static final int RECENT_SALVOS = 8;
+
     /** Ticks a submitted hit may wait for the damage pipeline's answer. */
     static final long DAMAGE_TIMEOUT_TICKS = 200;
 
@@ -271,7 +274,9 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
             return;
         }
         Seat seat = seats.get(ack.session());
-        if (seat != null && seat.salvo != null && seat.salvo.sequence == ack.sequence()) {
+        // Planned already, whether or not a later press from the same seat has been planned since: ENGAGE ALL
+        // presses each energy family in one tick, and the first press's answer must not replace the last's.
+        if (seat != null && seat.recent(ack.sequence()).isPresent()) {
             return;
         }
         refuseSalvo(ack.session(), ack.sequence(), Optional.empty(), refusalOf(ack.reason().orElseThrow()));
@@ -379,6 +384,18 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
         return held == null || held.salvo == null ? Optional.empty() : Optional.of(held.salvo.result());
     }
 
+    /**
+     * One of a seat's recent salvos by its command's sequence: what one press of several in a tick came to.
+     *
+     * @param seat the pressing seat
+     * @param sequence the press's sequence
+     * @return its salvo, empty once {@value #RECENT_SALVOS} newer ones have pushed it out
+     */
+    public Optional<SalvoResult> salvoOf(SessionKey seat, long sequence) {
+        Seat held = seats.get(Objects.requireNonNull(seat, "seat"));
+        return held == null ? Optional.empty() : held.recent(sequence).map(Salvo::result);
+    }
+
     @Override
     public void onBankFirePlanned(SessionKey session, long sequence, ShipKey ship, BankSelector selector,
             List<BankFireObserver.Planned> refusals, TickStamp tick) {
@@ -391,7 +408,7 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
                     : refused.refusal();
             salvo.add(refused.bank(), SalvoCount.of(reason));
         }
-        seatFor(session).salvo = salvo;
+        seatFor(session).hold(salvo);
         revision++;
     }
 
@@ -402,8 +419,8 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
     }
 
     private void refuseSalvo(SessionKey session, long sequence, Optional<BankSelector> selector, FireRefusal refusal) {
-        seatFor(session).salvo = new Salvo(sequence, Objects.requireNonNull(selector, "selector"),
-                Optional.of(Objects.requireNonNull(refusal, "refusal")));
+        seatFor(session).hold(new Salvo(sequence, Objects.requireNonNull(selector, "selector"),
+                Optional.of(Objects.requireNonNull(refusal, "refusal"))));
         revision++;
     }
 
@@ -449,9 +466,11 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
     /** The seat's salvo for one command, begun here if the planner did not begin it. */
     private Salvo salvoFor(SessionKey session, long sequence) {
         Seat seat = seatFor(session);
-        if (seat.salvo == null || seat.salvo.sequence != sequence) {
-            seat.salvo = new Salvo(sequence, Optional.empty(), Optional.empty());
+        Optional<Salvo> held = seat.recent(sequence);
+        if (held.isPresent()) {
+            return held.orElseThrow();
         }
+        seat.hold(new Salvo(sequence, Optional.empty(), Optional.empty()));
         return seat.salvo;
     }
 
@@ -877,7 +896,28 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
     /** One seat's shown results, newest last, and its last bank fire. */
     private static final class Seat {
         private final Deque<Entry> shown = new ArrayDeque<>();
+        /** The seat's last few salvos, newest last: a seat that presses several banks in one tick has each. */
+        private final Deque<Salvo> recent = new ArrayDeque<>();
         private Salvo salvo;
+
+        /** Makes a salvo the seat's current one, and keeps it among its recent ones. */
+        void hold(Salvo held) {
+            salvo = held;
+            recent.removeIf(each -> each.sequence == held.sequence);
+            recent.addLast(held);
+            while (recent.size() > RECENT_SALVOS) {
+                recent.removeFirst();
+            }
+        }
+
+        Optional<Salvo> recent(long sequence) {
+            for (Salvo each : recent) {
+                if (each.sequence == sequence) {
+                    return Optional.of(each);
+                }
+            }
+            return Optional.empty();
+        }
 
         boolean has(long sequence) {
             for (Entry entry : shown) {

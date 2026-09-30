@@ -106,6 +106,7 @@ class LockPayloadSecrecyTest {
                 new WorldPoint(0.0, 64.0, SECRET_AIM_NORTHING),
                 new WorldVector(0.0, 0.0, -31.0),
                 12.0,
+                40.0,
                 new LockQuality(700),
                 Optional.empty(),
                 new TickStamp(100L));

@@ -162,18 +162,19 @@ public final class WeaponBankFireHandler implements StationCommandHandler {
         WeaponBankPlanner.Plan plan;
         if (payload.aim() == AimMode.EVERY_HOSTILE) {
             // ADR-0093: the designation first, then the other hostiles this same seat's sensors hold.
-            List<ModelPoint> targets = new ArrayList<>();
+            List<WeaponBankPlanner.Aim> targets = new ArrayList<>();
             if (target.isPresent()) {
-                targets.add(target.orElseThrow().believedModel());
+                targets.add(target.orElseThrow().aim());
                 for (SeatAim.Target other : aim.hostiles(command.session(), ship, command.tick())) {
                     if (!other.ship().equals(target.orElseThrow().ship())) {
-                        targets.add(other.believedModel());
+                        targets.add(other.aim());
                     }
                 }
             }
-            plan = WeaponBankPlanner.planAtEach(candidates, targets, line);
+            plan = WeaponBankPlanner.planAtEachAim(candidates, targets, line);
         } else {
-            plan = WeaponBankPlanner.plan(candidates, target.map(SeatAim.Target::believedModel), payload.aim(), line);
+            // ADR-0095: a mount whose shot cannot reach the target's nearest skin is refused, not fired.
+            plan = WeaponBankPlanner.planAt(candidates, target.map(SeatAim.Target::aim), payload.aim(), line);
         }
         List<BankFireObserver.Planned> refusals = new ArrayList<>(plan.refusals().size());
         for (WeaponBankPlanner.Refusal refusal : plan.refusals()) {
