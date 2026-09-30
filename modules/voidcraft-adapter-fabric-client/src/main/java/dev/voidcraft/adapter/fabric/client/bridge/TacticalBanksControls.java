@@ -31,6 +31,7 @@ final class TacticalBanksControls {
     private final Button[] mountFire = new Button[TacticalBanksPanel.MOUNT_ROWS];
     private Button fireAllBearing;
     private Button torpedoSalvo;
+    private Button phasers;
     private Button pointDefenseAuto;
     private Button pointDefenseOff;
     private Button bankPageButton;
@@ -58,6 +59,9 @@ final class TacticalBanksControls {
         fireAllBearing = key(add, left, top, TacticalBanksPanel.fireAllBearingSlot(),
                 TacticalBanksPanel.BIG_BUTTON_HEIGHT, "voidcraft.tactical.banks.fire_all_bearing",
                 () -> OptionalInt.of(TacticalBankButtons.FIRE_ALL_BEARING), press);
+        phasers = key(add, left, top, TacticalBanksPanel.phasersSlot(),
+                TacticalBanksPanel.BIG_BUTTON_HEIGHT, "voidcraft.tactical.banks.phasers",
+                () -> OptionalInt.of(TacticalBankButtons.PHASERS), press);
         torpedoSalvo = key(add, left, top, TacticalBanksPanel.torpedoSalvoSlot(),
                 TacticalBanksPanel.BIG_BUTTON_HEIGHT, "voidcraft.tactical.banks.torpedo_salvo",
                 () -> OptionalInt.of(TacticalBankButtons.TORPEDO_SALVO), press);
@@ -116,6 +120,7 @@ final class TacticalBanksControls {
         shownMountPage = mountPage;
         command(fireAllBearing, page.fireAllBearing(), changed);
         command(torpedoSalvo, page.torpedoSalvo(), changed);
+        command(phasers, page.phasers(), changed);
         command(pointDefenseAuto, page.pointDefense(), changed);
         command(pointDefenseOff, page.pointDefense(), changed);
         for (int row = 0; row < bankFire.length; row++) {

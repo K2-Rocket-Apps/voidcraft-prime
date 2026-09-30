@@ -86,6 +86,7 @@ class TacticalButtonIdTest {
         ids.add(TacticalBankButtons.TORPEDO_SALVO);
         ids.add(TacticalBankButtons.POINT_DEFENSE_AUTO_ALL);
         ids.add(TacticalBankButtons.POINT_DEFENSE_OFF_ALL);
+        ids.add(TacticalBankButtons.PHASERS);
         return ids;
     }
 
@@ -99,7 +100,7 @@ class TacticalButtonIdTest {
             assertTrue(id != 0, "0 is no key");
             assertTrue(seen.add(id), id + " is sent by two keys");
         }
-        assertEquals(bankIds().size(), 64 + 16 + 24 + 4);
+        assertEquals(bankIds().size(), 64 + 16 + 24 + 5);
     }
 
     @Test
@@ -116,6 +117,8 @@ class TacticalButtonIdTest {
         assertEquals(-107, TacticalBankButtons.POINT_DEFENSE_AUTO_ALL);
         assertEquals(-108, TacticalBankButtons.POINT_DEFENSE_OFF_ALL);
         assertEquals(-108, TacticalBankButtons.LOWEST);
+        assertEquals(109, TacticalBankButtons.PHASERS, "the negative half is full; PHASERS sits below the viewer");
+        assertTrue(TacticalBankButtons.PHASERS < ViewerButtons.BASE);
         assertThrows(IllegalArgumentException.class, () -> TacticalBankButtons.weaponMount(65));
         assertThrows(IllegalArgumentException.class, () -> TacticalBankButtons.launcherMount(0));
     }
@@ -138,7 +141,10 @@ class TacticalButtonIdTest {
         }
         CommandPayload.BankFirePayload all = bankFire(TacticalBankButtons.FIRE_ALL_BEARING);
         assertEquals(BankSelector.ALL_BEARING, all.selector());
-        assertEquals(AimMode.DESIGNATION, all.aim(), "bearing means nothing without a target");
+        assertEquals(AimMode.DESIGNATION_OR_BORESIGHT, all.aim(), "at the lock, or ahead without one (ADR-0090)");
+        CommandPayload.BankFirePayload phasers = bankFire(TacticalBankButtons.PHASERS);
+        assertEquals(new BankSelector.Family(BankFamily.PHASER), phasers.selector());
+        assertEquals(AimMode.DESIGNATION_OR_BORESIGHT, phasers.aim());
         CommandPayload.BankFirePayload salvo = bankFire(TacticalBankButtons.TORPEDO_SALVO);
         assertEquals(new BankSelector.Family(BankFamily.LAUNCHER), salvo.selector());
         assertEquals(AimMode.DESIGNATION, salvo.aim());

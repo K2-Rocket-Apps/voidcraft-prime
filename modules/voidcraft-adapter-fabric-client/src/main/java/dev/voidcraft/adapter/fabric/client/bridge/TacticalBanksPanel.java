@@ -72,24 +72,29 @@ public final class TacticalBanksPanel {
 
     // --------------------------------------------------------------------------------- slots
 
-    /** @return FIRE ALL BEARING, first of the whole-ship keys */
+    /** @return FIRE ALL, first on the whole-ship row */
     public static TacticalConsolePanel.Slot fireAllBearingSlot() {
-        return new TacticalConsolePanel.Slot(BANKS_X, GLOBAL_Y, 100);
+        return new TacticalConsolePanel.Slot(BANKS_X, GLOBAL_Y, 64);
     }
 
-    /** @return TORPEDO SALVO, beside it */
+    /** @return PHASERS, beside it (ADR-0090) */
+    public static TacticalConsolePanel.Slot phasersSlot() {
+        return new TacticalConsolePanel.Slot(BANKS_X + 68, GLOBAL_Y, 64);
+    }
+
+    /** @return TORPEDOES, beside that */
     public static TacticalConsolePanel.Slot torpedoSalvoSlot() {
-        return new TacticalConsolePanel.Slot(BANKS_X + 104, GLOBAL_Y, 84);
+        return new TacticalConsolePanel.Slot(BANKS_X + 136, GLOBAL_Y, 68);
     }
 
     /** @return every point-defense mount to automatic */
     public static TacticalConsolePanel.Slot pointDefenseAutoSlot() {
-        return new TacticalConsolePanel.Slot(BANKS_X + 192, GLOBAL_Y, 52);
+        return new TacticalConsolePanel.Slot(BANKS_X + 208, GLOBAL_Y, 44);
     }
 
     /** @return every point-defense mount off */
     public static TacticalConsolePanel.Slot pointDefenseOffSlot() {
-        return new TacticalConsolePanel.Slot(BANKS_X + 248, GLOBAL_Y, BANKS_WIDTH - 248);
+        return new TacticalConsolePanel.Slot(BANKS_X + 256, GLOBAL_Y, BANKS_WIDTH - 256);
     }
 
     /**

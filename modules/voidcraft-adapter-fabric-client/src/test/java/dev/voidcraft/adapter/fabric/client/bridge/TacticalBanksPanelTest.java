@@ -107,7 +107,8 @@ class TacticalBanksPanelTest {
 
     private static List<TacticalConsolePanel.Slot> bigKeys() {
         List<TacticalConsolePanel.Slot> slots = new ArrayList<>(List.of(
-                TacticalBanksPanel.fireAllBearingSlot(), TacticalBanksPanel.torpedoSalvoSlot(),
+                TacticalBanksPanel.fireAllBearingSlot(), TacticalBanksPanel.phasersSlot(),
+                TacticalBanksPanel.torpedoSalvoSlot(),
                 TacticalBanksPanel.pointDefenseAutoSlot(), TacticalBanksPanel.pointDefenseOffSlot()));
         for (int row = 0; row < TacticalBanksPanel.BANK_ROWS; row++) {
             slots.add(TacticalBanksPanel.bankFireSlot(row));
@@ -180,6 +181,7 @@ class TacticalBanksPanelTest {
     void labelsFitTheirKeys() {
         List<String> misfits = new ArrayList<>();
         fit(TacticalBanksPanel.fireAllBearingSlot(), "voidcraft.tactical.banks.fire_all_bearing", misfits);
+        fit(TacticalBanksPanel.phasersSlot(), "voidcraft.tactical.banks.phasers", misfits);
         fit(TacticalBanksPanel.torpedoSalvoSlot(), "voidcraft.tactical.banks.torpedo_salvo", misfits);
         fit(TacticalBanksPanel.pointDefenseAutoSlot(), "voidcraft.tactical.banks.pd_auto_all", misfits);
         fit(TacticalBanksPanel.pointDefenseOffSlot(), "voidcraft.tactical.banks.pd_off_all", misfits);

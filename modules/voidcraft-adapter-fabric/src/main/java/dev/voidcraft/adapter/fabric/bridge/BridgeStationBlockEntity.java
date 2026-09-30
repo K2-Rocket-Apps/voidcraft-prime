@@ -300,8 +300,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     /** How many launcher slots have their own launch key: the readiness report's row ceiling. */
     public static final int TACTICAL_LAUNCHER_SLOTS = 8;
     /**
-     * Fire every weapon slot whose mount would fire now, one command per mount, button id 104. With
-     * none ready it fires them all, so each mount's own refusal reaches the console.
+     * FIRE ALL, button id 104: the same one bank-fire command as the Banks page's FIRE ALL
+     * ({@link TacticalBankButtons#FIRE_ALL_BEARING}, ADR-0090). With a target, every mount and tube
+     * that bears on it fires; with none, every energy mount along its facing. It used to submit one
+     * fire command per mount, so a capital hull's hundred mounts ran into the per-tick submission
+     * limit ("too many commands") and every phaser was aimed at the lock whether it bore or not.
      */
     public static final int BUTTON_TACTICAL_FIRE_ALL = 104;
 
@@ -1034,7 +1037,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (TacticalTractorButtons.keyOf(buttonId).isPresent()) {
             return handleTractorButton(gateway, session, handle, buttonId, now, player, serverLevel);
         }
-        Optional<CommandAcknowledgement> bank = handleBankButton(gateway, session, handle, buttonId, now);
+        Optional<CommandAcknowledgement> bank = handleBankButton(gateway, session, handle,
+                buttonId == BUTTON_TACTICAL_FIRE_ALL ? TacticalBankButtons.FIRE_ALL_BEARING : buttonId, now);
         if (bank.isPresent()) {
             return bank;
         }
@@ -1068,9 +1072,6 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         StationCommandKind kind;
         CommandTarget target;
         CommandPayload payload;
-        if (buttonId == BUTTON_TACTICAL_FIRE_ALL) {
-            return fireAll(gateway, session, handle, ship, source, now, player, serverLevel);
-        }
         int weaponSlot = weaponSlotOf(buttonId);
         int launcherSlot = launcherSlotOf(buttonId);
         switch (buttonId) {
@@ -1264,38 +1265,6 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                         session, NEXT_SEQUENCE.incrementAndGet(), submit.kind(), handle,
                         host.station().orElseThrow(), submit.target(), submit.payload()),
                 now));
-    }
-
-    /**
-     * Fire all: one fire command per weapon slot whose mount would fire now, or per slot when none
-     * would, so each mount's own refusal reaches the console. Each command is an ordinary press, and
-     * each is answered on its own.
-     */
-    private Optional<CommandAcknowledgement> fireAll(
-            StationGateway gateway, SessionKey session, ShipHandle handle, ShipKey ship, BridgeStatusSource source,
-            TickStamp now, Player player, ServerLevel serverLevel) {
-        java.util.List<Integer> slots = source.readyWeaponSlots(ship);
-        if (slots.isEmpty()) {
-            java.util.List<Integer> every = new java.util.ArrayList<>();
-            for (int slot = 1; slot <= TACTICAL_WEAPON_SLOTS
-                    && source.weaponMountComponentKey(ship, slot).isPresent(); slot++) {
-                every.add(slot);
-            }
-            slots = every.isEmpty() ? java.util.List.of(1) : every;
-        }
-        Optional<CommandAcknowledgement> last = Optional.empty();
-        for (int slot : slots) {
-            Optional<CommandAcknowledgement> ack = firePress(gateway, session, handle, ship, now, player,
-                    serverLevel, TacticalFirePresets.weaponFire(source, ship, slot));
-            if (ack.isPresent()) {
-                // Every answer but the last is reported here; handleButton reports the last.
-                if (last.isPresent()) {
-                    reportSubmitRefusal(last.orElseThrow(), ship, now);
-                }
-                last = ack;
-            }
-        }
-        return last;
     }
 
     /** A fire or launch press the pipeline's submit refused, reported to the seat's fire results. */

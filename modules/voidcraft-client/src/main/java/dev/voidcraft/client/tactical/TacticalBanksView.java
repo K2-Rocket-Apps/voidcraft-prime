@@ -19,8 +19,10 @@ import java.util.Objects;
  * @param banksEmpty what the bank table says when it has no rows: no report yet, or no banks
  * @param mounts the mount rows the readiness report carried, bearing ones first
  * @param omittedMounts mounts the report counted but did not carry
- * @param fireAllBearing the fire-all-bearing key
- * @param torpedoSalvo the torpedo-salvo key
+ * @param fireAllBearing the FIRE ALL key: everything that bears, tubes included, or with no target every
+ *     energy mount along its facing (ADR-0090)
+ * @param torpedoSalvo the TORPEDOES key
+ * @param phasers the PHASERS key: every phaser strip, at the target or along its facing
  * @param pointDefense the two whole-ship point-defense keys
  * @param salvo what the server made of the seat's last bank fire
  */
@@ -34,6 +36,7 @@ public record TacticalBanksView(
         int omittedMounts,
         Command fireAllBearing,
         Command torpedoSalvo,
+        Command phasers,
         Command pointDefense,
         TacticalReading salvo) {
 
@@ -45,6 +48,7 @@ public record TacticalBanksView(
         mounts = List.copyOf(Objects.requireNonNull(mounts, "mounts"));
         Objects.requireNonNull(fireAllBearing, "fireAllBearing");
         Objects.requireNonNull(torpedoSalvo, "torpedoSalvo");
+        Objects.requireNonNull(phasers, "phasers");
         Objects.requireNonNull(pointDefense, "pointDefense");
         Objects.requireNonNull(salvo, "salvo");
         if (target.isEmpty()) {

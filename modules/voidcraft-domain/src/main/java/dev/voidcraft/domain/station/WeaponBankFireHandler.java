@@ -17,6 +17,7 @@ import dev.voidcraft.domain.weapon.WeaponSystem;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.firecontrol.BankFamily;
 import dev.voidcraft.model.firecontrol.BankSelector;
 import dev.voidcraft.model.firecontrol.FireMount;
 import dev.voidcraft.model.firecontrol.FireRefusal;
@@ -202,7 +203,10 @@ public final class WeaponBankFireHandler implements StationCommandHandler {
         if (selector instanceof BankSelector.Mount mount) {
             return ArmamentSlots.keyOf(components, ship, mount.mount(), mount.slot()).map(List::of).orElse(List.of());
         }
-        return banks.energyMountsOf(ship);
+        // FIRE ALL: every energy mount, then every tube, so a press fires everything that bears (ADR-0090).
+        List<ComponentKey> all = new ArrayList<>(banks.energyMountsOf(ship));
+        all.addAll(banks.mountsOf(ship, BankFamily.LAUNCHER));
+        return all;
     }
 
     private List<WeaponBankPlanner.Candidate> candidates(ShipKey ship, List<ComponentKey> named) {

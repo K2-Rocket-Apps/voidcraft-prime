@@ -10,7 +10,11 @@ import java.util.Objects;
  */
 public sealed interface BankSelector {
 
-    /** Every energy-weapon mount on the ship; with {@link AimMode#DESIGNATION}, the ones bearing fire. */
+    /**
+     * Every mount on the ship, energy weapons and tubes alike; with {@link AimMode#DESIGNATION}, the
+     * ones bearing fire and the tubes bearing launch: FIRE ALL, everything that can hit the target in
+     * one press (ADR-0090).
+     */
     record AllBearing() implements BankSelector {
     }
 

@@ -28,15 +28,19 @@ import java.util.Optional;
  *       bank would be;</li>
  *   <li>{@code -65} to {@code -80}: launch from launcher slot {@code L1} to {@code L16} the same way;</li>
  *   <li>{@code -81} to {@code -104}: fire one of the 24 banks, by {@link WeaponBank#index()};</li>
- *   <li>{@code -105}: fire every energy mount bearing on the seat's target ({@code FIRE ALL BEARING});</li>
- *   <li>{@code -106}: launch every tube bearing on it ({@code TORPEDO SALVO});</li>
- *   <li>{@code -107} and {@code -108}: every point-defense mount to automatic, or off.</li>
+ *   <li>{@code -105}: fire every energy mount and launch every tube bearing on the seat's target
+ *       ({@code FIRE ALL}, ADR-0090);</li>
+ *   <li>{@code -106}: launch every tube bearing on it ({@code TORPEDOES});</li>
+ *   <li>{@code -107} and {@code -108}: every point-defense mount to automatic, or off;</li>
+ *   <li>{@code 109}: fire every phaser strip ({@code PHASERS}, ADR-0090). The byte's negative half is
+ *       full — the tractor keys hold {@code -109} to {@code -128} — so this key sits in the positive
+ *       half, clear of every role's ids and of the viewer's {@code 110} upward.</li>
  * </ul>
  *
- * <p>A per-bank and per-mount key asks for {@link AimMode#DESIGNATION_OR_BORESIGHT}: the server fires
- * at the seat's own designation when it holds one, and along the mounts' facings when it holds none.
- * The two all-bearing keys ask for {@link AimMode#DESIGNATION}: "bearing" means nothing without a
- * target, so with none they fire nothing and say so. Every envelope names the seat's own ship and
+ * <p>Every key but TORPEDOES asks for {@link AimMode#DESIGNATION_OR_BORESIGHT}: the server fires at the
+ * seat's own designation when it holds one — each mount that bears on it, each phaser strip from the
+ * segment that can hit — and along the mounts' facings when it holds none. TORPEDOES asks for
+ * {@link AimMode#DESIGNATION}: a round steers to a target, so with none it launches nothing and says so. Every envelope names the seat's own ship and
  * nothing else — no mount key, no cell, no point — so a key can ask only for what the seat could see
  * on its readiness report, and the bank-fire handler decides everything that follows.
  */
@@ -60,6 +64,8 @@ public final class TacticalBankButtons {
     public static final int POINT_DEFENSE_OFF_ALL = POINT_DEFENSE_AUTO_ALL - 1;
     /** The lowest id this class answers; everything from here to {@code -1} is a bank key. */
     public static final int LOWEST = POINT_DEFENSE_OFF_ALL;
+    /** Every phaser strip: at the seat's target when it has one, along their facings when not. */
+    public static final int PHASERS = 109;
 
     private TacticalBankButtons() {
     }
@@ -118,6 +124,9 @@ public final class TacticalBankButtons {
         if (buttonId == TORPEDO_SALVO) {
             return Optional.of(new BankSelector.Family(BankFamily.LAUNCHER));
         }
+        if (buttonId == PHASERS) {
+            return Optional.of(new BankSelector.Family(BankFamily.PHASER));
+        }
         return Optional.empty();
     }
 
@@ -141,9 +150,9 @@ public final class TacticalBankButtons {
                 new CommandPayload.BankFirePayload(selector, aimOf(selector))));
     }
 
-    /** "Bearing" needs a target; a bank or a single mount fires at one when there is one. */
+    /** A torpedo salvo needs a target to steer to; every other key fires at one when there is one. */
     private static AimMode aimOf(BankSelector selector) {
-        return selector instanceof BankSelector.AllBearing || selector instanceof BankSelector.Family
+        return selector instanceof BankSelector.Family family && family.family() == BankFamily.LAUNCHER
                 ? AimMode.DESIGNATION
                 : AimMode.DESIGNATION_OR_BORESIGHT;
     }

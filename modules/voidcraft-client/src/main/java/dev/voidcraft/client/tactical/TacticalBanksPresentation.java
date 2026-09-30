@@ -88,18 +88,26 @@ public final class TacticalBanksPresentation {
             ConsoleText noReport = ConsoleText.of("voidcraft.tactical.banks.no_report");
             TacticalBanksView.Command waiting = new TacticalBanksView.Command(false, noReport);
             return new TacticalBanksView(header, targetState, false, List.of(), noReport, List.of(), 0,
-                    waiting, waiting, waiting, answer);
+                    waiting, waiting, waiting, waiting, answer);
         }
         TacticalReadinessProjection report = readiness.get();
         List<TacticalBanksView.BankRow> banks = new ArrayList<>(report.banks().size());
         int energyReadyBearing = 0;
+        int energyReady = 0;
         int tubesReadyBearing = 0;
+        int phasersReadyBearing = 0;
+        int phasersReady = 0;
         for (BankReadiness bank : report.banks()) {
             banks.add(bankRow(bank, targetKnown));
             if (bank.bank().family() == BankFamily.LAUNCHER) {
                 tubesReadyBearing += bank.readyBearing();
             } else {
                 energyReadyBearing += bank.readyBearing();
+                energyReady += bank.ready();
+            }
+            if (bank.bank().family() == BankFamily.PHASER) {
+                phasersReadyBearing += bank.readyBearing();
+                phasersReady += bank.ready();
             }
         }
         List<TacticalBanksView.MountRow> mounts = new ArrayList<>();
@@ -131,10 +139,11 @@ public final class TacticalBanksPresentation {
         return new TacticalBanksView(header, targetState, targetKnown, banks,
                 ConsoleText.of("voidcraft.tactical.banks.none"), mounts,
                 report.omittedWeapons() + report.omittedLaunchers(),
-                allCommand(targetKnown, energyReadyBearing, "voidcraft.tactical.banks.fire_all_bearing.tooltip",
-                        "voidcraft.tactical.banks.fire_all_bearing.nothing"),
+                aimedOrAhead(targetKnown, energyReadyBearing + tubesReadyBearing, energyReady,
+                        "voidcraft.tactical.banks.fire_all_bearing"),
                 allCommand(targetKnown, tubesReadyBearing, "voidcraft.tactical.banks.torpedo_salvo.tooltip",
                         "voidcraft.tactical.banks.torpedo_salvo.nothing"),
+                aimedOrAhead(targetKnown, phasersReadyBearing, phasersReady, "voidcraft.tactical.banks.phasers"),
                 new TacticalBanksView.Command(!report.pointDefense().isEmpty() || report.omittedPointDefense() > 0,
                         ConsoleText.of(report.pointDefense().isEmpty() ? "voidcraft.tactical.banks.point_defense.none"
                                 : "voidcraft.tactical.banks.point_defense.all")),
@@ -224,6 +233,22 @@ public final class TacticalBanksPresentation {
             return word("voidcraft.tactical.banks.status.not_bearing", ConsoleState.WARNING);
         }
         return own;
+    }
+
+    /**
+     * A key that fires at the target when there is one and along the facings when there is not
+     * (ADR-0090): live with a target when something ready bears, and without one when something is ready.
+     */
+    private static TacticalBanksView.Command aimedOrAhead(
+            boolean targetKnown, int readyBearing, int ready, String key) {
+        if (targetKnown) {
+            return readyBearing == 0
+                    ? new TacticalBanksView.Command(false, ConsoleText.of(key + ".nothing"))
+                    : new TacticalBanksView.Command(true, ConsoleText.of(key + ".tooltip", readyBearing));
+        }
+        return ready == 0
+                ? new TacticalBanksView.Command(false, ConsoleText.of(key + ".none_ready"))
+                : new TacticalBanksView.Command(true, ConsoleText.of(key + ".ahead", ready));
     }
 
     private static TacticalBanksView.Command allCommand(
