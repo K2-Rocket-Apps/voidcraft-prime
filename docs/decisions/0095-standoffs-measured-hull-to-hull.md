@@ -14,6 +14,9 @@
     the standoff beyond her side and the Endeavour's own bow; off her bow, beyond her stem; it follows the
     target's heading; her own anchor is put where her box clears.
   - `CoscoDuelIntegrationTest` (`./gradlew capitalScenarioTest`): the owner's duel in process.
+  - `CoscoForwardFireIntegrationTest` (`./gradlew capitalScenarioTest`): FIRE ALL BEARING from her bridge
+    at a drone 90 m and the Endeavour 250 m dead ahead of her bow.
+  - `WeaponBankPlannerTest`: out of reach; laid on the hull a turret bears on.
 
 ## Context
 
@@ -106,6 +109,38 @@ fired its 192 m shot into empty space.
   does not bear on it is.
 - **Where it shows.** `FireRefusal.OUT_OF_RANGE` and `SalvoCount.OUT_OF_RANGE` are appended, so older ordinals
   keep their places on the wire. Tactical's Banks page and the fire-result channel read "OUT OF RANGE".
+
+### D7. A turret lays on the part of a hull it bears on
+
+`SeatAim` now carries the designated ship's believed hull box into the firing ship's model space
+(`WeaponBankPlanner.Box`). A mount is laid on the believed position whenever that bears and reaches, as
+every aim was before. When it does not, the mount is laid on the box instead:
+
+1. take the point of its bore level with the box's centre, no deeper than 90% of its reach;
+2. bring that point into the box;
+3. aim where the line to that point enters the box.
+
+A level Endeavour whose 5° turret cannot reach the Cosco's centre, 12° up, still lays on her stern where
+her bore meets it. A loose box round a small hull is never aimed at when the old aim works: that is what
+kept `EngageAllIntegrationTest`'s drones being taken apart.
+
+### D8. A capital mount reaches most of her own length
+
+The owner, aboard the Cosco with the Endeavour on the forward viewscreen, reported "my weapons don't fire in
+front". `CoscoForwardFireIntegrationTest` presses FIRE ALL BEARING from her bridge at ships dead ahead.
+
+- **Before.** With the Endeavour 250 m off her bow, nothing fired. Every forward phaser strip was OUT OF
+  RANGE: a capital array reached 192 m, and she is 523 m long.
+- **The change.** Capital turrets and phaser arrays now reach 480 m (`WeaponTuning.CAPITAL_REACH_CELLS`),
+  and a capital spinal mount 800 m. Standard and light mounts are unchanged.
+- **After.** Her four bow strips fire and hit.
+- **What still does not bear.** Her dorsal and ventral rings face up and down, and a ship dead ahead lies on
+  the edge of their 90° half-arc. A 100° arc was measured: the ventral and dorsal strips then bear but meet
+  her own hull, and their traces used up the press's fan-out, so fewer bow mounts fired at the drone. The
+  arc stays 90° until the planner traces the mounts facing the target most squarely first.
+- **What the longer reach costs.** Nothing more for the own-hull walk (`WeaponRaycast.trace`), which now ends
+  where the ray leaves the firing ship's own extent. None of her blocks lies beyond it, so the answer is
+  exact. A capital mount's walk costs her size along the ray, not its reach.
 
 ## Consequences
 

@@ -1105,7 +1105,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0071: a phaser array, and every mount a bank fire names, is aimed on the server at the
         // pressing seat's own designation, never at anything a client sent.
         dev.voidcraft.domain.firecontrol.SeatAim seatAim = dev.voidcraft.domain.firecontrol.SeatAim.of(
-                ObserverDirectory.ofLedger(knowledge), targetDesignations, targetSolutions, ships.state());
+                ObserverDirectory.ofLedger(knowledge), targetDesignations, targetSolutions, ships.state(),
+                // ADR-0095 D7: a mount lays on the part of a designated hull nearest its bore.
+                dev.voidcraft.domain.navigation.HullBoxes.ofShields(shieldSnapshots, sensorWorld::frameOf));
         stationBus.register(new WeaponFireHandler(registry, weapons, fireResultLedger, seatAim));
         // ADR-0071: every ship's weapon banks, kept by the registry's own commit events, so a bank fire
         // and the readiness report never walk a hull's components to find the port phasers.

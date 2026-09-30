@@ -59,6 +59,18 @@ public record WeaponTuning(
     }
 
     /**
+     * How far a capital turret or phaser array reaches, in cells (ADR-0095 D8). It was 192, a standard mount's
+     * reach and a half, and a capital hull is 523 m long: a ship 250 m off the USS Cosco's bow was out of reach
+     * of every energy mount she has, and the owner, aboard her with the Endeavour on the forward viewscreen,
+     * saw her fire nothing. A capital mount now reaches most of her own length, so her bow arrays reach past
+     * her bow wherever she is fought from.
+     */
+    public static final int CAPITAL_REACH_CELLS = 480;
+
+    /** How far a capital spinal mount reaches, in cells (ADR-0095 D8): a spinal mount outreaches her arrays. */
+    public static final int CAPITAL_SPINAL_REACH_CELLS = 800;
+
+    /**
      * A turreted beam weapon: fast cycle, a narrow but nonzero aim tolerance. Heat per shot
      * (40) outpaces passive cooling over one cooldown (20 ticks at 1/tick = 20), so firing at
      * the maximum legal cadence accumulates heat cycle over cycle: it reaches WARNING within a
@@ -125,7 +137,8 @@ public record WeaponTuning(
 
     /**
      * A capital phaser array (Issue #272): two and a half times the standard array's capacitor,
-     * charge and shot, on a longer cycle and reach, with a 90-degree half-arc: the whole half-space
+     * charge and shot, on a longer cycle and a capital hull's reach ({@link #CAPITAL_REACH_CELLS}), with a
+     * 90-degree half-arc: the whole half-space
      * its face looks into, so a strip of them round a capital hull bears on a ship on any side, and the
      * own-hull interlock decides which part of the strip has the clear line (ADR-0090). Heat scales with the
      * shot as the capital turret's does — 70 a shot against three a tick over a 28-tick cycle — with
@@ -134,7 +147,8 @@ public record WeaponTuning(
      * @return the capital phaser array tuning
      */
     public static WeaponTuning capitalPhaserArray() {
-        return new WeaponTuning(WeaponKind.PHASER_ARRAY, 2000, 400, 500, 28, 70, 3, 150, 240, 330, 192, 90_000, 4);
+        return new WeaponTuning(WeaponKind.PHASER_ARRAY, 2000, 400, 500, 28, 70, 3, 150, 240, 330,
+                CAPITAL_REACH_CELLS, 90_000, 4);
     }
 
     /**
@@ -150,7 +164,8 @@ public record WeaponTuning(
 
     /**
      * A capital beam turret (Issue #271): two and a half times the standard turret's capacitor,
-     * charge rate and shot, a slower cycle, a longer reach and a wider aim tolerance. Its heat
+     * charge rate and shot, a slower cycle, a capital hull's reach ({@link #CAPITAL_REACH_CELLS}) and a wider
+     * aim tolerance. Its heat
      * scales with the shot — 80 per shot against 3 per tick of cooling over a 24-tick cycle
      * accumulates 8 a cycle, the same slow climb to WARNING the standard turret has — and its
      * thresholds scale with the heat, three times the standard's.
@@ -158,11 +173,13 @@ public record WeaponTuning(
      * @return the capital beam tuning
      */
     public static WeaponTuning capitalBeam() {
-        return new WeaponTuning(WeaponKind.BEAM, 2500, 500, 625, 24, 80, 3, 150, 240, 330, 192, 8000, 4);
+        return new WeaponTuning(WeaponKind.BEAM, 2500, 500, 625, 24, 80, 3, 150, 240, 330, CAPITAL_REACH_CELLS, 8000,
+                4);
     }
 
     /**
-     * A capital spinal mount (Issue #271): a triple-strength shot on a longer cycle and reach.
+     * A capital spinal mount (Issue #271): a triple-strength shot on a longer cycle, reaching
+     * {@link #CAPITAL_SPINAL_REACH_CELLS}.
      *
      * <p>Issue #271 proposed the shot, cycle, heat, cooling and range; the thresholds are this
      * class's own. The standard spinal thresholds (300/500/700) sit below one capital shot's 600
@@ -174,7 +191,8 @@ public record WeaponTuning(
      * @return the capital spinal tuning
      */
     public static WeaponTuning capitalSpinal() {
-        return new WeaponTuning(WeaponKind.SPINAL, 12000, 1200, 12000, 140, 600, 6, 720, 1200, 1680, 320, 0, 4);
+        return new WeaponTuning(WeaponKind.SPINAL, 12000, 1200, 12000, 140, 600, 6, 720, 1200, 1680,
+                CAPITAL_SPINAL_REACH_CELLS, 0, 4);
     }
 
     /**

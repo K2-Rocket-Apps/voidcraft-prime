@@ -65,7 +65,8 @@ class ComponentClassTuningTest {
         assertEquals(150, capital.warningHeat());
         assertEquals(240, capital.trippingHeat());
         assertEquals(330, capital.damagingHeat());
-        assertEquals(192, capital.maxRangeCells());
+        assertEquals(WeaponTuning.CAPITAL_REACH_CELLS, capital.maxRangeCells());
+        assertEquals(480, capital.maxRangeCells(), "ADR-0095 D8: most of a capital hull's own length");
         assertEquals(8000, capital.arcToleranceMilliDegrees());
 
         WeaponTuning spinal = WeaponTuning.forKind(WeaponKind.SPINAL, ComponentGrade.CAPITAL);
@@ -75,7 +76,7 @@ class ComponentClassTuningTest {
         assertEquals(140, spinal.cooldownTicks());
         assertEquals(600, spinal.heatPerShot());
         assertEquals(6, spinal.passiveCoolingPerTick());
-        assertEquals(320, spinal.maxRangeCells());
+        assertEquals(800, spinal.maxRangeCells());
         assertEquals(0, spinal.arcToleranceMilliDegrees(), "a spinal mount still fires dead ahead");
         assertTrue(spinal.heatPerShot() < spinal.warningHeat(),
                 "one capital spinal shot must not read as an alarm on its own");

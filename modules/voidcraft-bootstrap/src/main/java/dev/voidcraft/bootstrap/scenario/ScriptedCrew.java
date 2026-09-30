@@ -372,6 +372,21 @@ public final class ScriptedCrew {
     }
 
     /**
+     * One of Tactical's bank keys (ADR-0071), resolved through
+     * {@link dev.voidcraft.adapter.fabric.bridge.TacticalBankButtons} exactly as the console's Banks page and
+     * its FIRE ALL key resolve them: FIRE ALL BEARING, a torpedo salvo, one bank, or one mount.
+     *
+     * @param gunner the Tactical seat
+     * @param buttonId the Banks page's button id, for example {@code TacticalBankButtons.FIRE_ALL_BEARING}
+     * @return what the press came to; refused locally when the id names no bank key
+     */
+    public CrewAction bankKey(CrewSeat gunner, int buttonId) {
+        return dev.voidcraft.adapter.fabric.bridge.TacticalBankButtons.pressFor(buttonId, gunner.ship())
+                .map(press -> press(gunner, "pressed bank key " + buttonId, press))
+                .orElseGet(() -> refused(gunner, "pressed bank key " + buttonId, "NOT_A_BANK_KEY"));
+    }
+
+    /**
      * Tactical's Launch key: the primary launcher, at the seat's own designation.
      *
      * @param gunner the Tactical seat

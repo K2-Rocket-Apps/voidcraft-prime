@@ -142,7 +142,9 @@ final class StationTestSupport {
 
         @Override
         public ShipResult<BlockRegion> extentOf(ShipHandle ship) {
-            throw new UnsupportedOperationException("not needed by station handler tests");
+            // No extent: the own-hull walk runs its full reach, as it did before it was clipped to one.
+            return ShipResult.unavailable(dev.voidcraft.model.fault.ShipFault.of(
+                    dev.voidcraft.model.fault.FaultCode.SHIP_NOT_LOADED, ship));
         }
 
         @Override

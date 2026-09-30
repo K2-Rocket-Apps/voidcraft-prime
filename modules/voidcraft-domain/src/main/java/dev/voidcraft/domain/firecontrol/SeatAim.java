@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.firecontrol;
 
+import dev.voidcraft.domain.navigation.HullBoxes;
 import dev.voidcraft.domain.sensor.ObserverContext;
 import dev.voidcraft.domain.sensor.ObserverDirectory;
 import dev.voidcraft.domain.ship.ShipStatePort;
@@ -9,10 +10,12 @@ import dev.voidcraft.domain.targeting.TargetSelection;
 import dev.voidcraft.domain.targeting.TargetSolution;
 import dev.voidcraft.domain.targeting.TargetSolutionService;
 import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.helm.HullBox;
 import dev.voidcraft.model.sensor.ContactToken;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.StationSession;
@@ -89,10 +92,31 @@ public interface SeatAim {
             TargetDesignationRegistry designations,
             TargetSolutionService solutions,
             ShipStatePort ships) {
+        return of(observers, designations, solutions, ships, HullBoxes.NONE);
+    }
+
+    /**
+     * The production resolver with hulls (ADR-0095 D7): each target also carries its believed hull box, so a
+     * mount lays on the part of it nearest its bore.
+     *
+     * @param observers how a seated session becomes an observer
+     * @param designations every seat's standing designation
+     * @param solutions how a designation becomes a solution
+     * @param ships each ship's current frame
+     * @param hulls where each ship's hull box is
+     * @return the resolver
+     */
+    static SeatAim of(
+            ObserverDirectory observers,
+            TargetDesignationRegistry designations,
+            TargetSolutionService solutions,
+            ShipStatePort ships,
+            HullBoxes hulls) {
         Objects.requireNonNull(observers, "observers");
         Objects.requireNonNull(designations, "designations");
         Objects.requireNonNull(solutions, "solutions");
         Objects.requireNonNull(ships, "ships");
+        Objects.requireNonNull(hulls, "hulls");
         return new SeatAim() {
             @Override
             public Optional<Target> designated(StationSession session, ShipHandle ship, TickStamp tick) {
@@ -155,8 +179,18 @@ public interface SeatAim {
                     return Optional.empty();
                 }
                 TargetSolution solution = selection.solution().orElseThrow();
-                return Optional.of(new Target(frame.orElseThrow().toModel(solution.aimPoint()), solution.target(),
-                        solution.contact(), solution.sizeMetres() / 2.0));
+                ShipFrame own = frame.orElseThrow();
+                // Its box as it is, carried to where this seat believes it is: the shape and attitude a seat
+                // that has solved a contact sees of it, with the estimate's own position error (ADR-0095).
+                Optional<WeaponBankPlanner.Box> box = hulls.hullOf(solution.target()).map(held -> {
+                    HullBox believed = held.movedBy(solution.aimPoint().minus(held.axes().worldAnchor()));
+                    return new WeaponBankPlanner.Box(own.toModel(believed.centre()), believed.halfExtents(),
+                            own.toModel(held.axes().toWorld(new ModelVector(1, 0, 0))),
+                            own.toModel(held.axes().toWorld(new ModelVector(0, 1, 0))),
+                            own.toModel(held.axes().toWorld(new ModelVector(0, 0, 1))));
+                });
+                return Optional.of(new Target(own.toModel(solution.aimPoint()), solution.target(),
+                        solution.contact(), solution.sizeMetres() / 2.0, box));
             }
         };
     }
@@ -170,15 +204,29 @@ public interface SeatAim {
      * @param reachMetres how far its hull may reach from there toward a mount: half its disclosed size
      *     (ADR-0095), so a mount is out of range only when its shot cannot reach the target's nearest skin
      */
-    record Target(ModelPoint believedModel, ShipKey ship, ContactToken contact, double reachMetres) {
+    record Target(ModelPoint believedModel, ShipKey ship, ContactToken contact, double reachMetres,
+            Optional<WeaponBankPlanner.Box> box) {
 
         public Target {
             Objects.requireNonNull(believedModel, "believedModel");
             Objects.requireNonNull(ship, "ship");
             Objects.requireNonNull(contact, "contact");
+            Objects.requireNonNull(box, "box");
             if (Double.isNaN(reachMetres) || reachMetres < 0.0) {
                 throw new IllegalArgumentException("reach must not be negative, got " + reachMetres);
             }
+        }
+
+        /**
+         * A target with a reach and no box.
+         *
+         * @param believedModel where the seat believes it is
+         * @param ship the designated ship
+         * @param contact the seat's own token for it
+         * @param reachMetres how far its hull may reach toward a mount
+         */
+        public Target(ModelPoint believedModel, ShipKey ship, ContactToken contact, double reachMetres) {
+            this(believedModel, ship, contact, reachMetres, Optional.empty());
         }
 
         /**
@@ -194,7 +242,7 @@ public interface SeatAim {
 
         /** @return the planner's aim at it */
         public WeaponBankPlanner.Aim aim() {
-            return new WeaponBankPlanner.Aim(believedModel, reachMetres);
+            return new WeaponBankPlanner.Aim(believedModel, reachMetres, box);
         }
     }
 }

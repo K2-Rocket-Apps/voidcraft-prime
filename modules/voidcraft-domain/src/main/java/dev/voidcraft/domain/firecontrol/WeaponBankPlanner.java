@@ -126,13 +126,24 @@ public final class WeaponBankPlanner {
      * @param reachMetres how far its skin may lie nearer a mount than that point; infinite when nobody
      *     measured it, and then every mount that bears is taken to reach
      */
-    public record Aim(ModelPoint point, double reachMetres) {
+    public record Aim(ModelPoint point, double reachMetres, Optional<Box> box) {
 
         public Aim {
             Objects.requireNonNull(point, "point");
+            Objects.requireNonNull(box, "box");
             if (Double.isNaN(reachMetres) || reachMetres < 0.0) {
                 throw new IllegalArgumentException("reach must not be negative, got " + reachMetres);
             }
+        }
+
+        /**
+         * An aim with a reach and no box.
+         *
+         * @param point the target's believed position
+         * @param reachMetres how far its skin may lie nearer a mount than that point
+         */
+        public Aim(ModelPoint point, double reachMetres) {
+            this(point, reachMetres, Optional.empty());
         }
 
         /**
@@ -145,9 +156,128 @@ public final class WeaponBankPlanner {
             return new Aim(point, Double.POSITIVE_INFINITY);
         }
 
+        /**
+         * Where one mount is laid (ADR-0095 D7): on the believed position when that bears and reaches, as every
+         * aim was before; else, when the target's hull box is known, on the part of it nearest its bore, so a
+         * turret that bears on any of a capital hull lays on that part of it.
+         *
+         * @param candidate the mount
+         * @return the point to lay it on, in the firing ship's model space
+         */
+        ModelPoint pointFor(Candidate candidate) {
+            if (box.isEmpty() || (bears(candidate.muzzle(), candidate.forward(), candidate.arcMilliDegrees(), point)
+                    && reachesPosition(candidate))) {
+                // Laid on the believed position whenever that bears and reaches, as every aim was before: a box
+                // is a bound, and one fitted loosely round a small hull is mostly empty space.
+                return point;
+            }
+            return box.orElseThrow().layOn(candidate.muzzle(), candidate.forward(), candidate.rangeMetres());
+        }
+
         /** Whether a mount's shot reaches the target's nearest skin. */
         boolean reaches(Candidate candidate) {
+            ModelPoint laid = pointFor(candidate);
+            if (laid == point) {
+                return reachesPosition(candidate);
+            }
+            // Laid on the box: the point is where the shot meets it, so its distance is the whole of the test.
+            return laid.minus(candidate.muzzle()).length() <= candidate.rangeMetres();
+        }
+
+        private boolean reachesPosition(Candidate candidate) {
             return point.minus(candidate.muzzle()).length() - reachMetres <= candidate.rangeMetres();
+        }
+    }
+
+    /**
+     * A target's hull box in the firing ship's model space (ADR-0095): its centre, its half-extents along its
+     * own axes, and those axes as unit vectors on the firing ship's.
+     *
+     * @param centre the box's centre
+     * @param halfExtents half its size along each of its own axes, positive
+     * @param xAxis its own x axis, a unit vector
+     * @param yAxis its own y axis, a unit vector
+     * @param zAxis its own z axis, a unit vector
+     */
+    public record Box(ModelPoint centre, ModelVector halfExtents, ModelVector xAxis, ModelVector yAxis,
+            ModelVector zAxis) {
+
+        /**
+         * The deepest a mount looks along its bore for the box, as a share of its reach: a box whose near face
+         * lies within reach is laid on inside it, where a line to the box's centre would have run far past it.
+         */
+        public static final double LAY_DEPTH_SHARE = 0.9;
+
+        public Box {
+            Objects.requireNonNull(centre, "centre");
+            Objects.requireNonNull(halfExtents, "halfExtents");
+            Objects.requireNonNull(xAxis, "xAxis");
+            Objects.requireNonNull(yAxis, "yAxis");
+            Objects.requireNonNull(zAxis, "zAxis");
+            if (!(halfExtents.x() > 0.0) || !(halfExtents.y() > 0.0) || !(halfExtents.z() > 0.0)) {
+                throw new IllegalArgumentException("half-extents must be positive, got " + halfExtents);
+            }
+        }
+
+        /**
+         * Where a mount lays on the box: the point of its bore level with the box's centre, but no deeper than
+         * {@link #LAY_DEPTH_SHARE} of its reach, brought into the box, and then where the line to that point
+         * enters the box. A bore through the box lays along the bore itself, on the face it meets first; one
+         * that passes beside it lays on the nearest face within its reach. The distance to the point is how far
+         * the shot must travel to strike the box.
+         *
+         * @param muzzle the mount's muzzle
+         * @param forward its bore, any length
+         * @param reachMetres how far its shot travels
+         * @return the point, in the same space
+         */
+        public ModelPoint layOn(ModelPoint muzzle, ModelVector forward, double reachMetres) {
+            Objects.requireNonNull(muzzle, "muzzle");
+            Objects.requireNonNull(forward, "forward");
+            double length = forward.length();
+            ModelVector toCentre = centre.minus(muzzle);
+            double along = length > 0.0 ? Math.max(0.0, dot(toCentre, forward) / length) : 0.0;
+            along = Math.min(along, LAY_DEPTH_SHARE * reachMetres);
+            ModelPoint onBore = length > 0.0 ? muzzle.plus(forward.scaled(along / length)) : centre;
+            ModelVector local = onBore.minus(centre);
+            double x = clamp(dot(local, xAxis), halfExtents.x());
+            double y = clamp(dot(local, yAxis), halfExtents.y());
+            double z = clamp(dot(local, zAxis), halfExtents.z());
+            ModelPoint inside = centre.plus(xAxis.scaled(x)).plus(yAxis.scaled(y)).plus(zAxis.scaled(z));
+            return entry(muzzle, inside);
+        }
+
+        /** Where the line from a point outside the box to a point on or in it first enters it. */
+        private ModelPoint entry(ModelPoint from, ModelPoint to) {
+            ModelVector direction = to.minus(from);
+            ModelVector offset = from.minus(centre);
+            double enter = 0.0;
+            double leave = 1.0;
+            ModelVector[] axes = {xAxis, yAxis, zAxis};
+            double[] halves = {halfExtents.x(), halfExtents.y(), halfExtents.z()};
+            for (int axis = 0; axis < 3; axis++) {
+                double o = dot(offset, axes[axis]);
+                double d = dot(direction, axes[axis]);
+                if (Math.abs(d) < 1.0e-12) {
+                    if (Math.abs(o) > halves[axis]) {
+                        return to;
+                    }
+                    continue;
+                }
+                double t1 = (-halves[axis] - o) / d;
+                double t2 = (halves[axis] - o) / d;
+                enter = Math.max(enter, Math.min(t1, t2));
+                leave = Math.min(leave, Math.max(t1, t2));
+            }
+            return enter <= leave ? from.plus(direction.scaled(enter)) : to;
+        }
+
+        private static double dot(ModelVector a, ModelVector b) {
+            return a.x() * b.x() + a.y() * b.y() + a.z() * b.z();
+        }
+
+        private static double clamp(double value, double half) {
+            return Math.max(-half, Math.min(half, value));
         }
     }
 
@@ -376,7 +506,7 @@ public final class WeaponBankPlanner {
             }
             ModelVector direction = candidate.forward();
             if (aim == AimMode.DESIGNATION) {
-                ModelPoint aimPoint = target.orElseThrow().point();
+                ModelPoint aimPoint = target.orElseThrow().pointFor(candidate);
                 ModelVector toTarget = aimPoint.minus(candidate.muzzle());
                 if (!bears(candidate.muzzle(), candidate.forward(), candidate.arcMilliDegrees(), aimPoint)) {
                     refusals.add(new Refusal(candidate, FireRefusal.NOT_BEARING));
@@ -422,7 +552,8 @@ public final class WeaponBankPlanner {
         FireRefusal why = null;
         int rank = Integer.MAX_VALUE;
         for (Candidate segment : nearestFirst) {
-            boolean bearing = bears(segment.muzzle(), segment.forward(), segment.arcMilliDegrees(), target);
+            ModelPoint laid = aimed.pointFor(segment);
+            boolean bearing = bears(segment.muzzle(), segment.forward(), segment.arcMilliDegrees(), laid);
             if (!bearing) {
                 if (rank > 5) {
                     rank = 5;
@@ -431,12 +562,11 @@ public final class WeaponBankPlanner {
                 continue;
             }
             if (!aimed.reaches(segment)) {
-                // Nearest first: every segment after this one is farther still.
                 if (rank > 4) {
                     rank = 4;
                     why = FireRefusal.OUT_OF_RANGE;
                 }
-                break;
+                continue;
             }
             if (segment.blocked().isPresent()) {
                 if (rank > 2) {
@@ -453,7 +583,7 @@ public final class WeaponBankPlanner {
                 break;
             }
             traces++;
-            ModelVector toTarget = target.minus(segment.muzzle());
+            ModelVector toTarget = laid.minus(segment.muzzle());
             if (line.trace(segment, toTarget).clear()) {
                 shots.add(new Shot(segment, toTarget));
                 return traces;

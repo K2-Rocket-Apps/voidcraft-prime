@@ -314,6 +314,8 @@ final class ScenarioHarness {
     final TargetDesignationRegistry targetDesignations = new TargetDesignationRegistry();
     final NavTargetRegistry navTargets = new NavTargetRegistry();
     final NavigableContacts navigableContacts = new NavigableContacts(knowledge, navTargets);
+    /** ADR-0095: every ship's hull box, the shield field box placed by its frame. */
+    dev.voidcraft.domain.navigation.HullBoxes hullBoxes = dev.voidcraft.domain.navigation.HullBoxes.NONE;
     final LockRegistry lockRegistry = new LockRegistry(LockTuning.DEFAULT);
     final IffAssessor iff;
     final DiscoveredSubsystems discoveredSubsystems =
@@ -593,9 +595,9 @@ final class ScenarioHarness {
         damage.addSubmitObserver(iff);
         ShipDirectorySensorWorldView sensorWorld = new ShipDirectorySensorWorldView(world.directory(), world.state(),
                 new ShipEmissionSource(registry, shieldSnapshots), HullExtentSource.ofShields(shieldSnapshots, 32.0));
-        // ADR-0095, as the server wires it: standoffs are flown from box to box.
-        navigableContacts.useHulls(dev.voidcraft.domain.navigation.HullBoxes.ofShields(
-                shieldSnapshots, sensorWorld::frameOf));
+        // ADR-0095, as the server wires it: standoffs are flown from box to box, and mounts laid on them.
+        hullBoxes = dev.voidcraft.domain.navigation.HullBoxes.ofShields(shieldSnapshots, sensorWorld::frameOf);
+        navigableContacts.useHulls(hullBoxes);
         sensorSweep = new SensorSweep(
                 knowledge,
                 sensorSuites,
@@ -669,7 +671,8 @@ final class ScenarioHarness {
         // As VoidcraftBootstrap composes them (ADR-0071): a phaser array and a bank fire are aimed at the
         // pressing seat's own designation, and the banks are kept by the registry's commit events.
         dev.voidcraft.domain.firecontrol.SeatAim seatAim = dev.voidcraft.domain.firecontrol.SeatAim.of(
-                ObserverDirectory.ofLedger(knowledge), targetDesignations, targetSolutions, world.state());
+                ObserverDirectory.ofLedger(knowledge), targetDesignations, targetSolutions, world.state(),
+                hullBoxes);
         stationBus.register(new WeaponFireHandler(registry, weapons, fireResults, seatAim));
         stationBus.register(new LauncherFireHandler(registry, launchers, fireResults));
         stationBus.register(new PointDefenseModeHandler(registry, pointDefense));

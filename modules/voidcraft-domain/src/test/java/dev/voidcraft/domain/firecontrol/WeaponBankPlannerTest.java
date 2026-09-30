@@ -372,6 +372,43 @@ class WeaponBankPlannerTest {
                 1.0, "laid on the hostile it reaches");
     }
 
+    @Test
+    @DisplayName("ADR-0095 D7: a turret whose bore crosses a capital hull's box lays on it there, not on its centre")
+    void aTurretLaysOnTheHullItBearsOn() {
+        // A beam turret with its 5-degree arc and 128 m reach, level, and a Cosco-sized box whose centre stands
+        // 85 m above her bore and 340 m ahead: 14 degrees up, outside the arc, but her bore runs into the box's
+        // stern 78 m ahead.
+        WeaponBankPlanner.Candidate turret = weapon(WeaponTypes.BEAM_MOUNT, WeaponKind.BEAM, ComponentGrade.STANDARD,
+                BOW, ready(WeaponTuning.beamDefaults()), new BlockCell(60, 0, 0));
+        ModelPoint centre = new ModelPoint(60.5, 60.5, 340.5);
+        WeaponBankPlanner.Box cosco = new WeaponBankPlanner.Box(centre, new ModelVector(133, 78, 262),
+                new ModelVector(1, 0, 0), new ModelVector(0, 1, 0), new ModelVector(0, 0, 1));
+        WeaponBankPlanner.Plan atCentre = WeaponBankPlanner.planAt(List.of(turret),
+                Optional.of(new WeaponBankPlanner.Aim(centre, 262.0)), AimMode.DESIGNATION, CLEAR);
+        assertEquals(List.of(FireRefusal.NOT_BEARING), reasons(atCentre), "laid on her centre, it cannot bear");
+        WeaponBankPlanner.Plan onHull = WeaponBankPlanner.planAt(List.of(turret),
+                Optional.of(new WeaponBankPlanner.Aim(centre, 262.0, Optional.of(cosco))), AimMode.DESIGNATION,
+                CLEAR);
+        assertEquals(List.of(turret.key()), keys(onHull), "laid on the box where her bore meets it, it fires");
+        assertTrue(WeaponBankPlanner.angleMilliDegrees(onHull.shots().get(0).aim(), BOW) < 5_000,
+                "within its arc: " + WeaponBankPlanner.angleMilliDegrees(onHull.shots().get(0).aim(), BOW));
+        ModelPoint laid = cosco.layOn(turret.muzzle(), BOW, turret.rangeMetres());
+        assertEquals(340.5 - 262.0, laid.z(), 1e-6, "on the box's stern face, where the bore meets it");
+        assertEquals(turret.muzzle().y(), laid.y(), 1e-6, "along the bore itself");
+
+        // A bore that passes under the box lays on its underside within reach, not under its far-off centre.
+        ModelPoint under = cosco.layOn(new ModelPoint(60.5, -20.5, 0.5), BOW, 128.0);
+        assertEquals(60.5 - 78.0, under.y(), 1e-6, "on the underside");
+        assertTrue(under.z() <= 0.9 * 128.0 + 0.5, "within its reach: " + under);
+        // Beyond reach altogether, the entry point is out of range and the mount is refused.
+        WeaponBankPlanner.Box far = new WeaponBankPlanner.Box(new ModelPoint(60.5, 0.5, 900.5),
+                new ModelVector(10, 10, 10), new ModelVector(1, 0, 0), new ModelVector(0, 1, 0),
+                new ModelVector(0, 0, 1));
+        assertEquals(List.of(FireRefusal.OUT_OF_RANGE), reasons(WeaponBankPlanner.planAt(List.of(turret),
+                Optional.of(new WeaponBankPlanner.Aim(far.centre(), 10.0, Optional.of(far))), AimMode.DESIGNATION,
+                CLEAR)));
+    }
+
     // ------------------------------------------------------------------------------ fixture
 
     private static WeaponBankPlanner.Plan plan(
