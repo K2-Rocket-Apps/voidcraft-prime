@@ -40,8 +40,9 @@ class CoscoMagazineAssociationTest {
                 magazines.add(f.component());
             }
         }
-        assertEquals(6, launchers.size(), "her torpedo tubes");
-        assertEquals(12, magazines.size(), "two magazines a tube");
+        assertEquals(14, launchers.size(),
+                "her torpedo tubes: four ahead, two astern, two a side, two above, two below");
+        assertEquals(28, magazines.size(), "two magazines a tube");
         Map<BlockCell, Integer> fed = new HashMap<>();
         for (DiscoveredComponent magazine : magazines) {
             assertEquals(ComponentGrade.CAPITAL, magazine.grade(), "a capital magazine at " + cell(magazine));

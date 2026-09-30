@@ -384,10 +384,103 @@ final class LayoutExterior {
     }
 
     private void magazines(BlockCell tube, BlockFacing out, String label) {
-        BlockCell behind = tube.offset(-out.stepX(), 0, -out.stepZ());
+        BlockCell behind = tube.offset(-out.stepX(), -out.stepY(), -out.stepZ());
         fit.reserve(CoscoLayout.ReservationKind.TORPEDO_MAGAZINE, label + " magazine", behind, null, null, label);
-        fit.reserve(CoscoLayout.ReservationKind.TORPEDO_MAGAZINE, label + " magazine", behind.offset(0, 1, 0), null,
+        fit.reserve(CoscoLayout.ReservationKind.TORPEDO_MAGAZINE, label + " magazine", beside(behind, out), null,
                 null, label);
+    }
+
+    /** The magazine cell stacked with the first: above it behind a level tube, abeam of it behind a vertical one. */
+    private static BlockCell beside(BlockCell behind, BlockFacing out) {
+        return out.stepY() == 0 ? behind.offset(0, 1, 0) : behind.offset(1, 0, 0);
+    }
+
+    /**
+     * A tube's site whose two magazine cells lie in her shell, not in a room or corridor, so a tube
+     * placed from outside never stands a magazine in somebody's way.
+     */
+    private boolean tubeSite(String label, BlockCell skin, BlockFacing out) {
+        if (skin == null) {
+            return false;
+        }
+        BlockCell behind = skin.offset(-out.stepX(), -out.stepY(), -out.stepZ());
+        BlockCell stacked = beside(behind, out);
+        for (BlockCell magazine : new BlockCell[] {behind, stacked}) {
+            if (!inside(magazine.x(), magazine.y(), magazine.z())
+                    || layout.interiorAt(magazine.x(), magazine.y(), magazine.z()) || !free(magazine)) {
+                return false;
+            }
+        }
+        if (!site(CoscoLayout.ReservationKind.TORPEDO_LAUNCHER, label, skin, out, true)) {
+            return false;
+        }
+        taken.add(behind);
+        taken.add(stacked);
+        magazines(skin, out, label);
+        return true;
+    }
+
+    /**
+     * Her broadside and vertical tubes (ADR-0090 D8): two a side on the secondary hull's flanks, two on
+     * the saucer's top and two under it. The bow and stern tubes bear only within
+     * {@code WeaponBankPlanner.TUBE_BEARING_DEGREES} of ahead and astern, so a ship off her beam, above or
+     * below her was out of every tube's reach and TORPEDOES launched nothing. Each tube's lane is clear
+     * and its magazines stand in her shell behind it.
+     */
+    private void broadsideTubes() {
+        CoscoShape shape = layout.shape();
+        CoscoShape.Ellipsoid hull = shape.secondary();
+        for (BlockFacing out : new BlockFacing[] {BlockFacing.EAST, BlockFacing.WEST}) {
+            String side = out == BlockFacing.EAST ? "Port" : "Starboard";
+            int x = out == BlockFacing.EAST ? (int) Math.ceil(hull.rx()) + 4 : -(int) Math.ceil(hull.rx()) - 5;
+            int n = 0;
+            int lastZ = Integer.MIN_VALUE;
+            for (int k = 0; k <= 16 && n < 2; k++) {
+                int z = (int) Math.floor(hull.cz()) + (k % 2 == 0 ? 1 : -1) * ((k + 1) / 2) * 9;
+                if (Math.abs(z - lastZ) < 18) {
+                    continue;
+                }
+                double pz = (z + 0.5 - hull.cz()) / hull.rz();
+                if (Math.abs(pz) > 0.8) {
+                    continue;
+                }
+                for (int dy : new int[] {-3, -1, -5, 1}) {
+                    int y = (int) Math.round(hull.centreYAt(pz)) + dy;
+                    if (tubeSite(side + " torpedo tube " + (n + 1), outermost(new BlockCell(x, y, z), out, 40),
+                            out)) {
+                        n++;
+                        lastZ = z;
+                        break;
+                    }
+                }
+            }
+            if (n < 2) {
+                layout.notes.add("only " + n + " " + side.toLowerCase(Locale.ROOT)
+                        + " torpedo tubes found clear sites");
+            }
+        }
+        CoscoShape.Saucer saucer = shape.saucer();
+        for (BlockFacing out : new BlockFacing[] {BlockFacing.UP, BlockFacing.DOWN}) {
+            String face = out == BlockFacing.UP ? "Dorsal" : "Ventral";
+            int n = 0;
+            // One either side of her centreline, clear of the phaser rings at 0.72 of her radius.
+            for (int side : new int[] {1, -1}) {
+                for (double fraction : new double[] {0.45, 0.35, 0.55, 0.25}) {
+                    int x = (int) Math.floor(saucer.cx() + side * fraction * saucer.radius());
+                    int z = (int) Math.floor(saucer.cz());
+                    int y = out == BlockFacing.UP ? shape.bounds().max().y() + 2 : 1;
+                    if (tubeSite(face + " torpedo tube " + (n + 1), outermost(new BlockCell(x, y, z), out, 200),
+                            out)) {
+                        n++;
+                        break;
+                    }
+                }
+            }
+            if (n < 2) {
+                layout.notes.add("only " + n + " " + face.toLowerCase(Locale.ROOT)
+                        + " torpedo tubes found clear sites");
+            }
+        }
     }
 
     // ------------------------------------------------------------------ everything else outside
@@ -396,6 +489,7 @@ final class LayoutExterior {
         CoscoShape shape = layout.shape();
         planDecals();
         foreTubes();
+        broadsideTubes();
         CoscoShape.Saucer saucer = shape.saucer();
         double r = saucer.radius();
         // Phaser arrays: rings on the saucer's top and belly, and round its rim.

@@ -121,6 +121,20 @@ A segment the skin or another fitting refuses shortens its strip.
 - **Cost.** The walk is bounded (640 blocks) and is made once per anchor, not once per frame.
 - **Other hulls.** Smaller hulls keep the whole bubble.
 
+**D8. The Cosco carries tubes on every face.**
+- **The problem.** A tube bears only within 45° of its facing, and her six tubes looked only ahead (four) and
+  astern (two). The live run of 2026-09-30 locked a corvette off her port side. Her Banks page then offered no
+  torpedo salvo, and TORPEDOES launched nothing: `LAUNCHER/BOW: NOT_BEARING=4, LAUNCHER/AFT: NOT_BEARING=2`.
+- **Not a wider arc.** A tube that bore further off its facing would send its round round a turn of up to
+  150 m, and an armed round detonates on any hull it meets, its own included. From a bow tube, that turn
+  crosses her own saucer.
+- **Now.** `LayoutExterior.broadsideTubes` adds two tubes on each flank of the secondary hull, two on the
+  saucer's top and two under it. That makes fourteen, and a tube looks out of every face.
+  - Each lane is clear to the same range as her other mounts.
+  - Each tube's two magazines stand in her shell behind it, never in a room or corridor.
+  - `CoscoSystemsReservationTest` holds her to a tube on every face. `CoscoMagazineAssociationTest` checks
+    that each of the 14 tubes is fed by exactly its own two magazines.
+
 ## Consequences
 
 - **The Cosco can engage ships on every side.** Her strips bear across their faces, so a locked target anywhere

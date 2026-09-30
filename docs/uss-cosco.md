@@ -84,8 +84,9 @@ bus A and bus B, through her structure to every one of them.
   designation) on the saucer's dorsal and ventral rings and rim, the secondary hull's spine and flanks,
   the nacelles, and — for her arcs astern — the nacelles' tails and the transom's shoulders; a capital
   spinal mount on the plated bow under the deflector dish, looking straight ahead; four capital beam
-  mounts, two at the saucer's bow and two on the transom; six capital torpedo tubes, each with its own
-  two capital magazines; 105 point-defense mounts, 13 of them capital. Every bearing more than 10° off
+  mounts, two at the saucer's bow and two on the transom; fourteen capital torpedo tubes (four ahead,
+  two astern, two on each flank, two above and two below, ADR-0090 D8), each with its own two capital
+  magazines; 105 point-defense mounts, 13 of them capital. Every bearing more than 10° off
   her keel can be fired along by at least three mounts clear of her own hull (`CoscoLineOfFireTest`;
   the median bearing has fourteen).
 - **Tractor beams.** Four `voidcraft:tractor_emitter`s, two at the saucer's bow and two either side of
