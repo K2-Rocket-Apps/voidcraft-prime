@@ -347,10 +347,14 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     }
 
     private static final String VIEW_SHOW_KEY = "voidcraft.tactical.view.show";
-    /** The ENGAGE ALL key's label while the automation is off, and its tooltip's key with {@code .tooltip}. */
+    /** The ENGAGE ALL key's label while the automation is off (ADR-0087). */
     static final String ENGAGE_KEY = "voidcraft.tactical.engage_all";
+    /** Its tooltip then. */
+    static final String ENGAGE_TOOLTIP_KEY = "voidcraft.tactical.engage_all.tooltip";
     /** Its label while the automation holds the console. */
     static final String DISENGAGE_KEY = "voidcraft.tactical.disengage";
+    /** Its tooltip then. */
+    static final String DISENGAGE_TOOLTIP_KEY = "voidcraft.tactical.disengage.tooltip";
     private static final String VIEW_HIDE_KEY = "voidcraft.tactical.view.hide";
 
     /**
@@ -497,7 +501,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         engageShown = status;
         engageButton.setMessage(Component.translatable(status.active() ? DISENGAGE_KEY : ENGAGE_KEY));
         engageButton.setTooltip(Tooltip.create(Component.translatable(
-                status.active() ? DISENGAGE_KEY + ".tooltip" : ENGAGE_KEY + ".tooltip")));
+                status.active() ? DISENGAGE_TOOLTIP_KEY : ENGAGE_TOOLTIP_KEY)));
     }
 
     /**
@@ -535,7 +539,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
      * @return the key
      */
     static String endKey(EngagementEnd end) {
-        return "voidcraft.engage.end." + end.name().toLowerCase(Locale.ROOT);
+        return keyOf("voidcraft.engage.end", end.name());
     }
 
     /** Asks the server for the colour after the one this seat's readout shows, by its button id. */
