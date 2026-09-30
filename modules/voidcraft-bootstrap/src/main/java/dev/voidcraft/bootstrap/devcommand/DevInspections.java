@@ -380,11 +380,13 @@ final class DevInspections {
 
     static List<String> helm(DevCommandContext ctx, ShipKey ship) {
         HelmInspector.ShipInspection inspection = ctx.helmInspector().inspect(ship);
-        return List.of("helm: status=" + inspection.status() + " token=" + inspection.tokenId()
-                + " holder=" + inspection.holderId() + " eStop=" + inspection.emergencyStop()
+        List<String> lines = new java.util.ArrayList<>(List.of("helm: status=" + inspection.status() + " token="
+                + inspection.tokenId() + " holder=" + inspection.holderId() + " eStop=" + inspection.emergencyStop()
                 + " outcome=" + inspection.outcome() + " residual=" + inspection.residual()
                 + " saturated=" + inspection.saturated(),
-                "helm nav: lever=" + inspection.throttlePermille() / 10.0 + "% " + inspection.autopilot());
+                "helm nav: lever=" + inspection.throttlePermille() / 10.0 + "% " + inspection.autopilot()));
+        ctx.courseKeeper().flatMap(keeper -> keeper.describe(ship)).ifPresent(line -> lines.add("helm " + line));
+        return lines;
     }
 
     /**

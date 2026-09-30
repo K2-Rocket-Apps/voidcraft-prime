@@ -105,6 +105,9 @@ public record AutopilotOrder(
         this(mode, waypoint, standoffMetres, 0.0);
     }
 
+    /** Keep going ahead on her heading and height (ADR-0091). */
+    public static final AutopilotOrder CRUISE = new AutopilotOrder(AutopilotMode.CRUISE, Optional.empty(), 0.0);
+
     /**
      * Fly to a world waypoint and stop there.
      *

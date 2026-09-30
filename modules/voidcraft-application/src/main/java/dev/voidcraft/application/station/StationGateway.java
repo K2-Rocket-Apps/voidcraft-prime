@@ -287,6 +287,16 @@ public final class StationGateway {
     }
 
     /**
+     * Every live session one actor holds, in session order.
+     *
+     * @param actor the actor
+     * @return their sessions' keys
+     */
+    public java.util.List<SessionKey> sessionsOf(ActorKey actor) {
+        return protocol.sessionKeysOf(actor);
+    }
+
+    /**
      * Closes every session an actor holds. The disconnect path.
      *
      * @param actor the departing actor

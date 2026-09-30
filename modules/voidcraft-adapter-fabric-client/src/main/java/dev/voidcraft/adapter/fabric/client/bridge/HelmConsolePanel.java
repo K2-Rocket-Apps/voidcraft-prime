@@ -217,12 +217,11 @@ public final class HelmConsolePanel {
                 RIGHT_X + 3 * (width5 + GAP), KEYPAD_TOP + 2 * BUTTON_PITCH, wide, BUTTON_HEIGHT)));
         keys.add(new Placed(HelmNavKeys.GO.translationKey(), HelmNavKeys.GO.buttonId(), new Slot(
                 RIGHT_X + 3 * (width5 + GAP), KEYPAD_TOP + 3 * BUTTON_PITCH, wide, BUTTON_HEIGHT)));
-        int width4 = columns(4);
         List<HelmNavKeys.Key> modes = List.of(HelmNavKeys.HOLD, HelmNavKeys.APPROACH, HelmNavKeys.FOLLOW,
-                HelmNavKeys.OFF);
+                HelmNavKeys.CRUISE, HelmNavKeys.OFF);
         for (int index = 0; index < modes.size(); index++) {
             keys.add(new Placed(modes.get(index).translationKey(), modes.get(index).buttonId(),
-                    new Slot(RIGHT_X + index * (width4 + GAP), AUTOPILOT_KEYS_Y, width4, BUTTON_HEIGHT)));
+                    new Slot(RIGHT_X + index * (width5 + GAP), AUTOPILOT_KEYS_Y, width5, BUTTON_HEIGHT)));
         }
         int width2 = columns(2);
         keys.add(new Placed(HelmNavKeys.NEXT_TARGET.translationKey(), HelmNavKeys.NEXT_TARGET.buttonId(),

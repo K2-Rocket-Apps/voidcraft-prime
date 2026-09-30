@@ -45,6 +45,8 @@ public final class HelmNavKeys {
     public static final int KEYPAD_MARK = 37;
     /** Keypad digits 0..9: ids 38..47. */
     public static final int KEYPAD_DIGIT_BASE = 38;
+    /** Autopilot cruise: keep going ahead on her heading and height (ADR-0091), id 48. */
+    public static final int AUTOPILOT_CRUISE = 48;
 
     /** The throttle steps, in thousandths, in the order of their ids. */
     private static final int[] THROTTLE_STEPS = {-100, -10, 10, 100};
@@ -79,6 +81,8 @@ public final class HelmNavKeys {
     public static final Key APPROACH = new Key("voidcraft.helm.autopilot.key.approach", AUTOPILOT_APPROACH);
     /** Follow the Helm target. */
     public static final Key FOLLOW = new Key("voidcraft.helm.autopilot.key.follow", AUTOPILOT_FOLLOW);
+    /** Cruise: keep going ahead. */
+    public static final Key CRUISE = new Key("voidcraft.helm.autopilot.key.cruise", AUTOPILOT_CRUISE);
     /** Next contact. */
     public static final Key NEXT_TARGET = new Key("voidcraft.helm.target.key.next", TARGET_NEXT);
     /** Clear the target. */
@@ -121,7 +125,7 @@ public final class HelmNavKeys {
     public static List<Key> all() {
         List<Key> keys = new java.util.ArrayList<>(List.of(
                 THROTTLE_DOWN_TEN, THROTTLE_DOWN_ONE, THROTTLE_UP_ONE, THROTTLE_UP_TEN,
-                OFF, HOLD, GO, APPROACH, FOLLOW, NEXT_TARGET, CLEAR_TARGET,
+                OFF, HOLD, GO, APPROACH, FOLLOW, CRUISE, NEXT_TARGET, CLEAR_TARGET,
                 AXIS_X, AXIS_Y, AXIS_Z, SIGN, CLEAR, BACKSPACE, MARK));
         keys.addAll(digits());
         return List.copyOf(keys);
@@ -144,7 +148,7 @@ public final class HelmNavKeys {
      * The order an autopilot key sends, other than Engage, which needs the keypad.
      *
      * @param buttonId the id
-     * @return the order, empty when the id is not one of Off, Hold, Approach or Follow
+     * @return the order, empty when the id is not one of Off, Hold, Approach, Follow or Cruise
      */
     public static Optional<AutopilotOrder> fixedOrder(int buttonId) {
         return switch (buttonId) {
@@ -152,6 +156,7 @@ public final class HelmNavKeys {
             case AUTOPILOT_HOLD -> Optional.of(AutopilotOrder.HOLD);
             case AUTOPILOT_APPROACH -> Optional.of(AutopilotOrder.approach(AutopilotOrder.DEFAULT_STANDOFF_METRES));
             case AUTOPILOT_FOLLOW -> Optional.of(AutopilotOrder.follow(AutopilotOrder.DEFAULT_STANDOFF_METRES));
+            case AUTOPILOT_CRUISE -> Optional.of(AutopilotOrder.CRUISE);
             default -> Optional.empty();
         };
     }

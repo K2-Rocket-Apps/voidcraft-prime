@@ -39,8 +39,16 @@ final class AutopilotRun {
     /** An arrival is let go of once she is this many tolerances from the point again. */
     static final double ARRIVAL_HYSTERESIS = 2.0;
 
+    /**
+     * How far ahead of her a {@link AutopilotMode#CRUISE} aims: far enough that the braking curve never
+     * slows her for it, so she flies at the throttle's share of cruising speed.
+     */
+    static final double CRUISE_LOOKAHEAD_METRES = 400.0;
+
     private final AutopilotOrder order;
-    private final long tokenId;
+    private long tokenId;
+    private Optional<WorldVector> cruiseHeading = Optional.empty();
+    private double cruiseHeight;
     private final Optional<AutopilotTarget> target;
     private Optional<WorldPoint> holdPoint = Optional.empty();
     private Optional<WorldPoint> arrivalPoint = Optional.empty();
@@ -75,6 +83,16 @@ final class AutopilotRun {
     }
 
     /**
+     * Carries this engagement over to the token its station's lease was handed to (ADR-0091): the same
+     * order and the same latched points, flown on the successor's authority.
+     *
+     * @param successor the new token
+     */
+    void rebind(long successor) {
+        this.tokenId = successor;
+    }
+
+    /**
      * One tick: where to fly, and the stick that flies there.
      *
      * @param kinematics the tick's bound physics view
@@ -105,6 +123,21 @@ final class AutopilotRun {
                 leg = AutopilotGuidance.Leg.holding(holdPoint.orElseThrow());
             }
             case GOTO -> leg = AutopilotGuidance.Leg.toPoint(order.waypoint().orElseThrow());
+            case CRUISE -> {
+                if (cruiseHeading.isEmpty()) {
+                    // Her bow across the horizontal when the mode engaged, and the height she had.
+                    WorldVector bow = frame.toWorld(FlightController.FORWARD);
+                    WorldVector level = new WorldVector(bow.x(), 0.0, bow.z());
+                    cruiseHeading = Optional.of(level.length() < 1.0e-6
+                            ? new WorldVector(0.0, 0.0, 1.0)
+                            : level.scaled(1.0 / level.length()));
+                    cruiseHeight = here.y();
+                }
+                WorldVector heading = cruiseHeading.orElseThrow();
+                WorldPoint ahead = new WorldPoint(here.x() + heading.x() * CRUISE_LOOKAHEAD_METRES, cruiseHeight,
+                        here.z() + heading.z() * CRUISE_LOOKAHEAD_METRES);
+                leg = new AutopilotGuidance.Leg(ahead, WorldVector.ZERO, Optional.of(ahead), false);
+            }
             case APPROACH, FOLLOW -> {
                 Optional<NavFix> fix = fixes.fixOf(target.orElseThrow(), now);
                 if (fix.isEmpty()) {

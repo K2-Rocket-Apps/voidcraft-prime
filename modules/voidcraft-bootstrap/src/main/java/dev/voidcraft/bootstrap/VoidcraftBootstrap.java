@@ -451,6 +451,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.gravity.CrewGravityHook crewGravity;
     /** Issue #279, ADR-0049 D8: automatic doors open for the crew who walk up to them. */
     private volatile dev.voidcraft.bootstrap.atmosphere.CrewDoorHook crewDoors;
+    private volatile dev.voidcraft.application.automation.CourseKeeper courseKeepers;
     private volatile SimulationTimescaleBroadcast timescaleBroadcast;
 
     @Override
@@ -485,6 +486,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
             RuntimeState active = runtime;
             if (active != null && active.server() == server) {
                 active.repairGateway().disconnect(handler.getPlayer());
+                // A course set at the Helm flies on after its pilot logs out (ADR-0091): the keeper takes
+                // the seat's lease before the disconnect closes it.
+                dev.voidcraft.application.automation.CourseKeeper keeper = courseKeepers;
+                if (keeper != null) {
+                    keeper.keepAll(ActorKeys.fromUuid(handler.getPlayer().getUUID()),
+                            BridgeStationBridge.simulationTick(server.getTickCount()));
+                }
                 active.stationGateway().disconnect(
                         ActorKeys.fromUuid(handler.getPlayer().getUUID()),
                         BridgeStationBridge.simulationTick(server.getTickCount()));
@@ -1155,7 +1163,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 stationGateway, stations, ships.directory(), ships.state(), knowledge, lockRegistry,
                                 targetDesignations, navigableContacts, helm, weaponBanks, registry, engagementOrders,
                                 fireResultLedger));
-        stationGateway.useLeaseYield(engageAll);
+        // ADR-0091: a course a pilot set keeps flying when they stand up; the keeper's seat yields it back
+        // to the crew, and to ENGAGE ALL's own seat, with the course still flying.
+        dev.voidcraft.application.automation.CourseKeeper courseKeeper =
+                new dev.voidcraft.application.automation.CourseKeeper(
+                        new dev.voidcraft.application.automation.CourseKeeper.Ports(
+                                stationGateway, ships.directory(), knowledge, navigableContacts, helm));
+        stationGateway.useLeaseYield(dev.voidcraft.application.station.LeaseYield.first(engageAll, courseKeeper));
+        courseKeepers = courseKeeper;
         BridgeAlertSystem bridgeAlertEntries = new BridgeAlertSystem(
                 reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
         // ADR-0068: the one ship condition every surface shows. Its per-family component tallies are
@@ -1231,6 +1246,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         FireResultReplicationHook fireResults =
                 new FireResultReplicationHook(server, ships, stationProtocol, fireResultLedger);
         BridgeStationBridge.installFireFeedback(fireResults);
+        BridgeStationBridge.installCourseKeeping(courseKeeper);
         // Issue #127: the breaker is the one placed power block whose presentation is not fixed
         // at placement, so its block entity needs the same kind of bootstrap-supplied read
         // callback a physical console does (ADR-0002 D1) — this is that seam for the registry.
@@ -1550,6 +1566,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     LOCK_INSPECTION_READS_PER_TICK, LOCK_INSPECTION_MAX_PRINCIPALS, LOCK_INSPECTION_AUDIT_CAPACITY));
             devContext.attachNavigation(navigableContacts);
             devContext.attachEngagements(engageAll);
+            devContext.attachCourseKeeper(courseKeeper);
             // ADR-0058: one-command developer scenarios. The manager drives scripted crews through
             // the same gateway and console keys a player uses; the stage is the few world
             // operations no Voidcraft system owns.
@@ -1707,6 +1724,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0087: ENGAGE ALL reads what the drain answered its seats and the orders it applied, and
         // presses its keys; what it submits drains next tick, as a console's presses do.
         active.engageAll().tick(drained, active.ships().tick());
+        dev.voidcraft.application.automation.CourseKeeper keeper = courseKeepers;
+        if (keeper != null) {
+            // ADR-0091: every kept course's seat renewed, a lost target selected again.
+            keeper.tick(active.ships().tick());
+        }
         dev.voidcraft.bootstrap.atmosphere.CrewDoorHook doorHook = crewDoors;
         if (doorHook != null) {
             // P3, before the door motors declare below: a crew member's hand on a door, queued since the
@@ -1922,6 +1944,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
             crewDoors = null;
+            courseKeepers = null;
             dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock.installUseHandler(null);
             return;
         }
@@ -2016,6 +2039,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
             crewDoors = null;
+            courseKeepers = null;
             dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock.installUseHandler(null);
             simulationClock = null;
             timescaleBroadcast = null;

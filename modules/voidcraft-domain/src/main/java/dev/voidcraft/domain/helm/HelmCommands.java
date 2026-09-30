@@ -98,6 +98,24 @@ public final class HelmCommands {
     }
 
     /**
+     * Revokes the live token for a lease handover if {@code origin} is allowed to: the autopilot is set
+     * aside for the successor's grant in the same tick rather than released (ADR-0091).
+     *
+     * @param origin where the command came from
+     * @param ship the incarnation
+     * @param tick the handover tick
+     * @return the revoked token
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public HelmResult<ControlToken> handOver(HelmCommandOrigin origin, ShipHandle ship, TickStamp tick) {
+        Objects.requireNonNull(origin, "origin");
+        if (origin == HelmCommandOrigin.CLIENT) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.UNAUTHORIZED_ORIGIN, ship));
+        }
+        return system.handOver(ship, tick);
+    }
+
+    /**
      * Releases every token held by {@code holder} if {@code origin} is allowed to.
      *
      * @param origin where the command came from

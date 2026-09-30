@@ -380,7 +380,7 @@ public final class DevCommands {
                                     handle, actorFor(ctx), IntegerArgumentType.getInteger(ctx, "percent"));
                         })));
         LiteralArgumentBuilder<CommandSourceStack> autopilot = Commands.literal("autopilot");
-        for (String mode : List.of("off", "hold", "approach", "follow")) {
+        for (String mode : List.of("off", "hold", "approach", "follow", "cruise")) {
             autopilot.then(Commands.literal(mode).executes(ctx -> runReporting(ctx, () -> {
                 DevCommandGateway gateway = requireGateway();
                 ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");

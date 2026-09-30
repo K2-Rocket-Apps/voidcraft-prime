@@ -89,7 +89,7 @@ the lever bites below about 20%.
 ## Autopilot
 
 The autopilot flies her by moving the same stick the keys move, through the same throttle,
-allocator and engines. It is **HOLD** (hold where she is), **GO TO** (fly to the waypoint and stop
+allocator and engines. It is **HOLD** (hold where she is), **CRUISE** (keep going ahead), **GO TO** (fly to the waypoint and stop
 within 3 m and 0.5 m/s), **APPROACH** (close on the Helm target to 60 m, beside it at its height, and
 stop), **FOLLOW** (keep that station as the target moves), or **OFF**.
 
@@ -101,8 +101,16 @@ stop), **FOLLOW** (keep that station as the target moves), or **OFF**.
   facing the target.
 - **Any maneuver or attitude key takes the stick back**, as do All Stop, Emergency Stop and AP OFF;
   the Autopilot row then reads why (`OFF (manual key)`).
-- **Stay at the console.** The autopilot flies on the Helm's control lease, which ends when you close
-  the console; she then holds station where she is. It is not saved: after a restart it is off.
+- **CRUISE** keeps going: ahead on the heading she has when it engages, level at her height, at the
+  throttle's share of cruising speed, until a key, All Stop or AP OFF stops it.
+- **A course keeps flying when you leave** (ADR-0091). If the autopilot is flying anything when you
+  close the console, walk away or log out, a server seat takes over the Helm and flies it on. That
+  covers CRUISE, GO TO, HOLD, APPROACH and FOLLOW. For APPROACH and FOLLOW, the server seat finds the
+  same target again from its own sensor picture.
+  - The next person to sit at the Helm gets the controls and the course, still flying.
+  - `/voidcraftdev inspect helm` reads `helm course kept …`.
+  - With nothing set, she holds station where she is, as before.
+  - A kept course is not saved: after a restart it is off.
 - The Autopilot row reads `NO THRUST` with the lever at 0%, and `TARGET LOST` when the Helm target can
   no longer be navigated by — she holds where she was.
 
@@ -119,6 +127,7 @@ it, and returns to it when sent:
 ```
 /helm goto <x> <y> <z>          # ~ is relative to you, as in every Minecraft command
 /helm autopilot off|hold
+/helm cruise                    # keep going ahead, level, until told otherwise
 /helm autopilot approach [standoff]
 /helm autopilot follow [standoff]   # standoff in metres, 10 to 2000, 60 by default
 ```

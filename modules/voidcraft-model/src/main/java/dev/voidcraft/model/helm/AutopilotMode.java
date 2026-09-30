@@ -22,7 +22,14 @@ public enum AutopilotMode {
     APPROACH,
 
     /** Keep station at a standoff distance from the Helm's target as it moves. */
-    FOLLOW;
+    FOLLOW,
+
+    /**
+     * Keep going: ahead along the heading she had when the mode engaged, level at the height she had,
+     * at the throttle's share of cruising speed, until told otherwise (ADR-0091). Appended, so every
+     * earlier mode keeps its ordinal on the console's wire.
+     */
+    CRUISE;
 
     /**
      * Whether this mode flies relative to a contact rather than a fixed point.

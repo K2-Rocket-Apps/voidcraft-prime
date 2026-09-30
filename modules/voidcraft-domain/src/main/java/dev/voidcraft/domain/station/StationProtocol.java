@@ -534,6 +534,19 @@ public final class StationProtocol implements StationBindingListener {
     }
 
     /**
+     * Every live session one actor holds, in session order.
+     *
+     * @param actor the actor
+     * @return their sessions' keys
+     */
+    public List<SessionKey> sessionKeysOf(ActorKey actor) {
+        Objects.requireNonNull(actor, "actor");
+        List<SessionKey> held = new ArrayList<>(sessionsByActor.getOrDefault(actor, Set.of()));
+        held.sort(Comparator.comparingLong(SessionKey::session).thenComparingLong(SessionKey::incarnation));
+        return List.copyOf(held);
+    }
+
+    /**
      * Every live session on one ship, in session order.
      *
      * @param ship the ship

@@ -39,4 +39,23 @@ public interface LeaseYield {
      * @return true when a yielding seat held the station and has released it
      */
     boolean yieldStation(StationId station, SessionKey claimant, Claim claim, TickStamp tick);
+
+    /**
+     * Several yielding seat owners asked in turn, the first that yields answering: ENGAGE ALL, then a
+     * kept course (ADR-0091).
+     *
+     * @param owners the owners, in the order they are asked
+     * @return the chain
+     */
+    static LeaseYield first(LeaseYield... owners) {
+        java.util.List<LeaseYield> chain = java.util.List.of(owners);
+        return (station, claimant, claim, tick) -> {
+            for (LeaseYield owner : chain) {
+                if (owner.yieldStation(station, claimant, claim, tick)) {
+                    return true;
+                }
+            }
+            return false;
+        };
+    }
 }
