@@ -144,7 +144,7 @@ public final class DevCommands {
                                 new WorldPoint(IntegerArgumentType.getInteger(ctx, "x") + 0.5,
                                         IntegerArgumentType.getInteger(ctx, "y"),
                                         IntegerArgumentType.getInteger(ctx, "z") + 0.5),
-                                0.0f, Optional.empty())));
+                                0.0f, Optional.ofNullable(ctx.getSource().getPlayer()).map(ServerPlayer::getUUID))));
         return Commands.literal("spawn").then(Commands.argument("kind", StringArgumentType.word())
                 .suggests((ctx, builder) -> {
                     DevCommandBridge.gateway().ifPresent(gateway -> gateway.shipSpawnKinds().forEach(builder::suggest));
