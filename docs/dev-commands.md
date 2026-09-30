@@ -170,6 +170,8 @@ each `component#N`.
 | `/voidcraftdev tractor <ship> <emitter> <hold\|pull\|push\|release\|tow\|dock> [boresight\|designated]` | Commands one tractor emitter **through the station command pipeline a Tactical console uses**, exactly as `fire` does: a server seat (`StationAccessMode.SERVER`) at the lowest-numbered station whose role may issue WEAPONS commands, its lease, and `TRACTOR_SET_MODE`, which the shipped `TractorModeHandler` decides on the next drain (logged as `voidcraftdev station command: voidcraft:tractor.set_mode ... was APPLIED`). `boresight` (the default) grabs the first foreign hull down the emitter's own axis; `designated` aims at the seat's own designation and guiding lock, which a headless server seat does not hold, so from the console it is refused `NO_DESIGNATION`. A mode to a latched emitter changes the mode only; retargeting needs `release`. Refuses by name: `EMITTER_NOT_FOUND`, `NOT_A_TRACTOR_EMITTER`, `NO_FIRE_CONTROL_STATION` (place a `voidcraft:tactical_console`). What the beam then did is in `inspect tractor` and `inspect flight`'s line 4b. See [`tractor-beams.md`](tractor-beams.md). |
 | `/voidcraftdev tractor <ship> <emitter> strength <permille>` | Sets the emitter's strength, 100 to 1000 per mille, through the same seat and `TRACTOR_SET_STRENGTH`. Strength scales the force cap and the power the beam draws. |
 | `/voidcraftdev tractor <ship> <emitter> length <metres>` | Sets the emitter's tow length through the same seat and `TRACTOR_SET_LENGTH` (ADR-0081 D2), in decimetres on the wire. The server clamps it to the class's 12 m standoff and its range (64, 96 or 160 m); `inspect tractor` shows the clamped `towLength=`. A TOW beam reels its tether to it at 2 m/s; a TOW started with none set keeps the length it latched at. `tow` keeps the target on a one-sided tether at that length, free to swing and turn behind the ship; `dock` leads the craft to this ship's dock point, which only a registered hangar bay provides today, and is refused `NO_DOCK_POINT` or `DOCK_UNFIT` by name otherwise. |
+| `/voidcraftdev engage <ship> on\|off [hostile\|all]` | Orders ENGAGE ALL (ADR-0087) on or off, as the Tactical console's key does but from no seat: the order is recorded and `EngageAllAutomation` acts on it on the next tick, seating two server seats (`StationAccessMode.SERVER`) at the ship's own Tactical and Helm consoles with their leases. `hostile` (the default, and the key's) engages contacts her Tactical seat's sensors read `HOSTILE`; `all` (weapons free, this command only) every classified contact that is not friendly. Refuses to start, by name in `inspect combat`, with no Helm or Tactical console (`NO_STATIONS`), either console crewed (`STATION_CREWED`), or no weapon aboard (`NO_WEAPONS`). `off` stands it down as `DISENGAGED`. See "ENGAGE ALL from the console" below. |
+| `/voidcraftdev inspect combat <ship>` | The automation on one hull: phase and rules, both seats and whether each still holds its lease, the doctrine (which face it holds on a target, what standoff, from her weapon mix), the target (contact, ship, range, sensor state, lock and quality, score terms), the autopilot it ordered and what the Helm reports, its fire and salvo presses and the last salvo answer, hostiles held and targets fought, and its last 12 decisions in words. When off, how its last engagement ended. Names its target's ship, and like the rest of the suite is gated by the flag and permission level 4; it has no separate per-principal audit boundary as `inspect lock` does. |
 | `/voidcraftdev door <ship> <door> <open\|close\|automatic>` | Commands one pressure or blast door through the Damage Control pipeline from the same kind of server seat; the shipped `AtmosphereDoorHandler` decides it. Refuses `NO_DAMAGE_CONTROL_STATION` on a ship with no Damage Control console. |
 | `/voidcraftdev helm <ship> <maneuver>` | Takes the Helm stick with a server-origin grant and holds one full-deflection maneuver: `forward`, `back`, `up`, `down`, `port`, `starboard`, `yawleft`, `yawright`, `pitchup`, `pitchdown`, `rollleft`, `rollright`, `stop`, `estop`, and `idle`. Every one but `idle` arms the hover assist exactly as the console's keys do (weight support: see [`helm-console.md`](helm-console.md)); `idle` releases the stick with support off, so a flying hull falls. The stick is held until another maneuver replaces it, exactly as a console key's is. **This bypasses the station lease a console would hold, and nothing else** — the token, sequence, and rate checks, `FlightController`, `ControlAllocator`, and P10 are all the production ones, and nothing here writes a velocity, a throttle, or a wrench. It exists because a dedicated server driven from its own terminal has no player to stand at a console, so without it there is no way to fly a ship headlessly; `scripts/helm-flight-smoke.sh` is its consumer. A grant takes the stick from whoever held it, which the reply says out loud. |
 | `/voidcraftdev helm <ship> throttle <0-100>` | Sets the Helm's throttle lever (Issue #283, [ADR-0077](decisions/0077-helm-throttle-autopilot-and-navigation-target.md)) with the same server-origin grant as `helm <ship> <maneuver>`, bypassing the station lease and nothing else. The lever scales every maneuver's stick and never weight support; see [`helm-console.md`](helm-console.md) ("Throttle"). |
@@ -840,6 +842,36 @@ holds her, which ends the link `TARGET_GONE`. On any other
 hull `dock` is refused `NO_DOCK_POINT`, and on a hull that is not the craft of one of her bays
 `DOCK_UNFIT`. `/voidcraftdev scenario capture` plays all of it through the Tactical and Helm pipelines; see
 [`quick-combat-scenarios.md`](quick-combat-scenarios.md) ("Capture").
+
+## ENGAGE ALL from the console
+
+ADR-0087's automation fights every hostile the ship's sensors hold, one after another, through her own
+Tactical and Helm consoles' commands; the Tactical console's **ENGAGE ALL** key is how a player orders it
+([`tactical-console.md`](tactical-console.md), "ENGAGE ALL"). From the server console:
+
+1. Build a ship with a Helm console, a Tactical console, sensors and weapons, and nobody seated at either
+   console: `scenario fleet 3` (then `scenario fleet start`) for corvettes that fire on her, or
+   `ship spawn endeavour` and two or three `ship spawn drone <x> <y> <z>` around her for targets that never
+   shoot back.
+2. `/voidcraftdev engage <her id> on` against the fleet; against drones, `engage <her id> on all`, because a
+   drone never fires and so never reads HOSTILE (`on` alone should read `complete, 0 done` once her sensors
+   have classified them).
+3. `/voidcraftdev inspect combat <her id>`: `ENGAGING under HOSTILE rules`, `lease held` twice, a doctrine,
+   a target with its score, `autopilot FOLLOW`, and fire presses climbing. Run with
+   `-Dvoidcraft.bridgeDiagnostics=true` to see each volley press's answer on `voidcraft/fire-result`.
+4. Take its target away — the fleet's corvettes are destroyed by her fire; a drone with `ship despawn
+   <number>` — and `inspect combat`'s decisions read `#N is no longer held by her sensors`, then the next
+   target. With none left: `ENGAGEMENT COMPLETE ... holding station and watching` and `autopilot HOLD`.
+5. `/voidcraftdev engage <her id> off`, or sit down at her Helm or Tactical console, and `inspect combat`
+   reads `OFF; last engagement ... ended DISENGAGED` (or `CREW_TOOK_HELM`, `CREW_TOOK_TACTICAL`).
+
+While `SEARCHING` with no target it is either still in its first ten seconds or holding off completion
+for a contact her sensors hold but have not classified (`classifying N new contact(s)`); ADR-0087 D3.
+The target line gives her belief's scan tier and the width of its position estimate (`TRACKED at
+BETTER, estimate ±2.2 m`): fire control aims at that estimate, so a target much smaller than it is
+missed more often than hit, however good the lock reads. `EngageAllIntegrationTest` is the in-process
+run; `destroysTwoHostilesWithItsOwnFireOneAfterTheOtherThenHoldsStation` is the one where her own fire
+destroys two targets in turn.
 
 ## Fighting the Issue #171 engagement
 

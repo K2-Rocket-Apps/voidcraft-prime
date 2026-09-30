@@ -1125,6 +1125,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new AutopilotHandler(
                 helmCommands, ObserverDirectory.ofLedger(knowledge), navigableContacts));
         stationBus.register(new NavTargetHandler(ObserverDirectory.ofLedger(knowledge), navigableContacts));
+        // ADR-0087: Tactical's ENGAGE ALL key. The handler only records the seat's order; the automation
+        // composed below seats itself at the Helm and Tactical and acts on it after the drain.
+        dev.voidcraft.domain.automation.EngagementOrders engagementOrders =
+                new dev.voidcraft.domain.automation.EngagementOrders();
+        stationBus.register(new dev.voidcraft.domain.station.EngageAllHandler(engagementOrders));
         stationBus.start();
         // Observers are reconciled against open station sessions every tick, and retiring one has
         // to clear every store keyed by it — not only the ledger. Both of these are server-side
@@ -1142,6 +1147,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(stationDriver);
         StationGateway stationGateway = new StationGateway(
                 stations, stationProtocol, stationBus, ships.locator(), ships.state());
+        // ADR-0087: ENGAGE ALL is a crew of two server seats that fights through the same station
+        // commands a person presses, and yields either console to any crew member who takes it.
+        dev.voidcraft.application.automation.EngageAllAutomation engageAll =
+                new dev.voidcraft.application.automation.EngageAllAutomation(
+                        new dev.voidcraft.application.automation.EngageAllAutomation.Ports(
+                                stationGateway, stations, ships.directory(), ships.state(), knowledge, lockRegistry,
+                                targetDesignations, navigableContacts, helm, weaponBanks, registry, engagementOrders,
+                                fireResultLedger));
+        stationGateway.useLeaseYield(engageAll);
         BridgeAlertSystem bridgeAlertEntries = new BridgeAlertSystem(
                 reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
         // ADR-0068: the one ship condition every surface shows. Its per-family component tallies are
@@ -1185,6 +1199,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 targetDesignations,
                 viewerSelections,
                 Optional.of(navigableContacts));
+        bridgeStatus.attachEngagements(engageAll);
         BridgeStationBridge.install(stationGateway, bridgeStatus);
         BridgeStationBridge.installClock(clock);
         // The orientation dialog measures reach to where a ship's block is now, through her live frame,
@@ -1452,7 +1467,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 sensorDriver, knowledge, scienceReplication, protection,
                 ewar, decoyLaunchers, decoyContacts, interference, spoofOverlay, spoofProjections,
                 locks, iff, shipAlertReplication, tacticalPictureReplication, fireResults, tractors,
-                tractorBeams);
+                tractorBeams, engageAll);
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
@@ -1534,6 +1549,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     tractors, principal -> true, TRACTOR_INSPECTION_EMITTERS_PER_READ,
                     LOCK_INSPECTION_READS_PER_TICK, LOCK_INSPECTION_MAX_PRINCIPALS, LOCK_INSPECTION_AUDIT_CAPACITY));
             devContext.attachNavigation(navigableContacts);
+            devContext.attachEngagements(engageAll);
             // ADR-0058: one-command developer scenarios. The manager drives scripted crews through
             // the same gateway and console keys a player uses; the stage is the few world
             // operations no Voidcraft system owns.
@@ -1688,6 +1704,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // presses drain next tick like any seat's.
             spawns.tick(drained);
         }
+        // ADR-0087: ENGAGE ALL reads what the drain answered its seats and the orders it applied, and
+        // presses its keys; what it submits drains next tick, as a console's presses do.
+        active.engageAll().tick(drained, active.ships().tick());
         dev.voidcraft.bootstrap.atmosphere.CrewDoorHook doorHook = crewDoors;
         if (doorHook != null) {
             // P3, before the door motors declare below: a crew member's hand on a door, queued since the
@@ -2125,6 +2144,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             TacticalPictureReplicationHook tacticalPictures,
             FireResultReplicationHook fireResults,
             TractorSystem tractors,
-            TractorBeamBroadcastHook tractorBeams) {
+            TractorBeamBroadcastHook tractorBeams,
+            dev.voidcraft.application.automation.EngageAllAutomation engageAll) {
     }
 }

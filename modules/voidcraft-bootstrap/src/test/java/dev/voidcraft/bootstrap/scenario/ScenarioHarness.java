@@ -345,6 +345,10 @@ final class ScenarioHarness {
     /** ADR-0067: what became of each seat's presses, wired exactly as VoidcraftBootstrap wires it. */
     final dev.voidcraft.domain.firecontrol.FireResultLedger fireResults;
     final dev.voidcraft.domain.firecontrol.WeaponBankIndex weaponBanks;
+    /** ADR-0087's ENGAGE ALL orders, and the automation that acts on them, wired as VoidcraftBootstrap wires them. */
+    final dev.voidcraft.domain.automation.EngagementOrders engagementOrders =
+            new dev.voidcraft.domain.automation.EngagementOrders();
+    final dev.voidcraft.application.automation.EngageAllAutomation engageAll;
 
     /**
      * The hangar service ADR-0076's tests compose over these systems, ticked where production ticks
@@ -687,6 +691,7 @@ final class ScenarioHarness {
         stationBus.register(new AutopilotHandler(
                 helmCommands, ObserverDirectory.ofLedger(knowledge), navigableContacts));
         stationBus.register(new NavTargetHandler(ObserverDirectory.ofLedger(knowledge), navigableContacts));
+        stationBus.register(new dev.voidcraft.domain.station.EngageAllHandler(engagementOrders));
         stationBus.start();
         SensorObserverSync observers = new SensorObserverSync(
                 knowledge, stationProtocol, world.directory(), SharePolicy.CREW);
@@ -698,6 +703,11 @@ final class ScenarioHarness {
         stationDriver = new StationTickDriver(stationProtocol, stationBus);
         world.lifecycle().addLifecycleListener(stationDriver);
         stationGateway = new StationGateway(stations, stationProtocol, stationBus, world.locator(), world.state());
+        engageAll = new dev.voidcraft.application.automation.EngageAllAutomation(
+                new dev.voidcraft.application.automation.EngageAllAutomation.Ports(stationGateway, stations,
+                        world.directory(), world.state(), knowledge, lockRegistry, targetDesignations,
+                        navigableContacts, helm, weaponBanks, registry, engagementOrders, fireResults));
+        stationGateway.useLeaseYield(engageAll);
         BridgeAlertSystem bridgeAlertEntries = new BridgeAlertSystem(
                 reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
         // ADR-0068, composed as VoidcraftBootstrap composes it: one ship condition, its component
@@ -726,6 +736,7 @@ final class ScenarioHarness {
                 HullCameraPowerPort.ofAllocation(allocation), knowledge, targetDesignations, viewerSelections,
                 Optional.of(navigableContacts));
         alertConditions = new ShipAlertConditions(shipConditions);
+        bridgeStatus.attachEngagements(engageAll);
 
         systems = new ScenarioSystems(
                 stationGateway, stations, bridgeStatus, registry, power, allocation, reactors, shields, propulsion,
@@ -814,6 +825,7 @@ final class ScenarioHarness {
         if (spawns != null) {
             time("P3 spawns.tick", () -> spawns.tick(answers));
         }
+        time("P3 engageAll.tick", () -> engageAll.tick(answers, tick));
         for (ShipHandle ship : world.directory().activeShips()) {
             time("P3 crewDoors.observe", () -> {
                 doorNotices.addAll(crewDoors.observe(ship, crewAboard.getOrDefault(ship.ship(), List.of()), tick));

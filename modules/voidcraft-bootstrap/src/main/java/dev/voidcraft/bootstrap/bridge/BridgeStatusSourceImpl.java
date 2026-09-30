@@ -80,6 +80,7 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     private final ViewscreenFeedMemo feedMemo = new ViewscreenFeedMemo();
     private final ViewerSelectionBook viewerSelections;
     private final Optional<NavigableContacts> navigable;
+    private dev.voidcraft.application.automation.EngageAllAutomation engagements;
 
     /**
      * @param reactors the authoritative reactor/thermal system
@@ -263,6 +264,29 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
      * @param ship the ship
      * @return the encoded status
      */
+    /**
+     * Attaches ADR-0087's ENGAGE ALL automation, whose state the Tactical console shows.
+     *
+     * @param engagements the automation
+     */
+    public void attachEngagements(dev.voidcraft.application.automation.EngageAllAutomation engagements) {
+        this.engagements = java.util.Objects.requireNonNull(engagements, "engagements");
+    }
+
+    @Override
+    public dev.voidcraft.adapter.fabric.bridge.EngageAllWords.Status engageStatus(ShipKey ship) {
+        if (engagements == null) {
+            return dev.voidcraft.adapter.fabric.bridge.EngageAllWords.Status.NEVER;
+        }
+        dev.voidcraft.application.automation.EngageAllAutomation.View view = engagements.view(ship);
+        return new dev.voidcraft.adapter.fabric.bridge.EngageAllWords.Status(view.phase(), view.lastEnd(),
+                view.targetsEngaged(), view.hostilesHeld(),
+                view.targetRangeMetres().isPresent()
+                        ? java.util.OptionalInt.of((int) Math.round(view.targetRangeMetres().getAsDouble()))
+                        : java.util.OptionalInt.empty(),
+                view.rules());
+    }
+
     @Override
     public Optional<int[]> tacticalStatus(ShipKey ship) {
         int[] out = new int[BridgeStationBlockEntity.TACTICAL_STATUS_SIZE];

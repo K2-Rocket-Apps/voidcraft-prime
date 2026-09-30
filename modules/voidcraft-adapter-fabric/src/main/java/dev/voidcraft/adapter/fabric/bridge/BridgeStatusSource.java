@@ -309,6 +309,16 @@ public interface BridgeStatusSource {
     }
 
     /**
+     * ENGAGE ALL's state for one ship, as its Tactical console shows it (ADR-0087).
+     *
+     * @param ship the ship
+     * @return the state; never engaged for a source that knows no automation
+     */
+    default EngageAllWords.Status engageStatus(ShipKey ship) {
+        return EngageAllWords.Status.NEVER;
+    }
+
+    /**
      * Every sensor array a Science console can select, in a stable order (Issue #272, ADR-0071).
      *
      * @param ship the ship

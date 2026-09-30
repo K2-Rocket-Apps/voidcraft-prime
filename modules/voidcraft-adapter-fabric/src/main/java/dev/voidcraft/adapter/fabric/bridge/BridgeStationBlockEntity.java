@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import dev.voidcraft.application.station.LeaseYield;
 import dev.voidcraft.application.station.PhysicalStationHost;
 import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.model.actor.ActorKey;
@@ -83,8 +84,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * per hull and so is written by the console itself.
      */
     public static final int HELM_STATUS_SIZE = 55;
-    /** Tactical's status array size: this console's readout is per observer, not per hull. */
-    public static final int TACTICAL_STATUS_SIZE = 2;
+    /**
+     * Tactical's status array size: presence, the ship's alert, and ENGAGE ALL's state (ADR-0087). The
+     * rest of this console's readout is per observer, not per hull, and travels its own channels.
+     */
+    public static final int TACTICAL_STATUS_SIZE = 2 + EngageAllWords.WORDS;
     /**
      * The width of the one status array every console's menu syncs: the widest role's words, then the
      * main viewer's ({@link #VIEWER_IDX}).
@@ -219,6 +223,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * be a second, wider path to the same facts.
      */
     public static final int TAC_IDX_SHIP_ALERT = 1;
+    /** Where ENGAGE ALL's state starts on the Tactical console ({@link EngageAllWords}, ADR-0087). */
+    public static final int TAC_IDX_ENGAGE = 2;
 
     /** {@code voidcraft:reactor.scram} through button id 1. */
     public static final int BUTTON_REACTOR_SCRAM = 1;
@@ -323,6 +329,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int BUTTON_SELECT_NEXT = 106;
     /** Engineering and Science: switch whether the next command goes to every one, button id 107. */
     public static final int BUTTON_APPLY_ALL = 107;
+
+    /**
+     * Tactical: ENGAGE ALL, or DISENGAGE while it runs, button id 108 (ADR-0087). Pressed at a seat that
+     * holds the console's lease it orders {@code voidcraft:weapon.set_engage_all} on, and the automation
+     * takes the console over from that seat; pressed at the seat it took the console from, it takes the
+     * console back, which stands the automation down.
+     */
+    public static final int BUTTON_TACTICAL_ENGAGE_ALL = 108;
 
     /** {@code voidcraft:sensor.set_mode} PASSIVE on the ship's primary array, button id 40. */
     public static final int BUTTON_SCIENCE_SENSOR_MODE_PASSIVE = 40;
@@ -551,8 +565,13 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return;
         }
         int[] values = status.get();
-        for (int index = 0; index < TACTICAL_STATUS_SIZE && index < values.length; index++) {
+        for (int index = 0; index < TAC_IDX_ENGAGE && index < values.length; index++) {
             data.set(index, values[index]);
+        }
+        int[] engage = new int[EngageAllWords.WORDS];
+        source.engageStatus(shipKey).write(engage, 0);
+        for (int index = 0; index < EngageAllWords.WORDS; index++) {
+            data.set(TAC_IDX_ENGAGE + index, engage[index]);
         }
         for (int index = TACTICAL_STATUS_SIZE; index < HELM_STATUS_SIZE; index++) {
             data.set(index, 0);
@@ -622,8 +641,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         BridgeStationDiagnostics.reportBinding(role, serverLevel, worldPosition, binding);
 
         ActorKey actor = ActorKeys.fromUuid(player.getUUID());
+        // ADR-0087: sitting down at a Helm or Tactical console ENGAGE ALL holds takes it back; say so.
+        boolean engaged = engageActive();
         StationSeat seat = host.seat(gateway, actor, dimension, placement, now);
         BridgeStationDiagnostics.reportSeat(role, serverLevel, worldPosition, seat);
+        if (seat.isSeated() && engaged && !engageActive()) {
+            serverPlayer.displayClientMessage(
+                    Component.translatable("message.voidcraft.console.engage_stood_down"), true);
+        }
         if (!seat.isSeated()) {
             // A developer gets BridgeStationDiagnostics; a player gets an above-hotbar line. Both
             // are required: a console that refuses in silence is indistinguishable from a console
@@ -633,6 +658,13 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         }
         serverPlayer.openMenu(this);
         return true;
+    }
+
+    /** Whether this ship's ENGAGE ALL holds its Helm and Tactical, as this console's status source says. */
+    private boolean engageActive() {
+        return host.ship()
+                .flatMap(ship -> BridgeStationBridge.statusSource().map(source -> source.engageStatus(ship).active()))
+                .orElse(false);
     }
 
     /**
@@ -707,6 +739,15 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         TickStamp now = tick(serverLevel);
         Optional<CommandAcknowledgement> acknowledgement;
         Optional<ViewerRequest> viewerRequest = ViewerButtons.requestOf(buttonId);
+        // ADR-0087: a crew member at a Helm or Tactical console ENGAGE ALL has taken over presses a control:
+        // the console is theirs again, and the automation stands down. Disengage says so by name.
+        boolean heldLease = gateway.leaseOf(session.get()).isPresent();
+        boolean engageKey = role.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_ENGAGE_ALL;
+        if (!heldLease && viewerRequest.isEmpty()
+                && (role.equals(StationRoles.HELM) || role.equals(StationRoles.TACTICAL))) {
+            gateway.reclaim(session.get(), now,
+                    engageKey ? LeaseYield.Claim.DISENGAGE : LeaseYield.Claim.TOOK_CONTROLS);
+        }
         if (viewerRequest.isPresent()) {
             // The main viewer's controls are the same ids on every console (ADR-0078 D3). The pipeline
             // decides whether this seat may use them: its role's VIEWSCREEN domain and its own lease.
@@ -725,6 +766,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         } else if (role.equals(StationRoles.HELM)) {
             acknowledgement = handleHelmButton(
                     gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);
+        } else if (engageKey) {
+            // Held the console: ENGAGE ALL on. Did not: Disengage, which the reclaim above has already
+            // done; the off order is still sent, so the seat's intent is on the record either way.
+            acknowledgement = Optional.of(gateway.submit(new CommandEnvelope(session.get(),
+                    NEXT_SEQUENCE.incrementAndGet(), StationCommandKinds.WEAPON_SET_ENGAGE_ALL, handle.get(),
+                    host.station().orElseThrow(), new CommandTarget.OnShip(handle.get().ship()),
+                    new CommandPayload.EngageAllPayload(heldLease,
+                            dev.voidcraft.model.automation.EngagementRules.HOSTILE)), now));
         } else if (role.equals(StationRoles.TACTICAL)) {
             acknowledgement = handleTacticalButton(
                     gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);

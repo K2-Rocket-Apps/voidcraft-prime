@@ -285,6 +285,24 @@ class HelmAutopilotTest {
         assertEquals(new WorldPoint(1250, 70, 2000), helm.autopilotOf(key).destination().orElseThrow());
     }
 
+    @Test
+    @DisplayName("FOLLOW at an aspect holds the target off her bow rather than facing it (ADR-0087)")
+    void followAtAnAspectPresentsABroadside() {
+        ControlToken token = grant(1L);
+        // Off her port beam already: a broadside to port asks for no turn at all.
+        believed = Optional.of(new NavFix(new WorldPoint(1300, 70, 2000), WorldVector.ZERO));
+        order(token, AutopilotOrder.follow(50, 90.0), Optional.of(CONTACT));
+        solve();
+        HelmIntent broadside = helm.intentOf(key);
+        assertTrue(broadside.translation().x() > 0.0, "still closing to port: " + broadside);
+        assertEquals(0.0, broadside.rotation().y(), 1e-9, "and holding her heading, the target abeam: " + broadside);
+        // Dead ahead instead, and the same order turns her bow away to starboard to put it on her port beam.
+        believed = Optional.of(new NavFix(new WorldPoint(1000, 70, 2300), WorldVector.ZERO));
+        order(token, AutopilotOrder.follow(50, 90.0), Optional.of(CONTACT));
+        solve();
+        assertTrue(helm.intentOf(key).rotation().y() < 0.0, "turning to starboard: " + helm.intentOf(key));
+    }
+
     /** One ship, always active, at a position the test moves. */
     private static final class Stub implements ShipStatePort, ShipDirectory {
         private final ShipHandle ship;

@@ -124,4 +124,36 @@ public final class WaypointGeometry {
         }
         return Math.atan2(onShip.x(), onShip.z());
     }
+
+    /**
+     * The world point to keep her bow on so that a target stands at a given bearing off her bow
+     * (ADR-0087): zero is dead ahead, {@code +90} her port beam, {@code -90} her starboard beam,
+     * {@code 180} dead astern, in {@link #turnToFaceRadians}'s sign.
+     *
+     * <p>The offset to the target is carried onto her own axes, turned about her own up axis by the
+     * aspect's opposite, and carried back through the same frame, so the answer never depends on
+     * which way the world's axes happen to run. Keeping her bow on the point this returns is what
+     * puts the target on the named bearing; its height is the target's own.
+     *
+     * @param frame the ship's frame
+     * @param target the world point to hold off her bow
+     * @param aspectDegrees where the target should stand, degrees off her bow, positive to port
+     * @return the point to face; the target itself when the aspect is zero
+     */
+    public static WorldPoint facePointForAspect(ShipFrame frame, WorldPoint target, double aspectDegrees) {
+        Objects.requireNonNull(target, "target");
+        if (!Double.isFinite(aspectDegrees)) {
+            throw new IllegalArgumentException("aspect must be finite, got " + aspectDegrees);
+        }
+        if (aspectDegrees == 0.0) {
+            return target;
+        }
+        ModelVector onShip = shipOffset(frame, target);
+        double turn = Math.toRadians(-aspectDegrees);
+        double cos = Math.cos(turn);
+        double sin = Math.sin(turn);
+        ModelVector turned = new ModelVector(
+                onShip.x() * cos + onShip.z() * sin, onShip.y(), -onShip.x() * sin + onShip.z() * cos);
+        return shipPosition(frame).plus(frame.toWorld(turned));
+    }
 }

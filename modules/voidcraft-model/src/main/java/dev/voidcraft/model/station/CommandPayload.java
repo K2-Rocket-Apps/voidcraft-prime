@@ -398,6 +398,21 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * ENGAGE ALL on or off, and the rules it engages under (ADR-0087). Names no ship and no target: the
+     * envelope names the commanding ship, and the automation chooses every target from that ship's own
+     * sensors.
+     *
+     * @param engage true to engage, false to stand the automation down
+     * @param rules which contacts it may choose; ignored when {@code engage} is false
+     */
+    record EngageAllPayload(boolean engage, dev.voidcraft.model.automation.EngagementRules rules)
+            implements CommandPayload {
+        public EngageAllPayload {
+            Objects.requireNonNull(rules, "rules");
+        }
+    }
+
+    /**
      * A point-defense mount's commanded engagement mode. The mount is named by the envelope's
      * target, not here, matching every other component-targeted payload.
      *

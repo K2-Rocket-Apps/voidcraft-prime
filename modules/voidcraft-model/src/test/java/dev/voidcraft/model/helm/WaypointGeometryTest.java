@@ -77,4 +77,40 @@ class WaypointGeometryTest {
         ShipFrame turned = at(new WorldPoint(0, 70, 0), 90.0);
         assertEquals(0.0, WaypointGeometry.turnToFaceRadians(turned, new WorldVector(5, 0, 0)), 1e-12);
     }
+
+    @Test
+    @DisplayName("a face point for an aspect puts the target on that bearing off her bow, however she is turned")
+    void aspectFacePointPutsTheTargetOnTheNamedBearing() {
+        for (double yaw : new double[] {0.0, 33.0, -120.0, 179.0}) {
+            ShipFrame frame = at(new WorldPoint(120.5, 84.0, -300.25), yaw);
+            WorldPoint target = new WorldPoint(180.0, 90.0, -250.0);
+            assertEquals(target, WaypointGeometry.facePointForAspect(frame, target, 0.0), "zero faces it");
+            for (double aspect : new double[] {90.0, -90.0, 45.0, 180.0}) {
+                WorldPoint face = WaypointGeometry.facePointForAspect(frame, target, aspect);
+                // Turn her until her bow is on the face point; the target then stands at the aspect.
+                double turn = WaypointGeometry.turnToFaceRadians(
+                        frame, face.minus(WaypointGeometry.shipPosition(frame)));
+                ShipFrame turned = at(WaypointGeometry.shipPosition(frame), yaw + Math.toDegrees(turn));
+                double bearing = Math.toDegrees(WaypointGeometry.turnToFaceRadians(
+                        turned, target.minus(WaypointGeometry.shipPosition(turned))));
+                double error = Math.abs(((bearing - aspect) % 360.0 + 540.0) % 360.0 - 180.0);
+                assertTrue(error < 1e-6, "yaw " + yaw + " aspect " + aspect + ": the target stands at " + bearing);
+                assertEquals(target.y(), face.y(), 1e-9, "the face point keeps the target's height");
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("only a target-relative order names an aspect, and never past dead astern")
+    void onlyApproachAndFollowNameAnAspect() {
+        assertEquals(90.0, AutopilotOrder.follow(60.0, 90.0).aspectDegrees());
+        assertEquals(0.0, AutopilotOrder.follow(60.0).aspectDegrees(), "the keys still face the target");
+        assertEquals(0.0, AutopilotOrder.HOLD.aspectDegrees());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> AutopilotOrder.follow(60.0, 181.0));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> AutopilotOrder.follow(60.0, Double.NaN));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new AutopilotOrder(AutopilotMode.HOLD, java.util.Optional.empty(), 0.0, 90.0));
+    }
 }
