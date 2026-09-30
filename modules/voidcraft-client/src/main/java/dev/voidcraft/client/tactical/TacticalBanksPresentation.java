@@ -140,10 +140,15 @@ public final class TacticalBanksPresentation {
                 ConsoleText.of("voidcraft.tactical.banks.none"), mounts,
                 report.omittedWeapons() + report.omittedLaunchers(),
                 aimedOrAhead(targetKnown, energyReadyBearing + tubesReadyBearing, energyReady,
-                        "voidcraft.tactical.banks.fire_all_bearing"),
+                        "voidcraft.tactical.banks.fire_all_bearing.tooltip",
+                        "voidcraft.tactical.banks.fire_all_bearing.nothing",
+                        "voidcraft.tactical.banks.fire_all_bearing.ahead",
+                        "voidcraft.tactical.banks.fire_all_bearing.none_ready"),
                 allCommand(targetKnown, tubesReadyBearing, "voidcraft.tactical.banks.torpedo_salvo.tooltip",
                         "voidcraft.tactical.banks.torpedo_salvo.nothing"),
-                aimedOrAhead(targetKnown, phasersReadyBearing, phasersReady, "voidcraft.tactical.banks.phasers"),
+                aimedOrAhead(targetKnown, phasersReadyBearing, phasersReady, "voidcraft.tactical.banks.phasers.tooltip",
+                        "voidcraft.tactical.banks.phasers.nothing", "voidcraft.tactical.banks.phasers.ahead",
+                        "voidcraft.tactical.banks.phasers.none_ready"),
                 new TacticalBanksView.Command(!report.pointDefense().isEmpty() || report.omittedPointDefense() > 0,
                         ConsoleText.of(report.pointDefense().isEmpty() ? "voidcraft.tactical.banks.point_defense.none"
                                 : "voidcraft.tactical.banks.point_defense.all")),
@@ -239,16 +244,16 @@ public final class TacticalBanksPresentation {
      * A key that fires at the target when there is one and along the facings when there is not
      * (ADR-0090): live with a target when something ready bears, and without one when something is ready.
      */
-    private static TacticalBanksView.Command aimedOrAhead(
-            boolean targetKnown, int readyBearing, int ready, String key) {
+    private static TacticalBanksView.Command aimedOrAhead(boolean targetKnown, int readyBearing, int ready,
+            String tooltipKey, String nothingKey, String aheadKey, String noneReadyKey) {
         if (targetKnown) {
             return readyBearing == 0
-                    ? new TacticalBanksView.Command(false, ConsoleText.of(key + ".nothing"))
-                    : new TacticalBanksView.Command(true, ConsoleText.of(key + ".tooltip", readyBearing));
+                    ? new TacticalBanksView.Command(false, ConsoleText.of(nothingKey))
+                    : new TacticalBanksView.Command(true, ConsoleText.of(tooltipKey, readyBearing));
         }
         return ready == 0
-                ? new TacticalBanksView.Command(false, ConsoleText.of(key + ".none_ready"))
-                : new TacticalBanksView.Command(true, ConsoleText.of(key + ".ahead", ready));
+                ? new TacticalBanksView.Command(false, ConsoleText.of(noneReadyKey))
+                : new TacticalBanksView.Command(true, ConsoleText.of(aheadKey, ready));
     }
 
     private static TacticalBanksView.Command allCommand(

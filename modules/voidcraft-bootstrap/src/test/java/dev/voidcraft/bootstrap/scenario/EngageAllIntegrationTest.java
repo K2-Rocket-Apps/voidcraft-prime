@@ -90,9 +90,10 @@ class EngageAllIntegrationTest {
     void fightsEachHostileUntilItsSensorsLoseItThenTheNextThenHoldsStation() {
         ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
         ShipKey hunter = hunter(harness);
-        // One hostile inside her array's reach, one beyond it and past a torpedo's arming run, and a
+        // One hostile inside her array's reach and inside a torpedo's arming run (34 m since ADR-0090, a
+        // hull big enough to last a minute of phaser fire), one beyond it and past the arming run, and a
         // neutral between them that has never fired on her.
-        ShipKey near = block(harness, new WorldPoint(-6.5, DECK + 1, 36.5), 1);
+        ShipKey near = block(harness, new WorldPoint(-6.5, DECK + 1, 27.5), 2);
         ShipKey far = block(harness, new WorldPoint(14.5, DECK + 1, 185.5), 1);
         ShipKey neutral = block(harness, new WorldPoint(0.5, DECK + 1, 70.5), 1);
         List<ShipKey> hostiles = List.of(near, far);

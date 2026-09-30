@@ -72,6 +72,9 @@ class FleetCoscoIntegrationTest {
         assertTrue(stage.boardedAt(PLAYER).isPresent(), "the player was put aboard her bridge");
         assertEquals(1, read.components(ahead.key(), WeaponTypes.BEAM_MOUNT).size(), "corvette 1's turret");
 
+        // Every corvette is watched too: none of their fire may land on a corvette, its own or another's.
+        ctx.systems().damage().watch(ahead.key());
+        ctx.systems().damage().watch(bow.key());
         manager.startStaged("fleet");
         harness.runUntil(manager, 40, () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());
         assertEquals(ScenarioLifecycle.RUNNING, run.lifecycle(), run.failure());
@@ -79,6 +82,15 @@ class FleetCoscoIntegrationTest {
         harness.runUntil(manager, 1_600, () -> read.shieldTally(cosco.key()).hits() >= 2);
         assertTrue(read.shieldTally(cosco.key()).hits() >= 2, "the corvettes' fire reached her shields: "
                 + read.shieldSummary(cosco.key()) + "\n" + String.join("\n", stage.announcements()));
+        // ADR-0090: the torpedo boat launches only at her, and nothing the corvettes fire lands on a
+        // corvette, its own hull and shields or the other's.
+        harness.runUntil(manager, 600, () -> false);
+        assertTrue(String.join("\n", ctx.crew().history()).contains("Corvette 2 gunner pressed Launch"),
+                "the torpedo boat launched, having designated her: " + ctx.crew().history());
+        for (ScenarioShip corvette : List.of(ahead, bow)) {
+            assertEquals(0, read.shieldTally(corvette.key()).hits(), corvette + "'s shields were struck");
+            assertEquals(0, read.damage(corvette.key()).cellsDamaged(), corvette + "'s hull was struck");
+        }
 
         List<String> stopped = manager.stop();
         assertTrue(stopped.stream().anyMatch(line -> line.startsWith("Cleanup complete")), stopped.toString());

@@ -97,14 +97,14 @@ public record WeaponTuning(
     }
 
     /**
-     * A standard phaser array (Issue #272, ADR-0071): a lighter shot than the turret's, on a
-     * slightly slower cycle, bought back by a 75-degree half-arc the server aims at the seat's
-     * designation: an array is a strip on the hull that fires from wherever along it bears, so it
-     * covers most of the half-space its face looks into (Issue #279's round of owner fixes, ADR-0090). Twenty percent less energy a shot than the standard turret (200 against 250) is
-     * the price of the arc: a phaser engages what a turret would need the ship turned for, and a
-     * turret on the right bearing still hits harder. Heat follows the turret's pattern — 35 a shot
-     * against one a tick of cooling over a 24-tick cycle climbs 11 a cycle to WARNING at 50 — so a
-     * phaser held on the trigger self-limits exactly as a turret does.
+     * A standard phaser array (Issue #272, ADR-0071): a lighter shot than the turret's, on a slightly slower
+     * cycle, bought back by a 75-degree half-arc the server aims at the seat's designation: an array is a strip
+     * on the hull that fires from wherever along it bears, so it covers most of the half-space its face looks
+     * into (Issue #279's round of owner fixes, ADR-0090). Twenty percent less energy a shot than the standard
+     * turret (200 against 250) is the price of the arc: a phaser engages what a turret would need the ship
+     * turned for, and a turret on the right bearing still hits harder. Heat follows the turret's pattern — 35 a
+     * shot against one a tick of cooling over a 24-tick cycle climbs 11 a cycle to WARNING at 50 — so a phaser
+     * held on the trigger self-limits exactly as a turret does.
      *
      * @return the standard phaser array tuning
      */

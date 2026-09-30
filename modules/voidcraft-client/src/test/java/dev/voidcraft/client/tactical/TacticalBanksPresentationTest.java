@@ -126,7 +126,8 @@ class TacticalBanksPresentationTest {
         TacticalBanksView none = TacticalBanksPresentation.viewOf(Optional.of(report(false,
                 bank(PORT_PHASERS, 4, 4, 0, BankHold.NONE, 0))), Optional.empty(), TargetStatus.NO_PICTURE);
         assertTrue(none.fireAllBearing().enabled(), "no target: every ready weapon fires along its facing");
-        assertEquals(ConsoleText.of("voidcraft.tactical.banks.fire_all_bearing.ahead", 4), none.fireAllBearing().tooltip());
+        assertEquals(ConsoleText.of("voidcraft.tactical.banks.fire_all_bearing.ahead", 4),
+                none.fireAllBearing().tooltip());
         assertEquals(ConsoleText.of("voidcraft.tactical.banks.phasers.ahead", 4), none.phasers().tooltip());
         assertFalse(none.torpedoSalvo().enabled());
         assertEquals(ConsoleText.of("voidcraft.tactical.banks.needs_target"), none.torpedoSalvo().tooltip());
@@ -275,7 +276,7 @@ class TacticalBanksPresentationTest {
             texts.addAll(List.of(view.banksEmpty(), view.fireAllBearing().tooltip(), view.torpedoSalvo().tooltip(),
                     view.phasers().tooltip(), view.pointDefense().tooltip()));
             TacticalBanksView empty = TacticalBanksPresentation.viewOf(Optional.of(report(targetKnown,
-                    bank(PORT_PHASERS, 4, 0, 0, BankHold.NONE, 0))), Optional.empty(), DESIGNATED);
+                    bank(PORT_PHASERS, 4, 0, 0, BankHold.COOLING, 3))), Optional.empty(), DESIGNATED);
             texts.addAll(List.of(empty.fireAllBearing().tooltip(), empty.phasers().tooltip()));
         }
         List<String> missing = new ArrayList<>();

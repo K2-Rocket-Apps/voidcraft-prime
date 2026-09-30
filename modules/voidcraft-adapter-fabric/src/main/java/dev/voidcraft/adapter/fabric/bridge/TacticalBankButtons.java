@@ -40,9 +40,10 @@ import java.util.Optional;
  * <p>Every key but TORPEDOES asks for {@link AimMode#DESIGNATION_OR_BORESIGHT}: the server fires at the
  * seat's own designation when it holds one — each mount that bears on it, each phaser strip from the
  * segment that can hit — and along the mounts' facings when it holds none. TORPEDOES asks for
- * {@link AimMode#DESIGNATION}: a round steers to a target, so with none it launches nothing and says so. Every envelope names the seat's own ship and
- * nothing else — no mount key, no cell, no point — so a key can ask only for what the seat could see
- * on its readiness report, and the bank-fire handler decides everything that follows.
+ * {@link AimMode#DESIGNATION}: a round steers to a target, so with none it launches nothing and says so.
+ * Every envelope names the seat's own ship and nothing else — no mount key, no cell, no point — so a key
+ * can ask only for what the seat could see on its readiness report, and the bank-fire handler decides
+ * everything that follows.
  */
 public final class TacticalBankButtons {
 
