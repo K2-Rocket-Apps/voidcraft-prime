@@ -55,3 +55,25 @@ Tests cover the shared rule for beam, torpedo, projectile, and blast requests; e
 collapse, and interior bypass; exact explosion presentation location; codec migration; claims; and
 the absence of an environmental IFF attacker. `scripts/shield-boundary-tnt-smoke.sh` is the live
 two-ship, block-built-hull/TNT acceptance run.
+
+## Amendment (2026-10-01, PR #310): "inside the envelope" means inside the hull's field box too
+
+The envelope in Decision 2 is the bubble: the field box scaled until it encloses the box's corners
+(ADR-0063 D10). Along each axis that reaches up to `sqrt(3) - 1` of the half-extent past the box's
+face. On a small hull that band is a few metres. On the USS Cosco (Issue #279, 266 × 156 × 523 m) it
+reaches about 190 m past her bow and 95 m past her sides. Corvettes standing 70 m off her skin
+(ADR-0095) were inside it, so every shot they fired was treated as an interior hazard and skipped
+her shields. `FleetCoscoIntegrationTest` (`./gradlew capitalScenarioTest`) caught it once #287 was
+merged with the Cosco program.
+
+A source outside the field box is outside the hull, and nothing interior can start there. So an
+origin counts as inside the field, and bypasses it, only when it is inside both the bubble and the
+field box. An origin inside the bubble but outside the box is intercepted where its segment enters
+the field box. That is the face `ShieldClassifier` charges, and on a long hull it is where ADR-0063
+already weighed such shots. Interior TNT, reactor failures, cascades and every `INTERNAL_SECONDARY`
+hazard start inside the hull's box and still bypass. `ShieldBoundaryTest` pins the three cases:
+- a close ship inside a long hull's bubble tip is stopped at the box face;
+- an origin inside her box still bypasses;
+- a close path that passes beside her box claims no face.
+
+The test is still bounded constant-time arithmetic: one slab test against the box.

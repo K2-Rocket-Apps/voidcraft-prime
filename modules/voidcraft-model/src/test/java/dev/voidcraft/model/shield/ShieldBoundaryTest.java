@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
@@ -75,6 +76,54 @@ class ShieldBoundaryTest {
     void surfaceOriginDoesNotCreateAShieldCrossing() {
         var crossing = ShieldBoundary.externalCrossing(
                 UNIT, IDENTITY, new WorldPoint(0, 0, 1), new WorldPoint(0, 0, 0));
+
+        assertTrue(crossing.isAvailable());
+        assertTrue(crossing.orElseThrow().isEmpty());
+    }
+
+    @Test
+    @DisplayName("a ship standing inside a long hull's bubble but outside her field box is stopped at the box face")
+    void aCloseShipInsideTheBubbleTipIsStillOutside() {
+        // A capital hull's field: 266 x 156 x 523 m. Her bubble reaches ~190 m past her bow; a
+        // ship 70 m off it is inside the bubble and outside the hull.
+        ShieldFieldGeometry capital = new ShieldFieldGeometry(ModelPoint.ORIGIN, new ModelVector(133, 78, 261.5),
+                1.0e-9, 8.0, ShieldInteriorPolicy.CLASSIFY_BY_INCOMING, ShieldOutsidePolicy.CLASSIFY,
+                ShieldRegion.DEFAULT_TIE_ORDER);
+        WorldPoint corvette = new WorldPoint(0, 0, 261.5 + 70);
+        assertTrue(ShieldBubbleShape.around(capital).contains(new ModelPoint(0, 0, 261.5 + 70)),
+                "the corvette stands inside her bubble");
+
+        var crossing = ShieldBoundary.externalCrossing(capital, IDENTITY, corvette, new WorldPoint(0, 0, 250));
+
+        assertTrue(crossing.isAvailable());
+        ShieldClassification hit = crossing.orElseThrow().orElseThrow();
+        assertEquals(ShieldRegion.FORWARD, hit.region());
+        assertEquals(261.5, hit.localImpact().z(), 1.0e-9);
+    }
+
+    @Test
+    @DisplayName("an origin inside the field box of a long hull still bypasses, wherever her bubble reaches")
+    void anInteriorOriginOfALongHullStillBypasses() {
+        ShieldFieldGeometry capital = new ShieldFieldGeometry(ModelPoint.ORIGIN, new ModelVector(133, 78, 261.5),
+                1.0e-9, 8.0, ShieldInteriorPolicy.CLASSIFY_BY_INCOMING, ShieldOutsidePolicy.CLASSIFY,
+                ShieldRegion.DEFAULT_TIE_ORDER);
+
+        var crossing = ShieldBoundary.externalCrossing(
+                capital, IDENTITY, new WorldPoint(0, 0, 200), new WorldPoint(0, 0, 250));
+
+        assertTrue(crossing.isAvailable());
+        assertTrue(crossing.orElseThrow().isEmpty());
+    }
+
+    @Test
+    @DisplayName("a path from inside a long hull's bubble that passes beside her box claims no face")
+    void aCloseMissBesideALongHullClaimsNothing() {
+        ShieldFieldGeometry capital = new ShieldFieldGeometry(ModelPoint.ORIGIN, new ModelVector(133, 78, 261.5),
+                1.0e-9, 8.0, ShieldInteriorPolicy.CLASSIFY_BY_INCOMING, ShieldOutsidePolicy.CLASSIFY,
+                ShieldRegion.DEFAULT_TIE_ORDER);
+
+        var crossing = ShieldBoundary.externalCrossing(
+                capital, IDENTITY, new WorldPoint(0, 0, 331.5), new WorldPoint(150, 0, 331.5));
 
         assertTrue(crossing.isAvailable());
         assertTrue(crossing.orElseThrow().isEmpty());
