@@ -1,17 +1,23 @@
 #!/usr/bin/env bash
 #
-# Live evidence for `scenario fleet ship cosco 3` from a real development client with its integrated
-# server, filmed: the USS Cosco is built as the sandbox builds her, three corvettes are laid on her, the
+# Live evidence for `scenario fleet ship cosco N` from a real development client with its integrated
+# server, filmed: the USS Cosco is built as the sandbox builds her, N corvettes are laid on her, the
 # player is put at her main bridge's Tactical console and the fleet stages; the harness photographs her
 # bridge, the corvette on her bow and the fleet from above, says `scenario fleet start`, and photographs
-# the same while the corvettes fire.
+# the same while the corvettes fire. Every server tick's time is counted by phase (setup, staged,
+# firing), the server is recorded with Java Flight Recorder from the fleet command to the end, and the
+# setup's time is broken down by scenario step.
 #
 # Copies FleetCoscoTour.java.txt into the client source tree for one run and takes it out again, raises
 # Valkyrien Skies' ship load distances for the run and puts the config back, and gives the client JVM
 # the heap she needs. Asserts from the server's own chat replies (FLEETTOUR reply lines).
 #
 # Usage: verification/fleet-cosco/capture.sh [out-dir]   (needs JDK 17, Xvfb, ffmpeg)
-#   FLEET_COSCO_TIMEOUT  seconds before the run is abandoned (default 3000)
+#   FLEET_COSCO_COUNT    corvettes, 1 to 8 (default 3)
+#   FLEET_COSCO_RENDER   the client's render and simulation distance in chunks (default 24 and 8)
+#   FLEET_COSCO_WHOLE_ARENA=1  keep the whole arena loaded (-Dvoidcraft.scenario.keepWholeArena), to measure
+#                        the narrowing against it
+#   FLEET_COSCO_TIMEOUT  seconds before the run is abandoned (default 3000, 6000 for more than 3)
 #   FLEET_COSCO_HEAP     the client JVM's -Xmx (default 7G)
 #   FLEET_COSCO_DISPLAY  the Xvfb display (default :98)
 set -uo pipefail
@@ -19,7 +25,11 @@ set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 out="${1:-${root}/build/reports/fleet-cosco}"
 log="${out}/client.log"
-timeout_seconds="${FLEET_COSCO_TIMEOUT:-3000}"
+count="${FLEET_COSCO_COUNT:-3}"
+[[ "${count}" =~ ^[1-8]$ ]] || { echo "FAIL: FLEET_COSCO_COUNT must be 1 to 8 (got ${count})" >&2; exit 1; }
+default_timeout=3000
+(( count > 3 )) && default_timeout=6000
+timeout_seconds="${FLEET_COSCO_TIMEOUT:-${default_timeout}}"
 heap="${FLEET_COSCO_HEAP:-7G}"
 display_number="${FLEET_COSCO_DISPLAY:-:98}"
 here="${root}/verification/fleet-cosco"
@@ -35,7 +45,7 @@ java_major="$("${java_bin}" -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1
 [ -e "${harness}" ] && { echo "FAIL: ${harness} already exists; a previous run was not cleaned up" >&2; exit 1; }
 
 mkdir -p "${out}"
-rm -f "${log}" "${out}"/*.png "${out}/fleet-cosco.mp4" "${out}/tour.txt"
+rm -f "${log}" "${out}"/*.png "${out}/fleet-cosco.mp4" "${out}/tour.txt" "${out}/fleet.jfr"
 backup_dir="$(mktemp -d)"
 bootstrap_backup="$(mktemp)"
 cp "${bootstrap}" "${bootstrap_backup}"
@@ -65,6 +75,8 @@ restore() {
 trap restore EXIT
 
 cp "${here}/FleetCoscoTour.java.txt" "${harness}"
+sed -i "s|COUNT = 3; // FLEET_COSCO_COUNT|COUNT = ${count};|" "${harness}"
+grep -q "COUNT = ${count};" "${harness}" || { echo "FAIL: could not write the corvette count into the harness" >&2; exit 1; }
 python3 - "${bootstrap}" <<'PY'
 import sys
 path = sys.argv[1]
@@ -94,12 +106,12 @@ fi
 
 rm -rf run/saves/fleet-cosco run/screenshots
 mkdir -p run
-cat > run/options.txt <<'OPTIONS'
+cat > run/options.txt <<OPTIONS
 onboardAccessibility:false
 pauseOnLostFocus:false
 guiScale:2
-renderDistance:24
-simulationDistance:8
+renderDistance:${FLEET_COSCO_RENDER:-24}
+simulationDistance:${FLEET_COSCO_RENDER:-8}
 renderClouds:"false"
 narrator:0
 tutorialStep:none
@@ -112,12 +124,14 @@ export DISPLAY="${display_number}"
 
 echo "==> launching the development client (-Xmx${heap}) with the Cosco fleet tour installed on ${DISPLAY}"
 setsid ./gradlew runClient --no-daemon --console=plain -Dorg.gradle.workers.max=2 -Dvoidcraft.devCommands=true \
-    "-Dvoidcraft.runHeap=${heap}" > "${log}" 2>&1 &
+    "-Dvoidcraft.runHeap=${heap}" ${FLEET_COSCO_WHOLE_ARENA:+-Dvoidcraft.scenario.keepWholeArena=true} > "${log}" 2>&1 &
 launcher_pid=$!
 sleep 1
 process_group="$(ps -o pgid= -p "${launcher_pid}" 2>/dev/null | tr -d ' ' || echo "")"
 
 recording=0
+jfr=0
+client_pid=""
 finished=1
 deadline=$(( SECONDS + timeout_seconds ))
 until grep -qE "FLEETTOUR (DONE|FAILED)" "${log}" 2>/dev/null; do
@@ -141,19 +155,36 @@ until grep -qE "FLEETTOUR (DONE|FAILED)" "${log}" 2>/dev/null; do
         recording=1
         echo "==> recording to ${out}/fleet-cosco.mp4"
     fi
+    if [ "${jfr}" -eq 0 ] && grep -q "FLEETTOUR command /voidcraftdev scenario fleet" "${log}" 2>/dev/null; then
+        # The integrated server runs in the development client's JVM, found by its launch arguments.
+        client_pid="$(ps -eo pid=,args= | awk -v r="${root}" 'index($0, "-Dfabric.dli.env=client") && index($0, r "/.gradle/loom-cache") {print $1; exit}')"
+        if [ -n "${client_pid}" ]; then
+            "${JAVA_HOME:+${JAVA_HOME}/bin/}jcmd" "${client_pid}" JFR.start name=fleet settings=profile \
+                "filename=${out}/fleet.jfr" > "${out}/jfr-start.txt" 2>&1
+            echo "==> Java Flight Recording started on client pid ${client_pid}"
+        else
+            echo "WARN: no development client JVM found for ${root}; no recording" >&2
+        fi
+        jfr=1
+    fi
     sleep 2
 done
+if [ -n "${client_pid}" ]; then
+    "${JAVA_HOME:+${JAVA_HOME}/bin/}jcmd" "${client_pid}" JFR.stop name=fleet "filename=${out}/fleet.jfr" \
+        > "${out}/jfr-stop.txt" 2>&1
+fi
 sleep 4
 [ -n "${ffmpeg_pid}" ] && kill -INT "${ffmpeg_pid}" 2>/dev/null && sleep 3 && ffmpeg_pid=""
 
 grep -E "FLEETTOUR" "${log}" | sed 's/^.*FLEETTOUR/FLEETTOUR/' > "${out}/tour.txt"
+grep -E "\(voidcraft-scenario\) \[FLEET ACTION\] step " "${log}" > "${out}/steps.txt"
 for name in $(sed -n 's/^FLEETTOUR shot \([^ ]*\).*/\1/p' "${out}/tour.txt"); do
     [ -s "run/screenshots/${name}.png" ] && cp "run/screenshots/${name}.png" "${out}/${name}.png"
 done
 
-python3 - "${out}" "${finished}" <<'PY'
+python3 - "${out}" "${finished}" "${count}" <<'PY'
 import os, re, sys
-out, finished = sys.argv[1], sys.argv[2] == "1"
+out, finished, count = sys.argv[1], sys.argv[2] == "1", int(sys.argv[3])
 tour = open(os.path.join(out, "tour.txt")).read()
 replies = [l[len("FLEETTOUR reply: "):] for l in tour.splitlines() if l.startswith("FLEETTOUR reply: ")]
 text = "\n".join(replies)
@@ -168,15 +199,19 @@ check("the fleet was started with the USS Cosco as the player's ship", "Your shi
 built = re.search(r"\[FLEET ACTION\] USS Cosco built: .*", text)
 check("she was built", bool(built), built.group(0)[:160] if built else "")
 check("her buses were split", "bus A and bus B run apart" in text)
-for n, where in ((1, "dead ahead"), (2, "off her starboard bow"), (3, "off her port beam")):
+stations = ("dead ahead", "off her starboard bow", "off her port beam", "off her port quarter",
+            "off her starboard beam", "off her port bow", "dead astern", "off her starboard quarter")
+for n, where in enumerate(stations[:count], start=1):
     check(f"corvette {n} took its station {where}", f"Corvette {n} on station {where}" in text)
-check("the briefing names her corvettes", "3 corvettes stand round the USS Cosco" in text)
+plural = "corvette" if count == 1 else "corvettes"
+check("the briefing names her corvettes", f"{count} {plural} stand round the USS Cosco" in text)
 check("the player was put at her main bridge's Tactical console",
       "you are on her main bridge at her Tactical console" in text)
 ships = re.search(r"^FLEETTOUR ships (\d+)", tour, re.M)
-check("the client sees her and her three corvettes", bool(ships) and int(ships.group(1)) >= 4,
+check(f"the client sees her and her {count} {plural}", bool(ships) and int(ships.group(1)) >= count + 1,
       ships.group(1) if ships else "no ship list")
-check("nothing fired while staged, then the start opened fire", "OPEN FIRE: 3 corvettes engage the USS Cosco" in text)
+check("nothing fired while staged, then the start opened fire",
+      f"OPEN FIRE: {count} {plural} engage the USS Cosco" in text)
 shield_lines = [l for l in replies if l.strip().startswith("USS Cosco shields:")]
 def below_full(line):
     return any(int(p) < 100 for p in re.findall(r"\((\d+)%\)", line))
@@ -195,6 +230,39 @@ check("six frames were taken and copied", len(shots) == 6 and len(present) == 6,
 video = os.path.join(out, "fleet-cosco.mp4")
 check("the run was filmed", os.path.exists(video) and os.path.getsize(video) > 100_000,
       str(os.path.getsize(video)) + " bytes" if os.path.exists(video) else "no video")
+
+# Where the setup's time went, by scenario step, from the server log's own stamps.
+steps = []
+for line in open(os.path.join(out, "steps.txt"), errors="replace"):
+    m = re.match(r"\[(\d\d):(\d\d):(\d\d)\].*\[FLEET ACTION\] step ([^:]+):", line)
+    if m:
+        h, mi, se = (int(g) for g in m.groups()[:3])
+        steps.append((h * 3600 + mi * 60 + se, m.group(4)))
+if steps:
+    print("--- setup by step (seconds, longest first) ---")
+    spans = [(steps[i + 1][0] - steps[i][0]) % 86400 for i in range(len(steps) - 1)]
+    for span, (_, name) in sorted(zip(spans, steps), reverse=True)[:12]:
+        print(f"{span:6d}  {name}")
+    groups = {}
+    for span, (_, name) in zip(spans, steps):
+        m = re.match(r"corvette-(\d+)-", name)
+        key = f"corvette {m.group(1)}" if m else "the USS Cosco and the rest"
+        groups[key] = groups.get(key, 0) + span
+    for key, total in groups.items():
+        print(f"{total:6d}  {key} (all steps)")
+    print(f"{sum(spans):6d}  setup in all")
+print("--- server ticks by phase ---")
+for line in tour.splitlines():
+    if line.startswith("FLEETTOUR TICKS") or line.startswith("FLEETTOUR PHASE"):
+        print(line)
+heights = re.findall(r"^FLEETTOUR SAMPLE .*phase=(\w+) .* her=\(([-\d.]+),([-\d.]+),([-\d.]+)\)\.\.\(([-\d.]+),([-\d.]+),", tour, re.M)
+if heights:
+    floors = [float(h[2]) for h in heights]
+    print(f"--- her box's floor (y): first {floors[0]}, lowest {min(floors)}, highest {max(floors)}, last {floors[-1]} ---")
+long_ticks = re.findall(r"^FLEETTOUR LONGTICK .*", tour, re.M)
+print(f"--- server ticks of a second or more: {len(long_ticks)} ---")
+for line in long_ticks[:20]:
+    print(line)
 print(f"{sum(results)}/{len(results)} checks passed")
 sys.exit(0 if all(results) else 1)
 PY

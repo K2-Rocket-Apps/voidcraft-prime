@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.bootstrap.scenario.cosco.CoscoHull;
 import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.WorldPoint;
@@ -70,6 +71,7 @@ class FleetCoscoIntegrationTest {
         assertTrue(bowInHers.x() - cosco.hullOrigin().x() < bounds.min().x() + 40,
                 "corvette 2 is off her starboard side: " + bowInHers);
         assertTrue(stage.boardedAt(PLAYER).isPresent(), "the player was put aboard her bridge");
+        assertTrue(stage.heldStill().isEmpty(), "task #54: held still while she was streamed in, let go once whole");
         assertEquals(1, read.components(ahead.key(), WeaponTypes.BEAM_MOUNT).size(), "corvette 1's turret");
 
         // Every corvette is watched too: none of their fire may land on a corvette, its own or another's.
@@ -95,5 +97,57 @@ class FleetCoscoIntegrationTest {
         List<String> stopped = manager.stop();
         assertTrue(stopped.stream().anyMatch(line -> line.startsWith("Cleanup complete")), stopped.toString());
         assertEquals(0, stage.liveShips(), "her, both corvettes and nothing else were deleted");
+    }
+
+    /**
+     * Task #54: {@code scenario fleet ship cosco 8} failed at its fourth corvette, whose plate would have
+     * stood at y 429 in a world built to 319. A corvette's plate is laid level with the point of hers it is
+     * laid on, and her top can stand higher than any plate may. Here the limit is brought down to 200 once
+     * she is built, so that her saucer's rim and nacelles stand above it: every corvette must still be laid,
+     * each on a point of hers it can be laid level with, and none above the limit. Once all eight stand, the
+     * run holds loaded only the ground the ships stand on.
+     */
+    @Test
+    void eightCorvettesAreLaidUnderTheBuildLimit() {
+        CoscoSandbox.plan().join();
+        ScenarioHarness harness = new ScenarioHarness();
+        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        ScenarioManager manager = new ScenarioManager(
+                new ScenarioRegistry().register(new FleetScenario()), harness.systems, stage);
+        harness.step(null);
+        manager.start("fleet", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER),
+                OptionalInt.of(8), Optional.of(CommandShips.COSCO.id())));
+        ScenarioRun run = manager.active().orElseThrow();
+        harness.runUntil(manager, 24_000, () -> stage.announcements().stream()
+                .anyMatch(line -> line.contains("USS Cosco built:")) || run.lifecycle().ended());
+        int top = 200;
+        stage.buildTop(top);
+        harness.runUntil(manager, 24_000,
+                () -> run.lifecycle() == ScenarioLifecycle.STAGED || run.lifecycle().ended());
+        String transcript = String.join("\n", stage.announcements());
+        assertEquals(ScenarioLifecycle.STAGED, run.lifecycle(), run.failure() + "\n" + transcript);
+        ScenarioContext ctx = run.context();
+        ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
+        ScenarioShip cosco = ctx.ship(CoscoSandbox.COSCO);
+        BlockRegion bounds = CoscoSandbox.plan().join().bounds();
+        double herTop = read.frame(cosco).orElseThrow()
+                .toWorld(cosco.local(new BlockCell(0, bounds.max().y(), 0)).centreInModel()).y();
+        assertTrue(herTop > top, "her top stands above the lowered limit, so the test means something: " + herTop);
+        assertTrue(stage.heldStill().isEmpty(), "she was let go once whole");
+        for (int i = 0; i < 8; i++) {
+            ScenarioShip corvette = ctx.ship(FleetScenario.name(i));
+            WorldPoint plate = read.frame(corvette).orElseThrow().toWorld(corvette.plateCentre().centreInModel());
+            assertTrue(plate.y() < top - FleetScenario.CORVETTE_HEADROOM + 1,
+                    FleetScenario.name(i) + "'s plate stands under the limit: " + plate);
+        }
+        BlockRegion arena = ctx.requireSite().volume();
+        int arenaChunks = ((arena.max().x() >> 4) - (arena.min().x() >> 4) + 1)
+                * ((arena.max().z() >> 4) - (arena.min().z() >> 4) + 1);
+        int held = ctx.arenaChunks().stream().mapToInt(forced -> forced.chunks().size()).sum();
+        assertTrue(held > 0 && held < arenaChunks / 2, "the arena was narrowed: " + held + " of " + arenaChunks);
+        manager.stop();
+        assertEquals(0, stage.liveShips(), "everything was deleted");
+        assertEquals(0, stage.forcedChunks(), "and every chunk the run forced was released");
     }
 }

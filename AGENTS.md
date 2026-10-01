@@ -243,6 +243,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   is her real-client tour (picker, build time, exterior and interior frames, Tactical's Banks page, a
   flight on every axis, the stop), which raises Valkyrien Skies' ship load distances for the run and
   gives the client `-Xmx7G`. Its last run (2026-09-29, 38/47) passed everything but the flight checks after she came to rest outside the arena; see its README.
+  `scenario fleet ship cosco <1-8>` fights corvettes from her. Since
+  [ADR-0097](docs/decisions/0097-capital-fleet-arenas-hold-their-ground-and-their-ship.md) she is held still
+  while she is streamed in, and once every ship stands only their pads and pylons stay force-loaded;
+  `-Dvoidcraft.scenario.keepWholeArena=true` keeps the whole arena loaded instead. `verification/fleet-cosco/capture.sh`
+  (`FLEET_COSCO_COUNT=8`) is the live run: it times every setup step, counts every server tick by phase, and
+  records the server with JFR.
 - `/voidcraftdev scenario shield-stress` fires two beam gunboats' volleys into a shielded target's
   one-emitter starboard and two-emitter port faces for two minutes and reports every shot in the
   shield system's own numbers (absorbed energy, collapse, charge against capacity); the run fails if

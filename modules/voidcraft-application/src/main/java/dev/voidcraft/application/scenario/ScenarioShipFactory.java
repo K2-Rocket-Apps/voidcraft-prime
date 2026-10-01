@@ -39,6 +39,13 @@ public interface ScenarioShipFactory {
     boolean nameShip(ShipKey ship, String name);
 
     /**
+     * @param ship a ship
+     * @param still whether the engine holds her still (not moved by gravity, contact or thrust)
+     * @return whether the engine still had her
+     */
+    boolean holdStill(ShipKey ship, boolean still);
+
+    /**
      * Deletes an engine ship by its unique engine id.
      *
      * @param engineShipId the engine's id for the ship

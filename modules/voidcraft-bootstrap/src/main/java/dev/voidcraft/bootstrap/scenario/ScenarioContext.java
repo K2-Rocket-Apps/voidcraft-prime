@@ -1,8 +1,10 @@
 package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.application.scenario.ScenarioStage;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +26,8 @@ public final class ScenarioContext {
     private final ScriptedCrew crew;
     private final Map<String, ScenarioShip> ships = new LinkedHashMap<>();
     private ArenaSite site;
+    private final List<BlockRegion> ground = new ArrayList<>();
+    private List<ScenarioStage.ForcedChunks> arenaChunks = List.of();
     private boolean observed;
     private final int size;
 
@@ -135,6 +139,30 @@ public final class ScenarioContext {
             throw new ScenarioException("the arena has not been surveyed");
         }
         return site;
+    }
+
+    /**
+     * Records world blocks the run laid for a ship to stand on: a pad or a drydock pylon. They are what
+     * {@link ScenarioBuild#keepGroundLoaded} keeps loaded once the arena is built.
+     *
+     * @param region the blocks
+     */
+    public void laidGround(BlockRegion region) {
+        ground.add(Objects.requireNonNull(region, "region"));
+    }
+
+    /** @return every region the run laid for a ship to stand on, in the order laid */
+    public List<BlockRegion> ground() {
+        return List.copyOf(ground);
+    }
+
+    /** @return the chunks the run holds forced for its arena: the surveyed arena, or once narrowed its ground */
+    public List<ScenarioStage.ForcedChunks> arenaChunks() {
+        return arenaChunks;
+    }
+
+    void arenaChunks(List<ScenarioStage.ForcedChunks> held) {
+        this.arenaChunks = List.copyOf(held);
     }
 
     /** @return whether the observer's camera has been captured for restoring */

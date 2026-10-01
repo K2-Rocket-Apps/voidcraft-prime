@@ -1617,6 +1617,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 }
 
                 @Override
+                public boolean holdStill(ShipKey ship, boolean still) {
+                    return ships.engineIdFor(ship).map(id -> scenarioShips.holdStill(id, still)).orElse(false);
+                }
+
+                @Override
                 public boolean deleteShip(long engineShipId) {
                     return scenarioShips.delete(engineShipId);
                 }

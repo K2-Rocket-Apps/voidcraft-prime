@@ -35,6 +35,12 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if ("off".equalsIgnoreCase(System.getProperty("voidcraft.viewscreen.pass", ""))) {
             it.jvmArgs("-Dvoidcraft.viewscreen.pass=off")
         }
+        // Task #54: keep a scenario's whole surveyed arena force-loaded rather than narrowing it to the ground
+        // its ships stand on, forwarded by name so the two can be measured against each other, and so a ship
+        // that ever falls where the arena was let go can be told apart from one that falls for another reason.
+        if (Boolean.getBoolean("voidcraft.scenario.keepWholeArena")) {
+            it.jvmArgs("-Dvoidcraft.scenario.keepWholeArena=true")
+        }
         // Issue #270: a streamed scenario build's per-tick mutation budget, forwarded by name so the
         // scale probe can measure more than one budget without editing code. Unset, the default in
         // ScenarioBuild applies.

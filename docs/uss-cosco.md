@@ -309,6 +309,5 @@ console light, breaker lever or door leaf changes (ADR-0068 D9).
   and hangars are rooms with great doors; they are not ADR-0076 hangar bays (`HangarSite`) with craft.
 - **Stocked workshops.** Her damage-control workshops and spare-parts stores are rooms; nothing stocks
   them with the Issue #33 repair items.
-- **The fleet scenario** still offers only the Endeavour.
 - **A live run.** Everything above is measured in-process or statically; the binding check of
   ADR-0069 D6 — a live build, tour and flight of the fitted Cosco — has not been made.

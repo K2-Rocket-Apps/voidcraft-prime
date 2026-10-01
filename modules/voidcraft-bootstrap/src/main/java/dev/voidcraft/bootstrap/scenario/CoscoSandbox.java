@@ -168,12 +168,23 @@ final class CoscoSandbox {
      * @return the cell, in hull coordinates
      */
     static BlockCell outermost(CoscoHull hull, double dx, double dz) {
+        return outwardMounts(hull).stream()
+                .max(Comparator.comparingDouble(c -> c.x() * dx + c.z() * dz))
+                .orElseThrow(() -> new ScenarioException("the USS Cosco has no outward mount"));
+    }
+
+    /**
+     * Every mount on her skin a corvette may be laid on: her phaser arrays, beam mounts and shield emitters.
+     *
+     * @param hull her plan
+     * @return their cells in her plan
+     */
+    static List<BlockCell> outwardMounts(CoscoHull hull) {
         return java.util.stream.Stream.of(CoscoBlocks.Block.PHASER_ARRAY, CoscoBlocks.Block.BEAM_MOUNT,
                         CoscoBlocks.Block.SHIELD_EMITTER)
                 .flatMap(kind -> hull.systemBlocks(kind).stream())
                 .map(CoscoHull.SystemBlock::cell)
-                .max(Comparator.comparingDouble(c -> c.x() * dx + c.z() * dz))
-                .orElseThrow(() -> new ScenarioException("the USS Cosco has no outward mount"));
+                .toList();
     }
 
     /**
@@ -203,6 +214,8 @@ final class CoscoSandbox {
         SandboxScenario.Keeper[] keeper = new SandboxScenario.Keeper[1];
         List<ScenarioStep> steps = new ArrayList<>(build(run, cosco, hull, keeper));
         steps.addAll(drone(hull));
+        // Task #54: she and the drone stand on their pads and pylons now; the open arena need not tick.
+        steps.add(ScenarioBuild.keepGroundLoaded());
         steps.add(SandboxScenario.claims(COSCO));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "airlock-keeper", "find her airlock controllers",
                 r -> keeper[0].locate(r, cosco)));
@@ -264,7 +277,20 @@ final class CoscoSandbox {
         steps.add(settle());
         steps.add(doors(hull));
         steps.add(buses());
+        steps.add(letGo());
         return steps;
+    }
+
+    /**
+     * Lets her go once she is whole (task #54): her streamed build held her still, and her weight now stands over
+     * the pylons raised for it.
+     */
+    private static ScenarioStep letGo() {
+        return ScenarioStep.act(ScenarioLifecycle.SETUP, "cosco-let-go", "let her settle on her drydock, whole", r -> {
+            ScenarioShip ship = r.context().ship(COSCO);
+            boolean released = r.context().stage().holdStill(ship.key(), false);
+            r.note(COSCO + " let go on her drydock" + (released ? "" : " (the engine no longer had her)"));
+        }).asStaging();
     }
 
     private static StepOutcome planned(ScenarioRun run, CoscoHull[] hull, SandboxScenario.Keeper[] keeper,
@@ -335,6 +361,7 @@ final class CoscoSandbox {
             try {
                 var pad = ctx.stage().layPad(ctx.dimension(), region, ScenarioBuild.PAD_BLOCK);
                 ctx.resources().hold("pylon " + region.min() + ".." + region.max(), () -> ctx.stage().removePad(pad));
+                ctx.laidGround(region);
                 laid++;
             } catch (dev.voidcraft.application.scenario.ScenarioStageException refused) {
                 throw new ScenarioException(refused.getMessage());

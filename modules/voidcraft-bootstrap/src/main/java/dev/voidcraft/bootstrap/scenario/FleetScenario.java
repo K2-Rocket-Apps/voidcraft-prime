@@ -182,6 +182,8 @@ public final class FleetScenario implements ScenarioDefinition {
             steps.addAll(cosco ? corvette(index, endeavour.toString(), r -> coscoAim(r, hull[0], index), true)
                     : corvette(index, ENDEAVOUR, r -> endeavourAim(r, index), false));
         }
+        // Task #54: every ship stands on its pad now, and the open arena between them need not tick.
+        steps.add(ScenarioBuild.keepGroundLoaded());
         for (int i = 0; i < count; i++) {
             CrewedShip corvette = corvettes.get(i);
             String key = ScenarioShip.keyOf(name(i));
@@ -235,16 +237,56 @@ public final class FleetScenario implements ScenarioDefinition {
     }
 
     /**
-     * Where corvette {@code index} is laid on the USS Cosco: the mount of hers that reaches farthest
-     * toward where the corvette stands, so it is laid on her skin on that side.
+     * Where corvette {@code index} is laid on the USS Cosco: the mount of hers that reaches farthest toward where
+     * the corvette stands, so it is laid on her skin on that side, among those a plate can be laid level with
+     * inside the world's build height.
+     *
+     * <p>She is a Valkyrien Skies ship, and her top may stand above the build limit; a corvette is assembled
+     * from a plate of real blocks, which may not. Built on high ground, the mount farthest toward one quarter
+     * stood at y 429 and the fleet failed at its fourth corvette (task #54). A mount lower on the same side is
+     * as good a thing to lay a turret on.
      */
     private static WorldPoint coscoAim(ScenarioRun run, CoscoHull hull, int index) {
         ScenarioContext ctx = run.context();
         ScenarioShip cosco = ctx.ship(CoscoSandbox.COSCO);
+        ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
         double radians = Math.toRadians(STATIONS.get(index).bearing());
-        BlockCell rim = CoscoSandbox.outermost(hull, -Math.cos(radians), -Math.sin(radians));
-        return new ScenarioReadouts(ctx.systems()).world(cosco, cosco.local(rim))
+        double dx = -Math.cos(radians);
+        double dz = -Math.sin(radians);
+        int ceiling = plateCeiling(ctx);
+        WorldPoint best = null;
+        double reach = Double.NEGATIVE_INFINITY;
+        for (BlockCell mount : CoscoSandbox.outwardMounts(hull)) {
+            double along = mount.x() * dx + mount.z() * dz;
+            if (along <= reach) {
+                continue;
+            }
+            WorldPoint at = read.world(cosco, cosco.local(mount))
+                    .orElseThrow(() -> new ScenarioException(CoscoSandbox.COSCO + " has no readable frame"));
+            if ((int) Math.floor(at.y()) - TURRET_ABOVE_PLATE <= ceiling) {
+                best = at;
+                reach = along;
+            }
+        }
+        if (best != null) {
+            return best;
+        }
+        BlockCell rim = CoscoSandbox.outermost(hull, dx, dz);
+        return read.world(cosco, cosco.local(rim))
                 .orElseThrow(() -> new ScenarioException(CoscoSandbox.COSCO + " has no readable frame"));
+    }
+
+    /** How far a corvette's turret stands above its plate. */
+    private static final int TURRET_ABOVE_PLATE = 3;
+
+    /** Room left above a corvette's plate for its hull and turret, under the build limit. */
+    static final int CORVETTE_HEADROOM = 16;
+
+    /** The highest y a corvette's plate may be laid at in the arena's dimension. */
+    private static int plateCeiling(ScenarioContext ctx) {
+        return ctx.stage().buildLimits(ctx.requireSite().dimension())
+                .map(limits -> limits.maxY() - CORVETTE_HEADROOM)
+                .orElse(Integer.MAX_VALUE);
     }
 
     /**
@@ -272,9 +314,14 @@ public final class FleetScenario implements ScenarioDefinition {
             aim[0] = aimOf.apply(r);
             BlockCell ground = FleetGeometry.plateOnBearing(ctx.requireSite(), aim[0], station.bearing(),
                     station.standoff(), 0);
-            // Level with the point, its turret three cells above its plate as on the ground.
-            plate[0] = level ? new BlockCell(ground.x(), Math.max(ground.y(), (int) Math.floor(aim[0].y()) - 3),
-                    ground.z()) : ground;
+            // Level with the point, its turret three cells above its plate as on the ground, and never above
+            // the build limit, where no plate can be laid.
+            plate[0] = level ? new BlockCell(ground.x(), Math.min(plateCeiling(ctx),
+                    Math.max(ground.y(), (int) Math.floor(aim[0].y()) - TURRET_ABOVE_PLATE)), ground.z()) : ground;
+            // To the server log only: where this corvette went and the point it is laid on, which is what a report
+            // like task #54's (a plate at y 429) needs and its log did not have.
+            r.note(String.format(java.util.Locale.ROOT, "%s laid at (%d, %d, %d), on her point at y %.1f",
+                    name, plate[0].x(), plate[0].y(), plate[0].z(), aim[0].y()));
         }));
         steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, key + "-pad",
                 r -> FleetGeometry.corvettePad(plate[0], facing)));

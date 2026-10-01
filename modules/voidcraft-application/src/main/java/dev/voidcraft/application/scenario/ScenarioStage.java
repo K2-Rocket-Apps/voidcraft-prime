@@ -176,6 +176,17 @@ public interface ScenarioStage {
     boolean nameShip(ShipKey ship, String name);
 
     /**
+     * Holds a ship still in the physics engine, or lets her go: a held ship is not moved by gravity, by
+     * what she rests on or by thrust (task #54). A capital hull streamed in section by section rests on its
+     * drydock with half its weight in place, and can tip; she is held while she is built.
+     *
+     * @param ship the ship
+     * @param still whether to hold her
+     * @return whether the engine still had her to hold or release
+     */
+    boolean holdStill(ShipKey ship, boolean still);
+
+    /**
      * Deletes the ship a plate became, through the physics engine's own supported command, by its
      * unique engine id — whether or not Voidcraft ever discovered it.
      *

@@ -16,6 +16,7 @@ import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -68,6 +69,20 @@ class FleetScenarioIntegrationTest {
         assertEquals("creative", stage.gameModeOf(PLAYER));
         assertTrue(manager.status("fleet").stream().anyMatch(line -> line.startsWith("State: STAGED")),
                 String.join("\n", manager.status("fleet")));
+        // Task #54: once built, the run holds loaded only the ground its ships stand on, not the open arena,
+        // and every pad it laid is still under a forced chunk.
+        BlockRegion arena = staged.requireSite().volume();
+        int arenaChunks = ((arena.max().x() >> 4) - (arena.min().x() >> 4) + 1)
+                * ((arena.max().z() >> 4) - (arena.min().z() >> 4) + 1);
+        int held = staged.arenaChunks().stream().mapToInt(forced -> forced.chunks().size()).sum();
+        assertTrue(held > 0 && held < arenaChunks, "the arena was narrowed: " + held + " of " + arenaChunks);
+        for (BlockRegion ground : staged.ground()) {
+            for (int x = ground.min().x() >> 4; x <= ground.max().x() >> 4; x++) {
+                for (int z = ground.min().z() >> 4; z <= ground.max().z() >> 4; z++) {
+                    assertTrue(stage.operatorChunkStillForced(x, z), "the chunk under " + ground + " is kept");
+                }
+            }
+        }
         long quiet = harness.runUntil(manager, 1_000, () -> stagedRead.shieldTally(stagedEndeavour.key()).hits() > 0
                 || run.lifecycle() != ScenarioLifecycle.STAGED);
         assertEquals(ScenarioLifecycle.STAGED, run.lifecycle(), "a staged fleet stays staged");

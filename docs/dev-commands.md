@@ -961,7 +961,15 @@ and recorded as `SERVER_ARGS` in `state.txt`: `COMBAT_SCENARIOS_SERVER_ARGS=-Dvo
 scripts/combat-scenarios-live.sh tow` reruns the tow with every station command the pipeline refuses
 logged at INFO. Only the properties `gradle/runtime-checks.gradle` forwards by name reach the game JVM
 (`voidcraft.devCommands`, `voidcraft.bridgeDiagnostics`, `voidcraft.scenario.buildMutationsPerTick`,
-`voidcraft.runJfr`, `voidcraft.runHeap`). A `scenario tow` step, or any scenario's Helm burn, that times
+`voidcraft.scenario.keepWholeArena`, `voidcraft.runJfr`, `voidcraft.runHeap`).
+
+**`-Dvoidcraft.scenario.keepWholeArena=true`** keeps a fleet's (and the Cosco sandbox's) whole surveyed arena
+force-loaded for the run, as before ADR-0097. Without it, once every ship stands, the run keeps loaded only the
+ground its ships stand on: every pad and drydock pylon it laid, a chunk each side. The server log says which
+(`arena narrowed from N chunks to M`, or `arena kept whole`). Use it to measure the narrowing against the old
+behaviour, or to tell a ship that falls where the arena was released from one that falls for another reason.
+`verification/fleet-cosco/capture.sh` passes it with `FLEET_COSCO_WHOLE_ARENA=1`, and takes the client's render
+distance from `FLEET_COSCO_RENDER`. A `scenario tow` step, or any scenario's Helm burn, that times
 out waiting on a press already names that press's drain answer in its failure line, with or without the
 flag (`ScriptedCrew.drainReport`).
 

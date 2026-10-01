@@ -2,8 +2,10 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
@@ -11,6 +13,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.level.GameRules;
@@ -33,11 +36,17 @@ import org.valkyrienskies.mod.api.ValkyrienSkies;
  * committed into the mod source tree; it lives in {@code verification/fleet-cosco/} as a
  * {@code .java.txt} and {@code capture.sh} copies it in for one run and takes it out again.
  *
- * <p>It types what a player types: {@code scenario fleet ship cosco 3}, then, once she is staged and the
- * player stands at her Tactical console, {@code scenario fleet start}. It photographs her bridge, a
- * corvette laid on her bow, and the whole fleet from above, before and while the corvettes fire. Where
- * the ships are comes from Valkyrien Skies' own client ship list. Every server reply is logged as a
- * {@code FLEETTOUR reply} line, and {@code capture.sh} decides pass or fail from those lines.
+ * <p>It types what a player types: {@code scenario fleet ship cosco N} ({@code capture.sh} writes N in
+ * from {@code FLEET_COSCO_COUNT}), then, once she is staged and the player stands at her Tactical console,
+ * {@code scenario fleet start}. It photographs her bridge, a corvette laid on her bow, and the whole fleet
+ * from above, before and while the corvettes fire. Where the ships are comes from Valkyrien Skies' own
+ * client ship list. Every server reply is logged as a {@code FLEETTOUR reply} line, and {@code capture.sh}
+ * decides pass or fail from those lines.
+ *
+ * <p>It also reads the integrated server's own tick times ({@code MinecraftServer.tickTimes}) every
+ * client tick, so every server tick of the run is counted in the phase it fell in (setup, staged,
+ * firing), and logs where Valkyrien Skies has her every five seconds, so a hull that climbs or sinks
+ * while the fleet is laid round her shows.
  */
 public final class FleetCoscoTour {
 
@@ -54,6 +63,15 @@ public final class FleetCoscoTour {
     private static float bridgePitch;
     private static AABBdc cosco;
     private static AABBdc ahead;
+
+    /** How many corvettes the fleet is started with; capture.sh writes FLEET_COSCO_COUNT in. */
+    private static final int COUNT = 3; // FLEET_COSCO_COUNT
+
+    private static final Map<String, List<Long>> SERVER_TICKS = new LinkedHashMap<>();
+    private static String bucket = "boot";
+    private static int lastServerTick = -1;
+    private static int missedServerTicks;
+    private static int sampleClock;
 
     private FleetCoscoTour() {
     }
@@ -76,6 +94,7 @@ public final class FleetCoscoTour {
     private enum Phase { TITLE, JOIN, FLEET, STAGED_WAIT, STAGED, START_WAIT, FIRING, DONE }
 
     private static void tick(Minecraft client) {
+        sampleServer(client);
         if (waitTicks > 0) {
             waitTicks--;
             return;
@@ -84,18 +103,24 @@ public final class FleetCoscoTour {
             case TITLE -> createWorld(client);
             case JOIN -> join(client);
             case FLEET -> {
-                command(client, "voidcraftdev scenario fleet ship cosco 3");
+                command(client, "voidcraftdev scenario fleet ship cosco " + COUNT);
+                bucket = "setup";
+                LOGGER.info("{} PHASE setup epochMs={}", TAG, System.currentTimeMillis());
                 phase = Phase.STAGED_WAIT;
                 waited = 0;
             }
-            case STAGED_WAIT -> awaitChat("STAGED. Nothing fires until you say so", 16_000, () -> {
+            case STAGED_WAIT -> awaitChat("STAGED. Nothing fires until you say so", 72_000, () -> {
+                bucket = "staged";
+                LOGGER.info("{} PHASE staged epochMs={} setupSeconds={}", TAG, System.currentTimeMillis(), waited);
                 phase = Phase.STAGED;
                 step = 0;
                 // Her bridge's light has to be recomputed around the player before the frame.
                 waitTicks = 400;
             });
             case STAGED -> staged(client);
-            case START_WAIT -> awaitChat("OPEN FIRE: 3 corvettes engage the USS Cosco", 400, () -> {
+            case START_WAIT -> awaitChat("OPEN FIRE: " + COUNT + " corvettes engage the USS Cosco", 400, () -> {
+                bucket = "firing";
+                LOGGER.info("{} PHASE firing epochMs={}", TAG, System.currentTimeMillis());
                 phase = Phase.FIRING;
                 step = 0;
                 waitTicks = 300;
@@ -150,14 +175,110 @@ public final class FleetCoscoTour {
             case 3 -> command(client, "voidcraftdev scenario fleet status");
             case 4 -> overheadVantage(client);
             case 5 -> grab(client, "06-fleet-under-fire");
+            case 6 -> {
+                // A minute more of the fight from her bridge, so the firing phase's tick times are a
+                // minute's worth and not a few seconds'.
+                command(client, String.format(Locale.ROOT, "tp @s %s %s %s %s %s", fmt(bridge.x), fmt(bridge.y),
+                        fmt(bridge.z), fmt(bridgeYaw), fmt(bridgePitch)));
+                waitTicks = 1200;
+                return;
+            }
             default -> {
                 command(client, "voidcraftdev scenario fleet status");
+                bucket = "done";
+                summarise();
                 LOGGER.info("{} DONE", TAG);
                 phase = Phase.DONE;
                 return;
             }
         }
         waitTicks = step % 2 == 1 ? 200 : 100;
+    }
+
+    /**
+     * Every server tick since the last call, from the integrated server's own ring of the last 100 tick
+     * times, into the phase it fell in; and, every five seconds, where Valkyrien Skies has her.
+     */
+    private static void sampleServer(Minecraft client) {
+        IntegratedServer server = client.getSingleplayerServer();
+        if (server == null) {
+            return;
+        }
+        // While tick N runs getTickCount() is N and tickTimes[N % 100] still holds tick N - 100, so the
+        // finished ticks are those before it.
+        int finished = server.getTickCount() - 1;
+        if (lastServerTick < 0 || finished < lastServerTick) {
+            lastServerTick = finished;
+            return;
+        }
+        if (finished - lastServerTick > 99) {
+            missedServerTicks += finished - lastServerTick - 99;
+            lastServerTick = finished - 99;
+        }
+        List<Long> into = SERVER_TICKS.computeIfAbsent(bucket, key -> new ArrayList<>());
+        for (int t = lastServerTick + 1; t <= finished; t++) {
+            long nanos = server.tickTimes[t % 100];
+            into.add(nanos);
+            if (nanos >= 1_000_000_000L) {
+                LOGGER.info("{} LONGTICK epochMs={} phase={} ms={}", TAG, System.currentTimeMillis(), bucket,
+                        nanos / 1_000_000L);
+            }
+        }
+        lastServerTick = finished;
+        if (++sampleClock % 100 == 0 && client.level != null && client.player != null) {
+            Ship largest = null;
+            int count = 0;
+            Vec3 at = client.player.position();
+            for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                    new AABBd(at.x - 900, -200, at.z - 900, at.x + 900, 700, at.z + 900))) {
+                if (ship.getWorldAABB() == null) {
+                    continue;
+                }
+                count++;
+                if (largest == null || volume(ship) > volume(largest)) {
+                    largest = ship;
+                }
+            }
+            List<Long> recent = into.subList(Math.max(0, into.size() - 100), into.size());
+            LOGGER.info("{} SAMPLE epochMs={} phase={} serverTicks={} last100 p50={} p95={} max={} ships={} her={}",
+                    TAG, System.currentTimeMillis(), bucket, into.size(), ms(percentile(recent, 50)),
+                    ms(percentile(recent, 95)), ms(percentile(recent, 100)), count,
+                    largest == null ? "none" : box(largest.getWorldAABB()));
+        }
+    }
+
+    /** One line per phase: how many server ticks it took and what they cost. */
+    private static void summarise() {
+        for (Map.Entry<String, List<Long>> entry : SERVER_TICKS.entrySet()) {
+            List<Long> ticks = entry.getValue();
+            long over50 = ticks.stream().filter(n -> n > 50_000_000L).count();
+            long behind = ticks.stream().mapToLong(n -> Math.max(0, n - 50_000_000L)).sum();
+            long total = ticks.stream().mapToLong(Long::longValue).sum();
+            LOGGER.info("{} TICKS phase={} n={} p50={} p95={} p99={} max={} over50ms={} behindS={} busyS={}", TAG,
+                    entry.getKey(), ticks.size(), ms(percentile(ticks, 50)), ms(percentile(ticks, 95)),
+                    ms(percentile(ticks, 99)), ms(percentile(ticks, 100)), over50,
+                    String.format(Locale.ROOT, "%.1f", behind / 1e9), String.format(Locale.ROOT, "%.1f", total / 1e9));
+        }
+        LOGGER.info("{} TICKS missed={}", TAG, missedServerTicks);
+    }
+
+    private static long percentile(List<Long> values, int p) {
+        if (values.isEmpty()) {
+            return 0;
+        }
+        List<Long> sorted = new ArrayList<>(values);
+        sorted.sort(null);
+        int index = Math.min(sorted.size() - 1, (int) Math.ceil(p / 100.0 * sorted.size()) - 1);
+        return sorted.get(Math.max(0, index));
+    }
+
+    private static String ms(long nanos) {
+        return String.format(Locale.ROOT, "%.1f", nanos / 1e6);
+    }
+
+    private static String box(AABBdc box) {
+        return "(" + fmt(box.minX()) + "," + fmt(box.minY()) + "," + fmt(box.minZ()) + ")..(" + fmt(box.maxX()) + ","
+                + fmt(box.maxY()) + "," + fmt(box.maxZ()) + ")";
     }
 
     /** Her, the largest ship Valkyrien Skies has sent this client, and the corvette farthest ahead of her. */

@@ -83,11 +83,14 @@ public final class ScenarioBuild {
                     index.value = 0;
                     refusals.clear();
                     loading.value = null;
-                    // Whatever candidate is loading when the run stops is released with it.
+                    // Whatever candidate is loading when the run stops is released with it, and so is whatever
+                    // the run holds for its arena by then: the surveyed arena, or the ground it was narrowed to.
                     ctx.resources().hold("arena force-load", () -> {
                         if (loading.value != null) {
                             loading.value.forEach(ctx.stage()::release);
                         }
+                        ctx.arenaChunks().forEach(ctx.stage()::release);
+                        ctx.arenaChunks(List.of());
                     });
                 },
                 run -> {
@@ -123,6 +126,9 @@ public final class ScenarioBuild {
                         return StepOutcome.CONTINUE;
                     }
                     ctx.site(site.orElseThrow());
+                    ctx.arenaChunks(loading.value);
+                    int kept = loading.value.stream().mapToInt(forced -> forced.chunks().size()).sum();
+                    loading.value = null;
                     if (run.definition().guardsArena()) {
                         ctx.request().player().ifPresent(player -> {
                             ctx.stage().guardFromObserver(player, ctx.dimension(), site.orElseThrow().volume());
@@ -130,9 +136,7 @@ public final class ScenarioBuild {
                         });
                     }
                     run.beat("Arena: " + site.orElseThrow() + " (" + plan.spanX() + " x " + plan.spanZ()
-                            + " blocks, pads at y=" + site.orElseThrow().padY() + "; "
-                            + loading.value.stream().mapToInt(forced -> forced.chunks().size()).sum()
-                            + " chunks kept loaded)");
+                            + " blocks, pads at y=" + site.orElseThrow().padY() + "; " + kept + " chunks kept loaded)");
                     return StepOutcome.DONE;
                 },
                 run -> "candidate " + (index.value == null ? 0 : index.value + 1) + " of "
@@ -213,7 +217,61 @@ public final class ScenarioBuild {
                 throw new ScenarioException(refused.getMessage());
             }
             ctx.resources().hold("pad " + volume.min() + ".." + volume.max(), () -> ctx.stage().removePad(laid));
+            ctx.laidGround(volume);
         }).asStaging();
+    }
+
+    /** Chunks kept loaded round each pad or pylon once the arena is narrowed: one each side. */
+    static final int GROUND_MARGIN_BLOCKS = 16;
+
+    /** Keeps the whole surveyed arena loaded instead ({@code -Dvoidcraft.scenario.keepWholeArena=true}). */
+    static final String KEEP_WHOLE_ARENA_PROPERTY = "voidcraft.scenario.keepWholeArena";
+
+    /**
+     * Narrows what the run holds loaded, once everything is built, from the whole surveyed arena to the ground
+     * its ships stand on: every pad and pylon it laid, a chunk each side (task #54).
+     *
+     * <p>Every force-loaded chunk ticks every server tick: vanilla random-ticks it and runs its spawning checks,
+     * and Valkyrien Skies walks it in its own post-tick. The fleet's arena round the USS Cosco is 2,436 chunks,
+     * and live those were most of the server's tick. Nothing in the fight reads the open ground between the
+     * ships: a weapon's trace and a round's flight read ship blocks only ({@code ShipBlockPort}). What must
+     * stay is what a ship rests on, or she falls when her pad's chunk unloads; the rest loads as players go
+     * near it, as any world does.
+     *
+     * @return the step
+     */
+    public static ScenarioStep keepGroundLoaded() {
+        return ScenarioStep.act(ScenarioLifecycle.SETUP, "arena-narrow",
+                "keep loaded only the ground the ships stand on", run -> {
+                    ScenarioContext ctx = run.context();
+                    List<ScenarioStage.ForcedChunks> arena = ctx.arenaChunks();
+                    if (arena.isEmpty() || ctx.ground().isEmpty()) {
+                        return;
+                    }
+                    if (Boolean.getBoolean(KEEP_WHOLE_ARENA_PROPERTY)) {
+                        run.note("arena kept whole (" + KEEP_WHOLE_ARENA_PROPERTY + ")");
+                        return;
+                    }
+                    int before = arena.stream().mapToInt(forced -> forced.chunks().size()).sum();
+                    // Released first: a stage forces only a chunk it does not already hold, so a pad's chunks
+                    // would otherwise be left out of the new hold and unloaded with the arena.
+                    arena.forEach(ctx.stage()::release);
+                    List<ScenarioStage.ForcedChunks> kept = new ArrayList<>();
+                    try {
+                        for (BlockRegion ground : ctx.ground()) {
+                            kept.add(ctx.stage().forceLoad(ctx.dimension(),
+                                    ground.min().x() - GROUND_MARGIN_BLOCKS, ground.min().z() - GROUND_MARGIN_BLOCKS,
+                                    ground.max().x() + GROUND_MARGIN_BLOCKS, ground.max().z() + GROUND_MARGIN_BLOCKS));
+                        }
+                    } finally {
+                        ctx.arenaChunks(kept);
+                    }
+                    int after = kept.stream().mapToInt(forced -> forced.chunks().size()).sum();
+                    run.note("arena narrowed from " + before + " chunks to " + after + " under " + ctx.ground().size()
+                            + " pads and pylons");
+                    run.beat("Arena: " + after + " of its " + before + " chunks kept loaded, under the pads and pylons"
+                            + " the ships stand on; the rest loads as you go near it");
+                }).asStaging();
     }
 
     /**
@@ -251,6 +309,7 @@ public final class ScenarioBuild {
         String key = ScenarioShip.keyOf(name);
         Holder<ScenarioStage.PlateTicket> ticket = new Holder<>();
         Holder<Integer> commits = new Holder<>();
+        Holder<ScenarioStage.ForcedChunks> shipyard = new Holder<>();
         List<ScenarioStep> steps = new ArrayList<>();
         steps.add(ScenarioStep.of(phase, key + "-assemble", "Valkyrien Skies to assemble " + name
                 + "'s plate and Voidcraft to discover it", 600,
@@ -298,11 +357,15 @@ public final class ScenarioBuild {
                     built.ticket(ticket.value);
                     ctx.addShip(built);
                     ctx.stage().nameShip(ship, "voidcraft-" + ctx.scope() + "-" + key);
-                    ScenarioStage.ForcedChunks forced = ctx.stage().forceLoad(ctx.dimension(),
+                    shipyard.value = ctx.stage().forceLoad(ctx.dimension(),
                             centre.x() - SHIPYARD_MARGIN, centre.z() - SHIPYARD_MARGIN,
                             centre.x() + SHIPYARD_MARGIN, centre.z() + SHIPYARD_MARGIN);
-                    ctx.resources().hold(name + " shipyard force-load (" + forced.chunks().size() + " chunks)",
-                            () -> ctx.stage().release(forced));
+                    ctx.resources().hold(name + " shipyard force-load", () -> {
+                        if (shipyard.value != null) {
+                            ctx.stage().release(shipyard.value);
+                            shipyard.value = null;
+                        }
+                    });
                     run.note(name + " assembled as " + built + ", plate centre " + centre);
                     return StepOutcome.DONE;
                 },
@@ -340,10 +403,38 @@ public final class ScenarioBuild {
                     }
                     ScenarioShip ship = run.context().ship(name);
                     new ScenarioReadouts(run.context().systems()).frame(ship).ifPresent(ship::fitted);
+                    keepOnlyHerExtent(run, name, shipyard);
                     return true;
                 },
                 run -> "still missing " + missing(run.context(), name, fitted)).asStaging());
         return steps;
+    }
+
+    /**
+     * Narrows a built ship's shipyard force-load from the margin she was built in to the chunks her blocks stand
+     * in (task #54, ADR-0097 D3). The margin was room to build a blueprint of any size round her plate; a corvette
+     * of twenty blocks kept 49 chunks ticking for it, and every forced chunk costs every server tick.
+     */
+    private static void keepOnlyHerExtent(ScenarioRun run, String name, Holder<ScenarioStage.ForcedChunks> shipyard) {
+        ScenarioContext ctx = run.context();
+        if (shipyard.value == null || Boolean.getBoolean(KEEP_WHOLE_ARENA_PROPERTY)) {
+            return;
+        }
+        Optional<ShipHandle> handle = handle(ctx, ctx.ship(name).key());
+        if (handle.isEmpty()) {
+            return;
+        }
+        var extent = ctx.systems().blocks().extentOf(handle.orElseThrow());
+        if (!extent.isAvailable()) {
+            return;
+        }
+        BlockRegion blocks = extent.orElseThrow();
+        int before = shipyard.value.chunks().size();
+        // Released first, as the arena is: a stage forces only a chunk it does not already hold.
+        ctx.stage().release(shipyard.value);
+        shipyard.value = ctx.stage().forceLoad(ctx.dimension(), blocks.min().x(), blocks.min().z(), blocks.max().x(),
+                blocks.max().z());
+        run.note(name + " shipyard narrowed from " + before + " chunks to " + shipyard.value.chunks().size());
     }
 
     /**
@@ -505,6 +596,13 @@ public final class ScenarioBuild {
                     int chunks = forced.stream().mapToInt(slice -> slice.chunks().size()).sum();
                     ctx.resources().hold(name + " shipyard force-load (" + chunks + " chunks)",
                             () -> forced.forEach(ctx.stage()::release));
+                    // Task #54: held still while she is streamed in. Half built, her weight is wherever her
+                    // sections have arrived, and on her drydock she can tip: live she slid 22 m and dropped 8,
+                    // and in the owner's world her nacelles rose past the build limit. Her script lets her go
+                    // once she is whole; a run stopped before then lets her go as it ends.
+                    ShipKey held = ship.key();
+                    ctx.stage().holdStill(held, true);
+                    ctx.resources().hold(name + " held still", () -> ctx.stage().holdStill(held, false));
                     cursor.start(source.value);
                     // Her rooms are given their air once she has arrived, not whenever the compartment
                     // topology happens to be clean mid-stream (Issue #279): a server that falls behind

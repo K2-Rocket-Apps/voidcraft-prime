@@ -386,6 +386,11 @@ public final class FabricScenarioStage implements ScenarioStage {
     }
 
     @Override
+    public boolean holdStill(ShipKey ship, boolean still) {
+        return ships.holdStill(ship, still);
+    }
+
+    @Override
     public boolean deleteShip(PlateTicket ticket) {
         return ships.deleteShip(ticket.engineShipId());
     }

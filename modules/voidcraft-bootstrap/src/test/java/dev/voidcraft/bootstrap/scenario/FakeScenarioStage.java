@@ -62,6 +62,7 @@ final class FakeScenarioStage implements ScenarioStage {
     private final Set<UUID> offline = new HashSet<>();
     private final Set<ShipKey> undeletable = new HashSet<>();
     private boolean ceiling;
+    private int buildTop = 320;
     private int nextPlate;
     int deleted;
 
@@ -89,6 +90,31 @@ final class FakeScenarioStage implements ScenarioStage {
 
     void roofed(boolean roofed) {
         this.ceiling = roofed;
+    }
+
+    private final Set<ShipKey> heldStill = new HashSet<>();
+
+    /** @return the ships the run holds still now */
+    Set<ShipKey> heldStill() {
+        return Set.copyOf(heldStill);
+    }
+
+    @Override
+    public boolean holdStill(ShipKey ship, boolean still) {
+        if (!ships.contains(ship)) {
+            return false;
+        }
+        if (still) {
+            heldStill.add(ship);
+        } else {
+            heldStill.remove(ship);
+        }
+        return true;
+    }
+
+    /** Moves the build limit (exclusive), as a ship standing far higher than she was built would see it. */
+    void buildTop(int maxY) {
+        this.buildTop = maxY;
     }
 
     void goOffline(UUID player) {
@@ -129,7 +155,7 @@ final class FakeScenarioStage implements ScenarioStage {
 
     @Override
     public Optional<BuildLimits> buildLimits(DimensionKey dimension) {
-        return Optional.of(new BuildLimits(-64, 320, ceiling));
+        return Optional.of(new BuildLimits(-64, buildTop, ceiling));
     }
 
     @Override

@@ -437,11 +437,20 @@ or name her with `/voidcraftdev scenario fleet ship cosco [count]`, and the flee
 
 - **Her build.** She is built exactly as `scenario sandbox` builds her: planned, streamed, settled, her
   interior doors opened and her two buses split. It takes minutes, not seconds (see
-  [`uss-cosco.md`](uss-cosco.md)).
+  [`uss-cosco.md`](uss-cosco.md)). Live, with eight corvettes, setup took about three minutes, and the eight
+  corvettes about ten seconds of it.
+  - She is held still while her blocks stream in, and let go once she is whole
+    ([ADR-0097](decisions/0097-capital-fleet-arenas-hold-their-ground-and-their-ship.md) D1). Half built on her
+    drydock, she could tip.
 - **Where the corvettes stand.** They take the same stations in the same order, but each is laid on
   the point of her skin that reaches farthest toward it: her bow rim for Corvette 1, her starboard bow
   rim for Corvette 2, and so on. Each stands on a pad of its own in the air, level with that point,
-  because her rim is far above the arena floor.
+  because her rim is far above the arena floor. A point too high to lay a plate level with, under the world's
+  build limit, is passed over for the next one on that side (ADR-0097 D2). The server log says where each
+  corvette went (`Corvette N laid at …`).
+- **What stays loaded.** Once every corvette stands, only the ground the ships stand on is kept force-loaded:
+  her pad and pylons and the corvettes' pads, 226 chunks instead of the arena's 2,436 (ADR-0097 D3).
+  `-Dvoidcraft.scenario.keepWholeArena=true` keeps the whole arena loaded, as before.
 - **Staged.** You are put at her main bridge's Tactical console. Its Banks page fires every phaser bank
   that bears, so you do not have to turn her to answer a corvette on her beam.
 - **Shields.** Her charge wait allows three minutes rather than one: each of her faces holds four or
@@ -533,7 +542,9 @@ Things worth knowing before you type it in a world you care about:
 - The pads are packed ice, which is opaque: while a battlefield stands, the ground under it is
   dark. A pad can float well above a base when the footprint has something tall in it.
 - A dogfight holds about 130 chunks force-loaded for the arena and 49 for each ship's shipyard; an
-  ambush about 340 in all. They are released on `stop`. `forceload query` lists them.
+  ambush about 340 in all. They are released on `stop`. `forceload query` lists them. A fleet, and the Cosco
+  sandbox, hold the whole arena only while they build: once every ship stands they keep only the ground under
+  the ships (ADR-0097 D3).
 - You stay in Creative and are never moved for the whole run; the arena stays guarded against your
   own accidental block edits and console use until you `stop`.
 - If you disconnect while a scenario has you secured, your game mode is put back before the server
