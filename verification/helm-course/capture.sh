@@ -141,7 +141,8 @@ for line in tour:
     m = re.match(r"HELMTOUR reply overlay=\w+: (.*)", line)
     if m:
         beats.setdefault(current, []).append(m.group(1))
-    elif line.startswith(("HELMTOUR AUTOPILOT", "HELMTOUR THROTTLE", "HELMTOUR POWER")):
+    elif line.startswith(("HELMTOUR AUTOPILOT", "HELMTOUR THROTTLE", "HELMTOUR POWER", "HELMTOUR FLIGHTVIEW",
+                          "HELMTOUR CENTRE")):
         beats.setdefault(current, []).append(line)
 
 def replies(prefix):
@@ -176,6 +177,35 @@ check("the player sat at the Helm", any(re.match(r"HELMTOUR AUTOPILOT [A-Z]+ sta
 throttles = [int(m.group(1)) for l in tour for m in [re.match(r"HELMTOUR THROTTLE (\d+)", l)] if m]
 check("dragging the throttle slider to the middle set the lever to 50%", 500 in throttles, str(throttles))
 check("one scroll over it moved it up 5%", 550 in throttles, str(throttles))
+
+# ADR-0099: the flight view. Its key puts the panel away and the game's camera behind her; the yaw key turns her.
+views = [l for l in tour if l.startswith("HELMTOUR FLIGHTVIEW")]
+def view_line(beat_name):
+    lines = [l for l in replies(beat_name) if l.startswith("HELMTOUR FLIGHTVIEW")]
+    return lines[-1] if lines else ""
+on_line = view_line("flight-on")
+on_match = re.search(r"on=true detached=true cameraFromPlayer=([\d.]+)", on_line)
+check("flight view: its key put the panel away and the camera behind her",
+      bool(on_match) and float(on_match.group(1)) >= 20.0, on_line)
+check("flight view: its key again brought the panel back and the camera home",
+      "on=false detached=false" in view_line("flight-off"), view_line("flight-off"))
+def headings(lines):
+    return [float(m.group(1)) for r in lines for m in [re.search(r"^9 pose: .*? heading (-?[\d.]+)", r)] if m]
+before, after = headings(replies("flight-yaw-before")), headings(replies("flight-yaw-after"))
+turned = abs(((after[-1] - before[-1]) + 180) % 360 - 180) if before and after else 0.0
+check("flight view: holding the yaw key turned her", turned >= 5.0,
+      f"heading {before[-1] if before else '?'} -> {after[-1] if after else '?'} ({turned:.1f} deg)")
+# Each CENTRE line is logged just before its FLIGHTVIEW line; only the frames with the view up must show her.
+centres = []
+for index, line in enumerate(tour[:-1]):
+    m = re.match(r"HELMTOUR CENTRE notSky=([\d.]+)", line)
+    if m and tour[index + 1].startswith("HELMTOUR FLIGHTVIEW on=true"):
+        centres.append(float(m.group(1)))
+check("flight view: she is in the middle of every flight-view frame, not empty sky",
+      len(centres) >= 4 and min(centres) > 0.05, ", ".join(f"{c:.3f}" for c in centres))
+check("flight view: every photograph was taken with the camera behind her",
+      sum(1 for l in views if re.search(r"on=true detached=true cameraFromPlayer=([2-9]\d|\d{3,})", l)) >= 4,
+      str(len(views)) + " flight-view lines")
 
 # ADR-0098: the pips, as the console's own slot and the server's inspect flight line 1a read them.
 for beat_name, wanted in (("power-engines", "E6 S3 W3"), ("power-shields", "E2 S8 W2"), ("power-balance", "E4 S4 W4")):

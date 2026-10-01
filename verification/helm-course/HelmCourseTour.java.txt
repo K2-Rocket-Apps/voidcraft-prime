@@ -14,6 +14,7 @@ import java.util.function.BooleanSupplier;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
@@ -51,7 +52,9 @@ import org.valkyrienskies.mod.api.ValkyrienSkies;
  * <p>It acts as a player on the Endeavour ({@code /voidcraftdev scenario sandbox ship endeavour}): sits at her
  * Helm, lifts her off with Up and holds her with All Stop, drags the throttle slider (task #35) and scrolls it,
  * then flies three courses and leaves the console on each: CRUISE, GO TO a waypoint 160 m off, and FOLLOW the
- * drone. On the FLIGHT page it also clicks the power pips (ADR-0098): engines to six, then Balance. While the
+ * drone. On the FLIGHT page it also clicks the power pips (ADR-0098): engines to six, then Balance. It puts the
+ * panel away for the flight view (task #34, ADR-0099) with its key, yaws her with the yaw key from there, and
+ * photographs the chase camera while she hovers, cruises and flies to the waypoint. While the
  * console is closed it asks the server {@code inspect helm here} and {@code inspect flight
  * here} every five seconds, so whether she keeps going is the server's answer, not this harness's. It then sits
  * back down, which must hand the course back still flying, and last presses All Stop. Every reply is logged as a
@@ -254,6 +257,43 @@ public final class HelmCourseTour {
             pressKey(client, "voidcraft.helm.all_stop");
             inspect(client);
         });
+        // Task #34 (ADR-0099): the flight view, put up with its key; then a yaw from the keyboard and All Stop.
+        add("flight-on", 60, () -> {
+            beat("flight-on");
+            key(client, GLFW.GLFW_KEY_V, true);
+            key(client, GLFW.GLFW_KEY_V, false);
+        });
+        // The camera moves on the next frame drawn: read it, and photograph it, once frames have been drawn.
+        add("01a-flight-view", 2, () -> {
+            flightView(client);
+            grab(client, "01a-flight-view");
+        });
+        add("flight-yaw-before", 20, () -> {
+            beat("flight-yaw-before");
+            inspect(client);
+        });
+        add("flight-yaw", 120, () -> {
+            beat("flight-yaw");
+            key(client, GLFW.GLFW_KEY_RIGHT, true);
+        });
+        add("flight-yaw-stop", 80, () -> {
+            key(client, GLFW.GLFW_KEY_RIGHT, false);
+            key(client, GLFW.GLFW_KEY_X, true);
+            key(client, GLFW.GLFW_KEY_X, false);
+        });
+        add("flight-yaw-after", 20, () -> {
+            beat("flight-yaw-after");
+            inspect(client);
+            flightView(client);
+        });
+        add("01b-flight-view-turned", 2, () -> grab(client, "01b-flight-view-turned"));
+        add("flight-off", 40, () -> {
+            beat("flight-off");
+            key(client, GLFW.GLFW_KEY_V, true);
+            key(client, GLFW.GLFW_KEY_V, false);
+        });
+        add("flight-off-check", 2, () -> flightView(client));
+
         // Task #35: drag the throttle slider from 20% to 50% and let go; then scroll it up one step.
         add("drag-start", 4, () -> {
             beat("slider");
@@ -306,6 +346,7 @@ public final class HelmCourseTour {
             autopilot(client);
             grab(client, "04-cruise");
         });
+        flightViewShot(client, "04a-cruise-flight-view");
         clickOut(client, "cruise", 4, 5);
         add("06-cruise-outside", 2, () -> outsideShot(client, "06-cruise-outside"));
         sitDown(client, "cruise-back");
@@ -327,6 +368,7 @@ public final class HelmCourseTour {
             autopilot(client);
             grab(client, "08-goto");
         });
+        flightViewShot(client, "08a-goto-flight-view");
         clickOut(client, "goto", 12, 9);
         sitDown(client, "goto-back");
         add("goto-back-check", 40, () -> {
@@ -375,6 +417,71 @@ public final class HelmCourseTour {
             client.player.closeContainer();
         });
         add("after-stop", 100, () -> inspect(client));
+    }
+
+    /** The flight view put up, photographed after two seconds, and put away again before anything else. */
+    private static void flightViewShot(Minecraft client, String name) {
+        add(name + "-on", 40, () -> {
+            key(client, GLFW.GLFW_KEY_V, true);
+            key(client, GLFW.GLFW_KEY_V, false);
+        });
+        add(name, 2, () -> {
+            flightView(client);
+            grab(client, name);
+        });
+        add(name + "-off", 20, () -> {
+            key(client, GLFW.GLFW_KEY_V, true);
+            key(client, GLFW.GLFW_KEY_V, false);
+        });
+    }
+
+    /** A key pressed or let go on the Helm screen, as the keyboard would send it. */
+    private static void key(Minecraft client, int glfwKey, boolean down) {
+        if (client.screen instanceof HelmConsoleScreen screen) {
+            boolean handled = down ? screen.keyPressed(glfwKey, 0, 0) : screen.keyReleased(glfwKey, 0, 0);
+            LOGGER.info("{} KEYBOARD {} {} handled={}", TAG, glfwKey, down ? "down" : "up", handled);
+        } else {
+            LOGGER.info("{} KEYBOARD {} no Helm screen", TAG, glfwKey);
+        }
+    }
+
+    /** Whether the flight view is up, and where the game's own camera stands against the player. */
+    private static void flightView(Minecraft client) {
+        centre(client);
+        var camera = client.gameRenderer.getMainCamera();
+        Vec3 eye = camera.getPosition();
+        Vec3 feet = client.player.position();
+        LOGGER.info("{} FLIGHTVIEW on={} detached={} cameraFromPlayer={} eye=({}, {}, {}) yaw={} pitch={}", TAG,
+                HelmFlightView.on(), camera.isDetached(), String.format(Locale.ROOT, "%.1f", eye.distanceTo(feet)),
+                String.format(Locale.ROOT, "%.1f", eye.x), String.format(Locale.ROOT, "%.1f", eye.y),
+                String.format(Locale.ROOT, "%.1f", eye.z), String.format(Locale.ROOT, "%.1f", camera.getYRot()),
+                String.format(Locale.ROOT, "%.1f", camera.getXRot()));
+    }
+
+    /**
+     * How much of the middle of the last frame drawn is not sky: the chase camera's whole point is that she is in
+     * it. Read from the game's own render target, the picture the screenshot saves.
+     */
+    private static void centre(Minecraft client) {
+        try (NativeImage image = Screenshot.takeScreenshot(client.getMainRenderTarget())) {
+            int width = image.getWidth();
+            int height = image.getHeight();
+            int all = 0;
+            int sky = 0;
+            for (int y = height * 3 / 10; y < height * 6 / 10; y += 2) {
+                for (int x = width * 3 / 10; x < width * 7 / 10; x += 2) {
+                    int abgr = image.getPixelRGBA(x, y);
+                    int r = abgr & 0xFF;
+                    int g = (abgr >> 8) & 0xFF;
+                    int b = (abgr >> 16) & 0xFF;
+                    all++;
+                    if (b > 200 && b > r + 30 && b > g) {
+                        sky++;
+                    }
+                }
+            }
+            LOGGER.info("{} CENTRE notSky={}", TAG, String.format(Locale.ROOT, "%.3f", 1.0 - sky / (double) all));
+        }
     }
 
     /** Stands at the Helm and right-clicks it. */
