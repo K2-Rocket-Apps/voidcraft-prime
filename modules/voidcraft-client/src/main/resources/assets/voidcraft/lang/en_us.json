@@ -243,6 +243,8 @@
   "voidcraft.helm.flight_view.keys_move": "%s panel · %s move · %s up/down · wheel throttle",
   "voidcraft.helm.flight_view.keys_turn": "%s yaw · %s pitch · %s roll · %s all stop · Esc leave",
   "voidcraft.helm.flight_view.autopilot": "AP",
+  "voidcraft.helm.flight_view.kilometres": "%s km",
+  "voidcraft.helm.flight_view.metres": "%s m",
   "key.categories.voidcraft.helm": "Voidcraft Helm",
   "key.voidcraft.helm.flight_view": "Helm flight view",
   "key.voidcraft.helm.yaw_left": "Helm: yaw left",

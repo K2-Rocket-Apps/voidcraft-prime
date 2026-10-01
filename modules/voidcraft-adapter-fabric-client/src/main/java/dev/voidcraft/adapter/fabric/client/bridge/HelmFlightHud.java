@@ -180,9 +180,11 @@ public final class HelmFlightHud {
         return Component.translatable("voidcraft.console.label_value_plain", Component.translatable(labelKey), value);
     }
 
-    private static String distance(double metres) {
-        return metres >= 1_000 ? String.format(Locale.ROOT, "%.2f km", metres / 1_000.0)
-                : String.format(Locale.ROOT, "%d m", Math.round(metres));
+    private static Component distance(double metres) {
+        return metres >= 1_000
+                ? Component.translatable("voidcraft.helm.flight_view.kilometres",
+                        String.format(Locale.ROOT, "%.2f", metres / 1_000.0))
+                : Component.translatable("voidcraft.helm.flight_view.metres", Math.round(metres));
     }
 
     private static void text(HelmConsolePanel.Surface surface, ConsoleTypography role, Component text, int x, int y,

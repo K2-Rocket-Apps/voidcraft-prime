@@ -538,6 +538,15 @@ public final class HelmConsolePanel {
         return Optional.empty();
     }
 
+    /** A power family's row name, each a whole key so the lang audit finds it. */
+    private static String powerKey(PowerFamily family) {
+        return switch (family) {
+            case ENGINES -> "voidcraft.helm.power.engines";
+            case SHIELDS -> "voidcraft.helm.power.shields";
+            case WEAPONS -> "voidcraft.helm.power.weapons";
+        };
+    }
+
     /** The power section: a heading, and each family's pips, its share lit, and its factor (ADR-0098). */
     private static void drawPower(Surface surface, int left, int top, PowerDistribution power,
             AccessibilityConfig config) {
@@ -546,7 +555,7 @@ public final class HelmConsolePanel {
         for (PowerFamily family : PowerFamily.values()) {
             Slot row = powerRow(family);
             int pips = power.pips(family);
-            Component name = Component.translatable("voidcraft.helm.power." + family.name().toLowerCase(Locale.ROOT));
+            Component name = Component.translatable(powerKey(family));
             surface.text(ConsoleTypography.VALUE, name, left + row.x(), top + row.y() + 2,
                     ConsolePalette.textArgb(ConsoleTypography.VALUE));
             int lit = ConsolePalette.stateArgb(pips > PowerDistribution.BALANCED_PIPS ? ConsoleState.SELECTED
