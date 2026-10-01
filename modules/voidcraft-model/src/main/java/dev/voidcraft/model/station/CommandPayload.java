@@ -7,6 +7,8 @@ import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.helm.HelmThrottle;
 import dev.voidcraft.model.lock.TargetRef;
 import dev.voidcraft.model.pointdefense.PointDefenseMode;
+import dev.voidcraft.model.power.PowerDistribution;
+import dev.voidcraft.model.power.PowerFamily;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.space.ModelVector;
 import java.util.Objects;
@@ -365,6 +367,28 @@ public sealed interface CommandPayload {
                         + " must be in [" + min + ", " + HelmThrottle.MAX_PERMILLE + "] permille, got "
                         + permille);
             }
+        }
+    }
+
+    /**
+     * The Helm's power distribution (task #35, ADR-0098): one family set to a number of pips, the other two
+     * rebalanced by the server from where they stand; or, with no family, every family put back to balanced.
+     *
+     * @param family the family the pilot moved; empty to balance
+     * @param pips what it was moved to, {@code [MIN_PIPS, MAX_PIPS]}; ignored when balancing
+     */
+    record PowerDistributionPayload(Optional<PowerFamily> family, int pips) implements CommandPayload {
+        public PowerDistributionPayload {
+            Objects.requireNonNull(family, "family");
+            if (family.isPresent() && (pips < PowerDistribution.MIN_PIPS || pips > PowerDistribution.MAX_PIPS)) {
+                throw new IllegalArgumentException("a family holds " + PowerDistribution.MIN_PIPS + " to "
+                        + PowerDistribution.MAX_PIPS + " pips, got " + pips);
+            }
+        }
+
+        /** @return the payload that balances every family */
+        public static PowerDistributionPayload balance() {
+            return new PowerDistributionPayload(Optional.empty(), PowerDistribution.BALANCED_PIPS);
         }
     }
 

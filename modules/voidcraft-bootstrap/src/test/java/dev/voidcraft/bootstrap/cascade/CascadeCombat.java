@@ -62,6 +62,7 @@ import dev.voidcraft.domain.station.TargetReleaseHandler;
 import dev.voidcraft.domain.navigation.NavTargetRegistry;
 import dev.voidcraft.domain.navigation.NavigableContacts;
 import dev.voidcraft.domain.station.AutopilotHandler;
+import dev.voidcraft.domain.station.HelmPowerDistributionHandler;
 import dev.voidcraft.domain.station.HelmThrottleHandler;
 import dev.voidcraft.domain.station.NavTargetHandler;
 import dev.voidcraft.domain.station.TargetSelectionHandler;
@@ -340,6 +341,7 @@ final class CascadeCombat {
         // Issue #283's Helm kinds: real handlers, though this engagement never flies by autopilot.
         NavigableContacts navigable = new NavigableContacts(harness.knowledge, new NavTargetRegistry());
         bus.register(new HelmThrottleHandler(harness.helmCommands));
+        bus.register(new HelmPowerDistributionHandler(harness.helmCommands));
         bus.register(new AutopilotHandler(
                 harness.helmCommands, ObserverDirectory.ofLedger(harness.knowledge), navigable));
         bus.register(new NavTargetHandler(ObserverDirectory.ofLedger(harness.knowledge), navigable));

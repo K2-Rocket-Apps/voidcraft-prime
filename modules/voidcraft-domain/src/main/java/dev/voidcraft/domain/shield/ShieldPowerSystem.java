@@ -3,6 +3,7 @@ package dev.voidcraft.domain.shield;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.power.PowerDistributionLookup;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
 import dev.voidcraft.model.component.ComponentCause;
@@ -13,6 +14,7 @@ import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.power.PowerConsumerShare;
+import dev.voidcraft.model.power.PowerFamily;
 import dev.voidcraft.model.power.PowerNetworkId;
 import dev.voidcraft.model.power.PowerNodeContribution;
 import dev.voidcraft.model.power.PowerNodeId;
@@ -88,6 +90,7 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
     private final ComponentRegistry components;
     private final ShieldSystem shields;
     private final PowerAllocationSystem allocation;
+    private PowerDistributionLookup distribution = PowerDistributionLookup.BALANCED;
     private final PowerNetworkSystem topology;
     private final ShieldTuning tuning;
     private final ShieldFrequencyTuning frequencyTuning;
@@ -178,6 +181,17 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
         return frequencyTuning;
     }
 
+    /**
+     * Reads each ship's power distribution from her Helm (task #35, ADR-0098): every region's recharge rate is asked
+     * of the allocator scaled by the shields' factor. A composition-root activity, before the first tick; without
+     * it every ship is balanced.
+     *
+     * @param lookup where the distribution is kept
+     */
+    public void useDistribution(PowerDistributionLookup lookup) {
+        this.distribution = Objects.requireNonNull(lookup, "lookup");
+    }
+
     /** The presentation bounds impact anchors and rendered ripples are capped by. */
     public ShieldFeedbackTuning feedbackTuning() {
         return feedbackTuning;
@@ -204,10 +218,11 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
             return;
         }
         Map<ShieldRegion, Declared> byRegion = new EnumMap<>(ShieldRegion.class);
+        double rateFactor = distribution.distributionOf(ship.ship()).factor(PowerFamily.SHIELDS);
         for (ShieldRegion region : ShieldRegion.values()) {
             ShieldRegionState state = bank.orElseThrow().region(region);
             List<ComponentKey> operational = operationalEmitters(ship.ship(), state);
-            int demand = ShieldPowerMath.demand(state, tuning, supportOf(ship.ship(), operational));
+            int demand = ShieldPowerMath.demand(state, tuning, supportOf(ship.ship(), operational), rateFactor);
             Map<ComponentKey, Integer> shares = new LinkedHashMap<>();
             if (demand > 0) {
                 int base = demand / operational.size();

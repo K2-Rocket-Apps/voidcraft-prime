@@ -114,6 +114,7 @@ import dev.voidcraft.domain.navigation.NavTargetRegistry;
 import dev.voidcraft.domain.navigation.NavigableContacts;
 import dev.voidcraft.domain.station.AutopilotHandler;
 import dev.voidcraft.domain.station.HelmIntentHandler;
+import dev.voidcraft.domain.station.HelmPowerDistributionHandler;
 import dev.voidcraft.domain.station.HelmThrottleHandler;
 import dev.voidcraft.domain.station.NavTargetHandler;
 import dev.voidcraft.domain.station.HelmLeaseBridge;
@@ -469,6 +470,9 @@ final class ScenarioHarness {
         reactors = new ReactorThermalSystem(registry, power, allocation, ReactorTuning.defaults(),
                 Optional.of(journal));
         allocation.governGeneration(reactors);
+        // ADR-0098, wired as VoidcraftBootstrap wires it.
+        allocation.useDistribution(helm);
+        propulsion.useDistribution(helm);
 
         alertFeed = new ShipAlertFeed(
                 shipAlerts,
@@ -574,6 +578,8 @@ final class ScenarioHarness {
         world.lifecycle().addLifecycleListener(automationActors);
         weapons = new WeaponSystem(registry, allocation, damage, world.state(), world.blocks(), world.locator(),
                 Optional.empty(), automationActors, shields.fieldLookup());
+        weapons.useDistribution(helm);
+        shieldPower.useDistribution(helm);
         // ADR-0072, composed exactly as VoidcraftBootstrap composes it.
         tractors = new dev.voidcraft.domain.tractor.TractorSystem(
                 registry, dev.voidcraft.domain.tractor.TractorPowerPort.ofAllocation(allocation));
@@ -695,6 +701,7 @@ final class ScenarioHarness {
         stationBus.register(new dev.voidcraft.domain.station.TractorLengthHandler(registry, tractors));
         stationBus.register(new dev.voidcraft.domain.station.ViewerRequestHandler(viewerSelections));
         stationBus.register(new HelmThrottleHandler(helmCommands));
+        stationBus.register(new HelmPowerDistributionHandler(helmCommands));
         stationBus.register(new AutopilotHandler(
                 helmCommands, ObserverDirectory.ofLedger(knowledge), navigableContacts));
         stationBus.register(new NavTargetHandler(ObserverDirectory.ofLedger(knowledge), navigableContacts));

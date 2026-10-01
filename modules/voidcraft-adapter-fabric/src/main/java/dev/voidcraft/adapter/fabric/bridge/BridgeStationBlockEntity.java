@@ -83,7 +83,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * console's own keypad ({@link #HELM_IDX_KEYPAD_FLAGS} onward), which is per console rather than
      * per hull and so is written by the console itself.
      */
-    public static final int HELM_STATUS_SIZE = 55;
+    public static final int HELM_STATUS_SIZE = 56;
     /**
      * Tactical's status array size: presence, the ship's alert, and ENGAGE ALL's state (ADR-0087). The
      * rest of this console's readout is per observer, not per hull, and travels its own channels.
@@ -205,14 +205,46 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int HELM_IDX_AUTOPILOT_BEARING = 46;
     /** Time to it in whole seconds, capped at 32 767; {@code -1} when she is not closing. */
     public static final int HELM_IDX_AUTOPILOT_ETA_S = 47;
+    /**
+     * The Helm's power distribution (task #35, ADR-0098), packed as {@code engines * 100 + shields * 10 + weapons}
+     * pips: {@link #powerOf} reads it back.
+     */
+    public static final int HELM_IDX_POWER = 48;
     /** This console's own keypad: flags ({@link HelmKeypad#flags()}). Written by the console, not the source. */
-    public static final int HELM_IDX_KEYPAD_FLAGS = 48;
+    public static final int HELM_IDX_KEYPAD_FLAGS = 49;
     /** The keypad's X, Y, Z magnitudes, two slots each. */
-    public static final int HELM_IDX_KEYPAD_X = 49;
-    public static final int HELM_IDX_KEYPAD_Y = 51;
-    public static final int HELM_IDX_KEYPAD_Z = 53;
+    public static final int HELM_IDX_KEYPAD_X = 50;
+    public static final int HELM_IDX_KEYPAD_Y = 52;
+    public static final int HELM_IDX_KEYPAD_Z = 54;
     /** How many Helm slots the status source fills; the keypad follows. */
     public static final int HELM_SOURCE_SIZE = HELM_IDX_KEYPAD_FLAGS;
+
+    /**
+     * Packs a power distribution into its one slot.
+     *
+     * @param distribution the distribution
+     * @return {@code engines * 100 + shields * 10 + weapons}
+     */
+    public static int packPower(dev.voidcraft.model.power.PowerDistribution distribution) {
+        return distribution.engines() * 100 + distribution.shields() * 10 + distribution.weapons();
+    }
+
+    /**
+     * Reads a power distribution back from its slot.
+     *
+     * @param word the slot
+     * @return the distribution; balanced for a slot that does not hold one (a console that has not been sent one)
+     */
+    public static dev.voidcraft.model.power.PowerDistribution powerOf(int word) {
+        int engines = word / 100;
+        int shields = word / 10 % 10;
+        int weapons = word % 10;
+        try {
+            return new dev.voidcraft.model.power.PowerDistribution(engines, shields, weapons);
+        } catch (IllegalArgumentException notOne) {
+            return dev.voidcraft.model.power.PowerDistribution.BALANCED;
+        }
+    }
 
     /**
      * The ship's own alert level, for the Tactical console's border and its block light.
@@ -964,6 +996,13 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (set.isPresent()) {
             return Optional.of(submit(gateway, session, handle, now, StationCommandKinds.HELM_SET_THROTTLE,
                     new CommandPayload.HelmThrottlePayload(set.getAsInt(), false)));
+        }
+        // ADR-0098: the power distribution's pips, and BALANCE.
+        Optional<HelmNavKeys.PowerSetting> power = HelmNavKeys.powerSet(buttonId);
+        if (power.isPresent() || buttonId == HelmNavKeys.POWER_BALANCE) {
+            return Optional.of(submit(gateway, session, handle, now, StationCommandKinds.HELM_SET_POWER_DISTRIBUTION,
+                    power.map(setting -> new CommandPayload.PowerDistributionPayload(Optional.of(setting.family()),
+                            setting.pips())).orElseGet(CommandPayload.PowerDistributionPayload::balance)));
         }
         Optional<dev.voidcraft.model.helm.AutopilotOrder> order = HelmNavKeys.fixedOrder(buttonId);
         if (order.isPresent()) {

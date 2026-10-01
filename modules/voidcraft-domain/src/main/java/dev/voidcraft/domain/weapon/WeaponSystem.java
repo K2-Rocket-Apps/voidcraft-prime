@@ -5,6 +5,7 @@ import dev.voidcraft.domain.damage.DamageEngine;
 import dev.voidcraft.domain.damage.ServerAutomationActors;
 import dev.voidcraft.domain.station.StationAttackPrincipal;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.power.PowerDistributionLookup;
 import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipLocatorPort;
 import dev.voidcraft.domain.ship.ShieldFieldLookup;
@@ -26,6 +27,7 @@ import dev.voidcraft.model.damage.QueuedDamage;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerConsumerShare;
+import dev.voidcraft.model.power.PowerFamily;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelPoint;
@@ -73,6 +75,7 @@ public final class WeaponSystem {
 
     private final ComponentRegistry components;
     private final PowerAllocationSystem allocation;
+    private PowerDistributionLookup distribution = PowerDistributionLookup.BALANCED;
     private final DamageEngine damage;
     private final ShipStatePort shipState;
     private final ShipBlockPort blocks;
@@ -148,6 +151,17 @@ public final class WeaponSystem {
     }
 
     /**
+     * Reads each ship's power distribution from her Helm (task #35, ADR-0098): a mount's charge rate is asked of
+     * the allocator scaled by the weapons' factor, and its capacitor fills by what is delivered. A composition-root
+     * activity, before the first tick; without it every ship is balanced.
+     *
+     * @param lookup where the distribution is kept
+     */
+    public void useDistribution(PowerDistributionLookup lookup) {
+        this.distribution = Objects.requireNonNull(lookup, "lookup");
+    }
+
+    /**
      * Subscribes to every resolved shot, for the seat that fired it (ADR-0067). Registration is a
      * composition-root activity and belongs before the first tick.
      *
@@ -166,9 +180,11 @@ public final class WeaponSystem {
     public void declareDemand(ShipHandle ship, TickStamp tick) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(tick, "tick");
+        double factor = distribution.distributionOf(ship.ship()).factor(PowerFamily.WEAPONS);
         for (ComponentRecord record : operationalMounts(ship.ship())) {
             WeaponExtension extension = extensionOf(record);
-            int demand = WeaponPowerHeatMath.demand(extension.state(), tuningFor(record, extension));
+            int demand = (int) Math.round(
+                    WeaponPowerHeatMath.demand(extension.state(), tuningFor(record, extension)) * factor);
             if (demand > 0) {
                 allocation.reserveTransient(ship, record.key(), demand);
             }

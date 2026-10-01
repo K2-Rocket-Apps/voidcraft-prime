@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.helm;
 
 import dev.voidcraft.domain.component.BoundedCausalJournal;
+import dev.voidcraft.domain.power.PowerDistributionLookup;
 import dev.voidcraft.domain.propulsion.PropulsionCommandOrigin;
 import dev.voidcraft.domain.propulsion.PropulsionCommands;
 import dev.voidcraft.domain.propulsion.PropulsionSystem;
@@ -26,6 +27,8 @@ import dev.voidcraft.model.helm.HelmStatus;
 import dev.voidcraft.model.helm.HelmThrottle;
 import dev.voidcraft.model.helm.KinematicsSample;
 import dev.voidcraft.model.physics.Wrench;
+import dev.voidcraft.model.power.PowerDistribution;
+import dev.voidcraft.model.power.PowerFamily;
 import dev.voidcraft.model.propulsion.AccelerationRequest;
 import dev.voidcraft.model.propulsion.ActuatorExclusionReason;
 import dev.voidcraft.model.propulsion.ActuatorExclusionSummary;
@@ -83,7 +86,7 @@ import java.util.Set;
  * live control token and ends with it, and any intent the pilot submits takes the stick back.
  */
 @CalledOn(ThreadRole.GAME)
-public final class HelmSystem implements ShipLifecycleListener {
+public final class HelmSystem implements ShipLifecycleListener, PowerDistributionLookup {
 
     private final PropulsionSystem propulsion;
     private final PropulsionCommands propulsionCommands;
@@ -417,6 +420,74 @@ public final class HelmSystem implements ShipLifecycleListener {
     }
 
     /**
+     * Sets the Helm's power distribution if the token, holder and lifecycle checks pass (task #35, ADR-0098).
+     *
+     * <p>A lever, as the throttle is: it belongs to the ship's Helm, a relieving pilot finds it where the last one
+     * left it, and only a retired ship forgets it.
+     *
+     * @param ship the incarnation
+     * @param actor the authenticated actor claiming the token
+     * @param tokenId the claimed token
+     * @param distribution the new distribution
+     * @param tick the admitting tick
+     * @return the distribution as now set
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    HelmResult<PowerDistribution> setPowerDistribution(
+            ShipHandle ship, ActorKey actor, long tokenId, PowerDistribution distribution, TickStamp tick) {
+        Objects.requireNonNull(distribution, "distribution");
+        Objects.requireNonNull(tick, "tick");
+        HelmResult<Session> held = requireHolder(ship, actor, tokenId);
+        if (!held.isAvailable()) {
+            return HelmResult.unavailable(held.fault().orElseThrow());
+        }
+        held.orElseThrow().power = distribution;
+        return HelmResult.of(distribution);
+    }
+
+    /**
+     * Re-aims the engaged APPROACH or FOLLOW at the same ship as another seat knows it (task #55): a course a
+     * server seat kept is handed back to the crew member who sat down, and flies on their seat's picture.
+     *
+     * @param ship the ship
+     * @param target the crew seat and its contact for the same ship
+     * @return whether an APPROACH or FOLLOW was engaged to re-aim
+     */
+    public boolean retargetAutopilot(ShipKey ship, AutopilotTarget target) {
+        Objects.requireNonNull(target, "target");
+        Session session = sessions.get(ship);
+        if (session == null || session.autopilot.isEmpty()
+                || !session.autopilot.orElseThrow().order().mode().needsTarget()) {
+            return false;
+        }
+        session.autopilot.orElseThrow().retarget(target);
+        return true;
+    }
+
+    /**
+     * The Helm's power distribution.
+     *
+     * @param ship the ship
+     * @return the distribution, balanced for a ship whose Helm has never been touched
+     */
+    @Override
+    public PowerDistribution distributionOf(ShipKey ship) {
+        Session session = sessions.get(ship);
+        return session == null ? PowerDistribution.BALANCED : session.power;
+    }
+
+    /**
+     * The lever the stick is flown with: the throttle, and below a balanced engine share that share of it
+     * (ADR-0098 D3). Weight support, levelling, damping and the emergency stop are not the stick, so engines
+     * starved of power never drop her out of the sky.
+     */
+    private static HelmThrottle stickOf(Session session) {
+        double engines = session.power.factor(PowerFamily.ENGINES);
+        return engines >= 1.0 ? session.throttle
+                : HelmThrottle.clamped(Math.round(session.throttle.permille() * engines));
+    }
+
+    /**
      * Engages, re-targets or disengages the autopilot if the token, holder and lifecycle checks pass.
      *
      * <p>An order replaces whatever the autopilot was flying. {@link AutopilotMode#OFF} releases it
@@ -562,7 +633,7 @@ public final class HelmSystem implements ShipLifecycleListener {
             } else {
                 // The autopilot moves the stick, and the stick is then flown exactly as a key's is:
                 // same controller, same throttle, same allocator (ADR-0077).
-                session.intent = run.step(bound.kinematics(), session.throttle, session.gains, fixes,
+                session.intent = run.step(bound.kinematics(), stickOf(session), session.gains, fixes,
                         propulsion.solutionOf(ship.ship()), tick);
             }
         }
@@ -571,7 +642,7 @@ public final class HelmSystem implements ShipLifecycleListener {
         AccelerationRequest demand = session.token.isEmpty() && !session.intent.assists().hover()
                 ? AccelerationRequest.ZERO
                 : FlightController.demand(session.intent, bound.kinematics(), session.gains,
-                        session.lockedHeading, session.throttle.fraction());
+                        session.lockedHeading, stickOf(session).fraction());
         var submitted = propulsionCommands.requestAcceleration(
                 PropulsionCommandOrigin.SERVER, ship, demand);
         if (!submitted.isAvailable()) {
@@ -1047,6 +1118,7 @@ public final class HelmSystem implements ShipLifecycleListener {
         private long journalSequence;
         private JournalKey lastJournaled;
         private HelmThrottle throttle = HelmThrottle.FULL;
+        private PowerDistribution power = PowerDistribution.BALANCED;
         private Optional<AutopilotRun> autopilot = Optional.empty();
         private Optional<AutopilotRelease> lastRelease = Optional.empty();
         /** An engagement whose lease was handed over this tick, waiting for its successor's token. */

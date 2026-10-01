@@ -27,6 +27,7 @@ import dev.voidcraft.model.helm.HelmFaultCode;
 import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.helm.HelmThrottle;
 import dev.voidcraft.model.helm.NavFix;
+import dev.voidcraft.model.power.PowerDistribution;
 import dev.voidcraft.model.propulsion.AccelerationRequest;
 import dev.voidcraft.model.sensor.ContactToken;
 import dev.voidcraft.model.sensor.ObserverId;
@@ -160,6 +161,33 @@ class HelmAutopilotTest {
         // A lever stays where it was left: a relieving pilot finds it at ten per cent.
         grant(2L);
         assertEquals(new HelmThrottle(100), helm.throttleOf(key));
+    }
+
+    @Test
+    @DisplayName("ADR-0098: engines below their balanced share scale the stick, as the throttle does; above it they"
+            + " do not, and the share stays with the Helm across pilots")
+    void enginesShareScalesTheStick() {
+        ControlToken token = grant(1L);
+        press(token, key(new ModelVector(0, 0, 1), false));
+        double full = solve().linearMetresPerSecondSquared().z();
+        commands.setPowerDistribution(HelmCommandOrigin.SERVER, ship, PILOT, token.id(),
+                new PowerDistribution(2, 8, 2), tick).orElseThrow();
+        assertEquals(0.5 * full, solve().linearMetresPerSecondSquared().z(), 1e-9, "two pips: half the stick");
+        commands.setThrottle(HelmCommandOrigin.SERVER, ship, PILOT, token.id(), new HelmThrottle(500), tick)
+                .orElseThrow();
+        assertEquals(0.25 * full, solve().linearMetresPerSecondSquared().z(), 1e-9, "and half of half the lever");
+        commands.setThrottle(HelmCommandOrigin.SERVER, ship, PILOT, token.id(), HelmThrottle.FULL, tick)
+                .orElseThrow();
+        commands.setPowerDistribution(HelmCommandOrigin.SERVER, ship, PILOT, token.id(),
+                new PowerDistribution(8, 2, 2), tick).orElseThrow();
+        assertEquals(full, solve().linearMetresPerSecondSquared().z(), 1e-9,
+                "eight pips do not ask more of the stick: they rate the thrusters higher (PropulsionSystem)");
+        assertEquals(HelmFaultCode.UNAUTHORIZED_ORIGIN, commands.setPowerDistribution(HelmCommandOrigin.CLIENT,
+                ship, PILOT, token.id(), PowerDistribution.BALANCED, tick).fault().orElseThrow().code());
+        assertEquals(HelmFaultCode.NOT_TOKEN_HOLDER, commands.setPowerDistribution(HelmCommandOrigin.SERVER,
+                ship, INTRUDER, token.id(), PowerDistribution.BALANCED, tick).fault().orElseThrow().code());
+        grant(2L);
+        assertEquals(new PowerDistribution(8, 2, 2), helm.distributionOf(key), "a lever stays where it was left");
     }
 
     @Test

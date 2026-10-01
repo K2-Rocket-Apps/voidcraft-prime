@@ -10,6 +10,7 @@ import dev.voidcraft.model.helm.HelmFaultCode;
 import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.helm.HelmResult;
 import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.power.PowerDistribution;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.thread.CalledIn;
 import dev.voidcraft.model.thread.CalledOn;
@@ -161,6 +162,41 @@ public final class HelmCommands {
             return HelmResult.unavailable(HelmFault.of(HelmFaultCode.UNAUTHORIZED_ORIGIN, ship));
         }
         return system.setThrottle(ship, actor, tokenId, throttle, tick);
+    }
+
+    /**
+     * Sets the Helm's power distribution if {@code origin} is allowed to (task #35, ADR-0098). Server-only, as
+     * {@link #setThrottle} is.
+     *
+     * @param origin where the command came from
+     * @param ship the incarnation
+     * @param actor the authenticated actor claiming the token
+     * @param tokenId the claimed token
+     * @param distribution the new distribution
+     * @param tick the admitting tick
+     * @return the distribution as set, or {@code UNAUTHORIZED_ORIGIN} and the token refusals
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public HelmResult<PowerDistribution> setPowerDistribution(
+            HelmCommandOrigin origin,
+            ShipHandle ship,
+            ActorKey actor,
+            long tokenId,
+            PowerDistribution distribution,
+            TickStamp tick) {
+        Objects.requireNonNull(origin, "origin");
+        if (origin == HelmCommandOrigin.CLIENT) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.UNAUTHORIZED_ORIGIN, ship));
+        }
+        return system.setPowerDistribution(ship, actor, tokenId, distribution, tick);
+    }
+
+    /**
+     * @param ship the ship
+     * @return her Helm's power distribution
+     */
+    public PowerDistribution distributionOf(ShipKey ship) {
+        return system.distributionOf(ship);
     }
 
     /**

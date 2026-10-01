@@ -10,6 +10,7 @@ import dev.voidcraft.domain.sensor.KnowledgeLedger;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.helm.AutopilotOrder;
+import dev.voidcraft.model.helm.AutopilotTarget;
 import dev.voidcraft.model.helm.AutopilotView;
 import dev.voidcraft.model.sensor.ContactToken;
 import dev.voidcraft.model.sensor.ObserverId;
@@ -85,6 +86,8 @@ public final class CourseKeeper implements CourseKeeping, LeaseYield {
 
     private final Ports ports;
     private final Map<ShipKey, Kept> kept = new LinkedHashMap<>();
+    /** APPROACH and FOLLOW courses handed back to the crew, waiting for their seat to see the target (task #55). */
+    private final Map<ShipKey, Returned> returned = new LinkedHashMap<>();
     private final Map<ShipKey, String> lastEnded = new LinkedHashMap<>();
     private long nextSlot;
     private int nextIncarnation = 1;
@@ -200,6 +203,9 @@ public final class CourseKeeper implements CourseKeeping, LeaseYield {
      */
     public void tick(TickStamp now) {
         Objects.requireNonNull(now, "now");
+        for (Returned course : List.copyOf(returned.values())) {
+            aimForTheCrew(course, now);
+        }
         for (Kept course : List.copyOf(kept.values())) {
             if (!current(course.ship)) {
                 standDown(course, now, "the ship left the active set");
@@ -236,11 +242,19 @@ public final class CourseKeeper implements CourseKeeping, LeaseYield {
             // The crew outranks the keeper: the lease, and the course with it, go to whoever took the
             // controls, and fly on under them until they change it.
             kept.remove(course.ship.ship());
-            if (!ports.gateway().transfer(course.seat, claimant, tick).isAvailable()) {
+            boolean handed = ports.gateway().transfer(course.seat, claimant, tick).isAvailable();
+            if (!handed) {
                 ports.gateway().release(course.seat, tick);
             }
             ports.gateway().closeSession(course.seat, tick);
             remember(course.ship.ship(), "handed back to the crew at tick " + tick.tick());
+            if (handed && course.target.isPresent()) {
+                // The course flew on the keeper's seat's picture, and that seat has closed: an APPROACH or
+                // FOLLOW handed back would read TARGET_LOST and hold. It is flown on the crew's own seat instead,
+                // once that seat sees the same ship (live, 2026-10-01: FOLLOW held the moment its pilot sat down).
+                returned.put(course.ship.ship(),
+                        new Returned(course.ship, claimant, course.order, course.target.orElseThrow(), tick.tick()));
+            }
             return true;
         }
         return false;
@@ -274,6 +288,31 @@ public final class CourseKeeper implements CourseKeeping, LeaseYield {
     }
 
     // -----------------------------------------------------------------
+
+    /**
+     * A course handed back to the crew: their seat's record of the same ship, selected as their Helm target, and the
+     * autopilot re-aimed at it; or, once they changed the order or {@link #RETARGET_TICKS} passed, left alone.
+     */
+    private void aimForTheCrew(Returned course, TickStamp now) {
+        ShipKey ship = course.ship.ship();
+        Optional<AutopilotOrder> order = ports.helm().autopilotOrderOf(ship);
+        if (order.isEmpty() || !order.orElseThrow().equals(course.order)
+                || now.tick() - course.since > RETARGET_TICKS) {
+            returned.remove(ship);
+            return;
+        }
+        ObserverId observer = new ObserverId(course.crew.session());
+        Optional<ContactRecord> record = ports.knowledge().knowledgeOf(observer)
+                .flatMap(held -> held.of(course.target)
+                        .filter(contact -> NavigableContacts.navigable(contact, held.context().grants())));
+        if (record.isEmpty()) {
+            return;
+        }
+        ContactToken token = record.orElseThrow().token();
+        ports.navigation().select(observer, token);
+        ports.helm().retargetAutopilot(ship, new AutopilotTarget(observer, token));
+        returned.remove(ship);
+    }
 
     /** APPROACH and FOLLOW: its own seat selects the target the pilot's seat had, then the order again. */
     private void retarget(Kept course, TickStamp now) {
@@ -328,6 +367,10 @@ public final class CourseKeeper implements CourseKeeping, LeaseYield {
         var state = ports.directory().stateOf(ship.ship());
         return resolved.isAvailable() && resolved.orElseThrow().equals(ship)
                 && state.isAvailable() && state.orElseThrow() == ShipLifecycleState.ACTIVE;
+    }
+
+    /** An APPROACH or FOLLOW handed back to a crew seat, to be flown on its picture. */
+    private record Returned(ShipHandle ship, SessionKey crew, AutopilotOrder order, ShipKey target, long since) {
     }
 
     /** One kept course. */

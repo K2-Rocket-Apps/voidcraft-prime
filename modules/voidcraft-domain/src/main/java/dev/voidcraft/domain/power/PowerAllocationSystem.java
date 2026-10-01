@@ -32,6 +32,7 @@ import dev.voidcraft.model.ewar.EwarExtension;
 import dev.voidcraft.model.sensor.SensorArrayTuning;
 import dev.voidcraft.model.power.PowerConsumerShare;
 import dev.voidcraft.model.power.PowerDegradeReason;
+import dev.voidcraft.model.power.PowerFamily;
 import dev.voidcraft.model.power.PowerFault;
 import dev.voidcraft.model.power.PowerFaultCode;
 import dev.voidcraft.model.power.PowerNetworkFlow;
@@ -104,6 +105,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
     private final Set<ShipKey> retiredShips = new LinkedHashSet<>();
     private final Map<ShipKey, PowerAllocationPersistState> pendingInstall = new LinkedHashMap<>();
     private Optional<GenerationGovernor> governor = Optional.empty();
+    private PowerDistributionLookup distribution = PowerDistributionLookup.BALANCED;
 
     /**
      * @param components the registry actuators and consumers live in
@@ -125,6 +127,17 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         this.components = Objects.requireNonNull(components, "components");
         this.topology = Objects.requireNonNull(topology, "topology");
         this.journal = Objects.requireNonNull(journal, "journal");
+    }
+
+    /**
+     * Reads each ship's power distribution from her Helm (task #35, ADR-0098): above a balanced engine share her
+     * actuators draw more, as they are rated for more thrust. A composition-root activity, before the first tick;
+     * without it every ship is balanced.
+     *
+     * @param lookup where the distribution is kept
+     */
+    public void useDistribution(PowerDistributionLookup lookup) {
+        this.distribution = Objects.requireNonNull(lookup, "lookup");
     }
 
     /**
@@ -417,9 +430,12 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         List<PowerAttachedLoad> loads = new ArrayList<>();
         Map<PowerNodeId, PowerPriority> ranks = priorities.getOrDefault(ship, Map.of());
         Map<PowerNodeId, Integer> extra = transients.getOrDefault(ship, Map.of());
+        // ADR-0098: engines given more than a balanced share are rated for more thrust, and draw for it.
+        double boost = Math.max(1.0, distribution.distributionOf(ship).factor(PowerFamily.ENGINES));
         for (ComponentRecord record : actuators.drawing()) {
             PowerNodeId node = PowerNodeId.ofComponent(record.key());
-            int demand = ThrusterTypes.demandWatts(record) + extra.getOrDefault(node, 0);
+            int rated = ThrusterTypes.demandWatts(record);
+            int demand = (boost == 1.0 ? rated : (int) Math.round(rated * boost)) + extra.getOrDefault(node, 0);
             loads.add(new PowerAttachedLoad(
                     record.key(),
                     record.placement().cell(),

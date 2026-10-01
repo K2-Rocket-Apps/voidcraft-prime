@@ -190,6 +190,7 @@ import dev.voidcraft.model.repair.RepairToolId;
 import dev.voidcraft.domain.station.EwarModeHandler;
 import dev.voidcraft.domain.station.AutopilotHandler;
 import dev.voidcraft.domain.station.HelmIntentHandler;
+import dev.voidcraft.domain.station.HelmPowerDistributionHandler;
 import dev.voidcraft.domain.station.HelmThrottleHandler;
 import dev.voidcraft.domain.station.NavTargetHandler;
 import dev.voidcraft.domain.navigation.NavTargetRegistry;
@@ -642,6 +643,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 registry, power, allocation, ReactorTuning.defaults(),
                 Optional.of(discovery.journal()));
         allocation.governGeneration(reactors);
+        // ADR-0098: the Helm's power distribution, read by every system it scales.
+        allocation.useDistribution(helm);
+        propulsion.useDistribution(helm);
         // Issue #22's presentation half: committed impacts and collapses become the one bounded
         // client effect packet here, at the composition root, so no domain system learns what a
         // client is or how to reach one.
@@ -667,6 +671,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         new ShieldImpactBroadcastHook(server, ships, shields, shieldFeedback), shipAlertFeed,
                         scenarioDamage)));
         ships.lifecycle().addLifecycleListener(shieldPower);
+        shieldPower.useDistribution(helm);
         ShieldTickDriver shieldDriver = new ShieldTickDriver(shieldPower);
         DamageState damageState = new DamageState(DamageRuntimeConfig.defaults());
         // ADR-0067 D6: a ship no claim names can be fought unless the operator says otherwise
@@ -870,6 +875,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         WeaponSystem weapons = new WeaponSystem(
                 registry, allocation, damage, ships.state(), ships.blocks(), ships.locator(),
                 Optional.of(new WeaponFireBroadcastHook(server, ships)), automationActors, shields.fieldLookup());
+        weapons.useDistribution(helm);
         // ADR-0072: tractor beams. Their spring is composed into the one actuator frame propulsion
         // already publishes, through the ledger, so no second publisher races the physics slot and no
         // Valkyrien Skies call is added. The line of fire asks the same sweeps a beam weapon's shot does
@@ -1136,6 +1142,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new ViewerRequestHandler(viewerSelections));
         // Issue #283 (ADR-0077): the Helm's throttle lever, its autopilot, and its own navigation target.
         stationBus.register(new HelmThrottleHandler(helmCommands));
+        stationBus.register(new HelmPowerDistributionHandler(helmCommands));
         stationBus.register(new AutopilotHandler(
                 helmCommands, ObserverDirectory.ofLedger(knowledge), navigableContacts));
         stationBus.register(new NavTargetHandler(ObserverDirectory.ofLedger(knowledge), navigableContacts));

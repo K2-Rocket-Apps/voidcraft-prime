@@ -11,6 +11,8 @@ import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
 import dev.voidcraft.adapter.fabric.bridge.HelmNavKeys;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsoleBar;
+import dev.voidcraft.client.bridge.ConsolePalette;
+import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.client.bridge.ConsoleTypography;
 import dev.voidcraft.client.helm.HelmConsolePresentation;
 import dev.voidcraft.client.helm.HelmConsoleView;
@@ -23,6 +25,8 @@ import dev.voidcraft.model.helm.AutopilotMode;
 import dev.voidcraft.model.helm.AutopilotRelease;
 import dev.voidcraft.model.helm.AutopilotStatus;
 import dev.voidcraft.model.helm.HelmStatus;
+import dev.voidcraft.model.power.PowerDistribution;
+import dev.voidcraft.model.power.PowerFamily;
 import dev.voidcraft.model.propulsion.ActuatorExclusionSummary;
 import dev.voidcraft.model.propulsion.PropulsionFaultCode;
 import dev.voidcraft.model.station.ControlSharing;
@@ -92,8 +96,10 @@ class HelmConsolePanelTest {
             for (int row = 0; row < rows.size(); row++) {
                 assertEquals(TOP + rows.get(row), readings.get(row + 1).y(), "row " + row + ": " + readings);
             }
-            assertEquals(5, surface.rects.size(),
+            assertEquals(5, bars(surface).size(),
                     "the throttle and achieved-thrust bars, a track and a fill each, and the throttle slider's thumb");
+            assertEquals(page == HelmConsolePanel.Page.FLIGHT ? 3 * PowerDistribution.MAX_PIPS : 0,
+                    surface.rects.size() - bars(surface).size(), "the FLIGHT page's power pips, eight a family");
         }
         Recorder nav = render(engaged(), HelmConsolePanel.Page.NAV, DEFAULT_ACCESSIBILITY);
         assertTrue(nav.drew("voidcraft.helm.keypad.heading"), "the NAV page heads its waypoint display");
@@ -161,9 +167,11 @@ class HelmConsolePanelTest {
                         "outside the panel: " + line);
             }
             for (int[] rect : surface.rects) {
-                assertTrue(rect[0] >= LEFT + HelmConsolePanel.LEFT_X
-                        && rect[0] + rect[2] <= LEFT + HelmConsolePanel.LEFT_X + HelmConsolePanel.COLUMN_WIDTH,
-                        "bar outside the readings column");
+                int columnLeft = rect[0] < LEFT + HelmConsolePanel.RIGHT_X
+                        ? LEFT + HelmConsolePanel.LEFT_X
+                        : LEFT + HelmConsolePanel.RIGHT_X;
+                assertTrue(rect[0] >= columnLeft && rect[0] + rect[2] <= columnLeft + HelmConsolePanel.COLUMN_WIDTH,
+                        "bar or pip outside its column");
                 assertTrue(rect[1] >= TOP && rect[1] + rect[3] <= TOP + HelmConsolePanel.PANEL_HEIGHT);
             }
         }
@@ -192,7 +200,7 @@ class HelmConsolePanelTest {
     void barsSitBesideTheirLabelsAndTouchNoText() {
         for (AccessibilityConfig config : List.of(DEFAULT_ACCESSIBILITY, COLOUR_SAFE)) {
             Recorder surface = render(fullest(), HelmConsolePanel.Page.FLIGHT, config);
-            for (int[] rect : surface.rects) {
+            for (int[] rect : bars(surface)) {
                 HelmConsolePanel.Slot bar = new HelmConsolePanel.Slot(rect[0], rect[1], rect[2], rect[3]);
                 for (Drawn line : surface.lines) {
                     assertFalse(bar.overlaps(line.box()), "bar " + bar + " touches " + line);
@@ -255,10 +263,76 @@ class HelmConsolePanelTest {
         HelmConsolePanel.Slot slider = HelmConsolePanel.throttleSlider();
         Recorder surface = new Recorder();
         HelmConsolePanel.render(surface, LEFT, TOP, Component.literal("Helm"), engaged(), HelmConsolePanel.Page.FLIGHT,
-                DEFAULT_ACCESSIBILITY, OptionalInt.of(800));
+                DEFAULT_ACCESSIBILITY, OptionalInt.of(800), PowerDistribution.BALANCED);
         assertEquals(ConsoleBar.filledWidth(slider.width(), 800), surface.rects.get(1)[2], "the bar shows 80%");
         assertTrue(surface.lines.stream().anyMatch(line -> line.keys().contains("voidcraft.helm.throttle.dragging")),
                 "the reading says where the drag will set it");
+    }
+
+    @Test
+    @DisplayName("ADR-0098: the power pips sit in the keys column under BALANCE, clear of every key and of each other")
+    void thePowerPipsSitClearOfTheKeys() {
+        List<HelmConsolePanel.Slot> keys = slots(HelmConsolePanel.Page.FLIGHT);
+        HelmConsolePanel.Slot balance = HelmConsolePanel.pageKeys(HelmConsolePanel.Page.FLIGHT).stream()
+                .filter(key -> key.buttonId() == HelmNavKeys.POWER_BALANCE).findFirst().orElseThrow().slot();
+        List<HelmConsolePanel.Slot> pips = new ArrayList<>();
+        for (PowerFamily family : PowerFamily.values()) {
+            for (int pip = 1; pip <= PowerDistribution.MAX_PIPS; pip++) {
+                HelmConsolePanel.Slot slot = HelmConsolePanel.powerPip(family, pip);
+                assertTrue(slot.x() >= HelmConsolePanel.RIGHT_X
+                        && slot.right() <= HelmConsolePanel.RIGHT_X + HelmConsolePanel.COLUMN_WIDTH, slot.toString());
+                assertTrue(slot.y() >= balance.bottom(), "under BALANCE: " + slot);
+                assertTrue(slot.width() >= 8, "a pip a mouse can hit: " + slot);
+                for (HelmConsolePanel.Slot key : keys) {
+                    assertFalse(slot.overlaps(key), family + " pip " + pip + " overlaps " + key);
+                }
+                for (HelmConsolePanel.Slot other : pips) {
+                    assertFalse(slot.overlaps(other), slot + " overlaps " + other);
+                }
+                pips.add(slot);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("ADR-0098: a click on a pip sets its family to that many pips, two at least; off a pip is none")
+    void aClickOnAPipSetsItsFamily() {
+        for (PowerFamily family : PowerFamily.values()) {
+            for (int pip = 1; pip <= PowerDistribution.MAX_PIPS; pip++) {
+                HelmConsolePanel.Slot slot = HelmConsolePanel.powerPip(family, pip);
+                assertEquals(Optional.of(new HelmNavKeys.PowerSetting(family, Math.max(PowerDistribution.MIN_PIPS,
+                        pip))), HelmConsolePanel.powerAt(slot.x() + slot.width() / 2.0, slot.y() + slot.height() / 2.0),
+                        family + " pip " + pip);
+            }
+        }
+        HelmConsolePanel.Slot first = HelmConsolePanel.powerPip(PowerFamily.ENGINES, 1);
+        assertTrue(HelmConsolePanel.powerAt(first.x() - 4, first.y() + 2).isEmpty(), "the row's name is not a pip");
+        assertTrue(HelmConsolePanel.powerAt(first.x() + 2, first.y() - 4).isEmpty(), "above the rows");
+        HelmConsolePanel.Slot last = HelmConsolePanel.powerPip(PowerFamily.WEAPONS, PowerDistribution.MAX_PIPS);
+        assertTrue(HelmConsolePanel.powerAt(last.right() + 8, last.y() + 2).isEmpty(), "the factor is not a pip");
+    }
+
+    @Test
+    @DisplayName("ADR-0098: each family lights as many pips as it has, brighter above balanced and amber below it")
+    void thePipsShowTheDistribution() {
+        PowerDistribution power = new PowerDistribution(6, 4, 2);
+        Recorder surface = new Recorder();
+        HelmConsolePanel.render(surface, LEFT, TOP, Component.literal("Helm"), engaged(), HelmConsolePanel.Page.FLIGHT,
+                DEFAULT_ACCESSIBILITY, OptionalInt.empty(), power);
+        ConsoleState[] states = {ConsoleState.SELECTED, ConsoleState.NORMAL, ConsoleState.WARNING};
+        for (PowerFamily family : PowerFamily.values()) {
+            int lit = ConsolePalette.stateArgb(states[family.ordinal()], DEFAULT_ACCESSIBILITY);
+            for (int pip = 1; pip <= PowerDistribution.MAX_PIPS; pip++) {
+                HelmConsolePanel.Slot slot = HelmConsolePanel.powerPip(family, pip);
+                int[] drawn = surface.rects.stream().filter(rect -> rect[0] == LEFT + slot.x()
+                        && rect[1] == TOP + slot.y()).findFirst().orElseThrow();
+                assertEquals(pip <= power.pips(family) ? lit : ConsolePalette.BAR_TRACK, drawn[4],
+                        family + " pip " + pip);
+            }
+        }
+        assertTrue(surface.text().contains("×1.50"), surface.text().toString());
+        assertTrue(surface.text().contains("×0.50"), surface.text().toString());
+        assertTrue(surface.clipped.isEmpty(), "cut short: " + surface.clipped);
     }
 
     // ------------------------------------------------------------------------------ keys
@@ -341,6 +415,7 @@ class HelmConsolePanelTest {
         for (HelmNavKeys.Key key : HelmNavKeys.all()) {
             expected.add(key.buttonId());
         }
+        expected.add(HelmNavKeys.POWER_BALANCE);
         assertEquals(expected, ids, "the panel places every maneuver and navigation key, and nothing else");
     }
 
@@ -361,6 +436,11 @@ class HelmConsolePanelTest {
             slots.add(HelmConsolePanel.tab(tab));
         }
         return slots;
+    }
+
+    /** The readings column's bars, leaving out the FLIGHT page's power pips in the keys column. */
+    private static List<int[]> bars(Recorder surface) {
+        return surface.rects.stream().filter(rect -> rect[0] < LEFT + HelmConsolePanel.RIGHT_X).toList();
     }
 
     private static Recorder render(HelmConsoleView view, HelmConsolePanel.Page page, AccessibilityConfig config) {
@@ -488,7 +568,7 @@ class HelmConsolePanelTest {
 
         @Override
         public void rect(int x, int y, int width, int height, int colorArgb) {
-            rects.add(new int[] {x, y, width, height});
+            rects.add(new int[] {x, y, width, height, colorArgb});
         }
 
         @Override

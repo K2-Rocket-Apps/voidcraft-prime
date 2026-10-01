@@ -156,6 +156,38 @@ class CourseKeeperIntegrationTest {
         assertTrue(flight.harness().courseKeeper.keeping(ship));
     }
 
+    @Test
+    @DisplayName("FOLLOW handed back: the crew member who sits down keeps following, on their own seat's picture")
+    void followFliesOnWhenTheCrewTakeItBack() {
+        Flight flight = Flight.start();
+        ShipKey ship = flight.endeavour().key();
+        ShipKey drone = flight.ctx().ship(SandboxScenario.DRONE).key();
+        for (int press = 0; press < 8 && !navTarget(flight, drone); press++) {
+            flight.crew().nextNavTarget(flight.helm());
+            flight.run(2);
+        }
+        assertTrue(flight.crew().helm(flight.helm(), HelmNavKeys.FOLLOW).accepted());
+        flight.run(2);
+        assertTrue(flight.harness().courseKeeper.keep(flight.helm().session(), flight.harness().tick()));
+        flight.crew().release(flight.helm(), flight.harness().tick());
+        flight.run(200);
+        assertTrue(keeper(flight).contains("FOLLOW on ship#" + drone.value()), keeper(flight));
+
+        // Live, 2026-10-01: the course was handed back on the keeper's seat's picture, that seat closed, and FOLLOW
+        // held at TARGET_LOST the moment the pilot sat down. It must fly on the relief's own picture of the drone.
+        CrewSeat relief = flight.crew().seat("relief pilot", flight.endeavour(), StationRoles.HELM, true);
+        flight.run(200);
+        assertFalse(flight.harness().courseKeeper.keeping(ship), keeper(flight));
+        assertTrue(keeper(flight).contains("handed back to the crew"), keeper(flight));
+        assertEquals(AutopilotMode.FOLLOW, flight.autopilot().mode(), flight.autopilot().toString());
+        assertTrue(flight.autopilot().status() != AutopilotStatus.TARGET_LOST, flight.autopilot().toString());
+        ObserverId reliefSeat = new ObserverId(relief.session().session());
+        assertEquals(Optional.of(reliefSeat), flight.autopilot().target().map(target -> target.observer()),
+                "flown on the relief's seat: " + flight.autopilot());
+        assertTrue(flight.harness().navigableContacts.selected(reliefSeat).isPresent(),
+                "and their Helm shows the drone as its target");
+    }
+
     /** Whether the pilot's seat has this ship selected as its navigation target. */
     private static boolean navTarget(Flight flight, ShipKey target) {
         ObserverId observer = new ObserverId(flight.helm().session().session());

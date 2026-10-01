@@ -5,7 +5,9 @@ Issue #166 redesigned this console, and
 the ship by these instruments: speed and heading, altitude, attitude, commanded-versus-achieved
 thrust, named propulsion problems, and who holds the stick. Issue #283 added a throttle, an
 autopilot, waypoint entry and a Helm target, and
-[ADR-0077](decisions/0077-helm-throttle-autopilot-and-navigation-target.md) records those.
+[ADR-0077](decisions/0077-helm-throttle-autopilot-and-navigation-target.md) records those. The throttle
+slider and the power distribution came with task #35, and
+[ADR-0098](decisions/0098-helm-power-distribution-and-courses-handed-back.md) records the distribution.
 
 ## Layout
 
@@ -19,10 +21,10 @@ two columns: every reading on the left, the keys on the right.
 │ Fault: —                                 │ [  Up   ] [All Stop] [ Down  ]               │
 │ Speed 12.3 m/s  Forward                  │ [Pitch↑][Pitch↓][Roll ↺][Roll ↻]             │
 │ Altitude Y 96.5 m  V/S -1.5 m/s          │                                              │
-│ Attitude HDG 212°  PITCH -2°  ROLL 4°    │                                              │
-│ Throttle: 35%          [██████░░░░░░░░░] │                                              │
-│ Thrust 25.4 MN  Up                       │                                              │
-│ Achieved: 60%          [█████████░░░░░░] │                                              │
+│ Attitude HDG 212°  PITCH -2°  ROLL 4°    │ Power                          [ Balance ]   │
+│ Throttle: 35%          [██████|░░░░░░░░] │ ENG  ■ ■ ■ ■ ■ ■ □ □   ×1.50                 │
+│ Thrust 25.4 MN  Up                       │ SHD  ■ ■ ■ ■ □ □ □ □   ×1.00                 │
+│ Achieved: 60%          [█████████░░░░░░] │ WPN  ■ ■ □ □ □ □ □ □   ×0.50                 │
 │ Assists: HOVER                           │                                              │
 │ Excluded: 1 DESTROYED, 2 POWER STARVED   │                                              │
 │ Degraded actuators: 1                    │                                              │
@@ -70,13 +72,16 @@ emergency stop are on both.
 
 **Commands.** The nine maneuver presets, the four attitude keys (pitch up and down about the ship's
 `-X`/`+X`, roll to port and to starboard about `-Z`/`+Z`, right-handed like yaw) and the emergency stop
-submit `HELM_SET_INTENT` through ADR-0018's pipeline. The throttle keys submit `helm.set_throttle`;
-the autopilot keys and `/helm` submit `nav.set_autopilot`; the Helm target keys submit
+submit `HELM_SET_INTENT` through ADR-0018's pipeline. The throttle keys and the throttle slider submit
+`helm.set_throttle`; the power pips and Balance submit `helm.set_power_distribution`; the autopilot keys and `/helm` submit `nav.set_autopilot`; the Helm target keys submit
 `nav.set_target`. The keypad keys only type: the buffer is on the server, one per console.
 
 ## Throttle
 
-The throttle is a lever on the ship's Helm, 0 to 100% in steps of 10% and 1%, 100% by default. It
+The throttle is a lever on the ship's Helm, 0 to 100%, 100% by default. The ±10% and ±1% keys step it.
+The throttle bar is also a slider: press on it and drag, or scroll over it, to set the lever in 5% steps.
+While you drag, the bar and its reading (`→ 80%`) show where the release will set it, and they keep showing
+that until the console reports the new setting. It
 scales the **stick** — every maneuver, attitude and climb key — and nothing else: weight support, the
 level-hold, damping and the emergency stop are what they are at 100%, so at 10% she still hovers,
 holds her altitude, levels and stops. At 0% every key is a centred stick. It stays where the last
@@ -85,6 +90,27 @@ pilot left it; a restart puts it back at 100%.
 10% asks for a tenth of what a full key asks for, which is not the same as a tenth of what she can
 do: a full Forward key asks the Endeavour for 19.6 m/s² and her main engines give about 4, so on her
 the lever bites below about 20%.
+
+## Power distribution
+
+The FLIGHT page divides her power between **engines**, **shields** and **weapons** in twelve pips. Each
+system holds 2 to 8 pips, and four each is balanced: how every ship runs until someone touches it.
+Click a pip to give that system that many pips (the first pip counts as two). The other two share what
+is left, in proportion to what they had. **Balance** puts all three back to four. Each row shows its
+pips lit, bright above four and amber below, and its factor: its pips over four, `×0.50` to `×2.00`.
+
+- **Shields.** They recharge at the factor times their rate, as long as the reactors can serve it.
+- **Weapons.** Energy weapons charge, and so refire, at the factor times their rate. Torpedo and missile
+  launchers are unchanged.
+- **Engines above four.** Every thruster and engine is rated for the factor times its thrust, and draws
+  the factor times its watts. If her reactors cannot serve that, she is power-starved, and the Helm says so.
+- **Engines below four.** Your stick, and the autopilot's, push at the factor times the throttle. Weight
+  support, levelling, damping and the stops are not scaled, so taking power from her engines never lets
+  her sink.
+
+Like the throttle, the distribution stays where the last pilot left it, a restart puts it back to
+balanced, and only the pilot holding the Helm can change it. `inspect flight` line 1a ends
+`power=E4 S4 W4`.
 
 ## Autopilot
 
@@ -110,7 +136,9 @@ stop), **FOLLOW** (keep that station as the target moves), or **OFF**.
   close the console, walk away or log out, a server seat takes over the Helm and flies it on. That
   covers CRUISE, GO TO, HOLD, APPROACH and FOLLOW. For APPROACH and FOLLOW, the server seat finds the
   same target again from its own sensor picture.
-  - The next person to sit at the Helm gets the controls and the course, still flying.
+  - The next person to sit at the Helm gets the controls and the course, still flying. An APPROACH or
+    FOLLOW is re-aimed at the same target in their own sensor picture, which their Helm then shows as
+    its target (ADR-0098 D4).
   - `/voidcraftdev inspect helm` reads `helm course kept …`.
   - With nothing set, she holds station where she is, as before.
   - A kept course is not saved: after a restart it is off.
@@ -245,7 +273,9 @@ at all reads `NO SIGNAL` and draws nothing else.
 
 ## Accessibility
 
-The autopilot, MARK HERE, NEXT CONTACT and ±10% throttle keys carry tooltips saying what they do.
+The autopilot, MARK HERE, NEXT CONTACT and ±10% throttle keys, the throttle slider, the power pips and
+Balance carry tooltips saying what they do. Each power row writes its factor beside its pips, so the
+split never depends on telling bright from amber.
 `AccessibilityConfig.colorSafePalette` adds the achieved-thrust bar's non-colour cue
 (`ConsolePalette.cueKey`) after its percentage whenever the bar is not reading normal, the same rule
 every other bridge console gauge follows. `flashReduced` steadies the panel's border pulse at

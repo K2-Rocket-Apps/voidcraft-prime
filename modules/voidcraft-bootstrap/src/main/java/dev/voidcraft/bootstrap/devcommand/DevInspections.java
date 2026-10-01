@@ -161,7 +161,8 @@ final class DevInspections {
                 + " eStop=" + helm.emergencyStop());
         // Issue #283: the lever scales line 1's stick before line 2 sees it, and the autopilot is
         // what moves the stick when nobody is pressing a key.
-        lines.add("1a nav: lever=" + helm.throttlePermille() / 10.0 + "% " + helm.autopilot());
+        lines.add("1a nav: lever=" + helm.throttlePermille() / 10.0 + "% " + helm.autopilot()
+                + " power=" + ctx.helmCommands().distributionOf(ship));
         ctx.propulsionInspector().inspect(ship).ifPresentOrElse(propulsion -> {
             lines.add("2 demand: " + propulsion.requested() + " (tick " + propulsion.tick() + ")");
             lines.add("3 allocation: outcome=" + propulsion.outcome()

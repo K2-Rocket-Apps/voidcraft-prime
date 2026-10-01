@@ -130,7 +130,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   when its pilot closes the console or logs out is flown on by `CourseKeeper`'s server seat until the
   crew take the Helm back or the autopilot lets go; `inspect helm` reads `helm course kept …`
   ([ADR-0091](docs/decisions/0091-helm-courses-that-outlive-their-pilot.md),
-  `CourseKeeperIntegrationTest`).
+  `CourseKeeperIntegrationTest`); an APPROACH or FOLLOW handed back is re-aimed at the crew seat's own
+  contact. The Helm's FLIGHT page also divides her power between engines, shields and weapons in twelve
+  pips (`helm.set_power_distribution`); `1a nav:` ends `power=E4 S4 W4`
+  ([ADR-0098](docs/decisions/0098-helm-power-distribution-and-courses-handed-back.md)).
+  `verification/helm-course/capture.sh` clicks out of every kind of course, and the pips, in a real client.
 - `scripts/block-built-flight-smoke.sh` is the same chain for a hull nobody installed a fixture on.
   It assembles a real Valkyrien Skies ship, asserts the hull has **no** actuators, places
   `voidcraft:thruster` and `voidcraft:main_engine` blocks in the ship's own shipyard region with

@@ -53,7 +53,7 @@ final class AutopilotRun {
     private long tokenId;
     private Optional<WorldVector> cruiseHeading = Optional.empty();
     private double cruiseHeight;
-    private final Optional<AutopilotTarget> target;
+    private Optional<AutopilotTarget> target;
     private Optional<WorldPoint> holdPoint = Optional.empty();
     private Optional<WorldPoint> arrivalPoint = Optional.empty();
     private Optional<WorldPoint> lostPoint = Optional.empty();
@@ -98,6 +98,21 @@ final class AutopilotRun {
      */
     void rebind(long successor) {
         this.tokenId = successor;
+    }
+
+    /**
+     * Re-aims an APPROACH or FOLLOW at the same ship as another seat knows it: a kept course handed back to the
+     * crew is flown on their seat's picture, not the server seat's that has closed (task #55).
+     *
+     * @param next the seat and contact to fly relative to now
+     */
+    void retarget(AutopilotTarget next) {
+        Objects.requireNonNull(next, "next");
+        if (!order.mode().needsTarget()) {
+            throw new IllegalStateException(order.mode() + " flies relative to no target");
+        }
+        this.target = Optional.of(next);
+        this.lostPoint = Optional.empty();
     }
 
     /**

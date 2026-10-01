@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.helm.AutopilotMode;
 import dev.voidcraft.model.helm.AutopilotOrder;
+import dev.voidcraft.model.power.PowerDistribution;
+import dev.voidcraft.model.power.PowerFamily;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.HashSet;
 import java.util.List;
@@ -47,6 +49,46 @@ class HelmNavKeysTest {
             assertTrue(HelmManeuvers.forButton(id).isEmpty(), "no maneuver answers slider id " + id);
             assertTrue(ViewerButtons.requestOf(id).isEmpty(),
                     "no viewer key answers slider id " + id);
+        }
+        List<Integer> power = new java.util.ArrayList<>();
+        for (PowerFamily family : PowerFamily.values()) {
+            for (int pips = PowerDistribution.MIN_PIPS; pips <= PowerDistribution.MAX_PIPS; pips++) {
+                power.add(HelmNavKeys.powerSetId(family, pips));
+            }
+        }
+        power.add(HelmNavKeys.POWER_BALANCE);
+        for (int id : power) {
+            assertTrue(ids.add(id), "power id " + id + " is taken");
+            assertTrue(id <= Byte.MAX_VALUE, "power id " + id + " fits a byte");
+            assertTrue(HelmManeuvers.forButton(id).isEmpty(), "no maneuver answers power id " + id);
+            assertTrue(ViewerButtons.requestOf(id).isEmpty(), "no viewer key answers power id " + id);
+            assertTrue(HelmNavKeys.throttleSet(id).isEmpty() && HelmNavKeys.throttleStep(id).isEmpty(),
+                    "no throttle key answers power id " + id);
+        }
+    }
+
+    @Test
+    @DisplayName("ADR-0098: each power id sets one family to 2..8 pips, a setting finds its id, and BALANCE is none")
+    void powerIds() {
+        assertEquals(Optional.of(new HelmNavKeys.PowerSetting(PowerFamily.ENGINES, 2)),
+                HelmNavKeys.powerSet(HelmNavKeys.POWER_SET_BASE));
+        assertEquals(Optional.of(new HelmNavKeys.PowerSetting(PowerFamily.WEAPONS, 8)),
+                HelmNavKeys.powerSet(HelmNavKeys.POWER_SET_BASE + 20));
+        assertTrue(HelmNavKeys.powerSet(HelmNavKeys.POWER_SET_BASE - 1).isEmpty());
+        assertTrue(HelmNavKeys.powerSet(HelmNavKeys.POWER_SET_BASE + 21).isEmpty());
+        assertTrue(HelmNavKeys.powerSet(HelmNavKeys.POWER_BALANCE).isEmpty(), "BALANCE is its own key");
+        for (PowerFamily family : PowerFamily.values()) {
+            for (int pips = PowerDistribution.MIN_PIPS; pips <= PowerDistribution.MAX_PIPS; pips++) {
+                assertEquals(Optional.of(new HelmNavKeys.PowerSetting(family, pips)),
+                        HelmNavKeys.powerSet(HelmNavKeys.powerSetId(family, pips)), family + " " + pips);
+            }
+        }
+        assertEquals(HelmNavKeys.powerSetId(PowerFamily.SHIELDS, 2), HelmNavKeys.powerSetId(PowerFamily.SHIELDS, 1),
+                "below two is two");
+        assertEquals(HelmNavKeys.powerSetId(PowerFamily.SHIELDS, 8), HelmNavKeys.powerSetId(PowerFamily.SHIELDS, 12),
+                "above eight is eight");
+        for (HelmNavKeys.Key key : HelmNavKeys.all()) {
+            assertTrue(HelmNavKeys.powerSet(key.buttonId()).isEmpty(), "a key is not a power id: " + key);
         }
     }
 

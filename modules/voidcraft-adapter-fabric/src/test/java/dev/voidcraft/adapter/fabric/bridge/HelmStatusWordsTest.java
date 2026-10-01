@@ -83,7 +83,7 @@ class HelmStatusWordsTest {
             BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_STATUS, BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_RELEASE,
             BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_HAS_DESTINATION,
             BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_BEARING, BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_ETA_S,
-            BridgeStationBlockEntity.HELM_IDX_KEYPAD_FLAGS,
+            BridgeStationBlockEntity.HELM_IDX_KEYPAD_FLAGS, BridgeStationBlockEntity.HELM_IDX_POWER,
         };
         int[] owner = new int[BridgeStationBlockEntity.HELM_STATUS_SIZE];
         for (int index : wide) {

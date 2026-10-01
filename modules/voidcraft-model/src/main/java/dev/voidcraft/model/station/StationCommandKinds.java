@@ -240,6 +240,14 @@ public final class StationCommandKinds {
             "voidcraft", "helm.set_throttle", CommandDomain.FLIGHT, CommandDisposition.ACTION);
 
     /**
+     * The Helm's power distribution (task #35, ADR-0098): how her power is divided between engines, shields and
+     * weapons, in pips. FLIGHT, beside the throttle it sits with on the Helm's flight page, and an action: a
+     * family set and the others rebalanced is a step from where they stood, as a throttle step is.
+     */
+    public static final StationCommandKind HELM_SET_POWER_DISTRIBUTION = new StationCommandKind(
+            "voidcraft", "helm.set_power_distribution", CommandDomain.FLIGHT, CommandDisposition.ACTION);
+
+    /**
      * An order to the Helm's autopilot: off, hold, go to a waypoint, approach or follow the Helm's
      * target (Issue #283, ADR-0077). The first kind in NAVIGATION, the domain {@link CommandDomain}
      * reserved for autopilot and that the Helm role already holds. Desired state: a newer order
@@ -312,6 +320,7 @@ public final class StationCommandKinds {
                 NAV_SET_AUTOPILOT,
                 NAV_SET_TARGET,
                 TRACTOR_SET_LENGTH,
-                WEAPON_SET_ENGAGE_ALL);
+                WEAPON_SET_ENGAGE_ALL,
+                HELM_SET_POWER_DISTRIBUTION);
     }
 }

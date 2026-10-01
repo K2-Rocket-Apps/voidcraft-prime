@@ -102,9 +102,28 @@ public final class ShieldPowerMath {
      * @return non-negative watts, bounded by the emitters' combined recharge rate
      */
     public static int demand(ShieldRegionState state, ShieldTuning tuning, ShieldEmitterSupport support) {
+        return demand(state, tuning, support, 1.0);
+    }
+
+    /**
+     * The recharge and overcharge watts a region should ask for this tick, with its emitters' recharge rate scaled
+     * by the Helm's shield factor (task #35, ADR-0098). Delivered watts are what a region stores, so a faster rate
+     * served is a faster recharge, and a slower one a slower.
+     *
+     * @param state the region state after the last commit
+     * @param tuning the balance configuration
+     * @param support the region's operational emitters
+     * @param rateFactor the shields' factor, {@code 0.5} to {@code 2.0}; exactly 1 when balanced
+     * @return non-negative watts, bounded by the scaled recharge rate
+     */
+    public static int demand(ShieldRegionState state, ShieldTuning tuning, ShieldEmitterSupport support,
+            double rateFactor) {
         Objects.requireNonNull(state, "state");
         Objects.requireNonNull(tuning, "tuning");
         Objects.requireNonNull(support, "support");
+        if (!(rateFactor > 0.0) || !Double.isFinite(rateFactor)) {
+            throw new IllegalArgumentException("a recharge factor must be positive, got " + rateFactor);
+        }
         if (!state.enabled() || state.collapsed() || state.tripTicksRemaining() > 0
                 || support.operationalEmitters() == 0) {
             return 0;
@@ -114,7 +133,8 @@ public final class ShieldPowerMath {
         int charge = Math.min((int) Math.floor(state.charge()), nominal);
         int over = Math.min(state.overcharge(), allowedOver);
         int need = Math.addExact(nominal - charge, allowedOver - over);
-        int rate = support.scaled(tuning.perEmitterRechargeWatts());
+        int rate = rateFactor == 1.0 ? support.scaled(tuning.perEmitterRechargeWatts())
+                : (int) Math.round(support.scaled(tuning.perEmitterRechargeWatts()) * rateFactor);
         return Math.min(need, rate);
     }
 

@@ -1,6 +1,8 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
 import dev.voidcraft.model.helm.AutopilotOrder;
+import dev.voidcraft.model.power.PowerDistribution;
+import dev.voidcraft.model.power.PowerFamily;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -54,6 +56,15 @@ public final class HelmNavKeys {
     public static final int THROTTLE_SET_BASE = 49;
     /** How many steps the slider has above 0 %: 20 steps of 5 %. */
     public static final int THROTTLE_SET_STEPS = 20;
+    /**
+     * The power distribution's pips (task #35, ADR-0098): set one family to 2..8 pips, the server rebalancing the
+     * other two, ids 84..104 — engines, then shields, then weapons, seven ids each.
+     */
+    public static final int POWER_SET_BASE = 84;
+    /** Every family back to its balanced four pips, id 122. */
+    public static final int POWER_BALANCE = 122;
+    private static final int POWER_PIP_SETTINGS =
+            PowerDistribution.MAX_PIPS - PowerDistribution.MIN_PIPS + 1;
 
     /** The throttle steps, in thousandths, in the order of their ids. */
     private static final int[] THROTTLE_STEPS = {-100, -10, 10, 100};
@@ -173,6 +184,42 @@ public final class HelmNavKeys {
     public static int throttleSetId(int permille) {
         int clamped = Math.max(0, Math.min(1000, permille));
         return THROTTLE_SET_BASE + Math.round(clamped * THROTTLE_SET_STEPS / 1000f);
+    }
+
+    /**
+     * The family and pips a power id sets.
+     *
+     * @param buttonId the id
+     * @return the family and its new pips, empty when the id is not a power id (BALANCE is {@link #POWER_BALANCE})
+     */
+    public static Optional<PowerSetting> powerSet(int buttonId) {
+        int offset = buttonId - POWER_SET_BASE;
+        if (offset < 0 || offset >= PowerFamily.values().length * POWER_PIP_SETTINGS) {
+            return Optional.empty();
+        }
+        return Optional.of(new PowerSetting(PowerFamily.values()[offset / POWER_PIP_SETTINGS],
+                PowerDistribution.MIN_PIPS + offset % POWER_PIP_SETTINGS));
+    }
+
+    /**
+     * The id that sets a family to a number of pips.
+     *
+     * @param family the family
+     * @param pips its pips, pinned to 2..8
+     * @return the id
+     */
+    public static int powerSetId(PowerFamily family, int pips) {
+        int clamped = Math.max(PowerDistribution.MIN_PIPS, Math.min(PowerDistribution.MAX_PIPS, pips));
+        return POWER_SET_BASE + family.ordinal() * POWER_PIP_SETTINGS + clamped - PowerDistribution.MIN_PIPS;
+    }
+
+    /**
+     * One power key's meaning: a family moved to a number of pips.
+     *
+     * @param family the family
+     * @param pips its new pips
+     */
+    public record PowerSetting(PowerFamily family, int pips) {
     }
 
     /**

@@ -15,6 +15,8 @@ import dev.voidcraft.client.helm.HelmConsoleView;
 import dev.voidcraft.client.helm.HelmNavView;
 import dev.voidcraft.client.helm.ShipAttitude;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
+import dev.voidcraft.model.power.PowerDistribution;
+import dev.voidcraft.model.power.PowerFamily;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -85,6 +87,17 @@ public final class HelmConsolePanel {
     static final int AUTOPILOT_KEYS_Y = KEYPAD_TOP + 4 * BUTTON_PITCH + 2;
     static final int TARGET_KEYS_Y = AUTOPILOT_KEYS_Y + BUTTON_PITCH;
     static final int CHAT_HINT_Y = TARGET_KEYS_Y + BUTTON_PITCH + 2;
+    /** The FLIGHT page's power distribution (task #35, ADR-0098): its heading and BALANCE key, under attitude. */
+    static final int POWER_TOP = PAGE_TOP + 4 * BUTTON_PITCH + 8;
+    /** Its three rows, one per family: engines, shields, weapons. */
+    static final int POWER_ROWS_TOP = POWER_TOP + BUTTON_PITCH + 2;
+    static final int POWER_ROW_PITCH = 18;
+    static final int POWER_PIP_HEIGHT = 12;
+    /** Room for a row's name before its pips, and for its factor after them. */
+    static final int POWER_LABEL_WIDTH = 34;
+    static final int POWER_FACTOR_WIDTH = 40;
+    static final int POWER_PIP_GAP = 2;
+    static final int POWER_BALANCE_WIDTH = 70;
 
     private HelmConsolePanel() {
     }
@@ -197,6 +210,8 @@ public final class HelmConsolePanel {
             keys.add(new Placed(attitude.get(index).translationKey(), attitude.get(index).buttonId(), new Slot(
                     RIGHT_X + index * (width4 + GAP), PAGE_TOP + 3 * BUTTON_PITCH, width4, BUTTON_HEIGHT)));
         }
+        keys.add(new Placed("voidcraft.helm.power.balance", HelmNavKeys.POWER_BALANCE, new Slot(
+                RIGHT_X + COLUMN_WIDTH - POWER_BALANCE_WIDTH, POWER_TOP, POWER_BALANCE_WIDTH, BUTTON_HEIGHT)));
         return List.copyOf(keys);
     }
 
@@ -260,7 +275,7 @@ public final class HelmConsolePanel {
     public static void render(
             Surface surface, int left, int top, Component heading, HelmConsoleView view, Page page,
             AccessibilityConfig config) {
-        render(surface, left, top, heading, view, page, config, OptionalInt.empty());
+        render(surface, left, top, heading, view, page, config, OptionalInt.empty(), PowerDistribution.BALANCED);
     }
 
     /**
@@ -274,10 +289,11 @@ public final class HelmConsolePanel {
      * @param page which page of keys is up
      * @param config the accessibility switches
      * @param throttlePreview a slider drag in progress, in thousandths; empty when none
+     * @param power the Helm's power distribution, drawn on the FLIGHT page
      */
     public static void render(
             Surface surface, int left, int top, Component heading, HelmConsoleView view, Page page,
-            AccessibilityConfig config, OptionalInt throttlePreview) {
+            AccessibilityConfig config, OptionalInt throttlePreview, PowerDistribution power) {
         Objects.requireNonNull(surface, "surface");
         Objects.requireNonNull(heading, "heading");
         Objects.requireNonNull(view, "view");
@@ -339,6 +355,8 @@ public final class HelmConsolePanel {
 
         if (page == Page.NAV) {
             drawKeypad(surface, left + RIGHT_X, top, nav, config);
+        } else {
+            drawPower(surface, left, top, power, config);
         }
     }
 
@@ -453,6 +471,77 @@ public final class HelmConsolePanel {
         int thumbX = x - LEFT_X + slider.x()
                 + ConsoleBar.filledWidth(slider.width() - THUMB_WIDTH, permille);
         surface.rect(thumbX, y + 1, THUMB_WIDTH, ROW - 2, ConsolePalette.textArgb(ConsoleTypography.VALUE));
+    }
+
+    /**
+     * One power family's row of pips on the FLIGHT page, relative to the panel's top-left corner.
+     *
+     * @param family the family
+     * @return the row: its name, its pips and its factor
+     */
+    public static Slot powerRow(PowerFamily family) {
+        return new Slot(RIGHT_X, POWER_ROWS_TOP + family.ordinal() * POWER_ROW_PITCH, COLUMN_WIDTH, POWER_PIP_HEIGHT);
+    }
+
+    /**
+     * One pip of a family's row: the first is pip 1, the last {@link PowerDistribution#MAX_PIPS}.
+     *
+     * @param family the family
+     * @param pip which pip, 1 to 8
+     * @return its slot
+     */
+    public static Slot powerPip(PowerFamily family, int pip) {
+        Slot row = powerRow(family);
+        int width = (COLUMN_WIDTH - POWER_LABEL_WIDTH - POWER_FACTOR_WIDTH - (PowerDistribution.MAX_PIPS - 1)
+                * POWER_PIP_GAP) / PowerDistribution.MAX_PIPS;
+        int x = row.x() + POWER_LABEL_WIDTH + (pip - 1) * (width + POWER_PIP_GAP);
+        return new Slot(x, row.y(), width, row.height());
+    }
+
+    /**
+     * What a click on the power rows asks for: the family whose pip it landed on, set to that many pips.
+     *
+     * @param xInPanel the click's x, relative to the panel's left edge
+     * @param yInPanel the click's y, relative to the panel's top edge
+     * @return the family and pips, at least {@link PowerDistribution#MIN_PIPS}; empty off every pip
+     */
+    public static Optional<HelmNavKeys.PowerSetting> powerAt(double xInPanel, double yInPanel) {
+        for (PowerFamily family : PowerFamily.values()) {
+            for (int pip = 1; pip <= PowerDistribution.MAX_PIPS; pip++) {
+                Slot slot = powerPip(family, pip);
+                if (xInPanel >= slot.x() && xInPanel < slot.right() + POWER_PIP_GAP && yInPanel >= slot.y()
+                        && yInPanel < slot.bottom()) {
+                    return Optional.of(new HelmNavKeys.PowerSetting(family, Math.max(PowerDistribution.MIN_PIPS, pip)));
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** The power section: a heading, and each family's pips, its share lit, and its factor (ADR-0098). */
+    private static void drawPower(Surface surface, int left, int top, PowerDistribution power,
+            AccessibilityConfig config) {
+        line(surface, ConsoleTypography.LABEL, Component.translatable("voidcraft.helm.power.heading"),
+                left + RIGHT_X, top + POWER_TOP + 4, ConsolePalette.textArgb(ConsoleTypography.LABEL));
+        for (PowerFamily family : PowerFamily.values()) {
+            Slot row = powerRow(family);
+            int pips = power.pips(family);
+            Component name = Component.translatable("voidcraft.helm.power." + family.name().toLowerCase(Locale.ROOT));
+            surface.text(ConsoleTypography.VALUE, name, left + row.x(), top + row.y() + 2,
+                    ConsolePalette.textArgb(ConsoleTypography.VALUE));
+            int lit = ConsolePalette.stateArgb(pips > PowerDistribution.BALANCED_PIPS ? ConsoleState.SELECTED
+                    : pips < PowerDistribution.BALANCED_PIPS ? ConsoleState.WARNING : ConsoleState.NORMAL, config);
+            for (int pip = 1; pip <= PowerDistribution.MAX_PIPS; pip++) {
+                Slot slot = powerPip(family, pip);
+                surface.rect(left + slot.x(), top + slot.y(), slot.width(), slot.height(),
+                        pip <= pips ? lit : ConsolePalette.BAR_TRACK);
+            }
+            Component factor = Component.translatable("voidcraft.helm.power.factor",
+                    String.format(Locale.ROOT, "%.2f", power.factor(family)));
+            surface.text(ConsoleTypography.VALUE, surface.clip(factor, POWER_FACTOR_WIDTH - 4),
+                    left + row.right() - POWER_FACTOR_WIDTH + 4, top + row.y() + 2,
+                    ConsolePalette.textArgb(ConsoleTypography.VALUE));
+        }
     }
 
     /**

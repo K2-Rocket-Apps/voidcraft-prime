@@ -3,6 +3,7 @@ package dev.voidcraft.domain.propulsion;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.component.ComponentListener;
 import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.power.PowerDistributionLookup;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
 import dev.voidcraft.domain.ship.ShipPhysicsPort;
@@ -16,6 +17,7 @@ import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.model.physics.ActuatorGeneration;
 import dev.voidcraft.model.physics.Wrench;
+import dev.voidcraft.model.power.PowerFamily;
 import dev.voidcraft.model.propulsion.AccelerationRequest;
 import dev.voidcraft.model.propulsion.ActuatorClass;
 import dev.voidcraft.model.propulsion.ActuatorDescriptor;
@@ -98,6 +100,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     public static final double DEMAND_COMMIT_EPSILON = 1e-3;
 
     private final ComponentRegistry components;
+    private PowerDistributionLookup distribution = PowerDistributionLookup.BALANCED;
     private final Optional<BoundedCausalJournal> journal;
     private final Map<ShipKey, ShipHandle> liveHandles = new LinkedHashMap<>();
     private final Map<ShipKey, BoundView> views = new LinkedHashMap<>();
@@ -139,6 +142,23 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
      */
     public void useExternalWrenches(ExternalWrenchSource source) {
         this.external = Objects.requireNonNull(source, "source");
+    }
+
+    /**
+     * Reads each ship's power distribution from her Helm (task #35, ADR-0098): above a balanced engine share, her
+     * actuators' rated thrust is raised by the engines' factor. Below it nothing here changes; the Helm scales her
+     * stick instead, so weight support is never starved. A composition root installs it once, before the first
+     * tick; without it every ship is balanced.
+     *
+     * @param lookup where the distribution is kept
+     */
+    public void useDistribution(PowerDistributionLookup lookup) {
+        this.distribution = Objects.requireNonNull(lookup, "lookup");
+    }
+
+    /** The multiplier on a ship's rated thrust: her engines' factor above balanced, else exactly 1. */
+    private double thrustBoost(ShipKey key) {
+        return Math.max(1.0, distribution.distributionOf(key).factor(PowerFamily.ENGINES));
     }
 
     /**
@@ -553,17 +573,23 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
 
     private List<ActuatorSample> samplesOf(ShipKey key) {
         CachedSamples cached = sampleCache.get(key);
+        double boost = thrustBoost(key);
+        if (cached != null && cached.boost() != boost) {
+            // The Helm moved her engines' share: her actuators' capability changed, as a component's would.
+            markDirty(key);
+        }
         if (cached != null && !dirtySets.contains(key)) {
             return cached.samples();
         }
         List<ActuatorSample> samples = readOnlySamplesOf(key);
-        sampleCache.put(key, new CachedSamples(samples));
+        sampleCache.put(key, new CachedSamples(samples, boost));
         dirtySets.remove(key);
         return samples;
     }
 
     /** A fresh committed actuator snapshot without touching solve caches or generations. */
     public List<ActuatorSample> readOnlySamplesOf(ShipKey key) {
+        double boost = thrustBoost(key);
         List<ComponentRecord> records =
                 components.byCapability(key, ThrusterTypes.PROPULSION_ACTUATOR);
         List<ActuatorSample> samples = new ArrayList<>(records.size());
@@ -580,7 +606,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
                             classOf(extension),
                             record.placement().modelCentre(),
                             record.placement().forward(),
-                            extension.maxThrustNewtons(),
+                            boost == 1.0 ? extension.maxThrustNewtons() : extension.maxThrustNewtons() * boost,
                             extension.alignment()),
                     record.operatingState(),
                     healthFractionOf(record),
@@ -678,7 +704,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         };
     }
 
-    private record CachedSamples(List<ActuatorSample> samples) {
+    private record CachedSamples(List<ActuatorSample> samples, double boost) {
     }
 
     private record BoundView(ShipHandle handle, ShipKinematics kinematics) {

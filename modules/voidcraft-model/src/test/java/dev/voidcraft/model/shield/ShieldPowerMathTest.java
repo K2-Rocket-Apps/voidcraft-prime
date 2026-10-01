@@ -70,6 +70,19 @@ class ShieldPowerMathTest {
     }
 
     @Test
+    @DisplayName("ADR-0098: the shields' factor scales the emitters' rate, still capped by what the region needs")
+    void demandScalesWithTheShieldsFactor() {
+        ShieldRegionState state = cold().withOverchargeTarget(1500);
+        ShieldEmitterSupport two = ShieldEmitterSupport.standard(2);
+        assertEquals(16, ShieldPowerMath.demand(state, tuning(), two, 1.0), "balanced is exactly as before");
+        assertEquals(32, ShieldPowerMath.demand(state, tuning(), two, 2.0), "eight pips: twice the rate");
+        assertEquals(8, ShieldPowerMath.demand(state, tuning(), two, 0.5), "two pips: half");
+        ShieldRegionState nearlyFull = new ShieldRegionState(
+                ShieldRegion.FORWARD, 64.0, 61.0, true, false, 0.0, List.of());
+        assertEquals(3, ShieldPowerMath.demand(nearlyFull, tuning(), two, 2.0), "never more than it needs");
+    }
+
+    @Test
     @DisplayName("a disabled, collapsed, tripped, or emitterless region demands nothing")
     void unavailableRegionsDemandNothing() {
         ShieldTuning tuning = tuning();

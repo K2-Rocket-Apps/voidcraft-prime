@@ -78,7 +78,8 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
             HelmNavKeys.TARGET_NEXT, "voidcraft.helm.target.next.tooltip",
             HelmNavKeys.KEYPAD_MARK, "voidcraft.helm.keypad.mark.tooltip",
             HelmNavKeys.THROTTLE_BASE, "voidcraft.helm.throttle.tooltip",
-            HelmNavKeys.THROTTLE_BASE + 3, "voidcraft.helm.throttle.tooltip");
+            HelmNavKeys.THROTTLE_BASE + 3, "voidcraft.helm.throttle.tooltip",
+            HelmNavKeys.POWER_BALANCE, "voidcraft.helm.power.balance.tooltip");
 
     private final ConsoleAlertStrip alertStrip = new ConsoleAlertStrip();
 
@@ -150,6 +151,15 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         if (button == 0 && onThrottleSlider(mouseX, mouseY)) {
             throttleDrag = OptionalInt.of(HelmConsolePanel.throttleAt(mouseX - leftPos));
             return true;
+        }
+        if (button == 0 && page == HelmConsolePanel.Page.FLIGHT
+                && menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0) {
+            // ADR-0098: a pip clicked gives its family that many of her twelve; the server rebalances the rest.
+            Optional<HelmNavKeys.PowerSetting> setting = HelmConsolePanel.powerAt(mouseX - leftPos, mouseY - topPos);
+            if (setting.isPresent()) {
+                press(HelmNavKeys.powerSetId(setting.get().family(), setting.get().pips()));
+                return true;
+            }
         }
         return super.mouseClicked(mouseX, mouseY, button);
     }
@@ -260,7 +270,8 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
             lastView = viewOf(inputs);
         }
         HelmConsolePanel.render(new HelmConsoleSurface(graphics, font), leftPos, topPos, title, lastView, page,
-                accessibility, throttlePreview());
+                accessibility, throttlePreview(),
+                BridgeStationBlockEntity.powerOf(menu.status(BridgeStationBlockEntity.HELM_IDX_POWER)));
     }
 
     private int word(int index) {
@@ -416,6 +427,10 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         if (throttleDrag.isEmpty() && onThrottleSlider(mouseX, mouseY)) {
             graphics.renderTooltip(font, font.split(Component.translatable("voidcraft.helm.throttle.slider.tooltip"),
                     220), mouseX, mouseY);
+        } else if (page == HelmConsolePanel.Page.FLIGHT
+                && HelmConsolePanel.powerAt(mouseX - leftPos, mouseY - topPos).isPresent()) {
+            graphics.renderTooltip(font, font.split(Component.translatable("voidcraft.helm.power.tooltip"), 240),
+                    mouseX, mouseY);
         }
         alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
     }

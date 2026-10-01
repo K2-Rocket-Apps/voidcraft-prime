@@ -20,6 +20,8 @@ import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.helm.AutopilotMode;
 import dev.voidcraft.model.helm.AutopilotOrder;
 import dev.voidcraft.model.helm.HelmThrottle;
+import dev.voidcraft.model.power.PowerDistribution;
+import dev.voidcraft.model.power.PowerFamily;
 import dev.voidcraft.model.sensor.ContactState;
 import dev.voidcraft.model.sensor.EmissionProfile;
 import dev.voidcraft.model.sensor.ObserverId;
@@ -107,11 +109,13 @@ class HelmNavigationStationTest {
             bus = new StationCommandBus(protocol, StationCommandKinds.registered());
             bus.register(new HelmIntentHandler(helmCommands));
             bus.register(new HelmThrottleHandler(helmCommands));
+            bus.register(new HelmPowerDistributionHandler(helmCommands));
             bus.register(new AutopilotHandler(helmCommands, ObserverDirectory.ofLedger(ledger), contacts));
             bus.register(new NavTargetHandler(ObserverDirectory.ofLedger(ledger), contacts));
             for (StationCommandKind kind : StationCommandKinds.registered()) {
                 if (!List.of(StationCommandKinds.HELM_SET_INTENT, StationCommandKinds.HELM_SET_THROTTLE,
-                        StationCommandKinds.NAV_SET_AUTOPILOT, StationCommandKinds.NAV_SET_TARGET).contains(kind)) {
+                        StationCommandKinds.NAV_SET_AUTOPILOT, StationCommandKinds.NAV_SET_TARGET,
+                        StationCommandKinds.HELM_SET_POWER_DISTRIBUTION).contains(kind)) {
                     bus.register(StationTestSupport.unexercised(kind));
                 }
             }
@@ -173,6 +177,46 @@ class HelmNavigationStationTest {
             assertEquals(CommandStatus.APPLIED, send(PILOT_SESSION, helmStation, StationCommandKinds.HELM_SET_THROTTLE,
                     new CommandPayload.HelmThrottlePayload(HelmThrottle.MAX_PERMILLE, false)).status());
             assertEquals(HelmThrottle.FULL, helm.throttleOf(ship));
+        }
+
+        private static CommandPayload power(PowerFamily family, int pips) {
+            return new CommandPayload.PowerDistributionPayload(Optional.of(family), pips);
+        }
+
+        @Test
+        @DisplayName("ADR-0098: the leaseholder moves the power pips; two moves in one tick are both applied")
+        void theLeaseholderMovesThePowerPips() {
+            seat(PILOT_SESSION, PILOT, helmStation, true);
+            assertEquals(PowerDistribution.BALANCED, helm.distributionOf(ship));
+            assertEquals(CommandStatus.APPLIED, send(PILOT_SESSION, helmStation,
+                    StationCommandKinds.HELM_SET_POWER_DISTRIBUTION, power(PowerFamily.SHIELDS, 8)).status());
+            assertEquals(new PowerDistribution(2, 8, 2), helm.distributionOf(ship));
+            TickStamp now = stamp();
+            bus.submit(new CommandEnvelope(PILOT_SESSION, ++sequence, StationCommandKinds.HELM_SET_POWER_DISTRIBUTION,
+                    handle, helmStation.id(), CommandTarget.NONE, power(PowerFamily.ENGINES, 6)), now);
+            bus.submit(new CommandEnvelope(PILOT_SESSION, ++sequence, StationCommandKinds.HELM_SET_POWER_DISTRIBUTION,
+                    handle, helmStation.id(), CommandTarget.NONE, power(PowerFamily.WEAPONS, 3)), now);
+            assertTrue(bus.drain(now).stream().allMatch(ack -> ack.status() == CommandStatus.APPLIED));
+            assertEquals(new PowerDistribution(5, 4, 3), helm.distributionOf(ship),
+                    "an action: engines to six made it 6/4/2, then weapons to three took from both in proportion");
+            assertEquals(CommandStatus.APPLIED, send(PILOT_SESSION, helmStation,
+                    StationCommandKinds.HELM_SET_POWER_DISTRIBUTION,
+                    CommandPayload.PowerDistributionPayload.balance()).status());
+            assertEquals(PowerDistribution.BALANCED, helm.distributionOf(ship));
+        }
+
+        @Test
+        @DisplayName("ADR-0098: without the lease, or from Tactical, the power pips do not move")
+        void onlyTheLeaseholderMovesThePowerPips() {
+            seat(PILOT_SESSION, PILOT, helmStation, false);
+            assertEquals(StationFaultCode.NO_CONTROL_LEASE, send(PILOT_SESSION, helmStation,
+                    StationCommandKinds.HELM_SET_POWER_DISTRIBUTION, power(PowerFamily.WEAPONS, 8))
+                    .reason().orElseThrow());
+            seat(GUNNER_SESSION, GUNNER, tacticalStation, true);
+            assertEquals(StationFaultCode.NO_PERMISSION, send(GUNNER_SESSION, tacticalStation,
+                    StationCommandKinds.HELM_SET_POWER_DISTRIBUTION, power(PowerFamily.WEAPONS, 8))
+                    .reason().orElseThrow());
+            assertEquals(PowerDistribution.BALANCED, helm.distributionOf(ship));
         }
 
         @Test
