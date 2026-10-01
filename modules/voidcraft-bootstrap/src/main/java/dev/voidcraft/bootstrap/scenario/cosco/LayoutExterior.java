@@ -201,14 +201,31 @@ final class LayoutExterior {
     private AirlockModule fitted(String name, BlockCell anchor, BlockFacing out, BlockFacing along) {
         AirlockModule lock = tryFitted(name, anchor, out, along);
         if (lock == null) {
-            throw new IllegalStateException(name + ": the hull is not flat enough at " + anchor + " facing " + out);
+            throw new IllegalStateException(name + ": the hull is not flat enough at " + anchor + " facing " + out
+                    + " (" + refusals(anchor, out, along) + ")");
         }
         return lock;
     }
 
-    /** An airlock at a skin cell, nudged in or out a cell until its face is flat, or null. */
+    /** Why each nudge of an airlock at an anchor was refused, for the message of a plan that cannot fit one. */
+    private String refusals(BlockCell anchor, BlockFacing out, BlockFacing along) {
+        StringBuilder why = new StringBuilder();
+        for (int shift : AIRLOCK_NUDGES) {
+            BlockCell a = anchor.offset(out.stepX() * shift, 0, out.stepZ() * shift);
+            int zone = layout.zoneOf(a.x() - 4 * out.stepX(), a.y() + 1, a.z() - 4 * out.stepZ());
+            why.append(why.length() == 0 ? "" : "; ").append(shift).append(": ")
+                    .append(flatness(new AirlockModule("probe", a, out, along, zone)));
+        }
+        return why.toString();
+    }
+
+    /**
+     * An airlock at a skin cell, nudged in or out until its face is flat, or null. The nearest nudges come
+     * first, so a hull the first three suited is fitted as it always was; the farther ones are for a
+     * shorter hull, whose skin curves more sharply under a lock's face.
+     */
     private AirlockModule tryFitted(String name, BlockCell anchor, BlockFacing out, BlockFacing along) {
-        for (int shift : new int[] {0, -1, 1}) {
+        for (int shift : AIRLOCK_NUDGES) {
             BlockCell a = anchor.offset(out.stepX() * shift, 0, out.stepZ() * shift);
             int zone = layout.zoneOf(a.x() - 4 * out.stepX(), a.y() + 1, a.z() - 4 * out.stepZ());
             AirlockModule lock = new AirlockModule(name, a, out, along, zone);
@@ -239,20 +256,39 @@ final class LayoutExterior {
         throw new IllegalStateException(name + ": no flank flat enough near height " + height + " at x " + x);
     }
 
+    /** How far in or out an airlock is nudged from its skin cell, nearest first. */
+    private static final int[] AIRLOCK_NUDGES = {0, -1, 1, -2, 2, -3, 3};
+
     private boolean flat(AirlockModule lock) {
+        return flatness(lock) == null;
+    }
+
+    /** What stops an airlock standing at its anchor, or null when its face is flat and its pad and threshold clear. */
+    private String flatness(AirlockModule lock) {
         for (int v = -1; v <= 2; v++) {
             for (int w = 1; w <= 3; w++) {
                 BlockCell face = lock.at(0, v, w);
                 BlockCell beyond = lock.at(1, v, w);
-                if (!inside(face.x(), face.y(), face.z()) || inside(beyond.x(), beyond.y(), beyond.z())) {
-                    return false;
+                if (!inside(face.x(), face.y(), face.z())) {
+                    return "face " + face + " is outside the hull";
+                }
+                // A lip one block thick (the impulse deck overshoots the saucer's rim by 0.4, which rounds to a
+                // block on some lengths) is overpainted by the lock's own blocks; anything thicker is hull.
+                BlockCell past = lock.at(2, v, w);
+                if (inside(beyond.x(), beyond.y(), beyond.z()) && inside(past.x(), past.y(), past.z())) {
+                    return "cell " + beyond + " behind the face is still hull";
                 }
             }
         }
         BlockCell pad = lock.padStanding();
         BlockCell threshold = lock.innerThreshold();
-        return !inside(pad.x(), pad.y(), pad.z()) && !inside(pad.x(), pad.y() + 1, pad.z())
-                && layout.standable(threshold.x(), threshold.y(), threshold.z());
+        if (inside(pad.x(), pad.y(), pad.z()) || inside(pad.x(), pad.y() + 1, pad.z())) {
+            return "pad " + pad + " is inside the hull";
+        }
+        if (!layout.standable(threshold.x(), threshold.y(), threshold.z())) {
+            return "threshold " + threshold + " is not standable";
+        }
+        return null;
     }
 
     List<AirlockModule> secondaryAirlocks() {
@@ -1202,8 +1238,8 @@ final class LayoutExterior {
         CoscoShape shape = layout.shape();
         CoscoShape.Saucer s = shape.saucer();
         double moduleR = shape.bridgeModule().radius();
-        String name = CoscoSpec.NAME;
-        String registry = CoscoSpec.REGISTRY;
+        String name = layout.profile().lettering();
+        String registry = layout.profile().registry();
         // The saucer's top: the registry ahead of the bridge and the name behind it, as large as fits.
         int topScale = scaleFor(name, 2.0 * s.radius() * 0.62, 3);
         if (topScale > 0) {

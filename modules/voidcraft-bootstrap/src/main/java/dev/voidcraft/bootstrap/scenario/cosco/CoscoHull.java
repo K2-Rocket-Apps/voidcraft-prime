@@ -51,6 +51,7 @@ public final class CoscoHull implements HullSource {
     public record SupportColumn(BlockCell top, String bearing) {
     }
 
+    private final HullProfile profile;
     private final CoscoShape shape;
     private final CoscoLayout layout;
     private final BlockRegion bounds;
@@ -86,8 +87,28 @@ public final class CoscoHull implements HullSource {
      * @param length bow to stern, at least {@link CoscoSpec#MIN_LENGTH}
      */
     public CoscoHull(int length) {
+        this(length, HullProfile.COSCO);
+    }
+
+    /**
+     * A capital hull at her own design length.
+     *
+     * @param profile which hull
+     */
+    public CoscoHull(HullProfile profile) {
+        this(profile.length(), profile);
+    }
+
+    /**
+     * A capital hull at a length, wearing a profile's name.
+     *
+     * @param length bow to stern, at least {@link CoscoSpec#MIN_LENGTH}
+     * @param profile whose name and registry the hull carries
+     */
+    public CoscoHull(int length, HullProfile profile) {
+        this.profile = profile;
         this.shape = new CoscoShape(length);
-        this.layout = new CoscoLayout(shape);
+        this.layout = new CoscoLayout(shape, profile);
         for (CoscoLayout.Reservation r : layout.reservations()) {
             BlockCell cell = r.cell();
             boolean interior = layout.interiorAt(cell.x(), cell.y(), cell.z());
@@ -185,6 +206,11 @@ public final class CoscoHull implements HullSource {
     /** @return the silhouette */
     public CoscoShape shape() {
         return shape;
+    }
+
+    /** @return whose name and registry she carries */
+    public HullProfile profile() {
+        return profile;
     }
 
     /** @return the deck plan and every reservation */

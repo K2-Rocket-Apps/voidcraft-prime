@@ -105,6 +105,7 @@ public final class CoscoLayout {
     }
 
     private final CoscoShape shape;
+    private final HullProfile profile;
     final SaucerPlan saucer;
     final SecondaryPlan secondary;
     final NeckPlan neck;
@@ -140,7 +141,18 @@ public final class CoscoLayout {
      * @param shape the silhouette
      */
     public CoscoLayout(CoscoShape shape) {
+        this(shape, HullProfile.COSCO);
+    }
+
+    /**
+     * The plan for a hull wearing a profile's name.
+     *
+     * @param shape the silhouette
+     * @param profile whose name and registry the hull carries
+     */
+    public CoscoLayout(CoscoShape shape, HullProfile profile) {
         this.shape = shape;
+        this.profile = profile;
         if (shape.length() < CoscoSpec.MIN_LENGTH) {
             throw new IllegalArgumentException("the Cosco's plan needs a hull at least " + CoscoSpec.MIN_LENGTH
                     + " long, not " + shape.length());
@@ -187,6 +199,11 @@ public final class CoscoLayout {
     }
 
     // ------------------------------------------------------------------ public reads
+
+    /** @return whose name and registry the hull carries */
+    public HullProfile profile() {
+        return profile;
+    }
 
     /** @return the silhouette */
     public CoscoShape shape() {
