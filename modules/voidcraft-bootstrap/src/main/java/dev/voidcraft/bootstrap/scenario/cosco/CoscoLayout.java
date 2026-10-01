@@ -1013,4 +1013,15 @@ public final class CoscoLayout {
     public List<String> omissions() {
         return Collections.unmodifiableList(notes);
     }
+
+    /**
+     * The exterior sites the plan wanted and refused, each named with the reason: where a phaser ring, a
+     * point-defence row or a sensor fell on skin that would not take it. A refusal is not itself a fault (a
+     * ring of sixteen may seat fifteen); it is the account of what a count is short by.
+     *
+     * @return the refusals
+     */
+    public List<String> refusals() {
+        return Collections.unmodifiableList(fit.refusals());
+    }
 }

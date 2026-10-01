@@ -52,6 +52,11 @@ final class LayoutFit {
         this.exterior = new LayoutExterior(layout, this);
     }
 
+    /** @return every exterior site the plan refused, named, with why */
+    List<String> refusals() {
+        return exterior.refusals;
+    }
+
     AirlockModule saucerAirlock(String name, BlockFacing out, BlockFacing along, int x, int z, int floor) {
         return exterior.saucerAirlock(name, out, along, x, z, floor);
     }

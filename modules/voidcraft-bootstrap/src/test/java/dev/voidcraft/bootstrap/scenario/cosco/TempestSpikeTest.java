@@ -85,6 +85,13 @@ class TempestSpikeTest {
     @Test
     void walk() {
         int length = Integer.parseInt(env("SPIKE_WALK", "266"));
+        String[] knobs = env("SPIKE_WALK_KNOBS", "0/0/2").split("/");
+        CoscoShape.TEMP_NACELLE_MIN = Double.parseDouble(knobs[0]);
+        CoscoShape.TEMP_PYLON_MIN = Double.parseDouble(knobs[1]);
+        SecondaryPlan.TEMP_MIN_ZONES = Integer.parseInt(knobs[2]);
+        CoscoShape.TEMP_MODULE_MIN = Double.parseDouble(env("SPIKE_MODULE_FIXED", "10"));
+        CoscoLayout.TEMP_SCALE_STAIRS = Boolean.parseBoolean(env("SPIKE_SCALED", "false"));
+        System.out.println("WALK knobs " + String.join("/", knobs) + " scaled=" + CoscoLayout.TEMP_SCALE_STAIRS);
         CoscoRaster raster = CoscoRaster.of(length);
         CoscoLayout layout = raster.hull.layout();
         CoscoWalk walk = new CoscoWalk(raster);
@@ -251,6 +258,13 @@ class TempestSpikeTest {
                             + " | " + b.group() + "]");
                 }
             }
+            java.util.Map<String, Integer> refused = new java.util.TreeMap<>();
+            for (String r : hull.layout().refusals()) {
+                refused.merge(r.replaceAll(" [0-9]+ at .*| at .*| [0-9]+:.*|: none.*", ""), 1, Integer::sum);
+            }
+            System.out.println("REFUSALS L=" + length + " " + f[1] + " total=" + hull.layout().refusals().size()
+                    + " byLabel=" + refused);
+            System.out.println("REFUSALS first: " + hull.layout().refusals().stream().limit(6).toList());
             System.out.println("DUPES L=" + length + " " + f[1] + " reservations=" + hull.layout().reservations().size()
                     + " cellsWithDuplicates=" + cells);
             classes.forEach((k, v) -> System.out.println("DUPES   " + v + " x " + k + "  e.g. " + example.get(k)));

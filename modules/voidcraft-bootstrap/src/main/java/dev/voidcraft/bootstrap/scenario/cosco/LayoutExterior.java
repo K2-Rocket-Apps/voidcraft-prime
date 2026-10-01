@@ -26,6 +26,16 @@ final class LayoutExterior {
     private final LayoutFit fit;
     private final Set<BlockCell> taken = new LinkedHashSet<>();
 
+    /**
+     * Every planned exterior site the pass refused, with the label it was planned under and why: the ledger
+     * behind "named, never silent". A site a caller tries several candidate cells for is refused only when
+     * every candidate is, and is recorded once.
+     */
+    final List<String> refusals = new ArrayList<>();
+
+    /** Above zero while a caller is probing alternate cells for one site, so a miss is not yet a refusal. */
+    private int probing;
+
     LayoutExterior(CoscoLayout layout, LayoutFit fit) {
         this.layout = layout;
         this.fit = fit;
@@ -130,7 +140,13 @@ final class LayoutExterior {
 
     private boolean site(CoscoLayout.ReservationKind kind, String label, BlockCell cell, BlockFacing out,
             boolean needsRay) {
-        if (cell == null || !skinFacing(cell, out) || !free(cell) || (needsRay && !clearRay(cell, out))) {
+        String why = cell == null ? "no skin cell found" : !skinFacing(cell, out) ? "the skin there does not face " + out
+                : !free(cell) ? "the cell is taken or too near another fitting"
+                : needsRay && !clearRay(cell, out) ? "the line of fire is blocked by her own hull" : null;
+        if (why != null) {
+            if (probing == 0) {
+                refusals.add(label + " at " + cell + ": " + why);
+            }
             return false;
         }
         taken.add(cell);
@@ -885,22 +901,34 @@ final class LayoutExterior {
     /** {@link #firstSite}, for a mount that must see clear along its facing: a weapon or an emitter. */
     private boolean firstClearSite(CoscoLayout.ReservationKind kind, String label, BlockFacing out, int limit,
             BlockCell... starts) {
-        for (BlockCell start : starts) {
-            if (site(kind, label, outermost(start, out, limit), out, true)) {
-                return true;
+        probing++;
+        try {
+            for (BlockCell start : starts) {
+                if (site(kind, label, outermost(start, out, limit), out, true)) {
+                    return true;
+                }
             }
+        } finally {
+            probing--;
         }
+        refusals.add(label + ": none of " + starts.length + " candidate cells would take it");
         return false;
     }
 
     /** The first of several candidate starts that yields a free skin cell facing {@code out}. */
     private boolean firstSite(CoscoLayout.ReservationKind kind, String label, BlockFacing out, int limit,
             BlockCell... starts) {
-        for (BlockCell start : starts) {
-            if (site(kind, label, outermost(start, out, limit), out, false)) {
-                return true;
+        probing++;
+        try {
+            for (BlockCell start : starts) {
+                if (site(kind, label, outermost(start, out, limit), out, false)) {
+                    return true;
+                }
             }
+        } finally {
+            probing--;
         }
+        refusals.add(label + ": none of " + starts.length + " candidate cells would take it");
         return false;
     }
 
