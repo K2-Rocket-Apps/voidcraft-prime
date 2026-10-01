@@ -73,7 +73,7 @@ public final class ScenarioBuild {
         int[] rings = gaps.clone();
         Holder<List<int[]>> candidates = new Holder<>();
         Holder<Integer> index = new Holder<>();
-        Holder<List<ScenarioStage.ForcedChunks>> loading = new Holder<>();
+        Holder<ChunkLoad> loading = new Holder<>();
         List<String> refusals = new ArrayList<>();
         return ScenarioStep.of(ScenarioLifecycle.SETUP, "survey", "find an empty arena and keep it loaded",
                 SURVEY_TIMEOUT,
@@ -87,7 +87,7 @@ public final class ScenarioBuild {
                     // the run holds for its arena by then: the surveyed arena, or the ground it was narrowed to.
                     ctx.resources().hold("arena force-load", () -> {
                         if (loading.value != null) {
-                            loading.value.forEach(ctx.stage()::release);
+                            loading.value.release(ctx.stage());
                         }
                         ctx.arenaChunks().forEach(ctx.stage()::release);
                         ctx.arenaChunks(List.of());
@@ -106,31 +106,32 @@ public final class ScenarioBuild {
                     int minZ = origin[1] + plan.minDz();
                     int maxZ = origin[1] + plan.maxDz();
                     if (loading.value == null) {
-                        try {
-                            // In the background: the arena loads over the ticks this step already waits through
-                            // (task #54; in one tick it had stalled the server for 8 to 11 s).
-                            loading.value = forceLoadSliced(ctx.stage(), ctx.dimension(), minX, minZ, maxX, maxZ,
-                                    true);
-                        } catch (ScenarioStageException refused) {
-                            refusals.add("arena at x=" + origin[0] + " z=" + origin[1] + ": " + refused.getMessage());
-                            index.value++;
-                        }
-                        return StepOutcome.CONTINUE;
+                        // A few chunks a tick, in the background: the arena loads over the ticks this step already
+                        // waits through (task #54; forced in one tick, it had stalled the server for 8 to 11 s).
+                        loading.value = new ChunkLoad(minX, minZ, maxX, maxZ);
                     }
-                    if (!ctx.stage().areaLoaded(ctx.dimension(), minX, minZ, maxX, maxZ)) {
+                    try {
+                        if (!loading.value.advance(ctx.stage(), ctx.dimension())) {
+                            return StepOutcome.CONTINUE;
+                        }
+                    } catch (ScenarioStageException refused) {
+                        refusals.add("arena at x=" + origin[0] + " z=" + origin[1] + ": " + refused.getMessage());
+                        loading.value.release(ctx.stage());
+                        loading.value = null;
+                        index.value++;
                         return StepOutcome.CONTINUE;
                     }
                     Optional<ArenaSite> site = ArenaSurveyor.evaluate(ctx.stage(), ctx.request(), plan, origin,
                             refusals);
                     if (site.isEmpty()) {
-                        loading.value.forEach(ctx.stage()::release);
+                        loading.value.release(ctx.stage());
                         loading.value = null;
                         index.value++;
                         return StepOutcome.CONTINUE;
                     }
                     ctx.site(site.orElseThrow());
-                    ctx.arenaChunks(loading.value);
-                    int kept = loading.value.stream().mapToInt(forced -> forced.chunks().size()).sum();
+                    ctx.arenaChunks(loading.value.forced());
+                    int kept = loading.value.chunks();
                     loading.value = null;
                     if (run.definition().guardsArena()) {
                         ctx.request().player().ifPresent(player -> {
@@ -144,7 +145,7 @@ public final class ScenarioBuild {
                 },
                 run -> "candidate " + (index.value == null ? 0 : index.value + 1) + " of "
                         + (candidates.value == null ? "?" : candidates.value.size())
-                        + (loading.value == null ? "" : ", waiting for its chunks to load")
+                        + (loading.value == null ? "" : ", waiting for its chunks to load (" + loading.value + ")")
                         + (refusals.isEmpty() ? "" : "; refused so far: " + String.join("; ", refusals)))
                 .asStaging();
     }
@@ -457,70 +458,87 @@ public final class ScenarioBuild {
     static final int STREAMED_SHIPYARD_MARGIN = 16;
 
     /**
-     * Force-loads a box in slices no larger than the stage allows in one call.
-     *
-     * <p>All or nothing: a slice the stage refuses releases every slice already forced before the
-     * refusal is rethrown, so a caller never holds half an area it did not ask for.
-     *
-     * @param stage the world
-     * @param dimension where
-     * @param minX lowest block x
-     * @param minZ lowest block z
-     * @param maxX highest block x
-     * @param maxZ highest block z
-     * @return the forced slices, each to be released
+     * The most chunks a {@link ChunkLoad} forces in one tick. Each new chunk costs the world's chunk system about
+     * 2 ms of the server thread to schedule (2,436 at once took 4.9 s live, task #54), so this keeps the tick that
+     * forces them near 64 ms.
      */
-    static List<ScenarioStage.ForcedChunks> forceLoadSliced(
-            ScenarioStage stage, DimensionKey dimension,
-            int minX, int minZ, int maxX, int maxZ) {
-        return forceLoadSliced(stage, dimension, minX, minZ, maxX, maxZ, false);
-    }
+    static final int CHUNKS_FORCED_PER_TICK = 32;
 
     /**
-     * {@link #forceLoadSliced(ScenarioStage, DimensionKey, int, int, int, int)}, in the background when asked
-     * ({@link ScenarioStage#forceLoadInBackground}): the caller then waits for {@link ScenarioStage#areaLoaded}.
-     *
-     * @param stage the stage
-     * @param dimension the dimension
-     * @param minX lowest block x
-     * @param minZ lowest block z
-     * @param maxX highest block x
-     * @param maxZ highest block z
-     * @param background whether to leave the loading to the world's chunk system
-     * @return the forced slices, each to be released
+     * A box of chunks forced a strip a tick, in the background, and then waited on until every chunk under it has
+     * loaded (task #54). Forcing thousands at once had stalled one server tick for seconds; this spreads the same
+     * work over the ticks the step was going to wait through anyway.
      */
-    static List<ScenarioStage.ForcedChunks> forceLoadSliced(
-            ScenarioStage stage, DimensionKey dimension,
-            int minX, int minZ, int maxX, int maxZ, boolean background) {
-        int minChunkX = minX >> 4;
-        int maxChunkX = maxX >> 4;
-        int minChunkZ = minZ >> 4;
-        int maxChunkZ = maxZ >> 4;
-        int zChunks = maxChunkZ - minChunkZ + 1;
-        int zStrip = Math.min(zChunks, MAX_CHUNKS_PER_FORCE_LOAD);
-        int xStrip = Math.max(1, MAX_CHUNKS_PER_FORCE_LOAD / zStrip);
-        List<ScenarioStage.ForcedChunks> slices = new ArrayList<>();
-        try {
-            for (int cx = minChunkX; cx <= maxChunkX; cx += xStrip) {
-                for (int cz = minChunkZ; cz <= maxChunkZ; cz += zStrip) {
-                    int toX = Math.min(maxChunkX, cx + xStrip - 1);
-                    int toZ = Math.min(maxChunkZ, cz + zStrip - 1);
-                    int fromX = cx << 4;
-                    int fromZ = cz << 4;
-                    slices.add(background
-                            ? stage.forceLoadInBackground(dimension, fromX, fromZ, (toX << 4) + 15, (toZ << 4) + 15)
-                            : stage.forceLoad(dimension, fromX, fromZ, (toX << 4) + 15, (toZ << 4) + 15));
+    static final class ChunkLoad {
+
+        private final DimensionlessBox box;
+        private final List<int[]> pending = new ArrayList<>();
+        private final List<ScenarioStage.ForcedChunks> forced = new ArrayList<>();
+
+        /**
+         * @param minX lowest block x
+         * @param minZ lowest block z
+         * @param maxX highest block x
+         * @param maxZ highest block z
+         */
+        ChunkLoad(int minX, int minZ, int maxX, int maxZ) {
+            this.box = new DimensionlessBox(minX, minZ, maxX, maxZ);
+            for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
+                for (int cx = minX >> 4; cx <= maxX >> 4; cx += CHUNKS_FORCED_PER_TICK) {
+                    int toX = Math.min(maxX >> 4, cx + CHUNKS_FORCED_PER_TICK - 1);
+                    pending.add(new int[] {cx << 4, cz << 4, (toX << 4) + 15, (cz << 4) + 15});
                 }
             }
-        } catch (RuntimeException refused) {
-            slices.forEach(stage::release);
-            throw refused;
         }
-        return slices;
+
+        /**
+         * One tick's share: the next strip forced, or, once every strip is, whether the box has loaded.
+         *
+         * @param stage the world
+         * @param dimension where
+         * @return true once every chunk is forced and loaded
+         * @throws ScenarioStageException when the stage refuses a strip; the caller releases what was forced
+         */
+        boolean advance(ScenarioStage stage, DimensionKey dimension) {
+            if (!pending.isEmpty()) {
+                int[] strip = pending.get(0);
+                forced.add(stage.forceLoadInBackground(dimension, strip[0], strip[1], strip[2], strip[3]));
+                pending.remove(0);
+                return false;
+            }
+            return stage.areaLoaded(dimension, box.minX(), box.minZ(), box.maxX(), box.maxZ());
+        }
+
+        /** @return what has been forced so far, for whoever keeps it */
+        List<ScenarioStage.ForcedChunks> forced() {
+            return List.copyOf(forced);
+        }
+
+        /** @return how many chunks this load forced that were not already forced */
+        int chunks() {
+            return forced.stream().mapToInt(slice -> slice.chunks().size()).sum();
+        }
+
+        /**
+         * Un-forces everything this load forced, and forces nothing more.
+         *
+         * @param stage the world
+         */
+        void release(ScenarioStage stage) {
+            forced.forEach(stage::release);
+            forced.clear();
+            pending.clear();
+        }
+
+        @Override
+        public String toString() {
+            return pending.isEmpty() ? chunks() + " chunks forced" : pending.size() + " strips still to force";
+        }
     }
 
-    /** The most chunks one {@link ScenarioStage#forceLoad} call may cover, on every stage. */
-    static final int MAX_CHUNKS_PER_FORCE_LOAD = 512;
+    /** A block rectangle, without the dimension a {@link ChunkLoad} is told each tick. */
+    private record DimensionlessBox(int minX, int minZ, int maxX, int maxZ) {
+    }
 
     /**
      * Assembles a ship on a plate and streams a {@link HullSource} into it a slab at a time, then
@@ -530,7 +548,7 @@ public final class ScenarioBuild {
      * blocks around the plate, which is right for a patrol hull and cannot hold a capital one: the
      * shipyard it needs is not resident, and a plan of hundreds of thousands of blocks would be one
      * tick of hundreds of thousands of block writes. Here the hull's whole shipyard footprint is
-     * force-loaded in slices ({@link #forceLoadSliced}), and sections are committed in keel-up order
+     * force-loaded a strip a tick in the background ({@link ChunkLoad}), and sections are committed in keel-up order
      * as plans of up to {@value #STREAMED_PLAN_MUTATIONS} blocks, at most
      * {@link #buildMutationsPerTick()} a tick. Every plan still commits whole or not at all, through
      * the same Ship API block commit damage and repair use, so discovery authors the ship from its
@@ -579,6 +597,8 @@ public final class ScenarioBuild {
         Holder<HullSource> source = new Holder<>();
         Holder<BlockCell> at = new Holder<>();
         StreamCursor cursor = new StreamCursor();
+        Holder<ChunkLoad> shipyard = new Holder<>();
+        Holder<ScenarioShip> assembledShip = new Holder<>();
         List<ScenarioStep> steps = new ArrayList<>();
         steps.add(ScenarioStep.of(phase, key + "-assemble", "Valkyrien Skies to assemble " + name
                 + "'s plate and Voidcraft to discover it", 600,
@@ -600,35 +620,45 @@ public final class ScenarioBuild {
                 },
                 run -> {
                     ScenarioContext ctx = run.context();
-                    Optional<ScenarioShip> built = assembled(ctx, name, ticket.value);
-                    if (built.isEmpty()) {
-                        return StepOutcome.CONTINUE;
+                    // She is registered with the run once; the ticks her shipyard loads over use her as she is.
+                    if (assembledShip.value == null) {
+                        Optional<ScenarioShip> built = assembled(ctx, name, ticket.value);
+                        if (built.isEmpty()) {
+                            return StepOutcome.CONTINUE;
+                        }
+                        assembledShip.value = built.orElseThrow();
                     }
-                    ScenarioShip ship = built.orElseThrow();
-                    at.value = origin.apply(run, ship);
-                    ship.hullOrigin(at.value);
-                    source.value = hull.apply(run, ship);
-                    BlockRegion bounds = source.value.bounds();
-                    List<ScenarioStage.ForcedChunks> forced;
-                    try {
-                        forced = forceLoadSliced(ctx.stage(), ctx.dimension(),
+                    ScenarioShip ship = assembledShip.value;
+                    if (shipyard.value == null) {
+                        at.value = origin.apply(run, ship);
+                        ship.hullOrigin(at.value);
+                        source.value = hull.apply(run, ship);
+                        BlockRegion bounds = source.value.bounds();
+                        // Her shipyard is forced a few chunks a tick and loaded in the background, and nothing is
+                        // streamed into it until it has loaded (task #54: forced in one tick it stalled for 3.9 s).
+                        ChunkLoad load = new ChunkLoad(
                                 at.value.x() + bounds.min().x() - STREAMED_SHIPYARD_MARGIN,
                                 at.value.z() + bounds.min().z() - STREAMED_SHIPYARD_MARGIN,
                                 at.value.x() + bounds.max().x() + STREAMED_SHIPYARD_MARGIN,
                                 at.value.z() + bounds.max().z() + STREAMED_SHIPYARD_MARGIN);
+                        shipyard.value = load;
+                        ctx.resources().hold(name + " shipyard force-load", () -> load.release(ctx.stage()));
+                        // Task #54: held still while she is streamed in. Half built, her weight is wherever her
+                        // sections have arrived, and on her drydock she can tip: live she slid 22 m and dropped 8,
+                        // and in the owner's world her nacelles rose past the build limit. Her script lets her go
+                        // once she is whole; a run stopped before then lets her go as it ends.
+                        ShipKey held = ship.key();
+                        ctx.stage().holdStill(held, true);
+                        ctx.resources().hold(name + " held still", () -> ctx.stage().holdStill(held, false));
+                    }
+                    try {
+                        if (!shipyard.value.advance(ctx.stage(), ctx.dimension())) {
+                            return StepOutcome.CONTINUE;
+                        }
                     } catch (ScenarioStageException refused) {
                         return StepOutcome.fail(name + "'s shipyard could not be kept loaded: " + refused.getMessage());
                     }
-                    int chunks = forced.stream().mapToInt(slice -> slice.chunks().size()).sum();
-                    ctx.resources().hold(name + " shipyard force-load (" + chunks + " chunks)",
-                            () -> forced.forEach(ctx.stage()::release));
-                    // Task #54: held still while she is streamed in. Half built, her weight is wherever her
-                    // sections have arrived, and on her drydock she can tip: live she slid 22 m and dropped 8,
-                    // and in the owner's world her nacelles rose past the build limit. Her script lets her go
-                    // once she is whole; a run stopped before then lets her go as it ends.
-                    ShipKey held = ship.key();
-                    ctx.stage().holdStill(held, true);
-                    ctx.resources().hold(name + " held still", () -> ctx.stage().holdStill(held, false));
+                    int chunks = shipyard.value.chunks();
                     cursor.start(source.value);
                     // Her rooms are given their air once she has arrived, not whenever the compartment
                     // topology happens to be clean mid-stream (Issue #279): a server that falls behind

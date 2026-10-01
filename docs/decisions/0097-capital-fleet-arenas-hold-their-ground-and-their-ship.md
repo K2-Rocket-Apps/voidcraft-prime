@@ -98,21 +98,32 @@ every pad and drydock pylon, with a chunk each side.
   is for measuring the narrowing against the old behaviour, and for telling a ship that falls where the arena
   was released from one that falls for another reason.
 
-### D4. The survey loads its arena in the background
+### D4. The arena and her shipyard are loaded a strip a tick, in the background
 
 `ServerLevel.setChunkForced` loads every chunk it adds on the server thread, inside the call. The survey forced
 the whole arena in one tick, 2,436 chunks round the Cosco with eight corvettes, and that tick took 8 to 11 s on a
 superflat world. On generated terrain it costs more, and the 60 s watchdog of a dedicated server is within reach.
+Her streamed build forced her shipyard the same way, and that tick took 3.9 s.
 
-The survey now forces its arena with `ScenarioStage.forceLoadInBackground`. On Fabric this does what
-`setChunkForced` does except the load:
-- the chunk joins the world's saved forced set, exactly as before;
-- its FORCED ticket is added;
-- the chunk system loads it on its own threads, and in the server's spare time, over the following ticks.
+Both now go through `ScenarioBuild.ChunkLoad`, which does this:
+- It forces 32 chunks a tick (`CHUNKS_FORCED_PER_TICK`).
+- It forces them with `ScenarioStage.forceLoadInBackground`. On Fabric this does what `setChunkForced` does except
+  the load: the chunk joins the world's saved forced set and gets its FORCED ticket, exactly as before, and the
+  chunk system loads it on its own threads and in the server's spare time.
+- Once every strip is forced, it waits until `areaLoaded` says every chunk is there.
 
-The survey already waited for `areaLoaded` before it read a block, so nothing reads a chunk before it is there.
-`release` is unchanged. Every other force-load (pads, pylons, shipyards) still loads at once, because the steps
-after them write into those chunks straight away.
+**Why a strip a tick.** Adding the tickets alone was not enough. In the first run with background loading, the
+tick that added all 2,436 tickets at once still took 4.9 s. JFR put 87% of its samples in vanilla's
+`DistanceManager.runAllUpdates`, scheduling every new chunk's load. That is about 2 ms of the server thread a
+chunk, so 32 a tick keeps the tick near 64 ms.
+
+**Nothing reads or writes a chunk before it is there.**
+- The survey already judged an arena only once `areaLoaded`.
+- Her build streams nothing into her shipyard until it has loaded, and she is held still (D1) from the moment
+  she is assembled.
+
+`release` is unchanged. The corvettes' small shipyards and the ground D3 re-forces are already loaded, so they
+still force at once.
 
 ## Measurements
 
