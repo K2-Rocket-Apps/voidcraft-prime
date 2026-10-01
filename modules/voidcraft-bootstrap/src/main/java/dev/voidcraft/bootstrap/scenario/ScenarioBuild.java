@@ -107,7 +107,10 @@ public final class ScenarioBuild {
                     int maxZ = origin[1] + plan.maxDz();
                     if (loading.value == null) {
                         try {
-                            loading.value = forceLoadSliced(ctx.stage(), ctx.dimension(), minX, minZ, maxX, maxZ);
+                            // In the background: the arena loads over the ticks this step already waits through
+                            // (task #54; in one tick it had stalled the server for 8 to 11 s).
+                            loading.value = forceLoadSliced(ctx.stage(), ctx.dimension(), minX, minZ, maxX, maxZ,
+                                    true);
                         } catch (ScenarioStageException refused) {
                             refusals.add("arena at x=" + origin[0] + " z=" + origin[1] + ": " + refused.getMessage());
                             index.value++;
@@ -470,6 +473,25 @@ public final class ScenarioBuild {
     static List<ScenarioStage.ForcedChunks> forceLoadSliced(
             ScenarioStage stage, DimensionKey dimension,
             int minX, int minZ, int maxX, int maxZ) {
+        return forceLoadSliced(stage, dimension, minX, minZ, maxX, maxZ, false);
+    }
+
+    /**
+     * {@link #forceLoadSliced(ScenarioStage, DimensionKey, int, int, int, int)}, in the background when asked
+     * ({@link ScenarioStage#forceLoadInBackground}): the caller then waits for {@link ScenarioStage#areaLoaded}.
+     *
+     * @param stage the stage
+     * @param dimension the dimension
+     * @param minX lowest block x
+     * @param minZ lowest block z
+     * @param maxX highest block x
+     * @param maxZ highest block z
+     * @param background whether to leave the loading to the world's chunk system
+     * @return the forced slices, each to be released
+     */
+    static List<ScenarioStage.ForcedChunks> forceLoadSliced(
+            ScenarioStage stage, DimensionKey dimension,
+            int minX, int minZ, int maxX, int maxZ, boolean background) {
         int minChunkX = minX >> 4;
         int maxChunkX = maxX >> 4;
         int minChunkZ = minZ >> 4;
@@ -483,7 +505,11 @@ public final class ScenarioBuild {
                 for (int cz = minChunkZ; cz <= maxChunkZ; cz += zStrip) {
                     int toX = Math.min(maxChunkX, cx + xStrip - 1);
                     int toZ = Math.min(maxChunkZ, cz + zStrip - 1);
-                    slices.add(stage.forceLoad(dimension, cx << 4, cz << 4, (toX << 4) + 15, (toZ << 4) + 15));
+                    int fromX = cx << 4;
+                    int fromZ = cz << 4;
+                    slices.add(background
+                            ? stage.forceLoadInBackground(dimension, fromX, fromZ, (toX << 4) + 15, (toZ << 4) + 15)
+                            : stage.forceLoad(dimension, fromX, fromZ, (toX << 4) + 15, (toZ << 4) + 15));
                 }
             }
         } catch (RuntimeException refused) {

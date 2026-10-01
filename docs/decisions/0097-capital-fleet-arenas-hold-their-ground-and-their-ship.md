@@ -98,6 +98,22 @@ every pad and drydock pylon, with a chunk each side.
   is for measuring the narrowing against the old behaviour, and for telling a ship that falls where the arena
   was released from one that falls for another reason.
 
+### D4. The survey loads its arena in the background
+
+`ServerLevel.setChunkForced` loads every chunk it adds on the server thread, inside the call. The survey forced
+the whole arena in one tick, 2,436 chunks round the Cosco with eight corvettes, and that tick took 8 to 11 s on a
+superflat world. On generated terrain it costs more, and the 60 s watchdog of a dedicated server is within reach.
+
+The survey now forces its arena with `ScenarioStage.forceLoadInBackground`. On Fabric this does what
+`setChunkForced` does except the load:
+- the chunk joins the world's saved forced set, exactly as before;
+- its FORCED ticket is added;
+- the chunk system loads it on its own threads, and in the server's spare time, over the following ticks.
+
+The survey already waited for `areaLoaded` before it read a block, so nothing reads a chunk before it is there.
+`release` is unchanged. Every other force-load (pads, pylons, shipyards) still loads at once, because the steps
+after them write into those chunks straight away.
+
 ## Measurements
 
 All on 2026-10-01, `verification/fleet-cosco/capture.sh` with `FLEET_COSCO_COUNT=8`, from a real development
@@ -137,7 +153,16 @@ Both of the large rows still scale with loaded chunks. D3 therefore also narrows
 force-load, once discovery has authored her, from the ±48 blocks she was built in to the chunks her blocks stand
 in: a corvette twenty blocks long held 49 chunks for it.
 
-SHIPYARD
+**Narrowing the shipyards measured nothing.** In a third run at render distance 12, with the ground and every
+ship's shipyard narrowed (21/21), staged ticks ran 33.5 ms median and 64.7 ms p95, with 169 of 1,154 (15%) over
+50 ms. Firing ticks ran 32.5 / 57.0 ms, with 272 of 2,611 (10%) over 50 ms. Run to run, that is no better than
+the ground alone. The shipyard narrowing is kept because it holds no chunk a ship does not stand in, but it is
+not claimed as a speed-up.
+
+**One stall every run had.** Each of the five runs above stalled once, 8.2 to 10.8 s in a single tick, about
+11 s into setup. The stall is the survey (D4).
+
+SURVEY
 
 ## Consequences
 

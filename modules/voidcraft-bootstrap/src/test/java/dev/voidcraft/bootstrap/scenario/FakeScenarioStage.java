@@ -58,6 +58,10 @@ final class FakeScenarioStage implements ScenarioStage {
     }
     private final Set<Long> operatorForced = new HashSet<>();
     private final Set<Long> unloaded = new HashSet<>();
+    /** Unloaded chunks forced in the background, and how many more looks each needs before it reads as loaded. */
+    private final Map<Long, Integer> loading = new HashMap<>();
+    private int backgroundLooks;
+    private int forcedInBackground;
     private final Map<BlockRegion, String> occupants = new LinkedHashMap<>();
     private final Set<UUID> offline = new HashSet<>();
     private final Set<ShipKey> undeletable = new HashSet<>();
@@ -86,6 +90,19 @@ final class FakeScenarioStage implements ScenarioStage {
     /** A chunk that is not loaded until something force-loads it. */
     void unload(int chunkX, int chunkZ) {
         unloaded.add(pack(chunkX, chunkZ));
+    }
+
+    /**
+     * An unloaded chunk forced in the background reads as loaded only after this many looks at it, as the world's
+     * chunk system takes ticks to load one ({@link #forceLoadInBackground}).
+     */
+    void loadsInBackgroundAfter(int looks) {
+        backgroundLooks = looks;
+    }
+
+    /** @return how many chunks were forced in the background */
+    int forcedInBackground() {
+        return forcedInBackground;
     }
 
     void roofed(boolean roofed) {
@@ -166,6 +183,11 @@ final class FakeScenarioStage implements ScenarioStage {
                 if (unloaded.contains(packed) && !forced.containsKey(packed)) {
                     return false;
                 }
+                Integer looks = loading.get(packed);
+                if (looks != null && looks > 0) {
+                    loading.put(packed, looks - 1);
+                    return false;
+                }
             }
         }
         return true;
@@ -228,6 +250,18 @@ final class FakeScenarioStage implements ScenarioStage {
             }
         }
         return new ForcedChunks(dimension, chunks);
+    }
+
+    @Override
+    public ForcedChunks forceLoadInBackground(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        ForcedChunks chunks = forceLoad(dimension, minX, minZ, maxX, maxZ);
+        forcedInBackground += chunks.chunks().size();
+        for (long chunk : chunks.chunks()) {
+            if (unloaded.contains(chunk)) {
+                loading.put(chunk, backgroundLooks);
+            }
+        }
+        return chunks;
     }
 
     @Override

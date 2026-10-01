@@ -121,6 +121,26 @@ public interface ScenarioStage {
     ForcedChunks forceLoad(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ);
 
     /**
+     * {@link #forceLoad}, without waiting for the chunks within this call: they are kept loaded from now on, but
+     * loaded or generated as the world's chunk system gets to them, over the ticks that follow. A caller reads or
+     * writes nothing in them until {@link #areaLoaded} says they are there (task #54: the survey of an arena
+     * thousands of chunks wide had stalled one tick for 8 to 11 s, generating every chunk in it).
+     *
+     * <p>A stage whose loads cost nothing may load them at once; that is what this default does.
+     *
+     * @param dimension the dimension
+     * @param minX lowest block x
+     * @param minZ lowest block z
+     * @param maxX highest block x
+     * @param maxZ highest block z
+     * @return the chunks this call forced that were not already forced, which is exactly what {@link #release}
+     *     will un-force
+     */
+    default ForcedChunks forceLoadInBackground(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        return forceLoad(dimension, minX, minZ, maxX, maxZ);
+    }
+
+    /**
      * Un-forces what one {@link #forceLoad} forced.
      *
      * @param forced the record {@link #forceLoad} returned

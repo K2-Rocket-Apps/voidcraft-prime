@@ -32,6 +32,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.ForcedChunksSavedData;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -297,6 +298,22 @@ public final class FabricScenarioStage implements ScenarioStage {
 
     @Override
     public ForcedChunks forceLoad(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        return force(dimension, minX, minZ, maxX, maxZ, true);
+    }
+
+    @Override
+    public ForcedChunks forceLoadInBackground(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        return force(dimension, minX, minZ, maxX, maxZ, false);
+    }
+
+    /**
+     * Forces every chunk of a rectangle. {@link ServerLevel#setChunkForced} also loads each chunk it adds, in this
+     * tick, on this thread: for an arena of 2,436 chunks that was one tick of 8 to 11 s (task #54). In the
+     * background it does what {@code setChunkForced} does less that load: the chunk joins the world's saved forced
+     * set, exactly as before, and its FORCED ticket loads it on the chunk system's own threads and in the server's
+     * spare time. {@link #release} un-forces either the same way.
+     */
+    private ForcedChunks force(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ, boolean now) {
         ServerLevel level = requireLevel(dimension);
         int chunks = ((maxX >> 4) - (minX >> 4) + 1) * ((maxZ >> 4) - (minZ >> 4) + 1);
         if (chunks > MAX_FORCED_CHUNKS) {
@@ -310,10 +327,19 @@ public final class FabricScenarioStage implements ScenarioStage {
         for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
             for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
                 long packed = ChunkPos.asLong(cx, cz);
-                if (!level.getForcedChunks().contains(packed)) {
-                    level.setChunkForced(cx, cz, true);
-                    forced.add(packed);
+                if (level.getForcedChunks().contains(packed)) {
+                    continue;
                 }
+                if (now) {
+                    level.setChunkForced(cx, cz, true);
+                } else {
+                    ForcedChunksSavedData saved = level.getDataStorage().computeIfAbsent(
+                            ForcedChunksSavedData::load, ForcedChunksSavedData::new, ForcedChunksSavedData.FILE_ID);
+                    saved.getChunks().add(packed);
+                    saved.setDirty(true);
+                    level.getChunkSource().updateChunkForced(new ChunkPos(cx, cz), true);
+                }
+                forced.add(packed);
             }
         }
         totalForced += forced.size();
