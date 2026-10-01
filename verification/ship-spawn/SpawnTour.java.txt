@@ -1,0 +1,293 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness for {@code /voidcraftdev ship spawn}. It must never be committed into the
+ * mod source tree; it lives in {@code verification/ship-spawn/} as a {@code .java.txt} and
+ * {@code capture.sh} copies it in for one run and takes it out again.
+ *
+ * <p>It types what a player types: it starts {@code scenario sandbox ship endeavour}, and while that
+ * scenario runs spawns an Endeavour and a target drone beside it with {@code ship spawn}, lists them,
+ * asks the scenario for its status, photographs the four ships from above, takes one spawned ship away
+ * with {@code ship despawn} and asks again. Every line the server answers is logged as
+ * {@code SPAWNTOUR reply}; {@code capture.sh} decides pass or fail from those lines.
+ */
+public final class SpawnTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/spawn-tour");
+    private static final String TAG = "SPAWNTOUR";
+    private static final Pattern SPAWNED_AT =
+            Pattern.compile("\\[SPAWN\\] (Endeavour|Target Drone) spawned as ship#(\\d+) at cell\\((-?\\d+), (-?\\d+), (-?\\d+)\\)");
+    private static final Pattern AIRLOCK_AT =
+            Pattern.compile("Endeavour is yours\\. Board through the starboard airlock at (-?\\d+) (-?\\d+) (-?\\d+)");
+
+    private static final List<String> CHAT = new CopyOnWriteArrayList<>();
+    private static final List<int[]> SITES = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int waited;
+    private static int shots;
+    private static int[] sandboxAt;
+
+    private SpawnTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(SpawnTour::tick);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (overlay) {
+                return;
+            }
+            for (String line : message.getString().split("\n")) {
+                LOGGER.info("{} reply: {}", TAG, line);
+                CHAT.add(line);
+            }
+        });
+    }
+
+    private enum Phase {
+        TITLE, JOIN, SANDBOX, SANDBOX_WAIT, SPAWN_ENDEAVOUR, SPAWN_ENDEAVOUR_WAIT, SPAWN_DRONE, SPAWN_DRONE_WAIT,
+        STATUS, SHOTS, DESPAWN, AFTER, AFTER_SHOT, DONE
+    }
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case SANDBOX -> {
+                command(client, "voidcraftdev scenario sandbox ship endeavour");
+                phase = Phase.SANDBOX_WAIT;
+                waited = 0;
+            }
+            case SANDBOX_WAIT -> awaitChat(client, "Endeavour is yours. Board through", 6_000, () -> {
+                Matcher airlock = find(AIRLOCK_AT);
+                if (airlock != null) {
+                    sandboxAt = new int[] {Integer.parseInt(airlock.group(1)), Integer.parseInt(airlock.group(2)),
+                            Integer.parseInt(airlock.group(3))};
+                }
+                phase = Phase.SPAWN_ENDEAVOUR;
+                waitTicks = 100;
+            });
+            case SPAWN_ENDEAVOUR -> {
+                command(client, "voidcraftdev ship spawn endeavour");
+                phase = Phase.SPAWN_ENDEAVOUR_WAIT;
+                waited = 0;
+            }
+            case SPAWN_ENDEAVOUR_WAIT -> awaitChat(client, "[SPAWN] Endeavour spawned as ship#", 6_000, () -> {
+                phase = Phase.SPAWN_DRONE;
+                waitTicks = 60;
+            });
+            case SPAWN_DRONE -> {
+                command(client, "voidcraftdev ship spawn drone");
+                phase = Phase.SPAWN_DRONE_WAIT;
+                waited = 0;
+            }
+            case SPAWN_DRONE_WAIT -> awaitChat(client, "[SPAWN] Target Drone spawned as ship#", 4_000, () -> {
+                phase = Phase.STATUS;
+                waitTicks = 60;
+            });
+            case STATUS -> {
+                LOGGER.info("{} status", TAG);
+                command(client, "voidcraftdev ship spawned");
+                command(client, "voidcraftdev scenario status");
+                command(client, "voidcraftdev ship list");
+                Matcher each = SPAWNED_AT.matcher(String.join("\n", CHAT));
+                while (each.find()) {
+                    SITES.add(new int[] {Integer.parseInt(each.group(3)), Integer.parseInt(each.group(4)),
+                            Integer.parseInt(each.group(5))});
+                    LOGGER.info("{} site {} ship#{} at {} {} {}", TAG, each.group(1), each.group(2), each.group(3),
+                            each.group(4), each.group(5));
+                }
+                phase = Phase.SHOTS;
+                waitTicks = 60;
+            }
+            case SHOTS -> shots(client);
+            case DESPAWN -> {
+                LOGGER.info("{} despawn", TAG);
+                command(client, "voidcraftdev ship despawn 1");
+                phase = Phase.AFTER;
+                waitTicks = 100;
+            }
+            case AFTER -> {
+                command(client, "voidcraftdev ship spawned");
+                command(client, "voidcraftdev scenario status");
+                overheadMove(client);
+                phase = Phase.AFTER_SHOT;
+                waitTicks = 120;
+            }
+            case AFTER_SHOT -> {
+                grab(client, "04-after-despawn");
+                LOGGER.info("{} DONE shots={}", TAG, shots);
+                phase = Phase.DONE;
+            }
+            case DONE -> { }
+        }
+    }
+
+    private static int shotStep;
+
+    /** The spawned Endeavour close up, the drone, then all four ships from above. */
+    private static void shots(Minecraft client) {
+        if (SITES.size() < 2) {
+            fail("expected two spawn sites in chat, found " + SITES.size());
+            return;
+        }
+        int[] endeavour = SITES.get(0);
+        int[] drone = SITES.get(1);
+        switch (shotStep++) {
+            // A spectator does not fall: a creative player who is not flying drops from the vantage
+            // before the frame is taken.
+            case 0 -> {
+                command(client, "gamemode spectator");
+                tpFacing(client, endeavour[0] - 45, endeavour[1] + 22, endeavour[2] - 40,
+                    endeavour[0], endeavour[1] + 3, endeavour[2] + 6);
+            }
+            case 1 -> grab(client, "01-spawned-endeavour");
+            case 2 -> tpFacing(client, drone[0] - 20, drone[1] + 10, drone[2] - 20, drone[0], drone[1] + 4, drone[2]);
+            case 3 -> grab(client, "02-spawned-drone");
+            case 4 -> overheadMove(client);
+            case 5 -> grab(client, "03-overview-sandbox-and-spawns");
+            default -> {
+                phase = Phase.DESPAWN;
+                return;
+            }
+        }
+        waitTicks = shotStep % 2 == 1 ? 120 : 20;
+    }
+
+    private static void overheadMove(Minecraft client) {
+        int minX = sandboxAt == null ? 0 : sandboxAt[0];
+        int maxX = minX;
+        int minZ = sandboxAt == null ? 0 : sandboxAt[2];
+        int maxZ = minZ;
+        int y = sandboxAt == null ? -60 : sandboxAt[1];
+        for (int[] site : SITES) {
+            minX = Math.min(minX, site[0]);
+            maxX = Math.max(maxX, site[0]);
+            minZ = Math.min(minZ, site[2]);
+            maxZ = Math.max(maxZ, site[2]);
+        }
+        int cx = (minX + maxX) / 2;
+        int cz = (minZ + maxZ) / 2;
+        int span = Math.max(maxX - minX, maxZ - minZ);
+        LOGGER.info("{} overhead centre {} {} span {}", TAG, cx, cz, span);
+        // Close enough that every ship stays inside Valkyrien Skies' ship load distance.
+        tpFacing(client, cx - 10, y + 28 + span / 3, cz - 40 - span / 3, cx, y, cz);
+    }
+
+    private static void awaitChat(Minecraft client, String text, int limit, Runnable then) {
+        if (CHAT.stream().anyMatch(line -> line.contains(text))) {
+            LOGGER.info("{} saw \"{}\" after {} ticks", TAG, text, waited);
+            then.run();
+            return;
+        }
+        if (CHAT.stream().anyMatch(line -> line.contains("FAILED") || line.contains(" failed: "))) {
+            fail("the server reported a failure while waiting for \"" + text + "\"");
+            return;
+        }
+        if (++waited > limit / 20) {
+            fail("never saw \"" + text + "\"");
+            return;
+        }
+        waitTicks = 20;
+    }
+
+    private static Matcher find(Pattern pattern) {
+        Matcher last = null;
+        for (String line : CHAT) {
+            Matcher m = pattern.matcher(line);
+            if (m.find()) {
+                last = m;
+            }
+        }
+        return last;
+    }
+
+    private static void fail(String why) {
+        LOGGER.error("{} FAILED {}", TAG, why);
+        phase = Phase.DONE;
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        client.createWorldOpenFlows().createFreshLevel("ship-spawn",
+                new LevelSettings("ship-spawn", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(151L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set noon");
+        command(client, "tp @s 0 -60 0 0 0");
+        phase = Phase.SANDBOX;
+        waitTicks = 60;
+    }
+
+    private static void tpFacing(Minecraft client, int x, int y, int z, int fx, int fy, int fz) {
+        command(client, String.format(Locale.ROOT, "tp @s %d %d %d facing %d %d %d", x, y, z, fx, fy, fz));
+    }
+
+    private static void command(Minecraft client, String command) {
+        LOGGER.info("{} command /{}", TAG, command);
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shots++;
+        LOGGER.info("{} shot {}", TAG, name);
+    }
+}

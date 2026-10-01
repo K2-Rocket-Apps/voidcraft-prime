@@ -11,7 +11,7 @@ The panel is 476×266 scaled pixels. At the GUI scale a 1080p display picks auto
 on one screen with no scrolling.
 
 ```
-┌ Tactical console   Condition !! CRITICAL ──────────────────────────────── [Shields: BLUE ▸] ─┐
+┌ Tactical console   Condition !! CRITICAL ─────────────────── [ENGAGE ALL] [Shields: BLUE ▸] ─┐
 │ Port !! collapsed   Fore ! overcharge stress   +2 more                          (alert band) │
 │ TARGET                                     │ WEAPONS                    Cap        Heat      │
 │  Tgt 7   Scan classified 99%               │  W1 spin  ~ CYCLE 3s       ! 100% low  !! 200%   │
@@ -45,8 +45,21 @@ buttons.
 **Overflow.** A list with more lines than its box shows `+N more`.
 
 **Commands.** Every button submits a command through ADR-0018's pipeline. Issue #162 added no
-command kind; the shield colour control (below) submits the one kind added since,
-`voidcraft:shield.set_colour`.
+command kind; the shield colour control (below) submits `voidcraft:shield.set_colour`, and the
+Banks page (below, [ADR-0071](decisions/0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md))
+submits `voidcraft:weapon.request_bank_fire` and `voidcraft:pointdefense.set_mode_all`, and the
+Tractor page (below, [ADR-0072](decisions/0072-tractor-beam-simulation.md)) submits
+`voidcraft:tractor.set_mode` and `voidcraft:tractor.set_strength`. The ENGAGE ALL key (below,
+[ADR-0087](decisions/0087-engage-all-ship-automation.md)) submits `voidcraft:weapon.set_engage_all`.
+
+**Pages.** The view selector on the designation row (the Plot button's place) steps what shows over
+the section boxes: **Sections → Plot → Banks → Tractor**, then back to Sections. Its label names the
+page a press shows next, and its tooltip names the page showing. Choosing a page sends nothing to the
+server. The pages are `TacticalPage`'s constants in order. While any of this hull's tractor beams
+holds a hull, the selector's label carries `TOW` after the page name (`Sections TOW`) on every page,
+and its tooltip says why, so a beam left holding is never out of sight behind another page; the cue
+is text, not only colour. The selector is 70 px wide, the designation row's Next target and Release
+keys 64 and 48, so the widest cued label (`Sections TOW`) fits whole.
 
 ## Where every value comes from
 
@@ -94,6 +107,12 @@ It never reads server state directly, even on an integrated server.
 | Alerts | Condition | BR `alerts.shipLevel` |
 | Alerts | Each entry | BR `alerts.entries[*]` (`region` or `source`, `causeKey`, `level`) |
 | (chrome) | Bound / border alert | `TacticalConsoleMenu` status slots `IDX_PRESENT`, `TAC_IDX_SHIP_ALERT` |
+| Tractor | State (IDLE / ENGAGING / HOLDING / PULLING / PUSHING / OVERHEATED / OFFLINE) | TR `tractors[i].operational`, `engaging`, `linkMode`, `alarm` |
+| Tractor | What it holds | TR `tractors[i].relation` + `contact`: this seat's own contact token, or `UNKNOWN (no contact)` |
+| Tractor | Range / strain / strength / power / heat | TR `tractors[i].beamMetres`, `strainPermille`, `strengthPermille`, `power`, `alarm` |
+| Tractor | Last | TR `tractors[i].lastFault` |
+| Tractor | `+N more`, and how many of them hold a hull | TR `omittedTractors`, `omittedTractorsHolding` |
+| (selector) | `TOW` cue | TR `tractors[*].linkMode` present on any row, or `omittedTractorsHolding` > 0 |
 
 ## UNKNOWN
 
@@ -131,12 +150,198 @@ widest label needs in Minecraft's own font (a label wider than its button scroll
 how Launch once lost its first letter); `TacticalConsolePanelTest` measures each label against its key
 with the glyph widths of the game's own `ascii.png` (`VanillaFontWidths`).
 
+## Weapon banks
+
+Issue #272 ([ADR-0071](decisions/0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md)) groups
+every weapon mount into a **bank**: its family (PHASERS, BEAMS, SPINAL, TUBES) and the side it faces
+(BOW `+Z`, AFT `-Z`, PORT `+X`, STBD `-X`, DORSAL `+Y`, VENTRAL `-Y`, by the dominant axis of the
+mount's facing, as ADR-0062 names the sides). The Banks page fires them.
+
+```
+┌ Tactical console   Condition ! CAUTION ────────────────────────────────── [Shields: BLUE ▸] ─┐
+│ Port ! overcharge stress                                                    (alert band)    │
+│ Target  TARGET #7 hostile                     LOCK LOCKED · quality 82% good                 │
+│         +1 lock(s) held on other contacts                                                    │
+│ [   FIRE ALL BEARING   ][  TORPEDO SALVO  ][ PD AUTO ][ PD OFF ]                              │
+│ Last  6 FIRED, 4 HIT · 2 NOT BEARING · 1 OWN HULL IN LINE                                     │
+│ Weapon banks              Ready    Bear  Status                 │ Mounts +2 more     [1/2 ▸] │
+│ C PORT PHASERS            4/4      > 4   READY          [FIRE] │ C W12 phsr  READY    [FIRE] │
+│ S STBD PHASERS            4/4      ! 0   ! NOT BEARING  [FIRE] │ C W13 phsr  READY    [FIRE] │
+│ C BOW TUBES               !! 0/2   > 2   ! RELOADING 9s [FIRE] │ S W1 beam   ! NOT BEARING [FIRE]│
+│ C VENTRAL SPINAL          1/1      ! 0   ! NOT BEARING  [FIRE] │ C L3 torp   ! MAG EMPTY  [FIRE] │
+│ [Next target] [Release] [Sections] [View]      │ [Fire W1][▸][All][Launch L1][▸][off][auto][man]│
+└──────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Target.** The top rows say what this seat has designated and the lock on it, from its own Science
+report, exactly as the view's read-out does; range and bearing are left to the sections and the view.
+
+**Whole-ship keys.** **FIRE ALL BEARING** fires every energy mount whose arc holds the target;
+**TORPEDO SALVO** launches from every tube within 45° of it. Both need a designation: without one
+they are greyed and say so. **PD AUTO** and **PD OFF** set every point-defense mount on the ship.
+
+**The answer row** (`Last`) is the server's answer to this seat's newest press: its last bank fire,
+counted per reason — `FIRED`, `HIT`, `NOT BEARING`, `COOLING`, `RELOADING`, `NO POWER`,
+`OWN HULL IN LINE`, `OFFLINE`, `HELD (salvo limit)`, `NO TARGET` — or, when a Fire or Launch key on
+the command bar was answered after it, that answer, as the firing-feedback line words it.
+
+**Bank rows.** One per bank the hull has: the class glyph of its largest mount (`L`, `S`, `C`), its
+name, ready mounts over mounts, how many bear on the target (`–` with none designated), and one word:
+
+| Word | Means |
+|---|---|
+| `READY` | a mount of the bank would fire now: at the target if one is designated, along its facing if not |
+| `NOT BEARING` | a target is designated and no mount's arc holds it |
+| `COOLING 3s` | the mounts are cycling or recharging; the soonest is ready in 3 s |
+| `RELOADING 9s` | the tubes' magazines are empty; the soonest round is 9 s away |
+| `NO POWER` | the capacitors are charging on less than they asked for, or on nothing |
+| `OVERHEATED` / `OFFLINE` | too hot to fire / destroyed, disabled or unusable |
+
+A bank's **FIRE** key is live exactly when its word is `READY`; a greyed key's tooltip says why. It
+fires the bank at the seat's target when one is designated (the mounts that bear) and along the
+mounts' facings when none is. Tubes always need a target.
+
+**Mount list.** Every mount the readiness report carried, bearing ones first, eight to a page, each
+with its own key: it fires that one mount as a one-mount bank fire, so it is planned, aimed and
+interlocked exactly as its bank would be. The list's keys reach W64 and L16; a mount numbered beyond
+that is fired with its bank.
+
+**Nothing is fired through the ship's own hull.** Every bank fire, and every phaser array press,
+traces the shot's line through the firing ship's own blocks first and refuses it as
+`OWN HULL IN LINE` when it meets one — or when the line cannot be read. A torpedo's line is traced
+only out of the tube: a guided round that later turns is not path-planned around its own ship.
+
+**Where the aim comes from.** Nothing on this page sends a point or a direction. A phaser array and
+every bank key are aimed by the server at this seat's own designation, as this seat's sensors
+believe it lies; a seat cannot aim at another seat's designation.
+
+**Button ids** (pinned by `TacticalButtonIdTest`): `-1..-64` fire weapon slot W1..W64, `-65..-80`
+launch from L1..L16, `-81..-104` fire bank 0..23, `-105` fire all bearing, `-106` torpedo salvo,
+`-107` point defense auto on every mount, `-108` off on every mount.
+
+**Live check.** `verification/tactical-banks/capture.sh` drives this page from a real development
+client on the Endeavour and asserts every answer from the server's own fire-result lines and
+`inspect` output; its README lists the beats and what they do not prove. It passed live on
+2026-09-29, and its README records what the first runs found.
+
+## Tractor beams
+
+Issue #276 (tractor T4, [ADR-0072](decisions/0072-tractor-beam-simulation.md) D8 and
+[ADR-0073](decisions/0073-tractor-beam-presentation.md)) is the Tractor page: every emitter the
+readiness report carries, and its keys. Issue #289
+([ADR-0081](decisions/0081-tractor-classes-tow-and-dock.md) D4) added Tow, Dock and the tow length
+keys, and the readiness rows that carry them.
+
+```
+┌ Tactical console   Condition ! CAUTION ────────────────────────────────── [Shields: BLUE ▸] ─┐
+│ Port ! overcharge stress                                                    (alert band)    │
+│ Target  > #7 hostile                          LOCK LOCKED · quality 82% good                 │
+│ Aim  Hold, Pull and Push aim at your designation, #7 (a guiding lock is needed)              │
+│ C T1 tractor  TOW 60 m     > #7 (designated)                               63 m              │
+│   Strain 30%    Strength 60%    Power low      Heat warning                                  │
+│   Last: nothing refused or let go                                                            │
+│   [Hold][Pull][Push][Release ][-10%][+10%][Tow ][Dock][-5 m][+5 m]                           │
+│ S T2 tractor  IDLE         holding nothing                                 no beam           │
+│   Strain -      Strength 100%   Power idle     Heat nominal                                  │
+│   Last: this ship has no dock point for her                                                  │
+│   [Hold][Pull][Push][Release ][-10%][+10%][Tow ][Dock][-5 m][+5 m]                           │
+│ [Next target] [Release] [Sections TOW] [View]  │ [Fire W1][▸][All][Launch L1][▸][off][auto][man]│
+└──────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Aim.** The row under the target says what Hold, Pull and Push will aim at: this seat's own
+designation when it has one (the server also needs this seat's guiding lock on it), and straight down
+the emitter's axis when it has none. It is the choice the server makes for the press
+(`TractorPresets`), read here only to say it; a key's tooltip says the same.
+
+**Emitter blocks.** One per emitter, T1 and T2 (the report's first two, in component-key order), with
+`+N more` under the second when the hull has more. Each block reads its class glyph and name, one
+state word, what the beam holds and the beam's length; then its strain (against the limit it breaks
+at), its strength setting, its power and its heat; then `Last:`, the reason it last refused or let go,
+in the fault's own words. A held hull is named only as this seat knows it: `> #7 (designated)` when it
+is this seat's designation, `#4` for another contact this seat holds, `UNKNOWN (no contact)` for a hull
+it holds no contact on. Another seat's designation is never shown here.
+
+| Word | Means |
+|---|---|
+| `IDLE` | holding nothing and not reaching for anything |
+| `ENGAGING` | a Hold, Pull or Push is waiting to latch at the next resolve |
+| `HOLDING` / `PULLING` / `PUSHING` | the beam holds a hull in that mode |
+| `TOW n m` | the beam tows a hull on a tether n metres long (ADR-0081 D2) |
+| `DOCK n m` / `DOCKED` | the beam is leading a craft to this ship's dock point, n metres to go (rounded up), or holds her there aligned and at rest (ADR-0081 D3) |
+| `OVERHEATED` | too hot to engage; the mode keys are greyed until it cools |
+| `OFFLINE` | destroyed, disabled or unusable |
+
+**Keys.** **Hold**, **Pull**, **Push**, **Tow** and **Dock** engage (or, when the beam already holds a
+hull, change what it does to it: retargeting needs a Release first). **Release** lets go of whatever it
+holds or is reaching for. **-10%** and **+10%** step the emitter's strength by a tenth, from 10% to 100%.
+**-5 m** and **+5 m** step the tow length by five metres, within the class's 12 m standoff and its range
+(64, 96 or 160 m); a TOW beam reels its tether to the new length at 2 m/s. Every step is applied by the
+server at the drain to the setting it holds then (or, for a length with none set, to the tether a TOW
+holds, else the standoff), so two presses before a drain move two steps. **Dock** needs a dock point:
+on a ship with none (every hull but the *Tender* today) a held beam's press answers `TARGET_UNAVAILABLE`
+and `Last:` reads `this ship has no dock point for her`; a hull that is not the craft of one of her bays
+reads `she does not fit the bay`. A greyed key's tooltip says why. Whether a beam latches, and why not,
+is the server's answer, shown on `Last:` when it comes back. Nothing on this page sends a ship, a point, a
+strength or a target: a key sends its id and the server decides the rest for the pressing seat.
+
+**Authority.** A key is a WEAPONS command under the seat's own lease: a seat without the lease is
+refused `NO_CONTROL_LEASE`, a client-origin call `UNAUTHORIZED_ORIGIN`, and a forged designated engage
+from a seat that designated nothing is refused on resolution as `no designation to aim at`
+(`TacticalTractorKeysAuthorityTest`).
+
+**Button ids** (pinned by `TacticalButtonIdTest`): T1's `-109` Hold, `-110` Pull, `-111` Push, `-112`
+Release, `-113` -10%, `-114` +10%; T2's `-115` to `-120` in the same order. T1's `-121` Tow, `-122`
+Dock, `-123` -5 m, `-124` +5 m; T2's `-125` to `-128` in the same order. Tow and Dock send
+`voidcraft:tractor.set_mode`; the length keys send `voidcraft:tractor.set_length` as a relative step
+(an ACTION, like `voidcraft:tractor.set_strength` since Issue #289).
+
+**Emitters past T2.** A hull with more than two emitters shows `+N more emitters` under T2, and how
+many of them hold a hull; the selector's `TOW` cue counts them too. They have no keys here: operate them
+with `/voidcraftdev tractor` ([`tractor-beams.md`](tractor-beams.md)).
+
+**Live check (Issue #289).** Not yet run. In `/voidcraftdev scenario capture`, open the Endeavour's
+Tactical console on Tractor while her scripted gunner works (it holds the lease, so this seat watches).
+She carries three keel beams, so the page shows two of them, in component-key order, and `+1 more
+emitters`. The light beam reads `HOLDING` and then `Last: overstrained: the beam broke`; a capital beam
+reads `TOW n m`, with n climbing to 60 while she turns; and the selector reads `… TOW` on every page while
+the corvette is held. The Tender's Tactical console, beside her bay beam, reads `DOCK n m` counting down
+and then `DOCKED`.
+From a seat with its own lease, press Tow and the length keys and compare with `inspect tractor`'s
+`towLength=` and `towTo=`.
+
+**Live check (Issue #276).** No client has drawn this page yet, and no harness drives it. A live run
+should, with `-Dvoidcraft.bridgeDiagnostics=true`: in `/voidcraftdev scenario tow`, open the Tug's Tactical console and
+step the selector to Tractor while her scripted gunner works (it holds the lease, so this seat watches:
+its own presses are refused `NO_CONTROL_LEASE`). Three emitters read T1, T2 and `+1 more emitters`; the
+port beam's `Last:` reads the Bastion's shield blocking it, the forward beam's `overstrained: the beam
+broke`, and the stern beam `HOLDING` then `PULLING` with the Drone named `UNKNOWN (no contact)` or by
+this seat's own token; the selector reads `… TOW` on every page while the Drone is held (also when the
+stern beam is the unkeyed third: the `+1 more` line then says one of them is holding), and the Tug's
+Helm reads `Tow: TOWING`. Then, from a seat that holds its own lease — the crewless Endeavour in
+`scenario sandbox` with a `voidcraft:tractor_emitter` placed beside a powered conduit — press Pull with
+nothing designated (it aims down the emitter's axis), designate and lock the drone and press Pull again
+(the aim line and the tooltip say it aims at the designation; the sandbox drone's raised shield
+refuses it as `the target's shield blocks the beam`, and an unshielded hull latches and is named
+`> #N (designated)`), step -10% and +10% and watch Strength move, and Release (`Last: released by the
+crew`). Compare every row with `/voidcraftdev inspect tractor <ship>`.
+
+**The wire.** The rows ride `voidcraft:tactical_readiness` version 4, to WEAPONS seats only: six bytes
+each plus an eight-byte token when the held hull is one this seat knows, at most two rows, an omitted
+count and how many of those hold a hull. The sixth byte is a TOW's tether length, a DOCK's distance to
+go, or else the crew's tow length setting; the strength byte's high bit is a third mode bit, so TOW and
+DOCK ride; the fault byte's spare bits say DOCKED and whether this seat's engage keys aim at its
+designation, which is the server's own choice for the press (`TractorSeatRows`), so the Aim line and
+every tooltip read it rather than guess from the target read-out. Version 3 is refused. The widest
+report is 817 bytes, 4,085 B/s at the interval gate (`TacticalBandwidthBudgetTest`).
+
 ## Firing feedback
 
 The line under the weapons table (`»`) is the server's answer to this seat's last fire or launch
 press, from `voidcraft:fire_result` and nothing else — never from the tracer the client drew. It is
 coloured by outcome for six seconds, then dimmed, with its age at the right, and gone after a minute;
-hover it for the whole line when the row cuts it short.
+hover it for the whole line when the row cuts it short. In the View mode, where the panel is hidden, it is
+the last line of the read-out at the bottom left, just above the View's one row of keys.
 
 | Line | Means |
 |---|---|
@@ -210,12 +415,49 @@ player looking at it ([ADR-0063 D13](decisions/0063-shield-balance-impact-locali
 - It stays live while the plot view is open, and hides with the rest of the panel in the overlay
   view. Its tooltip names the current colour and the one a press changes it to.
 
+## ENGAGE ALL
+
+The key left of the shield colour control, on the title row, hands the ship to her own automation
+([ADR-0087](decisions/0087-engage-all-ship-automation.md)): it takes the Helm and this console as two
+server seats and fights every contact her sensors hold that is not friendly (weapons free,
+[ADR-0096](decisions/0096-console-engage-all-weapons-free-and-screenless-server-seats.md) D1), one after another,
+until none is left, then holds station. A target whose weapons her sensors no longer show is set aside while
+another still shows one, and fought again once nothing armed is left (ADR-0096 D2). It uses this console's own
+commands — designate, each energy family's bank fire, the torpedo salvo, point defense AUTO — and the Helm's
+autopilot ORBIT, so readiness, arcs, the own-hull interlock and fire results apply to it as to a person's press.
+Its seats have no screen: this console keeps showing the seat that pressed it, its own target and lock, and the
+firing line answers that seat's presses only (ADR-0096 D3).
+
+- **The press.** Button id `108` submits `voidcraft:weapon.set_engage_all` (WEAPONS, aimed at this seat's
+  own ship), so it needs this console's lease and a Tactical seat. The seat that pressed it hands its lease
+  to the automation and stays open, watching. It refuses to start (`the Helm or Tactical is crewed`) while
+  another crew member holds the Helm.
+- **The label.** `ENGAGE ALL`, or `DISENGAGE` while the automation holds the console; a DISENGAGE press
+  takes the console back and stands it down. Any other control pressed here, except the main viewer's
+  keys, does the same, and so do All Stop, Emergency Stop and any Helm key.
+- **Clicking out.** Closing the console leaves ENGAGE ALL fighting: it holds the Helm and Tactical through its
+  own seats. Opening either console again seats you to watch it, with `ENGAGE ALL has the controls: press
+  DISENGAGE, or any control, to take them back` on the action bar; it does not stand it down (ADR-0096 D5).
+- **The line.** While it runs, or after it has stood down, its state leads the alert band, in words:
+  `ENGAGE ALL: taking station`, `ENGAGE ALL: searching, 2 target(s) held`, `ENGAGE ALL: engaging at 62 m, 1
+  done, 2 held`, `ENGAGE ALL: complete, 2 done, holding station`, `ENGAGE ALL ended: a crew member took the
+  Helm`. The alerts follow it on the same row. It names no contact: the automation's target is its own
+  seat's contact number, which means nothing here; the range does. A ship that never engaged shows nothing.
+- **Status words.** Six, from `TAC_IDX_ENGAGE` (index 2): phase, last end (ordinal plus one), targets
+  fought, hostiles held, range in whole metres (-1 with none) and rules (`EngageAllWords`).
+- **Taken back.** A player who sits down at a console a kept course holds (ADR-0091), and so takes it back,
+  is told `ENGAGE ALL stood down: you have the controls` only when an ENGAGE ALL ended with it.
+- **Developer command.** `/voidcraftdev engage <ship> on|off [hostile|all]` and `/voidcraftdev inspect
+  combat <ship>` ([dev-commands.md](dev-commands.md), "ENGAGE ALL from the console").
+
 ## Declared absent
 
 | Control or value | Why | Follow-up |
 |---|---|---|
-| Setting a point-defense mount other than slot 1 | Only the primary point-defense mount's mode is wired | #211 |
+| Setting one point-defense mount other than slot 1 | The command bar's mode keys set the primary mount; the Banks page sets every mount at once | #211 |
+| Firing a mount numbered beyond W64 or L16 from the mount list | A container button id is one signed byte; such a mount is fired with its bank | — |
 | Numeric shield allocation weights | These are `POWER`-domain detail and belong on Engineering (ADR-0047 D3); Tactical is shown whether each region is fed | — |
+| ENGAGE ALL from the Captain's console | ADR-0019 D3 keeps the Captain's console presence, not authority; its first command is the owner's call (ADR-0087 D8) | — |
 | An engaged seat inside ADR-0003 p95 at the widest | The Science report re-sends its whole knowledge set on each structural change | #210 |
 
 ## Accessibility

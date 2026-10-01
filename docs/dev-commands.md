@@ -142,12 +142,16 @@ each `component#N`.
 | `/voidcraftdev ship here` | Reports the ship under the invoking player, or refuses if not standing on one. |
 | `/voidcraftdev ship spawnfixture` | Builds a deterministic 7×7 stone plate six blocks in front of the invoking player and assembles it into a real Valkyrien Skies ship. Player-only. See below. |
 | `/voidcraftdev ship spawnfixture <x> <y> <z>` | The same, with the plate's centre block given explicitly, so it works from the server console. |
+| `/voidcraftdev ship spawn <endeavour\|drone>` | Builds a whole ship beside the invoking player on clear ground: the sandbox's *Endeavour* (every console, her starboard airlock minded as you walk up, her cores capped at 450 W) or its shielded target drone. It does **not** start, stop or touch a running scenario or any ship one holds, so it works during `scenario sandbox`, `fleet` and the rest, aboard the USS Cosco included. See "Spawning a ship beside you" below. |
+| `/voidcraftdev ship spawn <kind> <x> <y> <z>` | The same, beside a named point, so it works from the server console. |
+| `/voidcraftdev ship spawned` | Lists the ships `ship spawn` made, numbered, with each one's ship id and whether it is built or still building. |
+| `/voidcraftdev ship despawn <number\|all>` | Takes a spawned ship away with her pad and every chunk her build force-loaded. Only ships `ship spawn` made; a scenario's ships go with `scenario stop`. |
 | `/voidcraftdev fixture cascade <ship>` | Builds Issue #31's canonical multi-deck cascade hull, as real blocks, on the untouched 7×7 plate `ship spawnfixture` made: six decks, a layered starboard flank, a Deck 6 centreline bulkhead with a powered blast door, two power trunks off a four-reactor plant, Deck 6 starboard fed through one critical conduit, and Helm, Engineering, and Damage Control consoles on Deck 1. Committed through `ShipBlockPort.commit`; **no component is registered** — discovery authors all of them. The reply names the shipyard cells of the aim point, critical conduit, thrusters, door, and Deck 6 samples, and the world point a shooter aims at. Refuses (`NOT_A_FRESH_PLATE`) anything but the bare plate, and (`REGION_NOT_RESIDENT`) a plate whose shipyard chunks are not loaded — `forceload` them. See "Firing at a hull on a live server" below. |
 | `/voidcraftdev fixture install <ship>` | Registers a deterministic 12-component, 2-station rig on the ship (see below). Refuses if one is already installed. |
 | `/voidcraftdev fixture remove <ship>` | Removes exactly the components and stations `fixture install` created. Refuses if none is installed. |
 | `/voidcraftdev fixture reset <ship>` | `remove` then `install`, minting fresh identities. |
 | `/voidcraftdev inspect ship <ship>` | Lifecycle state, transform, and kinematics. |
-| `/voidcraftdev inspect component <ship>` | Every live component: type, health, operating state, revision, the ship-local cell it occupies, the ship-local `forward=` axis it faces, and — when it was authored from a placed block rather than from the fixture rig — `from=<block>@<cell>`, the block it came from; then `topics=` (what this component's rule promised to tell downstream) and `queued=` (how many of those consequences are still queued). The header line adds `refusedSamples=`: how many sampled cells a discovery rule declined to author for this ship. A refused cell authors no component, so it appears on no line below — without that number a bank of blocks a rule would not author looks exactly like no blocks at all. It is a rate rather than a population; discovery re-evaluates every cell on every revalidation. The axis is on this line because of Issue #130: until a thruster's thrust axis came from the way its block was placed, every discovery rule authored the same `(0,1,0)` and there was nothing to look at. It is now the first thing to check when a hand-built ship accelerates toward the wrong heading. |
+| `/voidcraftdev inspect component <ship>` | Every live component: type, health, operating state, revision, the ship-local cell it occupies, the ship-local `forward=` axis it faces, and — when it was authored from a placed block rather than from the fixture rig — `from=<block>@<cell>`, the block it came from; then `topics=` (what this component's rule promised to tell downstream) and `queued=` (how many of those consequences are still queued). The header line adds `refusedSamples=`: how many sampled cells a discovery rule declined to author for this ship. A refused cell authors no component, so it appears on no line below — without that number a bank of blocks a rule would not author looks exactly like no blocks at all. It is a rate rather than a population; discovery re-evaluates every cell on every revalidation. The axis is on this line because of Issue #130: until a thruster's thrust axis came from the way its block was placed, every discovery rule authored the same `(0,1,0)` and there was nothing to look at. It is now the first thing to check when a hand-built ship accelerates toward the wrong heading. A light or capital component (Issue #271) carries ` class=LIGHT` or ` class=CAPITAL` right after its type; a standard one carries nothing, so every line a script matched before classes existed reads exactly as it did. See [`component-classes.md`](component-classes.md). |
 | `/voidcraftdev inspect component <ship> <type>` | The same lines, only for components of one type id (for example `voidcraft:power/generator` or `voidcraft:weapon/spinal_mount`), with its own `live=`/`shown=`/`truncated=` header. The unfiltered listing is capped, and a fitted combat hull carries more components than the cap, so a script that needs a mount's id — or a person looking for one reactor among the conduits — asks for the type instead. Added for Issue #171's live engagement (`scripts/combat-scenario-smoke.sh`). |
 | `/voidcraftdev inspect atmosphere <ship>` | Compartment topology **and gas**: rooms with volume, boundary faces, pressure in pascals, oxygen percentage, and any life-support units serving them (marked `STARVED` when they are drawing less than they asked for); apertures with kind, state, area, endpoints, and vacuum flag; the published version against the mirror version, the dirty and ownership flags, the queued-cell backlog, the durable breach count, and what last marked the mirror dirty. One ship-level line reports whether the last atmosphere solve ran or degraded and by what reason, the active compartment and connection counts, and the tick's ledger ΓÇö moles vented to space and moles added and scrubbed by life support. Reach for this when a room reports the wrong volume, a breach will not clear, or a room is not being kept breathable: the ledger line says whether gas is leaving faster than life support can replace it, and the `DEGRADED` reason says when the solve declined to run at all. Issue #128 makes the sealing palette and both one-cell door blocks placeable; see [`docs/atmosphere-blocks.md`](atmosphere-blocks.md) for the hand-built compartment walkthrough. |
 | `/voidcraftdev inspect airlock <ship>` | Every airlock controller on one hull: the cycle's phase (`IDLE`, `EQUALISING`, `UNLOCKED`, `RESEALING`), which side it is working toward, why it is not advancing (`AirlockStall`), how long it has been in this phase, the pump's demanded and served watts, the lock and the compartment beside it with their pressures, the two apertures the layout resolved, the moles the pump moved this tick, and **the last interlock decision with the numbers that reached it** — verdict, differential, both sides, and the rating. A parked lock reports no rooms, because a cycle that is not running resolves no topology; the command resolves the layout on demand for that row instead, so an idle line still says whether the block is standing in a lock at all. Reach for this when a lock will not let anyone through: a pump with no watts, a room with no air to spare, and a door that is not allowed to open yet all look identical from inside the lock. See [ADR-0049](decisions/0049-pressure-interlock-airlock-cycle-and-exterior-access.md). |
@@ -157,13 +161,21 @@ each `component#N`.
 | `/voidcraftdev inspect reactor <ship>` | Reactor mode, heat, coolant, and network load. |
 | `/voidcraftdev inspect shield <ship>` | All six shield regions: charge, capacity, frequency, emitters, last hit. |
 | `/voidcraftdev inspect propulsion <ship>` | Requested/achieved wrench and per-actuator state. |
-| `/voidcraftdev inspect helm <ship>` | Control token, the live stick, assists, and allocation outcome. |
-| `/voidcraftdev inspect flight <ship>` | **The whole flight chain on one screen**, in the order a Forward press travels it: the live Helm stick, the demanded acceleration, the allocation outcome, the achieved wrench, the actuator frame P10 published, what the physics thread consumed and applied, whether Valkyrien Skies has the body pinned static or asleep, the body's own speed either side of the step, and what `kinematicsOf` answers. Reach for this first when a ship will not move. Line 9 is the body's **pose**: its world position, compass heading of the bow (0 = south), pitch and roll in degrees, linear velocity, angular velocity on the ship's own pitch/yaw/roll axes, and mass — so a test can tell a clean climb from a climb that is also pitching over. |
+| `/voidcraftdev inspect helm <ship>` | Control token, the live stick, assists, and allocation outcome, then a `helm nav:` line: the throttle lever and the autopilot (Issue #283; see `1a nav:` below). |
+| `/voidcraftdev inspect flight <ship>` | **The whole flight chain on one screen**, in the order a Forward press travels it: the live Helm stick, the demanded acceleration, the allocation outcome, the achieved wrench, the actuator frame P10 published, what the physics thread consumed and applied, whether Valkyrien Skies has the body pinned static or asleep, the body's own speed either side of the step, and what `kinematicsOf` answers. Reach for this first when a ship will not move. Line 9 is the body's **pose**: its world position, compass heading of the bow (0 = south), pitch and roll in degrees, linear velocity, angular velocity on the ship's own pitch/yaw/roll axes, and mass — so a test can tell a clean climb from a climb that is also pitching over. Line `1a nav:` (Issue #283) is the Helm's throttle lever, which scales line 1's stick before line 2 sees it, and the autopilot, which moves line 1's stick when nobody is pressing a key: `autopilot=GOTO/EN_ROUTE dest=(x,y,z) distance=… bearing=… eta=… braking=…m/s2 lastRelease=…`, or `autopilot=OFF lastRelease=MANUAL_INPUT` and the like, then `power=E4 S4 W4`: the Helm's power distribution in pips (ADR-0098; four each is balanced). Line **4b** (ADR-0072) is the external wrench P10 folded into the frame on top of the actuators' achieved one — `4b external: tractor F=(x,y,z) T=(x,y,z)` while a tractor beam is pulling on this hull or on the hull it holds, `4b external: none` otherwise — including a hold on a hull at rest, whose spring pulls with exactly zero force — so line 5 is 4 + 4b on a healthy tick, and two ships joined by a working beam show equal and opposite 4b forces. |
 | `/voidcraftdev inspect station <ship>` | Bound stations, seats, sessions, and leases. |
+| `/voidcraftdev inspect tractor <ship>` | Every tractor emitter on one hull (ADR-0072): class, cell, beam axis, operating state, health, strength, heat and thermal alarm, trip, the mode waiting for P7, demanded and served watts, and the last fault by name with its tick, and the crew's tow length (`towLength=30.0m`, or `towLength=unset`); under each latched emitter, its link — target ship, latched cell, mode, hold and beam length, strain against its limit, the force cap, the force this tick and the wrench on each end, and any grace clock running. A TOW link adds `towTo=`, the length its tether is reeling to; a DOCK link adds `dock="<bay>" dist=… attitude=…deg speed=…m/s restAtDock=… DOCKED` (or `approaching`), which is where it leads its craft and how far she has come (ADR-0081). `held:` lines name every beam holding **this** hull, by mode and strain only. Capped (`cap=`, `truncated=`), permissioned, rate-limited and audited like `inspect lock` (`PermissionedTractorInspector`), because a link names its target. |
 | `/voidcraftdev inspect lock <ship>` | Every target lock the crew of that hull hold: state, cause, delivered quality, acquisition progress, the grace and retention clocks, the interference against it, and the ship each one is on. |
 | `/voidcraftdev fire <ship> <mount> [<target>]` | Fires one launcher or weapon mount **through the station command pipeline a Tactical console uses**: opens a server-origin seat (`StationAccessMode.SERVER`, which waives only the proximity check a headless server cannot answer) at the lowest-numbered station on `<ship>` whose role may issue WEAPONS commands, takes its control lease, and submits the envelope. The bus drains it next tick through the shipped `LauncherFireHandler`/`WeaponFireHandler`, and the drain outcome is logged as `voidcraftdev station command: ... was APPLIED` or `... was REJECTED, <code>`. Aims along the mount's own `forward`; `<target>` is the ship a guided round is launched at (a guided launch without one is the launcher's `TARGET_UNAVAILABLE`). The mount's power, heat, ammunition, cooldown, and arc all still apply, and the hit is authorised by the server's damage claims — name the invoking actor (`actor:1` from the console) for the target in `<world>/voidcraft/damage-claims.txt` and run `/voidcraft protection reload`. Refuses by name: `MOUNT_NOT_FOUND`, `NOT_A_WEAPON`, `NO_FIRE_CONTROL_STATION` (place a `voidcraft:tactical_console`), and a lease another operator holds. [ADR-0055](decisions/0055-live-fire-server-seats-and-the-cascade-rig.md). |
+| `/voidcraftdev tractor <ship> <emitter> <hold\|pull\|push\|release\|tow\|dock> [boresight\|designated]` | Commands one tractor emitter **through the station command pipeline a Tactical console uses**, exactly as `fire` does: a server seat (`StationAccessMode.SERVER`) at the lowest-numbered station whose role may issue WEAPONS commands, its lease, and `TRACTOR_SET_MODE`, which the shipped `TractorModeHandler` decides on the next drain (logged as `voidcraftdev station command: voidcraft:tractor.set_mode ... was APPLIED`). `boresight` (the default) grabs the first foreign hull down the emitter's own axis; `designated` aims at the seat's own designation and guiding lock, which a headless server seat does not hold, so from the console it is refused `NO_DESIGNATION`. A mode to a latched emitter changes the mode only; retargeting needs `release`. Refuses by name: `EMITTER_NOT_FOUND`, `NOT_A_TRACTOR_EMITTER`, `NO_FIRE_CONTROL_STATION` (place a `voidcraft:tactical_console`). What the beam then did is in `inspect tractor` and `inspect flight`'s line 4b. See [`tractor-beams.md`](tractor-beams.md). |
+| `/voidcraftdev tractor <ship> <emitter> strength <permille>` | Sets the emitter's strength, 100 to 1000 per mille, through the same seat and `TRACTOR_SET_STRENGTH`. Strength scales the force cap and the power the beam draws. |
+| `/voidcraftdev tractor <ship> <emitter> length <metres>` | Sets the emitter's tow length through the same seat and `TRACTOR_SET_LENGTH` (ADR-0081 D2), in decimetres on the wire. The server clamps it to the class's 12 m standoff and its range (64, 96 or 160 m); `inspect tractor` shows the clamped `towLength=`. A TOW beam reels its tether to it at 2 m/s; a TOW started with none set keeps the length it latched at. `tow` keeps the target on a one-sided tether at that length, free to swing and turn behind the ship; `dock` leads the craft to this ship's dock point, which only a registered hangar bay provides today, and is refused `NO_DOCK_POINT` or `DOCK_UNFIT` by name otherwise. |
+| `/voidcraftdev engage <ship> on\|off [hostile\|all]` | Orders ENGAGE ALL (ADR-0087) on or off, as the Tactical console's key does but from no seat: the order is recorded and `EngageAllAutomation` acts on it on the next tick, seating two server seats (`StationAccessMode.SERVER`) at the ship's own Tactical and Helm consoles with their leases. `hostile` (the default) engages contacts her Tactical seat's sensors read `HOSTILE`; `all` (weapons free, what the Tactical console's key orders since ADR-0096) every classified contact that is not friendly. Refuses to start, by name in `inspect combat`, with no Helm or Tactical console (`NO_STATIONS`), either console crewed (`STATION_CREWED`), or no weapon aboard (`NO_WEAPONS`). `off` stands it down as `DISENGAGED`. See "ENGAGE ALL from the console" below. |
+| `/voidcraftdev inspect combat <ship>` | The automation on one hull: phase and rules, both seats and whether each still holds its lease, the doctrine (which face it holds on a target, what standoff, from her weapon mix), the target (contact, ship, range, sensor state, lock and quality, score terms), the autopilot it ordered and what the Helm reports, its fire and salvo presses and the last salvo answer, hostiles held and targets fought, and its last 12 decisions in words. When off, how its last engagement ended. Names its target's ship, and like the rest of the suite is gated by the flag and permission level 4; it has no separate per-principal audit boundary as `inspect lock` does. |
 | `/voidcraftdev door <ship> <door> <open\|close\|automatic>` | Commands one pressure or blast door through the Damage Control pipeline from the same kind of server seat; the shipped `AtmosphereDoorHandler` decides it. Refuses `NO_DAMAGE_CONTROL_STATION` on a ship with no Damage Control console. |
 | `/voidcraftdev helm <ship> <maneuver>` | Takes the Helm stick with a server-origin grant and holds one full-deflection maneuver: `forward`, `back`, `up`, `down`, `port`, `starboard`, `yawleft`, `yawright`, `pitchup`, `pitchdown`, `rollleft`, `rollright`, `stop`, `estop`, and `idle`. Every one but `idle` arms the hover assist exactly as the console's keys do (weight support: see [`helm-console.md`](helm-console.md)); `idle` releases the stick with support off, so a flying hull falls. The stick is held until another maneuver replaces it, exactly as a console key's is. **This bypasses the station lease a console would hold, and nothing else** — the token, sequence, and rate checks, `FlightController`, `ControlAllocator`, and P10 are all the production ones, and nothing here writes a velocity, a throttle, or a wrench. It exists because a dedicated server driven from its own terminal has no player to stand at a console, so without it there is no way to fly a ship headlessly; `scripts/helm-flight-smoke.sh` is its consumer. A grant takes the stick from whoever held it, which the reply says out loud. |
+| `/voidcraftdev helm <ship> throttle <0-100>` | Sets the Helm's throttle lever (Issue #283, [ADR-0077](decisions/0077-helm-throttle-autopilot-and-navigation-target.md)) with the same server-origin grant as `helm <ship> <maneuver>`, bypassing the station lease and nothing else. The lever scales every maneuver's stick and never weight support; see [`helm-console.md`](helm-console.md) ("Throttle"). |
+| `/voidcraftdev helm <ship> autopilot <off\|hold\|cruise\|goto <x> <y> <z>\|approach\|follow>` | Engages or releases the Helm's autopilot with the same grant. `goto` takes a **world** waypoint and stops within 3 m and 0.5 m/s; `hold` holds where she is; `cruise` keeps going ahead on her heading, level at her height (ADR-0091). `approach` and `follow` need a navigation target, and a server grant has no seat or sensor picture of its own, so they use the target a crew member seated at this ship's Helm console has selected with NEXT CONTACT, at the default 60 m stand-off — and are refused (`no Helm seat aboard … has a navigable contact selected`) when nobody has. The autopilot moves the stick through `FlightController`, the allocator and P10 exactly as a console order does, and any maneuver (including `helm <ship> stop`) releases it; `inspect flight` line `1a nav:` says what it is doing. Players use `/helm goto` and `/helm autopilot` from a Helm console instead, which is not a developer command and needs the console's lease (see [`helm-console.md`](helm-console.md)). |
 | `/voidcraftdev airlock cycle <ship> <controller> <interior\|exterior>` | Asks one airlock controller to cycle toward one of its two sides. Unlike `helm`, which bypasses only the lease, this **calls the subsystem directly and so skips the whole station pipeline** — authentication, the submission budget, the replay watermark, payload shape, the lifecycle fence, the Damage Control domain, the control lease, the station context, the exterior-access entitlement, and the ADR-0018 audit. Everything below that boundary is the production path: the interlock, the pump's watts, the conserved gas transfer, and the revision-fenced commit. It exists because a headless server has no player to stand at a console block, and it is why the suite needs `-Dvoidcraft.devCommands=true` plus permission level 4. |
 | `/voidcraftdev airlock override <ship> <door>` | Hand-cranks one door past its pressure interlock, with the same direct call and the same list of things it skips. It needs no watts, which is the whole point of it — the ship it exists for is the one whose reactor is out. On a pressurised hull this really does vent the compartment behind the door; that is what an override is. |
 | `/voidcraftdev power breaker <ship> <component> <true\|false>` | Opens/closes a breaker (`PowerCommands#setBreaker`, `SERVER` origin). |
@@ -181,8 +193,12 @@ each `component#N`.
 | `/voidcraftdev scenario <name>` | Starts one (`dogfight`, `ambush`, `damage-control`, `shield-stress`, `sandbox`, `fleet`) beside the invoking player: surveys an empty arena, builds and fits the ships, seats scripted crews at their consoles through `StationGateway` (`StationAccessMode.SERVER`), switches the player to Creative where they stand, and fights the engagement to an outcome read from committed state. Refuses, with the reason, when no candidate arena is safe or another scenario holds the battlefield. [ADR-0058](decisions/0058-one-command-combat-scenarios.md). |
 | `/voidcraftdev scenario <name> <count>` | The same with the scenario's own size: `scenario fleet 3` fights three corvettes. Only a scenario that takes a size accepts one (`fleet`: 1 to 8, default 5); any other refuses the number. [ADR-0063 D11](decisions/0063-shield-balance-impact-localization-and-combat-presentation.md). |
 | `/voidcraftdev scenario <name> <x> <y> <z> [<count>]` | The same from the server console, staged beside the named position; nobody is moved. |
+| `/voidcraftdev scenario <name> ship <id> [<count> \| <x> <y> <z> [<count>]]` | Names the ship the player commands and skips the ship picker that `sandbox` and `fleet` open for a player who names none; an id the scenario does not offer is refused with the list. Scripts and harnesses use this form (`scenario sandbox ship endeavour`). [ADR-0074](decisions/0074-scenario-ship-picker.md). |
 | `/voidcraftdev scenario status` | The running scenario's name, run number, lifecycle, elapsed ticks, arena, ships, each crew seat and whether it holds its lease, the step it is waiting on with its watchdog, the outcome or failure, the last eight beats, and the controller's and server's tick cost. |
 | `/voidcraftdev scenario stop` | Cancels the scenario if it is still running and gives back everything it took, newest first: seats, scoped damage claims, damage watches, the observer's game mode, ships, pads and force-loads. Reports any release that failed. |
+| `/voidcraftdev scenario hangar` | Builds the *Tender*, a hangar carrier with a docked shuttle and a docked escape pod, on packed-ice aprons, and registers her two bays. Nothing fires and nobody is seated; the bays are yours. See [`docs/hangars-and-shuttles.md`](hangars-and-shuttles.md) and [ADR-0076](decisions/0076-hangars-shuttles-and-escape-pods.md). |
+| `/voidcraftdev hangar status` | Every registered hangar bay: its number, name, carrier, state (`DOCKED`, `LAUNCHING`, `OUT`, `RECOVERING`), door, craft and the actions it offers. |
+| `/voidcraftdev hangar launch\|board\|recover\|pod <bay>` | One hangar action at a bay, as its console would ask it, with the command's permission standing in for the console's reach; every other check (carrier state, bay state, speed, door, launch site, recovery preconditions) is the hangar service's. `board` launches and then moves the player who typed it to the shuttle's cockpit, so it refuses from the server console. A refusal names its `HangarFault`. |
 | `/voidcraftdev timescale` | Prints the developer simulation timescale, e.g. `Voidcraft simulation timescale: 0.25x`, and, below 1.0, how many server ticks each Voidcraft step takes. See "Slow motion" below and [ADR-0059](decisions/0059-developer-simulation-timescale.md). |
 | `/voidcraftdev timescale <scale>` | Runs Voidcraft's whole P0–P10 pipeline on only a fraction of server ticks: `0.1` to `1.0`, at most three decimal places (`0.25` = every fourth tick). Takes effect on the next server tick. Values above 1.0, below 0.1, or with more decimals are refused with the reason. Not persisted: every server start is 1.0. |
 | `/voidcraftdev timescale reset` | Back to `1.0x`; the same as `timescale 1`. No restart needed. |
@@ -218,6 +234,7 @@ failures and `complete=true`.
 | Shields | Every face needs an associated, power-fed emitter, and no face should be starved relative to the others. |
 | Damage survivability | All critical units of one type sharing one room, or all critical units on or beside a solid outer extent face, creates one-hit failure risk. A critical unit outside the published extent fails at its own cell. A single reactor cannot prove room diversity and receives `WARN`. At most 256 ship-local point samples, no farther than two cells from critical units, can prove that at least one unit is behind solid or published interior cells. Unclassified air, unavailable samples, and the probe cap return `WARN`/incomplete. |
 | Station access | A console must have a walking path from a published airlock through the room-door graph. |
+| Launcher classes | Issue #271: a magazine feeds only a launcher of its own class. `launcher.magazine_class_mismatch` (`WARN`) is a magazine wired to a launcher of another class, which only the fixture rig can do; `launcher.magazine_class_unmatched` (`WARN`) is a magazine with no launcher of its class aboard while launchers of another class are. Both name the magazine's cell. A hull whose magazines all match its launchers, which includes every standard-only hull, reports nothing here. See [`component-classes.md`](component-classes.md). |
 | ADR-0003 class | Compares blocks, components, compartments, and each defined system kind. Missing exact runtime measurements, or measurements from dirty or ownership-invalid topology, are `WARN` rather than invented or stale counts. |
 
 ADR-0003 names three kinds that the current runtime cannot count exactly:
@@ -449,6 +466,12 @@ reset` once the ship has settled puts the rig back on the mass:
   leaves proven at this tier versus what the integration-test tier (`LauncherFireIntegrationTest`,
   `GuidedProjectileIntegrationTest`, `PointDefenseIntegrationTest`) already proves against the real
   domain systems;
+- **ADR-0072's tractor emitter**: one standard `tractor/emitter` on the emitter row's fourth
+  column, directly above the trunk's far conduit, so unlike the ordnance it *is* a real attached
+  load — served at `NORMAL` priority beside the shield emitters, and drawing nothing until a
+  `tractor` command engages it. The install summary names it as `tractor=component#N`. The rig binds
+  no Tactical station, so `tractor` on a fixture hull needs a placed `voidcraft:tactical_console`
+  first, exactly as `fire` does;
 - a shield field box already fitted to the ship's real block extent (`ShieldFieldGeometry.fittedTo`,
   a 1.5 m standoff beyond the hull), because `ShieldSystem` fits every ship's bank to its own hull
   automatically as soon as both exist (Issue #109) — the default `ShieldFieldGeometry.standard()`
@@ -781,6 +804,91 @@ Two things differ from Issue #31's in-process gate on purpose and are worth know
 the Deck 5 emitter on `DORSAL`, so the starboard hit meets an uncharged `STARBOARD` region and is bypassed;
 and the round is unguided, because nobody holds a lock on a headless server.
 
+## Towing with a tractor beam
+
+`scripts/block-built-tractor-smoke.sh` (Issue #274) is the automated version, on two hulls nobody
+installed a fixture on; by hand, on a flat world with `-Dvoidcraft.devCommands=true`:
+
+1. `forceload` the area and `ship spawnfixture` two plates on the ground about 24 blocks apart along
+   +X. `ship list`, then `inspect ship <source>` for its `modelAnchor` and `forceload` its shipyard
+   chunks.
+2. `/setblock` a `voidcraft:tractor_emitter[facing=east]` one cell past the source plate's east edge
+   on the plate's own layer, a `voidcraft:reactor_core` on top of it, and a
+   `voidcraft:tactical_console` on the plate. `inspect component <source>` should show one
+   `voidcraft:tractor/emitter` with `forward=(1.0,0.0,0.0)`: the facing is the beam axis, not its
+   opposite as a thruster's is.
+3. `tractor <source> <emitter> pull` (or `hold`, `push`, `release`).
+4. `inspect tractor <source>` shows the link, the latched cell on the other hull, the strain and the
+   equal and opposite wrench on each end; `inspect flight <source>` and `inspect flight <target>`
+   show the same force, negated, on line 4b.
+5. Break the emitter block: the link ends as `EMITTER_DESTROYED` and both 4b lines read `none`.
+
+Two plates resting on the ground are held by contact and friction, so a pull between them is not
+guaranteed to slide either one; the run proves the forces reach the one frame each ship publishes,
+not how Valkyrien Skies answers them. See [`tractor-beams.md`](tractor-beams.md) and
+[ADR-0072](decisions/0072-tractor-beam-simulation.md).
+
+`/voidcraftdev scenario tow` builds the whole thing on ice pads instead — a tug with three emitters, a
+dead drone, a crewed corvette and the shielded Bastion — and plays a refusal, an overstrain and a full
+tow through the Tactical keys; see [`quick-combat-scenarios.md`](quick-combat-scenarios.md) ("Tow").
+`scripts/combat-scenarios-live.sh tow` is its live run with a real client, which is what records the
+hulls moving.
+
+### Towing on a tether and docking a craft (ADR-0081)
+
+On the same two plates, `tractor <source> <emitter> length 30` and then `tractor <source> <emitter>
+tow` latch a TOW: `inspect tractor <source>` reads `mode=TOW` with `towTo=30.0m`, and the beam applies
+force only while the target stands beyond 30 m. `length 40` pays it out; `release` lets go at once. The
+graded blocks `voidcraft:tractor_emitter_light` (0.5 MN, 64 m) and `voidcraft:tractor_emitter_capital`
+(12 MN, 160 m) place and discover exactly as the standard one does; `inspect tractor` names each one's
+class. A capital emitter asks for up to 1,440 W, so feed it from a `reactor_core_capital`, which is
+coolable at its whole 4,096 W.
+
+`dock` needs a dock point, which only a hangar bay registered with the hangar service is: in
+`scenario hangar`, `hangar launch <bay>`, then `tractor <tender> <bay emitter> dock` (the bay's
+`voidcraft:tractor_emitter_capital` looks out of the bay at where a launch sets the shuttle down, so its
+boresight finds her; `inspect component <tender> voidcraft:tractor/emitter` names it). `inspect tractor
+<tender>` then counts `dist=` down to `DOCKED`, and `hangar recover <bay>` recovers her while the beam
+holds her, which ends the link `TARGET_GONE`. On any other
+hull `dock` is refused `NO_DOCK_POINT`, and on a hull that is not the craft of one of her bays
+`DOCK_UNFIT`. `/voidcraftdev scenario capture` plays all of it through the Tactical and Helm pipelines; see
+[`quick-combat-scenarios.md`](quick-combat-scenarios.md) ("Capture").
+
+## ENGAGE ALL from the console
+
+ADR-0087's automation fights every contact the ship's sensors hold that its rules allow, one after another,
+through her own Tactical and Helm consoles' commands; the Tactical console's **ENGAGE ALL** key is how a player
+orders it, under weapons-free rules ([`tactical-console.md`](tactical-console.md), "ENGAGE ALL";
+[ADR-0096](decisions/0096-console-engage-all-weapons-free-and-screenless-server-seats.md)). A target that no longer
+shows a weapon is set aside while another still does (`#N shows no weapon after S s under fire: set aside for
+#M`), and fought again once nothing armed is left. Its seats are server seats with no screen: nothing they know
+reaches a player's console or HUD. From the server console:
+
+1. Build a ship with a Helm console, a Tactical console, sensors and weapons, and nobody seated at either
+   console: `scenario fleet 3` (then `scenario fleet start`) for corvettes that fire on her, or
+   `ship spawn endeavour` and two or three `ship spawn drone <x> <y> <z>` around her for targets that never
+   shoot back.
+2. `/voidcraftdev engage <her id> on` against the fleet; against drones, `engage <her id> on all`, because a
+   drone never fires and so never reads HOSTILE (`on` alone should read `complete, 0 done` once her sensors
+   have classified them).
+3. `/voidcraftdev inspect combat <her id>`: `ENGAGING under HOSTILE rules`, `lease held` twice, a doctrine,
+   a target with its score, `autopilot FOLLOW`, and fire presses climbing. Run with
+   `-Dvoidcraft.bridgeDiagnostics=true` to see each volley press's answer on `voidcraft/fire-result`.
+4. Take its target away — the fleet's corvettes are destroyed by her fire; a drone with `ship despawn
+   <number>` — and `inspect combat`'s decisions read `#N is no longer held by her sensors`, then the next
+   target. With none left: `ENGAGEMENT COMPLETE ... holding station and watching` and `autopilot HOLD`.
+5. `/voidcraftdev engage <her id> off`, or sit down at her Helm or Tactical console and press DISENGAGE or any
+   other control, and `inspect combat` reads `OFF; last engagement ... ended DISENGAGED` (or `CREW_TOOK_HELM`,
+   `CREW_TOOK_TACTICAL`). Sitting down alone only watches (ADR-0096 D5).
+
+While `SEARCHING` with no target it is either still in its first ten seconds or holding off completion
+for a contact her sensors hold but have not classified (`classifying N new contact(s)`); ADR-0087 D3.
+The target line gives her belief's scan tier and the width of its position estimate (`TRACKED at
+BETTER, estimate ±2.2 m`): fire control aims at that estimate, so a target much smaller than it is
+missed more often than hit, however good the lock reads. `EngageAllIntegrationTest` is the in-process
+run; `destroysTwoHostilesWithItsOwnFireOneAfterTheOtherThenHoldsStation` is the one where her own fire
+destroys two targets in turn.
+
 ## Fighting the Issue #171 engagement
 
 `scripts/combat-scenario-smoke.sh` fights Issue #171's whole two-ship engagement on one dedicated
@@ -859,6 +967,23 @@ the server a stale scenario catalog and then a `NoClassDefFoundError`, which a p
 reports as nothing at all. The script refuses to start while one is running, or while any other
 development server from this checkout is up.
 
+`COMBAT_SCENARIOS_SERVER_ARGS` is appended, word by word, to the script's `./gradlew runServer` line,
+and recorded as `SERVER_ARGS` in `state.txt`: `COMBAT_SCENARIOS_SERVER_ARGS=-Dvoidcraft.bridgeDiagnostics=true
+scripts/combat-scenarios-live.sh tow` reruns the tow with every station command the pipeline refuses
+logged at INFO. Only the properties `gradle/runtime-checks.gradle` forwards by name reach the game JVM
+(`voidcraft.devCommands`, `voidcraft.bridgeDiagnostics`, `voidcraft.scenario.buildMutationsPerTick`,
+`voidcraft.scenario.keepWholeArena`, `voidcraft.runJfr`, `voidcraft.runHeap`).
+
+**`-Dvoidcraft.scenario.keepWholeArena=true`** keeps a fleet's (and the Cosco sandbox's) whole surveyed arena
+force-loaded for the run, as before ADR-0097. Without it, once every ship stands, the run keeps loaded only the
+ground its ships stand on: every pad and drydock pylon it laid, a chunk each side. The server log says which
+(`arena narrowed from N chunks to M`, or `arena kept whole`). Use it to measure the narrowing against the old
+behaviour, or to tell a ship that falls where the arena was released from one that falls for another reason.
+`verification/fleet-cosco/capture.sh` passes it with `FLEET_COSCO_WHOLE_ARENA=1`, and takes the client's render
+distance from `FLEET_COSCO_RENDER`. A `scenario tow` step, or any scenario's Helm burn, that times
+out waiting on a press already names that press's drain answer in its failure line, with or without the
+flag (`ScriptedCrew.drainReport`).
+
 ## Shield balance profiles (`-Dvoidcraft.shieldTuning`)
 
 A server's shield balance is `standard` unless it starts with `-Dvoidcraft.shieldTuning=issue21`.
@@ -879,6 +1004,33 @@ two beam gunboats drain, collapse and re-collapse a one-emitter face while a two
 and every shot's chat line gives the absorbed energy and the face's charge against its capacity.
 `scenario status` lists every face of every ship in the same terms. The run fails if the target's
 hull is touched while every face is up.
+
+## Spawning a ship beside you (`ship spawn`)
+
+`/voidcraftdev ship spawn endeavour` builds the *Endeavour* next to you with the same steps
+`scenario sandbox ship endeavour` builds her with, but on its own. Each spawn is a run of its own
+(`ShipSpawnService`, numbered from 500,000 so its plans, seats and setup crew never meet a scenario's
+or a hangar's), and nothing in it reads or changes the scenario manager. `drone` builds the sandbox's
+shielded target drone instead, one beam turret and all.
+
+- **Where.** The sandbox's arena survey, with candidate sites 24, 96 and 320 blocks from you (ahead,
+  either side, then behind, at each distance in turn). A site is refused if anything or any ship is in
+  it. The farthest ring clears the USS Cosco abeam from anywhere aboard her, so a spawn from her
+  bridge lands beside her, not in her. The pad goes one block above the highest ground under the site,
+  as a scenario's does.
+- **What she is.** Every bridge console bound and free, her warp cores capped at 450 W by a setup
+  engineer who then stands down (#241), and her starboard airlock cycled for whoever typed the command
+  as they walk up to it, as the sandbox's keeper does.
+- **Limits.** One build at a time, and at most six spawned ships standing. A spawned ship keeps her
+  site's chunks, her pad and her shipyard force-load until `ship despawn`, the server stopping, or the
+  ship being deleted some other way (Valkyrien Skies' `/vs delete`, say). Then the rest is given back
+  within a second, and the player who spawned her is told.
+- **Not here.** Spawning a ship *inside* another ship. Valkyrien Skies 2.4.11 has no ship-in-ship
+  parenting, and a hull built inside another's volume is Issue #40's problem, not this command's.
+
+The in-process proof is `ShipSpawnServiceTest`. It spawns an Endeavour while `scenario sandbox`
+runs and shows the sandbox's run and ships untouched. It then despawns her and shows her ship, pad and
+chunks given back, a lost drone cleaned up, and a failed survey leaving nothing behind.
 
 ## Flying the Endeavour by hand (`scenario sandbox`)
 
@@ -1016,7 +1168,8 @@ at normal speed (`DURATION_2`). The design and measurements are
    followed by one line per component: four trunk components (reactor, storage, consumer, breaker),
    the trunk and riser conduits the vertical and lateral banks need to reach a hub four columns out
    (hull-dependent), twelve thrusters, six emitters, and Issue #26's launcher mount, magazine, and
-   point-defense mount (see below).
+   point-defense mount (see below). Tractor T1 adds one tractor emitter, so that same plate now
+   reads one more.
 7. Wait a couple of server ticks (power topology convergence is not instantaneous — ADR-0002's
    derived-state latency table applies), then run `/voidcraftdev inspect power here`. Expect
    `networks=1` once the line has formed, and `isolated=0`.
@@ -1055,6 +1208,9 @@ at normal speed (`DURATION_2`). The design and measurements are
    |---|---|
    | `1 helm: … token=Optional.empty` | nobody holds the control lease. Right-click the console again; check `inspect station` for a live seat. |
    | `1 helm: … stick:t=(0,0,0)` with a token | the press never reached the flight surface. The server log names the refusal — see `-Dvoidcraft.bridgeDiagnostics=true` below. |
+   | `1a nav: lever=0.0% …` | the Helm throttle is closed: every key is a centred stick. Press +10% on the console, or `/voidcraftdev helm <ship> throttle 100`. |
+   | `1a nav: … autopilot=GOTO/NO_THRUST` or `…/TARGET_LOST` | the autopilot is engaged but cannot fly: the lever is closed, or the Helm target can no longer be navigated by and she is holding. |
+   | `1a nav: … power=E2 …` | the pilot gave her engines two pips: the stick, and the autopilot's, push at half the lever. Press Balance on the Helm's FLIGHT page. |
    | `2 demand: …F=(0,0,0)` with a nonzero stick | `FlightController` produced nothing; the gains are zeroed. |
    | `3 allocation: outcome=INFEASIBLE` | every one of the six translation axes and both yaw directions has an actuator that can push it, so this is no longer a rig-geometry limitation by default. Check `feasible=` first — `0` or a low count is `POWER_STARVED`, the row below. A demand this rig should answer showing `INFEASIBLE` with `feasible=12` is the ill-conditioned case the fixture-rig section above documents: real on the specific hull whose centre of mass sits on a cell boundary, and bounded — well under a hundredth of the demanded force or torque. At full deflection every translation direction still converges exactly; yaw on that same hull does not, because a lateral thruster's own torque shares yaw's axis (see `DevFixtureRig#registerLateralMember`) and the solve can spend part of the sweep cap chasing that overlap without fully resolving it — see `DevFixtureSixAxisTest#yawOnTheBoundaryHullIsBoundedNotExact` for the measured numbers. |
    | `3 allocation: … excluded=` with `POWER_STARVED` | the trunk is not reaching the thrusters; `inspect power`. |

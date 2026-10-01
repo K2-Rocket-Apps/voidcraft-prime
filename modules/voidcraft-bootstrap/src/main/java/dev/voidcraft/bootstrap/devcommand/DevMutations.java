@@ -18,9 +18,12 @@ import dev.voidcraft.model.damage.DamageOrigin;
 import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.DamageRequest;
 import dev.voidcraft.model.helm.AssistFlags;
+import dev.voidcraft.model.helm.AutopilotOrder;
+import dev.voidcraft.model.helm.AutopilotTarget;
 import dev.voidcraft.model.helm.ControlToken;
 import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.helm.HelmResult;
+import dev.voidcraft.model.helm.HelmThrottle;
 import dev.voidcraft.model.power.PowerFault;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.power.PowerResult;
@@ -37,6 +40,7 @@ import dev.voidcraft.model.shield.ShieldRegionState;
 import dev.voidcraft.model.shield.ShieldResult;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Locale;
 import java.util.Optional;
@@ -346,10 +350,7 @@ final class DevMutations {
         Optional<ControlToken> held = ctx.helmCommands().tokenOf(ship.ship());
         boolean granted = false;
         if (held.isEmpty() || !held.get().holder().equals(actor)) {
-            // A grant clears whatever stick the previous holder was flying, which is the same
-            // thing a station takeover does, so it is said out loud rather than done quietly.
-            HelmResult<ControlToken> grant = ctx.helmCommands().grant(
-                    HelmCommandOrigin.SERVER, ship, actor, DEV_LEASE_ID, now);
+            HelmResult<ControlToken> grant = takeStick(ctx, ship, actor, now);
             if (!grant.isAvailable()) {
                 return "refused, " + grant.fault().orElseThrow().code();
             }
@@ -369,6 +370,122 @@ final class DevMutations {
                 + (granted ? " (took the stick with a server grant)" : "")
                 + "; the stick is held until another maneuver replaces it. This bypasses the"
                 + " station lease a console would hold — see 'inspect flight' for what it does.";
+    }
+
+    /**
+     * A server-origin grant of the Helm token to the developer. A grant clears whatever stick the
+     * previous holder was flying and releases any autopilot it had engaged, which is the same thing
+     * a station takeover does, so every caller says so out loud rather than doing it quietly.
+     */
+    private static HelmResult<ControlToken> takeStick(
+            DevCommandContext ctx, ShipHandle ship, ActorKey actor, TickStamp now) {
+        return ctx.helmCommands().grant(HelmCommandOrigin.SERVER, ship, actor, DEV_LEASE_ID, now);
+    }
+
+    /** The token the developer holds, taking it with a server grant when someone else holds it. */
+    private static HelmResult<ControlToken> developerToken(
+            DevCommandContext ctx, ShipHandle ship, ActorKey actor, TickStamp now) {
+        Optional<ControlToken> held = ctx.helmCommands().tokenOf(ship.ship());
+        if (held.isPresent() && held.get().holder().equals(actor)) {
+            return HelmResult.of(held.get());
+        }
+        return takeStick(ctx, ship, actor, now);
+    }
+
+    /**
+     * Sets the Helm throttle lever (Issue #283), with the same server-origin grant
+     * {@link #helmManeuver} uses and bypassing the same station lease and nothing else: the lever is
+     * {@code HelmSystem}'s own, and {@code FlightController} scales the stick by it exactly as it
+     * does for a console's {@code helm.set_throttle}.
+     *
+     * @param ctx the dev context
+     * @param ship the incarnation
+     * @param actor the invoking operator
+     * @param percent the lever's position, 0 to 100
+     * @return what happened
+     */
+    static String helmThrottle(DevCommandContext ctx, ShipHandle ship, ActorKey actor, int percent) {
+        if (percent < 0 || percent > 100) {
+            throw new DevCommandException("throttle is a percentage from 0 to 100, got " + percent);
+        }
+        TickStamp now = ctx.tick();
+        HelmResult<ControlToken> token = developerToken(ctx, ship, actor, now);
+        if (!token.isAvailable()) {
+            return "refused, " + token.fault().orElseThrow().code();
+        }
+        HelmResult<HelmThrottle> set = ctx.helmCommands().setThrottle(
+                HelmCommandOrigin.SERVER, ship, actor, token.orElseThrow().id(),
+                new HelmThrottle(percent * 10), now);
+        if (!set.isAvailable()) {
+            return "refused, " + set.fault().orElseThrow().code();
+        }
+        return "ok, throttle " + percent + "% on " + ship.ship()
+                + "; every maneuver's stick is scaled by it, weight support is not. This bypasses the"
+                + " station lease a console would hold.";
+    }
+
+    /**
+     * Engages or releases the autopilot (Issue #283), with the same server-origin grant and lease
+     * bypass as {@link #helmManeuver}. The autopilot then moves the stick through the production
+     * flight controller, allocator and P10, exactly as a console's {@code nav.set_autopilot} does.
+     *
+     * <p>{@code approach} and {@code follow} need a navigation target, and a server grant has no
+     * seat and so no sensor picture of its own. They use the target a crew member seated at this
+     * ship's Helm console has selected with <i>Next contact</i> — the same selection, belief and
+     * disclosure a console's own Approach key would use — and are refused when nobody has.
+     *
+     * @param ctx the dev context
+     * @param ship the incarnation
+     * @param actor the invoking operator
+     * @param mode off, hold, goto, approach or follow
+     * @param waypoint the world waypoint, for goto only
+     * @return what happened
+     */
+    static String helmAutopilot(
+            DevCommandContext ctx, ShipHandle ship, ActorKey actor, String mode, Optional<WorldPoint> waypoint) {
+        AutopilotOrder order;
+        try {
+            order = switch (mode.toLowerCase(Locale.ROOT)) {
+                case "off" -> AutopilotOrder.OFF;
+                case "hold" -> AutopilotOrder.HOLD;
+                case "cruise" -> AutopilotOrder.CRUISE;
+                case "goto" -> AutopilotOrder.goTo(waypoint.orElseThrow(
+                        () -> new DevCommandException("goto needs a waypoint: goto <x> <y> <z>")));
+                case "approach" -> AutopilotOrder.approach(
+                        AutopilotOrder.DEFAULT_STANDOFF_METRES);
+                case "follow" -> AutopilotOrder.follow(
+                        AutopilotOrder.DEFAULT_STANDOFF_METRES);
+                default -> throw new DevCommandException(
+                        "unknown autopilot mode '" + mode + "'; expected off, hold, goto, approach, follow or cruise");
+            };
+        } catch (IllegalArgumentException outside) {
+            throw new DevCommandException("refused: " + outside.getMessage());
+        }
+        Optional<AutopilotTarget> target = Optional.empty();
+        if (order.mode().needsTarget()) {
+            target = ctx.navigation().flatMap(navigation -> navigation.selectedAboard(
+                    ship.ship(), StationRoles.HELM));
+            if (target.isEmpty()) {
+                return "refused, no Helm seat aboard " + ship.ship() + " has a navigable contact selected;"
+                        + " sit at her Helm console and press NEXT CONTACT first";
+            }
+        }
+        TickStamp now = ctx.tick();
+        HelmResult<ControlToken> token = developerToken(ctx, ship, actor, now);
+        if (!token.isAvailable()) {
+            return "refused, " + token.fault().orElseThrow().code();
+        }
+        HelmResult<AutopilotOrder> ordered = ctx.helmCommands().orderAutopilot(
+                HelmCommandOrigin.SERVER, ship, actor, token.orElseThrow().id(), order, target, now);
+        if (!ordered.isAvailable()) {
+            return "refused, " + ordered.fault().orElseThrow().code();
+        }
+        return "ok, autopilot " + order.mode() + " on " + ship.ship()
+                + order.waypoint().map(point -> String.format(Locale.ROOT, " to (%.1f, %.1f, %.1f)",
+                        point.x(), point.y(), point.z())).orElse("")
+                + target.map(chosen -> " on contact #" + chosen.contact().value()).orElse("")
+                + "; any maneuver releases it. This bypasses the station lease a console would hold —"
+                + " see 'inspect flight' line 1a for what it is doing.";
     }
 
     /**

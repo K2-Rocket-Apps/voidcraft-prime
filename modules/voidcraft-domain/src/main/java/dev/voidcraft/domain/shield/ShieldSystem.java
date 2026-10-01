@@ -244,7 +244,8 @@ public final class ShieldSystem
      * <p>Unlike {@link #resolve}, this accepts the interaction's origin as well as its damaging
      * point. The model boundary decides whether the segment actually entered the envelope and,
      * when it did, returns the exact face-entry classification. A missing bank or an origin inside
-     * the envelope is an ordinary no-intercept answer, not a shield fault.</p>
+     * the field (inside both its bubble and its box, {@link ShieldBoundary}) is an ordinary
+     * no-intercept answer, not a shield fault.</p>
      *
      * @param ship target incarnation
      * @param expectedFrameVersion frame used to author the interaction

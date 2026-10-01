@@ -50,6 +50,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `scripts/client-smoke.sh` | development client starts under Xvfb without errors |
   | `scripts/torpedo-cascade-smoke.sh` | a real torpedo, fired through the Tactical station pipeline on four dedicated-server boots, breaches Issue #31's hull, isolates its forward power run, closes its blast door, and survives restarts — including one mid-cascade — with nothing lost or repeated ([ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md)) |
   | `scripts/gate-failure-experiments.sh` | every gate above still fails on a seeded defect |
+  | `./gradlew capitalScenarioTest` | not part of `build`: the `@Tag("capital")` in-process tests with a 4 GB heap — the million-block USS Cosco built, fitted and boarded through `scenario sandbox ship cosco` ([`docs/uss-cosco.md`](docs/uss-cosco.md)) |
 
   [`CONTRIBUTING.md`](CONTRIBUTING.md) documents each of these, the dependency-update flow, and troubleshooting. Never pass `--write-locks`, `--refresh-dependencies`, or `--write-verification-metadata` outside the deliberate update flow: those flags rewrite the state the gates exist to protect.
 - **Independent review by a separate agent context is the review bar, and it is
@@ -117,6 +118,27 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   is what that smoke flies with: it takes the stick with a server-origin grant, bypassing
   the station lease a console would hold and nothing else, because a headless server has no
   player to stand at a console block.
+- `/voidcraftdev helm <ship> throttle <0-100>` and `/voidcraftdev helm <ship> autopilot
+  <off|hold|cruise|goto x y z|approach|follow>` drive Issue #283's throttle lever and autopilot with the
+  same server grant; `approach`/`follow` use the target a seat at the ship's Helm console selected.
+  `inspect flight` line `1a nav:` (and `inspect helm`) reports the lever and what the autopilot is
+  doing and why it last let go. Players use `/helm goto x y z` and `/helm autopilot …` from a seated
+  Helm console instead — not a dev command, lease-checked. See
+  [`docs/helm-console.md`](docs/helm-console.md), [`docs/dev-commands.md`](docs/dev-commands.md) and
+  [ADR-0077](docs/decisions/0077-helm-throttle-autopilot-and-navigation-target.md);
+  `EndeavourAutopilotTest` is the in-process flight to a waypoint. A course the autopilot is flying
+  when its pilot closes the console or logs out is flown on by `CourseKeeper`'s server seat until the
+  crew take the Helm back or the autopilot lets go; `inspect helm` reads `helm course kept …`
+  ([ADR-0091](docs/decisions/0091-helm-courses-that-outlive-their-pilot.md),
+  `CourseKeeperIntegrationTest`); an APPROACH or FOLLOW handed back is re-aimed at the crew seat's own
+  contact. The Helm's FLIGHT page also divides her power between engines, shields and weapons in twelve
+  pips (`helm.set_power_distribution`); `1a nav:` ends `power=E4 S4 W4`
+  ([ADR-0098](docs/decisions/0098-helm-power-distribution-and-courses-handed-back.md)).
+  The Helm's flight view (V, or the VIEW tab) puts the panel away for a chase camera, a flight strip and a
+  heading-up navigation plot, and flies her from the keyboard
+  ([ADR-0099](docs/decisions/0099-helm-flight-view.md), `HelmFlightHudTest`).
+  `verification/helm-course/capture.sh` clicks out of every kind of course, clicks the pips, and flies from the
+  flight view, in a real client.
 - `scripts/block-built-flight-smoke.sh` is the same chain for a hull nobody installed a fixture on.
   It assembles a real Valkyrien Skies ship, asserts the hull has **no** actuators, places
   `voidcraft:thruster` and `voidcraft:main_engine` blocks in the ship's own shipyard region with
@@ -159,6 +181,30 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1` for `scripts/gate-failure-experiments.sh` to prove it fails on
   a seeded defect. See [`docs/dev-commands.md`](docs/dev-commands.md) ("Firing at a hull on a live
   server") and [ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md).
+- `/voidcraftdev tractor <ship> <emitter> <hold|pull|push|release|tow|dock> [boresight|designated]`
+  (and `... strength <permille>`, `... length <metres>`) commands a tractor emitter through the same
+  Tactical station pipeline and server seat as `fire`; `/voidcraftdev inspect tractor <ship>` (permissioned, like `inspect
+  lock`) shows each emitter's link, strain, power, heat and last fault by name, and `inspect flight`'s
+  line **4b** is the tractor wrench folded into that ship's one actuator frame.
+  `scripts/block-built-tractor-smoke.sh` places an emitter on one of two hand-built hulls and
+  asserts the boresight latch and equal and opposite 4b lines. See
+  [`docs/tractor-beams.md`](docs/tractor-beams.md), [`docs/dev-commands.md`](docs/dev-commands.md)
+  ("Towing with a tractor beam") and
+  [ADR-0072](docs/decisions/0072-tractor-beam-simulation.md). `/voidcraftdev scenario tow` plays a
+  shield refusal, an overstrain and a whole tow (HOLD, PULL, a Helm burn, PUSH) through the Tactical
+  keys; `TractorScenarioIntegrationTest` runs it in process (1.0, 0.25x and a restart) and
+  `scripts/combat-scenarios-live.sh tow` is its live run — see
+  [`docs/quick-combat-scenarios.md`](docs/quick-combat-scenarios.md) ("Tow").
+  `verification/tow-tour/capture.sh` films the same scenario from a real client whose camera follows
+  each beat, and asserts the reel-in, tow and push from where the client draws the hulls. It passed
+  live on 2026-09-28 (21/21).
+  Issue #289 ([ADR-0081](docs/decisions/0081-tractor-classes-tow-and-dock.md)) adds light and capital
+  emitters, TOW (a one-sided tether at the crew's tow length) and DOCK (to a hangar bay's dock cell,
+  which `HangarService` names), and `/voidcraftdev scenario capture`. In it the Endeavour's capital beam
+  catches a running corvette, she turns round and carries it off on a 60 m tether, and the Tender's bay
+  beam docks and recovers her shuttle. `CaptureScenarioIntegrationTest` runs it in process (1.0, 0.25x and
+  a restart). It has not been run live yet; its chat beats are listed in
+  [`docs/quick-combat-scenarios.md`](docs/quick-combat-scenarios.md) ("Capture").
 - `scripts/combat-scenario-smoke.sh` fights Issue #171's whole two-ship engagement on one dedicated
   server with one real development client under Xvfb, and records it to video. The player is put
   aboard with `/tp`. The client then flies the Helm and locks, fires and launches from the Tactical
@@ -187,6 +233,30 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `scripts/combat-scenarios-live.sh <name> [--stop-restart]` is its live check against a real
   dedicated server and client; the in-process half is `DogfightScenarioIntegrationTest` and its two
   siblings, which run on every build.
+- `/voidcraftdev ship spawn <endeavour|drone> [x y z]` builds a whole Endeavour (or the target drone)
+  beside the player without starting, stopping or touching a running scenario or any ship it holds;
+  `ship spawned` lists them and `ship despawn <number|all>` takes one away with its pad and chunks.
+  `ShipSpawnService` runs each spawn as its own run from the sandbox's own build steps; see
+  [`docs/dev-commands.md`](docs/dev-commands.md) ("Spawning a ship beside you") and
+  `ShipSpawnServiceTest`.
+- `/voidcraftdev scenario sandbox ship cosco` builds the USS Cosco (Issue #279): the generated
+  million-block flagship — two bridges of seven consoles, eight airlocks the sandbox keeper minds, her
+  interior blast doors put on their automatic policy (shut, opening for whoever walks up to one) by a
+  scripted Damage Control crew that then stands down, and a target drone off her bow. Her plan (`CoscoHull`) is made on a daemon thread
+  and kept; everything else is the streamed build of ADR-0069. She is the picker's default; scripts and
+  harnesses that want the Endeavour name her (`ship endeavour`).
+  See [`docs/uss-cosco.md`](docs/uss-cosco.md) (her decks, systems, measured flight, what is missing and
+  the live-run commands) and [`docs/quick-combat-scenarios.md`](docs/quick-combat-scenarios.md);
+  `./gradlew capitalScenarioTest` is her in-process end-to-end run; `verification/uss-cosco/capture.sh`
+  is her real-client tour (picker, build time, exterior and interior frames, Tactical's Banks page, a
+  flight on every axis, the stop), which raises Valkyrien Skies' ship load distances for the run and
+  gives the client `-Xmx7G`. Its last run (2026-09-29, 38/47) passed everything but the flight checks after she came to rest outside the arena; see its README.
+  `scenario fleet ship cosco <1-8>` fights corvettes from her. Since
+  [ADR-0097](docs/decisions/0097-capital-fleet-arenas-hold-their-ground-and-their-ship.md) she is held still
+  while she is streamed in, and once every ship stands only their pads and pylons stay force-loaded;
+  `-Dvoidcraft.scenario.keepWholeArena=true` keeps the whole arena loaded instead. `verification/fleet-cosco/capture.sh`
+  (`FLEET_COSCO_COUNT=8`) is the live run: it times every setup step, counts every server tick by phase, and
+  records the server with JFR.
 - `/voidcraftdev scenario shield-stress` fires two beam gunboats' volleys into a shielded target's
   one-emitter starboard and two-emitter port faces for two minutes and reports every shot in the
   shield system's own numbers (absorbed energy, collapse, charge against capacity); the run fails if
@@ -215,6 +285,30 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   ("Firing feedback"), [`docs/damage-protection.md`](docs/damage-protection.md) and
   [ADR-0067](docs/decisions/0067-fire-result-channel.md); `BlockBuiltBlindFireIntegrationTest` is
   the in-process proof on two hand-built ships.
+- `/voidcraftdev engage <ship> on|off [hostile|all]` orders ADR-0087's ENGAGE ALL (the Tactical
+  console's key, button `108`): two server seats at the ship's own Tactical and Helm consoles designate,
+  lock, fire and fly the autopilot against every hostile her sensors hold, one after another, until none
+  is left, then hold station. Since ADR-0093 each press fires the mounts that do not bear on the target at
+  the other hostiles its seat holds (`AimMode.EVERY_HOSTILE`), and the Helm flies ORBIT, circling the
+  target, instead of FOLLOW. `/voidcraftdev inspect combat <ship>` shows its target, score, doctrine,
+  seats and decisions, or why it last stood down. See [`docs/dev-commands.md`](docs/dev-commands.md)
+  ("ENGAGE ALL from the console"), [`docs/tactical-console.md`](docs/tactical-console.md) and
+  [ADR-0087](docs/decisions/0087-engage-all-ship-automation.md); `EngageAllIntegrationTest` is the
+  in-process run; `EndeavourAutopilotTest.sheOrbitsTheDrone` is the ORBIT flight. Since ADR-0096 the
+  console's key orders weapons free (`all`), a target whose weapons her sensors no longer show is set aside
+  for one that still shows one, and her seats are server seats with no screen: nothing they know or are
+  answered reaches a player. Closing the console leaves it fighting, and opening the Helm or Tactical console
+  again watches it rather than standing it down; DISENGAGE, or any other control, takes it back. `verification/engage-console/capture.sh` presses the key from a real client and
+  counts what the console's screen draws, before and after.
+- `/voidcraftdev scenario hangar` builds the *Tender*, a carrier with a docked shuttle and a docked
+  escape pod, and registers her bays with `HangarService` (ADR-0076). A `voidcraft:hangar_console`
+  beside a bay launches, boards and recovers its craft; `/voidcraftdev hangar status|launch|board|recover|pod
+  <bay>` drives the same checks without a console. A docked craft is an inert shell of blocks in her
+  carrier, and a launch builds her as a new ship with the assembler item. `HangarSite` is how a
+  generator lane declares a bay. See [`docs/hangars-and-shuttles.md`](docs/hangars-and-shuttles.md) and
+  [ADR-0076](docs/decisions/0076-hangars-shuttles-and-escape-pods.md); `HangarServiceTest` is the
+  in-process proof. `verification/hangar-tour/capture.sh` is the real-client live check: it boards,
+  flies back and recovers the shuttle, and launches the pod. It passed live on 2026-09-28 (40/40).
 - `/voidcraftdev timescale <0.1-1.0>|reset` slows **Voidcraft's simulation, not the server**, for
   watching a fight: the whole P0–P10 pipeline runs only on the server ticks an integer accumulator
   admits, and the Voidcraft tick is the server tick minus the ticks skipped, so every cooldown,
@@ -309,12 +403,46 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   authoritative state
   ([`docs/ship-systems-display.md`](docs/ship-systems-display.md),
   [ADR-0061](docs/decisions/0061-whole-ship-systems-display-and-the-captains-feed.md)).
+  `verification/tractor-beam-vfx/` assembles two fixture plates and photographs the real tractor beam
+  renderer between them in every mode, band 3's flicker, each accessibility switch, at 120 m and
+  through a break's fade ([`docs/tractor-beams.md`](docs/tractor-beams.md),
+  [ADR-0073](docs/decisions/0073-tractor-beam-presentation.md)). It was run live on 2026-09-28, and all
+  16 shots were taken.
+  `verification/hangar-tour/` flies ADR-0076's whole hangar procedure in a real client: launch and
+  board, fly her back in by autopilot, walk out through her hatch, recover, relaunch, both refusals,
+  and the escape pod. It passed live on 2026-09-28 (40/40).
   Reach for one when an issue says its acceptance is judged from screenshots — and read what each one
   says it does *not* prove.
+- The combat HUD is compact by default: the contact plot and one line for each of four contacts, drawn
+  no larger than at GUI scale 2 ([ADR-0094](docs/decisions/0094-a-compact-combat-hud.md)). The **Combat
+  HUD** key (H) cycles COMPACT, FULL (the whole paged legend) and OFF. Scenario alert beats go to
+  `scenario status` and the server log, not chat (`ScenarioRun.quietBeat`).
+  `verification/hud-cleanup/capture.sh` photographs all three at 1920×1080 and GUI scale 4 in
+  `scenario fleet ship endeavour 3`, and checks that no alert reaches chat.
+- `-Dvoidcraft.viewscreen.pass=off` turns the main viewscreen's hull-camera pass off — every panel shows
+  its status field — so a frame-time problem can be put on the viewscreen or cleared of it by comparing two
+  runs. The pass runs at a bounded, adaptive rate (at most one a frame, 20 a second near, 8 beyond 16 m,
+  slowed only as far as keeps its passes under a tenth of the time, never below 2 a second, ADR-0092), and
+  its rate, mean, p50 and p95 are logged on `voidcraft/viewscreen`
+  at `DEBUG`, or `INFO` with `-Dvoidcraft.bridgeDiagnostics=true`. See
+  [`docs/viewscreen.md`](docs/viewscreen.md) ("Render budget") and
+  [ADR-0083](docs/decisions/0083-massive-main-viewscreens-and-a-bounded-hull-camera-pass.md).
 - The main viewscreen capture matrix and 0/1/2-target timing record live in
   [`verification/issue-215-main-viewscreen/`](verification/issue-215-main-viewscreen/README.md).
   It records the real hull-camera/panel states and exactly what a capture can and cannot establish;
   see [`docs/viewscreen.md`](docs/viewscreen.md) for operating limits.
+- `verification/issue-286-viewscreen/` is ADR-0078's real-client harness for the one-click external
+  views: it presses every key on the Endeavour's `voidcraft:viewscreen_console` and the Captain's Viewer
+  page in `scenario sandbox`, photographs the main viewscreen in the AFT and CHASE views and Tactical's
+  View while a lock is made (lock-on v2), and logs the viewer keys' label widths in the client's own font
+  and frame-time percentiles per view. Its "AUDIT strip" and "AUDIT view" lines check that the
+  header clears its badge and that the View's keys clear its read-out. It was last run live on
+  2026-09-28 and passed, with all 23 frames and the audits ok; see
+  [`docs/viewscreen.md`](docs/viewscreen.md) and
+  [ADR-0078](docs/decisions/0078-one-click-external-views-and-lock-on-overlay-v2.md). ADR-0083 (massive
+  screens, up to 48×27) added a `passes` line after every `frames` line (pass min/p50/p95 and rate), an
+  A/B frame with the pass off, and `AUDIT panel` lines (floods, framebuffer allocations and sizes); those
+  additions have not been run live yet.
 - `scripts/player-usability-live.sh` is the player-usability acceptance run: a real dedicated server
   and a real development client driven by `verification/player-usability/PlayerDriver.java.txt`
   (copied in for the run and removed afterwards), which acts only through a player's keys and
@@ -330,6 +458,34 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [`docs/quick-combat-scenarios.md`](docs/quick-combat-scenarios.md) and
   [`docs/helm-console.md`](docs/helm-console.md) ([ADR-0064](docs/decisions/0064-lift-engines-and-weight-support.md));
   the block orientation dialog in [`docs/orientation.md`](docs/orientation.md).
+- `verification/artificial-gravity/capture.sh` is ADR-0079's live check. It builds
+  `scenario sandbox` in a real development client, stands the player on the Endeavour's bridge,
+  and rolls, pitches and turns her with `/voidcraftdev helm`, filming the run with ffmpeg. It
+  asserts from the client's own `GRAVITYTOUR SAMPLE` lines that the player's feet stay on the deck
+  in her frame and that the camera stands on her deck. It then removes both gravity generators and
+  asserts the player is released. See [`docs/artificial-gravity.md`](docs/artificial-gravity.md).
+- `verification/cosco-program-tour/capture.sh` is the live check for the Cosco program's player-facing
+  pieces on the Endeavour. It opens the ship picker (ADR-0074) and rides a turbolift between two
+  `/setblock` pads and back (ADR-0075). It flies the Helm's throttle, NAV page and autopilot `goto`
+  (ADR-0077), then takes one more ride while she flies at speed, asserting the held rider lands on the
+  pad in her own frame (ADR-0079). Its README records the last run and one intermittent integrated-server
+  crash that is not yet explained.
+- `verification/tactical-banks/capture.sh` is the live check for the Tactical Banks page (ADR-0071). On
+  the Endeavour it sets powered phaser arrays into her hull with `/setblock`, steps the view selector
+  to Banks, and fires a bank along its facings. With the drone locked it fires everything bearing, a
+  torpedo salvo and one mount, then sets point defense off and on. Last, an array fires through her
+  own front wall and must be refused. It asserts each answer from the server's `voidcraft/fire-result`
+  salvo lines (run with `-Dvoidcraft.bridgeDiagnostics=true`) and from `inspect component`. See its
+  README; it passed live on 2026-09-29 (48/48).
+- `verification/cosco-lag/capture.sh` measures the client's frame times aboard the USS Cosco in a real
+  development client. It stands the player at the main bridge's turbolift, walks to the Tactical console
+  with the movement keys, flies her from the bridge and from a corridor, and logs `FRAMES` percentiles and
+  every 100 ms `HITCH` per phase. It also records a Java Flight Recording of the client, taken with
+  `-XX:+DebugNonSafepoints` so inlined frames are attributed correctly. `jfr-summary.py` slices that
+  recording to a phase's window. `verification/ticker-audit/` counts what the client and server levels'
+  block-entity ticker lists hold. See
+  [ADR-0085](docs/decisions/0085-client-frame-cost-aboard-capital-hulls.md), which records what they found
+  (Valkyrien Skies' per-ship particle pass, her chests, the hull-camera pass), and the fair before/after.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.

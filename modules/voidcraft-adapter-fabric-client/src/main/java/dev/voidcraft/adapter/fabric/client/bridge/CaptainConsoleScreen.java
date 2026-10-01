@@ -5,6 +5,7 @@ import dev.voidcraft.adapter.fabric.bridge.CaptainConsoleMenu;
 import dev.voidcraft.adapter.fabric.client.alert.ShipAlertClientState;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.systems.ShipSystemsClientState;
+import dev.voidcraft.adapter.fabric.client.viewscreen.ViewerControlPanel;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.AlertPalette;
@@ -14,6 +15,7 @@ import dev.voidcraft.client.bridge.ConsoleTypography;
 import dev.voidcraft.client.bridge.ShieldImpactPalette;
 import dev.voidcraft.client.schematic.DisplayTransition;
 import dev.voidcraft.client.schematic.ShieldCardLayout;
+import dev.voidcraft.client.schematic.StageFooter;
 import dev.voidcraft.client.schematic.SystemsDisplayCallouts;
 import dev.voidcraft.client.schematic.SystemsDisplayChanges;
 import dev.voidcraft.client.schematic.SystemsDisplayChips;
@@ -25,9 +27,11 @@ import dev.voidcraft.client.schematic.SystemsDisplayPresentation.BarRow;
 import dev.voidcraft.client.schematic.SystemsDisplayPresentation.Row;
 import dev.voidcraft.client.schematic.SystemsDisplayPresentation.Section;
 import dev.voidcraft.client.schematic.SystemsDisplayPresentation.TextRow;
+import dev.voidcraft.client.schematic.hologram.HullDecks;
 import dev.voidcraft.client.sensor.ContactPlot;
 import dev.voidcraft.client.sensor.ContactPlotLayout;
 import dev.voidcraft.client.sensor.ScienceHudPresentation;
+import dev.voidcraft.client.viewscreen.ViewerKeys;
 import dev.voidcraft.contract.alert.ShipAlertProjection;
 import dev.voidcraft.contract.bridge.BridgeAlertProjection;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
@@ -69,8 +73,13 @@ import org.lwjgl.glfw.GLFW;
  * shape is the blocks the client already holds for the ship it stands in. When the feed has not
  * arrived, the display says so rather than drawing a healthy ship.
  *
- * <p>Read-only: it issues no command. Drag the hologram to turn and tip it, scroll to zoom, click a
+ * <p>It issues no ship-system command. Drag the hologram to turn and tip it, scroll to zoom, click a
  * tab or a chip or press 1 to 7 to change mode, and the arrow keys step through the modes.
+ *
+ * <p><b>The Viewer page</b> (the tab after the modes, or {@code 8}/{@code V}) is the main viewer's
+ * controls (ADR-0078 D8): the same {@link ViewerControlPanel} the viewscreen console uses, so the Captain
+ * can put the bow, the stern, a side, up, down or the chase view on every screen aboard in one click. Its
+ * presses go to the server under the Captain seat's own lease, like any console's.
  */
 public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainConsoleMenu> {
 
@@ -110,6 +119,14 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
 
     private final ConsoleAlertStrip alertStrip = new ConsoleAlertStrip();
     private final ShipSchematicView schematic = new ShipSchematicView();
+    /** The main viewer's controls, on the Viewer page (ADR-0078 D8). */
+    private final ViewerControlPanel viewer = new ViewerControlPanel(true);
+    /** Whether the Viewer page was last open, kept for as long as the client runs, as the mode is. */
+    private static boolean lastViewerPage;
+    private boolean viewerPage = lastViewerPage;
+    /** Whether the interior cutaway was last open, and at which deck (lowest 0), kept as the mode is. */
+    private static boolean lastCutaway;
+    private static int lastCutDeck = -1;
     private final DisplayTransition view = new DisplayTransition(lastMode, 0.75);
     private final long openedNanos = System.nanoTime();
     private long lastFrameNanos = openedNanos;
@@ -142,6 +159,33 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         // Not centred: the panel leaves room under itself for the ship-alert strip.
         this.leftPos = layout.panel().x();
         this.topPos = layout.panel().y();
+        Rect page = dev.voidcraft.client.viewscreen.ViewerPanelLayout.pageArea(layout.viewport());
+        viewer.layout(page.x(), page.y(), page.width(), page.height());
+    }
+
+    /** @return whether the Viewer page is showing */
+    public boolean viewerPage() {
+        return viewerPage;
+    }
+
+    /**
+     * Shows or hides the Viewer page.
+     *
+     * @param show whether to show it
+     */
+    public void setViewerPage(boolean show) {
+        viewerPage = show;
+        lastViewerPage = show;
+    }
+
+    private Optional<dev.voidcraft.model.viewscreen.ViewerStatus> viewerStatus() {
+        return ViewerControlPanel.statusOf(menu::status);
+    }
+
+    private void send(int buttonId) {
+        if (minecraft != null && minecraft.gameMode != null) {
+            minecraft.gameMode.handleInventoryButtonClick(menu.containerId, buttonId);
+        }
     }
 
     @Override
@@ -169,6 +213,11 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         ShieldColour colour = systems.map(ShipSystemsProjection::shieldColour).orElse(ShieldColour.DEFAULT);
         int bubbleRgb = ShieldImpactPalette.bubbleRgb(accessibility, colour) & 0xFFFFFF;
         drawTitleBar(graphics, alerts.isPresent(), shipAlert, bubbleRgb, accessibility);
+        if (viewerPage) {
+            viewer.render(graphics, font, mouseX, mouseY, viewerStatus(), ship, accessibility);
+            drawTabs(graphics, mouseX, mouseY, bubbleRgb);
+            return;
+        }
 
         if (ship.isEmpty()) {
             schematic.clear();
@@ -195,14 +244,16 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         Optional<Integer> contactCount = report.map(ignored -> drawable(plot));
 
         refreshCallouts(systems);
+        int cutDeck = cutDeck();
+        Footer footer = footer(cutDeck);
         ShipSchematicView.Scene scene = new ShipSchematicView.Scene(systems, shown, bubbleRgb, contacts, seconds, view,
-                accessibility, callouts);
+                accessibility, callouts, cutDeck, footer.placed().top());
         boolean drawn = schematic.draw(graphics, minecraft, shipId, layout.viewport(), layout.stage(), scene);
         if (!drawn) {
             centred(graphics, Component.translatable("voidcraft.systems.no_model"),
                     ConsolePalette.stateArgb(ConsoleState.DISABLED, accessibility));
         } else {
-            drawHullNote(graphics);
+            drawFooter(graphics, footer);
         }
 
         chips = systems.map(projection -> SystemsDisplayChips.of(projection, shown, contactCount)).orElse(List.of());
@@ -217,7 +268,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
         alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
-        if (inHologram(mouseX, mouseY)) {
+        if (!viewerPage && inHologram(mouseX, mouseY)) {
             schematic.hoverAt(mouseX, mouseY)
                     .ifPresent(lines -> graphics.renderComponentTooltip(font, lines, mouseX, mouseY));
         }
@@ -225,7 +276,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (inHologram(mouseX, mouseY)) {
+        if (!viewerPage && inHologram(mouseX, mouseY)) {
             view.drag(-dragX * 0.012, dragY * 0.012);
             return true;
         }
@@ -234,7 +285,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
-        if (inHologram(mouseX, mouseY)) {
+        if (!viewerPage && inHologram(mouseX, mouseY)) {
             view.zoom(Math.pow(1.12, delta));
             return true;
         }
@@ -243,11 +294,21 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (layout.viewerTab().contains(mouseX, mouseY)) {
+            setViewerPage(true);
+            return true;
+        }
         for (int index = 0; index < layout.tabs().size(); index++) {
             if (layout.tabs().get(index).contains(mouseX, mouseY)) {
                 select(SystemsDisplayMode.values()[index]);
                 return true;
             }
+        }
+        if (viewerPage) {
+            if (button == 0 && viewer.mouseClicked(mouseX, mouseY, viewerStatus(), this::send)) {
+                return true;
+            }
+            return super.mouseClicked(mouseX, mouseY, button);
         }
         if (!chips.isEmpty()) {
             for (int index = 0; index < layout.chips().size() && index < chips.size(); index++) {
@@ -264,6 +325,26 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == GLFW.GLFW_KEY_V || keyCode == GLFW.GLFW_KEY_1 + SystemsDisplayMode.values().length) {
+            setViewerPage(!viewerPage);
+            return true;
+        }
+        if (viewerPage) {
+            if (keyCode == GLFW.GLFW_KEY_RIGHT || keyCode == GLFW.GLFW_KEY_LEFT) {
+                setViewerPage(false);
+                return true;
+            }
+            if (keyCode == GLFW.GLFW_KEY_KP_ADD) {
+                return viewer.charTyped('+', viewerStatus(), this::send);
+            }
+            if (keyCode == GLFW.GLFW_KEY_KP_SUBTRACT) {
+                return viewer.charTyped('-', viewerStatus(), this::send);
+            }
+            return super.keyPressed(keyCode, scanCode, modifiers);
+        }
+        if (cutawayKey(keyCode)) {
+            return true;
+        }
         int count = SystemsDisplayMode.values().length;
         if (keyCode >= GLFW.GLFW_KEY_1 && keyCode < GLFW.GLFW_KEY_1 + count) {
             select(SystemsDisplayMode.values()[keyCode - GLFW.GLFW_KEY_1]);
@@ -276,7 +357,24 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
+    @Override
+    public void removed() {
+        // The view's own overlay buffers go with the screen; the ship's hologram is kept for the next
+        // time the console is opened, and released on a disconnect or for another ship.
+        schematic.close();
+        super.removed();
+    }
+
+    @Override
+    public boolean charTyped(char character, int modifiers) {
+        if (viewerPage && viewer.charTyped(character, viewerStatus(), this::send)) {
+            return true;
+        }
+        return super.charTyped(character, modifiers);
+    }
+
     private void select(SystemsDisplayMode mode) {
+        setViewerPage(false);
         view.select(mode);
         lastMode = mode;
     }
@@ -324,8 +422,10 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
     private void drawTitleBar(GuiGraphics graphics, boolean hasAlerts, int shipAlert, int bubbleRgb,
             AccessibilityConfig accessibility) {
         Rect bar = layout.titleBar();
-        int accent = 0xFF000000 | accentOf(view.mode(), bubbleRgb);
-        Component mode = Component.translatable(view.mode().key());
+        int accent = viewerPage ? 0xFF40C8E0 : 0xFF000000 | accentOf(view.mode(), bubbleRgb);
+        Component mode = viewerPage
+                ? Component.translatable(ViewerKeys.CAPTAIN_TAB)
+                : Component.translatable(view.mode().key());
         int modeWidth = (int) Math.ceil(font.width(mode) * 1.25);
         int modeLeft = bar.x() + (bar.width() - modeWidth) / 2;
         Component title = Component.translatable("voidcraft.systems.title");
@@ -391,6 +491,10 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
                     rect.x() + 6, rect.y() + 3, DIM_TEXT, false);
             Component value = TacticalConsolePanel.componentOf(chip.value());
             float scale = rect.height() >= 30 && font.width(value) * 1.5f <= textWidth ? 1.5f : 1.0f;
+            if (scale == 1.0f) {
+                // Cut to the room beside the gauge, as the label is: an unfitted figure ran under the ring.
+                value = ShipSchematicView.fit(font, value, textWidth);
+            }
             graphics.pose().pushPose();
             graphics.pose().translate(rect.x() + 6, rect.y() + 12, 0.0f);
             graphics.pose().scale(scale, scale, 1.0f);
@@ -454,8 +558,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
             ShieldCardLayout fit = ShieldCardLayout.plan(card.bottom() - 4 - y, width, projection.shields().size());
             barRow = fit.rowHeight();
             if (fit.rosetteRadius() > 0) {
-                y = rosette(graphics, projection, shown, card.x() + card.width() / 2, y, fit.rosetteRadius(), bubbleRgb,
-                        accessibility);
+                y = rosette(graphics, projection, shown, x, width, y, fit.rosetteRadius(), bubbleRgb, accessibility);
             }
         }
         List<Section> sections = sectionsOf(projection, shown, contacts);
@@ -469,8 +572,9 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
      * The shields in plan, bow up, as the hologram's own plan draws them: an arc for each side face in
      * its charge and colour round a hull outline, and the dorsal and ventral faces as the inner rings.
      */
-    private int rosette(GuiGraphics graphics, ShipSystemsProjection projection, int[] shown, int cx, int top,
-            int radius, int bubbleRgb, AccessibilityConfig accessibility) {
+    private int rosette(GuiGraphics graphics, ShipSystemsProjection projection, int[] shown, int left, int width,
+            int top, int radius, int bubbleRgb, AccessibilityConfig accessibility) {
+        int cx = left + width / 2;
         int cy = top + radius + 4;
         Matrix4f pose = graphics.pose().last().pose();
         HoloDraw.normal();
@@ -507,8 +611,13 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         HoloDraw.restore();
         // The dorsal and ventral faces are the inner rings; a plan cannot place them by bearing, so it
         // names them and their charge under the plan, where the side faces' arcs cannot be confused
-        // with them.
+        // with them: dorsal at the card's left, ventral at its right. Hung from the plan's own edges they
+        // met in the middle, and on a small plan printed over each other.
         int labelY = cy + radius + 6;
+        Component dorsal = null;
+        Component ventral = null;
+        int dorsalColour = 0;
+        int ventralColour = 0;
         for (int index = 0; index < projection.shields().size(); index++) {
             SystemsShieldFace face = projection.shields().get(index);
             if (face.region() != ShieldRegion.DORSAL && face.region() != ShieldRegion.VENTRAL) {
@@ -518,10 +627,25 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
             Component label = Component.translatable(face.region() == ShieldRegion.DORSAL
                     ? "voidcraft.systems.rosette.dorsal" : "voidcraft.systems.rosette.ventral",
                     face.holding() ? charge / 10 : 0);
-            int labelX = face.region() == ShieldRegion.DORSAL ? cx - radius - 4 : cx + radius + 4 - font.width(label);
-            graphics.drawString(font, label, labelX, labelY, faceColour(face, charge, bubbleRgb, accessibility), false);
+            int colour = faceColour(face, charge, bubbleRgb, accessibility);
+            if (face.region() == ShieldRegion.DORSAL) {
+                dorsal = label;
+                dorsalColour = colour;
+            } else {
+                ventral = label;
+                ventralColour = colour;
+            }
         }
-        return labelY + 10;
+        ShieldCardLayout.Labels labels = ShieldCardLayout.labels(left, width, dorsal == null ? 0 : font.width(dorsal),
+                ventral == null ? 0 : font.width(ventral));
+        if (dorsal != null) {
+            graphics.drawString(font, dorsal, labels.dorsalX(), labelY, dorsalColour, false);
+        }
+        if (ventral != null) {
+            graphics.drawString(font, ventral, labels.ventralX(), labelY + labels.ventralRow() * 10, ventralColour,
+                    false);
+        }
+        return labelY + 10 * (1 + labels.ventralRow());
     }
 
     private static int faceColour(SystemsShieldFace face, int charge, int bubbleRgb,
@@ -610,7 +734,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
                 continue;
             }
             SystemsDisplayMode mode = modes[index];
-            boolean active = mode == view.mode();
+            boolean active = !viewerPage && mode == view.mode();
             boolean hover = tab.contains(mouseX, mouseY);
             int accent = 0xFF000000 | accentOf(mode, bubbleRgb);
             graphics.fill(tab.x(), tab.y(), tab.right(), tab.bottom(),
@@ -626,6 +750,10 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
             graphics.drawString(font, name, textX + font.width(number) + 4, textY,
                     active ? ConsolePalette.TEXT_PRIMARY : hover ? ConsolePalette.TEXT_PRIMARY : DIM_TEXT, false);
         }
+        drawViewerTab(graphics, mouseX, mouseY);
+        if (viewerPage) {
+            return;
+        }
         // The underline slides from the tab it was under to the tab chosen.
         double at = view.tabPosition();
         int from = (int) Math.floor(Math.max(0, Math.min(tabs.size() - 1, at)));
@@ -639,26 +767,116 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         graphics.fill(left, a.bottom() - 2, right, a.bottom(), accent);
     }
 
-    private void drawHullNote(GuiGraphics graphics) {
+    /** The Viewer page's tab, after the modes': the main viewer's controls (ADR-0078 D8). */
+    private void drawViewerTab(GuiGraphics graphics, int mouseX, int mouseY) {
+        Rect tab = layout.viewerTab();
+        if (tab.width() <= 0 || tab.height() <= 0) {
+            return;
+        }
+        boolean hover = tab.contains(mouseX, mouseY);
+        int accent = 0xFF40C8E0;
+        graphics.fill(tab.x(), tab.y(), tab.right(), tab.bottom(),
+                viewerPage ? HoloDraw.fade(accent, 0.22) : hover ? 0x30FFFFFF : 0x2A7890A8);
+        graphics.fill(tab.x(), tab.bottom() - (viewerPage ? 2 : 1), tab.right(), tab.bottom(),
+                viewerPage ? accent : HoloDraw.fade(accent, 0.35));
+        // Numbered after the modes, as its key is: 8 with seven modes.
+        Component number = Component.literal(String.valueOf(SystemsDisplayMode.values().length + 1));
+        Component name = ShipSchematicView.fit(font, Component.translatable(ViewerKeys.CAPTAIN_TAB),
+                Math.max(0, tab.width() - font.width(number) - 8));
+        int textWidth = font.width(number) + 4 + font.width(name);
+        int textX = tab.x() + Math.max(1, (tab.width() - textWidth) / 2);
+        int textY = tab.y() + (tab.height() - 8) / 2;
+        graphics.drawString(font, number, textX, textY, viewerPage ? accent : DIM_TEXT, false);
+        graphics.drawString(font, name, textX + font.width(number) + 4, textY,
+                viewerPage || hover ? ConsolePalette.TEXT_PRIMARY : DIM_TEXT, false);
+    }
+
+    /**
+     * The words along the bottom of the stage and where they go.
+     *
+     * @param note the hull's status note, or null
+     * @param deck the cutaway's deck line, or null
+     * @param hint the controls hint, or null when it is not shown
+     * @param placed where each goes
+     */
+    private record Footer(Component note, Component deck, Component hint, StageFooter placed) {
+    }
+
+    /**
+     * Lays out the hull's status note, the cutaway's deck and the controls hint, each on a row of its own
+     * unless two fit side by side: they used to share one row, and on a narrow stage the note and the hint
+     * were printed over each other.
+     */
+    private Footer footer(int cutDeck) {
         Component note = switch (schematic.status()) {
             case READY -> null;
             case SCANNING -> Component.translatable("voidcraft.systems.hull_scanning");
             case COARSE -> Component.translatable("voidcraft.systems.hull_coarse", schematic.cellSize());
             case TOO_LARGE -> Component.translatable("voidcraft.systems.hull_too_large");
         };
-        Rect stage = layout.stage();
-        Component hint = Component.translatable("voidcraft.systems.hint");
-        int y = stage.bottom() - 10;
-        if (note != null) {
-            graphics.drawString(font, ShipSchematicView.fit(font, note, stage.width() - 8), stage.x() + 4, y,
-                    DIM_TEXT, false);
-            y -= LINE;
+        HullDecks decks = schematic.decks();
+        Component deck = cutDeck < 0 ? null
+                : Component.translatable("voidcraft.systems.cutaway", decks.number(cutDeck), decks.count());
+        // The hint makes way for pinned alerts, which want the stage's margins.
+        Component hint = callouts.isEmpty() ? Component.translatable("voidcraft.systems.hint") : null;
+        StageFooter placed = StageFooter.place(layout.stage(), note == null ? 0 : font.width(note),
+                deck == null ? 0 : font.width(deck), hint == null ? 0 : font.width(hint));
+        return new Footer(note, deck, hint, placed);
+    }
+
+    private void drawFooter(GuiGraphics graphics, Footer footer) {
+        for (StageFooter.Line line : footer.placed().lines()) {
+            Component text = switch (line.slot()) {
+                case NOTE -> footer.note();
+                case DECK -> footer.deck();
+                case HINT -> footer.hint();
+            };
+            int colour = switch (line.slot()) {
+                case NOTE -> DIM_TEXT;
+                case DECK -> ConsolePalette.TEXT_PRIMARY;
+                case HINT -> ConsolePalette.TEXT_UNIT;
+            };
+            graphics.drawString(font, ShipSchematicView.fit(font, text, line.width()), line.x(), line.y(), colour,
+                    false);
         }
-        int hintWidth = font.width(hint);
-        if (hintWidth <= stage.width() - 8 && callouts.isEmpty()) {
-            graphics.drawString(font, hint, stage.right() - 4 - hintWidth, stage.bottom() - 10,
-                    ConsolePalette.TEXT_UNIT, false);
+    }
+
+    /** The deck the cutaway shows, lowest 0, or -1 when it is closed or the hull has no decks. */
+    private int cutDeck() {
+        HullDecks decks = schematic.decks();
+        if (!lastCutaway || decks.count() == 0) {
+            return -1;
         }
+        if (lastCutDeck < 0 || lastCutDeck >= decks.count()) {
+            lastCutDeck = decks.widest();
+        }
+        return lastCutDeck;
+    }
+
+    /**
+     * Opens or closes the interior cutaway, or moves it a deck.
+     *
+     * @param keyCode the key pressed
+     * @return whether the key was the cutaway's
+     */
+    private boolean cutawayKey(int keyCode) {
+        if (keyCode == GLFW.GLFW_KEY_I) {
+            lastCutaway = !lastCutaway;
+            return true;
+        }
+        boolean up = keyCode == GLFW.GLFW_KEY_RIGHT_BRACKET || keyCode == GLFW.GLFW_KEY_PAGE_UP;
+        boolean down = keyCode == GLFW.GLFW_KEY_LEFT_BRACKET || keyCode == GLFW.GLFW_KEY_PAGE_DOWN;
+        if (!up && !down) {
+            return false;
+        }
+        HullDecks decks = schematic.decks();
+        if (decks.count() == 0) {
+            return true;
+        }
+        int deck = lastCutaway ? cutDeck() : decks.widest();
+        lastCutaway = true;
+        lastCutDeck = Math.max(0, Math.min(decks.count() - 1, deck + (up ? 1 : -1)));
+        return true;
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -741,11 +959,17 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         return layout.card().map(card -> !card.contains(mouseX, mouseY)).orElse(true);
     }
 
+    /**
+     * The console's own ship: the one the server sends this seat's display for, or before the first
+     * display arrives, the ship the player is standing in. A world-volume guess alone once showed the
+     * USS Cosco on an Endeavour's console spawned beside her.
+     */
     private Optional<Long> currentShip() {
         if (minecraft == null || minecraft.player == null) {
             return Optional.empty();
         }
-        return VsClientShipTransforms.shipCarrying(minecraft.player);
+        Optional<Long> seat = ShipSystemsClientState.latestShip();
+        return seat.isPresent() ? seat : VsClientShipTransforms.shipCarrying(minecraft.player);
     }
 
     private static Component conditionLine(int shipAlert) {

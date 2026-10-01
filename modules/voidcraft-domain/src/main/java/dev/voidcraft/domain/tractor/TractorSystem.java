@@ -1,0 +1,1623 @@
+package dev.voidcraft.domain.tractor;
+
+import dev.voidcraft.domain.component.BoundedCausalJournal;
+import dev.voidcraft.domain.component.ComponentListener;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.damage.DamageCommitObserver;
+import dev.voidcraft.domain.ship.ShipDirectory;
+import dev.voidcraft.domain.ship.ShipLifecycleListener;
+import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.model.block.BlockMutation;
+import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentEvent;
+import dev.voidcraft.model.component.ComponentHealth;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.component.ComponentResult;
+import dev.voidcraft.model.damage.DamagePlan;
+import dev.voidcraft.model.damage.DamageProvenance;
+import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.physics.Wrench;
+import dev.voidcraft.model.sensor.ObserverId;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipKinematics;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.telemetry.CausalConsumer;
+import dev.voidcraft.model.telemetry.CausalKind;
+import dev.voidcraft.model.telemetry.CausalOutcome;
+import dev.voidcraft.model.telemetry.CausalSeverity;
+import dev.voidcraft.model.thread.CalledIn;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
+import dev.voidcraft.model.thread.TickPhase;
+import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.topology.InvalidationTopic;
+import dev.voidcraft.model.tractor.TractorAim;
+import dev.voidcraft.model.tractor.TractorBehaviour;
+import dev.voidcraft.model.tractor.TractorDockMath;
+import dev.voidcraft.model.tractor.TractorEmitterExtension;
+import dev.voidcraft.model.tractor.TractorFaultCode;
+import dev.voidcraft.model.tractor.TractorMode;
+import dev.voidcraft.model.tractor.TractorPowerHeatMath;
+import dev.voidcraft.model.tractor.TractorSpringMath;
+import dev.voidcraft.model.tractor.TractorTetherMath;
+import dev.voidcraft.model.tractor.TractorTuning;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+
+/**
+ * Authoritative tractor beams (ADR-0072): emitters, links, forces, power, heat, and every refusal
+ * and break named.
+ *
+ * <p><b>Tick shape</b> (the plan's section 10, re-cited against the current bootstrap):
+ * <ul>
+ *   <li><b>P3</b> — a station handler stores a desired mode ({@link #requestMode}) or strength
+ *       ({@link #setStrength}); {@link #declareDemand} reserves every engaged or engaging emitter's
+ *       watts; after {@code FlightTickDriver.bind}, {@link #bind} pins the one physics view both
+ *       ships of every link are solved against — the same pinned view propulsion reads (ADR-0002 G5).
+ *   <li><b>P6</b> — {@link #solve}: reel, range, arc, served power, the spring and its load integral
+ *       (ADR-0072 D13), strain and heat for every link, and each link's two wrenches into the
+ *       {@link TractorWrenchLedger}. Breaks are
+ *       staged, never committed here (ADR-0002 G3).
+ *   <li><b>P7</b> — {@link #resolve}, after the locks advance: pending engages are resolved against
+ *       the line of fire, the designation, the lock and the protection policy, and held links' lines
+ *       are re-checked, all within a server-wide budget of {@code lineChecksPerTick} walks on a
+ *       rotating cursor (ADR-0002 G7). Staged only.
+ *   <li><b>P8</b> — {@link #commit}: latches and breaks become state, a breaking link's ledger
+ *       entries are cleared before P10 can publish them, heat is written back per whole quantum,
+ *       over-heat self-damage costs a health point, and every transition is journaled and told to
+ *       the hooks (alerts).
+ *   <li><b>P10</b> — {@code PropulsionSystem.publish} folds the ledger into each ship's one actuator
+ *       frame (through {@link #ledger()}, an {@code ExternalWrenchSource}).
+ * </ul>
+ *
+ * <p><b>Scale.</b> Work is proportional to links and to emitters with something to do — a pending
+ * engage, a link, or residual heat — never to every emitter or every ship: an idle cold emitter holds
+ * no state here at all. Line walks are budgeted server-wide.
+ *
+ * <p><b>Links are not persisted.</b> A restart, or any lifecycle transition of either ship, ends every
+ * link that ship was part of; heat, strength and the tow length setting persist on the component.
+ *
+ * <p><b>Modes</b> (ADR-0081). HOLD, PULL and PUSH are ADR-0072's spring with its rest point carried rigidly
+ * with the source. TOW is a one-sided tether at the crew's tow length ({@link TractorTetherMath}), reeled to
+ * {@link #setTowLength}'s setting. DOCK leads the craft to a dock point {@link TractorDocks} names and turns
+ * her to its attitude ({@link TractorDockMath}). The emitter's hold cone breaks a latched PULL or PUSH only:
+ * a hold, a tow or a dock survives its ship turning the cone away from what it holds.
+ */
+@CalledOn(ThreadRole.GAME)
+public final class TractorSystem implements ShipLifecycleListener, ComponentListener, DamageCommitObserver {
+
+    private final ComponentRegistry components;
+    private final TractorPowerPort power;
+    private final TractorWrenchLedger ledger = new TractorWrenchLedger();
+    private final Map<EmitterId, EmitterState> emitters = new LinkedHashMap<>();
+    private final Map<Long, Link> links = new TreeMap<>();
+    private final List<Link> latching = new ArrayList<>();
+    private final List<TractorLinkHook.Event> events = new ArrayList<>();
+    private final Map<ShipKey, ShipHandle> liveHandles = new LinkedHashMap<>();
+    private final Map<ShipKey, ShipKinematics> views = new LinkedHashMap<>();
+    private final Map<ShipKey, Long> journalSequences = new LinkedHashMap<>();
+    private final List<TractorLinkHook> hooks = new ArrayList<>();
+    private Optional<TractorLineOfFire> lineOfFire = Optional.empty();
+    private TractorProtection protection = TractorProtection.DENY_ALL;
+    private TractorDesignations designations = TractorDesignations.NONE;
+    private TractorDocks docks = TractorDocks.NONE;
+    private Optional<BoundedCausalJournal> journal = Optional.empty();
+    private long nextLinkId = 1L;
+    private long cursor;
+    private int lineChecksLastTick;
+    private long lineChecksTotal;
+    private long hookFailures;
+
+    /**
+     * @param components the registry emitters are read from and heat is written to
+     * @param power how emitters reserve and learn their watts
+     */
+    public TractorSystem(ComponentRegistry components, TractorPowerPort power) {
+        this.components = Objects.requireNonNull(components, "components");
+        this.power = Objects.requireNonNull(power, "power");
+    }
+
+    // -----------------------------------------------------------------
+    // Composition
+    // -----------------------------------------------------------------
+
+    /**
+     * Installs the line of fire. Without one every engage is refused {@code NO_HULL_ON_LINE}: a
+     * system that cannot see the world grabs nothing.
+     *
+     * @param line the line of fire
+     */
+    public void useLineOfFire(TractorLineOfFire line) {
+        this.lineOfFire = Optional.of(Objects.requireNonNull(line, "line"));
+    }
+
+    /**
+     * Installs the protection question. The default refuses everything.
+     *
+     * @param policy the protection
+     */
+    public void useProtection(TractorProtection policy) {
+        this.protection = Objects.requireNonNull(policy, "policy");
+    }
+
+    /**
+     * Installs how a seat's designation is resolved. The default resolves nothing.
+     *
+     * @param resolver the designations
+     */
+    public void useDesignations(TractorDesignations resolver) {
+        this.designations = Objects.requireNonNull(resolver, "resolver");
+    }
+
+    /**
+     * Installs where DOCK beams may lead craft. The default knows no dock point, so every DOCK is refused
+     * {@code NO_DOCK_POINT}.
+     *
+     * @param dockPoints the dock points
+     */
+    public void useDocks(TractorDocks dockPoints) {
+        this.docks = Objects.requireNonNull(dockPoints, "dockPoints");
+    }
+
+    /**
+     * Installs the causal journal transitions are appended to.
+     *
+     * @param causal the journal
+     */
+    public void useJournal(BoundedCausalJournal causal) {
+        this.journal = Optional.of(Objects.requireNonNull(causal, "causal"));
+    }
+
+    /**
+     * Subscribes to every committed transition. A composition-root activity, before the first tick.
+     *
+     * @param hook the subscriber
+     */
+    public void addLinkHook(TractorLinkHook hook) {
+        hooks.add(Objects.requireNonNull(hook, "hook"));
+    }
+
+    /** @return the ledger {@code PropulsionSystem} publishes from */
+    public TractorWrenchLedger ledger() {
+        return ledger;
+    }
+
+    // -----------------------------------------------------------------
+    // P3: commands
+    // -----------------------------------------------------------------
+
+    /**
+     * Stores one emitter's desired mode.
+     *
+     * <p>A release ends a held link at once, as {@code RELEASED_BY_CREW}, so no force is solved for
+     * it this tick. An engage on an unlatched emitter becomes a pending engage resolved in P7; on a
+     * latched one it changes only the mode — retargeting takes a release first.
+     *
+     * @param origin who asked; only {@link TractorCommandOrigin#SERVER} is honoured
+     * @param ship the incarnation the command was admitted for
+     * @param emitter the emitter
+     * @param mode the desired mode
+     * @param aim how an engage should find its target
+     * @param observer the submitting seat's observer, for a designated engage
+     * @param principal the attacking principal the station handler minted, for the protection policy
+     * @param tick the ingesting tick
+     * @return applied, or the named refusal
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public TractorCommandResult requestMode(
+            TractorCommandOrigin origin,
+            ShipHandle ship,
+            ComponentKey emitter,
+            TractorMode mode,
+            TractorAim aim,
+            Optional<ObserverId> observer,
+            Optional<DamageProvenance> principal,
+            TickStamp tick) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(emitter, "emitter");
+        Objects.requireNonNull(mode, "mode");
+        Objects.requireNonNull(aim, "aim");
+        Objects.requireNonNull(observer, "observer");
+        Objects.requireNonNull(principal, "principal");
+        Objects.requireNonNull(tick, "tick");
+        if (origin != TractorCommandOrigin.SERVER) {
+            return TractorCommandResult.refused(TractorFaultCode.UNAUTHORIZED_ORIGIN, "client origin refused");
+        }
+        // A principal with no source ship (the world's environment actor, #287) is aboard no ship at all.
+        if (principal.isPresent() && !principal.get().sourceShip().filter(ship.ship()::equals).isPresent()) {
+            return TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, "principal is aboard another ship");
+        }
+        observeHandle(ship);
+        if (!ship.equals(liveHandles.get(ship.ship()))) {
+            return TractorCommandResult.refused(TractorFaultCode.SOURCE_LIFECYCLE, "not the live incarnation");
+        }
+        Optional<TractorFaultCode> unusable = unusable(emitter, ship.ship());
+        if (unusable.isPresent()) {
+            return TractorCommandResult.refused(unusable.get(), emitter.toString());
+        }
+        EmitterId id = new EmitterId(ship.ship(), emitter);
+        EmitterState state = stateOf(id);
+        Link held = state.linkId == null ? null : links.get(state.linkId);
+        if (mode == TractorMode.RELEASE) {
+            state.pending = null;
+            if (held != null) {
+                endNow(held, TractorFaultCode.RELEASED_BY_CREW, tick);
+            }
+            return TractorCommandResult.applied();
+        }
+        if (held != null) {
+            if (held.mode == mode) {
+                return TractorCommandResult.applied();
+            }
+            Optional<TractorFaultCode> refused = changeMode(held, mode, state, tick);
+            if (refused.isPresent()) {
+                return TractorCommandResult.refused(refused.get(), "DOCK");
+            }
+            events.add(event(TractorLinkHook.Kind.MODE_CHANGED, held, Optional.empty(), tick));
+            return TractorCommandResult.applied();
+        }
+        if (state.tripped) {
+            return TractorCommandResult.refused(TractorFaultCode.EMITTER_OVERHEATED, "cooling below warning");
+        }
+        if (aim == TractorAim.DESIGNATED && observer.isEmpty()) {
+            return TractorCommandResult.refused(TractorFaultCode.NO_DESIGNATION, "the seat holds no knowledge");
+        }
+        state.pending = new Pending(mode, aim, observer, principal, ship, tick);
+        return TractorCommandResult.applied();
+    }
+
+    /**
+     * Changes a held link's mode (ADR-0081). Entering DOCK asks {@link TractorDocks} where to lead the craft
+     * and is refused, the link unchanged, when there is nowhere. Entering TOW takes the emitter's tow length
+     * setting, if it has one, as the length the tether reels to. Leaving TOW or DOCK for a hold, a pull or a
+     * push re-captures the rest point where the target is now, so a hold does not yank a hull that swung on
+     * a tether back to where it was latched. Every change between these families starts the load integral
+     * afresh, because it is taken up along a different axis.
+     */
+    private Optional<TractorFaultCode> changeMode(Link held, TractorMode mode, EmitterState state, TickStamp tick) {
+        boolean wasShaped = held.mode == TractorMode.TOW || held.mode == TractorMode.DOCK;
+        if (mode == TractorMode.DOCK) {
+            TractorDocks.Resolution dock = docks.resolve(held.source, held.emitter, held.target);
+            if (dock.refusal().isPresent()) {
+                state.lastFault = dock.refusal().get();
+                state.lastFaultTick = tick.tick();
+                events.add(new TractorLinkHook.Event(TractorLinkHook.Kind.REFUSED, held.id, held.source.ship(),
+                        held.emitterId.emitter(), Optional.of(held.target.ship()), TractorMode.DOCK, dock.refusal(),
+                        strainPermille(held), tick));
+                return dock.refusal();
+            }
+            held.dock = new DockState(dock.point().orElseThrow());
+            held.lengthTarget = Double.NaN;
+        } else if (mode == TractorMode.TOW) {
+            held.dock = null;
+            held.lengthTarget = towSettingOf(held.emitterId);
+            if (held.mode == TractorMode.DOCK) {
+                held.holdLength = held.beamLength;
+            }
+        } else if (wasShaped) {
+            held.dock = null;
+            held.lengthTarget = Double.NaN;
+            recapture(held);
+        }
+        if (wasShaped || mode == TractorMode.TOW || mode == TractorMode.DOCK) {
+            held.loadIntegral = TractorSpringMath.FRESH_LOAD;
+            held.dockIntegral = null;
+        }
+        held.mode = mode;
+        return Optional.empty();
+    }
+
+    /** A hold's rest point re-taken where the target is now: its direction and length off the emitter. */
+    private void recapture(Link held) {
+        ShipKinematics sourceView = views.get(held.source.ship());
+        ShipKinematics targetView = views.get(held.target.ship());
+        if (sourceView == null || targetView == null) {
+            held.holdLength = held.beamLength;
+            return;
+        }
+        WorldVector beam = targetView.frame().toWorld(held.attachment).minus(sourceView.frame().toWorld(held.emitter));
+        double length = beam.length();
+        if (length >= TractorLineOfFire.MIN_CHECKED_LENGTH_METRES) {
+            held.holdDirection = normalised(sourceView.frame().toModel(beam));
+            held.holdLength = length;
+        }
+    }
+
+    /** The emitter's tow length setting in metres, clamped into its class, or NaN when none is set. */
+    private double towSettingOf(EmitterId id) {
+        ComponentResult<ComponentRecord> found = components.get(id.emitter(), id.ship());
+        if (!found.isAvailable() || !TractorTypes.isEmitter(found.orElseThrow().typeId())) {
+            return Double.NaN;
+        }
+        TractorEmitterExtension extension = extensionOf(found.orElseThrow());
+        if (!extension.hasTowLength()) {
+            return Double.NaN;
+        }
+        return clampTowLength(tuningOf(found.orElseThrow()), extension.towLengthMetres());
+    }
+
+    /**
+     * A tow length clamped into an emitter class's reach: no shorter than the standoff a pull reels to, no
+     * longer than its range.
+     *
+     * @param tuning the emitter's class
+     * @param metres the length asked for
+     * @return the length the tether is set to
+     */
+    public static double clampTowLength(TractorTuning tuning, double metres) {
+        Objects.requireNonNull(tuning, "tuning");
+        return Math.max(tuning.behaviour().minStandoffMetres(), Math.min(tuning.rangeMetres(), metres));
+    }
+
+    /**
+     * Stores one emitter's tow length setting on its component (ADR-0081 D2), clamped to its class's
+     * standoff and range; a TOW link the emitter holds reels its tether to it at the reel rate.
+     *
+     * @param origin who asked; only {@link TractorCommandOrigin#SERVER} is honoured
+     * @param ship the incarnation
+     * @param emitter the emitter
+     * @param decimetres the length asked for, tenths of a metre, 1 to
+     *     {@value TractorEmitterExtension#MAX_TOW_LENGTH_DECIMETRES}
+     * @param tick the ingesting tick
+     * @return applied, or the named refusal
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public TractorCommandResult setTowLength(
+            TractorCommandOrigin origin, ShipHandle ship, ComponentKey emitter, int decimetres, TickStamp tick) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(emitter, "emitter");
+        Objects.requireNonNull(tick, "tick");
+        if (origin != TractorCommandOrigin.SERVER) {
+            return TractorCommandResult.refused(TractorFaultCode.UNAUTHORIZED_ORIGIN, "client origin refused");
+        }
+        if (decimetres < 1 || decimetres > TractorEmitterExtension.MAX_TOW_LENGTH_DECIMETRES) {
+            return TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, "tow length out of range");
+        }
+        ComponentResult<ComponentRecord> found = components.get(emitter, ship.ship());
+        if (!found.isAvailable() || !TractorTypes.isEmitter(found.orElseThrow().typeId())) {
+            return TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, emitter.toString());
+        }
+        ComponentRecord record = found.orElseThrow();
+        double clamped = clampTowLength(tuningOf(record), decimetres / 10.0);
+        int stored = (int) Math.round(clamped * 10.0);
+        TractorEmitterExtension extension = extensionOf(record);
+        EmitterState state = emitters.get(new EmitterId(ship.ship(), emitter));
+        Link held = state == null || state.linkId == null ? null : links.get(state.linkId);
+        if (held != null && held.mode == TractorMode.TOW) {
+            held.lengthTarget = stored / 10.0;
+        }
+        if (extension.towLengthDecimetres() == stored) {
+            return TractorCommandResult.applied();
+        }
+        ComponentResult<ComponentRecord> updated = components.update(
+                record.key(), ship.ship(), record.revision(), record.health(), record.operatingState(),
+                Optional.of(extension.withTowLength(stored)), ComponentCause.EXPLICIT_MUTATION, tick);
+        return updated.isAvailable()
+                ? TractorCommandResult.applied()
+                : TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, "component refused the update");
+    }
+
+    /**
+     * Steps one emitter's tow length from where it stands now (ADR-0081 D2): its setting, or, when the crew
+     * never made one, the tether a TOW link holds, or else the class's standoff, the shortest a tow may be.
+     * Clamped into the class's standoff and range, as a setting is.
+     *
+     * @param origin who asked; only {@link TractorCommandOrigin#SERVER} is honoured
+     * @param ship the incarnation
+     * @param emitter the emitter
+     * @param stepDecimetres the step, positive for longer
+     * @param tick the ingesting tick
+     * @return applied, or the named refusal
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public TractorCommandResult stepTowLength(
+            TractorCommandOrigin origin, ShipHandle ship, ComponentKey emitter, int stepDecimetres, TickStamp tick) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(emitter, "emitter");
+        if (origin != TractorCommandOrigin.SERVER) {
+            return TractorCommandResult.refused(TractorFaultCode.UNAUTHORIZED_ORIGIN, "client origin refused");
+        }
+        ComponentResult<ComponentRecord> found = components.get(emitter, ship.ship());
+        if (!found.isAvailable() || !TractorTypes.isEmitter(found.orElseThrow().typeId())) {
+            return TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, emitter.toString());
+        }
+        ComponentRecord record = found.orElseThrow();
+        TractorTuning tuning = tuningOf(record);
+        TractorEmitterExtension extension = extensionOf(record);
+        double from;
+        EmitterState state = emitters.get(new EmitterId(ship.ship(), emitter));
+        Link held = state == null || state.linkId == null ? null : links.get(state.linkId);
+        if (extension.hasTowLength()) {
+            from = extension.towLengthMetres();
+        } else if (held != null && held.mode == TractorMode.TOW) {
+            from = held.holdLength;
+        } else {
+            from = tuning.behaviour().minStandoffMetres();
+        }
+        double next = clampTowLength(tuning, from + stepDecimetres / 10.0);
+        int decimetres = (int) Math.max(1, Math.min(TractorEmitterExtension.MAX_TOW_LENGTH_DECIMETRES,
+                Math.round(next * 10.0)));
+        return setTowLength(origin, ship, emitter, decimetres, tick);
+    }
+
+    /**
+     * Stores one emitter's strength setting on its component.
+     *
+     * @param origin who asked; only {@link TractorCommandOrigin#SERVER} is honoured
+     * @param ship the incarnation
+     * @param emitter the emitter
+     * @param permille the new strength, 100..1000
+     * @param tick the ingesting tick
+     * @return applied, or the named refusal
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public TractorCommandResult setStrength(
+            TractorCommandOrigin origin, ShipHandle ship, ComponentKey emitter, int permille, TickStamp tick) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(emitter, "emitter");
+        Objects.requireNonNull(tick, "tick");
+        if (origin != TractorCommandOrigin.SERVER) {
+            return TractorCommandResult.refused(TractorFaultCode.UNAUTHORIZED_ORIGIN, "client origin refused");
+        }
+        if (permille < TractorEmitterExtension.MIN_STRENGTH_PERMILLE
+                || permille > TractorEmitterExtension.MAX_STRENGTH_PERMILLE) {
+            return TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, "strength out of range");
+        }
+        ComponentResult<ComponentRecord> found = components.get(emitter, ship.ship());
+        if (!found.isAvailable() || !TractorTypes.isEmitter(found.orElseThrow().typeId())) {
+            return TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, emitter.toString());
+        }
+        ComponentRecord record = found.orElseThrow();
+        TractorEmitterExtension extension = extensionOf(record);
+        if (extension.strengthPermille() == permille) {
+            return TractorCommandResult.applied();
+        }
+        ComponentResult<ComponentRecord> updated = components.update(
+                record.key(), ship.ship(), record.revision(), record.health(), record.operatingState(),
+                Optional.of(extension.withStrength(permille)), ComponentCause.EXPLICIT_MUTATION, tick);
+        return updated.isAvailable()
+                ? TractorCommandResult.applied()
+                : TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, "component refused the update");
+    }
+
+    /**
+     * Steps one emitter's strength from the setting it holds now, clamped into 100..1000 (Issue #276's
+     * review): a console key's step lands where the setting is when the command drains, so two presses
+     * before one drain are two steps.
+     *
+     * @param origin who asked; only {@link TractorCommandOrigin#SERVER} is honoured
+     * @param ship the incarnation
+     * @param emitter the emitter
+     * @param stepPermille the step, positive for stronger
+     * @param tick the ingesting tick
+     * @return applied, or the named refusal
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public TractorCommandResult stepStrength(
+            TractorCommandOrigin origin, ShipHandle ship, ComponentKey emitter, int stepPermille, TickStamp tick) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(emitter, "emitter");
+        if (origin != TractorCommandOrigin.SERVER) {
+            return TractorCommandResult.refused(TractorFaultCode.UNAUTHORIZED_ORIGIN, "client origin refused");
+        }
+        ComponentResult<ComponentRecord> found = components.get(emitter, ship.ship());
+        if (!found.isAvailable() || !TractorTypes.isEmitter(found.orElseThrow().typeId())) {
+            return TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, emitter.toString());
+        }
+        int current = extensionOf(found.orElseThrow()).strengthPermille();
+        int next = Math.max(TractorEmitterExtension.MIN_STRENGTH_PERMILLE,
+                Math.min(TractorEmitterExtension.MAX_STRENGTH_PERMILLE, current + stepPermille));
+        return setStrength(origin, ship, emitter, next, tick);
+    }
+
+    /**
+     * Reserves this tick's watts for every emitter that is engaged or engaging.
+     *
+     * @param tick the declaring tick
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public void declareDemand(TickStamp tick) {
+        Objects.requireNonNull(tick, "tick");
+        for (EmitterState state : emitters.values()) {
+            state.demandWatts = 0;
+            ShipHandle ship;
+            if (state.linkId != null && links.containsKey(state.linkId)) {
+                ship = links.get(state.linkId).source;
+            } else if (state.pending != null) {
+                ship = state.pending.ship;
+            } else {
+                continue;
+            }
+            ComponentResult<ComponentRecord> found = components.get(state.id.emitter(), state.id.ship());
+            if (!found.isAvailable() || !operational(found.orElseThrow())) {
+                continue;
+            }
+            ComponentRecord record = found.orElseThrow();
+            TractorTuning tuning = tuningOf(record);
+            int demand = TractorPowerHeatMath.demandWatts(
+                    tuning, extensionOf(record).strengthPermille(), state.lastLength);
+            if (power.reserve(ship, record.key(), demand)) {
+                state.demandWatts = demand;
+            }
+        }
+    }
+
+    /**
+     * Pins the physics view every link's two ships are solved against this tick.
+     *
+     * <p>Only ships a link or a pending engage involves are read, and each through the same pinned
+     * port propulsion bound — a tractor force and a thruster force on one ship are computed against
+     * one answer.
+     *
+     * @param directory the active set
+     * @param pinned the tick's pinned physics view
+     */
+    @CalledIn({TickPhase.P2_APPLY_STRUCTURE_EVENTS, TickPhase.P3_INGEST_COMMANDS})
+    public void bind(ShipDirectory directory, ShipStatePort pinned) {
+        Objects.requireNonNull(directory, "directory");
+        Objects.requireNonNull(pinned, "pinned");
+        views.clear();
+        for (ShipHandle ship : directory.activeShips()) {
+            observeHandle(ship);
+        }
+        for (Link link : links.values()) {
+            bindOne(pinned, link.source);
+            bindOne(pinned, link.target);
+        }
+        for (EmitterState state : emitters.values()) {
+            if (state.pending != null) {
+                bindOne(pinned, state.pending.ship);
+            }
+        }
+    }
+
+    private void bindOne(ShipStatePort pinned, ShipHandle ship) {
+        if (views.containsKey(ship.ship())) {
+            return;
+        }
+        ShipResult<ShipKinematics> view = pinned.kinematicsOf(ship);
+        if (view.isAvailable() && view.orElseThrow().ship().equals(ship)) {
+            views.put(ship.ship(), view.orElseThrow());
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // P6: forces
+    // -----------------------------------------------------------------
+
+    /**
+     * Solves every link against the pinned view, fills the ledger, and advances heat and strain.
+     *
+     * @param tick the solving tick
+     */
+    @CalledIn(TickPhase.P6_SOLVE_SYSTEMS)
+    public void solve(TickStamp tick) {
+        Objects.requireNonNull(tick, "tick");
+        for (Link link : links.values()) {
+            if (link.breaking == null) {
+                solveLink(link, tick);
+            }
+        }
+        for (EmitterState state : emitters.values()) {
+            if (state.linkId == null && state.heat > 0.0) {
+                ComponentResult<ComponentRecord> found = components.get(state.id.emitter(), state.id.ship());
+                if (found.isAvailable() && TractorTypes.isEmitter(found.orElseThrow().typeId())) {
+                    TractorBehaviour behaviour = tuningOf(found.orElseThrow()).behaviour();
+                    state.heat = TractorPowerHeatMath.heatStep(state.heat, 0.0, behaviour);
+                    state.tripped = TractorPowerHeatMath.tripped(state.heat, state.tripped, behaviour);
+                    state.damaging = TractorPowerHeatMath.damaging(state.heat, behaviour);
+                }
+            }
+        }
+    }
+
+    private void solveLink(Link link, TickStamp tick) {
+        EmitterState state = emitters.get(link.emitterId);
+        ComponentResult<ComponentRecord> found = components.get(link.emitterId.emitter(), link.emitterId.ship());
+        if (!found.isAvailable() || !TractorTypes.isEmitter(found.orElseThrow().typeId())) {
+            stageBreak(link, TractorFaultCode.EMITTER_DESTROYED);
+            return;
+        }
+        ComponentRecord record = found.orElseThrow();
+        if (record.operatingState() == ComponentOperatingState.DESTROYED) {
+            stageBreak(link, TractorFaultCode.EMITTER_DESTROYED);
+            return;
+        }
+        if (record.operatingState() == ComponentOperatingState.INOPERATIVE) {
+            stageBreak(link, TractorFaultCode.EMITTER_OFFLINE);
+            return;
+        }
+        TractorTuning tuning = tuningOf(record);
+        TractorBehaviour behaviour = tuning.behaviour();
+        ShipKinematics sourceView = views.get(link.source.ship());
+        ShipKinematics targetView = views.get(link.target.ship());
+        if (sourceView == null || targetView == null) {
+            link.viewMissing++;
+            if (link.viewMissing > behaviour.viewLostTicks()) {
+                stageBreak(link, TractorFaultCode.VIEW_LOST);
+            }
+            return;
+        }
+        link.viewMissing = 0;
+
+        state.servedWatts = power.servedWatts(link.source.ship(), record.key());
+        double served = TractorPowerHeatMath.servedFraction(state.servedWatts, state.demandWatts);
+        link.served = served;
+        if (TractorPowerHeatMath.underPowered(served, behaviour)) {
+            link.underPowered++;
+            if (link.underPowered >= behaviour.powerLostTicks()) {
+                stageBreak(link, TractorFaultCode.POWER_LOST);
+                return;
+            }
+        } else {
+            link.underPowered = 0;
+        }
+
+        int strength = extensionOf(record).strengthPermille();
+        if (link.mode == TractorMode.PULL) {
+            link.holdLength = Math.max(behaviour.minStandoffMetres(),
+                    link.holdLength - behaviour.reelMetresPerTick(strength));
+            if (link.holdLength <= behaviour.minStandoffMetres()) {
+                link.mode = TractorMode.HOLD;
+                events.add(event(TractorLinkHook.Kind.MODE_CHANGED, link, Optional.empty(), tick));
+            }
+        } else if (link.mode == TractorMode.PUSH) {
+            link.holdLength = Math.min(tuning.pushReleaseMetres(),
+                    link.holdLength + behaviour.reelMetresPerTick(strength));
+        } else if (link.mode == TractorMode.TOW && !Double.isNaN(link.lengthTarget)) {
+            // ADR-0081 D2: the tether is reeled to the crew's tow length at the reel rate, either way.
+            double reel = behaviour.reelMetresPerTick(strength);
+            double remaining = link.lengthTarget - link.holdLength;
+            link.holdLength = Math.abs(remaining) <= reel
+                    ? link.lengthTarget : link.holdLength + Math.copySign(reel, remaining);
+        }
+
+        TractorSpringMath.Body source = TractorSpringMath.Body.of(sourceView);
+        TractorSpringMath.Body target = TractorSpringMath.Body.of(targetView);
+        WorldPoint emitterWorld = source.frame().toWorld(link.emitter);
+        WorldPoint attachmentWorld = target.frame().toWorld(link.attachment);
+        WorldVector beam = attachmentWorld.minus(emitterWorld);
+        double length = beam.length();
+        if (!Double.isFinite(length)) {
+            stageBreak(link, TractorFaultCode.NUMERIC_FAULT);
+            return;
+        }
+        if (length > tuning.breakRangeMetres()) {
+            stageBreak(link, TractorFaultCode.OUT_OF_RANGE);
+            return;
+        }
+        WorldVector axis = source.frame().toWorld(record.placement().forward());
+        // ADR-0081 D2: the cone governs acquisition; only a reel along the emitter's own axis keeps it.
+        if (link.mode.keepsHoldCone() && length >= TractorLineOfFire.MIN_CHECKED_LENGTH_METRES
+                && angleDegrees(axis, beam) > behaviour.holdConeDegrees()) {
+            stageBreak(link, TractorFaultCode.OUT_OF_ARC);
+            return;
+        }
+        if (link.mode == TractorMode.PUSH && length >= tuning.pushReleaseMetres() - PUSH_RELEASE_TOLERANCE_METRES) {
+            stageBreak(link, TractorFaultCode.PUSHED_CLEAR);
+            return;
+        }
+
+        double health = record.health().maximum() <= 0
+                ? 0.0
+                : (double) record.health().current() / record.health().maximum();
+        double cap = TractorSpringMath.forceCap(tuning, strength, served, health, length, link.ticksSolved + 1);
+        TractorSpringMath.Result result;
+        if (link.mode == TractorMode.TOW) {
+            result = TractorTetherMath.solve(source, target, link.emitter, link.attachment, link.holdLength,
+                    link.loadIntegral, cap, behaviour);
+        } else if (link.mode == TractorMode.DOCK && link.dock != null) {
+            result = solveDock(link, source, target, cap, behaviour);
+        } else {
+            result = TractorSpringMath.solve(
+                    source, target,
+                    new TractorSpringMath.Link(link.emitter, link.holdDirection, link.holdLength, link.attachment),
+                    link.loadIntegral, cap, behaviour);
+        }
+        if (!result.finite()) {
+            stageBreak(link, TractorFaultCode.NUMERIC_FAULT);
+            return;
+        }
+        // D13: the load the beam has taken up along its axis is carried to the next tick, so a grounded
+        // hull's friction or a thrusting target's pull is met with up to the cap, not with a fixed stretch.
+        link.loadIntegral = result.loadIntegral();
+        double effectiveCap = Math.min(cap, TractorSpringMath.accelerationCap(
+                behaviour, source.mass().massKg(), target.mass().massKg()));
+        link.strain = TractorSpringMath.strainStep(link.strain, result.overload(effectiveCap), behaviour);
+        if (link.strain >= behaviour.strainLimit()) {
+            stageBreak(link, TractorFaultCode.OVERSTRAINED);
+            return;
+        }
+        state.heat = TractorPowerHeatMath.heatStep(
+                state.heat, result.force().length() / tuning.maxForceNewtons(), behaviour);
+        state.tripped = TractorPowerHeatMath.tripped(state.heat, state.tripped, behaviour);
+        state.damaging = TractorPowerHeatMath.damaging(state.heat, behaviour);
+        if (state.tripped) {
+            stageBreak(link, TractorFaultCode.EMITTER_OVERHEATED);
+            return;
+        }
+        link.ticksSolved++;
+        link.beamLength = length;
+        link.cap = effectiveCap;
+        link.force = result.force();
+        link.torque = result.torque();
+        link.onSource = result.onSource();
+        link.onTarget = result.onTarget();
+        state.lastLength = length;
+        ledger.put(link.id, link.source, tick, result.onSource());
+        ledger.put(link.id, link.target, tick, result.onTarget());
+    }
+
+    /**
+     * One tick of a DOCK link (ADR-0081 D3): the rest point is first taken where the craft is, then carried
+     * toward the dock point, and the craft is led and turned to it; the link records how far she has come.
+     */
+    private TractorSpringMath.Result solveDock(Link link, TractorSpringMath.Body source, TractorSpringMath.Body target,
+            double cap, TractorBehaviour behaviour) {
+        DockState dock = link.dock;
+        TractorDocks.DockPoint point = dock.point;
+        WorldPoint referenceWorld = target.frame().toWorld(point.reference());
+        if (dock.rest == null) {
+            dock.rest = source.frame().toModel(referenceWorld);
+        }
+        double lag = referenceWorld.distanceTo(source.frame().toWorld(dock.rest));
+        dock.rest = TractorDockMath.advance(dock.rest, point.dock(), lag, behaviour);
+        TractorDockMath.Result result = TractorDockMath.solve(source, target,
+                new TractorDockMath.Link(link.emitter, dock.rest, point.dock(), point.dockForward(), point.dockUp(),
+                        point.reference(), point.craftForward(), point.craftUp()),
+                link.dockIntegral, cap, behaviour);
+        if (result.finite()) {
+            link.dockIntegral = result.loadIntegral();
+            dock.distance = result.distanceToDockMetres();
+            dock.attitudeDegrees = Math.toDegrees(result.attitudeErrorRadians());
+            dock.relativeSpeed = result.spring().relativeVelocity().length();
+            dock.restAtDock = dock.rest.equals(point.dock());
+            dock.docked = result.docked(dock.restAtDock, behaviour);
+        }
+        return result.spring();
+    }
+
+    /**
+     * How long an otherwise idle emitter keeps its last fault for {@code inspect tractor}: a minute of
+     * Voidcraft ticks. Bounded by the emitters that faulted in that minute.
+     */
+    static final long FAULT_RETENTION_TICKS = 1_200L;
+
+    /** How close to its release length a push must actually be before it lets go, metres. */
+    static final double PUSH_RELEASE_TOLERANCE_METRES = 0.5;
+
+    // -----------------------------------------------------------------
+    // P7: engages and line checks
+    // -----------------------------------------------------------------
+
+    /**
+     * Resolves pending engages and re-checks held links' lines, within the server-wide budget.
+     *
+     * <p>Order: links a damage commit struck first (their latch may be gone), then pending engages in
+     * the order they were requested, then held links whose re-check is due, from a cursor that
+     * rotates through the link ids so no link is starved. A pending engage the budget does not reach
+     * waits for the next tick.
+     *
+     * @param directory the active set
+     * @param tick the resolving tick
+     */
+    @CalledIn(TickPhase.P7_RESOLVE_INTERACTIONS)
+    public void resolve(ShipDirectory directory, TickStamp tick) {
+        Objects.requireNonNull(directory, "directory");
+        Objects.requireNonNull(tick, "tick");
+        int budget = TractorBehaviour.DEFAULT.lineChecksPerTick();
+        int used = 0;
+        for (Link link : links.values()) {
+            if (used >= budget) {
+                break;
+            }
+            if (link.forced && link.breaking == null && check(link, tick)) {
+                used++;
+            }
+        }
+        for (EmitterState state : new ArrayList<>(emitters.values())) {
+            if (state.pending == null) {
+                continue;
+            }
+            if (resolveEngage(state, directory, tick, used < budget)) {
+                used++;
+            }
+        }
+        if (!links.isEmpty() && used < budget) {
+            List<Long> order = new ArrayList<>(links.keySet());
+            int start = 0;
+            while (start < order.size() && order.get(start) <= cursor) {
+                start++;
+            }
+            for (int step = 0; step < order.size() && used < budget; step++) {
+                Link link = links.get(order.get((start + step) % order.size()));
+                if (link.breaking == null && tick.tick() >= link.nextCheck && check(link, tick)) {
+                    used++;
+                    cursor = link.id;
+                }
+            }
+        }
+        lineChecksLastTick = used;
+        lineChecksTotal += used;
+    }
+
+    /** One line check of a held link. Returns whether a walk was spent. */
+    private boolean check(Link link, TickStamp tick) {
+        link.forced = false;
+        if (lineOfFire.isEmpty()) {
+            return false;
+        }
+        ShipKinematics sourceView = views.get(link.source.ship());
+        ShipKinematics targetView = views.get(link.target.ship());
+        if (sourceView == null || targetView == null) {
+            return false;
+        }
+        TractorLineOfFire line = lineOfFire.get();
+        ShipFrame sourceFrame = sourceView.frame();
+        ShipFrame targetFrame = targetView.frame();
+        TractorBehaviour behaviour = behaviourOf(link);
+        if (!line.attachmentSolid(link.target, link.attachmentCell)) {
+            Optional<TractorLineOfFire.Latch> moved = line.relatch(link.source, sourceFrame, link.emitter, link.target,
+                    targetFrame.toWorld(link.attachment), behaviour.reLatchRadiusMetres());
+            if (moved.isEmpty()) {
+                stageBreak(link, TractorFaultCode.ATTACHMENT_LOST);
+                return true;
+            }
+            link.attachmentCell = moved.get().cell();
+            link.attachment = moved.get().cell().centreInModel();
+        }
+        Optional<TractorFaultCode> blocked = line.recheck(
+                link.source, sourceFrame, link.emitter, link.target, targetFrame.toWorld(link.attachment));
+        if (blocked.isEmpty()) {
+            link.graceStart = -1L;
+            link.graceCode = null;
+            link.nextCheck = tick.tick() + behaviour.lineCheckIntervalTicks();
+        } else if (link.graceStart < 0L) {
+            link.graceStart = tick.tick();
+            link.graceCode = blocked.get();
+            link.nextCheck = tick.tick() + behaviour.occlusionGraceTicks();
+        } else if (tick.tick() - link.graceStart >= behaviour.occlusionGraceTicks()) {
+            stageBreak(link, blocked.get());
+        } else {
+            link.graceCode = blocked.get();
+            link.nextCheck = link.graceStart + behaviour.occlusionGraceTicks();
+        }
+        return true;
+    }
+
+    /** Resolves one pending engage. Returns whether a line walk was spent. */
+    private boolean resolveEngage(EmitterState state, ShipDirectory directory, TickStamp tick, boolean mayWalk) {
+        Pending pending = state.pending;
+        if (!pending.ship.equals(liveHandles.get(pending.ship.ship()))) {
+            state.pending = null;
+            return false;
+        }
+        Optional<TractorFaultCode> unusable = unusable(state.id.emitter(), state.id.ship());
+        if (unusable.isPresent()) {
+            refuse(state, unusable.get(), tick);
+            return false;
+        }
+        if (state.tripped) {
+            refuse(state, TractorFaultCode.EMITTER_OVERHEATED, tick);
+            return false;
+        }
+        ComponentRecord record = components.get(state.id.emitter(), state.id.ship()).orElseThrow();
+        TractorTuning tuning = tuningOf(record);
+        TractorBehaviour behaviour = tuning.behaviour();
+        state.servedWatts = power.servedWatts(state.id.ship(), record.key());
+        double served = TractorPowerHeatMath.servedFraction(state.servedWatts, state.demandWatts);
+        if (TractorPowerHeatMath.underPowered(served, behaviour)) {
+            pending.underPoweredTicks++;
+            if (pending.underPoweredTicks >= behaviour.powerLostTicks()) {
+                refuse(state, TractorFaultCode.POWER_LOST, tick);
+            }
+            return false;
+        }
+        int held = 0;
+        for (Link link : links.values()) {
+            if (link.source.ship().equals(state.id.ship())) {
+                held++;
+            }
+        }
+        for (Link link : latching) {
+            if (link.source.ship().equals(state.id.ship())) {
+                held++;
+            }
+        }
+        if (held >= behaviour.maxLinksPerShip() || links.size() + latching.size() >= behaviour.maxLinksServer()) {
+            refuse(state, TractorFaultCode.LINK_CAP, tick);
+            return false;
+        }
+        ShipKinematics sourceView = views.get(state.id.ship());
+        if (sourceView == null) {
+            return false;
+        }
+        if (lineOfFire.isEmpty()) {
+            refuse(state, TractorFaultCode.NO_HULL_ON_LINE, tick);
+            return false;
+        }
+        if (!mayWalk) {
+            return false;
+        }
+        ShipFrame frame = sourceView.frame();
+        ModelPoint emitter = record.placement().cell().centreInModel();
+        ModelVector forward = record.placement().forward();
+        ModelVector direction = forward;
+        Optional<ShipKey> designated = Optional.empty();
+        if (pending.aim == TractorAim.DESIGNATED) {
+            TractorDesignations.Resolution resolution = designations.resolve(
+                    pending.observer.orElseThrow(), pending.ship, tick);
+            if (resolution.refusal().isPresent()) {
+                refuse(state, resolution.refusal().get(), tick);
+                return false;
+            }
+            WorldVector toAim = resolution.aimPoint().orElseThrow().minus(frame.toWorld(emitter));
+            double distance = toAim.length();
+            if (distance > tuning.rangeMetres()) {
+                refuse(state, TractorFaultCode.OUT_OF_RANGE, tick);
+                return false;
+            }
+            if (!(distance > 0.0)) {
+                refuse(state, TractorFaultCode.SELF_TARGET, tick);
+                return false;
+            }
+            direction = frame.toModel(toAim.scaled(1.0 / distance));
+            if (angleDegrees(forward, direction) > behaviour.engageConeDegrees()) {
+                refuse(state, TractorFaultCode.OUT_OF_ARC, tick);
+                return false;
+            }
+            designated = resolution.target();
+        }
+        TractorLineOfFire.Outcome outcome = lineOfFire.get().engage(
+                pending.ship, frame, emitter, direction, tuning.rangeMetres(), designated);
+        if (outcome.refusal().isPresent()) {
+            refuse(state, outcome.refusal().get(), tick);
+            return true;
+        }
+        TractorLineOfFire.Latch latch = outcome.latch().orElseThrow();
+        ShipResult<ShipHandle> live = directory.resolve(latch.target().ship());
+        if (!live.isAvailable() || !live.orElseThrow().equals(latch.target())) {
+            refuse(state, TractorFaultCode.NO_HULL_ON_LINE, tick);
+            return true;
+        }
+        if (latch.target().ship().equals(pending.ship.ship())) {
+            refuse(state, TractorFaultCode.SELF_TARGET, tick);
+            return true;
+        }
+        Optional<String> protectedBy = protection.refusal(pending.ship, latch.target(), pending.principal);
+        if (protectedBy.isPresent()) {
+            refuse(state, TractorFaultCode.TARGET_PROTECTED, tick);
+            return true;
+        }
+        WorldPoint emitterWorld = frame.toWorld(emitter);
+        WorldVector beam = latch.point().minus(emitterWorld);
+        double length = beam.length();
+        ModelVector hold = length >= TractorLineOfFire.MIN_CHECKED_LENGTH_METRES
+                ? normalised(frame.toModel(beam))
+                : normalised(forward);
+        DockState dock = null;
+        if (pending.mode == TractorMode.DOCK) {
+            // ADR-0081 D3: a DOCK engage latches only a hull this ship has a dock point for.
+            TractorDocks.Resolution resolution = docks.resolve(pending.ship, emitter, latch.target());
+            if (resolution.refusal().isPresent()) {
+                refuse(state, resolution.refusal().get(), tick);
+                return true;
+            }
+            dock = new DockState(resolution.point().orElseThrow());
+        }
+        Link link = new Link(nextLinkId++, state.id, pending.ship, latch.target(), emitter, latch.cell(),
+                hold, length, pending.mode, tick);
+        link.dock = dock;
+        if (pending.mode == TractorMode.TOW) {
+            link.lengthTarget = towSettingOf(state.id);
+        }
+        link.nextCheck = tick.tick() + behaviour.lineCheckIntervalTicks();
+        link.beamLength = length;
+        latching.add(link);
+        state.pending = null;
+        return true;
+    }
+
+    // -----------------------------------------------------------------
+    // P8: commit
+    // -----------------------------------------------------------------
+
+    /**
+     * Commits this tick's latches and breaks, heat and self-damage, and tells the journal and hooks.
+     *
+     * @param tick the committing tick
+     */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public void commit(TickStamp tick) {
+        Objects.requireNonNull(tick, "tick");
+        for (Link link : latching) {
+            EmitterState state = stateOf(link.emitterId);
+            if (state.linkId != null) {
+                continue;
+            }
+            links.put(link.id, link);
+            state.linkId = link.id;
+            events.add(event(TractorLinkHook.Kind.LATCHED, link, Optional.empty(), tick));
+        }
+        latching.clear();
+        for (Link link : new ArrayList<>(links.values())) {
+            if (link.breaking != null) {
+                endNow(link, link.breaking, tick);
+            }
+        }
+        for (EmitterState state : new ArrayList<>(emitters.values())) {
+            writeBack(state, tick);
+        }
+        emitters.values().removeIf(state -> state.idle(tick.tick()));
+        List<TractorLinkHook.Event> committed = List.copyOf(events);
+        events.clear();
+        for (TractorLinkHook.Event event : committed) {
+            journal(event);
+            for (TractorLinkHook hook : hooks) {
+                try {
+                    hook.onTractorEvent(event);
+                } catch (RuntimeException failed) {
+                    if (hookFailures < Long.MAX_VALUE) {
+                        hookFailures++;
+                    }
+                }
+            }
+        }
+    }
+
+    private void writeBack(EmitterState state, TickStamp tick) {
+        ComponentResult<ComponentRecord> found = components.get(state.id.emitter(), state.id.ship());
+        if (!found.isAvailable() || !TractorTypes.isEmitter(found.orElseThrow().typeId())) {
+            return;
+        }
+        ComponentRecord record = found.orElseThrow();
+        TractorBehaviour behaviour = tuningOf(record).behaviour();
+        TractorEmitterExtension extension = extensionOf(record);
+        int quantised = TractorPowerHeatMath.quantised(state.heat, behaviour);
+        boolean damage = state.damaging && record.health().current() > 0;
+        state.damaging = false;
+        if (quantised == extension.heat() && state.tripped == extension.tripped() && !damage) {
+            return;
+        }
+        ComponentHealth health = record.health();
+        ComponentOperatingState operating = record.operatingState();
+        ComponentCause cause = ComponentCause.EXPLICIT_MUTATION;
+        if (damage) {
+            health = health.withCurrent(Math.max(0, health.current() - 1));
+            operating = health.isIntact() ? ComponentOperatingState.DEGRADED : ComponentOperatingState.DESTROYED;
+            cause = ComponentCause.DAMAGE;
+        }
+        components.update(record.key(), state.id.ship(), record.revision(), health, operating,
+                Optional.of(extension.withHeat(quantised, state.tripped)), cause, tick);
+    }
+
+    // -----------------------------------------------------------------
+    // Listeners
+    // -----------------------------------------------------------------
+
+    /**
+     * Any lifecycle transition of either ship ends the links it was part of: every transition bumps
+     * the incarnation, so a link holding the old handle would be solved against a ship that no longer
+     * is. Links are not persisted and are not carried across a transition either.
+     */
+    @Override
+    public void onLifecycleTransition(ShipLifecycleTransition transition) {
+        Objects.requireNonNull(transition, "transition");
+        ShipKey key = transition.after().ship();
+        liveHandles.put(key, transition.after());
+        for (Link link : new ArrayList<>(links.values())) {
+            if (link.source.ship().equals(key)) {
+                endNow(link, TractorFaultCode.SOURCE_LIFECYCLE, transition.tick());
+            } else if (link.target.ship().equals(key)) {
+                endNow(link, TractorFaultCode.TARGET_GONE, transition.tick());
+            }
+        }
+        latching.removeIf(link -> link.source.ship().equals(key) || link.target.ship().equals(key));
+        for (EmitterState state : emitters.values()) {
+            if (state.pending != null && state.pending.ship.ship().equals(key)) {
+                state.pending = null;
+            }
+        }
+        views.remove(key);
+        ledger.forgetShip(key);
+        if (transition.to() == ShipLifecycleState.RETIRED) {
+            liveHandles.remove(key);
+            emitters.keySet().removeIf(id -> id.ship().equals(key));
+            journalSequences.remove(key);
+        }
+    }
+
+    /** A removed or disabled emitter ends its link at the next commit. */
+    @Override
+    public void onComponentEvent(ComponentEvent event) {
+        Objects.requireNonNull(event, "event");
+        if (event instanceof ComponentEvent.Removed removed && TractorTypes.isEmitter(removed.record().typeId())) {
+            EmitterState state = emitters.get(new EmitterId(removed.record().ship(), removed.record().key()));
+            if (state != null) {
+                state.pending = null;
+                if (state.linkId != null && links.containsKey(state.linkId)) {
+                    stageBreak(links.get(state.linkId), TractorFaultCode.EMITTER_DESTROYED);
+                }
+            }
+        } else if (event instanceof ComponentEvent.Updated updated
+                && TractorTypes.isEmitter(updated.after().typeId())
+                && !operational(updated.after())) {
+            EmitterState state = emitters.get(new EmitterId(updated.after().ship(), updated.after().key()));
+            if (state != null && state.linkId != null && links.containsKey(state.linkId)) {
+                boolean destroyed = updated.after().operatingState() == ComponentOperatingState.DESTROYED;
+                stageBreak(links.get(state.linkId),
+                        destroyed ? TractorFaultCode.EMITTER_DESTROYED : TractorFaultCode.EMITTER_OFFLINE);
+            }
+        }
+    }
+
+    /** A committed plan that removed a held target's latched cell forces that link's re-check next P7. */
+    @Override
+    public void onDamageCommitted(DamagePlan plan, TickStamp tick) {
+        Objects.requireNonNull(plan, "plan");
+        ShipKey struck = plan.ship().ship();
+        for (Link link : links.values()) {
+            if (!link.target.ship().equals(struck)) {
+                continue;
+            }
+            for (BlockMutation mutation : plan.mutations()) {
+                if (mutation instanceof BlockMutation.RemoveBlock removed
+                        && removed.cell().equals(link.attachmentCell)) {
+                    link.forced = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // Reads
+    // -----------------------------------------------------------------
+
+    /**
+     * Every tractor emitter aboard a ship, with its link if it holds one. A diagnostic read: it walks
+     * the ship's emitters through the capability index, which is bounded by the emitters it has.
+     *
+     * @param ship the ship
+     * @return one view per emitter, in component-key order
+     */
+    public List<TractorViews.Emitter> emittersOf(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        List<ComponentRecord> records = new ArrayList<>(components.byCapability(ship, TractorTypes.TRACTOR_EMITTER));
+        records.sort((a, b) -> Long.compare(a.key().value(), b.key().value()));
+        List<TractorViews.Emitter> views = new ArrayList<>(records.size());
+        for (ComponentRecord record : records) {
+            EmitterState state = emitters.get(new EmitterId(ship, record.key()));
+            TractorTuning tuning = tuningOf(record);
+            TractorEmitterExtension extension = extensionOf(record);
+            double heat = state == null ? extension.heat() : state.heat;
+            boolean tripped = state == null ? extension.tripped() : state.tripped;
+            Link link = state == null || state.linkId == null ? null : links.get(state.linkId);
+            views.add(new TractorViews.Emitter(
+                    record.key(), record.placement().cell(), record.placement().forward(), record.operatingState(),
+                    record.health().maximum() <= 0 ? 0 : record.health().current() * 1000 / record.health().maximum(),
+                    tuning.grade(), extension.strengthPermille(), heat, tripped,
+                    TractorPowerHeatMath.alarmOf(heat, tripped, tuning.behaviour()),
+                    state == null || state.pending == null ? Optional.empty() : Optional.of(state.pending.mode),
+                    state == null || state.pending == null ? Optional.empty() : Optional.of(state.pending.aim),
+                    state == null ? 0 : state.demandWatts,
+                    state == null ? 0 : state.servedWatts,
+                    link == null ? Optional.empty() : Optional.of(viewOf(link)),
+                    state == null ? Optional.empty() : Optional.ofNullable(state.lastFault),
+                    state == null ? 0L : state.lastFaultTick,
+                    extension.towLengthMetres()));
+        }
+        return views;
+    }
+
+    /**
+     * Every link holding a ship, as that ship's own crew may learn of it: its mode and its strain,
+     * never which ship or emitter holds it.
+     *
+     * @param target the ship held
+     * @return one entry per link holding it
+     */
+    public List<TractorViews.Held> heldBy(ShipKey target) {
+        Objects.requireNonNull(target, "target");
+        List<TractorViews.Held> held = new ArrayList<>();
+        for (Link link : links.values()) {
+            if (link.target.ship().equals(target) && link.breaking == null) {
+                held.add(new TractorViews.Held(link.mode, link.strain / behaviourOf(link).strainLimit()));
+            }
+        }
+        return held;
+    }
+
+    /**
+     * How hard the hardest-pulling beam holding a hull is working, for ADR-0068's ship condition
+     * (ADR-0072 D10). Names no source: the condition it feeds is shown to the held crew.
+     *
+     * @param target the hull
+     * @return the largest strain, as a fraction of its link's limit, among the beams holding it; empty
+     *     when none does
+     */
+    public Optional<Double> heldStrain(ShipKey target) {
+        Objects.requireNonNull(target, "target");
+        double hardest = -1.0;
+        for (Link link : links.values()) {
+            if (link.target.ship().equals(target) && link.breaking == null) {
+                hardest = Math.max(hardest, link.strain / behaviourOf(link).strainLimit());
+            }
+        }
+        return hardest < 0.0 ? Optional.empty() : Optional.of(hardest);
+    }
+
+    /**
+     * Whether one of a hull's own emitters holds another hull, for its Helm's tow row (Issue #276). The
+     * counterpart of {@link #heldStrain}: a link that is breaking holds nothing. Bounded by the
+     * server-wide link cap, and allocates nothing.
+     *
+     * @param source the hull
+     * @return whether any live link has it as its source
+     */
+    public boolean towing(ShipKey source) {
+        Objects.requireNonNull(source, "source");
+        for (Link link : links.values()) {
+            if (link.source.ship().equals(source) && link.breaking == null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Every ship holding at least one link, for the beam presentation's publisher (ADR-0073). Bounded
+     * by the server-wide link cap.
+     *
+     * @return the source ships, in link order
+     */
+    public Set<ShipKey> linkSources() {
+        Set<ShipKey> sources = new LinkedHashSet<>();
+        for (Link link : links.values()) {
+            if (link.breaking == null) {
+                sources.add(link.source.ship());
+            }
+        }
+        return sources;
+    }
+
+    /** @return how many links are held server-wide */
+    public int linkCount() {
+        return links.size();
+    }
+
+    /** @return how many line walks the last {@link #resolve} spent */
+    public int lineChecksLastTick() {
+        return lineChecksLastTick;
+    }
+
+    /** @return how many line walks have been spent since start */
+    public long lineChecksTotal() {
+        return lineChecksTotal;
+    }
+
+    /** @return how many emitters hold transient state (pending, linked, or warm) */
+    public int trackedEmitters() {
+        return emitters.size();
+    }
+
+    /** @return how many times a hook threw, saturating */
+    public long hookFailures() {
+        return hookFailures;
+    }
+
+    // -----------------------------------------------------------------
+    // Internals
+    // -----------------------------------------------------------------
+
+    private TractorViews.Link viewOf(Link link) {
+        Optional<TractorViews.Dock> dock = link.dock == null
+                ? Optional.empty()
+                : Optional.of(new TractorViews.Dock(link.dock.point.name(), link.dock.distance,
+                        link.dock.attitudeDegrees, link.dock.relativeSpeed, link.dock.restAtDock, link.dock.docked));
+        return new TractorViews.Link(link.id, link.target.ship(), link.attachmentCell, link.mode, link.holdLength,
+                link.beamLength, link.strain, behaviourOf(link).strainLimit(), link.cap, link.force, link.torque,
+                link.onSource, link.onTarget, link.ticksSolved, Optional.ofNullable(link.graceCode),
+                link.mode == TractorMode.TOW && !Double.isNaN(link.lengthTarget)
+                        ? Optional.of(link.lengthTarget) : Optional.empty(),
+                link.mode == TractorMode.DOCK ? dock : Optional.empty());
+    }
+
+    private TractorBehaviour behaviourOf(Link link) {
+        return components.get(link.emitterId.emitter(), link.emitterId.ship()).value()
+                .flatMap(TractorTypes::tuningOf)
+                .map(TractorTuning::behaviour)
+                .orElse(TractorBehaviour.DEFAULT);
+    }
+
+    private void stageBreak(Link link, TractorFaultCode code) {
+        if (link.breaking == null) {
+            link.breaking = code;
+        }
+        ledger.clearLink(link.id);
+    }
+
+    private void endNow(Link link, TractorFaultCode code, TickStamp tick) {
+        links.remove(link.id);
+        ledger.clearLink(link.id);
+        EmitterState state = emitters.get(link.emitterId);
+        if (state != null) {
+            if (Long.valueOf(link.id).equals(state.linkId)) {
+                state.linkId = null;
+            }
+            state.lastFault = code;
+            state.lastFaultTick = tick.tick();
+        }
+        events.add(event(TractorLinkHook.Kind.ENDED, link, Optional.of(code), tick));
+    }
+
+    private void refuse(EmitterState state, TractorFaultCode code, TickStamp tick) {
+        Pending pending = state.pending;
+        state.pending = null;
+        state.lastFault = code;
+        state.lastFaultTick = tick.tick();
+        events.add(new TractorLinkHook.Event(TractorLinkHook.Kind.REFUSED, 0L, state.id.ship(), state.id.emitter(),
+                Optional.empty(), pending == null ? TractorMode.HOLD : pending.mode, Optional.of(code), 0, tick));
+    }
+
+    private TractorLinkHook.Event event(
+            TractorLinkHook.Kind kind, Link link, Optional<TractorFaultCode> code, TickStamp tick) {
+        return new TractorLinkHook.Event(kind, link.id, link.source.ship(), link.emitterId.emitter(),
+                Optional.of(link.target.ship()), link.mode, code, strainPermille(link), tick);
+    }
+
+    private int strainPermille(Link link) {
+        double fraction = link.strain / behaviourOf(link).strainLimit();
+        return (int) Math.max(0L, Math.min(Integer.MAX_VALUE, Math.round(fraction * 1000.0)));
+    }
+
+    private void journal(TractorLinkHook.Event event) {
+        if (journal.isEmpty() || event.kind() == TractorLinkHook.Kind.MODE_CHANGED) {
+            return;
+        }
+        CausalOutcome.TractorLinkEvent kind = switch (event.kind()) {
+            case LATCHED -> CausalOutcome.TractorLinkEvent.LATCHED;
+            case REFUSED -> CausalOutcome.TractorLinkEvent.REFUSED;
+            case ENDED, MODE_CHANGED -> CausalOutcome.TractorLinkEvent.ENDED;
+        };
+        EmitterState state = emitters.get(new EmitterId(event.source(), event.emitter()));
+        int served = state == null || state.demandWatts <= 0
+                ? 0
+                : (int) Math.round(1000.0 * TractorPowerHeatMath.servedFraction(state.servedWatts, state.demandWatts));
+        long sequence = journalSequences.merge(event.source(), 1L, Long::sum);
+        journal.get().append(new BoundedCausalJournal.Draft(
+                event.source(),
+                event.tick(),
+                CausalKind.TRACTOR_LINK,
+                "tractor:" + event.kind().name().toLowerCase(java.util.Locale.ROOT),
+                InvalidationTopic.PROPULSION_STATE,
+                Optional.empty(),
+                Optional.of(event.emitter()),
+                0L,
+                sequence,
+                new CausalOutcome.TractorLink(
+                        Math.max(1L, event.link()), event.emitter().value(), kind, event.code(), event.target(),
+                        event.strainPermille(), served),
+                Set.of(CausalConsumer.PRESENTATION, CausalConsumer.DIAGNOSTIC, CausalConsumer.TEST),
+                event.code().filter(TractorFaultCode::isFault).isPresent()
+                        ? CausalSeverity.WARNING
+                        : CausalSeverity.INFO));
+    }
+
+    private Optional<TractorFaultCode> unusable(ComponentKey emitter, ShipKey ship) {
+        ComponentResult<ComponentRecord> found = components.get(emitter, ship);
+        if (!found.isAvailable() || !TractorTypes.isEmitter(found.orElseThrow().typeId())) {
+            return Optional.of(TractorFaultCode.NO_EMITTER);
+        }
+        ComponentOperatingState operating = found.orElseThrow().operatingState();
+        if (operating == ComponentOperatingState.DESTROYED) {
+            return Optional.of(TractorFaultCode.EMITTER_DESTROYED);
+        }
+        if (operating == ComponentOperatingState.INOPERATIVE) {
+            return Optional.of(TractorFaultCode.EMITTER_OFFLINE);
+        }
+        return Optional.empty();
+    }
+
+    private EmitterState stateOf(EmitterId id) {
+        EmitterState state = emitters.get(id);
+        if (state == null) {
+            state = new EmitterState(id);
+            // Heat persists on the component; the live figure starts from it the first time the
+            // emitter has something to do, so a restart does not cool an emitter about to trip.
+            ComponentResult<ComponentRecord> found = components.get(id.emitter(), id.ship());
+            if (found.isAvailable() && TractorTypes.isEmitter(found.orElseThrow().typeId())) {
+                TractorEmitterExtension extension = extensionOf(found.orElseThrow());
+                state.heat = extension.heat();
+                state.tripped = extension.tripped();
+            }
+            emitters.put(id, state);
+        }
+        return state;
+    }
+
+    private void observeHandle(ShipHandle ship) {
+        ShipHandle known = liveHandles.get(ship.ship());
+        if (known == null || ship.epoch().isAfter(known.epoch())) {
+            liveHandles.put(ship.ship(), ship);
+        }
+    }
+
+    private static boolean operational(ComponentRecord record) {
+        return record.operatingState() == ComponentOperatingState.OPERATIONAL
+                || record.operatingState() == ComponentOperatingState.DEGRADED;
+    }
+
+    private static TractorTuning tuningOf(ComponentRecord record) {
+        return TractorTypes.tuningOf(record)
+                .orElseThrow(() -> new IllegalStateException(record.key() + " is not a tractor emitter"));
+    }
+
+    static TractorEmitterExtension extensionOf(ComponentRecord record) {
+        return record.extension()
+                .filter(TractorEmitterExtension.class::isInstance)
+                .map(TractorEmitterExtension.class::cast)
+                .orElseThrow(() -> new IllegalStateException("tractor emitter " + record.key() + " has no extension"));
+    }
+
+    private static ModelVector normalised(ModelVector vector) {
+        return vector.scaled(1.0 / vector.length());
+    }
+
+    static double angleDegrees(WorldVector a, WorldVector b) {
+        double cos = a.dot(b) / (a.length() * b.length());
+        return Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, cos))));
+    }
+
+    static double angleDegrees(ModelVector a, ModelVector b) {
+        double cos = a.dot(b) / (a.length() * b.length());
+        return Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, cos))));
+    }
+
+    /** One emitter, by ship and component. */
+    record EmitterId(ShipKey ship, ComponentKey emitter) {
+    }
+
+    /** An engage waiting for P7. */
+    private static final class Pending {
+        final TractorMode mode;
+        final TractorAim aim;
+        final Optional<ObserverId> observer;
+        final Optional<DamageProvenance> principal;
+        final ShipHandle ship;
+        final TickStamp requested;
+        int underPoweredTicks;
+
+        Pending(TractorMode mode, TractorAim aim, Optional<ObserverId> observer, Optional<DamageProvenance> principal,
+                ShipHandle ship, TickStamp requested) {
+            this.mode = mode;
+            this.aim = aim;
+            this.observer = observer;
+            this.principal = principal;
+            this.ship = ship;
+            this.requested = requested;
+        }
+    }
+
+    /** What an emitter with something to do carries between ticks. */
+    private static final class EmitterState {
+        final EmitterId id;
+        Pending pending;
+        Long linkId;
+        double heat;
+        boolean tripped;
+        boolean damaging;
+        int demandWatts;
+        int servedWatts;
+        double lastLength;
+        TractorFaultCode lastFault;
+        long lastFaultTick;
+
+        EmitterState(EmitterId id) {
+            this.id = id;
+        }
+
+        /**
+         * Nothing to do and nothing left to report: no engage, no link, cold, and any last fault older
+         * than {@link #FAULT_RETENTION_TICKS}, so {@code inspect tractor} can still name why the last
+         * engage was refused or the last beam broke.
+         */
+        boolean idle(long now) {
+            return pending == null && linkId == null && heat <= 0.0 && !tripped
+                    && (lastFault == null || now - lastFaultTick >= FAULT_RETENTION_TICKS);
+        }
+    }
+
+    /** A DOCK link's dock point, its moving rest point, and how far the craft has come (ADR-0081 D3). */
+    private static final class DockState {
+        final TractorDocks.DockPoint point;
+        /** The rest point in the source's model space; null until the first solve takes it. */
+        ModelPoint rest;
+        double distance = Double.NaN;
+        double attitudeDegrees = Double.NaN;
+        double relativeSpeed = Double.NaN;
+        boolean restAtDock;
+        boolean docked;
+
+        DockState(TractorDocks.DockPoint point) {
+            this.point = point;
+        }
+    }
+
+    /** One latched link. */
+    private static final class Link {
+        final long id;
+        final EmitterId emitterId;
+        final ShipHandle source;
+        final ShipHandle target;
+        final ModelPoint emitter;
+        final TickStamp latchedAt;
+        BlockCell attachmentCell;
+        ModelPoint attachment;
+        ModelVector holdDirection;
+        double holdLength;
+        /** ADR-0072 D13's load integral along the beam, metre-seconds; fresh at the latch. */
+        double loadIntegral = TractorSpringMath.FRESH_LOAD;
+        /** A DOCK link's load integral, world axes (ADR-0081 D3); null while fresh. */
+        WorldVector dockIntegral;
+        /** The tow length a TOW link reels its tether to, metres; NaN when the crew set none. */
+        double lengthTarget = Double.NaN;
+        /** Where a DOCK link leads its craft; null in every other mode. */
+        DockState dock;
+        TractorMode mode;
+        long ticksSolved;
+        double strain;
+        double served;
+        int viewMissing;
+        int underPowered;
+        long nextCheck;
+        long graceStart = -1L;
+        TractorFaultCode graceCode;
+        boolean forced;
+        TractorFaultCode breaking;
+        double beamLength;
+        double cap;
+        WorldVector force = WorldVector.ZERO;
+        WorldVector torque = WorldVector.ZERO;
+        Wrench onSource = Wrench.ZERO;
+        Wrench onTarget = Wrench.ZERO;
+
+        Link(long id, EmitterId emitterId, ShipHandle source, ShipHandle target, ModelPoint emitter,
+                BlockCell attachmentCell, ModelVector holdDirection, double holdLength, TractorMode mode,
+                TickStamp latchedAt) {
+            this.id = id;
+            this.emitterId = emitterId;
+            this.source = source;
+            this.target = target;
+            this.emitter = emitter;
+            this.attachmentCell = attachmentCell;
+            this.attachment = attachmentCell.centreInModel();
+            this.holdDirection = holdDirection;
+            this.holdLength = holdLength;
+            this.mode = mode;
+            this.latchedAt = latchedAt;
+        }
+    }
+}

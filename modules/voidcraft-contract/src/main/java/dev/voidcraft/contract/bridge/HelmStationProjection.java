@@ -16,16 +16,27 @@ import java.util.Optional;
  * that field alone is gated to an observer seated at a station whose permission table grants
  * {@code FLIGHT}. A non-Helm crew member or ally sees {@link #omitted()}.
  *
+ * <p>Issue #283 adds {@code navTarget}: this seat's own navigation target, which is the seat's own
+ * knowledge and so rides here, on the per-observer channel, rather than on the Helm console's
+ * per-hull menu slots.
+ *
+ * <p>Issue #276 (tractor T4) adds {@code tow}: whether the hull is towing another or held by one,
+ * {@link TowState}'s one byte, gated with the rest of this projection to a {@code FLIGHT} seat.
+ *
  * @param present whether this observer is entitled
  * @param kinematics the ship's motion, when a sample exists
  * @param authority control authority and saturation
  * @param degradedActuators propulsion actuators below full health or currently unpowered, bounded
+ * @param navTarget this seat's navigation target, empty when it has selected none
+ * @param tow whether the hull is towing or held, {@link TowState#NONE} when neither
  */
 public record HelmStationProjection(
         boolean present,
         Optional<KinematicsProjection> kinematics,
         ControlAuthorityProjection authority,
-        List<ComponentKey> degradedActuators) {
+        List<ComponentKey> degradedActuators,
+        Optional<NavTargetProjection> navTarget,
+        TowState tow) {
 
     /** The most degraded actuators one projection names. */
     public static final int MAX_DEGRADED = 64;
@@ -34,6 +45,8 @@ public record HelmStationProjection(
         Objects.requireNonNull(kinematics, "kinematics");
         Objects.requireNonNull(authority, "authority");
         Objects.requireNonNull(degradedActuators, "degradedActuators");
+        Objects.requireNonNull(navTarget, "navTarget");
+        Objects.requireNonNull(tow, "tow");
         degradedActuators = List.copyOf(degradedActuators);
         if (degradedActuators.size() > MAX_DEGRADED) {
             throw new IllegalArgumentException(
@@ -41,9 +54,54 @@ public record HelmStationProjection(
         }
         if (!present
                 && (kinematics.isPresent() || !authority.equals(ControlAuthorityProjection.omitted())
-                        || !degradedActuators.isEmpty())) {
+                        || !degradedActuators.isEmpty() || navTarget.isPresent() || tow != TowState.NONE)) {
             throw new IllegalArgumentException("an omitted projection cannot carry any field");
         }
+    }
+
+    /**
+     * A projection neither towing nor held.
+     *
+     * @param present whether this observer is entitled
+     * @param kinematics the ship's motion, when a sample exists
+     * @param authority control authority and saturation
+     * @param degradedActuators propulsion actuators below full health or currently unpowered
+     * @param navTarget this seat's navigation target, empty when it has selected none
+     */
+    public HelmStationProjection(
+            boolean present,
+            Optional<KinematicsProjection> kinematics,
+            ControlAuthorityProjection authority,
+            List<ComponentKey> degradedActuators,
+            Optional<NavTargetProjection> navTarget) {
+        this(present, kinematics, authority, degradedActuators, navTarget, TowState.NONE);
+    }
+
+    /**
+     * A projection with no navigation target selected.
+     *
+     * @param present whether this observer is entitled
+     * @param kinematics the ship's motion, when a sample exists
+     * @param authority control authority and saturation
+     * @param degradedActuators propulsion actuators below full health or currently unpowered
+     */
+    public HelmStationProjection(
+            boolean present,
+            Optional<KinematicsProjection> kinematics,
+            ControlAuthorityProjection authority,
+            List<ComponentKey> degradedActuators) {
+        this(present, kinematics, authority, degradedActuators, Optional.empty(), TowState.NONE);
+    }
+
+    /**
+     * The same projection with another navigation target and tow state, as the readout composes it.
+     *
+     * @param target this seat's navigation target
+     * @param state whether the hull is towing or held
+     * @return the projection
+     */
+    public HelmStationProjection with(Optional<NavTargetProjection> target, TowState state) {
+        return new HelmStationProjection(present, kinematics, authority, degradedActuators, target, state);
     }
 
     /**

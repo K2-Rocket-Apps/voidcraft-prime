@@ -43,6 +43,15 @@ class SystemsDisplayLayoutTest {
                         assertFalse(tabs.get(i).overlaps(layout.viewport()), at + " tab over the hologram");
                     }
                 }
+                // ADR-0078 D8: the Captain's Viewer page has its own tab, after the modes' and clear of them.
+                Rect viewerTab = layout.viewerTab();
+                if (viewerTab.width() > 0 && viewerTab.height() > 0) {
+                    assertTrue(viewerTab.within(panel), at + " viewer tab " + viewerTab);
+                    assertTrue(viewerTab.x() >= tabs.get(tabs.size() - 1).right(), at + " viewer tab after the modes");
+                    if (layout.viewport().height() > 1) {
+                        assertFalse(viewerTab.overlaps(layout.viewport()), at + " viewer tab over the hologram");
+                    }
+                }
                 for (Rect chip : layout.chips()) {
                     assertTrue(chip.within(layout.viewport()), at + " chip " + chip);
                     layout.card().ifPresent(card -> assertFalse(chip.overlaps(card), at + " chip over card"));
@@ -59,6 +68,39 @@ class SystemsDisplayLayoutTest {
             }
         }
         assertTrue(checked > 10_000, "the sweep covered " + checked + " sizes");
+    }
+
+    @Test
+    @DisplayName("the stage's footer — note, deck and hint — stays inside the stage and never overlaps itself")
+    void footerNeverOverlaps() {
+        // The widths of the English note, deck line and hint, and the longest a translation is likely to be.
+        int[][] texts = {{0, 0, 0}, {140, 0, 262}, {70, 120, 262}, {140, 140, 262}, {300, 300, 520}, {140, 0, 0}};
+        int checked = 0;
+        for (int width = 1; width <= 1_920; width += width < 400 ? 3 : 29) {
+            for (int height = 1; height <= 1_080; height += height < 300 ? 3 : 31) {
+                SystemsDisplayLayout layout = SystemsDisplayLayout.of(width, height);
+                Rect stage = layout.stage();
+                for (int[] text : texts) {
+                    StageFooter footer = StageFooter.place(stage, text[0], text[1], text[2]);
+                    List<StageFooter.Line> lines = footer.lines();
+                    for (int i = 0; i < lines.size(); i++) {
+                        StageFooter.Line line = lines.get(i);
+                        Rect box = new Rect(line.x(), line.y(), line.width(), StageFooter.ROW);
+                        String at = width + "x" + height + " " + line;
+                        assertTrue(box.within(stage), at + " leaves the stage " + stage);
+                        for (Rect chip : layout.chips()) {
+                            assertFalse(box.overlaps(chip), at + " under a chip");
+                        }
+                        layout.card().ifPresent(card -> assertFalse(box.overlaps(card), at + " under the card"));
+                        for (int j = i + 1; j < lines.size(); j++) {
+                            assertFalse(line.overlaps(lines.get(j)), at + " over " + lines.get(j));
+                        }
+                    }
+                    checked++;
+                }
+            }
+        }
+        assertTrue(checked > 60_000, "the sweep covered " + checked + " layouts");
     }
 
     @Test

@@ -357,6 +357,29 @@ class ContactPlotPanelTest {
     }
 
     @Test
+    @DisplayName("ADR-0094: the compact HUD legend is the heading, one short line for four contacts, and +N more")
+    void theCompactLegendIsShort() {
+        ScienceProjection report = manyContacts(40);
+        ContactPlot plot = ScienceHudPresentation.plotOf(report);
+        Recorder recorder = new Recorder();
+        ContactPlotPanel.Prepared prepared = ContactPlotPanel.prepare(null, plot, noLocks(), NO_TEXT, recorder, HINT);
+        int height = ContactPlotPanel.render(recorder, 0, 0, prepared, noLocks(), 0L, NO_TEXT, 0, true);
+        List<Drawn> legend = recorder.texts.stream().filter(text -> text.x() >= ContactPlotPanel.LEGEND_X).toList();
+        assertEquals(1 + HudLayout.COMPACT_CONTACTS + 1, legend.size(), "heading, four rows, +N more: "
+                + legend.stream().map(Drawn::text).toList());
+        assertEquals(HudLayout.COMPACT_CONTACTS,
+                legend.stream().filter(text -> text.keys().contains("voidcraft.plot.row.compact")).count());
+        assertTrue(recorder.resolved().contains("+36 more"), recorder.resolved().toString());
+        assertTrue(legend.stream().noneMatch(text -> text.keys().contains("voidcraft.plot.row")
+                || text.keys().contains("voidcraft.plot.facts")), "no full rows and no fact lines");
+        assertEquals(ContactPlotPanel.PLOT_HEIGHT, height, "no taller than the plot and its caption");
+        long labelled = recorder.texts.stream().filter(text -> text.x() < ContactPlotPanel.LEGEND_X
+                && (text.keys().contains("voidcraft.plot.label")
+                        || text.keys().contains("voidcraft.plot.label.unidentified"))).count();
+        assertTrue(labelled <= HudLayout.COMPACT_CONTACTS, "only the listed contacts are labelled: " + labelled);
+    }
+
+    @Test
     @DisplayName("only the contacts on the legend page being read are labelled on the plot")
     void labelsFollowTheLegendPage() {
         ScienceProjection report = manyContacts(40);

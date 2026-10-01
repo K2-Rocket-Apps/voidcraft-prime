@@ -176,7 +176,9 @@ class EnemyHullDressingTest {
 
     private static int mountHeight(Blueprint escort) {
         return escort.blocks().entrySet().stream()
-                .filter(each -> each.getValue().type().equals(dev.voidcraft.domain.weapon.WeaponTypes.BEAM_MOUNT_BLOCK))
+                .filter(each -> dev.voidcraft.domain.component.GradedBlocks.isVariantOf(each.getValue().type(),
+                        dev.voidcraft.domain.weapon.WeaponTypes.BEAM_MOUNT_BLOCK,
+                        dev.voidcraft.domain.weapon.WeaponTypes.BEAM_GRADES))
                 .map(each -> each.getKey().y()).findFirst().orElseThrow();
     }
 

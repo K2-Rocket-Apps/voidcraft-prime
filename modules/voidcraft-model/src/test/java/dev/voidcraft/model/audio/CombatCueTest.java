@@ -34,10 +34,11 @@ class CombatCueTest {
     }
 
     @Test
-    @DisplayName("the engine burn is the only cue that loops")
-    void onlyTheThrusterLoops() {
+    @DisplayName("the engine burn and the tractor beam's hum are the only cues that loop")
+    void onlyTheSustainedCuesLoop() {
         for (CombatCue cue : CombatCue.values()) {
-            assertEquals(cue == CombatCue.THRUSTER_LOOP, cue.looping(), cue.toString());
+            assertEquals(cue == CombatCue.THRUSTER_LOOP || cue == CombatCue.TRACTOR_LOOP, cue.looping(),
+                    cue.toString());
         }
     }
 }

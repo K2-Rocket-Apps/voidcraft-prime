@@ -67,6 +67,18 @@ player or another ship fired it. A protected ship must grant that actor just as 
 attacker, for example `ship.13=actor:9223372036854775807`; otherwise the usual claim policy denies
 the damage. See [ADR-0064](decisions/0064-generalized-shield-damage-boundary.md).
 
+## Tractor beams ask the same question (ADR-0072 D9)
+
+A tractor beam damages nothing, but it asks this policy before it latches, with the same principal
+a station shot carries and a zero-energy probe (cause `tractor:engage`), so a claim decides who may
+put a beam on a ship exactly as it decides who may shoot it: the owner and allies may, anyone else is
+refused as `TARGET_PROTECTED`. The one refusal a tractor reads as permission is
+`PROTECTION_UNCONFIGURED` — "nobody has said who may damage this ship" — because a non-damaging
+interaction is allowed when protection is unconfigured (the owner's answer to the tractor plan's open
+question 6). `ATTACKER_UNKNOWN`, `CLAIM_UNKNOWN`, `CLAIM_DENIED` and `CLAIMS_FILE_INVALID` still refuse.
+An operator who wants a ship safe from tractors claims it in the file. See
+[`tractor-beams.md`](tractor-beams.md).
+
 ## Scoped claims for ships the server created itself
 
 A developer scenario ([ADR-0058](decisions/0058-one-command-combat-scenarios.md)) creates its own

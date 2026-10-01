@@ -182,8 +182,8 @@ public final class SystemsDisplay {
     }
 
     private static void start(Minecraft client) {
-        LOGGER.info("{} /voidcraftdev scenario fleet 3", TAG);
-        command(client, "voidcraftdev scenario fleet 3");
+        LOGGER.info("{} /voidcraftdev scenario fleet ship endeavour 3", TAG);
+        command(client, "voidcraftdev scenario fleet ship endeavour 3");
         phase = Phase.FIND;
         waitTicks = 200;
     }
@@ -315,7 +315,43 @@ public final class SystemsDisplay {
         add("hover", 20, () -> grab(client, "16-msd-hover"));
         add("sensors-late", 60, () -> mode(client, 7));
         add("sensors-late", 120, () -> grab(client, "17-msd-sensors-later"));
+
+        // ADR-0084: the hologram drawn in near, where its panel lines and feature edges show; then its
+        // interior cutaway, opened on the widest deck, stepped up a deck, and seen in the atmosphere mode.
+        add("zoom", 30, () -> mode(client, 1));
+        add("zoom", 30, () -> zoom(client, 6));
+        add("zoom", 2, () -> grab(client, "18-msd-zoomed"));
+        add("cutaway", 30, () -> key(client, GLFW.GLFW_KEY_I));
+        add("cutaway", 2, () -> grab(client, "19-msd-cutaway"));
+        add("cutaway-up", 20, () -> key(client, GLFW.GLFW_KEY_RIGHT_BRACKET));
+        add("cutaway-up", 2, () -> grab(client, "20-msd-cutaway-up"));
+        add("cutaway-atmosphere", 40, () -> mode(client, 6));
+        add("cutaway-atmosphere", 2, () -> grab(client, "21-msd-cutaway-atmosphere"));
+        add("cutaway-close", 10, () -> key(client, GLFW.GLFW_KEY_I));
         add("close", 6, () -> client.player.closeContainer());
+    }
+
+    /** Presses a key on the open display, as a player does. */
+    private static void key(Minecraft client, int key) {
+        Screen screen = client.screen;
+        if (screen != null) {
+            LOGGER.info("{} pressed key {} -> {}", TAG, key, screen.keyPressed(key, 0, 0));
+        }
+    }
+
+    /** Scrolls on the middle of the hologram's stage, as a player zooms it. */
+    private static void zoom(Minecraft client, int clicks) {
+        Screen screen = client.screen;
+        if (screen != null) {
+            dev.voidcraft.client.schematic.SystemsDisplayLayout.Rect stage =
+                    dev.voidcraft.client.schematic.SystemsDisplayLayout.of(screen.width, screen.height).stage();
+            double x = stage.x() + stage.width() / 2.0;
+            double y = stage.y() + stage.height() / 2.0;
+            for (int click = 0; click < clicks; click++) {
+                screen.mouseScrolled(x, y, 1.0);
+            }
+            LOGGER.info("{} zoomed {} clicks at {},{}", TAG, clicks, x, y);
+        }
     }
 
     /** Presses a number key on the open display, exactly as a player chooses a mode. */

@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "voidcraft:block/reactor_core_capital"
+    }
+  }
+}

@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.sensor;
 
+import dev.voidcraft.adapter.fabric.content.ComponentClassStats;
+import dev.voidcraft.model.component.ComponentGrade;
 import net.fabricmc.fabric.api.item.v1.FabricItemSettings;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.core.Registry;
@@ -15,8 +17,19 @@ import net.minecraft.world.level.material.MapColor;
 /** Registers the search and survey dishes that let players fit real sensor hardware to a hull. */
 public final class SensorRegistrations {
 
-    public static final Block SEARCH_ARRAY_BLOCK = array(MapColor.COLOR_LIGHT_BLUE, 3.0f, 9.0f);
-    public static final Block SURVEY_ARRAY_BLOCK = array(MapColor.COLOR_PURPLE, 3.0f, 9.0f);
+    public static final Block SEARCH_ARRAY_BLOCK =
+            array(MapColor.COLOR_LIGHT_BLUE, 3.0f, 9.0f, ComponentGrade.STANDARD);
+    public static final Block SURVEY_ARRAY_BLOCK = array(MapColor.COLOR_PURPLE, 3.0f, 9.0f, ComponentGrade.STANDARD);
+
+    /** Issue #271's classes of both arrays: reach, target count and tier follow the class. */
+    public static final Block SEARCH_ARRAY_LIGHT_BLOCK =
+            array(MapColor.COLOR_LIGHT_BLUE, 2.25f, 7.0f, ComponentGrade.LIGHT);
+    public static final Block SEARCH_ARRAY_CAPITAL_BLOCK =
+            array(MapColor.COLOR_LIGHT_BLUE, 4.5f, 13.5f, ComponentGrade.CAPITAL);
+    public static final Block SURVEY_ARRAY_LIGHT_BLOCK =
+            array(MapColor.COLOR_PURPLE, 2.25f, 7.0f, ComponentGrade.LIGHT);
+    public static final Block SURVEY_ARRAY_CAPITAL_BLOCK =
+            array(MapColor.COLOR_PURPLE, 4.5f, 13.5f, ComponentGrade.CAPITAL);
 
     private SensorRegistrations() {
     }
@@ -25,9 +38,17 @@ public final class SensorRegistrations {
     public static void registerAll() {
         registerBlock(SensorIds.SEARCH_ARRAY, SEARCH_ARRAY_BLOCK);
         registerBlock(SensorIds.SURVEY_ARRAY, SURVEY_ARRAY_BLOCK);
+        registerBlock(SensorIds.SEARCH_ARRAY_LIGHT, SEARCH_ARRAY_LIGHT_BLOCK);
+        registerBlock(SensorIds.SEARCH_ARRAY_CAPITAL, SEARCH_ARRAY_CAPITAL_BLOCK);
+        registerBlock(SensorIds.SURVEY_ARRAY_LIGHT, SURVEY_ARRAY_LIGHT_BLOCK);
+        registerBlock(SensorIds.SURVEY_ARRAY_CAPITAL, SURVEY_ARRAY_CAPITAL_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
             entries.accept(SEARCH_ARRAY_BLOCK);
             entries.accept(SURVEY_ARRAY_BLOCK);
+            entries.accept(SEARCH_ARRAY_LIGHT_BLOCK);
+            entries.accept(SEARCH_ARRAY_CAPITAL_BLOCK);
+            entries.accept(SURVEY_ARRAY_LIGHT_BLOCK);
+            entries.accept(SURVEY_ARRAY_CAPITAL_BLOCK);
         });
     }
 
@@ -36,11 +57,11 @@ public final class SensorRegistrations {
         Registry.register(BuiltInRegistries.ITEM, id, new BlockItem(block, new FabricItemSettings()));
     }
 
-    private static SensorArrayBlock array(MapColor color, float strength, float resistance) {
+    private static SensorArrayBlock array(MapColor color, float strength, float resistance, ComponentGrade grade) {
         return new SensorArrayBlock(BlockBehaviour.Properties.of()
                 .mapColor(color)
                 .strength(strength, resistance)
                 .sound(SoundType.METAL)
-                .requiresCorrectToolForDrops());
+                .requiresCorrectToolForDrops(), ComponentClassStats.sensorArray(grade));
     }
 }

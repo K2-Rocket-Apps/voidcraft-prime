@@ -1,0 +1,648 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
+import dev.voidcraft.adapter.fabric.bridge.EngageAllWords;
+import dev.voidcraft.adapter.fabric.bridge.TacticalConsoleMenu;
+import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.contract.lock.LockProjection;
+import dev.voidcraft.contract.sensor.ScienceProjection;
+import dev.voidcraft.contract.sensor.TargetSolutionProjection;
+import dev.voidcraft.model.lock.LockState;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.function.BooleanSupplier;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for the owner's report of 2026-10-01 (task #53): at the Tactical console's View,
+ * with ENGAGE ALL pressed, "text flashes and glitches in and out, and it doesn't fly to the target". It lives
+ * in {@code verification/engage-console/} as a {@code .java.txt}; {@code capture.sh} copies it in for one run
+ * and takes it out again.
+ *
+ * <p>It acts as a player on the Endeavour ({@code /voidcraftdev scenario sandbox ship endeavour}): sits at
+ * Tactical, designates and locks the drone, opens the View, and watches it for ten seconds. It then shows
+ * the panel, presses ENGAGE ALL as the mouse would, goes back to the View and watches for forty. Every client
+ * tick it reads what the screen last drew: ENGAGE ALL's state from the console's status words and the line
+ * it puts at the head of the alert band, how many lines the View's read-out had, whether any overlay mark was
+ * drawn faint as behind the hull, and where the alert strip stood. A line is logged only when that changes,
+ * so {@code capture.sh} counts the flips. Every few seconds it asks the server {@code inspect combat here} and
+ * {@code inspect flight here}, so whether she flies and fires is the server's answer, not this harness's.
+ */
+public final class EngageTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/engage-tour");
+    private static final String TAG = "ENGAGETOUR";
+
+    private static final int BLUEPRINT_MIN_X = -13;
+    private static final int BLUEPRINT_MIN_Z = -21;
+
+    /** The Tactical console, and where a player stands to use it (EndeavourHull.TACTICAL). */
+    private static final int[] TACTICAL = {2, 2, 16};
+    private static final double[] TACTICAL_FEET = {2.5, 2.0, 15.2};
+
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int findAttempts;
+    private static int stepIndex;
+    private static int stepAttempts;
+    private static int shots;
+    private static long endeavourId;
+    private static int originX;
+    private static int originY;
+    private static int originZ;
+    private static volatile boolean listening;
+    private static volatile boolean briefed;
+
+    private EngageTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(EngageTour::tick);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (listening) {
+                for (String line : message.getString().split("\\n")) {
+                    LOGGER.info("{} reply overlay={}: {}", TAG, overlay, line);
+                    if (line.contains("is yours")) {
+                        briefed = true;
+                    }
+                }
+            }
+        });
+    }
+
+    private enum Phase { TITLE, JOIN, START, FIND, RUN, DONE }
+
+    /**
+     * One step. An {@code until} step's action answers whether it is done; it is re-run every
+     * {@code delayTicks} until it is, at most {@code attempts} times, and then the tour moves on either
+     * way (logging a TIMEOUT), so every wait is bounded.
+     */
+    private record Step(String label, int delayTicks, int attempts, BooleanSupplier action) {
+    }
+
+
+    private static void tick(Minecraft client) {
+        if (phase == Phase.RUN) {
+            sample(client);
+        }
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case START -> start(client);
+            case FIND -> find(client);
+            case RUN -> next();
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        client.createWorldOpenFlows().createFreshLevel("engage-console",
+                new LevelSettings("engage-console", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(151L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set noon");
+        command(client, "tp @s 0 -60 0 0 0");
+        phase = Phase.START;
+        waitTicks = 60;
+    }
+
+    private static void start(Minecraft client) {
+        listening = true;
+        LOGGER.info("{} /voidcraftdev scenario sandbox ship endeavour", TAG);
+        command(client, "voidcraftdev scenario sandbox ship endeavour");
+        phase = Phase.FIND;
+        waitTicks = 200;
+    }
+
+    private static void find(Minecraft client) {
+        Vec3 at = client.player.position();
+        Ship biggest = null;
+        long biggestVolume = -1;
+        int seen = 0;
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 300, at.y - 64, at.z - 300, at.x + 300, at.y + 64, at.z + 300))) {
+            AABBic box = ship.getShipAABB();
+            seen++;
+            if (box == null) {
+                continue;
+            }
+            long volume = (long) (box.maxX() - box.minX()) * (box.maxY() - box.minY()) * (box.maxZ() - box.minZ());
+            if (volume > biggestVolume) {
+                biggest = ship;
+                biggestVolume = volume;
+            }
+        }
+        if (biggest != null) {
+            AABBic box = biggest.getShipAABB();
+            LOGGER.info("{} {} ship(s) near; biggest aabb=({},{},{})..({},{},{})", TAG, seen, box.minX(), box.minY(),
+                    box.minZ(), box.maxX(), box.maxY(), box.maxZ());
+            // The whole blueprint, nose, nacelles and engines on.
+            if (box.maxX() - box.minX() >= 26 && box.maxZ() - box.minZ() >= 47) {
+                endeavourId = biggest.getId();
+                originX = box.minX() - BLUEPRINT_MIN_X;
+                originY = box.minY();
+                originZ = box.minZ() - BLUEPRINT_MIN_Z;
+                LOGGER.info("{} found Endeavour ship {} origin=({},{},{})", TAG, endeavourId, originX, originY,
+                        originZ);
+                script(client);
+                phase = Phase.RUN;
+                waitTicks = 100;
+                return;
+            }
+        }
+        if (++findAttempts > 90) {
+            LOGGER.error("{} FAILED no Endeavour-sized ship near the player", TAG);
+            phase = Phase.DONE;
+            return;
+        }
+        waitTicks = 40;
+    }
+
+    private static void next() {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} DONE {} shots", TAG, shots);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex);
+        if (stepAttempts == 0) {
+            LOGGER.info("{} step {}", TAG, step.label());
+        }
+        boolean done;
+        try {
+            done = step.action().getAsBoolean();
+        } catch (RuntimeException failure) {
+            LOGGER.error("{} FAILED step {} threw", TAG, step.label(), failure);
+            phase = Phase.DONE;
+            return;
+        }
+        stepAttempts++;
+        if (!done && stepAttempts < step.attempts()) {
+            waitTicks = step.delayTicks();
+            return;
+        }
+        if (!done) {
+            LOGGER.warn("{} TIMEOUT {} after {} attempts", TAG, step.label(), stepAttempts);
+        }
+        stepIndex++;
+        stepAttempts = 0;
+        waitTicks = step.delayTicks();
+    }
+
+    private static String watching = "";
+    private static String lastSignature = "";
+    private static int flips;
+    private static int samples;
+    private static int regressions;
+    private static long lastVersion = -1L;
+
+    // ------------------------------------------------------------------ the tour
+
+    private static void script(Minecraft client) {
+        until("briefed", 20, 90, () -> briefed);
+        add("creative", 20, () -> command(client, "gamemode creative"));
+        add("stand-tactical", 40, () -> stand(client, TACTICAL_FEET,
+                new double[] {TACTICAL[0] + 0.5, TACTICAL[1] + 0.5, TACTICAL[2] + 0.5}));
+        add("open-tactical", 40, () -> {
+            beat("open-tactical");
+            use(client, TACTICAL, Direction.NORTH);
+        });
+        until("designate", 40, 20, () -> {
+            if (stepAttempts == 0) {
+                beat("designate");
+            }
+            if (target().isPresent()) {
+                return true;
+            }
+            press(client, BridgeStationBlockEntity.BUTTON_TACTICAL_DESIGNATE_NEXT);
+            return false;
+        });
+        until("lock", 20, 90, () -> lock().filter(state -> state == LockState.LOCKED).isPresent());
+        add("view", 20, () -> {
+            beat("view");
+            pressKey(client, "voidcraft.tactical.view.show");
+        });
+        add("01-view-locked", 2, () -> grab(client, "01-view-locked"));
+        // Ten seconds of the View with the drone locked and nothing engaged.
+        add("watch-locked", 200, () -> watch("locked"));
+        add("inspect-before", 40, () -> {
+            stopWatching();
+            beat("inspect-before");
+            command(client, "voidcraftdev inspect combat here");
+            command(client, "voidcraftdev inspect flight here");
+        });
+        // ENGAGE ALL lives on the panel: the View covers it, as on the owner's screen.
+        add("panel", 20, () -> {
+            beat("panel");
+            pressKey(client, "voidcraft.tactical.view.hide");
+        });
+        add("engage", 40, () -> {
+            beat("engage");
+            pressKey(client, "voidcraft.tactical.engage_all");
+        });
+        add("watch-panel", 2, () -> watch("engaged-panel"));
+        add("02-panel-engaged", 100, () -> grab(client, "02-panel-engaged"));
+        add("02b-panel-engaged", 100, () -> grab(client, "02b-panel-engaged"));
+        add("view-again", 20, () -> {
+            stopWatching();
+            beat("view-again");
+            pressKey(client, "voidcraft.tactical.view.show");
+            watch("engaged-view");
+        });
+        for (int beat = 1; beat <= 8; beat++) {
+            int number = beat;
+            add("engaged-" + number, 100, () -> {
+                beat("engaged-" + number);
+                command(client, "voidcraftdev inspect combat here");
+                command(client, "voidcraftdev inspect flight here");
+                grab(client, String.format(Locale.ROOT, "%02d-engaged", number + 2));
+            });
+        }
+        add("stop-watching", 20, () -> {
+            stopWatching();
+            beat("after");
+            command(client, "voidcraftdev inspect combat here");
+            command(client, "voidcraftdev scenario status");
+        });
+        // The owner's question: "can I click out and it will still destroy, fly, do it all?" The player leaves
+        // the console. ENGAGE ALL holds its own seats, so the fight goes on without them.
+        add("click-out", 20, () -> {
+            beat("click-out");
+            client.player.closeContainer();
+            LOGGER.info("{} SCREEN after click-out {}", TAG,
+                    client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+        });
+        for (int beat = 1; beat <= 4; beat++) {
+            int number = beat;
+            add("clicked-out-" + number, 100, () -> {
+                beat("clicked-out-" + number);
+                command(client, "voidcraftdev inspect combat here");
+                command(client, "voidcraftdev inspect flight here");
+                grab(client, String.format(Locale.ROOT, "%02d-clicked-out", number + 10));
+            });
+        }
+        // They come back and right-click the Tactical console to see how it goes: ADR-0096 D5 seats them to watch.
+        add("come-back", 40, () -> {
+            beat("come-back");
+            use(client, TACTICAL, Direction.NORTH);
+        });
+        add("15-watching", 2, () -> grab(client, "15-watching"));
+        add("watching", 200, () -> {
+            beat("watching");
+            command(client, "voidcraftdev inspect combat here");
+        });
+        add("disengage", 60, () -> {
+            beat("disengage");
+            pressKey(client, "voidcraft.tactical.disengage");
+        });
+        add("inspect-off", 40, () -> command(client, "voidcraftdev inspect combat here"));
+        add("close", 10, () -> {
+            beat("close");
+            client.player.closeContainer();
+        });
+    }
+
+    private static void add(String label, int delay, Runnable action) {
+        STEPS.add(new Step(label, delay, 1, () -> {
+            action.run();
+            return true;
+        }));
+    }
+
+    private static void until(String label, int delay, int attempts, BooleanSupplier action) {
+        STEPS.add(new Step(label, delay, attempts, action));
+    }
+
+    /** A marker capture.sh splits the log on: every answer after it, up to the next, belongs to this beat. */
+    private static void beat(String name) {
+        LOGGER.info("{} beat {}", TAG, name);
+    }
+
+    // ------------------------------------------------------------------ what the screen drew
+
+    private static void watch(String name) {
+        watching = name;
+        lastSignature = "";
+        flips = 0;
+        samples = 0;
+        regressions = 0;
+        lastVersion = -1L;
+        LOGGER.info("{} WATCH {} start", TAG, name);
+    }
+
+    private static void stopWatching() {
+        if (!watching.isEmpty()) {
+            LOGGER.info("{} WATCH {} end samples={} flips={} regressions={}", TAG, watching, samples, flips,
+                    regressions);
+        }
+        watching = "";
+    }
+
+    /** One sample of what the Tactical screen last drew; logged when it differs from the last. */
+    private static void sample(Minecraft client) {
+        if (watching.isEmpty() || !(client.screen instanceof TacticalConsoleScreen screen)) {
+            return;
+        }
+        try {
+            TacticalConsoleMenu menu = screen.getMenu();
+            EngageAllWords.Status status = EngageAllWords.read(
+                    index -> menu.status(BridgeStationBlockEntity.TAC_IDX_ENGAGE + index), 0);
+            String line = TacticalConsoleScreen.engageLine(status)
+                    .map(engage -> engage.text().getString()).orElse("-");
+            int lines = (int) field(screen, "viewReadoutLines");
+            Object drawer = field(screen, "overlayDrawer");
+            Object frame = drawer.getClass().getMethod("frame").invoke(drawer);
+            int marks = (int) frame.getClass().getMethod("size").invoke(frame);
+            Method markOf = frame.getClass().getMethod("mark", int.class);
+            StringBuilder faint = new StringBuilder();
+            for (int index = 0; index < marks; index++) {
+                Object mark = markOf.invoke(frame, index);
+                boolean occluded = (boolean) mark.getClass().getMethod("occluded").invoke(mark);
+                faint.append(occluded ? 'F' : 'S');
+            }
+            Object strip = field(screen, "alertStrip");
+            int stripTop = (int) field(strip, "lastTop");
+            // The alert rows the strip draws from, by kind and level, so a row that comes and goes is named.
+            String alerts = VsClientShipTransforms.shipCarrying(client.player)
+                    .flatMap(ship -> dev.voidcraft.adapter.fabric.client.alert.ShipAlertClientState.display(ship, 4))
+                    .map(display -> {
+                        StringBuilder rows = new StringBuilder();
+                        for (var entry : display.rows()) {
+                            rows.append(rows.length() == 0 ? "" : ",").append(entry.kind()).append('/')
+                                    .append(entry.level()).append(entry.held() ? "" : "~" + entry.remainingTicks());
+                        }
+                        return rows + (display.hidden() > 0 ? "+" + display.hidden() : "");
+                    }).orElse("none");
+            // What this seat's own reports say it is aimed at, and the panel's whole derived view: a panel that
+            // shows one seat's picture one moment and another's the next changes here on every flip.
+            Optional<ScienceProjection> report = ScienceClientState.current();
+            String designated = report.flatMap(ScienceProjection::solution)
+                    .map(solution -> "#" + solution.contact().value()).orElse("none");
+            // The version too: two seats' report streams interleaved show as a version that goes back and forth.
+            String contacts = report.map(science -> science.knowledge().contacts().size() + "@v"
+                    + science.knowledge().version()).orElse("-");
+            Object view = field(screen, "lastView");
+            int viewHash = view == null ? 0 : view.hashCode();
+            // What the eye sees change: ENGAGE ALL's phase, the target, how many lines the read-out has, which
+            // marks are faint, where the alert strip stands. A range or a report version moving on is not a flicker.
+            String visible = String.format(Locale.ROOT, "engage=%s target=%s readout=%d marks=%s stripTop=%d"
+                            + " alerts=%s", status.phase(), designated, lines, faint, stripTop,
+                    alerts.replaceAll("~\\d+", ""));
+            long version = report.map(science -> science.knowledge().version()).orElse(-1L);
+            if (version >= 0 && lastVersion >= 0 && version < lastVersion) {
+                // A report older than the last one shown: a second seat's stream interleaved with this one's.
+                regressions++;
+            }
+            if (version >= 0) {
+                lastVersion = version;
+            }
+            samples++;
+            if (!visible.equals(lastSignature)) {
+                if (!lastSignature.isEmpty()) {
+                    flips++;
+                }
+                lastSignature = visible;
+                LOGGER.info("{} SIG {} t={} {} | line=[{}] rows={} held={} range={} contacts={} panel={}", TAG,
+                        watching, samples, visible, line, alerts, status.hostilesHeld(),
+                        status.rangeMetres().isPresent() ? Integer.toString(status.rangeMetres().getAsInt()) : "-",
+                        contacts, String.format(Locale.ROOT, "%08x", viewHash));
+            }
+        } catch (ReflectiveOperationException | RuntimeException failure) {
+            LOGGER.warn("{} SIG {} unreadable: {}", TAG, watching, failure.toString());
+        }
+    }
+
+    private static Object field(Object owner, String name) throws ReflectiveOperationException {
+        Class<?> type = owner.getClass();
+        while (type != null) {
+            try {
+                Field field = type.getDeclaredField(name);
+                field.setAccessible(true);
+                return field.get(owner);
+            } catch (NoSuchFieldException missing) {
+                type = type.getSuperclass();
+            }
+        }
+        throw new NoSuchFieldException(name);
+    }
+
+    // ------------------------------------------------------------------ the console
+
+    /** Presses the view selector, as the mouse would, and logs what it named before and after. */
+    private static void selector(Minecraft client) {
+        Optional<Button> key = pageSelector(client);
+        if (key.isEmpty()) {
+            LOGGER.info("{} SELECTOR not found on {}", TAG, client.screen == null ? "none"
+                    : client.screen.getClass().getSimpleName());
+            return;
+        }
+        String before = labelKey(key.get());
+        key.get().onPress();
+        LOGGER.info("{} SELECTOR pressed {} now {}", TAG, before, pageSelector(client).map(EngageTour::labelKey)
+                .orElse("gone"));
+    }
+
+    private static Optional<Button> pageSelector(Minecraft client) {
+        if (client.screen == null) {
+            return Optional.empty();
+        }
+        for (var child : client.screen.children()) {
+            if (child instanceof Button button && button.visible && labelKey(button).startsWith("voidcraft.tactical.page.")) {
+                return Optional.of(button);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static List<Button> keys(Minecraft client, String labelKey) {
+        List<Button> found = new ArrayList<>();
+        if (client.screen != null) {
+            for (var child : client.screen.children()) {
+                if (child instanceof Button button && labelKey.equals(labelKey(button))) {
+                    found.add(button);
+                }
+            }
+        }
+        return found;
+    }
+
+    private static void keyState(Minecraft client, String labelKey) {
+        List<Button> found = keys(client, labelKey);
+        if (found.isEmpty()) {
+            LOGGER.info("{} KEY {} not on screen", TAG, labelKey);
+        }
+        for (Button button : found) {
+            LOGGER.info("{} KEY {} visible={} active={}", TAG, labelKey, button.visible, button.active);
+        }
+    }
+
+    /** A key pressed as a mouse would press it: only when it is showing and live. */
+    private static void pressKey(Minecraft client, String labelKey) {
+        for (Button button : keys(client, labelKey)) {
+            if (button.visible && button.active) {
+                button.onPress();
+                LOGGER.info("{} KEY {} pressed", TAG, labelKey);
+                return;
+            }
+            LOGGER.info("{} KEY {} not pressed: visible={} active={}", TAG, labelKey, button.visible, button.active);
+            return;
+        }
+        LOGGER.info("{} KEY {} not on screen", TAG, labelKey);
+    }
+
+    private static String labelKey(Button button) {
+        return button.getMessage().getContents() instanceof TranslatableContents translatable
+                ? translatable.getKey() : button.getMessage().getString();
+    }
+
+    /** This seat's designation, from its own Science report, logged. */
+    private static Optional<TargetSolutionProjection> target() {
+        Optional<TargetSolutionProjection> solution = ScienceClientState.current().flatMap(ScienceProjection::solution);
+        LOGGER.info("{} TARGET {}", TAG, solution.map(s -> "designated #" + s.contact().value()).orElse("none"));
+        return solution;
+    }
+
+    /** The lock on this seat's designation, from its own Science report, logged. */
+    private static Optional<LockState> lock() {
+        Optional<ScienceProjection> report = ScienceClientState.current();
+        Optional<TargetSolutionProjection> solution = report.flatMap(ScienceProjection::solution);
+        if (solution.isEmpty()) {
+            LOGGER.info("{} LOCK no designation", TAG);
+            return Optional.empty();
+        }
+        for (LockProjection lock : report.get().locks()) {
+            if (lock.contact().equals(solution.get().contact())) {
+                LOGGER.info("{} LOCK #{} state={} cause={} progress={} quality={}", TAG, lock.contact().value(),
+                        lock.state(), lock.cause(), lock.progressPermille(), lock.deliveredQualityPermille());
+                return Optional.of(lock.state());
+            }
+        }
+        LOGGER.info("{} LOCK #{} none yet", TAG, solution.get().contact().value());
+        return Optional.empty();
+    }
+
+    // ------------------------------------------------------------------ hands and eyes
+
+        private static void stand(Minecraft client, double[] feet, double[] target) {
+        Optional<Vector3d> from = shipWorld(client, feet[0], feet[1], feet[2]);
+        Optional<Vector3d> to = shipWorld(client, target[0], target[1], target[2]);
+        if (from.isEmpty() || to.isEmpty()) {
+            LOGGER.warn("{} no transform for the Endeavour", TAG);
+            return;
+        }
+        Vector3d at = from.get();
+        Vector3d look = to.get();
+        double dx = look.x - at.x;
+        double dy = look.y - (at.y + 1.62);
+        double dz = look.z - at.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", at.x, at.y, at.z, yaw, pitch));
+    }
+
+    private static void use(Minecraft client, int[] cell, Direction face) {
+        BlockPos pos = new BlockPos(originX + cell[0], originY + cell[1], originZ + cell[2]);
+        Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+        InteractionResult result = client.gameMode.useItemOn(
+                client.player, InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, pos, false));
+        client.player.swing(InteractionHand.MAIN_HAND);
+        LOGGER.info("{} use {} -> {} screen={}", TAG, pos, result,
+                client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+    }
+
+    /** One button id, exactly as the key that owns it sends it. */
+    private static void press(Minecraft client, int id) {
+        if (client.player.containerMenu == null) {
+            return;
+        }
+        client.gameMode.handleInventoryButtonClick(client.player.containerMenu.containerId, id);
+        LOGGER.info("{} press {} on {}", TAG, id, client.player.containerMenu.getClass().getSimpleName());
+    }
+
+    private static Optional<Vector3d> shipWorld(Minecraft client, double x, double y, double z) {
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, endeavourId);
+        return transform.map(matrix -> matrix.transformPosition(
+                new Vector3d(originX + x, originY + y, originZ + z)));
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+            LOGGER.info("{} command /{}", TAG, command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shots++;
+        LOGGER.info("{} shot {}", TAG, name);
+    }
+}

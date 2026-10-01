@@ -12,6 +12,14 @@ import java.util.Objects;
  * a balance number. There is no randomness: failure risk is an integer stress stock that follows
  * real delivered power, heat, duration, and emitter state, so every failure is explainable after
  * the fact.
+ *
+ * <p>Issue #271 replaced the operational-emitter count with a {@link ShieldEmitterSupport}: capacity,
+ * recharge rate and emitter cooling scale by the region's summed class weight over 1000 rather
+ * than by a count. For a region of standard emitters the sum is exactly {@code 1000·n}, so every
+ * integer this class computes is the one the count produced; the {@code int}-count overloads remain
+ * and mean exactly that. The arithmetic runs in {@code long} and narrows with
+ * {@link Math#toIntExact}, so it is exact up to {@link ShieldEmitterSupport#EXACT_WEIGHT_PERMILLE_BOUND}
+ * and refuses rather than wraps beyond it, as {@code Math.multiplyExact} did before.
  */
 public final class ShieldPowerMath {
 
@@ -26,9 +34,21 @@ public final class ShieldPowerMath {
      * @return non-negative watt-ticks, zero without emitters
      */
     public static int nominalCapacity(ShieldTuning tuning, int operationalEmitters) {
-        Objects.requireNonNull(tuning, "tuning");
         requireEmitterCount(operationalEmitters);
-        return Math.multiplyExact(tuning.perEmitterCapacityWattTicks(), operationalEmitters);
+        return nominalCapacity(tuning, ShieldEmitterSupport.standard(operationalEmitters));
+    }
+
+    /**
+     * The nominal capacity a region's operational emitters support, by class weight.
+     *
+     * @param tuning the balance configuration
+     * @param support the region's operational emitters
+     * @return non-negative watt-ticks, zero without emitters
+     */
+    public static int nominalCapacity(ShieldTuning tuning, ShieldEmitterSupport support) {
+        Objects.requireNonNull(tuning, "tuning");
+        Objects.requireNonNull(support, "support");
+        return support.scaled(tuning.perEmitterCapacityWattTicks());
     }
 
     /**
@@ -68,19 +88,53 @@ public final class ShieldPowerMath {
      * @return non-negative watts, bounded by the emitters' combined recharge rate
      */
     public static int demand(ShieldRegionState state, ShieldTuning tuning, int operationalEmitters) {
+        requireEmitterCount(operationalEmitters);
+        return demand(state, tuning, ShieldEmitterSupport.standard(operationalEmitters));
+    }
+
+    /**
+     * The recharge and overcharge watts a region should ask for this tick, by class weight. A
+     * region whose emitters cannot overcharge asks for none.
+     *
+     * @param state the region state after the last commit
+     * @param tuning the balance configuration
+     * @param support the region's operational emitters
+     * @return non-negative watts, bounded by the emitters' combined recharge rate
+     */
+    public static int demand(ShieldRegionState state, ShieldTuning tuning, ShieldEmitterSupport support) {
+        return demand(state, tuning, support, 1.0);
+    }
+
+    /**
+     * The recharge and overcharge watts a region should ask for this tick, with its emitters' recharge rate scaled
+     * by the Helm's shield factor (task #35, ADR-0098). Delivered watts are what a region stores, so a faster rate
+     * served is a faster recharge, and a slower one a slower.
+     *
+     * @param state the region state after the last commit
+     * @param tuning the balance configuration
+     * @param support the region's operational emitters
+     * @param rateFactor the shields' factor, {@code 0.5} to {@code 2.0}; exactly 1 when balanced
+     * @return non-negative watts, bounded by the scaled recharge rate
+     */
+    public static int demand(ShieldRegionState state, ShieldTuning tuning, ShieldEmitterSupport support,
+            double rateFactor) {
         Objects.requireNonNull(state, "state");
         Objects.requireNonNull(tuning, "tuning");
-        requireEmitterCount(operationalEmitters);
+        Objects.requireNonNull(support, "support");
+        if (!(rateFactor > 0.0) || !Double.isFinite(rateFactor)) {
+            throw new IllegalArgumentException("a recharge factor must be positive, got " + rateFactor);
+        }
         if (!state.enabled() || state.collapsed() || state.tripTicksRemaining() > 0
-                || operationalEmitters == 0) {
+                || support.operationalEmitters() == 0) {
             return 0;
         }
-        int nominal = nominalCapacity(tuning, operationalEmitters);
-        int allowedOver = allowedOvercharge(tuning, nominal, state.overchargeTargetPermille());
+        int nominal = nominalCapacity(tuning, support);
+        int allowedOver = allowedOvercharge(tuning, nominal, state.overchargeTargetPermille(), support);
         int charge = Math.min((int) Math.floor(state.charge()), nominal);
         int over = Math.min(state.overcharge(), allowedOver);
         int need = Math.addExact(nominal - charge, allowedOver - over);
-        int rate = Math.multiplyExact(tuning.perEmitterRechargeWatts(), operationalEmitters);
+        int rate = rateFactor == 1.0 ? support.scaled(tuning.perEmitterRechargeWatts())
+                : (int) Math.round(support.scaled(tuning.perEmitterRechargeWatts()) * rateFactor);
         return Math.min(need, rate);
     }
 
@@ -100,14 +154,35 @@ public final class ShieldPowerMath {
             int operationalEmitters,
             int deliveredWatts,
             int demandWatts) {
+        requireEmitterCount(operationalEmitters);
+        return tick(state, tuning, ShieldEmitterSupport.standard(operationalEmitters), deliveredWatts, demandWatts);
+    }
+
+    /**
+     * Advances one region by one tick, by class weight.
+     *
+     * @param state the region state after the last commit
+     * @param tuning the balance configuration
+     * @param support the region's operational emitters
+     * @param deliveredWatts the watts the allocator served this region's emitters this tick
+     * @param demandWatts the watts declared for this region this tick, for unmet-demand reporting
+     * @return the successor state and every derived flow
+     */
+    public static ShieldQuadrantTick tick(
+            ShieldRegionState state,
+            ShieldTuning tuning,
+            ShieldEmitterSupport support,
+            int deliveredWatts,
+            int demandWatts) {
         Objects.requireNonNull(state, "state");
         Objects.requireNonNull(tuning, "tuning");
-        requireEmitterCount(operationalEmitters);
+        Objects.requireNonNull(support, "support");
+        int operationalEmitters = support.operationalEmitters();
         if (deliveredWatts < 0 || demandWatts < 0) {
             throw new IllegalArgumentException("delivered and demanded watts must not be negative");
         }
-        int nominal = nominalCapacity(tuning, operationalEmitters);
-        int allowedOver = allowedOvercharge(tuning, nominal, state.overchargeTargetPermille());
+        int nominal = nominalCapacity(tuning, support);
+        int allowedOver = allowedOvercharge(tuning, nominal, state.overchargeTargetPermille(), support);
 
         int vented = 0;
         int trip = Math.max(0, state.tripTicksRemaining() - 1);
@@ -161,7 +236,7 @@ public final class ShieldPowerMath {
                 Math.toIntExact((long) over * tuning.overchargeHoldHeatPermille() / 1000));
         int removal = Math.addExact(
                 tuning.passiveHeatRemovalPerTick(),
-                Math.multiplyExact(tuning.emitterCoolingPerTick(), operationalEmitters));
+                support.scaled(tuning.emitterCoolingPerTick()));
         int heatRemoved = Math.min(Math.addExact(state.heat(), heatIn), removal);
         int heat = state.heat() + heatIn - heatRemoved;
 
@@ -273,6 +348,15 @@ public final class ShieldPowerMath {
                 operationalEmitters,
                 level,
                 cause);
+    }
+
+    /**
+     * The overcharge a region may hold, which is none when its emitters cannot hold one.
+     */
+    private static int allowedOvercharge(
+            ShieldTuning tuning, int nominalCapacity, int targetPermille, ShieldEmitterSupport support) {
+        int allowed = allowedOvercharge(tuning, nominalCapacity, targetPermille);
+        return support.overchargeCapable() ? allowed : 0;
     }
 
     private static void requireEmitterCount(int operationalEmitters) {

@@ -128,7 +128,8 @@ public interface DevCommandGateway {
      * One subsystem's bounded diagnostic view of a ship, as chat-sized lines.
      *
      * @param kind one of {@code ship}, {@code component}, {@code power}, {@code reactor},
-     *     {@code shield}, {@code propulsion}, {@code helm}, {@code station}, {@code airlock}
+     *     {@code shield}, {@code propulsion}, {@code helm}, {@code station}, {@code airlock},
+     *     {@code combat} (ADR-0087)
      * @param ship the ship to inspect
      * @return the formatted lines, never empty
      * @throws DevCommandGatewayException when {@code kind} is not recognised
@@ -255,6 +256,30 @@ public interface DevCommandGateway {
     String helmManeuver(ShipHandle ship, ActorKey actor, String maneuver);
 
     /**
+     * Sets the Helm throttle lever with the same server-origin grant as {@link #helmManeuver}
+     * (Issue #283).
+     *
+     * @param ship the incarnation
+     * @param actor the invoking operator
+     * @param percent the lever's position, 0 to 100
+     * @return what happened
+     */
+    String helmThrottle(ShipHandle ship, ActorKey actor, int percent);
+
+    /**
+     * Engages or releases the autopilot with the same server-origin grant as {@link #helmManeuver}
+     * (Issue #283). {@code approach} and {@code follow} use the navigation target a seat at the
+     * ship's Helm console has selected.
+     *
+     * @param ship the incarnation
+     * @param actor the invoking operator
+     * @param mode off, hold, goto, approach or follow
+     * @param waypoint the world waypoint, for goto only
+     * @return what happened
+     */
+    String helmAutopilot(ShipHandle ship, ActorKey actor, String mode, Optional<WorldPoint> waypoint);
+
+    /**
      * Fires one installed launcher or weapon mount through the station command pipeline.
      *
      * <p>Issue #107. Seats the actor at a station on the firing ship whose role may issue weapon
@@ -286,6 +311,64 @@ public interface DevCommandGateway {
      * @return the submission-stage outcome
      */
     String door(ShipHandle ship, ActorKey actor, ComponentKey door, String command);
+
+    /**
+     * Commands one tractor emitter's mode through the Tactical station pipeline (ADR-0072).
+     *
+     * <p>The same server-origin seat {@link #fire} uses, at the lowest-numbered station whose role
+     * may issue WEAPONS commands; the shipped {@code TractorModeHandler} and the tractor system decide
+     * the rest. A designated engage spends that seat's own designation, which a developer seat opened
+     * for one command does not have, so from the console it is refused {@code NO_DESIGNATION}; a
+     * boresight engage grabs the first foreign hull down the emitter's axis. Whether the engage
+     * latched is decided in P7 and shown by {@code inspect tractor}.
+     *
+     * @param ship the ship the emitter is on
+     * @param actor the invoking operator
+     * @param emitter the emitter component
+     * @param mode {@code hold}, {@code pull}, {@code push}, {@code release}, {@code tow} or {@code dock}
+     *     (ADR-0081)
+     * @param aim {@code boresight} or {@code designated}
+     * @return the submission-stage outcome
+     */
+    String tractorMode(ShipHandle ship, ActorKey actor, ComponentKey emitter, String mode, String aim);
+
+    /**
+     * {@code engage <ship> on|off [hostile|all]} (ADR-0087): orders the ship's ENGAGE ALL automation on
+     * or off, as its Tactical console's key does, from no seat. On the next tick the automation seats
+     * itself at the ship's Helm and Tactical consoles in the invoking actor's name, takes both leases —
+     * refusing, by name, when a crew member holds either — and fights every contact its sensors hold that
+     * the rules allow, one after another, through the station pipeline. {@code inspect combat} reads it.
+     *
+     * @param ship the ship
+     * @param actor the invoking operator, in whose name its seats act
+     * @param mode {@code on} or {@code off}
+     * @param rules {@code hostile}, the console key's rules, or {@code all}, weapons free
+     * @return what was ordered
+     */
+    String engage(ShipHandle ship, ActorKey actor, String mode, String rules);
+
+    /**
+     * Sets one tractor emitter's tow length through the Tactical station pipeline (ADR-0081 D2): the tether a
+     * TOW beam holds its target at. The server clamps it into the emitter class's standoff and range.
+     *
+     * @param ship the ship the emitter is on
+     * @param actor the invoking operator
+     * @param emitter the emitter component
+     * @param metres the length asked for
+     * @return the submission-stage outcome
+     */
+    String tractorLength(ShipHandle ship, ActorKey actor, ComponentKey emitter, double metres);
+
+    /**
+     * Commands one tractor emitter's strength through the Tactical station pipeline (ADR-0072).
+     *
+     * @param ship the ship the emitter is on
+     * @param actor the invoking operator
+     * @param emitter the emitter component
+     * @param permille 100..1000
+     * @return the submission-stage outcome
+     */
+    String tractorStrength(ShipHandle ship, ActorKey actor, ComponentKey emitter, int permille);
 
     /**
      * Cycles one airlock toward a side, with a server-origin grant.
@@ -396,8 +479,38 @@ public interface DevCommandGateway {
      * @throws DevCommandGatewayException when the name is unknown, the number is out of range, or
      *     another scenario is running
      */
+    default List<String> scenarioStart(String id, DimensionKey dimension, WorldPoint origin, float yawDegrees,
+            Optional<UUID> player, java.util.OptionalInt size) {
+        return scenarioStart(id, dimension, origin, yawDegrees, player, size, Optional.empty());
+    }
+
+    /**
+     * Starts a developer scenario with the ship the player will command (ADR-0074).
+     *
+     * @param id the scenario's name
+     * @param dimension the dimension to stage it in
+     * @param origin where the asker stands, or the position the console named
+     * @param yawDegrees which way the asker faces
+     * @param player the player who asked; empty from the console
+     * @param size the number typed after the name, if any
+     * @param ship the ship to command, one of {@link #scenarioShips}; empty for the scenario's default
+     * @return the lines to show
+     * @throws DevCommandGatewayException when the scenario or the ship is unknown, the number is out of
+     *     range, or another scenario is running
+     */
     List<String> scenarioStart(String id, DimensionKey dimension, WorldPoint origin, float yawDegrees,
-            Optional<UUID> player, java.util.OptionalInt size);
+            Optional<UUID> player, java.util.OptionalInt size, Optional<String> ship);
+
+    /**
+     * The ships a scenario offers the player to command, the default first. A player who starts one
+     * of these scenarios without naming a ship is shown a picker (ADR-0074).
+     *
+     * @param id the scenario's name
+     * @return the choices; empty when the scenario has none, or there is no such scenario
+     */
+    default List<ScenarioShipOption> scenarioShips(String id) {
+        return List.of();
+    }
 
     /**
      * Stops the running scenario and gives back everything it took from the world.
@@ -441,4 +554,76 @@ public interface DevCommandGateway {
      * @throws DevCommandGatewayException when another scenario holds the battlefield
      */
     List<String> scenarioStop(String id);
+
+    /**
+     * Every registered hangar bay (ADR-0076): its number, carrier, state, door and craft.
+     *
+     * @return the lines to show
+     */
+    default List<String> hangarStatus() {
+        return List.of("no hangar bays are available on this server");
+    }
+
+    /**
+     * One hangar action at a bay, with the command's own permission standing in for a console's
+     * reach: {@code launch}, {@code board} (launch, then move the player who typed it aboard),
+     * {@code recover} or {@code pod}. Every other check a console makes is made.
+     *
+     * @param bay the bay's number, as {@link #hangarStatus} lists it
+     * @param action the action
+     * @param player the player who typed it; empty from the console
+     * @return what was started
+     * @throws DevCommandGatewayException when the bay, the action or a precondition refuses
+     */
+    default List<String> hangarAct(int bay, String action, Optional<UUID> player) {
+        throw new DevCommandGatewayException("no hangar bays are available on this server");
+    }
+
+    /**
+     * The ships {@link #shipSpawn} builds, for tab completion.
+     *
+     * @return their names, such as {@code endeavour}
+     */
+    default List<String> shipSpawnKinds() {
+        return List.of();
+    }
+
+    /**
+     * Builds a ship beside a point, on clear ground nobody built on, without starting, stopping or
+     * touching a running scenario or any ship it holds: {@code /voidcraftdev ship spawn endeavour}.
+     *
+     * @param kind one of {@link #shipSpawnKinds()}
+     * @param dimension where
+     * @param origin where the asker stands, or the point named from the console
+     * @param yawDegrees which way the asker faces; the first site tried lies that way
+     * @param player who asked, told how the build goes; empty from the console
+     * @return what was started
+     * @throws DevCommandGatewayException when the kind is unknown, one is still being built, or the
+     *     server holds as many spawned ships as it allows
+     */
+    default List<String> shipSpawn(String kind, DimensionKey dimension, WorldPoint origin, float yawDegrees,
+            Optional<UUID> player) {
+        throw new DevCommandGatewayException("ships cannot be spawned on this server");
+    }
+
+    /**
+     * The ships {@link #shipSpawn} made, built or building, one line each with its number.
+     *
+     * @return the lines to show
+     */
+    default List<String> shipSpawned() {
+        return List.of("ships cannot be spawned on this server");
+    }
+
+    /**
+     * Takes away one spawned ship, or every one, with its pad and everything its build held. Only
+     * ships {@link #shipSpawn} made can be taken away this way.
+     *
+     * @param which a number {@link #shipSpawned()} lists, or {@code all}
+     * @return what was taken away
+     * @throws DevCommandGatewayException when there is no such spawned ship
+     */
+    default List<String> shipDespawn(String which) {
+        throw new DevCommandGatewayException("ships cannot be spawned on this server");
+    }
 }

@@ -4,11 +4,15 @@ import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.space.BlockCell;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Bounded deterministic P5 allocator: declared watts in, conserved flows out.
@@ -16,8 +20,11 @@ import java.util.Objects;
  * <p>This is not a Kirchhoff solver. ADR-0012 D6 makes allocation a declared-capacity contract
  * over the published networks: each conducting component is one pool of generation, storage, and
  * demand. Priorities order consumers inside a pool; storage charges from surplus and discharges
- * into deficit; attached loads join a pool by face adjacency. Cost is {@code O(nodes + attached)}
- * with no search and no per-tick graph walk.
+ * into deficit; attached loads join a pool by face adjacency. Everything a solve needs of the
+ * view's shape — which network each cell is in, each network's generators and storage in id order,
+ * its consumers — is an {@link Index} built once per published view; a solve against it costs
+ * {@code O(consumers + sources + attached)}, with no search, no per-tick graph walk, and no work
+ * for the conduits that only carry the watts.
  *
  * <p>One thing is more than a pool. A network that carries a {@link PowerRating#metered(int)
  * metered} cut link is published already decomposed into segments joined by rated links
@@ -83,21 +90,199 @@ public final class PowerAllocator {
             Map<PowerNodeId, Integer> extraDemand,
             List<PowerAttachedLoad> attached,
             Map<PowerNodeId, Integer> generationCeiling) {
+        return allocate(view, index(view), storedEnergy, priorities, extraDemand, attached, generationCeiling);
+    }
+
+    /**
+     * Allocates one tick against an {@link Index} already built for this view: the same answer as
+     * {@link #allocate(PowerPublishedView, Map, Map, Map, List, Map)}, without rebuilding the index.
+     * A caller that solves the same published view tick after tick builds the index once.
+     *
+     * @param view the P4-published view; never the live graph
+     * @param index {@link #index(PowerPublishedView)} of this view
+     * @param storedEnergy current stored watt-ticks, missing treated as zero, clamped to capacity
+     * @param priorities consumer bands, missing treated as {@link PowerPriority#NORMAL}
+     * @param extraDemand same-tick reservations added to graph consumers, missing treated as zero
+     * @param attached loads that join by adjacency (actuators)
+     * @param generationCeiling ramped output ceilings; a missing entry means declared capacity
+     * @return a conserving allocation, possibly degraded
+     * @throws IllegalArgumentException when the index was built for a different view
+     */
+    public static PowerAllocationView allocate(
+            PowerPublishedView view,
+            Index index,
+            Map<PowerNodeId, Integer> storedEnergy,
+            Map<PowerNodeId, PowerPriority> priorities,
+            Map<PowerNodeId, Integer> extraDemand,
+            List<PowerAttachedLoad> attached,
+            Map<PowerNodeId, Integer> generationCeiling) {
         Objects.requireNonNull(view, "view");
+        Objects.requireNonNull(index, "index");
         Objects.requireNonNull(storedEnergy, "storedEnergy");
         Objects.requireNonNull(priorities, "priorities");
         Objects.requireNonNull(extraDemand, "extraDemand");
         Objects.requireNonNull(attached, "attached");
         Objects.requireNonNull(generationCeiling, "generationCeiling");
-        Map<PowerNodeId, Integer> stored = freezeStorage(view, storedEnergy);
-        if (!PowerAllocationContract.solvable(view)) {
-            return degrade(view, stored, priorities, extraDemand, attached);
+        if (!index.isFor(view)) {
+            throw new IllegalArgumentException("the index was built for a different published view of "
+                    + view.ship() + " than version " + view.topologyVersion());
         }
-        return solve(view, stored, priorities, extraDemand, attached, generationCeiling);
+        Map<PowerNodeId, Integer> stored = freezeStorage(view, index, storedEnergy);
+        if (!PowerAllocationContract.solvable(view)) {
+            return degrade(view, index, stored, priorities, extraDemand, attached);
+        }
+        return solve(view, index, stored, priorities, extraDemand, attached, generationCeiling);
+    }
+
+    /**
+     * Builds what every solve of this view needs of its shape. Walks every node once.
+     *
+     * @param view the published view
+     * @return its index
+     */
+    public static Index index(PowerPublishedView view) {
+        Objects.requireNonNull(view, "view");
+        return new Index(view);
+    }
+
+    /**
+     * What a solve needs of a published view that does not change while the view does not: which
+     * network each cell belongs to (for attaching loads by adjacency), the rated cut links by network,
+     * each network's generators and storage in node-id order, the members of every network that has
+     * rated links in node-id order, and the view's consumers and storage in the view's own order.
+     *
+     * <p>It is keyed to the view's node, contribution and delivery maps rather than to the view
+     * object, so a republished copy of the same topology (a dirty flag raised and cleared) keeps it.
+     * Immutable once built.
+     */
+    public static final class Index {
+        private final Map<PowerNodeId, PowerNetworkId> networkOf;
+        private final Map<PowerNodeId, PowerNodeContribution> contributions;
+        private final PowerDeliveryLimits delivery;
+        private final Map<BlockCell, PowerNetworkId> cellNetwork;
+        private final Map<PowerNetworkId, List<PowerCutLink>> cutLinks;
+        private final Map<BlockCell, PowerNodeId> cellNode;
+        private final List<PowerNetworkId> networks;
+        private final Map<PowerNetworkId, List<PowerNodeId>> sources;
+        private final Map<PowerNetworkId, List<PowerNodeId>> sortedMembers;
+        private final List<PowerNodeId> consumers;
+        private final List<PowerNodeId> storage;
+        private final List<PowerNodeId> generators;
+        private final Map<PowerNetworkId, List<PowerNodeId>> breakers;
+        /**
+         * Which network a load at a cell attaches to, remembered per cell: the answer is a function of
+         * this view alone, and a ship's actuators ask it from the same cells every tick. Filled as
+         * cells are asked about, so it holds the ship's load cells and nothing else.
+         */
+        private final Map<BlockCell, Optional<PowerNetworkId>> attachments = new ConcurrentHashMap<>();
+
+        private Index(PowerPublishedView view) {
+            this.networkOf = view.networkOf();
+            this.contributions = view.contributions();
+            this.delivery = view.delivery();
+            this.cellNetwork = Collections.unmodifiableMap(cellIndex(view));
+            Map<PowerNetworkId, List<PowerCutLink>> links = delivery.byNetwork(networkOf);
+            this.cutLinks = Collections.unmodifiableMap(links);
+            this.cellNode = links.isEmpty() ? Map.of() : Collections.unmodifiableMap(nodeIndex(view));
+            List<PowerNetworkId> ordered = new ArrayList<>(view.members().keySet());
+            ordered.sort(Comparator.comparingLong(PowerNetworkId::value));
+            this.networks = List.copyOf(ordered);
+            Map<PowerNetworkId, List<PowerNodeId>> bySource = new HashMap<>();
+            Map<PowerNetworkId, List<PowerNodeId>> bySorted = new HashMap<>();
+            Map<PowerNetworkId, List<PowerNodeId>> byBreaker = new HashMap<>();
+            for (PowerNetworkId network : ordered) {
+                List<PowerNodeId> members = view.members().getOrDefault(network, List.of());
+                List<PowerNodeId> supply = new ArrayList<>();
+                List<PowerNodeId> switches = new ArrayList<>();
+                for (PowerNodeId member : members) {
+                    PowerNodeContribution contribution = contributions.get(member);
+                    if (contribution != null && (contribution.role() == PowerNodeRole.GENERATOR
+                            || contribution.role() == PowerNodeRole.STORAGE)) {
+                        supply.add(member);
+                    } else if (contribution != null && contribution.role() == PowerNodeRole.BREAKER) {
+                        switches.add(member);
+                    }
+                }
+                supply.sort(Comparator.comparingLong(PowerNodeId::value));
+                bySource.put(network, List.copyOf(supply));
+                if (!switches.isEmpty()) {
+                    byBreaker.put(network, List.copyOf(switches));
+                }
+                if (links.containsKey(network)) {
+                    List<PowerNodeId> sorted = new ArrayList<>(members);
+                    sorted.sort(Comparator.comparingLong(PowerNodeId::value));
+                    bySorted.put(network, List.copyOf(sorted));
+                }
+            }
+            this.sources = Collections.unmodifiableMap(bySource);
+            this.sortedMembers = Collections.unmodifiableMap(bySorted);
+            this.breakers = Collections.unmodifiableMap(byBreaker);
+            List<PowerNodeId> loads = new ArrayList<>();
+            List<PowerNodeId> batteries = new ArrayList<>();
+            List<PowerNodeId> cores = new ArrayList<>();
+            for (Map.Entry<PowerNodeId, PowerNodeContribution> entry : contributions.entrySet()) {
+                if (entry.getValue().role() == PowerNodeRole.CONSUMER) {
+                    loads.add(entry.getKey());
+                } else if (entry.getValue().role() == PowerNodeRole.STORAGE) {
+                    batteries.add(entry.getKey());
+                } else if (entry.getValue().role() == PowerNodeRole.GENERATOR) {
+                    cores.add(entry.getKey());
+                }
+            }
+            this.consumers = List.copyOf(loads);
+            this.storage = List.copyOf(batteries);
+            this.generators = List.copyOf(cores);
+        }
+
+        /**
+         * The network a load at a cell joins: the lowest-id network among the nodes at and beside it.
+         *
+         * @param cell the load's cell
+         * @return the network, or null when no conducting node touches it
+         */
+        PowerNetworkId attached(BlockCell cell) {
+            Optional<PowerNetworkId> known = attachments.get(cell);
+            if (known == null) {
+                known = Optional.ofNullable(attach(cell, cellNetwork));
+                attachments.put(cell, known);
+            }
+            return known.orElse(null);
+        }
+
+        /** @return every generator the view knows, conducting or not, in the view's own order */
+        public List<PowerNodeId> generators() {
+            return generators;
+        }
+
+        /**
+         * @param network a published network
+         * @return its generators and storage, in node-id order; empty for an unknown network
+         */
+        public List<PowerNodeId> sources(PowerNetworkId network) {
+            return sources.getOrDefault(network, List.of());
+        }
+
+        /**
+         * @param network a published network
+         * @return the breakers among its members, in member order; empty for an unknown network
+         */
+        public List<PowerNodeId> breakers(PowerNetworkId network) {
+            return breakers.getOrDefault(network, List.of());
+        }
+
+        /**
+         * @param view a published view
+         * @return whether this index describes that view's topology
+         */
+        public boolean isFor(PowerPublishedView view) {
+            return view.networkOf() == networkOf && view.contributions() == contributions
+                    && view.delivery() == delivery;
+        }
     }
 
     private static PowerAllocationView degrade(
             PowerPublishedView view,
+            Index index,
             Map<PowerNodeId, Integer> stored,
             Map<PowerNodeId, PowerPriority> priorities,
             Map<PowerNodeId, Integer> extraDemand,
@@ -106,24 +291,19 @@ public final class PowerAllocator {
                 ? PowerDegradeReason.OWNERSHIP_INVALID
                 : PowerDegradeReason.DIRTY;
         Map<PowerNetworkId, PowerNetworkFlow> flows = new LinkedHashMap<>();
-        List<PowerNetworkId> networks = new ArrayList<>(view.members().keySet());
-        networks.sort(Comparator.comparingLong(PowerNetworkId::value));
-        for (PowerNetworkId network : networks) {
+        for (PowerNetworkId network : index.networks) {
             flows.put(network, new PowerNetworkFlow(network, 0, 0, 0, 0, 0, 0));
         }
         Map<PowerNodeId, PowerConsumerShare> consumers = new LinkedHashMap<>();
         int isolated = 0;
-        for (Map.Entry<PowerNodeId, PowerNodeContribution> entry : view.contributions().entrySet()) {
-            if (entry.getValue().role() != PowerNodeRole.CONSUMER) {
-                continue;
-            }
-            int demand = demandOf(entry.getKey(), entry.getValue(), extraDemand);
+        for (PowerNodeId node : index.consumers) {
+            int demand = demandOf(node, view.contributions().get(node), extraDemand);
             consumers.put(
-                    entry.getKey(),
+                    node,
                     new PowerConsumerShare(
                             demand,
                             0,
-                            priorities.getOrDefault(entry.getKey(), PowerPriority.NORMAL),
+                            priorities.getOrDefault(node, PowerPriority.NORMAL),
                             PowerShedReason.DEGRADED));
             isolated = Math.addExact(isolated, demand);
         }
@@ -148,18 +328,17 @@ public final class PowerAllocator {
 
     private static PowerAllocationView solve(
             PowerPublishedView view,
+            Index index,
             Map<PowerNodeId, Integer> stored,
             Map<PowerNodeId, PowerPriority> priorities,
             Map<PowerNodeId, Integer> extraDemand,
             List<PowerAttachedLoad> attached,
             Map<PowerNodeId, Integer> generationCeiling) {
-        Map<BlockCell, PowerNetworkId> cellNetwork = cellIndex(view);
         PowerDeliveryLimits limits = view.delivery();
-        Map<PowerNetworkId, List<PowerCutLink>> cutLinks = limits.byNetwork(view.networkOf());
-        Map<BlockCell, PowerNodeId> cellNode = cutLinks.isEmpty() ? Map.of() : nodeIndex(view);
+        Map<PowerNetworkId, List<PowerCutLink>> cutLinks = index.cutLinks;
+        Map<BlockCell, PowerNodeId> cellNode = index.cellNode;
         Map<PowerNetworkId, List<Demand>> demands = new LinkedHashMap<>();
-        List<PowerNetworkId> networks = new ArrayList<>(view.members().keySet());
-        networks.sort(Comparator.comparingLong(PowerNetworkId::value));
+        List<PowerNetworkId> networks = index.networks;
         for (PowerNetworkId network : networks) {
             demands.put(network, new ArrayList<>());
         }
@@ -167,26 +346,23 @@ public final class PowerAllocator {
         Map<ComponentKey, PowerConsumerShare> attachedShares = new LinkedHashMap<>();
         int isolated = 0;
 
-        for (Map.Entry<PowerNodeId, PowerNodeContribution> entry : view.contributions().entrySet()) {
-            if (entry.getValue().role() != PowerNodeRole.CONSUMER) {
-                continue;
-            }
-            int demand = demandOf(entry.getKey(), entry.getValue(), extraDemand);
-            PowerPriority priority = priorities.getOrDefault(entry.getKey(), PowerPriority.NORMAL);
-            PowerNetworkId network = view.networkOf().get(entry.getKey());
+        for (PowerNodeId node : index.consumers) {
+            int demand = demandOf(node, view.contributions().get(node), extraDemand);
+            PowerPriority priority = priorities.getOrDefault(node, PowerPriority.NORMAL);
+            PowerNetworkId network = view.networkOf().get(node);
             if (network == null) {
                 consumers.put(
-                        entry.getKey(),
+                        node,
                         new PowerConsumerShare(demand, 0, priority, PowerShedReason.ISOLATED));
                 isolated = Math.addExact(isolated, demand);
             } else {
-                Demand graphDemand = Demand.graph(entry.getKey(), demand, priority);
-                graphDemand.segment = limits.segmentOf().get(entry.getKey());
+                Demand graphDemand = Demand.graph(node, demand, priority);
+                graphDemand.segment = limits.segmentOf().get(node);
                 demands.get(network).add(graphDemand);
             }
         }
         for (PowerAttachedLoad load : attached) {
-            PowerNetworkId network = attach(load.cell(), cellNetwork);
+            PowerNetworkId network = index.attached(load.cell());
             if (network == null) {
                 attachedShares.put(
                         load.key(),
@@ -210,9 +386,10 @@ public final class PowerAllocator {
         for (PowerNetworkId network : networks) {
             List<PowerCutLink> rated = cutLinks.getOrDefault(network, List.of());
             NetworkSolve solved = rated.isEmpty()
-                    ? solveNetwork(view, network, stored, demands.get(network), generationCeiling)
+                    ? solveNetwork(view, index, network, stored, demands.get(network), generationCeiling)
                     : solveSegmented(
                             view,
+                            index,
                             network,
                             stored,
                             demands.get(network),
@@ -245,17 +422,18 @@ public final class PowerAllocator {
 
     private static NetworkSolve solveNetwork(
             PowerPublishedView view,
+            Index index,
             PowerNetworkId network,
             Map<PowerNodeId, Integer> stored,
             List<Demand> demands,
             Map<PowerNodeId, Integer> generationCeiling) {
-        List<PowerNodeId> members = new ArrayList<>(view.members().getOrDefault(network, List.of()));
-        members.sort(Comparator.comparingLong(PowerNodeId::value));
+        // Only a network's generators and storage carry watts into it; its conduits and loads are
+        // not read here, and the index already holds the supply in node-id order.
         int generationCap = 0;
         List<PowerNodeId> batteries = new ArrayList<>();
         int available = 0;
         int room = 0;
-        for (PowerNodeId id : members) {
+        for (PowerNodeId id : index.sources.getOrDefault(network, List.of())) {
             PowerNodeContribution contribution = view.contributions().get(id);
             if (contribution == null) {
                 continue;
@@ -319,14 +497,15 @@ public final class PowerAllocator {
      */
     private static NetworkSolve solveSegmented(
             PowerPublishedView view,
+            Index index,
             PowerNetworkId network,
             Map<PowerNodeId, Integer> stored,
             List<Demand> demands,
             Map<PowerNodeId, Integer> generationCeiling,
             List<PowerCutLink> cutLinks,
             Map<PowerEdgeId, PowerLinkLoad> linkLoads) {
-        SegmentTree tree =
-                SegmentTree.of(view, network, stored, generationCeiling, cutLinks);
+        SegmentTree tree = SegmentTree.of(
+                view, index.sortedMembers.getOrDefault(network, List.of()), stored, generationCeiling, cutLinks);
         demands.sort(DEMAND_ORDER);
         // Long, unlike every other accumulator here: this one sums raw declared demand before
         // any supply bounds it, so a fixture that would merely starve on the pooled path must not
@@ -459,21 +638,18 @@ public final class PowerAllocator {
     }
 
     private static Map<PowerNodeId, Integer> freezeStorage(
-            PowerPublishedView view, Map<PowerNodeId, Integer> storedEnergy) {
+            PowerPublishedView view, Index index, Map<PowerNodeId, Integer> storedEnergy) {
         Map<PowerNodeId, Integer> stored = new LinkedHashMap<>();
-        for (Map.Entry<PowerNodeId, PowerNodeContribution> entry : view.contributions().entrySet()) {
-            if (entry.getValue().role() != PowerNodeRole.STORAGE) {
-                continue;
-            }
-            int capacity = entry.getValue().declaredCapacity();
-            int energy = storedEnergy.getOrDefault(entry.getKey(), 0);
+        for (PowerNodeId node : index.storage) {
+            int capacity = view.contributions().get(node).declaredCapacity();
+            int energy = storedEnergy.getOrDefault(node, 0);
             if (energy < 0) {
                 energy = 0;
             }
             if (energy > capacity) {
                 energy = capacity;
             }
-            stored.put(entry.getKey(), energy);
+            stored.put(node, energy);
         }
         return stored;
     }
@@ -625,14 +801,11 @@ public final class PowerAllocator {
 
         static SegmentTree of(
                 PowerPublishedView view,
-                PowerNetworkId network,
+                List<PowerNodeId> members,
                 Map<PowerNodeId, Integer> stored,
                 Map<PowerNodeId, Integer> generationCeiling,
                 List<PowerCutLink> cutLinks) {
             Map<PowerNodeId, PowerSegmentId> segmentOf = view.delivery().segmentOf();
-            List<PowerNodeId> members =
-                    new ArrayList<>(view.members().getOrDefault(network, List.of()));
-            members.sort(Comparator.comparingLong(PowerNodeId::value));
             Map<PowerSegmentId, Integer> index = new LinkedHashMap<>();
             List<PowerSegmentId> segments = new ArrayList<>();
             for (PowerNodeId member : members) {

@@ -1,0 +1,8 @@
+{
+  "parent": "block/orientable",
+  "textures": {
+    "top": "voidcraft:block/hangar_console_top",
+    "front": "voidcraft:block/hangar_console_front",
+    "side": "voidcraft:block/hangar_console_side"
+  }
+}

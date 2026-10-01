@@ -55,7 +55,7 @@ draw the same marks.
 | **UNKNOWN** colour | `IFF_RELATION` not disclosed | *Not known.* Never neutral, which would be a claim nobody sent |
 | **Lock ring** | the seat holds a lock | the lock component's own ring, just outside the bracket (at most 28 pixels, where 32 segments still read as a ring): it fills as the acquisition closes, is solid when locked, and is **broken** when lost |
 | **Lead pip**: a diamond joined to the bracket | `ESTIMATED_VELOCITY` disclosed, a known round speed, and a known own velocity (not needed for a hitscan weapon) | *Aim here to hit it.* Missing any one, there is no pip, never a guess |
-| **Tag**: `#7 HOSTILE  4.2 km  closing 120 m/s` | always, except on a ghosted mark that is not the target | the contact's number, its relation in words, the distance to the believed position (or `range band 2 of 4` when there is no position), and the closing rate when it is known |
+| **Tag**: `#7 HOSTILE  4.2 km  closing 120 m/s` | always, except on a ghosted mark (seen through your own hull) | the contact's number, its relation in words, the distance to the believed position (or `range band 2 of 4` when there is no position), and the closing rate when it is known |
 | **Ghosted** (faint, broken, no pip, no tag) | the line of sight to the believed position is blocked — from inside your own hull | *It is behind the hull, in this direction.* The main viewscreen shows it on target (below) |
 | **Doubled corners and selection ticks** (a **framed** chevron off-screen), others faded | the seat's designated target, when the view can draw it | *This is the target.* Every other mark steps back. A designated contact the view cannot draw (one the server lost) mutes nothing |
 | **Faded**, **dashed** | an old or stale track | *This is a memory.* |
@@ -73,6 +73,35 @@ The bracket is the sphere the seat believes the contact is in, projected into th
   sizing a bracket by it cannot leak the range the band was designed to withhold.
 - **Limits.** The box is never smaller than 6 pixels across each half, so a distant contact stays
   visible, and never larger than 30 % of the view's height.
+
+### Lock-on v2: the hull, depth, the ring and the card
+
+[ADR-0078](decisions/0078-one-click-external-views-and-lock-on-overlay-v2.md) D5 draws the same decisions
+with more of the contact in them, on the HUD, the main viewscreen and its full-screen view at once:
+
+- **The hull.** When the seat holds the contact's `SIZE_BAND` (from `BASIC` scans), the bucket stands for a
+  hull size on the scale the server bucketed with (`DisclosureMatrix.SIZE_SCALE_METRES`, 512 m: bucket *b*
+  of *n* is *b* to *b* + 1 × 512/*n* m). The overlay projects a cube that size around the believed position
+  and sizes the bracket to enclose it, so the corners sit on the hull's bounds and grow and shrink with
+  range and zoom: the bracket's half-size is the distance from its centre to the box's farthest projected
+  corner (so it keeps its size as the view rolls) plus the belief's error radius (so a shakier fix is still
+  a bigger box). The designated target's box is drawn in perspective, a third of each
+  edge from each corner. Without a size the bracket is the belief sphere above, unchanged.
+- **Depth.** A bracket's lines are heavier and brighter near and lighter far: the depth cue falls with the
+  logarithm of range from 150 m to 4 km, taking the lines' opacity from all of it to 60 % (85 % for the
+  designated target). This is kept apart from the mark's own opacity, which still says only how far the
+  overlay trusts or mutes it. A **range ladder** down the view's left edge (50 m to 10 km, logarithmic,
+  graduated 100, 300, 1k, 3k, 10k) ticks every believed range.
+- **The lock ring** around a bracket starts 12 pixels outside its settled radius and closes on the target
+  as the acquisition fills; when the lock is made it snaps with a brief outer flash. Both are the lock
+  component's own animation (`LockIndicator.renderRing`), not the overlay's.
+- **The target card.** The designated target's tag is a card — token, relation, range, closing rate, and a
+  lock line (`NO LOCK`, `LOCKING 40%`, `LOCKED`, `LOCK DEGRADED`, `LOCK LOST`) — pinned beside the bracket,
+  or beside its edge chevron when it is off screen, with a leader to it.
+- **The lead pip** is joined to the bracket's edge by a line, and ringed for the designated target.
+
+`TacticalOverlayLockOnTest` pins the box inside the bracket at every turn and roll of the view, the
+scaling with range and zoom, the depth cues, the closing ring and the ladder.
 
 ### The lead pip
 
@@ -150,7 +179,9 @@ A tag is `<number> <relation>  <range>  <closing>`, every part legible without a
 | Shown | From |
 |---|---|
 | Bracket position | contact field `ESTIMATED_POSITION` (centimetres, world frame), through `ViewProjection.toView` |
-| Bracket size | `progress[token].uncertaintyBand` / `uncertaintyBandCount`, or `ScanProgressProjection.uncertaintyBandOf(tier, confidence)` without a progress entry; the position's own quantum |
+| Bracket size | `progress[token].uncertaintyBand` / `uncertaintyBandCount`, or `ScanProgressProjection.uncertaintyBandOf(tier, confidence)` without a progress entry; the position's own quantum; the projected hull box when `SIZE_BAND` is held (ADR-0078) |
+| Hull box | contact field `SIZE_BAND` (bucket) on `DisclosureMatrix.SIZE_SCALE_METRES` |
+| Depth cue, range ladder | the distance from the eye to `ESTIMATED_POSITION` |
 | Strobe | contact field `BEARING` (bucket) |
 | Colour, relation word | contact field `IFF_RELATION` (bucket), read through `IffRelation`; else UNKNOWN |
 | Lead pip | `ESTIMATED_POSITION`, `ESTIMATED_VELOCITY` and the contact's `ageTicks`, the view's own velocity, and slot 1 of `voidcraft:tactical_readiness` for the round speed |
@@ -224,18 +255,27 @@ bulkhead), but drawn over the viewscreen's picture it reads as a bracket on the 
   ray is checked against the ship carrying you (`OverlayLineOfSight.occludes`): the target's own plating,
   another ship, or terrain does not ghost a mark, and a ship in plain sight inside 64 m keeps its pip.
   A blocked mark is **ghosted**: drawn where the
-  contact is believed to be, at 35 % opacity, broken, with no lead pip, and with no tag unless it is the
-  designated target. The view says *Faint marks are behind the hull; the main viewscreen shows them on
-  target*.
+  contact is believed to be, at 35 % opacity, broken, with no lead pip, and with **no words**: no tag,
+  no target card — the designated target's included — and no tick on the range ladder, and a ladder with
+  nothing to tick is not drawn ([ADR-0078](decisions/0078-one-click-external-views-and-lock-on-overlay-v2.md)
+  D5). On a bridge those words lay over the main viewscreen's picture, which carries the same contact's tag
+  on target; the first live capture of a lock showed the two tags, and the two ladders, drawn over each
+  other. The view says *Faint marks are behind the hull; the main viewscreen shows them on target*, and
+  its read-out still names the designated target.
 - **The viewscreen carries the reticle.** The main viewscreen draws the same overlay into its own image
   with the hull camera's projection, so there the reticle is on the ship in the picture
   ([viewscreen.md](viewscreen.md#the-tactical-picture-on-the-screen)).
-- **Read-out.** The View mode's bottom-left box shows the target read-out (target, lock, acquisition or
-  quality, range and bearing, reason), the zoom, and the ghosting line.
+- **Read-out.** The View mode's box at the bottom left shows the target read-out (target, lock,
+  acquisition or quality, range and bearing, reason), the ghosting line, the zoom, and the firing feedback
+  (`»`), which the hidden panel's row would otherwise have floated mid-view. It stands on the View's one
+  row of keys at the foot of the screen — Next target, Release, ZOOM, Panel, Fire, All, Launch — and grows
+  upward, so no line is ever under a key and the keys never move as lines come and go. The ship's alert
+  strip stands on the read-out, and every word the overlay draws (listing, range ladder, tags) stays above
+  both ([ADR-0078](decisions/0078-one-click-external-views-and-lock-on-overlay-v2.md) D5).
 
 ## Zoom
 
-The View mode's **ZOOM** button (in the Plot button's place) and the scroll wheel step 1×, 2×, 4× and 8×.
+The View mode's **ZOOM** button (in the view selector's place) and the scroll wheel step 1×, 2×, 4× and 8×.
 The zoom narrows the player's own world field of view — the world is rendered magnified — and the overlay
 projects with that same field of view, so every mark stays on its target (`ViewZoomTest`). Dragging to
 look around turns proportionally less at a magnification. The zoom returns to 1× when the view or the
@@ -326,7 +366,9 @@ richest projection that tier may carry is marked as unknown for it.
   - The jamming noise holds still where it would otherwise re-scatter two and a half times a second.
   - The age fade becomes a fixed step per lifecycle state: live, degraded 70 %, stale 45 %. It no longer
     keeps dimming while the operator watches.
-- **`flashReduced`** also holds the noise still and steadies the ring's pulse.
+  - The lock ring does not close in as the acquisition fills; it stays at its settled radius and fills.
+- **`flashReduced`** also holds the noise still and steadies the ring's pulse, and drops the lock ring's
+  snap flash.
 - **`textAlternatives`** (on by default) adds a listing in the top-right column. It has one line per
   contact the seat holds, drawn or not: `> 7 HOSTILE box 0–23° rng 5/16 locked live`.
   - **Bearing sectors are rounded outward**, so the words never claim a narrower sector than the one

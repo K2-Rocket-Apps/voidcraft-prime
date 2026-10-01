@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.mixin;
 
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher;
@@ -17,6 +18,14 @@ import org.spongepowered.asm.mixin.gen.Accessor;
  */
 @Mixin(LevelRenderer.class)
 public interface LevelRendererAccessor {
+
+    /**
+     * ADR-0079: {@code setupRender} re-culls only when the camera's own angles step 2 degrees or it
+     * moves 8 blocks. A held player's camera angles are their look in the ship's frame, so a ship
+     * turning under a still mouse changes neither; the gravity view sets this when she has turned.
+     */
+    @Accessor("needsFrustumUpdate")
+    AtomicBoolean voidcraft$needsFrustumUpdate();
 
     @Accessor("prevCamX")
     double voidcraft$prevCamX();

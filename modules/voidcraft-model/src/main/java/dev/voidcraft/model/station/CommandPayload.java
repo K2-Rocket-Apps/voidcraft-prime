@@ -2,13 +2,18 @@ package dev.voidcraft.model.station;
 
 import dev.voidcraft.model.atmosphere.AirlockSide;
 import dev.voidcraft.model.atmosphere.DoorControlCommand;
+import dev.voidcraft.model.helm.AutopilotOrder;
 import dev.voidcraft.model.helm.HelmIntent;
+import dev.voidcraft.model.helm.HelmThrottle;
 import dev.voidcraft.model.lock.TargetRef;
 import dev.voidcraft.model.pointdefense.PointDefenseMode;
+import dev.voidcraft.model.power.PowerDistribution;
+import dev.voidcraft.model.power.PowerFamily;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.space.ModelVector;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 
 /**
  * The arguments of one command, one variant per registered kind.
@@ -210,6 +215,19 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * One press on the main viewer's controls (ADR-0078 D3). The ship is the envelope's own and the
+     * target is {@link CommandTarget#NONE}: a ship has one main viewer. Every constant is a legal
+     * request, so the shape check is only that one is named.
+     *
+     * @param request the press
+     */
+    record ViewerRequestPayload(dev.voidcraft.model.viewscreen.ViewerRequest request) implements CommandPayload {
+        public ViewerRequestPayload {
+            Objects.requireNonNull(request, "request");
+        }
+    }
+
+    /**
      * A weapon mount's requested fire direction, in the mount's own ship-local space. The mount is
      * named by the envelope's target, not here, matching every other component-targeted payload.
      *
@@ -222,6 +240,23 @@ public sealed interface CommandPayload {
             if (aimDirectionModel.length() == 0.0) {
                 throw new IllegalArgumentException("aim direction must not be the zero vector");
             }
+        }
+    }
+
+    /**
+     * A bank fire (Issue #272, ADR-0071): which mounts, and whether to aim them at the seat's own
+     * designation or along their own facings. The ship is the envelope's own ({@code OnShip}); the
+     * target, every aim and every mount's identity are decided on the server, so this carries only
+     * two choices a button can make.
+     *
+     * @param selector which mounts
+     * @param aim how they are aimed
+     */
+    record BankFirePayload(dev.voidcraft.model.firecontrol.BankSelector selector,
+            dev.voidcraft.model.firecontrol.AimMode aim) implements CommandPayload {
+        public BankFirePayload {
+            Objects.requireNonNull(selector, "selector");
+            Objects.requireNonNull(aim, "aim");
         }
     }
 
@@ -315,6 +350,93 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * The Helm's throttle lever, set outright or stepped (Issue #283).
+     *
+     * <p>A console key is a step, and a step is only meaningful against where the lever is, which
+     * is server state: so the payload says which it is and the handler reads the lever, rather
+     * than the console guessing an absolute value from a readout that may be a tick old.
+     *
+     * @param permille the absolute position {@code [0, 1000]}, or the step {@code [-1000, 1000]}
+     * @param relative true for a step from the current position
+     */
+    record HelmThrottlePayload(int permille, boolean relative) implements CommandPayload {
+        public HelmThrottlePayload {
+            int min = relative ? -HelmThrottle.MAX_PERMILLE : HelmThrottle.MIN_PERMILLE;
+            if (permille < min || permille > HelmThrottle.MAX_PERMILLE) {
+                throw new IllegalArgumentException("throttle " + (relative ? "step" : "setting")
+                        + " must be in [" + min + ", " + HelmThrottle.MAX_PERMILLE + "] permille, got "
+                        + permille);
+            }
+        }
+    }
+
+    /**
+     * The Helm's power distribution (task #35, ADR-0098): one family set to a number of pips, the other two
+     * rebalanced by the server from where they stand; or, with no family, every family put back to balanced.
+     *
+     * @param family the family the pilot moved; empty to balance
+     * @param pips what it was moved to, {@code [MIN_PIPS, MAX_PIPS]}; ignored when balancing
+     */
+    record PowerDistributionPayload(Optional<PowerFamily> family, int pips) implements CommandPayload {
+        public PowerDistributionPayload {
+            Objects.requireNonNull(family, "family");
+            if (family.isPresent() && (pips < PowerDistribution.MIN_PIPS || pips > PowerDistribution.MAX_PIPS)) {
+                throw new IllegalArgumentException("a family holds " + PowerDistribution.MIN_PIPS + " to "
+                        + PowerDistribution.MAX_PIPS + " pips, got " + pips);
+            }
+        }
+
+        /** @return the payload that balances every family */
+        public static PowerDistributionPayload balance() {
+            return new PowerDistributionPayload(Optional.empty(), PowerDistribution.BALANCED_PIPS);
+        }
+    }
+
+    /**
+     * An order to the Helm's autopilot. Already validated by {@link AutopilotOrder}: a waypoint
+     * inside the world, a standoff inside its range, and nothing a mode does not take.
+     *
+     * @param order the order
+     */
+    record AutopilotPayload(AutopilotOrder order) implements CommandPayload {
+        public AutopilotPayload {
+            Objects.requireNonNull(order, "order");
+        }
+    }
+
+    /**
+     * The Helm seat's navigation target: the raw value of the seat's own contact token, or none to
+     * clear it. Resolved against the submitting seat, exactly as {@link TargetSelectionPayload} is,
+     * so a token from anybody else's plot names nothing.
+     *
+     * @param contactToken the seat's own contact token value, positive; empty to clear
+     */
+    record NavTargetPayload(OptionalLong contactToken) implements CommandPayload {
+        public NavTargetPayload {
+            Objects.requireNonNull(contactToken, "contactToken");
+            if (contactToken.isPresent() && contactToken.getAsLong() <= 0L) {
+                throw new IllegalArgumentException(
+                        "contact token must be positive, got " + contactToken.getAsLong());
+            }
+        }
+    }
+
+    /**
+     * ENGAGE ALL on or off, and the rules it engages under (ADR-0087). Names no ship and no target: the
+     * envelope names the commanding ship, and the automation chooses every target from that ship's own
+     * sensors.
+     *
+     * @param engage true to engage, false to stand the automation down
+     * @param rules which contacts it may choose; ignored when {@code engage} is false
+     */
+    record EngageAllPayload(boolean engage, dev.voidcraft.model.automation.EngagementRules rules)
+            implements CommandPayload {
+        public EngageAllPayload {
+            Objects.requireNonNull(rules, "rules");
+        }
+    }
+
+    /**
      * A point-defense mount's commanded engagement mode. The mount is named by the envelope's
      * target, not here, matching every other component-targeted payload.
      *
@@ -323,6 +445,88 @@ public sealed interface CommandPayload {
     record PointDefenseModeRequestPayload(PointDefenseMode mode) implements CommandPayload {
         public PointDefenseModeRequestPayload {
             Objects.requireNonNull(mode, "mode");
+        }
+    }
+
+    /**
+     * A tractor emitter's commanded mode and how an engage should find its target (ADR-0072).
+     *
+     * <p>Deliberately carries no ship. A {@link dev.voidcraft.model.tractor.TractorAim#DESIGNATED}
+     * engage reads the submitting seat's own designation and lock on the server, so a payload copied
+     * from another client, or forged, has nothing in it to point the beam anywhere else. A mode sent
+     * to an emitter that already holds a link changes only its mode; retargeting takes a
+     * {@link dev.voidcraft.model.tractor.TractorMode#RELEASE} first.
+     *
+     * @param mode hold, pull, push, or release
+     * @param aim boresight or designated; ignored by a release and by a mode change on a held link
+     */
+    record TractorModePayload(dev.voidcraft.model.tractor.TractorMode mode, dev.voidcraft.model.tractor.TractorAim aim)
+            implements CommandPayload {
+        public TractorModePayload {
+            Objects.requireNonNull(mode, "mode");
+            Objects.requireNonNull(aim, "aim");
+        }
+    }
+
+    /**
+     * A tractor emitter's strength (ADR-0072): a setting in permille of its full force, or a step from the
+     * setting the emitter holds when the command is applied (Issue #276's review). A console's Weaker and
+     * Stronger keys are steps, so two pressed before one drain are two steps, as the Helm's throttle keys are.
+     *
+     * @param permille the setting, 100..1000; or, relative, the step, −900..900
+     * @param relative whether {@code permille} is a step from the current setting
+     */
+    record TractorStrengthPayload(int permille, boolean relative) implements CommandPayload {
+        public TractorStrengthPayload {
+            int min = dev.voidcraft.model.tractor.TractorEmitterExtension.MIN_STRENGTH_PERMILLE;
+            int max = dev.voidcraft.model.tractor.TractorEmitterExtension.MAX_STRENGTH_PERMILLE;
+            int low = relative ? min - max : min;
+            int high = relative ? max - min : max;
+            if (permille < low || permille > high) {
+                throw new IllegalArgumentException("tractor strength " + (relative ? "step" : "setting")
+                        + " must be " + low + ".." + high + " permille, got " + permille);
+            }
+        }
+
+        /**
+         * A setting.
+         *
+         * @param permille 100..1000
+         */
+        public TractorStrengthPayload(int permille) {
+            this(permille, false);
+        }
+    }
+
+    /**
+     * A tractor emitter's tow length, in tenths of a metre (ADR-0081 D2): a setting, or a step from the
+     * setting the emitter holds when the command is applied, as a strength step is. Only a plausible length
+     * is a payload at all; the server clamps it to the emitter's own standoff and range, which the client
+     * does not know.
+     *
+     * @param decimetres the setting, 1 to
+     *     {@value dev.voidcraft.model.tractor.TractorEmitterExtension#MAX_TOW_LENGTH_DECIMETRES}; or, relative,
+     *     the step, of at most that much either way
+     * @param relative whether {@code decimetres} is a step from the current setting
+     */
+    record TractorLengthPayload(int decimetres, boolean relative) implements CommandPayload {
+        public TractorLengthPayload {
+            int max = dev.voidcraft.model.tractor.TractorEmitterExtension.MAX_TOW_LENGTH_DECIMETRES;
+            int low = relative ? -max : 1;
+            if (decimetres < low || decimetres > max) {
+                throw new IllegalArgumentException("tractor tow length " + (relative ? "step" : "setting")
+                        + " must be " + low + ".." + max + " decimetres, got " + decimetres);
+            }
+        }
+
+        /**
+         * A setting.
+         *
+         * @param decimetres 1 to
+         *     {@value dev.voidcraft.model.tractor.TractorEmitterExtension#MAX_TOW_LENGTH_DECIMETRES}
+         */
+        public TractorLengthPayload(int decimetres) {
+            this(decimetres, false);
         }
     }
 }

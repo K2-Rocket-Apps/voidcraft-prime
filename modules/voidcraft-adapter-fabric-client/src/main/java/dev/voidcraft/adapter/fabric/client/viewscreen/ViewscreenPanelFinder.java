@@ -3,28 +3,29 @@ package dev.voidcraft.adapter.fabric.client.viewscreen;
 import dev.voidcraft.adapter.fabric.bridge.ViewscreenBlock;
 import dev.voidcraft.adapter.fabric.bridge.ViewscreenBlockEntity;
 import dev.voidcraft.client.viewscreen.ViewscreenPanel;
+import dev.voidcraft.client.viewscreen.ViewscreenPanelDetector;
 import dev.voidcraft.model.space.BlockCell;
-import java.util.ArrayDeque;
-import java.util.LinkedHashSet;
-import java.util.Optional;
-import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Finds one bounded, solid panel around a tile that is already being rendered.
+ * Finds the bounded, solid panel around a tile that is already being rendered.
  *
- * <p>This examines only directly connected viewscreen tiles in the same block plane, with the
- * same server-selected camera key and face. It never loads a chunk: {@link Level#getBlockEntity}
- * answers only for client cells that are already present. The search stops at forty-one cells, so
- * an oversized connected panel is rejected rather than being silently cropped into a plausible
- * but incorrect camera display.
+ * <p>It examines only directly connected viewscreen tiles in the same block plane, with the same view
+ * (ADR-0078: {@code ViewscreenBlockEntity.viewKey}, derived from the synchronized view and camera cell,
+ * never a component key) and face. It never loads a chunk: {@link Level#getBlockEntity} answers only for
+ * client cells that are already present. An oversized or holed panel is refused, with the rule it broke,
+ * rather than being silently cropped into a plausible but incorrect camera display.
+ *
+ * <p>ADR-0083: the flood runs once per panel per shape change ({@link ViewscreenPanelDetector}); every
+ * other tile of the panel, and every later frame, is answered from memory until a client screen tile is
+ * loaded, updated, rotated or removed ({@link ViewscreenBlockEntity#shapeGeneration}).
  */
 final class ViewscreenPanelFinder {
 
-    private static final int MAX_CELLS = ViewscreenPanel.MAX_WIDTH * ViewscreenPanel.MAX_HEIGHT;
+    private static final ViewscreenPanelDetector DETECTOR = new ViewscreenPanelDetector();
 
     private ViewscreenPanelFinder() {
     }
@@ -32,78 +33,58 @@ final class ViewscreenPanelFinder {
     /**
      * @param level current client level
      * @param origin rendered tile position
-     * @param cameraKey server-selected camera key
+     * @param viewKey the rendered tile's view key
      * @param facing screen face
-     * @return a panel and this tile's texture coordinate, or empty when the linked tiles are not
-     *     one legal rectangle
+     * @return the tile's detection: its panel and slot, or the rule its tiles broke
      */
-    static Optional<PanelTile> find(
-            Level level, BlockPos origin, long cameraKey, Direction facing) {
-        if (level == null || cameraKey <= 0L || !facing.getAxis().isHorizontal()) {
-            return Optional.empty();
+    static ViewscreenPanelDetector.Detection detect(Level level, BlockPos origin, long viewKey, Direction facing) {
+        if (level == null || viewKey <= 0L || !facing.getAxis().isHorizontal()) {
+            return new ViewscreenPanelDetector.Detection(
+                    ViewscreenPanel.Shape.refused(ViewscreenPanel.Refusal.NO_TILES, 0, 0, 0), 0, 0, 0L);
         }
-        ViewscreenPanel.Facing panelFacing = facingOf(facing);
-        Set<BlockCell> cells = connectedCells(level, origin, cameraKey, facing);
-        if (cells.isEmpty() || cells.size() > MAX_CELLS) {
-            return Optional.empty();
-        }
-        return ViewscreenPanel.of(cells, panelFacing).map(panel -> {
-            BlockCell originCell = cell(origin);
-            int across = across(panelFacing, originCell) - across(panelFacing, panel.minimumCell());
-            int vertical = originCell.y() - panel.minimumCell().y();
-            return new PanelTile(panel, across, vertical);
-        });
+        return DETECTOR.detect(level, ViewscreenBlockEntity.shapeGeneration(), cell(origin), viewKey,
+                facingOf(facing), new LevelTiles(level));
     }
 
-    private static Set<BlockCell> connectedCells(
-            Level level, BlockPos origin, long cameraKey, Direction facing) {
-        Set<BlockCell> cells = new LinkedHashSet<>();
-        ArrayDeque<BlockPos> pending = new ArrayDeque<>();
-        Set<BlockPos> visited = new LinkedHashSet<>();
-        pending.add(origin);
-        while (!pending.isEmpty()) {
-            BlockPos candidate = pending.removeFirst();
-            if (!visited.add(candidate) || !matches(level, candidate, cameraKey, facing)) {
-                continue;
-            }
-            if (hasMixedFacingNeighbour(level, candidate, facing)) {
-                // A perpendicular screen sharing this rectangle's edge is an invalid panel shape,
-                // not an excuse to render two one-tile windows that disagree about the surface.
-                return Set.of();
-            }
-            cells.add(cell(candidate));
-            if (cells.size() > MAX_CELLS) {
-                return cells;
-            }
-            for (Direction direction : planeNeighbours(facing)) {
-                pending.addLast(candidate.relative(direction));
-            }
-        }
-        return cells;
+    /** @return the detector, for the capture harness's counters */
+    static ViewscreenPanelDetector detector() {
+        return DETECTOR;
     }
 
-    private static boolean matches(Level level, BlockPos pos, long cameraKey, Direction facing) {
-        if (!(level.getBlockEntity(pos) instanceof ViewscreenBlockEntity screen)
-                || screen.linkedCamera() != cameraKey) {
+    /** Forgets every panel, when the client leaves a level. */
+    static void clear() {
+        DETECTOR.clear();
+    }
+
+    /** The client level's answers, one block read at a time. */
+    private record LevelTiles(Level level) implements ViewscreenPanelDetector.Tiles {
+
+        @Override
+        public boolean matches(BlockCell cell, long viewKey, ViewscreenPanel.Facing facing) {
+            BlockPos pos = new BlockPos(cell.x(), cell.y(), cell.z());
+            if (!(level.getBlockEntity(pos) instanceof ViewscreenBlockEntity screen) || screen.viewKey() != viewKey) {
+                return false;
+            }
+            BlockState state = level.getBlockState(pos);
+            return state.getBlock() instanceof ViewscreenBlock
+                    && state.getValue(ViewscreenBlock.FACING) == direction(facing);
+        }
+
+        @Override
+        public boolean mixedNeighbour(BlockCell cell, ViewscreenPanel.Facing facing) {
+            // This deliberately considers all six shared faces, not only the current tile's plane.
+            // Otherwise NORTH notices an EAST tile on its east edge while that EAST tile looks only
+            // north/south/up/down and incorrectly accepts itself as a one-cell panel.
+            BlockPos pos = new BlockPos(cell.x(), cell.y(), cell.z());
+            for (Direction direction : Direction.values()) {
+                BlockState state = level.getBlockState(pos.relative(direction));
+                if (state.getBlock() instanceof ViewscreenBlock
+                        && mixedFacing(direction(facing), state.getValue(ViewscreenBlock.FACING))) {
+                    return true;
+                }
+            }
             return false;
         }
-        BlockState state = level.getBlockState(pos);
-        return state.getBlock() instanceof ViewscreenBlock
-                && state.getValue(ViewscreenBlock.FACING) == facing;
-    }
-
-    private static boolean hasMixedFacingNeighbour(Level level, BlockPos pos, Direction facing) {
-        // This deliberately considers all six shared faces, not only the current tile's plane.
-        // Otherwise NORTH notices an EAST tile on its east edge while that EAST tile looks only
-        // north/south/up/down and incorrectly accepts itself as a one-cell panel.
-        for (Direction direction : Direction.values()) {
-            BlockState state = level.getBlockState(pos.relative(direction));
-            if (state.getBlock() instanceof ViewscreenBlock
-                    && mixedFacing(facing, state.getValue(ViewscreenBlock.FACING))) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /** A shared physical face is mixed regardless of which of its two tiles begins the search. */
@@ -111,15 +92,7 @@ final class ViewscreenPanelFinder {
         return first != second;
     }
 
-    private static Direction[] planeNeighbours(Direction facing) {
-        return switch (facing.getAxis()) {
-            case X -> new Direction[] {Direction.NORTH, Direction.SOUTH, Direction.UP, Direction.DOWN};
-            case Z -> new Direction[] {Direction.EAST, Direction.WEST, Direction.UP, Direction.DOWN};
-            case Y -> throw new IllegalArgumentException("viewscreen faces must be horizontal");
-        };
-    }
-
-    private static ViewscreenPanel.Facing facingOf(Direction facing) {
+    static ViewscreenPanel.Facing facingOf(Direction facing) {
         return switch (facing) {
             case NORTH -> ViewscreenPanel.Facing.NORTH;
             case SOUTH -> ViewscreenPanel.Facing.SOUTH;
@@ -129,10 +102,12 @@ final class ViewscreenPanelFinder {
         };
     }
 
-    private static int across(ViewscreenPanel.Facing facing, BlockCell cell) {
+    static Direction direction(ViewscreenPanel.Facing facing) {
         return switch (facing) {
-            case NORTH, SOUTH -> cell.x();
-            case EAST, WEST -> cell.z();
+            case NORTH -> Direction.NORTH;
+            case SOUTH -> Direction.SOUTH;
+            case EAST -> Direction.EAST;
+            case WEST -> Direction.WEST;
         };
     }
 
@@ -140,13 +115,26 @@ final class ViewscreenPanelFinder {
         return new BlockCell(pos.getX(), pos.getY(), pos.getZ());
     }
 
-    /** One tile's validated panel and integer slot inside its texture. */
+    /**
+     * One tile's validated panel and integer slot inside its texture.
+     *
+     * @param panel the panel
+     * @param across the tile's column from the panel's minimum across coordinate
+     * @param vertical the tile's row up from the panel's bottom
+     */
     record PanelTile(ViewscreenPanel panel, int across, int vertical) {
 
         PanelTile {
             if (across < 0 || across >= panel.width() || vertical < 0 || vertical >= panel.height()) {
                 throw new IllegalArgumentException("tile lies outside viewscreen panel");
             }
+        }
+
+        /** @return a formed detection's tile, or null for a refusal */
+        static PanelTile of(ViewscreenPanelDetector.Detection detection) {
+            return detection.panel()
+                    .map(panel -> new PanelTile(panel, detection.across(), detection.vertical()))
+                    .orElse(null);
         }
 
         float u0() {

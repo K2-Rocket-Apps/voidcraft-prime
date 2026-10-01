@@ -12,15 +12,29 @@ pasting or scripting.
 /voidcraftdev scenario ambush           three ships: two raiders ambush a patrol ship
 /voidcraftdev scenario damage-control   a hull cascade, the repair, and the comeback
 /voidcraftdev scenario shield-stress    two gunboats drain, collapse and re-collapse a shielded target
-/voidcraftdev scenario sandbox          the Endeavour, every console on her bridge, nobody aboard: fly her yourself
-/voidcraftdev scenario fleet [count]    stage you, alone on the Endeavour's bridge, against 1-8 corvettes (5 by default)
+/voidcraftdev scenario sandbox          your ship, every console on her bridge, nobody aboard: fly her yourself
+/voidcraftdev scenario sandbox ship cosco       the million-block USS Cosco (the default): two bridges, eight airlocks
+/voidcraftdev scenario sandbox ship endeavour   the Endeavour: one deck, built in seconds
+/voidcraftdev scenario fleet [count]    stage you, alone on the Endeavour's (or the USS Cosco's) bridge, against 1-8 corvettes (5 by default)
 /voidcraftdev scenario fleet start      begin the staged fleet battle (STAGED -> ACTIVE)
 /voidcraftdev scenario fleet status     STAGING / STAGED / ACTIVE / ENDED, shields, crews, what it waits on
 /voidcraftdev scenario fleet stop       end it, remove everything, put you back where you stood
+/voidcraftdev scenario hangar           the Tender, a carrier with a docked shuttle and escape pod: launch, board, recover
+/voidcraftdev scenario tow              a tug's tractor beams: refused, torn off, then a tow held, pulled, flown and pushed
+/voidcraftdev scenario capture          a capital beam grabs a running corvette and carries it off; a bay beam docks a shuttle
 /voidcraftdev scenario status           name, elapsed time, phase, the step it is waiting on, crews, cost
 /voidcraftdev scenario stop             ends it and removes everything it built
 /voidcraftdev scenario <name> <x> <y> <z> [count]   from the server console: stage it beside a position
+/voidcraftdev scenario <name> ship <id> [...]       name the ship you command and skip the picker
 ```
+
+`sandbox` and `fleet` ask which ship is yours before they build anything: typed by a player without
+a ship, they open a picker with the default selected. `sandbox` offers the USS Cosco (the default) and
+the Endeavour; `fleet` offers the Endeavour alone. The Cosco takes minutes to build and needs a server
+with room for her ([`uss-cosco.md`](uss-cosco.md)); choose the Endeavour for a ship built in seconds.
+Launch starts it; Cancel, or a minute without a choice, starts nothing. Scripts name the ship instead —
+`scenario sandbox ship endeavour` — and the server console always gets the default. See
+[ADR-0074](decisions/0074-scenario-ship-picker.md).
 
 The suite needs permission level 4 (`/op`). One scenario runs at a time. A finished or failed
 scenario leaves its battlefield standing so you can look at it with the rest of `/voidcraftdev` —
@@ -146,9 +160,113 @@ face recovers is stopped by the field itself. That second case is the bug this s
 until now a shot met a shield only where it struck a block, so a charged face let a beam down a
 crater straight through. See [ADR-0063](decisions/0063-shield-balance-impact-localization-and-combat-presentation.md).
 
+## Tow — tractor beams
+
+`/voidcraftdev scenario tow` — a tug's tractor beams, end to end ([ADR-0072](decisions/0072-tractor-beam-simulation.md),
+issue #278).
+
+The *Tug* is a one-deck hull with three placed `voidcraft:tractor_emitter` blocks — astern, ahead and to
+port — two reactor cores its engineer caps at 450 W, two main engines and maneuvering thrusters astern
+and a pair at the bow, and Helm, Tactical and Engineering consoles. (The main engines are there because,
+weighed as Valkyrien Skies weighs her, her grip on the pad is about 1 MN — all her four maneuvering
+thrusters give; [ADR-0072](decisions/0072-tractor-beam-simulation.md) D13.) Around her: the *Drone*, a dead block of stone 30 m astern; the
+*Corvette*, a light hull with one main engine and a pilot at its Helm, 32 m ahead; and the *Bastion*
+(the shield-stress target) 34 m to port with its shields up. Her gunner works Tactical's tractor keys
+exactly as a player would (`ScriptedCrew.tractor`, through `TractorPresets` and the station pipeline):
+
+1. **Port, at the Bastion: `REFUSED TARGET_SHIELDED`.** A beam does not reach through a holding face.
+2. **Ahead, at the Corvette:** the gunner eases the forward beam to 10 % strength, it latches, the
+   corvette's pilot runs on the main engine, and the beam **breaks `OVERSTRAINED`**; the Tug's board
+   shows `TRACTOR BEAM LOST`. Why a light hold: at full strength a standard beam's force cap is the
+   lighter hull's mass at the Helm stick's own 20 m/s², so it can hold anything a pilot can accelerate —
+   a runner at full strength leaves by range (`OUT_OF_RANGE` at 105.6 m) before the soft spring asks
+   more than the cap. Both ships then brake and come to rest.
+3. **Astern, the tow:** HOLD latches the Drone; PULL reels it in to the 12 m standoff; the Tug's pilot
+   flies a Helm burn with it held and the Drone follows; PUSH reels it out until the beam lets go
+   **`PUSHED_CLEAR`** at the push range (86.4 m).
+
+The outcome line names the corvette's break distance, the standoff the pull reached, how far the Drone
+was towed and where the push let go. Watch it from above the Tug's port quarter (the chat names the
+point): each beam is drawn and sounds as [`tractor-beams.md`](tractor-beams.md) describes. In process,
+`TractorScenarioIntegrationTest` runs the same scenario at 1.0 and at 0.25x and proves a restart leaves
+no link, and `TowOnTheGroundTest` runs it on hulls weighed and grounded as Valkyrien Skies grounds them
+(Coulomb friction on the pad, three physics steps a tick) — the difference that let the first live run
+reel the stern beam in while the Drone never moved (ADR-0072 D13). Live,
+`scripts/combat-scenarios-live.sh tow` is what records the hulls moving, because Valkyrien Skies moves
+nothing with no player connected. `verification/tow-tour/capture.sh` films the same scenario from a
+client whose camera follows each beat, and asserts the reel-in, the tow and the push from where that
+client draws the hulls. Its last run passed; its README has the numbers.
+
+When a step times out, its failure line says what became of the press it was waiting on — refused at
+the console, refused at submission, not yet drained, or drained with its status and reason — and, for a
+beam, the commanded length beside the beam's own and the force beside the cap. For more from the server,
+`COMBAT_SCENARIOS_SERVER_ARGS=-Dvoidcraft.bridgeDiagnostics=true scripts/combat-scenarios-live.sh tow`
+also logs every station command the pipeline refuses at INFO.
+
+## Capture — a capital beam, a tow and a dock
+
+`/voidcraftdev scenario capture` — the *Endeavour* drops in over a running corvette, grabs it, turns
+round and flies off with it on a tether, and a carrier's bay beam brings her shuttle home
+([ADR-0081](decisions/0081-tractor-classes-tow-and-dock.md), issue #289).
+
+The *Endeavour* is refitted for the run with three tractor emitters in her keel, all looking straight
+down, a metre to port of her centre line: a `voidcraft:tractor_emitter_light` aft, a
+`voidcraft:tractor_emitter_capital` amidships and a second capital one forward, fed by a capital reactor
+core set into her deck. Her assembler plate is taken off her keel, so no stone of her own stands on a
+shallow beam's line. Round her stand the *Corvette* 45 m ahead, ballasted to about 395 t with a pilot at
+its Helm; the *Bastion* off to port with its shields up; and the *Tender* off to starboard with her
+shuttle docked. Crews press Tactical's tractor keys (`ScriptedCrew.tractor`, `tractorLength`) and fly
+the Helm (`goTo`, `throttle`, `helm`) exactly as a player would; the hangar is worked as
+`/voidcraftdev hangar` works it. These are the chat beats, in order:
+
+1. `Endeavour: gunner sets both capital beams' tow length to 60 m`.
+2. `Endeavour: pilot presses GO TO … over the Corvette`, then `Endeavour: hovering over the Corvette, her
+   emitter … m above it` — the autopilot puts the light emitter 20 m over the corvette's deck.
+3. `Endeavour: gunner presses HOLD on T… (light) at Corvette`, `Endeavour: light beam LATCHED Corvette …`.
+4. `Corvette: pilot presses FORWARD and runs`, then `Endeavour: light beam BROKE OVERSTRAINED - the
+   Corvette tore free at … m`. A light beam's 0.5 MN cannot hold a main engine.
+5. `Endeavour: capital beam TOW LATCHED the running Corvette at … m (… presses, …)` — the gunner presses
+   TOW every tick the boresight finds no hull (`NO_HULL_ON_LINE`) until the running corvette crosses it;
+   then `Endeavour: second capital beam TOW LATCHED …`, and `Endeavour: two capital beams on the Corvette,
+   forces ADD: … MN + … MN = … MN against its engine`.
+6. `Endeavour: gunner presses RELEASE - second capital beam LET GO RELEASED_BY_CREW; the capital beam
+   holds the Corvette alone` — a beam at her bow towing astern would swing her round.
+7. `Endeavour: pilot sets the throttle to 30 % and presses GO TO …, 150 m away from it: she turns round with
+   the Corvette in tow`, then `Endeavour: the Corvette is held on a … m tether against its engine …` once
+   the tether has paid out to 60 m. From that tick on, the step fails the run if the corvette strays past
+   15 % of the tow length.
+8. `Endeavour: TURNED … degrees with the Corvette on a … m tether` (at least 150), `Endeavour: tether … m,
+   pulling … MN; pilot opens the throttle to 40 %` (then 50 and 60), and `Endeavour: CARRIED the Corvette
+   … m after turning … degrees, its tether … to … m of 60 m, its engine still pulling` (at least 100 m from
+   where she had turned).
+9. `Endeavour: gunner presses RELEASE - capital beam LET GO RELEASED_BY_CREW; the Corvette is free`.
+10. `Endeavour: hovering over the Bastion …`, then `Endeavour: capital beam REFUSED TARGET_SHIELDED …`:
+    not even a capital beam reaches through a holding face.
+11. `Tender: shuttle LAUNCHED, astern of her bay`, `Tender: gunner presses DOCK on the bay's beam`,
+    `Tender: bay beam DOCK LATCHED the shuttle at … m`, and `Tender: shuttle DOCKED in the Shuttle Bay, …
+    m and … degrees off her dock cell at … m/s`. The bay's capital beam lifts her over the bay's lip,
+    leads her in at 1 m/s and turns her to the bay.
+12. `Tender: RECOVER pressed with the shuttle held DOCKED in the bay's beam`, then `Tender: shuttle
+    RECOVERED into her bay; the bay's beam lets go TARGET_GONE`.
+
+The outcome is `CAPTURE COMPLETE: the light beam broke OVERSTRAINED at … m; two capital beams' forces
+added on the running Corvette, and one held it on a 60 m tether through a … degree turn and … m (… to …
+m); Bastion refused TARGET_SHIELDED; the Shuttle DOCKED … m and … degrees off her dock cell and was
+recovered`. In process at 1.0x the tether stayed between 60.5 and 66.6 m through a 193° turn and a 100 m
+carry, and the shuttle docked 0.50 m and 0.0° off at 0.06 m/s.
+
+`CaptureScenarioIntegrationTest` runs it at 1.0 and at 0.25x (hull motion in real time, Voidcraft every
+fourth tick), on hulls weighed and grounded as `TowOnTheGroundTest`'s, with the Endeavour free to turn,
+and checks the beats and the tractor system's own ends in order; a restart mid-carry leaves no link and
+none re-forms. It has not been run live yet. What a live run risks that the fake does not: Valkyrien
+Skies contact between the corvette and the lane while it is dragged, the 60 m tether's room in the
+lane, the Endeavour's hover clearance over the Bastion's shield field (17 m), and the lift of the
+shuttle over the bay's lip.
+
 ## Sandbox — the Endeavour
 
-`/voidcraftdev scenario sandbox` — a real ship, every console on its bridge, nobody at any of them.
+`/voidcraftdev scenario sandbox ship endeavour` — a real ship, every console on its bridge, nobody at any
+of them.
 
 The *Endeavour* is built beside you: a 1,900-block starship with a tapered nose, a raised bridge,
 two nacelles on pylons and four main engines. The briefing in chat gives her outer airlock door's
@@ -196,14 +314,49 @@ you — may damage either ship.
 It stands until `/voidcraftdev scenario stop`, which removes both ships, their pads and force-loads,
 the damage claims, and puts your game mode back.
 
+## Sandbox — the USS Cosco
+
+`/voidcraftdev scenario sandbox ship cosco`, and the sandbox's default — the capital flagship
+([`uss-cosco.md`](uss-cosco.md)): 266 × 156 × 523 blocks, 1,180,242 of them, 29 decks, two bridges
+each with all seven consoles, eight airlocks, 208 turbolift pads, and a target drone off her bow.
+Nobody is aboard once she is built.
+
+She takes a while. Her plan is made off the server thread while the survey finds room (about 15–20 s
+of one core), then she is streamed in at 16,384 blocks a tick, discovery authors her 39,561
+components and binds both bridges, the atmosphere mirror and both topologies catch up with her, and
+eight damage controllers put every interior blast door on its automatic policy through her Damage
+Control console's door key before standing down: shut, opening for whoever walks up to it, and shutting
+itself on a pressure hazard (ADR-0049 D8).
+Then her engineer opens the 143 cross-ties between her two power buses through her Engineering
+console's breaker key, so bus A and bus B run apart in service.
+`/voidcraftdev scenario status` says which of those it is waiting on. The server needs heap for her
+(give it 6 GB) and a raised Valkyrien Skies `shipLoadDistance`, or her far end unloads.
+
+**Boarding.** Any of her eight airlocks: the four on her saucer rim (bow, port, starboard, aft; deck
+6), two on the secondary hull (deck 23) and one on each nacelle (deck 3). The briefing prints every
+boarding pad's coordinates. Walk onto a pad and that lock cycles you in; step into the lock and it
+cycles you through — the same keeper as the Endeavour's, minding all eight. Her airlocks are high on
+her hull; the scenario puts you in Creative, so fly up to one.
+
+**Where things are.** The main bridge is deck 1, atop the saucer; the battle bridge is deck 18, in the
+secondary hull. Each has Helm and Tactical facing the main viewscreen, the Captain and the viewscreen
+console behind them, Science and Damage Control to one side and Engineering to the other. Main
+engineering and the warp core are on deck 24. Stairwells join every deck; turbolifts ride between
+them. Her capital reactor cores run uncapped.
+
+**The drone** stands 90 m ahead of her foremost bow beam mount, level with it, on a floating pad; the
+briefing prints the `/voidcraftdev fire` line that makes it shoot back. For this run you — and only
+you — may damage either ship. `/voidcraftdev scenario stop` removes both ships, the pads, the drydock
+pylons under her, the force-loads and the claims.
+
 ## Fleet action — you against the corvettes
 
 `/voidcraftdev scenario fleet` fields five; `/voidcraftdev scenario fleet 3` fields three. Any number
 from 1 to 8 works. The number after the name is the scenario's own size, and a scenario that takes
 none refuses it.
 
-**It stages first, and waits for you.** The command builds the *Endeavour* and every corvette, caps
-their warp cores, seats the corvettes' gunners and engineers, charges her shields, and then puts
+**It stages first, and waits for you.** The command builds the *Endeavour* and every corvette,
+seats the corvettes' gunners and engineers, charges her shields, and then puts
 **you on her bridge** — between Helm and Tactical ahead and the Captain's console behind, facing the
 main viewscreen — and stops at **STAGED**. Nothing fires, no battle clock runs, and the corvettes
 never move (they have no helm): walk her, open any console, look through the viewscreen, designate
@@ -232,6 +385,14 @@ The corvettes stand round her in this order, each with its beam turret laid on h
 | 7 | dead astern, 64 m | gunship |
 | 8 | off her starboard quarter, 150 m | torpedo boat |
 
+**The corvettes are light hulls** (Issue #271, [`component-classes.md`](component-classes.md)): their two
+warp cores, beam turret and shield emitter are the light class — `reactor_core_light`,
+`beam_mount_light`, `shield_emitter_light`. A light core declares 384 W and can shed all of it, so
+unlike every other scenario's cores theirs are not capped against #241. A light turret hits for 150
+rather than 250 and reaches 96 blocks rather than 128, and a light emitter holds half a standard
+emitter's field and cannot overcharge. A torpedo boat's tube, magazine and search array stay
+standard: a light launcher is a missile rack, and the array has to find her from 150 m.
+
 Every corvette carries a beam turret. A **gunship** stands inside her beam's reach with its turret
 laid on her hull and fires it. A **torpedo boat** also carries a torpedo tube with its magazine, a
 search array, and a three-conduit power bus (the tube's 400 W would burn out a gunship's single
@@ -259,10 +420,76 @@ its cores, or with no cores left). The battle ends in **victory** when every cor
 in **defeat** when her last warp core is gone. After fifteen minutes it is called **undecided**.
 Every one of those is read from committed state.
 
+**Letting her fight on her own.** After `fleet start`, press **ENGAGE ALL** on her Tactical console (or
+`/voidcraftdev engage <her id> on` with nobody at her Helm or Tactical): her automation
+([ADR-0087](decisions/0087-engage-all-ship-automation.md)) takes both consoles, sets point defense to AUTO,
+designates the best-scored corvette that has fired on her, flies the Helm's autopilot to hold her
+weapons' best side on it, and fires until her sensors no longer hold it, then takes the next.
+`/voidcraftdev inspect combat <her id>` shows its target, score, doctrine and every decision. It fights a
+corvette until the corvette is **gone from her sensors**, not merely out: a corvette whose turret is
+destroyed but whose hull remains stays its target. Any control pressed at Tactical, sitting down at the
+Helm, All Stop or DISENGAGE hands her back.
+
+### Fighting from the USS Cosco
+
+`/voidcraftdev scenario fleet` asks which ship you command, the *Endeavour* first. Pick the USS Cosco,
+or name her with `/voidcraftdev scenario fleet ship cosco [count]`, and the fleet is fought from her:
+
+- **Her build.** She is built exactly as `scenario sandbox` builds her: planned, streamed, settled, her
+  interior doors opened and her two buses split. It takes minutes, not seconds (see
+  [`uss-cosco.md`](uss-cosco.md)). Live, with eight corvettes, setup took about three minutes, and the eight
+  corvettes about ten seconds of it.
+  - She is held still while her blocks stream in, and let go once she is whole
+    ([ADR-0097](decisions/0097-capital-fleet-arenas-hold-their-ground-and-their-ship.md) D1). Half built on her
+    drydock, she could tip.
+- **Where the corvettes stand.** They take the same stations in the same order, but each is laid on
+  the point of her skin that reaches farthest toward it: her bow rim for Corvette 1, her starboard bow
+  rim for Corvette 2, and so on. Each stands on a pad of its own in the air, level with that point,
+  because her rim is far above the arena floor. A point too high to lay a plate level with, under the world's
+  build limit, is passed over for the next one on that side (ADR-0097 D2). The server log says where each
+  corvette went (`Corvette N laid at …`).
+- **What stays loaded.** Once every corvette stands, only the ground the ships stand on is kept force-loaded:
+  her pad and pylons and the corvettes' pads, 226 chunks instead of the arena's 2,436 (ADR-0097 D3).
+  `-Dvoidcraft.scenario.keepWholeArena=true` keeps the whole arena loaded, as before.
+- **Staged.** You are put at her main bridge's Tactical console. Its Banks page fires every phaser bank
+  that bears, so you do not have to turn her to answer a corvette on her beam.
+- **Shields.** Her charge wait allows three minutes rather than one: each of her faces holds four or
+  more capital emitters.
+
+`FleetCoscoIntegrationTest` (in `./gradlew capitalScenarioTest`) stages two corvettes on her and starts
+the battle. It checks that Corvette 1 is ahead of her bow and up at her rim, that Corvette 2 is off her
+starboard side, and that the player is on her bridge. It then checks that their fire reaches her
+shields, and that stopping deletes all three ships.
+
 `FleetScenarioIntegrationTest` fights `fleet 3` on every build. It checks all three are built and
 crewed, that their fire reaches her shields, and that a player at her Tactical console puts
 Corvette 1 out while the other two keep fighting. It also checks that stopping gives everything
 back, that `fleet 9` is refused, and that `sandbox 2` is refused.
+
+## Hangar — the Tender
+
+`/voidcraftdev scenario hangar` builds the *Tender*, a small carrier with no engines, on packed ice
+with aprons astern and to starboard. She carries a **shuttle** docked in a bay open astern and an
+**escape pod** docked behind a closed two-leaf hatch, each with a Hangar Console beside it. Nothing
+fires and nobody is seated; the arena is not guarded.
+
+From the shuttle bay's console, **Launch** builds the shuttle about 10 m astern of the bay,
+**Launch & Board** also puts you at her Helm, and **Recover** stows her again once you have flown her
+back in, stopped and left her Helm. From the pod bay's console, **Launch Pod** sends the pod out once
+its hatch is open (`/voidcraftdev door <carrier> <door> open`; chat gives the ids). A docked craft is
+an inert shell of blocks in her carrier, because Valkyrien Skies 2.4.11 cannot carry one ship inside
+another. A launch builds her fresh as a ship of her own. `/voidcraftdev hangar status` lists the bays.
+`scenario stop` deletes every craft out, then the Tender.
+
+The shuttle bay also has a capital tractor emitter, with a Tactical console beside it: its **Dock**
+key leads a launched shuttle back to her dock cell, lifted over the bay's lip and turned to the bay,
+and holds her there `DOCKED` for Recover ([ADR-0081](decisions/0081-tractor-classes-tow-and-dock.md)
+D3). `scenario capture` plays it.
+
+The player guide is [`hangars-and-shuttles.md`](hangars-and-shuttles.md) and the design is
+[ADR-0076](decisions/0076-hangars-shuttles-and-escape-pods.md). `HangarServiceTest` builds her,
+launches and recovers both craft, docks the shuttle on the bay's beam and refuses every precondition by
+name on every build.
 
 ## What you see
 
@@ -315,7 +542,9 @@ Things worth knowing before you type it in a world you care about:
 - The pads are packed ice, which is opaque: while a battlefield stands, the ground under it is
   dark. A pad can float well above a base when the footprint has something tall in it.
 - A dogfight holds about 130 chunks force-loaded for the arena and 49 for each ship's shipyard; an
-  ambush about 340 in all. They are released on `stop`. `forceload query` lists them.
+  ambush about 340 in all. They are released on `stop`. `forceload query` lists them. A fleet, and the Cosco
+  sandbox, hold the whole arena only while they build: once every ship stands they keep only the ground under
+  the ships (ADR-0097 D3).
 - You stay in Creative and are never moved for the whole run; the arena stays guarded against your
   own accidental block edits and console use until you `stop`.
 - If you disconnect while a scenario has you secured, your game mode is put back before the server
@@ -336,10 +565,11 @@ Things worth knowing before you type it in a world you care about:
 | Repairs through `RepairSystem`: its work orders, hazard gate, durations, revision-fenced commit and material consume/refund | The damage controller has no body, so `ScenarioCrewRoster` admits scenario crew without holding the recipe's tool (of any kind), without the reach check and without a player's permission level, only for the ship they crew. Their material comes from a locker the script restocks before every order, so material is never the constraint it is for a player |
 | Discovery authors every component from placed blocks | Hull blocks are committed with `ShipBlockPort.commit` (the path `fixture cascade` uses), not placed by a player |
 | The damage protection policy judges every hit | Scenario ships are claimed in memory (`ScopedDamageClaims`) for the run instead of in the operator's `damage-claims.txt`, which a scenario must not rewrite; the file still speaks first and a scoped claim never covers a ship the file names |
-| The warp cores' own thermal model | The engineer caps each core at 450 W through the Engineering station, because a placed core cannot shed its declared 1024 W (#241) |
+| The warp cores' own thermal model | The engineer caps each core at 450 W through the Engineering station, because a placed standard core cannot shed its declared 1024 W (#241). `fleet`'s corvettes are the exception: their cores are light-class, coolable at their whole 384 W (Issue #271), and run uncapped |
 | — | Ships are created with the Valkyrien Skies assembler item on a stone plate and deleted with `vs delete` by slug, because 2.4.11 publishes no creation or deletion API. Ships are placed once when they are created and never moved by the scenario afterwards |
 | — | You stay in Creative where you already are; nothing about you is used by the fight |
 | — | Damage claims let each side's gunners hit only the other side's ships, never their own side's; in `sandbox`, only you may damage either ship |
 | The airlock cycle, its pump, pressure interlock and doors (`AirlockSystem`) | In `sandbox`, the scenario requests the cycle when you walk up to the lock, as a door sensor would, because a pressure door has no handle; it reads where you stand and never moves you |
 | — | `shield-stress` gunboats and the `sandbox` drone are hulls built for the test (a stone-cored, belt-armoured target), not ships a player designed |
+| A launched shuttle or pod: discovery authors every system from her blocks, her reactor feeds them, her Helm, engines, airlock and doors are the production ones | In `hangar`, a docked craft is an inert shell of blocks in the carrier, and a launch builds her as a new ship with the assembler item (a recovery deletes her with `vs delete`), because 2.4.11 cannot carry one ship inside another. Her damage is not carried to the next launch. The service cycles her rear airlock for the players who used her bay's console as they walk up to it, as a door sensor would |
 | The corvettes' shots, shields and power, and when one is out of the fight (its turret destroyed or starved) | In `fleet`, the corvettes' gunners are scripted seats pressing Fire in turn; they neither aim nor manoeuvre, because a fixed mount aims with its hull and a corvette has no helm. They are **not** enemy AI (#46, #47) |

@@ -16,8 +16,15 @@ package dev.voidcraft.bootstrap.scenario;
  */
 public record ArenaPlan(int minDx, int maxDx, int minDz, int maxDz, int height) {
 
-    /** The most blocks an arena may span on either horizontal axis. */
-    public static final int MAX_SPAN = 512;
+    /**
+     * The most blocks an arena may span on either horizontal axis: room for a capital hull of
+     * several hundred metres and the ships laid round it. The survey force-loads an arena in slices
+     * ({@link ScenarioBuild#forceLoadSliced}), and the stage's own total cap still bounds it.
+     */
+    public static final int MAX_SPAN = 1_536;
+
+    /** The most air an arena may ask for above its pad layer: a capital hull's full height. */
+    public static final int MAX_HEIGHT = 320;
 
     public ArenaPlan {
         if (minDx > 0 || maxDx < 0 || minDz > 0 || maxDz < 0) {
@@ -26,8 +33,8 @@ public record ArenaPlan(int minDx, int maxDx, int minDz, int maxDz, int height) 
         if (maxDx - minDx > MAX_SPAN || maxDz - minDz > MAX_SPAN) {
             throw new IllegalArgumentException("an arena may span at most " + MAX_SPAN + " blocks");
         }
-        if (height < 8 || height > 128) {
-            throw new IllegalArgumentException("arena height must be 8..128, got " + height);
+        if (height < 8 || height > MAX_HEIGHT) {
+            throw new IllegalArgumentException("arena height must be 8.." + MAX_HEIGHT + ", got " + height);
         }
     }
 

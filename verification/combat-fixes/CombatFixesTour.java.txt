@@ -1,0 +1,813 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
+import dev.voidcraft.adapter.fabric.bridge.TacticalBankButtons;
+import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.adapter.fabric.client.systems.ShipSystemsClientState;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.contract.lock.LockProjection;
+import dev.voidcraft.contract.sensor.ContactProjection;
+import dev.voidcraft.contract.sensor.ScienceProjection;
+import dev.voidcraft.contract.sensor.TargetSolutionProjection;
+import dev.voidcraft.model.lock.LockState;
+import dev.voidcraft.model.sensor.DisclosedField;
+import dev.voidcraft.model.sensor.DisclosedValue;
+import dev.voidcraft.model.sensor.KnowledgeField;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BooleanSupplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBdc;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for ADR-0090's round of owner fixes, with ADR-0087's ENGAGE ALL. It must never
+ * be committed into the mod source tree; it lives in {@code verification/combat-fixes/} as a
+ * {@code .java.txt} and {@code capture.sh} copies it in for one run and takes it out again.
+ *
+ * <p>It plays the owner's own session, as a player:
+ * <ol>
+ *   <li>{@code scenario fleet ship cosco 3}, and once she is staged, {@code scenario fleet start};</li>
+ *   <li>at her main bridge's Tactical console: Next Target until a corvette is designated, a lock, the view
+ *       selector to Banks, then FIRE ALL, PHASERS and TORPEDOES, and the main page's FIRE ALL key (104),
+ *       each photographed;</li>
+ *   <li>the console left, {@code engage <her> on}, and the fight filmed from outside her: her strips
+ *       firing, her torpedoes, the corvettes' fire meeting her shield on her skin;</li>
+ *   <li>{@code ship spawn endeavour} beside her, the Endeavour's Captain console opened, and the mouse
+ *       moved onto a component on its hologram.</li>
+ * </ol>
+ * Every press is a call a mouse makes; the server decides every answer, and {@code capture.sh} reads them
+ * from the server's own {@code voidcraft/fire-result} lines and chat replies.
+ */
+public final class CombatFixesTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/combat-fixes-tour");
+    private static final String TAG = "FIXTOUR";
+    private static final Pattern SHIPS = Pattern.compile("USS Cosco=ship#(\\d+)");
+    private static final Pattern SPAWNED =
+            Pattern.compile("\\[SPAWN\\] Endeavour spawned as ship#(\\d+) at cell\\((-?\\d+), (-?\\d+), (-?\\d+)\\)");
+
+    /** The Endeavour's blueprint minimum, and her Captain console and where a player stands to use it. */
+    private static final int BLUEPRINT_MIN_X = -13;
+    private static final int BLUEPRINT_MIN_Z = -21;
+    private static final int[] CAPTAIN = {0, 2, 12};
+    private static final double[] BRIDGE_FEET = {0.5, 2.0, 14.2};
+    private static final int[] TACTICAL = {2, 2, 16};
+    private static final double[] TACTICAL_FEET = {2.5, 2.0, 15.2};
+
+    private static final List<String> CHAT = new CopyOnWriteArrayList<>();
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int stepIndex;
+    private static int stepAttempts;
+    private static int shots;
+    private static long coscoKey;
+    private static long coscoVsId;
+    private static long endeavourVsId;
+    private static int endOriginX;
+    private static int endOriginY;
+    private static int endOriginZ;
+    private static BlockPos tactical;
+    private static Vec3 bridge;
+    private static float bridgeYaw;
+    private static float bridgePitch;
+    private static AABBdc coscoBox;
+
+    private CombatFixesTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(CombatFixesTour::tick);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            for (String line : message.getString().split("\n")) {
+                LOGGER.info("{} reply overlay={}: {}", TAG, overlay, line);
+                if (!overlay) {
+                    CHAT.add(line);
+                }
+            }
+        });
+    }
+
+    private enum Phase { TITLE, JOIN, RUN, DONE }
+
+    private record Step(String label, int delayTicks, int attempts, BooleanSupplier action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case RUN -> next();
+            case DONE -> { }
+        }
+    }
+
+    private static void next() {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} DONE {} shots", TAG, shots);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex);
+        if (stepAttempts == 0) {
+            LOGGER.info("{} step {}", TAG, step.label());
+        }
+        boolean done;
+        try {
+            done = step.action().getAsBoolean();
+        } catch (RuntimeException failure) {
+            LOGGER.error("{} FAILED step {} threw", TAG, step.label(), failure);
+            phase = Phase.DONE;
+            return;
+        }
+        stepAttempts++;
+        if (!done && stepAttempts < step.attempts()) {
+            waitTicks = step.delayTicks();
+            return;
+        }
+        if (!done) {
+            LOGGER.warn("{} TIMEOUT {} after {} attempts", TAG, step.label(), stepAttempts);
+        }
+        stepIndex++;
+        stepAttempts = 0;
+        waitTicks = step.delayTicks();
+    }
+
+    // ------------------------------------------------------------------ the tour
+
+    private static void script(Minecraft client) {
+        // 1. She is built, crewed round and staged; the fight begins.
+        add("fleet", 40, () -> command(client, "voidcraftdev scenario fleet ship cosco 3"));
+        until("staged", 20, 900, () -> chatHas("STAGED. Nothing fires until you say so"));
+        add("settle", 400, () -> beat("staged"));
+        add("status-staged", 60, () -> command(client, "voidcraftdev scenario fleet status"));
+        until("find", 20, 30, () -> find(client));
+        add("01-bridge", 2, () -> grab(client, "01-bridge"));
+        add("start", 40, () -> command(client, "voidcraftdev scenario fleet start"));
+        until("open-fire", 20, 60, () -> chatHas("OPEN FIRE:"));
+        // Their fire only, for a while: her shields take it, and none of theirs may drop (ADR-0090).
+        add("under-fire", 600, () -> beat("under-fire"));
+        add("status-under-fire", 60, () -> {
+            beat("status-under-fire");
+            command(client, "voidcraftdev scenario fleet status");
+        });
+
+        // 2. Her Tactical console: a corvette designated and locked, then the Banks page.
+        add("open-tactical", 60, () -> {
+            beat("open-tactical");
+            use(client, tactical, Direction.UP);
+        });
+        add("02-tactical", 2, () -> grab(client, "02-tactical"));
+        until("designate", 40, 30, () -> {
+            if (stepAttempts == 0) {
+                beat("designate");
+            }
+            if (target().isPresent()) {
+                return true;
+            }
+            press(client, BridgeStationBlockEntity.BUTTON_TACTICAL_DESIGNATE_NEXT);
+            return false;
+        });
+        until("lock", 20, 120, () -> lock().filter(state -> state == LockState.LOCKED).isPresent());
+        add("selector-plot", 20, () -> selector(client));
+        add("selector-banks", 100, () -> selector(client));
+        add("03-banks-locked", 2, () -> {
+            for (String key : List.of("voidcraft.tactical.banks.fire_all_bearing", "voidcraft.tactical.banks.phasers",
+                    "voidcraft.tactical.banks.torpedo_salvo")) {
+                keyState(client, key);
+            }
+            grab(client, "03-banks-locked");
+        });
+
+        // 3. FIRE ALL, PHASERS and TORPEDOES from the Banks page, then the main page's FIRE ALL key.
+        add("before-fire", 2, () -> beat("before-fire"));
+        add("fire-all", 60, () -> {
+            beat("fire-all");
+            pressKey(client, "voidcraft.tactical.banks.fire_all_bearing");
+        });
+        add("04-fire-all", 2, () -> grab(client, "04-fire-all"));
+        add("phasers", 80, () -> {
+            beat("phasers");
+            pressKey(client, "voidcraft.tactical.banks.phasers");
+        });
+        add("05-phasers", 2, () -> grab(client, "05-phasers"));
+        add("torpedoes", 160, () -> {
+            beat("torpedoes");
+            pressKey(client, "voidcraft.tactical.banks.torpedo_salvo");
+        });
+        add("06-torpedoes", 2, () -> grab(client, "06-torpedoes"));
+        add("main-fire-all", 80, () -> {
+            beat("main-fire-all");
+            press(client, BridgeStationBlockEntity.BUTTON_TACTICAL_FIRE_ALL);
+        });
+        add("07-main-fire-all", 2, () -> grab(client, "07-main-fire-all"));
+        add("leave-console", 40, () -> {
+            beat("leave-console");
+            client.player.closeContainer();
+        });
+
+        // 4. ENGAGE ALL, and the fight filmed from beside her bow.
+        add("engage", 60, () -> {
+            beat("engage");
+            command(client, "voidcraftdev engage " + coscoKey + " on");
+        });
+        add("spectate", 20, () -> command(client, "gamemode spectator"));
+        add("vantage-bow", 200, () -> bowVantage(client));
+        for (int frame = 1; frame <= 8; frame++) {
+            String name = String.format(Locale.ROOT, "08-engage-%02d", frame);
+            add(name, 60, () -> grab(client, name));
+        }
+        add("inspect-combat-1", 40, () -> command(client, "voidcraftdev inspect combat " + coscoKey));
+        add("vantage-skin", 200, () -> skinVantage(client));
+        for (int frame = 1; frame <= 10; frame++) {
+            String name = String.format(Locale.ROOT, "09-her-shield-%02d", frame);
+            add(name, 25, () -> grab(client, name));
+        }
+        add("vantage-overhead", 200, () -> overheadVantage(client));
+        for (int frame = 1; frame <= 4; frame++) {
+            String name = String.format(Locale.ROOT, "10-fleet-%02d", frame);
+            add(name, 80, () -> grab(client, name));
+        }
+        add("inspect-combat-2", 40, () -> command(client, "voidcraftdev inspect combat " + coscoKey));
+        add("status-fight", 60, () -> {
+            beat("status-fight");
+            command(client, "voidcraftdev scenario fleet status");
+        });
+        add("disengage", 60, () -> {
+            beat("disengage");
+            command(client, "voidcraftdev engage " + coscoKey + " off");
+        });
+
+        // 5. An Endeavour spawned beside her, and her Captain's display.
+        add("back-aboard", 60, () -> {
+            command(client, "gamemode creative");
+            command(client, String.format(Locale.ROOT, "tp @s %.2f %.2f %.2f %.1f %.1f", bridge.x, bridge.y,
+                    bridge.z, bridgeYaw, bridgePitch));
+        });
+        add("spawn", 40, () -> {
+            beat("spawn");
+            command(client, "voidcraftdev ship spawn endeavour");
+        });
+        until("spawned", 20, 400, () -> chatHas("[SPAWN] Endeavour spawned as ship#"));
+        until("find-endeavour", 20, 60, () -> findEndeavour(client));
+        add("stand-captain", 60, () -> stand(client));
+        add("open-captain", 200, () -> {
+            beat("open-captain");
+            use(client, endeavourCell(CAPTAIN), Direction.SOUTH);
+        });
+        add("11-endeavour-msd", 2, () -> {
+            msdShip(client);
+            grab(client, "11-endeavour-msd");
+        });
+        until("hover", 20, 20, () -> hover(client));
+        add("12-endeavour-msd-hover", 2, () -> grab(client, "12-endeavour-msd-hover"));
+        add("close-captain", 20, () -> client.player.closeContainer());
+
+        // 6. A second Endeavour astern of her, bow on her stern, fires on her from its own Tactical
+        // console: her shield must take it, and a torpedo must strike rather than dud.
+        add("spawn-astern", 40, () -> {
+            beat("spawn-astern");
+            int sx = (int) Math.floor((coscoBox.minX() + coscoBox.maxX()) / 2);
+            int sy = (int) Math.floor((coscoBox.minY() + coscoBox.maxY()) / 2) - 3;
+            int sz = (int) Math.floor(coscoBox.minZ()) - 75;
+            command(client, String.format(Locale.ROOT, "voidcraftdev ship spawn endeavour %d %d %d", sx, sy, sz));
+        });
+        until("spawned-astern", 20, 400, () -> spawnCount() >= 2);
+        until("find-astern", 20, 60, () -> findEndeavour(client));
+        add("stand-tactical", 60, () -> standAt(client, TACTICAL_FEET, TACTICAL));
+        add("open-endeavour-tactical", 100, () -> {
+            beat("open-endeavour-tactical");
+            use(client, endeavourCell(TACTICAL), Direction.NORTH);
+        });
+        add("13-endeavour-tactical", 2, () -> grab(client, "13-endeavour-tactical"));
+        until("designate-cosco", 40, 40, () -> {
+            if (stepAttempts == 0) {
+                beat("designate-cosco");
+            }
+            if (designatedCosco()) {
+                return true;
+            }
+            press(client, BridgeStationBlockEntity.BUTTON_TACTICAL_DESIGNATE_NEXT);
+            return false;
+        });
+        until("lock-cosco", 20, 120, () -> lock().filter(state -> state == LockState.LOCKED).isPresent());
+        // The console's menu stays open on the server, so every key below is the one its button sends;
+        // the screen is put away so the frames show her main viewscreen and the Cosco beyond it.
+        add("hide-screen", 10, () -> client.setScreen(null));
+        add("endeavour-fire", 4, () -> {
+            beat("endeavour-fire");
+            press(client, BridgeStationBlockEntity.BUTTON_TACTICAL_WEAPON_FIRE);
+        });
+        for (int frame = 1; frame <= 4; frame++) {
+            String name = String.format(Locale.ROOT, "14-endeavour-fire-%02d", frame);
+            add(name, 6, () -> grab(client, name));
+        }
+        add("endeavour-launch", 4, () -> {
+            beat("endeavour-launch");
+            press(client, BridgeStationBlockEntity.BUTTON_TACTICAL_LAUNCHER_FIRE);
+        });
+        for (int frame = 1; frame <= 6; frame++) {
+            String name = String.format(Locale.ROOT, "15-endeavour-torpedo-%02d", frame);
+            add(name, 8, () -> grab(client, name));
+        }
+        add("endeavour-fire-all", 4, () -> {
+            beat("endeavour-fire-all");
+            press(client, TacticalBankButtons.FIRE_ALL_BEARING);
+        });
+        for (int frame = 1; frame <= 4; frame++) {
+            String name = String.format(Locale.ROOT, "16-endeavour-fire-all-%02d", frame);
+            add(name, 6, () -> grab(client, name));
+        }
+        add("endeavour-torpedoes", 4, () -> {
+            beat("endeavour-torpedoes");
+            press(client, TacticalBankButtons.TORPEDO_SALVO);
+        });
+        for (int frame = 1; frame <= 6; frame++) {
+            String name = String.format(Locale.ROOT, "17-endeavour-torpedoes-%02d", frame);
+            add(name, 8, () -> grab(client, name));
+        }
+        add("endeavour-settle", 100, () -> beat("endeavour-settle"));
+        add("close-endeavour", 20, () -> client.player.closeContainer());
+        add("status-end", 60, () -> command(client, "voidcraftdev scenario fleet status"));
+    }
+
+    private static int spawnCount() {
+        return (int) CHAT.stream().filter(line -> SPAWNED.matcher(line).find()).count();
+    }
+
+    /** Whether this seat's designation is the Cosco: its estimated position inside her world box. */
+    private static boolean designatedCosco() {
+        Optional<ScienceProjection> report = ScienceClientState.current();
+        Optional<TargetSolutionProjection> solution = report.flatMap(ScienceProjection::solution);
+        if (solution.isEmpty()) {
+            LOGGER.info("{} DESIGNATED none", TAG);
+            return false;
+        }
+        for (ContactProjection contact : report.get().knowledge().contacts()) {
+            if (!contact.token().equals(solution.get().contact())) {
+                continue;
+            }
+            for (DisclosedField field : contact.fields()) {
+                if (field.field() == KnowledgeField.ESTIMATED_POSITION
+                        && field.value() instanceof DisclosedValue.Vector at) {
+                    double x = at.x() / 100.0;
+                    double y = at.y() / 100.0;
+                    double z = at.z() / 100.0;
+                    boolean hers = x >= coscoBox.minX() - 40 && x <= coscoBox.maxX() + 40 && y >= coscoBox.minY() - 40
+                            && y <= coscoBox.maxY() + 40 && z >= coscoBox.minZ() - 40 && z <= coscoBox.maxZ() + 40;
+                    LOGGER.info("{} DESIGNATED #{} at {} {} {}: the Cosco {}", TAG, contact.token().value(),
+                            Math.round(x), Math.round(y), Math.round(z), hers);
+                    return hers;
+                }
+            }
+            LOGGER.info("{} DESIGNATED #{} with no position", TAG, contact.token().value());
+            return false;
+        }
+        return false;
+    }
+
+    private static void standAt(Minecraft client, double[] feet, int[] target) {
+        Optional<Matrix4dc> toWorld = VsClientShipTransforms.renderShipToWorld(client.level, endeavourVsId);
+        if (toWorld.isEmpty()) {
+            LOGGER.warn("{} no transform for the Endeavour", TAG);
+            return;
+        }
+        Vector3d at = toWorld.get().transformPosition(new Vector3d(endOriginX + feet[0], endOriginY + feet[1],
+                endOriginZ + feet[2]));
+        Vector3d look = toWorld.get().transformPosition(new Vector3d(endOriginX + target[0] + 0.5,
+                endOriginY + target[1] + 0.5, endOriginZ + target[2] + 0.5));
+        double dx = look.x - at.x;
+        double dy = look.y - (at.y + 1.62);
+        double dz = look.z - at.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", at.x, at.y, at.z, yaw, pitch));
+    }
+
+    private static void add(String label, int delay, Runnable action) {
+        STEPS.add(new Step(label, delay, 1, () -> {
+            action.run();
+            return true;
+        }));
+    }
+
+    private static void until(String label, int delay, int attempts, BooleanSupplier action) {
+        STEPS.add(new Step(label, delay, attempts, action));
+    }
+
+    private static void beat(String name) {
+        LOGGER.info("{} beat {}", TAG, name);
+    }
+
+    private static boolean chatHas(String text) {
+        return CHAT.stream().anyMatch(line -> line.contains(text));
+    }
+
+    // ------------------------------------------------------------------ finding things
+
+    /** Her id from the status reply, her client ship, and the Tactical console the scenario stood us at. */
+    private static boolean find(Minecraft client) {
+        for (String line : CHAT) {
+            Matcher m = SHIPS.matcher(line);
+            if (m.find()) {
+                coscoKey = Long.parseLong(m.group(1));
+            }
+        }
+        Ship cosco = biggestNear(client);
+        if (coscoKey == 0 || cosco == null) {
+            LOGGER.info("{} FIND key={} ship={}", TAG, coscoKey, cosco);
+            return false;
+        }
+        coscoVsId = cosco.getId();
+        coscoBox = cosco.getWorldAABB();
+        bridge = client.player.position();
+        bridgeYaw = client.player.getYRot();
+        bridgePitch = client.player.getXRot();
+        Vector3d local = cosco.getTransform().getWorldToShip()
+                .transformPosition(new Vector3d(bridge.x, bridge.y, bridge.z));
+        BlockPos best = null;
+        double nearest = Double.MAX_VALUE;
+        for (int dx = -6; dx <= 6; dx++) {
+            for (int dy = -2; dy <= 3; dy++) {
+                for (int dz = -6; dz <= 6; dz++) {
+                    BlockPos pos = BlockPos.containing(local.x + dx, local.y + dy, local.z + dz);
+                    String id = BuiltInRegistries.BLOCK.getKey(client.level.getBlockState(pos).getBlock()).toString();
+                    double d = pos.distToCenterSqr(local.x, local.y, local.z);
+                    if ("voidcraft:tactical_console".equals(id) && d < nearest) {
+                        nearest = d;
+                        best = pos;
+                    }
+                }
+            }
+        }
+        LOGGER.info("{} FIND cosco key={} vs={} box={} tactical={} player={}", TAG, coscoKey, coscoVsId, coscoBox,
+                best, bridge);
+        if (best == null) {
+            return false;
+        }
+        tactical = best;
+        return true;
+    }
+
+    private static Ship biggestNear(Minecraft client) {
+        Vec3 at = client.player.position();
+        Ship biggest = null;
+        double volume = -1;
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 900, at.y - 300, at.z - 900, at.x + 900, at.y + 300, at.z + 900))) {
+            AABBdc box = ship.getWorldAABB();
+            if (box == null) {
+                continue;
+            }
+            double v = (box.maxX() - box.minX()) * (box.maxY() - box.minY()) * (box.maxZ() - box.minZ());
+            if (v > volume) {
+                volume = v;
+                biggest = ship;
+            }
+        }
+        return biggest;
+    }
+
+    /** The spawned Endeavour: an Endeavour-sized ship near the spawn cell, not the Cosco. */
+    private static boolean findEndeavour(Minecraft client) {
+        int[] cell = null;
+        for (String line : CHAT) {
+            Matcher m = SPAWNED.matcher(line);
+            if (m.find()) {
+                cell = new int[] {Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)),
+                        Integer.parseInt(m.group(4))};
+            }
+        }
+        if (cell == null) {
+            return false;
+        }
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(cell[0] - 80, cell[1] - 40, cell[2] - 80, cell[0] + 80, cell[1] + 60, cell[2] + 80))) {
+            AABBic box = ship.getShipAABB();
+            if (ship.getId() == coscoVsId || box == null) {
+                continue;
+            }
+            if (box.maxX() - box.minX() >= 26 && box.maxZ() - box.minZ() >= 47 && box.maxX() - box.minX() < 60) {
+                endeavourVsId = ship.getId();
+                endOriginX = box.minX() - BLUEPRINT_MIN_X;
+                endOriginY = box.minY();
+                endOriginZ = box.minZ() - BLUEPRINT_MIN_Z;
+                AABBdc world = ship.getWorldAABB();
+                boolean inside = coscoBox != null && world != null && world.minX() >= coscoBox.minX()
+                        && world.maxX() <= coscoBox.maxX() && world.minZ() >= coscoBox.minZ()
+                        && world.maxZ() <= coscoBox.maxZ();
+                LOGGER.info("{} ENDEAVOUR vs={} world={} cosco world={} endeavour inside the Cosco's box: {}", TAG,
+                        endeavourVsId, world, coscoBox, inside);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static BlockPos endeavourCell(int[] cell) {
+        return new BlockPos(endOriginX + cell[0], endOriginY + cell[1], endOriginZ + cell[2]);
+    }
+
+    private static void stand(Minecraft client) {
+        Optional<Matrix4dc> toWorld = VsClientShipTransforms.renderShipToWorld(client.level, endeavourVsId);
+        if (toWorld.isEmpty()) {
+            LOGGER.warn("{} no transform for the Endeavour", TAG);
+            return;
+        }
+        Vector3d at = toWorld.get().transformPosition(new Vector3d(endOriginX + BRIDGE_FEET[0],
+                endOriginY + BRIDGE_FEET[1], endOriginZ + BRIDGE_FEET[2]));
+        Vector3d look = toWorld.get().transformPosition(new Vector3d(endOriginX + CAPTAIN[0] + 0.5,
+                endOriginY + CAPTAIN[1] + 0.5, endOriginZ + CAPTAIN[2] + 0.5));
+        double dx = look.x - at.x;
+        double dy = look.y - (at.y + 1.62);
+        double dz = look.z - at.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", at.x, at.y, at.z, yaw, pitch));
+    }
+
+    // ------------------------------------------------------------------ the consoles
+
+    private static void selector(Minecraft client) {
+        if (client.screen == null) {
+            LOGGER.info("{} SELECTOR no screen", TAG);
+            return;
+        }
+        for (var child : client.screen.children()) {
+            if (child instanceof Button button && button.visible
+                    && labelKey(button).startsWith("voidcraft.tactical.page.")) {
+                String before = labelKey(button);
+                button.onPress();
+                LOGGER.info("{} SELECTOR pressed {}", TAG, before);
+                return;
+            }
+        }
+        LOGGER.info("{} SELECTOR not found", TAG);
+    }
+
+    private static List<Button> keys(Minecraft client, String labelKey) {
+        List<Button> found = new ArrayList<>();
+        if (client.screen != null) {
+            for (var child : client.screen.children()) {
+                if (child instanceof Button button && labelKey.equals(labelKey(button))) {
+                    found.add(button);
+                }
+            }
+        }
+        return found;
+    }
+
+    private static void keyState(Minecraft client, String labelKey) {
+        for (Button button : keys(client, labelKey)) {
+            LOGGER.info("{} KEY {} visible={} active={} tooltip={}", TAG, labelKey, button.visible, button.active,
+                    button.getTooltip() == null ? "none" : "set");
+        }
+    }
+
+    private static void pressKey(Minecraft client, String labelKey) {
+        for (Button button : keys(client, labelKey)) {
+            if (button.visible && button.active) {
+                button.onPress();
+                LOGGER.info("{} KEY {} pressed", TAG, labelKey);
+                return;
+            }
+            LOGGER.info("{} KEY {} not pressed: visible={} active={}", TAG, labelKey, button.visible, button.active);
+            return;
+        }
+        LOGGER.info("{} KEY {} not on screen", TAG, labelKey);
+    }
+
+    private static String labelKey(Button button) {
+        return button.getMessage().getContents() instanceof TranslatableContents translatable
+                ? translatable.getKey() : button.getMessage().getString();
+    }
+
+    private static Optional<TargetSolutionProjection> target() {
+        Optional<TargetSolutionProjection> solution = ScienceClientState.current().flatMap(ScienceProjection::solution);
+        LOGGER.info("{} TARGET {}", TAG, solution.map(s -> "designated #" + s.contact().value()).orElse("none"));
+        return solution;
+    }
+
+    private static Optional<LockState> lock() {
+        Optional<ScienceProjection> report = ScienceClientState.current();
+        Optional<TargetSolutionProjection> solution = report.flatMap(ScienceProjection::solution);
+        if (solution.isEmpty()) {
+            LOGGER.info("{} LOCK no designation", TAG);
+            return Optional.empty();
+        }
+        for (LockProjection lock : report.get().locks()) {
+            if (lock.contact().equals(solution.get().contact())) {
+                LOGGER.info("{} LOCK #{} state={} quality={}", TAG, lock.contact().value(), lock.state(),
+                        lock.deliveredQualityPermille());
+                return Optional.of(lock.state());
+            }
+        }
+        LOGGER.info("{} LOCK #{} none yet", TAG, solution.get().contact().value());
+        return Optional.empty();
+    }
+
+    /** Which ship the open Captain display draws, against the Endeavour's and the Cosco's ids. */
+    private static void msdShip(Minecraft client) {
+        Optional<Long> shown = Optional.empty();
+        if (client.screen instanceof CaptainConsoleScreen screen) {
+            try {
+                Method current = CaptainConsoleScreen.class.getDeclaredMethod("currentShip");
+                current.setAccessible(true);
+                @SuppressWarnings("unchecked")
+                Optional<Long> answer = (Optional<Long>) current.invoke(screen);
+                shown = answer;
+            } catch (ReflectiveOperationException failed) {
+                LOGGER.warn("{} MSD reflection failed", TAG, failed);
+            }
+        }
+        LOGGER.info("{} MSD screen={} shows={} latest={} endeavour={} cosco={}", TAG,
+                client.screen == null ? "none" : client.screen.getClass().getSimpleName(), shown.orElse(-1L),
+                ShipSystemsClientState.latestShip().orElse(-1L), endeavourVsId, coscoVsId);
+    }
+
+    /** The mouse moved onto a component mark the hologram drew, as a player's hand would move it. */
+    private static boolean hover(Minecraft client) {
+        if (!(client.screen instanceof CaptainConsoleScreen screen)) {
+            LOGGER.info("{} HOVER no Captain screen", TAG);
+            return false;
+        }
+        try {
+            Field schematicField = CaptainConsoleScreen.class.getDeclaredField("schematic");
+            schematicField.setAccessible(true);
+            Object schematic = schematicField.get(screen);
+            Field marksField = schematic.getClass().getDeclaredField("marks");
+            marksField.setAccessible(true);
+            List<?> marks = List.copyOf((List<?>) marksField.get(schematic));
+            for (Object mark : marks) {
+                Method priority = mark.getClass().getDeclaredMethod("priority");
+                priority.setAccessible(true);
+                if ((int) priority.invoke(mark) != 2) {
+                    continue;
+                }
+                Method x = mark.getClass().getDeclaredMethod("x");
+                Method y = mark.getClass().getDeclaredMethod("y");
+                x.setAccessible(true);
+                y.setAccessible(true);
+                double gx = (double) x.invoke(mark);
+                double gy = (double) y.invoke(mark);
+                double scale = client.getWindow().getGuiScale();
+                GLFW.glfwSetCursorPos(client.getWindow().getWindow(), gx * scale, gy * scale);
+                Method hoverAt = schematic.getClass().getDeclaredMethod("hoverAt", double.class, double.class);
+                hoverAt.setAccessible(true);
+                @SuppressWarnings("unchecked")
+                Optional<List<Component>> lines = (Optional<List<Component>>) hoverAt.invoke(schematic, gx, gy);
+                LOGGER.info("{} HOVER at ({},{}) of {} marks: {}", TAG, Math.round(gx), Math.round(gy), marks.size(),
+                        lines.map(list -> String.join(" | ", list.stream().map(Component::getString).toList()))
+                                .orElse("nothing"));
+                return lines.isPresent();
+            }
+            LOGGER.info("{} HOVER no component mark among {}", TAG, marks.size());
+        } catch (ReflectiveOperationException failed) {
+            LOGGER.warn("{} HOVER reflection failed", TAG, failed);
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------------ hands and eyes
+
+    /** Off her bow, a little above her rim, looking back along her with the corvette ahead in view. */
+    private static void bowVantage(Minecraft client) {
+        double cx = (coscoBox.minX() + coscoBox.maxX()) / 2;
+        double cy = (coscoBox.minY() + coscoBox.maxY()) / 2;
+        tpFacing(client, cx + 140, coscoBox.maxY() + 40, coscoBox.maxZ() + 110, cx, cy, coscoBox.maxZ() - 90);
+    }
+
+    /** Close in to her bow's skin, where the corvette ahead's fire meets her. */
+    private static void skinVantage(Minecraft client) {
+        double cx = (coscoBox.minX() + coscoBox.maxX()) / 2;
+        double cy = (coscoBox.minY() + coscoBox.maxY()) / 2;
+        tpFacing(client, cx + 55, cy + 25, coscoBox.maxZ() + 45, cx, cy, coscoBox.maxZ() - 20);
+    }
+
+    private static void overheadVantage(Minecraft client) {
+        double cx = (coscoBox.minX() + coscoBox.maxX()) / 2;
+        double cy = (coscoBox.minY() + coscoBox.maxY()) / 2;
+        tpFacing(client, cx + 70, coscoBox.maxY() + 110, coscoBox.maxZ() + 170, cx, cy, coscoBox.maxZ() - 120);
+    }
+
+    private static void tpFacing(Minecraft client, double x, double y, double z, double fx, double fy, double fz) {
+        command(client, String.format(Locale.ROOT, "tp @s %.1f %.1f %.1f facing %.1f %.1f %.1f", x, y, z, fx, fy, fz));
+    }
+
+    private static void use(Minecraft client, BlockPos pos, Direction face) {
+        if (pos == null) {
+            LOGGER.warn("{} use: no position", TAG);
+            return;
+        }
+        Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+        InteractionResult result = client.gameMode.useItemOn(
+                client.player, InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, pos, false));
+        client.player.swing(InteractionHand.MAIN_HAND);
+        LOGGER.info("{} use {} -> {} screen={}", TAG, pos, result,
+                client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+    }
+
+    private static void press(Minecraft client, int id) {
+        if (client.player.containerMenu == null) {
+            return;
+        }
+        client.gameMode.handleInventoryButtonClick(client.player.containerMenu.containerId, id);
+        LOGGER.info("{} press {} on {}", TAG, id, client.player.containerMenu.getClass().getSimpleName());
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        client.createWorldOpenFlows().createFreshLevel("combat-fixes",
+                new LevelSettings("combat-fixes", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(151L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set noon");
+        command(client, "tp @s 0 -60 0 0 0");
+        script(client);
+        phase = Phase.RUN;
+        waitTicks = 60;
+    }
+
+    private static void command(Minecraft client, String command) {
+        LOGGER.info("{} command /{}", TAG, command);
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shots++;
+        LOGGER.info("{} shot {}", TAG, name);
+    }
+}

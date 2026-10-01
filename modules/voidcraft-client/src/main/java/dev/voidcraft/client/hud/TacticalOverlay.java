@@ -114,6 +114,52 @@ public final class TacticalOverlay {
      */
     public static final double OCCLUDED_OPACITY = 0.35;
 
+    /** At or inside this range a mark's depth cue is full: heaviest and brightest (ADR-0078 D5). */
+    public static final double DEPTH_NEAR_METRES = 150.0;
+
+    /** At or beyond this range a mark's depth cue is empty: lightest and faintest. */
+    public static final double DEPTH_FAR_METRES = 4_000.0;
+
+    /** How much of its opacity the farthest undesignated mark keeps. */
+    public static final double DEPTH_OPACITY_FLOOR = 0.6;
+
+    /** How much of its opacity the farthest designated mark keeps: the target never fades far. */
+    public static final double DEPTH_OPACITY_FLOOR_SELECTED = 0.85;
+
+    /**
+     * The depth cue of a believed range: one near, zero far, falling with the logarithm of the range in
+     * between, so the cue changes as much from 200 m to 400 m as from 1 km to 2 km.
+     *
+     * @param metres the range to the believed position
+     * @return 0 to 1
+     */
+    public static double depthCueOf(double metres) {
+        if (!(metres > DEPTH_NEAR_METRES)) {
+            return Double.isNaN(metres) ? 0.0 : 1.0;
+        }
+        if (metres >= DEPTH_FAR_METRES) {
+            return 0.0;
+        }
+        return 1.0 - Math.log(metres / DEPTH_NEAR_METRES) / Math.log(DEPTH_FAR_METRES / DEPTH_NEAR_METRES);
+    }
+
+    /**
+     * The radius, in metres, a positioned contact's bracket is drawn at (ADR-0078 D5): the disclosed
+     * hull's half-size, so the corners sit on the ship's bounds and scale with its range, or the seat's
+     * believed error radius when that is larger — a loose fix is never drawn as a crisp box around a hull
+     * in the wrong place. When the hull box is projected the bracket is instead the box's farthest
+     * projected corner plus the error radius, since a cube seen corner-on reaches past its half-size and
+     * the hull could be anywhere within the error of where it is drawn.
+     *
+     * @param contact the contact
+     * @return metres
+     */
+    public static double bracketRadiusMetres(OverlayContact contact) {
+        double error = errorRadiusMetres(contact);
+        double hull = contact.hullRadiusMetres();
+        return Double.isNaN(hull) ? error : Math.max(error, hull);
+    }
+
     private TacticalOverlay() {
     }
 
@@ -415,9 +461,18 @@ public final class TacticalOverlay {
             mark.kind = OverlayMark.Kind.BRACKET;
             mark.x = point.screenX;
             mark.y = point.screenY;
-            double half = ViewProjection.pixelsAt(pose, errorRadiusMetres(contact), point.depth);
+            double half = ViewProjection.pixelsAt(pose, bracketRadiusMetres(contact), point.depth);
+            projectHullBox(mark, contact, pose, offsetX, offsetY, offsetZ, out);
+            if (mark.hullBox) {
+                // The corners are anchored to the hull's projected bounds, widened by how far the seat believes
+                // the hull could be from where it is drawn: the bracket encloses every place the box could be,
+                // so a shakier fix is still a bigger box around the same hull.
+                half = hullExtent(mark) + ViewProjection.pixelsAt(pose, errorRadiusMetres(contact), point.depth);
+            }
             mark.halfSize = Math.max(MINIMUM_HALF_SIZE, Math.min(half, pose.height() * MAXIMUM_HALF_SIZE_FRACTION));
             mark.fuzzy = fuzzy(contact);
+            mark.depthCue = depthCueOf(distance);
+            mark.depthOpacity = depthOpacity(mark);
             mark.tagX = mark.x + mark.halfSize + TAG_GAP;
             mark.tagY = mark.y - mark.halfSize;
             if (sight.blocked(nowX, nowY, nowZ)) {
@@ -429,7 +484,62 @@ public final class TacticalOverlay {
         }
         mark.kind = OverlayMark.Kind.CHEVRON;
         mark.chevronPositional = true;
+        mark.depthCue = depthCueOf(distance);
         placeChevron(pose, point.right, point.up, point.depth, mark);
+    }
+
+    /**
+     * How far the projected hull box's farthest corner lies from the mark's centre. A distance, not an
+     * across-or-down reach, so a bracket this big encloses the box and does not change size as the view
+     * rolls: a roll turns the picture about its centre, which moves the corners but keeps their distances.
+     */
+    private static double hullExtent(OverlayMark mark) {
+        double extent = 0.0;
+        for (int corner = 0; corner < 8; corner++) {
+            extent = Math.max(extent, Math.hypot(mark.hullX[corner] - mark.x, mark.hullY[corner] - mark.y));
+        }
+        return extent;
+    }
+
+    /**
+     * How much of its opacity a bracket keeps at its depth cue: the floor far, all of it near.
+     *
+     * @param mark the mark, its emphasis and depth cue decided
+     * @return 0 to 1
+     */
+    public static double depthOpacity(OverlayMark mark) {
+        double floor = mark.emphasis == OverlayMark.Emphasis.SELECTED
+                ? DEPTH_OPACITY_FLOOR_SELECTED
+                : DEPTH_OPACITY_FLOOR;
+        return floor + (1.0 - floor) * mark.depthCue;
+    }
+
+    /**
+     * Projects the hull box: a world-aligned cube as big as the disclosed hull, centred on the believed
+     * position. Its perspective is what makes the mark read as a thing in the world rather than a square
+     * stuck on the glass — the near face larger than the far one, and the box turning as the view does.
+     * Drawn only when every corner is in front of the eye.
+     */
+    private static void projectHullBox(OverlayMark mark, OverlayContact contact, ViewPose pose, double offsetX,
+            double offsetY, double offsetZ, OverlayFrame out) {
+        double radius = contact.hullRadiusMetres();
+        if (Double.isNaN(radius)) {
+            return;
+        }
+        ViewProjection.ViewPoint corner = out.scratchB;
+        for (int index = 0; index < 8; index++) {
+            double x = offsetX + ((index & 1) == 0 ? -radius : radius);
+            double y = offsetY + ((index & 2) == 0 ? -radius : radius);
+            double z = offsetZ + ((index & 4) == 0 ? -radius : radius);
+            ViewProjection.directionToView(pose, x, y, z, corner);
+            if (!corner.inFront) {
+                mark.hullBox = false;
+                return;
+            }
+            mark.hullX[index] = corner.screenX;
+            mark.hullY[index] = corner.screenY;
+        }
+        mark.hullBox = true;
     }
 
     private static void placeBearingOnly(OverlayMark mark, OverlayContact contact, ViewPose pose, OverlayFrame out) {

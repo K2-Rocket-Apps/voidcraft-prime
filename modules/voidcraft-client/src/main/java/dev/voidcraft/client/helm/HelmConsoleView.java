@@ -47,6 +47,9 @@ import java.util.Optional;
  *     raw rather than degraded through {@link ConsoleState}'s three-tier severity, so the panel can
  *     still draw the alert ramp's own four colours the way every bridge console's border already
  *     does
+ * @param thrustText {@code thrustRequestedNewtons} with an SI prefix — {@code 25.4 MN}, not
+ *     {@code 25410221 N} (Issue #283)
+ * @param nav the throttle, altitude, autopilot, keypad and navigation-target readouts (Issue #283)
  */
 public record HelmConsoleView(
         boolean present,
@@ -70,9 +73,13 @@ public record HelmConsoleView(
         boolean hoverArmed,
         Optional<ControlLeaseProjection> control,
         ConsoleText shipConditionText,
-        int shipAlertOrdinal) {
+        int shipAlertOrdinal,
+        ConsoleText thrustText,
+        HelmNavView nav) {
 
     public HelmConsoleView {
+        Objects.requireNonNull(thrustText, "thrustText");
+        Objects.requireNonNull(nav, "nav");
         Objects.requireNonNull(statusText, "statusText");
         Objects.requireNonNull(statusState, "statusState");
         Objects.requireNonNull(allocatorFaultText, "allocatorFaultText");
@@ -123,7 +130,9 @@ public record HelmConsoleView(
                 false,
                 Optional.empty(),
                 ConsoleText.of("voidcraft.alert.nominal"),
-                0);
+                0,
+                HelmConsolePresentation.newtonsText(0.0),
+                HelmConsolePresentation.navViewOf(HelmNavReadings.NONE));
     }
 
     /**

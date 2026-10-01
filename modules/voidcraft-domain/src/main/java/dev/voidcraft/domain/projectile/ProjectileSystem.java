@@ -335,7 +335,7 @@ public final class ProjectileSystem implements ShipLifecycleListener {
             List<DamageResult<QueuedDamage>> results) {
         WarheadSpec warhead = movedState.tuning().warhead();
         long elapsedTicks = tick.tick() - movedState.spawnedAt().tick();
-        boolean armed = elapsedTicks >= warhead.armDelayTicks();
+        boolean armed = warhead.armed(elapsedTicks, movedState.travelledMetres());
         if (!armed) {
             // armDelayTicks's own contract ("ticks after launch before the fuse may trigger at
             // all") is not contact-specific — it exists so a just-launched round cannot detonate
@@ -344,7 +344,7 @@ public final class ProjectileSystem implements ShipLifecycleListener {
             // anywhere). Both fuse kinds are therefore gated on the same arming check; only the
             // per-munition armDelayTicks value differs (a CONTACT torpedo arms slowly because it
             // starts touching its own hull, a PROXIMITY missile arms quickly because it starts
-            // clear of it).
+            // clear of it). Either arms sooner once it has flown WarheadSpec.CLEAR_ARM_METRES.
             //
             // What the arming delay never meant is that a round is a ghost until then. An unarmed
             // round that meets any hull but its own launcher's stops there, as a dud: no warhead,

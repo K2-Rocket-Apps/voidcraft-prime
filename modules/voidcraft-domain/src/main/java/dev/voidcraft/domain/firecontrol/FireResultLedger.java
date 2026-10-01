@@ -10,6 +10,7 @@ import dev.voidcraft.domain.projectile.ProjectileInterceptEvent;
 import dev.voidcraft.domain.projectile.ProjectileMissEvent;
 import dev.voidcraft.domain.projectile.ProjectileRegistryResult;
 import dev.voidcraft.domain.projectile.ProjectileSystem;
+import dev.voidcraft.domain.station.BankFireObserver;
 import dev.voidcraft.domain.station.FireCommandObserver;
 import dev.voidcraft.domain.weapon.WeaponShotObserver;
 import dev.voidcraft.model.component.ComponentKey;
@@ -18,11 +19,15 @@ import dev.voidcraft.model.damage.BlockIntegrityChange;
 import dev.voidcraft.model.damage.DamageFaultCode;
 import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.damage.DamageRequest;
+import dev.voidcraft.model.firecontrol.BankSelector;
 import dev.voidcraft.model.firecontrol.FireMount;
 import dev.voidcraft.model.firecontrol.FireOutcome;
 import dev.voidcraft.model.firecontrol.FireRefusal;
 import dev.voidcraft.model.firecontrol.FireResult;
 import dev.voidcraft.model.firecontrol.FireTargetRelation;
+import dev.voidcraft.model.firecontrol.SalvoCount;
+import dev.voidcraft.model.firecontrol.SalvoResult;
+import dev.voidcraft.model.firecontrol.WeaponBank;
 import dev.voidcraft.model.launcher.LauncherExtension;
 import dev.voidcraft.model.launcher.LauncherFault;
 import dev.voidcraft.model.lock.TargetRef;
@@ -81,8 +86,8 @@ import java.util.Set;
  * <p>Single-threaded by contract: the server game thread owns an instance.
  */
 @CalledOn(ThreadRole.GAME)
-public final class FireResultLedger implements FireCommandObserver, WeaponShotObserver, DamageOutcomeObserver,
-        DamageSubmitObserver, ProjectileEffectHook {
+public final class FireResultLedger implements FireCommandObserver, BankFireObserver, WeaponShotObserver,
+        DamageOutcomeObserver, DamageSubmitObserver, ProjectileEffectHook {
 
     /** How many results each seat keeps, newest last. */
     public static final int RESULTS_PER_SEAT = 4;
@@ -95,6 +100,9 @@ public final class FireResultLedger implements FireCommandObserver, WeaponShotOb
 
     /** Ticks an accepted fire or launch may wait for P7 to resolve it. */
     static final long RESOLVE_TIMEOUT_TICKS = 4;
+
+    /** How many of a seat's salvos are kept by sequence: one tick's presses of every bank family, and more. */
+    static final int RECENT_SALVOS = 8;
 
     /** Ticks a submitted hit may wait for the damage pipeline's answer. */
     static final long DAMAGE_TIMEOUT_TICKS = 200;
@@ -235,6 +243,10 @@ public final class FireResultLedger implements FireCommandObserver, WeaponShotOb
         Objects.requireNonNull(drained, "drained");
         Objects.requireNonNull(tick, "tick");
         for (CommandAcknowledgement ack : drained) {
+            if (ack.kind().equals(StationCommandKinds.WEAPON_REQUEST_BANK_FIRE)) {
+                observeBankFireAck(ack, tick);
+                continue;
+            }
             Optional<FireMount> mount = mountOf(ack.kind());
             if (mount.isEmpty() || ack.status() == CommandStatus.APPLIED || ack.reason().isEmpty()) {
                 continue;
@@ -244,12 +256,56 @@ public final class FireResultLedger implements FireCommandObserver, WeaponShotOb
                 // Stage 10 already reported this refusal with its detail.
                 continue;
             }
-            if (awaitingResolve.containsKey(new CommandKey(ack.session(), ack.sequence()))) {
+            if (awaiting(ack.session(), ack.sequence())) {
                 continue;
             }
             publish(ack.session(), FireResult.refused(ack.sequence(), mount.orElseThrow(), 0,
                     refusalOf(ack.reason().orElseThrow()), 0));
         }
+    }
+
+    /**
+     * A bank fire the drain refused before its handler planned anything (stages 5 to 9: no lease, not
+     * permitted, the wrong ship) is a salvo refused as a whole. One the handler did plan already has its
+     * salvo, whatever the drain then said, and keeps it.
+     */
+    private void observeBankFireAck(CommandAcknowledgement ack, TickStamp tick) {
+        if (ack.status() == CommandStatus.APPLIED || ack.reason().isEmpty()) {
+            return;
+        }
+        Seat seat = seats.get(ack.session());
+        // Planned already, whether or not a later press from the same seat has been planned since: ENGAGE ALL
+        // presses each energy family in one tick, and the first press's answer must not replace the last's.
+        if (seat != null && seat.recent(ack.sequence()).isPresent()) {
+            return;
+        }
+        refuseSalvo(ack.session(), ack.sequence(), Optional.empty(), refusalOf(ack.reason().orElseThrow()));
+    }
+
+    /**
+     * The station pipeline's submit refused a bank fire at stages 0 to 3, before it was queued.
+     *
+     * @param seat the pressing seat
+     * @param sequence the command's sequence
+     * @param ship the seat's ship
+     * @param selector what the press named
+     * @param code the pipeline's reason
+     * @param tick the tick
+     */
+    public void bankFireRejected(
+            SessionKey seat, long sequence, ShipKey ship, BankSelector selector, StationFaultCode code,
+            TickStamp tick) {
+        onBankFireRefused(seat, sequence, ship, Optional.of(selector), refusalOf(code), tick);
+    }
+
+    /** Whether any mount of one command is still waiting for P7 to resolve it. */
+    private boolean awaiting(SessionKey session, long sequence) {
+        for (CommandKey key : awaitingResolve.keySet()) {
+            if (key.session().equals(session) && key.sequence() == sequence) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // --------------------------------------------------------------------- stage 10 answers
@@ -259,23 +315,14 @@ public final class FireResultLedger implements FireCommandObserver, WeaponShotOb
             Optional<WeaponFault> refusal, TickStamp tick) {
         int slot = ArmamentSlots.slotOf(components, ship, FireMount.WEAPON, weapon);
         if (refusal.isPresent()) {
-            WeaponFault fault = refusal.orElseThrow();
-            FireRefusal reason = switch (fault.code()) {
-                case WEAPON_UNKNOWN -> FireRefusal.MOUNT_UNAVAILABLE;
-                case INOPERATIVE -> FireRefusal.INOPERATIVE;
-                case OUT_OF_ARC -> FireRefusal.OUT_OF_ARC;
-                case ON_COOLDOWN -> FireRefusal.COOLDOWN;
-                case INSUFFICIENT_CHARGE -> power.unpowered(ship, weapon)
-                        ? FireRefusal.NO_POWER : FireRefusal.NO_CHARGE;
-                case OVERHEATED -> FireRefusal.OVERHEATED;
-            };
+            FireRefusal reason = weaponRefusal(ship, weapon, refusal.orElseThrow());
             int cooldown = reason == FireRefusal.COOLDOWN ? weaponCooldownSeconds(ship, weapon) : 0;
             publish(session, FireResult.refused(sequence, FireMount.WEAPON, slot, reason, cooldown));
             return;
         }
         Entry entry = new Entry(session, ship, FireMount.WEAPON, slot, sequence, weaponRange(ship, weapon));
         entry.deadline = tick.tick() + RESOLVE_TIMEOUT_TICKS;
-        putBounded(awaitingResolve, new CommandKey(session, sequence), entry);
+        putBounded(awaitingResolve, new CommandKey(session, sequence, weapon), entry);
     }
 
     @Override
@@ -283,17 +330,7 @@ public final class FireResultLedger implements FireCommandObserver, WeaponShotOb
             Optional<TargetRef> target, Optional<LauncherFault> refusal, TickStamp tick) {
         int slot = ArmamentSlots.slotOf(components, ship, FireMount.LAUNCHER, launcher);
         if (refusal.isPresent()) {
-            LauncherFault fault = refusal.orElseThrow();
-            FireRefusal reason = switch (fault.code()) {
-                case LAUNCHER_UNKNOWN -> fault.detail().startsWith("no magazine")
-                        ? FireRefusal.NO_MAGAZINE : FireRefusal.MOUNT_UNAVAILABLE;
-                case INOPERATIVE -> FireRefusal.INOPERATIVE;
-                case OUT_OF_ARC -> FireRefusal.OUT_OF_ARC;
-                case ON_COOLDOWN -> FireRefusal.COOLDOWN;
-                case OVERHEATED -> FireRefusal.OVERHEATED;
-                case MAGAZINE_EMPTY -> FireRefusal.MAGAZINE_EMPTY;
-                case NO_TARGET_FOR_GUIDED_ROUND -> FireRefusal.LOCK_REQUIRED;
-            };
+            FireRefusal reason = launcherRefusal(refusal.orElseThrow());
             int cooldown = reason == FireRefusal.COOLDOWN ? launcherCooldownSeconds(ship, launcher) : 0;
             publish(session, FireResult.refused(sequence, FireMount.LAUNCHER, slot, reason, cooldown));
             return;
@@ -301,7 +338,156 @@ public final class FireResultLedger implements FireCommandObserver, WeaponShotOb
         Entry entry = new Entry(session, ship, FireMount.LAUNCHER, slot, sequence, 0);
         entry.target = target.map(TargetRef::ship);
         entry.deadline = tick.tick() + RESOLVE_TIMEOUT_TICKS;
-        putBounded(awaitingResolve, new CommandKey(session, sequence), entry);
+        putBounded(awaitingResolve, new CommandKey(session, sequence, launcher), entry);
+    }
+
+    private FireRefusal weaponRefusal(ShipKey ship, ComponentKey weapon, WeaponFault fault) {
+        return switch (fault.code()) {
+            case WEAPON_UNKNOWN -> FireRefusal.MOUNT_UNAVAILABLE;
+            case INOPERATIVE -> FireRefusal.INOPERATIVE;
+            case OUT_OF_ARC -> FireRefusal.OUT_OF_ARC;
+            case ON_COOLDOWN -> FireRefusal.COOLDOWN;
+            case INSUFFICIENT_CHARGE -> power.unpowered(ship, weapon)
+                    ? FireRefusal.NO_POWER : FireRefusal.NO_CHARGE;
+            case OVERHEATED -> FireRefusal.OVERHEATED;
+            case OWN_HULL_IN_LINE -> FireRefusal.OWN_HULL_IN_LINE;
+        };
+    }
+
+    private static FireRefusal launcherRefusal(LauncherFault fault) {
+        return switch (fault.code()) {
+            case LAUNCHER_UNKNOWN -> fault.detail().startsWith("no magazine")
+                    ? FireRefusal.NO_MAGAZINE : FireRefusal.MOUNT_UNAVAILABLE;
+            case INOPERATIVE -> FireRefusal.INOPERATIVE;
+            case OUT_OF_ARC -> FireRefusal.OUT_OF_ARC;
+            case ON_COOLDOWN -> FireRefusal.COOLDOWN;
+            case OVERHEATED -> FireRefusal.OVERHEATED;
+            case MAGAZINE_EMPTY -> FireRefusal.MAGAZINE_EMPTY;
+            case NO_TARGET_FOR_GUIDED_ROUND -> FireRefusal.LOCK_REQUIRED;
+            // A class that cannot fire the loaded round (Issue #271). No refusal on the wire
+            // names it more precisely, and adding one would be a channel change this issue
+            // does not need: the launcher's class is on its own readout.
+            case MUNITION_UNSUPPORTED -> FireRefusal.REJECTED;
+        };
+    }
+
+    // --------------------------------------------------------------------------- bank fire
+
+    /**
+     * One seat's last bank fire, counted per bank (ADR-0071).
+     *
+     * @param seat the seat's session
+     * @return its salvo, empty when it has fired none this session
+     */
+    public Optional<SalvoResult> salvoOf(SessionKey seat) {
+        Seat held = seats.get(Objects.requireNonNull(seat, "seat"));
+        return held == null || held.salvo == null ? Optional.empty() : Optional.of(held.salvo.result());
+    }
+
+    /**
+     * One of a seat's recent salvos by its command's sequence: what one press of several in a tick came to.
+     *
+     * @param seat the pressing seat
+     * @param sequence the press's sequence
+     * @return its salvo, empty once {@value #RECENT_SALVOS} newer ones have pushed it out
+     */
+    public Optional<SalvoResult> salvoOf(SessionKey seat, long sequence) {
+        Seat held = seats.get(Objects.requireNonNull(seat, "seat"));
+        return held == null ? Optional.empty() : held.recent(sequence).map(Salvo::result);
+    }
+
+    @Override
+    public void onBankFirePlanned(SessionKey session, long sequence, ShipKey ship, BankSelector selector,
+            List<BankFireObserver.Planned> refusals, TickStamp tick) {
+        Objects.requireNonNull(refusals, "refusals");
+        Salvo salvo = new Salvo(sequence, Optional.of(Objects.requireNonNull(selector, "selector")),
+                Optional.empty());
+        for (BankFireObserver.Planned refused : refusals) {
+            FireRefusal reason = refused.refusal() == FireRefusal.NO_CHARGE && power.unpowered(ship, refused.mount())
+                    ? FireRefusal.NO_POWER
+                    : refused.refusal();
+            salvo.add(refused.bank(), SalvoCount.of(reason));
+        }
+        seatFor(session).hold(salvo);
+        revision++;
+    }
+
+    @Override
+    public void onBankFireRefused(SessionKey session, long sequence, ShipKey ship, Optional<BankSelector> selector,
+            FireRefusal refusal, TickStamp tick) {
+        refuseSalvo(session, sequence, selector, refusal);
+    }
+
+    private void refuseSalvo(SessionKey session, long sequence, Optional<BankSelector> selector, FireRefusal refusal) {
+        seatFor(session).hold(new Salvo(sequence, Objects.requireNonNull(selector, "selector"),
+                Optional.of(Objects.requireNonNull(refusal, "refusal"))));
+        revision++;
+    }
+
+    @Override
+    public void onBankWeaponShot(SessionKey session, long sequence, ShipKey ship, ComponentKey weapon,
+            WeaponBank bank, Optional<WeaponFault> refusal, TickStamp tick) {
+        Salvo salvo = salvoFor(session, sequence);
+        if (refusal.isPresent()) {
+            salvo.add(bank, SalvoCount.of(weaponRefusal(ship, weapon, refusal.orElseThrow())));
+            revision++;
+            return;
+        }
+        salvo.add(bank, SalvoCount.FIRED);
+        revision++;
+        Entry entry = new Entry(session, ship, FireMount.WEAPON,
+                ArmamentSlots.slotOf(components, ship, FireMount.WEAPON, weapon), sequence, weaponRange(ship, weapon));
+        entry.salvo = salvo;
+        entry.bank = bank;
+        entry.deadline = tick.tick() + RESOLVE_TIMEOUT_TICKS;
+        putBounded(awaitingResolve, new CommandKey(session, sequence, weapon), entry);
+    }
+
+    @Override
+    public void onBankLaunch(SessionKey session, long sequence, ShipKey ship, ComponentKey launcher,
+            WeaponBank bank, Optional<TargetRef> target, Optional<LauncherFault> refusal, TickStamp tick) {
+        Salvo salvo = salvoFor(session, sequence);
+        if (refusal.isPresent()) {
+            salvo.add(bank, SalvoCount.of(launcherRefusal(refusal.orElseThrow())));
+            revision++;
+            return;
+        }
+        salvo.add(bank, SalvoCount.FIRED);
+        revision++;
+        Entry entry = new Entry(session, ship, FireMount.LAUNCHER,
+                ArmamentSlots.slotOf(components, ship, FireMount.LAUNCHER, launcher), sequence, 0);
+        entry.target = target.map(TargetRef::ship);
+        entry.salvo = salvo;
+        entry.bank = bank;
+        entry.deadline = tick.tick() + RESOLVE_TIMEOUT_TICKS;
+        putBounded(awaitingResolve, new CommandKey(session, sequence, launcher), entry);
+    }
+
+    /** The seat's salvo for one command, begun here if the planner did not begin it. */
+    private Salvo salvoFor(SessionKey session, long sequence) {
+        Seat seat = seatFor(session);
+        Optional<Salvo> held = seat.recent(sequence);
+        if (held.isPresent()) {
+            return held.orElseThrow();
+        }
+        seat.hold(new Salvo(sequence, Optional.empty(), Optional.empty()));
+        return seat.salvo;
+    }
+
+    /** The seat's record, created and moved to most recently touched. */
+    private Seat seatFor(SessionKey session) {
+        Objects.requireNonNull(session, "session");
+        Seat seat = seats.remove(session);
+        if (seat == null) {
+            seat = new Seat();
+            if (seats.size() >= MAXIMUM_SEATS) {
+                Iterator<SessionKey> eldest = seats.keySet().iterator();
+                eldest.next();
+                eldest.remove();
+            }
+        }
+        seats.put(session, seat);
+        return seat;
     }
 
     // ------------------------------------------------------------------------------ P7 shots
@@ -313,7 +499,8 @@ public final class FireResultLedger implements FireCommandObserver, WeaponShotOb
             // Automation fired it; no seat is waiting to be told.
             return;
         }
-        Entry entry = awaitingResolve.remove(new CommandKey(session.orElseThrow(), shot.commandSequence()));
+        Entry entry = awaitingResolve.remove(
+                new CommandKey(session.orElseThrow(), shot.commandSequence(), shot.weapon()));
         if (entry == null) {
             int slot = ArmamentSlots.slotOf(components, shot.source(), FireMount.WEAPON, shot.weapon());
             entry = new Entry(session.orElseThrow(), shot.source(), FireMount.WEAPON, slot, shot.commandSequence(),
@@ -321,6 +508,8 @@ public final class FireResultLedger implements FireCommandObserver, WeaponShotOb
         }
         switch (shot.end()) {
             case LOST -> settle(entry, plain(entry, FireOutcome.UNRESOLVED, null));
+            case INTERLOCKED -> settle(entry, FireResult.refused(
+                    entry.sequence, entry.mount, entry.slot, FireRefusal.OWN_HULL_IN_LINE, 0));
             case MISS -> settle(entry, miss(entry, shot));
             case OWN_HULL -> {
                 entry.ownHull = true;
@@ -385,7 +574,8 @@ public final class FireResultLedger implements FireCommandObserver, WeaponShotOb
             if (session.isEmpty()) {
                 continue;
             }
-            Entry entry = awaitingResolve.remove(new CommandKey(session.orElseThrow(), round.sequence()));
+            Entry entry = awaitingResolve.remove(
+                    new CommandKey(session.orElseThrow(), round.sequence(), round.sourceLauncher()));
             if (entry == null) {
                 continue;
             }
@@ -559,18 +749,16 @@ public final class FireResultLedger implements FireCommandObserver, WeaponShotOb
 
     private void publishEntry(Entry entry, FireResult result) {
         entry.result = result;
+        if (entry.salvo != null) {
+            // A bank fire's shot is counted on its salvo, not shown on its own: sixty mounts' answers
+            // would push every other result off the seat's four-result history.
+            entry.salvo.observe(entry, result);
+            revision++;
+            return;
+        }
         // Least recently touched first: re-inserting moves this seat to the end, and the table's
         // head is then the seat to forget when it is full.
-        Seat seat = seats.remove(entry.session);
-        if (seat == null) {
-            seat = new Seat();
-            if (seats.size() >= MAXIMUM_SEATS) {
-                Iterator<SessionKey> eldest = seats.keySet().iterator();
-                eldest.next();
-                eldest.remove();
-            }
-        }
-        seats.put(entry.session, seat);
+        Seat seat = seatFor(entry.session);
         seat.shown.remove(entry);
         seat.shown.addLast(entry);
         while (seat.shown.size() > RESULTS_PER_SEAT) {
@@ -603,9 +791,9 @@ public final class FireResultLedger implements FireCommandObserver, WeaponShotOb
 
     private int weaponRange(ShipKey ship, ComponentKey weapon) {
         return components.get(weapon, ship).value()
-                .flatMap(ComponentRecord::extension)
-                .filter(WeaponExtension.class::isInstance)
-                .map(extension -> WeaponTuning.forKind(((WeaponExtension) extension).kind()).maxRangeCells())
+                .filter(record -> record.extension().filter(WeaponExtension.class::isInstance).isPresent())
+                .map(record -> WeaponTuning.forKind(
+                        ((WeaponExtension) record.extension().orElseThrow()).kind(), record.grade()).maxRangeCells())
                 .map(FireResult::saturate)
                 .orElse(0);
     }
@@ -662,9 +850,74 @@ public final class FireResultLedger implements FireCommandObserver, WeaponShotOb
         };
     }
 
-    /** One seat's shown results, newest last. */
+    /**
+     * One seat's last bank fire, counted as its shots are answered. A shot counts once as fired when
+     * the weapon or launcher system takes it, once as a hit if it then strikes a ship, and moves from
+     * fired to own hull if the resolution-time interlock held it after all.
+     */
+    private static final class Salvo {
+        private final long sequence;
+        private final Optional<BankSelector> selector;
+        private final Optional<FireRefusal> refused;
+        private final Map<WeaponBank, SalvoResult.Bank> banks = new java.util.TreeMap<>(
+                java.util.Comparator.comparingInt(WeaponBank::index));
+
+        Salvo(long sequence, Optional<BankSelector> selector, Optional<FireRefusal> refused) {
+            this.sequence = sequence;
+            this.selector = selector;
+            this.refused = refused;
+        }
+
+        void add(WeaponBank bank, SalvoCount count) {
+            banks.put(bank, banks.getOrDefault(bank, SalvoResult.Bank.empty(bank)).plus(count));
+        }
+
+        void observe(Entry entry, FireResult result) {
+            if (entry.bank == null || entry.counted) {
+                return;
+            }
+            if (result.outcome() == FireOutcome.HIT_SHIELD || result.outcome() == FireOutcome.HIT_HULL) {
+                entry.counted = true;
+                add(entry.bank, SalvoCount.HIT);
+            } else if (result.refusal().filter(FireRefusal.OWN_HULL_IN_LINE::equals).isPresent()) {
+                entry.counted = true;
+                banks.put(entry.bank, banks.getOrDefault(entry.bank, SalvoResult.Bank.empty(entry.bank))
+                        .minus(SalvoCount.FIRED).plus(SalvoCount.OWN_HULL));
+            }
+        }
+
+        SalvoResult result() {
+            return refused.isPresent()
+                    ? SalvoResult.refused(sequence, selector, refused.orElseThrow())
+                    : new SalvoResult(sequence, selector, Optional.empty(), List.copyOf(banks.values()));
+        }
+    }
+
+    /** One seat's shown results, newest last, and its last bank fire. */
     private static final class Seat {
         private final Deque<Entry> shown = new ArrayDeque<>();
+        /** The seat's last few salvos, newest last: a seat that presses several banks in one tick has each. */
+        private final Deque<Salvo> recent = new ArrayDeque<>();
+        private Salvo salvo;
+
+        /** Makes a salvo the seat's current one, and keeps it among its recent ones. */
+        void hold(Salvo held) {
+            salvo = held;
+            recent.removeIf(each -> each.sequence == held.sequence);
+            recent.addLast(held);
+            while (recent.size() > RECENT_SALVOS) {
+                recent.removeFirst();
+            }
+        }
+
+        Optional<Salvo> recent(long sequence) {
+            for (Salvo each : recent) {
+                if (each.sequence == sequence) {
+                    return Optional.of(each);
+                }
+            }
+            return Optional.empty();
+        }
 
         boolean has(long sequence) {
             for (Entry entry : shown) {
@@ -689,6 +942,9 @@ public final class FireResultLedger implements FireCommandObserver, WeaponShotOb
         private boolean ownHull;
         private long deadline;
         private FireResult result;
+        private Salvo salvo;
+        private WeaponBank bank;
+        private boolean counted;
 
         Entry(SessionKey session, ShipKey ship, FireMount mount, int slot, long sequence, int maxRangeMetres) {
             this.session = Objects.requireNonNull(session, "session");
@@ -700,7 +956,11 @@ public final class FireResultLedger implements FireCommandObserver, WeaponShotOb
         }
     }
 
-    private record CommandKey(SessionKey session, long sequence) {
+    /**
+     * One mount of one command. A bank fire's mounts share its sequence, so the mount is part of the
+     * key: every shot, launch and round names the mount it came from.
+     */
+    private record CommandKey(SessionKey session, long sequence, ComponentKey mount) {
     }
 
     private record DamageKey(ShipKey ship, long sequence) {

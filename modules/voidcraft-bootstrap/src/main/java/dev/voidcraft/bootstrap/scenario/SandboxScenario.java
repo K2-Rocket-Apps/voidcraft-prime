@@ -32,11 +32,14 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * {@code /voidcraftdev scenario sandbox}: the <i>Endeavour</i>, every console on her bridge and
  * nobody at any of them, with a shielded target drone off her bow — for a player to board, fly and
- * fight by hand.
+ * fight by hand. The ship picker offers the USS Cosco first, as the default ({@link CoscoSandbox}):
+ * {@code SandboxCoscoIntegrationTest} builds, fits and boards her end to end in process. The Endeavour
+ * stays on offer ({@code scenario sandbox ship endeavour}) for a ship that is built in seconds.
  *
  * <p>Nothing is crewed. For one moment during setup an engineer sits at her Engineering console to
  * cap her four warp cores at {@value #CORE_CAP_WATTS} W each through the console's own
@@ -89,8 +92,9 @@ public final class SandboxScenario implements ScenarioDefinition {
 
     @Override
     public String summary() {
-        return "the Endeavour, every console on her bridge and nobody at them, with a target drone off her"
-                + " bow: board her through the starboard airlock and fly and fight her yourself";
+        return "your command ship - the USS Cosco, or the Endeavour - with every console on her bridge and nobody"
+                + " at them, and a target drone off her bow: board her through an airlock and fly and fight her"
+                + " yourself";
     }
 
     @Override
@@ -99,12 +103,30 @@ public final class SandboxScenario implements ScenarioDefinition {
     }
 
     @Override
+    public ArenaPlan arena(ScenarioRun run) {
+        return cosco(run) ? CoscoSandbox.arena() : arena();
+    }
+
+    /** Whether this run commands the USS Cosco rather than the Endeavour. */
+    static boolean cosco(ScenarioRun run) {
+        return run.context().request().ship().filter(CommandShips.COSCO.id()::equals).isPresent();
+    }
+
+    @Override
     public boolean guardsArena() {
         return false;
     }
 
     @Override
+    public List<ShipOption> ships() {
+        return List.of(CommandShips.COSCO, CommandShips.ENDEAVOUR);
+    }
+
+    @Override
     public List<ScenarioStep> script(ScenarioRun run) {
+        if (cosco(run)) {
+            return CoscoSandbox.script(run);
+        }
         CrewedShip endeavour = new CrewedShip(ENDEAVOUR);
         Keeper keeper = new Keeper();
         run.monitor(CombatSteps.narrator(endeavour));
@@ -129,26 +151,7 @@ public final class SandboxScenario implements ScenarioDefinition {
                 (r, ship) -> ship.plateCentre(), (r, ship) -> EndeavourHull.targetDrone(),
                 ScenarioBuild.fitted(List.of(StationRoles.TACTICAL), PowerTypes.GENERATOR, 2,
                         ShieldEmitterTypes.EMITTER, 1, WeaponTypes.BEAM_MOUNT, 1)));
-        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "claims", "let the player damage both ships", r -> {
-            ScenarioContext ctx = r.context();
-            ctx.systems().damage().watch(ctx.ship(DRONE).key());
-            ctx.resources().hold(DRONE + " damage watch", () -> ctx.systems().damage().forget(ctx.ship(DRONE).key()));
-            Optional<UUID> player = ctx.request().player();
-            if (player.isEmpty()) {
-                r.beat("No player started this run, so nobody may damage either ship");
-                return;
-            }
-            ActorKey actor = ActorKeys.fromUuid(player.orElseThrow());
-            for (String name : List.of(ENDEAVOUR, DRONE)) {
-                try {
-                    ctx.systems().protection().scoped().grant(ctx.scope(), ctx.ship(name).key(),
-                            new DamageClaim(actor, Set.of()), ctx.systems().protection().fileClaims());
-                } catch (IllegalStateException refused) {
-                    throw new ScenarioException(refused.getMessage());
-                }
-            }
-            r.note("damage claims scoped to " + ctx.scope() + " for " + actor);
-        }));
+        steps.add(claims(ENDEAVOUR));
         steps.add(keeper.find(endeavour));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "briefing", "tell the player where everything is",
                 r -> briefing(r, endeavour, keeper)));
@@ -159,6 +162,37 @@ public final class SandboxScenario implements ScenarioDefinition {
                 held -> held.stepElapsedTicks() >= HOLD_TICKS ? StepOutcome.goTo("yours") : StepOutcome.CONTINUE,
                 held -> "the Endeavour is yours; /voidcraftdev scenario stop takes her away"));
         return steps;
+    }
+
+    /**
+     * Lets the player, and nobody else, damage the command ship and the drone for this run only: so
+     * their shots at the drone commit, and so {@code /voidcraftdev fire} from the drone gives the
+     * command ship's damage control something real to do.
+     *
+     * @param commandShip the command ship's scenario name
+     * @return the step
+     */
+    static ScenarioStep claims(String commandShip) {
+        return ScenarioStep.act(ScenarioLifecycle.SETUP, "claims", "let the player damage both ships", r -> {
+            ScenarioContext ctx = r.context();
+            ctx.systems().damage().watch(ctx.ship(DRONE).key());
+            ctx.resources().hold(DRONE + " damage watch", () -> ctx.systems().damage().forget(ctx.ship(DRONE).key()));
+            Optional<UUID> player = ctx.request().player();
+            if (player.isEmpty()) {
+                r.beat("No player started this run, so nobody may damage either ship");
+                return;
+            }
+            ActorKey actor = ActorKeys.fromUuid(player.orElseThrow());
+            for (String name : List.of(commandShip, DRONE)) {
+                try {
+                    ctx.systems().protection().scoped().grant(ctx.scope(), ctx.ship(name).key(),
+                            new DamageClaim(actor, Set.of()), ctx.systems().protection().fileClaims());
+                } catch (IllegalStateException refused) {
+                    throw new ScenarioException(refused.getMessage());
+                }
+            }
+            r.note("damage claims scoped to " + ctx.scope() + " for " + actor);
+        });
     }
 
     /**
@@ -200,7 +234,7 @@ public final class SandboxScenario implements ScenarioDefinition {
     static ScenarioBuild.Fitted fitted() {
         return ScenarioBuild.fitted(
                 List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING, StationRoles.SCIENCE,
-                        StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL),
+                        StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN),
                 PowerTypes.GENERATOR, EndeavourHull.WARP_CORE.size(),
                 PowerTypes.STORAGE, EndeavourHull.STORAGE.size(),
                 PowerTypes.BREAKER, 1,
@@ -217,7 +251,7 @@ public final class SandboxScenario implements ScenarioDefinition {
                 AtmosphereTypes.LIFE_SUPPORT, EndeavourHull.LIFE_SUPPORT.size(),
                 AtmosphereTypes.AIRLOCK_CONTROLLER, 1,
                 AtmosphereTypes.DOOR, EndeavourHull.OUTER_DOOR.size() + EndeavourHull.INNER_DOOR.size(),
-                HullCameraTypes.HULL_CAMERA, 1);
+                HullCameraTypes.HULL_CAMERA, EndeavourHull.CAMERAS.size());
     }
 
     private static void briefing(ScenarioRun run, CrewedShip endeavour, Keeper keeper) {
@@ -229,7 +263,9 @@ public final class SandboxScenario implements ScenarioDefinition {
         run.beat(String.format(Locale.ROOT, "%s is yours. Board through the starboard airlock at %.0f %.0f %.0f:"
                 + " walk up to the outer door and the lock cycles you in.", ENDEAVOUR, door.x(), door.y(), door.z()));
         run.beat("Bridge, forward: main viewscreen on the front wall; Helm (left) and Tactical (right) facing it;"
-                + " Captain behind them; Science and Damage Control to starboard; Engineering and a viewport to"
+                + " Captain behind them, with the viewscreen console beside him (one click puts her bow, stern,"
+                + " either side, up, down or a chase view on the screen; the Captain's Viewer page does the same);"
+                + " Science and Damage Control to starboard; Engineering and a viewport to"
                 + " port. A second Engineering console stands by the warp core aft.");
         run.beat("Helm flies her. Tactical fires the nose beam turret and, once Science or Tactical has"
                 + " designated a contact, launches torpedoes (they arm after about 150 m). Engineering sets the"
@@ -241,12 +277,18 @@ public final class SandboxScenario implements ScenarioDefinition {
     }
 
     /**
-     * Where the player stands, relative to the Endeavour's starboard airlock: outside its outer door,
-     * inside the lock, inside the ship by its inner door, or elsewhere.
+     * Where the player stands, relative to one airlock: outside its outer door, inside the lock, inside
+     * the ship by its inner door, or elsewhere.
      */
     enum Zone {
         ELSEWHERE, OUTSIDE, LOCK, INSIDE;
 
+        /**
+         * Where a point stands relative to the Endeavour's starboard airlock.
+         *
+         * @param blueprint a point in her blueprint's frame
+         * @return the zone
+         */
         static Zone of(ModelPoint blueprint) {
             double x = blueprint.x();
             double y = blueprint.y();
@@ -267,36 +309,79 @@ public final class SandboxScenario implements ScenarioDefinition {
     }
 
     /**
-     * Cycles the starboard airlock for the player as they walk up to it: the scripted equivalent of a
+     * One airlock the keeper minds: its controller's hull cell, and where a hull-relative position
+     * stands about it.
+     *
+     * @param name what the briefing and the beats call it
+     * @param controller the controller block's hull-relative cell
+     * @param zones where a hull-relative position stands relative to this lock
+     */
+    record AirlockSite(String name, BlockCell controller, Function<ModelPoint, Zone> zones) {
+    }
+
+    /**
+     * Cycles a ship's airlocks for the player as they walk up to one: the scripted equivalent of a
      * door sensor, pressing the one key a crew member at the lock would press. It reads committed
      * state only; the cycle is the production airlock's.
      */
     static final class Keeper {
+
+        private final String shipName;
+        private final List<Minded> sites = new ArrayList<>();
+
+        /** The first lock's controller, once found: the one the Endeavour's briefing names. */
         ComponentKey controller;
 
-        /**
-         * The step that finds her starboard airlock's controller, which this keeper then cycles.
-         *
-         * @param endeavour her crew record
-         * @return the step
-         */
-        ScenarioStep find(CrewedShip endeavour) {
-            return ScenarioStep.act(ScenarioLifecycle.SETUP, "airlock", "find the starboard airlock", r -> {
-                ScenarioContext ctx = r.context();
-                ScenarioShip ship = endeavour.ship(ctx);
-                controller = new ScenarioReadouts(ctx.systems())
-                        .componentAt(ship.key(), AtmosphereTypes.AIRLOCK_CONTROLLER,
-                                ship.local(EndeavourHull.AIRLOCK_CONTROLLER))
-                        .map(ComponentRecord::key)
-                        .orElseThrow(() -> new ScenarioException(
-                                ENDEAVOUR + "'s airlock controller was not discovered"));
-            });
+        /** The Endeavour's keeper: her one starboard airlock. */
+        Keeper() {
+            this(ENDEAVOUR, List.of(new AirlockSite("starboard airlock", EndeavourHull.AIRLOCK_CONTROLLER, Zone::of)));
         }
 
-        private Zone last = Zone.ELSEWHERE;
-        private AirlockSide destination;
-        private long lastRequest = Long.MIN_VALUE / 2;
-        private AirlockSide lastSide;
+        /**
+         * A keeper for a ship's airlocks.
+         *
+         * @param shipName the ship's scenario name
+         * @param airlocks the locks it minds
+         */
+        Keeper(String shipName, List<AirlockSite> airlocks) {
+            this.shipName = shipName;
+            for (AirlockSite site : airlocks) {
+                sites.add(new Minded(site));
+            }
+        }
+
+        /**
+         * The step that finds each lock's controller, which this keeper then cycles.
+         *
+         * @param ship the ship's crew record
+         * @return the step
+         */
+        ScenarioStep find(CrewedShip ship) {
+            return ScenarioStep.act(ScenarioLifecycle.SETUP, "airlock", "find the airlock controllers",
+                    r -> locate(r, ship));
+        }
+
+        /**
+         * Finds each lock's controller, which this keeper then cycles.
+         *
+         * @param run the run
+         * @param ship the ship's crew record
+         * @throws ScenarioException when one was not discovered
+         */
+        void locate(ScenarioRun run, CrewedShip ship) {
+            ScenarioContext ctx = run.context();
+            ScenarioShip found = ship.ship(ctx);
+            List<ComponentRecord> controllers = new ScenarioReadouts(ctx.systems()).components(found.key(),
+                    AtmosphereTypes.AIRLOCK_CONTROLLER);
+            for (Minded site : sites) {
+                BlockCell cell = found.local(site.site.controller());
+                site.controller = controllers.stream().filter(record -> record.placement().cell().equals(cell))
+                        .map(ComponentRecord::key).findFirst()
+                        .orElseThrow(() -> new ScenarioException(shipName + "'s " + site.site.name()
+                                + " controller was not discovered"));
+            }
+            controller = sites.get(0).controller;
+        }
 
         void observe(ScenarioRun run) {
             boolean live = run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle() == ScenarioLifecycle.STAGED;
@@ -308,71 +393,89 @@ public final class SandboxScenario implements ScenarioDefinition {
             if (player.isEmpty()) {
                 return;
             }
-            ScenarioShip ship = ctx.ship(ENDEAVOUR);
+            ScenarioShip ship = ctx.ship(shipName);
             Optional<WorldPoint> standing = ctx.stage().observerPosition(player.orElseThrow(), ctx.dimension());
             Optional<ShipFrame> frame = new ScenarioReadouts(ctx.systems()).frame(ship);
             if (standing.isEmpty() || frame.isEmpty()) {
                 return;
             }
             ModelPoint local = frame.orElseThrow().toModel(standing.orElseThrow());
-            Zone now = Zone.of(new ModelPoint(local.x() - ship.hullOrigin().x(), local.y() - ship.hullOrigin().y(),
-                    local.z() - ship.hullOrigin().z()));
-            Zone before = last;
-            last = now;
-            if (now == Zone.LOCK && before != Zone.LOCK) {
-                // Where someone stepping into the lock is going is decided the moment they step in,
-                // and kept while they stand there: it is the side they did not come from.
-                destination = before == Zone.OUTSIDE ? AirlockSide.INTERIOR
-                        : before == Zone.INSIDE ? AirlockSide.EXTERIOR : null;
+            ModelPoint hull = new ModelPoint(local.x() - ship.hullOrigin().x(), local.y() - ship.hullOrigin().y(),
+                    local.z() - ship.hullOrigin().z());
+            for (Minded site : sites) {
+                site.observe(run, ctx, ship, site.site.zones().apply(hull), sites.size() > 1);
             }
-            AirlockSide wanted = switch (now) {
-                case OUTSIDE -> AirlockSide.EXTERIOR;
-                case INSIDE -> AirlockSide.INTERIOR;
-                case LOCK -> destination;
-                case ELSEWHERE -> null;
-            };
-            if (wanted == null) {
-                return;
-            }
-            boolean entered = now != before;
-            boolean idleAgain = !entered && idle(ctx, ship)
-                    && run.elapsedTicks() - lastRequest >= KEEPER_RETRY_TICKS;
-            // A door sensor holds a door open while someone stands at it: asking again for the side
-            // it is already open to restarts the airlock's own unlocked hold. Without this the door
-            // resealed five seconds after opening, before a player had climbed the boarding steps.
-            boolean holding = !entered && openTo(ctx, ship, wanted);
-            if (!entered && !idleAgain && !holding) {
-                return;
-            }
-            if (holding) {
-                Optional<ShipHandle> held = ship.handle(ctx.systems().directory());
-                held.ifPresent(handle -> ctx.systems().airlocks().requestCycle(handle, controller, wanted, ctx.now()));
-                return;
-            }
-            Optional<ShipHandle> handle = ship.handle(ctx.systems().directory());
-            if (handle.isEmpty()) {
-                return;
-            }
-            AirlockRequestResult result = ctx.systems().airlocks().requestCycle(
-                    handle.orElseThrow(), controller, wanted, ctx.now());
-            lastRequest = run.elapsedTicks();
-            lastSide = wanted;
-            run.beat("Airlock: cycling to the " + wanted.name().toLowerCase(Locale.ROOT) + " for you"
-                    + result.fault().map(fault -> " - refused: " + fault).orElse(""));
         }
 
-        private Optional<AirlockStatus> status(ScenarioContext ctx, ScenarioShip ship) {
-            return ctx.systems().airlocks().last(ship.key()).flatMap(view -> view.airlocks().stream()
-                    .filter(lock -> lock.controller().equals(controller)).findFirst());
-        }
+        /** One lock and what the keeper remembers about the player's walk past it. */
+        private static final class Minded {
+            private final AirlockSite site;
+            private ComponentKey controller;
+            private Zone last = Zone.ELSEWHERE;
+            private AirlockSide destination;
+            private long lastRequest = Long.MIN_VALUE / 2;
 
-        private boolean idle(ScenarioContext ctx, ScenarioShip ship) {
-            return status(ctx, ship).map(lock -> lock.phase() == AirlockPhase.IDLE).orElse(false);
-        }
+            Minded(AirlockSite site) {
+                this.site = site;
+            }
 
-        private boolean openTo(ScenarioContext ctx, ScenarioShip ship, AirlockSide side) {
-            return status(ctx, ship).map(lock -> lock.phase() == AirlockPhase.UNLOCKED && lock.target() == side)
-                    .orElse(false);
+            void observe(ScenarioRun run, ScenarioContext ctx, ScenarioShip ship, Zone now, boolean named) {
+                Zone before = last;
+                last = now;
+                if (now == Zone.LOCK && before != Zone.LOCK) {
+                    // Where someone stepping into the lock is going is decided the moment they step in,
+                    // and kept while they stand there: it is the side they did not come from.
+                    destination = before == Zone.OUTSIDE ? AirlockSide.INTERIOR
+                            : before == Zone.INSIDE ? AirlockSide.EXTERIOR : null;
+                }
+                AirlockSide wanted = switch (now) {
+                    case OUTSIDE -> AirlockSide.EXTERIOR;
+                    case INSIDE -> AirlockSide.INTERIOR;
+                    case LOCK -> destination;
+                    case ELSEWHERE -> null;
+                };
+                if (wanted == null) {
+                    return;
+                }
+                boolean entered = now != before;
+                boolean idleAgain = !entered && idle(ctx, ship)
+                        && run.elapsedTicks() - lastRequest >= KEEPER_RETRY_TICKS;
+                // A door sensor holds a door open while someone stands at it: asking again for the side
+                // it is already open to restarts the airlock's own unlocked hold. Without this the door
+                // resealed five seconds after opening, before a player had climbed the boarding steps.
+                boolean holding = !entered && openTo(ctx, ship, wanted);
+                if (!entered && !idleAgain && !holding) {
+                    return;
+                }
+                Optional<ShipHandle> handle = ship.handle(ctx.systems().directory());
+                if (handle.isEmpty()) {
+                    return;
+                }
+                if (holding) {
+                    ctx.systems().airlocks().requestCycle(handle.orElseThrow(), controller, wanted, ctx.now());
+                    return;
+                }
+                AirlockRequestResult result = ctx.systems().airlocks().requestCycle(
+                        handle.orElseThrow(), controller, wanted, ctx.now());
+                lastRequest = run.elapsedTicks();
+                run.beat("Airlock: cycling to the " + wanted.name().toLowerCase(Locale.ROOT) + " for you"
+                        + (named ? " at the " + site.name() : "")
+                        + result.fault().map(fault -> " - refused: " + fault).orElse(""));
+            }
+
+            private Optional<AirlockStatus> status(ScenarioContext ctx, ScenarioShip ship) {
+                return ctx.systems().airlocks().last(ship.key()).flatMap(view -> view.airlocks().stream()
+                        .filter(lock -> lock.controller().equals(controller)).findFirst());
+            }
+
+            private boolean idle(ScenarioContext ctx, ScenarioShip ship) {
+                return status(ctx, ship).map(lock -> lock.phase() == AirlockPhase.IDLE).orElse(false);
+            }
+
+            private boolean openTo(ScenarioContext ctx, ScenarioShip ship, AirlockSide side) {
+                return status(ctx, ship).map(lock -> lock.phase() == AirlockPhase.UNLOCKED && lock.target() == side)
+                        .orElse(false);
+            }
         }
     }
 }

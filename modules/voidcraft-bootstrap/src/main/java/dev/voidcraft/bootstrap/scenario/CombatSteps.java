@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.model.alert.ShipAlertKind;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
@@ -179,6 +180,8 @@ public final class CombatSteps {
      * <p>This is the workaround for #241 — a placed reactor core declares more output than it can
      * cool — done the way Issue #241 says a crew would: from the Engineering console, through
      * {@code reactor.set_target} and {@code reactor.restart}. One key per tick, as a person would.
+     * Only standard cores are capped: a light or capital core is coolable at its whole declared output
+     * (Issue #271), so a ship refitted with one keeps all of it.
      *
      * @param phase setup or running
      * @param label the step label
@@ -199,7 +202,8 @@ public final class CombatSteps {
                     ScenarioContext ctx = run.context();
                     ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
                     ShipKey ship = side.ship(ctx).key();
-                    List<ComponentRecord> cores = read.generators(ship);
+                    List<ComponentRecord> cores = read.generators(ship).stream()
+                            .filter(core -> core.grade() == ComponentGrade.STANDARD).toList();
                     Map<PowerNodeId, ReactorStatus> reactors = read.reactors(ship);
                     if (cores.isEmpty()) {
                         return StepOutcome.CONTINUE;
@@ -329,9 +333,15 @@ public final class CombatSteps {
                 },
                 run -> {
                     ScenarioReadouts read = new ScenarioReadouts(run.context().systems());
-                    return String.format(Locale.ROOT, "speed %.2f m/s, moved %.1f m",
+                    // Which press the wait is stuck behind, and what became of it: a Forward the pipeline
+                    // never drained reads differently from a hull that was pushed and did not move.
+                    return String.format(Locale.ROOT, "speed %.2f m/s, moved %.1f m; %s; %s",
                             read.speed(side.ship(run.context())),
-                            displacement(read, side.ship(run.context()), start.value));
+                            displacement(read, side.ship(run.context()), start.value),
+                            run.context().crew().drainReport(forward.value),
+                            stop.value == null
+                                    ? "ALL STOP not pressed yet"
+                                    : run.context().crew().drainReport(stop.value));
                 });
     }
 
@@ -1315,7 +1325,8 @@ public final class CombatSteps {
             Set<ShipAlertKind> showing = read.alerts(ship.key());
             for (ShipAlertKind kind : showing) {
                 if (alerted.add(kind)) {
-                    run.beat(side + " alert: " + kind);
+                    // The alert panel shows it; chat need not repeat it every second (ADR-0094).
+                    run.quietBeat(side + " alert: " + kind);
                 }
             }
             // A condition alert lives exactly as long as its condition, so its clearing is news:
@@ -1324,7 +1335,7 @@ public final class CombatSteps {
                 if (!showing.contains(kind)) {
                     alerted.remove(kind);
                     if (kind.lifetimeTicks() == 0) {
-                        run.beat(side + " alert cleared: " + kind);
+                        run.quietBeat(side + " alert cleared: " + kind);
                     }
                 }
             }

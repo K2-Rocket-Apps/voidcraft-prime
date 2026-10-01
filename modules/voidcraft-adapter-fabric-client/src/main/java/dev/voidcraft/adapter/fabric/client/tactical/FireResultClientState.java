@@ -65,6 +65,17 @@ public final class FireResultClientState {
     }
 
     /**
+     * The seat's last bank fire on one ship (Issue #272, ADR-0071).
+     *
+     * @param shipId the rendered ship id
+     * @return the salvo summary, empty when none has been received
+     */
+    public static Optional<dev.voidcraft.model.firecontrol.SalvoResult> salvo(long shipId) {
+        Held held = SHIPS.get(shipId);
+        return held == null ? Optional.empty() : held.projection().salvo();
+    }
+
+    /**
      * Client ticks since the latest result arrived in its current form.
      *
      * @param shipId the rendered ship id

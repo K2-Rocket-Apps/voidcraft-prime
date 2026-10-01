@@ -55,6 +55,7 @@ public final class ShipConditionSystem {
     private final LongSupplier clock;
     private final Map<ShipKey, ShipCondition> cache = new HashMap<>();
     private final Map<ShipKey, PowerAllocationView> lastSolvable = new HashMap<>();
+    private final ConditionHysteresis hysteresis = new ConditionHysteresis();
     private long derivations;
 
     /**
@@ -67,7 +68,9 @@ public final class ShipConditionSystem {
     }
 
     /**
-     * One ship's condition now: the cached derivation when it is fresh, a new one otherwise.
+     * One ship's condition now, as every surface shows it: the cached one when it is fresh, a new
+     * derivation otherwise, with its CAUTION flicker removed by {@link ConditionHysteresis} (a WARNING or
+     * CRITICAL cause still shows, and clears, at once).
      *
      * @param ship the ship
      * @return its condition
@@ -79,15 +82,15 @@ public final class ShipConditionSystem {
         if (cached != null && !BridgeReadoutCadence.pastInterval(cached.computedAt(), now)) {
             return cached;
         }
-        ShipCondition derived = ShipConditionDerivation.derive(inputs(ship, now));
+        ShipCondition derived = hysteresis.steady(ShipConditionDerivation.derive(inputs(ship, now)), now);
         derivations++;
         cache.put(ship, derived);
         return derived;
     }
 
     /**
-     * Derives one ship's condition afresh, bypassing and not touching the cache: for a caller that
-     * keeps its own cadence, and for tests.
+     * Derives one ship's condition afresh, bypassing and not touching the cache or the hysteresis: the raw
+     * derivation, for a caller that keeps its own cadence, for diagnostics, and for tests.
      *
      * @param ship the ship
      * @return its condition now
@@ -117,6 +120,7 @@ public final class ShipConditionSystem {
         Objects.requireNonNull(active, "active");
         cache.keySet().removeIf(ship -> !active.contains(ship));
         lastSolvable.keySet().removeIf(ship -> !active.contains(ship));
+        hysteresis.retainOnly(active);
         sources.ledger().ifPresent(ledger -> ledger.retainOnly(active));
     }
 
@@ -153,7 +157,8 @@ public final class ShipConditionSystem {
                 sources.reactors().apply(ship),
                 sources.destroyedBlocks().apply(ship),
                 overheated(registry, ship),
-                Objects.requireNonNull(sources.jamming().apply(ship), "band"));
+                Objects.requireNonNull(sources.jamming().apply(ship), "band"),
+                Objects.requireNonNull(sources.tractorHeld().apply(ship), "tractorHeld"));
     }
 
     private static List<ComponentKey> overheated(ComponentRegistry registry, ShipKey ship) {
@@ -213,6 +218,8 @@ public final class ShipConditionSystem {
      * @param reactors each ship's committed reactor thermal view
      * @param destroyedBlocks each ship's destroyed blocks still owed a rebuild
      * @param jamming the band of interference against each ship's own suite
+     * @param tractorHeld the strain fraction of the tractor beam holding each ship hardest, empty when
+     *     none holds it (ADR-0072 D10)
      */
     public record Sources(
             BridgeAlertSystem bridge,
@@ -224,7 +231,8 @@ public final class ShipConditionSystem {
             Function<ShipKey, Optional<ShieldPowerView>> shields,
             Function<ShipKey, Optional<ReactorThermalView>> reactors,
             Function<ShipKey, List<BlockCell>> destroyedBlocks,
-            Function<ShipKey, InterferenceBand> jamming) {
+            Function<ShipKey, InterferenceBand> jamming,
+            Function<ShipKey, Optional<Double>> tractorHeld) {
 
         public Sources {
             Objects.requireNonNull(bridge, "bridge");
@@ -237,6 +245,25 @@ public final class ShipConditionSystem {
             Objects.requireNonNull(reactors, "reactors");
             Objects.requireNonNull(destroyedBlocks, "destroyedBlocks");
             Objects.requireNonNull(jamming, "jamming");
+            Objects.requireNonNull(tractorHeld, "tractorHeld");
+        }
+
+        /**
+         * The sources of a server with no tractor beams: every source before ADR-0072.
+         */
+        public Sources(
+                BridgeAlertSystem bridge,
+                Function<ShipKey, Optional<PropulsionSolution>> propulsion,
+                ComponentRegistry registry,
+                Optional<ComponentConditionLedger> ledger,
+                Function<ShipKey, Optional<PowerAllocationView>> allocation,
+                BreachCells breaches,
+                Function<ShipKey, Optional<ShieldPowerView>> shields,
+                Function<ShipKey, Optional<ReactorThermalView>> reactors,
+                Function<ShipKey, List<BlockCell>> destroyedBlocks,
+                Function<ShipKey, InterferenceBand> jamming) {
+            this(bridge, propulsion, registry, ledger, allocation, breaches, shields, reactors, destroyedBlocks,
+                    jamming, ship -> Optional.empty());
         }
 
         /**

@@ -115,6 +115,11 @@ public final class OverlayMark {
     double tagX;
     double tagY;
     boolean tagRightAligned;
+    double depthCue;
+    double depthOpacity = 1.0;
+    boolean hullBox;
+    final double[] hullX = new double[8];
+    final double[] hullY = new double[8];
 
     /** Half the side of the square a chevron occupies, which a tag must not cover. */
     public static final double CHEVRON_FOOTPRINT = 10.0;
@@ -167,6 +172,11 @@ public final class OverlayMark {
         tagX = 0.0;
         tagY = 0.0;
         tagRightAligned = false;
+        depthCue = 0.0;
+        depthOpacity = 1.0;
+        hullBox = false;
+        java.util.Arrays.fill(hullX, 0.0);
+        java.util.Arrays.fill(hullY, 0.0);
     }
 
     /** @return the mark's shape */
@@ -234,6 +244,19 @@ public final class OverlayMark {
      */
     public boolean occluded() {
         return occluded;
+    }
+
+    /**
+     * Whether the mark carries words: a tag (or the designated target's card) beside it, and a tick on
+     * the range ladder. Every mark does but one seen through the viewer's own hull (ADR-0078 D5): behind
+     * a bulkhead the words would float over whatever the eye does see — on a bridge, the main viewscreen,
+     * whose picture already carries the same contact's tag on target — so there it keeps its faint
+     * bracket and lock ring and nothing else. The seat's own read-out still names the designated target.
+     *
+     * @return true unless the line of sight to the believed position is blocked
+     */
+    public boolean worded() {
+        return !occluded;
     }
 
     /** @return the mark's centre (bracket), label anchor (strobe) or tip (chevron), pixels from the left */
@@ -413,6 +436,67 @@ public final class OverlayMark {
     }
 
     /**
+     * How near the believed position is, as the depth cue the lock-on marks are drawn with (ADR-0078 D5):
+     * one at {@link TacticalOverlay#DEPTH_NEAR_METRES} or nearer, zero at
+     * {@link TacticalOverlay#DEPTH_FAR_METRES} or beyond. A near bracket is drawn heavier and brighter
+     * than a far one, so two brackets of the same size on the glass still read as near and far.
+     *
+     * @return 0 to 1; zero for a mark with no believed position
+     */
+    public double depthCue() {
+        return depthCue;
+    }
+
+    /**
+     * How much of its {@link #opacity()} a bracket's lines keep at its depth: all of it near, a floor far
+     * ({@link TacticalOverlay#DEPTH_OPACITY_FLOOR}, higher for the designated target). Kept apart from the
+     * opacity, which says how far the overlay trusts or mutes a mark; depth says only how far away it is.
+     *
+     * @return 0 to 1; one for a mark that is not a bracket
+     */
+    public double depthOpacity() {
+        return depthOpacity;
+    }
+
+    /**
+     * The opacity a bracket's lines are drawn with: {@link #opacity()} times {@link #depthOpacity()}.
+     *
+     * @return 0 to 1
+     */
+    public double drawnOpacity() {
+        return opacity * depthOpacity;
+    }
+
+    /**
+     * Whether the hull box — the disclosed hull size drawn as a box in the world around the believed
+     * position — is projected: a size was disclosed and all eight corners are in front of the eye.
+     *
+     * @return true when {@link #hullCornerX} and {@link #hullCornerY} are meaningful
+     */
+    public boolean hullBox() {
+        return hullBox;
+    }
+
+    /**
+     * One projected hull-box corner. Corners are numbered by their offset signs: bit 0 east, bit 1 up,
+     * bit 2 south, so corners {@code i} and {@code i ^ 1}, {@code i ^ 2} and {@code i ^ 4} share an edge.
+     *
+     * @param corner 0 to 7
+     * @return pixels from the left
+     */
+    public double hullCornerX(int corner) {
+        return hullX[corner];
+    }
+
+    /**
+     * @param corner 0 to 7
+     * @return the corner, pixels from the top
+     */
+    public double hullCornerY(int corner) {
+        return hullY[corner];
+    }
+
+    /**
      * Whether another mark looks exactly like this one, token aside: the comparison a decoy test
      * makes, since a decoy necessarily arrives under its own token.
      *
@@ -459,7 +543,12 @@ public final class OverlayMark {
                 && same(closingMetresPerSecond, other.closingMetresPerSecond)
                 && same(tagX, other.tagX)
                 && same(tagY, other.tagY)
-                && tagRightAligned == other.tagRightAligned;
+                && tagRightAligned == other.tagRightAligned
+                && same(depthCue, other.depthCue)
+                && same(depthOpacity, other.depthOpacity)
+                && hullBox == other.hullBox
+                && java.util.Arrays.equals(hullX, other.hullX)
+                && java.util.Arrays.equals(hullY, other.hullY);
     }
 
     /**
@@ -514,6 +603,11 @@ public final class OverlayMark {
         tagX = other.tagX;
         tagY = other.tagY;
         tagRightAligned = other.tagRightAligned;
+        depthCue = other.depthCue;
+        depthOpacity = other.depthOpacity;
+        hullBox = other.hullBox;
+        System.arraycopy(other.hullX, 0, hullX, 0, hullX.length);
+        System.arraycopy(other.hullY, 0, hullY, 0, hullY.length);
     }
 
     @Override

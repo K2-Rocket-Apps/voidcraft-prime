@@ -102,7 +102,8 @@ public final class PhysicalStationHost {
     }
 
     /**
-     * Seats an operator: opens a station session and attempts the control lease.
+     * Seats an operator: opens a station session and attempts the control lease. At a console ENGAGE ALL
+     * holds, the operator is seated without it, watching (ADR-0096 D5).
      *
      * <p>A caller opens the console's menu when, and only when, the outcome
      * {@link StationSeat#isSeated() is seated}.
@@ -146,6 +147,12 @@ public final class PhysicalStationHost {
         if (!opened.isAvailable()) {
             return StationSeat.refused(
                     StationSeatDisposition.SESSION_REFUSED, opened.fault().orElseThrow().code());
+        }
+        if (gateway.watchedOnSit(bound.get().id())) {
+            // ADR-0096 D5: ENGAGE ALL holds this console. The operator sits and watches it fight; the console's
+            // DISENGAGE key, or any other control they press, takes it back (BridgeStationBlockEntity).
+            sessions.put(actor, session);
+            return StationSeat.seated(session);
         }
         var acquired = gateway.acquire(session, tick);
         if (!acquired.isAvailable()) {

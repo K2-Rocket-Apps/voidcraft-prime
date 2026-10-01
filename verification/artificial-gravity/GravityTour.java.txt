@@ -1,0 +1,363 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for ADR-0079's artificial gravity. It must never be committed into the
+ * mod source tree; it lives in {@code verification/artificial-gravity/} as a {@code .java.txt} and
+ * {@code capture.sh} copies it in for one run and takes it out again.
+ *
+ * <p>It creates a superflat world, types {@code /voidcraftdev scenario sandbox}, stands the player
+ * on the Endeavour's bridge in survival, and then flies her with {@code /voidcraftdev helm here ...}:
+ * up, a roll to port, a roll to starboard, a pitch, a turn, and a roll while walking. Every half
+ * second it logs a {@code GRAVITYTOUR SAMPLE} line: whether the server holds the player, how far
+ * the hull is tilted, where the player's feet are relative to the bridge deck in the ship's own
+ * frame, and how the camera's up lines up with the ship's up and the world's. It then removes both
+ * generators with {@code /setblock} and rolls her again, so the same lines show the field lost.
+ *
+ * <p>What it does not prove: how it looks to anyone else, or on a real GPU. The HOVER assist every
+ * dev maneuver carries caps her tilt at 20 degrees (ADR-0064), so this is a 20-degree deck, not 90.
+ */
+public final class GravityTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/gravity-tour");
+    private static final String TAG = "GRAVITYTOUR";
+
+    // EndeavourHull's blueprint reaches x -10..10, y 0..7 and z -16..26 from the plate centre.
+    private static final int BLUEPRINT_MIN_X = -13;
+    private static final int BLUEPRINT_MIN_Z = -21;
+    /** The bridge deck's top, in blueprint y: she stands on the y = 1 deck layer. */
+    private static final double DECK_TOP = 2.0;
+    /** Where the /tp step puts the player's feet: the bridge's port side, clear of every console. */
+    private static final double[] TELEPORT_FEET = {-2.5, DECK_TOP, 13.5};
+
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int findAttempts;
+    private static int stepIndex;
+    private static int shots;
+    private static long endeavourId;
+    private static int originX;
+    private static int originY;
+    private static int originZ;
+    private static volatile boolean listening;
+    private static double walkFrom;
+
+    private GravityTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(GravityTour::tick);
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (listening) {
+                for (String line : message.getString().split("\n")) {
+                    LOGGER.info("{} reply overlay={}: {}", TAG, overlay, line);
+                }
+            }
+        });
+    }
+
+    private enum Phase { TITLE, JOIN, START, FIND, RUN, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case START -> start(client);
+            case FIND -> find(client);
+            case RUN -> next();
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        client.createWorldOpenFlows().createFreshLevel("gravity-tour",
+                new LevelSettings("gravity-tour", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(151L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set noon");
+        command(client, "tp @s 0 -60 0 0 0");
+        phase = Phase.START;
+        waitTicks = 60;
+    }
+
+    private static void start(Minecraft client) {
+        LOGGER.info("{} /voidcraftdev scenario sandbox ship endeavour", TAG);
+        command(client, "voidcraftdev scenario sandbox ship endeavour");
+        phase = Phase.FIND;
+        waitTicks = 200;
+    }
+
+    private static void find(Minecraft client) {
+        Vec3 at = client.player.position();
+        Ship biggest = null;
+        long biggestVolume = -1;
+        int seen = 0;
+        // Only the Endeavour: the drone stands ~170 m from here, past the 128 m at which Valkyrien
+        // Skies sends a ship to a client at all.
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 300, at.y - 64, at.z - 300, at.x + 300, at.y + 64, at.z + 300))) {
+            AABBic box = ship.getShipAABB();
+            seen++;
+            if (box == null) {
+                continue;
+            }
+            long volume = (long) (box.maxX() - box.minX()) * (box.maxY() - box.minY()) * (box.maxZ() - box.minZ());
+            if (volume > biggestVolume) {
+                biggest = ship;
+                biggestVolume = volume;
+            }
+        }
+        if (biggest != null) {
+            AABBic box = biggest.getShipAABB();
+            LOGGER.info("{} {} ship(s) near; biggest aabb=({},{},{})..({},{},{})", TAG, seen, box.minX(), box.minY(),
+                    box.minZ(), box.maxX(), box.maxY(), box.maxZ());
+            // The whole blueprint: 21 wide and 43 long once the nose and the engines are on.
+            if (box.maxX() - box.minX() >= 26 && box.maxZ() - box.minZ() >= 47) {
+                endeavourId = biggest.getId();
+                originX = box.minX() - BLUEPRINT_MIN_X;
+                originY = box.minY();
+                originZ = box.minZ() - BLUEPRINT_MIN_Z;
+                LOGGER.info("{} found Endeavour ship {} origin=({},{},{})", TAG, endeavourId, originX, originY,
+                        originZ);
+                script(client);
+                phase = Phase.RUN;
+                listening = true;
+                waitTicks = 200;
+                return;
+            }
+        }
+        if (++findAttempts > 90) {
+            LOGGER.error("{} FAILED no Endeavour-sized ship near the player", TAG);
+            phase = Phase.DONE;
+            return;
+        }
+        waitTicks = 40;
+    }
+
+    private static void next() {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} DONE {} shots", TAG, shots);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        LOGGER.info("{} step {}", TAG, step.label());
+        step.action().run();
+        waitTicks = step.delayTicks();
+    }
+
+
+    // ------------------------------------------------------------------ the tour
+
+    private static void script(Minecraft client) {
+        add("survival", 20, () -> {
+            client.options.hideGui = false;
+            command(client, "gamemode survival");
+        });
+        add("board", 80, () -> stand(client, new double[] {0.5, DECK_TOP, 14.5}, new double[] {0.5, 3.2, 18.5}));
+        sample(client, "aboard", 6);
+        add("01-bridge-level", 2, () -> grab(client, "01-bridge-level"));
+        // Walking speed, while she rests level: 15 ticks of W from a standstill on her deck. Vanilla
+        // covers 2.98 blocks; the held simulation once walked a third faster.
+        add("walk-start", 30, () -> stand(client, new double[] {-0.5, DECK_TOP, 10.5},
+                new double[] {-0.5, 3.2, 18.5}));
+        add("walk-go", 15, () -> {
+            walkFrom = CrewGravityClient.status().map(held -> held.feetZ()).orElse(Double.NaN);
+            client.options.keyUp.setDown(true);
+        });
+        add("walk-measure", 20, () -> {
+            double to = CrewGravityClient.status().map(held -> held.feetZ()).orElse(Double.NaN);
+            client.options.keyUp.setDown(false);
+            LOGGER.info("{} WALK distance={} ticks=15", TAG, String.format(Locale.ROOT, "%.3f", to - walkFrom));
+        });
+        maneuver(client, "up", 5);
+        maneuver(client, "stop", 4);
+        maneuver(client, "rollleft", 8);
+        add("02-bridge-rolled-to-port", 2, () -> grab(client, "02-bridge-rolled-to-port"));
+        maneuver(client, "rollright", 12);
+        add("03-bridge-rolled-to-starboard", 2, () -> grab(client, "03-bridge-rolled-to-starboard"));
+        maneuver(client, "stop", 6);
+        maneuver(client, "pitchup", 8);
+        add("04-bridge-pitched-up", 2, () -> grab(client, "04-bridge-pitched-up"));
+        maneuver(client, "stop", 6);
+        maneuver(client, "yawleft", 8);
+        add("05-bridge-turning", 2, () -> grab(client, "05-bridge-turning"));
+        maneuver(client, "stop", 6);
+        maneuver(client, "rollleft", 6);
+        add("walk", 1, () -> client.options.keyUp.setDown(true));
+        sample(client, "walking-rolled", 4);
+        add("06-walking-on-a-rolled-deck", 2, () -> grab(client, "06-walking-on-a-rolled-deck"));
+        add("walk-stop", 20, () -> client.options.keyUp.setDown(false));
+        maneuver(client, "stop", 8);
+        // A server move while held (ADR-0079 D3): /tp across the bridge. The held player must end up
+        // where the server put them, not back where their ship-space feet were. She is braked to a
+        // stand first: a /tp names a world point, and a hull under way carries her deck past it in
+        // the ticks the command takes to arrive.
+        maneuver(client, "estop", 12);
+        sample(client, "before-teleport", 1);
+        add("teleport", 30, () -> stand(client, TELEPORT_FEET, new double[] {0.5, 4.0, 18.5}));
+        sample(client, "teleported", 4);
+        add("08-after-teleport", 2, () -> grab(client, "08-after-teleport"));
+        // Take both generators out: the field is lost and she is rolled again.
+        add("generators-off", 40, () -> {
+            command(client, String.format(Locale.ROOT, "setblock %d %d %d minecraft:air", originX, originY, originZ - 1));
+            command(client, String.format(Locale.ROOT, "setblock %d %d %d minecraft:air", originX, originY, originZ + 16));
+        });
+        sample(client, "field-lost", 4);
+        maneuver(client, "rollleft", 8);
+        add("07-gravity-lost-rolled", 2, () -> grab(client, "07-gravity-lost-rolled"));
+        maneuver(client, "stop", 6);
+    }
+
+    private static void maneuver(Minecraft client, String maneuver, int samples) {
+        add("helm " + maneuver, 1, () -> command(client, "voidcraftdev helm here " + maneuver));
+        sample(client, maneuver, samples);
+    }
+
+    private static void sample(Minecraft client, String label, int count) {
+        for (int i = 0; i < count; i++) {
+            add(label, 10, () -> report(client, label));
+        }
+    }
+
+    private static void report(Minecraft client, String label) {
+        Optional<Matrix4dc> render = VsClientShipTransforms.renderShipToWorld(client.level, endeavourId);
+        if (render.isEmpty() || client.player == null) {
+            LOGGER.info("{} SAMPLE {} no-ship", TAG, label);
+            return;
+        }
+        Vector3d shipUp = render.get().transformDirection(new Vector3d(0, 1, 0)).normalize();
+        double tilt = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, shipUp.y))));
+        Vector3f camera = client.gameRenderer.getMainCamera().getUpVector();
+        Vector3d cameraUp = new Vector3d(camera.x(), camera.y(), camera.z()).normalize();
+        // The camera's left axis is the roll discriminator: a camera standing on the deck keeps it
+        // in the deck's plane (left . shipUp = 0) whatever it looks at, and a world-upright camera
+        // keeps it in the world's horizontal plane (left . worldUp = 0). Pitch moves neither.
+        Vector3f leftAxis = client.gameRenderer.getMainCamera().getLeftVector();
+        Vector3d cameraLeft = new Vector3d(leftAxis.x(), leftAxis.y(), leftAxis.z()).normalize();
+        Optional<CrewGravityClient.Status> status = CrewGravityClient.status();
+        String feet = status.map(held -> String.format(Locale.ROOT, "feetAboveDeck=%.3f onGround=%s",
+                held.feetY() - originY - DECK_TOP, held.onGround())).orElse("feetAboveDeck=NaN onGround=?");
+        String feetLocal = status.map(held -> String.format(Locale.ROOT, "feetLocal=(%.2f,%.2f)",
+                held.feetX() - originX, held.feetZ() - originZ)).orElse("feetLocal=(NaN,NaN)");
+        LOGGER.info("{} SAMPLE {} held={} active={} tilt={} {} cameraUpDotShipUp={} cameraUpDotWorldUp={} "
+                        + "cameraLeftDotShipUp={} cameraLeftDotWorldUp={} pos=({},{},{}) {}", TAG, label,
+                CrewGravityClient.serverHolds(), status.isPresent(),
+                String.format(Locale.ROOT, "%.2f", tilt), feet,
+                String.format(Locale.ROOT, "%.4f", cameraUp.dot(shipUp)),
+                String.format(Locale.ROOT, "%.4f", cameraUp.y()),
+                String.format(Locale.ROOT, "%.4f", cameraLeft.dot(shipUp)),
+                String.format(Locale.ROOT, "%.4f", cameraLeft.y()),
+                String.format(Locale.ROOT, "%.2f", client.player.getX()),
+                String.format(Locale.ROOT, "%.2f", client.player.getY()),
+                String.format(Locale.ROOT, "%.2f", client.player.getZ()), feetLocal);
+    }
+
+    private static void add(String label, int delay, Runnable action) {
+        STEPS.add(new Step(label, delay, action));
+    }
+
+    /** Puts the player's feet at a ship-local point, facing a ship-local target. */
+    private static void stand(Minecraft client, double[] feet, double[] target) {
+        Optional<Vector3d> from = shipWorld(client, feet[0], feet[1], feet[2]);
+        Optional<Vector3d> to = shipWorld(client, target[0], target[1], target[2]);
+        if (from.isEmpty() || to.isEmpty()) {
+            LOGGER.warn("{} no transform for the Endeavour", TAG);
+            return;
+        }
+        Vector3d at = from.get();
+        Vector3d look = to.get();
+        double dx = look.x - at.x;
+        double dy = look.y - (at.y + 1.62);
+        double dz = look.z - at.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", at.x, at.y, at.z, yaw, pitch));
+    }
+
+    private static Optional<Vector3d> shipWorld(Minecraft client, double x, double y, double z) {
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, endeavourId);
+        return transform.map(matrix -> matrix.transformPosition(
+                new Vector3d(originX + x, originY + y, originZ + z)));
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+            LOGGER.info("{} command /{}", TAG, command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shots++;
+        LOGGER.info("{} shot {}", TAG, name);
+    }
+}

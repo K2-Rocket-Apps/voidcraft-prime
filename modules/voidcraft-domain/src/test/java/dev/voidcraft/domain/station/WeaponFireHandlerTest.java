@@ -186,6 +186,12 @@ class WeaponFireHandlerTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TARGETING_SELECT));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.EWAR_SET_MODE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TARGETING_RELEASE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.WEAPON_REQUEST_BANK_FIRE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.POINT_DEFENSE_SET_MODE_ALL));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_MODE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_STRENGTH));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_LENGTH));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
         // This suite never submits a launcher or point-defense command; both real handlers exist
         // only to satisfy start()'s "every declared kind has a handler" invariant now that
         // Issue #26 registers those two kinds too, exactly as the shield handlers do above for
@@ -199,6 +205,13 @@ class WeaponFireHandlerTest {
                 new dev.voidcraft.domain.pointdefense.PointDefenseSystem(
                         components, allocation, projectiles, ports);
         bus.register(new PointDefenseModeHandler(components, pointDefense));
+        bus.register(new ViewerRequestHandler(new dev.voidcraft.domain.viewscreen.ViewerSelectionBook()));
+        // Issue #283 declares the Helm's throttle and two NAVIGATION kinds; this suite submits none,
+        // so these stand in only to satisfy start()'s "every declared kind has a handler" invariant.
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.HELM_SET_THROTTLE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.HELM_SET_POWER_DISTRIBUTION));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_AUTOPILOT));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_TARGET));
         bus.start();
 
         protocol.observe(handle);
@@ -383,7 +396,9 @@ class WeaponFireHandlerTest {
 
         @Override
         public ShipResult<BlockRegion> extentOf(ShipHandle ship) {
-            throw new UnsupportedOperationException("not needed by WeaponFireHandlerTest");
+            // No extent: the own-hull walk runs its full reach, as it did before it was clipped to one.
+            return ShipResult.unavailable(dev.voidcraft.model.fault.ShipFault.of(
+                    dev.voidcraft.model.fault.FaultCode.SHIP_NOT_LOADED, ship));
         }
 
         @Override

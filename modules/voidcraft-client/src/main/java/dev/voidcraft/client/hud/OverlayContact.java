@@ -49,6 +49,9 @@ import java.util.Optional;
  * @param lockProgressPermille how far this seat's acquisition has got, 0 to 1000
  * @param selected whether this is the seat's own designated target
  * @param priority where it ranks when the view has room for only some contacts
+ * @param sizeBucket the disclosed {@code SIZE_BAND} bucket, meaningful only when {@code sizeBucketCount}
+ *     is positive
+ * @param sizeBucketCount that scale's bucket count, zero when no size was disclosed
  */
 public record OverlayContact(
         ContactToken token,
@@ -75,7 +78,9 @@ public record OverlayContact(
         Optional<LockState> lock,
         int lockProgressPermille,
         boolean selected,
-        Priority priority) {
+        Priority priority,
+        int sizeBucket,
+        int sizeBucketCount) {
 
     public OverlayContact {
         Objects.requireNonNull(token, "token");
@@ -99,9 +104,53 @@ public record OverlayContact(
         if (ranged != (rangeBucketCount > 0) || (ranged && (rangeBucket < 0 || rangeBucket >= rangeBucketCount))) {
             throw new IllegalArgumentException("a range bucket needs a scale, and only a range has one");
         }
+        if (sizeBucketCount < 0 || (sizeBucketCount > 0 && (sizeBucket < 0 || sizeBucket >= sizeBucketCount))) {
+            throw new IllegalArgumentException("size bucket " + sizeBucket + " is outside its scale of "
+                    + sizeBucketCount);
+        }
         if (lockProgressPermille < 0 || lockProgressPermille > 1000) {
             throw new IllegalArgumentException("lock progress must be 0..1000, got " + lockProgressPermille);
         }
+    }
+
+    /**
+     * A contact placed without a size, as every caller before ADR-0078 built one.
+     */
+    public OverlayContact(
+            ContactToken token, ContactState state, int ageTicks, boolean positioned, double positionX,
+            double positionY, double positionZ, double positionQuantumMetres, int uncertaintyBand,
+            int uncertaintyBandCount, boolean bearing, double bearingFromDegrees, double bearingToDegrees,
+            boolean ranged, int rangeBucket, int rangeBucketCount, boolean velocityKnown, double velocityX,
+            double velocityY, double velocityZ, Optional<IffRelation> relation, Optional<LockState> lock,
+            int lockProgressPermille, boolean selected, Priority priority) {
+        this(token, state, ageTicks, positioned, positionX, positionY, positionZ, positionQuantumMetres,
+                uncertaintyBand, uncertaintyBandCount, bearing, bearingFromDegrees, bearingToDegrees, ranged,
+                rangeBucket, rangeBucketCount, velocityKnown, velocityX, velocityY, velocityZ, relation, lock,
+                lockProgressPermille, selected, priority, 0, 0);
+    }
+
+    /**
+     * Whether a hull size was disclosed.
+     *
+     * @return true when {@code SIZE_BAND} arrived
+     */
+    public boolean sized() {
+        return sizeBucketCount > 0;
+    }
+
+    /**
+     * Half the largest hull dimension the disclosed size band stands for, in metres: the middle of the
+     * band ({@code DisclosureMatrix.SIZE_SCALE_METRES × (bucket + ½) / count}), halved. The band says how
+     * big the hull is, never where it is, so a bracket sized from it discloses nothing the band did not.
+     *
+     * @return the hull's half-size, or NaN when no size was disclosed
+     */
+    public double hullRadiusMetres() {
+        if (!sized()) {
+            return Double.NaN;
+        }
+        return dev.voidcraft.model.sensor.DisclosureMatrix.SIZE_SCALE_METRES * (sizeBucket + 0.5)
+                / sizeBucketCount / 2.0;
     }
 
     /**

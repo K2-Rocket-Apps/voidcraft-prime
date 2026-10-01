@@ -472,7 +472,7 @@ public final class TacticalConsolePresentation {
                             mount.power() == PowerFeed.SHORT ? ConsoleState.WARNING : ConsoleState.STALE);
             case OVERHEATED -> TacticalReading.known(
                     ConsoleText.of("voidcraft.tactical.status.overheated"), ConsoleState.CRITICAL);
-            case INOPERATIVE, WEAPON_UNKNOWN, OUT_OF_ARC -> TacticalReading.known(
+            case INOPERATIVE, WEAPON_UNKNOWN, OUT_OF_ARC, OWN_HULL_IN_LINE -> TacticalReading.known(
                     ConsoleText.of("voidcraft.tactical.status.offline"), ConsoleState.CRITICAL);
         };
     }
@@ -524,7 +524,7 @@ public final class TacticalConsolePresentation {
                     launcher.magazine().map(MagazineReadiness::operational).orElse(true)
                             ? "voidcraft.tactical.status.offline"
                             : "voidcraft.tactical.status.magazine_offline"), ConsoleState.CRITICAL);
-            case OUT_OF_ARC, NO_TARGET_FOR_GUIDED_ROUND -> TacticalReading.known(
+            case OUT_OF_ARC, NO_TARGET_FOR_GUIDED_ROUND, MUNITION_UNSUPPORTED -> TacticalReading.known(
                     ConsoleText.of("voidcraft.tactical.status.offline"), ConsoleState.CRITICAL);
         };
     }

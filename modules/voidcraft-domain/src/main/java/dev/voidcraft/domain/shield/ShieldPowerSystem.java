@@ -3,15 +3,18 @@ package dev.voidcraft.domain.shield;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.power.PowerDistributionLookup;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.power.PowerConsumerShare;
+import dev.voidcraft.model.power.PowerFamily;
 import dev.voidcraft.model.power.PowerNetworkId;
 import dev.voidcraft.model.power.PowerNodeContribution;
 import dev.voidcraft.model.power.PowerNodeId;
@@ -30,6 +33,7 @@ import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldImpactOutcome;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldImpactSurface;
+import dev.voidcraft.model.shield.ShieldEmitterSupport;
 import dev.voidcraft.model.shield.ShieldPowerMath;
 import dev.voidcraft.model.shield.ShieldPowerView;
 import dev.voidcraft.model.shield.ShieldQuadrantStatus;
@@ -86,6 +90,7 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
     private final ComponentRegistry components;
     private final ShieldSystem shields;
     private final PowerAllocationSystem allocation;
+    private PowerDistributionLookup distribution = PowerDistributionLookup.BALANCED;
     private final PowerNetworkSystem topology;
     private final ShieldTuning tuning;
     private final ShieldFrequencyTuning frequencyTuning;
@@ -176,6 +181,17 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
         return frequencyTuning;
     }
 
+    /**
+     * Reads each ship's power distribution from her Helm (task #35, ADR-0098): every region's recharge rate is asked
+     * of the allocator scaled by the shields' factor. A composition-root activity, before the first tick; without
+     * it every ship is balanced.
+     *
+     * @param lookup where the distribution is kept
+     */
+    public void useDistribution(PowerDistributionLookup lookup) {
+        this.distribution = Objects.requireNonNull(lookup, "lookup");
+    }
+
     /** The presentation bounds impact anchors and rendered ripples are capped by. */
     public ShieldFeedbackTuning feedbackTuning() {
         return feedbackTuning;
@@ -202,10 +218,11 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
             return;
         }
         Map<ShieldRegion, Declared> byRegion = new EnumMap<>(ShieldRegion.class);
+        double rateFactor = distribution.distributionOf(ship.ship()).factor(PowerFamily.SHIELDS);
         for (ShieldRegion region : ShieldRegion.values()) {
             ShieldRegionState state = bank.orElseThrow().region(region);
             List<ComponentKey> operational = operationalEmitters(ship.ship(), state);
-            int demand = ShieldPowerMath.demand(state, tuning, operational.size());
+            int demand = ShieldPowerMath.demand(state, tuning, supportOf(ship.ship(), operational), rateFactor);
             Map<ComponentKey, Integer> shares = new LinkedHashMap<>();
             if (demand > 0) {
                 int base = demand / operational.size();
@@ -289,7 +306,7 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
                 worstShed = PowerShedReason.DEGRADED;
             }
             ShieldQuadrantTick result = ShieldPowerMath.tick(
-                    before, tuning, operational.size(), delivered, demandWatts);
+                    before, tuning, supportOf(ship.ship(), operational), delivered, demandWatts);
             // Frequency modulation is an independent pure step composed onto the power step's
             // result: it never touches the energy/heat stocks ShieldPowerMath.tick already
             // proves conservation over, and it is folded into the same P5-staged/P8-committed
@@ -460,8 +477,12 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
         ShieldRegionState current = state.orElseThrow();
         if (targetPermille > 1000) {
             List<ComponentKey> operational = operationalEmitters(ship.ship(), current);
+            // A region held up by light emitters alone cannot overcharge (Issue #271), so asking
+            // it to is refused the way asking an emitterless region is, rather than accepted and
+            // then silently never stored.
             if (!current.enabled() || current.collapsed() || current.tripTicksRemaining() > 0
-                    || operational.isEmpty()) {
+                    || operational.isEmpty()
+                    || !supportOf(ship.ship(), operational).overchargeCapable()) {
                 return ShieldResult.unavailable(
                         ShieldFault.of(ShieldFaultCode.QUADRANT_UNAVAILABLE, ship));
             }
@@ -1010,6 +1031,21 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
             return ShieldResult.unavailable(ShieldFault.of(ShieldFaultCode.EPOCH_SUPERSEDED, ship));
         }
         return shields.snapshot(ship.ship());
+    }
+
+    /**
+     * What a region's operational emitters support, summed over their classes (Issue #271). For a
+     * region of standard emitters this is exactly {@code ShieldEmitterSupport.standard(n)}, which
+     * is what the count meant before classes existed.
+     */
+    private ShieldEmitterSupport supportOf(ShipKey ship, List<ComponentKey> operational) {
+        List<ComponentGrade> grades = new ArrayList<>(operational.size());
+        for (ComponentKey key : operational) {
+            grades.add(components.get(key, ship).value()
+                    .map(ComponentRecord::grade)
+                    .orElse(ComponentGrade.STANDARD));
+        }
+        return ShieldEmitterSupport.of(grades);
     }
 
     private List<ComponentKey> operationalEmitters(ShipKey ship, ShieldRegionState state) {

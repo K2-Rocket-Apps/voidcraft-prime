@@ -13,7 +13,7 @@ final class WeaponFaultTranslation {
         return switch (code) {
             case WEAPON_UNKNOWN -> StationFaultCode.TARGET_UNAVAILABLE;
             case ON_COOLDOWN, INSUFFICIENT_CHARGE, OVERHEATED -> StationFaultCode.INSUFFICIENT_RESOURCE;
-            case INOPERATIVE, OUT_OF_ARC -> StationFaultCode.COMPONENT_UNAVAILABLE;
+            case INOPERATIVE, OUT_OF_ARC, OWN_HULL_IN_LINE -> StationFaultCode.COMPONENT_UNAVAILABLE;
         };
     }
 }

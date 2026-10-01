@@ -3,8 +3,10 @@ package dev.voidcraft.domain.weapon;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentDiscoveryRule;
 import dev.voidcraft.domain.component.DiscoveredComponent;
+import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
@@ -73,8 +75,11 @@ public final class WeaponDiscoveryRules {
     public static final int DEFAULT_FREQUENCY_DECI_GHZ =
             (ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ + ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ) / 2;
 
-    /** Structural hit points every freshly placed mount starts with. */
-    public static final ComponentHealth DEFAULT_HEALTH = new ComponentHealth(100, 100);
+    /**
+     * Structural hit points every freshly placed standard mount starts with; a light or capital
+     * one starts at its class's {@link ComponentGrade#freshHealth()}.
+     */
+    public static final ComponentHealth DEFAULT_HEALTH = ComponentGrade.STANDARD.freshHealth();
 
     /**
      * What a placed or broken mount invalidates: {@link InvalidationTopic#POWER_TOPOLOGY} because
@@ -98,16 +103,29 @@ public final class WeaponDiscoveryRules {
      * @param catalog the catalog to extend
      */
     public static void registerInto(ComponentDiscoveryCatalog catalog) {
-        catalog.register(
+        GradedBlocks.register(
+                catalog,
                 WeaponTypes.BEAM_MOUNT_BLOCK,
+                WeaponTypes.BEAM_GRADES,
                 WeaponTypes.BEAM_MOUNT,
                 TOPICS,
-                sample -> discover(sample, WeaponTypes.BEAM_MOUNT, WeaponKind.BEAM));
-        catalog.register(
+                (sample, grade) -> discover(sample, WeaponTypes.BEAM_MOUNT, WeaponKind.BEAM, grade));
+        GradedBlocks.register(
+                catalog,
                 WeaponTypes.SPINAL_MOUNT_BLOCK,
+                WeaponTypes.SPINAL_GRADES,
                 WeaponTypes.SPINAL_MOUNT,
                 TOPICS,
-                sample -> discover(sample, WeaponTypes.SPINAL_MOUNT, WeaponKind.SPINAL));
+                (sample, grade) -> discover(sample, WeaponTypes.SPINAL_MOUNT, WeaponKind.SPINAL, grade));
+        // Issue #272: the phaser array, in all three classes, off the same block shape. Its facing
+        // is the centre of its arc, exactly as a turret's facing is the centre of its tolerance.
+        GradedBlocks.register(
+                catalog,
+                WeaponTypes.PHASER_ARRAY_BLOCK,
+                WeaponTypes.PHASER_ARRAY_GRADES,
+                WeaponTypes.PHASER_ARRAY,
+                TOPICS,
+                (sample, grade) -> discover(sample, WeaponTypes.PHASER_ARRAY, WeaponKind.PHASER_ARRAY, grade));
     }
 
     /**
@@ -136,7 +154,7 @@ public final class WeaponDiscoveryRules {
     }
 
     private static Optional<DiscoveredComponent> discover(
-            BlockSample sample, ComponentTypeId type, WeaponKind kind) {
+            BlockSample sample, ComponentTypeId type, WeaponKind kind, ComponentGrade grade) {
         Optional<BlockFacing> facing = sample.facing();
         if (facing.isEmpty()) {
             // No facing, no forward axis, no weapon. See the class note: refusing is the honest
@@ -147,9 +165,10 @@ public final class WeaponDiscoveryRules {
         return Optional.of(new DiscoveredComponent(
                 type,
                 new ComponentPlacement(sample.cell(), forward),
-                DEFAULT_HEALTH,
+                grade.freshHealth(),
                 ComponentOperatingState.OPERATIONAL,
-                Optional.of(defaultExtension(type, kind))));
+                Optional.of(defaultExtension(type, kind)),
+                grade));
     }
 
     /**
@@ -159,6 +178,8 @@ public final class WeaponDiscoveryRules {
      * @return true when placing it authors a weapon mount
      */
     public static boolean isWeaponMountBlock(BlockTypeId block) {
-        return WeaponTypes.BEAM_MOUNT_BLOCK.equals(block) || WeaponTypes.SPINAL_MOUNT_BLOCK.equals(block);
+        return GradedBlocks.isVariantOf(block, WeaponTypes.BEAM_MOUNT_BLOCK, WeaponTypes.BEAM_GRADES)
+                || GradedBlocks.isVariantOf(block, WeaponTypes.SPINAL_MOUNT_BLOCK, WeaponTypes.SPINAL_GRADES)
+                || GradedBlocks.isVariantOf(block, WeaponTypes.PHASER_ARRAY_BLOCK, WeaponTypes.PHASER_ARRAY_GRADES);
     }
 }

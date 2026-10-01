@@ -1,5 +1,6 @@
 package dev.voidcraft.model.launcher;
 
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.projectile.MunitionKind;
 import java.util.Objects;
 
@@ -95,6 +96,70 @@ public record LauncherTuning(
         return switch (kind) {
             case TORPEDO -> torpedoTubeDefaults();
             case MISSILE -> missileRackDefaults();
+        };
+    }
+
+    /**
+     * A light launcher (Issue #271): a missile rack and nothing else, drawing 120 W where the
+     * standard rack draws 200. Its cycle, heat and aim tolerance are the standard rack's.
+     *
+     * @return the light rack's tuning
+     */
+    public static LauncherTuning lightMissileRack() {
+        return new LauncherTuning(20, 20, 40, 1, 50, 80, 110, 5000, 120);
+    }
+
+    /**
+     * A capital launcher (Issue #271): a heavy torpedo tube drawing 900 W. Its cycle and heat are
+     * the standard tube's; what it buys with the extra power is the heavy torpedo's warhead
+     * ({@code ProjectileTuning.heavyTorpedoDefaults()}).
+     *
+     * @return the heavy tube's tuning
+     */
+    public static LauncherTuning heavyTorpedoTube() {
+        return new LauncherTuning(60, 100, 250, 2, 300, 500, 700, 0, 900);
+    }
+
+    /**
+     * Whether a launcher of this class can be chambered for this munition.
+     *
+     * <p>A light launcher is a missile rack only; a capital launcher is a heavy torpedo tube only;
+     * a standard launcher takes either, as it always has.
+     *
+     * @param kind the munition
+     * @param grade the launcher's class
+     * @return true when {@link #forKind(MunitionKind, ComponentGrade)} has tuning for it
+     */
+    public static boolean chambers(MunitionKind kind, ComponentGrade grade) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(grade, "grade");
+        return switch (grade) {
+            case LIGHT -> kind == MunitionKind.MISSILE;
+            case STANDARD -> true;
+            case CAPITAL -> kind == MunitionKind.TORPEDO;
+        };
+    }
+
+    /**
+     * The tuning a launcher of this class chambering this munition shares with every other.
+     *
+     * <p>{@link ComponentGrade#STANDARD} is exactly {@link #forKind(MunitionKind)}.
+     *
+     * @param kind the chambered munition
+     * @param grade the launcher's class
+     * @return the tuning
+     * @throws IllegalArgumentException when {@link #chambers} is false; a caller checks first
+     */
+    public static LauncherTuning forKind(MunitionKind kind, ComponentGrade grade) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(grade, "grade");
+        if (!chambers(kind, grade)) {
+            throw new IllegalArgumentException("a " + grade + " launcher cannot chamber " + kind);
+        }
+        return switch (grade) {
+            case STANDARD -> forKind(kind);
+            case LIGHT -> lightMissileRack();
+            case CAPITAL -> heavyTorpedoTube();
         };
     }
 

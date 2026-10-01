@@ -12,8 +12,11 @@ import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
+import dev.voidcraft.domain.gravity.GravityGeneratorTypes;
+import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.domain.viewscreen.HullCameraTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.component.CapabilityId;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentEvent;
 import dev.voidcraft.model.component.ComponentKey;
@@ -29,6 +32,7 @@ import dev.voidcraft.model.ewar.EwarExtension;
 import dev.voidcraft.model.sensor.SensorArrayTuning;
 import dev.voidcraft.model.power.PowerConsumerShare;
 import dev.voidcraft.model.power.PowerDegradeReason;
+import dev.voidcraft.model.power.PowerFamily;
 import dev.voidcraft.model.power.PowerFault;
 import dev.voidcraft.model.power.PowerFaultCode;
 import dev.voidcraft.model.power.PowerNetworkFlow;
@@ -52,6 +56,7 @@ import dev.voidcraft.model.thread.TickPhase;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.topology.InvalidationTopic;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -72,7 +77,11 @@ import java.util.Set;
 @CalledOn(ThreadRole.GAME)
 public final class PowerAllocationSystem implements ComponentListener, ShipLifecycleListener {
 
-    /** Rated draw of one operational actuator, in watts, matching a default consumer. */
+    /**
+     * Rated draw of one operational standard actuator, in watts, matching a default consumer. A
+     * light or capital actuator draws its class's rating instead (Issue #271) — see
+     * {@link ThrusterTypes#demandWatts}, which returns exactly this for every standard actuator.
+     */
     public static final int DEFAULT_ACTUATOR_DEMAND_WATTS = 8;
 
     private static final double FRACTION_EPSILON = 1.0e-6;
@@ -85,12 +94,18 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
     private final Map<ShipKey, Map<PowerNodeId, PowerPriority>> priorities = new LinkedHashMap<>();
     private final Map<ShipKey, Map<PowerNodeId, Integer>> transients = new LinkedHashMap<>();
     private final Map<ShipKey, PowerAllocationView> last = new LinkedHashMap<>();
+    /**
+     * Each ship's {@link PowerAllocator.Index}, rebuilt only when its published topology changes: a
+     * tick's solve then costs the ship's loads and sources, not the conduits between them (Issue #279).
+     */
+    private final Map<ShipKey, PowerAllocator.Index> indexes = new LinkedHashMap<>();
     private final Map<ShipKey, JournalKey> lastJournaled = new LinkedHashMap<>();
     private final Map<ShipKey, Long> journalSequences = new LinkedHashMap<>();
     private final Set<ShipKey> persistDirty = new LinkedHashSet<>();
     private final Set<ShipKey> retiredShips = new LinkedHashSet<>();
     private final Map<ShipKey, PowerAllocationPersistState> pendingInstall = new LinkedHashMap<>();
     private Optional<GenerationGovernor> governor = Optional.empty();
+    private PowerDistributionLookup distribution = PowerDistributionLookup.BALANCED;
 
     /**
      * @param components the registry actuators and consumers live in
@@ -112,6 +127,17 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         this.components = Objects.requireNonNull(components, "components");
         this.topology = Objects.requireNonNull(topology, "topology");
         this.journal = Objects.requireNonNull(journal, "journal");
+    }
+
+    /**
+     * Reads each ship's power distribution from her Helm (task #35, ADR-0098): above a balanced engine share her
+     * actuators draw more, as they are rated for more thrust. A composition-root activity, before the first tick;
+     * without it every ship is balanced.
+     *
+     * @param lookup where the distribution is kept
+     */
+    public void useDistribution(PowerDistributionLookup lookup) {
+        this.distribution = Objects.requireNonNull(lookup, "lookup");
     }
 
     /**
@@ -146,8 +172,14 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         transients.remove(ship.ship());
         Map<PowerNodeId, Integer> previousStored =
                 stored.getOrDefault(ship.ship(), Map.of());
+        PowerAllocator.Index index = indexes.get(ship.ship());
+        if (index == null || !index.isFor(published)) {
+            index = PowerAllocator.index(published);
+            indexes.put(ship.ship(), index);
+        }
         PowerAllocationView view = PowerAllocator.allocate(
                 published,
+                index,
                 previousStored,
                 priorities.getOrDefault(ship.ship(), Map.of()),
                 extra,
@@ -398,9 +430,12 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         List<PowerAttachedLoad> loads = new ArrayList<>();
         Map<PowerNodeId, PowerPriority> ranks = priorities.getOrDefault(ship, Map.of());
         Map<PowerNodeId, Integer> extra = transients.getOrDefault(ship, Map.of());
+        // ADR-0098: engines given more than a balanced share are rated for more thrust, and draw for it.
+        double boost = Math.max(1.0, distribution.distributionOf(ship).factor(PowerFamily.ENGINES));
         for (ComponentRecord record : actuators.drawing()) {
             PowerNodeId node = PowerNodeId.ofComponent(record.key());
-            int demand = DEFAULT_ACTUATOR_DEMAND_WATTS + extra.getOrDefault(node, 0);
+            int rated = ThrusterTypes.demandWatts(record);
+            int demand = (boost == 1.0 ? rated : (int) Math.round(rated * boost)) + extra.getOrDefault(node, 0);
             loads.add(new PowerAttachedLoad(
                     record.key(),
                     record.placement().cell(),
@@ -411,7 +446,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // emitter is not a load and does not churn generation. The per-record zero-demand checks
         // below preserve that rule while allowing continuous attached loads such as sensors and
         // hull cameras to run on ticks with no transient command demand.
-        for (ComponentRecord record : components.byCapability(ship, ShieldEmitterTypes.SHIELD_EMITTER)) {
+        for (ComponentRecord record : reserving(ship, ShieldEmitterTypes.SHIELD_EMITTER, extra)) {
             if (record.operatingState() == ComponentOperatingState.INOPERATIVE
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
@@ -430,7 +465,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // Weapon mounts draw only what Issue #25 reserved this tick while charging, the same
         // same-tick-transient idiom shield emitters use (ADR-0016 D7): an idle or fully-charged
         // weapon is not a load and does not churn generation.
-        for (ComponentRecord record : components.byCapability(ship, WeaponTypes.WEAPON_MOUNT)) {
+        for (ComponentRecord record : reserving(ship, WeaponTypes.WEAPON_MOUNT, extra)) {
             if (record.operatingState() == ComponentOperatingState.INOPERATIVE
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
@@ -451,7 +486,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // all, which is why the demand is reserved against the unit's own component and joined to a
         // network by its placement rather than declared by the atmosphere system.
         for (ComponentRecord record
-                : components.byCapability(ship, AtmosphereTypes.LIFE_SUPPORT_UNIT)) {
+                : reserving(ship, AtmosphereTypes.LIFE_SUPPORT_UNIT, extra)) {
             if (record.operatingState() == ComponentOperatingState.INOPERATIVE
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
@@ -471,7 +506,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // reserves watts only while a cycle is actually moving gas, and a pump that is served less
         // than it asked for stalls its cycle in a reported state rather than finishing anyway.
         for (ComponentRecord record
-                : components.byCapability(ship, AtmosphereTypes.AIRLOCK_CONTROL)) {
+                : reserving(ship, AtmosphereTypes.AIRLOCK_CONTROL, extra)) {
             if (record.operatingState() == ComponentOperatingState.INOPERATIVE
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
@@ -490,7 +525,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // Door motors are transient CRITICAL loads. An idle door draws nothing; Issue #30 reserves
         // watts only while a manual movement or automatic bulkhead retry is pending.
         for (ComponentRecord record
-                : components.byCapability(ship, AtmosphereTypes.DOOR_CONTROLLABLE)) {
+                : reserving(ship, AtmosphereTypes.DOOR_CONTROLLABLE, extra)) {
             if (record.operatingState() == ComponentOperatingState.INOPERATIVE
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
@@ -513,7 +548,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // PointDefenseSystem.engage's per-engagement power check could never observe a nonzero
         // delivered share in practice, and every mount would be permanently power-starved
         // regardless of how much generation the ship has.
-        for (ComponentRecord record : components.byCapability(ship, PointDefenseTypes.CAPABILITY)) {
+        for (ComponentRecord record : reserving(ship, PointDefenseTypes.CAPABILITY, extra)) {
             if (record.operatingState() == ComponentOperatingState.INOPERATIVE
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
@@ -533,7 +568,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // idiom weapon mounts, shield emitters, and point-defense mounts use: a launcher with no
         // reserved demand this tick is not a load and does not churn generation.
         for (ComponentRecord record
-                : components.byCapability(ship, LauncherTypes.LAUNCHER_CAPABILITY)) {
+                : reserving(ship, LauncherTypes.LAUNCHER_CAPABILITY, extra)) {
             if (record.operatingState() == ComponentOperatingState.INOPERATIVE
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
@@ -559,7 +594,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
             }
-            Optional<SensorArrayTuning> tuning = SensorTypes.tuningOf(record.typeId());
+            Optional<SensorArrayTuning> tuning = SensorTypes.tuningOf(record);
             if (tuning.isEmpty() || tuning.get().powerDrawWatts() == 0) {
                 continue;
             }
@@ -593,6 +628,47 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     demand,
                     ranks.getOrDefault(PowerNodeId.ofComponent(record.key()), PowerPriority.NORMAL)));
         }
+        // Tractor emitters draw only what ADR-0072 reserved this tick for an engaged or engaging beam,
+        // the same same-tick transient idiom weapon mounts use: an idle emitter is not a load and does
+        // not churn generation. NORMAL by default, with shields and sensors and below the guns and
+        // thrusters; Engineering can raise it with power.set_priority, since isLoad knows the type.
+        for (ComponentRecord record : reserving(ship, TractorTypes.TRACTOR_EMITTER, extra)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED) {
+                continue;
+            }
+            PowerNodeId node = PowerNodeId.ofComponent(record.key());
+            int demand = extra.getOrDefault(node, 0);
+            if (demand == 0) {
+                continue;
+            }
+            loads.add(new PowerAttachedLoad(
+                    record.key(),
+                    record.placement().cell(),
+                    demand,
+                    ranks.getOrDefault(node, PowerPriority.NORMAL)));
+        }
+        // A gravity generator is a continuous load for the same reason (ADR-0079): its field is on
+        // only while it is served, so a brown-out that drops it is a crew that loses the deck.
+        for (ComponentRecord record
+                : components.byCapability(ship, GravityGeneratorTypes.GENERATOR_CAPABILITY)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED) {
+                continue;
+            }
+            int demand = GravityGeneratorTypes.tuningOf(record)
+                    .map(tuning -> tuning.powerDrawWatts() + extra.getOrDefault(
+                            PowerNodeId.ofComponent(record.key()), 0))
+                    .orElse(0);
+            if (demand == 0) {
+                continue;
+            }
+            loads.add(new PowerAttachedLoad(
+                    record.key(),
+                    record.placement().cell(),
+                    demand,
+                    ranks.getOrDefault(PowerNodeId.ofComponent(record.key()), PowerPriority.NORMAL)));
+        }
         // Electronic-warfare emitters draw continuously for the same reason arrays do, and read
         // the same way: EwarMath treats an emitter served fewer watts than its tuning asks for as
         // silent, so without this branch every emitter on a live server would radiate nothing and
@@ -604,7 +680,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
             }
-            Optional<EwarEmitterTuning> tuning = EwarTypes.tuningOf(record.typeId());
+            // In the emitter's class (Issue #271): a capital emitter draws three times the watts.
+            Optional<EwarEmitterTuning> tuning = EwarTypes.tuningOf(record);
             if (tuning.isEmpty() || tuning.get().powerDrawWatts() == 0 || !commandedToEmit(record)
                     || healthPermille(record.health()) < tuning.get().minimumHealthPermille()) {
                 // The health floor is checked here as well as in EwarSystem's own published
@@ -623,6 +700,35 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     ranks.getOrDefault(node, PowerPriority.NORMAL)));
         }
         return loads;
+    }
+
+    /**
+     * The components of one capability that reserved watts this tick, in key order, found from the
+     * tick's reservations rather than by walking every holder of the capability (Issue #279: a capital
+     * hull's 2,749 doors, and hundreds of mounts, walked every tick for the handful that asked).
+     * Allocation is ordered by priority and key, so the order they are listed in decides nothing.
+     */
+    private List<ComponentRecord> reserving(
+            ShipKey ship, CapabilityId capability, Map<PowerNodeId, Integer> extra) {
+        if (extra.isEmpty()) {
+            return List.of();
+        }
+        List<ComponentRecord> found = new ArrayList<>();
+        for (Map.Entry<PowerNodeId, Integer> reservation : extra.entrySet()) {
+            if (reservation.getValue() <= 0) {
+                continue;
+            }
+            ComponentKey key = new ComponentKey(reservation.getKey().value());
+            if (!components.hasCapability(ship, key, capability)) {
+                continue;
+            }
+            ComponentResult<ComponentRecord> record = components.get(key, ship);
+            if (record.isAvailable()) {
+                found.add(record.orElseThrow());
+            }
+        }
+        found.sort(Comparator.comparingLong(record -> record.key().value()));
+        return found;
     }
 
     /**
@@ -775,6 +881,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
     }
 
     private void drop(ShipKey ship) {
+        indexes.remove(ship);
         stored.remove(ship);
         priorities.remove(ship);
         transients.remove(ship);
@@ -810,8 +917,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         return record.typeId().equals(PowerTypes.CONSUMER)
                 || ThrusterTypes.isActuatorType(record.typeId())
                 || record.typeId().equals(ShieldEmitterTypes.EMITTER)
-                || record.typeId().equals(WeaponTypes.BEAM_MOUNT)
-                || record.typeId().equals(WeaponTypes.SPINAL_MOUNT)
+                || WeaponTypes.isMountType(record.typeId())
                 || record.typeId().equals(AtmosphereTypes.LIFE_SUPPORT)
                 || record.typeId().equals(AtmosphereTypes.DOOR)
                 || record.typeId().equals(AtmosphereTypes.AIRLOCK_CONTROLLER)
@@ -819,13 +925,14 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT)
                 || SensorTypes.tuningOf(record.typeId()).isPresent()
                 || HullCameraTypes.tuningOf(record.typeId()).isPresent()
-                || EwarTypes.tuningOf(record.typeId()).isPresent();
+                || GravityGeneratorTypes.tuningOf(record).isPresent()
+                || EwarTypes.tuningOf(record.typeId()).isPresent()
+                || TractorTypes.isEmitter(record.typeId());
     }
 
     private static PowerPriority defaultPriority(ComponentRecord record) {
         if (ThrusterTypes.isActuatorType(record.typeId())
-                || record.typeId().equals(WeaponTypes.BEAM_MOUNT)
-                || record.typeId().equals(WeaponTypes.SPINAL_MOUNT)
+                || WeaponTypes.isMountType(record.typeId())
                 || record.typeId().equals(PointDefenseTypes.MOUNT)
                 || record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT)) {
             return PowerPriority.HIGH;
@@ -845,6 +952,11 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
             return PowerPriority.NORMAL;
         }
         if (HullCameraTypes.tuningOf(record.typeId()).isPresent()) {
+            return PowerPriority.NORMAL;
+        }
+        if (GravityGeneratorTypes.tuningOf(record).isPresent()) {
+            // A gravity generator (ADR-0079) sheds with the arrays and cameras: losing the deck is a
+            // consequence a crew can fight through, losing the air is not. Engineering can raise it.
             return PowerPriority.NORMAL;
         }
         if (record.typeId().equals(AtmosphereTypes.LIFE_SUPPORT)

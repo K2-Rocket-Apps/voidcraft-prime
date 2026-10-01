@@ -120,3 +120,85 @@ port has to keep resident.
   the server log and is not fed into the committed JSONL evidence `checkWeaponCombatEvidence`
   re-judges on every build, unlike the `APPLIED`/`REJECTED`/disconnect claims. Re-proving live block
   destruction after a future change needs another live run of that script, not just `./gradlew build`.
+
+## Amendment (Issue #279, 2026-09-29) — tickets the physics world counts
+
+The block-residency ticket above keeps a ship's shipyard chunks loaded for Voidcraft's own reads. It
+is one region ticket at the centre chunk, and that is not what Valkyrien Skies' physics counts. The
+live USS Cosco tour found the difference: 1.1 km from where she was built, with a spectator camera
+about 330 m away, she froze in place while the server kept publishing and applying her wrench, and
+`inspect flight` showed her velocity held at 22.8 m/s and her pose unchanged.
+
+What 2.4.11 does, read from its code rather than run:
+
+- `MixinServerLevel.postTick` adds a chunk to the physics world only while the chunk holds a ticket
+  **at its own position** (`DistanceManager.getTickets().containsKey(pos)`) and its ticking future is
+  present, and deletes a known chunk that has gone a hundred ticks without both. A region ticket's
+  propagated level does not count; only the chunk it is registered at does.
+- A ship whose own voxel chunks are not all present is not "fully loaded"
+  (`ShipData.areVoxelsFullyLoaded`), and the engine holds such a ship — and every ship jointed to it
+  — where it is for `shipLoadFreezeSeconds`, renewed while it stays so. Its velocity is kept and forces
+  are still applied; it simply is not integrated. That is the logged symptom exactly.
+- The engine tickets a ship's shipyard chunks one by one (`ChunkManagement`, vanilla `FORCED`) only
+  while a player is within `shipLoadDistance` of the ship's position, and releases them past
+  `shipUnloadDistance` (128 m and 196 m by default). The distance is to the ship's position, her
+  centre of mass: on a 523 m hull a player in her nacelles is already past it.
+- World terrain follows the same per-position rule, and the physics voxel shapes distinguish unloaded
+  chunks from air (`Voxel.definedArea`: "considered air by default, rather than unloaded"; the mod
+  sends an explicit empty update for every all-air section it loads). What the native solver does with
+  a body over unloaded terrain is not visible from the Java side.
+
+**Decision.** `VsShipAdapter.keepPhysicsResident` adds its own timed ticket,
+`voidcraft_ship_physics_residency` (level 32, sixty-tick lifespan), at the chunk's own position:
+
+1. at every shipyard chunk in the ship's active chunk set, always; and
+2. at every world chunk under her world bound, stretched three seconds along her horizontal velocity
+   and padded by one chunk, up to 4,096 chunks, whether she is moving or at rest (see the second
+   amendment below; this first said "while the ship is moving"). A larger footprint is refused with one
+   warning, not truncated.
+
+Each chunk is renewed once every twenty ticks, spread over the period by its position, and at once
+when it is new to the set, so a thousand-chunk footprint costs about fifty renewals a tick.
+`-Dvoidcraft.vs.worldResidency=false` turns the world half off and keeps the shipyard half, so a live
+run can tell the two apart. The arithmetic is `ShipPhysicsResidency` and `ShipPhysicsResidencyTest`;
+what the tickets do inside the engine is a live question, left to a live run.
+
+**Consequences.** A Voidcraft ship keeps simulating in Valkyrien Skies with no player near her, as she
+already did in Voidcraft's own systems; the two no longer disagree about whether she is flying. A
+moving hull loads, and if never generated generates, the terrain under and ahead of her, as a player
+flying her would. Whether the world half is needed at all — whether the native solver freezes a body
+over unloaded terrain — is the one question this amendment could not settle from source, which is why
+it can be switched off.
+
+## Second amendment (Issue #279, 2026-09-29) — the world half holds at rest too
+
+Live run 6 of the USS Cosco tour (at 3cb5136, which carries the tickets above) answered the open
+question the hard way. She flew normally outside the arena's force-loaded chunks: at the port hold's
+midpoint, `inspect flight` showed her body neither static nor asleep and her speed rising from 9.17 to
+9.20 m/s across the step. Emergency Stop then braked her to rest at x ≈ 227.6, 0.0071 m/s. From then
+on, starboard, both yaws (400 ticks each), both pitches, roll, down and forward each moved her 0.00 m
+and 0.00°. At the Yaw Left hold's midpoint the chain was whole: the allocator saturated at T.y =
+1.55 × 10¹¹ N·m, and the physics thread consumed and applied that wrench. But her speed stayed at
+0.0071 m/s across the step and her pose did not change. That is the load-freeze signature. The camera
+was a spectator about 380 m from her centre of mass, with simulation distance 8, so no player ticket
+held those chunks at a ticking level.
+
+The world half above held only while she moved. At rest it lapsed, the chunks under her beam lost
+their last ticking ticket, and the engine stopped integrating her. A hull that is not integrated never
+counts as moving again, so the tickets never came back. The shipyard half was ticketed throughout, so
+the terrain half is what the engine needed. That answers, from a live run and not from source, the
+question the first amendment left open.
+
+**Decision.** The world half is ticketed whenever the ship is in the engine's loaded set, moving or
+not: her world bound padded by one chunk, plus the three-second lookahead along her velocity (nothing,
+at rest). It keeps the same 4,096-chunk cap and warning, and the same spread renewal. A ship that leaves
+the loaded set — deleted, or unloaded — has her last world footprint's tickets removed that tick. So
+does one whose footprint outgrows the cap. The sixty-tick lifespan is the backstop. The motion
+threshold is gone. `-Dvoidcraft.vs.worldResidency=false` still turns the world half off, for a live A/B.
+
+**Consequences.** Every loaded Voidcraft ship keeps the terrain under her ticking. The Cosco at rest
+holds about 650 chunks (her 266 × 523 m bound, padded), and small hulls hold nine. That is vanilla
+chunk ticking the server pays for as long as she is loaded, the same kind of cost as the scenario's
+force-loaded arena. The in-process fake adapter has no physics world, so nothing in-process can
+reproduce the freeze. `ShipPhysicsResidencyTest` holds only the arithmetic: a hull at rest keeps the
+whole padded footprint under her. The engine's side needs the live re-run.

@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeReadoutPacket;
@@ -12,10 +13,12 @@ import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.bridge.DamageControlStationProjection;
 import dev.voidcraft.contract.bridge.EngineeringStationProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
+import dev.voidcraft.contract.bridge.NavTargetProjection;
 import dev.voidcraft.contract.bridge.PowerNetworkDetailProjection;
 import dev.voidcraft.contract.bridge.ReactorNodeProjection;
 import dev.voidcraft.contract.bridge.ScienceStationProjection;
 import dev.voidcraft.contract.bridge.TacticalStationProjection;
+import dev.voidcraft.contract.bridge.TowState;
 import dev.voidcraft.contract.helm.ControlAuthorityProjection;
 import dev.voidcraft.contract.helm.KinematicsProjection;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
@@ -156,6 +159,44 @@ class BridgeReadoutPacketTest {
     }
 
     @Test
+    @DisplayName("Issue #283: the seat's Helm target crosses the wire whether it is resolved, lost or unset")
+    void helmTargetRoundTrips() {
+        for (Optional<NavTargetProjection> target : List.of(Optional.<NavTargetProjection>empty(),
+                Optional.of(new NavTargetProjection(7L, 840)),
+                Optional.of(new NavTargetProjection(12L, NavTargetProjection.UNRESOLVED)))) {
+            HelmStationProjection widest = widestHelm();
+            HelmStationProjection helm = new HelmStationProjection(true, widest.kinematics(), widest.authority(),
+                    widest.degradedActuators(), target);
+            BridgeReadoutProjection readout = new BridgeReadoutProjection(
+                    true, 3L, new BridgeAlertProjection(true, AlertLevel.NOMINAL, List.of()),
+                    helm, EngineeringStationProjection.omitted(),
+                    List.of(), 0, ControlLeaseProjection.omitted(),
+                    TacticalStationProjection.omitted(), ScienceStationProjection.omitted(),
+                    DamageControlStationProjection.omitted());
+            assertEquals(target, roundTrip(readout).helm().navTarget());
+        }
+    }
+
+    @Test
+    @DisplayName("Issue #276: the hull's tow state crosses the wire in every state; an omitted Helm carries none")
+    void towStateRoundTrips() {
+        HelmStationProjection widest = widestHelm();
+        for (TowState tow : TowState.values()) {
+            HelmStationProjection helm = widest.with(widest.navTarget(), tow);
+            BridgeReadoutProjection readout = new BridgeReadoutProjection(
+                    true, 3L, new BridgeAlertProjection(true, AlertLevel.NOMINAL, List.of()),
+                    helm, EngineeringStationProjection.omitted(),
+                    List.of(), 0, ControlLeaseProjection.omitted(),
+                    TacticalStationProjection.omitted(), ScienceStationProjection.omitted(),
+                    DamageControlStationProjection.omitted());
+            assertEquals(tow, roundTrip(readout).helm().tow());
+        }
+        assertThrows(IllegalArgumentException.class, () -> new HelmStationProjection(false, Optional.empty(),
+                ControlAuthorityProjection.omitted(), List.of(), Optional.empty(), TowState.HELD),
+                "an omitted Helm projection carries no tow state");
+    }
+
+    @Test
     @DisplayName("an omitted member survives as an omitted member, never as a blanked one")
     void omittedMembersStayOmitted() {
         BridgeReadoutProjection readout = new BridgeReadoutProjection(
@@ -174,6 +215,20 @@ class BridgeReadoutPacketTest {
         assertFalse(decoded.tactical().present());
         assertFalse(decoded.science().present());
         assertFalse(decoded.damageControl().present());
+    }
+
+    @Test
+    @DisplayName("a readout or a removal with bytes left over is refused, not half-read")
+    void trailingBytesAreRefused() {
+        FriendlyByteBuf readout = new FriendlyByteBuf(Unpooled.buffer());
+        BridgeReadoutPacket.write(readout, BridgeReadoutPacket.Payload.readout(884_211L, maximumReadout()));
+        readout.writeByte(0);
+        assertThrows(IllegalArgumentException.class, () -> BridgeReadoutPacket.read(readout));
+
+        FriendlyByteBuf clear = new FriendlyByteBuf(Unpooled.buffer());
+        BridgeReadoutPacket.write(clear, BridgeReadoutPacket.Payload.clear(77L));
+        clear.writeByte(1);
+        assertThrows(IllegalArgumentException.class, () -> BridgeReadoutPacket.read(clear));
     }
 
     @Test
@@ -331,7 +386,8 @@ class BridgeReadoutPacketTest {
                 8,
                 new AssistFlags(true, true, true),
                 true);
-        return new HelmStationProjection(true, Optional.of(kinematics), authority, degraded);
+        return new HelmStationProjection(true, Optional.of(kinematics), authority, degraded,
+                Optional.of(new NavTargetProjection(Long.MAX_VALUE, Integer.MAX_VALUE)), TowState.TOWING_AND_HELD);
     }
 
     private static EngineeringStationProjection widestEngineering() {

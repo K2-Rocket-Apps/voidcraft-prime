@@ -67,4 +67,33 @@ public record ShieldCardLayout(int rosetteRadius, int rowHeight) {
     public int planHeight() {
         return rosetteRadius == 0 ? 0 : 2 * rosetteRadius + PLAN_MARGIN;
     }
+
+    /** The least gap between the dorsal and ventral labels when they share a row. */
+    public static final int LABEL_GAP = 6;
+
+    /**
+     * Where the plan's dorsal and ventral labels go.
+     *
+     * @param dorsalX the dorsal label's left edge
+     * @param ventralX the ventral label's left edge
+     * @param ventralRow 0 when the ventral label shares the dorsal's row, 1 when it goes under it
+     */
+    public record Labels(int dorsalX, int ventralX, int ventralRow) {
+    }
+
+    /**
+     * Places the plan's dorsal and ventral labels: dorsal at the card's left edge, ventral at its right,
+     * the ventral one a row lower only if the card is too narrow for both side by side.
+     *
+     * @param left the card's inner left edge
+     * @param width its inner width
+     * @param dorsalWidth the dorsal label's width, 0 when there is none
+     * @param ventralWidth the ventral label's width, 0 when there is none
+     * @return where they go
+     */
+    public static Labels labels(int left, int width, int dorsalWidth, int ventralWidth) {
+        int ventralX = left + Math.max(0, width - ventralWidth);
+        boolean share = dorsalWidth == 0 || ventralWidth == 0 || dorsalWidth + LABEL_GAP + ventralWidth <= width;
+        return new Labels(left, ventralX, share ? 0 : 1);
+    }
 }

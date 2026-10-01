@@ -2,11 +2,14 @@ package dev.voidcraft.domain.power;
 
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.DiscoveredComponent;
+import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.power.PowerBlockRatings;
 import dev.voidcraft.model.power.PowerRating;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.topology.InvalidationTopic;
@@ -55,16 +58,20 @@ public final class PowerDiscoveryRules {
      * literal, so a future tuning change that raises the threshold fails loudly instead of
      * silently downgrading every placed reactor core.
      */
-    public static final int DEFAULT_REACTOR_CAPACITY = 1024;
+    public static final int DEFAULT_REACTOR_CAPACITY = PowerBlockRatings.reactorCoreWatts(ComponentGrade.STANDARD);
 
     /** Declared storage a freshly placed storage block starts with, in watt-ticks. */
-    public static final int DEFAULT_STORAGE_CAPACITY = 32;
+    public static final int DEFAULT_STORAGE_CAPACITY = PowerBlockRatings.storageWattTicks(ComponentGrade.STANDARD);
 
     /** Declared demand a freshly placed consumer starts with, in watts. */
     public static final int DEFAULT_CONSUMER_DEMAND = 8;
 
-    /** Structural hit points every freshly placed power block starts with. */
-    public static final ComponentHealth DEFAULT_HEALTH = new ComponentHealth(100, 100);
+    /**
+     * Structural hit points every freshly placed standard power block starts with; a light or
+     * capital reactor core or storage block starts at its class's
+     * {@link ComponentGrade#freshHealth()}.
+     */
+    public static final ComponentHealth DEFAULT_HEALTH = ComponentGrade.STANDARD.freshHealth();
 
     private static final ModelVector DEFAULT_FORWARD = new ModelVector(0, 1, 0);
     private static final Set<InvalidationTopic> TOPICS = Set.of(InvalidationTopic.POWER_TOPOLOGY);
@@ -84,13 +91,30 @@ public final class PowerDiscoveryRules {
         register(catalog, PowerTypes.BREAKER_BLOCK, PowerTypes.BREAKER, 0);
         register(catalog, PowerTypes.GENERATOR_BLOCK, PowerTypes.GENERATOR,
                 DEFAULT_GENERATION_CAPACITY);
-        register(catalog, PowerTypes.STORAGE_BLOCK, PowerTypes.STORAGE, DEFAULT_STORAGE_CAPACITY);
+        // Storage in every class (Issue #271): 16, 32 or 1,024 watt-ticks.
+        GradedBlocks.register(catalog, PowerTypes.STORAGE_BLOCK, PowerTypes.GRADED_BLOCK_GRADES,
+                PowerTypes.STORAGE, TOPICS,
+                (sample, grade) -> discovered(sample, PowerTypes.STORAGE,
+                        PowerBlockRatings.storageWattTicks(grade), DEFAULT_LINK_CAPACITY, grade));
         register(catalog, PowerTypes.CONSUMER_BLOCK, PowerTypes.CONSUMER, DEFAULT_CONSUMER_DEMAND);
         // Same component type as GENERATOR_BLOCK, a higher declared capacity — the reactor core
         // is a large generator, not a sixth power node role. See ADR-0017 D1 and the javadoc on
-        // DEFAULT_REACTOR_CAPACITY.
-        register(catalog, PowerTypes.REACTOR_CORE_BLOCK, PowerTypes.GENERATOR,
-                DEFAULT_REACTOR_CAPACITY);
+        // DEFAULT_REACTOR_CAPACITY. Issue #271 builds it in three classes, 384, 1,024 and 4,096 W,
+        // and a light or capital core runs its class's own reactor profile.
+        GradedBlocks.register(catalog, PowerTypes.REACTOR_CORE_BLOCK, PowerTypes.GRADED_BLOCK_GRADES,
+                PowerTypes.GENERATOR, TOPICS,
+                (sample, grade) -> discovered(sample, PowerTypes.GENERATOR,
+                        PowerBlockRatings.reactorCoreWatts(grade), DEFAULT_LINK_CAPACITY, grade));
+    }
+
+    /**
+     * Whether a block id is a reactor core of any class.
+     *
+     * @param block the block id
+     * @return true for {@code reactor_core}, {@code reactor_core_light} and {@code reactor_core_capital}
+     */
+    public static boolean isReactorCoreBlock(BlockTypeId block) {
+        return GradedBlocks.isVariantOf(block, PowerTypes.REACTOR_CORE_BLOCK, PowerTypes.GRADED_BLOCK_GRADES);
     }
 
     /**
@@ -121,6 +145,21 @@ public final class PowerDiscoveryRules {
                 ComponentOperatingState.OPERATIONAL,
                 Optional.of(new PowerLinkExtension(
                         type, declaredCapacity, DEFAULT_LINK_CAPACITY, true)))));
+    }
+
+    private static Optional<DiscoveredComponent> discovered(
+            dev.voidcraft.model.block.BlockSample sample,
+            ComponentTypeId type,
+            int declaredCapacity,
+            int linkCapacity,
+            ComponentGrade grade) {
+        return Optional.of(new DiscoveredComponent(
+                type,
+                new ComponentPlacement(sample.cell(), DEFAULT_FORWARD),
+                grade.freshHealth(),
+                ComponentOperatingState.OPERATIONAL,
+                Optional.of(new PowerLinkExtension(type, declaredCapacity, linkCapacity, true)),
+                grade));
     }
 
     private static void register(

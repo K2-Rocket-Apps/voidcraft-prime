@@ -97,6 +97,24 @@ always matches a line beside it, and a crowded sky is not buried in names.
 **Width.** Each line is cut to 300 scaled pixels with an ellipsis. Beside the plot, that makes the panel
 418 pixels wide, which fits a 1280×720 window at GUI scale 3.
 
+**The corner HUD is compact by default** ([ADR-0094](decisions/0094-a-compact-combat-hud.md)). Everything above
+is the Tactical console's plot view, which always draws in full. Over the bridge, where the crew have to see
+past it, the HUD draws less:
+
+- **Density.** The **Combat HUD** key (H by default, rebindable in Controls) cycles three settings, and the
+  game says which one it chose:
+  - **COMPACT** (the default): the plot, and one line for each of the first four contacts in legend order,
+    `#1 HOSTILE  rng 3/16  no lock`, then `+N more`. There are no fact lines, no text-alternative line and no
+    page line, and the point-defense readout is left to the Tactical console. Only the four listed contacts
+    are labelled on the plot.
+  - **FULL**: the whole legend described above, paged.
+  - **OFF**: no contact picture. Alerts still show.
+- **Scale.** Above GUI scale 2, the HUD, the alert panel and the shield-impact line are drawn at the size
+  they have at GUI scale 2. At GUI scale 4 they take a quarter of the area.
+- **Chat.** A scenario records an alert being raised or cleared in its own record (`scenario status`) and in
+  the server log, not in the player's chat. The alert panel already shows it, and the chat was burying the
+  view with one line a second.
+
 **When the HUD shows nothing.** The corner HUD draws no plot for a *vacant* report: no contact, no
 scan, no solution, no lock, no interference and no point-defense readout
 (`ScienceHudPresentation.vacant`).
@@ -112,15 +130,18 @@ scan, no solution, no lock, no interference and no point-defense readout
 
 ## The Tactical console's plot view
 
-The Tactical console has a **Plot** button on its designation row. It swaps the section boxes for the
-same plot (`TacticalPlotView`, drawing the same `ContactPlotPanel` from the same report and lock
+The Tactical console's view selector on its designation row steps Sections → Plot → Banks → Tractor
+([ADR-0071](decisions/0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md),
+[ADR-0073](decisions/0073-tractor-beam-presentation.md) D6); on **Plot** it swaps
+the section boxes for the same plot (`TacticalPlotView`, drawing the same `ContactPlotPanel` from the same report and lock
 tracker), over `TacticalConsolePanel.plotRegion()`.
 
 - **Covers every section.** The view is opaque, so no section shows through.
 - **Keeps the controls.** The title, the alert band, the designation buttons and the command bar stay
   where they are and keep working. The plot's content ends above every one of them.
 - **Buttons.** The shield overcharge buttons sit in a section the view covers, so they are hidden while
-  it is open. **Sections** closes the view. **Page** turns the legend like the key does, and appears
+  it is open. The selector, reading **Banks**, moves on to the Banks page, and from there
+  **Sections** goes back. **Page** turns the legend like the key does, and appears
   only when the legend has more than one page.
 - **Nothing sent.** Opening the view or paging it sends nothing to the server.
 - **Empty report.** Unlike the HUD, the view draws a vacant report as an empty sky reading

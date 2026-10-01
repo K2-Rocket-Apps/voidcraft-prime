@@ -262,6 +262,8 @@ public final class BridgeReadoutCoordinator {
     private static boolean sameHelm(HelmStationProjection previous, HelmStationProjection next) {
         return previous.present() == next.present()
                 && previous.degradedActuators().equals(next.degradedActuators())
+                && previous.navTarget().equals(next.navTarget())
+                && previous.tow() == next.tow()
                 && sameKinematics(previous.kinematics(), next.kinematics())
                 && sameAuthority(previous.authority(), next.authority());
     }

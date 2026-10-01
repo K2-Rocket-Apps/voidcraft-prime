@@ -24,6 +24,7 @@ import dev.voidcraft.model.atmosphere.DecompressionEntitySnapshot;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.BlockSection;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.block.CommittedPlan;
 import dev.voidcraft.model.block.ShipStructureChange;
@@ -114,6 +115,7 @@ import org.joml.Matrix3dc;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBdc;
 import org.joml.primitives.AABBic;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -121,6 +123,7 @@ import org.valkyrienskies.core.api.event.RegisteredListener;
 import org.valkyrienskies.core.api.ships.LoadedServerShip;
 import org.valkyrienskies.core.api.ships.PhysShip;
 import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.core.api.ships.properties.IShipActiveChunksSet;
 import org.valkyrienskies.core.api.world.PhysLevel;
 import org.valkyrienskies.core.api.world.ServerShipWorld;
 import org.valkyrienskies.mod.api.ValkyrienSkies;
@@ -219,6 +222,25 @@ public final class VsShipAdapter {
             "voidcraft_ship_block_residency",
             Comparator.comparingLong(ChunkPos::toLong),
             BLOCK_RESIDENCY_TICKET_LIFESPAN_TICKS);
+
+    /**
+     * Issue #279: one ticket at each chunk Valkyrien Skies' physics has to hold for a ship to keep moving,
+     * at the chunk's own position, which is the only kind the engine counts ({@link ShipPhysicsResidency}).
+     * Timed like {@link #BLOCK_RESIDENCY_TICKET}, and for the same reason: renewed while needed, it simply
+     * lapses after, with no release path to forget and nothing written to the saved forced-chunk state.
+     */
+    private static final TicketType<ChunkPos> PHYSICS_RESIDENCY_TICKET = TicketType.create(
+            "voidcraft_ship_physics_residency",
+            Comparator.comparingLong(ChunkPos::toLong),
+            ShipPhysicsResidency.TICKET_LIFESPAN_TICKS);
+
+    /**
+     * {@code -Dvoidcraft.vs.worldResidency=false} stops the world half of {@link ShipPhysicsResidency} (the
+     * terrain under a hull and ahead of it) while keeping the shipyard half, so a live run can tell the two
+     * apart.
+     */
+    private static final boolean WORLD_RESIDENCY =
+            !"false".equalsIgnoreCase(System.getProperty("voidcraft.vs.worldResidency", "true"));
 
     /**
      * How long a ship may sit in {@code RECONCILING} before Issue #8's non-goal applies: "do not
@@ -539,49 +561,63 @@ public final class VsShipAdapter {
      * candidate must also pass the membership rule the station proximity check already applies:
      * the player, converted into that ship's own model space, lies within its voxel bound inflated
      * by {@link #ABOARD_MARGIN_METRES}. A player the rule rejects for every candidate is aboard
-     * nothing.
+     * nothing. Of several world-volume candidates that pass, the one with the smallest voxel bound
+     * is the answer, as it is on the client: an Endeavour beside the USS Cosco stands inside the
+     * Cosco's bound, and a player on the Endeavour's deck is aboard the Endeavour.
      *
      * @param player the player
      * @return the ship's key, empty when the player is aboard no active ship
      */
     public Optional<ShipKey> shipCarrying(ServerPlayer player) {
         Objects.requireNonNull(player, "player");
-        List<Ship> candidates = new ArrayList<>(3);
-        Ship mounted = ValkyrienSkies.api().getShipMountedTo(player);
-        if (mounted != null) {
-            candidates.add(mounted);
+        WorldPoint position = new WorldPoint(player.getX(), player.getY(), player.getZ());
+        for (Ship certain : new Ship[] {ValkyrienSkies.api().getShipMountedTo(player),
+                ValkyrienSkies.getShipManagingEntity(player)}) {
+            if (certain != null && aboardVolume(certain, position) >= 0.0) {
+                return Optional.of(byEngineId.get(certain.getId()).handle().ship());
+            }
         }
-        Ship managing = ValkyrienSkies.getShipManagingEntity(player);
-        if (managing != null) {
-            candidates.add(managing);
-        }
+        Ship tightest = null;
+        double smallest = Double.POSITIVE_INFINITY;
         for (Ship intersecting : ValkyrienSkies.getShipsIntersecting(
                 player.level(), player.getX(), player.getY(), player.getZ())) {
-            candidates.add(intersecting);
-        }
-        WorldPoint position = new WorldPoint(player.getX(), player.getY(), player.getZ());
-        for (Ship candidate : candidates) {
-            VsShipRecord record = byEngineId.get(candidate.getId());
-            if (record == null || record.state() != ShipLifecycleState.ACTIVE) {
-                continue;
-            }
-            AABBic voxels = candidate.getShipAABB();
-            ShipResult<ShipFrame> frame =
-                    VsConversions.frameOf(record.handle(), record.dimension(), candidate.getTransform());
-            if (voxels == null || !frame.isAvailable()) {
-                continue;
-            }
-            ModelPoint inModel = frame.orElseThrow().toModel(position);
-            if (inModel.x() >= voxels.minX() - ABOARD_MARGIN_METRES
-                    && inModel.x() <= voxels.maxX() + 1 + ABOARD_MARGIN_METRES
-                    && inModel.y() >= voxels.minY() - ABOARD_MARGIN_METRES
-                    && inModel.y() <= voxels.maxY() + 1 + ABOARD_MARGIN_METRES
-                    && inModel.z() >= voxels.minZ() - ABOARD_MARGIN_METRES
-                    && inModel.z() <= voxels.maxZ() + 1 + ABOARD_MARGIN_METRES) {
-                return Optional.of(record.handle().ship());
+            double volume = aboardVolume(intersecting, position);
+            if (volume >= 0.0 && volume < smallest) {
+                smallest = volume;
+                tightest = intersecting;
             }
         }
-        return Optional.empty();
+        return tightest == null ? Optional.empty() : Optional.of(byEngineId.get(tightest.getId()).handle().ship());
+    }
+
+    /**
+     * The membership rule {@link #shipCarrying} applies to one candidate.
+     *
+     * @return the candidate's voxel volume when the point is aboard it, or {@code -1} when it is not an
+     *     active ship this adapter tracks or the point lies outside its grown voxel bound
+     */
+    private double aboardVolume(Ship candidate, WorldPoint position) {
+        VsShipRecord record = byEngineId.get(candidate.getId());
+        if (record == null || record.state() != ShipLifecycleState.ACTIVE) {
+            return -1.0;
+        }
+        AABBic voxels = candidate.getShipAABB();
+        ShipResult<ShipFrame> frame =
+                VsConversions.frameOf(record.handle(), record.dimension(), candidate.getTransform());
+        if (voxels == null || !frame.isAvailable()) {
+            return -1.0;
+        }
+        ModelPoint inModel = frame.orElseThrow().toModel(position);
+        if (inModel.x() >= voxels.minX() - ABOARD_MARGIN_METRES
+                && inModel.x() <= voxels.maxX() + 1 + ABOARD_MARGIN_METRES
+                && inModel.y() >= voxels.minY() - ABOARD_MARGIN_METRES
+                && inModel.y() <= voxels.maxY() + 1 + ABOARD_MARGIN_METRES
+                && inModel.z() >= voxels.minZ() - ABOARD_MARGIN_METRES
+                && inModel.z() <= voxels.maxZ() + 1 + ABOARD_MARGIN_METRES) {
+            return (double) (voxels.maxX() - voxels.minX() + 1) * (voxels.maxY() - voxels.minY() + 1)
+                    * (voxels.maxZ() - voxels.minZ() + 1);
+        }
+        return -1.0;
     }
 
     /**
@@ -714,6 +750,8 @@ public final class VsShipAdapter {
             record.markSeen();
             record.dimension(dimensionKeyOf(ship.getChunkClaimDimension()));
             keepBlockRegionResident(ship, record.dimension());
+            keepPhysicsResident(ship, record);
+            disableCapitalAerodynamics(ship, record);
 
             ShipResult<ShipFrame> frame =
                     VsConversions.frameOf(record.handle(), record.dimension(), ship.getTransform());
@@ -726,6 +764,9 @@ public final class VsShipAdapter {
         }
 
         for (VsShipRecord record : List.copyOf(byEngineId.values())) {
+            if (!record.seenThisReconciliation()) {
+                releaseWorldResidency(record);
+            }
             if (!record.seenThisReconciliation() && record.state() == ShipLifecycleState.ACTIVE) {
                 publish(record.transitionTo(
                         ShipLifecycleState.QUIESCING, LifecycleReason.ABSENT_FROM_LOADED_SET, tick));
@@ -739,6 +780,24 @@ public final class VsShipAdapter {
         }
 
         republishPhysicsViews(shipWorld);
+    }
+
+    /**
+     * ADR-0082: once a ship's voxel bound reaches the capital size, turns its Valkyrien Skies drag
+     * controller off, whose per-physics-step walk over the hull's blocks a capital hull cannot
+     * afford. Checked each reconciliation until done, so a hull that streams in is caught as its
+     * bound grows; one bound read per ship per tick until then, nothing after.
+     */
+    private void disableCapitalAerodynamics(LoadedServerShip ship, VsShipRecord record) {
+        if (record.aerodynamicsDisabled() || !VsCapitalAerodynamics.applies(ship.getShipAABB())) {
+            return;
+        }
+        VsCapitalAerodynamics.disable(ship.getDragController());
+        record.markAerodynamicsDisabled();
+        AABBic voxels = ship.getShipAABB();
+        LOGGER.info("ADR-0082: Valkyrien Skies aerodynamics off for {} (engine ship {}), a capital hull"
+                + " of {} x {} x {} voxels", record.key(), record.engineId(), voxels.maxX() - voxels.minX(),
+                voxels.maxY() - voxels.minY(), voxels.maxZ() - voxels.minZ());
     }
 
     /**
@@ -770,6 +829,89 @@ public final class VsShipAdapter {
                 chunkTicketFootprintFor(voxels, BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN);
         level.getChunkSource().addRegionTicket(
                 BLOCK_RESIDENCY_TICKET, footprint.centre(), footprint.radius(), footprint.centre());
+    }
+
+    /**
+     * Keeps what the engine's physics needs of a ship loaded whatever the players are doing
+     * ({@link ShipPhysicsResidency}): a ticket at every shipyard chunk her blocks are in, and at every world
+     * chunk under her world bound and just ahead of her along her velocity, whether she is moving or at
+     * rest. Renewals are spread over {@link ShipPhysicsResidency#RENEW_PERIOD_TICKS}; a chunk new to either
+     * set is ticketed at once.
+     *
+     * <p>The world half once held only while she moved. Live run 6 of the Cosco tour showed what that
+     * cost: she flew normally out past the arena's force-loaded chunks, braked to rest (0.0071 m/s), the
+     * world half dropped, and from then on every maneuver's wrench was applied to a body the engine no
+     * longer integrated, with her velocity kept and her pose frozen. At rest she never counted as moving
+     * again, so the tickets that would have freed her never came back.
+     */
+    private void keepPhysicsResident(LoadedServerShip ship, VsShipRecord record) {
+        ServerLevel level = levelOf(record.dimension());
+        if (level == null) {
+            return;
+        }
+        long now = tick.tick();
+        IShipActiveChunksSet active = ship.getActiveChunksSet();
+        boolean changed = active.getSize() != record.activeChunkCount();
+        record.activeChunkCount(active.getSize());
+        active.forEach((chunkX, chunkZ) -> {
+            if (changed || ShipPhysicsResidency.renewsOn(chunkX, chunkZ, now)) {
+                ticketPhysics(level, chunkX, chunkZ);
+            }
+        });
+        if (!WORLD_RESIDENCY) {
+            return;
+        }
+        Vector3dc velocity = ship.getVelocity();
+        AABBdc bound = ship.getWorldAABB();
+        ShipPhysicsResidency.ChunkRect footprint = ShipPhysicsResidency.worldFootprint(
+                bound.minX(), bound.minZ(), bound.maxX(), bound.maxZ(), velocity.x(), velocity.z());
+        if (footprint.count() > ShipPhysicsResidency.MAX_WORLD_CHUNKS) {
+            if (record.worldFootprint() != null || !record.worldFootprintRefused()) {
+                LOGGER.warn("Issue #279: {} spans {} world chunks, more than the {} its physics residency"
+                        + " tickets; the terrain around it is left to the engine", record.key(), footprint.count(),
+                        ShipPhysicsResidency.MAX_WORLD_CHUNKS);
+                record.markWorldFootprintRefused();
+            }
+            releaseWorldResidency(record);
+            return;
+        }
+        ShipPhysicsResidency.ChunkRect last = record.worldFootprint();
+        for (int chunkX = footprint.minX(); chunkX <= footprint.maxX(); chunkX++) {
+            for (int chunkZ = footprint.minZ(); chunkZ <= footprint.maxZ(); chunkZ++) {
+                if (last == null || !last.contains(chunkX, chunkZ)
+                        || ShipPhysicsResidency.renewsOn(chunkX, chunkZ, now)) {
+                    ticketPhysics(level, chunkX, chunkZ);
+                }
+            }
+        }
+        record.worldFootprint(footprint);
+    }
+
+    /**
+     * Gives back the world chunks a ship's physics residency last ticketed: when she leaves the loaded set
+     * (deleted, or unloaded), or when her footprint outgrows the cap. The tickets would lapse on their own
+     * within {@link ShipPhysicsResidency#TICKET_LIFESPAN_TICKS}; this returns them at once, so a deleted
+     * hull does not keep a patch of terrain ticking behind her.
+     */
+    private void releaseWorldResidency(VsShipRecord record) {
+        ShipPhysicsResidency.ChunkRect last = record.worldFootprint();
+        record.worldFootprint(null);
+        ServerLevel level = last == null || record.dimension() == null ? null : levelOf(record.dimension());
+        if (level == null) {
+            return;
+        }
+        for (int chunkX = last.minX(); chunkX <= last.maxX(); chunkX++) {
+            for (int chunkZ = last.minZ(); chunkZ <= last.maxZ(); chunkZ++) {
+                ChunkPos pos = new ChunkPos(chunkX, chunkZ);
+                level.getChunkSource().removeRegionTicket(PHYSICS_RESIDENCY_TICKET, pos, 1, pos);
+            }
+        }
+    }
+
+    /** A ticking ticket at one chunk's own position (level 32: the engine reads only ticking chunks). */
+    private static void ticketPhysics(ServerLevel level, int chunkX, int chunkZ) {
+        ChunkPos pos = new ChunkPos(chunkX, chunkZ);
+        level.getChunkSource().addRegionTicket(PHYSICS_RESIDENCY_TICKET, pos, 1, pos);
     }
 
     /**
@@ -2016,6 +2158,71 @@ public final class VsShipAdapter {
                 }
             }
             return ShipResult.of(List.copyOf(samples));
+        }
+
+        @Override
+        public boolean supportsSectionReads() {
+            return true;
+        }
+
+        @Override
+        public ShipResult<BlockSection> readSection(ShipHandle handle, int sectionX, int sectionY, int sectionZ) {
+            Optional<ShipFault> refusal = blockReadRefusalFor(handle);
+            if (refusal.isPresent()) {
+                return ShipResult.unavailable(refusal.get());
+            }
+            VsShipRecord record = byKey.get(handle.ship());
+            ServerLevel level = levelOf(record.dimension());
+            if (level == null) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
+            }
+            BlockCell min = new BlockCell(sectionX * BlockSection.EDGE, sectionY * BlockSection.EDGE,
+                    sectionZ * BlockSection.EDGE);
+            // The same residency rule sampleRegion applies, answered once for the whole section: a
+            // shipyard chunk is either loaded or not, and an unloaded one is refused, never guessed.
+            LevelChunk chunk = level.getChunkSource().getChunkNow(sectionX, sectionZ);
+            if (chunk == null) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
+            }
+            int index = sectionY - level.getMinSection();
+            LevelChunkSection[] sections = chunk.getSections();
+            // Outside the dimension's build height nothing can be placed, which sampleRegion reads as
+            // air cell by cell; so does this, all at once.
+            if (index < 0 || index >= sections.length || sections[index] == null
+                    || sections[index].hasOnlyAir()) {
+                return ShipResult.of(BlockSection.empty(min));
+            }
+            LevelChunkSection section = sections[index];
+            java.util.IdentityHashMap<BlockState, Short> seen = new java.util.IdentityHashMap<>();
+            List<BlockSection.Entry> palette = new ArrayList<>();
+            short[] indices = new short[BlockSection.CELLS];
+            for (int dx = 0; dx < BlockSection.EDGE; dx++) {
+                for (int dy = 0; dy < BlockSection.EDGE; dy++) {
+                    for (int dz = 0; dz < BlockSection.EDGE; dz++) {
+                        // LevelChunkSection takes coordinates within the section, which is exactly
+                        // what dx, dy, dz are: the shipyard grid is the ship's model grid.
+                        BlockState state = section.getBlockState(dx, dy, dz);
+                        Short known = seen.get(state);
+                        if (known == null) {
+                            known = (short) palette.size();
+                            seen.put(state, known);
+                            palette.add(entryOf(state));
+                        }
+                        indices[BlockSection.index(dx, dy, dz)] = known;
+                    }
+                }
+            }
+            return ShipResult.of(BlockSection.of(min, palette, indices));
+        }
+
+        /** What {@link #sampleAt} would answer for a state, less the cell. */
+        private BlockSection.Entry entryOf(BlockState state) {
+            if (state.isAir()) {
+                return BlockSection.Entry.AIR;
+            }
+            ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+            return new BlockSection.Entry(new BlockTypeId(id.getNamespace(), id.getPath()), true,
+                    VsBlockFacings.facingOf(state));
         }
 
         @Override

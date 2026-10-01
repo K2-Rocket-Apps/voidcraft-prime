@@ -8,6 +8,14 @@ public sealed interface StepOutcome {
     /** Not yet: poll again next tick. */
     StepOutcome CONTINUE = new Continue();
 
+    /**
+     * Not yet, but the step moved forward this tick: poll again next tick, and start its watchdog
+     * over. A long build that is still committing sections or still being discovered is not a hung
+     * one; its {@link ScenarioStep#timeoutTicks()} then bounds how long it may go <em>without</em>
+     * progress rather than how long it may take.
+     */
+    StepOutcome PROGRESS = new Progress();
+
     /** Finished: go on to the next step, this tick if the budget allows. */
     StepOutcome DONE = new Done();
 
@@ -33,6 +41,10 @@ public sealed interface StepOutcome {
 
     /** See {@link #CONTINUE}. */
     record Continue() implements StepOutcome {
+    }
+
+    /** See {@link #PROGRESS}. */
+    record Progress() implements StepOutcome {
     }
 
     /** See {@link #DONE}. */

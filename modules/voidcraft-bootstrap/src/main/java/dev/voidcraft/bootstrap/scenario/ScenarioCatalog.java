@@ -6,7 +6,7 @@ public final class ScenarioCatalog {
     private ScenarioCatalog() {
     }
 
-    /** @return a registry holding the built-in scenarios */
+    /** @return a registry holding the built-in scenarios that need nothing but the production systems */
     public static ScenarioRegistry builtIn() {
         return new ScenarioRegistry()
                 .register(new DogfightScenario())
@@ -14,6 +14,19 @@ public final class ScenarioCatalog {
                 .register(new DamageControlScenario())
                 .register(new ShieldStressScenario())
                 .register(new SandboxScenario())
-                .register(new FleetScenario());
+                .register(new FleetScenario())
+                .register(new ScaleProbeScenario())
+                .register(new TowScenario());
+    }
+
+    /**
+     * Every built-in scenario, the hangar carrier (ADR-0076) and the capture (ADR-0081) included.
+     *
+     * @param hangars the server's hangar service, which {@code scenario hangar} and {@code scenario capture}
+     *     register their bays with
+     * @return a registry holding them
+     */
+    public static ScenarioRegistry builtIn(HangarService hangars) {
+        return builtIn().register(new HangarScenario(hangars)).register(new CaptureScenario(hangars));
     }
 }

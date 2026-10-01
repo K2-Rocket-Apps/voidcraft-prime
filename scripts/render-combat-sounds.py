@@ -62,12 +62,39 @@ combat-audio gate (it reads each file's Ogg granule position), so change them to
                                  typical sample-to-sample step and the codec error at the edges
                                  matches the middle, so no click. Steady, but not flat: the
                                  wobble and the noise itself move 100 ms RMS by about 2 dB.
+  tractor_engage      <= 0.80 s  a tractor beam latching on (ADR-0072). A rising charge (a tone
+                                 with its 2nd/3rd harmonics climbing 140 Hz to 620 Hz over 0.3 s
+                                 under a swelling 1.5-5 kHz shimmer that flutters at 9 Hz), then
+                                 the clamp at 0.3 s: a click, a 95-to-60 Hz thunk, a 1.3/2.0 kHz
+                                 ping, and a held fifth (311 + 466 Hz, slow vibrato) that decays.
+                                 Tonal and rising, so it is nothing like a discharge or a hit.
+  tractor_loop         = 2.000 s exactly 88200 samples and seamless, built like thruster_loop:
+                                 every component has a whole number of cycles in 2 s. An 80 Hz
+                                 electric hum (with 160/240/400 Hz and a 81.5 Hz beating partner),
+                                 a periodic 1.5-5 kHz shimmer synthesised in the frequency domain,
+                                 and a 4 Hz throb plus a 6 Hz shimmer tremolo. Higher and more
+                                 tonal than the engine roar (centroid well above it), level held
+                                 constant at about -14 dBFS RMS. Its shimmer makes every step
+                                 larger than the engine's, so --verify's seam ratio reads ~1.5;
+                                 measured on the decoded Ogg, the wrap step is an ordinary step
+                                 (86th percentile of the loop's own steps, half its 99th).
+  tractor_break       <= 1.00 s  the beam snapping. A 3 ms crack, a descending whine (1.4 kHz down
+                                 to 160 Hz, with decaying FM), a sagging 220-to-110 Hz twang with a
+                                 detuned partner, a band-passed noise whoosh falling 4 kHz to 500
+                                 Hz, and a few crackle pops. The hum's 80 Hz fundamental decays
+                                 out underneath, so a break reads as the loop being cut.
+
+  phaser_fire         <= 0.70 s  a phaser array's discharge (Issue #272): a sustained, warbling beam
+                                 (a 620 Hz carrier with 2nd/3rd partials, FM at 38 Hz, a 23 Hz
+                                 flutter, a band-passed sizzle and a bright attack click), held near
+                                 full level and released over its last 180 ms. Render it alone with
+                                 --only=phaser_fire so the other committed files are not re-encoded.
 
 Every one-shot gets a 3-5 ms linear fade-in and a raised-cosine fade-out that lands on exact zero
 (the first and last PCM sample are 0). One-shots are peak-normalised to between -1.5 dBFS
-(explosion, collapse), -2 dBFS (torpedo, projectile) and -3.5 dBFS (beam and shield cues) so the loud
-events are loudest. The noise-heavy cues are soft-limited first (see finish) because a lone noise
-spike would otherwise set the level; the peak is then calibrated against the DECODED Vorbis output.
+(explosion, collapse), -2 dBFS (torpedo, projectile, tractor break) and -3.5 dBFS (beam, shield and
+tractor latch cues) so the loud events are loudest. The noise-heavy cues are soft-limited first (see
+finish) because a lone noise spike would otherwise set the level; the peak is then calibrated against the DECODED Vorbis output.
 The loop is soft-limited to an RMS of -11 dBFS with its peak held near -3.5 dBFS. The trims are in
 PEAK_DBFS below.
 
@@ -107,6 +134,10 @@ CEILING = {
     "projectile_impact": 0.60,
     "explosion": 2.40,
     "thruster_loop": None,
+    "phaser_fire": 0.70,
+    "tractor_engage": 0.80,
+    "tractor_loop": None,
+    "tractor_break": 1.00,
 }
 
 # Peak level each cue is normalised to before encoding (the loop is limited, not normalised).
@@ -115,7 +146,9 @@ PEAK_DBFS = {
     "torpedo_launch": -2.0, "projectile_impact": -2.0,
     "beam_discharge_1": -3.5, "beam_discharge_2": -3.5,
     "beam_impact_1": -3.5, "beam_impact_2": -3.5,
+    "phaser_fire": -3.5,
     "shield_impact_1": -3.5, "shield_impact_2": -3.5,
+    "tractor_engage": -3.5, "tractor_break": -2.0,
 }
 
 # libvorbis quality per cue: lower for noisy / low-frequency material, higher for tonal or bright.
@@ -128,6 +161,10 @@ VORBIS_QUALITY = {
     "projectile_impact": 2,
     "explosion": 1,
     "thruster_loop": 1,
+    "phaser_fire": 2,
+    "tractor_engage": 2,
+    "tractor_loop": 1,
+    "tractor_break": 2,
 }
 
 
@@ -453,6 +490,111 @@ def thruster_loop():
     return body
 
 
+def phaser_fire():
+    """A phaser array's discharge (Issue #272): a sustained, warbling beam rather than a zap.
+
+    A 620 Hz carrier and its 2nd/3rd partials, frequency-modulated at 38 Hz (the warble a sweeping
+    emitter strip makes) and slowly rising a few percent over the shot, under an amplitude flutter
+    at 23 Hz; a band-passed 1.8-6 kHz sizzle bed at a fifth of the level; a short bright attack
+    click. Held near full level for most of its length, then released over the last 180 ms, so it
+    reads as a beam that burns for a moment rather than one that fires and is gone.
+    """
+    rng = np.random.default_rng(1272)
+    dur = 0.66
+    n = n_of(dur)
+    t = times(n)
+    carrier = 620.0 * (1.0 + 0.06 * t / dur)
+    phase = sweep_phase(carrier) + 2.2 * np.sin(2.0 * np.pi * 38.0 * t)
+    tone = np.sin(phase) + 0.45 * np.sin(2.0 * phase + 0.4) + 0.22 * np.sin(3.0 * phase + 1.1)
+    flutter = 0.78 + 0.22 * np.sin(2.0 * np.pi * 23.0 * t)
+    hold = ramp(t, 0.012) * np.clip((dur - t) / 0.18, 0.0, 1.0)
+    beam = np.tanh(1.3 * tone) * flutter * hold
+    sizzle = bandpass(rng.standard_normal(n), 1800.0, 6000.0) * hold * 0.2
+    click = highpass(rng.standard_normal(n), 2500.0) * np.exp(-t / 0.008) * 0.8
+    return finish(beam + sizzle + click, PEAK_DBFS["phaser_fire"], 4.0, 60.0, limit=1.0)
+
+
+def tractor_engage():
+    rng = np.random.default_rng(8168)
+    dur = 0.76
+    n = n_of(dur)
+    t = times(n)
+    latch = 0.30
+    charge_f = 140.0 * (620.0 / 140.0) ** np.clip(t / latch, 0.0, 1.0)
+    phase = sweep_phase(charge_f)
+    charge = (np.sin(phase) + 0.45 * np.sin(2.0 * phase + 0.6) + 0.25 * np.sin(3.0 * phase + 1.9)) \
+        * ramp(t, latch * 0.9) ** 1.5 * np.where(t < latch, 1.0, np.exp(-(t - latch) / 0.08))
+    shimmer = bandpass(rng.standard_normal(n), 1500.0, 5000.0) \
+        * (0.6 + 0.4 * np.sin(2.0 * np.pi * 9.0 * t)) \
+        * ramp(t, latch) * np.where(t < latch, 1.0, np.exp(-(t - latch) / 0.12))
+    click = highpass(rng.standard_normal(n), 2500.0) * exp_env(t, 0.004, latch)
+    thunk = np.sin(sweep_phase(60.0 + 35.0 * np.exp(-np.maximum(t - latch, 0.0) / 0.03))) \
+        * ramp(t, 0.003, latch) * exp_env(t, 0.06, latch)
+    ping = np.zeros(n)
+    for hz, amp, tau in ((1320.0, 0.8, 0.12), (1985.0, 0.45, 0.08), (1327.0, 0.4, 0.10)):
+        ping += amp * np.sin(2.0 * np.pi * hz * t + rng.uniform(0, 6.28)) * ramp(t, 0.002, latch) \
+            * exp_env(t, tau, latch)
+    vibrato = 0.004 * np.sin(2.0 * np.pi * 6.0 * t)
+    held = (np.sin(2.0 * np.pi * 311.0 * t * (1.0 + vibrato))
+            + 0.7 * np.sin(2.0 * np.pi * 466.0 * t * (1.0 + vibrato) + 0.9)) \
+        * ramp(t, 0.02, latch) * exp_env(t, 0.2, latch)
+    mix = 0.55 * charge + 0.3 * shimmer + 0.5 * click + 0.9 * thunk + 0.4 * ping + 0.45 * held
+    return finish(mix, PEAK_DBFS["tractor_engage"], 4.0, 120.0)
+
+
+def tractor_loop():
+    """Exactly periodic over LOOP_SAMPLES (2.000 s), by the same construction as thruster_loop."""
+    rng = np.random.default_rng(9168)
+    n = LOOP_SAMPLES
+    t = times(n)
+    freqs = np.fft.rfftfreq(n, 1.0 / SR)
+    f = np.maximum(freqs, 1.0)
+    band = (1.0 / np.sqrt(1.0 + (1500.0 / f) ** 4)) / np.sqrt(1.0 + (f / 5000.0) ** 4)
+    spectrum = (rng.standard_normal(len(f)) + 1j * rng.standard_normal(len(f))) * band
+    spectrum[0] = 0.0
+    spectrum[-1] = spectrum[-1].real
+    shimmer = np.fft.irfft(spectrum, n)
+    shimmer /= np.std(shimmer)
+    # Hum: integer cycles in 2 s (80 Hz = 160, 81.5 Hz = 163 -> a 1.5 Hz beat, 3 whole cycles).
+    tau = 2.0 * np.pi * t
+    hum = (np.sin(tau * 80.0) + 0.5 * np.sin(tau * 81.5 + 0.8) + 0.55 * np.sin(tau * 160.0 + 0.3)
+           + 0.3 * np.sin(tau * 240.0 + 1.4) + 0.2 * np.sin(tau * 400.0 + 2.2))
+    hum = np.tanh(0.8 * hum) / 1.1
+    throb = 1.0 + 0.12 * np.sin(tau * 4.0 + 0.5)
+    tremolo = 0.7 + 0.3 * np.sin(tau * 6.0 + 1.3)
+    body = 0.8 * hum * throb + 0.35 * shimmer * tremolo
+    body = np.tanh(0.6 * body) / 0.6
+    body *= 10.0 ** (-14.0 / 20.0) / np.sqrt(np.mean(body ** 2))
+    peak = np.max(np.abs(body))
+    ceiling = 10.0 ** (-4.0 / 20.0)
+    if peak > ceiling:
+        body *= ceiling / peak
+    return body
+
+
+def tractor_break():
+    rng = np.random.default_rng(10168)
+    dur = 0.94
+    n = n_of(dur)
+    t = times(n)
+    crack = highpass(rng.standard_normal(n), 1800.0) * (np.exp(-t / 0.003) + 0.3 * np.exp(-t / 0.025))
+    whine_f = 160.0 + (1400.0 - 160.0) * np.exp(-t / 0.16)
+    whine_phase = sweep_phase(whine_f)
+    whine = np.sin(whine_phase + (0.3 + 2.5 * np.exp(-t / 0.08)) * np.sin(2.0 * np.pi * 57.0 * t)) \
+        * ramp(t, 0.004) * np.exp(-t / 0.22)
+    twang_f = 110.0 + 110.0 * np.exp(-t / 0.25)
+    twang_phase = sweep_phase(twang_f)
+    twang = (np.tanh(1.4 * np.sin(twang_phase)) + 0.6 * np.sin(1.012 * twang_phase + 0.7)) \
+        * ramp(t, 0.003) * np.exp(-t / 0.3)
+    whoosh = sweep_filter(rng.standard_normal(n), 4000.0 * (500.0 / 4000.0) ** np.clip(t / 0.6, 0, 1),
+                          "bandpass") * ramp(t, 0.01) * np.exp(-t / 0.18)
+    hum = np.sin(2.0 * np.pi * 80.0 * t) * np.exp(-t / 0.12)
+    pops = np.zeros(n)
+    add_pops(pops, rng, 60.0, 0.15, 0.01, 0.5, (1500.0, 6000.0), (0.001, 0.003), (0.15, 0.5))
+    mix = 0.9 * crack + 0.6 * whine + 0.7 * twang + 0.8 * whoosh + 0.4 * hum + 0.7 * pops
+    return finish(mix, PEAK_DBFS["tractor_break"], 3.0, 200.0, limit=1.0)
+
+
 def build_cues():
     """Returns {name: float64 mono PCM at SR} for every cue."""
     return {
@@ -471,6 +613,10 @@ def build_cues():
         "projectile_impact": projectile_impact(),
         "explosion": explosion(),
         "thruster_loop": thruster_loop(),
+        "phaser_fire": phaser_fire(),
+        "tractor_engage": tractor_engage(),
+        "tractor_loop": tractor_loop(),
+        "tractor_break": tractor_break(),
     }
 
 
@@ -609,7 +755,13 @@ def main():
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     total = 0
     with tempfile.TemporaryDirectory() as workdir:
+        only = [arg.split("=", 1)[1] for arg in sys.argv[1:] if arg.startswith("--only=")]
         for name, pcm in build_cues().items():
+            # --only=NAME re-renders one cue and leaves every other committed file untouched: a
+            # different numpy or libvorbis build re-renders the others to different bytes, and a new
+            # cue (Issue #272's phaser_fire) should not churn files nobody changed.
+            if only and name not in only:
+                continue
             size = encode(name, pcm, workdir)
             total += size
             print("%-19s %7d bytes" % (name + ".ogg", size))

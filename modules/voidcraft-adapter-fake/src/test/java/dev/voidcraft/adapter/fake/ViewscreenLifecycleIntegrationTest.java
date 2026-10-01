@@ -25,6 +25,7 @@ import dev.voidcraft.domain.viewscreen.HullCameraDiscoveryRules;
 import dev.voidcraft.domain.viewscreen.HullCameraPowerPort;
 import dev.voidcraft.domain.viewscreen.HullCameraTypes;
 import dev.voidcraft.domain.viewscreen.ViewscreenCameraResolver;
+import dev.voidcraft.model.viewscreen.ViewerSelection;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.PlanId;
@@ -56,7 +57,6 @@ class ViewscreenLifecycleIntegrationTest {
     private static final BlockCell GENERATOR = new BlockCell(0, 9, 0);
     private static final BlockCell CONDUIT = new BlockCell(1, 9, 0);
     private static final BlockCell CAMERA = new BlockCell(2, 9, 0);
-    private static final BlockCell SCREEN = new BlockCell(3, 9, 0);
 
     private FakeShipWorld world;
     private ShipKey ship;
@@ -119,8 +119,8 @@ class ViewscreenLifecycleIntegrationTest {
         solvePower();
 
         ComponentRecord camera = camera();
-        assertEquals(ViewscreenSignalState.LIVE, viewscreens.status(ship, SCREEN, 0L).signal());
-        assertEquals(camera.key().value(), viewscreens.status(ship, SCREEN, 0L)
+        assertEquals(ViewscreenSignalState.LIVE, viewscreens.feed(ship, ViewerSelection.DEFAULT).signal());
+        assertEquals(camera.key().value(), viewscreens.feed(ship, ViewerSelection.DEFAULT)
                 .camera().orElseThrow().componentKey());
 
         world.advanceTick();
@@ -130,7 +130,7 @@ class ViewscreenLifecycleIntegrationTest {
         assertEquals(ComponentOperatingState.DEGRADED, camera.operatingState());
         assertEquals(
                 ViewscreenSignalState.DEGRADED,
-                viewscreens.status(ship, SCREEN, camera.key().value()).signal());
+                viewscreens.feed(ship, ViewerSelection.DEFAULT).signal());
 
         world.suspend(ship);
         world.reload(ship);
@@ -141,11 +141,11 @@ class ViewscreenLifecycleIntegrationTest {
         assertEquals(ComponentOperatingState.DEGRADED, reloaded.operatingState());
         assertEquals(
                 ViewscreenSignalState.DEGRADED,
-                viewscreens.status(ship, SCREEN, camera.key().value()).signal());
+                viewscreens.feed(ship, ViewerSelection.DEFAULT).signal());
 
         commit(new BlockMutation.RemoveBlock(CAMERA));
         drainDiscovery();
-        var removed = viewscreens.status(ship, SCREEN, camera.key().value());
+        var removed = viewscreens.feed(ship, ViewerSelection.DEFAULT);
         assertEquals(ViewscreenSignalState.NO_SIGNAL, removed.signal());
         assertFalse(removed.camera().isPresent());
         assertTrue(registry.byCapability(ship, HullCameraTypes.HULL_CAMERA_CAPABILITY).isEmpty());

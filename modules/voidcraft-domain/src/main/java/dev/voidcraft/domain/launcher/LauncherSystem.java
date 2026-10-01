@@ -139,7 +139,13 @@ public final class LauncherSystem {
         Objects.requireNonNull(tick, "tick");
         for (ComponentRecord record : operationalMounts(ship.ship())) {
             LauncherExtension extension = extensionOf(record);
-            int demand = LauncherPowerHeatMath.demand(extension.state(), tuningFor(extension));
+            Optional<LauncherTuning> tuning = tuningFor(record, extension);
+            if (tuning.isEmpty()) {
+                // Chambered for a round its class cannot fire (Issue #271): it can never launch,
+                // so it asks for nothing rather than draw watts to stand ready.
+                continue;
+            }
+            int demand = LauncherPowerHeatMath.demand(extension.state(), tuning.get());
             if (demand > 0) {
                 allocation.reserveTransient(ship, record.key(), demand);
             }
@@ -176,7 +182,11 @@ public final class LauncherSystem {
         Optional<PowerAllocationView> view = allocation.last(ship.ship());
         for (ComponentRecord record : operationalMounts(ship.ship())) {
             LauncherExtension extension = extensionOf(record);
-            LauncherTuning tuning = tuningFor(extension);
+            Optional<LauncherTuning> chambered = tuningFor(record, extension);
+            if (chambered.isEmpty()) {
+                continue;
+            }
+            LauncherTuning tuning = chambered.get();
             int delivered = view.map(PowerAllocationView::attached)
                     .map(attached -> attached.get(record.key()))
                     .map(PowerConsumerShare::served)
@@ -190,7 +200,7 @@ public final class LauncherSystem {
         for (ComponentRecord record : operationalMagazines(ship.ship())) {
             MagazineExtension extension = magazineExtensionOf(record);
             MagazineState before = extension.state();
-            MagazineState next = before.tickReload(magazineTuningFor(extension.loadedKind()));
+            MagazineState next = before.tickReload(MagazineTuning.forKind(extension.loadedKind(), record.grade()));
             if (next.equals(before)) {
                 // A magazine sitting idle at capacity is the common case, and rewriting it every
                 // tick would bump its revision and mark it persistence-dirty forever for no state
@@ -284,7 +294,12 @@ public final class LauncherSystem {
                     new LauncherFault(LauncherFaultCode.INOPERATIVE, record.operatingState().toString()));
         }
         LauncherExtension extension = extensionOf(record);
-        LauncherTuning tuning = tuningFor(extension);
+        Optional<LauncherTuning> chambered = tuningFor(record, extension);
+        if (chambered.isEmpty()) {
+            return LauncherResult.unavailable(new LauncherFault(LauncherFaultCode.MUNITION_UNSUPPORTED,
+                    record.grade() + " launcher chambered for " + extension.chamberedKind()));
+        }
+        LauncherTuning tuning = chambered.get();
         double angleMilliDegrees = angleBetweenMilliDegrees(record.placement().forward(), aimDirectionModel);
         if (angleMilliDegrees > tuning.arcToleranceMilliDegrees()) {
             return LauncherResult.unavailable(new LauncherFault(
@@ -317,11 +332,21 @@ public final class LauncherSystem {
                     new LauncherFault(LauncherFaultCode.INOPERATIVE, magazine.operatingState().toString()));
         }
         MagazineExtension magazineExtension = magazineExtensionOf(magazine);
+        if (!LauncherTuning.chambers(magazineExtension.loadedKind(), record.grade())) {
+            // A magazine of the wrong class, wired by hand (discovery only ever associates a
+            // magazine with a launcher of its own class), holding a round this launcher's class
+            // cannot fire. Refused before either component is touched.
+            return LauncherResult.unavailable(new LauncherFault(LauncherFaultCode.MUNITION_UNSUPPORTED,
+                    record.grade() + " launcher fed " + magazineExtension.loadedKind()));
+        }
         if (magazineExtension.state().roundsLoaded() == 0) {
             return LauncherResult.unavailable(
                     new LauncherFault(LauncherFaultCode.MAGAZINE_EMPTY, magazine.key().toString()));
         }
-        ProjectileTuning projectileTuning = projectileTuningFor(magazineExtension.loadedKind());
+        // A capital launcher's torpedo is the heavy torpedo; every other launch is the round's
+        // own standard tuning, exactly as before Issue #271.
+        ProjectileTuning projectileTuning =
+                ProjectileTuning.launchedBy(magazineExtension.loadedKind(), record.grade());
         if (projectileTuning.guidanceMode() == GuidanceMode.LOCK_FOLLOWING && target.isEmpty()) {
             return LauncherResult.unavailable(
                     new LauncherFault(LauncherFaultCode.NO_TARGET_FOR_GUIDED_ROUND, launcher.toString()));
@@ -497,19 +522,17 @@ public final class LauncherSystem {
                 () -> new IllegalStateException("magazine " + record.key() + " has no extension"));
     }
 
-    private static LauncherTuning tuningFor(LauncherExtension extension) {
-        return LauncherTuning.forKind(extension.chamberedKind());
-    }
-
-    private static MagazineTuning magazineTuningFor(MunitionKind kind) {
-        return MagazineTuning.forKind(kind);
-    }
-
-    private static ProjectileTuning projectileTuningFor(MunitionKind kind) {
-        return switch (kind) {
-            case TORPEDO -> ProjectileTuning.torpedoDefaults();
-            case MISSILE -> ProjectileTuning.missileDefaults();
-        };
+    /**
+     * The tuning one launcher runs: its chambered round's, in its class (Issue #271). Empty when
+     * its class cannot chamber that round at all — a light rack loaded with torpedoes, a capital
+     * tube with missiles — which discovery never authors but a hand-wired fixture could. A standard
+     * launcher always has exactly {@link LauncherTuning#forKind(MunitionKind)}.
+     */
+    private static Optional<LauncherTuning> tuningFor(ComponentRecord record, LauncherExtension extension) {
+        if (!LauncherTuning.chambers(extension.chamberedKind(), record.grade())) {
+            return Optional.empty();
+        }
+        return Optional.of(LauncherTuning.forKind(extension.chamberedKind(), record.grade()));
     }
 
     private static double angleBetweenMilliDegrees(ModelVector a, ModelVector b) {

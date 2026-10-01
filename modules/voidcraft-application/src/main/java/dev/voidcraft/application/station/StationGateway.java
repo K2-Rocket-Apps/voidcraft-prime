@@ -23,6 +23,7 @@ import dev.voidcraft.model.station.StationAccessMode;
 import dev.voidcraft.model.station.StationBinding;
 import dev.voidcraft.model.station.StationBindingDiagnosis;
 import dev.voidcraft.model.station.StationDescriptor;
+import dev.voidcraft.model.station.StationFaultCode;
 import dev.voidcraft.model.station.StationId;
 import dev.voidcraft.model.station.StationResult;
 import dev.voidcraft.model.station.StationRole;
@@ -58,6 +59,7 @@ public final class StationGateway {
     private final StationCommandBus bus;
     private final ShipLocatorPort locator;
     private final ShipStatePort shipState;
+    private LeaseYield yielding = LeaseYield.NONE;
 
     /**
      * @param stations the physical station index
@@ -207,6 +209,19 @@ public final class StationGateway {
     }
 
     /**
+     * Every lease on one station, in acquire order, lapsed or not: a caller that asks whether a
+     * console is held checks {@link ControlLease#expiredAt}. A read, for a check that must know
+     * whether anybody is flying a ship (ADR-0076: a shuttle is recovered only when nobody holds
+     * its Helm).
+     *
+     * @param station the station
+     * @return its leases
+     */
+    public java.util.List<ControlLease> leasesAt(StationId station) {
+        return protocol.leasesAt(Objects.requireNonNull(station, "station"));
+    }
+
+    /**
      * Seats an operator at a station.
      *
      * @param key the session and incarnation being opened
@@ -272,6 +287,16 @@ public final class StationGateway {
     }
 
     /**
+     * Every live session one actor holds, in session order.
+     *
+     * @param actor the actor
+     * @return their sessions' keys
+     */
+    public java.util.List<SessionKey> sessionsOf(ActorKey actor) {
+        return protocol.sessionKeysOf(actor);
+    }
+
+    /**
      * Closes every session an actor holds. The disconnect path.
      *
      * @param actor the departing actor
@@ -283,14 +308,74 @@ public final class StationGateway {
     }
 
     /**
+     * Installs the server seat that gives its stations up to the crew (ADR-0087).
+     *
+     * @param yielding the yielding seat's owner
+     */
+    public void useLeaseYield(LeaseYield yielding) {
+        this.yielding = Objects.requireNonNull(yielding, "yielding");
+    }
+
+    /**
      * Acquires the control lease for the session's station.
+     *
+     * <p>When the station is held by a server seat that yields to the crew — ENGAGE ALL's (ADR-0087) —
+     * that seat stands down and the lease is taken: a crew member who sits down at the console takes
+     * its controls. A station held by anybody else is refused exactly as the protocol refuses it.
      *
      * @param key the session
      * @param tick the acquiring tick
      * @return the lease, or the named refusal
      */
     public StationResult<ControlLease> acquire(SessionKey key, TickStamp tick) {
+        return reclaim(key, tick, LeaseYield.Claim.TOOK_CONTROLS);
+    }
+
+    /**
+     * {@link #acquire}, saying why the crew seat claims the station: a console's Disengage key
+     * claims it to stand ENGAGE ALL down, which the automation records as a disengagement rather than
+     * as a crew member taking the controls.
+     *
+     * @param key the session
+     * @param tick the acquiring tick
+     * @param claim why
+     * @return the lease, or the named refusal
+     */
+    public StationResult<ControlLease> reclaim(SessionKey key, TickStamp tick, LeaseYield.Claim claim) {
+        Objects.requireNonNull(claim, "claim");
+        StationResult<ControlLease> lease = protocol.acquire(key, tick);
+        if (lease.isAvailable() || lease.fault().orElseThrow().code() != StationFaultCode.NO_CONTROL_LEASE) {
+            return lease;
+        }
+        Optional<StationId> station = stationOfSession(key);
+        if (station.isEmpty() || !yielding.yieldStation(station.orElseThrow(), key, claim, tick)) {
+            return lease;
+        }
         return protocol.acquire(key, tick);
+    }
+
+    /**
+     * Whether a crew member sitting down at a station should watch rather than take its controls: a seat that
+     * yields only to a deliberate claim holds it, as ENGAGE ALL holds the Helm and Tactical (ADR-0096 D5).
+     *
+     * @param station the station
+     * @return true when sitting down there should not take the lease
+     */
+    public boolean watchedOnSit(StationId station) {
+        return yielding.watchedOnSit(Objects.requireNonNull(station, "station"));
+    }
+
+    /**
+     * Hands a held lease to another session seated at the same station: how a crew member who orders
+     * ENGAGE ALL hands the Tactical console to the automation's seat (ADR-0087).
+     *
+     * @param from the current holder
+     * @param to the successor
+     * @param tick the transfer tick
+     * @return the successor's lease, or the named refusal
+     */
+    public StationResult<ControlLease> transfer(SessionKey from, SessionKey to, TickStamp tick) {
+        return protocol.transfer(from, to, tick);
     }
 
     /**
@@ -313,6 +398,20 @@ public final class StationGateway {
      */
     public StationResult<ControlLease> release(SessionKey key, TickStamp tick) {
         return protocol.release(key, tick);
+    }
+
+    /**
+     * The control lease a session holds, if any. Read-only.
+     *
+     * <p>For a surface that wants to tell an operator "you do not hold this station" before it
+     * submits, as the Helm's {@code /helm} chat command does (Issue #283). It decides nothing: the
+     * pipeline's stage 6 is still what refuses a command without a lease.
+     *
+     * @param key the session
+     * @return its lease, empty when it holds none
+     */
+    public Optional<ControlLease> leaseOf(SessionKey key) {
+        return protocol.leaseOf(Objects.requireNonNull(key, "key"));
     }
 
     /**

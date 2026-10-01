@@ -138,6 +138,24 @@ class BridgeReadoutEntitlementsTest {
                 "Science is granted SENSORS, so it receives the ambient level and roster and no more");
     }
 
+    @Test
+    @DisplayName("task #53: a server seat in a player's name is not a second observer for that player")
+    void serverSeatsAreNotObservers() {
+        // ENGAGE ALL seats its crew at the console the player sits at, in the player's name.
+        StationDescriptor tactical = bind(StationRoles.TACTICAL, new BlockCell(1, 1, 1));
+        StationDescriptor helm = bind(StationRoles.HELM, new BlockCell(2, 1, 1));
+        open(11L, tactical);
+        open(11L, tactical, StationAccessMode.SERVER);
+        open(11L, helm, StationAccessMode.SERVER);
+
+        List<BridgeReadoutCoordinator.Observer> observers =
+                BridgeReadoutEntitlements.observersOf(protocol, ship, id -> true);
+
+        assertEquals(1, observers.size(), "the player's own seat, and not the two the server holds: " + observers);
+        assertEquals(tactical.id(), observers.get(0).station());
+        assertFalse(observers.get(0).flightPermitted(), "and not the Helm domain a server seat in their name holds");
+    }
+
     private Optional<BridgeReadoutCoordinator.Observer> observer(long actor) {
         return BridgeReadoutEntitlements.observersOf(protocol, ship, id -> true).stream()
                 .filter(candidate -> candidate.id() == actor)
@@ -153,12 +171,16 @@ class BridgeReadoutEntitlementsTest {
     }
 
     private void open(long actor, StationDescriptor station) {
+        open(actor, station, StationAccessMode.PHYSICAL);
+    }
+
+    private void open(long actor, StationDescriptor station, StationAccessMode access) {
         protocol.openSession(
                 new SessionKey(nextSession++, 1L),
                 new ActorKey(actor),
                 active,
                 station.id(),
-                StationAccessMode.PHYSICAL,
+                access,
                 tick()).orElseThrow();
     }
 

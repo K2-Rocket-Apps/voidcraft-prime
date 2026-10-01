@@ -145,6 +145,11 @@ public final class LockIndicator {
      * pulse, the settle and the loss decay, from the same tracker, so the overlay's ring and the lock
      * row can never disagree and no ring animation exists twice.
      *
+     * <p>ADR-0078 D5 (lock-on v2): around a bracket an acquiring ring starts outside its settled radius
+     * and closes on the target as the acquisition fills ({@link LockIndicatorLayout#closingRadius}), and
+     * when the lock is made it snaps with a brief outer flash ({@link LockIndicatorLayout#snapFlash}).
+     * Reduced motion keeps the ring at its settled radius; reduced motion or flashing drops the flash.
+     *
      * @param graphics the surface to draw on
      * @param centreX the ring's centre
      * @param centreY the ring's centre
@@ -164,8 +169,21 @@ public final class LockIndicator {
         Readout readout = track.readout();
         int tone = LockPalette.toneArgb(readout.tone(), config);
         double pulse = LockIndicatorLayout.pulses(readout.tone()) ? LockMotion.pulse(tick, config) : 1.0;
+        int closing = LockIndicatorLayout.closingRadius(baseRadius, readout.state(), track.shownProgress(),
+                config.motionReduced());
         drawRing(graphics, centreX, centreY, track, tone, pulse, config,
-                LockIndicatorLayout.ringRadiusAround(baseRadius, track.settle()));
+                LockIndicatorLayout.ringRadiusAround(closing, track.settle()));
+        double snap = LockIndicatorLayout.snapFlash(readout.state(), track.settle(), config.motionReduced(),
+                config.flashReduced());
+        if (snap > 0.0) {
+            int flash = LockPalette.scaleAlpha(0xFFFFFFFF, 0.8 * snap);
+            int radius = baseRadius + 3 + (int) Math.round(6.0 * snap);
+            for (int segment = 0; segment < LockArc.SEGMENTS; segment++) {
+                int sx = centreX + LockArc.offsetX(segment, radius);
+                int sy = centreY + LockArc.offsetY(segment, radius);
+                graphics.fill(sx, sy, sx + 1, sy + 1, flash);
+            }
+        }
     }
 
     private static void drawRing(

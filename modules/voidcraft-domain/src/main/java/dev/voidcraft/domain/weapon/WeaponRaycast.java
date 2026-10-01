@@ -97,10 +97,22 @@ public final class WeaponRaycast {
         if (!(maxTravelMetres > 0.0) || !Double.isFinite(maxTravelMetres)) {
             throw new IllegalArgumentException("maxTravelMetres must be positive, got " + maxTravelMetres);
         }
+        // None of the ship's blocks lies outside its own extent, so the walk ends where the ray leaves it
+        // (ADR-0095): what the walk costs is the ship's size along the ray, not the weapon's reach, and a
+        // capital mount's long reach walks no more of her than a short one does. An extent that cannot be
+        // read leaves the walk at its full distance.
+        double travel = maxTravelMetres;
+        ShipResult<BlockRegion> extent = blocks.extentOf(ship);
+        if (extent.isAvailable()) {
+            travel = Math.min(travel, leaves(extent.orElseThrow(), originModel, directionModel) + 1.0);
+        }
+        if (!(travel > 0.0)) {
+            return new Trace(Optional.empty(), true);
+        }
         // A ray of length L crosses at most |dx| + |dy| + |dz| + 3 <= sqrt(3) L + 3 boundaries, so
         // this cap never ends the walk before the distance does; it only keeps it bounded.
-        int crossings = (int) Math.min(Integer.MAX_VALUE, Math.ceil(Math.sqrt(3.0) * maxTravelMetres) + 3);
-        return march(blocks, ship, frame, originModel, directionModel, crossings, maxTravelMetres);
+        int crossings = (int) Math.min(Integer.MAX_VALUE, Math.ceil(Math.sqrt(3.0) * travel) + 3);
+        return march(blocks, ship, frame, originModel, directionModel, crossings, travel);
     }
 
     /**
@@ -220,6 +232,33 @@ public final class WeaponRaycast {
             }
         }
         return new Trace(Optional.empty(), true);
+    }
+
+    /**
+     * How far along a ray, in metres, it is when it last leaves a block region (its cells span {@code [min,
+     * max + 1)} on each axis); zero when it never meets it.
+     */
+    static double leaves(BlockRegion region, ModelPoint origin, ModelVector directionModel) {
+        double length = directionModel.length();
+        double[] o = {origin.x(), origin.y(), origin.z()};
+        double[] d = {directionModel.x() / length, directionModel.y() / length, directionModel.z() / length};
+        double[] low = {region.min().x(), region.min().y(), region.min().z()};
+        double[] high = {region.max().x() + 1.0, region.max().y() + 1.0, region.max().z() + 1.0};
+        double enter = 0.0;
+        double leave = Double.POSITIVE_INFINITY;
+        for (int axis = 0; axis < 3; axis++) {
+            if (Math.abs(d[axis]) < 1.0e-12) {
+                if (o[axis] < low[axis] || o[axis] > high[axis]) {
+                    return 0.0;
+                }
+                continue;
+            }
+            double t1 = (low[axis] - o[axis]) / d[axis];
+            double t2 = (high[axis] - o[axis]) / d[axis];
+            enter = Math.max(enter, Math.min(t1, t2));
+            leave = Math.min(leave, Math.max(t1, t2));
+        }
+        return enter <= leave ? leave : 0.0;
     }
 
     /** The ray parameter at which the ray first crosses out of the starting cell on one axis. */

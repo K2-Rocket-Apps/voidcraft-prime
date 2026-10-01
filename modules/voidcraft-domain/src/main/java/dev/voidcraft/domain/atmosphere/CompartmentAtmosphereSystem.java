@@ -96,6 +96,8 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
     private final Optional<BoundedCausalJournal> journal;
     private final Map<ShipKey, ShipAtmosphere> ships = new LinkedHashMap<>();
     private final Set<ShipKey> retiredShips = new LinkedHashSet<>();
+    /** Ships still being built into the world; see {@link #holdArrival}. */
+    private final Set<ShipKey> arriving = new LinkedHashSet<>();
 
     /**
      * @param topology the published compartment view this system reads and never mutates
@@ -167,7 +169,7 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
             if (gas == null || !LifeSupportMath.wouldAct(gas, tuning)) {
                 continue;
             }
-            if (allocation.reserveTransient(ship, unit.key(), tuning.lifeSupportWatts())
+            if (allocation.reserveTransient(ship, unit.key(), LifeSupportMath.wattsFor(tuning, unit.grade()))
                     .isAvailable()) {
                 state.declared.put(unit.key(), compartment);
             }
@@ -207,6 +209,10 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
         if (view.dirty()) {
             return Optional.of(degrade(
                     state, view.topologyVersion(), AtmosphereDegradeReason.TOPOLOGY_DIRTY));
+        }
+        if (arriving.contains(ship.ship())) {
+            return Optional.of(degrade(
+                    state, view.topologyVersion(), AtmosphereDegradeReason.ARRIVING));
         }
         state.lastSolved = tick;
 
@@ -303,6 +309,58 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
         state.wake(from);
         state.wake(to);
         return moved;
+    }
+
+    /**
+     * Holds a ship's gas back while she is still being built into the world (Issue #279).
+     *
+     * <p>ADR-0034 D6 gives a ship that arrives with no stored gas air in every room, once, on her first
+     * reconciliation; a room enclosed after that is newly enclosed space and starts as vacuum. A hull a
+     * scenario streams in over hundreds of ticks is one ship arriving, not a ship in space having rooms
+     * built onto her, but which of her rooms existed at her first reconciliation depended on when the
+     * compartment topology happened to be clean mid-build: a server running behind reconciled her half
+     * built, and the rooms enclosed after it were vacuum behind doors the pressure interlock then would
+     * not open. While held, her solves degrade as {@link AtmosphereDegradeReason#ARRIVING} and nothing is
+     * reconciled; {@link #arrived} lets the next clean topology give her air everywhere at once.
+     *
+     * @param ship the ship being built
+     */
+    public void holdArrival(ShipKey ship) {
+        arriving.add(Objects.requireNonNull(ship, "ship"));
+    }
+
+    /**
+     * Ends {@link #holdArrival}: she has arrived. A ship that still holds no gas at all, and has none
+     * staged, is reconciled afresh, so her next clean topology seeds every room she has with air.
+     *
+     * @param ship the ship
+     */
+    public void arrived(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        if (!arriving.remove(ship)) {
+            return;
+        }
+        ShipAtmosphere state = ships.get(ship);
+        if (state == null || !state.pending.isEmpty()) {
+            return;
+        }
+        double held = 0.0;
+        for (CompartmentAtmosphere gas : state.gas.values()) {
+            held += gas.totalMoles();
+        }
+        if (held == 0.0) {
+            state.gas.clear();
+            state.bounds.clear();
+            state.version = Long.MIN_VALUE;
+        }
+    }
+
+    /**
+     * @param ship the ship
+     * @return whether she is still being built into the world
+     */
+    public boolean arriving(ShipKey ship) {
+        return arriving.contains(Objects.requireNonNull(ship, "ship"));
     }
 
     /**
@@ -552,6 +610,7 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
         Objects.requireNonNull(transition, "transition");
         ShipKey ship = transition.after().ship();
         if (transition.to() == ShipLifecycleState.RETIRED) {
+            arriving.remove(ship);
             if (ships.remove(ship) != null) {
                 retiredShips.add(ship);
             }
@@ -910,15 +969,19 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
                 continue;
             }
             boolean declared = state.declared.containsKey(unit.key());
-            int demand = declared ? tuning.lifeSupportWatts() : 0;
+            // A unit's draw and throughput follow its class (Issue #271): a light unit half a
+            // standard unit's of both, a capital unit four times. A standard unit is exactly the
+            // tuning's watts and one unit of capacity, as every unit was before classes.
+            int demand = declared ? LifeSupportMath.wattsFor(tuning, unit.grade()) : 0;
             int servedWatts = 0;
             if (declared && allocated.isPresent()) {
                 PowerConsumerShare share = allocated.orElseThrow().attached().get(unit.key());
                 servedWatts = share == null ? 0 : share.served();
             }
+            double capacity = declared ? LifeSupportMath.capacityPermille(unit.grade()) / 1000.0 : 0.0;
             summaries.merge(
                     compartment,
-                    new LifeSupportSummary(1, declared ? 1 : 0, demand, servedWatts),
+                    new LifeSupportSummary(1, declared ? 1 : 0, demand, servedWatts, capacity),
                     LifeSupportSummary::plus);
         }
         state.declared.clear();
@@ -954,7 +1017,7 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
             double servedFraction = Math.min(
                     1.0, summary.servedWatts() / (double) summary.demandWatts());
             LifeSupportEffect effect = LifeSupportMath.effect(
-                    gas, summary.declaredUnits(), servedFraction, 1.0, tuning);
+                    gas, summary.declaredCapacity(), servedFraction, 1.0, tuning);
             if (effect.isIdle()) {
                 continue;
             }
@@ -1095,15 +1158,20 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
      * @param demandWatts what those declaring units asked for
      * @param servedWatts what the power graph delivered to them
      */
+    /**
+     * @param declaredCapacity the declared units' summed class capacity, in standard units — equal
+     *     to {@code declaredUnits} when every one is standard (Issue #271)
+     */
     private record LifeSupportSummary(
-            int units, int declaredUnits, int demandWatts, int servedWatts) {
+            int units, int declaredUnits, int demandWatts, int servedWatts, double declaredCapacity) {
 
         private LifeSupportSummary plus(LifeSupportSummary other) {
             return new LifeSupportSummary(
                     units + other.units,
                     declaredUnits + other.declaredUnits,
                     demandWatts + other.demandWatts,
-                    servedWatts + other.servedWatts);
+                    servedWatts + other.servedWatts,
+                    declaredCapacity + other.declaredCapacity);
         }
     }
 
@@ -1194,7 +1262,7 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
                 AtmosphereTuning tuning,
                 LifeSupportSummary summary) {
             LifeSupportSummary resolved =
-                    summary == null ? new LifeSupportSummary(0, 0, 0, 0) : summary;
+                    summary == null ? new LifeSupportSummary(0, 0, 0, 0, 0.0) : summary;
             return CompartmentAtmosphereStatus.of(
                     id,
                     state,

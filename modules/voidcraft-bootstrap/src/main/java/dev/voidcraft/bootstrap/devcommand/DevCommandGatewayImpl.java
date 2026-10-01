@@ -34,6 +34,8 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
 
     private final DevCommandContext ctx;
     private final DevScenarioControl scenarios;
+    private final DevHangarControl hangars;
+    private final DevShipSpawnControl spawns;
     private final SimulationClock clock;
 
     /**
@@ -42,9 +44,65 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
      * @param clock the server run's simulation clock, which {@code timescale} reads and changes
      */
     public DevCommandGatewayImpl(DevCommandContext ctx, DevScenarioControl scenarios, SimulationClock clock) {
+        this(ctx, scenarios, DevHangarControl.NONE, clock);
+    }
+
+    /**
+     * @param ctx the live systems
+     * @param scenarios the scenario manager, which lives outside this package
+     * @param hangars the hangar service (ADR-0076), which lives outside this package
+     * @param clock the server run's simulation clock, which {@code timescale} reads and changes
+     */
+    public DevCommandGatewayImpl(DevCommandContext ctx, DevScenarioControl scenarios, DevHangarControl hangars,
+            SimulationClock clock) {
+        this(ctx, scenarios, hangars, DevShipSpawnControl.NONE, clock);
+    }
+
+    /**
+     * @param ctx the live systems
+     * @param scenarios the scenario manager, which lives outside this package
+     * @param hangars the hangar service (ADR-0076), which lives outside this package
+     * @param spawns the ship spawn service, which lives outside this package
+     * @param clock the server run's simulation clock, which {@code timescale} reads and changes
+     */
+    public DevCommandGatewayImpl(DevCommandContext ctx, DevScenarioControl scenarios, DevHangarControl hangars,
+            DevShipSpawnControl spawns, SimulationClock clock) {
         this.ctx = Objects.requireNonNull(ctx, "ctx");
         this.scenarios = Objects.requireNonNull(scenarios, "scenarios");
+        this.hangars = Objects.requireNonNull(hangars, "hangars");
+        this.spawns = Objects.requireNonNull(spawns, "spawns");
         this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    @Override
+    public List<String> shipSpawnKinds() {
+        return spawns.kinds();
+    }
+
+    @Override
+    public List<String> shipSpawn(String kind, DimensionKey dimension, WorldPoint origin, float yawDegrees,
+            Optional<UUID> player) {
+        return translating(() -> spawns.spawn(kind, dimension, origin, yawDegrees, player));
+    }
+
+    @Override
+    public List<String> shipSpawned() {
+        return translating(spawns::spawned);
+    }
+
+    @Override
+    public List<String> shipDespawn(String which) {
+        return translating(() -> spawns.despawn(which));
+    }
+
+    @Override
+    public List<String> hangarStatus() {
+        return translating(hangars::status);
+    }
+
+    @Override
+    public List<String> hangarAct(int bay, String action, Optional<UUID> player) {
+        return translating(() -> hangars.act(bay, action, player));
     }
 
     @Override
@@ -74,8 +132,13 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
 
     @Override
     public List<String> scenarioStart(String id, DimensionKey dimension, WorldPoint origin, float yawDegrees,
-            Optional<UUID> player, java.util.OptionalInt size) {
-        return translating(() -> scenarios.start(id, dimension, origin, yawDegrees, player, size));
+            Optional<UUID> player, java.util.OptionalInt size, Optional<String> ship) {
+        return translating(() -> scenarios.start(id, dimension, origin, yawDegrees, player, size, ship));
+    }
+
+    @Override
+    public List<dev.voidcraft.application.devcommand.ScenarioShipOption> scenarioShips(String id) {
+        return scenarios.ships(id);
     }
 
     @Override
@@ -189,6 +252,10 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "flight" -> DevInspections.flight(ctx, ship);
             case "station" -> DevInspections.station(ctx, ship.ship());
             case "lock" -> DevInspections.lock(ctx, ship.ship());
+            case "tractor" -> DevInspections.tractor(ctx, ship.ship());
+            case "combat" -> ctx.engagements()
+                    .orElseThrow(() -> new DevCommandException("ENGAGE ALL is not composed on this server"))
+                    .inspect(ship.ship(), ctx.tick());
             default -> throw new DevCommandException("unknown inspection kind '" + kind + "'");
         });
     }
@@ -204,8 +271,69 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
+    public String helmThrottle(ShipHandle ship, ActorKey actor, int percent) {
+        return translating(() -> DevMutations.helmThrottle(ctx, ship, actor, percent));
+    }
+
+    @Override
+    public String helmAutopilot(ShipHandle ship, ActorKey actor, String mode, Optional<WorldPoint> waypoint) {
+        return translating(() -> DevMutations.helmAutopilot(ctx, ship, actor, mode, waypoint));
+    }
+
+    @Override
     public String fire(ShipHandle ship, ActorKey actor, ComponentKey mount, Optional<ShipHandle> target) {
         return translating(() -> ctx.stationCommands().fire(ctx, ship, actor, mount, target));
+    }
+
+    @Override
+    public String tractorMode(ShipHandle ship, ActorKey actor, ComponentKey emitter, String mode, String aim) {
+        return translating(() -> {
+            dev.voidcraft.model.tractor.TractorMode parsedMode;
+            dev.voidcraft.model.tractor.TractorAim parsedAim;
+            try {
+                parsedMode = dev.voidcraft.model.tractor.TractorMode.valueOf(mode.toUpperCase(java.util.Locale.ROOT));
+                parsedAim = dev.voidcraft.model.tractor.TractorAim.valueOf(aim.toUpperCase(java.util.Locale.ROOT));
+            } catch (IllegalArgumentException unknown) {
+                throw new DevCommandException("unknown tractor mode '" + mode + "' or aim '" + aim
+                        + "'; expected hold, pull, push, release, tow or dock, and boresight or designated");
+            }
+            return ctx.stationCommands().tractorMode(ctx, ship, actor, emitter, parsedMode, parsedAim);
+        });
+    }
+
+    @Override
+    public String engage(ShipHandle ship, ActorKey actor, String mode, String rules) {
+        return translating(() -> {
+            boolean on;
+            switch (mode.toLowerCase(java.util.Locale.ROOT)) {
+                case "on" -> on = true;
+                case "off" -> on = false;
+                default -> throw new DevCommandException("expected on or off, got '" + mode + "'");
+            }
+            dev.voidcraft.model.automation.EngagementRules parsed = switch (rules.toLowerCase(java.util.Locale.ROOT)) {
+                case "hostile" -> dev.voidcraft.model.automation.EngagementRules.HOSTILE;
+                case "all" -> dev.voidcraft.model.automation.EngagementRules.WEAPONS_FREE;
+                default -> throw new DevCommandException("expected hostile or all, got '" + rules + "'");
+            };
+            dev.voidcraft.application.automation.EngageAllAutomation automation = ctx.engagements()
+                    .orElseThrow(() -> new DevCommandException("ENGAGE ALL is not composed on this server"));
+            if (!automation.order(ship, on, parsed, actor, ctx.tick())) {
+                throw new DevCommandException("refused, RATE_LIMITED: too many ENGAGE ALL orders are waiting");
+            }
+            return "ENGAGE ALL " + (on ? "ON under " + parsed + " rules" : "OFF") + " ordered for ship#"
+                    + ship.ship().value() + "; it acts on the next tick. Read it with /voidcraftdev inspect combat "
+                    + ship.ship().value();
+        });
+    }
+
+    @Override
+    public String tractorStrength(ShipHandle ship, ActorKey actor, ComponentKey emitter, int permille) {
+        return translating(() -> ctx.stationCommands().tractorStrength(ctx, ship, actor, emitter, permille));
+    }
+
+    @Override
+    public String tractorLength(ShipHandle ship, ActorKey actor, ComponentKey emitter, double metres) {
+        return translating(() -> ctx.stationCommands().tractorLength(ctx, ship, actor, emitter, metres));
     }
 
     @Override

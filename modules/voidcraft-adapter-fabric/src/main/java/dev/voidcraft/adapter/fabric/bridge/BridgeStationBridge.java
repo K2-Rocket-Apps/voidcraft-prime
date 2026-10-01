@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import dev.voidcraft.application.station.CourseKeeping;
 import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.application.time.SimulationClock;
 import dev.voidcraft.model.time.TickStamp;
@@ -24,6 +25,7 @@ public final class BridgeStationBridge {
     private static volatile BridgeStatusSource statusSource;
     private static volatile SimulationClock clock;
     private static volatile TacticalFireFeedback fireFeedback;
+    private static volatile CourseKeeping courseKeeping;
 
     private BridgeStationBridge() {
     }
@@ -60,6 +62,25 @@ public final class BridgeStationBridge {
     }
 
     /**
+     * Installs what keeps a course flying when a Helm's pilot stands up (ADR-0091). Called once per
+     * server start.
+     *
+     * @param installedKeeping the course keeper
+     */
+    public static void installCourseKeeping(CourseKeeping installedKeeping) {
+        courseKeeping = Objects.requireNonNull(installedKeeping, "installedKeeping");
+    }
+
+    /**
+     * The live course keeper, when a server is running.
+     *
+     * @return the keeper, empty between server runs
+     */
+    public static Optional<CourseKeeping> courseKeeping() {
+        return Optional.ofNullable(courseKeeping);
+    }
+
+    /**
      * The live fire-feedback sink, when a server is running.
      *
      * @return the sink, empty between server runs
@@ -91,6 +112,7 @@ public final class BridgeStationBridge {
         statusSource = null;
         clock = null;
         fireFeedback = null;
+        courseKeeping = null;
         // The diagnostics suppressor remembers each console's last reported cause so a re-derived
         // binding does not log twenty identical lines a second. Those memories belong to one server
         // run: an integrated client starts a second world in the same JVM, and a console whose

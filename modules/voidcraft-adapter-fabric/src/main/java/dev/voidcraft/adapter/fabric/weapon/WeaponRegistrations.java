@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.fabric.weapon;
 
+import dev.voidcraft.adapter.fabric.content.ComponentClassStats;
+import dev.voidcraft.adapter.fabric.content.ComponentClassTooltip;
+import dev.voidcraft.model.component.ComponentGrade;
 import net.fabricmc.fabric.api.item.v1.FabricItemSettings;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.core.Registry;
@@ -25,8 +28,32 @@ import net.minecraft.world.level.material.MapColor;
  */
 public final class WeaponRegistrations {
 
-    public static final Block BEAM_MOUNT_BLOCK = mount(MapColor.COLOR_RED, 3.5f, 10.0f);
-    public static final Block SPINAL_MOUNT_BLOCK = mount(MapColor.COLOR_BLACK, 4.5f, 12.0f);
+    public static final Block BEAM_MOUNT_BLOCK =
+            mount(MapColor.COLOR_RED, 3.5f, 10.0f, ComponentClassStats.beamMount(ComponentGrade.STANDARD));
+    public static final Block SPINAL_MOUNT_BLOCK =
+            mount(MapColor.COLOR_BLACK, 4.5f, 12.0f, ComponentClassStats.spinalMount(ComponentGrade.STANDARD));
+
+    /**
+     * Issue #271's classes. Softer to break for a light mount and harder for a capital one; what
+     * each fires is decided by discovery from its id, not by anything on the block.
+     */
+    public static final Block BEAM_MOUNT_LIGHT_BLOCK =
+            mount(MapColor.COLOR_RED, 2.5f, 8.0f, ComponentClassStats.beamMount(ComponentGrade.LIGHT));
+    public static final Block BEAM_MOUNT_CAPITAL_BLOCK =
+            mount(MapColor.COLOR_RED, 5.0f, 15.0f, ComponentClassStats.beamMount(ComponentGrade.CAPITAL));
+    public static final Block SPINAL_MOUNT_CAPITAL_BLOCK =
+            mount(MapColor.COLOR_BLACK, 6.5f, 18.0f, ComponentClassStats.spinalMount(ComponentGrade.CAPITAL));
+
+    /**
+     * Issue #272's phaser array, in all three classes. Placed like a turret — its facing is the
+     * centre of its arc — and as sturdy as the turret of its class.
+     */
+    public static final Block PHASER_ARRAY_BLOCK =
+            mount(MapColor.COLOR_ORANGE, 3.5f, 10.0f, ComponentClassStats.phaserArray(ComponentGrade.STANDARD));
+    public static final Block PHASER_ARRAY_LIGHT_BLOCK =
+            mount(MapColor.COLOR_ORANGE, 2.5f, 8.0f, ComponentClassStats.phaserArray(ComponentGrade.LIGHT));
+    public static final Block PHASER_ARRAY_CAPITAL_BLOCK =
+            mount(MapColor.COLOR_ORANGE, 5.0f, 15.0f, ComponentClassStats.phaserArray(ComponentGrade.CAPITAL));
 
     private WeaponRegistrations() {
     }
@@ -35,9 +62,21 @@ public final class WeaponRegistrations {
     public static void registerAll() {
         registerBlock(WeaponIds.BEAM_MOUNT, BEAM_MOUNT_BLOCK);
         registerBlock(WeaponIds.SPINAL_MOUNT, SPINAL_MOUNT_BLOCK);
+        registerBlock(WeaponIds.BEAM_MOUNT_LIGHT, BEAM_MOUNT_LIGHT_BLOCK);
+        registerBlock(WeaponIds.BEAM_MOUNT_CAPITAL, BEAM_MOUNT_CAPITAL_BLOCK);
+        registerBlock(WeaponIds.SPINAL_MOUNT_CAPITAL, SPINAL_MOUNT_CAPITAL_BLOCK);
+        registerBlock(WeaponIds.PHASER_ARRAY, PHASER_ARRAY_BLOCK);
+        registerBlock(WeaponIds.PHASER_ARRAY_LIGHT, PHASER_ARRAY_LIGHT_BLOCK);
+        registerBlock(WeaponIds.PHASER_ARRAY_CAPITAL, PHASER_ARRAY_CAPITAL_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
             entries.accept(BEAM_MOUNT_BLOCK);
             entries.accept(SPINAL_MOUNT_BLOCK);
+            entries.accept(BEAM_MOUNT_LIGHT_BLOCK);
+            entries.accept(BEAM_MOUNT_CAPITAL_BLOCK);
+            entries.accept(SPINAL_MOUNT_CAPITAL_BLOCK);
+            entries.accept(PHASER_ARRAY_LIGHT_BLOCK);
+            entries.accept(PHASER_ARRAY_BLOCK);
+            entries.accept(PHASER_ARRAY_CAPITAL_BLOCK);
         });
     }
 
@@ -46,11 +85,12 @@ public final class WeaponRegistrations {
         Registry.register(BuiltInRegistries.ITEM, id, new BlockItem(block, new FabricItemSettings()));
     }
 
-    private static WeaponMountBlock mount(MapColor color, float strength, float resistance) {
+    private static WeaponMountBlock mount(
+            MapColor color, float strength, float resistance, ComponentClassTooltip tooltip) {
         return new WeaponMountBlock(BlockBehaviour.Properties.of()
                 .mapColor(color)
                 .strength(strength, resistance)
                 .sound(SoundType.METAL)
-                .requiresCorrectToolForDrops());
+                .requiresCorrectToolForDrops(), tooltip);
     }
 }

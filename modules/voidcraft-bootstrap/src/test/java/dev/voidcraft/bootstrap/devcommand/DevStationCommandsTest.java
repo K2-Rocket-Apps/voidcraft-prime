@@ -192,6 +192,85 @@ class DevStationCommandsTest {
                 "the shipped door handler, not the verb, decided that a magazine is not a door");
     }
 
+    @Test
+    @DisplayName("a tractor mode is admitted by the bus at the Tactical seat and stored by the shipped handler")
+    void aTractorModeTravelsTheProductionPipeline() {
+        StationDescriptor tactical = bindTactical();
+        ComponentKey emitter = fixtureEmitter();
+        harness.drainStations();
+        String submitted = harness.context().stationCommands().tractorMode(harness.context(), harness.handle(),
+                harness.actor(), emitter, dev.voidcraft.model.tractor.TractorMode.HOLD,
+                dev.voidcraft.model.tractor.TractorAim.BORESIGHT);
+        assertTrue(submitted.startsWith("ACCEPTED voidcraft:tractor.set_mode"), submitted);
+        assertTrue(submitted.contains(tactical.id().toString()), submitted);
+
+        harness.advanceTick();
+        List<CommandAcknowledgement> drained = drain();
+        assertEquals(CommandStatus.APPLIED, drained.get(0).status(), drained.get(0).toString());
+        var view = harness.tractors().emittersOf(harness.ship()).get(0);
+        assertEquals(Optional.of(dev.voidcraft.model.tractor.TractorMode.HOLD), view.pendingMode(),
+                "the handler stored the desired mode for P7 to resolve");
+        List<String> lines = DevInspections.tractor(harness.context(), harness.ship());
+        assertTrue(lines.get(1).contains("pending=HOLD/BORESIGHT"), lines.toString());
+    }
+
+    @Test
+    @DisplayName("a tractor strength is written to the emitter's component by the shipped handler")
+    void aTractorStrengthIsApplied() {
+        bindTactical();
+        ComponentKey emitter = fixtureEmitter();
+        harness.drainStations();
+        String submitted = harness.context().stationCommands().tractorStrength(
+                harness.context(), harness.handle(), harness.actor(), emitter, 400);
+        assertTrue(submitted.startsWith("ACCEPTED voidcraft:tractor.set_strength"), submitted);
+        harness.advanceTick();
+        assertEquals(CommandStatus.APPLIED, drain().get(0).status());
+        assertEquals(400, harness.tractors().emittersOf(harness.ship()).get(0).strengthPermille());
+    }
+
+    @Test
+    @DisplayName("a tow length is written to the emitter's component by the shipped handler, clamped to its class, and"
+            + " inspect tractor shows it (ADR-0081)")
+    void aTowLengthIsApplied() {
+        bindTactical();
+        ComponentKey emitter = fixtureEmitter();
+        harness.drainStations();
+        String submitted = harness.context().stationCommands().tractorLength(
+                harness.context(), harness.handle(), harness.actor(), emitter, 30.0);
+        assertTrue(submitted.startsWith("ACCEPTED voidcraft:tractor.set_length"), submitted);
+        assertTrue(submitted.contains("(tow length 30.0 m)"), submitted);
+        harness.advanceTick();
+        assertEquals(CommandStatus.APPLIED, drain().get(0).status());
+        assertEquals(30.0, harness.tractors().emittersOf(harness.ship()).get(0).towLengthSetting(), 1e-9);
+        List<String> lines = DevInspections.tractor(harness.context(), harness.ship());
+        assertTrue(lines.get(1).contains("towLength=30.0m"), lines.toString());
+
+        // Shorter than a beam's standoff is clamped up to it by the server, not refused.
+        harness.drainStations();
+        harness.context().stationCommands().tractorLength(harness.context(), harness.handle(), harness.actor(),
+                emitter, 2.0);
+        harness.advanceTick();
+        assertEquals(CommandStatus.APPLIED, drain().get(0).status());
+        assertEquals(dev.voidcraft.model.tractor.TractorBehaviour.DEFAULT.minStandoffMetres(),
+                harness.tractors().emittersOf(harness.ship()).get(0).towLengthSetting(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("a tractor command names a component that is not an emitter: refused before submission")
+    void aTractorCommandOnAnotherComponentIsRefused() {
+        bindTactical();
+        DevCommandException refused = org.junit.jupiter.api.Assertions.assertThrows(DevCommandException.class,
+                () -> harness.context().stationCommands().tractorMode(harness.context(), harness.handle(),
+                        harness.actor(), launcher, dev.voidcraft.model.tractor.TractorMode.HOLD,
+                        dev.voidcraft.model.tractor.TractorAim.BORESIGHT));
+        assertTrue(refused.getMessage().contains("NOT_A_TRACTOR_EMITTER"), refused.getMessage());
+    }
+
+    private ComponentKey fixtureEmitter() {
+        return harness.context().registry()
+                .byCapability(harness.ship(), dev.voidcraft.domain.tractor.TractorTypes.TRACTOR_EMITTER).get(0).key();
+    }
+
     private StationDescriptor bindTactical() {
         return harness.context().stations().bind(
                 harness.ship(), StationRoles.TACTICAL, TACTICAL_CELL, ControlSharing.EXCLUSIVE,

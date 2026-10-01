@@ -48,6 +48,7 @@ and runs all of the checks below. CI runs exactly this and nothing more.
 | `./gradlew checkForceEvidence` | the committed Issue #11 force/torque/backend evidence still satisfies its acceptance criteria |
 | `./gradlew writeResolutionManifest` | records server/client classpaths with SHA-256 |
 | `./gradlew :voidcraft-build-tools:jacocoTestCoverageVerification` | coverage floor on the build tooling |
+| `./gradlew capitalScenarioTest` | *not part of `build`*: the `@Tag("capital")` tests, in a JVM of their own with a 4 GB heap — today `SandboxCoscoIntegrationTest`, the million-block USS Cosco streamed, fitted and boarded in-process ([`docs/uss-cosco.md`](docs/uss-cosco.md)); `./gradlew test` excludes the tag |
 
 Reports land under `build/reports/` and `build/subprojects/<module>/reports/`. CI
 retains them as artifacts for 14 days.
@@ -292,6 +293,7 @@ accepted.
 | `./gradlew: cannot execute: required file not found` | The wrapper has CRLF line endings. `.gitattributes` forces LF; re-clone, or run `sed -i 's/\r$//' gradlew`. |
 | `Locking strict mode: Configuration ':x' is locked but does not have lock state` | A configuration resolved that was never locked. Run the update flow above; do not delete the lockfile. |
 | `Dependency verification failed` | An artifact's checksum changed. Treat it as a supply-chain event first: confirm the version is the approved one before regenerating anything. |
+| `Dependency verification failed` for `lwjgl-*-natives-windows*.jar` or `natives-macos*` on `runClient` | The pins were first written on Linux, so only the Linux natives were listed. The Windows (x64, x86, arm64) and macOS (x64, arm64) natives for LWJGL 3.3.1 are now pinned by hand. Each jar's SHA-1 was checked against Minecraft 1.20.1's own version manifest and against Maven Central before its SHA-256 was recorded. If another platform's native fails, add it the same way. Do not regenerate the file. |
 | `Loom 1.11 requires Java 21` or a toolchain error | You are on the wrong JDK. Loom 1.10.5 needs a Java 17 build JVM. |
 | `FAILED TO BIND TO PORT` from `runServer` | Something already holds 25565. The smoke script picks a free port; for a manual run, set `server-port` in `run/server.properties`. |
 | Architecture check reports `PACKAGE_OUTSIDE_MODULE` | The file's declared package does not match the module directory it lives in. Move the file or fix the package. |

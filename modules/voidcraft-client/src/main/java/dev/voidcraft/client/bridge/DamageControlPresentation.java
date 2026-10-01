@@ -160,7 +160,8 @@ public final class DamageControlPresentation {
         return switch (outcome) {
             case UNPOWERED, DAMAGED, OBSTRUCTED, COMMIT_CONFLICT, PRESSURE_INTERLOCK -> ConsoleState.WARNING;
             case AUTOMATIC_CLOSED -> ConsoleState.CRITICAL;
-            case MANUAL_OPEN, MANUAL_CLOSED, AUTOMATIC_ARMED, NOT_BULKHEAD -> ConsoleState.NORMAL;
+            case MANUAL_OPEN, MANUAL_CLOSED, AUTOMATIC_ARMED, NOT_BULKHEAD, PRESENCE_OPENED, PRESENCE_CLOSED ->
+                    ConsoleState.NORMAL;
         };
     }
 

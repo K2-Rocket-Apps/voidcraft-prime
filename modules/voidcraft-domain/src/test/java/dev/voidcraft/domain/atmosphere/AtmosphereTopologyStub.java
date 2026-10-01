@@ -106,6 +106,17 @@ final class AtmosphereTopologyStub implements CompartmentTopologySource {
             return this;
         }
 
+        /** A bulkhead-graded doorway of several cells between compartments: a two-high blast door. */
+        Builder bulkheadAt(List<BlockCell> cells, boolean open, CompartmentId... endpoints) {
+            ConnectionId id = new ConnectionId(nextConnection++);
+            connections.put(
+                    id,
+                    new CompartmentConnection(
+                            id, ConnectionKind.DOOR, open, cells.size(), List.copyOf(cells), true,
+                            List.of(endpoints), false));
+            return this;
+        }
+
         /**
          * A door aperture at named cells, with an explicit vacuum side.
          *

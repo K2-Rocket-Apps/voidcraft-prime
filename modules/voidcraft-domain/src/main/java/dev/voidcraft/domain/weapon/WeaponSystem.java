@@ -5,6 +5,7 @@ import dev.voidcraft.domain.damage.DamageEngine;
 import dev.voidcraft.domain.damage.ServerAutomationActors;
 import dev.voidcraft.domain.station.StationAttackPrincipal;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.power.PowerDistributionLookup;
 import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipLocatorPort;
 import dev.voidcraft.domain.ship.ShieldFieldLookup;
@@ -26,6 +27,7 @@ import dev.voidcraft.model.damage.QueuedDamage;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerConsumerShare;
+import dev.voidcraft.model.power.PowerFamily;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelPoint;
@@ -40,6 +42,7 @@ import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.weapon.WeaponExtension;
 import dev.voidcraft.model.weapon.WeaponFault;
 import dev.voidcraft.model.weapon.WeaponFaultCode;
+import dev.voidcraft.model.weapon.WeaponKind;
 import dev.voidcraft.model.weapon.WeaponPowerHeatMath;
 import dev.voidcraft.model.weapon.WeaponResult;
 import dev.voidcraft.model.weapon.WeaponState;
@@ -72,6 +75,7 @@ public final class WeaponSystem {
 
     private final ComponentRegistry components;
     private final PowerAllocationSystem allocation;
+    private PowerDistributionLookup distribution = PowerDistributionLookup.BALANCED;
     private final DamageEngine damage;
     private final ShipStatePort shipState;
     private final ShipBlockPort blocks;
@@ -147,6 +151,17 @@ public final class WeaponSystem {
     }
 
     /**
+     * Reads each ship's power distribution from her Helm (task #35, ADR-0098): a mount's charge rate is asked of
+     * the allocator scaled by the weapons' factor, and its capacitor fills by what is delivered. A composition-root
+     * activity, before the first tick; without it every ship is balanced.
+     *
+     * @param lookup where the distribution is kept
+     */
+    public void useDistribution(PowerDistributionLookup lookup) {
+        this.distribution = Objects.requireNonNull(lookup, "lookup");
+    }
+
+    /**
      * Subscribes to every resolved shot, for the seat that fired it (ADR-0067). Registration is a
      * composition-root activity and belongs before the first tick.
      *
@@ -165,9 +180,11 @@ public final class WeaponSystem {
     public void declareDemand(ShipHandle ship, TickStamp tick) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(tick, "tick");
+        double factor = distribution.distributionOf(ship.ship()).factor(PowerFamily.WEAPONS);
         for (ComponentRecord record : operationalMounts(ship.ship())) {
             WeaponExtension extension = extensionOf(record);
-            int demand = WeaponPowerHeatMath.demand(extension.state(), tuningFor(extension));
+            int demand = (int) Math.round(
+                    WeaponPowerHeatMath.demand(extension.state(), tuningFor(record, extension)) * factor);
             if (demand > 0) {
                 allocation.reserveTransient(ship, record.key(), demand);
             }
@@ -182,7 +199,7 @@ public final class WeaponSystem {
         int damageBudgetRemaining = -1;
         for (ComponentRecord record : operationalMounts(ship.ship())) {
             WeaponExtension extension = extensionOf(record);
-            WeaponTuning tuning = tuningFor(extension);
+            WeaponTuning tuning = tuningFor(record, extension);
             if (damageBudgetRemaining < 0) {
                 damageBudgetRemaining = tuning.damageIntentBudgetPerTick();
             }
@@ -195,7 +212,10 @@ public final class WeaponSystem {
             if (result.damagingTick() && damageBudgetRemaining > 0) {
                 damageBudgetRemaining--;
                 applyOverheatDamage(ship.ship(), record, nextExtension, tick);
-            } else {
+            } else if (!nextExtension.equals(extension)) {
+                // A mount whose charge, heat and cooldown did not move is not rewritten: an idle,
+                // charged bank would otherwise publish a component event for every mount every
+                // tick (Issue #279: a capital hull carries two hundred of them).
                 components.update(
                         record.key(), ship.ship(), record.revision(), record.health(), record.operatingState(),
                         Optional.of(nextExtension), ComponentCause.EXPLICIT_MUTATION, tick);
@@ -220,7 +240,26 @@ public final class WeaponSystem {
             WeaponCommandOrigin origin, ShipHandle ship, ComponentKey weapon,
             ModelVector aimDirectionModel, long sequence, TickStamp tick) {
         return requestFire(origin, ship, weapon, aimDirectionModel,
-                Optional.empty(), sequence, tick);
+                Optional.empty(), sequence, tick, OwnHullInterlock.OFF);
+    }
+
+    /**
+     * A request with no resolved actor, under an own-hull interlock (Issue #272). A phaser array's
+     * request is always at least {@link OwnHullInterlock#ENFORCED}.
+     *
+     * @param origin who is asking; only {@link WeaponCommandOrigin#SERVER} is honored
+     * @param ship the commanding ship
+     * @param weapon the mount to fire
+     * @param aimDirectionModel the requested ship-local aim direction
+     * @param sequence the originating command's sequence
+     * @param tick the committing tick
+     * @param interlock whether the shot is traced against, and guarded from, its own hull
+     * @return empty on success, or a named fault
+     */
+    public WeaponResult<Void> requestFire(
+            WeaponCommandOrigin origin, ShipHandle ship, ComponentKey weapon,
+            ModelVector aimDirectionModel, long sequence, TickStamp tick, OwnHullInterlock interlock) {
+        return requestFire(origin, ship, weapon, aimDirectionModel, Optional.empty(), sequence, tick, interlock);
     }
 
     /** Captures an already-resolved server actor with the shot before P7 raycast. */
@@ -228,9 +267,54 @@ public final class WeaponSystem {
             WeaponCommandOrigin origin, ShipHandle ship, ComponentKey weapon,
             ModelVector aimDirectionModel, StationAttackPrincipal principal,
             long sequence, TickStamp tick) {
+        return requestFire(origin, ship, weapon, aimDirectionModel, principal, sequence, tick,
+                OwnHullInterlock.OFF);
+    }
+
+    /**
+     * Captures an already-resolved server actor with the shot, under an own-hull interlock (Issue
+     * #272, ADR-0071). A phaser array's request is always at least {@link OwnHullInterlock#ENFORCED}.
+     *
+     * @param origin who is asking; only {@link WeaponCommandOrigin#SERVER} is honored
+     * @param ship the commanding ship
+     * @param weapon the mount to fire
+     * @param aimDirectionModel the requested ship-local aim direction
+     * @param principal the seat's resolved server actor
+     * @param sequence the originating command's sequence
+     * @param tick the committing tick
+     * @param interlock whether the shot is traced against, and guarded from, its own hull
+     * @return empty on success, or a named fault
+     */
+    public WeaponResult<Void> requestFire(
+            WeaponCommandOrigin origin, ShipHandle ship, ComponentKey weapon,
+            ModelVector aimDirectionModel, StationAttackPrincipal principal,
+            long sequence, TickStamp tick, OwnHullInterlock interlock) {
         DamageProvenance provenance = Objects.requireNonNull(principal, "principal").provenance();
         return requestFire(origin, ship, weapon, aimDirectionModel,
-                Optional.of(provenance), sequence, tick);
+                Optional.of(provenance), sequence, tick, interlock);
+    }
+
+    /**
+     * Traces one mount's line against its own ship's blocks, out to its reach (Issue #272): the
+     * question the own-hull interlock asks before a guarded shot is queued, offered to a caller that
+     * plans several shots at once so it is asked once per shot, not twice.
+     *
+     * @param ship the firing ship
+     * @param mount the mount's committed record
+     * @param aimDirectionModel the aim, ship-local
+     * @return the verdict; {@link OwnHullLine.Verdict#UNREADABLE} when the ship has no frame this tick
+     */
+    public OwnHullLine.Verdict lineOfFire(ShipHandle ship, ComponentRecord mount, ModelVector aimDirectionModel) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(mount, "mount");
+        Objects.requireNonNull(aimDirectionModel, "aimDirectionModel");
+        ShipResult<ShipFrame> frame = shipState.frameOf(ship);
+        if (!frame.isAvailable() || aimDirectionModel.length() == 0.0) {
+            return OwnHullLine.Verdict.UNREADABLE;
+        }
+        WeaponExtension extension = extensionOf(mount);
+        return OwnHullLine.trace(blocks, ship, frame.orElseThrow(), mount.placement().cell().centreInModel(),
+                aimDirectionModel, tuningFor(mount, extension).maxRangeCells());
     }
 
     /** Resolves an automation actor from server-owned state, with no actor in the fire request. */
@@ -246,13 +330,14 @@ public final class WeaponSystem {
             return WeaponResult.unavailable(new WeaponFault(
                     WeaponFaultCode.WEAPON_UNKNOWN, "ATTACKER_UNKNOWN"));
         }
-        return requestFire(origin, ship, weapon, aimDirectionModel, actor, sequence, tick);
+        return requestFire(origin, ship, weapon, aimDirectionModel, actor, sequence, tick, OwnHullInterlock.OFF);
     }
 
     private WeaponResult<Void> requestFire(
             WeaponCommandOrigin origin, ShipHandle ship, ComponentKey weapon,
             ModelVector aimDirectionModel, Optional<DamageProvenance> provenance,
-            long sequence, TickStamp tick) {
+            long sequence, TickStamp tick, OwnHullInterlock requested) {
+        Objects.requireNonNull(requested, "interlock");
         Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(weapon, "weapon");
@@ -279,7 +364,7 @@ public final class WeaponSystem {
                     new WeaponFault(WeaponFaultCode.INOPERATIVE, record.operatingState().toString()));
         }
         WeaponExtension extension = extensionOf(record);
-        WeaponTuning tuning = tuningFor(extension);
+        WeaponTuning tuning = tuningFor(record, extension);
         double angleMilliDegrees = angleBetweenMilliDegrees(record.placement().forward(), aimDirectionModel);
         if (angleMilliDegrees > tuning.arcToleranceMilliDegrees()) {
             return WeaponResult.unavailable(new WeaponFault(
@@ -289,13 +374,25 @@ public final class WeaponSystem {
         if (!fired.isAvailable()) {
             return WeaponResult.unavailable(fired.fault().orElseThrow());
         }
+        // Issue #272: a phaser array is always interlocked, whatever the caller asked for; a turret
+        // or spinal mount only when the caller asks (a bank fire). Traced last, after every cheaper
+        // refusal, so a cooling mount is never traced at all.
+        OwnHullInterlock interlock = extension.kind() == WeaponKind.PHASER_ARRAY && requested == OwnHullInterlock.OFF
+                ? OwnHullInterlock.ENFORCED
+                : requested;
+        if (interlock == OwnHullInterlock.ENFORCED) {
+            OwnHullLine.Verdict line = lineOfFire(ship, record, aimDirectionModel);
+            if (!line.clear()) {
+                return WeaponResult.unavailable(new WeaponFault(WeaponFaultCode.OWN_HULL_IN_LINE, line.name()));
+            }
+        }
         components.update(
                 record.key(), ship.ship(), record.revision(), record.health(), record.operatingState(),
                 Optional.of(extension.withState(fired.orElseThrow())), ComponentCause.EXPLICIT_MUTATION, tick);
         pendingFires.computeIfAbsent(ship.ship(), ignored -> new ArrayList<>())
                 .add(new PendingFire(ship, weapon, aimDirectionModel, tuning.maxRangeCells(),
                         extension.frequencyDeciGhz(), tuning.shotEnergyCost(), sequence,
-                        provenance));
+                        provenance, interlock.guarded()));
         return WeaponResult.available(null);
     }
 
@@ -414,6 +511,16 @@ public final class WeaponSystem {
                 // swept segment is the shooter's own segment carried rigidly into world space, so
                 // its parameter means the same thing here.
                 endpointModel = lerp(originModel, ownEndpointModel, contact.entry());
+            } else if (ownHit.isPresent() && fire.interlocked()) {
+                // Issue #272's guard: an interlocked shot whose line meets its own hull first strikes
+                // nothing. Its queue-time trace was clear, so only a block placed between then and
+                // now can land here; it was paid for, and it is reported refused, not fired.
+                notifyShot(new WeaponShotObserver.Shot(
+                        ship.ship(), fire.weapon(), fire.sequence(), fire.provenance(),
+                        WeaponShotObserver.End.INTERLOCKED, Optional.empty(), Optional.empty(),
+                        Optional.of(frame.toWorld(originModel)),
+                        Optional.of(frame.toWorld(record.placement().forward())), fire.maxRangeCells(), tick));
+                continue;
             } else {
                 end = ownHit.isPresent() ? WeaponShotObserver.End.OWN_HULL : WeaponShotObserver.End.MISS;
                 strike = ownHit.map(hit -> new Strike(ship, frameVersion, hit.worldImpact()));
@@ -528,8 +635,12 @@ public final class WeaponSystem {
                 () -> new IllegalStateException("weapon mount " + record.key() + " has no extension"));
     }
 
-    private static WeaponTuning tuningFor(WeaponExtension extension) {
-        return WeaponTuning.forKind(extension.kind());
+    /**
+     * The tuning one mount runs: its kind's, in its class (Issue #271). A standard mount gets
+     * exactly {@link WeaponTuning#forKind(dev.voidcraft.model.weapon.WeaponKind)}.
+     */
+    private static WeaponTuning tuningFor(ComponentRecord record, WeaponExtension extension) {
+        return WeaponTuning.forKind(extension.kind(), record.grade());
     }
 
     private static double angleBetweenMilliDegrees(ModelVector a, ModelVector b) {
@@ -545,6 +656,6 @@ public final class WeaponSystem {
     private record PendingFire(
             ShipHandle source, ComponentKey weapon, ModelVector aimDirectionModel, int maxRangeCells,
             int frequencyDeciGhz, int shotEnergyCost, long sequence,
-            Optional<DamageProvenance> provenance) {
+            Optional<DamageProvenance> provenance, boolean interlocked) {
     }
 }

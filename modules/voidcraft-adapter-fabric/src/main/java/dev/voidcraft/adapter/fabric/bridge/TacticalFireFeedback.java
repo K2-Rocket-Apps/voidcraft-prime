@@ -41,4 +41,18 @@ public interface TacticalFireFeedback {
      */
     void submitRejected(
             SessionKey session, long sequence, ShipKey ship, FireMount mount, StationFaultCode code, TickStamp tick);
+
+    /**
+     * The station pipeline's submit refused a bank fire (Issue #272, ADR-0071): the seat's salvo
+     * reads refused as a whole, with the pipeline's reason in a gunner's words.
+     *
+     * @param session the pressing seat
+     * @param sequence the command's sequence
+     * @param ship the seat's ship
+     * @param selector what the press named
+     * @param code the pipeline's reason
+     * @param tick the tick
+     */
+    void bankFireRejected(SessionKey session, long sequence, ShipKey ship,
+            dev.voidcraft.model.firecontrol.BankSelector selector, StationFaultCode code, TickStamp tick);
 }

@@ -31,9 +31,13 @@ class DamageControlScenarioIntegrationTest {
         assertTrue(run.outcome().contains("RECOVERED"), run.outcome());
         DogfightScenarioIntegrationTest.assertBeats(stage, "Raider: target LOCKED on Resolute",
                 "Resolute STARBOARD shield COLLAPSED", "thruster(s) POWER_STARVED",
-                "Resolute alert: PROPULSION_OFFLINE",
                         "damage control repaired conduit", "repaired thruster(s) firing again under the Helm",
                                 "Resolute: RETURNING FIRE");
+        // An alert is a quiet beat (ADR-0094): in the run's record and the log, not the player's chat.
+        assertTrue(run.beats().stream().anyMatch(beat -> beat.contains("Resolute alert: PROPULSION_OFFLINE")),
+                String.join("\n", run.beats()));
+        assertTrue(stage.announcements().stream().noneMatch(line -> line.contains(" alert: ")),
+                "no alert reached chat:\n" + transcript);
 
         java.util.List<CrewSeat> seats = run.context().crew().seats();
         manager.stop();

@@ -1,0 +1,403 @@
+package dev.voidcraft.bootstrap.scenario;
+
+import dev.voidcraft.application.scenario.ScenarioStage;
+import dev.voidcraft.bootstrap.devcommand.DevCommandException;
+import dev.voidcraft.bootstrap.devcommand.DevShipSpawnControl;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.fault.FaultCode;
+import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.station.CommandAcknowledgement;
+import dev.voidcraft.model.station.StationRoles;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * {@code /voidcraftdev ship spawn <kind>}: builds a ship beside the player on clear ground, on its
+ * own, whether or not a scenario is running.
+ *
+ * <p>Each spawn is a run of its own, numbered from {@link #RUN_BASE} so its plans, seats and scripted
+ * crew never meet a scenario's or a hangar's. It is built by exactly the steps a scenario builds the
+ * same ship with — the arena survey, the pad, {@link ScenarioBuild#ship}, and for the Endeavour the
+ * setup engineer who caps her cores (#241) and stands down — so a spawned Endeavour is the sandbox's
+ * Endeavour, airlock keeper included. Nothing here reads or changes the scenario manager, its run, or
+ * any ship a scenario holds; a spawn only has to stay out of their way, which the survey does, since
+ * it refuses a site with any ship in it.
+ *
+ * <p>A spawned ship keeps what its build took — the site's chunks, its pad, its shipyard force-load —
+ * until {@code ship despawn} takes it away, the server stops, or the ship is gone (deleted with
+ * Valkyrien Skies' own command, say), when the rest is given back. The server holds at most
+ * {@link #MAX_SPAWNED}, and builds one at a time.
+ */
+public final class ShipSpawnService implements DevShipSpawnControl {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(ShipSpawnService.class);
+
+    /**
+     * Spawn runs are numbered from here: clear of scenario runs (from 1), hangar runs and their
+     * shells ({@link HangarService#RUN_BASE} and twice it) and captures (three times it), whose plan
+     * ids are all {@link ScenarioBuild#PLAN_ID} less their run number.
+     */
+    static final int RUN_BASE = 500_000;
+    /** The most spawned ships a server holds, built or building. */
+    static final int MAX_SPAWNED = 6;
+    /** How often a spawned ship is checked for having been lost. */
+    static final int SUPERVISE_PERIOD = 20;
+    /** How long a built ship's hold step waits before renewing itself. */
+    static final int HOLD_TICKS = 5_000;
+    /**
+     * Blocks from the player to each ring of candidate sites. The farthest clears the USS Cosco
+     * abeam from anywhere aboard her, so a player on her bridge can still spawn a ship beside her.
+     */
+    static final int[] RINGS = {ArenaSurveyor.GAP, 96, 320};
+
+    /** What {@code ship spawn} can build. */
+    enum Kind {
+        /** The sandbox's Endeavour: every console, her airlock minded, her cores capped. */
+        ENDEAVOUR("endeavour", SandboxScenario.ENDEAVOUR, new ArenaPlan(-16, 16, -24, 36, 24)),
+        /** The sandbox's shielded target drone, with its one beam turret. */
+        DRONE("drone", SandboxScenario.DRONE, new ArenaPlan(-10, 10, -8, 8, 16));
+
+        final String id;
+        final String shipName;
+        final ArenaPlan arena;
+
+        Kind(String id, String shipName, ArenaPlan arena) {
+            this.id = id;
+            this.shipName = shipName;
+            this.arena = arena;
+        }
+
+        static Optional<Kind> of(String id) {
+            return Arrays.stream(values()).filter(kind -> kind.id.equals(id.toLowerCase(Locale.ROOT))).findFirst();
+        }
+    }
+
+    private final ScenarioSystems systems;
+    private final ScenarioStage stage;
+    private final Map<Integer, Spawned> spawned = new LinkedHashMap<>();
+    private int nextRun = 1;
+    private long ticks;
+
+    /**
+     * @param systems the production systems
+     * @param stage the world, whose ship creation and deletion a spawn uses
+     */
+    public ShipSpawnService(ScenarioSystems systems, ScenarioStage stage) {
+        this.systems = Objects.requireNonNull(systems, "systems");
+        this.stage = Objects.requireNonNull(stage, "stage");
+    }
+
+    /** One spawned ship: its number, what it is, and the run that built it and holds what it took. */
+    private static final class Spawned {
+        final int number;
+        final Kind kind;
+        final ScenarioRun run;
+
+        Spawned(int number, Kind kind, ScenarioRun run) {
+            this.number = number;
+            this.kind = kind;
+            this.run = run;
+        }
+
+        Optional<ShipKey> ship() {
+            List<ScenarioShip> ships = run.context().ships();
+            return ships.isEmpty() ? Optional.empty() : Optional.of(ships.get(0).key());
+        }
+
+        boolean built() {
+            return run.lifecycle() == ScenarioLifecycle.RUNNING;
+        }
+    }
+
+    // ------------------------------------------------------------------ verbs
+
+    @Override
+    public List<String> kinds() {
+        return Arrays.stream(Kind.values()).map(kind -> kind.id).toList();
+    }
+
+    @Override
+    public List<String> spawn(String kindId, DimensionKey dimension, WorldPoint origin, float yawDegrees,
+            Optional<UUID> player) {
+        Objects.requireNonNull(kindId, "kind");
+        Objects.requireNonNull(dimension, "dimension");
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(player, "player");
+        Kind kind = Kind.of(kindId).orElseThrow(() -> new DevCommandException("unknown ship '" + kindId
+                + "'; spawn one of " + String.join(", ", kinds())));
+        if (spawned.size() >= MAX_SPAWNED) {
+            throw new DevCommandException(spawned.size() + " spawned ships already stand, the most this server"
+                    + " holds; /voidcraftdev ship despawn <number|all> takes one away");
+        }
+        Optional<Spawned> building = spawned.values().stream().filter(s -> s.run.lifecycle() == ScenarioLifecycle.SETUP)
+                .findFirst();
+        if (building.isPresent()) {
+            throw new DevCommandException("spawned ship " + building.orElseThrow().number + " ("
+                    + building.orElseThrow().kind.shipName + ") is still being built; spawn the next when it is done");
+        }
+        int number = nextRun++;
+        ScenarioContext ctx = new ScenarioContext(RUN_BASE + number, "spawn-" + number, systems, stage,
+                new ScenarioStartRequest(dimension, origin, yawDegrees, player, OptionalInt.empty()));
+        ScenarioRun run = new ScenarioRun(new Work(kind, number), ctx, systems.now().tick());
+        run.begin();
+        spawned.put(number, new Spawned(number, kind, run));
+        LOGGER.info("SPAWN {} {} requested at {} by {}", number, kind.id, origin, player.map(UUID::toString)
+                .orElse("the console"));
+        return List.of(String.format(Locale.ROOT, "Spawning the %s as spawned ship %d: surveying for clear"
+                + " ground beside you. The scenario, if one is running, is not touched.", kind.shipName, number));
+    }
+
+    @Override
+    public List<String> spawned() {
+        if (spawned.isEmpty()) {
+            return List.of("no spawned ships; /voidcraftdev ship spawn <" + String.join("|", kinds()) + ">");
+        }
+        List<String> lines = new ArrayList<>();
+        for (Spawned each : spawned.values()) {
+            String state;
+            if (each.built()) {
+                state = "built";
+            } else {
+                state = each.run.lifecycle() + ", " + each.run.currentStep().map(ScenarioStep::description)
+                        .orElse("finishing");
+            }
+            lines.add(String.format(Locale.ROOT, "%d  %s  %s  %s", each.number, each.kind.shipName,
+                    each.ship().map(key -> "ship#" + key.value()).orElse("no ship yet"), state));
+        }
+        return lines;
+    }
+
+    @Override
+    public List<String> despawn(String which) {
+        Objects.requireNonNull(which, "which");
+        List<Spawned> chosen;
+        if ("all".equalsIgnoreCase(which)) {
+            chosen = List.copyOf(spawned.values());
+            if (chosen.isEmpty()) {
+                return List.of("no spawned ships to take away");
+            }
+        } else {
+            int number;
+            try {
+                number = Integer.parseInt(which);
+            } catch (NumberFormatException notANumber) {
+                throw new DevCommandException("despawn takes a number /voidcraftdev ship spawned lists, or all");
+            }
+            Spawned one = spawned.get(number);
+            if (one == null) {
+                throw new DevCommandException("there is no spawned ship " + number
+                        + "; /voidcraftdev ship spawned lists them");
+            }
+            chosen = List.of(one);
+        }
+        List<String> lines = new ArrayList<>();
+        for (Spawned each : chosen) {
+            lines.add(release(each, "despawned"));
+        }
+        return lines;
+    }
+
+    // ------------------------------------------------------------------ the tick
+
+    /**
+     * Advances every spawn's run by one tick, and every few ticks gives back what a lost ship held.
+     *
+     * @param drained the station commands answered this tick, which a setup engineer's presses wait on
+     */
+    public void tick(List<CommandAcknowledgement> drained) {
+        Objects.requireNonNull(drained, "drained");
+        ticks++;
+        for (Spawned each : List.copyOf(spawned.values())) {
+            ScenarioRun run = each.run;
+            try {
+                run.context().crew().observe(drained);
+                run.tick(systems.now().tick());
+            } catch (RuntimeException broken) {
+                LOGGER.error("SPAWN {} threw outside a step", each.number, broken);
+                run.broke(broken.getClass().getSimpleName() + ": " + broken.getMessage());
+            }
+            if (!run.lifecycle().advancing()) {
+                String line = release(each, "failed: " + run.failure());
+                stage.announce(run.context().request().player(), "[SPAWN] " + line);
+            }
+        }
+        if (ticks % SUPERVISE_PERIOD == 0) {
+            for (Spawned each : List.copyOf(spawned.values())) {
+                Optional<ShipKey> ship = each.ship();
+                if (each.built() && ship.isPresent() && gone(ship.orElseThrow())) {
+                    String line = release(each, "lost: ship#" + ship.orElseThrow().value() + " is gone");
+                    stage.announce(each.run.context().request().player(), "[SPAWN] " + line);
+                }
+            }
+        }
+    }
+
+    /** Gives back everything every spawned ship holds, because the server is stopping. */
+    public void shutdown() {
+        for (Spawned each : List.copyOf(spawned.values())) {
+            LOGGER.info("SPAWN shutdown: {}", release(each, "the server stopped"));
+        }
+    }
+
+    /** @return how many spawned ships stand or are being built */
+    int count() {
+        return spawned.size();
+    }
+
+    /**
+     * The ship a spawn built, once discovery has promoted it.
+     *
+     * @param number the spawn's number
+     * @return the ship
+     */
+    Optional<ScenarioShip> ship(int number) {
+        Spawned each = spawned.get(number);
+        if (each == null || each.run.context().ships().isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(each.run.context().ships().get(0));
+    }
+
+    /**
+     * Whether a spawn has been built and handed over.
+     *
+     * @param number the spawn's number
+     * @return true once built
+     */
+    boolean built(int number) {
+        Spawned each = spawned.get(number);
+        return each != null && each.built();
+    }
+
+    private String release(Spawned each, String why) {
+        spawned.remove(each.number);
+        ScenarioContext ctx = each.run.context();
+        if (each.run.lifecycle().advancing()) {
+            each.run.cancel(why);
+        }
+        int seats = ctx.crew().standDown(systems.now());
+        List<String> failures = ctx.resources().releaseAll();
+        String line = String.format(Locale.ROOT, "spawned ship %d (%s) %s; %s", each.number, each.kind.shipName, why,
+                failures.isEmpty() ? "everything its build held was given back"
+                        : "cleanup left: " + String.join("; ", failures));
+        if (seats > 0) {
+            line += "; " + seats + " crew seats closed";
+        }
+        LOGGER.info("SPAWN {}", line);
+        return line;
+    }
+
+    /**
+     * Whether a ship is gone for good: retired, or pruned from the directory after retiring. A ship
+     * merely unloaded is not gone.
+     */
+    private boolean gone(ShipKey ship) {
+        ShipResult<ShipLifecycleState> state = systems.directory().stateOf(ship);
+        if (state.isAvailable()) {
+            return state.orElseThrow() == ShipLifecycleState.RETIRED;
+        }
+        return state.fault().map(fault -> fault.code() == FaultCode.SHIP_UNKNOWN).orElse(false);
+    }
+
+    // ------------------------------------------------------------------ the builds
+
+    private static List<ScenarioStep> steps(Kind kind, int number, ScenarioRun run) {
+        List<ScenarioStep> steps = new ArrayList<>();
+        steps.add(ScenarioBuild.survey(RINGS));
+        String hold;
+        if (kind == Kind.ENDEAVOUR) {
+            CrewedShip endeavour = new CrewedShip(SandboxScenario.ENDEAVOUR);
+            SandboxScenario.Keeper keeper = new SandboxScenario.Keeper();
+            run.monitor(keeper::observe);
+            steps.addAll(SandboxScenario.endeavour(endeavour));
+            steps.add(keeper.find(endeavour));
+            hold = "the Endeavour is yours; /voidcraftdev ship despawn " + number + " takes her away";
+        } else {
+            steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "drone-pad", r -> {
+                BlockCell at = r.context().requireSite().cell(0, 1, 0);
+                return BlockRegion.between(new BlockCell(at.x() - 8, at.y() - 1, at.z() - 6),
+                        new BlockCell(at.x() + 8, at.y() - 1, at.z() + 6));
+            }));
+            steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, SandboxScenario.DRONE,
+                    r -> r.context().requireSite().cell(0, 1, 0), (r, ship) -> ship.plateCentre(),
+                    (r, ship) -> EndeavourHull.targetDrone(),
+                    ScenarioBuild.fitted(List.of(StationRoles.TACTICAL), PowerTypes.GENERATOR, 2,
+                            ShieldEmitterTypes.EMITTER, 1, WeaponTypes.BEAM_MOUNT, 1)));
+            hold = "the drone stands; /voidcraftdev ship despawn " + number + " takes it away";
+        }
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "spawned", "report the spawn", r -> {
+            ScenarioContext ctx = r.context();
+            ScenarioShip ship = ctx.ship(kind.shipName);
+            int components = ctx.systems().registry().recordsOf(ship.key()).size();
+            r.outcome(kind.shipName + " spawned: ship#" + ship.key().value() + ", " + components + " components");
+            r.beat(String.format(Locale.ROOT, "%s spawned as ship#%d at %s: %d components discovered.%s"
+                            + " /voidcraftdev ship despawn %d takes %s away.", kind.shipName, ship.key().value(),
+                    ctx.requireSite().cell(0, 1, 0), components,
+                    kind == Kind.ENDEAVOUR ? " Her starboard airlock cycles as you walk up to it; every console is"
+                            + " free." : "", number, kind == Kind.ENDEAVOUR ? "her" : "it"));
+        }));
+        // Hers until despawned: one step that renews itself before its timeout, so the airlock keeper
+        // keeps minding her lock for as long as she stands.
+        steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "stands", hold, HOLD_TICKS + 1, held -> { },
+                held -> held.stepElapsedTicks() >= HOLD_TICKS ? StepOutcome.goTo("stands") : StepOutcome.CONTINUE,
+                held -> hold));
+        return steps;
+    }
+
+    /** A spawn's steps, run as a scenario run is, reporting as SPAWN. */
+    private record Work(Kind kind, int number) implements ScenarioDefinition {
+
+        @Override
+        public String id() {
+            return "spawn-" + kind.id;
+        }
+
+        @Override
+        public String title() {
+            return "SPAWN";
+        }
+
+        @Override
+        public String summary() {
+            return "a ship spawned beside the player";
+        }
+
+        @Override
+        public ArenaPlan arena() {
+            return kind.arena;
+        }
+
+        @Override
+        public boolean guardsArena() {
+            return false;
+        }
+
+        @Override
+        public boolean keepsBattlefield() {
+            return false;
+        }
+
+        @Override
+        public List<ScenarioStep> script(ScenarioRun run) {
+            return steps(kind, number, run);
+        }
+    }
+}

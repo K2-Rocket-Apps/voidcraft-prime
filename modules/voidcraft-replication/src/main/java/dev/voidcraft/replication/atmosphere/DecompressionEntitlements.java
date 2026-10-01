@@ -46,7 +46,7 @@ public final class DecompressionEntitlements {
         Objects.requireNonNull(online, "online");
         List<DecompressionReplicationCoordinator.Observer> observers = new ArrayList<>();
         for (StationSession session : stations.sessionsOf(ship)) {
-            if (session.state() != SessionState.OPEN
+            if (session.state() != SessionState.OPEN || session.serverSeat()
                     || !stations.permissions().allows(session.role(), CommandDomain.DAMAGE_CONTROL)
                     || !online.test(session.actor().value())) {
                 continue;

@@ -1,9 +1,22 @@
 package dev.voidcraft.model.weapon;
 
-/** Which of the two weapon families a mount belongs to. */
+/**
+ * Which weapon family a mount belongs to.
+ *
+ * <p>Ordinals ride the wire ({@code voidcraft:weapon_fire}, the readiness report), so a new family
+ * is appended and never inserted: a client that predates it reads the new ordinal as unknown and
+ * drops it, rather than reading a phaser as a spinal mount.
+ */
 public enum WeaponKind {
     /** Turreted energy weapon; may aim within its tuning's arc tolerance. */
     BEAM,
     /** Fixed-axis weapon; must fire along the mount's placed forward axis exactly. */
-    SPINAL
+    SPINAL,
+    /**
+     * A wide-arc phaser array (Issue #272, ADR-0071): an emitter strip that sweeps its beam across a
+     * wide cone, aimed by the server at the firing seat's own designation. Its arc is its class's
+     * (30, 45 or 60 degrees either side of the mount's facing), and every shot it fires is traced
+     * against its own hull first: a phaser never fires into the ship carrying it.
+     */
+    PHASER_ARRAY
 }

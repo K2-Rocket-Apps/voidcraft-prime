@@ -1,14 +1,18 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.ship.ShipKey;
-import dev.voidcraft.model.viewscreen.ViewscreenCameraStatus;
+import dev.voidcraft.model.viewscreen.ViewerSelection;
+import dev.voidcraft.model.viewscreen.ViewerStatus;
+import dev.voidcraft.model.viewscreen.ViewerView;
+import dev.voidcraft.model.viewscreen.ViewscreenFeed;
 import dev.voidcraft.model.viewscreen.ViewscreenSignalState;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
@@ -24,22 +28,24 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Server authority and synchronized camera link for one viewscreen tile.
+ * Server authority and synchronized view for one viewscreen tile.
  *
- * <p>The entity persists only a server-validated component key. It obtains its own ship and
- * ship-local cell from {@code StationGateway.siteOfPlacedBlock}, then asks the bootstrap status
- * seam to resolve that key on that same ship. Clients receive the resulting coordinate, facing,
- * and state; they neither choose a camera nor query a world-space owner.
+ * <p>The entity obtains its own ship and ship-local cell from {@code StationGateway.siteOfPlacedBlock},
+ * then asks the bootstrap status seam what that ship's main viewer shows (ADR-0078 D4). Every screen on
+ * a ship shows the ship's one viewer selection, so the tiles of a panel and the panels of a bridge
+ * agree without talking to each other. Clients receive the view, its camera's ship-local cell and
+ * facing, tracking, zoom and the signal; they neither choose a camera nor query a world-space owner,
+ * and they are never sent a component key.
  */
 public final class ViewscreenBlockEntity extends BlockEntity implements MenuProvider {
 
     /** Number of status words synchronized through the full-screen menu. */
-    public static final int STATUS_SIZE = 12;
+    public static final int STATUS_SIZE = 8 + ViewerStatus.WORDS;
 
     /** {@link ViewscreenSignalState#ordinal()} from the server. */
     public static final int IDX_SIGNAL = 0;
 
-    /** Selected camera's server-read horizontal facing data value. */
+    /** The selected camera's {@link BlockFacing} ordinal, plus {@link #HAS_CAMERA} when there is one. */
     public static final int IDX_CAMERA_FACING = 1;
 
     /** Low and high sixteen-bit words of the selected camera's ship-local x coordinate. */
@@ -54,17 +60,22 @@ public final class ViewscreenBlockEntity extends BlockEntity implements MenuProv
     public static final int IDX_CAMERA_Z_LOW = 6;
     public static final int IDX_CAMERA_Z_HIGH = 7;
 
-    /** Four sixteen-bit words of the selected component key for the full-screen client. */
-    public static final int IDX_CAMERA_KEY_WORD_0 = 8;
-    public static final int IDX_CAMERA_KEY_WORD_1 = 9;
-    public static final int IDX_CAMERA_KEY_WORD_2 = 10;
-    public static final int IDX_CAMERA_KEY_WORD_3 = 11;
+    /** The first of the {@link ViewerStatus#WORDS} viewer words: view, tracking, zoom and sectors. */
+    public static final int IDX_VIEWER = 8;
+
+    /** Set in {@link #IDX_CAMERA_FACING} when the view is taken from a camera. */
+    public static final int HAS_CAMERA = 1 << 8;
+
+    /**
+     * How many times a client-side screen tile has been loaded, updated, rotated or removed (ADR-0083). A
+     * panel's shape and its tiles' view change only then, so the client's panel detection keeps its answers
+     * until this moves instead of flood-filling every panel every frame.
+     */
+    private static final AtomicLong SHAPE_GENERATION = new AtomicLong();
 
     private final SimpleContainerData data = new SimpleContainerData(STATUS_SIZE);
-    private long linkedCamera;
-    private Optional<BlockCell> cameraCell = Optional.empty();
-    private Direction cameraFacing = Direction.NORTH;
-    private ViewscreenSignalState signal = ViewscreenSignalState.NO_SIGNAL;
+    private ViewscreenPersistedState state = ViewscreenPersistedState.EMPTY;
+    private ViewerStatus viewer = ViewscreenFeed.noSignal().viewer();
     private Optional<ShipKey> ship = Optional.empty();
 
     /**
@@ -77,7 +88,7 @@ public final class ViewscreenBlockEntity extends BlockEntity implements MenuProv
     }
 
     /**
-     * Resolves the viewscreen's same-ship camera link and synchronizes changed state.
+     * Resolves what this tile's ship's viewer shows and synchronizes changed state.
      *
      * @param level server level
      * @param pos block position retained by the level
@@ -94,34 +105,86 @@ public final class ViewscreenBlockEntity extends BlockEntity implements MenuProv
         });
         ship = site.map(found -> found.ship().ship());
         if (site.isEmpty()) {
-            apply(level, ViewscreenCameraStatus.noSignal());
+            apply(level, ViewscreenFeed.noSignal());
             return;
         }
-        ViewscreenCameraStatus status = BridgeStationBridge.statusSource()
-                .map(source -> source.viewscreenStatus(
-                        site.orElseThrow().ship().ship(), site.orElseThrow().cell(), linkedCamera))
-                .orElseGet(ViewscreenCameraStatus::noSignal);
-        apply(level, status);
+        ViewerSelection saved = state.savedSelection();
+        ViewscreenFeed feed = BridgeStationBridge.statusSource()
+                .map(source -> source.viewscreenFeed(site.orElseThrow().ship().ship(), site.orElseThrow().cell(),
+                        saved.equals(ViewerSelection.DEFAULT) ? Optional.empty() : Optional.of(saved),
+                        level.getGameTime()))
+                .orElseGet(ViewscreenFeed::noSignal);
+        apply(level, feed);
     }
 
-    /** The selected camera component key, or zero before first successful server bind. */
-    public long linkedCamera() {
-        return linkedCamera;
-    }
-
-    /** The latest server-synchronized camera cell, if a selected component still exists. */
+    /** The latest server-synchronized camera cell, empty for the chase view or when there is no camera. */
     public Optional<BlockCell> cameraCell() {
-        return cameraCell;
+        return state.cameraCell();
     }
 
     /** The latest server-read camera optical facing. */
-    public Direction cameraFacing() {
-        return cameraFacing;
+    public BlockFacing cameraFacing() {
+        return state.cameraFacing();
     }
 
     /** The latest server-authoritative presentation state. */
     public ViewscreenSignalState signal() {
-        return signal;
+        return state.signal();
+    }
+
+    /** What the ship's viewer shows. */
+    public ViewerView view() {
+        return state.view();
+    }
+
+    /** Whether an officer chose the view, rather than it being the ship's default. */
+    public boolean chosen() {
+        return state.chosen();
+    }
+
+    /** Whether the view keeps the designated contact centred. */
+    public boolean track() {
+        return state.track();
+    }
+
+    /** The viewer's magnification: 1, 2, 4 or 8. */
+    public int zoom() {
+        return state.zoom();
+    }
+
+    /**
+     * A client-local identity for the picture this tile shows: the view and the camera cell and facing
+     * it is taken from. Tiles showing the same picture share it, which is how a panel's tiles are
+     * grouped; it is derived from synchronized fields and is not a component key.
+     *
+     * @return a positive identity, stable while the view does not change
+     */
+    public long viewKey() {
+        return viewKey(state.view(), state.cameraCell(), state.cameraFacing());
+    }
+
+    /**
+     * The picture identity of one view.
+     *
+     * @param view the view
+     * @param cameraCell its camera's cell, empty for the chase view
+     * @param facing its camera's facing
+     * @return a positive identity
+     */
+    public static long viewKey(ViewerView view, Optional<BlockCell> cameraCell, BlockFacing facing) {
+        long hash = 0x9E3779B97F4A7C15L ^ (view.ordinal() + 1L);
+        if (cameraCell.isPresent()) {
+            BlockCell cell = cameraCell.orElseThrow();
+            hash = hash * 31L + cell.x();
+            hash = hash * 31L + cell.y();
+            hash = hash * 31L + cell.z();
+            hash = hash * 31L + facing.ordinal();
+        }
+        hash ^= hash >>> 29;
+        hash *= 0xBF58476D1CE4E5B9L;
+        hash ^= hash >>> 32;
+        long positive = hash & Long.MAX_VALUE;
+        return positive == 0L ? 1L : positive;
     }
 
     /** The owner resolved from this tile's placed-block site during its last server tick. */
@@ -142,18 +205,55 @@ public final class ViewscreenBlockEntity extends BlockEntity implements MenuProv
     @Override
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
-        new ViewscreenPersistedState(linkedCamera, cameraCell, cameraFacing, signal).write(tag);
+        state.write(tag);
     }
 
     @Override
     public void load(CompoundTag tag) {
         super.load(tag);
-        ViewscreenPersistedState state = ViewscreenPersistedState.read(tag);
-        linkedCamera = state.linkedCamera();
-        signal = state.signal();
-        cameraFacing = state.cameraFacing();
-        cameraCell = state.cameraCell();
+        ViewscreenPersistedState loaded = ViewscreenPersistedState.read(tag);
+        if (!loaded.equals(state)) {
+            shapeChanged();
+        }
+        state = loaded;
         writeData();
+    }
+
+    @Override
+    public void setRemoved() {
+        super.setRemoved();
+        shapeChanged();
+    }
+
+    @Override
+    public void clearRemoved() {
+        super.clearRemoved();
+        shapeChanged();
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    public void setBlockState(BlockState blockState) {
+        super.setBlockState(blockState);
+        shapeChanged();
+    }
+
+    /**
+     * The client's shape-change count: it moves whenever a screen tile on the client is loaded, changes
+     * what it shows, is rotated or is removed. Panel detection is valid while it stands still.
+     *
+     * @return the count
+     */
+    public static long shapeGeneration() {
+        return SHAPE_GENERATION.get();
+    }
+
+    private void shapeChanged() {
+        // A server tile's changes reach the client as its own load or removal; counting them here as well
+        // would only make a singleplayer client re-detect for nothing.
+        if (level == null || level.isClientSide()) {
+            SHAPE_GENERATION.incrementAndGet();
+        }
     }
 
     @Override
@@ -166,46 +266,51 @@ public final class ViewscreenBlockEntity extends BlockEntity implements MenuProv
         return saveWithoutMetadata();
     }
 
-    private void apply(Level level, ViewscreenCameraStatus status) {
-        Optional<BlockCell> nextCell = status.camera().map(ViewscreenCameraStatus.Camera::cell);
-        long nextCamera = status.camera()
-                .map(ViewscreenCameraStatus.Camera::componentKey)
-                .orElse(linkedCamera);
-        Direction nextFacing = nextCell.map(cell -> cameraFacingAt(level, cell)).orElse(cameraFacing);
-        if (signal == status.signal()
-                && linkedCamera == nextCamera
-                && cameraCell.equals(nextCell)
-                && cameraFacing == nextFacing) {
+    private void apply(Level level, ViewscreenFeed feed) {
+        ViewerStatus status = feed.viewer();
+        Optional<BlockCell> nextCell = feed.camera().map(ViewscreenFeed.Camera::cell);
+        BlockFacing nextFacing = feed.camera().map(ViewscreenFeed.Camera::facing).orElse(state.cameraFacing());
+        ViewscreenPersistedState next = new ViewscreenPersistedState(status.signal(), status.view(), status.chosen(),
+                status.track(), status.zoom(), nextCell, nextFacing);
+        boolean synced = next.equals(state);
+        boolean statusChanged = !status.equals(viewer);
+        viewer = status;
+        if (synced) {
+            if (statusChanged) {
+                // Sector availability is menu-only: the tile's own picture does not depend on it.
+                writeData();
+            }
             return;
         }
-        signal = status.signal();
-        linkedCamera = nextCamera;
-        cameraCell = nextCell;
-        cameraFacing = nextFacing;
+        state = next;
         writeData();
         setChanged();
         level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
     }
 
-    private Direction cameraFacingAt(Level level, BlockCell cell) {
-        BlockState state = level.getBlockState(new BlockPos(cell.x(), cell.y(), cell.z()));
-        return state.getBlock() instanceof HullCameraBlock && state.hasProperty(HullCameraBlock.FACING)
-                ? state.getValue(HullCameraBlock.FACING)
-                : Direction.NORTH;
-    }
-
     private void writeData() {
-        data.set(IDX_SIGNAL, signal.ordinal());
-        data.set(IDX_CAMERA_FACING, cameraFacing.get3DDataValue());
-        ViewscreenStatusWords.writeInt(data, IDX_CAMERA_X_LOW, cameraCell.map(BlockCell::x).orElse(0));
-        ViewscreenStatusWords.writeInt(data, IDX_CAMERA_Y_LOW, cameraCell.map(BlockCell::y).orElse(0));
-        ViewscreenStatusWords.writeInt(data, IDX_CAMERA_Z_LOW, cameraCell.map(BlockCell::z).orElse(0));
-        ViewscreenStatusWords.writeLong(data, IDX_CAMERA_KEY_WORD_0, linkedCamera);
+        data.set(IDX_SIGNAL, state.signal().ordinal());
+        data.set(IDX_CAMERA_FACING, state.cameraFacing().ordinal() | (state.cameraCell().isPresent() ? HAS_CAMERA : 0));
+        ViewscreenStatusWords.writeInt(data, IDX_CAMERA_X_LOW, state.cameraCell().map(BlockCell::x).orElse(0));
+        ViewscreenStatusWords.writeInt(data, IDX_CAMERA_Y_LOW, state.cameraCell().map(BlockCell::y).orElse(0));
+        ViewscreenStatusWords.writeInt(data, IDX_CAMERA_Z_LOW, state.cameraCell().map(BlockCell::z).orElse(0));
+        int[] words = new int[ViewerStatus.WORDS];
+        viewerOrTileState().write(words, 0);
+        for (int index = 0; index < words.length; index++) {
+            data.set(IDX_VIEWER + index, words[index]);
+        }
     }
 
     /**
-     * Vanilla's {@code ClientboundContainerSetDataPacket} carries each {@code ContainerData} entry
-     * as a signed short. Split wide values here rather than silently truncating shipyard-scale
-     * coordinates or a component key during full-screen synchronization.
+     * The viewer words to sync: the last resolved status, or — on a client or before the first tick —
+     * the tile's own view with no sector detail.
      */
+    private ViewerStatus viewerOrTileState() {
+        if (viewer.view() == state.view() && viewer.signal() == state.signal() && viewer.track() == state.track()
+                && viewer.zoom() == state.zoom()) {
+            return viewer;
+        }
+        return new ViewerStatus(state.view(), state.chosen(), state.track(), state.zoom(), state.signal(),
+                ViewscreenFeed.noSignal().viewer().sectors());
+    }
 }

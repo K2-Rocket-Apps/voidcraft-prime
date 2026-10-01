@@ -180,7 +180,8 @@ class ScenarioFrameworkTest {
         for (String bad : List.of("stop", "list", "status", "Dogfight", "x", "has space", "-lead")) {
             assertThrows(IllegalArgumentException.class, () -> registry.register(script(bad, run -> List.of())), bad);
         }
-        assertEquals(List.of("dogfight", "ambush", "damage-control", "shield-stress", "sandbox", "fleet"),
+        assertEquals(List.of("dogfight", "ambush", "damage-control", "shield-stress", "sandbox", "fleet", "scaleprobe",
+                "tow"),
                 ScenarioCatalog.builtIn().all().stream().map(ScenarioDefinition::id).toList());
     }
 
@@ -289,6 +290,25 @@ class ScenarioFrameworkTest {
         manager.stop();
         assertEquals(0, stage.forcedChunks());
         assertTrue(stage.operatorChunkStillForced(chunkX + 1, chunkZ), "a chunk the operator forced stays forced");
+    }
+
+    @Test
+    void theSurveyLoadsItsArenaInTheBackgroundAndJudgesItOnlyOnceItIsThere() {
+        // Task #54: forcing an arena of thousands of chunks at once stalled one tick for 8 to 11 s.
+        int[] first = ArenaSurveyor.candidates(request(), new ArenaPlan(-8, 8, -8, 8, 16)).get(0);
+        stage.unload(first[0] >> 4, first[1] >> 4);
+        stage.loadsInBackgroundAfter(5);
+        ScenarioManager manager = manager(script("survey", run -> List.of(ScenarioBuild.survey(),
+                ScenarioStep.await(ScenarioLifecycle.RUNNING, "wait", "forever", 100, r -> false, r -> ""))));
+        manager.start("survey", request());
+        ScenarioRun run = manager.active().orElseThrow();
+        harness.runUntil(manager, 40, () -> run.context().site().isPresent());
+
+        assertTrue(stage.forcedInBackground() > 0, "the arena was forced in the background");
+        ArenaSite site = run.context().site().orElseThrow();
+        assertEquals(first[0], site.originX(), "the slow candidate was waited for and judged, not refused");
+        manager.stop();
+        assertEquals(0, stage.forcedChunks());
     }
 
     @Test

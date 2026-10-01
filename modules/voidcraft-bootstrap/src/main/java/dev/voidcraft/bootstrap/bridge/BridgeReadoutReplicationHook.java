@@ -5,14 +5,18 @@ import dev.voidcraft.adapter.fabric.systems.ShipSystemsSend;
 import dev.voidcraft.adapter.fabric.tactical.TacticalReadinessSend;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
+import dev.voidcraft.contract.bridge.TowState;
 import dev.voidcraft.contract.systems.ShipSystemsProjection;
 import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import dev.voidcraft.domain.atmosphere.DecompressionSystem;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
 import dev.voidcraft.domain.condition.ShipConditionSystem;
+import dev.voidcraft.domain.firecontrol.SeatAim;
+import dev.voidcraft.domain.firecontrol.SeatContacts;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.hazard.HazardSystem;
 import dev.voidcraft.domain.helm.HelmSystem;
+import dev.voidcraft.domain.navigation.NavigableContacts;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.repair.RepairSystem;
@@ -20,10 +24,14 @@ import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
+import dev.voidcraft.domain.tractor.TractorSystem;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.station.SessionState;
+import dev.voidcraft.model.station.StationSession;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.replication.bridge.BridgeReadoutCoordinator;
 import dev.voidcraft.replication.bridge.BridgeReadoutEntitlements;
@@ -31,6 +39,7 @@ import dev.voidcraft.replication.bridge.BridgeReadoutSources;
 import dev.voidcraft.replication.systems.ShipSystemsCoordinator;
 import dev.voidcraft.replication.systems.ShipSystemsSources;
 import dev.voidcraft.replication.tactical.TacticalReadinessCoordinator;
+import dev.voidcraft.replication.tactical.TractorReadinessRows;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -68,6 +77,10 @@ import net.minecraft.server.level.ServerPlayer;
  * reading both must never see. The report's own rule is {@link TacticalReadinessCoordinator}'s and
  * its projector's, unit-tested there.
  *
+ * <p>ADR-0071 tells each Tactical seat which of its mounts bear on <em>its own</em> target: the
+ * target is {@link SeatAim}'s answer for that seat's session — the designation it stored, solved from
+ * its own knowledge — the same answer a bank fire from that seat is planned against.
+ *
  * <p>ADR-0061 publishes the Captain's whole-ship systems display from the same frame, for the same
  * reason: it is owed to the seated, online crew whose role holds {@code COMMAND}, keyed by the same
  * engine id and cleared on the same entitlement change. Its rule is {@link ShipSystemsCoordinator}'s
@@ -85,7 +98,12 @@ public final class BridgeReadoutReplicationHook {
     private final ShipSystemsSources systemsSources;
     private final ComponentRegistry components;
     private final PowerAllocationSystem allocation;
+    private final SeatAim seatAim;
+    private TractorSystem tractors;
+    private SeatContacts seatContacts = SeatContacts.NONE;
+    private TractorSeatRows.AimChoice tractorAim = TractorSeatRows.AimChoice.BORESIGHT;
     private final Map<ShipKey, Long> engineIds = new LinkedHashMap<>();
+    private final Map<ShipKey, ShipHandle> handles = new LinkedHashMap<>();
     private Map<Long, ServerPlayer> online = Map.of();
 
     /**
@@ -97,19 +115,17 @@ public final class BridgeReadoutReplicationHook {
      * @param components the component registry
      * @param reactors the authoritative reactor/thermal system
      * @param registry the physical station index
-     * @param shields the authoritative shield system, Tactical's own detail
-     * @param hazards the authoritative hazard system, half of Damage Control's own detail
-     * @param repairs the authoritative repair system, the other half of Damage Control's own detail
-     * @param shieldPower the authoritative shield power system, whose committed view says whether
-     *     each shield region was fed
-     * @param allocation the authoritative power allocation, whose committed share says whether each
-     *     mount was fed
-     * @param systemsSources the authoritative state the Captain's whole-ship systems display is
-     *     projected from
-     * @param decompression the decompression system, whose seal and bulkhead work and door decisions
-     *     Damage Control is shown (ADR-0068)
+     * @param shields the authoritative shield system
+     * @param hazards the authoritative hazard system
+     * @param repairs the authoritative repair system
+     * @param shieldPower the authoritative shield power system
+     * @param allocation the authoritative power allocation
+     * @param systemsSources the Captain's systems display sources
+     * @param decompression the decompression system
      * @param breaches each hull's durable breach cells
      * @param condition the one ship condition system
+     * @param navigation each Helm seat's navigation target (Issue #283)
+     * @param seatAim each seat's own designated target, solved on the server
      */
     public BridgeReadoutReplicationHook(
             MinecraftServer server,
@@ -128,14 +144,17 @@ public final class BridgeReadoutReplicationHook {
             ShipSystemsSources systemsSources,
             Optional<DecompressionSystem> decompression,
             ShipConditionSystem.BreachCells breaches,
-            Optional<ShipConditionSystem> condition) {
+            Optional<ShipConditionSystem> condition,
+            Optional<NavigableContacts> navigation,
+            SeatAim seatAim) {
         this.server = Objects.requireNonNull(server, "server");
+        this.seatAim = Objects.requireNonNull(seatAim, "seatAim");
         this.ships = Objects.requireNonNull(ships, "ships");
         this.stations = Objects.requireNonNull(stations, "stations");
         this.sources = new BridgeReadoutSources(
                 alerts, helm, components, reactors, stations, registry, this::nameOf,
                 shields, hazards, repairs, Objects.requireNonNull(shieldPower, "shieldPower")::last,
-                decompression, breaches, condition);
+                decompression, breaches, condition, navigation, this::towOf);
         this.components = Objects.requireNonNull(components, "components");
         this.allocation = Objects.requireNonNull(allocation, "allocation");
         this.systemsSources = Objects.requireNonNull(systemsSources, "systemsSources");
@@ -177,19 +196,87 @@ public final class BridgeReadoutReplicationHook {
             ShipKey ship = handle.ship();
             active.add(ship);
             ships.engineIdFor(ship).ifPresent(id -> engineIds.put(ship, id));
+            handles.put(ship, handle);
             frame.put(ship, BridgeReadoutEntitlements.observersOf(
                     stations, ship, players::containsKey));
         }
         Set<Long> sentReadout = new HashSet<>();
         int published = coordinator.publish(sources, frame, tick, new FabricSink(sentReadout), sentScience::contains);
-        published += readiness.publish(
-                components, allocation::last, frame, tick, new ReadinessSink(), sentScience::contains);
+        // The tractor rows read each ship's emitters and open seats once for this whole publish.
+        TractorSeatRows tractorRows = tractors == null ? null
+                : new TractorSeatRows(tractors::emittersOf, stations::sessionsOf, seatContacts, tractorAim);
+        published += readiness.publish(components, allocation::last, frame, tick, new ReadinessSink(),
+                sentScience::contains, (ship, observer) -> targetOf(ship, observer, tick),
+                (ship, observer) -> tractorRows == null
+                        ? TractorReadinessRows.NONE
+                        : tractorRows.rowsOf(ship, observer));
         // The systems display is the largest of the three, so it also waits out any tick its seat was
         // just sent a readout on: it never shares a tick with a Science report or a readout.
         published += systems.publish(systemsSources, frame, tick, new SystemsSink(),
                 observer -> sentScience.contains(observer) || sentReadout.contains(observer));
         engineIds.keySet().removeIf(ship -> !active.contains(ship));
+        handles.keySet().removeIf(ship -> !active.contains(ship));
         return published;
+    }
+
+    /**
+     * Gives the Tactical readiness report its tractor rows (Issue #276, tractor T4): the emitters come from
+     * the tractor system, and a held hull is named only by the seat's own contact token.
+     *
+     * @param tractors the authoritative tractor system
+     * @param contacts each seat's own contact identity for a ship
+     * @param designated the ship a seat's designation names, the one question a tractor key's press asks
+     *     to choose its aim: the rows carry the same answer, so the page says what the press will do
+     */
+    public void useTractors(TractorSystem tractors, SeatContacts contacts, DesignatedShip designated) {
+        this.tractors = Objects.requireNonNull(tractors, "tractors");
+        this.seatContacts = Objects.requireNonNull(contacts, "contacts");
+        Objects.requireNonNull(designated, "designated");
+        this.tractorAim = (session, ship, role) -> designated.of(session, ship, role).isPresent();
+    }
+
+    /** The ship behind a seat's designation, as {@code BridgeStatusSource#designatedTarget} answers it. */
+    @FunctionalInterface
+    public interface DesignatedShip {
+
+        /**
+         * @param session the seat
+         * @param ship the seat's ship
+         * @param role the seat's role
+         * @return the designated ship, empty when the seat has none it can still see
+         */
+        Optional<ShipKey> of(dev.voidcraft.model.station.SessionKey session, ShipKey ship,
+                dev.voidcraft.model.station.StationRole role);
+    }
+
+    /**
+     * Whether a hull is towing or held, for its Helm's tow row (Issue #276): a live link from one of its
+     * own emitters, or one holding it. Neither read names the other hull.
+     */
+    private TowState towOf(ShipKey ship) {
+        if (tractors == null) {
+            return TowState.NONE;
+        }
+        return TowState.of(tractors.towing(ship), tractors.heldStrain(ship).isPresent());
+    }
+
+    /**
+     * One seat's own target: the open session this observer holds at this station on this ship, and
+     * {@link SeatAim}'s answer for it. Called only for a pair the readiness interval gate admitted.
+     */
+    private Optional<ModelPoint> targetOf(ShipKey ship, BridgeReadoutCoordinator.Observer observer, TickStamp tick) {
+        ShipHandle handle = handles.get(ship);
+        if (handle == null) {
+            return Optional.empty();
+        }
+        for (StationSession session : stations.sessionsOf(ship)) {
+            if (session.state() == SessionState.OPEN && !session.serverSeat()
+                    && session.actor().value() == observer.id()
+                    && session.station().equals(observer.station())) {
+                return seatAim.designated(session, handle, tick).map(SeatAim.Target::believedModel);
+            }
+        }
+        return Optional.empty();
     }
 
     /** Connection teardown invalidates the delivery cursor; the client clears on disconnect too. */

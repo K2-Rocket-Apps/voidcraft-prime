@@ -23,6 +23,7 @@ import dev.voidcraft.client.sensor.ScienceHudPresentation.LockRow;
 import dev.voidcraft.client.tactical.ShieldColourControl;
 import dev.voidcraft.client.tactical.TacticalConsolePresentation;
 import dev.voidcraft.client.tactical.TacticalConsoleView;
+import dev.voidcraft.client.tactical.TacticalPage;
 import dev.voidcraft.client.tactical.TacticalReading;
 import dev.voidcraft.client.tactical.TacticalSection;
 import dev.voidcraft.contract.bridge.BridgeAlertProjection;
@@ -366,6 +367,26 @@ class TacticalConsolePanelTest {
     }
 
     @Test
+    @DisplayName("a page that covers the sections draws none of them: no heading, no lock row")
+    void aCoveringPageDrawsNoSections() {
+        LockTracker locks = tracker(new LockRow(new ContactToken(TARGET), LockState.LOCKED, LockCause.SUSTAINED,
+                800, 1000, InterferenceBand.NONE));
+        Recorder covered = new Recorder();
+        TacticalConsolePanel.render(covered, LEFT, TOP,
+                Component.translatable("screen.voidcraft.tactical_console.title"),
+                true, 0, worstCase(locks), locks, 0L, CONFIG, false);
+        assertTrue(covered.rows.isEmpty(), "no lock row under a covering page");
+        for (TacticalSection.Id id : TacticalSection.Id.values()) {
+            if (id != TacticalSection.Id.ALERTS) {
+                assertFalse(covered.drew(id.titleKey()), id + " heading under a covering page");
+            }
+        }
+        assertEquals(1, covered.panels.size(), "the panel itself is still drawn");
+        Recorder shown = render(worstCase(locks), locks, true, 0, CONFIG);
+        assertEquals(1, shown.rows.size(), "the Sections page still draws the lock row");
+    }
+
+    @Test
     @DisplayName("every section heading is drawn on a bound console, in its own box")
     void everySectionIsDrawn() {
         Recorder recorder = render(empty(), tracker(), true, 0, CONFIG);
@@ -476,7 +497,8 @@ class TacticalConsolePanelTest {
                 TacticalConsolePanel.pointDefenseSlot(0), TacticalConsolePanel.pointDefenseSlot(1),
                 TacticalConsolePanel.pointDefenseSlot(2), TacticalConsolePanel.designateSlot(),
                 TacticalConsolePanel.releaseSlot(), TacticalConsolePanel.plotSlot(),
-                TacticalConsolePanel.plotPageSlot(), TacticalConsolePanel.shieldColourSlot()));
+                TacticalConsolePanel.plotPageSlot(), TacticalConsolePanel.shieldColourSlot(),
+                TacticalConsolePanel.engageSlot()));
         for (ShieldRegion region : ShieldRegion.values()) {
             slots.add(TacticalConsolePanel.overchargeSlot(region, false));
             slots.add(TacticalConsolePanel.overchargeSlot(region, true));
@@ -491,6 +513,47 @@ class TacticalConsolePanelTest {
                 boolean overlap = slot.x() < other.x() + other.width() && other.x() < slot.x() + slot.width()
                         && slot.y() < other.y() + height && other.y() < slot.y() + height;
                 assertFalse(overlap, slot + " overlaps " + other);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("ADR-0078: the View keeps its keys on one row at its foot that never moves, the read-out above it")
+    void theViewsKeysStayClearOfItsReadout() {
+        // The first live capture of a lock from the View: the keys stayed at their panel rows and the read-out,
+        // growing up from the bottom, ran under them — the designation keys lay across its first line.
+        List<TacticalConsolePanel.Slot> row = TacticalConsolePanel.viewRowSlots();
+        assertEquals(9, row.size(), "designate, release, zoom, view; fire, cycle, all, launch, cycle");
+        for (int a = 0; a < row.size(); a++) {
+            TacticalConsolePanel.Slot slot = row.get(a);
+            assertTrue(slot.x() >= 0 && slot.x() + slot.width() <= TacticalConsolePanel.WIDTH, slot.toString());
+            for (int b = a + 1; b < row.size(); b++) {
+                TacticalConsolePanel.Slot other = row.get(b);
+                assertFalse(slot.x() < other.x() + other.width() && other.x() < slot.x() + slot.width(),
+                        "on one row, " + slot + " would overlap " + other);
+            }
+        }
+        int panelTop = (360 - TacticalConsolePanel.HEIGHT) / 2;
+        int liveReadoutTop = 360 - 8 - 4 * TacticalConsolePanel.VIEW_LINE - 3;
+        assertTrue(panelTop + TacticalConsolePanel.designateSlot().y() + TacticalConsolePanel.BUTTON_HEIGHT
+                > liveReadoutTop, "the fault: at the panel's row, Next target lay across the live four-line read-out");
+        for (int guiHeight : new int[] {240, 266, 270, 300, 360, 405, 480, 540, 1080}) {
+            TacticalConsolePanel.ViewFoot empty = TacticalConsolePanel.viewFoot(guiHeight, 0);
+            assertTrue(empty.rowY() + TacticalConsolePanel.BUTTON_HEIGHT < guiHeight, "the row is on the screen");
+            // The fullest read-out: five target lines, through-the-hull, the zoom and the firing feedback.
+            for (int lines = 1; lines <= 8; lines++) {
+                TacticalConsolePanel.ViewFoot foot = TacticalConsolePanel.viewFoot(guiHeight, lines);
+                String what = guiHeight + " px, " + lines + " lines: " + foot;
+                assertEquals(empty.rowY(), foot.rowY(), "the row stays put as lines come and go, " + what);
+                assertEquals(empty.readoutBottom(), foot.readoutBottom(), "the read-out stands on the row, " + what);
+                assertTrue(foot.readoutBottom() + TacticalConsolePanel.VIEW_ROW_GAP <= foot.rowY(),
+                        "no read-out line reaches a key, " + what);
+                assertEquals(foot.firstLineY() + lines * TacticalConsolePanel.VIEW_LINE
+                        + TacticalConsolePanel.VIEW_READOUT_PAD, foot.readoutBottom(), "every line is inside, " + what);
+                assertEquals(foot.firstLineY() - TacticalConsolePanel.VIEW_READOUT_PAD, foot.readoutTop(), what);
+                assertEquals(TacticalConsolePanel.VIEW_LINE,
+                        TacticalConsolePanel.viewFoot(guiHeight, lines - 1).readoutTop() - foot.readoutTop(),
+                        "a line more raises only the read-out's top, " + what);
             }
         }
     }
@@ -522,8 +585,12 @@ class TacticalConsolePanelTest {
                 misfits);
         fit(font, TacticalConsolePanel.releaseSlot(), Component.translatable("voidcraft.tactical.release_target"),
                 misfits);
-        for (String key : List.of("voidcraft.tactical.plot.show", "voidcraft.tactical.plot.hide")) {
-            fit(font, TacticalConsolePanel.plotSlot(), Component.translatable(key), misfits);
+        // Issue #272's view selector names the page a press shows next: every page's name, whole, and with
+        // the cue an engaged tractor beam adds to it (Issue #276).
+        for (TacticalPage page : TacticalPage.values()) {
+            fit(font, TacticalConsolePanel.plotSlot(), Component.translatable(page.nameKey()), misfits);
+            fit(font, TacticalConsolePanel.plotSlot(), Component.translatable(TacticalPage.ENGAGED_LABEL_KEY,
+                    Component.translatable(page.nameKey())), misfits);
         }
         for (int zoom = ViewZoom.minimum(); zoom <= ViewZoom.maximum(); zoom = ViewZoom.in(zoom)) {
             fit(font, TacticalConsolePanel.plotSlot(), Component.translatable(OverlayKeys.ZOOM, zoom), misfits);
@@ -547,6 +614,9 @@ class TacticalConsolePanelTest {
         }
         fit(font, TacticalConsolePanel.shieldColourSlot(), Component.translatable(ShieldColourControl.LABEL_KEY,
                 Component.translatable(ShieldColourControl.UNKNOWN_KEY)), misfits);
+        // ADR-0087: ENGAGE ALL, and DISENGAGE while it runs.
+        fit(font, TacticalConsolePanel.engageSlot(), Component.translatable("voidcraft.tactical.engage_all"), misfits);
+        fit(font, TacticalConsolePanel.engageSlot(), Component.translatable("voidcraft.tactical.disengage"), misfits);
         assertTrue(misfits.isEmpty(), "labels that would scroll inside their buttons: " + misfits);
 
         TacticalConsolePanel.Slot last = TacticalConsolePanel.pointDefenseSlot(2);
@@ -729,7 +799,8 @@ class TacticalConsolePanelTest {
                 TacticalConsolePanel.pointDefenseSlot(0), TacticalConsolePanel.pointDefenseSlot(1),
                 TacticalConsolePanel.pointDefenseSlot(2), TacticalConsolePanel.designateSlot(),
                 TacticalConsolePanel.releaseSlot(), TacticalConsolePanel.plotSlot(),
-                TacticalConsolePanel.plotPageSlot(), TacticalConsolePanel.shieldColourSlot()));
+                TacticalConsolePanel.plotPageSlot(), TacticalConsolePanel.shieldColourSlot(),
+                TacticalConsolePanel.engageSlot()));
         for (ShieldRegion region : ShieldRegion.values()) {
             slots.add(TacticalConsolePanel.overchargeSlot(region, false));
             slots.add(TacticalConsolePanel.overchargeSlot(region, true));
@@ -778,24 +849,76 @@ class TacticalConsolePanelTest {
     }
 
     @Test
-    @DisplayName("a condition that would run into the shield colour control is cut short before it")
+    @DisplayName("a condition that would run into the title row's controls is cut short before them")
     void theConditionStopsShortOfTheShieldColourControl() {
         LockTracker locks = tracker();
         TacticalConsoleView view = TacticalConsolePresentation.viewOf(Optional.empty(), List.of(),
                 Optional.of(readout(AlertLevel.CRITICAL, 4)), Optional.empty());
         Recorder recorder = new Recorder();
-        // A title this wide pushes the condition right up to the control, which a real one never does.
-        Component wideTitle = Component.literal("T".repeat(50));
+        // A title this wide pushes the condition right up to the controls, which a real one never does.
+        Component wideTitle = Component.literal("T".repeat(36));
         TacticalConsolePanel.render(recorder, LEFT, TOP, wideTitle, true, 3, view, locks, 0L, CONFIG);
-        TacticalConsolePanel.Slot slot = TacticalConsolePanel.shieldColourSlot();
+        // ADR-0087: the ENGAGE ALL key is the first control on the row, left of the shield colour control.
+        TacticalConsolePanel.Slot slot = TacticalConsolePanel.engageSlot();
         boolean sawCondition = false;
         for (Drawn line : recorder.lines) {
             if (line.y() != TOP + TacticalConsolePanel.TITLE_Y || line.text().equals(wideTitle.getString())) {
                 continue;
             }
             sawCondition = true;
-            assertTrue(line.x() + line.width() <= LEFT + slot.x(), line + " runs under the shield colour control");
+            assertTrue(line.x() + line.width() <= LEFT + slot.x(), line + " runs under the ENGAGE ALL key");
         }
         assertTrue(sawCondition, "the condition is still drawn, cut short");
+    }
+
+    @Test
+    @DisplayName("ADR-0087: the ENGAGE ALL key sits on the title row before the shield colour control, and the"
+            + " condition stops short of it")
+    void theEngageKeySitsOnTheTitleRow() {
+        TacticalConsolePanel.Slot engage = TacticalConsolePanel.engageSlot();
+        TacticalConsolePanel.Slot colour = TacticalConsolePanel.shieldColourSlot();
+        assertEquals(TacticalConsolePanel.TITLE_Y, engage.y(), "on the title row, on every page");
+        assertTrue(engage.x() + engage.width() < colour.x(), "left of the shield colour control, not on it");
+        assertTrue(engage.y() + TacticalConsolePanel.BUTTON_HEIGHT <= TacticalConsolePanel.plotRegion().y(),
+                "above the plot, so it stays live on every page");
+        LockTracker locks = tracker();
+        TacticalConsoleView view = TacticalConsolePresentation.viewOf(Optional.empty(), List.of(),
+                Optional.of(readout(AlertLevel.CRITICAL, 4)), Optional.empty());
+        Recorder recorder = new Recorder();
+        Component wideTitle = Component.literal("T".repeat(40));
+        TacticalConsolePanel.render(recorder, LEFT, TOP, wideTitle, true, 3, view, locks, 0L, CONFIG);
+        for (Drawn line : recorder.lines) {
+            if (line.y() == TOP + TacticalConsolePanel.TITLE_Y && !line.text().equals(wideTitle.getString())) {
+                assertTrue(line.x() + line.width() <= LEFT + engage.x(), line + " runs under the ENGAGE ALL key");
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("ADR-0087: ENGAGE ALL's line leads the alert band in words, and the alerts follow it")
+    void theEngageLineLeadsTheAlertBand() {
+        LockTracker locks = tracker();
+        TacticalConsoleView view = TacticalConsolePresentation.viewOf(Optional.empty(), List.of(),
+                Optional.of(readout(AlertLevel.CRITICAL, 4)), Optional.empty());
+        Component words = Component.translatable("voidcraft.tactical.engage.engaging", "62", "1", "2");
+        Recorder recorder = new Recorder();
+        TacticalConsolePanel.render(recorder, LEFT, TOP, Component.literal("Tactical console"), true, 3, view, locks,
+                0L, CONFIG, true, Optional.of(new TacticalConsolePanel.EngageLine(words, ConsoleState.CRITICAL)));
+        int bandY = TOP + TacticalConsolePanel.ALERT_LINE_Y;
+        Drawn engage = recorder.lines.stream().filter(line -> line.text().equals(resolve(words))).findFirst()
+                .orElseThrow(() -> new AssertionError("the line is drawn: " + recorder.lines));
+        assertEquals(bandY, engage.y(), "on the alert band's row");
+        assertEquals(LEFT + TacticalConsolePanel.LEFT_X, engage.x(), "at its head");
+        assertTrue(resolve(words).startsWith("ENGAGE ALL: engaging at 62 m"), resolve(words));
+        for (Drawn line : recorder.lines) {
+            if (line.y() == bandY && line != engage) {
+                assertTrue(line.x() >= engage.x() + engage.width(), line + " is drawn over the ENGAGE ALL line");
+            }
+        }
+        Recorder quiet = new Recorder();
+        TacticalConsolePanel.render(quiet, LEFT, TOP, Component.literal("Tactical console"), true, 3, view, locks,
+                0L, CONFIG);
+        assertTrue(quiet.lines.stream().noneMatch(line -> line.text().startsWith("ENGAGE ALL")),
+                "a ship that never engaged shows nothing");
     }
 }

@@ -1,0 +1,8 @@
+{
+  "parent": "block/cube_bottom_top",
+  "textures": {
+    "top": "voidcraft:block/turbolift_top",
+    "bottom": "voidcraft:block/hull_plate",
+    "side": "voidcraft:block/turbolift_side"
+  }
+}

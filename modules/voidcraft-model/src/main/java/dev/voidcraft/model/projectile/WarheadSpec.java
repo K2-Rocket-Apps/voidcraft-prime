@@ -7,7 +7,8 @@ package dev.voidcraft.model.projectile;
  * @param fuseKind how detonation timing is decided
  * @param proximityRadiusMetres world-space trigger radius for a PROXIMITY fuse; unused otherwise
  * @param armDelayTicks ticks after launch before the fuse may trigger at all (prevents a
- *     just-launched torpedo detonating on its own launching ship)
+ *     just-launched torpedo detonating on its own launching ship), unless the round has already flown
+ *     {@link #CLEAR_ARM_METRES} ({@link #armed})
  */
 public record WarheadSpec(
         int energy, int blastRadiusCells, FuseKind fuseKind, int proximityRadiusMetres, int armDelayTicks) {
@@ -27,9 +28,44 @@ public record WarheadSpec(
         }
     }
 
+    /**
+     * How far a round flies before its fuse arms, whatever its delay: clear of its own tube and the
+     * hull around it. The delay alone was 20 ticks for a torpedo, about 150 m of flight, so every
+     * target nearer than that — a corvette laid on the USS Cosco's rim, the sandbox drone off the
+     * Endeavour's bow — took nothing but duds. The round's own ship is never tested while it is
+     * unarmed, so it leaves its tube cleanly either way.
+     */
+    public static final long CLEAR_ARM_METRES = 24;
+
+    /**
+     * Whether the fuse may trigger: once the delay has run, or once the round has flown
+     * {@link #CLEAR_ARM_METRES}, whichever comes first.
+     *
+     * @param elapsedTicks ticks since the round was launched
+     * @param travelledMetres metres it has flown
+     * @return true when the fuse is armed
+     */
+    public boolean armed(long elapsedTicks, long travelledMetres) {
+        return elapsedTicks >= armDelayTicks || travelledMetres >= CLEAR_ARM_METRES;
+    }
+
     /** A torpedo: large warhead, contact fuse, arms slowly (it starts very close to its launching ship). */
     public static WarheadSpec torpedoDefaults() {
         return new WarheadSpec(2000, 4, FuseKind.CONTACT, 0, 20);
+    }
+
+    /**
+     * A heavy torpedo, what a capital launcher fires (Issue #271): 1.6 times the torpedo's energy
+     * over a six-cell blast. Six is inside every ceiling the damage pipeline enforces with its
+     * default configuration — {@code DamageConfig.RADIUS_CEILING} (16), the default maximum blast
+     * radius (16), and the default 1,024 cells a hit may sample, which a radius-6 ball (925
+     * cells) still fits — so under the shipped configuration the heavy warhead is admitted
+     * wherever a standard one is. An operator who configures a maximum blast radius below six
+     * has the damage pipeline refuse it rather than clamp it, which is the pipeline's existing
+     * rule for any over-radius request.
+     */
+    public static WarheadSpec heavyTorpedoDefaults() {
+        return new WarheadSpec(3200, 6, FuseKind.CONTACT, 0, 20);
     }
 
     /** A missile: smaller warhead, proximity fuse, arms quickly. */

@@ -1,5 +1,9 @@
 package dev.voidcraft.adapter.fabric.ewar;
 
+import dev.voidcraft.adapter.fabric.content.ComponentClassBlock;
+import dev.voidcraft.adapter.fabric.content.ComponentClassStats;
+import dev.voidcraft.adapter.fabric.content.ComponentClassTooltip;
+import dev.voidcraft.model.component.ComponentGrade;
 import net.fabricmc.fabric.api.item.v1.FabricItemSettings;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.core.Registry;
@@ -32,8 +36,24 @@ import net.minecraft.world.level.material.MapColor;
  */
 public final class EwarRegistrations {
 
-    public static final Block JAMMER_ARRAY_BLOCK = block(MapColor.COLOR_PURPLE, 3.0f, 9.0f);
-    public static final Block DECOY_LAUNCHER_BLOCK = block(MapColor.COLOR_MAGENTA, 3.0f, 9.0f);
+    public static final Block JAMMER_ARRAY_BLOCK =
+            block(MapColor.COLOR_PURPLE, 3.0f, 9.0f, ComponentClassStats.jammer(ComponentGrade.STANDARD));
+    public static final Block DECOY_LAUNCHER_BLOCK =
+            block(MapColor.COLOR_MAGENTA, 3.0f, 9.0f, ComponentClassStats.decoyLauncher(ComponentGrade.STANDARD));
+
+    /**
+     * Issue #271's classes: a light, noise-only jammer and a light decoy launcher at half strength;
+     * capital ones at twice the strength for three times the watts, the decoy launcher launching
+     * twice as often.
+     */
+    public static final Block JAMMER_ARRAY_LIGHT_BLOCK =
+            block(MapColor.COLOR_PURPLE, 2.25f, 7.0f, ComponentClassStats.jammer(ComponentGrade.LIGHT));
+    public static final Block JAMMER_ARRAY_CAPITAL_BLOCK =
+            block(MapColor.COLOR_PURPLE, 4.5f, 13.5f, ComponentClassStats.jammer(ComponentGrade.CAPITAL));
+    public static final Block DECOY_LAUNCHER_LIGHT_BLOCK =
+            block(MapColor.COLOR_MAGENTA, 2.25f, 7.0f, ComponentClassStats.decoyLauncher(ComponentGrade.LIGHT));
+    public static final Block DECOY_LAUNCHER_CAPITAL_BLOCK =
+            block(MapColor.COLOR_MAGENTA, 4.5f, 13.5f, ComponentClassStats.decoyLauncher(ComponentGrade.CAPITAL));
 
     private EwarRegistrations() {
     }
@@ -42,9 +62,17 @@ public final class EwarRegistrations {
     public static void registerAll() {
         registerBlock(EwarIds.JAMMER_ARRAY, JAMMER_ARRAY_BLOCK);
         registerBlock(EwarIds.DECOY_LAUNCHER, DECOY_LAUNCHER_BLOCK);
+        registerBlock(EwarIds.JAMMER_ARRAY_LIGHT, JAMMER_ARRAY_LIGHT_BLOCK);
+        registerBlock(EwarIds.JAMMER_ARRAY_CAPITAL, JAMMER_ARRAY_CAPITAL_BLOCK);
+        registerBlock(EwarIds.DECOY_LAUNCHER_LIGHT, DECOY_LAUNCHER_LIGHT_BLOCK);
+        registerBlock(EwarIds.DECOY_LAUNCHER_CAPITAL, DECOY_LAUNCHER_CAPITAL_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
             entries.accept(JAMMER_ARRAY_BLOCK);
             entries.accept(DECOY_LAUNCHER_BLOCK);
+            entries.accept(JAMMER_ARRAY_LIGHT_BLOCK);
+            entries.accept(JAMMER_ARRAY_CAPITAL_BLOCK);
+            entries.accept(DECOY_LAUNCHER_LIGHT_BLOCK);
+            entries.accept(DECOY_LAUNCHER_CAPITAL_BLOCK);
         });
     }
 
@@ -53,11 +81,11 @@ public final class EwarRegistrations {
         Registry.register(BuiltInRegistries.ITEM, id, new BlockItem(block, new FabricItemSettings()));
     }
 
-    private static Block block(MapColor color, float strength, float resistance) {
-        return new Block(BlockBehaviour.Properties.of()
+    private static Block block(MapColor color, float strength, float resistance, ComponentClassTooltip tooltip) {
+        return new ComponentClassBlock(BlockBehaviour.Properties.of()
                 .mapColor(color)
                 .strength(strength, resistance)
                 .sound(SoundType.METAL)
-                .requiresCorrectToolForDrops());
+                .requiresCorrectToolForDrops(), tooltip);
     }
 }

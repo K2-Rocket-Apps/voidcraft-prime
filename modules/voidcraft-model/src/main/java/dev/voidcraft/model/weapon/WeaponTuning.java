@@ -1,5 +1,6 @@
 package dev.voidcraft.model.weapon;
 
+import dev.voidcraft.model.component.ComponentGrade;
 import java.util.Objects;
 
 /**
@@ -58,6 +59,18 @@ public record WeaponTuning(
     }
 
     /**
+     * How far a capital turret or phaser array reaches, in cells (ADR-0095 D8). It was 192, a standard mount's
+     * reach and a half, and a capital hull is 523 m long: a ship 250 m off the USS Cosco's bow was out of reach
+     * of every energy mount she has, and the owner, aboard her with the Endeavour on the forward viewscreen,
+     * saw her fire nothing. A capital mount now reaches most of her own length, so her bow arrays reach past
+     * her bow wherever she is fought from.
+     */
+    public static final int CAPITAL_REACH_CELLS = 480;
+
+    /** How far a capital spinal mount reaches, in cells (ADR-0095 D8): a spinal mount outreaches her arrays. */
+    public static final int CAPITAL_SPINAL_REACH_CELLS = 800;
+
+    /**
      * A turreted beam weapon: fast cycle, a narrow but nonzero aim tolerance. Heat per shot
      * (40) outpaces passive cooling over one cooldown (20 ticks at 1/tick = 20), so firing at
      * the maximum legal cadence accumulates heat cycle over cycle: it reaches WARNING within a
@@ -91,6 +104,137 @@ public record WeaponTuning(
         return switch (kind) {
             case BEAM -> beamDefaults();
             case SPINAL -> spinalDefaults();
+            case PHASER_ARRAY -> phaserArrayDefaults();
+        };
+    }
+
+    /**
+     * A standard phaser array (Issue #272, ADR-0071): a lighter shot than the turret's, on a slightly slower
+     * cycle, bought back by a 75-degree half-arc the server aims at the seat's designation: an array is a strip
+     * on the hull that fires from wherever along it bears, so it covers most of the half-space its face looks
+     * into (Issue #279's round of owner fixes, ADR-0090). Twenty percent less energy a shot than the standard
+     * turret (200 against 250) is the price of the arc: a phaser engages what a turret would need the ship
+     * turned for, and a turret on the right bearing still hits harder. Heat follows the turret's pattern — 35 a
+     * shot against one a tick of cooling over a 24-tick cycle climbs 11 a cycle to WARNING at 50 — so a phaser
+     * held on the trigger self-limits exactly as a turret does.
+     *
+     * @return the standard phaser array tuning
+     */
+    public static WeaponTuning phaserArrayDefaults() {
+        return new WeaponTuning(WeaponKind.PHASER_ARRAY, 800, 160, 200, 24, 35, 1, 50, 80, 110, 128, 75_000, 4);
+    }
+
+    /**
+     * A light phaser array (Issue #272): three fifths of the standard array's capacitor, charge and
+     * shot, a light hull's shorter reach, and a 60-degree half-arc. Cycle and heat are the standard
+     * array's, so a light array fires as often and simply hits for less, as a light turret does.
+     *
+     * @return the light phaser array tuning
+     */
+    public static WeaponTuning lightPhaserArray() {
+        return new WeaponTuning(WeaponKind.PHASER_ARRAY, 480, 96, 120, 24, 35, 1, 50, 80, 110, 96, 60_000, 4);
+    }
+
+    /**
+     * A capital phaser array (Issue #272): two and a half times the standard array's capacitor,
+     * charge and shot, on a longer cycle and a capital hull's reach ({@link #CAPITAL_REACH_CELLS}), with a
+     * 90-degree half-arc: the whole half-space
+     * its face looks into, so a strip of them round a capital hull bears on a ship on any side, and the
+     * own-hull interlock decides which part of the strip has the clear line (ADR-0090). Heat scales with the
+     * shot as the capital turret's does — 70 a shot against three a tick over a 28-tick cycle — with
+     * thresholds three times the standard's, so one shot reads NOMINAL.
+     *
+     * @return the capital phaser array tuning
+     */
+    public static WeaponTuning capitalPhaserArray() {
+        return new WeaponTuning(WeaponKind.PHASER_ARRAY, 2000, 400, 500, 28, 70, 3, 150, 240, 330,
+                CAPITAL_REACH_CELLS, 90_000, 4);
+    }
+
+    /**
+     * A light beam turret (Issue #271): a smaller capacitor charged more slowly for a lighter
+     * shot, and a shorter reach. Its cycle, heat and aim tolerance are the standard turret's, so
+     * a light mount fires as often as a standard one and simply hits for less.
+     *
+     * @return the light beam tuning
+     */
+    public static WeaponTuning lightBeam() {
+        return new WeaponTuning(WeaponKind.BEAM, 600, 120, 150, 20, 40, 1, 50, 80, 110, 96, 5000, 4);
+    }
+
+    /**
+     * A capital beam turret (Issue #271): two and a half times the standard turret's capacitor,
+     * charge rate and shot, a slower cycle, a capital hull's reach ({@link #CAPITAL_REACH_CELLS}) and a wider
+     * aim tolerance. Its heat
+     * scales with the shot — 80 per shot against 3 per tick of cooling over a 24-tick cycle
+     * accumulates 8 a cycle, the same slow climb to WARNING the standard turret has — and its
+     * thresholds scale with the heat, three times the standard's.
+     *
+     * @return the capital beam tuning
+     */
+    public static WeaponTuning capitalBeam() {
+        return new WeaponTuning(WeaponKind.BEAM, 2500, 500, 625, 24, 80, 3, 150, 240, 330, CAPITAL_REACH_CELLS, 8000,
+                4);
+    }
+
+    /**
+     * A capital spinal mount (Issue #271): a triple-strength shot on a longer cycle, reaching
+     * {@link #CAPITAL_SPINAL_REACH_CELLS}.
+     *
+     * <p>Issue #271 proposed the shot, cycle, heat, cooling and range; the thresholds are this
+     * class's own. The standard spinal thresholds (300/500/700) sit below one capital shot's 600
+     * heat, so every shot would have read CRITICAL and refused the next fire for a reason no crew
+     * could act on. They are scaled by the same 2.4 the heat per shot is, to 720/1200/1680, so one
+     * shot is NOMINAL; at 6 per tick over a 140-tick cycle a capital spinal sheds more than it
+     * makes, which is the point of a capital mount's heavier cooling.
+     *
+     * @return the capital spinal tuning
+     */
+    public static WeaponTuning capitalSpinal() {
+        return new WeaponTuning(WeaponKind.SPINAL, 12000, 1200, 12000, 140, 600, 6, 720, 1200, 1680,
+                CAPITAL_SPINAL_REACH_CELLS, 0, 4);
+    }
+
+    /**
+     * Whether a mount of this kind is built in this class. A spinal mount is too large for a
+     * light hull, so it has no light class.
+     *
+     * @param kind the mount's family
+     * @param grade the class
+     * @return true when {@link #forKind(WeaponKind, ComponentGrade)} has tuning for it
+     */
+    public static boolean supports(WeaponKind kind, ComponentGrade grade) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(grade, "grade");
+        return !(kind == WeaponKind.SPINAL && grade == ComponentGrade.LIGHT);
+    }
+
+    /**
+     * The tuning one mount of a kind and class shares with every other of the same.
+     *
+     * <p>{@link ComponentGrade#STANDARD} is exactly {@link #forKind(WeaponKind)}: every mount that
+     * predates classes keeps the numbers it had.
+     *
+     * @param kind the mount's family
+     * @param grade the mount's class
+     * @return that family's tuning in that class
+     * @throws IllegalArgumentException for a class the kind is not built in; the component
+     *     registry refuses such a mount before any system could ask
+     */
+    public static WeaponTuning forKind(WeaponKind kind, ComponentGrade grade) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(grade, "grade");
+        if (!supports(kind, grade)) {
+            throw new IllegalArgumentException("no " + grade + " class of " + kind + " mount exists");
+        }
+        return switch (grade) {
+            case STANDARD -> forKind(kind);
+            case LIGHT -> kind == WeaponKind.PHASER_ARRAY ? lightPhaserArray() : lightBeam();
+            case CAPITAL -> switch (kind) {
+                case BEAM -> capitalBeam();
+                case SPINAL -> capitalSpinal();
+                case PHASER_ARRAY -> capitalPhaserArray();
+            };
         };
     }
 

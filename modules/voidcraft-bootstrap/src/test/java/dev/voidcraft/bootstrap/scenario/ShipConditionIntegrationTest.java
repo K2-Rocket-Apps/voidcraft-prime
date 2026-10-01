@@ -78,7 +78,8 @@ class ShipConditionIntegrationTest {
                 new ScenarioRegistry().register(new SandboxScenario()), harness.systems, stage);
         harness.step(null);
         manager.start("sandbox", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
-                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER)));
+                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER))
+                .withShip(CommandShips.ENDEAVOUR.id()));
         ScenarioRun run = manager.active().orElseThrow();
         harness.runUntil(manager, 6_000, () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());
         assertEquals(ScenarioLifecycle.RUNNING, run.lifecycle(), run.failure().toString());
@@ -91,8 +92,10 @@ class ShipConditionIntegrationTest {
                 .allMatch(state -> state.charge() >= 0.99 * state.capacity())).orElse(false));
         harness.runUntil(manager, 40, () -> false);
 
-        ctx.crew().seat("player at Captain", endeavour, StationRoles.CAPTAIN, false);
-        ctx.crew().seat("player at Damage Control", endeavour, StationRoles.DAMAGE_CONTROL, false);
+        // Players, standing at their consoles: a scripted crew's server seat is shown nothing (ADR-0096 D3).
+        PlayerSeats.sit(harness, ship, StationRoles.CAPTAIN, new dev.voidcraft.model.actor.ActorKey(9_101L), 9_101L);
+        PlayerSeats.sit(harness, ship, StationRoles.DAMAGE_CONTROL, new dev.voidcraft.model.actor.ActorKey(9_102L),
+                9_102L);
         Surfaces surfaces = new Surfaces(harness, ship);
 
         // A fitted, fed Endeavour is nominal, and every surface says so.

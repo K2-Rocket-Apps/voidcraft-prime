@@ -81,7 +81,7 @@ public final class ScienceHud {
      */
     private static final Runnable DRAW_PLOT = () -> plotHeight = ContactPlotPanel.render(surface, plotX, plotY,
             prepared, ScienceClientState.locks(), ScienceClientState.tick(), plotAccessibility,
-            ContactPlotPaging.page());
+            ContactPlotPaging.page(), HudLayout.density() == HudLayout.Density.COMPACT);
 
     private ScienceHud() {
     }
@@ -93,9 +93,19 @@ public final class ScienceHud {
 
     private static void render(GuiGraphics graphics, float tickDelta) {
         Minecraft client = Minecraft.getInstance();
-        if (client.player == null || client.options.hideGui) {
+        if (client.player == null || client.options.hideGui || HudLayout.density() == HudLayout.Density.OFF) {
             return;
         }
+        // ADR-0094: drawn at the size it has at GUI scale 2 at most, so it never fills a large-scale screen.
+        HudLayout.push(graphics);
+        try {
+            draw(graphics, client);
+        } finally {
+            graphics.pose().popPose();
+        }
+    }
+
+    private static void draw(GuiGraphics graphics, Minecraft client) {
         if (ConsoleScreens.isConsole(client.screen)) {
             // An open console is the operator's whole view: this corner readout drew through its
             // translucent panel as ghost text (ConsoleScreens), and the Tactical console's overlay
@@ -147,7 +157,8 @@ public final class ScienceHud {
             y += LockIndicator.render(
                     graphics, client.font, x, y, locks.track(i), ScienceClientState.tick(), accessibility);
         }
-        if (pointDefense.isPresent()) {
+        // The Tactical console shows point defense; the compact HUD leaves that room to the view.
+        if (pointDefense.isPresent() && HudLayout.density() == HudLayout.Density.FULL) {
             graphics.drawString(
                     client.font, pointDefenseLine(pointDefense.get()), x, y, LINE_COLOR, true);
             y += LINE_HEIGHT;

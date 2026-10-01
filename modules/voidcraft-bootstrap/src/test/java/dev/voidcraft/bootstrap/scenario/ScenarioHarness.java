@@ -110,7 +110,13 @@ import dev.voidcraft.domain.station.AirlockCycleHandler;
 import dev.voidcraft.domain.station.AirlockOverrideHandler;
 import dev.voidcraft.domain.station.AtmosphereDoorHandler;
 import dev.voidcraft.domain.station.EwarModeHandler;
+import dev.voidcraft.domain.navigation.NavTargetRegistry;
+import dev.voidcraft.domain.navigation.NavigableContacts;
+import dev.voidcraft.domain.station.AutopilotHandler;
 import dev.voidcraft.domain.station.HelmIntentHandler;
+import dev.voidcraft.domain.station.HelmPowerDistributionHandler;
+import dev.voidcraft.domain.station.HelmThrottleHandler;
+import dev.voidcraft.domain.station.NavTargetHandler;
 import dev.voidcraft.domain.station.HelmLeaseBridge;
 import dev.voidcraft.domain.station.LauncherFireHandler;
 import dev.voidcraft.domain.station.PointDefenseModeHandler;
@@ -216,7 +222,8 @@ final class ScenarioHarness {
             ScenarioHulls.ENGINEERING_CONSOLE, StationRoles.ENGINEERING,
             ScenarioHulls.DAMAGE_CONTROL_CONSOLE, StationRoles.DAMAGE_CONTROL,
             EndeavourHull.SCIENCE_CONSOLE, StationRoles.SCIENCE,
-            EndeavourHull.CAPTAIN_CONSOLE, StationRoles.CAPTAIN);
+            EndeavourHull.CAPTAIN_CONSOLE, StationRoles.CAPTAIN,
+            EndeavourHull.VIEWSCREEN_CONSOLE, StationRoles.VIEWSCREEN);
 
     static final Map<StationRole, ControlSharing> SHARING = Map.of(
             StationRoles.HELM, ControlSharing.EXCLUSIVE,
@@ -224,7 +231,8 @@ final class ScenarioHarness {
             StationRoles.ENGINEERING, ControlSharing.SHARED,
             StationRoles.DAMAGE_CONTROL, ControlSharing.SHARED,
             StationRoles.SCIENCE, ControlSharing.SHARED,
-            StationRoles.CAPTAIN, ControlSharing.EXCLUSIVE);
+            StationRoles.CAPTAIN, ControlSharing.EXCLUSIVE,
+            StationRoles.VIEWSCREEN, ControlSharing.SHARED);
 
     /**
      * Nobody stands in a scenario's ships: the crews hold server seats and have no bodies, so there
@@ -254,6 +262,9 @@ final class ScenarioHarness {
             };
 
     final FakeShipWorld world = new FakeShipWorld();
+    /** The main viewer's per-ship selections, as the live server composes them (ADR-0078). */
+    final dev.voidcraft.domain.viewscreen.ViewerSelectionBook viewerSelections =
+            new dev.voidcraft.domain.viewscreen.ViewerSelectionBook();
     final BoundedCausalJournal journal = new BoundedCausalJournal(CausalJournalLimits.patrol());
     final ComponentRegistry registry;
     final IncrementalComponentDiscovery discovery;
@@ -282,13 +293,30 @@ final class ScenarioHarness {
     final AtmosphereTickDriver atmosphereDriver;
     final DecompressionSystem decompression;
     final AirlockSystem airlocks;
+    /** ADR-0049 D8: doors for people, observed where production observes them, in P3. */
+    final dev.voidcraft.domain.atmosphere.CrewDoorSystem crewDoors;
+    /**
+     * Who a test has standing aboard each ship, feet in her own frame: the harness's stand-in for the
+     * players {@code CrewDoorHook} finds aboard with {@code shipCarrying}.
+     */
+    final java.util.Map<ShipKey, List<dev.voidcraft.domain.atmosphere.CrewDoorSystem.Crew>> crewAboard =
+            new java.util.HashMap<>();
+    /** Everything the crew door path told anyone, oldest first. */
+    final List<dev.voidcraft.domain.atmosphere.CrewDoorSystem.Notice> doorNotices = new ArrayList<>();
+    /** How many door entries the crew door path looked at for each ship on the last tick. */
+    final java.util.Map<ShipKey, Integer> crewDoorsExamined = new java.util.HashMap<>();
     final HazardSystem hazards;
     final ScenarioCrewRoster roster = new ScenarioCrewRoster();
     final RepairSystem repairs;
     final RepairTickDriver repairDriver;
     final ServerAutomationActors automationActors;
     final WeaponSystem weapons;
+    final dev.voidcraft.domain.tractor.TractorSystem tractors;
     final TargetDesignationRegistry targetDesignations = new TargetDesignationRegistry();
+    final NavTargetRegistry navTargets = new NavTargetRegistry();
+    final NavigableContacts navigableContacts = new NavigableContacts(knowledge, navTargets);
+    /** ADR-0095: every ship's hull box, the shield field box placed by its frame. */
+    dev.voidcraft.domain.navigation.HullBoxes hullBoxes = dev.voidcraft.domain.navigation.HullBoxes.NONE;
     final LockRegistry lockRegistry = new LockRegistry(LockTuning.DEFAULT);
     final IffAssessor iff;
     final DiscoveredSubsystems discoveredSubsystems =
@@ -319,11 +347,54 @@ final class ScenarioHarness {
     final ScenarioSystems systems;
     /** ADR-0067: what became of each seat's presses, wired exactly as VoidcraftBootstrap wires it. */
     final dev.voidcraft.domain.firecontrol.FireResultLedger fireResults;
+    final dev.voidcraft.domain.firecontrol.WeaponBankIndex weaponBanks;
+    /** ADR-0087's ENGAGE ALL orders, and the automation that acts on them, wired as VoidcraftBootstrap wires them. */
+    final dev.voidcraft.domain.automation.EngagementOrders engagementOrders =
+            new dev.voidcraft.domain.automation.EngagementOrders();
+    final dev.voidcraft.application.automation.EngageAllAutomation engageAll;
+    final dev.voidcraft.application.automation.CourseKeeper courseKeeper;
+
+    /**
+     * The hangar service ADR-0076's tests compose over these systems, ticked where production ticks
+     * it: after the scenario manager, in P3.
+     */
+    HangarService hangars;
+    /** Ticked after the scenario and the hangars, as the composition root ticks it. */
+    ShipSpawnService spawns;
 
     /** Every drain answer, oldest first. */
     final List<CommandAcknowledgement> drained = new ArrayList<>();
 
     private final Map<ShipKey, Integer> blockCounts = new LinkedHashMap<>();
+
+    /**
+     * Whether a re-anchored ship also takes its blocks' inertia tensor
+     * ({@link FakeShipWorld#inertiaFromBlocks}) instead of the fake's one-metre-cube default. Off
+     * unless a test asks: the scenarios' own tests were tuned against the default, and a tractor
+     * beam's effective mass is the first thing here that a hull's length changes.
+     */
+    boolean blockInertia;
+
+    /**
+     * How each block type is weighed when a ship is re-anchored, or null for the uniform 500 kg every
+     * scenario test was tuned against. {@link #ENGINE_MASSES} weighs them as Valkyrien Skies does, which
+     * a test needs when a fixed thrust rating or a friction force must mean what it means live.
+     */
+    java.util.function.ToDoubleFunction<BlockTypeId> blockMass;
+
+    /**
+     * Physics steps per server tick. One by default, which every earlier test was tuned against; the
+     * engine takes three (ADR-0011: 1/60 s steps under a 1/20 s tick), so a hull covers three times the
+     * ground per tick live that it covers here by default.
+     */
+    int physicsStepsPerTick = 1;
+
+    /**
+     * Valkyrien Skies' own block masses ({@code vs_mass}): stone 2,500 kg, and 1,000 kg for a block it
+     * does not list, which every Voidcraft block is. The masses {@code EnemyHullDressingTest} uses.
+     */
+    static final java.util.function.ToDoubleFunction<BlockTypeId> ENGINE_MASSES =
+            type -> type.equals(ScenarioHulls.STONE) ? 2_500.0 : 1_000.0;
 
     ScenarioHarness() {
         this(dev.voidcraft.application.damage.UnclaimedShips.PROTECTED);
@@ -351,9 +422,16 @@ final class ScenarioHarness {
         SensorTypes.registerInto(types);
         EwarTypes.registerInto(types);
         HullCameraTypes.registerInto(types);
+        // Turbolift pads, registered as VoidcraftBootstrap registers them: until the USS Cosco (Issue #279)
+        // waited for hers, no in-process scenario noticed they were missing.
+        dev.voidcraft.domain.transit.TurboliftTypes.registerInto(types);
+        dev.voidcraft.domain.gravity.GravityGeneratorTypes.registerInto(types);
+        dev.voidcraft.domain.hangar.HangarConsoleTypes.registerInto(types);
+        dev.voidcraft.domain.tractor.TractorTypes.registerInto(types);
         registry = new ComponentRegistry(types);
         propulsion = new PropulsionSystem(registry, Optional.of(journal));
-        helm = new HelmSystem(propulsion, new PropulsionCommands(propulsion, registry));
+        helm = new HelmSystem(propulsion, new PropulsionCommands(propulsion, registry), Optional.empty(),
+                navigableContacts);
         flight = new FlightTickDriver(helm, propulsion, new PhysicsResultIngestor(propulsion));
         registry.addListener(propulsion);
         world.lifecycle().addLifecycleListener(propulsion);
@@ -365,12 +443,18 @@ final class ScenarioHarness {
         AtmosphereDiscoveryRules.registerInto(rules);
         dev.voidcraft.domain.ewar.EwarDiscoveryRules.registerInto(rules);
         dev.voidcraft.domain.viewscreen.HullCameraDiscoveryRules.registerInto(rules);
+        dev.voidcraft.domain.transit.TurboliftDiscoveryRules.registerInto(rules);
+        dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules.registerInto(rules);
+        dev.voidcraft.domain.hangar.HangarConsoleDiscoveryRules.registerInto(rules);
         ThrusterDiscoveryRules.registerInto(rules);
         ShieldDiscoveryRules.registerInto(rules);
         SensorDiscoveryRules.registerInto(rules);
         WeaponDiscoveryRules.registerInto(rules);
         LauncherDiscoveryRules.registerInto(rules);
         PointDefenseDiscoveryRules.registerInto(rules);
+        dev.voidcraft.domain.tractor.TractorDiscoveryRules.registerInto(rules);
+        // The live block port reads whole sections (ADR-0069); the in-process stand-in does too.
+        world.sectionReads(true);
         discovery = new IncrementalComponentDiscovery(registry, rules, world.blocks(), world.lifecycle());
         components = new ComponentTickDriver(discovery, 8_192, 512);
 
@@ -379,12 +463,16 @@ final class ScenarioHarness {
         world.lifecycle().addLifecycleListener(shields);
         world.blocks().addStructureListener(shields);
         power = new PowerNetworkSystem(
-                registry, new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new),
+                registry, new PowerTopologyScheduler(java.util.List.of(PowerTopologyBudgets.tierS(),
+                        PowerTopologyBudgets.tierL(), PowerTopologyBudgets.tierM()), SpanningForestEngine::new),
                 Optional.of(journal));
         allocation = new PowerAllocationSystem(registry, power, Optional.of(journal));
         reactors = new ReactorThermalSystem(registry, power, allocation, ReactorTuning.defaults(),
                 Optional.of(journal));
         allocation.governGeneration(reactors);
+        // ADR-0098, wired as VoidcraftBootstrap wires it.
+        allocation.useDistribution(helm);
+        propulsion.useDistribution(helm);
 
         alertFeed = new ShipAlertFeed(
                 shipAlerts,
@@ -414,7 +502,9 @@ final class ScenarioHarness {
         damage.addCommitObserver(scenarioDamage);
 
         atmosphere = new CompartmentTopologySystem(
-                new CompartmentTopologyScheduler(CompartmentTopologyBudgets.tierS(), RegionGraphEngine::new),
+                new CompartmentTopologyScheduler(java.util.List.of(CompartmentTopologyBudgets.tierS(),
+                        CompartmentTopologyBudgets.tierL(), CompartmentTopologyBudgets.tierM()),
+                        RegionGraphEngine::new),
                 ProductionSealCatalog.create(), world.blocks(), registry, Optional.of(journal),
                 CompartmentTopologySystem.DEFAULT_LOOSE_CELL_CAPACITY,
                 CompartmentTopologySystem.DEFAULT_PENDING_REGION_CAPACITY);
@@ -433,6 +523,9 @@ final class ScenarioHarness {
         airlocks = new AirlockSystem(registry, atmosphere, gas, allocation, decompression, decompression,
                 AirlockTuning.defaults(), DecompressionTuning.defaults().pressureInterlockThresholdPascals());
         world.lifecycle().addLifecycleListener(airlocks);
+        crewDoors = new dev.voidcraft.domain.atmosphere.CrewDoorSystem(registry, decompression);
+        registry.addListener(crewDoors);
+        world.lifecycle().addLifecycleListener(crewDoors);
         RepairSystem[] burnRepairs = new RepairSystem[1];
         hazards = new HazardSystem(
                 HazardTuning.defaults(),
@@ -485,18 +578,36 @@ final class ScenarioHarness {
         world.lifecycle().addLifecycleListener(automationActors);
         weapons = new WeaponSystem(registry, allocation, damage, world.state(), world.blocks(), world.locator(),
                 Optional.empty(), automationActors, shields.fieldLookup());
+        weapons.useDistribution(helm);
+        shieldPower.useDistribution(helm);
+        // ADR-0072, composed exactly as VoidcraftBootstrap composes it.
+        tractors = new dev.voidcraft.domain.tractor.TractorSystem(
+                registry, dev.voidcraft.domain.tractor.TractorPowerPort.ofAllocation(allocation));
+        tractors.useLineOfFire(new dev.voidcraft.domain.tractor.TractorLineOfFire(
+                world.blocks(), world.locator(), world.state(), shields.fieldLookup()));
+        tractors.useProtection(
+                dev.voidcraft.application.damage.TractorProtectionPolicies.nonDamaging(protection.policy()));
+        tractors.useJournal(journal);
+        propulsion.useExternalWrenches(tractors.ledger());
+        registry.addListener(tractors);
+        world.lifecycle().addLifecycleListener(tractors);
+        damage.addCommitObserver(tractors);
+        tractors.addLinkHook(alertFeed);
 
         ShieldSnapshotSource shieldSnapshots = ShieldSnapshotSource.of(shields);
         ComponentTruthContributor componentTruth = new ComponentTruthContributor(registry, SubsystemCatalog.builtIn());
         SensorSuiteIndex sensorSuites = new SensorSuiteIndex(registry, SensorPowerPort.ofAllocation(allocation));
         iff = new IffAssessor(knowledge, lockRegistry, targetDesignations, Map::of, IffTuning.DEFAULTS);
         damage.addSubmitObserver(iff);
+        ShipDirectorySensorWorldView sensorWorld = new ShipDirectorySensorWorldView(world.directory(), world.state(),
+                new ShipEmissionSource(registry, shieldSnapshots), HullExtentSource.ofShields(shieldSnapshots, 32.0));
+        // ADR-0095, as the server wires it: standoffs are flown from box to box, and mounts laid on them.
+        hullBoxes = dev.voidcraft.domain.navigation.HullBoxes.ofShields(shieldSnapshots, sensorWorld::frameOf);
+        navigableContacts.useHulls(hullBoxes);
         sensorSweep = new SensorSweep(
                 knowledge,
                 sensorSuites,
-                new ShipDirectorySensorWorldView(world.directory(), world.state(),
-                        new ShipEmissionSource(registry, shieldSnapshots),
-                        HullExtentSource.ofShields(shieldSnapshots, 32.0)),
+                sensorWorld,
                 PhysicalTruthAssembler.of(componentTruth, new ShieldTruthContributor(shieldSnapshots)),
                 componentTruth, discoveredSubsystems, spoofOverlay, SensorEnvironment.CLEAR,
                 SensorSweepBudget.DEFAULT, ScanThresholds.DEFAULT, EmissionTuning.DEFAULT, iff);
@@ -563,24 +674,57 @@ final class ScenarioHarness {
         damage.addOutcomeObserver(fireResults);
         projectiles.addEffectHook(fireResults);
         pointDefense.addEffectHook(fireResults);
-        stationBus.register(new WeaponFireHandler(registry, weapons, fireResults));
+        // As VoidcraftBootstrap composes them (ADR-0071): a phaser array and a bank fire are aimed at the
+        // pressing seat's own designation, and the banks are kept by the registry's commit events.
+        dev.voidcraft.domain.firecontrol.SeatAim seatAim = dev.voidcraft.domain.firecontrol.SeatAim.of(
+                ObserverDirectory.ofLedger(knowledge), targetDesignations, targetSolutions, world.state(),
+                hullBoxes);
+        stationBus.register(new WeaponFireHandler(registry, weapons, fireResults, seatAim));
         stationBus.register(new LauncherFireHandler(registry, launchers, fireResults));
         stationBus.register(new PointDefenseModeHandler(registry, pointDefense));
+        weaponBanks = new dev.voidcraft.domain.firecontrol.WeaponBankIndex(registry);
+        registry.addCommitListener(weaponBanks);
+        world.lifecycle().addLifecycleListener(weaponBanks);
+        stationBus.register(new dev.voidcraft.domain.station.WeaponBankFireHandler(registry, weaponBanks, weapons,
+                launchers, seatAim, world.state(), world.blocks(), fireResults));
+        stationBus.register(new dev.voidcraft.domain.station.PointDefenseModeAllHandler(registry, pointDefense));
         stationBus.register(new SensorModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetSelectionHandler(
                 ObserverDirectory.ofLedger(knowledge), targetSolutions, targetDesignations));
         stationBus.register(new EwarModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetReleaseHandler(ObserverDirectory.ofLedger(knowledge), targetDesignations));
+        tractors.useDesignations(dev.voidcraft.domain.tractor.TractorDesignations.of(
+                knowledge, targetDesignations, targetSolutions, lockRegistry));
+        stationBus.register(new dev.voidcraft.domain.station.TractorModeHandler(
+                registry, tractors, ObserverDirectory.ofLedger(knowledge)));
+        stationBus.register(new dev.voidcraft.domain.station.TractorStrengthHandler(registry, tractors));
+        stationBus.register(new dev.voidcraft.domain.station.TractorLengthHandler(registry, tractors));
+        stationBus.register(new dev.voidcraft.domain.station.ViewerRequestHandler(viewerSelections));
+        stationBus.register(new HelmThrottleHandler(helmCommands));
+        stationBus.register(new HelmPowerDistributionHandler(helmCommands));
+        stationBus.register(new AutopilotHandler(
+                helmCommands, ObserverDirectory.ofLedger(knowledge), navigableContacts));
+        stationBus.register(new NavTargetHandler(ObserverDirectory.ofLedger(knowledge), navigableContacts));
+        stationBus.register(new dev.voidcraft.domain.station.EngageAllHandler(engagementOrders));
         stationBus.start();
         SensorObserverSync observers = new SensorObserverSync(
                 knowledge, stationProtocol, world.directory(), SharePolicy.CREW);
         observers.addRetirementHook(discoveredSubsystems::forgetObserver);
         observers.addRetirementHook(targetDesignations::clear);
+        observers.addRetirementHook(navTargets::clear);
         observers.addRetirementHook(observer -> locks.retire(observer, world.tick()));
         sensorDriver = new SensorTickDriver(observers, spoofOverlay, sensorSweep, knowledge);
         stationDriver = new StationTickDriver(stationProtocol, stationBus);
         world.lifecycle().addLifecycleListener(stationDriver);
         stationGateway = new StationGateway(stations, stationProtocol, stationBus, world.locator(), world.state());
+        engageAll = new dev.voidcraft.application.automation.EngageAllAutomation(
+                new dev.voidcraft.application.automation.EngageAllAutomation.Ports(stationGateway, stations,
+                        world.directory(), world.state(), knowledge, lockRegistry, targetDesignations,
+                        navigableContacts, helm, weaponBanks, registry, engagementOrders, fireResults));
+        courseKeeper = new dev.voidcraft.application.automation.CourseKeeper(
+                new dev.voidcraft.application.automation.CourseKeeper.Ports(
+                        stationGateway, world.directory(), knowledge, navigableContacts, helm));
+        stationGateway.useLeaseYield(dev.voidcraft.application.station.LeaseYield.first(engageAll, courseKeeper));
         BridgeAlertSystem bridgeAlertEntries = new BridgeAlertSystem(
                 reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
         // ADR-0068, composed as VoidcraftBootstrap composes it: one ship condition, its component
@@ -603,20 +747,72 @@ final class ScenarioHarness {
         shipConditions = new ShipConditionSystem(new ShipConditionSystem.Sources(
                 bridgeAlertEntries, propulsion::solutionOf, registry, Optional.of(conditionLedger),
                 allocation::last, breachCells, shieldPower::last, reactors::last, repairs::destroyedBlockCells,
-                ship -> InterferenceBand.NONE), () -> world.tick().tick());
+                ship -> InterferenceBand.NONE, tractors::heldStrain), () -> world.tick().tick());
         bridgeAlerts = bridgeAlertEntries.withConditionLevel(shipConditions::level);
         bridgeStatus = new BridgeStatusSourceImpl(reactors, helm, registry, bridgeAlerts,
-                HullCameraPowerPort.ofAllocation(allocation), knowledge, targetDesignations);
+                HullCameraPowerPort.ofAllocation(allocation), knowledge, targetDesignations, viewerSelections,
+                Optional.of(navigableContacts));
         alertConditions = new ShipAlertConditions(shipConditions);
+        bridgeStatus.attachEngagements(engageAll);
 
         systems = new ScenarioSystems(
                 stationGateway, stations, bridgeStatus, registry, power, allocation, reactors, shields, propulsion,
                 projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts, world.directory(), world.state(),
-                world.blocks(), protection, roster, scenarioDamage, airlocks, world::tick);
+                world.blocks(), protection, roster, scenarioDamage, airlocks, world::tick,
+                new ShipBuildProgress(discovery, atmosphere, power), tractors, gas);
     }
 
     TickStamp tick() {
         return world.tick();
+    }
+
+    /**
+     * Per-stage wall time of {@link #step}, when a test asks for it: stage name to the nanoseconds each
+     * tick spent in it (summed over ships for a per-ship stage). Null, and free, otherwise.
+     */
+    private java.util.Map<String, long[]> stageTimes;
+    private int timedTicks;
+
+    /**
+     * Starts timing every stage of {@link #step} for the next {@code ticks} ticks.
+     *
+     * @param ticks how many ticks to keep
+     */
+    void timeStages(int ticks) {
+        stageTimes = new java.util.LinkedHashMap<>();
+        stageTicks = ticks;
+        timedTicks = 0;
+    }
+
+    private int stageTicks;
+
+    /** @return each stage's nanoseconds per timed tick, in {@link #step}'s order */
+    java.util.Map<String, long[]> stageTimes() {
+        return stageTimes;
+    }
+
+    /** @return how many ticks were timed */
+    int timedTicks() {
+        return timedTicks;
+    }
+
+    private void time(String stage, Runnable work) {
+        if (stageTimes == null || timedTicks >= stageTicks) {
+            work.run();
+            return;
+        }
+        long started = System.nanoTime();
+        work.run();
+        stageTimes.computeIfAbsent(stage, k -> new long[stageTicks])[timedTicks] += System.nanoTime() - started;
+    }
+
+    private <T> T timeValue(String stage, java.util.function.Supplier<T> work) {
+        Object[] out = new Object[1];
+        Runnable run = () -> out[0] = work.get();
+        time(stage, run);
+        @SuppressWarnings("unchecked")
+        T result = (T) out[0];
+        return result;
     }
 
     /**
@@ -628,82 +824,104 @@ final class ScenarioHarness {
     void step(ScenarioManager scenarios) {
         TickStamp tick = world.tick();
         // startTick
-        world.reconcileLifecycle();
-        flight.ingestPhysics(world.directory(), world.physics());
-        components.applyStructureEvents(tick);
-        atmosphereDriver.applyStructureEvents(tick);
-        bindConsoles();
-        stationDriver.bind(world.directory());
-        List<CommandAcknowledgement> answers = stationDriver.ingest(tick);
+        time("P0 reconcileLifecycle", () -> world.reconcileLifecycle());
+        time("P0 flight.ingestPhysics", () -> flight.ingestPhysics(world.directory(), world.physics()));
+        time("P1 components.applyStructureEvents", () -> components.applyStructureEvents(tick));
+        time("P1 atmosphere.applyStructureEvents", () -> atmosphereDriver.applyStructureEvents(tick));
+        time("P2 bindConsoles", () -> bindConsoles());
+        time("P2 station.bind", () -> stationDriver.bind(world.directory()));
+        List<CommandAcknowledgement> answers = timeValue("P3 station.ingest", () -> stationDriver.ingest(tick));
         drained.addAll(answers);
-        fireResults.observeDrain(answers, tick);
+        time("P3 fireResults.observeDrain", () -> fireResults.observeDrain(answers, tick));
         if (scenarios != null) {
-            scenarios.tick(answers);
+            time("P3 scenarios.tick", () -> scenarios.tick(answers));
         }
-        repairDriver.advance(tick);
-        shields.bindActiveFrames(world.directory(), world.state(), tick);
-        damageDriver.begin(tick);
+        if (hangars != null) {
+            time("P3 hangars.tick", () -> hangars.tick());
+        }
+        if (spawns != null) {
+            time("P3 spawns.tick", () -> spawns.tick(answers));
+        }
+        time("P3 engageAll.tick", () -> engageAll.tick(answers, tick));
+        time("P3 courseKeeper.tick", () -> courseKeeper.tick(tick));
         for (ShipHandle ship : world.directory().activeShips()) {
-            shieldDriver.declareDemand(ship, tick);
-            weapons.declareDemand(ship, tick);
-            atmosphereDriver.declareLifeSupportDemand(ship, tick);
-            decompression.declareBulkheadDemand(ship, tick);
-            airlocks.declareDemand(ship, tick);
-            launchers.declareDemand(ship, tick);
-            pointDefense.declareDemand(ship, tick);
+            time("P3 crewDoors.observe", () -> {
+                doorNotices.addAll(crewDoors.observe(ship, crewAboard.getOrDefault(ship.ship(), List.of()), tick));
+                crewDoorsExamined.put(ship.ship(), crewDoors.lastExamined());
+            });
         }
-        flight.bind(world.directory(), world.state());
+        time("P3 repair.advance", () -> repairDriver.advance(tick));
+        time("P3 shields.bindActiveFrames", () -> shields.bindActiveFrames(world.directory(), world.state(), tick));
+        time("P3 damage.begin", () -> damageDriver.begin(tick));
+        for (ShipHandle ship : world.directory().activeShips()) {
+            time("P4 shield.declareDemand", () -> shieldDriver.declareDemand(ship, tick));
+            time("P4 weapons.declareDemand", () -> weapons.declareDemand(ship, tick));
+            time("P4 atmosphere.declareLifeSupportDemand", () -> atmosphereDriver.declareLifeSupportDemand(ship, tick));
+            time("P4 decompression.declareBulkheadDemand", () -> decompression.declareBulkheadDemand(ship, tick));
+            time("P4 airlocks.declareDemand", () -> airlocks.declareDemand(ship, tick));
+            time("P4 launchers.declareDemand", () -> launchers.declareDemand(ship, tick));
+            time("P4 pointDefense.declareDemand", () -> pointDefense.declareDemand(ship, tick));
+        }
+        time("P4 tractors.declareDemand", () -> tractors.declareDemand(tick));
+        time("P4 flight.bind", () -> flight.bind(world.directory(), world.state()));
+        time("P4 tractors.bind", () -> tractors.bind(world.directory(), flight.pinned(world.state())));
         // endTick
-        powerDriver.publishTopology();
-        atmosphereDriver.publishTopology();
+        time("P4 power.publishTopology", () -> powerDriver.publishTopology());
+        time("P4 atmosphere.publishTopology", () -> atmosphereDriver.publishTopology());
         for (ShipHandle ship : world.directory().activeShips()) {
-            powerDriver.solvePower(ship, tick).ifPresent(repairs::observePowerOverload);
-            powerDriver.solveThermal(ship, tick);
-            shieldDriver.step(ship, tick);
-            weapons.solve(ship, tick);
-            atmosphereDriver.solveAtmosphere(ship, tick);
-            decompression.solve(ship, tick);
-            airlocks.solve(ship, tick);
-            hazards.solve(ship.ship(), tick);
-            magazineAssociation.reconcile(ship, tick);
-            launchers.solve(ship, tick);
-            pointDefense.solve(ship, tick);
+            time("P5 power.solvePower",
+                    () -> powerDriver.solvePower(ship, tick).ifPresent(repairs::observePowerOverload));
+            time("P5 power.solveThermal", () -> powerDriver.solveThermal(ship, tick));
+            time("P6 shield.step", () -> shieldDriver.step(ship, tick));
+            time("P6 weapons.solve", () -> weapons.solve(ship, tick));
+            time("P6 atmosphere.solveAtmosphere", () -> atmosphereDriver.solveAtmosphere(ship, tick));
+            time("P6 decompression.solve", () -> decompression.solve(ship, tick));
+            time("P6 airlocks.solve", () -> airlocks.solve(ship, tick));
+            time("P6 hazards.solve", () -> hazards.solve(ship.ship(), tick));
+            time("P6 magazineAssociation.reconcile", () -> magazineAssociation.reconcile(ship, tick));
+            time("P6 launchers.solve", () -> launchers.solve(ship, tick));
+            time("P6 pointDefense.solve", () -> pointDefense.solve(ship, tick));
         }
-        flight.solve(world.directory(), tick);
-        iff.refresh(tick);
-        sensorDriver.tick(tick);
-        locks.tick(tick);
+        time("P6 tractors.solve", () -> tractors.solve(tick));
+        time("P6 flight.solve", () -> flight.solve(world.directory(), tick));
+        time("P7 iff.refresh", () -> iff.refresh(tick));
+        time("P7 sensors.tick", () -> sensorDriver.tick(tick));
+        time("P7 locks.tick", () -> locks.tick(tick));
         for (ShipHandle ship : world.directory().activeShips()) {
-            weapons.resolveFire(ship, tick);
-            fireResults.launched(launchers.resolveLaunches(ship, tick), tick);
+            time("P8 weapons.resolveFire", () -> weapons.resolveFire(ship, tick));
+            time("P8 launchers.resolveLaunches",
+                    () -> fireResults.launched(launchers.resolveLaunches(ship, tick), tick));
         }
-        projectiles.tick(FakeShipWorld.OVERWORLD, tick);
+        time("P8 tractors.resolve", () -> tractors.resolve(world.directory(), tick));
+        time("P8 projectiles.tick", () -> projectiles.tick(FakeShipWorld.OVERWORLD, tick));
         for (ShipHandle ship : world.directory().activeShips()) {
-            pointDefense.engage(ship, tick);
+            time("P8 pointDefense.engage", () -> pointDefense.engage(ship, tick));
         }
-        damageDriver.resolve();
-        damageDriver.commit();
-        fireResults.endTick(tick);
+        time("P9 damage.resolve", () -> damageDriver.resolve());
+        time("P9 damage.commit", () -> damageDriver.commit());
+        time("P9 fireResults.endTick", () -> fireResults.endTick(tick));
         for (ShipHandle ship : world.directory().activeShips()) {
-            decompression.commit(ship, tick);
-            airlocks.commit(ship, tick);
-            hazards.commitComponentDamage(ship.ship(), tick);
-            hazards.commitBlockDamage(ship.ship());
+            time("P9 decompression.commit", () -> decompression.commit(ship, tick));
+            time("P9 airlocks.commit", () -> airlocks.commit(ship, tick));
+            time("P9 hazards.commitComponentDamage", () -> hazards.commitComponentDamage(ship.ship(), tick));
+            time("P9 hazards.commitBlockDamage", () -> hazards.commitBlockDamage(ship.ship()));
         }
-        repairDriver.commit(tick);
-        atmosphereDriver.applyCommittedMutations(tick);
+        time("P9 repair.commit", () -> repairDriver.commit(tick));
+        time("P9 atmosphere.applyCommittedMutations", () -> atmosphereDriver.applyCommittedMutations(tick));
         for (ShipHandle ship : world.directory().activeShips()) {
-            powerDriver.commitThermal(ship, tick);
-            shieldDriver.commit(ship, tick);
+            time("P9 power.commitThermal", () -> powerDriver.commitThermal(ship, tick));
+            time("P9 shield.commit", () -> shieldDriver.commit(ship, tick));
         }
-        flight.commit(world.directory(), tick);
-        refreshAlerts(tick);
-        flight.publish(world.physics(), world.directory(), tick);
-        for (ShipHandle active : world.directory().activeShips()) {
-            world.simulatePhysicsTick(active.ship());
-        }
-        recentreChangedShips();
+        time("P9 tractors.commit", () -> tractors.commit(tick));
+        time("P9 flight.commit", () -> flight.commit(world.directory(), tick));
+        time("P10 refreshAlerts", () -> refreshAlerts(tick));
+        time("P10 flight.publish", () -> flight.publish(world.physics(), world.directory(), tick));
+        time("fake physics", () -> simulatePhysics());
+        time("fake recentre", () -> recentreChangedShips());
         world.advanceTick();
+        if (stageTimes != null && timedTicks < stageTicks) {
+            timedTicks++;
+        }
     }
 
     /**
@@ -724,11 +942,18 @@ final class ScenarioHarness {
             return true;
         }
         if (hullMotionInRealTime) {
+            simulatePhysics();
+        }
+        return false;
+    }
+
+    /** One server tick's physics steps for every active ship: {@link #physicsStepsPerTick} of them. */
+    private void simulatePhysics() {
+        for (int substep = 0; substep < physicsStepsPerTick; substep++) {
             for (ShipHandle active : world.directory().activeShips()) {
                 world.simulatePhysicsTick(active.ship());
             }
         }
-        return false;
     }
 
     /**
@@ -764,17 +989,21 @@ final class ScenarioHarness {
                 continue;
             }
             boundAtCount.put(ship.ship(), count);
-            var region = world.blocks().sampleRegion(ship, extent.orElseThrow());
-            if (!region.isAvailable()) {
-                continue;
-            }
-            for (var sample : region.orElseThrow()) {
-                StationRole role = CONSOLES.get(sample.type());
-                if (role != null) {
-                    stationGateway.bindPlacedStation(
-                            world.frameOf(ship.ship()).dimension(), sample.cell(), role, SHARING.get(role),
-                                    world.tick());
+            // Every console block, in the order a scan of the extent visits them (x, then y, then z),
+            // read from the ship's own blocks: a capital hull's extent is far larger than one
+            // sampleRegion may cover, and a live server's block entities each bind themselves anyway.
+            List<BlockCell> consoles = new ArrayList<>();
+            world.placedBlocks(ship.ship()).forEach((cell, type) -> {
+                if (CONSOLES.containsKey(type)) {
+                    consoles.add(cell);
                 }
+            });
+            consoles.sort(java.util.Comparator.comparingInt(BlockCell::x).thenComparingInt(BlockCell::y)
+                    .thenComparingInt(BlockCell::z));
+            for (BlockCell cell : consoles) {
+                StationRole role = CONSOLES.get(world.placedBlocks(ship.ship()).get(cell));
+                stationGateway.bindPlacedStation(
+                        world.frameOf(ship.ship()).dimension(), cell, role, SHARING.get(role), world.tick());
             }
         }
     }
@@ -787,27 +1016,31 @@ final class ScenarioHarness {
             int count = blockCountOf(ship.ship());
             Integer before = blockCounts.put(ship.ship(), count);
             if (before == null || before != count) {
+                if (blockMass != null) {
+                    world.recentreOnBlocks(ship.ship(), blockMass);
+                    if (blockInertia) {
+                        world.inertiaFromBlocks(ship.ship(), blockMass);
+                    }
+                    continue;
+                }
                 world.recentreOnBlocks(ship.ship(), 500.0);
+                if (blockInertia) {
+                    world.inertiaFromBlocks(ship.ship(), 500.0);
+                }
             }
         }
     }
 
+    /**
+     * How many blocks a ship holds, as the port answers it: a capital hull's extent is far larger
+     * than one sampleRegion may cover, so counting by sampling it answered zero for any ship over
+     * {@code 32,768} cells of extent and neither recentred it nor bound its consoles.
+     */
     private int blockCountOf(ShipKey ship) {
-        var extent = world.blocks().extentOf(world.handleOf(ship));
-        if (!extent.isAvailable()) {
+        if (!world.blocks().extentOf(world.handleOf(ship)).isAvailable()) {
             return 0;
         }
-        var region = world.blocks().sampleRegion(world.handleOf(ship), extent.orElseThrow());
-        if (!region.isAvailable()) {
-            return 0;
-        }
-        int solid = 0;
-        for (var sample : region.orElseThrow()) {
-            if (sample.solid()) {
-                solid++;
-            }
-        }
-        return solid;
+        return world.blocks().occupiedBlockCountOf(world.handleOf(ship)).orElse(0);
     }
 
     /** Issue #161's condition refresh, at the replication hook's own cadence. */

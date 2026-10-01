@@ -145,8 +145,8 @@ public final class SandboxTour {
     }
 
     private static void start(Minecraft client) {
-        LOGGER.info("{} /voidcraftdev scenario sandbox", TAG);
-        command(client, "voidcraftdev scenario sandbox");
+        LOGGER.info("{} /voidcraftdev scenario sandbox ship endeavour", TAG);
+        command(client, "voidcraftdev scenario sandbox ship endeavour");
         phase = Phase.FIND;
         waitTicks = 200;
     }

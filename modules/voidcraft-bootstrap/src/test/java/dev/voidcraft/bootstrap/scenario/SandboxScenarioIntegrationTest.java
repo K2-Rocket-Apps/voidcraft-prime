@@ -40,7 +40,8 @@ class SandboxScenarioIntegrationTest {
                 new ScenarioRegistry().register(new SandboxScenario()), harness.systems, stage);
         harness.step(null);
         manager.start("sandbox", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
-                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER)));
+                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER))
+                .withShip(CommandShips.ENDEAVOUR.id()));
         ScenarioRun run = manager.active().orElseThrow();
         harness.runUntil(manager, 6_000, () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());
         String transcript = String.join("\n", stage.announcements());
@@ -56,7 +57,7 @@ class SandboxScenarioIntegrationTest {
         ScenarioShip drone = ctx.ship(SandboxScenario.DRONE);
         assertTrue(ctx.crew().seats().isEmpty(), "nobody is aboard once setup is done: " + ctx.crew().seats());
         for (StationRole role : List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING,
-                StationRoles.SCIENCE, StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL)) {
+                StationRoles.SCIENCE, StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN)) {
             assertFalse(ctx.systems().stations().stationsOf(endeavour.key(), role).isEmpty(), role + " bound");
         }
         assertEquals(2, ctx.systems().stations().stationsOf(endeavour.key(), StationRoles.ENGINEERING).size(),
@@ -66,13 +67,25 @@ class SandboxScenarioIntegrationTest {
             assertEquals(ReactorMode.RUNNING, status.state().mode());
         });
 
-        // Her field comes up to full on every face, and the main viewscreen's camera is fed. Both
-        // failed live with two warp cores: the launcher and point defense took all 900 W.
+        // Her field comes up to full on every face, and every hull camera is fed. Both failed live with
+        // two warp cores: the launcher and point defense took all 900 W.
         harness.runUntil(manager, 1_200, () -> allFacesUp(read, endeavour));
         assertTrue(allFacesUp(read, endeavour), read.shieldSummary(endeavour.key()));
-        ComponentKey camera = read.components(endeavour.key(),
-                dev.voidcraft.domain.viewscreen.HullCameraTypes.HULL_CAMERA).get(0).key();
-        assertTrue(read.served(endeavour.key(), camera) > 0, "the hull camera is powered");
+        List<dev.voidcraft.model.component.ComponentRecord> cameras = read.components(endeavour.key(),
+                dev.voidcraft.domain.viewscreen.HullCameraTypes.HULL_CAMERA);
+        assertEquals(EndeavourHull.CAMERAS.size(), cameras.size(), "one camera on each face");
+        for (dev.voidcraft.model.component.ComponentRecord camera : cameras) {
+            assertTrue(read.served(endeavour.key(), camera.key()) > 0,
+                    "the hull camera at " + camera.placement().cell() + " is powered");
+        }
+        // ADR-0078: so every one of the viewer's six buttons has a live picture behind it.
+        dev.voidcraft.model.viewscreen.ViewerStatus viewer = harness.bridgeStatus.viewerStatus(endeavour.key());
+        for (dev.voidcraft.model.viewscreen.ViewerSector sector : dev.voidcraft.model.viewscreen.ViewerSector
+                .values()) {
+            assertEquals(dev.voidcraft.model.viewscreen.ViewerSectorState.LIVE, viewer.state(sector),
+                    sector + ": " + viewer);
+        }
+        assertEquals(dev.voidcraft.model.viewscreen.ViewerView.FWD, viewer.view(), "she shows ahead by default");
 
         // The player boards: walking up to the outer door cycles the lock to let them in...
         stage.walk(PLAYER, world(read, endeavour, new ModelPoint(-9.5, 1.0, 4.5)));
@@ -98,6 +111,22 @@ class SandboxScenarioIntegrationTest {
         ctx.crew().seat("player at Science", endeavour, StationRoles.SCIENCE, true);
         ctx.crew().seat("player at Captain", endeavour, StationRoles.CAPTAIN, true);
         ctx.crew().seat("player at Damage Control", endeavour, StationRoles.DAMAGE_CONTROL, true);
+        CrewSeat viewerSeat = ctx.crew().seat("player at the viewer", endeavour, StationRoles.VIEWSCREEN, true);
+
+        // The viewer console's AFT button, pressed by its lease holder, turns every screen aboard to the
+        // stern camera through the station pipeline (ADR-0078 D3).
+        var viewerAck = harness.stationGateway.submit(new dev.voidcraft.model.station.CommandEnvelope(
+                viewerSeat.session(), 1L, dev.voidcraft.model.station.StationCommandKinds.VIEWSCREEN_REQUEST_VIEW,
+                endeavour.handle(ctx.systems().directory()).orElseThrow(), viewerSeat.station().id(),
+                dev.voidcraft.model.station.CommandTarget.NONE,
+                new dev.voidcraft.model.station.CommandPayload.ViewerRequestPayload(
+                        dev.voidcraft.model.viewscreen.ViewerRequest.SHOW_AFT)), ctx.now());
+        assertEquals(dev.voidcraft.model.station.CommandStatus.ACCEPTED, viewerAck.status(), viewerAck.toString());
+        harness.runUntil(manager, 5, () -> harness.bridgeStatus.viewerStatus(endeavour.key()).chosen());
+        dev.voidcraft.model.viewscreen.ViewerStatus aft = harness.bridgeStatus.viewerStatus(endeavour.key());
+        assertEquals(dev.voidcraft.model.viewscreen.ViewerView.AFT, aft.view(), aft.toString());
+        assertTrue(aft.chosen(), aft.toString());
+        assertEquals(dev.voidcraft.model.viewscreen.ViewscreenSignalState.LIVE, aft.signal(), aft.toString());
 
         // Tactical fires the nose turret, and the drone's shield takes it. First, while she still lies
         // where she was built: her turret is fixed along her bow, so once she has flown anywhere the

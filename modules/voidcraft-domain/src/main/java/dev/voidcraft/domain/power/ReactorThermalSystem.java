@@ -7,6 +7,7 @@ import dev.voidcraft.domain.ship.ShipLifecycleListener;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentEvent;
 import dev.voidcraft.model.component.ComponentHealth;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
@@ -14,6 +15,7 @@ import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.power.NetworkLoadStatus;
 import dev.voidcraft.model.power.OverloadMath;
 import dev.voidcraft.model.power.PowerAllocationView;
+import dev.voidcraft.model.power.PowerAllocator;
 import dev.voidcraft.model.power.PowerFault;
 import dev.voidcraft.model.power.PowerFaultCode;
 import dev.voidcraft.model.power.PowerNetworkAggregates;
@@ -87,6 +89,8 @@ public final class ReactorThermalSystem
     private final Map<ShipKey, List<QueuedTrip>> queuedTrips = new LinkedHashMap<>();
     private final Map<ShipKey, List<QueuedDamage>> queuedDamage = new LinkedHashMap<>();
     private final Map<ShipKey, ReactorThermalView> last = new LinkedHashMap<>();
+    /** Each ship's generators and breakers, rebuilt only when its published topology changes (#279). */
+    private final Map<ShipKey, PowerAllocator.Index> indexes = new LinkedHashMap<>();
     private final Map<ShipKey, Map<PowerNodeId, ReactorJournalKey>> lastJournaled =
             new LinkedHashMap<>();
     private final Map<ShipKey, Long> journalSequences = new LinkedHashMap<>();
@@ -153,11 +157,16 @@ public final class ReactorThermalSystem
                     ship.ship(), ReactorThermalView.empty(ship.ship())));
         }
         PowerPublishedView published = publishedView.get();
+        PowerAllocator.Index index = indexes.get(ship.ship());
+        if (index == null || !index.isFor(published)) {
+            index = PowerAllocator.index(published);
+            indexes.put(ship.ship(), index);
+        }
         PowerAllocationView allocated = allocation.last(ship.ship()).orElse(null);
         Map<PowerNodeId, ReactorState> states =
                 reactors.computeIfAbsent(ship.ship(), ignored -> new LinkedHashMap<>());
-        adoptDiscoveredReactors(published, states);
-        Map<PowerNodeId, Integer> utilized = utilizedPerReactor(published, allocated, states);
+        adoptDiscoveredReactors(published, index, states);
+        Map<PowerNodeId, Integer> utilized = utilizedPerReactor(published, index, allocated, states);
         Set<PowerNodeId> flushes = pendingFlush.get(ship.ship());
         queuedTrips.remove(ship.ship());
         queuedDamage.remove(ship.ship());
@@ -173,7 +182,7 @@ public final class ReactorThermalSystem
                 continue;
             }
             ReactorState before = states.get(node);
-            ReactorProfile profile = tuning.profileFor(contribution.declaredCapacity());
+            ReactorProfile profile = profileOf(node, contribution.declaredCapacity());
             boolean flushRequested = flushes != null && flushes.remove(node);
             ReactorTick result = ReactorMath.tick(
                     before,
@@ -209,7 +218,7 @@ public final class ReactorThermalSystem
             pendingFlush.remove(ship.ship());
         }
         Map<PowerNetworkId, NetworkLoadStatus> networks =
-                stepOverload(ship.ship(), published, allocated);
+                stepOverload(ship.ship(), published, index, allocated);
         ReactorThermalView view = new ReactorThermalView(
                 ship.ship(),
                 statuses,
@@ -543,20 +552,36 @@ public final class ReactorThermalSystem
     }
 
     private void adoptDiscoveredReactors(
-            PowerPublishedView published, Map<PowerNodeId, ReactorState> states) {
-        for (Map.Entry<PowerNodeId, PowerNodeContribution> entry
-                : published.contributions().entrySet()) {
-            if (entry.getValue().role() != PowerNodeRole.GENERATOR) {
-                continue;
-            }
-            states.computeIfAbsent(entry.getKey(), node -> ReactorState.initialRunning(
-                    entry.getValue().declaredCapacity(),
-                    tuning.profileFor(entry.getValue().declaredCapacity())));
+            PowerPublishedView published, PowerAllocator.Index index, Map<PowerNodeId, ReactorState> states) {
+        for (PowerNodeId generator : index.generators()) {
+            PowerNodeContribution contribution = published.contributions().get(generator);
+            states.computeIfAbsent(generator, node -> ReactorState.initialRunning(
+                    contribution.declaredCapacity(),
+                    profileOf(node, contribution.declaredCapacity())));
         }
+    }
+
+    /**
+     * The profile one generator node runs: its declared capacity decides it for a standard
+     * generator, as ADR-0017 D1 always has, and its class decides it for a light or capital core
+     * (Issue #271, {@link ReactorTuning#profileFor(int, ComponentGrade)}). A node whose component
+     * the registry no longer holds is read as standard, which is what it was before classes.
+     *
+     * @param node the generator's power node
+     * @param declared its declared capacity
+     * @return the profile
+     */
+    private ReactorProfile profileOf(PowerNodeId node, int declared) {
+        ComponentGrade grade = components.get(new ComponentKey(node.value()))
+                .value()
+                .map(ComponentRecord::grade)
+                .orElse(ComponentGrade.STANDARD);
+        return tuning.profileFor(declared, grade);
     }
 
     private Map<PowerNodeId, Integer> utilizedPerReactor(
             PowerPublishedView published,
+            PowerAllocator.Index index,
             PowerAllocationView allocated,
             Map<PowerNodeId, ReactorState> states) {
         Map<PowerNodeId, Integer> utilized = new LinkedHashMap<>();
@@ -574,7 +599,8 @@ public final class ReactorThermalSystem
                 utilizedTotal = 0;
             }
             Map<PowerNodeId, Integer> effective = new LinkedHashMap<>();
-            for (PowerNodeId node : entry.getValue()) {
+            // Only a network's sources can be reactors; its conduits are not read (Issue #279).
+            for (PowerNodeId node : index.sources(entry.getKey())) {
                 PowerNodeContribution contribution = published.contributions().get(node);
                 ReactorState state = states.get(node);
                 if (contribution == null
@@ -591,7 +617,7 @@ public final class ReactorThermalSystem
     }
 
     private Map<PowerNetworkId, NetworkLoadStatus> stepOverload(
-            ShipKey ship, PowerPublishedView published, PowerAllocationView allocated) {
+            ShipKey ship, PowerPublishedView published, PowerAllocator.Index index, PowerAllocationView allocated) {
         Map<PowerNetworkId, NetworkLoadStatus> statuses = new LinkedHashMap<>();
         Map<PowerNodeId, Integer> stress =
                 breakerStress.computeIfAbsent(ship, ignored -> new LinkedHashMap<>());
@@ -615,11 +641,7 @@ public final class ReactorThermalSystem
                     : Math.addExact(flow.consumption(), flow.storageCharge());
             boolean overloaded = evaluated && load > rating;
             int maxStress = 0;
-            for (PowerNodeId member : published.members().get(network)) {
-                PowerNodeContribution contribution = published.contributions().get(member);
-                if (contribution == null || contribution.role() != PowerNodeRole.BREAKER) {
-                    continue;
-                }
+            for (PowerNodeId member : index.breakers(network)) {
                 Integer previous = stress.get(member);
                 int next = evaluated
                         ? OverloadMath.stepStress(
@@ -751,7 +773,7 @@ public final class ReactorThermalSystem
                 .filter(extension -> extension instanceof PowerLinkExtension)
                 .map(extension -> ((PowerLinkExtension) extension).declaredCapacity())
                 .orElse(0);
-        ReactorProfile profile = tuning.profileFor(declared);
+        ReactorProfile profile = tuning.profileFor(declared, record.grade());
         PowerNodeId node = PowerNodeId.ofComponent(reactor);
         Map<PowerNodeId, ReactorState> states =
                 reactors.computeIfAbsent(ship.ship(), ignored -> new LinkedHashMap<>());
@@ -837,6 +859,7 @@ public final class ReactorThermalSystem
     }
 
     private void drop(ShipKey ship) {
+        indexes.remove(ship);
         reactors.remove(ship);
         breakerStress.remove(ship);
         unprotectedTicks.remove(ship);

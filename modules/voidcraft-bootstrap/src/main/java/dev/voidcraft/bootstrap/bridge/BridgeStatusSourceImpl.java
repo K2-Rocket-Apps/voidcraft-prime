@@ -4,7 +4,12 @@ import dev.voidcraft.domain.firecontrol.ArmamentSlots;
 import dev.voidcraft.model.firecontrol.FireMount;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
+import dev.voidcraft.adapter.fabric.bridge.ConsoleSelection;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStatusSource;
+import dev.voidcraft.adapter.fabric.bridge.HelmStatusWords;
+import dev.voidcraft.domain.navigation.NavigableContacts;
+import dev.voidcraft.model.helm.AutopilotView;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.adapter.fabric.bridge.BridgeViewportBlockEntity;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
@@ -15,6 +20,7 @@ import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.viewscreen.HullCameraPowerPort;
 import dev.voidcraft.domain.viewscreen.ViewscreenCameraResolver;
 import dev.voidcraft.domain.viewscreen.ViewscreenDisplayIndex;
+import dev.voidcraft.domain.viewscreen.ViewscreenFeedMemo;
 import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.domain.sensor.KnowledgeLedger;
 import dev.voidcraft.domain.sensor.ObserverKnowledge;
@@ -34,7 +40,11 @@ import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
-import dev.voidcraft.model.viewscreen.ViewscreenCameraStatus;
+import dev.voidcraft.domain.viewscreen.ViewerOrigin;
+import dev.voidcraft.domain.viewscreen.ViewerSelectionBook;
+import dev.voidcraft.model.viewscreen.ViewerSelection;
+import dev.voidcraft.model.viewscreen.ViewerStatus;
+import dev.voidcraft.model.viewscreen.ViewscreenFeed;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationRole;
 import java.util.ArrayList;
@@ -67,6 +77,10 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     private final BridgeAlertSystem alerts;
     private final ViewscreenCameraResolver viewscreens;
     private final ViewscreenDisplayIndex displays = new ViewscreenDisplayIndex();
+    private final ViewscreenFeedMemo feedMemo = new ViewscreenFeedMemo();
+    private final ViewerSelectionBook viewerSelections;
+    private final Optional<NavigableContacts> navigable;
+    private dev.voidcraft.application.automation.EngageAllAutomation engagements;
 
     /**
      * @param reactors the authoritative reactor/thermal system
@@ -120,6 +134,34 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
             HullCameraPowerPort cameraPower,
             KnowledgeLedger knowledge,
             TargetDesignationRegistry designations) {
+        this(reactors, helm, components, alerts, cameraPower, knowledge, designations, new ViewerSelectionBook(),
+                Optional.empty());
+    }
+
+    /**
+     * @param reactors the authoritative reactor/thermal system
+     * @param helm the authoritative Helm session
+     * @param components the component registry
+     * @param alerts the alert derivation system
+     * @param cameraPower authoritative camera allocation reader
+     * @param knowledge per-observer sensor knowledge
+     * @param designations per-observer target designations
+     * @param viewerSelections the per-ship main-viewer selections the station pipeline writes
+     * @param navigable each Helm seat's navigable contacts and navigation target (Issue #283); empty
+     *     where no Helm target is wired, which leaves "Next contact" with nothing to select
+     */
+    public BridgeStatusSourceImpl(
+            ReactorThermalSystem reactors,
+            HelmSystem helm,
+            ComponentRegistry components,
+            BridgeAlertSystem alerts,
+            HullCameraPowerPort cameraPower,
+            KnowledgeLedger knowledge,
+            TargetDesignationRegistry designations,
+            ViewerSelectionBook viewerSelections,
+            Optional<NavigableContacts> navigable) {
+        this.viewerSelections = Objects.requireNonNull(viewerSelections, "viewerSelections");
+        this.navigable = Objects.requireNonNull(navigable, "navigable");
         this.knowledge = Objects.requireNonNull(knowledge, "knowledge");
         this.designations = Objects.requireNonNull(designations, "designations");
         this.reactors = Objects.requireNonNull(reactors, "reactors");
@@ -137,7 +179,49 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
             return Optional.empty();
         }
         ReactorThermalView view = last.get();
-        ReactorStatus status = view.reactors().values().iterator().next();
+        return Optional.of(engineeringStatusOf(ship, view, view.reactors().values().iterator().next()));
+    }
+
+    @Override
+    public Optional<int[]> engineeringStatus(ShipKey ship, long reactor) {
+        Optional<ReactorThermalView> last = reactors.last(ship);
+        if (last.isEmpty()) {
+            return Optional.empty();
+        }
+        ReactorThermalView view = last.get();
+        return view.reactors().entrySet().stream()
+                .filter(entry -> entry.getKey().value() == reactor)
+                .findFirst()
+                .map(entry -> engineeringStatusOf(ship, view, entry.getValue()));
+    }
+
+    /**
+     * Every reactor on the ship, the primary one first and the rest in key order, so a console's
+     * default selection is the reactor it commanded before a ship could have two (ADR-0071).
+     */
+    @Override
+    public List<Long> reactorComponentKeys(ShipKey ship) {
+        Optional<Long> primary = primaryReactorComponentKey(ship);
+        List<Long> keys = new ArrayList<>();
+        primary.ifPresent(keys::add);
+        reactors.last(ship).ifPresent(view -> view.reactors().keySet().stream()
+                .map(node -> node.value())
+                .filter(key -> primary.map(first -> !first.equals(key)).orElse(true))
+                .sorted()
+                .limit(ConsoleSelection.MAXIMUM_QUEUED - keys.size())
+                .forEach(keys::add));
+        return List.copyOf(keys);
+    }
+
+    @Override
+    public List<Long> sensorArrayComponentKeys(ShipKey ship) {
+        return components.byCapability(ship, SensorTypes.SENSOR_ARRAY).stream()
+                .limit(ConsoleSelection.MAXIMUM_QUEUED)
+                .map(record -> record.key().value())
+                .toList();
+    }
+
+    private int[] engineeringStatusOf(ShipKey ship, ReactorThermalView view, ReactorStatus status) {
         ReactorProfile profile = reactors.tuning().profileFor(status.declaredCapacityWatts());
         int heatPermille = profile.damageHeat() > 0
                 ? (int) Math.min(2_000L, (long) status.state().heat() * 1_000 / profile.damageHeat())
@@ -157,7 +241,7 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         out[BridgeStationBlockEntity.ENG_IDX_SHIP_ALERT] = alerts.view(ship).shipLevel().ordinal();
         out[BridgeStationBlockEntity.ENG_IDX_NETWORK_OVERLOADED] = anyOverloaded ? 1 : 0;
         out[BridgeStationBlockEntity.ENG_IDX_QUEUED_TRIPS] = view.queuedTripCount();
-        return Optional.of(out);
+        return out;
     }
 
     @Override
@@ -180,6 +264,29 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
      * @param ship the ship
      * @return the encoded status
      */
+    /**
+     * Attaches ADR-0087's ENGAGE ALL automation, whose state the Tactical console shows.
+     *
+     * @param engagements the automation
+     */
+    public void attachEngagements(dev.voidcraft.application.automation.EngageAllAutomation engagements) {
+        this.engagements = java.util.Objects.requireNonNull(engagements, "engagements");
+    }
+
+    @Override
+    public dev.voidcraft.adapter.fabric.bridge.EngageAllWords.Status engageStatus(ShipKey ship) {
+        if (engagements == null) {
+            return dev.voidcraft.adapter.fabric.bridge.EngageAllWords.Status.NEVER;
+        }
+        dev.voidcraft.application.automation.EngageAllAutomation.View view = engagements.view(ship);
+        return new dev.voidcraft.adapter.fabric.bridge.EngageAllWords.Status(view.phase(), view.lastEnd(),
+                view.targetsEngaged(), view.hostilesHeld(),
+                view.targetRangeMetres().isPresent()
+                        ? java.util.OptionalInt.of((int) Math.round(view.targetRangeMetres().getAsDouble()))
+                        : java.util.OptionalInt.empty(),
+                view.rules());
+    }
+
     @Override
     public Optional<int[]> tacticalStatus(ShipKey ship) {
         int[] out = new int[BridgeStationBlockEntity.TACTICAL_STATUS_SIZE];
@@ -207,12 +314,13 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
             out[BridgeStationBlockEntity.HELM_IDX_SATURATED] = snapshot.saturated() ? 1 : 0;
             out[BridgeStationBlockEntity.HELM_IDX_FEASIBLE] = snapshot.feasibleCount();
             out[BridgeStationBlockEntity.HELM_IDX_EXCLUDED] = snapshot.excludedCount();
-            out[BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_X] =
-                    (int) Math.round(snapshot.requested().forceNewtons().x());
-            out[BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_Y] =
-                    (int) Math.round(snapshot.requested().forceNewtons().y());
-            out[BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_Z] =
-                    (int) Math.round(snapshot.requested().forceNewtons().z());
+            // Newtons in two slots each: a single slot is a short on a dedicated server (Issue #283).
+            HelmStatusWords.writeRounded(out, BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_X,
+                    snapshot.requested().forceNewtons().x());
+            HelmStatusWords.writeRounded(out, BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_Y,
+                    snapshot.requested().forceNewtons().y());
+            HelmStatusWords.writeRounded(out, BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_Z,
+                    snapshot.requested().forceNewtons().z());
             out[BridgeStationBlockEntity.HELM_IDX_THRUST_ACHIEVED_PERMILLE] = achievedPermille(snapshot);
             out[BridgeStationBlockEntity.HELM_IDX_ASSISTS] = assistsBitmask(snapshot.assists());
             var exclusions = snapshot.exclusions();
@@ -227,13 +335,62 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         });
         kinematics.ifPresent(sample -> {
             ModelVector velocity = shipLocalVelocity(sample);
-            out[BridgeStationBlockEntity.HELM_IDX_VEL_X] = (int) Math.round(velocity.x() * 100.0);
-            out[BridgeStationBlockEntity.HELM_IDX_VEL_Y] = (int) Math.round(velocity.y() * 100.0);
-            out[BridgeStationBlockEntity.HELM_IDX_VEL_Z] = (int) Math.round(velocity.z() * 100.0);
+            HelmStatusWords.writeRounded(out, BridgeStationBlockEntity.HELM_IDX_VEL_X, velocity.x() * 100.0);
+            HelmStatusWords.writeRounded(out, BridgeStationBlockEntity.HELM_IDX_VEL_Y, velocity.y() * 100.0);
+            HelmStatusWords.writeRounded(out, BridgeStationBlockEntity.HELM_IDX_VEL_Z, velocity.z() * 100.0);
+            // Altitude and vertical speed are world readings: her position's world y, and how fast it
+            // is changing, whichever way she is pitched.
+            HelmStatusWords.writeRounded(out, BridgeStationBlockEntity.HELM_IDX_ALTITUDE_CM,
+                    sample.position().y() * 100.0);
+            HelmStatusWords.writeRounded(out, BridgeStationBlockEntity.HELM_IDX_VERTICAL_SPEED_CM,
+                    sample.linearVelocityMetresPerSecond().y() * 100.0);
         });
         out[BridgeStationBlockEntity.HELM_IDX_DEGRADED_COUNT] = degradedActuatorCount(ship);
         out[BridgeStationBlockEntity.HELM_IDX_SHIP_ALERT] = alerts.view(ship).shipLevel().ordinal();
+        out[BridgeStationBlockEntity.HELM_IDX_THROTTLE_PERMILLE] = helm.throttleOf(ship).permille();
+        out[BridgeStationBlockEntity.HELM_IDX_POWER] = BridgeStationBlockEntity.packPower(helm.distributionOf(ship));
+        writeAutopilot(out, helm.autopilotOf(ship));
         return Optional.of(out);
+    }
+
+    /**
+     * The autopilot's readout: mode, status, why it last let go, and — while it is flying — where
+     * to, how far, on what bearing and how soon (Issue #283).
+     *
+     * @param out the Helm status array
+     * @param autopilot the ship's autopilot as of its last step
+     */
+    static void writeAutopilot(int[] out, AutopilotView autopilot) {
+        out[BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_MODE] = autopilot.mode().ordinal();
+        out[BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_STATUS] = autopilot.status().ordinal();
+        out[BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_RELEASE] =
+                autopilot.lastRelease().map(release -> release.ordinal() + 1).orElse(0);
+        out[BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_HAS_DESTINATION] = autopilot.destination().isPresent() ? 1 : 0;
+        autopilot.destination().ifPresent(point -> {
+            HelmStatusWords.writeRounded(out, BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_DEST_X, point.x());
+            HelmStatusWords.writeRounded(out, BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_DEST_Y, point.y());
+            HelmStatusWords.writeRounded(out, BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_DEST_Z, point.z());
+        });
+        HelmStatusWords.writeRounded(out, BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_DISTANCE_DM,
+                autopilot.distanceMetres().isPresent() ? autopilot.distanceMetres().getAsDouble() * 10.0 : -1.0);
+        out[BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_BEARING] = autopilot.bearingDegrees().isPresent()
+                ? (int) (Math.round(autopilot.bearingDegrees().getAsDouble()) % 360)
+                : -1;
+        out[BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_ETA_S] = autopilot.etaSeconds().isPresent()
+                ? (int) Math.min(Short.MAX_VALUE, Math.round(autopilot.etaSeconds().getAsDouble()))
+                : -1;
+    }
+
+    @Override
+    public Optional<Long> nextNavTargetToken(SessionKey session, ShipKey ship, StationRole role) {
+        return navigable.flatMap(contacts -> contacts.next(
+                Objects.requireNonNull(session, "session"), Objects.requireNonNull(ship, "ship"),
+                Objects.requireNonNull(role, "role")));
+    }
+
+    @Override
+    public Optional<WorldPoint> shipPosition(ShipKey ship) {
+        return helm.lastSample(Objects.requireNonNull(ship, "ship")).map(KinematicsSample::position);
     }
 
     /**
@@ -303,13 +460,41 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     }
 
     @Override
-    public ViewscreenCameraStatus viewscreenStatus(
-            ShipKey ship, BlockCell viewscreenCell, long linkedCamera) {
-        ViewscreenCameraStatus status = viewscreens.status(ship, viewscreenCell, linkedCamera);
+    public ViewscreenFeed viewscreenFeed(
+            ShipKey ship, BlockCell viewscreenCell, Optional<ViewerSelection> saved) {
+        // A restart empties the book; the first tile to tick puts back what the screens were showing.
+        saved.ifPresent(selection -> viewerSelections.restore(ViewerOrigin.SERVER, ship, selection));
+        ViewscreenFeed feed = viewscreens.feed(ship, viewerSelections.selection(ship));
         // ADR-0066: a screen showing a picture is a display the bridge tactical picture can be read
         // from; the tile's own tick is the one place that knows it exists.
-        displays.observe(ship, viewscreenCell, status.signal());
-        return status;
+        displays.observe(ship, viewscreenCell, feed.signal());
+        return feed;
+    }
+
+    @Override
+    public ViewscreenFeed viewscreenFeed(
+            ShipKey ship, BlockCell viewscreenCell, Optional<ViewerSelection> saved, long tick) {
+        saved.ifPresent(selection -> viewerSelections.restore(ViewerOrigin.SERVER, ship, selection));
+        ViewerSelection selection = viewerSelections.selection(ship);
+        // ADR-0083: one resolution per ship per tick, however many tiles its walls of screens hold.
+        ViewscreenFeed feed = feedMemo.feed(ship, selection, tick, () -> viewscreens.feed(ship, selection));
+        displays.observe(ship, viewscreenCell, feed.signal());
+        return feed;
+    }
+
+    @Override
+    public ViewerStatus viewerStatus(ShipKey ship) {
+        return viewscreens.feed(ship, viewerSelections.selection(ship)).viewer();
+    }
+
+    /**
+     * The per-ship main-viewer selections this source reads, which the station pipeline's
+     * {@code ViewerRequestHandler} writes (ADR-0078 D3).
+     *
+     * @return the live book
+     */
+    public ViewerSelectionBook viewerSelections() {
+        return viewerSelections;
     }
 
     /**
@@ -347,6 +532,22 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     }
 
     @Override
+    public Optional<Long> tractorEmitterComponentKey(ShipKey ship, int slot) {
+        Objects.requireNonNull(ship, "ship");
+        if (slot < 1) {
+            return Optional.empty();
+        }
+        // T<slot> as the tractor view (T4) and inspect tractor number them: component-key order, read
+        // through the capability index, which is bounded by the emitters the ship carries.
+        List<Long> keys = new ArrayList<>();
+        for (var record : components.byCapability(ship, dev.voidcraft.domain.tractor.TractorTypes.TRACTOR_EMITTER)) {
+            keys.add(record.key().value());
+        }
+        keys.sort(Long::compare);
+        return slot <= keys.size() ? Optional.of(keys.get(slot - 1)) : Optional.empty();
+    }
+
+    @Override
     public List<Integer> readyWeaponSlots(ShipKey ship) {
         List<Integer> ready = new ArrayList<>();
         List<dev.voidcraft.model.component.ComponentRecord> mounts =
@@ -358,7 +559,8 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
             var extension = (dev.voidcraft.model.weapon.WeaponExtension) record.extension().orElseThrow();
             // The fire path's own check against the same committed state: what would fire now.
             if (operational && dev.voidcraft.model.weapon.WeaponPowerHeatMath.fire(
-                    extension.state(), dev.voidcraft.model.weapon.WeaponTuning.forKind(extension.kind()))
+                    extension.state(),
+                    dev.voidcraft.model.weapon.WeaponTuning.forKind(extension.kind(), record.grade()))
                     .isAvailable()) {
                 ready.add(index + 1);
             }

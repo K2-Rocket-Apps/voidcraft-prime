@@ -18,6 +18,7 @@ import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.BlockSection;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.block.CommittedPlan;
 import dev.voidcraft.model.block.ShipStructureChange;
@@ -54,6 +55,7 @@ import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -116,6 +118,11 @@ public final class FakeShipWorld {
 
     /** Ships whose block reads refuse every cell outside their own block extent. */
     private final Set<ShipKey> residentOnlyWithinHull = new HashSet<>();
+    /**
+     * Off by default: most tests here pin the cell-at-a-time path's exact budgets. A harness that
+     * stands in for the live server, whose block port reads sections, switches it on.
+     */
+    private boolean sectionReads;
     private final List<ShipLifecycleListener> lifecycleListeners = new ArrayList<>();
     private final List<ShipStructureListener> structureListeners = new ArrayList<>();
 
@@ -134,6 +141,22 @@ public final class FakeShipWorld {
     private boolean integratePublishedWrenches;
     private double linearDampingPerSecond;
     private double gravityMetresPerSecondSquared;
+    private double groundFrictionCoefficient;
+    /** Zero unless {@link #restOnGround} was asked for: the ground stand-in is off. */
+    private double groundGravity;
+    /**
+     * Where each hull's ground is under {@link #restOnGround}: a point of the hull and the world height it
+     * stood at when it was first integrated. A point of the hull, not its anchor, so re-anchoring it at a
+     * new centre of mass does not move its ground.
+     */
+    private final Map<ShipKey, GroundMark> grounds = new HashMap<>();
+    private final Set<ShipKey> anchored = new HashSet<>();
+
+    /** How far above its ground a hull may stand and still be on it, metres. */
+    static final double GROUND_CONTACT_METRES = 0.05;
+
+    private record GroundMark(ModelPoint point, double worldY) {
+    }
 
     // -----------------------------------------------------------------
     // Construction
@@ -267,6 +290,42 @@ public final class FakeShipWorld {
     }
 
     /**
+     * {@link #recentreOnBlocks(ShipKey, double)} with each block weighed by its type, as Valkyrien Skies
+     * weighs them from its {@code vs_mass} data (stone 2,500 kg, a block it does not list 1,000 kg): the
+     * mass is the sum and the centre of mass is mass-weighted.
+     *
+     * <p>A fixed thrust rating or a ground-friction force only means what it means live against a hull
+     * weighed the way the engine weighs it; the uniform overload is kept, unchanged, for every test
+     * tuned against it.
+     *
+     * @param key the ship
+     * @param kilogramsPerBlock the mass of one block of each type
+     */
+    public void recentreOnBlocks(ShipKey key, java.util.function.ToDoubleFunction<BlockTypeId> kilogramsPerBlock) {
+        Objects.requireNonNull(kilogramsPerBlock, "kilogramsPerBlock");
+        FakeShip ship = require(key);
+        if (ship.blocks().isEmpty()) {
+            return;
+        }
+        double total = 0;
+        double x = 0;
+        double y = 0;
+        double z = 0;
+        for (Map.Entry<BlockCell, BlockTypeId> block : ship.blocks().entrySet()) {
+            double m = kilogramsPerBlock.applyAsDouble(block.getValue());
+            total += m;
+            x += m * (block.getKey().x() + 0.5);
+            y += m * (block.getKey().y() + 0.5);
+            z += m * (block.getKey().z() + 0.5);
+        }
+        ModelPoint centre = new ModelPoint(x / total, y / total, z / total);
+        ShipFrame current = ship.frame();
+        ship.frame(new ShipFrame(current.dimension(), centre, current.toWorld(centre), current.rotation(),
+                current.scale()));
+        ship.mass(new MassProperties(total, centre));
+    }
+
+    /**
      * The chunk claim a ship's blocks would sit inside.
      *
      * <p>Rounded out to whole chunks in x and z and to the world's height in y, because that is what
@@ -362,6 +421,8 @@ public final class FakeShipWorld {
      */
     public void reposition(ShipKey key, WorldPoint at, Rotation rotation) {
         FakeShip ship = require(key);
+        // Put down somewhere else: under restOnGround its ground is wherever it next stands.
+        grounds.remove(key);
         ShipFrame current = ship.frame();
         ship.frame(new ShipFrame(
                 current.dimension(), current.modelAnchor(), at, rotation, current.scale()));
@@ -369,6 +430,18 @@ public final class FakeShipWorld {
 
     public BlockRegion claimOf(ShipKey key) {
         return require(key).claim();
+    }
+
+    /**
+     * Every block a ship holds, read-only, for a fixture that must visit each placed block the way a
+     * live server's block entities each tick themselves — without sampling the whole extent, which a
+     * capital hull's is far too large for ({@code sampleRegion}'s cap refuses it).
+     *
+     * @param key the ship
+     * @return its blocks by ship-local cell, as a live view
+     */
+    public Map<BlockCell, BlockTypeId> placedBlocks(ShipKey key) {
+        return java.util.Collections.unmodifiableMap(require(key).blocks());
     }
 
     public long nextFrameVersion() {
@@ -423,6 +496,150 @@ public final class FakeShipWorld {
      */
     public void setMomentOfInertia(ShipKey key, InertiaTensor tensor) {
         require(key).momentOfInertia(Objects.requireNonNull(tensor, "tensor"));
+    }
+
+    /**
+     * Gives a ship the inertia tensor of its own blocks, about the centre of mass those blocks give:
+     * each block a uniform one-metre cube of {@code kilogramsPerBlock} at its cell centre, which is
+     * how Valkyrien Skies builds a ship's tensor from its blocks.
+     *
+     * <p>The default one-metre cube is right for a fixture that cares only about translation, and wrong
+     * for anything pushed off-centre on a long hull: a force at the end of a thirteen-metre hull meets
+     * that hull as if its whole mass sat in one block, so its end is nearly weightless. A fixture whose
+     * lever arms matter — a tractor beam's generalised effective mass does — asks for this instead.
+     *
+     * @param key the ship
+     * @param kilogramsPerBlock the mass of one block, as {@link #recentreOnBlocks} takes it
+     */
+    public void inertiaFromBlocks(ShipKey key, double kilogramsPerBlock) {
+        FakeShip ship = require(key);
+        if (ship.blocks().isEmpty()) {
+            return;
+        }
+        double cx = 0;
+        double cy = 0;
+        double cz = 0;
+        for (BlockCell cell : ship.blocks().keySet()) {
+            cx += cell.x() + 0.5;
+            cy += cell.y() + 0.5;
+            cz += cell.z() + 0.5;
+        }
+        int count = ship.blocks().size();
+        cx /= count;
+        cy /= count;
+        cz /= count;
+        double m = kilogramsPerBlock;
+        double own = m / 6.0;
+        double ixx = 0;
+        double iyy = 0;
+        double izz = 0;
+        double ixy = 0;
+        double ixz = 0;
+        double iyz = 0;
+        for (BlockCell cell : ship.blocks().keySet()) {
+            double rx = cell.x() + 0.5 - cx;
+            double ry = cell.y() + 0.5 - cy;
+            double rz = cell.z() + 0.5 - cz;
+            ixx += m * (ry * ry + rz * rz) + own;
+            iyy += m * (rx * rx + rz * rz) + own;
+            izz += m * (rx * rx + ry * ry) + own;
+            ixy -= m * rx * ry;
+            ixz -= m * rx * rz;
+            iyz -= m * ry * rz;
+        }
+        ship.momentOfInertia(new InertiaTensor(ixx, ixy, ixz, ixy, iyy, iyz, ixz, iyz, izz));
+    }
+
+    /**
+     * {@link #inertiaFromBlocks(ShipKey, double)} with each block weighed by its type, about the
+     * mass-weighted centre {@link #recentreOnBlocks(ShipKey, java.util.function.ToDoubleFunction)} gives.
+     *
+     * @param key the ship
+     * @param kilogramsPerBlock the mass of one block of each type
+     */
+    public void inertiaFromBlocks(ShipKey key, java.util.function.ToDoubleFunction<BlockTypeId> kilogramsPerBlock) {
+        Objects.requireNonNull(kilogramsPerBlock, "kilogramsPerBlock");
+        FakeShip ship = require(key);
+        if (ship.blocks().isEmpty()) {
+            return;
+        }
+        double total = 0;
+        double cx = 0;
+        double cy = 0;
+        double cz = 0;
+        for (Map.Entry<BlockCell, BlockTypeId> block : ship.blocks().entrySet()) {
+            double m = kilogramsPerBlock.applyAsDouble(block.getValue());
+            total += m;
+            cx += m * (block.getKey().x() + 0.5);
+            cy += m * (block.getKey().y() + 0.5);
+            cz += m * (block.getKey().z() + 0.5);
+        }
+        cx /= total;
+        cy /= total;
+        cz /= total;
+        double ixx = 0;
+        double iyy = 0;
+        double izz = 0;
+        double ixy = 0;
+        double ixz = 0;
+        double iyz = 0;
+        for (Map.Entry<BlockCell, BlockTypeId> block : ship.blocks().entrySet()) {
+            double m = kilogramsPerBlock.applyAsDouble(block.getValue());
+            double own = m / 6.0;
+            double rx = block.getKey().x() + 0.5 - cx;
+            double ry = block.getKey().y() + 0.5 - cy;
+            double rz = block.getKey().z() + 0.5 - cz;
+            ixx += m * (ry * ry + rz * rz) + own;
+            iyy += m * (rx * rx + rz * rz) + own;
+            izz += m * (rx * rx + ry * ry) + own;
+            ixy -= m * rx * ry;
+            ixz -= m * rx * rz;
+            iyz -= m * ry * rz;
+        }
+        ship.momentOfInertia(new InertiaTensor(ixx, ixy, ixz, ixy, iyy, iyz, ixz, iyz, izz));
+    }
+
+    /**
+     * Opts this world's wrench integration into resting every hull on the ground, standing in for a
+     * hull on a pad under Valkyrien Skies' gravity: the ground bears the hull's weight (it never sinks,
+     * and rises only if the force on it lifts more than its weight), holds its attitude (its angular
+     * velocity is zero), and brakes it with Coulomb friction in the world's horizontal plane — each
+     * step, the horizontal velocity the step's force would leave is reduced by at most {@code μ·g·dt}
+     * and never reversed. A hull at rest therefore stays at rest until the horizontal force on it
+     * exceeds {@code μ·m·g}, and a sliding hull is braked at {@code μ·g}.
+     *
+     * <p>{@link #linearDamping} is a viscous stand-in: any force, however small, moves a hull through
+     * it. The engine's contact is not like that, and a force that never exceeds a grounded hull's
+     * static friction moves it not at all — which is the difference between the in-process tow and
+     * the first live one (ADR-0072 D13). The coefficient stands for the pair's combined one; which rule
+     * the engine under Valkyrien Skies combines the two blocks' own with ({@code vs_mass}: stone 0.6,
+     * packed ice 0.02) has not been measured — ADR-0001 records {@code KRUNCH_CLASSIC} as the default
+     * backend the live runs use — and the callers take the mean. These are the fake's assumptions, not
+     * the engine's measured contact: one coefficient for static and kinetic friction alike, and the
+     * attitude held outright (the angular velocity is zeroed every step). The fake has no terrain, so
+     * "the ground" is wherever each hull stood when it was first integrated; the friction is taken from
+     * the full weight, whatever the force's vertical part. Off (zero) by default. Only meaningful with
+     * {@link #integratePublishedWrenches}.
+     *
+     * <p><b>Taking off and landing</b> (ADR-0081): a hull whose applied force lifts more than its weight
+     * rises off its ground, and a hull more than {@value #GROUND_CONTACT_METRES} m above it flies: gravity
+     * pulls it (the world's own, or this weight per kilogram when the world has none), nothing bears or
+     * brakes it, and it turns freely under {@link #integrateRotation}. It lands when it comes back down to
+     * its ground, which stops its fall there. That is how a hull on lift engines hovers over hulls that
+     * rest on their pads in one world, as the capture scenario's command ship does.
+     *
+     * @param coefficient the combined friction coefficient, non-negative
+     * @param gravity the hull's weight per kilogram, m/s², positive
+     */
+    public void restOnGround(double coefficient, double gravity) {
+        if (!(coefficient >= 0.0) || !Double.isFinite(coefficient)) {
+            throw new IllegalArgumentException("friction must be finite and non-negative, got " + coefficient);
+        }
+        if (!(gravity > 0.0) || !Double.isFinite(gravity)) {
+            throw new IllegalArgumentException("gravity must be finite and positive, got " + gravity);
+        }
+        this.groundFrictionCoefficient = coefficient;
+        this.groundGravity = gravity;
     }
 
     /**
@@ -626,7 +843,7 @@ public final class FakeShipWorld {
             return;
         }
         Optional<ActuatorFrame> held = incarnation.mailbox().read();
-        if (integratePublishedWrenches && held.isPresent()) {
+        if (integratePublishedWrenches && held.isPresent() && !anchored.contains(key)) {
             integrate(ship, held.get().wrench());
         }
         // Echo the held frame's identity when there is one, as the live adapter does; otherwise
@@ -658,6 +875,17 @@ public final class FakeShipWorld {
     }
 
     /**
+     * Holds one hull where it is: its published wrenches are not integrated, so it neither falls under
+     * {@link #gravity} nor moves under its own thrust. It stands in for a hull resting on its pad on real
+     * ground, which this world has none of, beside a hull that flies.
+     *
+     * @param ship the hull
+     */
+    public void anchor(ShipKey ship) {
+        anchored.add(require(ship).key());
+    }
+
+    /**
      * Also turns a ship by its angular velocity each integrated step, where it otherwise holds its
      * attitude whatever torque it is given. Off by default, so fixtures that aim a fixed turret by the
      * hull's built attitude keep it; a test of attitude control turns it on.
@@ -674,20 +902,67 @@ public final class FakeShipWorld {
         double mass = ship.mass().massKg();
         Rotation rotation = ship.frame().rotation();
         WorldVector forceInWorld = rotation.rotate(wrench.forceNewtons());
-        WorldVector linear = ship.linearVelocity().plus(forceInWorld.scaled(step / mass))
-                .plus(new WorldVector(0.0, -gravityMetresPerSecondSquared * step, 0.0))
-                .scaled(Math.exp(-linearDampingPerSecond * step));
+        GroundMark ground = groundGravity > 0.0
+                ? grounds.computeIfAbsent(ship.key(), key -> new GroundMark(ship.frame().modelAnchor(),
+                        ship.frame().worldAnchor().y()))
+                : null;
+        boolean onGround = ground != null
+                && ship.frame().toWorld(ground.point()).y() <= ground.worldY() + GROUND_CONTACT_METRES;
+        WorldVector free = ship.linearVelocity().plus(forceInWorld.scaled(step / mass));
+        WorldVector linear;
+        if (ground != null && !onGround) {
+            // In the air: its weight pulls it, and nothing bears or brakes it.
+            double fall = Math.max(gravityMetresPerSecondSquared, groundGravity);
+            linear = free.plus(new WorldVector(0.0, -fall * step, 0.0));
+        } else {
+            linear = grounded(free.plus(new WorldVector(0.0, -gravityMetresPerSecondSquared * step, 0.0)), step);
+        }
+        linear = linear.scaled(Math.exp(-linearDampingPerSecond * step));
+        // One shared adjugate inverse (InertiaTensor#inverseTimes), the same one the tractor beam's
+        // effective mass uses (ADR-0072); a fixture tensor whose determinant vanishes is a defect.
         ModelVector angularDeltaInModel =
-                inverseTimes(ship.momentOfInertia(), wrench.torqueNewtonMetres()).scaled(step);
-        WorldVector angular = ship.angularVelocity().plus(rotation.rotate(angularDeltaInModel));
-        ship.velocities(linear, angular);
+                ship.momentOfInertia().inverseTimes(wrench.torqueNewtonMetres()).scaled(step);
+        WorldVector angular = onGround
+                ? WorldVector.ZERO
+                : ship.angularVelocity().plus(rotation.rotate(angularDeltaInModel));
         ShipFrame frame = ship.frame();
-        ship.frame(new ShipFrame(
+        ShipFrame next = new ShipFrame(
                 frame.dimension(),
                 frame.modelAnchor(),
                 frame.worldAnchor().plus(linear.scaled(step)),
                 integrateRotation ? turned(frame.rotation(), angular, step) : frame.rotation(),
-                frame.scale()));
+                frame.scale());
+        if (ground != null) {
+            double below = ground.worldY() - next.toWorld(ground.point()).y();
+            if (below > 0.0) {
+                // Landed: it stops on its ground rather than falling through it.
+                next = new ShipFrame(next.dimension(), next.modelAnchor(),
+                        next.worldAnchor().plus(new WorldVector(0.0, below, 0.0)), next.rotation(), next.scale());
+                linear = new WorldVector(linear.x(), Math.max(0.0, linear.y()), linear.z());
+            }
+        }
+        ship.velocities(linear, angular);
+        ship.frame(next);
+    }
+
+    /**
+     * {@link #restOnGround}: the ground bears the weight — the vertical velocity loses {@code g·dt} and
+     * never goes below zero — and the horizontal part is reduced by at most {@code μ·g·dt} and never
+     * reversed. A hull at rest whose applied force would give it less than that stays put (static
+     * friction); a sliding hull loses exactly that (kinetic friction).
+     */
+    private WorldVector grounded(WorldVector velocity, double step) {
+        if (!(groundGravity > 0.0)) {
+            return velocity;
+        }
+        double vertical = Math.max(0.0, velocity.y() - groundGravity * step);
+        double brake = groundFrictionCoefficient * groundGravity * step;
+        double horizontal = Math.hypot(velocity.x(), velocity.z());
+        if (horizontal <= brake) {
+            return new WorldVector(0.0, vertical, 0.0);
+        }
+        double kept = (horizontal - brake) / horizontal;
+        return new WorldVector(velocity.x() * kept, vertical, velocity.z() * kept);
     }
 
     /** {@code rotation} turned by a world-axis angular velocity for one step: {@code dq · q}. */
@@ -707,31 +982,6 @@ public final class FakeShipWorld {
                 dw * rotation.y() - dx * rotation.z() + dy * rotation.w() + dz * rotation.x(),
                 dw * rotation.z() + dx * rotation.y() - dy * rotation.x() + dz * rotation.w(),
                 dw * rotation.w() - dx * rotation.x() - dy * rotation.y() - dz * rotation.z());
-    }
-
-    /** {@code I⁻¹ · v} by the adjugate; a fixture tensor whose determinant vanishes is a defect. */
-    private static ModelVector inverseTimes(InertiaTensor tensor, ModelVector vector) {
-        double a = tensor.ixx();
-        double b = tensor.ixy();
-        double c = tensor.ixz();
-        double d = tensor.iyx();
-        double e = tensor.iyy();
-        double f = tensor.iyz();
-        double g = tensor.izx();
-        double h = tensor.izy();
-        double i = tensor.izz();
-        double determinant = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
-        if (!Double.isFinite(determinant) || Math.abs(determinant) < 1e-12) {
-            throw new IllegalArgumentException(
-                    "fixture inertia tensor is not invertible; determinant " + determinant);
-        }
-        double x = vector.x();
-        double y = vector.y();
-        double z = vector.z();
-        double outX = (e * i - f * h) * x + (c * h - b * i) * y + (b * f - c * e) * z;
-        double outY = (f * g - d * i) * x + (a * i - c * g) * y + (c * d - a * f) * z;
-        double outZ = (d * h - e * g) * x + (b * g - a * h) * y + (a * e - b * d) * z;
-        return new ModelVector(outX / determinant, outY / determinant, outZ / determinant);
     }
 
     /** The bridge behind one ship, for the concurrency and staleness tests that drive it directly. */
@@ -820,29 +1070,14 @@ public final class FakeShipWorld {
      * The bounding box of a ship's blocks, which is what {@code extentOf} answers and what the
      * locator narrows by.
      *
-     * <p>Recomputed rather than cached: this is a fixture, its ships hold a few hundred cells, and a
-     * cache invalidated on {@code commit} is a second thing that can be wrong.
+     * <p>Kept between changes by the ship's block store ({@link FakeShip#extent}), which counts
+     * every mutation itself, rather than recomputed on every read: a capital hull of a million blocks
+     * is asked for its extent several times a tick (Issue #279), and a cache invalidated by
+     * {@code commit} would be a second thing that can be wrong where one counted by the store's own
+     * mutators cannot miss a change.
      */
     private static Optional<BlockRegion> blockExtentOf(FakeShip ship) {
-        if (ship.blocks().isEmpty()) {
-            return Optional.empty();
-        }
-        int minX = Integer.MAX_VALUE;
-        int minY = Integer.MAX_VALUE;
-        int minZ = Integer.MAX_VALUE;
-        int maxX = Integer.MIN_VALUE;
-        int maxY = Integer.MIN_VALUE;
-        int maxZ = Integer.MIN_VALUE;
-        for (BlockCell cell : ship.blocks().keySet()) {
-            minX = Math.min(minX, cell.x());
-            minY = Math.min(minY, cell.y());
-            minZ = Math.min(minZ, cell.z());
-            maxX = Math.max(maxX, cell.x());
-            maxY = Math.max(maxY, cell.y());
-            maxZ = Math.max(maxZ, cell.z());
-        }
-        return Optional.of(BlockRegion.between(
-                new BlockCell(minX, minY, minZ), new BlockCell(maxX, maxY, maxZ)));
+        return ship.extent();
     }
 
     private ShipKinematics snapshotOf(FakeShip ship, ShipHandle handle) {
@@ -1076,6 +1311,16 @@ public final class FakeShipWorld {
         }
     }
 
+    /**
+     * Switches whole-section reads ({@link ShipBlockPort#readSection}) on or off, so a test can run
+     * the same ship through both read paths and compare what they author (Issue #270).
+     *
+     * @param enabled true to answer section reads, false to be read a cell at a time
+     */
+    public void sectionReads(boolean enabled) {
+        this.sectionReads = enabled;
+    }
+
     private final class Blocks implements ShipBlockPort {
 
         @Override
@@ -1151,6 +1396,55 @@ public final class FakeShipWorld {
                 }
             }
             return ShipResult.of(List.copyOf(samples));
+        }
+
+        @Override
+        public boolean supportsSectionReads() {
+            return sectionReads;
+        }
+
+        @Override
+        public ShipResult<BlockSection> readSection(ShipHandle handle, int sectionX, int sectionY, int sectionZ) {
+            if (!sectionReads) {
+                throw new UnsupportedOperationException("section reads are switched off on this fake world");
+            }
+            Optional<ShipFault> refusal = blockReadRefusalFor(handle);
+            if (refusal.isPresent()) {
+                return refuse(refusal.get());
+            }
+            FakeShip ship = ships.get(handle.ship());
+            if (!ship.regionResident()) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
+            }
+            BlockCell min = new BlockCell(sectionX * BlockSection.EDGE, sectionY * BlockSection.EDGE,
+                    sectionZ * BlockSection.EDGE);
+            Map<BlockSection.Entry, Short> seen = new LinkedHashMap<>();
+            seen.put(BlockSection.Entry.AIR, (short) 0);
+            short[] indices = new short[BlockSection.CELLS];
+            boolean any = false;
+            for (int dx = 0; dx < BlockSection.EDGE; dx++) {
+                for (int dy = 0; dy < BlockSection.EDGE; dy++) {
+                    for (int dz = 0; dz < BlockSection.EDGE; dz++) {
+                        BlockCell cell = new BlockCell(min.x() + dx, min.y() + dy, min.z() + dz);
+                        Optional<BlockTypeId> type = ship.blockAt(cell);
+                        if (type.isEmpty()) {
+                            continue;
+                        }
+                        any = true;
+                        BlockSection.Entry entry = new BlockSection.Entry(type.get(), true, ship.facingAt(cell));
+                        Short index = seen.get(entry);
+                        if (index == null) {
+                            index = (short) seen.size();
+                            seen.put(entry, index);
+                        }
+                        indices[BlockSection.index(dx, dy, dz)] = index;
+                    }
+                }
+            }
+            if (!any) {
+                return ShipResult.of(BlockSection.empty(min));
+            }
+            return ShipResult.of(BlockSection.of(min, List.copyOf(seen.keySet()), indices));
         }
 
         @Override

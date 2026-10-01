@@ -3,7 +3,9 @@ package dev.voidcraft.adapter.fabric.bridge;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
-import dev.voidcraft.model.viewscreen.ViewscreenCameraStatus;
+import dev.voidcraft.model.viewscreen.ViewerSelection;
+import dev.voidcraft.model.viewscreen.ViewerStatus;
+import dev.voidcraft.model.viewscreen.ViewscreenFeed;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationRole;
 import java.util.Optional;
@@ -75,18 +77,47 @@ public interface BridgeStatusSource {
     Optional<int[]> viewportStatus(ShipKey ship);
 
     /**
-     * Resolves the selected exterior camera for one physical viewscreen.
+     * Resolves what one physical viewscreen shows: the ship's main viewer and the camera its view is
+     * taken from (ADR-0078 D4).
      *
      * <p>The block entity first resolves its own ship and ship-local cell through
      * {@code StationGateway.siteOfPlacedBlock}; this callback then only searches that ship's
-     * server-authoritative camera index. A client never supplies or resolves this relationship.
+     * server-authoritative camera index and its one viewer selection. A client never supplies or
+     * resolves either. When this run holds no selection for the ship yet and the tile saved one, the
+     * saved selection is restored first, so a restart does not change what the screen shows.
      *
      * @param ship owning viewscreen ship
      * @param viewscreenCell viewscreen's ship-local cell
-     * @param linkedCamera component key persisted by the viewscreen, or zero before first bind
-     * @return current camera link and signal state
+     * @param saved the selection the tile last showed and saved, empty for none
+     * @return the viewer and its camera
      */
-    ViewscreenCameraStatus viewscreenStatus(ShipKey ship, BlockCell viewscreenCell, long linkedCamera);
+    ViewscreenFeed viewscreenFeed(ShipKey ship, BlockCell viewscreenCell, Optional<ViewerSelection> saved);
+
+    /**
+     * {@link #viewscreenFeed(ShipKey, BlockCell, Optional)} for a tile ticking in a known server tick, so a
+     * source can resolve a ship's feed once per tick for all of its tiles rather than once per tile
+     * (ADR-0083: a 48×27 wall is 1,296 tiles).
+     *
+     * @param ship owning viewscreen ship
+     * @param viewscreenCell viewscreen's ship-local cell
+     * @param saved the selection the tile last showed and saved, empty for none
+     * @param tick the server tick the tile is ticking in
+     * @return the viewer and its camera
+     */
+    default ViewscreenFeed viewscreenFeed(ShipKey ship, BlockCell viewscreenCell, Optional<ViewerSelection> saved,
+            long tick) {
+        return viewscreenFeed(ship, viewscreenCell, saved);
+    }
+
+    /**
+     * The ship's main viewer as a console shows it (ADR-0078 D4): what it shows, tracking and zoom, and
+     * what each hull sector's cameras can show. Carried on every console's status words, so any console
+     * page can host the viewer's controls.
+     *
+     * @param ship the ship
+     * @return the viewer's status
+     */
+    ViewerStatus viewerStatus(ShipKey ship);
 
     /**
      * The weapon mount Tactical's console fires, for a ship with more than one.
@@ -184,6 +215,34 @@ public interface BridgeStatusSource {
 
 
     /**
+     * The contact a Helm seat's "Next contact" key selects as its navigation target (Issue #283):
+     * the seat's own next contact it can navigate by — still plotted, and classified far enough that
+     * its position was disclosed to the seat — after the one it has selected, wrapping round.
+     *
+     * <p>Tactical's {@link #nextDesignationToken} in NAVIGATION's terms, and the same rule: the answer
+     * is only the raw value of a token this seat already holds, which the console submits as an
+     * ordinary {@code nav.set_target} command, and the pipeline's stage 9 still decides it.
+     *
+     * @param session the seat's station session
+     * @param ship the ship the pressed console belongs to
+     * @param role the pressed console's role
+     * @return the next token value, empty when the seat can navigate by nothing
+     */
+    default Optional<Long> nextNavTargetToken(SessionKey session, ShipKey ship, StationRole role) {
+        return Optional.empty();
+    }
+
+    /**
+     * Where a ship is, in world space: what the Helm's Mark Here key puts in the waypoint keypad.
+     *
+     * @param ship the ship
+     * @return her position ({@code WaypointGeometry.shipPosition}), empty before her first sample
+     */
+    default Optional<dev.voidcraft.model.space.WorldPoint> shipPosition(ShipKey ship) {
+        return Optional.empty();
+    }
+
+    /**
      * The weapon mount in one slot, by the one numbering the readiness report labels its rows with
      * (W1 is slot 1). A console's per-mount Fire key names a slot; this is the mount it fires.
      *
@@ -207,6 +266,17 @@ public interface BridgeStatusSource {
     }
 
     /**
+     * The tractor emitter in one slot (T1 is slot 1), by component-key order (ADR-0072).
+     *
+     * @param ship the ship
+     * @param slot the slot, 1-based
+     * @return the emitter's component key, empty when the ship has no such slot
+     */
+    default Optional<Long> tractorEmitterComponentKey(ShipKey ship, int slot) {
+        return Optional.empty();
+    }
+
+    /**
      * Every weapon slot whose mount would fire right now, by the same pure check the fire path runs
      * against committed state — what "Fire all" fires.
      *
@@ -215,5 +285,46 @@ public interface BridgeStatusSource {
      */
     default java.util.List<Integer> readyWeaponSlots(ShipKey ship) {
         return primaryWeaponMountComponentKey(ship).isPresent() ? java.util.List.of(1) : java.util.List.of();
+    }
+
+    /**
+     * Every reactor an Engineering console can select, in a stable order (Issue #272, ADR-0071).
+     *
+     * @param ship the ship
+     * @return the reactors' component keys; the primary reactor alone when a source knows no other
+     */
+    default java.util.List<Long> reactorComponentKeys(ShipKey ship) {
+        return primaryReactorComponentKey(ship).map(java.util.List::of).orElse(java.util.List.of());
+    }
+
+    /**
+     * Engineering's station status for one selected reactor, encoded as {@link #engineeringStatus}.
+     *
+     * @param ship the ship
+     * @param reactor the selected reactor's component key
+     * @return the encoded status, empty when the ship has never been stepped or has no such reactor
+     */
+    default Optional<int[]> engineeringStatus(ShipKey ship, long reactor) {
+        return engineeringStatus(ship);
+    }
+
+    /**
+     * ENGAGE ALL's state for one ship, as its Tactical console shows it (ADR-0087).
+     *
+     * @param ship the ship
+     * @return the state; never engaged for a source that knows no automation
+     */
+    default EngageAllWords.Status engageStatus(ShipKey ship) {
+        return EngageAllWords.Status.NEVER;
+    }
+
+    /**
+     * Every sensor array a Science console can select, in a stable order (Issue #272, ADR-0071).
+     *
+     * @param ship the ship
+     * @return the arrays' component keys; the primary array alone when a source knows no other
+     */
+    default java.util.List<Long> sensorArrayComponentKeys(ShipKey ship) {
+        return primarySensorArrayComponentKey(ship).map(java.util.List::of).orElse(java.util.List.of());
     }
 }

@@ -55,6 +55,18 @@ public record StationSession(
     }
 
     /**
+     * Whether the server itself holds this seat ({@link StationAccessMode#SERVER}): ENGAGE ALL's crew, a
+     * course kept for a pilot who left, a scripted scenario crew, a developer command. Such a seat has no
+     * body and no screen, so no per-seat channel delivers what it knows or is answered to a player, even one
+     * who shares its actor (task #53).
+     *
+     * @return true for a server seat
+     */
+    public boolean serverSeat() {
+        return access == StationAccessMode.SERVER;
+    }
+
+    /**
      * This session at a later tick.
      *
      * @param tick the observing tick

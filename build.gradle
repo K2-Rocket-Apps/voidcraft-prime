@@ -263,6 +263,32 @@ sourceSets {
 sourceSets.test.compileClasspath += sourceSets.client.output
 sourceSets.test.runtimeClasspath += sourceSets.client.output
 
+// Issue #279: a test tagged "capital" streams the million-block USS Cosco through the whole in-process
+// server pipeline. It needs a heap of its own and minutes of CPU, so it runs in its own task rather
+// than on every build: `./gradlew capitalScenarioTest` (docs/uss-cosco.md). The tag filter is set
+// last, after the shared Test configuration above, so nothing re-selects the platform over it.
+tasks.named("test", Test) {
+    useJUnitPlatform {
+        excludeTags("capital")
+    }
+}
+
+tasks.register("capitalScenarioTest", Test) {
+    description = "Runs the capital-ship scenario tests (@Tag(\"capital\")) with a 4 GB heap."
+    group = "verification"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    maxHeapSize = "4g"
+    useJUnitPlatform {
+        includeTags("capital")
+    }
+    testLogging {
+        events "passed", "failed", "skipped"
+        showStandardStreams = true
+    }
+    shouldRunAfter(tasks.named("test"))
+}
+
 configurations {
     // The inward modules ship inside the mod jar. They are ordinary libraries,
     // not nested mods, so they are bundled rather than jar-in-jar'd.

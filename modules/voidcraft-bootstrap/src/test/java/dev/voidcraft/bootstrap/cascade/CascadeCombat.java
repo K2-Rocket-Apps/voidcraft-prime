@@ -59,6 +59,12 @@ import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.domain.station.StationSwitchAuthority;
 import dev.voidcraft.domain.station.TargetReleaseHandler;
+import dev.voidcraft.domain.navigation.NavTargetRegistry;
+import dev.voidcraft.domain.navigation.NavigableContacts;
+import dev.voidcraft.domain.station.AutopilotHandler;
+import dev.voidcraft.domain.station.HelmPowerDistributionHandler;
+import dev.voidcraft.domain.station.HelmThrottleHandler;
+import dev.voidcraft.domain.station.NavTargetHandler;
 import dev.voidcraft.domain.station.TargetSelectionHandler;
 import dev.voidcraft.domain.station.WeaponFireHandler;
 import dev.voidcraft.domain.viewscreen.HullCameraPowerPort;
@@ -311,6 +317,37 @@ final class CascadeCombat {
         bus.register(new EwarModeHandler(harness.registry, new ComponentCommands(harness.registry)));
         bus.register(new TargetReleaseHandler(
                 ObserverDirectory.ofLedger(harness.knowledge), harness.targetDesignations));
+        // ADR-0071's two whole-armament kinds, composed as the live server composes them; the cascade
+        // itself fires single mounts, as it always has.
+        dev.voidcraft.domain.firecontrol.WeaponBankIndex weaponBanks =
+                new dev.voidcraft.domain.firecontrol.WeaponBankIndex(harness.registry);
+        harness.registry.addCommitListener(weaponBanks);
+        bus.register(new dev.voidcraft.domain.station.WeaponBankFireHandler(harness.registry, weaponBanks,
+                harness.weapons, harness.launchers,
+                dev.voidcraft.domain.firecontrol.SeatAim.of(ObserverDirectory.ofLedger(harness.knowledge),
+                        harness.targetDesignations, harness.targetSolutions, harness.world.state()),
+                harness.world.state(), harness.world.blocks(), dev.voidcraft.domain.station.BankFireObserver.NONE));
+        bus.register(new dev.voidcraft.domain.station.PointDefenseModeAllHandler(harness.registry, pointDefense));
+        // ADR-0072's two handlers, over a tractor system this cascade never engages: the hull carries no
+        // emitter, so every tractor command would be refused at stage 9 exactly as it is live.
+        dev.voidcraft.domain.tractor.TractorSystem tractors = new dev.voidcraft.domain.tractor.TractorSystem(
+                harness.registry, dev.voidcraft.domain.tractor.TractorPowerPort.SHED);
+        bus.register(new dev.voidcraft.domain.station.TractorModeHandler(
+                harness.registry, tractors, ObserverDirectory.ofLedger(harness.knowledge)));
+        bus.register(new dev.voidcraft.domain.station.TractorStrengthHandler(harness.registry, tractors));
+        bus.register(new dev.voidcraft.domain.station.TractorLengthHandler(harness.registry, tractors));
+        bus.register(new dev.voidcraft.domain.station.ViewerRequestHandler(
+                new dev.voidcraft.domain.viewscreen.ViewerSelectionBook()));
+        // Issue #283's Helm kinds: real handlers, though this engagement never flies by autopilot.
+        NavigableContacts navigable = new NavigableContacts(harness.knowledge, new NavTargetRegistry());
+        bus.register(new HelmThrottleHandler(harness.helmCommands));
+        bus.register(new HelmPowerDistributionHandler(harness.helmCommands));
+        bus.register(new AutopilotHandler(
+                harness.helmCommands, ObserverDirectory.ofLedger(harness.knowledge), navigable));
+        bus.register(new NavTargetHandler(ObserverDirectory.ofLedger(harness.knowledge), navigable));
+        // ADR-0087's ENGAGE ALL key: a real handler, though nobody here orders it.
+        bus.register(new dev.voidcraft.domain.station.EngageAllHandler(
+                new dev.voidcraft.domain.automation.EngagementOrders()));
         bus.start();
         stationDriver = new StationTickDriver(protocol, bus);
         harness.world.lifecycle().addLifecycleListener(stationDriver);

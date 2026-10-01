@@ -35,6 +35,7 @@ import java.util.Optional;
  * @param aimPoint the believed position, not the actual one
  * @param aimVelocity the believed velocity, not the actual one
  * @param positionSigmaMetres how wide the believed position's uncertainty is, non-negative
+ * @param sizeMetres the believed largest dimension of its hull, positive: what the sweep disclosed as its size
  * @param quality what guidance can do with this, in the terms Issue #26 already consumes
  * @param subsystem the designated subsystem, empty for a whole-hull solution
  * @param asOf the tick this solution was produced for
@@ -48,6 +49,7 @@ public record TargetSolution(
         WorldPoint aimPoint,
         WorldVector aimVelocity,
         double positionSigmaMetres,
+        double sizeMetres,
         LockQuality quality,
         Optional<SubsystemAimPoint> subsystem,
         TickStamp asOf) {
@@ -67,6 +69,9 @@ public record TargetSolution(
         }
         if (ageTicks < 0) {
             throw new IllegalArgumentException("age must not be negative, got " + ageTicks);
+        }
+        if (!Double.isFinite(sizeMetres) || !(sizeMetres > 0.0)) {
+            throw new IllegalArgumentException("size must be finite and positive, got " + sizeMetres);
         }
         if (!Double.isFinite(positionSigmaMetres) || positionSigmaMetres < 0.0) {
             throw new IllegalArgumentException(

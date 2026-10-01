@@ -43,5 +43,26 @@ public enum FireRefusal {
     /** The ship is not loaded or is between lifecycle states. */
     SHIP_UNAVAILABLE,
     /** Any other station refusal. */
-    REJECTED
+    REJECTED,
+    /**
+     * The shot's line meets this ship's own hull first, so the own-hull interlock refused it and
+     * nothing was spent (Issue #272, ADR-0071). Appended after every value an older client knows.
+     */
+    OWN_HULL_IN_LINE,
+    /**
+     * A bank fire's target lies outside this mount's arc: a phaser array's class arc, a turret's
+     * tolerance, a spinal mount's axis, or 45 degrees either side of a tube's facing (ADR-0071).
+     */
+    NOT_BEARING,
+    /**
+     * One bank-fire command names more mounts than it may fan out to (ADR-0071's 64), and this one
+     * was held back; it fires on the next press.
+     */
+    FAN_OUT_LIMIT,
+    /**
+     * A bank fire's target bears, but lies farther from this mount than its shot reaches, even allowing for
+     * the target's hull reaching toward it (ADR-0095). Across a 523 m hull the strips on her far side bear on
+     * a ship off her beam and could never reach it; they no longer fire into empty space.
+     */
+    OUT_OF_RANGE
 }

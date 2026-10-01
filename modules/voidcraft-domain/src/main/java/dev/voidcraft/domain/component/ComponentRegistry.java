@@ -6,6 +6,7 @@ import dev.voidcraft.model.component.ComponentEvent;
 import dev.voidcraft.model.component.ComponentExtension;
 import dev.voidcraft.model.component.ComponentFault;
 import dev.voidcraft.model.component.ComponentFaultCode;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
@@ -186,9 +187,52 @@ public final class ComponentRegistry {
             Optional<ComponentExtension> extension,
             ComponentCause cause,
             TickStamp tick) {
+        return registerGraded(
+                ship,
+                typeId,
+                ComponentGrade.STANDARD,
+                placement,
+                health,
+                operatingState,
+                extension,
+                cause,
+                tick);
+    }
+
+    /**
+     * Registers a new component of an explicit class, minting a stable id.
+     *
+     * <p>Refused with {@link ComponentFaultCode#UNSUPPORTED_GRADE} when the type's descriptor does
+     * not list {@code grade} among its {@code supportedGrades()}. {@link #register} is this with
+     * {@link ComponentGrade#STANDARD}; the two are named apart so the structural-mutator surface
+     * stays one {@code register}, one {@code relocate} and one {@code remove}.
+     *
+     * @param ship the owning ship
+     * @param typeId the catalog type
+     * @param grade the class (Issue #271)
+     * @param placement ship-local placement
+     * @param health initial health
+     * @param operatingState initial operating state
+     * @param extension type-owned extra state, empty when the type has none
+     * @param cause why it is being registered
+     * @param tick the committing tick
+     * @return the live record, or a named fault
+     */
+    @CalledIn({TickPhase.P2_APPLY_STRUCTURE_EVENTS, TickPhase.P8_COMMIT})
+    public ComponentResult<ComponentRecord> registerGraded(
+            ShipKey ship,
+            ComponentTypeId typeId,
+            ComponentGrade grade,
+            ComponentPlacement placement,
+            ComponentHealth health,
+            ComponentOperatingState operatingState,
+            Optional<ComponentExtension> extension,
+            ComponentCause cause,
+            TickStamp tick) {
         return registerWithOrigin(
                 ship,
                 typeId,
+                grade,
                 ComponentOrigin.EXPLICIT,
                 placement,
                 health,
@@ -208,9 +252,33 @@ public final class ComponentRegistry {
             Optional<ComponentExtension> extension,
             ComponentCause cause,
             TickStamp tick) {
+        return registerPhysical(
+                ship,
+                typeId,
+                ComponentGrade.STANDARD,
+                placement,
+                health,
+                operatingState,
+                extension,
+                cause,
+                tick);
+    }
+
+    /** Registers a physically backed component in the class its block names. */
+    ComponentResult<ComponentRecord> registerPhysical(
+            ShipKey ship,
+            ComponentTypeId typeId,
+            ComponentGrade grade,
+            ComponentPlacement placement,
+            ComponentHealth health,
+            ComponentOperatingState operatingState,
+            Optional<ComponentExtension> extension,
+            ComponentCause cause,
+            TickStamp tick) {
         return registerWithOrigin(
                 ship,
                 typeId,
+                grade,
                 ComponentOrigin.PHYSICAL,
                 placement,
                 health,
@@ -223,6 +291,7 @@ public final class ComponentRegistry {
     private ComponentResult<ComponentRecord> registerWithOrigin(
             ShipKey ship,
             ComponentTypeId typeId,
+            ComponentGrade grade,
             ComponentOrigin origin,
             ComponentPlacement placement,
             ComponentHealth health,
@@ -232,6 +301,7 @@ public final class ComponentRegistry {
             TickStamp tick) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(typeId, "typeId");
+        Objects.requireNonNull(grade, "grade");
         Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(placement, "placement");
         Objects.requireNonNull(health, "health");
@@ -242,6 +312,9 @@ public final class ComponentRegistry {
         Optional<ComponentTypeDescriptor> descriptor = catalog.find(typeId);
         if (descriptor.isEmpty()) {
             return ComponentResult.unavailable(ComponentFault.of(ComponentFaultCode.UNKNOWN_TYPE, ship));
+        }
+        if (!descriptor.get().supports(grade)) {
+            return ComponentResult.unavailable(ComponentFault.of(ComponentFaultCode.UNSUPPORTED_GRADE, ship));
         }
         ComponentResult<Optional<ComponentExtension>> validated = validateExtension(descriptor.get(), extension);
         if (!validated.isAvailable()) {
@@ -259,7 +332,8 @@ public final class ComponentRegistry {
                 new ComponentRevision(1L),
                 validated.orElseThrow(),
                 tick,
-                cause);
+                cause,
+                grade);
         index(record);
         ComponentEvent event = new ComponentEvent.Registered(record, tick, cause);
         try {
@@ -320,7 +394,8 @@ public final class ComponentRegistry {
                 before.revision().next(),
                 validated.orElseThrow(),
                 tick,
-                cause);
+                cause,
+                before.grade());
         byId.put(after.key(), after);
         ComponentEvent event = new ComponentEvent.Updated(before, after, tick, cause);
         try {
@@ -370,7 +445,8 @@ public final class ComponentRegistry {
                 before.revision().next(),
                 before.extension(),
                 tick,
-                cause);
+                cause,
+                before.grade());
         byId.put(after.key(), after);
         spatialOf(ship).put(after.key(), placement.cell());
         if (after.origin() == ComponentOrigin.PHYSICAL) {
@@ -466,7 +542,8 @@ public final class ComponentRegistry {
                 before.revision().next(),
                 before.extension(),
                 tick,
-                cause);
+                cause,
+                before.grade());
         unindex(before);
         index(after);
         ComponentEvent event = new ComponentEvent.OwnershipTransferred(before, after, tick, cause);
@@ -552,6 +629,27 @@ public final class ComponentRegistry {
             return ComponentResult.unavailable(ComponentFault.of(ComponentFaultCode.WRONG_SHIP, key, ship));
         }
         return result;
+    }
+
+    /**
+     * Whether a live component on a ship declares a capability: one lookup in the capability index,
+     * for a caller that has a handful of keys and must not walk every holder of the capability.
+     *
+     * @param ship the ship
+     * @param key the component
+     * @param capability the capability
+     * @return true when the component is live on that ship and declares it
+     */
+    public boolean hasCapability(ShipKey ship, ComponentKey key, CapabilityId capability) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(capability, "capability");
+        Map<CapabilityId, LinkedHashSet<ComponentKey>> byCapability = capabilityByShip.get(ship);
+        if (byCapability == null) {
+            return false;
+        }
+        LinkedHashSet<ComponentKey> keys = byCapability.get(capability);
+        return keys != null && keys.contains(key);
     }
 
     /**
@@ -816,6 +914,10 @@ public final class ComponentRegistry {
             if (descriptor.isEmpty()) {
                 return ComponentResult.unavailable(
                         ComponentFault.of(ComponentFaultCode.UNKNOWN_TYPE, record.key(), ship));
+            }
+            if (!descriptor.get().supports(record.grade())) {
+                return ComponentResult.unavailable(
+                        ComponentFault.of(ComponentFaultCode.UNSUPPORTED_GRADE, record.key(), ship));
             }
             ComponentResult<Optional<ComponentExtension>> validated =
                     validateExtension(descriptor.get(), record.extension());

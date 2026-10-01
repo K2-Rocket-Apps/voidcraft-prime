@@ -19,7 +19,7 @@ public final class WeaponExtensionCodec implements ComponentExtensionCodec {
 
     public WeaponExtensionCodec(ComponentTypeId typeId) {
         this.typeId = Objects.requireNonNull(typeId, "typeId");
-        if (!typeId.equals(WeaponTypes.BEAM_MOUNT) && !typeId.equals(WeaponTypes.SPINAL_MOUNT)) {
+        if (!WeaponTypes.isMountType(typeId)) {
             throw new IllegalArgumentException(typeId + " is not a weapon mount type");
         }
     }
@@ -76,6 +76,7 @@ public final class WeaponExtensionCodec implements ComponentExtensionCodec {
         return switch (kind) {
             case BEAM -> 0;
             case SPINAL -> 1;
+            case PHASER_ARRAY -> 2;
         };
     }
 
@@ -83,6 +84,7 @@ public final class WeaponExtensionCodec implements ComponentExtensionCodec {
         return switch (code) {
             case 0 -> WeaponKind.BEAM;
             case 1 -> WeaponKind.SPINAL;
+            case 2 -> WeaponKind.PHASER_ARRAY;
             default -> throw new IllegalArgumentException("unknown weapon kind code " + code);
         };
     }

@@ -7,6 +7,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.power.PowerDiscoveryRules;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.domain.sensor.SensorTypes;
@@ -65,6 +66,7 @@ final class ShipLint {
                 bank -> findings.addAll(ShipLintShield.check(bank, components, power)),
                 () -> findings.add(new ShipLintFinding(ShipLintSeverity.FAIL,
                         "shield.absent", "shield bank is not published", Optional.empty())));
+        findings.addAll(ShipLintLauncher.check(components));
         if (topology.isPresent()) {
             var airlocks = ctx.airlocks().last(ship.ship());
             findings.addAll(ShipLintAtmosphere.check(topology.get(),
@@ -136,8 +138,11 @@ final class ShipLint {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    /** Legacy fixture generators lack physical provenance; placed generators do not count. */
+    /**
+     * Legacy fixture generators lack physical provenance; placed generators do not count. A placed
+     * reactor core counts in every class (Issue #271).
+     */
     static boolean isReactorSource(Optional<BlockTypeId> upstreamBlock) {
-        return upstreamBlock.map(PowerTypes.REACTOR_CORE_BLOCK::equals).orElse(true);
+        return upstreamBlock.map(PowerDiscoveryRules::isReactorCoreBlock).orElse(true);
     }
 }

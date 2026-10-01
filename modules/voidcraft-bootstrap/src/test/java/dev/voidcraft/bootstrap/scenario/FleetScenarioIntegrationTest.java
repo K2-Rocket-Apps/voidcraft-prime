@@ -7,11 +7,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.domain.launcher.LauncherTypes;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -64,6 +69,20 @@ class FleetScenarioIntegrationTest {
         assertEquals("creative", stage.gameModeOf(PLAYER));
         assertTrue(manager.status("fleet").stream().anyMatch(line -> line.startsWith("State: STAGED")),
                 String.join("\n", manager.status("fleet")));
+        // Task #54: once built, the run holds loaded only the ground its ships stand on, not the open arena,
+        // and every pad it laid is still under a forced chunk.
+        BlockRegion arena = staged.requireSite().volume();
+        int arenaChunks = ((arena.max().x() >> 4) - (arena.min().x() >> 4) + 1)
+                * ((arena.max().z() >> 4) - (arena.min().z() >> 4) + 1);
+        int held = staged.arenaChunks().stream().mapToInt(forced -> forced.chunks().size()).sum();
+        assertTrue(held > 0 && held < arenaChunks, "the arena was narrowed: " + held + " of " + arenaChunks);
+        for (BlockRegion ground : staged.ground()) {
+            for (int x = ground.min().x() >> 4; x <= ground.max().x() >> 4; x++) {
+                for (int z = ground.min().z() >> 4; z <= ground.max().z() >> 4; z++) {
+                    assertTrue(stage.operatorChunkStillForced(x, z), "the chunk under " + ground + " is kept");
+                }
+            }
+        }
         long quiet = harness.runUntil(manager, 1_000, () -> stagedRead.shieldTally(stagedEndeavour.key()).hits() > 0
                 || run.lifecycle() != ScenarioLifecycle.STAGED);
         assertEquals(ScenarioLifecycle.STAGED, run.lifecycle(), "a staged fleet stays staged");
@@ -97,6 +116,13 @@ class FleetScenarioIntegrationTest {
         for (int i = 0; i < 3; i++) {
             ScenarioShip corvette = ctx.ship(FleetScenario.name(i));
             assertEquals(1, read.components(corvette.key(), WeaponTypes.BEAM_MOUNT).size(), corvette + " turret");
+            // Issue #271: a corvette is a light hull. Its turret, both cores and its emitter were
+            // discovered from light-class blocks, and the registry holds them as light components.
+            for (ComponentTypeId type : List.of(WeaponTypes.BEAM_MOUNT, PowerTypes.GENERATOR,
+                    ShieldEmitterTypes.EMITTER)) {
+                assertTrue(read.components(corvette.key(), type).stream()
+                        .allMatch(record -> record.grade() == ComponentGrade.LIGHT), corvette + " " + type);
+            }
         }
 
         // They fire in turn, and her shields take it.
@@ -110,6 +136,11 @@ class FleetScenarioIntegrationTest {
         ScenarioShip torpedoBoat = ctx.ship(FleetScenario.name(1));
         assertEquals(1, read.components(torpedoBoat.key(), LauncherTypes.LAUNCHER_MOUNT).size(),
                 torpedoBoat + " tube");
+        // Its tube and magazine stay standard: a light launcher is a missile rack, and it launches torpedoes.
+        assertEquals(ComponentGrade.STANDARD,
+                read.components(torpedoBoat.key(), LauncherTypes.LAUNCHER_MOUNT).get(0).grade());
+        assertEquals(ComponentGrade.STANDARD,
+                read.components(torpedoBoat.key(), LauncherTypes.MAGAZINE).get(0).grade());
         harness.runUntil(manager, 1_600, () -> !ctx.systems().projectiles().ownedByShip(torpedoBoat.key()).isEmpty());
         assertFalse(ctx.systems().projectiles().ownedByShip(torpedoBoat.key()).isEmpty(),
                 "the torpedo boat launched at her\n" + String.join("\n", stage.announcements()));

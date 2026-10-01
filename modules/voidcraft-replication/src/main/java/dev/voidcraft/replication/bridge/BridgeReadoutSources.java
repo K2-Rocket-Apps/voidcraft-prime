@@ -1,11 +1,13 @@
 package dev.voidcraft.replication.bridge;
 
+import dev.voidcraft.contract.bridge.TowState;
 import dev.voidcraft.domain.atmosphere.DecompressionSystem;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.condition.ShipConditionSystem;
 import dev.voidcraft.domain.hazard.HazardSystem;
 import dev.voidcraft.domain.helm.HelmSystem;
+import dev.voidcraft.domain.navigation.NavigableContacts;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.repair.RepairSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
@@ -43,6 +45,10 @@ import java.util.function.Function;
  *     Damage Control is shown (ADR-0068)
  * @param breaches each hull's durable breach cells
  * @param condition the one ship condition system, for equipment dark because of damage upstream
+ * @param navigation each Helm seat's navigation target and the contacts it can navigate by
+ *     (Issue #283); empty where no Helm target is wired
+ * @param tow whether each hull is towing another or held by one (Issue #276), for its Helm's tow row;
+ *     {@link TowState#NONE} for every hull where no tractor system is wired
  */
 public record BridgeReadoutSources(
         BridgeAlertSystem alerts,
@@ -58,9 +64,13 @@ public record BridgeReadoutSources(
         Function<ShipKey, Optional<ShieldPowerView>> shieldPower,
         Optional<DecompressionSystem> decompression,
         ShipConditionSystem.BreachCells breaches,
-        Optional<ShipConditionSystem> condition) {
+        Optional<ShipConditionSystem> condition,
+        Optional<NavigableContacts> navigation,
+        Function<ShipKey, TowState> tow) {
 
     public BridgeReadoutSources {
+        Objects.requireNonNull(navigation, "navigation");
+        Objects.requireNonNull(tow, "tow");
         Objects.requireNonNull(alerts, "alerts");
         Objects.requireNonNull(helm, "helm");
         Objects.requireNonNull(components, "components");
@@ -75,6 +85,51 @@ public record BridgeReadoutSources(
         Objects.requireNonNull(decompression, "decompression");
         Objects.requireNonNull(breaches, "breaches");
         Objects.requireNonNull(condition, "condition");
+    }
+
+    /**
+     * The sources before Issue #276: no tractor system is wired, so no hull is towing or held.
+     */
+    public BridgeReadoutSources(
+            BridgeAlertSystem alerts,
+            HelmSystem helm,
+            ComponentRegistry components,
+            ReactorThermalSystem reactors,
+            StationProtocol stations,
+            StationRegistry registry,
+            CrewNames names,
+            ShieldSystem shields,
+            HazardSystem hazards,
+            RepairSystem repairs,
+            Function<ShipKey, Optional<ShieldPowerView>> shieldPower,
+            Optional<DecompressionSystem> decompression,
+            ShipConditionSystem.BreachCells breaches,
+            Optional<ShipConditionSystem> condition,
+            Optional<NavigableContacts> navigation) {
+        this(alerts, helm, components, reactors, stations, registry, names, shields, hazards, repairs, shieldPower,
+                decompression, breaches, condition, navigation, ship -> TowState.NONE);
+    }
+
+    /**
+     * The sources before Issue #283: no Helm navigation target is wired.
+     */
+    public BridgeReadoutSources(
+            BridgeAlertSystem alerts,
+            HelmSystem helm,
+            ComponentRegistry components,
+            ReactorThermalSystem reactors,
+            StationProtocol stations,
+            StationRegistry registry,
+            CrewNames names,
+            ShieldSystem shields,
+            HazardSystem hazards,
+            RepairSystem repairs,
+            Function<ShipKey, Optional<ShieldPowerView>> shieldPower,
+            Optional<DecompressionSystem> decompression,
+            ShipConditionSystem.BreachCells breaches,
+            Optional<ShipConditionSystem> condition) {
+        this(alerts, helm, components, reactors, stations, registry, names, shields, hazards, repairs, shieldPower,
+                decompression, breaches, condition, Optional.empty());
     }
 
     /**

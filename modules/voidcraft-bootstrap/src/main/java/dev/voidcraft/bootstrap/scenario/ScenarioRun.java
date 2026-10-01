@@ -144,6 +144,22 @@ public final class ScenarioRun {
     }
 
     /**
+     * Records a beat in the run's own record and the server log, but not in the player's chat: for
+     * news that comes and goes by the second, such as an alert raised and cleared, which the HUD's
+     * alert panel already shows and which buried the view in chat (ADR-0094). {@code scenario status}
+     * still lists it.
+     *
+     * @param text the beat
+     */
+    public void quietBeat(String text) {
+        beats.add(String.format(Locale.ROOT, "t+%.1fs %s", elapsedTicks() / 20.0, text));
+        if (beats.size() > MAX_BEATS) {
+            beats.remove(0);
+        }
+        LOGGER.info("[{}] {}", definition.title(), text);
+    }
+
+    /**
      * Records a detail in the server log only.
      *
      * @param text the detail
@@ -249,6 +265,11 @@ public final class ScenarioRun {
                 fail(step, broken.getClass().getSimpleName() + ": " + broken.getMessage());
                 return;
             }
+            if (outcomeOfPoll instanceof StepOutcome.Progress) {
+                // Moved forward: the watchdog measures time since the last progress, not since entry.
+                stepStartTick = tick;
+                return;
+            }
             if (outcomeOfPoll instanceof StepOutcome.Continue) {
                 if (step.gate()) {
                     if (lifecycle != ScenarioLifecycle.STAGED) {
@@ -295,7 +316,9 @@ public final class ScenarioRun {
         if (lifecycle.advancing() && index >= steps.size()) {
             lifecycle = ScenarioLifecycle.COMPLETED;
             beat("COMPLETED" + (outcome.isEmpty() ? "" : ": " + outcome));
-            beat("The battlefield stays for inspection. /voidcraftdev scenario stop removes it.");
+            if (definition.keepsBattlefield()) {
+                beat("The battlefield stays for inspection. /voidcraftdev scenario stop removes it.");
+            }
         }
     }
 
@@ -317,7 +340,7 @@ public final class ScenarioRun {
         failure = reason;
         LOGGER.warn("[{}] FAILED at {}", definition.title(), failure);
         beat("FAILED at " + failure);
-        if (!context.ships().isEmpty()) {
+        if (!context.ships().isEmpty() && definition.keepsBattlefield()) {
             beat("The battlefield stays for inspection. /voidcraftdev scenario stop removes it.");
         }
     }

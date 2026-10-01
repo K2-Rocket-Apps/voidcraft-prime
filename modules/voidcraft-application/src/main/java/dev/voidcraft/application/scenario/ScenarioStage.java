@@ -83,6 +83,18 @@ public interface ScenarioStage {
     Optional<String> obstruction(DimensionKey dimension, BlockRegion region, Optional<UUID> except);
 
     /**
+     * The first entity standing inside a volume, other than the named player. Unlike
+     * {@link #obstruction} this does not look for physics-engine ships: a hangar asks it about a
+     * volume inside or beside its own carrier, whose bounds would always answer.
+     *
+     * @param dimension the dimension
+     * @param region the block volume, which must be loaded
+     * @param except a player to ignore
+     * @return what is standing there and where, or empty when nothing is
+     */
+    Optional<String> occupant(DimensionKey dimension, BlockRegion region, Optional<UUID> except);
+
+    /**
      * Whether any chunk of a rectangle lies in the physics engine's shipyard, where nothing may be
      * built by hand.
      *
@@ -107,6 +119,26 @@ public interface ScenarioStage {
      *     {@link #release} will un-force
      */
     ForcedChunks forceLoad(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ);
+
+    /**
+     * {@link #forceLoad}, without waiting for the chunks within this call: they are kept loaded from now on, but
+     * loaded or generated as the world's chunk system gets to them, over the ticks that follow. A caller reads or
+     * writes nothing in them until {@link #areaLoaded} says they are there (task #54: the survey of an arena
+     * thousands of chunks wide had stalled one tick for 8 to 11 s, generating every chunk in it).
+     *
+     * <p>A stage whose loads cost nothing may load them at once; that is what this default does.
+     *
+     * @param dimension the dimension
+     * @param minX lowest block x
+     * @param minZ lowest block z
+     * @param maxX highest block x
+     * @param maxZ highest block z
+     * @return the chunks this call forced that were not already forced, which is exactly what {@link #release}
+     *     will un-force
+     */
+    default ForcedChunks forceLoadInBackground(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        return forceLoad(dimension, minX, minZ, maxX, maxZ);
+    }
 
     /**
      * Un-forces what one {@link #forceLoad} forced.
@@ -162,6 +194,17 @@ public interface ScenarioStage {
      * @return whether the engine accepted it
      */
     boolean nameShip(ShipKey ship, String name);
+
+    /**
+     * Holds a ship still in the physics engine, or lets her go: a held ship is not moved by gravity, by
+     * what she rests on or by thrust (task #54). A capital hull streamed in section by section rests on its
+     * drydock with half its weight in place, and can tip; she is held while she is built.
+     *
+     * @param ship the ship
+     * @param still whether to hold her
+     * @return whether the engine still had her to hold or release
+     */
+    boolean holdStill(ShipKey ship, boolean still);
 
     /**
      * Deletes the ship a plate became, through the physics engine's own supported command, by its

@@ -1,0 +1,629 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
+import dev.voidcraft.adapter.fabric.bridge.TacticalBankButtons;
+import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.contract.lock.LockProjection;
+import dev.voidcraft.contract.sensor.ScienceProjection;
+import dev.voidcraft.contract.sensor.TargetSolutionProjection;
+import dev.voidcraft.model.firecontrol.BankFamily;
+import dev.voidcraft.model.firecontrol.BankSector;
+import dev.voidcraft.model.firecontrol.WeaponBank;
+import dev.voidcraft.model.lock.LockState;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.function.BooleanSupplier;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for the Tactical console's Banks page (Issue #272, ADR-0071). It lives in
+ * {@code verification/tactical-banks/} as a {@code .java.txt}; {@code capture.sh} copies it in for one
+ * run and takes it out again.
+ *
+ * <p>It acts as a player on the Endeavour ({@code /voidcraftdev scenario sandbox ship endeavour}): sets
+ * seven powered phaser arrays into her hull with {@code /setblock} (standard, light and capital on each
+ * beam, and one on the bow) and reads them back with {@code inspect component}; sits at Tactical and
+ * steps the view selector to Banks; photographs the page with no target; fires a bank along its
+ * facings; designates and locks the drone; fires everything bearing, a torpedo salvo and one mount
+ * from the list; sets point defense off and on again across the ship; and finally sets an array
+ * behind her own front wall and fires its bank, which the interlock must refuse. Every press is a
+ * call a mouse makes ({@code useItemOn}, a key's own {@code onPress}, or the key's pinned button id
+ * through {@code handleInventoryButtonClick}); the server decides every answer, and {@code capture.sh}
+ * reads those answers from the server's own {@code voidcraft/fire-result} lines and {@code inspect}
+ * replies, not from anything this harness concludes.
+ */
+public final class BanksTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/banks-tour");
+    private static final String TAG = "BANKSTOUR";
+
+    private static final int BLUEPRINT_MIN_X = -13;
+    private static final int BLUEPRINT_MIN_Z = -21;
+
+    /** The Tactical console, and where a player stands to use it (EndeavourHull.TACTICAL). */
+    private static final int[] TACTICAL = {2, 2, 16};
+    private static final double[] TACTICAL_FEET = {2.5, 2.0, 15.2};
+
+    /**
+     * The arrays, each outside her skin beside a conduit that feeds it (EndeavourHull's side branches at
+     * z = 13, -4 and -12 run up the wall at x = +-7; the bow column at (+-5, y, 19)). {@code +X} is port
+     * (ADR-0062), which Minecraft calls east.
+     */
+    private static final List<Array> ARRAYS = List.of(
+            new Array("port-standard", new int[] {8, 2, 13}, "voidcraft:phaser_array", "east"),
+            new Array("port-light", new int[] {8, 2, -4}, "voidcraft:phaser_array_light", "east"),
+            new Array("port-capital", new int[] {8, 2, -12}, "voidcraft:phaser_array_capital", "east"),
+            new Array("starboard-standard", new int[] {-8, 2, 13}, "voidcraft:phaser_array", "west"),
+            new Array("starboard-light", new int[] {-8, 2, -4}, "voidcraft:phaser_array_light", "west"),
+            new Array("starboard-capital", new int[] {-8, 2, -12}, "voidcraft:phaser_array_capital", "west"),
+            new Array("bow-standard", new int[] {5, 2, 20}, "voidcraft:phaser_array", "south"));
+
+    /**
+     * An array on the bridge floor facing the bow, fed by the trunk under the deck: her front wall (since
+     * ADR-0083 the main viewscreen, with the nose behind it) stands two cells ahead of its muzzle, so every
+     * line it could fire along meets her own hull.
+     */
+    private static final Array OWN_HULL = new Array("own-hull", new int[] {0, 2, 17}, "voidcraft:phaser_array",
+            "south");
+
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int findAttempts;
+    private static int stepIndex;
+    private static int stepAttempts;
+    private static int shots;
+    private static long endeavourId;
+    private static int originX;
+    private static int originY;
+    private static int originZ;
+    private static volatile boolean listening;
+    private static volatile boolean briefed;
+
+    private BanksTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(BanksTour::tick);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (listening) {
+                for (String line : message.getString().split("\\n")) {
+                    LOGGER.info("{} reply overlay={}: {}", TAG, overlay, line);
+                    if (line.contains("is yours")) {
+                        briefed = true;
+                    }
+                }
+            }
+        });
+    }
+
+    private enum Phase { TITLE, JOIN, START, FIND, RUN, DONE }
+
+    /**
+     * One step. An {@code until} step's action answers whether it is done; it is re-run every
+     * {@code delayTicks} until it is, at most {@code attempts} times, and then the tour moves on either
+     * way (logging a TIMEOUT), so every wait is bounded.
+     */
+    private record Step(String label, int delayTicks, int attempts, BooleanSupplier action) {
+    }
+
+    private record Array(String name, int[] cell, String block, String facing) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case START -> start(client);
+            case FIND -> find(client);
+            case RUN -> next();
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        client.createWorldOpenFlows().createFreshLevel("tactical-banks",
+                new LevelSettings("tactical-banks", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(151L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set noon");
+        command(client, "tp @s 0 -60 0 0 0");
+        phase = Phase.START;
+        waitTicks = 60;
+    }
+
+    private static void start(Minecraft client) {
+        listening = true;
+        LOGGER.info("{} /voidcraftdev scenario sandbox ship endeavour", TAG);
+        command(client, "voidcraftdev scenario sandbox ship endeavour");
+        phase = Phase.FIND;
+        waitTicks = 200;
+    }
+
+    private static void find(Minecraft client) {
+        Vec3 at = client.player.position();
+        Ship biggest = null;
+        long biggestVolume = -1;
+        int seen = 0;
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 300, at.y - 64, at.z - 300, at.x + 300, at.y + 64, at.z + 300))) {
+            AABBic box = ship.getShipAABB();
+            seen++;
+            if (box == null) {
+                continue;
+            }
+            long volume = (long) (box.maxX() - box.minX()) * (box.maxY() - box.minY()) * (box.maxZ() - box.minZ());
+            if (volume > biggestVolume) {
+                biggest = ship;
+                biggestVolume = volume;
+            }
+        }
+        if (biggest != null) {
+            AABBic box = biggest.getShipAABB();
+            LOGGER.info("{} {} ship(s) near; biggest aabb=({},{},{})..({},{},{})", TAG, seen, box.minX(), box.minY(),
+                    box.minZ(), box.maxX(), box.maxY(), box.maxZ());
+            // The whole blueprint, nose, nacelles and engines on.
+            if (box.maxX() - box.minX() >= 26 && box.maxZ() - box.minZ() >= 47) {
+                endeavourId = biggest.getId();
+                originX = box.minX() - BLUEPRINT_MIN_X;
+                originY = box.minY();
+                originZ = box.minZ() - BLUEPRINT_MIN_Z;
+                LOGGER.info("{} found Endeavour ship {} origin=({},{},{})", TAG, endeavourId, originX, originY,
+                        originZ);
+                script(client);
+                phase = Phase.RUN;
+                waitTicks = 100;
+                return;
+            }
+        }
+        if (++findAttempts > 90) {
+            LOGGER.error("{} FAILED no Endeavour-sized ship near the player", TAG);
+            phase = Phase.DONE;
+            return;
+        }
+        waitTicks = 40;
+    }
+
+    private static void next() {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} DONE {} shots", TAG, shots);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex);
+        if (stepAttempts == 0) {
+            LOGGER.info("{} step {}", TAG, step.label());
+        }
+        boolean done;
+        try {
+            done = step.action().getAsBoolean();
+        } catch (RuntimeException failure) {
+            LOGGER.error("{} FAILED step {} threw", TAG, step.label(), failure);
+            phase = Phase.DONE;
+            return;
+        }
+        stepAttempts++;
+        if (!done && stepAttempts < step.attempts()) {
+            waitTicks = step.delayTicks();
+            return;
+        }
+        if (!done) {
+            LOGGER.warn("{} TIMEOUT {} after {} attempts", TAG, step.label(), stepAttempts);
+        }
+        stepIndex++;
+        stepAttempts = 0;
+        waitTicks = step.delayTicks();
+    }
+
+    // ------------------------------------------------------------------ the tour
+
+    private static void script(Minecraft client) {
+        until("briefed", 20, 90, () -> briefed);
+        add("creative", 20, () -> command(client, "gamemode creative"));
+        add("stand-tactical", 40, () -> stand(client, TACTICAL_FEET,
+                new double[] {TACTICAL[0] + 0.5, TACTICAL[1] + 0.5, TACTICAL[2] + 0.5}));
+
+        // 1. Seven arrays set into her hull, then read back from the server's own component registry.
+        add("arrays", 200, () -> {
+            beat("arrays-placed");
+            for (Array array : ARRAYS) {
+                place(client, array);
+            }
+        });
+        add("arrays-inspect", 60, () -> {
+            beat("arrays-inspect");
+            command(client, "voidcraftdev inspect component here voidcraft:weapon/phaser_array");
+        });
+
+        // 2. Seated at Tactical, the view selector stepped Sections -> Plot -> Banks.
+        add("open-tactical", 40, () -> {
+            beat("open-tactical");
+            use(client, TACTICAL, Direction.NORTH);
+        });
+        add("01-tactical-sections", 2, () -> {
+            LOGGER.info("{} SCREEN {}", TAG, client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+            grab(client, "01-tactical-sections");
+        });
+        add("selector-plot", 20, () -> {
+            beat("selector-plot");
+            selector(client);
+        });
+        add("02-plot", 2, () -> grab(client, "02-plot"));
+        // Long enough for this seat's readiness report to reach the page.
+        add("selector-banks", 80, () -> {
+            beat("selector-banks");
+            selector(client);
+        });
+        add("03-banks", 2, () -> grab(client, "03-banks"));
+
+        // 3. No target: the whole-ship keys greyed; a forged press is still answered by the server.
+        add("no-target", 20, () -> {
+            beat("no-target");
+            target();
+            for (String key : List.of("voidcraft.tactical.banks.fire_all_bearing",
+                    "voidcraft.tactical.banks.torpedo_salvo", "voidcraft.tactical.banks.pd_auto_all",
+                    "voidcraft.tactical.banks.pd_off_all")) {
+                keyState(client, key);
+            }
+            fireKeys(client);
+        });
+        add("04-banks-no-target", 2, () -> grab(client, "04-banks-no-target"));
+        add("forged-fire-all-bearing", 60, () -> {
+            beat("forged-fire-all-bearing");
+            press(client, TacticalBankButtons.FIRE_ALL_BEARING);
+        });
+
+        // 4. One bank fired along its facings: no target, so the server settles the aim to boresight.
+        add("port-bank-boresight", 60, () -> {
+            beat("port-bank-boresight");
+            press(client, TacticalBankButtons.bank(new WeaponBank(BankFamily.PHASER, BankSector.PORT)));
+        });
+        add("05-port-bank-fired", 2, () -> grab(client, "05-port-bank-fired"));
+
+        // 5. Designate the drone, and hold until the lock is made.
+        until("designate", 40, 20, () -> {
+            if (stepAttempts == 0) {
+                beat("designate");
+            }
+            if (target().isPresent()) {
+                return true;
+            }
+            press(client, BridgeStationBlockEntity.BUTTON_TACTICAL_DESIGNATE_NEXT);
+            return false;
+        });
+        until("lock", 20, 90, () -> lock().filter(state -> state == LockState.LOCKED).isPresent());
+        add("06-target-locked", 2, () -> {
+            fireKeys(client);
+            grab(client, "06-target-locked");
+        });
+
+        // 6. Everything bearing, a torpedo salvo, one mount from the list, point defense off and on.
+        add("fire-all-bearing", 80, () -> {
+            beat("fire-all-bearing");
+            pressKey(client, "voidcraft.tactical.banks.fire_all_bearing");
+        });
+        add("07-fire-all-bearing", 2, () -> grab(client, "07-fire-all-bearing"));
+        add("torpedo-salvo", 80, () -> {
+            beat("torpedo-salvo");
+            pressKey(client, "voidcraft.tactical.banks.torpedo_salvo");
+        });
+        add("08-torpedo-salvo", 2, () -> grab(client, "08-torpedo-salvo"));
+        add("mount-key", 60, () -> {
+            beat("mount-key");
+            pressMountKey(client);
+        });
+        add("09-mount-key", 2, () -> grab(client, "09-mount-key"));
+        add("pd-off", 40, () -> {
+            beat("pd-off");
+            pressKey(client, "voidcraft.tactical.banks.pd_off_all");
+        });
+        add("pd-off-inspect", 40, () -> command(client,
+                "voidcraftdev inspect component here voidcraft:pointdefense/mount"));
+        add("10-pd-off", 2, () -> grab(client, "10-pd-off"));
+        add("pd-auto", 40, () -> {
+            beat("pd-auto");
+            pressKey(client, "voidcraft.tactical.banks.pd_auto_all");
+        });
+        add("pd-auto-inspect", 40, () -> command(client,
+                "voidcraftdev inspect component here voidcraft:pointdefense/mount"));
+        add("11-pd-auto", 2, () -> grab(client, "11-pd-auto"));
+
+        // 7. An array whose every line runs through her own front wall: its bank is fired, and the
+        // interlock must refuse that mount while the clear bow array fires.
+        add("own-hull-array", 200, () -> {
+            beat("own-hull-array");
+            place(client, OWN_HULL);
+        });
+        add("own-hull-inspect", 60, () -> {
+            beat("own-hull-inspect");
+            command(client, "voidcraftdev inspect component here voidcraft:weapon/phaser_array");
+        });
+        add("own-hull-fire", 60, () -> {
+            beat("own-hull-fire");
+            press(client, TacticalBankButtons.bank(new WeaponBank(BankFamily.PHASER, BankSector.BOW)));
+        });
+        add("12-own-hull-in-line", 2, () -> grab(client, "12-own-hull-in-line"));
+        add("close", 10, () -> {
+            beat("close");
+            client.player.closeContainer();
+        });
+    }
+
+    private static void add(String label, int delay, Runnable action) {
+        STEPS.add(new Step(label, delay, 1, () -> {
+            action.run();
+            return true;
+        }));
+    }
+
+    private static void until(String label, int delay, int attempts, BooleanSupplier action) {
+        STEPS.add(new Step(label, delay, attempts, action));
+    }
+
+    /** A marker capture.sh splits the log on: every answer after it, up to the next, belongs to this beat. */
+    private static void beat(String name) {
+        LOGGER.info("{} beat {}", TAG, name);
+    }
+
+    // ------------------------------------------------------------------ the console
+
+    /** Presses the view selector, as the mouse would, and logs what it named before and after. */
+    private static void selector(Minecraft client) {
+        Optional<Button> key = pageSelector(client);
+        if (key.isEmpty()) {
+            LOGGER.info("{} SELECTOR not found on {}", TAG, client.screen == null ? "none"
+                    : client.screen.getClass().getSimpleName());
+            return;
+        }
+        String before = labelKey(key.get());
+        key.get().onPress();
+        LOGGER.info("{} SELECTOR pressed {} now {}", TAG, before, pageSelector(client).map(BanksTour::labelKey)
+                .orElse("gone"));
+    }
+
+    private static Optional<Button> pageSelector(Minecraft client) {
+        if (client.screen == null) {
+            return Optional.empty();
+        }
+        for (var child : client.screen.children()) {
+            if (child instanceof Button button && button.visible && labelKey(button).startsWith("voidcraft.tactical.page.")) {
+                return Optional.of(button);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static List<Button> keys(Minecraft client, String labelKey) {
+        List<Button> found = new ArrayList<>();
+        if (client.screen != null) {
+            for (var child : client.screen.children()) {
+                if (child instanceof Button button && labelKey.equals(labelKey(button))) {
+                    found.add(button);
+                }
+            }
+        }
+        return found;
+    }
+
+    private static void keyState(Minecraft client, String labelKey) {
+        List<Button> found = keys(client, labelKey);
+        if (found.isEmpty()) {
+            LOGGER.info("{} KEY {} not on screen", TAG, labelKey);
+        }
+        for (Button button : found) {
+            LOGGER.info("{} KEY {} visible={} active={}", TAG, labelKey, button.visible, button.active);
+        }
+    }
+
+    /** How many FIRE keys (a bank's or a mount's) the page shows, and how many are live. */
+    private static void fireKeys(Minecraft client) {
+        int visible = 0;
+        int active = 0;
+        for (Button button : keys(client, "voidcraft.tactical.banks.fire")) {
+            if (button.visible) {
+                visible++;
+                active += button.active ? 1 : 0;
+            }
+        }
+        LOGGER.info("{} FIREKEYS visible={} active={}", TAG, visible, active);
+    }
+
+    /** A key pressed as a mouse would press it: only when it is showing and live. */
+    private static void pressKey(Minecraft client, String labelKey) {
+        for (Button button : keys(client, labelKey)) {
+            if (button.visible && button.active) {
+                button.onPress();
+                LOGGER.info("{} KEY {} pressed", TAG, labelKey);
+                return;
+            }
+            LOGGER.info("{} KEY {} not pressed: visible={} active={}", TAG, labelKey, button.visible, button.active);
+            return;
+        }
+        LOGGER.info("{} KEY {} not on screen", TAG, labelKey);
+    }
+
+    /** The first live FIRE key in the mount list, pressed; the page decides which mount it is. */
+    private static void pressMountKey(Minecraft client) {
+        if (client.screen == null) {
+            LOGGER.info("{} MOUNTKEY no screen", TAG);
+            return;
+        }
+        int left = (client.screen.width - TacticalConsolePanel.WIDTH) / 2;
+        int top = (client.screen.height - TacticalConsolePanel.HEIGHT) / 2;
+        for (int row = 0; row < TacticalBanksPanel.MOUNT_ROWS; row++) {
+            TacticalConsolePanel.Slot slot = TacticalBanksPanel.mountFireSlot(row);
+            for (Button button : keys(client, "voidcraft.tactical.banks.fire")) {
+                if (button.getX() == left + slot.x() && button.getY() == top + slot.y()) {
+                    LOGGER.info("{} MOUNTKEY row={} visible={} active={}", TAG, row, button.visible, button.active);
+                    if (button.visible && button.active) {
+                        button.onPress();
+                        LOGGER.info("{} MOUNTKEY row={} pressed", TAG, row);
+                        return;
+                    }
+                }
+            }
+        }
+        LOGGER.info("{} MOUNTKEY no live mount key", TAG);
+    }
+
+    private static String labelKey(Button button) {
+        return button.getMessage().getContents() instanceof TranslatableContents translatable
+                ? translatable.getKey() : button.getMessage().getString();
+    }
+
+    /** This seat's designation, from its own Science report, logged. */
+    private static Optional<TargetSolutionProjection> target() {
+        Optional<TargetSolutionProjection> solution = ScienceClientState.current().flatMap(ScienceProjection::solution);
+        LOGGER.info("{} TARGET {}", TAG, solution.map(s -> "designated #" + s.contact().value()).orElse("none"));
+        return solution;
+    }
+
+    /** The lock on this seat's designation, from its own Science report, logged. */
+    private static Optional<LockState> lock() {
+        Optional<ScienceProjection> report = ScienceClientState.current();
+        Optional<TargetSolutionProjection> solution = report.flatMap(ScienceProjection::solution);
+        if (solution.isEmpty()) {
+            LOGGER.info("{} LOCK no designation", TAG);
+            return Optional.empty();
+        }
+        for (LockProjection lock : report.get().locks()) {
+            if (lock.contact().equals(solution.get().contact())) {
+                LOGGER.info("{} LOCK #{} state={} cause={} progress={} quality={}", TAG, lock.contact().value(),
+                        lock.state(), lock.cause(), lock.progressPermille(), lock.deliveredQualityPermille());
+                return Optional.of(lock.state());
+            }
+        }
+        LOGGER.info("{} LOCK #{} none yet", TAG, solution.get().contact().value());
+        return Optional.empty();
+    }
+
+    // ------------------------------------------------------------------ hands and eyes
+
+    private static void place(Minecraft client, Array array) {
+        int[] cell = array.cell();
+        LOGGER.info("{} EXPECT array {} block={} facing={} cell=({},{},{})", TAG, array.name(), array.block(),
+                array.facing(), originX + cell[0], originY + cell[1], originZ + cell[2]);
+        command(client, String.format(Locale.ROOT, "setblock %d %d %d %s[facing=%s]", originX + cell[0],
+                originY + cell[1], originZ + cell[2], array.block(), array.facing()));
+    }
+
+    private static void stand(Minecraft client, double[] feet, double[] target) {
+        Optional<Vector3d> from = shipWorld(client, feet[0], feet[1], feet[2]);
+        Optional<Vector3d> to = shipWorld(client, target[0], target[1], target[2]);
+        if (from.isEmpty() || to.isEmpty()) {
+            LOGGER.warn("{} no transform for the Endeavour", TAG);
+            return;
+        }
+        Vector3d at = from.get();
+        Vector3d look = to.get();
+        double dx = look.x - at.x;
+        double dy = look.y - (at.y + 1.62);
+        double dz = look.z - at.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", at.x, at.y, at.z, yaw, pitch));
+    }
+
+    private static void use(Minecraft client, int[] cell, Direction face) {
+        BlockPos pos = new BlockPos(originX + cell[0], originY + cell[1], originZ + cell[2]);
+        Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+        InteractionResult result = client.gameMode.useItemOn(
+                client.player, InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, pos, false));
+        client.player.swing(InteractionHand.MAIN_HAND);
+        LOGGER.info("{} use {} -> {} screen={}", TAG, pos, result,
+                client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+    }
+
+    /** One button id, exactly as the key that owns it sends it. */
+    private static void press(Minecraft client, int id) {
+        if (client.player.containerMenu == null) {
+            return;
+        }
+        client.gameMode.handleInventoryButtonClick(client.player.containerMenu.containerId, id);
+        LOGGER.info("{} press {} on {}", TAG, id, client.player.containerMenu.getClass().getSimpleName());
+    }
+
+    private static Optional<Vector3d> shipWorld(Minecraft client, double x, double y, double z) {
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, endeavourId);
+        return transform.map(matrix -> matrix.transformPosition(
+                new Vector3d(originX + x, originY + y, originZ + z)));
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+            LOGGER.info("{} command /{}", TAG, command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shots++;
+        LOGGER.info("{} shot {}", TAG, name);
+    }
+}

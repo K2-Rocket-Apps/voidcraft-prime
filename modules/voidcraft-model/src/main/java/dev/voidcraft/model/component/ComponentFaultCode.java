@@ -73,7 +73,16 @@ public enum ComponentFaultCode {
      * <p>Produced by {@code ComponentCommands} for register, update, relocate, and remove. The
      * registry itself is not reached.
      */
-    UNAUTHORIZED_ORIGIN(FaultClass.DEGRADED);
+    UNAUTHORIZED_ORIGIN(FaultClass.DEGRADED),
+
+    /**
+     * The type exists, but not in the requested {@link ComponentGrade} (Issue #271).
+     *
+     * <p>Produced by {@code register} and {@code restore} when the grade is not in the type
+     * descriptor's {@code supportedGrades()} — a light spinal mount, say, or a capital conduit.
+     * The registry refuses rather than quietly storing a class no system has tuning for.
+     */
+    UNSUPPORTED_GRADE(FaultClass.DEGRADED);
 
     private final FaultClass faultClass;
 

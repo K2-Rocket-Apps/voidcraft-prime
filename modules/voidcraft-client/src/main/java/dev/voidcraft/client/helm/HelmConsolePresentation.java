@@ -2,7 +2,11 @@ package dev.voidcraft.client.helm;
 
 import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.client.bridge.ConsoleText;
+import dev.voidcraft.contract.bridge.TowState;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
+import dev.voidcraft.model.helm.AutopilotMode;
+import dev.voidcraft.model.helm.AutopilotRelease;
+import dev.voidcraft.model.helm.AutopilotStatus;
 import dev.voidcraft.model.helm.HelmStatus;
 import dev.voidcraft.model.propulsion.ActuatorExclusionSummary;
 import dev.voidcraft.model.propulsion.PropulsionFaultCode;
@@ -112,6 +116,44 @@ public final class HelmConsolePresentation {
             boolean hoverArmed,
             Optional<ControlLeaseProjection> control,
             int shipAlertOrdinal) {
+        return viewOf(present, status, tokenHeld, velocityXMetresPerSecond, velocityYMetresPerSecond,
+                velocityZMetresPerSecond, attitude, allocatorFault, requestedXNewtons, requestedYNewtons,
+                requestedZNewtons, achievedPermille, exclusions, feasibleCount, excludedCount, degradedCount,
+                dampingArmed, headingHoldArmed, velocityMatchArmed, hoverArmed, control, shipAlertOrdinal,
+                HelmNavReadings.NONE);
+    }
+
+    /**
+     * The same, with Issue #283's throttle, altitude, autopilot, keypad and navigation target.
+     *
+     * @param nav the Issue #283 readings
+     * @return the view
+     */
+    public static HelmConsoleView viewOf(
+            boolean present,
+            HelmStatus status,
+            boolean tokenHeld,
+            double velocityXMetresPerSecond,
+            double velocityYMetresPerSecond,
+            double velocityZMetresPerSecond,
+            Optional<ShipAttitude> attitude,
+            Optional<PropulsionFaultCode> allocatorFault,
+            double requestedXNewtons,
+            double requestedYNewtons,
+            double requestedZNewtons,
+            int achievedPermille,
+            ActuatorExclusionSummary exclusions,
+            int feasibleCount,
+            int excludedCount,
+            int degradedCount,
+            boolean dampingArmed,
+            boolean headingHoldArmed,
+            boolean velocityMatchArmed,
+            boolean hoverArmed,
+            Optional<ControlLeaseProjection> control,
+            int shipAlertOrdinal,
+            HelmNavReadings nav) {
+        Objects.requireNonNull(nav, "nav");
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(attitude, "attitude");
         Objects.requireNonNull(allocatorFault, "allocatorFault");
@@ -146,7 +188,269 @@ public final class HelmConsolePresentation {
                 hoverArmed,
                 control,
                 alertText(shipAlertOrdinal),
-                clampAlert(shipAlertOrdinal));
+                clampAlert(shipAlertOrdinal),
+                newtonsText(requested),
+                navViewOf(nav));
+    }
+
+    /**
+     * A force with an SI prefix and three significant figures: {@code 840 N}, {@code 8.40 kN},
+     * {@code 25.4 MN}. The owner's report read {@code Thrust 25410221 N Up}, which nobody can read at
+     * a glance (Issue #283).
+     *
+     * @param newtons a magnitude, non-negative
+     * @return the text
+     */
+    public static ConsoleText newtonsText(double newtons) {
+        double magnitude = Double.isFinite(newtons) ? Math.abs(newtons) : 0.0;
+        if (magnitude < 1_000.0) {
+            return ConsoleText.of("voidcraft.unit.newtons", Math.round(magnitude));
+        }
+        if (magnitude < 999_500.0) {
+            return ConsoleText.of("voidcraft.unit.kilonewtons", significant(magnitude / 1.0e3));
+        }
+        if (magnitude < 999_500_000.0) {
+            return ConsoleText.of("voidcraft.unit.meganewtons", significant(magnitude / 1.0e6));
+        }
+        return ConsoleText.of("voidcraft.unit.giganewtons", significant(magnitude / 1.0e9));
+    }
+
+    /**
+     * A distance in metres below a kilometre, in kilometres above it.
+     *
+     * @param metres the distance
+     * @return the text
+     */
+    static ConsoleText distanceText(double metres) {
+        double magnitude = Math.abs(metres);
+        if (magnitude < 1_000.0) {
+            return ConsoleText.of("voidcraft.unit.metres", tenths(magnitude));
+        }
+        return ConsoleText.of("voidcraft.unit.kilometres", Math.round(magnitude / 10.0) / 100.0);
+    }
+
+    /**
+     * Three significant figures of a value in {@code [1, 1000)}, as a number the lang key's
+     * {@code %s} prints plainly.
+     */
+    private static Number significant(double value) {
+        if (value < 10.0) {
+            return Math.round(value * 100.0) / 100.0;
+        }
+        if (value < 100.0) {
+            return Math.round(value * 10.0) / 10.0;
+        }
+        return Math.round(value);
+    }
+
+    private static double tenths(double value) {
+        return Math.round(value * 10.0) / 10.0;
+    }
+
+    /**
+     * A signed reading, with its sign spelled rather than left to a bare minus.
+     *
+     * @param value the value, rounded to tenths
+     * @return {@code +1.2}, {@code -0.4} or {@code 0.0}
+     */
+    static ConsoleText signedTenths(double value) {
+        double rounded = tenths(value);
+        if (rounded > 0.0) {
+            return ConsoleText.of("voidcraft.helm.signed.positive", rounded);
+        }
+        if (rounded < 0.0) {
+            return ConsoleText.of("voidcraft.helm.signed.negative", -rounded);
+        }
+        return ConsoleText.of("voidcraft.helm.signed.zero", 0.0);
+    }
+
+    /**
+     * Issue #283's readouts: throttle, altitude, autopilot, keypad and the seat's navigation target;
+     * and Issue #276's tow row.
+     *
+     * @param nav the readings
+     * @return the view
+     */
+    public static HelmNavView navViewOf(HelmNavReadings nav) {
+        Objects.requireNonNull(nav, "nav");
+        HelmNavReadings.Autopilot autopilot = nav.autopilot();
+        boolean engaged = autopilot.mode() != AutopilotMode.OFF;
+        ConsoleText autopilotText = engaged
+                ? ConsoleText.of("voidcraft.helm.autopilot.line",
+                        modeText(autopilot.mode()), statusText(autopilot.status()))
+                : autopilot.lastRelease()
+                        .map(release -> ConsoleText.of("voidcraft.helm.autopilot.released", releaseText(release)))
+                        .orElseGet(() -> modeText(AutopilotMode.OFF));
+        ConsoleText destination = engaged && autopilot.destination().isPresent()
+                ? ConsoleText.of("voidcraft.helm.destination_line",
+                        autopilot.destination().get().x(), autopilot.destination().get().y(),
+                        autopilot.destination().get().z())
+                : ConsoleText.of("voidcraft.helm.direction.none");
+        ConsoleText route = engaged && autopilot.distanceMetres().isPresent()
+                ? ConsoleText.of("voidcraft.helm.route_line",
+                        distanceText(autopilot.distanceMetres().getAsDouble()),
+                        autopilot.bearingDegrees().isPresent()
+                                ? ConsoleText.of("voidcraft.helm.bearing", autopilot.bearingDegrees().getAsInt())
+                                : ConsoleText.of("voidcraft.helm.direction.none"),
+                        etaText(autopilot))
+                : ConsoleText.of("voidcraft.helm.direction.none");
+        ConsoleText target;
+        ConsoleState targetState;
+        if (nav.navTarget().isEmpty()) {
+            target = ConsoleText.of("voidcraft.helm.target.none");
+            targetState = ConsoleState.NORMAL;
+        } else if (nav.navTarget().get().resolved()) {
+            target = ConsoleText.of("voidcraft.helm.target_line", nav.navTarget().get().contactToken(),
+                    distanceText(nav.navTarget().get().rangeMetres()));
+            targetState = ConsoleState.SELECTED;
+        } else {
+            target = ConsoleText.of("voidcraft.helm.target_lost", nav.navTarget().get().contactToken());
+            targetState = ConsoleState.WARNING;
+        }
+        return new HelmNavView(
+                ConsoleText.of("voidcraft.console.permille_percent", nav.throttlePermille() / 10),
+                nav.throttlePermille(),
+                ConsoleText.of("voidcraft.helm.altitude_line", tenths(nav.altitudeMetres()),
+                        signedTenths(nav.verticalSpeedMetresPerSecond())),
+                autopilotText,
+                autopilotState(autopilot),
+                destination,
+                route,
+                target,
+                targetState,
+                List.of(keypadLine(nav.keypad(), 0), keypadLine(nav.keypad(), 1), keypadLine(nav.keypad(), 2)),
+                nav.keypad().selected(),
+                towText(nav.tow()),
+                towState(nav.tow()));
+    }
+
+    /**
+     * Issue #276's tow row: TOWING, HELD, both, or a dash — the words and nothing else, since the
+     * readout names neither the other hull nor the beam.
+     *
+     * @param tow the hull's tow state
+     * @return the line's value
+     */
+    static ConsoleText towText(TowState tow) {
+        return ConsoleText.of(switch (tow) {
+            case NONE -> "voidcraft.helm.direction.none";
+            case TOWING -> "voidcraft.helm.tow.towing";
+            case HELD -> "voidcraft.helm.tow.held";
+            case TOWING_AND_HELD -> "voidcraft.helm.tow.towing_and_held";
+        });
+    }
+
+    /**
+     * How the tow row reads: a tow the Helm is flying is selected, and being held by another hull is a
+     * warning, since it fights every command she flies.
+     *
+     * @param tow the hull's tow state
+     * @return the line's state
+     */
+    static ConsoleState towState(TowState tow) {
+        if (tow.held()) {
+            return ConsoleState.WARNING;
+        }
+        return tow.towing() ? ConsoleState.SELECTED : ConsoleState.NORMAL;
+    }
+
+    private static ConsoleText etaText(HelmNavReadings.Autopilot autopilot) {
+        if (autopilot.etaSeconds().isEmpty()) {
+            return ConsoleText.of("voidcraft.helm.direction.none");
+        }
+        int seconds = autopilot.etaSeconds().getAsInt();
+        if (seconds < 100) {
+            return ConsoleText.of("voidcraft.helm.eta.seconds", seconds);
+        }
+        if (seconds < 100 * 60) {
+            return ConsoleText.of("voidcraft.helm.eta.minutes", (seconds + 59) / 60);
+        }
+        return ConsoleText.of("voidcraft.helm.eta.hours", (seconds + 3599) / 3600);
+    }
+
+    private static ConsoleText keypadLine(HelmNavReadings.Keypad keypad, int axis) {
+        HelmNavReadings.Axis entry = keypad.axes().get(axis);
+        ConsoleText value;
+        if (entry.entered()) {
+            value = entry.negative()
+                    ? ConsoleText.of("voidcraft.helm.keypad.value.negative", entry.magnitude())
+                    : ConsoleText.of("voidcraft.helm.keypad.value.positive", entry.magnitude());
+        } else {
+            value = ConsoleText.of(
+                    entry.negative() ? "voidcraft.helm.keypad.minus_only" : "voidcraft.helm.direction.none");
+        }
+        return ConsoleText.of(
+                keypad.selected() == axis ? "voidcraft.helm.keypad.line.selected" : "voidcraft.helm.keypad.line",
+                axisText(axis), value);
+    }
+
+    private static ConsoleText axisText(int axis) {
+        return ConsoleText.of(switch (axis) {
+            case 0 -> "voidcraft.helm.keypad.x";
+            case 1 -> "voidcraft.helm.keypad.y";
+            default -> "voidcraft.helm.keypad.z";
+        });
+    }
+
+    /**
+     * The autopilot's mode in words.
+     *
+     * @param mode the mode
+     * @return the key, exhaustive over every {@link AutopilotMode}
+     */
+    static ConsoleText modeText(AutopilotMode mode) {
+        return ConsoleText.of(switch (mode) {
+            case OFF -> "voidcraft.helm.autopilot.mode.off";
+            case HOLD -> "voidcraft.helm.autopilot.mode.hold";
+            case GOTO -> "voidcraft.helm.autopilot.mode.goto";
+            case APPROACH -> "voidcraft.helm.autopilot.mode.approach";
+            case FOLLOW -> "voidcraft.helm.autopilot.mode.follow";
+            case CRUISE -> "voidcraft.helm.autopilot.mode.cruise";
+            case ORBIT -> "voidcraft.helm.autopilot.mode.orbit";
+        });
+    }
+
+    /**
+     * The autopilot's status in words.
+     *
+     * @param status the status
+     * @return the key, exhaustive over every {@link AutopilotStatus}
+     */
+    static ConsoleText statusText(AutopilotStatus status) {
+        return ConsoleText.of(switch (status) {
+            case OFF -> "voidcraft.helm.autopilot.status.off";
+            case HOLDING -> "voidcraft.helm.autopilot.status.holding";
+            case EN_ROUTE -> "voidcraft.helm.autopilot.status.en_route";
+            case ARRIVED -> "voidcraft.helm.autopilot.status.arrived";
+            case TRACKING -> "voidcraft.helm.autopilot.status.tracking";
+            case TARGET_LOST -> "voidcraft.helm.autopilot.status.target_lost";
+            case NO_THRUST -> "voidcraft.helm.autopilot.status.no_thrust";
+        });
+    }
+
+    /**
+     * Why the autopilot let go, in words.
+     *
+     * @param release the reason
+     * @return the key, exhaustive over every {@link AutopilotRelease}
+     */
+    static ConsoleText releaseText(AutopilotRelease release) {
+        return ConsoleText.of(switch (release) {
+            case COMMANDED_OFF -> "voidcraft.helm.autopilot.release.commanded_off";
+            case MANUAL_INPUT -> "voidcraft.helm.autopilot.release.manual_input";
+            case ALL_STOP -> "voidcraft.helm.autopilot.release.all_stop";
+            case EMERGENCY_STOP -> "voidcraft.helm.autopilot.release.emergency_stop";
+            case CONTROL_LOST -> "voidcraft.helm.autopilot.release.control_lost";
+            case SHIP_UNLOADED -> "voidcraft.helm.autopilot.release.ship_unloaded";
+        });
+    }
+
+    private static ConsoleState autopilotState(HelmNavReadings.Autopilot autopilot) {
+        return switch (autopilot.status()) {
+            case OFF -> ConsoleState.NORMAL;
+            case TARGET_LOST, NO_THRUST -> ConsoleState.WARNING;
+            default -> ConsoleState.SELECTED;
+        };
     }
 
     /**

@@ -58,16 +58,26 @@ final class FakeScenarioStage implements ScenarioStage {
     }
     private final Set<Long> operatorForced = new HashSet<>();
     private final Set<Long> unloaded = new HashSet<>();
+    /** Unloaded chunks forced in the background, and how many more looks each needs before it reads as loaded. */
+    private final Map<Long, Integer> loading = new HashMap<>();
+    private int backgroundLooks;
+    private int forcedInBackground;
     private final Map<BlockRegion, String> occupants = new LinkedHashMap<>();
     private final Set<UUID> offline = new HashSet<>();
     private final Set<ShipKey> undeletable = new HashSet<>();
     private boolean ceiling;
+    private int buildTop = 320;
     private int nextPlate;
     int deleted;
 
     /** Something a heightmap cannot see — an entity, a parked ship — standing in a region. */
     void occupy(BlockRegion region, String what) {
         occupants.put(region, what);
+    }
+
+    /** Whatever {@link #occupy} put in a region walks off. */
+    void vacate(BlockRegion region) {
+        occupants.remove(region);
     }
 
     /** A chunk the operator force-loaded before the scenario; a release must leave it forced. */
@@ -82,8 +92,46 @@ final class FakeScenarioStage implements ScenarioStage {
         unloaded.add(pack(chunkX, chunkZ));
     }
 
+    /**
+     * An unloaded chunk forced in the background reads as loaded only after this many looks at it, as the world's
+     * chunk system takes ticks to load one ({@link #forceLoadInBackground}).
+     */
+    void loadsInBackgroundAfter(int looks) {
+        backgroundLooks = looks;
+    }
+
+    /** @return how many chunks were forced in the background */
+    int forcedInBackground() {
+        return forcedInBackground;
+    }
+
     void roofed(boolean roofed) {
         this.ceiling = roofed;
+    }
+
+    private final Set<ShipKey> heldStill = new HashSet<>();
+
+    /** @return the ships the run holds still now */
+    Set<ShipKey> heldStill() {
+        return Set.copyOf(heldStill);
+    }
+
+    @Override
+    public boolean holdStill(ShipKey ship, boolean still) {
+        if (!ships.contains(ship)) {
+            return false;
+        }
+        if (still) {
+            heldStill.add(ship);
+        } else {
+            heldStill.remove(ship);
+        }
+        return true;
+    }
+
+    /** Moves the build limit (exclusive), as a ship standing far higher than she was built would see it. */
+    void buildTop(int maxY) {
+        this.buildTop = maxY;
     }
 
     void goOffline(UUID player) {
@@ -124,7 +172,7 @@ final class FakeScenarioStage implements ScenarioStage {
 
     @Override
     public Optional<BuildLimits> buildLimits(DimensionKey dimension) {
-        return Optional.of(new BuildLimits(-64, 320, ceiling));
+        return Optional.of(new BuildLimits(-64, buildTop, ceiling));
     }
 
     @Override
@@ -133,6 +181,11 @@ final class FakeScenarioStage implements ScenarioStage {
             for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
                 long packed = pack(cx, cz);
                 if (unloaded.contains(packed) && !forced.containsKey(packed)) {
+                    return false;
+                }
+                Integer looks = loading.get(packed);
+                if (looks != null && looks > 0) {
+                    loading.put(packed, looks - 1);
                     return false;
                 }
             }
@@ -169,6 +222,12 @@ final class FakeScenarioStage implements ScenarioStage {
     }
 
     @Override
+    public Optional<String> occupant(DimensionKey dimension, BlockRegion region, Optional<UUID> except) {
+        // The fake has no ships to find here either: occupants are exactly what a test put down.
+        return obstruction(dimension, region, except);
+    }
+
+    @Override
     public boolean touchesShipyard(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
         return false;
     }
@@ -191,6 +250,18 @@ final class FakeScenarioStage implements ScenarioStage {
             }
         }
         return new ForcedChunks(dimension, chunks);
+    }
+
+    @Override
+    public ForcedChunks forceLoadInBackground(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        ForcedChunks chunks = forceLoad(dimension, minX, minZ, maxX, maxZ);
+        forcedInBackground += chunks.chunks().size();
+        for (long chunk : chunks.chunks()) {
+            if (unloaded.contains(chunk)) {
+                loading.put(chunk, backgroundLooks);
+            }
+        }
+        return chunks;
     }
 
     @Override
@@ -251,7 +322,9 @@ final class FakeScenarioStage implements ScenarioStage {
         }
         ShipFrame frame = new ShipFrame(FakeShipWorld.OVERWORLD, centre.centreInModel(),
                 new WorldPoint(centreX + 0.5, centreY + 0.5, centreZ + 0.5), Rotation.IDENTITY, 1.0);
-        BlockRegion claim = BlockRegion.between(centre.offset(-64, -128, -64), centre.offset(63, 191, 63));
+        // Room for a capital hull either side of the plate, as a real shipyard claim (4096 blocks
+        // square, full height) has; plates are 4096 apart, so neighbouring claims never overlap.
+        BlockRegion claim = BlockRegion.between(centre.offset(-1_024, -128, -1_024), centre.offset(1_023, 383, 1_023));
         ShipKey ship = world.addShip(frame, new MassProperties(49 * 500.0, new ModelPoint(
                 centre.x() + 0.5, centre.y() + 0.5, centre.z() + 0.5)), plate, claim);
         world.suspend(ship);

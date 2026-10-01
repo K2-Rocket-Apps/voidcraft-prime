@@ -30,7 +30,29 @@
 #     second run is therefore fought at 1.0. The wall-clock seconds from the player's command to
 #     each outcome are recorded as DURATION_1 and DURATION_2.
 #
-# Usage: scripts/combat-scenarios-live.sh <dogfight|ambush|damage-control> [--stop-restart]
+# SERVER PROPERTIES
+#
+#   * COMBAT_SCENARIOS_SERVER_ARGS is appended, word by word, to the `./gradlew runServer` line after
+#     -Dvoidcraft.devCommands=true, for a rerun that needs more said about what the server decided —
+#     COMBAT_SCENARIOS_SERVER_ARGS=-Dvoidcraft.bridgeDiagnostics=true raises every station command the
+#     pipeline refuses at stages 5 to 10 (StationCommandDiagnostics; an APPLIED command is not logged)
+#     and the console binding lines to INFO in server.log. A scenario step that times out waiting on a
+#     press names that press's drain answer itself, flag or no flag. Empty by default, so a run is
+#     unchanged. A -D on the Gradle line reaches the game JVM only when gradle/runtime-checks.gradle
+#     forwards that property by name (voidcraft.devCommands, voidcraft.bridgeDiagnostics,
+#     voidcraft.scenario.buildMutationsPerTick, voidcraft.runJfr, voidcraft.runHeap); anything else
+#     lands on the Gradle JVM and does nothing. What was passed is recorded as SERVER_ARGS in
+#     state.txt.
+#
+# TOW (issue #278, ADR-0072)
+#
+#   * `tow` is the tractor beam scenario. Valkyrien Skies moves hulls only with a player connected,
+#     which is why its motion is proven here and not by the headless smoke: beyond COMPLETED, the
+#     checks below require the beats that are measured from the hulls' own frames — the Tug came to
+#     rest after a burn it flew with the Drone held, the Drone followed it, and the push carried the
+#     Drone out until the beam let go — and the video records the same.
+#
+# Usage: scripts/combat-scenarios-live.sh <dogfight|ambush|damage-control|tow> [--stop-restart]
 # Needs: JDK 17, Xvfb, ffmpeg.
 # Exit:  0 when the scenario COMPLETED (and, with --stop-restart, the second run from the same
 #        server COMPLETED too); 1 otherwise. What each stop left behind is in the server log: the
@@ -39,6 +61,12 @@
 set -euo pipefail
 
 scenario="${1:?usage: $0 <scenario> [--stop-restart]}"
+# ADR-0074: sandbox and fleet ask a player which ship to command; name the Endeavour so the run is
+# the same one it always was, instead of stopping at the picker.
+start_args="${scenario}"
+case "${scenario}" in
+    sandbox|fleet) start_args="${scenario} ship endeavour" ;;
+esac
 stop_restart="${2:-}"
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${repository_root}"
@@ -56,6 +84,8 @@ display_number="${COMBAT_SCENARIOS_DISPLAY:-:98}"
 player="Watcher"
 timeout_seconds="${COMBAT_SCENARIOS_TIMEOUT:-1800}"
 timescale="${COMBAT_SCENARIOS_TIMESCALE:-}"
+# Split on whitespace into an array, so each property is one argument and an empty value is none.
+read -r -a server_args <<< "${COMBAT_SCENARIOS_SERVER_ARGS:-}"
 title="$(printf '%s' "${scenario}" | tr 'a-z-' 'A-Z_')"
 [ "${scenario}" = "damage-control" ] && title="DAMAGE CONTROL"
 
@@ -106,7 +136,14 @@ fi
 # The server and client load classes lazily from build/classes. Another Gradle build recompiling
 # them mid-run hands the server a mix of old and new classes: a stale scenario catalog, then a
 # NoClassDefFoundError on the first start, which a player's command reports as nothing at all.
-if pgrep -f 'org.gradle.wrapper.GradleWrapperMain|GradleDaemon' > /dev/null; then
+# Only a build in this checkout can do that; one in another worktree compiles into its own build/.
+gradle_here=""
+for pid in $(pgrep -f 'org.gradle.wrapper.GradleWrapperMain|GradleDaemon'); do
+    if [ "$(readlink -f "/proc/${pid}/cwd" 2>/dev/null)" = "$(pwd -P)" ]; then
+        gradle_here="${pid}"
+    fi
+done
+if [ -n "${gradle_here}" ]; then
     echo "a Gradle build or daemon is running; it could recompile classes under the live server. Wait for it, then ./gradlew --stop." >&2
     trap - EXIT
     exit 2
@@ -250,7 +287,7 @@ drive() {
     # THE command. Everything after this line only reads.
     local began outcome
     began="$(date +%s)"
-    witness command "voidcraftdev scenario ${scenario}" || { echo stop; return 0; }
+    witness command "voidcraftdev scenario ${start_args}" || { echo stop; return 0; }
     outcome="$(await_outcome 0 0)"
     remember OUTCOME_1 "${outcome}"
     remember DURATION_1 "$(( $(date +%s) - began ))"
@@ -272,7 +309,7 @@ drive() {
         sleep 4
         witness report AFTER-STOP
         began="$(date +%s)"
-        witness command "voidcraftdev scenario ${scenario}" || { echo stop; return 0; }
+        witness command "voidcraftdev scenario ${start_args}" || { echo stop; return 0; }
         outcome="$(await_outcome "$(count_server "\[${title}\] COMPLETED")" "$(count_server "\[${title}\] FAILED")")"
         remember OUTCOME_2 "${outcome}"
         remember DURATION_2 "$(( $(date +%s) - began ))"
@@ -292,9 +329,11 @@ drive() {
 }
 
 echo "==> dedicated server + client: one command, then hands off"
+remember SERVER_ARGS "${server_args[*]+${server_args[*]}}"
 started_server=1
 set +e
 drive | ./gradlew runServer --no-daemon --console=plain -Dvoidcraft.devCommands=true \
+    ${server_args[@]+"${server_args[@]}"} \
     2>&1 | tee -a "${server_log}" > /dev/null &
 wait $!
 set -e
@@ -318,6 +357,18 @@ first="$(grep -E '^OUTCOME_1=' "${state_file}" | cut -d= -f2 || true)"
 echo "==> checks"
 check "the scenario COMPLETED from the player's one command" '[ "${first}" = "COMPLETED" ]'
 check "the witness acknowledged every command it was given" '! grep -q "^WITNESS_LOST=" "${state_file}"'
+if [ "${scenario}" = "tow" ]; then
+    check "the port beam was refused by the Bastion's raised face" \
+        '[ "$(count_server "\[TOW\] Tug: port beam REFUSED TARGET_SHIELDED")" -ge 1 ]'
+    check "the running Corvette tore the forward beam off" \
+        '[ "$(count_server "\[TOW\] Tug: forward beam BROKE OVERSTRAINED")" -ge 1 ]'
+    check "the Tug flew a Helm burn with the Drone held and came to rest" \
+        '[ "$(count_server "\[TOW\] Tug: at rest after the burn")" -ge 1 ]'
+    check "the Drone moved with the Tug under tow" \
+        '[ "$(count_server "\[TOW\] Tug: Drone followed under tow")" -ge 1 ]'
+    check "the push carried the Drone out until the beam let go" \
+        '[ "$(count_server "\[TOW\] Tug: stern beam LET GO PUSHED_CLEAR")" -ge 1 ]'
+fi
 if [ -n "${timescale}" ] && [ "${timescale}" != "1" ] && [ "${timescale}" != "1.0" ]; then
     check "the console slowed the simulation before the command" \
         '[ "$(count_server "Voidcraft simulation timescale: [0-9.]+x \(was 1\.0x\)")" -ge 1 ]'

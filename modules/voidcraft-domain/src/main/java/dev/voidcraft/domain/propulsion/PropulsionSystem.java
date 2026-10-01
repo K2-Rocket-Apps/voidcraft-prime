@@ -3,6 +3,7 @@ package dev.voidcraft.domain.propulsion;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.component.ComponentListener;
 import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.power.PowerDistributionLookup;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
 import dev.voidcraft.domain.ship.ShipPhysicsPort;
@@ -16,6 +17,7 @@ import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.model.physics.ActuatorGeneration;
 import dev.voidcraft.model.physics.Wrench;
+import dev.voidcraft.model.power.PowerFamily;
 import dev.voidcraft.model.propulsion.AccelerationRequest;
 import dev.voidcraft.model.propulsion.ActuatorClass;
 import dev.voidcraft.model.propulsion.ActuatorDescriptor;
@@ -98,6 +100,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     public static final double DEMAND_COMMIT_EPSILON = 1e-3;
 
     private final ComponentRegistry components;
+    private PowerDistributionLookup distribution = PowerDistributionLookup.BALANCED;
     private final Optional<BoundedCausalJournal> journal;
     private final Map<ShipKey, ShipHandle> liveHandles = new LinkedHashMap<>();
     private final Map<ShipKey, BoundView> views = new LinkedHashMap<>();
@@ -109,8 +112,10 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     private final Map<ShipKey, PropulsionFault> lastSolveFaults = new LinkedHashMap<>();
     private final Map<ShipKey, Long> frameVersions = new LinkedHashMap<>();
     private final Map<ShipKey, ActuatorFrame> publishedFrames = new LinkedHashMap<>();
+    private final Map<ShipKey, Wrench> publishedExternal = new LinkedHashMap<>();
     private final Map<ShipKey, Long> journalSequences = new LinkedHashMap<>();
     private final Map<ShipKey, JournalKey> lastJournaled = new LinkedHashMap<>();
+    private ExternalWrenchSource external = ExternalWrenchSource.NONE;
 
     /**
      * @param components the live registry actuators are discovered from
@@ -126,6 +131,34 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     public PropulsionSystem(ComponentRegistry components, Optional<BoundedCausalJournal> journal) {
         this.components = Objects.requireNonNull(components, "components");
         this.journal = Objects.requireNonNull(journal, "journal");
+    }
+
+    /**
+     * Installs the source of wrenches the ship's own actuators do not produce — the tractor beam's
+     * spring (ADR-0072) — which {@link #publish} composes into the one actuator frame. A composition
+     * root installs it once, before the first tick; the default is {@link ExternalWrenchSource#NONE}.
+     *
+     * @param source the external wrench source
+     */
+    public void useExternalWrenches(ExternalWrenchSource source) {
+        this.external = Objects.requireNonNull(source, "source");
+    }
+
+    /**
+     * Reads each ship's power distribution from her Helm (task #35, ADR-0098): above a balanced engine share, her
+     * actuators' rated thrust is raised by the engines' factor. Below it nothing here changes; the Helm scales her
+     * stick instead, so weight support is never starved. A composition root installs it once, before the first
+     * tick; without it every ship is balanced.
+     *
+     * @param lookup where the distribution is kept
+     */
+    public void useDistribution(PowerDistributionLookup lookup) {
+        this.distribution = Objects.requireNonNull(lookup, "lookup");
+    }
+
+    /** The multiplier on a ship's rated thrust: her engines' factor above balanced, else exactly 1. */
+    private double thrustBoost(ShipKey key) {
+        return Math.max(1.0, distribution.distributionOf(key).factor(PowerFamily.ENGINES));
     }
 
     /**
@@ -326,7 +359,14 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     }
 
     /**
-     * Publishes exactly one actuator frame per active ship: this tick's achieved wrench, or zero.
+     * Publishes exactly one actuator frame per active ship: this tick's achieved wrench plus this
+     * tick's external wrench, each or both zero when it is not fresh.
+     *
+     * <p>The two halves are checked for freshness independently and the same way: a propulsion
+     * solution stamped with another tick or incarnation contributes nothing, and so does an external
+     * wrench ({@link ExternalWrenchSource.ExternalWrench#freshFor}). A ship being towed with no
+     * actuators of its own therefore publishes the tow and nothing else, and a tow whose source
+     * stopped solving publishes nothing.
      *
      * @param port the physics port
      * @param directory the active set
@@ -343,7 +383,17 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
             boolean fresh = solution != null
                     && solution.tick().equals(tick)
                     && solution.ship().equals(ship);
-            Wrench wrench = fresh ? solution.allocation().achieved() : Wrench.ZERO;
+            Wrench achieved = fresh ? solution.allocation().achieved() : Wrench.ZERO;
+            Wrench externalWrench = external.externalWrench(ship, tick)
+                    .filter(stamped -> stamped.freshFor(ship, tick))
+                    .map(ExternalWrenchSource.ExternalWrench::wrench)
+                    .orElse(Wrench.ZERO);
+            if (externalWrench.equals(Wrench.ZERO)) {
+                publishedExternal.remove(key);
+            } else {
+                publishedExternal.put(key, externalWrench);
+            }
+            Wrench wrench = achieved.plus(externalWrench);
             ActuatorGeneration generation = fresh
                     ? solution.generation()
                     : generations.getOrDefault(key, ActuatorGeneration.INITIAL);
@@ -368,6 +418,18 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     public Optional<ActuatorFrame> lastPublishedFrame(ShipKey ship) {
         Objects.requireNonNull(ship, "ship");
         return Optional.ofNullable(publishedFrames.get(ship));
+    }
+
+    /**
+     * The external part of the last frame P10 published for a ship: what {@code inspect flight}
+     * prints as line 4b, between the achieved wrench (4) and the published frame (5).
+     *
+     * @param ship the ship
+     * @return the fresh external wrench folded into the last frame, empty when there was none
+     */
+    public Optional<Wrench> lastPublishedExternal(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        return Optional.ofNullable(publishedExternal.get(ship));
     }
 
     /**
@@ -467,6 +529,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
             lastSolveFaults.remove(key);
             frameVersions.remove(key);
             publishedFrames.remove(key);
+            publishedExternal.remove(key);
             journalSequences.remove(key);
             lastJournaled.remove(key);
         }
@@ -510,17 +573,23 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
 
     private List<ActuatorSample> samplesOf(ShipKey key) {
         CachedSamples cached = sampleCache.get(key);
+        double boost = thrustBoost(key);
+        if (cached != null && cached.boost() != boost) {
+            // The Helm moved her engines' share: her actuators' capability changed, as a component's would.
+            markDirty(key);
+        }
         if (cached != null && !dirtySets.contains(key)) {
             return cached.samples();
         }
         List<ActuatorSample> samples = readOnlySamplesOf(key);
-        sampleCache.put(key, new CachedSamples(samples));
+        sampleCache.put(key, new CachedSamples(samples, boost));
         dirtySets.remove(key);
         return samples;
     }
 
     /** A fresh committed actuator snapshot without touching solve caches or generations. */
     public List<ActuatorSample> readOnlySamplesOf(ShipKey key) {
+        double boost = thrustBoost(key);
         List<ComponentRecord> records =
                 components.byCapability(key, ThrusterTypes.PROPULSION_ACTUATOR);
         List<ActuatorSample> samples = new ArrayList<>(records.size());
@@ -537,7 +606,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
                             classOf(extension),
                             record.placement().modelCentre(),
                             record.placement().forward(),
-                            extension.maxThrustNewtons(),
+                            boost == 1.0 ? extension.maxThrustNewtons() : extension.maxThrustNewtons() * boost,
                             extension.alignment()),
                     record.operatingState(),
                     healthFractionOf(record),
@@ -635,7 +704,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         };
     }
 
-    private record CachedSamples(List<ActuatorSample> samples) {
+    private record CachedSamples(List<ActuatorSample> samples, double boost) {
     }
 
     private record BoundView(ShipHandle handle, ShipKinematics kinematics) {

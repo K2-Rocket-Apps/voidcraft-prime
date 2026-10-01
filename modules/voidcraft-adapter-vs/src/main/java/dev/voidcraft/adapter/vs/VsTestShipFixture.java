@@ -590,6 +590,30 @@ public final class VsTestShipFixture {
     }
 
     /**
+     * Holds a ship this fixture created still, or lets her go (task #54).
+     *
+     * <p>{@code setStatic} is on the public {@code ServerShip} API: a static body is not integrated, so neither
+     * gravity, contact nor an applied force moves her. A capital hull streamed into her shipyard section by
+     * section rests on her drydock with part of her weight in place, and live she slid 22 m and tipped mid-build.
+     *
+     * @param engineShipId the engine's ship id
+     * @param still whether to hold her
+     * @return whether the engine still had that ship
+     */
+    public boolean holdStill(long engineShipId, boolean still) {
+        if (!server.isSameThread()) {
+            throw new VsTestShipSpawnException("a test ship may only be held from the server thread");
+        }
+        ServerShip ship = engineShip(engineShipId);
+        if (ship == null) {
+            return false;
+        }
+        ship.setStatic(still);
+        LOGGER.info("Voidcraft developer test ship {} {}", engineShipId, still ? "held still" : "let go");
+        return true;
+    }
+
+    /**
      * Deletes a ship through Valkyrien Skies' own {@code /vs delete} command.
      *
      * <p>Valkyrien Skies 2.4.11 publishes no deletion API, exactly as it publishes no creation API;

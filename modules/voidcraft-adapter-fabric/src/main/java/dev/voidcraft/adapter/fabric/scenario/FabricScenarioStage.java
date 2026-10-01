@@ -32,6 +32,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.ForcedChunksSavedData;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -63,6 +64,15 @@ public final class FabricScenarioStage implements ScenarioStage {
 
     /** The most chunks one force-load may touch. */
     static final int MAX_FORCED_CHUNKS = 512;
+
+    /**
+     * The most chunks this stage keeps forced at once, across every call: a capital hull's shipyard
+     * and its arena are force-loaded in {@link #MAX_FORCED_CHUNKS}-chunk slices, and this bounds the
+     * sum so no scenario can pin an unbounded part of the world in memory.
+     */
+    static final int MAX_TOTAL_FORCED_CHUNKS = 6_144;
+
+    private int totalForced;
 
     /**
      * The stage of the most recent server, for the connection hooks. It is replaced when the next
@@ -247,6 +257,16 @@ public final class FabricScenarioStage implements ScenarioStage {
 
     @Override
     public Optional<String> obstruction(DimensionKey dimension, BlockRegion region, Optional<UUID> except) {
+        Optional<String> entity = occupant(dimension, region, except);
+        if (entity.isPresent()) {
+            return entity;
+        }
+        return ships.shipIntersecting(dimension, region.min().x(), region.min().y(), region.min().z(),
+                region.max().x(), region.max().y(), region.max().z());
+    }
+
+    @Override
+    public Optional<String> occupant(DimensionKey dimension, BlockRegion region, Optional<UUID> except) {
         ServerLevel level = level(dimension);
         if (level == null) {
             return Optional.of("the dimension is not loaded");
@@ -255,14 +275,13 @@ public final class FabricScenarioStage implements ScenarioStage {
                 region.max().x() + 1.0, region.max().y() + 1.0, region.max().z() + 1.0);
         List<net.minecraft.world.entity.Entity> found = level.getEntities((net.minecraft.world.entity.Entity) null, box,
                 entity -> except.map(uuid -> !entity.getUUID().equals(uuid)).orElse(true));
-        if (!found.isEmpty()) {
-            net.minecraft.world.entity.Entity first = found.get(0);
-            return Optional.of(found.size() + " entit" + (found.size() == 1 ? "y" : "ies") + ", first "
-                    + BuiltInRegistries.ENTITY_TYPE.getKey(first.getType()) + " at "
-                    + first.blockPosition().toShortString());
+        if (found.isEmpty()) {
+            return Optional.empty();
         }
-        return ships.shipIntersecting(dimension, region.min().x(), region.min().y(), region.min().z(),
-                region.max().x(), region.max().y(), region.max().z());
+        net.minecraft.world.entity.Entity first = found.get(0);
+        return Optional.of(found.size() + " entit" + (found.size() == 1 ? "y" : "ies") + ", first "
+                + BuiltInRegistries.ENTITY_TYPE.getKey(first.getType()) + " at "
+                + first.blockPosition().toShortString());
     }
 
     @Override
@@ -279,21 +298,51 @@ public final class FabricScenarioStage implements ScenarioStage {
 
     @Override
     public ForcedChunks forceLoad(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        return force(dimension, minX, minZ, maxX, maxZ, true);
+    }
+
+    @Override
+    public ForcedChunks forceLoadInBackground(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        return force(dimension, minX, minZ, maxX, maxZ, false);
+    }
+
+    /**
+     * Forces every chunk of a rectangle. {@link ServerLevel#setChunkForced} also loads each chunk it adds, in this
+     * tick, on this thread: for an arena of 2,436 chunks that was one tick of 8 to 11 s (task #54). In the
+     * background it does what {@code setChunkForced} does less that load: the chunk joins the world's saved forced
+     * set, exactly as before, and its FORCED ticket loads it on the chunk system's own threads and in the server's
+     * spare time. {@link #release} un-forces either the same way.
+     */
+    private ForcedChunks force(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ, boolean now) {
         ServerLevel level = requireLevel(dimension);
         int chunks = ((maxX >> 4) - (minX >> 4) + 1) * ((maxZ >> 4) - (minZ >> 4) + 1);
         if (chunks > MAX_FORCED_CHUNKS) {
             throw new ScenarioStageException("refusing to force-load " + chunks + " chunks at once");
         }
+        if (totalForced + chunks > MAX_TOTAL_FORCED_CHUNKS) {
+            throw new ScenarioStageException("refusing to force-load " + chunks + " more chunks: " + totalForced
+                    + " are already forced and a scenario may hold at most " + MAX_TOTAL_FORCED_CHUNKS);
+        }
         List<Long> forced = new ArrayList<>();
         for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
             for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
                 long packed = ChunkPos.asLong(cx, cz);
-                if (!level.getForcedChunks().contains(packed)) {
-                    level.setChunkForced(cx, cz, true);
-                    forced.add(packed);
+                if (level.getForcedChunks().contains(packed)) {
+                    continue;
                 }
+                if (now) {
+                    level.setChunkForced(cx, cz, true);
+                } else {
+                    ForcedChunksSavedData saved = level.getDataStorage().computeIfAbsent(
+                            ForcedChunksSavedData::load, ForcedChunksSavedData::new, ForcedChunksSavedData.FILE_ID);
+                    saved.getChunks().add(packed);
+                    saved.setDirty(true);
+                    level.getChunkSource().updateChunkForced(new ChunkPos(cx, cz), true);
+                }
+                forced.add(packed);
             }
         }
+        totalForced += forced.size();
         return new ForcedChunks(dimension, forced);
     }
 
@@ -306,6 +355,7 @@ public final class FabricScenarioStage implements ScenarioStage {
         for (long packed : forced.chunks()) {
             level.setChunkForced(ChunkPos.getX(packed), ChunkPos.getZ(packed), false);
         }
+        totalForced = Math.max(0, totalForced - forced.chunks().size());
     }
 
     @Override
@@ -359,6 +409,11 @@ public final class FabricScenarioStage implements ScenarioStage {
     @Override
     public boolean nameShip(ShipKey ship, String name) {
         return ships.nameShip(ship, name);
+    }
+
+    @Override
+    public boolean holdStill(ShipKey ship, boolean still) {
+        return ships.holdStill(ship, still);
     }
 
     @Override

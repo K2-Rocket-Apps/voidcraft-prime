@@ -9,10 +9,12 @@ import dev.voidcraft.contract.bridge.DamageControlStationProjection;
 import dev.voidcraft.contract.bridge.DamageControlUnpoweredRow;
 import dev.voidcraft.contract.bridge.EngineeringStationProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
+import dev.voidcraft.contract.bridge.NavTargetProjection;
 import dev.voidcraft.contract.bridge.PowerNetworkDetailProjection;
 import dev.voidcraft.contract.bridge.ReactorNodeProjection;
 import dev.voidcraft.contract.bridge.ScienceStationProjection;
 import dev.voidcraft.contract.bridge.TacticalStationProjection;
+import dev.voidcraft.contract.bridge.TowState;
 import dev.voidcraft.contract.helm.ControlAuthorityProjection;
 import dev.voidcraft.contract.helm.KinematicsProjection;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
@@ -151,6 +153,7 @@ public final class BridgeReadoutPacket {
         }
         long shipId = buf.readLong();
         if (!buf.readBoolean()) {
+            requireConsumed(buf, "bridge readout removal carries trailing bytes");
             return Payload.clear(shipId);
         }
         long stateVersion = buf.readLong();
@@ -163,11 +166,20 @@ public final class BridgeReadoutPacket {
         TacticalStationProjection tactical = readTactical(buf);
         ScienceStationProjection science = readScience(buf);
         DamageControlStationProjection damageControl = readDamageControl(buf);
+        // No version field: a layout this reader does not know must not parse as one it does. A
+        // field added in the middle (Issue #276's tow byte) leaves bytes over at the end.
+        requireConsumed(buf, "bridge readout packet carries trailing bytes");
         return Payload.readout(
                 shipId,
                 new BridgeReadoutProjection(
                         true, stateVersion, alerts, helm, engineering, crew, omittedCrew, control,
                         tactical, science, damageControl));
+    }
+
+    private static void requireConsumed(FriendlyByteBuf buf, String message) {
+        if (buf.isReadable()) {
+            throw new IllegalArgumentException(message);
+        }
     }
 
     // ------------------------------------------------------------------ alerts
@@ -250,6 +262,14 @@ public final class BridgeReadoutPacket {
         for (ComponentKey actuator : helm.degradedActuators()) {
             buf.writeLong(actuator.value());
         }
+        // Issue #283: this seat's navigation target, thirteen bytes at most.
+        buf.writeBoolean(helm.navTarget().isPresent());
+        helm.navTarget().ifPresent(target -> {
+            buf.writeLong(target.contactToken());
+            buf.writeInt(target.rangeMetres());
+        });
+        // Issue #276: whether the hull is towing or held, one byte.
+        buf.writeByte(helm.tow().ordinal());
     }
 
     private static HelmStationProjection readHelm(FriendlyByteBuf buf) {
@@ -274,7 +294,11 @@ public final class BridgeReadoutPacket {
         for (int index = 0; index < count; index++) {
             degraded.add(new ComponentKey(buf.readLong()));
         }
-        return new HelmStationProjection(true, kinematics, authority, degraded);
+        Optional<NavTargetProjection> navTarget = buf.readBoolean()
+                ? Optional.of(new NavTargetProjection(buf.readLong(), buf.readInt()))
+                : Optional.empty();
+        TowState tow = value(TowState.values(), buf.readUnsignedByte());
+        return new HelmStationProjection(true, kinematics, authority, degraded, navTarget, tow);
     }
 
     private static void writeAuthority(FriendlyByteBuf buf, ControlAuthorityProjection authority) {

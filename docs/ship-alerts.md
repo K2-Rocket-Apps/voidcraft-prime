@@ -51,6 +51,8 @@ Every one is a translation key (`voidcraft.ship_alert.<kind>`); nothing on the w
 | WEAPON OVERHEATED | warning | Tactical | the mount | — | a mount at tripping heat |
 | JAMMING DETECTED | caution–warning | Science, Tactical | nothing | — | interference against this hull's own suite |
 | TARGET LOCK LOST | warning | Tactical | nothing | — | a held lock breaking |
+| TRACTOR BEAM LOST | warning | Tactical | the emitter | — | one of this hull's tractor beams breaking on a fault — never a crew release or a completed push ([ADR-0072](decisions/0072-tractor-beam-simulation.md)) |
+| HELD BY TRACTOR BEAM | caution–warning | Helm, Tactical, Shields | nothing — never who holds it | everyone aboard | another hull's beam holding this one, held while it does; warning once the hardest-pulling beam passes half its strain limit |
 | REACTOR OFFLINE | caution | Engineering | the reactor | its level, via the lights | a reactor not producing |
 | SHIELDS HIT | caution | Tactical | the region | everyone aboard | a committed shield impact (not a fully bypassed one) |
 | POINT DEFENSE ENGAGING | caution | Tactical | nothing | everyone aboard | a point-defense volley |

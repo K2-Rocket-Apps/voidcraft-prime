@@ -111,6 +111,26 @@ class PropulsionSystemTest {
                 tick).orElseThrow();
     }
 
+    @Test
+    @DisplayName("ADR-0098: above a balanced engine share her thrusters are rated for more, and the set turns over")
+    void enginesShareRatesTheThrusters() {
+        addThruster(1, new ModelPoint(6, 8, 8), PLUS_Z, 100.0);
+        dev.voidcraft.model.power.PowerDistribution[] held = {dev.voidcraft.model.power.PowerDistribution.BALANCED};
+        system.useDistribution(any -> held[0]);
+        bindAndSolve(nextTick());
+        assertEquals(100.0, system.readOnlySamplesOf(key).get(0).descriptor().maxThrustNewtons(), 1e-9);
+        ActuatorGeneration balanced = system.generationOf(key);
+        held[0] = new dev.voidcraft.model.power.PowerDistribution(8, 2, 2);
+        bindAndSolve(nextTick());
+        assertEquals(200.0, system.readOnlySamplesOf(key).get(0).descriptor().maxThrustNewtons(), 1e-9,
+                "eight pips: twice the rating");
+        assertTrue(system.generationOf(key).isAfter(balanced), "a new rating is a new actuator set");
+        held[0] = new dev.voidcraft.model.power.PowerDistribution(2, 8, 2);
+        bindAndSolve(nextTick());
+        assertEquals(100.0, system.readOnlySamplesOf(key).get(0).descriptor().maxThrustNewtons(), 1e-9,
+                "below balanced the rating is untouched: the Helm scales the stick instead");
+    }
+
     @Nested
     @DisplayName("solving and publishing")
     class SolvingAndPublishing {

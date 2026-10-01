@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.contract.tactical.BankHold;
+import dev.voidcraft.contract.tactical.BankReadiness;
 import dev.voidcraft.contract.tactical.LauncherReadiness;
 import dev.voidcraft.contract.tactical.MagazineReadiness;
 import dev.voidcraft.contract.tactical.PointDefenseMountReadiness;
@@ -16,8 +18,12 @@ import dev.voidcraft.contract.tactical.WeaponMountReadiness;
 import dev.voidcraft.domain.launcher.LauncherCommandOrigin;
 import dev.voidcraft.domain.weapon.WeaponCommandOrigin;
 import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.firecontrol.BankFamily;
+import dev.voidcraft.model.firecontrol.BankSector;
+import dev.voidcraft.model.firecontrol.WeaponBank;
 import dev.voidcraft.model.launcher.LauncherFaultCode;
 import dev.voidcraft.model.launcher.LauncherResult;
 import dev.voidcraft.model.launcher.LauncherState;
@@ -38,6 +44,8 @@ import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.weapon.WeaponExtension;
 import dev.voidcraft.model.weapon.WeaponFaultCode;
 import dev.voidcraft.model.weapon.WeaponKind;
@@ -444,6 +452,144 @@ class TacticalReadinessProjectorTest {
         assertEquals(0, pointDefenseHeat % STEP);
         assertEquals(700, launcherHeat, "57 of 80 is 712 permille, floored to 700");
         assertEquals(300, pointDefenseHeat, "a third of the tripping heat is 330 permille, floored to 300");
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Version 2: banks and bearings (Issue #272, ADR-0071)
+    // ---------------------------------------------------------------------------------------
+
+    private static final ModelVector PORT = new ModelVector(1, 0, 0);
+    private static final ModelVector STARBOARD = new ModelVector(-1, 0, 0);
+    private static final ModelVector BOW = new ModelVector(0, 0, 1);
+    /** Far out on the port beam: in every port-facing mount's arc and in no other's. */
+    private static final ModelPoint PORT_TARGET = new ModelPoint(600.5, 0.5, 0.5);
+
+    @Test
+    @DisplayName("each row names its class and sector, and bears only when the seat's own target is in its arc")
+    void rowsCarryClassSectorAndBearing() {
+        ShipKey ship = newShip();
+        fixture.weapon(ship, WeaponKind.PHASER_ARRAY, readyPhaser(), STARBOARD);
+        fixture.weapon(ship, WeaponKind.PHASER_ARRAY, readyPhaser(), PORT);
+        fixture.launcher(ship, MunitionKind.MISSILE, readyLauncher(), BOW);
+
+        TacticalReadinessProjection blind = report(ship, Optional.empty());
+        assertFalse(blind.targetKnown());
+        assertEquals(List.of(1, 2), blind.weapons().stream().map(WeaponMountReadiness::slot).toList(),
+                "with no target the rows keep slot order");
+        assertTrue(blind.weapons().stream().noneMatch(WeaponMountReadiness::bearing));
+        assertEquals(BankSector.STARBOARD, blind.weapons().get(0).sector());
+        assertEquals(ComponentGrade.STANDARD, blind.weapons().get(0).grade());
+        assertEquals(BankSector.BOW, blind.launchers().get(0).sector());
+
+        TacticalReadinessProjection aimed = projector.project(
+                fixture.components, Optional.empty(), ship, true, Optional.of(PORT_TARGET)).orElseThrow();
+        assertTrue(aimed.targetKnown());
+        assertEquals(List.of(2, 1), aimed.weapons().stream().map(WeaponMountReadiness::slot).toList(),
+                "the bearing port array leads; slot numbers stay the fire key's");
+        assertTrue(aimed.weapons().get(0).bearing());
+        assertFalse(aimed.weapons().get(1).bearing());
+        assertFalse(aimed.launchers().get(0).bearing(), "a bow tube does not bear 90 degrees off its axis");
+    }
+
+    @Test
+    @DisplayName("bank rows count the whole hull, bearing rows fill the report first, and the rest are omitted")
+    void bankRowsCountEveryMountAndBearingRowsFillTheReportFirst() {
+        ShipKey ship = newShip();
+        int starboard = 10;
+        int port = 10;
+        for (int index = 0; index < starboard; index++) {
+            fixture.weapon(ship, WeaponKind.PHASER_ARRAY, readyPhaser(), STARBOARD);
+        }
+        for (int index = 0; index < port; index++) {
+            fixture.weapon(ship, WeaponKind.PHASER_ARRAY, readyPhaser(), PORT);
+        }
+
+        TacticalReadinessProjection report = projector.project(
+                fixture.components, Optional.empty(), ship, true, Optional.of(PORT_TARGET)).orElseThrow();
+
+        assertEquals(TacticalReadinessProjection.MAXIMUM_WEAPONS, report.weapons().size());
+        assertEquals(starboard + port - TacticalReadinessProjection.MAXIMUM_WEAPONS, report.omittedWeapons());
+        for (int index = 0; index < port; index++) {
+            assertEquals(starboard + 1 + index, report.weapons().get(index).slot());
+            assertTrue(report.weapons().get(index).bearing());
+        }
+        assertEquals(1, report.weapons().get(port).slot(), "then the rest, from slot one");
+        BankReadiness portBank = report.bank(new WeaponBank(BankFamily.PHASER, BankSector.PORT)).orElseThrow();
+        BankReadiness starboardBank =
+                report.bank(new WeaponBank(BankFamily.PHASER, BankSector.STARBOARD)).orElseThrow();
+        assertEquals(port, portBank.mounts());
+        assertEquals(port, portBank.readyBearing());
+        assertEquals(BankHold.NONE, portBank.hold());
+        assertEquals(starboard, starboardBank.mounts(), "counted whole though four of its rows were not carried");
+        assertEquals(0, starboardBank.bearing());
+        assertEquals(2, report.banks().size());
+        assertTrue(report.banks().get(0).bank().index() < report.banks().get(1).bank().index());
+    }
+
+    @Test
+    @DisplayName("a bank holds for its most common reason and counts down to its soonest mount")
+    void bankHoldsForItsMostCommonReason() {
+        ShipKey ship = newShip();
+        WeaponTuning phaser = WeaponTuning.forKind(WeaponKind.PHASER_ARRAY);
+        fixture.weapon(ship, WeaponKind.PHASER_ARRAY, readyPhaser(), BOW);
+        fixture.weapon(ship, WeaponKind.PHASER_ARRAY,
+                weaponState(phaser.capacitorCapacity(), 0, 45, ThermalAlarmLevel.NOMINAL), BOW);
+        fixture.weapon(ship, WeaponKind.PHASER_ARRAY,
+                weaponState(phaser.capacitorCapacity(), 0, 100, ThermalAlarmLevel.NOMINAL), BOW);
+        fixture.weapon(ship, WeaponKind.PHASER_ARRAY,
+                weaponState(phaser.capacitorCapacity(), phaser.trippingHeat() + 1, 0, ThermalAlarmLevel.CRITICAL), BOW);
+
+        BankReadiness bank = report(ship, Optional.empty()).bank(
+                new WeaponBank(BankFamily.PHASER, BankSector.BOW)).orElseThrow();
+
+        assertEquals(4, bank.mounts());
+        assertEquals(1, bank.ready());
+        assertEquals(BankHold.COOLING, bank.hold(), "two cooling outvote one overheated");
+        assertEquals(3, bank.cooldownSeconds(), "45 ticks is three whole seconds, the soonest wait");
+        assertTrue(bank.heatPermille() >= 1000, "the hottest mount's heat, at or past its tripping threshold");
+        assertEquals(0, bank.bearing(), "nothing bears without a target");
+    }
+
+    @Test
+    @DisplayName("a launcher bank racks its magazines' rounds and reads RELOADING when they are empty")
+    void launcherBankRacksRounds() {
+        ShipKey ship = newShip();
+        ComponentRecord loaded = fixture.launcher(ship, MunitionKind.MISSILE, readyLauncher(), BOW);
+        fixture.magazine(ship, loaded.key(), new MagazineState(3, 0, MunitionKind.MISSILE));
+        ComponentRecord empty = fixture.launcher(ship, MunitionKind.MISSILE, readyLauncher(), BOW);
+        fixture.magazine(ship, empty.key(), new MagazineState(0, 0, MunitionKind.MISSILE));
+
+        BankReadiness bank = report(ship, Optional.empty()).bank(
+                new WeaponBank(BankFamily.LAUNCHER, BankSector.BOW)).orElseThrow();
+
+        assertEquals(2, bank.mounts());
+        assertEquals(1, bank.ready());
+        assertEquals(3, bank.rounds());
+        assertEquals(BankHold.RELOADING, bank.hold());
+        assertTrue(bank.cooldownSeconds() > 0, "an empty magazine is a whole reload away");
+    }
+
+    @Test
+    @DisplayName("an unfed charging bank reads NO POWER, and a destroyed mount OFFLINE")
+    void unfedAndDestroyedBanks() {
+        ShipKey ship = newShip();
+        ComponentRecord starved = fixture.weapon(ship, WeaponKind.PHASER_ARRAY,
+                weaponState(0, 0, 0, ThermalAlarmLevel.NOMINAL), PORT);
+        fixture.destroy(fixture.weapon(ship, WeaponKind.PHASER_ARRAY, readyPhaser(), STARBOARD));
+        Optional<PowerAllocationView> allocation = Optional.of(allocation(ship, Map.of(
+                starved.key(), new PowerConsumerShare(200, 0, PowerPriority.NORMAL, PowerShedReason.ISOLATED))));
+
+        TacticalReadinessProjection report = report(ship, allocation);
+
+        assertEquals(BankHold.NO_POWER,
+                report.bank(new WeaponBank(BankFamily.PHASER, BankSector.PORT)).orElseThrow().hold());
+        assertEquals(BankHold.OFFLINE,
+                report.bank(new WeaponBank(BankFamily.PHASER, BankSector.STARBOARD)).orElseThrow().hold());
+    }
+
+    private static WeaponState readyPhaser() {
+        WeaponTuning phaser = WeaponTuning.forKind(WeaponKind.PHASER_ARRAY);
+        return weaponState(phaser.capacitorCapacity(), 0, 0, ThermalAlarmLevel.NOMINAL);
     }
 
     // ---------------------------------------------------------------------------------------

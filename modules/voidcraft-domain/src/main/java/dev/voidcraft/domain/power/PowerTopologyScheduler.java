@@ -36,6 +36,7 @@ import java.util.function.Supplier;
 public final class PowerTopologyScheduler implements PowerAllocationContract {
 
     private final PowerTopologyBudgets budgets;
+    private final List<PowerTopologyBudgets> tiers;
     private final Supplier<ConnectivityEngine> engines;
     private final String algorithm;
     private final Map<ShipKey, ShipPower> ships = new LinkedHashMap<>();
@@ -44,7 +45,31 @@ public final class PowerTopologyScheduler implements PowerAllocationContract {
     private PowerJobExecutor executor = new InlineJobExecutor();
 
     public PowerTopologyScheduler(PowerTopologyBudgets budgets, Supplier<ConnectivityEngine> engines) {
-        this.budgets = Objects.requireNonNull(budgets, "budgets");
+        this(List.of(Objects.requireNonNull(budgets, "budgets")), engines);
+    }
+
+    /**
+     * A scheduler that gives each ship the smallest budget tier its graph fits (Issue #270, ADR-0069).
+     *
+     * <p>The first tier is every ship's starting tier and sets the per-tick ship count and the worker
+     * count; a ship moves up a tier only when its graph outgrows the one it is on, and back down only
+     * when it has shrunk well inside the tier below. A scheduler of one tier behaves exactly as before.
+     *
+     * @param tiers budget tiers, smallest first by {@link PowerTopologyBudgets#maxInput()}
+     * @param engines the connectivity engine factory
+     */
+    public PowerTopologyScheduler(List<PowerTopologyBudgets> tiers, Supplier<ConnectivityEngine> engines) {
+        Objects.requireNonNull(tiers, "tiers");
+        if (tiers.isEmpty()) {
+            throw new IllegalArgumentException("a scheduler needs at least one budget tier");
+        }
+        for (int i = 1; i < tiers.size(); i++) {
+            if (tiers.get(i).maxInput() <= tiers.get(i - 1).maxInput()) {
+                throw new IllegalArgumentException("budget tiers must grow in maxInput");
+            }
+        }
+        this.tiers = List.copyOf(tiers);
+        this.budgets = this.tiers.get(0);
         this.engines = Objects.requireNonNull(engines, "engines");
         ConnectivityEngine probe = engines.get();
         this.algorithm = probe.name();
@@ -57,6 +82,29 @@ public final class PowerTopologyScheduler implements PowerAllocationContract {
 
     public PowerTopologyBudgets budgets() {
         return budgets;
+    }
+
+    /**
+     * The budget tier a ship is on now.
+     *
+     * @param ship the ship
+     * @return its tier, or the first tier for a ship not registered
+     */
+    public PowerTopologyBudgets budgetsFor(ShipKey ship) {
+        ShipPower state = ships.get(Objects.requireNonNull(ship, "ship"));
+        return state == null ? budgets : tiers.get(state.tier);
+    }
+
+    /** Re-picks a ship's tier from its graph's size, with hysteresis, and returns it. */
+    private PowerTopologyBudgets tierFor(ShipPower state) {
+        long size = state.graph.size();
+        while (state.tier < tiers.size() - 1 && size > tiers.get(state.tier).maxInput()) {
+            state.tier++;
+        }
+        while (state.tier > 0 && size * 10L < tiers.get(state.tier - 1).maxInput() * 9L) {
+            state.tier--;
+        }
+        return tiers.get(state.tier);
     }
 
     public String algorithm() {
@@ -253,32 +301,35 @@ public final class PowerTopologyScheduler implements PowerAllocationContract {
                 state.dirty = false;
                 continue;
             }
-            if (state.graph.size() > budgets.maxInput()) {
+            PowerTopologyBudgets tier = tierFor(state);
+            if (state.graph.size() > tier.maxInput()) {
                 state.dirty = true;
                 continue;
             }
-            PowerGraphSnapshot snapshot = state.graph.snapshot();
-            syncVisits += drainSync(state, budgets.syncVisitBudget());
+            syncVisits += drainSync(state, tier.syncVisitBudget());
             if (!state.engine.hasPendingWork() && state.ownershipValid) {
                 state.published = withDirty(state.engine.view(), false);
                 state.dirty = false;
                 published++;
                 continue;
             }
-            if (snapshot.size() > budgets.maxInput()) {
-                state.dirty = true;
+            if (state.inFlight != null && !state.inFlight.cancelled()) {
                 continue;
             }
-            if (state.inFlight != null && !state.inFlight.cancelled()) {
+            // Copied only once a job is actually needed: a drain that finished the work, or a job
+            // already in flight, makes the copy waste, and on a capital graph the copy is the cost.
+            PowerGraphSnapshot snapshot = state.graph.snapshot();
+            if (snapshot.size() > tier.maxInput()) {
+                state.dirty = true;
                 continue;
             }
             PowerTopologyJob job = new PowerTopologyJob(
                     state.staleness(),
                     snapshot,
                     algorithm,
-                    budgets.maxInput(),
-                    budgets.maxOutput(),
-                    budgets.jobWallNanos());
+                    tier.maxInput(),
+                    tier.maxOutput(),
+                    tier.jobWallNanos());
             if (active.submit(job)) {
                 state.inFlight = job;
                 submitted++;
@@ -359,9 +410,14 @@ public final class PowerTopologyScheduler implements PowerAllocationContract {
         return state;
     }
 
+    /**
+     * The view with its ownership flag set. The same view when the flag already reads so: a view's
+     * constructor checks every node it names, so building one per mutation made a capital hull's
+     * discovery quadratic in her conduit count (ADR-0089).
+     */
     private static PowerPublishedView withOwnership(PowerPublishedView view, boolean valid) {
-        if (view == null) {
-            return null;
+        if (view == null || view.ownershipValid() == valid) {
+            return view;
         }
         return new PowerPublishedView(
                 view.ship(),
@@ -376,9 +432,10 @@ public final class PowerTopologyScheduler implements PowerAllocationContract {
                 view.delivery());
     }
 
+    /** The view with its dirty flag set; the same view when it already reads so ({@link #withOwnership}). */
     private static PowerPublishedView withDirty(PowerPublishedView view, boolean dirty) {
-        if (view == null) {
-            return null;
+        if (view == null || view.dirty() == dirty) {
+            return view;
         }
         return new PowerPublishedView(
                 view.ship(),
@@ -401,6 +458,8 @@ public final class PowerTopologyScheduler implements PowerAllocationContract {
         private PowerTopologyJob inFlight;
         private boolean dirty;
         private boolean ownershipValid = true;
+        /** Index of the budget tier this ship's graph is solved under. */
+        private int tier;
 
         private ShipPower(ShipHandle handle, PowerGraph graph, ConnectivityEngine engine) {
             this.handle = handle;
