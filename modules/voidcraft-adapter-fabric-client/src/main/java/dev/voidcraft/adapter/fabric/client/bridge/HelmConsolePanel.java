@@ -458,10 +458,20 @@ public final class HelmConsolePanel {
         labelled(surface, ConsoleTypography.LABEL, "voidcraft.helm.attitude", value, x, y, color, true);
     }
 
-    private static Component attitudeLine(ShipAttitude attitude) {
+    static Component attitudeLine(ShipAttitude attitude) {
         return Component.translatable("voidcraft.helm.attitude_line",
-                Math.round(attitude.headingDegrees()), Math.round(attitude.pitchDegrees()),
+                compassDegrees(attitude.headingDegrees()), Math.round(attitude.pitchDegrees()),
                 Math.round(attitude.rollDegrees()));
+    }
+
+    /**
+     * A heading as a compass reads it, in whole degrees: 359.6 is 0, never 360.
+     *
+     * @param degrees a heading in {@code [0, 360)}
+     * @return {@code [0, 359]}
+     */
+    static long compassDegrees(double degrees) {
+        return Math.round(degrees) % 360;
     }
 
     /**

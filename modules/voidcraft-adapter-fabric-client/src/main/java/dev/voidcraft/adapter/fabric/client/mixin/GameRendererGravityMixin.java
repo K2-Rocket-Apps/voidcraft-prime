@@ -2,7 +2,9 @@ package dev.voidcraft.adapter.fabric.client.mixin;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView;
 import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import org.joml.Matrix3f;
@@ -19,6 +21,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * angles, which {@link CameraGravityMixin} set to the look in the ship's frame; this turns it on by
  * the inverse of the ship's rotation, so the deck is level on screen and the world tilts past it,
  * and re-publishes the inverse view rotation the sky and particles read.
+ *
+ * <p>Task #34 (ADR-0099): while the Helm's chase camera is this frame's camera, the view is the chase camera's own
+ * and is not turned with the ship, and the player's first-person hand is not drawn across it.
  */
 @Mixin(GameRenderer.class)
 public abstract class GameRendererGravityMixin {
@@ -39,6 +44,10 @@ public abstract class GameRendererGravityMixin {
                     shift = At.Shift.AFTER))
     private void voidcraft$turnTheViewWithTheShip(float partialTick, long finishNanos, PoseStack poseStack,
             CallbackInfo callback) {
+        if (HelmFlightView.chasing()) {
+            // The chase camera follows her heading in world space already; turned again, she left the frame.
+            return;
+        }
         CrewGravityClient.viewShipRotation(minecraft.getCameraEntity()).ifPresent(ship -> {
             Quaternionf rotation = new Quaternionf((float) ship.x(), (float) ship.y(), (float) ship.z(),
                     (float) ship.w());
@@ -53,5 +62,13 @@ public abstract class GameRendererGravityMixin {
             inverse.invert();
             RenderSystem.setInverseViewRotationMatrix(inverse);
         });
+    }
+
+    @Inject(method = "renderItemInHand", at = @At("HEAD"), cancellable = true)
+    private void voidcraft$noHandBehindTheShip(PoseStack poseStack, Camera camera, float partialTick,
+            CallbackInfo callback) {
+        if (HelmFlightView.chasing()) {
+            callback.cancel();
+        }
     }
 }

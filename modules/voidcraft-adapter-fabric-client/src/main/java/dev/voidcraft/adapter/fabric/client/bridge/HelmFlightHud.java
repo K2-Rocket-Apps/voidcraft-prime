@@ -8,7 +8,6 @@ import dev.voidcraft.client.bridge.ConsoleTypography;
 import dev.voidcraft.client.helm.HelmConsoleView;
 import dev.voidcraft.client.helm.HelmNavView;
 import dev.voidcraft.client.helm.NavPlot;
-import dev.voidcraft.client.helm.ShipAttitude;
 import dev.voidcraft.model.power.PowerDistribution;
 import java.util.List;
 import java.util.Locale;
@@ -88,7 +87,7 @@ public final class HelmFlightHud {
                     Component.translatable("voidcraft.helm.speed_line",
                             String.format(Locale.ROOT, "%.1f", view.speedMetresPerSecond()),
                             HelmConsolePanel.componentOf(view.speedDirection()))), left, y, column, value);
-            text(surface, ConsoleTypography.VALUE, view.attitude().map(HelmFlightHud::attitude)
+            text(surface, ConsoleTypography.VALUE, view.attitude().map(HelmConsolePanel::attitudeLine)
                     .orElseGet(() -> Component.translatable("voidcraft.helm.attitude.unavailable")), right, y,
                     column, value);
             y += ROW;
@@ -175,11 +174,6 @@ public final class HelmFlightHud {
                         : "voidcraft.helm.flight_view.destination", distance(destination.distanceMetres())))
                 .orElseGet(() -> Component.translatable("voidcraft.helm.flight_view.no_destination"));
         text(surface, ConsoleTypography.LABEL, second, textX, textY + ROW, textWidth, label);
-    }
-
-    private static Component attitude(ShipAttitude attitude) {
-        return Component.translatable("voidcraft.helm.attitude_line", Math.round(attitude.headingDegrees()),
-                Math.round(attitude.pitchDegrees()), Math.round(attitude.rollDegrees()));
     }
 
     private static Component labelled(String labelKey, Component value) {

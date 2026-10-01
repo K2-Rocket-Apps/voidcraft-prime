@@ -43,6 +43,8 @@ public final class HelmFlightView {
 
     /** Whether the Helm console shows the flight view rather than its panel; kept between consoles, as the page is. */
     private static boolean on;
+    /** Whether this frame's camera is the chase camera: what the view, hand and crosshair hooks read. */
+    private static boolean chasing;
 
     private HelmFlightView() {
     }
@@ -70,6 +72,25 @@ public final class HelmFlightView {
 
     static void set(boolean value) {
         on = value;
+    }
+
+    /**
+     * Whether the camera set up for this frame is the chase camera. The gravity view (ADR-0079), the first-person
+     * hand and the crosshair belong to the player's own eyes, and stand down while it is.
+     *
+     * @return true from the camera's setup until the next one that is not the chase camera
+     */
+    public static boolean chasing() {
+        return chasing;
+    }
+
+    /**
+     * Records whether this frame's camera is the chase camera; the camera's own setup calls it.
+     *
+     * @param value whether it is
+     */
+    public static void chasing(boolean value) {
+        chasing = value;
     }
 
     /**

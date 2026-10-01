@@ -59,6 +59,7 @@ public abstract class CameraGravityMixin {
     private void voidcraft$standOnTheDeck(BlockGetter level, Entity entity, boolean detached, boolean mirrored,
             float partialTick, CallbackInfo callback) {
         Optional<ChaseCamera.Pose> chase = HelmFlightView.camera();
+        HelmFlightView.chasing(chase.isPresent());
         if (chase.isPresent()) {
             ChaseCamera.Pose pose = chase.get();
             this.detached = true;

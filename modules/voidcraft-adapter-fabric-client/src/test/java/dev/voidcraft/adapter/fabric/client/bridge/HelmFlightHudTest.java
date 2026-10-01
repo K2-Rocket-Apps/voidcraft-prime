@@ -134,6 +134,14 @@ class HelmFlightHudTest {
     }
 
     @Test
+    @DisplayName("a heading reads as a compass does: 359.6 degrees is 0, never 360")
+    void headingsWrapAtNorth() {
+        assertEquals(0, HelmConsolePanel.compassDegrees(359.6));
+        assertEquals(359, HelmConsolePanel.compassDegrees(359.4));
+        assertEquals(212, HelmConsolePanel.compassDegrees(212.0));
+    }
+
+    @Test
     @DisplayName("the hint line names arrow keys and left-hand modifiers short")
     void keyNamesAreShort() {
         assertEquals("←", HelmFlightView.shortName("Left Arrow"));
