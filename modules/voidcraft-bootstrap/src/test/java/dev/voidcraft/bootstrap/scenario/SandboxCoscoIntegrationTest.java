@@ -211,7 +211,8 @@ class SandboxCoscoIntegrationTest {
         Map<ComponentKey, BlockCell> tubeAt = new java.util.HashMap<>();
         read.components(ship, LauncherTypes.LAUNCHER_MOUNT).forEach(r -> tubeAt.put(r.key(), r.placement().cell()));
         List<ComponentRecord> magazines = read.components(ship, LauncherTypes.MAGAZINE);
-        assertEquals(12, magazines.size(), "two magazines for each of her six tubes");
+        // Two beside every tube her plan lays: fore, aft, and since ADR-0090 D8 her flanks, top and belly too.
+        assertEquals(2 * tubes.size(), magazines.size(), "two magazines for each of her " + tubes.size() + " tubes");
         for (ComponentRecord magazine : magazines) {
             BlockCell at = magazine.placement().cell();
             BlockCell nearest = tubes.stream().min(java.util.Comparator.comparingLong(t -> distanceSquared(at, t)))
