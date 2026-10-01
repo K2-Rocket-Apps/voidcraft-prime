@@ -173,7 +173,19 @@ not claimed as a speed-up.
 **One stall every run had.** Each of the five runs above stalled once, 8.2 to 10.8 s in a single tick, about
 11 s into setup. The stall is the survey (D4).
 
-SURVEY
+**After D4** (render distance 12, ground narrowed, 21/21 each):
+
+| Setup | Background, all at once | A strip a tick |
+|---|---|---|
+| Longest tick | 4.9 s (the survey's tickets) | 1.6 s (streaming her sections) |
+| Next longest | 3.9 s (her shipyard, still synchronous) | 1.1 s |
+| Seconds behind | 45.1 | 38.5 |
+| Setup | 179 s | 169 s |
+
+With a strip a tick, the survey took 14 s, her plan was ready 29 s into setup as before, and her shipyard loaded
+in 4 s with no tick over a second. Staged ticks ran 32.5 ms median and 55.6 ms p95, with 107 of 1,185 (9%) over
+50 ms. The ticks left over a second are her section stream (ADR-0069). Setup takes about as long as it did:
+most of it is her own settle, which now reports what it waits for every ten seconds (`scenario status`).
 
 ## Consequences
 

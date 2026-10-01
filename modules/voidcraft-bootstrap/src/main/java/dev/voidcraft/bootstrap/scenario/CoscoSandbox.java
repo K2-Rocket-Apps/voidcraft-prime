@@ -370,9 +370,13 @@ final class CoscoSandbox {
         run.note(laid + " drydock pylons raised under her saucer and keel");
     }
 
+    /** How often the settle step says what it is still waiting for. */
+    private static final long SETTLE_REPORT_TICKS = 200;
+
     /** Discovery, the atmosphere mirror and her compartment topology have all caught up with her. */
     private static ScenarioStep settle() {
         String[] last = new String[1];
+        long[] reported = {Long.MIN_VALUE};
         return new ScenarioStep("cosco-settle", "the atmosphere mirror and compartment topology to catch up with her",
                 ScenarioLifecycle.SETUP, 2_400, r -> { },
                 r -> {
@@ -390,6 +394,16 @@ final class CoscoSandbox {
                     }
                     boolean moved = !snapshot.equals(last[0]);
                     last[0] = snapshot;
+                    long now = ctx.now().tick();
+                    if (now - reported[0] >= SETTLE_REPORT_TICKS) {
+                        // Task #54: what she is still waiting for, every ten seconds, in scenario status and the log.
+                        reported[0] = now;
+                        r.quietBeat(COSCO + " settling: discovery " + build.discoveryPendingCells(ship)
+                                + " cells, atmosphere " + build.atmospherePendingCells(ship) + " cells"
+                                + (build.atmosphereWholeShipPending(ship) ? " and a whole-ship pass" : "")
+                                + ", compartments " + (compartments.current() ? "ready" : "pending " + compartments)
+                                + ", power " + (power.current() ? "ready" : "pending " + power));
+                    }
                     return moved ? StepOutcome.PROGRESS : StepOutcome.CONTINUE;
                 },
                 r -> "last readings (discovery/atmosphere/whole-ship/compartments/power) " + last[0], true)
