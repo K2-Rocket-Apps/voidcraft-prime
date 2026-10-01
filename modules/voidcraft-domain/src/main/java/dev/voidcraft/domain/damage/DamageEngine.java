@@ -212,6 +212,13 @@ public final class DamageEngine implements ShipLifecycleListener {
             return DamageResult.unavailable(
                     DamageFault.of(DamageFaultCode.UNAUTHORIZED_ORIGIN, request.ship()));
         }
+        if (request.ingress() == DamageIngress.INTERNAL_SECONDARY) {
+            // A source cell is proof of an interior secondary only after this engine committed the
+            // volatile parent. A public request has no such proof, even when its caller is server
+            // code, so it must use PRIMARY and let the geometric boundary decide.
+            return DamageResult.unavailable(
+                    DamageFault.of(DamageFaultCode.INTERNAL_INGRESS_FORBIDDEN, request.ship()));
+        }
         BoundFrame bound = frames.get(request.ship().ship());
         if (bound == null || !bound.ship().equals(request.ship())) {
             return DamageResult.unavailable(
@@ -225,8 +232,9 @@ public final class DamageEngine implements ShipLifecycleListener {
         try {
             ModelPoint localImpact = bound.frame().toModel(request.impact());
             localImpact.containingCell();
+            ModelPoint localOrigin = bound.frame().toModel(request.origin());
             Optional<ModelVector> localIncoming = request.incoming().map(bound.frame()::toModel);
-            queued = state.enqueue(request, localImpact, localIncoming, tick);
+            queued = state.enqueue(request, localImpact, localOrigin, localIncoming, tick);
         } catch (IllegalArgumentException invalidGeometry) {
             return DamageResult.unavailable(
                     DamageFault.of(DamageFaultCode.INVALID_HIT, request.ship()));
@@ -609,12 +617,29 @@ public final class DamageEngine implements ShipLifecycleListener {
                     DamageFaultCode.SHIP_NOT_LOADED, queued.request().ship()));
         }
         WorldPoint impact = bound.frame().toWorld(queued.localImpact());
-        Optional<WorldVector> incoming = queued.localIncoming().map(bound.frame()::toWorld);
+        // The target-local impact follows the target across a deferred/retried resolve. The source
+        // and its heading are world facts, however: reprojecting their cached local forms through
+        // a later target frame would make an old TNT blast rotate or translate with that ship.
+        WorldPoint origin = queued.request().origin();
+        Optional<WorldVector> incoming = queued.request().incoming();
         Optional<ShieldHitPlan> shieldHit = Optional.empty();
         Optional<PlannedShieldImpact> shieldImpact = Optional.empty();
         int absorbCap = 0;
         int bypassPermille = 1000;
-        if (queued.request().ingress() == DamageIngress.EXTERNAL) {
+        if (queued.request().ingress() == DamageIngress.PRIMARY) {
+            var boundary = shields.resolveBoundary(
+                    bound.ship(),
+                    bound.version(),
+                    origin,
+                    impact,
+                    ShieldHitCause.AUTHORITATIVE_IMPACT,
+                    queued.request().causeRef());
+            if (!boundary.isAvailable()) {
+                return DamageResult.unavailable(mapShield(
+                        boundary.fault().orElseThrow().code(), bound.ship()));
+            }
+            shieldHit = boundary.orElseThrow();
+        } else if (queued.request().ingress() == DamageIngress.LEGACY_EXTERNAL) {
             var classified = shields.resolve(
                     bound.ship(),
                     bound.version(),
@@ -628,6 +653,8 @@ public final class DamageEngine implements ShipLifecycleListener {
                         classified.fault().orElseThrow().code(), bound.ship()));
             }
             shieldHit = Optional.of(classified.orElseThrow());
+        }
+        if (shieldHit.isPresent()) {
             var classification = shieldHit.orElseThrow().classification();
             var planned = shieldPower.planImpact(
                     bound.ship(),
@@ -679,6 +706,7 @@ public final class DamageEngine implements ShipLifecycleListener {
                     value.bound().ship(),
                     value.bound().version(),
                     value.bound().frame().toWorld(local),
+                    value.bound().frame().toWorld(local),
                     Optional.empty(),
                     proposal.blast().energy(),
                     dev.voidcraft.model.shield.ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ,
@@ -715,12 +743,12 @@ public final class DamageEngine implements ShipLifecycleListener {
                         plan.energy().incoming(), plan.energy().incoming(),
                         "authoritative request accepted"),
                 report(DamageStage.SHIELD_RESOLUTION,
-                        resolvedValue.queued().request().ingress() == DamageIngress.EXTERNAL
+                        resolvedValue.shieldHit().isPresent()
                                 ? DamageStageStatus.COMMITTED : DamageStageStatus.SKIPPED,
                         plan.energy().incoming(), plan.energy().residual(),
-                        resolvedValue.queued().request().ingress() == DamageIngress.EXTERNAL
-                                ? "absorbed=" + plan.energy().shieldAbsorbed()
-                                : "internal secondary bypassed shields"),
+                        shieldDetail(resolvedValue.queued().request().ingress(),
+                                resolvedValue.shieldHit().isPresent(),
+                                "absorbed=" + plan.energy().shieldAbsorbed())),
                 report(DamageStage.BYPASS, DamageStageStatus.RESOLVED,
                         plan.energy().residual(), plan.energy().residual(),
                         "bypassed=" + plan.energy().bypassed()),
@@ -842,12 +870,11 @@ public final class DamageEngine implements ShipLifecycleListener {
                         plan.energy().incoming(), plan.energy().incoming(),
                         "authoritative request accepted"),
                 report(DamageStage.SHIELD_RESOLUTION,
-                        queued.request().ingress() == DamageIngress.EXTERNAL
+                        resolvedValue.shieldHit().isPresent()
                                 ? DamageStageStatus.RESOLVED : DamageStageStatus.SKIPPED,
                         plan.energy().incoming(), plan.energy().residual(),
-                        queued.request().ingress() == DamageIngress.EXTERNAL
-                                ? "planned absorbed=" + plan.energy().shieldAbsorbed()
-                                : "internal secondary bypassed shields"),
+                        shieldDetail(queued.request().ingress(), resolvedValue.shieldHit().isPresent(),
+                                "planned absorbed=" + plan.energy().shieldAbsorbed())),
                 report(DamageStage.BYPASS, DamageStageStatus.RESOLVED,
                         plan.energy().residual(), plan.energy().residual(),
                         "bypassed=" + plan.energy().bypassed()),
@@ -913,8 +940,8 @@ public final class DamageEngine implements ShipLifecycleListener {
         return switch (code) {
             case EPOCH_SUPERSEDED, SHIP_NOT_LOADED, REGION_NOT_RESIDENT, RATE_LIMITED,
                     BUDGET_DEFERRED, SERVER_BUDGET_DEFERRED, TOPOLOGY_DEFERRED -> true;
-            case UNAUTHORIZED_ORIGIN, STALE_SEQUENCE, INVALID_HIT, PROTECTED, CROSS_OWNER,
-                    STATE_CAPACITY -> false;
+            case UNAUTHORIZED_ORIGIN, INTERNAL_INGRESS_FORBIDDEN, STALE_SEQUENCE, INVALID_HIT,
+                    PROTECTED, CROSS_OWNER, STATE_CAPACITY -> false;
         };
     }
 
@@ -927,12 +954,15 @@ public final class DamageEngine implements ShipLifecycleListener {
                     DamageStage.WEAPON_PROJECTILE;
             case INVALID_HIT -> DamageStage.SHIELD_RESOLUTION;
             case STATE_CAPACITY -> DamageStage.BLOCK_COMPONENT;
-            case UNAUTHORIZED_ORIGIN, STALE_SEQUENCE, CROSS_OWNER -> DamageStage.WEAPON_PROJECTILE;
+            case UNAUTHORIZED_ORIGIN, INTERNAL_INGRESS_FORBIDDEN, STALE_SEQUENCE, CROSS_OWNER ->
+                    DamageStage.WEAPON_PROJECTILE;
         };
     }
 
     private static boolean priorStagesCompleted(DamageFaultCode code) {
-        return code != DamageFaultCode.PROTECTED && code != DamageFaultCode.RATE_LIMITED;
+        return code != DamageFaultCode.PROTECTED
+                && code != DamageFaultCode.RATE_LIMITED
+                && code != DamageFaultCode.INTERNAL_INGRESS_FORBIDDEN;
     }
 
     private static DamageFault mapShield(ShieldFaultCode code, ShipHandle ship) {
@@ -950,6 +980,17 @@ public final class DamageEngine implements ShipLifecycleListener {
         String suffix = ":secondary:" + sequence + ":" + ordinal;
         int keep = Math.min(parent.length(), 256 - suffix.length());
         return parent.substring(0, keep) + suffix;
+    }
+
+    private static String shieldDetail(DamageIngress ingress, boolean intercepted, String detail) {
+        if (intercepted) {
+            return detail;
+        }
+        return switch (ingress) {
+            case PRIMARY -> "origin did not cross an active shield envelope";
+            case INTERNAL_SECONDARY -> "internal secondary bypassed shields";
+            case LEGACY_EXTERNAL -> "legacy external request bypassed no active shield";
+        };
     }
 
     private static String boundedCause(String cause) {

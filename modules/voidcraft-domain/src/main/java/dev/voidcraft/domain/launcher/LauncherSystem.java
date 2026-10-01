@@ -277,7 +277,8 @@ public final class LauncherSystem {
             return LauncherResult.unavailable(
                     new LauncherFault(LauncherFaultCode.LAUNCHER_UNKNOWN, "client origin refused"));
         }
-        if (provenance.isPresent() && !provenance.orElseThrow().sourceShip().equals(ship.ship())) {
+        if (provenance.isPresent() && !provenance.orElseThrow().sourceShip()
+                .filter(ship.ship()::equals).isPresent()) {
             return LauncherResult.unavailable(new LauncherFault(
                     LauncherFaultCode.LAUNCHER_UNKNOWN, "attacker source ship mismatch"));
         }

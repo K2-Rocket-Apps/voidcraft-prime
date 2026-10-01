@@ -139,10 +139,12 @@ class DamageValueTest {
     @Test
     @DisplayName("every damage fault code is pinned and classified")
     void faultCodesPinned() {
-        assertEquals(13, DamageFaultCode.values().length);
+        assertEquals(14, DamageFaultCode.values().length);
         EnumSet<DamageFaultCode> codes = EnumSet.allOf(DamageFaultCode.class);
         assertTrue(codes.contains(DamageFaultCode.UNAUTHORIZED_ORIGIN));
         assertEquals(FaultClass.DEGRADED, DamageFaultCode.UNAUTHORIZED_ORIGIN.faultClass());
+        assertTrue(codes.contains(DamageFaultCode.INTERNAL_INGRESS_FORBIDDEN));
+        assertEquals(FaultClass.DEGRADED, DamageFaultCode.INTERNAL_INGRESS_FORBIDDEN.faultClass());
         assertEquals(FaultClass.TRANSIENT, DamageFaultCode.BUDGET_DEFERRED.faultClass());
         assertEquals(FaultClass.TRANSIENT, DamageFaultCode.SERVER_BUDGET_DEFERRED.faultClass());
         assertEquals(FaultClass.TRANSIENT, DamageFaultCode.TOPOLOGY_DEFERRED.faultClass());

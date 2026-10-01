@@ -432,8 +432,9 @@ class EngageAllIntegrationTest {
         }
         ShipKey hunter = centres.keySet().iterator().next();
         harness.iff.onDamageSubmitted(new DamageRequest(harness.world.handleOf(hunter), 1L,
-                harness.world.frameOf(hunter).worldAnchor(), Optional.empty(), 1,
-                ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ, DamageKind.RAY, DamageIngress.EXTERNAL, 0, 1,
+                harness.world.frameOf(hunter).worldAnchor(), harness.world.frameOf(drone).worldAnchor(),
+                Optional.empty(), 1,
+                ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ, DamageKind.RAY, DamageIngress.PRIMARY, 0, 1,
                 "test:drone-fire", 1L, Optional.of(DamageProvenance.automation(new ActorKey(99L), drone))),
                 harness.tick());
     }

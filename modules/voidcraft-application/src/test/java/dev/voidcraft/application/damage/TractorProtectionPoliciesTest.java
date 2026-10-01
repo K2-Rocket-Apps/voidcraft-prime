@@ -27,7 +27,7 @@ class TractorProtectionPoliciesTest {
     private static final ShipHandle SOURCE = new ShipHandle(new ShipKey(1L), new ShipEpoch(1L));
     private static final ShipHandle TARGET = new ShipHandle(new ShipKey(2L), new ShipEpoch(1L));
     private static final Optional<DamageProvenance> CREW =
-            Optional.of(new DamageProvenance(new ActorKey(77L), SOURCE.ship(), Optional.empty()));
+            Optional.of(DamageProvenance.automation(new ActorKey(77L), SOURCE.ship()));
 
     @Test
     @DisplayName("the probe is a harmless hit on the target carrying the crew's own principal")
@@ -81,7 +81,7 @@ class TractorProtectionPoliciesTest {
 
         assertEquals(Optional.empty(), protection.refusal(SOURCE, TARGET, CREW));
         Optional<DamageProvenance> stranger =
-                Optional.of(new DamageProvenance(new ActorKey(78L), SOURCE.ship(), Optional.empty()));
+                Optional.of(DamageProvenance.automation(new ActorKey(78L), SOURCE.ship()));
         assertEquals(Optional.of(DamageProtectionPolicies.CLAIM_DENIED_REASON),
                 protection.refusal(SOURCE, TARGET, stranger));
         assertEquals(Optional.of(DamageProtectionPolicies.UNKNOWN_ATTACKER_REASON),

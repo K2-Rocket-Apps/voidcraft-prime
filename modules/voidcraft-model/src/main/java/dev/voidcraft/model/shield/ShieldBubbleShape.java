@@ -208,13 +208,18 @@ public record ShieldBubbleShape(ModelPoint centre, ModelVector radii) {
         if (a <= 0.0) {
             return c <= 0.0 ? Optional.of(new double[] {0.0, 1.0}) : Optional.empty();
         }
-        double discriminant = b * b - 4.0 * a * c;
-        if (discriminant < 0.0) {
+        // Solve around the segment point closest to the bubble centre instead of forming b² - 4ac.
+        // The latter cancels almost completely for a distant source aimed at a nearby field face,
+        // which visibly shifted the entry anchor at million-metre blast distances.
+        double centreProjection = -b / (2.0 * a);
+        double closestSquare = Math.fma(centreProjection, b,
+                Math.fma(centreProjection * centreProjection, a, c));
+        if (closestSquare > 0.0) {
             return Optional.empty();
         }
-        double root = Math.sqrt(discriminant);
-        double near = (-b - root) / (2.0 * a);
-        double far = (-b + root) / (2.0 * a);
+        double offset = Math.sqrt(Math.max(0.0, -closestSquare / a));
+        double near = centreProjection - offset;
+        double far = centreProjection + offset;
         if (far < 0.0 || near > 1.0) {
             return Optional.empty();
         }

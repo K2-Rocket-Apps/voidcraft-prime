@@ -124,7 +124,11 @@ public final class IffAssessor implements RelationSource, DamageSubmitObserver {
         if (provenance.isEmpty()) {
             return;
         }
-        ShipKey attacker = provenance.orElseThrow().sourceShip();
+        Optional<ShipKey> source = provenance.orElseThrow().sourceShip();
+        if (source.isEmpty()) {
+            return;
+        }
+        ShipKey attacker = source.orElseThrow();
         ShipKey victim = request.ship().ship();
         if (attacker.equals(victim)) {
             return;

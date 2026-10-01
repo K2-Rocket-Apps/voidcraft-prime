@@ -191,19 +191,21 @@ final class DevMutations {
      */
     static final int DEFAULT_IMPACT_ENERGY = 120;
 
-    /** A valid frequency is still required for an internal secondary, though shields do not read it. */
+    /** A valid frequency is still required for this interior-origin blast. */
     private static final int DEV_DAMAGE_FREQUENCY_DECI_GHZ = 500;
 
     /**
-     * Queues one server-authored internal blast through the live P7/P8 damage pipeline.
+     * Queues one server-authored interior blast through the live P7/P8 damage pipeline.
      *
      * <p>This is deliberately neither a component-registry write nor an external weapon hit. It
-     * exercises the production damage resolver and commit path while representing a local
-     * secondary failure, so the fixture can test a damaged device without first having to collapse
-     * the real shield enclosing it. The block and component are both mutated by the committed
-     * plan; a caller cannot choose a component key or health value. The request names the stable
-     * developer automation principal, so it remains subject to the real damage-claim policy: a
-     * server owner must explicitly authorize {@code actor:1} for the target ship.
+     * exercises the production damage resolver and commit path while representing a local failure,
+     * so the fixture can test a damaged device without first having to collapse the real shield
+     * enclosing it. It is deliberately a primary request with an interior origin: only the engine
+     * can mint the privileged internal-secondary ingress from a committed volatile source cell.
+     * The block and component are both mutated by the committed plan; a caller cannot choose a
+     * component key or health value. The request names the stable developer automation principal,
+     * so it remains subject to the real damage-claim policy: a server owner must explicitly
+     * authorize {@code actor:1} for the target ship.
      */
     static String damageHit(DevCommandContext ctx, ShipHandle ship, WorldPoint impact, int energy) {
         Optional<Long> frameVersion = ctx.damageDriver().boundFrameVersion(ship);
@@ -214,11 +216,12 @@ final class DevMutations {
                 ship,
                 frameVersion.orElseThrow(),
                 impact,
+                impact,
                 Optional.empty(),
                 energy,
                 DEV_DAMAGE_FREQUENCY_DECI_GHZ,
                 DamageKind.SECONDARY_BLAST,
-                DamageIngress.INTERNAL_SECONDARY,
+                DamageIngress.PRIMARY,
                 1,
                 0,
                 "devcommand:damage-hit",
@@ -230,7 +233,7 @@ final class DevMutations {
         }
         var queued = result.orElseThrow();
         return "damage hit at " + impact + ": queued " + queued.id()
-                + " at local " + queued.internalCell().orElseThrow()
+                + " at local " + queued.localImpact().containingCell()
                 + " for the next P7/P8 damage resolve";
     }
 

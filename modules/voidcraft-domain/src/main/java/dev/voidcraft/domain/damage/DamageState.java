@@ -62,12 +62,18 @@ public final class DamageState {
     public DamageResult<QueuedDamage> enqueue(
             DamageRequest request,
             ModelPoint localImpact,
+            ModelPoint localOrigin,
             Optional<ModelVector> localIncoming,
             TickStamp now) {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(localImpact, "localImpact");
+        Objects.requireNonNull(localOrigin, "localOrigin");
         Objects.requireNonNull(localIncoming, "localIncoming");
         Objects.requireNonNull(now, "now");
+        if (request.ingress() == DamageIngress.INTERNAL_SECONDARY) {
+            return DamageResult.unavailable(
+                    DamageFault.of(DamageFaultCode.INTERNAL_INGRESS_FORBIDDEN, request.ship()));
+        }
         ShipState state = state(request.ship().ship());
         if (request.sequence() <= state.lastAcceptedSequence) {
             return DamageResult.unavailable(
@@ -79,15 +85,13 @@ public final class DamageState {
                     DamageFault.of(DamageFaultCode.RATE_LIMITED, request.ship()));
         }
         requireQueueIdentity(state);
-        Optional<BlockCell> internalCell = request.ingress() == DamageIngress.INTERNAL_SECONDARY
-                ? Optional.of(localImpact.containingCell())
-                : Optional.empty();
         QueuedDamage queued = new QueuedDamage(
                 state.nextQueueId++,
                 request,
                 localImpact,
+                localOrigin,
                 localIncoming,
-                internalCell,
+                Optional.empty(),
                 now.tick(),
                 0);
         state.lastAcceptedSequence = request.sequence();
@@ -98,7 +102,7 @@ public final class DamageState {
     }
 
     /** Enqueues an already-authoritative secondary without opening another replay surface. */
-    public DamageResult<QueuedDamage> enqueueSecondary(
+    DamageResult<QueuedDamage> enqueueSecondary(
             DamageRequest request,
             ModelPoint localImpact,
             Optional<ModelVector> localIncoming,
@@ -109,6 +113,10 @@ public final class DamageState {
         Objects.requireNonNull(localIncoming, "localIncoming");
         Objects.requireNonNull(sourceCell, "sourceCell");
         Objects.requireNonNull(eligible, "eligible");
+        if (request.ingress() != DamageIngress.INTERNAL_SECONDARY) {
+            return DamageResult.unavailable(
+                    DamageFault.of(DamageFaultCode.INTERNAL_INGRESS_FORBIDDEN, request.ship()));
+        }
         ShipState state = state(request.ship().ship());
         if (state.queue.size() >= config.maxQueuedPerShip()
                 || queuedTotal >= config.maxQueuedServer()) {
@@ -119,6 +127,7 @@ public final class DamageState {
         QueuedDamage queued = new QueuedDamage(
                 state.nextQueueId++,
                 request,
+                localImpact,
                 localImpact,
                 localIncoming,
                 Optional.of(sourceCell),

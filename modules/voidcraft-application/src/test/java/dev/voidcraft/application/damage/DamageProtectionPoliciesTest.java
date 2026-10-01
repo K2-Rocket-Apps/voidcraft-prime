@@ -2,6 +2,7 @@ package dev.voidcraft.application.damage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.damage.DamageHit;
 import dev.voidcraft.model.damage.DamageKind;
@@ -46,6 +47,23 @@ class DamageProtectionPoliciesTest {
         var verdict = DamageProtectionPolicies.configured(claims).evaluate(
                 hit(new ShipKey(1L), new ShipKey(2L), new ActorKey(11L)));
         assertEquals(DamageProtectionPolicies.UNCONFIGURED_REASON, verdict.reason());
+    }
+
+    @Test
+    void environmentDamageUsesTheNormalClaimEntitlementWithoutInventingASourceShip() {
+        ShipKey target = new ShipKey(1L);
+        DamageClaimRegistry claims = new DamageClaimRegistry();
+        claims.replace(Map.of(target, new DamageClaim(
+                DamageProvenance.ENVIRONMENT_ACTOR, Set.of())));
+
+        DamageHit environment = new DamageHit(
+                new ShipHandle(target, ShipEpoch.INITIAL), 1L,
+                new WorldPoint(0.5, 0.5, 0.5), Optional.empty(),
+                1, 0, 1000, DamageKind.BLAST, 1, 0,
+                "minecraft:explosion", 1L, Optional.of(DamageProvenance.environment()));
+
+        assertTrue(DamageProvenance.environment().sourceShip().isEmpty());
+        assertEquals("ALLOW", DamageProtectionPolicies.configured(claims).evaluate(environment).reason());
     }
 
     private static DamageHit hit(ShipKey target, ShipKey source, ActorKey actor) {

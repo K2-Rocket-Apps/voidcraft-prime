@@ -11,13 +11,16 @@ import java.util.Optional;
  * Server-authored production damage request. It names neither shield outcomes nor affected cells.
  *
  * <p>The attacker frequency is a server-known weapon stimulus, never sensor information sent to a
- * client. External hits resolve it against the live shield bank. Internal secondaries skip the
- * shield because their source cell is already inside the field.
+ * client. A primary request carries its physical origin; the shared shield boundary decides
+ * whether that origin crosses inward before any hull damage resolves. The one internal-secondary
+ * value is minted only from a committed source cell by the damage engine; public submitters cannot
+ * use it to choose a shield-bypass verdict.
  */
 public record DamageRequest(
         ShipHandle ship,
         long frameVersion,
         WorldPoint impact,
+        WorldPoint origin,
         Optional<WorldVector> incoming,
         int energy,
         int attackerFrequencyDeciGhz,
@@ -32,6 +35,7 @@ public record DamageRequest(
     public DamageRequest {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(impact, "impact");
+        Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(incoming, "incoming");
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(ingress, "ingress");
@@ -76,12 +80,13 @@ public record DamageRequest(
         }
     }
 
-    /** Earlier saved and fixture requests have no proven attacker. */
+    /** Primary request convenience overload for callers with no attacker provenance. */
     public DamageRequest(
-            ShipHandle ship, long frameVersion, WorldPoint impact, Optional<WorldVector> incoming,
+            ShipHandle ship, long frameVersion, WorldPoint impact, WorldPoint origin,
+            Optional<WorldVector> incoming,
             int energy, int attackerFrequencyDeciGhz, DamageKind kind, DamageIngress ingress,
             int blastRadiusCells, int maxTravelCells, String causeRef, long sequence) {
-        this(ship, frameVersion, impact, incoming, energy, attackerFrequencyDeciGhz,
+        this(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz,
                 kind, ingress, blastRadiusCells, maxTravelCells, causeRef, sequence,
                 Optional.empty());
     }

@@ -82,6 +82,7 @@ import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -453,11 +454,12 @@ final class RepairIntegrationHarness {
                 handle(),
                 version,
                 world.frameOf(ship).toWorld(cell.centreInModel()),
+                world.frameOf(ship).toWorld(cell.centreInModel().plus(new ModelVector(0, 2, 0))),
                 Optional.of(new WorldVector(1, 0, 0)),
                 energy,
                 NEUTRAL_FREQUENCY_DECI_GHZ,
                 DamageKind.RAY,
-                DamageIngress.EXTERNAL,
+                DamageIngress.PRIMARY,
                 0,
                 1,
                 "test:hit:" + sequence,

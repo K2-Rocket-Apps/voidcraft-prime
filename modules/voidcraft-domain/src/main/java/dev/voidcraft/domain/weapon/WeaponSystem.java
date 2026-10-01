@@ -348,7 +348,8 @@ public final class WeaponSystem {
             return WeaponResult.unavailable(
                     new WeaponFault(WeaponFaultCode.WEAPON_UNKNOWN, "client origin refused"));
         }
-        if (provenance.isPresent() && !provenance.orElseThrow().sourceShip().equals(ship.ship())) {
+        if (provenance.isPresent() && !provenance.orElseThrow().sourceShip()
+                .filter(ship.ship()::equals).isPresent()) {
             return WeaponResult.unavailable(new WeaponFault(
                     WeaponFaultCode.WEAPON_UNKNOWN, "attacker source ship mismatch"));
         }
@@ -487,7 +488,6 @@ public final class WeaponSystem {
             Optional<ShipSegmentSweep.FieldContact> field = own.readable()
                     ? ShipSegmentSweep.firstField(locator, shipState, fields, frame.dimension(), pathFrom, pathTo,
                             candidate -> !candidate.equals(ship.ship()))
-                            .filter(ShipSegmentSweep.FieldContact::holding)
                             .filter(contact -> foreign.map(block -> contact.entry() <= block.entry()).orElse(true))
                     : Optional.empty();
 
@@ -542,8 +542,9 @@ public final class WeaponSystem {
             Strike resolved = strike.orElseThrow();
             DamageRequest request = new DamageRequest(
                     resolved.ship(), resolved.frameVersion().orElseThrow(), resolved.worldImpact(),
+                    pathFrom,
                     Optional.of(frame.toWorld(fire.aimDirectionModel())),
-                    fire.shotEnergyCost(), fire.frequencyDeciGhz(), DamageKind.RAY, DamageIngress.EXTERNAL,
+                    fire.shotEnergyCost(), fire.frequencyDeciGhz(), DamageKind.RAY, DamageIngress.PRIMARY,
                     0, fire.maxRangeCells(), "weapon:" + fire.weapon(),
                     // Minted against the struck ship rather than the fire command's sequence; see
                     // DamageState.mintRequestSequence.

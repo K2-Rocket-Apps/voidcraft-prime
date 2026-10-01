@@ -158,7 +158,7 @@ class ViewscreenLifecycleIntegrationTest {
     }
 
     /**
-     * Resolves an internal secondary against the real server damage engine. This is intentionally
+     * Resolves an interior-origin primary blast against the real server damage engine. This is intentionally
      * not a registry health edit: the production material profile, component strike, P7 resolve,
      * and P8 commit decide whether the camera survives damaged.
      */
@@ -171,11 +171,12 @@ class ViewscreenLifecycleIntegrationTest {
                 handle,
                 frameVersion,
                 world.frameOf(ship).toWorld(CAMERA.centreInModel()),
+                world.frameOf(ship).toWorld(CAMERA.centreInModel()),
                 Optional.empty(),
                 51,
                 500,
                 DamageKind.SECONDARY_BLAST,
-                DamageIngress.INTERNAL_SECONDARY,
+                DamageIngress.PRIMARY,
                 1,
                 0,
                 "test:viewscreen-camera-damage",

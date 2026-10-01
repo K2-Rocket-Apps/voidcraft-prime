@@ -97,7 +97,7 @@ class TractorBudgetTest {
                 // anonymous attacker even on an unclaimed hull.
                 assertTrue(harness.tractors.requestMode(TractorCommandOrigin.SERVER, harness.world.handleOf(tug),
                         emitter.emitter(), TractorMode.HOLD, TractorAim.BORESIGHT, Optional.empty(),
-                        Optional.of(new DamageProvenance(ActorKeys.fromUuid(CREW), tug, Optional.empty())),
+                        Optional.of(DamageProvenance.automation(ActorKeys.fromUuid(CREW), tug)),
                         harness.tick()).isApplied());
             }
         }

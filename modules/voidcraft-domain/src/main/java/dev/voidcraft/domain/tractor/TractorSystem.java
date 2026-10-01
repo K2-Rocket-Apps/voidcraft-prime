@@ -241,7 +241,8 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         if (origin != TractorCommandOrigin.SERVER) {
             return TractorCommandResult.refused(TractorFaultCode.UNAUTHORIZED_ORIGIN, "client origin refused");
         }
-        if (principal.isPresent() && !principal.get().sourceShip().equals(ship.ship())) {
+        // A principal with no source ship (the world's environment actor, #287) is aboard no ship at all.
+        if (principal.isPresent() && !principal.get().sourceShip().filter(ship.ship()::equals).isPresent()) {
             return TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, "principal is aboard another ship");
         }
         observeHandle(ship);
