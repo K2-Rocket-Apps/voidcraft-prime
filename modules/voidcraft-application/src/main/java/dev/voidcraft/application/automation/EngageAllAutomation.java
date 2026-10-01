@@ -121,10 +121,11 @@ import java.util.Set;
  * target as the Helm's navigation target and orders the autopilot to FOLLOW it at the range and on the
  * side {@link EngagementDoctrine} chooses for her weapon mix.
  *
- * <p><b>Standing down.</b> A crew member who sits at either console, or presses one of its controls, or
- * presses Disengage, takes it back ({@link LeaseYield}); so do All Stop, Emergency Stop and a manual Helm
- * key (the autopilot it engaged lets go for that reason), losing a lease any other way, and the ship
- * leaving the active set. Every end is kept with its reason.
+ * <p><b>Standing down.</b> A crew member who presses one of either console's controls, or presses Disengage,
+ * takes it back ({@link LeaseYield}); one who only sits down watches it fight ({@link #watchedOnSit},
+ * ADR-0096 D5), and one who clicks out leaves it fighting. All Stop, Emergency Stop and a manual Helm key
+ * also stand it down (the autopilot it engaged lets go for that reason), as do losing a lease any other way
+ * and the ship leaving the active set. Every end is kept with its reason.
  *
  * <p><b>Cost.</b> Per engagement per tick: two seat renewals, two lease reads, one autopilot read and one
  * contact lookup. Every {@value #EVALUATE_EVERY_TICKS} ticks, one pass over the Tactical seat's own
@@ -349,6 +350,21 @@ public final class EngageAllAutomation implements LeaseYield {
             standDown(engagement, end, tick, claim == Claim.DISENGAGE ? "Disengage pressed"
                     : "a crew member took the " + (helm ? "Helm" : "Tactical console"));
             return true;
+        }
+        return false;
+    }
+
+    /**
+     * ADR-0096 D5: a crew member who opens the Helm or Tactical console ENGAGE ALL holds watches it fight; it
+     * takes a DISENGAGE press, or any other control, to stand it down.
+     */
+    @Override
+    public boolean watchedOnSit(StationId station) {
+        Objects.requireNonNull(station, "station");
+        for (Engagement engagement : engagements.values()) {
+            if (station.equals(engagement.helmStation) || station.equals(engagement.tacticalStation)) {
+                return true;
+            }
         }
         return false;
     }

@@ -41,6 +41,19 @@ public interface LeaseYield {
     boolean yieldStation(StationId station, SessionKey claimant, Claim claim, TickStamp tick);
 
     /**
+     * Whether a seat that yields only to a deliberate claim holds a station: one a crew member who merely
+     * sits down at the console watches rather than takes (ADR-0096 D5). ENGAGE ALL is one, so a player who
+     * clicked out and comes back to see how the fight goes does not stop it by opening the console; a
+     * DISENGAGE press, or any other control, still takes it back through {@link #yieldStation}.
+     *
+     * @param station the station
+     * @return true when such a seat holds it; false by default, so sitting down takes the controls
+     */
+    default boolean watchedOnSit(StationId station) {
+        return false;
+    }
+
+    /**
      * Several yielding seat owners asked in turn, the first that yields answering: ENGAGE ALL, then a
      * kept course (ADR-0091).
      *
@@ -49,13 +62,26 @@ public interface LeaseYield {
      */
     static LeaseYield first(LeaseYield... owners) {
         java.util.List<LeaseYield> chain = java.util.List.of(owners);
-        return (station, claimant, claim, tick) -> {
-            for (LeaseYield owner : chain) {
-                if (owner.yieldStation(station, claimant, claim, tick)) {
-                    return true;
+        return new LeaseYield() {
+            @Override
+            public boolean yieldStation(StationId station, SessionKey claimant, Claim claim, TickStamp tick) {
+                for (LeaseYield owner : chain) {
+                    if (owner.yieldStation(station, claimant, claim, tick)) {
+                        return true;
+                    }
                 }
+                return false;
             }
-            return false;
+
+            @Override
+            public boolean watchedOnSit(StationId station) {
+                for (LeaseYield owner : chain) {
+                    if (owner.watchedOnSit(station)) {
+                        return true;
+                    }
+                }
+                return false;
+            }
         };
     }
 }

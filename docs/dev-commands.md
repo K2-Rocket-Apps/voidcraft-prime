@@ -866,8 +866,9 @@ reaches a player's console or HUD. From the server console:
 4. Take its target away — the fleet's corvettes are destroyed by her fire; a drone with `ship despawn
    <number>` — and `inspect combat`'s decisions read `#N is no longer held by her sensors`, then the next
    target. With none left: `ENGAGEMENT COMPLETE ... holding station and watching` and `autopilot HOLD`.
-5. `/voidcraftdev engage <her id> off`, or sit down at her Helm or Tactical console, and `inspect combat`
-   reads `OFF; last engagement ... ended DISENGAGED` (or `CREW_TOOK_HELM`, `CREW_TOOK_TACTICAL`).
+5. `/voidcraftdev engage <her id> off`, or sit down at her Helm or Tactical console and press DISENGAGE or any
+   other control, and `inspect combat` reads `OFF; last engagement ... ended DISENGAGED` (or `CREW_TOOK_HELM`,
+   `CREW_TOOK_TACTICAL`). Sitting down alone only watches (ADR-0096 D5).
 
 While `SEARCHING` with no target it is either still in its first ten seconds or holding off completion
 for a contact her sensors hold but have not classified (`classifying N new contact(s)`); ADR-0087 D3.

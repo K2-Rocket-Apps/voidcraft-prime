@@ -283,7 +283,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   in-process run; `EndeavourAutopilotTest.sheOrbitsTheDrone` is the ORBIT flight. Since ADR-0096 the
   console's key orders weapons free (`all`), a target whose weapons her sensors no longer show is set aside
   for one that still shows one, and her seats are server seats with no screen: nothing they know or are
-  answered reaches a player. `verification/engage-console/capture.sh` presses the key from a real client and
+  answered reaches a player. Closing the console leaves it fighting, and opening the Helm or Tactical console
+  again watches it rather than standing it down; DISENGAGE, or any other control, takes it back. `verification/engage-console/capture.sh` presses the key from a real client and
   counts what the console's screen draws, before and after.
 - `/voidcraftdev scenario hangar` builds the *Tender*, a carrier with a docked shuttle and a docked
   escape pod, and registers her bays with `HangarService` (ADR-0076). A `voidcraft:hangar_console`

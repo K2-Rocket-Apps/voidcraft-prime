@@ -434,7 +434,10 @@ firing line answers that seat's presses only (ADR-0096 D3).
   another crew member holds the Helm.
 - **The label.** `ENGAGE ALL`, or `DISENGAGE` while the automation holds the console; a DISENGAGE press
   takes the console back and stands it down. Any other control pressed here, except the main viewer's
-  keys, does the same, and so does sitting down at the Helm, All Stop, Emergency Stop or a Helm maneuver key.
+  keys, does the same, and so do All Stop, Emergency Stop and any Helm key.
+- **Clicking out.** Closing the console leaves ENGAGE ALL fighting: it holds the Helm and Tactical through its
+  own seats. Opening either console again seats you to watch it, with `ENGAGE ALL has the controls: press
+  DISENGAGE, or any control, to take them back` on the action bar; it does not stand it down (ADR-0096 D5).
 - **The line.** While it runs, or after it has stood down, its state leads the alert band, in words:
   `ENGAGE ALL: taking station`, `ENGAGE ALL: searching, 2 target(s) held`, `ENGAGE ALL: engaging at 62 m, 1
   done, 2 held`, `ENGAGE ALL: complete, 2 done, holding station`, `ENGAGE ALL ended: a crew member took the
@@ -442,8 +445,8 @@ firing line answers that seat's presses only (ADR-0096 D3).
   seat's contact number, which means nothing here; the range does. A ship that never engaged shows nothing.
 - **Status words.** Six, from `TAC_IDX_ENGAGE` (index 2): phase, last end (ordinal plus one), targets
   fought, hostiles held, range in whole metres (-1 with none) and rules (`EngageAllWords`).
-- **Taken back.** A player who sits down at the Helm or this console, and so stands it down, is told
-  `ENGAGE ALL stood down: you have the controls` on the action bar.
+- **Taken back.** A player who sits down at a console a kept course holds (ADR-0091), and so takes it back,
+  is told `ENGAGE ALL stood down: you have the controls` only when an ENGAGE ALL ended with it.
 - **Developer command.** `/voidcraftdev engage <ship> on|off [hostile|all]` and `/voidcraftdev inspect
   combat <ship>` ([dev-commands.md](dev-commands.md), "ENGAGE ALL from the console").
 

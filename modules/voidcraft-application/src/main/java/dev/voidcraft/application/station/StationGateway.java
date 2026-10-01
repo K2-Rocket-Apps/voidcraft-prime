@@ -355,6 +355,17 @@ public final class StationGateway {
     }
 
     /**
+     * Whether a crew member sitting down at a station should watch rather than take its controls: a seat that
+     * yields only to a deliberate claim holds it, as ENGAGE ALL holds the Helm and Tactical (ADR-0096 D5).
+     *
+     * @param station the station
+     * @return true when sitting down there should not take the lease
+     */
+    public boolean watchedOnSit(StationId station) {
+        return yielding.watchedOnSit(Objects.requireNonNull(station, "station"));
+    }
+
+    /**
      * Hands a held lease to another session seated at the same station: how a crew member who orders
      * ENGAGE ALL hands the Tactical console to the automation's seat (ADR-0087).
      *

@@ -641,11 +641,15 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         BridgeStationDiagnostics.reportBinding(role, serverLevel, worldPosition, binding);
 
         ActorKey actor = ActorKeys.fromUuid(player.getUUID());
-        // ADR-0087: sitting down at a Helm or Tactical console ENGAGE ALL holds takes it back; say so.
+        // ADR-0096 D5: sitting down at a Helm or Tactical console ENGAGE ALL holds watches it; say so, and how
+        // to take it back. A console it does not hold that it gave up anyway (a kept course) says it stood down.
         boolean engaged = engageActive();
         StationSeat seat = host.seat(gateway, actor, dimension, placement, now);
         BridgeStationDiagnostics.reportSeat(role, serverLevel, worldPosition, seat);
-        if (seat.isSeated() && engaged && !engageActive()) {
+        if (seat.isSeated() && engaged && engageActive()) {
+            serverPlayer.displayClientMessage(
+                    Component.translatable("message.voidcraft.console.engage_watching"), true);
+        } else if (seat.isSeated() && engaged && !engageActive()) {
             serverPlayer.displayClientMessage(
                     Component.translatable("message.voidcraft.console.engage_stood_down"), true);
         }

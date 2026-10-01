@@ -5,8 +5,8 @@
 - **Owning issue:** #269 (the owner's combat requests: task #53, "ENGAGE ALL text flashes and glitches in and
   out, and it doesn't fly to the target; I want to click it on, click it off; it auto targets, flies and
   destroys anything it can lock onto and keeps going until there's nothing in sight")
-- **Amends:** [ADR-0087](0087-engage-all-ship-automation.md): its rules for the console key, and when it leaves
-  a target.
+- **Amends:** [ADR-0087](0087-engage-all-ship-automation.md): its rules for the console key, when it leaves a
+  target, and what sitting down at a console it holds does.
 - **Verification:**
   - `ServerSeatDeliveryTest`: the firing line, the ship alerts and decompression skip a server seat in a
     player's name.
@@ -14,6 +14,9 @@
   - `SensorObserverSyncTest.serverSeatsAreObserversWithNoScreen`: a server seat is still an observer, and
     says it is a server seat.
   - `EngageAllIntegrationTest.setsADisarmedTargetAsideForAnArmedOneThenComesBackForIt`: D2 in process.
+  - `EngageAllIntegrationTest.clickingOutLeavesItFightingAndSittingBackDownWatchesUntilDisengage`: D5 in process.
+  - `EngageAllClickOutTest`: D6 on the Endeavour, ENGAGING on every tick for 30 s after the player clicks out.
+    Without D6 it fails at tick 119.
   - `ConditionHysteresisTest.aCyclingOverheatHoldsThroughTheCycle`: D4.
   - `verification/engage-console/capture.sh`: the owner's report in a real development client. It was run
     before and after the change; [its README](../../verification/engage-console/README.md) has both runs.
@@ -131,6 +134,60 @@ alert strip jumped 11 pixels.
 
 `ConditionHysteresisTest.aCyclingOverheatHoldsThroughTheCycle` fires a beam hot for a quarter of each 30-tick
 cycle for a minute: its row never leaves, and it clears five seconds after the last trip.
+
+### D5. Clicking out leaves it fighting; sitting back down watches
+
+The owner asked: "can I click out and it will still destroy, fly, do it all, when I press ENGAGE ALL?"
+
+- **Clicking out.** It always did keep fighting: closing the console closes only the player's own seat, and
+  ENGAGE ALL holds the Helm and Tactical through its own.
+- **Coming back.** Coming back stopped it. Opening either console acquired its lease, and ADR-0087 had the
+  automation yield to any crew member who sat down (`CREW_TOOK_TACTICAL`). A player who clicked back in to see
+  how the fight was going stood it down before they could see anything.
+- **The change.** `LeaseYield.watchedOnSit` lets a yielding seat say a station is one a crew member who merely
+  sits down should watch. ENGAGE ALL says it of both its consoles, and `PhysicalStationHost.seat` then opens
+  the player's session without the lease. The console tells them: `ENGAGE ALL has the controls: press
+  DISENGAGE, or any control, to take them back`.
+- **Taking it back.** DISENGAGE stands it down as `DISENGAGED`. Any other control on either console stands it
+  down as ADR-0087 says, and the press then applies; the console's own View, Panel and zoom keys are the
+  client's and send nothing.
+- **A kept course.** It does not say it, so a pilot who comes back to the Helm takes their course back by
+  sitting down, as ADR-0091 has it.
+
+`EngageAllIntegrationTest.clickingOutLeavesItFightingAndSittingBackDownWatchesUntilDisengage` plays it in
+process, through the console's own `PhysicalStationHost`:
+
+1. The player presses ENGAGE ALL and closes the console.
+2. The ship keeps firing and flying ORBIT.
+3. The player sits back down: seated, with no lease, and ENGAGE ALL still engaging.
+4. DISENGAGE ends it and hands them the console.
+
+### D6. A crewmate's analysis nobody refreshes gives way to the seat's own look
+
+The first live run of D5 found ENGAGE ALL dropping its target for about 7 s when the player clicked out.
+`EngageAllClickOutTest` reproduced it on the Endeavour in process: 119 ticks after the player's seat closed,
+the drone went `STALE` and ENGAGE ALL read COMPLETE, though her sensors still saw it.
+
+**What happened.**
+
+1. While the player sat at Tactical, their seat's survey array analysed the drone to DEEP. That analysis was
+   shared, as `CREW_SHARED`, with the automation's Tactical seat.
+2. That seat's own looks come from the search array, at BETTER. The sweep skips a shallower look at a contact
+   held more deeply (Issue #224), so it never refreshed the copy.
+3. Once the sharer left, nothing did. A track goes stale 120 ticks after its last refresh, and DEEP takes 100
+   ticks to shed to BETTER. The copy went stale first.
+
+**The change.** `SensorSweep` now skips a shallower look only over the seat's own deeper reading, or over a
+shared one refreshed within `staleAfterTicks - degradeAfterTicks` (80 ticks).
+
+- **After that,** the seat's own look is applied. The track stays alive, at the cost of the depth it can no
+  longer vouch for.
+- **Never overwritten by a share.** The record is then the seat's own, and the share step never overwrites
+  an observer's own record.
+- **Issue #224's case is unchanged.** A seat's own analysis surviving its search array's faster looks is the
+  same as before.
+
+With it, `EngageAllClickOutTest` holds ENGAGING on every one of the 600 ticks after the player leaves.
 
 ## Consequences
 

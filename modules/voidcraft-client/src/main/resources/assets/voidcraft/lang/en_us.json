@@ -961,6 +961,7 @@
   "voidcraft.engage.end.no_weapons": "no weapons aboard",
   "voidcraft.engage.end.seat_refused": "a seat was refused",
   "message.voidcraft.console.engage_stood_down": "ENGAGE ALL stood down: you have the controls",
+  "message.voidcraft.console.engage_watching": "ENGAGE ALL has the controls: press DISENGAGE, or any control, to take them back",
   "voidcraft.tactical.subsystem.other": "other system",
   "voidcraft.tactical.subsystem.weapon": "weapon",
   "voidcraft.tactical.subsystem.launcher": "launcher",

@@ -254,6 +254,56 @@ class EngageAllIntegrationTest {
     }
 
     @Test
+    void clickingOutLeavesItFightingAndSittingBackDownWatchesUntilDisengage() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = hunter(harness);
+        ShipKey target = block(harness, new WorldPoint(-6.5, DECK + 1, 36.5), 2);
+        List<ShipKey> hostiles = List.of(target);
+        SessionKey seat = seatAt(harness, hunter, StationRoles.TACTICAL, 7_331L);
+        run(harness, hostiles, 200, () -> false);
+        engage(harness, hunter, seat, true);
+        run(harness, hostiles, 1_200, () -> harness.engageAll.view(hunter).phase() == EngagementPhase.ENGAGING);
+        assertEquals(EngagementPhase.ENGAGING, harness.engageAll.view(hunter).phase(), inspect(harness, hunter));
+
+        // The player clicks out of the console: their seat closes. ENGAGE ALL holds its own seats and fights on,
+        // every tick of it.
+        harness.stationGateway.closeSession(seat, harness.tick());
+        seated.remove(seat);
+        int pressed = firePresses(harness, hunter);
+        for (int tick = 0; tick < 600; tick++) {
+            run(harness, hostiles, 1, () -> false);
+            assertEquals(EngagementPhase.ENGAGING, harness.engageAll.view(hunter).phase(),
+                    "still engaging " + tick + " ticks after clicking out: " + inspect(harness, hunter));
+        }
+        assertEquals(0, harness.engageAll.view(hunter).targetsEngaged(), inspect(harness, hunter));
+        assertTrue(firePresses(harness, hunter) > pressed, "still firing: " + inspect(harness, hunter));
+        assertEquals(AutopilotMode.ORBIT, harness.helm.autopilotOf(hunter).mode(), "still flying it");
+
+        // They come back and right-click the Tactical console, through the console's own host. ADR-0096 D5: they
+        // sit and watch; opening the console does not stand the automation down.
+        dev.voidcraft.application.station.PhysicalStationHost console =
+                new dev.voidcraft.application.station.PhysicalStationHost(StationRoles.TACTICAL,
+                        dev.voidcraft.model.station.ControlSharing.EXCLUSIVE);
+        BlockCell cell = centres.get(hunter).offset(-1, 1, -3);
+        harness.world.placeActor(hunter, CREW, cell);
+        console.bind(harness.stationGateway, FakeShipWorld.OVERWORLD, cell, harness.tick());
+        var watching = console.seat(harness.stationGateway, CREW, FakeShipWorld.OVERWORLD, cell, harness.tick());
+        assertTrue(watching.isSeated(), watching.toString());
+        SessionKey back = watching.session().orElseThrow();
+        assertTrue(harness.stationGateway.leaseOf(back).isEmpty(), "watching, not holding the controls");
+        seated.add(back);
+        run(harness, hostiles, 200, () -> false);
+        assertEquals(EngagementPhase.ENGAGING, harness.engageAll.view(hunter).phase(),
+                "sitting back down did not stop it: " + inspect(harness, hunter));
+
+        // DISENGAGE, as the console's key claims it: it stands down, and the controls are theirs.
+        assertTrue(harness.stationGateway.reclaim(back, harness.tick(), LeaseYield.Claim.DISENGAGE).isAvailable());
+        assertEquals(Optional.of(EngagementEnd.DISENGAGED), harness.engageAll.view(hunter).lastEnd(),
+                inspect(harness, hunter));
+        assertTrue(harness.stationGateway.leaseOf(back).isPresent(), "and the console is theirs");
+    }
+
+    @Test
     void aCrewMemberWhoTakesTheHelmOrPressesDisengageStandsItDown() {
         ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
         ShipKey hunter = hunter(harness);

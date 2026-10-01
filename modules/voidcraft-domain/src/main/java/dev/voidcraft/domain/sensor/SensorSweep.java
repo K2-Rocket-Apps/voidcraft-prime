@@ -3,6 +3,7 @@ package dev.voidcraft.domain.sensor;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.sensor.Confidence;
 import dev.voidcraft.model.sensor.ContactEstimate;
+import dev.voidcraft.model.sensor.DecayPolicy;
 import dev.voidcraft.model.sensor.DisclosedValue;
 import dev.voidcraft.model.sensor.EmissionMath;
 import dev.voidcraft.model.sensor.EmissionTuning;
@@ -326,7 +327,7 @@ public final class SensorSweep {
         ScanReturn returned = best.returned();
         Optional<ContactRecord> held = knowledge.of(candidate.ship());
         if (held.isPresent() && held.get().tier().atLeast(returned.tier())
-                && held.get().tier() != returned.tier()) {
+                && held.get().tier() != returned.tier() && !orphaned(held.get(), now)) {
             // A shallower look adds nothing to knowledge the observer already holds more deeply,
             // and submitting it would replace the deeper reading: the ledger takes the observation's
             // tier as the contact's tier. On a hull carrying both instruments the fast search array
@@ -362,6 +363,27 @@ public final class SensorSweep {
             discovered.record(knowledge.context().id(), candidate.ship(), subsystems, now);
             tally.analysesRecorded++;
         }
+    }
+
+    /**
+     * Whether a deeper reading the skip above would keep is one nobody refreshes any longer: a crewmate's shared
+     * analysis whose sharer has stood up (task #53).
+     *
+     * <p>Depth is shed by decay one tier every {@code tierDropTicks}, but a track goes stale after
+     * {@code staleAfterTicks} without a refresh, and from {@code DEEP} the second comes first. While the sharer
+     * sat, the share step refreshed the copy; once they stood up, the skip kept discarding this observer's own
+     * looks at a hull its sensors still saw until the copy went stale, and ENGAGE ALL, whose seat held it, let
+     * its target go for seven seconds the moment the player who ordered it clicked out of the console. So a
+     * shared reading not refreshed for {@code staleAfterTicks - degradeAfterTicks} (4 s by default) gives way to
+     * this observer's own look, at the cost of the depth it can no longer vouch for. That leaves
+     * {@code degradeAfterTicks} for the look to land before the track would go stale, several revisits of any
+     * array, and keeps a sharer who is still seated, refreshing a busy plot more slowly than a quiet one, sharing
+     * its depth. An observer's own deep reading is kept as before: its own survey array refreshes it.
+     */
+    private boolean orphaned(ContactRecord held, TickStamp now) {
+        DecayPolicy decay = ledger.decayPolicy();
+        return held.provenance() != Provenance.OWN_SENSORS
+                && now.tick() - held.lastObserved().tick() >= decay.staleAfterTicks() - decay.degradeAfterTicks();
     }
 
     /**

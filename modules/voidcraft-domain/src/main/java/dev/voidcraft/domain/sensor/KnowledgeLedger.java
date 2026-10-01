@@ -100,6 +100,11 @@ public final class KnowledgeLedger {
         observers.remove(Objects.requireNonNull(observer, "observer"));
     }
 
+    /** @return how fast this ledger's knowledge goes bad when nobody refreshes it */
+    public DecayPolicy decayPolicy() {
+        return policy;
+    }
+
     /**
      * One observer's knowledge.
      *
