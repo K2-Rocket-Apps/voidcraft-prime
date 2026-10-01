@@ -79,6 +79,27 @@ public final class HudLayout {
     }
 
     /**
+     * The box at the top left the contact picture may take at this density, in the screen's GUI pixels, so a screen
+     * drawn over the world can keep clear of it (the Helm's flight view, ADR-0099). It allows for the plot, its
+     * legend beside it, and four lines under it, shrunk as {@link #push} shrinks them.
+     *
+     * @param guiScale the game's current GUI scale
+     * @return {@code {width, height}}; {@code {0, 0}} when the picture is off
+     */
+    public static int[] reservedBox(double guiScale) {
+        if (density == Density.OFF) {
+            return new int[] {0, 0};
+        }
+        int legendWidth = density == Density.COMPACT ? ContactPlotPanel.COMPACT_WIDTH : ContactPlotPanel.LEGEND_WIDTH;
+        int legendLines = density == Density.COMPACT ? COMPACT_CONTACTS + 1 : ContactPlotPanel.MAX_LEGEND_LINES + 1;
+        int width = 6 + ContactPlotPanel.LEGEND_X + legendWidth;
+        int height = 6 + Math.max(ContactPlotPanel.PLOT_HEIGHT, legendLines * ContactPlotPanel.LINE)
+                + 4 * ContactPlotPanel.LINE;
+        float factor = scale(guiScale);
+        return new int[] {(int) Math.ceil(width * factor), (int) Math.ceil(height * factor)};
+    }
+
+    /**
      * How much the HUD is shrunk under the game's GUI scale: 1 up to {@link #MAX_HUD_GUI_SCALE}, and
      * {@code 2 / scale} above it, so it is drawn at the size it has at scale 2.
      *

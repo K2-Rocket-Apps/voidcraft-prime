@@ -160,6 +160,16 @@ public final class HelmConsolePanel {
     }
 
     /**
+     * The VIEW key beside the page tabs (task #34, ADR-0099): it puts the panel away for the flight view, as the
+     * flight-view key does. It is this screen's own and sends nothing.
+     *
+     * @return its slot, relative to the panel's top-left corner
+     */
+    public static Slot viewTab() {
+        return new Slot(RIGHT_X + Page.values().length * (TAB_WIDTH + GAP), PAD, TAB_WIDTH, TAB_HEIGHT);
+    }
+
+    /**
      * The keys drawn on one page, besides the common ones.
      *
      * @param page the page

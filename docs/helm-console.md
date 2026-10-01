@@ -7,7 +7,8 @@ thrust, named propulsion problems, and who holds the stick. Issue #283 added a t
 autopilot, waypoint entry and a Helm target, and
 [ADR-0077](decisions/0077-helm-throttle-autopilot-and-navigation-target.md) records those. The throttle
 slider and the power distribution came with task #35, and
-[ADR-0098](decisions/0098-helm-power-distribution-and-courses-handed-back.md) records the distribution.
+[ADR-0098](decisions/0098-helm-power-distribution-and-courses-handed-back.md) records the distribution. The
+flight view (task #34) is [ADR-0099](decisions/0099-helm-flight-view.md).
 
 ## Layout
 
@@ -90,6 +91,41 @@ pilot left it; a restart puts it back at 100%.
 10% asks for a tenth of what a full key asks for, which is not the same as a tenth of what she can
 do: a full Forward key asks the Endeavour for 19.6 m/s² and her main engines give about 4, so on her
 the lever bites below about 20%.
+
+## Flight view
+
+Press **V** at the Helm, or the **VIEW** tab beside FLIGHT and NAV, to put the panel away and fly her from
+outside. V again brings the panel back; Esc leaves the console as always. You are still in the seat: the lease,
+the course and every key are the panel's.
+
+- **The camera** stands behind her and above, a little more than her length back (at most 400 m), and follows her
+  heading. It does not roll or pitch with her, so the horizon stays level.
+- **The strip** at the top right shows the panel's readings:
+  - speed, heading, pitch and roll;
+  - altitude and vertical speed;
+  - throttle and power split;
+  - the autopilot and its route;
+  - the Helm target and status.
+
+  It also names the keys.
+- **The plot** at the bottom right is heading-up: ahead is up and starboard is right.
+  - It marks her and the destination the autopilot is flying to, on its bearing, with its distance.
+  - It is scaled to the smallest ring that holds the destination, from 100 m to 25 km.
+  - Contacts stay on the combat HUD's plot at the top left.
+- **The keys** press the panel keys of the same name:
+
+  | Keys (defaults) | Panel keys |
+  |---|---|
+  | your movement keys | Forward, Back, Port, Starboard |
+  | Jump, Sneak | Up, Down |
+  | ← → | yaw |
+  | ↑ ↓ | pitch |
+  | Z C | roll |
+  | X | All Stop |
+  | the scroll wheel | throttle ±5% |
+
+  They are listed and rebound under Controls → Voidcraft Helm. As on the panel, a maneuver holds until you change
+  it.
 
 ## Power distribution
 

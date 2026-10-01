@@ -134,7 +134,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   contact. The Helm's FLIGHT page also divides her power between engines, shields and weapons in twelve
   pips (`helm.set_power_distribution`); `1a nav:` ends `power=E4 S4 W4`
   ([ADR-0098](docs/decisions/0098-helm-power-distribution-and-courses-handed-back.md)).
-  `verification/helm-course/capture.sh` clicks out of every kind of course, and the pips, in a real client.
+  The Helm's flight view (V, or the VIEW tab) puts the panel away for a chase camera, a flight strip and a
+  heading-up navigation plot, and flies her from the keyboard
+  ([ADR-0099](docs/decisions/0099-helm-flight-view.md), `HelmFlightHudTest`).
+  `verification/helm-course/capture.sh` clicks out of every kind of course, clicks the pips, and flies from the
+  flight view, in a real client.
 - `scripts/block-built-flight-smoke.sh` is the same chain for a hull nobody installed a fixture on.
   It assembles a real Valkyrien Skies ship, asserts the hull has **no** actuators, places
   `voidcraft:thruster` and `voidcraft:main_engine` blocks in the ship's own shipyard region with

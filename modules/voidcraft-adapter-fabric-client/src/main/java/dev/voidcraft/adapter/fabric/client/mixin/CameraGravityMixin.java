@@ -1,6 +1,9 @@
 package dev.voidcraft.adapter.fabric.client.mixin;
 
+import dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView;
 import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
+import dev.voidcraft.client.helm.ChaseCamera;
+import java.util.Optional;
 import net.minecraft.client.Camera;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
@@ -19,6 +22,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * from their feet, and its angles are their look in the ship's frame; its world orientation is the
  * ship's rotation composed with that look. This is the composition Valkyrien Skies itself uses for
  * a player mounted on a ship, applied to a player standing in a field.
+ *
+ * <p>Task #34 (ADR-0099): while the Helm's flight view is up, the camera is its chase camera instead, behind and
+ * above the ship, and detached, so the pilot's own hand is not drawn across it.
  */
 @Mixin(Camera.class)
 public abstract class CameraGravityMixin {
@@ -41,11 +47,25 @@ public abstract class CameraGravityMixin {
     private Vector3f left;
 
     @Shadow
+    private boolean detached;
+
+    @Shadow
     protected abstract void setPosition(double x, double y, double z);
+
+    @Shadow
+    protected abstract void setRotation(float yRot, float xRot);
 
     @Inject(method = "setup", at = @At("TAIL"))
     private void voidcraft$standOnTheDeck(BlockGetter level, Entity entity, boolean detached, boolean mirrored,
             float partialTick, CallbackInfo callback) {
+        Optional<ChaseCamera.Pose> chase = HelmFlightView.camera();
+        if (chase.isPresent()) {
+            ChaseCamera.Pose pose = chase.get();
+            this.detached = true;
+            setRotation(pose.yaw(), pose.pitch());
+            setPosition(pose.x(), pose.y(), pose.z());
+            return;
+        }
         CrewGravityClient.camera(entity, partialTick, detached).ifPresent(pose -> {
             setPosition(pose.eye().x(), pose.eye().y(), pose.eye().z());
             xRot = pose.localPitch();

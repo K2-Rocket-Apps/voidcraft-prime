@@ -389,6 +389,7 @@ class HelmConsolePanelTest {
                     Component.translatable("voidcraft.helm.page." + page.name().toLowerCase(java.util.Locale.ROOT)),
                     misfits);
         }
+        fit(HelmConsolePanel.viewTab(), Component.translatable("voidcraft.helm.page.view"), misfits);
         assertTrue(misfits.isEmpty(), "labels that would scroll inside their keys: " + misfits);
     }
 
@@ -435,6 +436,7 @@ class HelmConsolePanelTest {
         for (HelmConsolePanel.Page tab : HelmConsolePanel.Page.values()) {
             slots.add(HelmConsolePanel.tab(tab));
         }
+        slots.add(HelmConsolePanel.viewTab());
         return slots;
     }
 
@@ -486,7 +488,7 @@ class HelmConsolePanelTest {
     }
 
     /** Autopilot flying to a waypoint 1.5 km away, the lever at 35%, a Helm target selected. */
-    private static HelmConsoleView engaged() {
+    static HelmConsoleView engaged() {
         HelmNavReadings nav = new HelmNavReadings(350, 96.5, -1.5,
                 autopilot(AutopilotMode.GOTO, AutopilotStatus.EN_ROUTE,
                         new HelmNavReadings.Destination(1200, 96, -3400), 1520.0, 212, 95),
@@ -508,7 +510,7 @@ class HelmConsolePanelTest {
     }
 
     /** The states a pilot actually sees, each with its longest realistic values. */
-    private static List<HelmConsoleView> representative() {
+    static List<HelmConsoleView> representative() {
         List<HelmConsoleView> views = new ArrayList<>();
         views.add(engaged());
         views.add(view(HelmStatus.IDLE, Optional.empty(), new ActuatorExclusionSummary(0, 0, 0, 0, 0, 0), false,
@@ -538,7 +540,7 @@ class HelmConsolePanelTest {
     }
 
     /** Every exclusion reason at once: more than one line can say, so it must be cut inside its column. */
-    private static HelmConsoleView fullest() {
+    static HelmConsoleView fullest() {
         HelmNavReadings nav = new HelmNavReadings(1000, -19_999.9, -99.9,
                 autopilot(AutopilotMode.FOLLOW, AutopilotStatus.NO_THRUST,
                         new HelmNavReadings.Destination(-29_999_999, -19_999, -29_999_999), 42_426_406.0, 359,
@@ -550,11 +552,11 @@ class HelmConsolePanelTest {
     }
 
     /** Everything the panel drew, measured in the game's own font. */
-    private static final class Recorder implements HelmConsolePanel.Surface {
-        private final List<int[]> panels = new ArrayList<>();
-        private final List<Drawn> lines = new ArrayList<>();
-        private final List<int[]> rects = new ArrayList<>();
-        private final List<String> clipped = new ArrayList<>();
+    static final class Recorder implements HelmConsolePanel.Surface {
+        final List<int[]> panels = new ArrayList<>();
+        final List<Drawn> lines = new ArrayList<>();
+        final List<int[]> rects = new ArrayList<>();
+        final List<String> clipped = new ArrayList<>();
 
         @Override
         public void panel(int left, int top, int width, int height, int accentArgb, int shipAlertOrdinal) {
@@ -599,7 +601,7 @@ class HelmConsolePanelTest {
         }
     }
 
-    private record Drawn(List<String> keys, String text, int x, int y, int width) {
+    record Drawn(List<String> keys, String text, int x, int y, int width) {
 
         HelmConsolePanel.Slot box() {
             return new HelmConsolePanel.Slot(x, y, width, LINE_HEIGHT);

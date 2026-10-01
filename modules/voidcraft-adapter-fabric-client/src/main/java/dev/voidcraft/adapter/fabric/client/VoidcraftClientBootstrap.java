@@ -152,6 +152,8 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // Issue #164: the key that turns the tactical plot's legend to its next page.
         ContactPlotPaging.registerAll();
         dev.voidcraft.adapter.fabric.client.sensor.HudLayout.registerAll();
+        // Task #34 (ADR-0099): the Helm's flight view and its keys, listed under Controls.
+        dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView.register();
         // Issue #168's audio: the one-shot playback helper (rate limit and reset) and the engine
         // loop, which reads the same plume store the exhaust renderer draws from.
         CombatAudioClient.registerAll();
