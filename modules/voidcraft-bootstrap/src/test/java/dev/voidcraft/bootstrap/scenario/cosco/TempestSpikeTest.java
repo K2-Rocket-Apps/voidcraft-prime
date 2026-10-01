@@ -219,4 +219,41 @@ class TempestSpikeTest {
         SecondaryPlan.TEMP_MIN_ZONES = 2;
         CoscoLayout.TEMP_SCALE_STAIRS = false;
     }
+
+    /** Classify every cell reserved more than once: same kind, same label, same group, same access. */
+    @Test
+    void duplicates() {
+        for (String s : env("SPIKE_DUPES", "200:COSCO,266:TEMPEST,520:COSCO").split(",")) {
+            String[] f = s.split(":");
+            int length = Integer.parseInt(f[0]);
+            CoscoHull hull = new CoscoHull(length, HullProfile.valueOf(f[1]));
+            Map<dev.voidcraft.model.space.BlockCell, java.util.List<CoscoLayout.Reservation>> byCell =
+                    new java.util.HashMap<>();
+            for (CoscoLayout.Reservation r : hull.layout().reservations()) {
+                byCell.computeIfAbsent(r.cell(), k -> new java.util.ArrayList<>()).add(r);
+            }
+            Map<String, Integer> classes = new java.util.TreeMap<>();
+            Map<String, String> example = new java.util.TreeMap<>();
+            int cells = 0;
+            for (var e : byCell.entrySet()) {
+                if (e.getValue().size() < 2) {
+                    continue;
+                }
+                cells++;
+                CoscoLayout.Reservation a = e.getValue().get(0);
+                for (int i = 1; i < e.getValue().size(); i++) {
+                    CoscoLayout.Reservation b = e.getValue().get(i);
+                    String k = a.kind() + "/" + b.kind() + " sameLabel=" + a.label().equals(b.label())
+                            + " sameGroup=" + a.group().equals(b.group()) + " sameFacing="
+                            + a.facing().equals(b.facing()) + " sameAccess=" + a.access().equals(b.access());
+                    classes.merge(k, 1, Integer::sum);
+                    example.putIfAbsent(k, e.getKey() + " [" + a.label() + " | " + a.group() + "] vs [" + b.label()
+                            + " | " + b.group() + "]");
+                }
+            }
+            System.out.println("DUPES L=" + length + " " + f[1] + " reservations=" + hull.layout().reservations().size()
+                    + " cellsWithDuplicates=" + cells);
+            classes.forEach((k, v) -> System.out.println("DUPES   " + v + " x " + k + "  e.g. " + example.get(k)));
+        }
+    }
 }
