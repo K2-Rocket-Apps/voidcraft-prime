@@ -92,7 +92,8 @@ class HelmConsolePanelTest {
             for (int row = 0; row < rows.size(); row++) {
                 assertEquals(TOP + rows.get(row), readings.get(row + 1).y(), "row " + row + ": " + readings);
             }
-            assertEquals(4, surface.rects.size(), "the throttle and achieved-thrust bars, a track and a fill each");
+            assertEquals(5, surface.rects.size(),
+                    "the throttle and achieved-thrust bars, a track and a fill each, and the throttle slider's thumb");
         }
         Recorder nav = render(engaged(), HelmConsolePanel.Page.NAV, DEFAULT_ACCESSIBILITY);
         assertTrue(nav.drew("voidcraft.helm.keypad.heading"), "the NAV page heads its waypoint display");
@@ -213,10 +214,51 @@ class HelmConsolePanelTest {
         int[] throttleTrack = surface.rects.get(0);
         int[] throttleFill = surface.rects.get(1);
         assertEquals(ConsoleBar.filledWidth(throttleTrack[2], 350), throttleFill[2]);
-        int[] achievedTrack = surface.rects.get(2);
-        int[] achievedFill = surface.rects.get(3);
+        int[] thumb = surface.rects.get(2);
+        assertTrue(thumb[0] >= throttleTrack[0] && thumb[0] + thumb[2] <= throttleTrack[0] + throttleTrack[2],
+                "the slider's thumb stays on its track");
+        int[] achievedTrack = surface.rects.get(3);
+        int[] achievedFill = surface.rects.get(4);
         assertTrue(achievedFill[2] <= achievedTrack[2]);
         assertEquals(ConsoleBar.filledWidth(achievedTrack[2], 600), achievedFill[2]);
+    }
+
+    @Test
+    @DisplayName("task #35: the throttle bar is a slider on its own row, clear of every key, 0% to 100% in 5% steps")
+    void theThrottleBarIsASlider() {
+        HelmConsolePanel.Slot slider = HelmConsolePanel.throttleSlider();
+        Recorder surface = render(engaged(), HelmConsolePanel.Page.FLIGHT, DEFAULT_ACCESSIBILITY);
+        int[] track = surface.rects.get(0);
+        assertEquals(LEFT + slider.x(), track[0], "the slider starts where the bar does");
+        assertEquals(slider.width(), track[2], "the slider is as long as the bar");
+        assertTrue(slider.y() <= track[1] - TOP && track[1] - TOP + track[3] <= slider.bottom(),
+                "the bar lies inside the slider's row");
+        assertTrue(slider.right() <= HelmConsolePanel.LEFT_X + HelmConsolePanel.COLUMN_WIDTH, "inside the readings");
+        for (HelmConsolePanel.Page page : HelmConsolePanel.Page.values()) {
+            for (HelmConsolePanel.Slot key : slots(page)) {
+                assertFalse(slider.overlaps(key), page + ": the slider overlaps " + key);
+            }
+        }
+        assertEquals(0, HelmConsolePanel.throttleAt(slider.x() - 30), "left of the bar is 0%");
+        assertEquals(0, HelmConsolePanel.throttleAt(slider.x()));
+        assertEquals(1000, HelmConsolePanel.throttleAt(slider.right() - 1));
+        assertEquals(1000, HelmConsolePanel.throttleAt(slider.right() + 30), "right of the bar is 100%");
+        assertEquals(500, HelmConsolePanel.throttleAt(slider.x() + (slider.width() - 1) / 2.0));
+        for (int x = slider.x(); x < slider.right(); x++) {
+            assertEquals(0, HelmConsolePanel.throttleAt(x) % 50, "5% steps at " + x);
+        }
+    }
+
+    @Test
+    @DisplayName("task #35: while a drag is in progress the bar and the reading show where the release will set it")
+    void aDragPreviewsItsSetting() {
+        HelmConsolePanel.Slot slider = HelmConsolePanel.throttleSlider();
+        Recorder surface = new Recorder();
+        HelmConsolePanel.render(surface, LEFT, TOP, Component.literal("Helm"), engaged(), HelmConsolePanel.Page.FLIGHT,
+                DEFAULT_ACCESSIBILITY, OptionalInt.of(800));
+        assertEquals(ConsoleBar.filledWidth(slider.width(), 800), surface.rects.get(1)[2], "the bar shows 80%");
+        assertTrue(surface.lines.stream().anyMatch(line -> line.keys().contains("voidcraft.helm.throttle.dragging")),
+                "the reading says where the drag will set it");
     }
 
     // ------------------------------------------------------------------------------ keys

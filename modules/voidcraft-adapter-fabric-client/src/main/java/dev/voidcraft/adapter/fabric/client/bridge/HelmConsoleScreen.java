@@ -55,6 +55,11 @@ import org.joml.Matrix4dc;
  * change only the console's own waypoint display on the server. The FLIGHT/NAV tabs are this
  * screen's own and send nothing.
  *
+ * <p>The throttle bar is a slider (task #35): a press or drag along it shows where the lever would go, and
+ * the release sends the one slider id ({@link HelmNavKeys#throttleSetId}) that sets it outright; scrolling
+ * over it moves it by 5 %. The setting stays shown until the console reports it, so the bar does not jump
+ * back while the press is in flight.
+ *
  * <p>The chat and command keys open a chat line over the console ({@link HelmCommandScreen}) that
  * comes back here when it is sent or dismissed, without closing the console's menu, so a pilot can
  * type {@code /helm goto x y z} and keep the seat — and the lease — the command is checked against.
@@ -80,6 +85,11 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
     private HelmConsolePanel.Page page = lastPage;
     private Inputs lastInputs;
     private HelmConsoleView lastView;
+    /** A slider drag in progress, in thousandths. */
+    private OptionalInt throttleDrag = OptionalInt.empty();
+    /** A setting sent and not yet reported back, and until when it is still shown. */
+    private OptionalInt throttleSent = OptionalInt.empty();
+    private long throttleSentUntilMillis;
 
     public HelmConsoleScreen(HelmConsoleMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, Component.translatable("screen.voidcraft.helm_console.title"));
@@ -115,12 +125,83 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         rebuildWidgets();
     }
 
-    private void addKey(HelmConsolePanel.Placed key) {
-        ConsoleButton.Builder builder = ConsoleButton.command(Component.translatable(key.translationKey()), b -> {
-            if (minecraft != null && minecraft.gameMode != null) {
-                minecraft.gameMode.handleInventoryButtonClick(menu.containerId, key.buttonId());
+    private void press(int buttonId) {
+        if (minecraft != null && minecraft.gameMode != null) {
+            minecraft.gameMode.handleInventoryButtonClick(menu.containerId, buttonId);
+        }
+    }
+
+    private boolean onThrottleSlider(double mouseX, double mouseY) {
+        HelmConsolePanel.Slot slider = HelmConsolePanel.throttleSlider();
+        return menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0
+                && mouseX >= leftPos + slider.x() && mouseX < leftPos + slider.right()
+                && mouseY >= topPos + slider.y() && mouseY < topPos + slider.bottom();
+    }
+
+    private void sendThrottle(int permille) {
+        int id = HelmNavKeys.throttleSetId(permille);
+        press(id);
+        throttleSent = HelmNavKeys.throttleSet(id);
+        throttleSentUntilMillis = System.currentTimeMillis() + 1500;
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && onThrottleSlider(mouseX, mouseY)) {
+            throttleDrag = OptionalInt.of(HelmConsolePanel.throttleAt(mouseX - leftPos));
+            return true;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (throttleDrag.isPresent()) {
+            throttleDrag = OptionalInt.of(HelmConsolePanel.throttleAt(mouseX - leftPos));
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (throttleDrag.isPresent()) {
+            sendThrottle(throttleDrag.getAsInt());
+            throttleDrag = OptionalInt.empty();
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (delta != 0 && onThrottleSlider(mouseX, mouseY)) {
+            int now = throttleSent.orElse(menu.status(BridgeStationBlockEntity.HELM_IDX_THROTTLE_PERMILLE));
+            sendThrottle(Math.round(now / 50f) * 50 + (delta > 0 ? 50 : -50));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, delta);
+    }
+
+    /** What the throttle bar shows instead of the lever: a drag, or a setting the console has not reported yet. */
+    private OptionalInt throttlePreview() {
+        if (throttleDrag.isPresent()) {
+            return throttleDrag;
+        }
+        if (throttleSent.isPresent()) {
+            boolean reported = menu.status(BridgeStationBlockEntity.HELM_IDX_THROTTLE_PERMILLE)
+                    == throttleSent.getAsInt();
+            if (reported || System.currentTimeMillis() > throttleSentUntilMillis) {
+                throttleSent = OptionalInt.empty();
             }
-        }).bounds(leftPos + key.slot().x(), topPos + key.slot().y(), key.slot().width(), key.slot().height());
+        }
+        return throttleSent;
+    }
+
+    private void addKey(HelmConsolePanel.Placed key) {
+        ConsoleButton.Builder builder = ConsoleButton.command(Component.translatable(key.translationKey()),
+                b -> press(key.buttonId()))
+                .bounds(leftPos + key.slot().x(), topPos + key.slot().y(), key.slot().width(), key.slot().height());
         String tooltip = TOOLTIPS.get(key.buttonId());
         if (tooltip != null) {
             builder.tooltip(Tooltip.create(Component.translatable(tooltip)));
@@ -179,7 +260,7 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
             lastView = viewOf(inputs);
         }
         HelmConsolePanel.render(new HelmConsoleSurface(graphics, font), leftPos, topPos, title, lastView, page,
-                accessibility);
+                accessibility, throttlePreview());
     }
 
     private int word(int index) {
@@ -332,6 +413,10 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
         renderTooltip(graphics, mouseX, mouseY);
+        if (throttleDrag.isEmpty() && onThrottleSlider(mouseX, mouseY)) {
+            graphics.renderTooltip(font, font.split(Component.translatable("voidcraft.helm.throttle.slider.tooltip"),
+                    220), mouseX, mouseY);
+        }
         alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
     }
 }

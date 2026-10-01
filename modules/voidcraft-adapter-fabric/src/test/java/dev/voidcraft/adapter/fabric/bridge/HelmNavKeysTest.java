@@ -40,6 +40,36 @@ class HelmNavKeysTest {
             assertTrue(HelmManeuvers.forButton(key.buttonId()).isEmpty(), "no maneuver answers " + key);
         }
         assertEquals(29, HelmNavKeys.all().size());
+        for (int id = HelmNavKeys.THROTTLE_SET_BASE;
+                id <= HelmNavKeys.THROTTLE_SET_BASE + HelmNavKeys.THROTTLE_SET_STEPS; id++) {
+            assertTrue(ids.add(id), "slider id " + id + " is taken");
+            assertTrue(id <= Byte.MAX_VALUE, "slider id " + id + " fits a byte");
+            assertTrue(HelmManeuvers.forButton(id).isEmpty(), "no maneuver answers slider id " + id);
+            assertTrue(ViewerButtons.requestOf(id).isEmpty(),
+                    "no viewer key answers slider id " + id);
+        }
+    }
+
+    @Test
+    @DisplayName("task #35: the slider ids set the lever outright to 0%, 5%, ... 100%, and a setting finds its id")
+    void throttleSlider() {
+        assertEquals(OptionalInt.of(0), HelmNavKeys.throttleSet(HelmNavKeys.THROTTLE_SET_BASE));
+        assertEquals(OptionalInt.of(50), HelmNavKeys.throttleSet(HelmNavKeys.THROTTLE_SET_BASE + 1));
+        assertEquals(OptionalInt.of(1000),
+                HelmNavKeys.throttleSet(HelmNavKeys.THROTTLE_SET_BASE + HelmNavKeys.THROTTLE_SET_STEPS));
+        assertTrue(HelmNavKeys.throttleSet(HelmNavKeys.THROTTLE_SET_BASE - 1).isEmpty());
+        assertTrue(HelmNavKeys.throttleSet(HelmNavKeys.THROTTLE_SET_BASE + HelmNavKeys.THROTTLE_SET_STEPS + 1)
+                .isEmpty());
+        assertEquals(HelmNavKeys.THROTTLE_SET_BASE + 7, HelmNavKeys.throttleSetId(349), "34.9% is nearest 35%");
+        assertEquals(HelmNavKeys.THROTTLE_SET_BASE, HelmNavKeys.throttleSetId(-40), "below 0 is 0");
+        assertEquals(HelmNavKeys.THROTTLE_SET_BASE + HelmNavKeys.THROTTLE_SET_STEPS,
+                HelmNavKeys.throttleSetId(1200), "above 100% is 100%");
+        for (int permille = 0; permille <= 1000; permille += 50) {
+            assertEquals(OptionalInt.of(permille), HelmNavKeys.throttleSet(HelmNavKeys.throttleSetId(permille)));
+        }
+        for (HelmNavKeys.Key key : HelmNavKeys.all()) {
+            assertTrue(HelmNavKeys.throttleSet(key.buttonId()).isEmpty(), "a key is not a slider id: " + key);
+        }
     }
 
     @Test

@@ -959,6 +959,12 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return Optional.of(submit(gateway, session, handle, now, StationCommandKinds.HELM_SET_THROTTLE,
                     new CommandPayload.HelmThrottlePayload(step.getAsInt(), true)));
         }
+        // Task #35: the throttle slider sets the lever outright, through the same command.
+        java.util.OptionalInt set = HelmNavKeys.throttleSet(buttonId);
+        if (set.isPresent()) {
+            return Optional.of(submit(gateway, session, handle, now, StationCommandKinds.HELM_SET_THROTTLE,
+                    new CommandPayload.HelmThrottlePayload(set.getAsInt(), false)));
+        }
         Optional<dev.voidcraft.model.helm.AutopilotOrder> order = HelmNavKeys.fixedOrder(buttonId);
         if (order.isPresent()) {
             return Optional.of(submit(gateway, session, handle, now, StationCommandKinds.NAV_SET_AUTOPILOT,

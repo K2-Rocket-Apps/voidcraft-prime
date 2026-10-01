@@ -47,6 +47,13 @@ public final class HelmNavKeys {
     public static final int KEYPAD_DIGIT_BASE = 38;
     /** Autopilot cruise: keep going ahead on her heading and height (ADR-0091), id 48. */
     public static final int AUTOPILOT_CRUISE = 48;
+    /**
+     * The throttle slider: set the lever outright to 0 %, 5 %, ... 100 %, ids 49..69 (task #35). A drag
+     * along the throttle bar sends the one id its release lands on.
+     */
+    public static final int THROTTLE_SET_BASE = 49;
+    /** How many steps the slider has above 0 %: 20 steps of 5 %. */
+    public static final int THROTTLE_SET_STEPS = 20;
 
     /** The throttle steps, in thousandths, in the order of their ids. */
     private static final int[] THROTTLE_STEPS = {-100, -10, 10, 100};
@@ -142,6 +149,30 @@ public final class HelmNavKeys {
         return offset >= 0 && offset < THROTTLE_STEPS.length
                 ? OptionalInt.of(THROTTLE_STEPS[offset])
                 : OptionalInt.empty();
+    }
+
+    /**
+     * The throttle a slider id sets the lever to.
+     *
+     * @param buttonId the id
+     * @return the lever in thousandths, 0 to 1000, empty when the id is not a slider id
+     */
+    public static OptionalInt throttleSet(int buttonId) {
+        int offset = buttonId - THROTTLE_SET_BASE;
+        return offset >= 0 && offset <= THROTTLE_SET_STEPS
+                ? OptionalInt.of(offset * 1000 / THROTTLE_SET_STEPS)
+                : OptionalInt.empty();
+    }
+
+    /**
+     * The slider id nearest a lever setting.
+     *
+     * @param permille the setting, clamped to 0..1000
+     * @return the id that sets the nearest 5 %
+     */
+    public static int throttleSetId(int permille) {
+        int clamped = Math.max(0, Math.min(1000, permille));
+        return THROTTLE_SET_BASE + Math.round(clamped * THROTTLE_SET_STEPS / 1000f);
     }
 
     /**

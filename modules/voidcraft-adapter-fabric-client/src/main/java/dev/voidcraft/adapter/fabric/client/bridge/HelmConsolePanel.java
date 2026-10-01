@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -61,6 +62,10 @@ public final class HelmConsolePanel {
     static final int SECTION_GAP = 6;
     /** Where a row's bar starts, from the column's left edge: clear of its label. */
     static final int BAR_OFFSET = 120;
+    /** The throttle's row among the readings: its bar is the throttle slider (task #35). */
+    static final int THROTTLE_ROW = 6;
+    /** The slider thumb's width. */
+    static final int THUMB_WIDTH = 3;
 
     /** A key's height, and the step from one row of keys to the next. */
     public static final int BUTTON_HEIGHT = 16;
@@ -255,6 +260,24 @@ public final class HelmConsolePanel {
     public static void render(
             Surface surface, int left, int top, Component heading, HelmConsoleView view, Page page,
             AccessibilityConfig config) {
+        render(surface, left, top, heading, view, page, config, OptionalInt.empty());
+    }
+
+    /**
+     * Draws the panel, with the throttle bar showing where a drag along it would set the lever.
+     *
+     * @param surface where to draw
+     * @param left the panel's left edge
+     * @param top the panel's top edge
+     * @param heading the console's title
+     * @param view what to show
+     * @param page which page of keys is up
+     * @param config the accessibility switches
+     * @param throttlePreview a slider drag in progress, in thousandths; empty when none
+     */
+    public static void render(
+            Surface surface, int left, int top, Component heading, HelmConsoleView view, Page page,
+            AccessibilityConfig config, OptionalInt throttlePreview) {
         Objects.requireNonNull(surface, "surface");
         Objects.requireNonNull(heading, "heading");
         Objects.requireNonNull(view, "view");
@@ -285,7 +308,7 @@ public final class HelmConsolePanel {
         y += ROW;
         drawAttitude(surface, x, y, view, config);
         y += ROW;
-        drawThrottle(surface, x, y, nav, config);
+        drawThrottle(surface, x, y, nav, config, throttlePreview);
         y += ROW;
         drawThrustCommanded(surface, x, y, view);
         y += ROW;
@@ -413,10 +436,46 @@ public final class HelmConsolePanel {
                 Math.round(attitude.rollDegrees()));
     }
 
-    private static void drawThrottle(Surface surface, int x, int y, HelmNavView nav, AccessibilityConfig config) {
-        labelled(surface, ConsoleTypography.VALUE, "voidcraft.helm.throttle", componentOf(nav.throttleText()), x, y,
+    /**
+     * The throttle row: the lever as a percentage, and its bar as a slider (task #35). While a drag is in
+     * progress the bar and the reading show where the release will set it, marked with an arrow.
+     */
+    private static void drawThrottle(Surface surface, int x, int y, HelmNavView nav, AccessibilityConfig config,
+            OptionalInt preview) {
+        int permille = preview.orElse(nav.throttlePermille());
+        Component value = preview.isPresent()
+                ? Component.translatable("voidcraft.helm.throttle.dragging", permille / 10)
+                : componentOf(nav.throttleText());
+        labelled(surface, ConsoleTypography.VALUE, "voidcraft.helm.throttle", value, x, y,
                 ConsolePalette.textArgb(ConsoleTypography.VALUE), false, BAR_OFFSET - GAP);
-        bar(surface, x, y, nav.throttlePermille(), ConsolePalette.stateArgb(ConsoleState.SELECTED, config));
+        bar(surface, x, y, permille, ConsolePalette.stateArgb(ConsoleState.SELECTED, config));
+        Slot slider = throttleSlider();
+        int thumbX = x - LEFT_X + slider.x()
+                + ConsoleBar.filledWidth(slider.width() - THUMB_WIDTH, permille);
+        surface.rect(thumbX, y + 1, THUMB_WIDTH, ROW - 2, ConsolePalette.textArgb(ConsoleTypography.VALUE));
+    }
+
+    /**
+     * The throttle slider: the throttle bar's length, the throttle row's height, relative to the panel's top-left
+     * corner. A press or drag inside it sets the lever.
+     *
+     * @return its slot
+     */
+    public static Slot throttleSlider() {
+        return new Slot(LEFT_X + BAR_OFFSET, readingRows().get(THROTTLE_ROW), COLUMN_WIDTH - BAR_OFFSET, ROW);
+    }
+
+    /**
+     * The lever a point along the slider sets: its share of the slider's length, to the nearest 5 %.
+     *
+     * @param xInPanel the point's x, relative to the panel's left edge
+     * @return the setting in thousandths, 0 to 1000
+     */
+    public static int throttleAt(double xInPanel) {
+        Slot slider = throttleSlider();
+        double share = (xInPanel - slider.x()) / (slider.width() - 1);
+        int permille = (int) Math.round(Math.max(0.0, Math.min(1.0, share)) * 1000.0);
+        return Math.round(permille / 50f) * 50;
     }
 
     private static void drawThrustCommanded(Surface surface, int x, int y, HelmConsoleView view) {

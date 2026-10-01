@@ -167,6 +167,8 @@
   "voidcraft.helm.throttle.up_one": "+1%",
   "voidcraft.helm.throttle.up_ten": "+10%",
   "voidcraft.helm.throttle.tooltip": "The Helm's throttle: how much of a full key every maneuver asks for. Weight support and hover are not scaled.",
+  "voidcraft.helm.throttle.dragging": "→ %s%%",
+  "voidcraft.helm.throttle.slider.tooltip": "Drag along the bar, or scroll over it, to set the throttle in steps of 5%.",
   "voidcraft.helm.autopilot": "Autopilot",
   "voidcraft.helm.autopilot.line": "%s · %s",
   "voidcraft.helm.autopilot.released": "OFF (%s)",
