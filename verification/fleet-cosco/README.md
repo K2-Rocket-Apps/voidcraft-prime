@@ -36,6 +36,19 @@ corvette out.
 
 ## Runs
 
+**2026-10-01, eight corvettes, render distance 12 (`FLEET_COSCO_COUNT=8 FLEET_COSCO_RENDER=12`): 21/21 in every
+run.** Each run's server ticks are recorded by phase ([ADR-0097](../../docs/decisions/0097-capital-fleet-arenas-hold-their-ground-and-their-ship.md)).
+
+| Run | Longest setup tick | Setup | Staged median / p95 |
+|---|---|---|---|
+| Whole arena kept loaded (`FLEET_COSCO_WHOLE_ARENA=1`) | 10.4 s | 166 s | 35.1 / 66.3 ms |
+| Ground only (D3) | 10.5 s | 161 s | 31.7 / 58.4 ms |
+| Ground and shipyards narrowed | 10.8 s | 167 s | 33.5 / 64.7 ms |
+| Survey loaded in the background | 4.9 s | 179 s | 37.2 / 64.9 ms |
+| Arena and shipyard a strip a tick (D4, 9bf4f8e) | 1.6 s | 169 s | 32.5 / 55.6 ms |
+
+Her keel ended every run at y −56.2, on her pylons. Every corvette was laid under the build limit (D2).
+
 **2026-09-29, 56c85ed, VM (Xvfb, llvmpipe): 16/16.**
 - She was built from 1,180,242 blocks, and her buses were split.
 - Corvettes 1 to 3 took their stations: dead ahead, off her starboard bow, and off her port beam. The
