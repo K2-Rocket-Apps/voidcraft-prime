@@ -94,6 +94,20 @@ class SensorObserverSyncTest {
     }
 
     @Test
+    @DisplayName("task #53: a server seat in a player's name is an observer, and says it is a server seat")
+    void serverSeatsAreObserversWithNoScreen() {
+        seat(1L, 7L, tacticalStation);
+        // ENGAGE ALL's Tactical seat, beside the player and in their name.
+        protocol.openSession(new SessionKey(2L, 1L), new ActorKey(7L), HANDLE, tacticalStation.id(),
+                StationAccessMode.SERVER, TICK).orElseThrow();
+        assertEquals(2, sync.sync(TICK));
+        assertTrue(ledger.knowledgeOf(new ObserverId(2L)).isPresent(), "its crew decides from what it knows");
+        assertTrue(sync.serverSeat(new ObserverId(2L)));
+        assertFalse(sync.serverSeat(new ObserverId(1L)), "the player's own seat has a screen");
+        assertFalse(sync.serverSeat(new ObserverId(3L)), "nor is a seat nobody holds a server seat");
+    }
+
+    @Test
     @DisplayName("a second sync with nothing changed changes nothing")
     void syncIsIdempotent() {
         seat(1L, 7L, scienceStation);

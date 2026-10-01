@@ -207,7 +207,7 @@ public final class HullImpactBroadcastHook implements ShipLifecycleListener {
     private boolean damageControlEntitled(ShipKey ship, ServerPlayer player) {
         long actorId = ActorKeys.fromUuid(player.getUUID()).value();
         for (StationSession session : stations.sessionsOf(ship)) {
-            if (session.state() == SessionState.OPEN
+            if (session.state() == SessionState.OPEN && !session.serverSeat()
                     && session.actor().value() == actorId
                     && stations.permissions().allows(session.role(), CommandDomain.DAMAGE_CONTROL)) {
                 return true;

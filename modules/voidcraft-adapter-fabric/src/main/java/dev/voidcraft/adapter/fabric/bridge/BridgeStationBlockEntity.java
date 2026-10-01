@@ -776,11 +776,13 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         } else if (engageKey) {
             // Held the console: ENGAGE ALL on. Did not: Disengage, which the reclaim above has already
             // done; the off order is still sent, so the seat's intent is on the record either way.
+            // ADR-0096 D1: one press fights every contact her sensors hold that is not friendly, which is
+            // what the owner asked the key to do; HOSTILE alone never chose the neutral the crew had locked.
             acknowledgement = Optional.of(gateway.submit(new CommandEnvelope(session.get(),
                     NEXT_SEQUENCE.incrementAndGet(), StationCommandKinds.WEAPON_SET_ENGAGE_ALL, handle.get(),
                     host.station().orElseThrow(), new CommandTarget.OnShip(handle.get().ship()),
                     new CommandPayload.EngageAllPayload(heldLease,
-                            dev.voidcraft.model.automation.EngagementRules.HOSTILE)), now));
+                            dev.voidcraft.model.automation.EngagementRules.WEAPONS_FREE)), now));
         } else if (role.equals(StationRoles.TACTICAL)) {
             acknowledgement = handleTacticalButton(
                     gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);

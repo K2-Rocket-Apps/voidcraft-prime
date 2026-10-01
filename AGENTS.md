@@ -280,7 +280,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   seats and decisions, or why it last stood down. See [`docs/dev-commands.md`](docs/dev-commands.md)
   ("ENGAGE ALL from the console"), [`docs/tactical-console.md`](docs/tactical-console.md) and
   [ADR-0087](docs/decisions/0087-engage-all-ship-automation.md); `EngageAllIntegrationTest` is the
-  in-process run; `EndeavourAutopilotTest.sheOrbitsTheDrone` is the ORBIT flight.
+  in-process run; `EndeavourAutopilotTest.sheOrbitsTheDrone` is the ORBIT flight. Since ADR-0096 the
+  console's key orders weapons free (`all`), a target whose weapons her sensors no longer show is set aside
+  for one that still shows one, and her seats are server seats with no screen: nothing they know or are
+  answered reaches a player. `verification/engage-console/capture.sh` presses the key from a real client and
+  counts what the console's screen draws, before and after.
 - `/voidcraftdev scenario hangar` builds the *Tender*, a carrier with a docked shuttle and a docked
   escape pod, and registers her bays with `HangarService` (ADR-0076). A `voidcraft:hangar_console`
   beside a bay launches, boards and recovers its craft; `/voidcraftdev hangar status|launch|board|recover|pod

@@ -222,6 +222,38 @@ class EngageAllIntegrationTest {
     }
 
     @Test
+    void setsADisarmedTargetAsideForAnArmedOneThenComesBackForIt() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = hunter(harness);
+        // Two hostile blocks too big to destroy in this test's time, each with a phaser array her sensors can see.
+        ShipKey first = block(harness, new WorldPoint(-6.5, DECK + 1, 36.5), 2);
+        ShipKey second = block(harness, new WorldPoint(10.5, DECK + 1, 60.5), 2);
+        BlockCell firstGun = arm(harness, first);
+        arm(harness, second);
+        List<ShipKey> hostiles = List.of(first, second);
+        SessionKey seat = seatAt(harness, hunter, StationRoles.TACTICAL, 7_331L);
+        run(harness, hostiles, 200, () -> false);
+        engage(harness, hunter, seat, true);
+        run(harness, hostiles, 1_200, () -> targets(harness, hunter, first));
+        assertTrue(targets(harness, hunter, first), "the nearer one first: " + inspect(harness, hunter));
+
+        // Its gun is shot away. Her sensors no longer show it a weapon, and ADR-0096 D2 sets it aside for the one
+        // that still has one rather than circling a hull that cannot fight back.
+        harness.world.authorBlockChange(first, new dev.voidcraft.model.block.BlockMutation.RemoveBlock(firstGun));
+        run(harness, hostiles, 1_200, () -> targets(harness, hunter, second));
+        assertTrue(targets(harness, hunter, second), "set aside for the armed one: " + inspect(harness, hunter));
+        assertTrue(inspect(harness, hunter).contains("set aside for #"), inspect(harness, hunter));
+        assertEquals(1, harness.engageAll.view(hunter).targetsEngaged(), inspect(harness, hunter));
+
+        // The armed one leaves her sensors. Nothing armed is left, so she comes back for the disarmed one: she
+        // keeps going until there is nothing her sensors hold.
+        harness.world.reposition(second, new WorldPoint(10.5, DECK + 1, 5_000.5), Rotation.IDENTITY);
+        run(harness, hostiles, 1_200, () -> targets(harness, hunter, first));
+        assertTrue(targets(harness, hunter, first), "and back to the disarmed one: " + inspect(harness, hunter));
+        assertEquals(2, harness.engageAll.view(hunter).targetsEngaged(), inspect(harness, hunter));
+    }
+
+    @Test
     void aCrewMemberWhoTakesTheHelmOrPressesDisengageStandsItDown() {
         ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
         ShipKey hunter = hunter(harness);
@@ -412,6 +444,23 @@ class EngageAllIntegrationTest {
             }
         }
         return add(harness, at, centre, blocks, blocks.size());
+    }
+
+    /**
+     * A phaser array on top of a drone, facing her (north), unpowered: what her sensors see as its weapon.
+     *
+     * @return the array's cell
+     */
+    private static BlockCell arm(ScenarioHarness harness, ShipKey drone) {
+        BlockCell top = null;
+        for (BlockCell cell : harness.world.placedBlocks(drone).keySet()) {
+            if (top == null || cell.y() > top.y()) {
+                top = cell;
+            }
+        }
+        BlockCell gun = top.offset(0, 1, 0);
+        harness.world.placeOriented(drone, gun, WeaponTypes.PHASER_ARRAY_BLOCK, BlockFacing.NORTH);
+        return gun;
     }
 
     /** A hull the automation has been firing into is deleted, as Valkyrien Skies deletes a wreck. */

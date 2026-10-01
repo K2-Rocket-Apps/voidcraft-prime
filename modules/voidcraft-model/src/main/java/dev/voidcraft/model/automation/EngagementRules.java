@@ -18,13 +18,15 @@ public enum EngagementRules {
 
     /**
      * Only contacts the seat classifies {@link IffRelation#HOSTILE}: a ship that hit this one within
-     * the IFF attack memory, or holds a guiding lock on her. What the Tactical console's key orders.
+     * the IFF attack memory, or holds a guiding lock on her. {@code /voidcraftdev engage <ship> on hostile}
+     * orders it.
      */
     HOSTILE,
 
     /**
-     * Every classified contact that is not {@link IffRelation#FRIENDLY}: weapons free. Only the
-     * developer command orders it; a crew never gets it from one key press.
+     * Every classified contact that is not {@link IffRelation#FRIENDLY}: weapons free. What the Tactical
+     * console's ENGAGE ALL key orders (ADR-0096 D1): one press fights everything her sensors hold and
+     * can classify, until nothing is left.
      */
     WEAPONS_FREE;
 

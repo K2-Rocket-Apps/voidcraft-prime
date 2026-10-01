@@ -419,10 +419,14 @@ player looking at it ([ADR-0063 D13](decisions/0063-shield-balance-impact-locali
 
 The key left of the shield colour control, on the title row, hands the ship to her own automation
 ([ADR-0087](decisions/0087-engage-all-ship-automation.md)): it takes the Helm and this console as two
-server seats and fights every hostile her sensors hold, one after another, until none is left, then holds
-station. It uses this console's own commands — designate, each energy family's bank fire, the torpedo salvo, point
-defense AUTO — and the Helm's autopilot FOLLOW, so readiness, arcs, the own-hull interlock and fire results
-apply to it as to a person's press.
+server seats and fights every contact her sensors hold that is not friendly (weapons free,
+[ADR-0096](decisions/0096-console-engage-all-weapons-free-and-screenless-server-seats.md) D1), one after another,
+until none is left, then holds station. A target whose weapons her sensors no longer show is set aside while
+another still shows one, and fought again once nothing armed is left (ADR-0096 D2). It uses this console's own
+commands — designate, each energy family's bank fire, the torpedo salvo, point defense AUTO — and the Helm's
+autopilot ORBIT, so readiness, arcs, the own-hull interlock and fire results apply to it as to a person's press.
+Its seats have no screen: this console keeps showing the seat that pressed it, its own target and lock, and the
+firing line answers that seat's presses only (ADR-0096 D3).
 
 - **The press.** Button id `108` submits `voidcraft:weapon.set_engage_all` (WEAPONS, aimed at this seat's
   own ship), so it needs this console's lease and a Tactical seat. The seat that pressed it hands its lease
@@ -432,7 +436,7 @@ apply to it as to a person's press.
   takes the console back and stands it down. Any other control pressed here, except the main viewer's
   keys, does the same, and so does sitting down at the Helm, All Stop, Emergency Stop or a Helm maneuver key.
 - **The line.** While it runs, or after it has stood down, its state leads the alert band, in words:
-  `ENGAGE ALL: taking station`, `ENGAGE ALL: searching, 2 hostile held`, `ENGAGE ALL: engaging at 62 m, 1
+  `ENGAGE ALL: taking station`, `ENGAGE ALL: searching, 2 target(s) held`, `ENGAGE ALL: engaging at 62 m, 1
   done, 2 held`, `ENGAGE ALL: complete, 2 done, holding station`, `ENGAGE ALL ended: a crew member took the
   Helm`. The alerts follow it on the same row. It names no contact: the automation's target is its own
   seat's contact number, which means nothing here; the range does. A ship that never engaged shows nothing.

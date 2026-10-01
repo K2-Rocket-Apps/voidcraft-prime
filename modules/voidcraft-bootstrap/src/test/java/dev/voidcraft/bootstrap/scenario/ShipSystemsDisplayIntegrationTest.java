@@ -92,11 +92,13 @@ class ShipSystemsDisplayIntegrationTest {
         assertEquals(0, publish(coordinator, sources, harness, ship));
 
         // A Helm seat is crew, but it does not hold COMMAND.
-        ctx.crew().seat("player at Helm", endeavour, StationRoles.HELM, false);
+        // Players, standing at their consoles: a scripted crew's server seat is shown nothing (ADR-0096 D3).
+        PlayerSeats.sit(harness, ship, StationRoles.HELM, new dev.voidcraft.model.actor.ActorKey(9_201L), 9_201L);
         assertEquals(0, publish(coordinator, sources, harness, ship));
 
         // The Captain sits down at her own Captain's console.
-        CrewSeat captain = ctx.crew().seat("player at Captain", endeavour, StationRoles.CAPTAIN, false);
+        dev.voidcraft.model.station.SessionKey captain = PlayerSeats.sit(harness, ship, StationRoles.CAPTAIN,
+                new dev.voidcraft.model.actor.ActorKey(9_202L), 9_202L);
         List<BridgeReadoutCoordinator.Observer> crew =
                 BridgeReadoutEntitlements.observersOf(harness.stationProtocol, ship, id -> true);
         assertEquals(1, crew.stream().filter(BridgeReadoutCoordinator.Observer::commandPermitted).count(),
@@ -179,7 +181,7 @@ class ShipSystemsDisplayIntegrationTest {
         assertEquals(ReactorMode.SCRAMMED, scrammed.mode());
 
         // She stands up: her copy is cleared, and the Helm seat still receives nothing.
-        ctx.crew().release(captain, ctx.now());
+        harness.stationGateway.closeSession(captain, harness.tick());
         publish(coordinator, sources, harness, ship);
         assertEquals(1, cleared.size(), "standing up clears the Captain's display");
         assertEquals(0, coordinator.retainedPairs());

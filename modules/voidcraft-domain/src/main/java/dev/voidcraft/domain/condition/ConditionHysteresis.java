@@ -31,7 +31,12 @@ import java.util.Set;
  *   <li>a CAUTION cause shows only once it has been derived continuously for {@link #ONSET_TICKS}; one
  *       that comes and goes faster than that never shows at all;
  *   <li>a CAUTION cause that has shown stays for {@link #RELEASE_TICKS} after it was last derived, so one
- *       that flickers once it has held reads as the steady caution it is.
+ *       that flickers once it has held reads as the steady caution it is;
+ *   <li>so does a WARNING of a kind a working ship cycles through on its own ({@link #CYCLING}): a weapon
+ *       fired as fast as it will fire trips its heat, cools below it, fires and trips again, and ENGAGE ALL
+ *       does exactly that. It still shows the tick it is first derived; it clears its release after the
+ *       last trip, rather than on every cool-down (task #53: its row came and went every second, and the
+ *       whole alert strip jumped with it).
  * </ul>
  *
  * <p>The level is always the worst of the causes shown, so every surface still agrees with its own cause
@@ -44,6 +49,9 @@ public final class ConditionHysteresis {
 
     /** How long a CAUTION cause that has shown stays after it was last derived: five seconds. */
     public static final int RELEASE_TICKS = 100;
+
+    /** The WARNING kinds a working ship goes in and out of by itself, held through their release as a caution is. */
+    static final Set<ShipAlertKind> CYCLING = java.util.EnumSet.of(ShipAlertKind.WEAPON_OVERHEATED);
 
     /**
      * The longest gap between two derivations that still counts as continuous: a cause is only seen when
@@ -108,8 +116,9 @@ public final class ConditionHysteresis {
                 continue;
             }
             Track track = entry.getValue();
-            boolean releasing = track.shown && track.level == AlertLevel.CAUTION
-                    && now - track.lastSeen < RELEASE_TICKS;
+            boolean held = track.level == AlertLevel.CAUTION
+                    || (track.level == AlertLevel.WARNING && CYCLING.contains(entry.getKey().kind()));
+            boolean releasing = track.shown && held && now - track.lastSeen < RELEASE_TICKS;
             if (!releasing) {
                 it.remove();
             } else if (shown.size() < ShipCondition.MAX_CAUSES) {

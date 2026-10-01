@@ -270,7 +270,8 @@ public final class BridgeReadoutReplicationHook {
             return Optional.empty();
         }
         for (StationSession session : stations.sessionsOf(ship)) {
-            if (session.state() == SessionState.OPEN && session.actor().value() == observer.id()
+            if (session.state() == SessionState.OPEN && !session.serverSeat()
+                    && session.actor().value() == observer.id()
                     && session.station().equals(observer.station())) {
                 return seatAim.designated(session, handle, tick).map(SeatAim.Target::believedModel);
             }

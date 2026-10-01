@@ -75,7 +75,7 @@ public final class BridgeReadoutProjector {
             return Optional.empty();
         }
         for (StationSession session : sources.stations().sessionsOf(ship)) {
-            if (session.state() == SessionState.OPEN
+            if (session.state() == SessionState.OPEN && !session.serverSeat()
                     && session.actor().value() == observer.id()
                     && session.station().equals(observer.station())) {
                 return sources.navigation().get().selection(session.key(), ship, session.role(), from.get())

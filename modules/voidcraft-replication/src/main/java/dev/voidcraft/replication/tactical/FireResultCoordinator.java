@@ -57,7 +57,9 @@ public final class FireResultCoordinator {
         StationPermissions permissions = stations.permissions();
         List<Seat> seats = new ArrayList<>();
         for (StationSession session : stations.sessionsOf(ship)) {
-            if (session.state() == SessionState.OPEN && online.test(session.actor().value())
+            // A server seat's presses are answered to nobody (task #53): ENGAGE ALL's Tactical seat acts in a
+            // player's name, and its answers replaced theirs on the console's firing line.
+            if (session.state() == SessionState.OPEN && !session.serverSeat() && online.test(session.actor().value())
                     && permissions.allows(session.role(), CommandDomain.WEAPONS)) {
                 seats.add(new Seat(session.actor().value(), session.key()));
             }

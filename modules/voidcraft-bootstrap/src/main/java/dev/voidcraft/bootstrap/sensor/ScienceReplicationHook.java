@@ -92,6 +92,8 @@ public final class ScienceReplicationHook {
     private final int analysisFreshTicks;
     private final ScienceReportCadence cadence = new ScienceReportCadence();
     private Map<ShipKey, TacticalPictureProjection> tacticalPictures = Map.of();
+    /** Which observers are server seats, whose reports reach no player; none until the root says. */
+    private java.util.function.Predicate<dev.voidcraft.model.sensor.ObserverId> serverSeat = observer -> false;
 
     /**
      * What a seat that stood up is sent last: no contacts, no progress, no solution, no locks, no
@@ -213,6 +215,22 @@ public final class ScienceReplicationHook {
     }
 
     /**
+     * Tells the hook which observers are server seats (task #53). Such a seat has no body and no screen, so
+     * its report is built, for the main viewscreen's picture, and delivered to nobody. ENGAGE ALL's seats
+     * and a course kept for a pilot who left act in that player's name: delivered by actor, as every other
+     * report is, their pictures reached the player's own console between theirs, and every line on it
+     * flickered between the two.
+     *
+     * @param serverSeat whether an observer is a server seat
+     * @return this hook
+     */
+    public ScienceReplicationHook useServerSeats(
+            java.util.function.Predicate<dev.voidcraft.model.sensor.ObserverId> serverSeat) {
+        this.serverSeat = Objects.requireNonNull(serverSeat, "serverSeat");
+        return this;
+    }
+
+    /**
      * Build every observer's current report and deliver only the ones that are due.
      *
      * @param now the publishing tick
@@ -230,14 +248,20 @@ public final class ScienceReplicationHook {
         Map<ObserverContext, ScienceProjection> built = new LinkedHashMap<>();
         for (ObserverKnowledge observerKnowledge : knowledge.all()) {
             long actorId = observerKnowledge.context().actor().value();
-            active.add(actorId);
+            // A server seat has no screen: built for the viewscreen's picture below, sent to no one, and not
+            // what keeps its actor's own report alive, so a player who stands up is told so even while a
+            // seat in their name fights on.
+            boolean screen = !serverSeat.test(observerKnowledge.context().id());
+            if (screen) {
+                active.add(actorId);
+            }
             ScienceProjection report = reportOf(
                     contactProjector, scienceProjector, lockProjector, solutions, designations,
                     locks, suites, interference, pointDefense, observerKnowledge, now,
                     analysisFreshTicks);
             contexts.add(observerKnowledge.context());
             built.put(observerKnowledge.context(), report);
-            if (!cadence.due(actorId, report, now.tick())) {
+            if (!screen || !cadence.due(actorId, report, now.tick())) {
                 continue;
             }
             ServerPlayer player = online.get(actorId);

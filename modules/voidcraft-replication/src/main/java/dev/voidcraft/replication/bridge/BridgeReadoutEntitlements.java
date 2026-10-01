@@ -54,7 +54,9 @@ public final class BridgeReadoutEntitlements {
         StationPermissions permissions = stations.permissions();
         List<BridgeReadoutCoordinator.Observer> observers = new ArrayList<>();
         for (StationSession session : stations.sessionsOf(ship)) {
-            if (session.state() != SessionState.OPEN || !online.test(session.actor().value())) {
+            // A server seat has no screen (task #53): a seat in an online player's name would otherwise be a
+            // second observer for that player at the same station, and their console would show both.
+            if (session.state() != SessionState.OPEN || session.serverSeat() || !online.test(session.actor().value())) {
                 continue;
             }
             // Holding an open station session is what this channel means by "crew", and it is

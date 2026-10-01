@@ -92,8 +92,10 @@ class ShipConditionIntegrationTest {
                 .allMatch(state -> state.charge() >= 0.99 * state.capacity())).orElse(false));
         harness.runUntil(manager, 40, () -> false);
 
-        ctx.crew().seat("player at Captain", endeavour, StationRoles.CAPTAIN, false);
-        ctx.crew().seat("player at Damage Control", endeavour, StationRoles.DAMAGE_CONTROL, false);
+        // Players, standing at their consoles: a scripted crew's server seat is shown nothing (ADR-0096 D3).
+        PlayerSeats.sit(harness, ship, StationRoles.CAPTAIN, new dev.voidcraft.model.actor.ActorKey(9_101L), 9_101L);
+        PlayerSeats.sit(harness, ship, StationRoles.DAMAGE_CONTROL, new dev.voidcraft.model.actor.ActorKey(9_102L),
+                9_102L);
         Surfaces surfaces = new Surfaces(harness, ship);
 
         // A fitted, fed Endeavour is nominal, and every surface says so.

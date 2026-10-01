@@ -33,6 +33,13 @@ import java.util.Set;
  * route by which a Science officer's analysis follows them to the Helm chair, because the thing
  * that held it no longer exists.
  *
+ * <p>A server seat ({@link dev.voidcraft.model.station.StationAccessMode#SERVER}) is an observer like any
+ * other: the automation or scripted crew sitting in it decides from what its own sensors told it. It has no
+ * body and so no screen, and {@link #serverSeat} says so, so that nothing it knows is delivered to a player
+ * who happens to share its actor. ENGAGE ALL acts in the name of the crew member who ordered it, and its
+ * seats' reports reaching that player's console alongside their own made every line on it flicker
+ * between the two pictures.
+ *
  * <p>Retiring an observer clears every store keyed by it, not just the ledger. A subsystem mapping
  * or a standing designation that outlived its observer would be a server-side store a player can
  * grow without bound by repeatedly sitting down and standing up.
@@ -104,6 +111,18 @@ public final class SensorObserverSync {
         return changed;
     }
 
+    /**
+     * Whether an observer is a server seat: held by the server itself, with no body standing anywhere and
+     * no screen to show its picture on.
+     *
+     * @param observer the observer
+     * @return true for a seated observer whose session's access is {@code SERVER}
+     */
+    public boolean serverSeat(ObserverId observer) {
+        SeatFingerprint seat = seated.get(Objects.requireNonNull(observer, "observer"));
+        return seat != null && seat.access() == dev.voidcraft.model.station.StationAccessMode.SERVER;
+    }
+
     /** @return how many observers this sync currently believes are seated */
     public int size() {
         return seated.size();
@@ -141,10 +160,11 @@ public final class SensorObserverSync {
     private record SeatFingerprint(
             dev.voidcraft.model.actor.ActorKey actor,
             dev.voidcraft.model.ship.ShipKey ship,
-            dev.voidcraft.model.station.StationRole role) {
+            dev.voidcraft.model.station.StationRole role,
+            dev.voidcraft.model.station.StationAccessMode access) {
 
         static SeatFingerprint of(StationSession session) {
-            return new SeatFingerprint(session.actor(), session.ship(), session.role());
+            return new SeatFingerprint(session.actor(), session.ship(), session.role(), session.access());
         }
 
         /**

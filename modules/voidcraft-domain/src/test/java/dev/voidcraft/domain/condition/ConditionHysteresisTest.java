@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.alert.ShipAlertCondition;
 import dev.voidcraft.model.alert.ShipAlertKind;
+import dev.voidcraft.model.alert.ShipAlertSubject;
 import dev.voidcraft.model.bridge.AlertLevel;
+import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.condition.ShipCondition;
 import dev.voidcraft.model.ship.ShipKey;
 import java.util.List;
@@ -67,6 +69,33 @@ class ConditionHysteresisTest {
         assertEquals(AlertLevel.NOMINAL, hysteresis.steady(raw(0), 0).level());
         assertEquals(AlertLevel.WARNING, hysteresis.steady(raw(4, SUPPLY_WARNING), 4).level());
         assertEquals(AlertLevel.NOMINAL, hysteresis.steady(raw(8), 8).level(), "repaired: at once");
+    }
+
+    @Test
+    @DisplayName("task #53: a weapon tripping its heat every fire cycle shows at once and holds until its release")
+    void aCyclingOverheatHoldsThroughTheCycle() {
+        ShipAlertCondition overheated = new ShipAlertCondition(ShipAlertKind.WEAPON_OVERHEATED,
+                Optional.of(ShipAlertSubject.component(new ComponentKey(177L))), AlertLevel.WARNING);
+        ConditionHysteresis hysteresis = new ConditionHysteresis();
+        assertEquals(AlertLevel.WARNING, hysteresis.steady(raw(0, overheated), 0).level(), "the first trip, at once");
+        long tick = 4;
+        long lastSeen = 0;
+        int transitions = 0;
+        AlertLevel last = AlertLevel.WARNING;
+        // ENGAGE ALL firing the beam as fast as it fires: hot for a quarter of each 30-tick cycle.
+        for (; tick < 1_200; tick += 4) {
+            boolean hot = tick % 30 < 8;
+            lastSeen = hot ? tick : lastSeen;
+            ShipCondition shown = hysteresis.steady(hot ? raw(tick, overheated) : raw(tick), tick);
+            transitions += shown.level() != last ? 1 : 0;
+            last = shown.level();
+            assertTrue(shown.has(ShipAlertKind.WEAPON_OVERHEATED), "its row stays through the cycle at " + tick);
+        }
+        assertEquals(0, transitions, "no flicker");
+        for (; tick - lastSeen < ConditionHysteresis.RELEASE_TICKS; tick += 4) {
+            assertEquals(AlertLevel.WARNING, hysteresis.steady(raw(tick), tick).level(), "releasing at " + tick);
+        }
+        assertEquals(AlertLevel.NOMINAL, hysteresis.steady(raw(tick), tick).level(), "the gun cold: released");
     }
 
     @Test

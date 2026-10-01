@@ -1328,6 +1328,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 // component state setMode writes, so the Tactical readout can never disagree with
                 // the mode a mount is actually in. Only a seat holding the WEAPONS domain is shown it.
                 pointDefense::modeCounts);
+        // Task #53: a server seat's report is the viewscreen's to show and no player's.
+        scienceReplication.useServerSeats(sensorObservers::serverSeat);
 
         ships.setIndexPublicationGate(discovery::readyForActivation);
         ComponentTickDriver tickDriver = new ComponentTickDriver(

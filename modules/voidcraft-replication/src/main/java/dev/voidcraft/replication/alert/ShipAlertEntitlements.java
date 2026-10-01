@@ -76,7 +76,7 @@ public final class ShipAlertEntitlements {
             Map<Long, Set<CommandDomain>> seated = new LinkedHashMap<>();
             for (StationSession session : stations.sessionsOf(ship)) {
                 long actor = session.actor().value();
-                if (session.state() != SessionState.OPEN || !online.test(actor)) {
+                if (session.state() != SessionState.OPEN || session.serverSeat() || !online.test(actor)) {
                     continue;
                 }
                 Set<CommandDomain> granted =

@@ -107,8 +107,10 @@ import java.util.Set;
  * <p><b>Choosing.</b> Every {@value #EVALUATE_EVERY_TICKS} ticks it scores the contacts its Tactical seat
  * holds and its rules allow ({@link TargetScore}, {@link EngagementRules}) and, with no target, designates
  * the best. It then stays on that target until the seat's sensors no longer hold it — out of range, gone
- * stale, or gone — and only then chooses again. With nothing left to choose it orders the Helm to hold
- * station and reports {@link EngagementPhase#COMPLETE}, still watching.
+ * stale, or gone — and only then chooses again. The one exception (ADR-0096 D2): a target whose weapons
+ * her sensors no longer show is set aside while another contact still shows one, and fought again once
+ * nothing armed is left. With nothing left to choose it orders the Helm to hold station and reports
+ * {@link EngagementPhase#COMPLETE}, still watching.
  *
  * <p><b>Firing and flying.</b> On a target it fires every energy family she carries — phasers, beams,
  * spinal mounts, one bank-fire press per family at the designation, so the mounts that bear fire — every
@@ -699,6 +701,10 @@ public final class EngageAllAutomation implements LeaseYield {
         engagement.passedOver.values().removeIf(until -> until <= now.tick());
         ContactRecord best = null;
         TargetScore bestScore = null;
+        // ADR-0096 D2: whether the target she is on still shows a weapon, and the best other contact that does.
+        boolean currentDisarmed = false;
+        ContactRecord bestArmed = null;
+        TargetScore bestArmedScore = null;
         int allowed = 0;
         int unclassified = 0;
         int visited = 0;
@@ -736,18 +742,40 @@ public final class EngageAllAutomation implements LeaseYield {
                     .map(value -> (DisclosedValue.Bucket) value)
                     .map(bucket -> OptionalDouble.of((bucket.index() + 0.5) / bucket.bucketCount()))
                     .orElse(OptionalDouble.empty());
-            TargetScore score = TargetScore.of(new TargetScore.Inputs(relation.orElseThrow(),
-                    field(record, KnowledgeField.WEAPON_PRESENCE).isPresent(),
+            boolean armed = field(record, KnowledgeField.WEAPON_PRESENCE).isPresent();
+            TargetScore score = TargetScore.of(new TargetScore.Inputs(relation.orElseThrow(), armed,
                     count(record, KnowledgeField.WEAPON_CLASS), believed.distanceTo(here), shieldsDown, strength, off));
             if (best == null || score.total() > bestScore.total()
                     || (score.total() == bestScore.total() && record.token().value() < best.token().value())) {
                 best = record;
                 bestScore = score;
             }
+            boolean current = engagement.target != null && record.target().equals(engagement.target.ship);
+            if (current) {
+                // Disarmed only on the seat's own evidence: its sensors could have shown a weapon and show none.
+                currentDisarmed = disclosed.contains(KnowledgeField.WEAPON_PRESENCE) && !armed;
+            } else if (armed && (bestArmed == null || score.total() > bestArmedScore.total()
+                    || (score.total() == bestArmedScore.total()
+                            && record.token().value() < bestArmed.token().value()))) {
+                bestArmed = record;
+                bestArmedScore = score;
+            }
         }
         engagement.hostilesHeld = allowed;
         if (engagement.target != null) {
-            return;
+            if (!currentDisarmed || bestArmed == null) {
+                return;
+            }
+            // ADR-0096 D2: a target that no longer shows a weapon is set aside while another still fights. She
+            // comes back to it when nothing armed is left, so everything her sensors hold is fought in the end.
+            engagement.targetsEngaged++;
+            engagement.decide(now, String.format(Locale.ROOT, "#%d shows no weapon after %d s under fire: set"
+                    + " aside for #%d, which does; %d done so far", engagement.target.token.value(),
+                    (now.tick() - engagement.target.chosenAt) / 20, bestArmed.token().value(),
+                    engagement.targetsEngaged));
+            dropTarget(engagement, now);
+            best = bestArmed;
+            bestScore = bestArmedScore;
         }
         if (best == null) {
             if (now.tick() - engagement.observingSince < FIRST_LOOK_TICKS || unclassified > 0) {
