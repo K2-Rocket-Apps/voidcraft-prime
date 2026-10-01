@@ -124,4 +124,3 @@ The run was on the cloud VM (4 cores, no GPU, llvmpipe under Xvfb), and both bui
 - Her yaw authority itself is not the problem: at 0.0067 rad/s² a 20 s hold turns her about 75°.
 
 **Also seen:** the battle bridge's 12×4 screen (ADR-0083) shows the picture on its right two-thirds only.
-

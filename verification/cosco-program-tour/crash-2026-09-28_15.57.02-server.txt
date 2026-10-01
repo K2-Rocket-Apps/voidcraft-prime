@@ -116,8 +116,8 @@ Details:
 	Virtual memory used (MB): 8968.59
 	Swap memory total (MB): 0.00
 	Swap memory used (MB): 0.00
-	JVM Flags: 0 total; 
-	Fabric Mods: 
+	JVM Flags: 0 total;
+	Fabric Mods:
 		fabric-api: Fabric API 0.92.6+1.20.1
 		fabric-api-base: Fabric API Base 0.4.32+1802ada577
 		fabric-api-lookup-api-v1: Fabric API Lookup API (v1) 1.6.37+1802ada577
