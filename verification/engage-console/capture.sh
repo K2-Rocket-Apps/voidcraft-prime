@@ -195,9 +195,33 @@ check(bool(speeds) and max(speeds) > 1.0, "she moved", f"top speed {max(speeds o
 fire = [r for r in engaged if r.strip().startswith("fire:")]
 volleys = [int(m.group(1)) for r in fire for m in [re.search(r"fire: (\d+) energy volleys", r)] if m]
 check(bool(volleys) and max(volleys) > 0, "she fired at it", f"{max(volleys or [0])} energy volleys")
+# Clicked out: the player closed the console, and ENGAGE ALL fought on without them.
+out_beats = [b for b in beats if b.startswith("clicked-out-")]
+out = [r for b in out_beats for r in replies(b)]
+out_combat = [r for r in out if r.startswith("combat ship#")]
+check(bool(out_combat) and all(": ENGAGING under" in r for r in out_combat),
+      "after clicking out of the console, ENGAGE ALL kept engaging", (out_combat[-1] if out_combat else "no report")[:140])
+out_volleys = [int(m.group(1)) for r in out for m in [re.search(r"fire: (\d+) energy volleys", r)] if m]
+check(len(out_volleys) >= 2 and out_volleys[-1] > out_volleys[0], "and kept firing",
+      " -> ".join(str(v) for v in out_volleys))
+out_nav = [r for r in out if r.startswith("1a nav:")]
+check(bool(out_nav) and all(re.search(r"autopilot=(ORBIT|FOLLOW|APPROACH)/", r) for r in out_nav),
+      "and kept flying her", (out_nav[-1] if out_nav else "no nav line")[:140])
+out_speeds = [float(m.group(1)) for r in out for m in [re.search(r"^8 kinematicsOf: ([0-9.]+) m/s", r)] if m]
+check(bool(out_speeds) and max(out_speeds) > 1.0, "and she moved", f"top speed {max(out_speeds or [0]):.1f} m/s")
+# Came back: opening the console watched; it did not stand ENGAGE ALL down.
+back = beats.get("come-back", []) + beats.get("15-watching", []) + beats.get("watching", [])
+check(any("reply overlay=true" in l and "ENGAGE ALL has the controls" in l for l in back),
+      "opening the console again said ENGAGE ALL has the controls")
+watch_combat = [r for r in replies("watching") if r.startswith("combat ship#")]
+check(bool(watch_combat) and ": ENGAGING under" in watch_combat[-1], "and it was still engaging while they watched",
+      (watch_combat[-1] if watch_combat else "no report")[:140])
 after = replies("disengage") + replies("inspect-off")
 check(any("KEY voidcraft.tactical.disengage pressed" in l for l in beats.get("disengage", [])),
       "the same key, now DISENGAGE, was pressed")
+off = [r for r in after if r.startswith("combat ship#")]
+check(bool(off) and ": OFF" in off[-1] and "DISENGAGED" in " ".join(after), "and stood ENGAGE ALL down",
+      (off[-1] if off else "no report")[:140])
 print(f"{len(failures)} failure(s)")
 sys.exit(1 if failures or sys.argv[2] != "0" else 0)
 PY

@@ -14,7 +14,10 @@ The tour acts as a player on the Endeavour (`/voidcraftdev scenario sandbox ship
 2. It shows the panel and presses **ENGAGE ALL**, as the mouse presses it (`Button.onPress`).
    - It watches the panel for ten seconds, opens the View again, and watches that for forty.
    - Every five seconds it sends `inspect combat here` and `inspect flight here`.
-3. It shows the panel and presses the same key, which now reads **DISENGAGE**.
+3. It closes the console ("clicking out") and, for twenty seconds, asks `inspect combat here` and `inspect flight
+   here` every five.
+4. It right-clicks the Tactical console again. Since ADR-0096 D5 that seats it to watch.
+5. It presses the same key, which now reads **DISENGAGE**.
 
 ## What each sample reads
 
@@ -48,7 +51,12 @@ own produces one.
   - her Helm flew to it (ORBIT, FOLLOW or APPROACH);
   - she moved faster than 1 m/s;
   - she fired energy volleys.
-- **The key stood it down:** the same key, now reading DISENGAGE, was pressed.
+- **Clicked out:** while the console was closed, every `inspect combat` reply read ENGAGING, the energy volleys
+  rose, the autopilot read ORBIT, FOLLOW or APPROACH, and she moved faster than 1 m/s.
+- **Came back:** opening the console again showed `ENGAGE ALL has the controls` on the action bar, and ENGAGE ALL
+  was still engaging while the player watched.
+- **The key stood it down:** the same key, now reading DISENGAGE, was pressed, and `inspect combat` read `OFF`,
+  ended `DISENGAGED`.
 
 ```
 verification/engage-console/capture.sh [out-dir]   # needs JDK 17, Xvfb, ffmpeg
@@ -91,3 +99,21 @@ All on 2026-10-01, on the Endeavour, from a real development client under Xvfb.
 - ENGAGE ALL engaged under WEAPONS_FREE and flew ORBIT round the drone (TRACKING, 0.4 m off the circle).
 - She moved at up to 1.5 m/s and fired 98 energy volleys.
 - DISENGAGE stood it down.
+
+**Clicking out, ADR-0096 D5 alone: 2 failures.**
+
+- **After clicking out.** ENGAGE ALL fired on (112 → 121 → 121 → 129 volleys) and held off nothing. But one
+  report read `COMPLETE` and one `autopilot=HOLD`.
+- **Why.** Five seconds after the player's seat closed, her seat's copy of the player's analysis of the drone
+  went `STALE`. She stood off for about seven seconds, then reacquired it with her own sensors and fought on.
+  That is D6.
+- **Coming back.** Coming back watched, and DISENGAGE stood it down.
+
+**Clicking out, ADR-0096 D1–D6: 0 failures (22 checks).**
+
+- **After clicking out.** Every report read ENGAGING, volleys rose 112 → 122 → 132 → 142, and the autopilot
+  read ORBIT TRACKING throughout.
+- **Coming back.** Coming back said `ENGAGE ALL has the controls` and it was still engaging.
+- **DISENGAGE.** It ended it `DISENGAGED`, with no target ever lost to her sensors.
+- **Not covered.** The watching seat is a new seat, so its own TARGET and LOCK boxes start empty. ENGAGE ALL's
+  line at the head of the alert band says what it is doing (`engaging at 110 m, 0 done, 1 held`).

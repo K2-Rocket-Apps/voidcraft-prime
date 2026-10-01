@@ -332,7 +332,33 @@ public final class EngageTour {
             command(client, "voidcraftdev inspect combat here");
             command(client, "voidcraftdev scenario status");
         });
-        add("panel-off", 20, () -> pressKey(client, "voidcraft.tactical.view.hide"));
+        // The owner's question: "can I click out and it will still destroy, fly, do it all?" The player leaves
+        // the console. ENGAGE ALL holds its own seats, so the fight goes on without them.
+        add("click-out", 20, () -> {
+            beat("click-out");
+            client.player.closeContainer();
+            LOGGER.info("{} SCREEN after click-out {}", TAG,
+                    client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+        });
+        for (int beat = 1; beat <= 4; beat++) {
+            int number = beat;
+            add("clicked-out-" + number, 100, () -> {
+                beat("clicked-out-" + number);
+                command(client, "voidcraftdev inspect combat here");
+                command(client, "voidcraftdev inspect flight here");
+                grab(client, String.format(Locale.ROOT, "%02d-clicked-out", number + 10));
+            });
+        }
+        // They come back and right-click the Tactical console to see how it goes: ADR-0096 D5 seats them to watch.
+        add("come-back", 40, () -> {
+            beat("come-back");
+            use(client, TACTICAL, Direction.NORTH);
+        });
+        add("15-watching", 2, () -> grab(client, "15-watching"));
+        add("watching", 200, () -> {
+            beat("watching");
+            command(client, "voidcraftdev inspect combat here");
+        });
         add("disengage", 60, () -> {
             beat("disengage");
             pressKey(client, "voidcraft.tactical.disengage");
