@@ -54,7 +54,14 @@ half her length ahead of her (`ChaseCamera`).
 - **Where it comes from.** Her pose is the transform Valkyrien Skies already renders her with. Her centre and length
   come from her block extent (ship-local +Z is her bow, ADR-0015).
 - **Implementation.** It goes in the same `Camera.setup` hook as the gravity camera, and takes precedence over it
-  while the view is up. The camera is marked detached, so the pilot's own hand is not drawn across it.
+  while the view is up. That hook records, each frame, whether the chase camera took over
+  (`HelmFlightView.chasing`). While it has:
+  - ADR-0079's view hook does not turn the finished view by her rotation;
+  - the first-person hand and the crosshair are not drawn, since vanilla draws them by camera type.
+
+  **How this was found.** The first live run showed her centred at heading 0 and out of frame at 82°. The camera's
+  pose was right, but the pilot stands in her artificial gravity on her bridge, and the gravity view hook turned
+  the view by her heading a second time.
 
 ### D3. A strip of readings, and a heading-up plot
 
