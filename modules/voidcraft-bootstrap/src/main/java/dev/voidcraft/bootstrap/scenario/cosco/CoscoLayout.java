@@ -706,9 +706,15 @@ public final class CoscoLayout {
         return new Stairwell("Neck stair tower", 3, z0, range[0], range[1], Stairwell.Doors.BOTH_SIDES);
     }
 
+    /** TEMP-KNOB: experiment only. */
+    static volatile boolean TEMP_SCALE_STAIRS = false;
+
     private void planCoreStairwells() {
-        int z0 = czi - 11;
-        for (int lane : new int[] {5, -7}) {
+        double sc = Math.max(0.4, Math.min(1.0, (shape.bridgeModule().radius() - 3.5) / 19.5));
+        int back = TEMP_SCALE_STAIRS ? (int) Math.round(11 * sc) : 11; // TEMP-KNOB
+        int laneA = TEMP_SCALE_STAIRS ? (int) Math.round(5 * sc) : 5; // TEMP-KNOB
+        int z0 = czi - back;
+        for (int lane : new int[] {laneA, -2 - laneA}) {
             int[] range = stairRange(lane, z0, shape.keelDeckFloor(), shape.bridgeFloor());
             if (range == null) {
                 throw new IllegalStateException("no deck range for a core stairwell at lane " + lane);

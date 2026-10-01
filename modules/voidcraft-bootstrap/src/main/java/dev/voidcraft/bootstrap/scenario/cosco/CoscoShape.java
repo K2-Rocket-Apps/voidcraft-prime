@@ -25,6 +25,12 @@ import java.util.List;
  */
 public final class CoscoShape {
 
+    /** TEMP-KNOB: experiment only. */
+    static volatile double TEMP_MODULE_MIN = 10.0;
+    static volatile double TEMP_NACELLE_MIN = 0.0;
+    static volatile double TEMP_PYLON_MIN = 0.0;
+
+
     /** One solid part of the hull. */
     public interface Part {
 
@@ -122,7 +128,7 @@ public final class CoscoShape {
         saucer = new Saucer(0.0, saucerCy, saucerCz, saucerRadius, rimHalf, crownRise, keelDrop);
         // Deck 1: the bridge module rises from the crown, with the dome over the bridge itself.
         bridgeFloor = crownDeckFloor + CoscoSpec.DECK_PITCH;
-        double moduleRadius = Math.max(10.0, 0.045 * l);
+        double moduleRadius = Math.max(TEMP_MODULE_MIN, 0.045 * l); // TEMP-KNOB
         bridgeModule = new BridgeModule(0.0, saucerCz, moduleRadius, bridgeFloor - 4, bridgeFloor + 8);
         bridgeDome = new Dome(0.0, bridgeFloor + 7.5, saucerCz + 0.30 * moduleRadius, 0.62 * moduleRadius,
                 Math.max(3.0, 0.34 * moduleRadius));
@@ -138,7 +144,7 @@ public final class CoscoShape {
                 neckTopZ, neckBottomZ, 0.028 * l, 0.036 * l, 0.13 * l, 0.16 * l);
         // Nacelles ride level with the saucer, well outboard, from the stern to beside the saucer's
         // aft edge, their axes mid-deck so their decks are whole.
-        double nacelleRadius = 0.029 * l;
+        double nacelleRadius = Math.max(0.029 * l, TEMP_NACELLE_MIN); // TEMP-KNOB
         // Her outboard flank sits a quarter cell past a cell boundary, so the flank is one column of
         // skin for the full height of an airlock at any length.
         double nacelleX = Math.floor(0.17 * l + nacelleRadius) + 0.25 - nacelleRadius;
@@ -150,7 +156,7 @@ public final class CoscoShape {
         // Pylons leave the secondary hull's aft back and sweep up, out and aft to the nacelles.
         double pylonRootZ = -0.09 * l;
         double pylonSweep = 0.07 * l;
-        double pylonThickness = 0.02 * l + 4.0;
+        double pylonThickness = Math.max(0.02 * l + 4.0, TEMP_PYLON_MIN); // TEMP-KNOB
         portPylon = new Pylon(secondaryRx * 0.45, secondaryCy + 0.6 * secondaryRy, nacelleX,
                 nacelleY - 0.4 * nacelleRadius, pylonRootZ, pylonSweep, pylonThickness, 0.07 * l);
         starboardPylon = new Pylon(-secondaryRx * 0.45, secondaryCy + 0.6 * secondaryRy, -nacelleX,
