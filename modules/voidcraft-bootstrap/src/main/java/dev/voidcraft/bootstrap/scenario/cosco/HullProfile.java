@@ -9,30 +9,32 @@ import java.util.Optional;
  * and carrying a name. The Cosco is the large one; the Tempest is the same ship at about a fifth of
  * the blocks.
  *
- * <p>A profile is only identity and size: how the hull is laid out is derived from the length alone
- * ({@link CoscoShape}, {@link CoscoLayout}), so a test can build the Cosco at a shorter length and still
- * have her lettering.
+ * <p>A profile is identity, size and the {@link ScaleTuning} that keeps a smaller hull's rooms human-sized.
+ * The layout is otherwise derived from the length alone ({@link CoscoShape}, {@link CoscoLayout}), so a
+ * test can build the Cosco at a shorter length and still have her lettering and her unchanged plan.
  */
 public enum HullProfile {
 
     /** The flagship: about a million blocks. */
-    COSCO("cosco", "USS Cosco", CoscoSpec.NAME, CoscoSpec.REGISTRY, CoscoSpec.LENGTH),
+    COSCO("cosco", "USS Cosco", CoscoSpec.NAME, CoscoSpec.REGISTRY, CoscoSpec.LENGTH, ScaleTuning.NONE),
 
     /** Her smaller sister: the same shape and systems at 200,000 to 250,000 blocks. */
-    TEMPEST("tempest", "USS Tempest", "USS TEMPEST", "NCC-1803", 266);
+    TEMPEST("tempest", "USS Tempest", "USS TEMPEST", "NCC-1803", 266, ScaleTuning.TEMPEST);
 
     private final String id;
     private final String shipKey;
     private final String lettering;
     private final String registry;
     private final int length;
+    private final ScaleTuning tuning;
 
-    HullProfile(String id, String shipKey, String lettering, String registry, int length) {
+    HullProfile(String id, String shipKey, String lettering, String registry, int length, ScaleTuning tuning) {
         this.id = id;
         this.shipKey = shipKey;
         this.lettering = lettering;
         this.registry = registry;
         this.length = length;
+        this.tuning = tuning;
     }
 
     /** @return the id a player types and the picker sends: {@code cosco}, {@code tempest} */
@@ -58,6 +60,11 @@ public enum HullProfile {
     /** @return her design length, bow to stern, in blocks */
     public int length() {
         return length;
+    }
+
+    /** @return the human-scale floors her plan keeps below the Cosco's size */
+    public ScaleTuning tuning() {
+        return tuning;
     }
 
     /**

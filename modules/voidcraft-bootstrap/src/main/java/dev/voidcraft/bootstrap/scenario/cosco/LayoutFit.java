@@ -98,7 +98,7 @@ final class LayoutFit {
     void reserve(CoscoLayout.ReservationKind kind, String label, BlockCell cell, BlockFacing facing,
             BlockCell access, String group) {
         int zone = layout.interiorAt(cell.x(), cell.y(), cell.z()) ? layout.zoneOf(cell.x(), cell.y(), cell.z()) : 0;
-        layout.reservations.add(new CoscoLayout.Reservation(kind, label, cell, Optional.ofNullable(facing), zone,
+        layout.ledger.add(new CoscoLayout.Reservation(kind, label, cell, Optional.ofNullable(facing), zone,
                 Optional.ofNullable(access), group));
         if (layout.interiorAt(cell.x(), cell.y(), cell.z())) {
             reservedInterior.add(cell);
@@ -1736,7 +1736,7 @@ final class LayoutFit {
             CoscoLayout.Reservation r = new CoscoLayout.Reservation(CoscoLayout.ReservationKind.TURBOLIFT_PAD, label,
                     pad, Optional.empty(), zone, Optional.of(new BlockCell(pad.x(), floor + 1, pad.z())), bank);
             into.add(r);
-            layout.reservations.add(r);
+            layout.ledger.add(r);
             reservedInterior.add(new BlockCell(pad.x(), floor + 1, pad.z()));
         }
     }

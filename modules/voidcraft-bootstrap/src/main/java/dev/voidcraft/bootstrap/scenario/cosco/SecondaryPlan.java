@@ -28,8 +28,6 @@ final class SecondaryPlan {
     /** A side corridor needs this much hull beyond its outer wall for a room. */
     static final int OUTER_ROOM_MIN = 6;
     static final int ZONE_TARGET = 48;
-    /** TEMP-KNOB: experiment only. */
-    static volatile int TEMP_MIN_ZONES = 2;
     static final int ROOM_TARGET = 11;
 
     /** What a cell of the secondary hull is. */
@@ -60,7 +58,7 @@ final class SecondaryPlan {
         this.stern = (int) Math.floor(hull.sternZ());
         this.bow = (int) Math.ceil(hull.bowZ());
         int length = bow - stern;
-        int zones = Math.max(Math.max(2, TEMP_MIN_ZONES), (int) Math.round(length / (double) ZONE_TARGET)); // TEMP-KNOB
+        int zones = Math.max(shape.tuning().minFrames(), (int) Math.round(length / (double) ZONE_TARGET));
         boundaries = new int[zones - 1];
         for (int j = 1; j < zones; j++) {
             boundaries[j - 1] = stern + (int) Math.round(j * length / (double) zones);

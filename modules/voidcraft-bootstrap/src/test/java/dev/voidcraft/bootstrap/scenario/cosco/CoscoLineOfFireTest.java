@@ -33,7 +33,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * She can fire in every direction, and never into herself: each weapon mount the production rules
@@ -56,9 +57,10 @@ class CoscoLineOfFireTest {
     private record Mount(ModelPoint muzzle, ModelVector forward, double arcRadians, int range, String what) {
     }
 
-    @Test
-    void everyMountIsClearAlongItsFacingAndEveryBearingHasTwo() {
-        CoscoRaster raster = CoscoRaster.of(CoscoSpec.LENGTH);
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void everyMountIsClearAlongItsFacingAndEveryBearingHasTwo(HullProfile profile) {
+        CoscoRaster raster = CoscoRaster.of(profile);
         ShipBlockPort blocks = new RasterBlocks(raster);
         List<Mount> mounts = new ArrayList<>();
         List<String> blocked = new ArrayList<>();
@@ -78,7 +80,8 @@ class CoscoLineOfFireTest {
                 blocked.add(mount.what());
             }
         }
-        assertTrue(mounts.size() >= 90, "she carries " + mounts.size() + " weapon mounts");
+        assertTrue(mounts.size() >= HullExpectations.of(profile).minWeaponMounts(),
+                "she carries " + mounts.size() + " weapon mounts");
         assertTrue(blocked.isEmpty(), "mounts that would fire into her along their own facing: " + blocked);
 
         StringBuilder csv = new StringBuilder("x,y,z,clear_mounts\n");
@@ -104,7 +107,7 @@ class CoscoLineOfFireTest {
                         clear));
             }
         }
-        write(csv.toString());
+        write(profile, csv.toString());
         assertTrue(counted > 2_000, counted + " bearings counted");
         assertTrue(thin.isEmpty(), "bearings fewer than two mounts can fire along: " + thin);
     }
@@ -122,11 +125,12 @@ class CoscoLineOfFireTest {
         return points;
     }
 
-    private static void write(String csv) {
+    private static void write(HullProfile profile, String csv) {
         try {
             Path out = Path.of("build", "reports", "cosco");
             Files.createDirectories(out);
-            Files.writeString(out.resolve("coverage.csv"), csv);
+            Files.writeString(out.resolve(profile == HullProfile.COSCO ? "coverage.csv" : profile.id() + "-coverage.csv"),
+                    csv);
         } catch (IOException failed) {
             throw new UncheckedIOException(failed);
         }

@@ -124,7 +124,7 @@ public final class CoscoLayout {
     final List<BlockRegion> hullDoors = new ArrayList<>();
     final List<HullLettering.Decal> decals = new ArrayList<>();
     final List<Room> rooms = new ArrayList<>();
-    final List<Reservation> reservations = new ArrayList<>();
+    final ReservationLedger ledger = new ReservationLedger();
     final List<ConduitChannel> channels = new ArrayList<>();
     final List<LiftBank> liftBanks = new ArrayList<>();
     final List<Zone> zoneList = new ArrayList<>();
@@ -247,7 +247,7 @@ public final class CoscoLayout {
 
     /** @return every reserved cell */
     public List<Reservation> reservations() {
-        return Collections.unmodifiableList(reservations);
+        return ledger.all();
     }
 
     /**
@@ -257,7 +257,7 @@ public final class CoscoLayout {
      * @return those reservations
      */
     public List<Reservation> reservations(ReservationKind kind) {
-        return reservations.stream().filter(r -> r.kind() == kind).toList();
+        return ledger.all().stream().filter(r -> r.kind() == kind).toList();
     }
 
     /** @return the airlocks */
@@ -706,15 +706,9 @@ public final class CoscoLayout {
         return new Stairwell("Neck stair tower", 3, z0, range[0], range[1], Stairwell.Doors.BOTH_SIDES);
     }
 
-    /** TEMP-KNOB: experiment only. */
-    static volatile boolean TEMP_SCALE_STAIRS = false;
-
     private void planCoreStairwells() {
-        double sc = Math.max(0.4, Math.min(1.0, (shape.bridgeModule().radius() - 3.5) / 19.5));
-        int back = TEMP_SCALE_STAIRS ? (int) Math.round(11 * sc) : 11; // TEMP-KNOB
-        int laneA = TEMP_SCALE_STAIRS ? (int) Math.round(5 * sc) : 5; // TEMP-KNOB
-        int z0 = czi - back;
-        for (int lane : new int[] {laneA, -2 - laneA}) {
+        int z0 = czi - 11;
+        for (int lane : new int[] {5, -7}) {
             int[] range = stairRange(lane, z0, shape.keelDeckFloor(), shape.bridgeFloor());
             if (range == null) {
                 throw new IllegalStateException("no deck range for a core stairwell at lane " + lane);
@@ -794,18 +788,32 @@ public final class CoscoLayout {
 
     private void planNacelleStairwells() {
         for (NacellePlan plan : List.of(portNacelle, starboardNacelle)) {
-            int[] rows = plan.roomRows(1);
-            int z0 = rows[0] + 2;
             int localLane = plan.axis() + 3;
             int lane = plan.mirrored() ? -1 - (localLane + 1) : localLane;
             int low = CoscoSpec.floorOf((int) Math.floor(plan.capsule().cy() - plan.capsule().radius()));
-            int[] range = stairRange(lane, z0, low, low + 60);
-            if (range == null) {
+            int[] cross = plan.pylonCross();
+            Stairwell well = null;
+            // The first room of the amidships frame, as it always was. Where a shorter nacelle's stairwell
+            // would stand across the cross corridor the pylon's crawlway arrives in (shutting the corridor off
+            // from the airlock at its end), a hull that asks for it takes the next room that clears it.
+            boolean search = shape.tuning().searchNacelleStairSites();
+            for (int zone : search ? new int[] {1, 0, 2} : new int[] {1}) {
+                for (int index = 0; index < (search ? plan.roomsIn(zone) : 1) && well == null; index++) {
+                    int z0 = plan.roomSpan(zone, index)[0] + 2;
+                    if (search && z0 - 2 <= cross[1] && z0 + 7 >= cross[0]) {
+                        continue;
+                    }
+                    int[] range = stairRange(lane, z0, low, low + 60);
+                    if (range != null) {
+                        well = new Stairwell((plan.mirrored() ? "Starboard" : "Port") + " nacelle stairwell", lane, z0,
+                                range[0], range[1], Stairwell.Doors.BOTH_SIDES);
+                    }
+                }
+            }
+            if (well == null) {
                 notes.add((plan.mirrored() ? "starboard" : "port") + " nacelle too slender for a stairwell");
                 continue;
             }
-            Stairwell well = new Stairwell((plan.mirrored() ? "Starboard" : "Port") + " nacelle stairwell", lane, z0,
-                    range[0], range[1], Stairwell.Doors.BOTH_SIDES);
             stairwells.add(well);
             keepOut.add(well.box());
         }
@@ -997,7 +1005,7 @@ public final class CoscoLayout {
     public String summary() {
         return String.format(Locale.ROOT, "%d decks, %d rooms, %d zones, %d stairwells, %d airlocks, %d reservations,"
                         + " %d lift banks", deckList.size(), rooms.size(), zoneList.size(), stairwells.size(),
-                airlocks.size(), reservations.size(), liftBanks.size());
+                airlocks.size(), ledger.all().size(), liftBanks.size());
     }
 
     List<CoscoFeature> features() {

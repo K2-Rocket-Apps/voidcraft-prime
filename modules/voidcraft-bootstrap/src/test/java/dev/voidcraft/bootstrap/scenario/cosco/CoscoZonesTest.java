@@ -13,7 +13,8 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Her pressure zones hold air: with the doors in every zone bulkhead and in her hull shut and the doors
@@ -26,14 +27,16 @@ class CoscoZonesTest {
 
     private static final SealCatalog SEALS = ProductionSealCatalog.create();
 
-    @Test
-    void everyZoneIsSealedFromTheOthersAndFromSpaceWithItsDoorsShut() {
-        CoscoRaster raster = CoscoRaster.of(CoscoSpec.LENGTH);
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void everyZoneIsSealedFromTheOthersAndFromSpaceWithItsDoorsShut(HullProfile profile) {
+        CoscoRaster raster = CoscoRaster.of(profile);
         CoscoLayout layout = raster.hull.layout();
         long[] seen = new long[(raster.blocks.length >>> 6) + 1];
         long interiorAir = countInteriorAir(raster, layout);
         long flooded = 0;
-        assertTrue(layout.zones().size() >= 20, "a capital hull is many zones: " + layout.zones().size());
+        assertTrue(layout.zones().size() >= HullExpectations.of(profile).minZones(),
+                "a capital hull is many zones: " + layout.zones().size());
         Set<Integer> ids = new HashSet<>();
         for (CoscoLayout.Zone zone : layout.zones()) {
             assertTrue(ids.add(zone.id()), "zone ids are unique: " + zone.id());

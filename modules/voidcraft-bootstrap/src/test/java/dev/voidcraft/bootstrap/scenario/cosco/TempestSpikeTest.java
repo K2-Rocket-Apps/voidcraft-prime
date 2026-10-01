@@ -84,15 +84,9 @@ class TempestSpikeTest {
     /** Where the walk stops: stairwells, decks and the rooms no airlock reaches, grouped. */
     @Test
     void walk() {
-        int length = Integer.parseInt(env("SPIKE_WALK", "266"));
-        String[] knobs = env("SPIKE_WALK_KNOBS", "0/0/2").split("/");
-        CoscoShape.TEMP_NACELLE_MIN = Double.parseDouble(knobs[0]);
-        CoscoShape.TEMP_PYLON_MIN = Double.parseDouble(knobs[1]);
-        SecondaryPlan.TEMP_MIN_ZONES = Integer.parseInt(knobs[2]);
-        CoscoShape.TEMP_MODULE_MIN = Double.parseDouble(env("SPIKE_MODULE_FIXED", "10"));
-        CoscoLayout.TEMP_SCALE_STAIRS = Boolean.parseBoolean(env("SPIKE_SCALED", "false"));
-        System.out.println("WALK knobs " + String.join("/", knobs) + " scaled=" + CoscoLayout.TEMP_SCALE_STAIRS);
-        CoscoRaster raster = CoscoRaster.of(length);
+        HullProfile profile = HullProfile.valueOf(env("SPIKE_WALK", "TEMPEST"));
+        int length = profile.length();
+        CoscoRaster raster = CoscoRaster.of(profile);
         CoscoLayout layout = raster.hull.layout();
         CoscoWalk walk = new CoscoWalk(raster);
         walk.walkFrom(layout.airlocks().get(0).padStanding());
@@ -110,6 +104,12 @@ class TempestSpikeTest {
             total.merge(k, 1, Integer::sum);
             if (!walk.reached(room.anchor())) {
                 missed.merge(k, 1, Integer::sum);
+            }
+        }
+        for (CoscoLayout.Room room : layout.rooms()) {
+            if (!walk.reached(room.anchor())) {
+                System.out.println("WALK unreached " + room.kind() + " '" + room.name() + "' deck " + room.deck()
+                        + " " + room.region() + " at " + room.anchor());
             }
         }
         total.forEach((k, v) -> System.out.println("WALK rooms " + k + " " + missed.getOrDefault(k, 0) + "/" + v
@@ -165,67 +165,7 @@ class TempestSpikeTest {
         }
     }
 
-    /** Sweep bridge module radius and stair scaling; print the core stairwells' reach. */
-    @Test
-    void bridgeKnobs() {
-        for (boolean scaled : new boolean[] {false, true}) {
-            for (String r : env("SPIKE_MODULE", "10,14,16,18,20,22").split(",")) {
-                CoscoShape.TEMP_MODULE_MIN = Double.parseDouble(r.trim());
-                CoscoLayout.TEMP_SCALE_STAIRS = scaled;
-                try {
-                    CoscoHull hull = new CoscoHull(266, HullProfile.TEMPEST);
-                    CoscoLayout layout = hull.layout();
-                    StringBuilder core = new StringBuilder();
-                    for (CoscoLayout.StairwellView w : layout.stairwells()) {
-                        if (w.name().startsWith("Core")) {
-                            core.append(w.name().substring(15)).append(" ").append(w.lowFloor()).append("..")
-                                    .append(w.highFloor()).append(" ");
-                        }
-                    }
-                    System.out.println("KNOB scaled=" + scaled + " moduleMin=" + r + " bridgeFloor="
-                            + hull.shape().bridgeFloor() + " moduleR=" + hull.shape().bridgeModule().radius()
-                            + " core: " + core + " notes=" + layout.omissions());
-                } catch (Throwable e) {
-                    System.out.println("KNOB scaled=" + scaled + " moduleMin=" + r + " FAILED " + e);
-                }
-            }
-        }
-        CoscoShape.TEMP_MODULE_MIN = 10.0;
-        CoscoLayout.TEMP_SCALE_STAIRS = false;
-    }
 
-    /** Sweep nacelle radius, pylon thickness and secondary frame count; print notes, zones and counts. */
-    @Test
-    void shapeKnobs() {
-        String[] combos = env("SPIKE_SHAPE", "0/0/2,9/0/2,10/0/2,11/0/2,0/11/2,0/13/2,11/13/2,11/13/6,12/14/6")
-                .split(",");
-        for (String combo : combos) {
-            String[] f = combo.split("/");
-            CoscoShape.TEMP_NACELLE_MIN = Double.parseDouble(f[0]);
-            CoscoShape.TEMP_PYLON_MIN = Double.parseDouble(f[1]);
-            SecondaryPlan.TEMP_MIN_ZONES = Integer.parseInt(f[2]);
-            CoscoShape.TEMP_MODULE_MIN = Double.parseDouble(env("SPIKE_MODULE_FIXED", "10"));
-            CoscoLayout.TEMP_SCALE_STAIRS = Boolean.parseBoolean(env("SPIKE_SCALED", "false"));
-            try {
-                CoscoHull hull = new CoscoHull(266, HullProfile.TEMPEST);
-                CoscoLayout layout = hull.layout();
-                Map<CoscoLayout.ReservationKind, Integer> kinds = new EnumMap<>(CoscoLayout.ReservationKind.class);
-                for (CoscoLayout.Reservation r : layout.reservations()) {
-                    kinds.merge(r.kind(), 1, Integer::sum);
-                }
-                System.out.println("SHAPE nacelle>=" + f[0] + " pylon>=" + f[1] + " frames>=" + f[2] + " blocks="
-                        + hull.blockCount() + " " + layout.summary() + " notes=" + layout.omissions());
-                System.out.println("SHAPE   " + kinds);
-            } catch (Throwable e) {
-                System.out.println("SHAPE nacelle>=" + f[0] + " pylon>=" + f[1] + " frames>=" + f[2] + " FAILED " + e);
-            }
-        }
-        CoscoShape.TEMP_NACELLE_MIN = 0.0;
-        CoscoShape.TEMP_PYLON_MIN = 0.0;
-        CoscoShape.TEMP_MODULE_MIN = 10.0;
-        SecondaryPlan.TEMP_MIN_ZONES = 2;
-        CoscoLayout.TEMP_SCALE_STAIRS = false;
-    }
 
     /** Classify every cell reserved more than once: same kind, same label, same group, same access. */
     @Test
@@ -268,6 +208,107 @@ class TempestSpikeTest {
             System.out.println("DUPES L=" + length + " " + f[1] + " reservations=" + hull.layout().reservations().size()
                     + " cellsWithDuplicates=" + cells);
             classes.forEach((k, v) -> System.out.println("DUPES   " + v + " x " + k + "  e.g. " + example.get(k)));
+        }
+    }
+
+    /** Plan view around a nacelle airlock: S standable, i interior not standable, # hull, . outside, T/P lock marks. */
+    @Test
+    void nacellePlan() {
+        CoscoHull hull = new CoscoHull(HullProfile.valueOf(env("SPIKE_NACELLE", "TEMPEST")));
+        CoscoLayout layout = hull.layout();
+        CoscoShape shape = hull.shape();
+        for (AirlockModule lock : layout.airlocks()) {
+            if (!lock.name().startsWith("Port nacelle")) {
+                continue;
+            }
+            dev.voidcraft.model.space.BlockCell t = lock.innerThreshold();
+            dev.voidcraft.model.space.BlockCell pad = lock.padStanding();
+            System.out.println("NAC lock " + lock.name() + " threshold " + t + " pad " + pad + " out=" + lock.out()
+                    + " nacelle capsule cx=" + shape.portNacelle().cx() + " cy=" + shape.portNacelle().cy() + " r="
+                    + shape.portNacelle().radius() + " z " + shape.portNacelle().rearZ() + ".." + shape.portNacelle().frontZ());
+            int y = t.y();
+            for (int z = t.z() + 14; z >= t.z() - 14; z--) {
+                StringBuilder row = new StringBuilder(String.format("%4d ", z));
+                for (int x = t.x() - 8; x <= t.x() + 22; x++) {
+                    char c;
+                    if (x == t.x() && z == t.z()) {
+                        c = 'T';
+                    } else if (x == pad.x() && z == pad.z()) {
+                        c = 'P';
+                    } else if (!shape.inside(x, y, z)) {
+                        c = '.';
+                    } else if (layout.standable(x, y, z)) {
+                        c = 'S';
+                    } else if (layout.interiorAt(x, y, z)) {
+                        c = 'i';
+                    } else {
+                        c = '#';
+                    }
+                    row.append(c);
+                }
+                System.out.println("NAC " + row);
+            }
+            System.out.println("NAC      x from " + (t.x() - 8) + " to " + (t.x() + 22) + " at y=" + y);
+        }
+    }
+
+    /** For each airlock: which of its cells the walk from the bow lock reaches. */
+    @Test
+    void lockCells() {
+        HullProfile profile = HullProfile.valueOf(env("SPIKE_WALK", "TEMPEST"));
+        CoscoRaster raster = CoscoRaster.of(profile);
+        CoscoLayout layout = raster.hull.layout();
+        CoscoWalk walk = new CoscoWalk(raster);
+        walk.walkFrom(layout.airlocks().get(0).padStanding());
+        for (AirlockModule lock : layout.airlocks()) {
+            StringBuilder b = new StringBuilder("LOCK " + lock.name() + " threshold " + lock.innerThreshold()
+                    + " reached=" + walk.reached(lock.innerThreshold()));
+            for (int u = -4; u <= 3; u++) {
+                dev.voidcraft.model.space.BlockCell c = lock.at(u, 0, 1);
+                b.append(" u").append(u).append(':').append(raster.at(c) == null ? "air" : raster.at(c).name())
+                        .append(walk.reached(c) ? "+" : "-");
+            }
+            System.out.println(b);
+        }
+    }
+
+    /** The emitted blocks round the port nacelle airlock: W wall, D door, B blast door, H plate, A armour, L liner. */
+    @Test
+    void lockBlocks() {
+        HullProfile profile = HullProfile.valueOf(env("SPIKE_WALK", "TEMPEST"));
+        CoscoRaster raster = CoscoRaster.of(profile);
+        CoscoLayout layout = raster.hull.layout();
+        for (AirlockModule lock : layout.airlocks()) {
+            if (!lock.name().equals("Port nacelle airlock")) {
+                continue;
+            }
+            dev.voidcraft.model.space.BlockCell t = lock.innerThreshold();
+            for (int y : new int[] {t.y() + 1, t.y(), t.y() - 1}) {
+                System.out.println("BLK y=" + y + " (x from " + (t.x() - 10) + " to " + (t.x() + 8) + ", z down from "
+                        + (t.z() + 10) + ")");
+                for (int z = t.z() + 10; z >= t.z() - 10; z--) {
+                    StringBuilder row = new StringBuilder(String.format("%4d ", z));
+                    for (int x = t.x() - 10; x <= t.x() + 8; x++) {
+                        CoscoBlocks.Block b = raster.at(x, y, z);
+                        char c = b == null ? '.' : switch (b) {
+                            case WALL_PANEL -> 'W';
+                            case PRESSURE_DOOR -> 'D';
+                            case BLAST_DOOR -> 'B';
+                            case HULL_PLATE -> 'H';
+                            case ARMOUR -> 'A';
+                            case SPALL_LINER -> 'L';
+                            case CONDUIT -> 'c';
+                            case CATWALK -> '_';
+                            default -> 'o';
+                        };
+                        if (x == t.x() && z == t.z()) {
+                            c = Character.toLowerCase(c) == '.' ? 'T' : c == 'W' ? 'w' : c;
+                        }
+                        row.append(c);
+                    }
+                    System.out.println("BLK " + row);
+                }
+            }
         }
     }
 }

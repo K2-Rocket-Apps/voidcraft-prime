@@ -12,7 +12,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Every torpedo tube she carries has its own two magazines, placed so the nearest-launcher rule cannot
@@ -28,9 +29,11 @@ import org.junit.jupiter.api.Test;
  */
 class CoscoMagazineAssociationTest {
 
-    @Test
-    void everyTubeHasItsOwnTwoMagazinesUnambiguously() {
-        CoscoRaster raster = CoscoRaster.of(CoscoSpec.LENGTH);
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void everyTubeHasItsOwnTwoMagazinesUnambiguously(HullProfile profile) {
+        HullExpectations expect = HullExpectations.of(profile);
+        CoscoRaster raster = CoscoRaster.of(profile);
         List<DiscoveredComponent> launchers = new ArrayList<>();
         List<DiscoveredComponent> magazines = new ArrayList<>();
         for (CoscoComponents.Found f : CoscoComponents.discover(raster)) {
@@ -40,9 +43,9 @@ class CoscoMagazineAssociationTest {
                 magazines.add(f.component());
             }
         }
-        assertEquals(14, launchers.size(),
+        assertEquals(expect.tubes(), launchers.size(),
                 "her torpedo tubes: four ahead, two astern, two a side, two above, two below");
-        assertEquals(28, magazines.size(), "two magazines a tube");
+        assertEquals(2 * expect.tubes(), magazines.size(), "two magazines a tube");
         Map<BlockCell, Integer> fed = new HashMap<>();
         for (DiscoveredComponent magazine : magazines) {
             assertEquals(ComponentGrade.CAPITAL, magazine.grade(), "a capital magazine at " + cell(magazine));

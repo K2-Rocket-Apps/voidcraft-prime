@@ -9,6 +9,8 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Her name and registry read correctly from outside: each line is decoded back out of the emitted hull
@@ -45,9 +47,10 @@ class CoscoLetteringTest {
         }
     }
 
-    @Test
-    void herNameAndRegistryReadBackFromTheHullOnEveryFaceTheyArePaintedOn() {
-        CoscoRaster raster = CoscoRaster.of(CoscoSpec.LENGTH);
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void herNameAndRegistryReadBackFromTheHullOnEveryFaceTheyArePaintedOn(HullProfile profile) {
+        CoscoRaster raster = CoscoRaster.of(profile);
         List<HullLettering.Decal> decals = raster.hull.layout().decals();
         Set<HullLettering.Face> faces = EnumSet.noneOf(HullLettering.Face.class);
         for (HullLettering.Decal decal : decals) {
@@ -56,7 +59,7 @@ class CoscoLetteringTest {
             faces.add(decal.face());
         }
         assertEquals(EnumSet.allOf(HullLettering.Face.class), faces, "lettered on top, belly, both flanks and stern");
-        for (String text : List.of(CoscoSpec.NAME, CoscoSpec.REGISTRY)) {
+        for (String text : List.of(profile.lettering(), profile.registry())) {
             assertTrue(decals.stream().filter(d -> d.text().equals(text)).count() >= 5,
                     text + " appears on every face");
         }

@@ -14,8 +14,8 @@ import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.BlockRegion;
 import java.util.List;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * The USS Cosco on the Master Systems Display (ADR-0084), from the blocks her generator actually emits:
@@ -29,10 +29,11 @@ class CoscoHologramTest {
     private static final java.util.Map<CoscoBlocks.Block, SchematicPalette.Family> FAMILIES =
             new java.util.EnumMap<>(CoscoBlocks.Block.class);
 
-    @Test
-    @DisplayName("the Cosco meshes at one block a cell inside the budget, every exposed face exactly once")
-    void theCoscoAtOneBlock() {
-        CoscoRaster raster = CoscoRaster.of(CoscoSpec.LENGTH);
+    /** A capital hull meshes at one block a cell inside the budget, every exposed face exactly once. */
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HullProfile.class)
+    void aCapitalHullAtOneBlock(HullProfile profile) {
+        CoscoRaster raster = CoscoRaster.of(profile);
         BlockRegion bounds = raster.hull.bounds();
         HullScan scan = new HullScan(bounds, null);
         int frames = 0;
@@ -79,13 +80,13 @@ class CoscoHologramTest {
         assertEquals(1, model.cellSize());
         assertEquals(exposedFaces(voxels), area, "the quads cover exactly her exposed faces");
         HullDecks decks = HullDecks.of(voxels.layerCounts());
-        System.out.printf("[cosco-hologram] %d blocks over %s: read in %d frames (at most %d cells, %.0f ms in all);"
+        System.out.printf("[%s-hologram] %d blocks over %s: read in %d frames (at most %d cells, %.0f ms in all);"
                 + " voxels %.2f MB; %d regions greedy-meshed on one thread in %d ms (worst region %.1f ms):"
                 + " %d exposed faces -> %d quads, %d edges, %.1f MB of vertices; %d decks%n",
-                voxels.occupiedCount(), bounds, frames, most, scanNanos / 1.0e6, voxels.memoryBytes() / 1.0e6,
+                profile.id(), voxels.occupiedCount(), bounds, frames, most, scanNanos / 1.0e6, voxels.memoryBytes() / 1.0e6,
                 jobs.size(), meshMillis, worstRegion / 1.0e6, area, quads, edges, bytes / 1.0e6, decks.count());
         assertTrue(voxels.memoryBytes() < 8L * 1024 * 1024, "her store is a few megabytes");
-        assertTrue(decks.count() >= 20, "her decks are found: " + decks);
+        assertTrue(decks.count() >= HullExpectations.of(profile).minDecks(), "her decks are found: " + decks);
     }
 
     private static boolean read(CoscoRaster raster, int sx, int sy, int sz, byte[] codes, byte[] facings) {

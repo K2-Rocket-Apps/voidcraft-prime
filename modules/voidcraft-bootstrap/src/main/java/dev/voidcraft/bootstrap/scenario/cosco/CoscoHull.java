@@ -107,7 +107,7 @@ public final class CoscoHull implements HullSource {
      */
     public CoscoHull(int length, HullProfile profile) {
         this.profile = profile;
-        this.shape = new CoscoShape(length);
+        this.shape = new CoscoShape(length, profile.tuning());
         this.layout = new CoscoLayout(shape, profile);
         for (CoscoLayout.Reservation r : layout.reservations()) {
             BlockCell cell = r.cell();

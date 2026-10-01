@@ -1,0 +1,56 @@
+package dev.voidcraft.bootstrap.scenario.cosco;
+
+/**
+ * What the static capital-hull tests expect of each {@link HullProfile}: the numbers that depend on a
+ * hull's size, in one place, beside the reason each differs. A property every hull of the family keeps — a
+ * tube fed by exactly two magazines, four emitters on every face of the field, a player who can walk to
+ * every room — is asserted identically for both and is not here; only a count that scales with the hull is.
+ *
+ * <p>The Cosco's are the numbers her tests always held. The Tempest's are measured from her generated hull
+ * (Issue #337) and are floors a regression would fall below, never targets her plan was bent to meet.
+ *
+ * @param blocksLow fewest blocks she may emit
+ * @param blocksHigh most blocks she may emit
+ * @param minDecks fewest decks
+ * @param tubes torpedo tubes (each has two magazines)
+ * @param minShieldEmitters fewest shield emitters in all
+ * @param minZones fewest pressure zones
+ * @param minWeaponMounts fewest weapon mounts discovery authors from her blocks
+ * @param reactorCores capital reactor cores in all: the plants' and the warp core's forty
+ * @param minConduits her grid has more conduits than this
+ * @param minDoors more doors than this are fed
+ * @param minLiftEngines more lift engines than this are fed
+ * @param maxUnrepaired the most loads her plan names as ones it cannot keep fed through a loss
+ * @param minPlants fewest reactor plants, the warp core counted
+ * @param beamFacings her beam mounts' facings, forward ones first: the Cosco has two at each end
+ * @param tractorFacings her tractor emitters' facings, forward ones first
+ * @param minWalkableCells cells a player can stand in aboard her, more than this
+ * @param mainScreenWidth the main bridge's viewscreen width in tiles
+ * @param mainScreenHeight the main bridge's viewscreen height in tiles
+ * @param battleScreenWidth the battle bridge's viewscreen width in tiles
+ * @param battleScreenHeight the battle bridge's viewscreen height in tiles
+ * @param omissions exactly what her plan reports leaving out at her design length: empty for the Cosco
+ */
+record HullExpectations(long blocksLow, long blocksHigh, int minDecks, int tubes, int minShieldEmitters,
+        int minZones, int minWeaponMounts, int reactorCores, int minConduits, int minDoors, int minLiftEngines,
+        int maxUnrepaired, int minPlants, java.util.List<dev.voidcraft.model.space.BlockFacing> beamFacings,
+        java.util.List<dev.voidcraft.model.space.BlockFacing> tractorFacings, int minWalkableCells, int mainScreenWidth, int mainScreenHeight, int battleScreenWidth, int battleScreenHeight, java.util.Set<String> omissions) {
+
+    /** Two forward and two aft: the Cosco's beams and her tractor emitters. */
+    private static final java.util.List<dev.voidcraft.model.space.BlockFacing> FOUR = java.util.List.of(
+            dev.voidcraft.model.space.BlockFacing.SOUTH, dev.voidcraft.model.space.BlockFacing.SOUTH,
+            dev.voidcraft.model.space.BlockFacing.NORTH, dev.voidcraft.model.space.BlockFacing.NORTH);
+
+    private static final HullExpectations COSCO = new HullExpectations(CoscoSpec.BLOCKS_LOW, CoscoSpec.BLOCKS_HIGH,
+            20, 14, 30, 20, 90, 80, 5_000, 2_000, 500, 2, 7, FOUR, FOUR, 100_000, 16, 8, 12, 4, java.util.Set.of());
+
+    /** The Tempest's: blocks inside the owner's 200,000–250,000 window, the rest measured. */
+    private static final HullExpectations TEMPEST = new HullExpectations(200_000L, 250_000L, 12, 14, 24, 15, 60, 48, 1_000, 200, 100, 2, 5, FOUR, FOUR, 20_000, 10, 5, 12, 4, java.util.Set.of());
+
+    static HullExpectations of(HullProfile profile) {
+        return switch (profile) {
+            case COSCO -> COSCO;
+            case TEMPEST -> TEMPEST;
+        };
+    }
+}
