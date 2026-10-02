@@ -3,6 +3,8 @@ package dev.voidcraft.bootstrap.scenario;
 import dev.voidcraft.application.scenario.ScenarioStage;
 import dev.voidcraft.bootstrap.devcommand.DevCommandException;
 import dev.voidcraft.bootstrap.devcommand.DevShipSpawnControl;
+import dev.voidcraft.bootstrap.scenario.cosco.CoscoHull;
+import dev.voidcraft.bootstrap.scenario.cosco.HullProfile;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
@@ -37,7 +39,8 @@ import org.slf4j.LoggerFactory;
  * crew never meet a scenario's or a hangar's. It is built by exactly the steps a scenario builds the
  * same ship with — the arena survey, the pad, {@link ScenarioBuild#ship}, and for the Endeavour the
  * setup engineer who caps her cores (#241) and stands down — so a spawned Endeavour is the sandbox's
- * Endeavour, airlock keeper included. Nothing here reads or changes the scenario manager, its run, or
+ * Endeavour, airlock keeper included, and a spawned USS Tempest (Issue #337) is the sandbox's: her plan,
+ * streamed build, settled topology, automatic doors and split buses, and her airlock keeper. Nothing here reads or changes the scenario manager, its run, or
  * any ship a scenario holds; a spawn only has to stay out of their way, which the survey does, since
  * it refuses a site with any ship in it.
  *
@@ -73,7 +76,9 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         /** The sandbox's Endeavour: every console, her airlock minded, her cores capped. */
         ENDEAVOUR("endeavour", SandboxScenario.ENDEAVOUR, new ArenaPlan(-16, 16, -24, 36, 24)),
         /** The sandbox's shielded target drone, with its one beam turret. */
-        DRONE("drone", SandboxScenario.DRONE, new ArenaPlan(-10, 10, -8, 8, 16));
+        DRONE("drone", SandboxScenario.DRONE, new ArenaPlan(-10, 10, -8, 8, 16)),
+        /** The USS Tempest (Issue #337): the capital sister ship, streamed in as the sandbox streams her. */
+        TEMPEST("tempest", HullProfile.TEMPEST.shipKey(), CoscoSandbox.hullArena(HullProfile.TEMPEST));
 
         final String id;
         final String shipName;
@@ -277,6 +282,17 @@ public final class ShipSpawnService implements DevShipSpawnControl {
     }
 
     /**
+     * The labels of the steps a spawn is built by, in order.
+     *
+     * @param number the spawn's number
+     * @return the labels, empty when there is no such spawn
+     */
+    List<String> labels(int number) {
+        Spawned each = spawned.get(number);
+        return each == null ? List.of() : each.run.labels();
+    }
+
+    /**
      * Whether a spawn has been built and handed over.
      *
      * @param number the spawn's number
@@ -319,30 +335,56 @@ public final class ShipSpawnService implements DevShipSpawnControl {
 
     // ------------------------------------------------------------------ the builds
 
+    /** What a kind's build says about the ship once it stands. */
+    private record Standing(String hold, String extra, String pronoun) {
+    }
+
+    /**
+     * A spawn's steps. The switch over {@link Kind} has no default: a kind added without a build is a
+     * compile error here, not a drone built under another kind's name.
+     */
     private static List<ScenarioStep> steps(Kind kind, int number, ScenarioRun run) {
         List<ScenarioStep> steps = new ArrayList<>();
-        steps.add(ScenarioBuild.survey(RINGS));
-        String hold;
-        if (kind == Kind.ENDEAVOUR) {
-            CrewedShip endeavour = new CrewedShip(SandboxScenario.ENDEAVOUR);
-            SandboxScenario.Keeper keeper = new SandboxScenario.Keeper();
-            run.monitor(keeper::observe);
-            steps.addAll(SandboxScenario.endeavour(endeavour));
-            steps.add(keeper.find(endeavour));
-            hold = "the Endeavour is yours; /voidcraftdev ship despawn " + number + " takes her away";
-        } else {
-            steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "drone-pad", r -> {
-                BlockCell at = r.context().requireSite().cell(0, 1, 0);
-                return BlockRegion.between(new BlockCell(at.x() - 8, at.y() - 1, at.z() - 6),
-                        new BlockCell(at.x() + 8, at.y() - 1, at.z() + 6));
-            }));
-            steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, SandboxScenario.DRONE,
-                    r -> r.context().requireSite().cell(0, 1, 0), (r, ship) -> ship.plateCentre(),
-                    (r, ship) -> EndeavourHull.targetDrone(),
-                    ScenarioBuild.fitted(List.of(StationRoles.TACTICAL), PowerTypes.GENERATOR, 2,
-                            ShieldEmitterTypes.EMITTER, 1, WeaponTypes.BEAM_MOUNT, 1)));
-            hold = "the drone stands; /voidcraftdev ship despawn " + number + " takes it away";
-        }
+        Standing standing = switch (kind) {
+            case ENDEAVOUR -> {
+                steps.add(ScenarioBuild.survey(RINGS));
+                CrewedShip endeavour = new CrewedShip(SandboxScenario.ENDEAVOUR);
+                SandboxScenario.Keeper keeper = new SandboxScenario.Keeper();
+                run.monitor(keeper::observe);
+                steps.addAll(SandboxScenario.endeavour(endeavour));
+                steps.add(keeper.find(endeavour));
+                yield new Standing("the Endeavour is yours; /voidcraftdev ship despawn " + number + " takes her away",
+                        " Her starboard airlock cycles as you walk up to it; every console is free.", "her");
+            }
+            case DRONE -> {
+                steps.add(ScenarioBuild.survey(RINGS));
+                steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "drone-pad", r -> {
+                    BlockCell at = r.context().requireSite().cell(0, 1, 0);
+                    return BlockRegion.between(new BlockCell(at.x() - 8, at.y() - 1, at.z() - 6),
+                            new BlockCell(at.x() + 8, at.y() - 1, at.z() + 6));
+                }));
+                steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, SandboxScenario.DRONE,
+                        r -> r.context().requireSite().cell(0, 1, 0), (r, ship) -> ship.plateCentre(),
+                        (r, ship) -> EndeavourHull.targetDrone(),
+                        ScenarioBuild.fitted(List.of(StationRoles.TACTICAL), PowerTypes.GENERATOR, 2,
+                                ShieldEmitterTypes.EMITTER, 1, WeaponTypes.BEAM_MOUNT, 1)));
+                yield new Standing("the drone stands; /voidcraftdev ship despawn " + number + " takes it away", "",
+                        "it");
+            }
+            case TEMPEST -> {
+                HullProfile profile = HullProfile.TEMPEST;
+                CrewedShip tempest = new CrewedShip(profile.shipKey());
+                CoscoHull[] hull = new CoscoHull[1];
+                SandboxScenario.Keeper[] keeper = new SandboxScenario.Keeper[1];
+                steps.addAll(CoscoSandbox.build(run, profile, tempest, hull, keeper, ScenarioBuild.survey(RINGS)));
+                steps.add(ScenarioBuild.keepGroundLoaded());
+                steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "airlock-keeper", "find her airlock controllers",
+                        r -> keeper[0].locate(r, tempest)));
+                yield new Standing("the " + profile.shipKey() + " is yours; /voidcraftdev ship despawn " + number
+                        + " takes her away", " Her airlocks cycle as you walk up to them; her consoles are free and her"
+                        + " interior doors are on automatic.", "her");
+            }
+        };
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "spawned", "report the spawn", r -> {
             ScenarioContext ctx = r.context();
             ScenarioShip ship = ctx.ship(kind.shipName);
@@ -350,15 +392,13 @@ public final class ShipSpawnService implements DevShipSpawnControl {
             r.outcome(kind.shipName + " spawned: ship#" + ship.key().value() + ", " + components + " components");
             r.beat(String.format(Locale.ROOT, "%s spawned as ship#%d at %s: %d components discovered.%s"
                             + " /voidcraftdev ship despawn %d takes %s away.", kind.shipName, ship.key().value(),
-                    ctx.requireSite().cell(0, 1, 0), components,
-                    kind == Kind.ENDEAVOUR ? " Her starboard airlock cycles as you walk up to it; every console is"
-                            + " free." : "", number, kind == Kind.ENDEAVOUR ? "her" : "it"));
+                    ctx.requireSite().cell(0, 1, 0), components, standing.extra(), number, standing.pronoun()));
         }));
         // Hers until despawned: one step that renews itself before its timeout, so the airlock keeper
         // keeps minding her lock for as long as she stands.
-        steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "stands", hold, HOLD_TICKS + 1, held -> { },
+        steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "stands", standing.hold(), HOLD_TICKS + 1, held -> { },
                 held -> held.stepElapsedTicks() >= HOLD_TICKS ? StepOutcome.goTo("stands") : StepOutcome.CONTINUE,
-                held -> hold));
+                held -> standing.hold()));
         return steps;
     }
 

@@ -5,6 +5,7 @@ import dev.voidcraft.application.scenario.ScenarioStage;
 import dev.voidcraft.application.scenario.ScenarioStageException;
 import dev.voidcraft.bootstrap.scenario.cosco.CoscoHull;
 import dev.voidcraft.bootstrap.scenario.cosco.CoscoLayout;
+import dev.voidcraft.bootstrap.scenario.cosco.HullProfile;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.sensor.SensorTypes;
@@ -133,13 +134,14 @@ public final class FleetScenario implements ScenarioDefinition {
 
     @Override
     public ArenaPlan arena(ScenarioRun run) {
-        return SandboxScenario.cosco(run) ? CoscoSandbox.fleetArena(TORPEDO_STANDOFF) : arena();
+        return SandboxScenario.capital(run).map(hull -> CoscoSandbox.fleetArena(hull, TORPEDO_STANDOFF))
+                .orElseGet(this::arena);
     }
 
-    /** The Endeavour first, as before; the USS Cosco when the player picks her or names her. */
+    /** The Endeavour first, as before; a capital hull when the player picks her or names her. */
     @Override
     public List<ShipOption> ships() {
-        return List.of(CommandShips.ENDEAVOUR, CommandShips.COSCO);
+        return List.of(CommandShips.ENDEAVOUR, CommandShips.COSCO, CommandShips.TEMPEST);
     }
 
     @Override
@@ -155,8 +157,10 @@ public final class FleetScenario implements ScenarioDefinition {
     @Override
     public List<ScenarioStep> script(ScenarioRun run) {
         int count = run.context().size() > 0 ? run.context().size() : SIZE.defaultValue();
-        boolean cosco = SandboxScenario.cosco(run);
-        CrewedShip endeavour = new CrewedShip(cosco ? CoscoSandbox.COSCO : ENDEAVOUR);
+        Optional<HullProfile> capital = SandboxScenario.capital(run);
+        boolean cosco = capital.isPresent();
+        String flagship = capital.map(HullProfile::shipKey).orElse(ENDEAVOUR);
+        CrewedShip endeavour = new CrewedShip(flagship);
         SandboxScenario.Keeper[] keeper = new SandboxScenario.Keeper[1];
         CoscoHull[] hull = new CoscoHull[1];
         List<CrewedShip> corvettes = new ArrayList<>();
@@ -169,7 +173,7 @@ public final class FleetScenario implements ScenarioDefinition {
         if (cosco) {
             // Her own build, as the sandbox builds her: plan, streamed blocks, settled topology, doors and
             // split buses. The keeper is made once her plan is known.
-            steps.addAll(CoscoSandbox.build(run, endeavour, hull, keeper));
+            steps.addAll(CoscoSandbox.build(run, capital.get(), endeavour, hull, keeper));
         } else {
             keeper[0] = new SandboxScenario.Keeper();
             run.monitor(CombatSteps.narrator(endeavour));
@@ -179,7 +183,7 @@ public final class FleetScenario implements ScenarioDefinition {
         }
         for (int i = 0; i < count; i++) {
             int index = i;
-            steps.addAll(cosco ? corvette(index, endeavour.toString(), r -> coscoAim(r, hull[0], index), true)
+            steps.addAll(cosco ? corvette(index, endeavour.toString(), r -> coscoAim(r, flagship, hull[0], index), true)
                     : corvette(index, ENDEAVOUR, r -> endeavourAim(r, index), false));
         }
         // Task #54: every ship stands on its pad now, and the open arena between them need not tick.
@@ -195,14 +199,14 @@ public final class FleetScenario implements ScenarioDefinition {
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "airlock", "find the airlock controllers",
                 r -> keeper[0].locate(r, endeavour)));
         // A capital hull's faces hold four or more capital emitters each, and take longer to fill.
-        steps.add(ScenarioStep.await(ScenarioLifecycle.SETUP, cosco ? "cosco-shields" : "endeavour-shields",
+        steps.add(ScenarioStep.await(ScenarioLifecycle.SETUP, cosco ? "capital-shields" : "endeavour-shields",
                 "the " + endeavour + "'s shields to charge", cosco ? 3_600 : 1_200,
                 r -> charged(r.context(), endeavour),
                 r -> new ScenarioReadouts(r.context().systems()).shieldSummary(endeavour.ship(r.context()).key())));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "briefing", "tell the player where everything is",
                 r -> {
                     if (cosco) {
-                        coscoBriefing(r, count);
+                        coscoBriefing(r, flagship, count);
                     } else {
                         briefing(r, endeavour, count);
                     }
@@ -246,9 +250,9 @@ public final class FleetScenario implements ScenarioDefinition {
      * stood at y 429 and the fleet failed at its fourth corvette (task #54). A mount lower on the same side is
      * as good a thing to lay a turret on.
      */
-    private static WorldPoint coscoAim(ScenarioRun run, CoscoHull hull, int index) {
+    private static WorldPoint coscoAim(ScenarioRun run, String flagship, CoscoHull hull, int index) {
         ScenarioContext ctx = run.context();
-        ScenarioShip cosco = ctx.ship(CoscoSandbox.COSCO);
+        ScenarioShip cosco = ctx.ship(flagship);
         ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
         double radians = Math.toRadians(STATIONS.get(index).bearing());
         double dx = -Math.cos(radians);
@@ -262,7 +266,7 @@ public final class FleetScenario implements ScenarioDefinition {
                 continue;
             }
             WorldPoint at = read.world(cosco, cosco.local(mount))
-                    .orElseThrow(() -> new ScenarioException(CoscoSandbox.COSCO + " has no readable frame"));
+                    .orElseThrow(() -> new ScenarioException(flagship + " has no readable frame"));
             if ((int) Math.floor(at.y()) - TURRET_ABOVE_PLATE <= ceiling) {
                 best = at;
                 reach = along;
@@ -273,7 +277,7 @@ public final class FleetScenario implements ScenarioDefinition {
         }
         BlockCell rim = CoscoSandbox.outermost(hull, dx, dz);
         return read.world(cosco, cosco.local(rim))
-                .orElseThrow(() -> new ScenarioException(CoscoSandbox.COSCO + " has no readable frame"));
+                .orElseThrow(() -> new ScenarioException(flagship + " has no readable frame"));
     }
 
     /** How far a corvette's turret stands above its plate. */
@@ -418,12 +422,12 @@ public final class FleetScenario implements ScenarioDefinition {
                 door.z()));
     }
 
-    private static void coscoBriefing(ScenarioRun run, int count) {
+    private static void coscoBriefing(ScenarioRun run, String flagship, int count) {
         StringBuilder where = new StringBuilder();
         for (int i = 0; i < count; i++) {
             where.append(i == 0 ? "" : "; ").append(name(i)).append(' ').append(STATIONS.get(i).where());
         }
-        run.beat(count + " corvette" + (count == 1 ? "" : "s") + " stand round the " + CoscoSandbox.COSCO
+        run.beat(count + " corvette" + (count == 1 ? "" : "s") + " stand round the " + flagship
                 + ", each laid on her skin on its side: " + where + ".");
         run.beat("Her phaser banks bear on every side: on Tactical, step the view to Banks and fire every bank that"
                 + " bears, or lock one corvette and fire at it. A corvette is out when its turret loses power.");
@@ -452,7 +456,7 @@ public final class FleetScenario implements ScenarioDefinition {
                 CoscoLayout.Reservation tactical = cosco.layout().reservations(CoscoLayout.ReservationKind.CONSOLE)
                         .stream().filter(r -> r.label().equals("TACTICAL"))
                         .max(java.util.Comparator.comparingInt(r -> r.cell().y()))
-                        .orElseThrow(() -> new ScenarioException("the USS Cosco has no Tactical console"));
+                        .orElseThrow(() -> new ScenarioException("the " + endeavour + " has no Tactical console"));
                 standing = ship.local(tactical.access().orElse(tactical.cell().offset(0, 0, -1)));
                 screen = ship.local(tactical.cell());
             } else {
