@@ -28,9 +28,33 @@ class VsCapitalAerodynamicsTest {
     @Test
     @DisplayName("the threshold is exact: one cell below it is not capital, the threshold is")
     void theThresholdIsInclusive() {
-        // 2000 x 2000 x 1 = 4,000,000 cells.
-        assertTrue(VsCapitalAerodynamics.applies(new AABBi(0, 0, 0, 2000, 1, 2000)));
-        assertFalse(VsCapitalAerodynamics.applies(new AABBi(0, 0, 0, 1999, 1, 2001)), "3,999,999 cells");
+        // 2000 x 1000 x 1 = 2,000,000 cells.
+        assertTrue(VsCapitalAerodynamics.applies(new AABBi(0, 0, 0, 2000, 1000, 1)));
+        assertTrue(VsCapitalAerodynamics.applies(new AABBi(0, 0, 0, 1000, 2000, 1)), "the same box, turned");
+        assertFalse(VsCapitalAerodynamics.applies(new AABBi(0, 0, 0, 1999, 1000, 1)), "1,999,000 cells");
+        assertFalse(VsCapitalAerodynamics.applies(new AABBi(0, 0, 0, 1, 1, 1_999_999)), "1,999,999 cells");
+        assertTrue(VsCapitalAerodynamics.applies(new AABBi(0, 0, 0, 1, 1, 2_000_000)), "2,000,000 cells");
+        assertTrue(VsCapitalAerodynamics.applies(new AABBi(0, 0, 0, 2001, 1000, 1)), "2,001,000 cells");
+    }
+
+    @Test
+    @DisplayName("the adapter applies the same number the generators' inventory test reads")
+    void theThresholdIsTheSharedModelConstant() {
+        assertEquals(dev.voidcraft.model.ship.CapitalHullBound.CELLS, VsCapitalAerodynamics.CAPITAL_BOUND_CELLS);
+        assertEquals(2_000_000L, VsCapitalAerodynamics.CAPITAL_BOUND_CELLS, "ADR-0082 as amended for Issue #337");
+    }
+
+    @Test
+    @DisplayName("the Tempest is capital, and the largest hull below the class is nowhere near it")
+    void theTempestIsCapitalAndTheEndeavourIsNot() {
+        // The generators' bounds (CapitalHullInventoryTest lists every hull): the USS Tempest spans about
+        // 131 x 87 x 260 blocks, the Endeavour about 27 x 10 x 48.
+        assertTrue(VsCapitalAerodynamics.applies(new AABBi(-66, 1, -130, 66, 88, 130)), "the USS Tempest");
+        assertFalse(VsCapitalAerodynamics.applies(new AABBi(-14, 0, -2, 14, 10, 47)), "the Endeavour");
+        // The scale probe's 100k hull is the nearest hull below the cutoff, and stays on Valkyrien Skies'
+        // aerodynamics; its 150k hull is the one probe size this change moves into the class.
+        assertFalse(VsCapitalAerodynamics.applies(new AABBi(0, 0, 0, 115, 74, 227)), "scale probe 100k");
+        assertTrue(VsCapitalAerodynamics.applies(new AABBi(0, 0, 0, 135, 90, 265)), "scale probe 150k");
     }
 
     @Test

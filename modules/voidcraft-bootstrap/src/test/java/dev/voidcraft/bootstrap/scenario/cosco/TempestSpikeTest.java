@@ -64,8 +64,10 @@ class TempestSpikeTest {
     @Test
     void digest() {
         for (String s : env("SPIKE_DIGEST", "200,520").split(",")) {
-            int length = Integer.parseInt(s.trim());
-            CoscoHull hull = new CoscoHull(length);
+            String[] parts = s.trim().split(":");
+            int length = Integer.parseInt(parts[0]);
+            CoscoHull hull = parts.length > 1 ? new CoscoHull(length, HullProfile.valueOf(parts[1]))
+                    : new CoscoHull(length);
             CRC32 crc = new CRC32();
             long[] n = new long[1];
             for (HullSource.SectionKey key : hull.sections()) {

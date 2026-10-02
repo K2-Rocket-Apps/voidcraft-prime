@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.vs;
 
+import dev.voidcraft.model.ship.CapitalHullBound;
 import java.util.Objects;
 import org.joml.primitives.AABBic;
 import org.valkyrienskies.core.api.ships.DragController;
@@ -31,11 +32,11 @@ import org.valkyrienskies.core.api.ships.DragController;
 final class VsCapitalAerodynamics {
 
     /**
-     * A voxel bound of at least this many cells is a capital hull. 4,000,000 is about 160³. The
-     * Endeavour, the largest fitted hull below the capital class, spans about 50 × 30 × 12 blocks,
-     * a few tens of thousands of cells; the Cosco's bound is 21.7 million.
+     * A voxel bound of at least this many cells is a capital hull. The value is
+     * {@link CapitalHullBound#CELLS}, which the generators' inventory test reads too (ADR-0082, amended for
+     * Issue #337).
      */
-    static final long CAPITAL_BOUND_CELLS = 4_000_000L;
+    static final long CAPITAL_BOUND_CELLS = CapitalHullBound.CELLS;
 
     private VsCapitalAerodynamics() {
     }
@@ -50,18 +51,8 @@ final class VsCapitalAerodynamics {
         if (voxels == null) {
             return false;
         }
-        long x = (long) voxels.maxX() - voxels.minX();
-        long y = (long) voxels.maxY() - voxels.minY();
-        long z = (long) voxels.maxZ() - voxels.minZ();
-        if (x <= 0 || y <= 0 || z <= 0) {
-            return false;
-        }
-        // Each side is at most 2^32; a product past the threshold is decided before it can overflow.
-        if (x >= CAPITAL_BOUND_CELLS || y >= CAPITAL_BOUND_CELLS || z >= CAPITAL_BOUND_CELLS) {
-            return true;
-        }
-        long xy = x * y;
-        return xy >= CAPITAL_BOUND_CELLS || xy * z >= CAPITAL_BOUND_CELLS;
+        return CapitalHullBound.reaches((long) voxels.maxX() - voxels.minX(), (long) voxels.maxY() - voxels.minY(),
+                (long) voxels.maxZ() - voxels.minZ());
     }
 
     /**

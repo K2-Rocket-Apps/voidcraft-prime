@@ -1,8 +1,8 @@
 # ADR-0082: Capital hulls fly without Valkyrien Skies' aerodynamics
 
-- **Status:** **Accepted**
+- **Status:** **Accepted**; the capital threshold was amended by Issue #337 (see "Amendment 1" below)
 - **Decision date:** 2026-09-29
-- **Owning issue:** #279 (the USS Cosco), under #269
+- **Owning issue:** #279 (the USS Cosco), under #269; amended by #337 (the USS Tempest)
 - **Verification:**
   - `VsCapitalAerodynamicsTest` (5 tests): the capital bound, the exact threshold, empty and
     overflowing bounds, and exactly the three switches thrown.
@@ -54,7 +54,7 @@ No Voidcraft system reads Valkyrien Skies' drag or lift.
 - The VS adapter checks each loaded ship once per lifecycle reconciliation: `VsShipAdapter`,
   `disableCapitalAerodynamics`, in `reconcileLifecycle`.
 - When the ship's voxel bound (`getShipAABB`) holds at least `VsCapitalAerodynamics.CAPITAL_BOUND_CELLS`
-  = 4,000,000 cells (about 160³), it calls `disableDrag()`, `disableLift()` and `disableRotDrag()` on
+  = 4,000,000 cells (about 160³; **2,000,000 since Amendment 1**), it calls `disableDrag()`, `disableLift()` and `disableRotDrag()` on
   that ship's drag controller. It does this once, and logs it.
 - A hull that streams in is caught as its bound grows.
 - The check reads a bound Valkyrien Skies already keeps. It never counts blocks.
@@ -97,3 +97,50 @@ existing live run therefore still measures what it measured before.
 - **Hardware.** The live runs were on a 4-core VM with software rendering, where the client's own
   drawing competes with the server for the CPU. A desktop with a GPU has more headroom, but the drag
   walk grows with the hull on any machine.
+
+## Amendment 1 (Issue #337): the cutoff is 2,000,000 cells, and it is global
+
+The USS Tempest (Issue #337, `docs/uss-tempest.md`) is the Cosco's sister at 242,485 blocks, with a voxel bound of
+about 131 × 87 × 260 = 2.96 million cells. Under the original 4,000,000-cell cutoff she would have kept Valkyrien
+Skies' aerodynamics, whose cost grows with a hull's blocks and exposed faces, not with its bound. The cutoff
+therefore moves to **2,000,000 cells (about 126³)**.
+
+**It is a performance cutoff, applied to every hull alike.** It is not a Tempest exception and not a gameplay
+class: nothing in Voidcraft reads it. The value is `CapitalHullBound.CELLS`, a pure-Java constant in the model
+module; `VsCapitalAerodynamics` (the only place it takes effect) and the inventory test read the same number, so
+they cannot drift.
+
+**What the move changes, from the inventory.** `CapitalHullInventoryTest` computes the voxel bound of every hull
+the generators make and checks the class of each before and after:
+
+| Hull | Bound (cells) | Class before | Class now |
+|---|---:|---|---|
+| Endeavour (and the Capture scenario's copy) | 12,960 | VS aerodynamics | VS aerodynamics |
+| Raider, warship, bastion, Tender, gunboat, corvettes, torpedo boat, drone, shuttle, pod, tug, fixtures | 18 to 6,720 | VS aerodynamics | VS aerodynamics |
+| Scale probe, 25k / 50k / 100k blocks | 0.72M / 1.00M / 1.93M | VS aerodynamics | VS aerodynamics |
+| **Scale probe, 150k blocks (length 261)** | 3.22M | VS aerodynamics | **capital** |
+| Scale probe, 200k blocks and up | 4.18M and up | capital | capital |
+| **USS Tempest** (256 long) | 2.96M | VS aerodynamics | **capital** |
+| USS Cosco | 21.9M | capital | capital |
+
+The gap the value was chosen from: the largest hull the gameplay scenarios build below the class is the Endeavour
+at 12,960 cells, and the smallest capital hull is the Tempest at 2.96 million, a factor of 228. Any value in that
+gap leaves every shipped hull's behaviour identical, so the choice was made at the edges that exist: it must sit
+under the Tempest with room (she is 48% above it), and it should leave the scale probe's 100k hull on Valkyrien
+Skies' aerodynamics (it is 3.4% under). Two hulls change class: the Tempest, by intent, and the scale probe at the
+150k size. The probe is a measuring tool, not a gameplay hull; its results at 150k are now taken without
+aerodynamics, as its 200k and larger results already were, and `docs/uss-cosco.md`'s probe table notes it.
+
+**Hulls below the cutoff are unchanged** (D3): the Endeavour and every smaller hull keep the aerodynamics they fly
+with, and their live runs still measure what they measured.
+
+**Verification.** `CapitalHullBoundTest` (inclusive boundary on every axis order, empty and overflowing extents),
+`VsCapitalAerodynamicsTest` (the boundary through the adapter, the Tempest, the Endeavour, the 100k and 150k probe
+hulls, and that the adapter reads the shared constant), `CapitalHullInventoryTest` (every generated hull; only the
+Tempest and probe hulls may change class; the largest hull below the class is at least ten times under the cutoff;
+both capital hulls clear it by a quarter or more).
+
+**The stated limit is unchanged, and now has a follow-up.** A disabled controller still queues one event per block
+change and drains only while enabled. That holds for the Tempest as it did for the Cosco (about 242,000 queued as
+she streams in instead of 1.18 million), and is acceptable only because every capital hull is ephemeral. A
+persistent capital ship needs its own answer: Issue #338.
