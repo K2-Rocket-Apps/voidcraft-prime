@@ -364,7 +364,23 @@ class TempestSpikeTest {
             var region = dev.voidcraft.model.shield.ShieldClassifier.classifyLocalPoint(field,
                     new dev.voidcraft.model.space.ModelPoint(r.cell().x() + 0.5, r.cell().y() + 0.5,
                             r.cell().z() + 0.5)).map(Enum::name).orElse("NONE");
-            System.out.println("EMIT " + region + " " + r.label() + " " + r.cell() + " facing " + r.facing().get());
+            CoscoLayout layout = hull.layout();
+            int best = 0;
+            int bestDistance = Integer.MAX_VALUE;
+            for (int dx = -6; dx <= 6; dx++) {
+                for (int dy = -6; dy <= 6; dy++) {
+                    for (int dz = -6; dz <= 6; dz++) {
+                        int zone = layout.zoneOf(r.cell().x() + dx, r.cell().y() + dy, r.cell().z() + dz);
+                        int distance = Math.abs(dx) + Math.abs(dy) + Math.abs(dz);
+                        if (zone != 0 && distance < bestDistance) {
+                            best = zone;
+                            bestDistance = distance;
+                        }
+                    }
+                }
+            }
+            System.out.println("EMIT " + region + " " + r.label() + " " + r.cell() + " facing " + r.facing().get()
+                    + " zoneBehind " + best);
         }
         System.out.println("EMIT refusals " + hull.layout().refusals().stream()
                 .filter(x -> x.contains("shield emitter")).toList());
@@ -522,5 +538,412 @@ class TempestSpikeTest {
                         + java.util.Arrays.toString(plan.roomRows(zone)));
             }
         }
+    }
+
+    /** Each lift bank with the decks its pads reach, and the stairwells with their floors. */
+    @Test
+    void lifts() {
+        HullProfile profile = HullProfile.valueOf(env("SPIKE_LIFTS", "TEMPEST"));
+        CoscoHull hull = new CoscoHull(profile);
+        CoscoLayout layout = hull.layout();
+        for (CoscoLayout.LiftBank bank : layout.liftBanks()) {
+            java.util.TreeSet<Integer> ys = new java.util.TreeSet<>();
+            bank.pads().forEach(p -> ys.add(p.cell().y()));
+            System.out.println("LIFT " + bank.name() + " floors=" + ys + " first=" + bank.pads().get(0).cell());
+        }
+        for (CoscoLayout.StairwellView well : layout.stairwells()) {
+            System.out.println("STAIR " + well.name() + " floors " + well.lowFloor() + ".." + well.highFloor()
+                    + " landings=" + well.landings().stream().limit(2).toList());
+        }
+        System.out.println("DECKS " + layout.decks().stream().map(d -> d.number() + ":" + d.floor()).toList());
+    }
+
+    /** A horizontal slice round a cell: block initials, then zone ids, then the reservations within the window. */
+    @Test
+    void slice() {
+        String spec = env("SPIKE_SLICE", "");
+        if (spec.isEmpty()) {
+            return;
+        }
+        String[] f = spec.split(":");
+        HullProfile profile = HullProfile.valueOf(f[0]);
+        int cx = Integer.parseInt(f[1]);
+        int y = Integer.parseInt(f[2]);
+        int cz = Integer.parseInt(f[3]);
+        int radius = Integer.parseInt(f[4]);
+        CoscoRaster raster = CoscoRaster.of(profile);
+        CoscoLayout layout = raster.hull.layout();
+        CoscoWalk walk = new CoscoWalk(raster);
+        walk.walkFrom(layout.airlocks().get(0).padStanding());
+        System.out.println("SLICE " + spec + " rows are z descending, columns x ascending from " + (cx - radius)
+                + " ('r' = air a player reaches from the bow airlock)");
+        for (int z = cz + radius; z >= cz - radius; z--) {
+            StringBuilder blocks = new StringBuilder(String.format("SLICE z=%4d ", z));
+            StringBuilder zones = new StringBuilder("   ");
+            for (int x = cx - radius; x <= cx + radius; x++) {
+                CoscoBlocks.Block b = raster.at(x, y, z);
+                blocks.append(b == null ? (walk.reached(new dev.voidcraft.model.space.BlockCell(x, y, z)) ? 'r' : '.')
+                        : initial(b));
+                int zone = layout.zoneOf(x, y, z);
+                zones.append(String.format("%3d", zone));
+            }
+            System.out.println(blocks + zones.toString());
+        }
+        for (CoscoLayout.Reservation r : layout.reservations()) {
+            if (Math.abs(r.cell().x() - cx) <= radius && Math.abs(r.cell().z() - cz) <= radius
+                    && Math.abs(r.cell().y() - y) <= 1) {
+                System.out.println("SLICE   " + r.kind() + " " + r.label() + " " + r.cell() + " zone " + r.zone() + " "
+                        + r.group());
+            }
+        }
+    }
+
+    private static char initial(CoscoBlocks.Block b) {
+        String n = b.name();
+        return switch (n) {
+            case "LIFE_SUPPORT" -> 'L';
+            case "GRATE" -> '#';
+            case "BREAKER" -> 'B';
+            case "BLAST_DOOR", "DOOR" -> 'D';
+            case "CONDUIT" -> 'c';
+            case "LIGHT_STRIP" -> 'l';
+            case "GRAVITY_GENERATOR" -> 'G';
+            default -> n.charAt(0);
+        };
+    }
+
+    /** Floods a zone's air from its seed as the zones test does, and reports what the flood holds near a cell. */
+    @Test
+    void zoneAir() {
+        String spec = env("SPIKE_ZONEAIR", "");
+        if (spec.isEmpty()) {
+            return;
+        }
+        String[] f = spec.split(":");
+        HullProfile profile = HullProfile.valueOf(f[0]);
+        int zoneId = Integer.parseInt(f[1]);
+        dev.voidcraft.model.space.BlockCell probe = new dev.voidcraft.model.space.BlockCell(Integer.parseInt(f[2]), Integer.parseInt(f[3]), Integer.parseInt(f[4]));
+        CoscoRaster raster = CoscoRaster.of(profile);
+        CoscoLayout layout = raster.hull.layout();
+        CoscoLayout.Zone zone = layout.zones().stream().filter(z -> z.id() == zoneId).findFirst().orElseThrow();
+        System.out.println("ZONEAIR " + zone.name() + " seed " + zone.seed() + " lifeSupport " + zone.lifeSupport());
+        java.util.Set<dev.voidcraft.model.space.BlockCell> seen = new java.util.HashSet<>();
+        java.util.ArrayDeque<dev.voidcraft.model.space.BlockCell> queue = new java.util.ArrayDeque<>();
+        seen.add(zone.seed());
+        queue.add(zone.seed());
+        int[][] steps = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+        while (!queue.isEmpty()) {
+            dev.voidcraft.model.space.BlockCell c = queue.poll();
+            for (int[] st : steps) {
+                dev.voidcraft.model.space.BlockCell n = new dev.voidcraft.model.space.BlockCell(c.x() + st[0], c.y() + st[1], c.z() + st[2]);
+                if (!raster.inGrid(n.x(), n.y(), n.z()) || seen.contains(n)
+                        || !CoscoZonesTest.conducts(raster, layout, n.x(), n.y(), n.z())) {
+                    continue;
+                }
+                seen.add(n);
+                queue.add(n);
+            }
+        }
+        System.out.println("ZONEAIR flood=" + seen.size() + " probe " + probe + " in=" + seen.contains(probe));
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                dev.voidcraft.model.space.BlockCell n = probe.offset(dx, 0, dz);
+                System.out.println("ZONEAIR   " + n + " block=" + raster.at(n) + " conducts="
+                        + CoscoZonesTest.conducts(raster, layout, n.x(), n.y(), n.z()) + " in=" + seen.contains(n)
+                        + " zone=" + layout.zoneOf(n.x(), n.y(), n.z()));
+            }
+        }
+    }
+
+    /** Per secondary frame: the stair that exists, the range a stair could have climbed, the neck's low floor. */
+    @Test
+    void frameTops() {
+        for (String name : env("SPIKE_TOPS", "TEMPEST,COSCO").split(",")) {
+            HullProfile profile = HullProfile.valueOf(name);
+            CoscoHull hull = new CoscoHull(profile);
+            CoscoLayout layout = hull.layout();
+            SecondaryPlan plan = layout.secondary;
+            System.out.println("TOPS " + name + " eng=" + LayoutFit.engineeringZone(plan) + " zones="
+                    + plan.zoneCount());
+            for (int zone = 0; zone < plan.zoneCount(); zone++) {
+                int[] rows = plan.roomRows(zone);
+                int z0 = rows[0] + 2;
+                int[] natural = layout.stairRange(-5, z0, 2, 80);
+                System.out.println("TOPS   frame " + (zone + 1) + " rows " + java.util.Arrays.toString(rows)
+                        + " stair range at z0=" + z0 + ": " + java.util.Arrays.toString(natural));
+            }
+            System.out.println("TOPS   neck bottomY=" + layout.shape().neck().bottomY() + " topY="
+                    + layout.shape().neck().topY());
+        }
+    }
+
+    /** The keep-out boxes that contain a cell, and the box rooms and features that made them. */
+    @Test
+    void keepers() {
+        String spec = env("SPIKE_KEEP", "");
+        if (spec.isEmpty()) {
+            return;
+        }
+        String[] f = spec.split(":");
+        CoscoHull hull = new CoscoHull(HullProfile.valueOf(f[0]));
+        CoscoLayout layout = hull.layout();
+        int x = Integer.parseInt(f[1]);
+        int y = Integer.parseInt(f[2]);
+        int z = Integer.parseInt(f[3]);
+        for (dev.voidcraft.model.space.BlockRegion region : layout.keepOut) {
+            if (CoscoLayout.contains(region, x, y, z)) {
+                System.out.println("KEEP " + region.min() + " .. " + region.max());
+            }
+        }
+        for (BoxRoom room : layout.boxRooms) {
+            System.out.println("KEEP   box " + room.name() + " x " + room.x0() + ".." + room.x1() + " z " + room.z0()
+                    + ".." + room.z1() + " box " + room.box().min() + ".." + room.box().max());
+        }
+    }
+
+    /** Each stairwell's landings and whether a walk from the bow airlock reaches each. */
+    @Test
+    void stairReach() {
+        HullProfile profile = HullProfile.valueOf(env("SPIKE_STAIRS", "TEMPEST"));
+        CoscoRaster raster = CoscoRaster.of(profile);
+        CoscoLayout layout = raster.hull.layout();
+        CoscoWalk walk = new CoscoWalk(raster);
+        walk.walkFrom(layout.airlocks().get(0).padStanding());
+        for (CoscoLayout.StairwellView well : layout.stairwells()) {
+            StringBuilder b = new StringBuilder("STAIRREACH " + well.name() + " floors " + well.lowFloor() + ".."
+                    + well.highFloor() + ":");
+            for (dev.voidcraft.model.space.BlockCell landing : well.landings()) {
+                b.append(' ').append(landing.y()).append(walk.reached(landing) ? '+' : '-');
+            }
+            System.out.println(b);
+        }
+    }
+
+    /** A vertical slice at fixed x: rows are y descending, columns z ascending. */
+    @Test
+    void vslice() {
+        String spec = env("SPIKE_VSLICE", "");
+        if (spec.isEmpty()) {
+            return;
+        }
+        String[] f = spec.split(":");
+        HullProfile profile = HullProfile.valueOf(f[0]);
+        int x = Integer.parseInt(f[1]);
+        int y0 = Integer.parseInt(f[2]);
+        int y1 = Integer.parseInt(f[3]);
+        int z0 = Integer.parseInt(f[4]);
+        int z1 = Integer.parseInt(f[5]);
+        CoscoRaster raster = CoscoRaster.of(profile);
+        CoscoLayout layout = raster.hull.layout();
+        CoscoWalk walk = new CoscoWalk(raster);
+        walk.walkFrom(layout.airlocks().get(0).padStanding());
+        System.out.println("VSLICE x=" + x + " columns z from " + z0 + " to " + z1 + " ('r' reached air)");
+        for (int y = y1; y >= y0; y--) {
+            StringBuilder b = new StringBuilder(String.format("VSLICE y=%3d ", y));
+            for (int z = z0; z <= z1; z++) {
+                CoscoBlocks.Block blk = raster.at(x, y, z);
+                b.append(blk == null ? (walk.reached(new dev.voidcraft.model.space.BlockCell(x, y, z)) ? 'r' : '.')
+                        : initial(blk));
+            }
+            System.out.println(b);
+        }
+    }
+
+    /** What stands in front of the lettering on a face: the first block a viewer's ray meets where it is not ink. */
+    @Test
+    void decalProbe() {
+        HullProfile profile = HullProfile.valueOf(env("SPIKE_DECAL", "TEMPEST"));
+        String faceName = env("SPIKE_FACE", "STERN");
+        CoscoRaster raster = CoscoRaster.of(profile);
+        for (HullLettering.Decal decal : raster.hull.layout().decals()) {
+            if (decal.face().name().equals(faceName) && decal.part() == CoscoShape.Region.SAUCER) {
+                System.out.println("DECAL " + decal.text() + " face " + decal.face() + " left " + decal.left()
+                        + " top " + decal.top() + " width " + decal.width() + " scale " + decal.scale());
+                int[] r = decal.face().rightStep();
+                int[] u = decal.face().upStep();
+                int[] n = {decal.face().nx(), decal.face().ny(), decal.face().nz()};
+                int far = Math.max(Math.max(Math.abs(raster.minX), Math.abs(raster.maxX())),
+                        Math.max(raster.maxY(), Math.max(Math.abs(raster.minZ), Math.abs(raster.maxZ())))) + 2;
+                java.util.Map<String, Integer> blockers = new java.util.TreeMap<>();
+                for (int row = 0; row < HullLettering.GLYPH_HEIGHT * decal.scale(); row++) {
+                    StringBuilder line = new StringBuilder("DECAL   v" + row + " ");
+                    for (int col = 0; col < decal.width(); col++) {
+                        int right = decal.left() + col;
+                        int up = decal.top() - row;
+                        char mark = '.';
+                        for (int depth = far; depth >= -far; depth--) {
+                            int x = r[0] * right + u[0] * up + n[0] * depth;
+                            int y = r[1] * right + u[1] * up + n[1] * depth;
+                            int z = r[2] * right + u[2] * up + n[2] * depth;
+                            CoscoBlocks.Block b = raster.at(x, y, z);
+                            if (b != null) {
+                                if (b == CoscoBlocks.Block.MARKING) {
+                                    mark = 'M';
+                                } else {
+                                    mark = 'x';
+                                    blockers.merge(b.name() + " at depth " + depth + " first x=" + x + " y=" + y
+                                            + " z=" + z, 1, Integer::sum);
+                                }
+                                break;
+                            }
+                        }
+                        line.append(mark);
+                    }
+                    System.out.println(line);
+                }
+                blockers.entrySet().stream().limit(12).forEach(e -> System.out.println("DECAL   blocker "
+                        + e.getKey() + " x" + e.getValue()));
+            }
+        }
+    }
+
+    /** Every airlock's box and facing, and the saucer's stern numbers the lettering uses. */
+    @Test
+    void locks() {
+        for (String name : env("SPIKE_LOCKS", "TEMPEST,COSCO").split(",")) {
+            CoscoHull hull = new CoscoHull(HullProfile.valueOf(name));
+            CoscoLayout layout = hull.layout();
+            CoscoShape.Saucer sa = layout.shape().saucer();
+            System.out.println("LOCKS " + name + " saucer cy=" + sa.cy() + " rimHalf=" + sa.rimHalf() + " r="
+                    + sa.radius() + " cz=" + sa.cz() + " sternTop=" + (int) Math.floor(sa.cy() + sa.rimHalf() - 2));
+            for (AirlockModule lock : layout.airlocks()) {
+                System.out.println("LOCKS   " + lock.name() + " out " + lock.out() + " box " + lock.box().min()
+                        + " .. " + lock.box().max());
+            }
+            for (HullLettering.Decal d : layout.decals()) {
+                if (d.face() == HullLettering.Face.STERN) {
+                    System.out.println("LOCKS   decal " + d.text() + " left " + d.left() + " top " + d.top()
+                            + " width " + d.width() + " scale " + d.scale());
+                }
+            }
+        }
+    }
+
+    /** What the systems pass could not feed or repair. */
+    @Test
+    void power() {
+        for (String name : env("SPIKE_POWER", "TEMPEST").split(",")) {
+            CoscoRaster raster = CoscoRaster.of(HullProfile.valueOf(name));
+            System.out.println("POWER " + name + " unfed=" + raster.hull.systems().unfed());
+            System.out.println("POWER " + name + " unrepaired=" + raster.hull.systems().unrepaired());
+        }
+    }
+
+    /** The blocks in a small box round a cell, by name. */
+    @Test
+    void blocksAt() {
+        String spec = env("SPIKE_BLOCKS", "");
+        if (spec.isEmpty()) {
+            return;
+        }
+        String[] f = spec.split(":");
+        CoscoRaster raster = CoscoRaster.of(HullProfile.valueOf(f[0]));
+        int cx = Integer.parseInt(f[1]);
+        int cy = Integer.parseInt(f[2]);
+        int cz = Integer.parseInt(f[3]);
+        for (int y = cy + 3; y >= cy - 3; y--) {
+            StringBuilder b = new StringBuilder("BLOCKS y=" + y + ":");
+            for (int dz = -2; dz <= 2; dz++) {
+                CoscoBlocks.Block blk = raster.at(cx, y, cz + dz);
+                b.append(' ').append(blk == null ? "-" : blk.name());
+            }
+            System.out.println(b);
+        }
+    }
+
+    /** For each pressure zone: its decks (from its rooms) and the stairwells that stand in it. */
+    @Test
+    void zoneDecks() {
+        HullProfile profile = HullProfile.valueOf(env("SPIKE_ZONEDECKS", "TEMPEST"));
+        CoscoHull hull = new CoscoHull(profile);
+        CoscoLayout layout = hull.layout();
+        java.util.Map<Integer, java.util.TreeMap<Integer, Integer>> byZone = new java.util.TreeMap<>();
+        for (CoscoLayout.Room room : layout.rooms()) {
+            byZone.computeIfAbsent(room.zone(), z -> new java.util.TreeMap<>())
+                    .merge(CoscoSpec.floorOf(room.anchor().y()), 1, Integer::sum);
+        }
+        byZone.forEach((zone, floors) -> System.out.println("ZONEDECKS " + zone + " " + CoscoZones.nameOf(zone)
+                + " rooms by floor " + floors));
+        for (CoscoLayout.StairwellView well : layout.stairwells()) {
+            dev.voidcraft.model.space.BlockCell l = well.landings().get(0);
+            System.out.println("ZONEDECKS   stair " + well.name() + " in zone " + layout.zoneOf(l.x(), l.y(), l.z())
+                    + " floors " + well.lowFloor() + ".." + well.highFloor());
+        }
+    }
+
+    /** Interior air no zone's flood from its seed reaches, by zone and deck. */
+    @Test
+    void pockets() {
+        HullProfile profile = HullProfile.valueOf(env("SPIKE_POCKETS", "TEMPEST"));
+        CoscoRaster raster = CoscoRaster.of(profile);
+        CoscoLayout layout = raster.hull.layout();
+        java.util.Set<dev.voidcraft.model.space.BlockCell> seen = new java.util.HashSet<>();
+        int[][] steps = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+        for (CoscoLayout.Zone zone : layout.zones()) {
+            java.util.ArrayDeque<dev.voidcraft.model.space.BlockCell> queue = new java.util.ArrayDeque<>();
+            if (seen.add(zone.seed())) {
+                queue.add(zone.seed());
+            }
+            while (!queue.isEmpty()) {
+                dev.voidcraft.model.space.BlockCell c = queue.poll();
+                for (int[] st : steps) {
+                    dev.voidcraft.model.space.BlockCell n = new dev.voidcraft.model.space.BlockCell(c.x() + st[0],
+                            c.y() + st[1], c.z() + st[2]);
+                    if (!raster.inGrid(n.x(), n.y(), n.z()) || seen.contains(n)
+                            || !CoscoZonesTest.conducts(raster, layout, n.x(), n.y(), n.z())) {
+                        continue;
+                    }
+                    seen.add(n);
+                    queue.add(n);
+                }
+            }
+        }
+        java.util.Map<String, Integer> pockets = new java.util.TreeMap<>();
+        long total = 0;
+        for (int x = raster.minX; x <= raster.maxX(); x++) {
+            for (int y = raster.minY; y <= raster.maxY(); y++) {
+                for (int z = raster.minZ; z <= raster.maxZ(); z++) {
+                    if (CoscoZonesTest.conducts(raster, layout, x, y, z) && layout.zoneOf(x, y, z) != 0
+                            && !seen.contains(new dev.voidcraft.model.space.BlockCell(x, y, z))) {
+                        total++;
+                        pockets.merge("zone " + layout.zoneOf(x, y, z) + " floor " + CoscoSpec.floorOf(y), 1,
+                                Integer::sum);
+                    }
+                }
+            }
+        }
+        System.out.println("POCKETS total=" + total + " " + pockets);
+    }
+
+    /** The zone behind the keel's skin at each station along the secondary hull. */
+    @Test
+    void keelZones() {
+        HullProfile profile = HullProfile.valueOf(env("SPIKE_KEEL", "TEMPEST"));
+        CoscoHull hull = new CoscoHull(profile);
+        CoscoLayout layout = hull.layout();
+        int x = Integer.parseInt(env("SPIKE_KEELX", "-3"));
+        StringBuilder b = new StringBuilder("KEELZONES x=" + x + ":");
+        for (int z = -52; z <= 92; z += 4) {
+            int y = 0;
+            while (y < 60 && !layout.shape().inside(x, y, z)) {
+                y++;
+            }
+            int best = 0;
+            int bestDistance = Integer.MAX_VALUE;
+            for (int dx = -6; dx <= 6; dx++) {
+                for (int dy = -6; dy <= 6; dy++) {
+                    for (int dz = -6; dz <= 6; dz++) {
+                        int zone = layout.zoneOf(x + dx, y + dy, z + dz);
+                        int distance = Math.abs(dx) + Math.abs(dy) + Math.abs(dz);
+                        if (zone != 0 && distance < bestDistance) {
+                            best = zone;
+                            bestDistance = distance;
+                        }
+                    }
+                }
+            }
+            b.append(" z").append(z).append(":y").append(y).append('=').append(best);
+        }
+        System.out.println(b);
     }
 }

@@ -367,22 +367,25 @@ final class LayoutFit {
             // bulkhead's door row, where no door can be cut; the wall stays inside the frame.
             engFront = Math.min(engFront, engRows[1]);
         }
-        int engFloor = equator - CoscoSpec.DECK_PITCH;
+        // Three decks amidships, the middle one on the equator. A short hull's hall is a deck taller and a deck lower:
+        // her fourth deck is the deck under it, which no stair of her frame could otherwise reach.
+        int hallTop = layout.shape().tuning().compactPlan() ? 3 : 2;
+        int engFloor = equator - (hallTop == 3 ? 2 : 1) * CoscoSpec.DECK_PITCH;
         BoxRoom engineering = new BoxRoom("Main Engineering", CoscoRooms.Kind.MAIN_ENGINEERING,
                 -SecondaryPlan.SIDE_INNER, SecondaryPlan.SIDE_INNER - 1, engRows[0] - 1, engFront, engFloor,
-                engFloor + 2 * CoscoSpec.DECK_PITCH, true);
+                engFloor + hallTop * CoscoSpec.DECK_PITCH, true);
         engineering.doorway(-1, engRows[0] - 1, engFloor, true);
         engineering.doorway(-1, engFront, engFloor, true);
         if (layout.shape().tuning().compactPlan()) {
             // Without side corridors to join them, the frames fore and aft of a short hall meet only through it:
             // a way through its aft and forward walls at each gallery level carries every deck across.
-            for (int level = 1; level <= 2; level++) {
+            for (int level = 1; level <= hallTop; level++) {
                 engineering.doorway(-1, engRows[0] - 1, engFloor + level * CoscoSpec.DECK_PITCH, true);
                 engineering.doorway(-1, engFront, engFloor + level * CoscoSpec.DECK_PITCH, true);
             }
         }
         int engMid = (engRows[0] + engFront) / 2;
-        for (int level = 0; level <= 2; level++) {
+        for (int level = 0; level <= hallTop; level++) {
             int f = engFloor + level * CoscoSpec.DECK_PITCH;
             engineering.doorway(-SecondaryPlan.SIDE_INNER, engMid - 6, f, false);
             engineering.doorway(SecondaryPlan.SIDE_INNER - 1, engMid - 6, f, false);
@@ -567,7 +570,8 @@ final class LayoutFit {
         boolean compact = layout.shape().tuning().compactPlan();
         List<Integer> frames = new ArrayList<>(List.of(zone));
         if (compact) {
-            for (int forward = LayoutFit.engineeringZone(plan) + 1; forward < plan.zoneCount() - 1; forward++) {
+            // The farthest frame first: the nearer frames' stairs carry the deck under the hall to the rest.
+            for (int forward = plan.zoneCount() - 2; forward > LayoutFit.engineeringZone(plan); forward--) {
                 frames.add(forward);
             }
         }
@@ -610,6 +614,11 @@ final class LayoutFit {
                 }
                 BoxRoom bridge = new BoxRoom("Battle Bridge", CoscoRooms.Kind.BATTLE_BRIDGE, -10, 9, z0, z1, floor,
                         floor, true);
+                if (layout.boxRooms.stream().anyMatch(room -> CoscoLayout.overlaps(room.box(), bridge.box()))) {
+                    why.append(why.length() == 0 ? "" : "; ").append("frame ").append(zone + 1).append(" deck ")
+                            .append(floor).append(": another room stands there");
+                    continue;
+                }
                 List<Stairwell> reclaimed = attempt == 0 || !mayReclaim ? List.of()
                         : frameStairsCrossing(zone, bridge.box(), floor);
                 layout.stairwells.removeAll(reclaimed);
@@ -623,6 +632,12 @@ final class LayoutFit {
                     layout.keepOut.remove(well.box());
                     layout.notes.add("secondary hull frame " + (zone + 1) + " has no stairwell: the battle bridge"
                             + " stands in its place, and the other frames' stairs serve every deck");
+                }
+                if (!reclaimed.isEmpty() && compact) {
+                    // Her stairless frame joins the next frame's pressure zone, whose stair serves its decks too.
+                    layout.zones.absorbFrame(zone);
+                    layout.notes.add("secondary hull frame " + (zone + 1) + " has no pressure zone of its own: its decks "
+                            + "belong to the frames whose stairs reach them");
                 }
                 placeBattleBridge(bridge, z0, z1, floor);
                 return true;
@@ -857,8 +872,9 @@ final class LayoutFit {
     }
 
     private void engineeringFittings(SectionCanvas c, BoxRoom room, WarpCore core) {
-        // Galleries round the hall on its two upper decks, three wide inside its walls.
-        for (int level = 1; level <= 2; level++) {
+        // Galleries round the hall on its upper decks, three wide inside its walls.
+        int levels = (room.highFloor() - room.lowFloor()) / CoscoSpec.DECK_PITCH;
+        for (int level = 1; level <= levels; level++) {
             int f = room.lowFloor() + level * CoscoSpec.DECK_PITCH;
             for (int x = Math.max(room.x0(), c.minX()); x <= Math.min(room.x1(), c.maxX()); x++) {
                 for (int z = Math.max(room.z0(), c.minZ()); z <= Math.min(room.z1(), c.maxZ()); z++) {
@@ -1493,7 +1509,7 @@ final class LayoutFit {
             CoscoLayout.Room lsRoom = null;
             for (CoscoLayout.Room room : candidates) {
                 Slot slot = slotOf.get(room);
-                if (slot == null || !plainKind(room.kind())) {
+                if (slot == null || !plainKind(room.kind()) || holdsReactor(slot)) {
                     continue;
                 }
                 List<BlockCell> cells = null;
@@ -1527,7 +1543,22 @@ final class LayoutFit {
                     }
                 }
             }
-            if (lsRoom == null) {
+            boolean housed = false;
+            if (lsRoom == null && layout.shape().tuning().compactPlan()) {
+                // A short frame given over to one hall stands its units along the hall's floor, in the air of the
+                // zone's one great room; the decks under the hall are no seed for them.
+                List<BlockCell> inHall = hallReservations(zone);
+                if (!inHall.isEmpty()) {
+                    lifeSupport.addAll(inHall);
+                    housed = true;
+                }
+                for (CoscoLayout.Room room : candidates) {
+                    for (int dy : new int[] {-5, 5, -10, 10}) {
+                        seeds.add(room.anchor().offset(0, dy, 0));
+                    }
+                }
+            }
+            if (lsRoom == null && !housed) {
                 for (BlockCell at : seeds) {
                     List<BlockCell> found = openFloorReservations(zone, at);
                     if (!found.isEmpty()) {
@@ -1657,7 +1688,7 @@ final class LayoutFit {
         List<List<BlockCell>> found = new ArrayList<>();
         for (int u = 0; u >= -14 && found.size() < banks; u--) {
             for (int w = -8; w <= 8 && found.size() < banks; w++) {
-                List<BlockCell> cells = fitCells(slot, square(u, w));
+                List<BlockCell> cells = fitBank(slot, square(u, w));
                 if (cells == null || touchesAny(cells, found)) {
                     continue;
                 }
@@ -1673,6 +1704,30 @@ final class LayoutFit {
             }
         }
         return true;
+    }
+
+    /**
+     * A reactor bank's cells in a room, as {@link #fitCells} gives them; on a compact hull also none within two
+     * cells of a life-support unit or a gravity generator, whose feed would otherwise take the bank's bus.
+     */
+    private List<BlockCell> fitBank(Slot slot, List<BlockCell> frame) {
+        List<BlockCell> cells = fitCells(slot, frame);
+        if (cells == null || !layout.shape().tuning().compactPlan()) {
+            return cells;
+        }
+        for (CoscoLayout.Reservation r : layout.ledger.all()) {
+            if (r.kind() != CoscoLayout.ReservationKind.LIFE_SUPPORT
+                    && r.kind() != CoscoLayout.ReservationKind.GRAVITY_GENERATOR) {
+                continue;
+            }
+            for (BlockCell cell : cells) {
+                if (Math.abs(cell.x() - r.cell().x()) <= 2 && Math.abs(cell.y() - r.cell().y()) <= 2
+                        && Math.abs(cell.z() - r.cell().z()) <= 2) {
+                    return null;
+                }
+            }
+        }
+        return cells;
     }
 
     /** Whether any cell is within one cell, diagonals included, of a cell of another bank. */
@@ -1710,7 +1765,7 @@ final class LayoutFit {
                 Slot slot = slotOf.get(room);
                 List<BlockCell> cells = null;
                 for (List<List<BlockCell>> bank : NACELLE_BANK) {
-                    cells = fitCells(slot, bank.get(0));
+                    cells = fitBank(slot, bank.get(0));
                     if (cells != null) {
                         break;
                     }
@@ -1718,7 +1773,7 @@ final class LayoutFit {
                 if (cells == null && layout.shape().tuning().compactPlan()) {
                     for (int u = 0; u >= -14 && cells == null; u--) {
                         for (int w = -8; w <= 8 && cells == null; w++) {
-                            cells = fitCells(slot, square(u, w));
+                            cells = fitBank(slot, square(u, w));
                         }
                     }
                 }
@@ -1775,7 +1830,7 @@ final class LayoutFit {
             if (!slot.member().test(cell) || !layout.interiorAt(cell.x(), cell.y(), cell.z())
                     || !layout.interiorAt(cell.x(), cell.y() + 1, cell.z()) || reservedInterior.contains(cell)
                     || layout.keptOut(cell.x(), cell.y(), cell.z())
-                    || layout.onZoneBand(cell.x(), cell.y(), cell.z())) {
+                    || layout.onZoneBand(cell.x(), cell.y(), cell.z()) || nearBand(cell)) {
                 return null;
             }
             cells.add(cell);
@@ -1965,6 +2020,56 @@ final class LayoutFit {
         return List.of(a, b);
     }
 
+    /**
+     * A hall's two life-support units and its bus A gravity generator on the hall's floor along its west wall,
+     * clear of its doorways, or nothing; unit B at least four cells from the other two.
+     */
+    private List<BlockCell> hallReservations(int zone) {
+        for (BoxRoom hall : layout.boxRooms) {
+            if (hall.kind() != CoscoRooms.Kind.MAIN_ENGINEERING) {
+                continue;
+            }
+            int mid = (hall.z0() + hall.z1()) / 2;
+            // The hall's lowest deck lies where the hull is narrowest; the first deck whose west wall is in the hull.
+            for (int y = hall.lowFloor() + 1; y <= hall.highFloor() + 1; y += CoscoSpec.DECK_PITCH) {
+                if (layout.zoneOf(hall.x0() + 2, y, hall.z0() + 3) != zone) {
+                    continue;
+                }
+                List<BlockCell> free = new ArrayList<>();
+                for (int z = hall.z0() + 2; z <= hall.z1() - 2; z++) {
+                    // Not across the doorways in the hall's west wall, at the middle of the hall six either side.
+                    if (Math.abs(z - (mid - 6)) <= 1 || Math.abs(z - (mid + 6)) <= 1) {
+                        continue;
+                    }
+                    BlockCell cell = new BlockCell(hall.x0() + 2, y, z);
+                    if (layout.interiorAt(cell.x(), y, cell.z()) && layout.interiorAt(cell.x(), y + 1, cell.z())
+                            && layout.zoneOf(cell.x(), y, cell.z()) == zone && !reservedInterior.contains(cell)
+                            && !layout.onZoneBand(cell.x(), y, cell.z())) {
+                        free.add(cell);
+                    }
+                }
+                for (int i = 0; i + 1 < free.size(); i++) {
+                    BlockCell a = free.get(i);
+                    BlockCell g = free.get(i + 1);
+                    for (int j = free.size() - 1; j > i + 1; j--) {
+                        BlockCell b = free.get(j);
+                        if (manhattan(a, b) >= 4 && manhattan(g, b) >= 4) {
+                            String zoneName = CoscoZones.nameOf(zone);
+                            reserve(CoscoLayout.ReservationKind.LIFE_SUPPORT, "Life support unit A", a, null, null,
+                                    zoneName);
+                            reserve(CoscoLayout.ReservationKind.LIFE_SUPPORT, "Life support unit B", b, null, null,
+                                    zoneName);
+                            reserve(CoscoLayout.ReservationKind.GRAVITY_GENERATOR, "Gravity generator, bus A", g, null,
+                                    null, "A");
+                            return List.of(a, b);
+                        }
+                    }
+                }
+            }
+        }
+        return List.of();
+    }
+
     private static int manhattan(BlockCell p, BlockCell q) {
         return Math.abs(p.x() - q.x()) + Math.abs(p.y() - q.y()) + Math.abs(p.z() - q.z());
     }
@@ -1979,7 +2084,8 @@ final class LayoutFit {
                         continue;
                     }
                     BlockCell cell = seed.offset(dx, 0, dz);
-                    if (reservedInterior.contains(cell) || layout.keptOut(cell.x(), cell.y(), cell.z())
+                    if (reservedInterior.contains(cell) || anchorCells().contains(cell) || nearBand(cell)
+                            || layout.keptOut(cell.x(), cell.y(), cell.z())
                             || layout.passage(cell.x(), cell.y(), cell.z())
                             || !layout.standable(cell.x(), cell.y(), cell.z())
                             || layout.zoneOf(cell.x(), cell.y(), cell.z()) != zone
@@ -1994,6 +2100,61 @@ final class LayoutFit {
             }
         }
         return null;
+    }
+
+    private List<BlockCell> reactorCells;
+
+    /**
+     * Whether a reactor bank stands in a room. Life support does not share it: a unit beside the cores
+     * would take its feed from the cores' bus, not its own.
+     */
+    private boolean holdsReactor(Slot slot) {
+        if (reactorCells == null) {
+            reactorCells = new ArrayList<>();
+            for (CoscoLayout.Reservation r : layout.ledger.all()) {
+                if (r.kind() == CoscoLayout.ReservationKind.REACTOR_CORE) {
+                    reactorCells.add(r.cell());
+                }
+            }
+        }
+        for (BlockCell cell : reactorCells) {
+            if (slot.member().test(cell)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a compact hull's unit would stand against a zone bulkhead: within two cells of the band, on its deck or
+     * the one under it. A unit there shuts in the door cut through the bulkhead below it, whose lintel no conduit
+     * can then reach.
+     */
+    private boolean nearBand(BlockCell cell) {
+        if (!layout.shape().tuning().compactPlan()) {
+            return false;
+        }
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                for (int dy = -1; dy <= 0; dy++) {
+                    if (layout.onZoneBand(cell.x() + dx, cell.y() + dy, cell.z() + dz)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private Set<BlockCell> anchorCells;
+
+    /** The cells rooms are anchored on: a player must be able to stand on each, so no unit may take one. */
+    private Set<BlockCell> anchorCells() {
+        if (anchorCells == null) {
+            anchorCells = new HashSet<>();
+            layout.rooms.forEach(room -> anchorCells.add(room.anchor()));
+        }
+        return anchorCells;
     }
 
     private boolean againstWall(BlockCell cell) {
@@ -2062,9 +2223,24 @@ final class LayoutFit {
                 continue;
             }
             List<CoscoLayout.Reservation> pads = new ArrayList<>();
+            int padZ = well.z0() - 6;
+            if (layout.shape().tuning().compactPlan()) {
+                // The keel deck lies in a hull that rises toward its ends: the bank stands where its lowest deck
+                // has head room, beside the stair, not where the Cosco's deeper keel put it.
+                for (int dz : new int[] {-6, -5, -4, -3, -2, 4, 5, 6, 7, 8, 9, 10, 11, 12, -7, -8, -9, -10, -12}) {
+                    if (padClear(SecondaryPlan.SPINE_HI, well.lowFloor(), well.z0() + dz)
+                            && padClear(SecondaryPlan.SPINE_LO, well.lowFloor(), well.z0() + dz)) {
+                        padZ = well.z0() + dz;
+                        break;
+                    }
+                }
+            }
             for (int floor = well.highFloor(); floor >= well.lowFloor(); floor -= CoscoSpec.DECK_PITCH) {
-                pads(pads, "Keel", floor, new int[][] {{SecondaryPlan.SPINE_HI, well.z0() - 6},
-                    {SecondaryPlan.SPINE_LO, well.z0() - 6}});
+                pads(pads, "Keel", floor, new int[][] {{SecondaryPlan.SPINE_HI, padZ}, {SecondaryPlan.SPINE_LO, padZ}});
+            }
+            if (layout.shape().tuning().compactPlan() && pads.stream().noneMatch(r -> r.cell().y() == well.lowFloor())) {
+                layout.notes.add("deck " + layout.deckNumber(well.lowFloor()) + " (the keel) has no turbolift pad: "
+                        + "beside the keel stair the hull is too shallow to stand one, and the stair serves the deck");
             }
             bank("Keel", pads);
         }
@@ -2103,16 +2279,20 @@ final class LayoutFit {
         }
     }
 
+    private boolean padClear(int x, int floor, int z) {
+        boolean clear = layout.inside(x, floor, z);
+        for (int level = 1; level <= 3 && clear; level++) {
+            clear = layout.interiorAt(x, floor + level, z);
+        }
+        return clear && !layout.keptOut(x, floor + 1, z);
+    }
+
     private void pads(List<CoscoLayout.Reservation> into, String bank, int floor, int[][] cells) {
         int deck = layout.deckNumber(floor);
         int n = 0;
         for (int[] xz : cells) {
             BlockCell pad = new BlockCell(xz[0], floor, xz[1]);
-            boolean clear = layout.inside(pad.x(), pad.y(), pad.z());
-            for (int level = 1; level <= 3 && clear; level++) {
-                clear = layout.interiorAt(pad.x(), floor + level, pad.z());
-            }
-            if (!clear || layout.keptOut(pad.x(), floor + 1, pad.z())) {
+            if (!padClear(pad.x(), floor, pad.z())) {
                 continue;
             }
             n++;

@@ -179,6 +179,9 @@ public final class CoscoLayout {
         planCrawlway(shape.starboardPylon(), starboardNacelle, "Starboard pylon crawlway");
         planSecondaryStairwells();
         planKeelStair();
+        if (shape.tuning().compactPlan()) {
+            planFrameDecks();
+        }
         planNacelleStairwells();
         planBridgeDeck();
         planSecondaryRooms();
@@ -723,6 +726,13 @@ public final class CoscoLayout {
     private void planSecondaryStairwells() {
         int engineeringZone = LayoutFit.engineeringZone(secondary);
         for (int zone = 1; zone < secondary.zoneCount(); zone++) {
+            if (shape.tuning().compactPlan() && zone == engineeringZone) {
+                // A short frame is all hall: main engineering fills it, so a stair here would stand inside it.
+                // Its galleries carry every deck from the frames either side through to the other.
+                notes.add("secondary hull frame " + (zone + 1) + " has no stairwell: main engineering fills the "
+                        + "frame, and the stairs of the frames either side serve every deck");
+                continue;
+            }
             int[] rows = secondary.roomRows(zone);
             int z0 = zone == engineeringZone ? rows[1] - 7 : rows[0] + 2;
             if (z0 - 2 < rows[0] || z0 + 7 > rows[1] + 1) {
@@ -755,6 +765,42 @@ public final class CoscoLayout {
             stairwells.add(well);
             keepOut.add(well.box());
         }
+    }
+
+    /**
+     * The decks each frame of a short secondary hull keeps in its own pressure zone: those its stairs climb to and,
+     * for the frame main engineering fills, the hall's three. Every other deck of the frame belongs to the frame
+     * after it ({@link CoscoZones#setFrameDecks}), so no zone is split in two bodies of air with no stair between.
+     */
+    private void planFrameDecks() {
+        int frames = secondary.zoneCount();
+        int[] low = new int[frames];
+        int[] high = new int[frames];
+        java.util.Arrays.fill(low, Integer.MAX_VALUE);
+        java.util.Arrays.fill(high, Integer.MIN_VALUE);
+        for (Stairwell well : stairwells) {
+            if (well.name().startsWith("Secondary hull stairwell") || well.name().equals("Keel stair")) {
+                int frame = secondary.zoneAt(well.z0() + 3);
+                low[frame] = Math.min(low[frame], well.lowFloor());
+                high[frame] = Math.max(high[frame], well.highFloor());
+            }
+        }
+        int hall = LayoutFit.engineeringZone(secondary);
+        int hallFloor = CoscoSpec.nearestFloor(shape.secondary().cy() - 2.5) - 2 * CoscoSpec.DECK_PITCH;
+        low[hall] = hallFloor;
+        high[hall] = hallFloor + 3 * CoscoSpec.DECK_PITCH;
+        boolean[] serves = new boolean[frames];
+        for (int frame = 0; frame < frames; frame++) {
+            serves[frame] = low[frame] <= high[frame] && frame != hall && frame != 0;
+        }
+        for (int frame = 0; frame < frames; frame++) {
+            if (low[frame] > high[frame] || frame == 0) {
+                // The stern frame, or one with no stair: it keeps every deck it has.
+                low[frame] = Integer.MIN_VALUE;
+                high[frame] = Integer.MAX_VALUE;
+            }
+        }
+        zones.setFrameDecks(low, high, serves);
     }
 
     /**

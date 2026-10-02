@@ -21,6 +21,7 @@ final class WarpCore implements CoscoFeature {
     static final int RING = 3;
 
     private final BoxRoom hall;
+    private final boolean compact;
     private final SecondaryPlan plan;
     private final int zc;
     private final int lowFloor;
@@ -29,6 +30,7 @@ final class WarpCore implements CoscoFeature {
 
     WarpCore(CoscoLayout layout, BoxRoom hall, int zc) {
         this.hall = hall;
+        this.compact = layout.shape().tuning().compactPlan();
         this.plan = layout.secondary;
         this.zc = zc;
         int low = -1;
@@ -54,6 +56,12 @@ final class WarpCore implements CoscoFeature {
         }
         if (low < 0) {
             throw new IllegalStateException("no decks for the warp core at z " + zc);
+        }
+        if (layout.shape().tuning().compactPlan()) {
+            // A short hull's core stands in her hall, its decks and no others: the decks over the roof are rooms
+            // of the frames either side.
+            low = Math.max(low, hall.lowFloor());
+            high = Math.min(high, hall.highFloor());
         }
         this.lowFloor = low;
         this.highFloor = high;
@@ -83,7 +91,9 @@ final class WarpCore implements CoscoFeature {
 
     /** Reserves the core's column on every level it passes. */
     void reserve(LayoutFit fit) {
-        for (int y = lowFloor + 1; y <= highFloor + CoscoSpec.DECK_AIR; y++) {
+        // A short hull's hall roof is a zone boundary: the top row of air under it is a bulkhead, not shaft.
+        int top = highFloor + CoscoSpec.DECK_AIR - (compact ? 1 : 0);
+        for (int y = lowFloor + 1; y <= top; y++) {
             for (int x = SHAFT_LO + 1; x <= SHAFT_HI - 1; x++) {
                 for (int z = zc + SHAFT_LO + 1; z <= zc + SHAFT_HI - 1; z++) {
                     fit.reserve(CoscoLayout.ReservationKind.WARP_CORE, "Warp core", new BlockCell(x, y, z), null, null,

@@ -152,18 +152,20 @@ class CoscoHullDimensionsTest {
             }
             CoscoBlocks.Block second = raster.at(0, skin + 1, z);
             if (layout.belted(0, skin, z)) {
-                assertTrue(second == CoscoBlocks.Block.ARMOUR || second == CoscoBlocks.Block.CONDUIT,
-                        "armour behind the plate under a belt at z=" + z + ", or a conduit laid through it: " + second);
+                assertTrue(second == CoscoBlocks.Block.ARMOUR || second == CoscoBlocks.Block.CONDUIT
+                        || second == CoscoBlocks.Block.BREAKER, "armour behind the plate under a belt at z=" + z
+                        + ", or a conduit laid through it (a cross-tie's breaker is part of the run): " + second);
                 armoured++;
             } else if (layout.interiorAt(0, skin + 2, z)) {
                 assertTrue(second == CoscoBlocks.Block.SPALL_LINER || second == CoscoBlocks.Block.LIGHT_STRIP
-                        || second == CoscoBlocks.Block.CONDUIT, "liner straight behind the plate at z=" + z + ": "
-                        + second);
+                        || second == CoscoBlocks.Block.CONDUIT || second == CoscoBlocks.Block.BREAKER,
+                        "liner straight behind the plate at z=" + z + ": " + second);
                 plain++;
             }
         }
-        assertTrue(plain > 50, "the keel has plain stretches: " + plain);
-        assertTrue(armoured > 20, "and belted ones, under engineering and the plants: " + armoured);
+        assertTrue(plain > HullExpectations.of(profile).minPlainKeel(), "the keel has plain stretches: " + plain);
+        assertTrue(armoured > HullExpectations.of(profile).minArmouredKeel(),
+                "and belted ones, under engineering and the plants: " + armoured);
     }
 
     private static int firstFromBelow(CoscoRaster raster, int x, int z) {

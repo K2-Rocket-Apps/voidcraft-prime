@@ -661,8 +661,12 @@ final class LayoutExterior {
                 BlockCell out = outermost(new BlockCell(x, (int) Math.floor(c.cy()), z), outboard, 20);
                 strip(CoscoLayout.ReservationKind.PHASER, side + " nacelle outboard phaser " + (++k), out, outboard,
                         0, 1);
+                // A short barrel's last mount would stand on the nacelle's tapering nose, where nothing behind the
+                // skin can carry a conduit to it: it keeps to the barrel.
+                int topZ = layout.shape().tuning().compactPlan()
+                        ? Math.min(z + 12, (int) Math.floor(c.capStartZ()) - 8) : z + 12;
                 BlockCell top = outermost(new BlockCell((int) Math.floor(c.cx()),
-                        (int) Math.ceil(c.cy() + c.radius()) + 3, z + 12), BlockFacing.UP, 20);
+                        (int) Math.ceil(c.cy() + c.radius()) + 3, topZ), BlockFacing.UP, 20);
                 site(CoscoLayout.ReservationKind.POINT_DEFENSE, side + " nacelle dorsal point defense " + k, top,
                         BlockFacing.UP, true);
                 BlockCell bottom = outermost(new BlockCell((int) Math.floor(c.cx()),
@@ -1009,29 +1013,51 @@ final class LayoutExterior {
         }
         // Dorsal: the saucer's crown, and the nacelles' backs.
         n = 0;
-        // Off to the sides of her crown, clear of her name and registry.
-        for (int degrees : new int[] {60, 120, 240, 300}) {
+        boolean compact = layout.shape().tuning().compactPlan();
+        // Off to the sides of her crown, clear of her name and registry. A short hull's field is nearly as tall as it
+        // is wide, so her crown emitters stand nearer her middle for her field to call them dorsal.
+        double inner = compact ? 0.50 : 0.65;
+        double outer = compact ? 0.55 : 0.70;
+        for (int degrees : compact ? new int[] {50, 90, 130, 230, 270, 310} : new int[] {60, 120, 240, 300}) {
             double b = Math.toRadians(degrees);
             n += firstSite(CoscoLayout.ReservationKind.SHIELD_EMITTER, "Dorsal shield emitter " + (n + 1),
-                    BlockFacing.UP, 200, new BlockCell((int) Math.floor(s.cx() + 0.65 * r * Math.sin(b)), top,
-                            (int) Math.floor(s.cz() + 0.65 * r * Math.cos(b))),
-                    new BlockCell((int) Math.floor(s.cx() + 0.7 * r * Math.sin(b)), top,
-                            (int) Math.floor(s.cz() + 0.7 * r * Math.cos(b)) + 3)) ? 1 : 0;
+                    BlockFacing.UP, 200, new BlockCell((int) Math.floor(s.cx() + inner * r * Math.sin(b)), top,
+                            (int) Math.floor(s.cz() + inner * r * Math.cos(b))),
+                    new BlockCell((int) Math.floor(s.cx() + outer * r * Math.sin(b)), top,
+                            (int) Math.floor(s.cz() + outer * r * Math.cos(b)) + 3)) ? 1 : 0;
         }
         for (NacellePlan plan : List.of(layout.portNacelle, layout.starboardNacelle)) {
             CoscoShape.Capsule c = plan.capsule();
+            // The Cosco's nacelles lie far enough aft for -100 to be on their backs; a shorter hull's are found by
+            // where the nacelle is.
+            int backZ = compact ? (int) Math.ceil(c.rearZ()) + 12 : -100;
             n += firstSite(CoscoLayout.ReservationKind.SHIELD_EMITTER, "Dorsal shield emitter " + (n + 1),
                     BlockFacing.UP, 20,
-                    new BlockCell((int) Math.floor(c.cx()), (int) Math.ceil(c.cy() + c.radius()) + 3, -100),
-                    new BlockCell((int) Math.floor(c.cx()), (int) Math.ceil(c.cy() + c.radius()) + 3, -94)) ? 1 : 0;
+                    new BlockCell((int) Math.floor(c.cx()), (int) Math.ceil(c.cy() + c.radius()) + 3, backZ),
+                    new BlockCell((int) Math.floor(c.cx()), (int) Math.ceil(c.cy() + c.radius()) + 3, backZ + 6))
+                    ? 1 : 0;
         }
         // Ventral: along the keel.
         n = 0;
-        for (int z : new int[] {-120, -60, 0, 60, 120}) {
+        for (int z : compact ? keelStations(hull) : new int[] {-120, -60, 0, 60, 120}) {
             n += firstSite(CoscoLayout.ReservationKind.SHIELD_EMITTER, "Ventral shield emitter " + (n + 1),
                     BlockFacing.DOWN, 200, new BlockCell(-3, 1, z), new BlockCell(2, 1, z + 3),
                     new BlockCell(-3, 1, z + 5)) ? 1 : 0;
         }
+    }
+
+    /**
+     * Five stations along the secondary hull's keel, from her stern to her bow. The decks along a short keel's belly are
+     * mostly one pressure zone, her lowest, so the stations lie where the ends of the hull put the zones behind the
+     * skin apart: a short hull's emitters back onto at least three zones all the same.
+     */
+    private static int[] keelStations(CoscoShape.Ellipsoid hull) {
+        double[] fractions = {-0.85, -0.62, -0.05, 0.55, 0.92};
+        int[] stations = new int[fractions.length];
+        for (int i = 0; i < stations.length; i++) {
+            stations[i] = (int) Math.round(hull.cz() + fractions[i] * hull.rz());
+        }
+        return stations;
     }
 
     private void rcs() {
@@ -1298,6 +1324,9 @@ final class LayoutExterior {
         // Both flanks of the secondary hull: the name large and the registry under it, forward of amidships.
         CoscoShape.Ellipsoid hull = shape.secondary();
         int flankScale = scaleFor(name, hull.rz() * 0.75, 2);
+        if (flankScale == 0 && shape.tuning().compactPlan()) {
+            compactFlankDecals(name, registry, hull);
+        }
         if (flankScale > 0) {
             double pz = 0.52;
             int zc = (int) Math.round(hull.cz() + pz * hull.rz());
@@ -1327,10 +1356,58 @@ final class LayoutExterior {
                 lockRight = Math.max(lockRight, -lock.box().min().x());
             }
         }
-        layout.decals.add(new HullLettering.Decal(name, 1, HullLettering.Face.STERN, CoscoShape.Region.SAUCER,
-                lockLeft - 4 - HullLettering.width(name, 1), sternTop));
-        layout.decals.add(new HullLettering.Decal(registry, 1, HullLettering.Face.STERN, CoscoShape.Region.SAUCER,
-                lockRight + 4, sternTop));
+        int nameWidth = HullLettering.width(name, 1);
+        boolean nameFitsBesideLock = !shape.tuning().compactPlan()
+                || -lockLeft + 4 + nameWidth <= (int) Math.floor(s.radius()) - 1;
+        if (nameFitsBesideLock) {
+            layout.decals.add(new HullLettering.Decal(name, 1, HullLettering.Face.STERN, CoscoShape.Region.SAUCER,
+                    lockLeft - 4 - nameWidth, sternTop));
+            layout.decals.add(new HullLettering.Decal(registry, 1, HullLettering.Face.STERN,
+                    CoscoShape.Region.SAUCER, lockRight + 4, sternTop));
+        } else {
+            // A smaller saucer's trailing rim is too short to carry the name beside the lock and keep it on the
+            // hull, and her nacelles stand behind the rim beside it: the name runs across the rim above the lock,
+            // and the registry, which would stand behind a nacelle, is left to her other faces.
+            int lockTop = sternTop - HullLettering.height(1);
+            for (AirlockModule lock : layout.airlocks) {
+                if (lock.out() == BlockFacing.NORTH) {
+                    lockTop = Math.max(lockTop, lock.box().max().y());
+                }
+            }
+            int nameTop = lockTop + HullLettering.height(1) + 1;
+            layout.decals.add(centred(name, 1, HullLettering.Face.STERN, CoscoShape.Region.SAUCER, 0, nameTop));
+            layout.notes.add("the registry is not painted on the stern: her nacelles stand behind the rim on either "
+                    + "side of the airlock, and the rim above it carries her name");
+        }
+    }
+
+    /**
+     * A short hull's flanks: the name is longer than the hull's flank forward of the airlock, so it runs along the
+     * flank above the airlock, where the hull is still a wall, and the registry under it.
+     */
+    private void compactFlankDecals(String name, String registry, CoscoShape.Ellipsoid hull) {
+        int airlockTop = Integer.MIN_VALUE;
+        int airlockBottom = Integer.MAX_VALUE;
+        for (AirlockModule lock : layout.airlocks) {
+            if (lock.name().startsWith("Secondary hull")) {
+                airlockTop = Math.max(airlockTop, lock.box().max().y());
+                airlockBottom = Math.min(airlockBottom, lock.box().min().y());
+            }
+        }
+        if (airlockTop == Integer.MIN_VALUE) {
+            return;
+        }
+        int zc = (int) Math.round(hull.cz() + 0.05 * hull.rz());
+        int nameTop = airlockTop + 3 + HullLettering.height(1);
+        int registryTop = airlockBottom - 3;
+        for (HullLettering.Face face : new HullLettering.Face[] {HullLettering.Face.PORT,
+            HullLettering.Face.STARBOARD}) {
+            int centreRight = face.right(0, 0, zc);
+            layout.decals.add(new HullLettering.Decal(name, 1, face, CoscoShape.Region.SECONDARY,
+                    centreRight - HullLettering.width(name, 1) / 2, nameTop));
+            layout.decals.add(new HullLettering.Decal(registry, 1, face, CoscoShape.Region.SECONDARY,
+                    centreRight - HullLettering.width(registry, 1) / 2, registryTop));
+        }
     }
 
     private static int scaleFor(String text, double width, int max) {

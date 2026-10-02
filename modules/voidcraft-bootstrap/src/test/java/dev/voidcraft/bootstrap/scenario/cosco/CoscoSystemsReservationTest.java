@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.scenario.cosco;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -206,6 +207,11 @@ class CoscoSystemsReservationTest {
             assertTrue(decks.size() >= 2, bank.name() + " stops at two decks at least");
         }
         for (CoscoLayout.Deck deck : layout.decks()) {
+            if (HullExpectations.of(profile).liftlessDecks().contains(deck.number())) {
+                assertFalse(banksByDeck.containsKey(deck.number()), "deck " + deck.number()
+                        + " is named as having no turbolift, so the name must be true");
+                continue;
+            }
             assertTrue(banksByDeck.containsKey(deck.number()), "deck " + deck.number() + " has a turbolift");
             if (deck.parts().contains(CoscoShape.Region.SAUCER)) {
                 assertTrue(banksByDeck.get(deck.number()).size() >= 2,
