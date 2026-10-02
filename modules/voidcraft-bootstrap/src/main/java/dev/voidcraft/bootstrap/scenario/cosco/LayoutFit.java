@@ -39,6 +39,10 @@ final class LayoutFit {
     final LayoutExterior exterior;
     private final Map<String, CoscoRooms.Kind> assigned = new HashMap<>();
     private final Map<String, String> names = new HashMap<>();
+    /** The assignment keys a registered room took, so a room that was assigned and never stood can be named. */
+    private final Set<String> consumedAssignments = new HashSet<>();
+    /** Rooms the plan assigned a purpose to that never became rooms: where a purpose had no place to stand. */
+    final List<String> unplaced = new ArrayList<>();
     private final Map<CoscoLayout.Room, Slot> slotOf = new LinkedHashMap<>();
     final List<Placement> placements = new ArrayList<>();
     final Set<BlockCell> reservedInterior = new HashSet<>();
@@ -799,6 +803,13 @@ final class LayoutFit {
         registerNeck();
         registerNacelle(layout.portNacelle, CoscoShape.Region.NACELLE_PORT);
         registerNacelle(layout.starboardNacelle, CoscoShape.Region.NACELLE_STARBOARD);
+        for (Map.Entry<String, CoscoRooms.Kind> entry : assigned.entrySet()) {
+            if (!consumedAssignments.contains(entry.getKey())) {
+                unplaced.add((names.getOrDefault(entry.getKey(), entry.getValue().title())) + " [" + entry.getKey()
+                        + "]");
+            }
+        }
+        java.util.Collections.sort(unplaced);
     }
 
     private boolean clear(BlockCell anchor) {
@@ -1003,6 +1014,7 @@ final class LayoutFit {
 
     private void registerSlot(Slot slot, SaucerPlan.Band band) {
         String key = key(slot.region(), slot.floor(), slot.place());
+        consumedAssignments.add(key);
         CoscoRooms.Kind kind = assigned.get(key);
         if (kind == null) {
             kind = defaultKind(slot, band);

@@ -212,6 +212,7 @@ class TempestSpikeTest {
             }
             System.out.println("REFUSALS L=" + length + " " + f[1] + " total=" + hull.layout().refusals().size()
                     + " byLabel=" + refused);
+            System.out.println("UNPLACED L=" + length + " " + f[1] + " " + hull.layout().unplacedRooms());
             System.out.println("REFUSALS first: " + hull.layout().refusals().stream().limit(6).toList());
             System.out.println("DUPES L=" + length + " " + f[1] + " reservations=" + hull.layout().reservations().size()
                     + " cellsWithDuplicates=" + cells);

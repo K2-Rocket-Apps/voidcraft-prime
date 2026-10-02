@@ -1023,6 +1023,17 @@ public final class CoscoLayout {
     }
 
     /**
+     * The rooms the plan gave a purpose to that never stood: a computer core merged out of the saucer's rings and
+     * then refused every anchor, a shield generator room whose door found no walkable ring. Named so that a
+     * missing room is never a surprise.
+     *
+     * @return those assignments, with the place each was made for
+     */
+    public List<String> unplacedRooms() {
+        return Collections.unmodifiableList(fit.unplaced);
+    }
+
+    /**
      * The exterior sites the plan wanted and refused, each named with the reason: where a phaser ring, a
      * point-defence row or a sensor fell on skin that would not take it. A refusal is not itself a fault (a
      * ring of sixteen may seat fifteen); it is the account of what a count is short by.
