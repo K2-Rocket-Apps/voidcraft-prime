@@ -796,7 +796,7 @@ public final class CoscoLayout {
             // The first room of the amidships frame, as it always was. Where a shorter nacelle's stairwell
             // would stand across the cross corridor the pylon's crawlway arrives in (shutting the corridor off
             // from the airlock at its end), a hull that asks for it takes the next room that clears it.
-            boolean search = shape.tuning().searchNacelleStairSites();
+            boolean search = shape.tuning().compactPlan();
             for (int zone : search ? new int[] {1, 0, 2} : new int[] {1}) {
                 for (int index = 0; index < (search ? plan.roomsIn(zone) : 1) && well == null; index++) {
                     int z0 = plan.roomSpan(zone, index)[0] + 2;

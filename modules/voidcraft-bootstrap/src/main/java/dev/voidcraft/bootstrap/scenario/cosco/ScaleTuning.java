@@ -20,12 +20,14 @@ package dev.voidcraft.bootstrap.scenario.cosco;
  * @param minBridgeModuleRadius the bridge module's radius is at least this, so the main bridge, its ready room
  *     and conference room, and the stairwells that arrive aft of them all have room; the bridge deck scales
  *     its consoles by the module's size, and a module too small leaves the side rooms no floor
- * @param searchNacelleStairSites whether a nacelle's stairwell may stand in another room when the first would
- *     stand across the cross corridor its pylon's crawlway arrives in; the Cosco's amidships frame is long
- *     enough that it never does, and her plan keeps its one site
+ * @param compactPlan whether the plan takes the next site that fits where a feature's first site does not:
+ *     a nacelle's stairwell in another room when the first would stand across the cross corridor its pylon's
+ *     crawlway arrives in, the battle bridge in a frame's first room (reclaiming that frame's stairwell, which
+ *     the other frames' stairs and the spine make unneeded) where its frame is too short for both. The
+ *     Cosco's frames are long enough that her first sites all fit, and her plan keeps them
  */
 public record ScaleTuning(double minNacelleRadius, double minPylonThickness, int minFrames,
-        double minBridgeModuleRadius, boolean searchNacelleStairSites) {
+        double minBridgeModuleRadius, boolean compactPlan) {
 
     /** The generator as it was: no floors, two frames at least, stairwells at their fixed offsets. */
     public static final ScaleTuning NONE = new ScaleTuning(0.0, 0.0, 2, 0.0, false);

@@ -424,11 +424,22 @@ final class LayoutExterior {
         // Her two aft capital beams, outboard of the tubes on the same transom.
         for (int side : new int[] {1, -1}) {
             String name = side > 0 ? "Port" : "Starboard";
-            if (!firstClearSite(CoscoLayout.ReservationKind.BEAM, name + " stern beam", BlockFacing.NORTH, 16,
+            List<BlockCell> starts = new ArrayList<>(List.of(
                     new BlockCell(side * 12, y, room.z0() - 6), new BlockCell(side * 14, y, room.z0() - 6),
                     new BlockCell(side * 12, y + 3, room.z0() - 6), new BlockCell(side * 10, y + 3, room.z0() - 6),
                     new BlockCell(side * 16, y, room.z0() - 6), new BlockCell(side * 11, y - 2, room.z0() - 6),
-                    new BlockCell(side * 13, y + 5, room.z0() - 6), new BlockCell(side * 18, y + 2, room.z0() - 6))) {
+                    new BlockCell(side * 13, y + 5, room.z0() - 6), new BlockCell(side * 18, y + 2, room.z0() - 6)));
+            if (layout.shape().tuning().compactPlan()) {
+                // A narrower transom is flat only nearer the centreline than those, so a compact hull searches
+                // the face outward from beside the tubes.
+                for (int rise : new int[] {0, 3, -2, 5, 2, -4, 6}) {
+                    for (int across : new int[] {6, 7, 8, 9, 5, 10, 4, 11, 12, 3}) {
+                        starts.add(new BlockCell(side * across, y + rise, room.z0() - 6));
+                    }
+                }
+            }
+            if (!firstClearSite(CoscoLayout.ReservationKind.BEAM, name + " stern beam", BlockFacing.NORTH, 16,
+                    starts.toArray(new BlockCell[0]))) {
                 layout.notes.add("no clear site for the " + name.toLowerCase(java.util.Locale.ROOT) + " stern beam");
             }
         }

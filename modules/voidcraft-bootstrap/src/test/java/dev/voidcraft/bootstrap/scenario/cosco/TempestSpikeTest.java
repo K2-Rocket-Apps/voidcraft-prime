@@ -38,6 +38,14 @@ class TempestSpikeTest {
                         + " airlocks=" + layout.airlocks().size() + " hullDoors=" + layout.hullDoors().size()
                         + " liftBanks=" + layout.liftBanks().size() + " stairwells=" + layout.stairwells().size());
                 System.out.println("SPIKE L=" + length + " reservations=" + kinds);
+                Map<CoscoRooms.Kind, Integer> roomKinds = new EnumMap<>(CoscoRooms.Kind.class);
+                for (CoscoLayout.Room r : layout.rooms()) {
+                    roomKinds.merge(r.kind(), 1, Integer::sum);
+                }
+                System.out.println("SPIKE L=" + length + " roomKinds=" + roomKinds);
+                System.out.println("SPIKE L=" + length + " plants=" + layout.rooms().stream()
+                        .filter(r -> r.kind() == CoscoRooms.Kind.REACTOR_PLANT).map(r -> r.name() + "@d" + r.deck()
+                                + "/" + r.region()).toList());
                 System.out.println("SPIKE L=" + length + " omissions(" + layout.omissions().size() + ")="
                         + layout.omissions());
                 System.out.println("SPIKE L=" + length + " summary=" + layout.summary());
@@ -310,5 +318,35 @@ class TempestSpikeTest {
                 }
             }
         }
+    }
+
+    /** The transom: how far each (x, y) of the stern's face lies forward of the stern row; '.' = at it, digits = cells in. */
+    @Test
+    void transom() {
+        HullProfile profile = HullProfile.valueOf(env("SPIKE_TRANSOM", "TEMPEST"));
+        CoscoHull hull = new CoscoHull(profile);
+        CoscoShape shape = hull.shape();
+        int stern = hull.layout().secondary.stern();
+        CoscoShape.Ellipsoid sec = shape.secondary();
+        int bayFloor = CoscoSpec.nearestFloor(sec.centreYAt(-1.0) - 6.5);
+        System.out.println("TRANSOM " + profile + " stern=" + stern + " bayFloor=" + bayFloor + " transomY="
+                + sec.centreYAt(-1.0) + " rx=" + sec.rx() + " ry=" + sec.ry() + " cy=" + sec.cy());
+        for (int y = (int) Math.ceil(sec.cy() + sec.ry()); y >= 1; y--) {
+            StringBuilder row = new StringBuilder(String.format("%4d ", y));
+            boolean any = false;
+            for (int x = -22; x <= 21; x++) {
+                int z = stern - 10;
+                while (z < stern + 14 && !shape.inside(x, y, z)) {
+                    z++;
+                }
+                char c = z >= stern + 14 ? ' ' : z - stern <= 0 ? '.' : (char) ('0' + Math.min(9, z - stern));
+                any |= c != ' ';
+                row.append(c);
+            }
+            if (any) {
+                System.out.println("TRANSOM " + row);
+            }
+        }
+        System.out.println("TRANSOM      x from -22 to 21");
     }
 }

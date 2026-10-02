@@ -271,21 +271,31 @@ final class LayoutFit {
         int bayFloor = CoscoSpec.nearestFloor(transomY - 6.5);
         // The aft torpedo room stands on the bay's roof, under the belt that armours it; where the hull
         // over the stern is too low for it there, the bay goes down a deck.
+        int naturalBayFloor = bayFloor;
         for (int tries = 0; tries < 2 && !aftTorpedoDeckFits(plan, bayFloor + 3 * CoscoSpec.DECK_PITCH); tries++) {
             bayFloor -= CoscoSpec.DECK_PITCH;
+        }
+        // Three decks tall, as she is. A compact hull whose stern is too low to put the torpedo room over a bay
+        // that tall would put the bay down where the transom curves away and no door can be cut, so it keeps
+        // the bay at its natural floor, two decks tall, and stands the torpedo room on it a deck lower.
+        int bayRise = 2;
+        if (layout.shape().tuning().compactPlan() && bayFloor != naturalBayFloor
+                && aftTorpedoDeckFits(plan, naturalBayFloor + 2 * CoscoSpec.DECK_PITCH)) {
+            bayFloor = naturalBayFloor;
+            bayRise = 1;
         }
         int[] sternRows = plan.roomRows(0);
         int bayFront = sternRows[1] + 1;
         BoxRoom bay = new BoxRoom("Main Shuttle Bay", CoscoRooms.Kind.SHUTTLE_BAY, -maxHalf, maxHalf - 1,
-                plan.stern() - 1, bayFront, bayFloor, bayFloor + 2 * CoscoSpec.DECK_PITCH, true);
+                plan.stern() - 1, bayFront, bayFloor, bayFloor + bayRise * CoscoSpec.DECK_PITCH, true);
         bay.doorway(-1, bayFront, bayFloor, true);
-        bay.doorway(-1, bayFront, bayFloor + 2 * CoscoSpec.DECK_PITCH, true);
+        bay.doorway(-1, bayFront, bayFloor + bayRise * CoscoSpec.DECK_PITCH, true);
         int galleryFrom = bayFront - 4;
         bay.fit(c -> bayFittings(c, bay, galleryFrom));
         addBox(bay, new BlockCell(-1, bayFloor + 1, bayFront - 3));
         exterior.bayDoor(bay, plan.stern());
         // The aft torpedo room above the bay, its tubes in the transom over the bay door.
-        int torpedoFloor = bayFloor + 3 * CoscoSpec.DECK_PITCH;
+        int torpedoFloor = bayFloor + (bayRise + 1) * CoscoSpec.DECK_PITCH;
         BoxRoom torpedo = new BoxRoom("Aft Torpedo Room", CoscoRooms.Kind.TORPEDO_ROOM, -10, 9, plan.stern() - 1,
                 plan.stern() + 12, torpedoFloor, torpedoFloor, true);
         torpedo.doorway(-1, plan.stern() + 12, torpedoFloor, true);
@@ -387,60 +397,102 @@ final class LayoutFit {
 
     private void planBattleBridge(SecondaryPlan plan, int zone) {
         int[] span = plan.roomSpan(zone, Math.min(1, plan.roomsIn(zone) - 1));
-        int z0 = span[0] - 1;
-        int z1 = z0 + 16;
-        for (int floor = 97; floor >= 7; floor -= CoscoSpec.DECK_PITCH) {
-            boolean ok = true;
-            for (int x = -9; x <= 8 && ok; x++) {
-                for (int z = z0; z <= z1 && ok; z++) {
-                    ok = layout.interiorAt(x, floor + 1, z) && layout.interiorAt(x, floor + 3, z)
-                            && layout.shape().regionOf(x, floor + 3, z) == CoscoShape.Region.SECONDARY;
+        // Her second room, as it always was. A compact hull's frame is too short to hold the bridge past its own
+        // stairwell, so there it may instead take the frame's first room and the stairwell's place.
+        boolean compact = layout.shape().tuning().compactPlan();
+        int[] starts = compact ? new int[] {span[0] - 1, plan.roomRows(zone)[0] - 1} : new int[] {span[0] - 1};
+        StringBuilder why = new StringBuilder();
+        for (int attempt = 0; attempt < starts.length; attempt++) {
+            int z0 = starts[attempt];
+            int z1 = z0 + 16;
+            for (int floor = 97; floor >= 7; floor -= CoscoSpec.DECK_PITCH) {
+                boolean ok = true;
+                String blocked = null;
+                for (int x = -9; x <= 8 && ok; x++) {
+                    for (int z = z0; z <= z1 && ok; z++) {
+                        ok = layout.interiorAt(x, floor + 1, z) && layout.interiorAt(x, floor + 3, z)
+                                && layout.shape().regionOf(x, floor + 3, z) == CoscoShape.Region.SECONDARY;
+                        if (!ok) {
+                            blocked = "deck " + floor + ": no room at " + new BlockCell(x, floor + 1, z);
+                        }
+                    }
                 }
-            }
-            if (!ok) {
-                continue;
-            }
-            BoxRoom bridge = new BoxRoom("Battle Bridge", CoscoRooms.Kind.BATTLE_BRIDGE, -10, 9, z0, z1, floor, floor,
-                    true);
-            if (!clearOfStairwells(bridge.box(), floor)) {
-                continue;
-            }
-            bridge.doorway(-1, z0, floor, true);
-            // The bridge spans the spine, so a way through its forward wall beside the screen keeps the deck
-            // walkable fore and aft.
-            bridge.doorway(-8, z1, floor, true);
-            bridge.doorway(6, z1, floor, true);
-            final int f = floor;
-            List<BridgeDeck.ConsoleCell> consoles = List.of(
-                    new BridgeDeck.ConsoleCell("HELM", new BlockCell(-3, f + 1, z1 - 5), BlockFacing.NORTH,
-                            new BlockCell(-3, f + 1, z1 - 6)),
-                    new BridgeDeck.ConsoleCell("TACTICAL", new BlockCell(2, f + 1, z1 - 5), BlockFacing.NORTH,
-                            new BlockCell(2, f + 1, z1 - 6)),
-                    new BridgeDeck.ConsoleCell("CAPTAIN", new BlockCell(0, f + 1, z1 - 10), BlockFacing.NORTH,
-                            new BlockCell(0, f + 1, z1 - 11)),
-                    new BridgeDeck.ConsoleCell("SCIENCE", new BlockCell(-8, f + 1, z1 - 8), BlockFacing.EAST,
-                            new BlockCell(-7, f + 1, z1 - 8)),
-                    new BridgeDeck.ConsoleCell("DAMAGE_CONTROL", new BlockCell(-8, f + 1, z1 - 12), BlockFacing.EAST,
-                            new BlockCell(-7, f + 1, z1 - 12)),
-                    new BridgeDeck.ConsoleCell("ENGINEERING", new BlockCell(7, f + 1, z1 - 8), BlockFacing.WEST,
-                            new BlockCell(6, f + 1, z1 - 8)),
-                    new BridgeDeck.ConsoleCell("VIEWSCREEN", new BlockCell(3, f + 1, z1 - 10), BlockFacing.NORTH,
-                            new BlockCell(3, f + 1, z1 - 11)));
-            bridge.fit(c -> battleBridgeFittings(c, bridge, consoles));
-            addBox(bridge, new BlockCell(-1, floor + 1, z0 + 1));
-            for (BridgeDeck.ConsoleCell console : consoles) {
-                reserve(CoscoLayout.ReservationKind.CONSOLE, console.role(), console.cell(), console.facing(),
-                        console.operator(), "Battle Bridge");
-            }
-            for (int x = BATTLE_SCREEN_LEFT; x <= BATTLE_SCREEN_RIGHT; x++) {
-                for (int level = 1; level <= BATTLE_SCREEN_TOP; level++) {
-                    reserve(CoscoLayout.ReservationKind.VIEWSCREEN, "Battle bridge viewscreen",
-                            new BlockCell(x, floor + level, z1), BlockFacing.NORTH, null, "Battle Bridge");
+                if (!ok) {
+                    if (floor <= layout.shape().secondary().cy() + 12
+                            && floor >= layout.shape().secondary().cy() - 14) {
+                        why.append(why.length() == 0 ? "" : "; ").append(blocked);
+                    }
+                    continue;
                 }
+                BoxRoom bridge = new BoxRoom("Battle Bridge", CoscoRooms.Kind.BATTLE_BRIDGE, -10, 9, z0, z1, floor,
+                        floor, true);
+                List<Stairwell> reclaimed = attempt == 0 ? List.of() : frameStairsCrossing(zone, bridge.box(), floor);
+                layout.stairwells.removeAll(reclaimed);
+                if (!clearOfStairwells(bridge.box(), floor)) {
+                    layout.stairwells.addAll(reclaimed);
+                    why.append(why.length() == 0 ? "" : "; ").append("deck ").append(floor)
+                            .append(": a stairwell crosses it");
+                    continue;
+                }
+                for (Stairwell well : reclaimed) {
+                    layout.keepOut.remove(well.box());
+                    layout.notes.add("secondary hull frame " + (zone + 1) + " has no stairwell: the battle bridge"
+                            + " stands in its place, and the other frames' stairs serve every deck");
+                }
+                placeBattleBridge(bridge, z0, z1, floor);
+                return;
             }
-            layout.belts.add(grow(bridge.box(), 8, 12));
-            return;
         }
+        layout.notes.add("no deck of frame " + (zone + 1) + " holds the battle bridge (" + why + ")");
+    }
+
+    /** The frame stairwells of a zone that a box crosses on a deck, which a bridge standing there displaces. */
+    private List<Stairwell> frameStairsCrossing(int zone, BlockRegion box, int floor) {
+        String name = "Secondary hull stairwell, frame " + (zone + 1);
+        List<Stairwell> crossing = new ArrayList<>();
+        for (Stairwell well : layout.stairwells) {
+            if (well.name().equals(name) && CoscoLayout.overlaps(well.box(), box)) {
+                crossing.add(well);
+            }
+        }
+        return crossing;
+    }
+
+    private void placeBattleBridge(BoxRoom bridge, int z0, int z1, int floor) {
+        bridge.doorway(-1, z0, floor, true);
+        // The bridge spans the spine, so a way through its forward wall beside the screen keeps the deck
+        // walkable fore and aft.
+        bridge.doorway(-8, z1, floor, true);
+        bridge.doorway(6, z1, floor, true);
+        final int f = floor;
+        List<BridgeDeck.ConsoleCell> consoles = List.of(
+                new BridgeDeck.ConsoleCell("HELM", new BlockCell(-3, f + 1, z1 - 5), BlockFacing.NORTH,
+                        new BlockCell(-3, f + 1, z1 - 6)),
+                new BridgeDeck.ConsoleCell("TACTICAL", new BlockCell(2, f + 1, z1 - 5), BlockFacing.NORTH,
+                        new BlockCell(2, f + 1, z1 - 6)),
+                new BridgeDeck.ConsoleCell("CAPTAIN", new BlockCell(0, f + 1, z1 - 10), BlockFacing.NORTH,
+                        new BlockCell(0, f + 1, z1 - 11)),
+                new BridgeDeck.ConsoleCell("SCIENCE", new BlockCell(-8, f + 1, z1 - 8), BlockFacing.EAST,
+                        new BlockCell(-7, f + 1, z1 - 8)),
+                new BridgeDeck.ConsoleCell("DAMAGE_CONTROL", new BlockCell(-8, f + 1, z1 - 12), BlockFacing.EAST,
+                        new BlockCell(-7, f + 1, z1 - 12)),
+                new BridgeDeck.ConsoleCell("ENGINEERING", new BlockCell(7, f + 1, z1 - 8), BlockFacing.WEST,
+                        new BlockCell(6, f + 1, z1 - 8)),
+                new BridgeDeck.ConsoleCell("VIEWSCREEN", new BlockCell(3, f + 1, z1 - 10), BlockFacing.NORTH,
+                        new BlockCell(3, f + 1, z1 - 11)));
+        bridge.fit(c -> battleBridgeFittings(c, bridge, consoles));
+        addBox(bridge, new BlockCell(-1, floor + 1, z0 + 1));
+        for (BridgeDeck.ConsoleCell console : consoles) {
+            reserve(CoscoLayout.ReservationKind.CONSOLE, console.role(), console.cell(), console.facing(),
+                    console.operator(), "Battle Bridge");
+        }
+        for (int x = BATTLE_SCREEN_LEFT; x <= BATTLE_SCREEN_RIGHT; x++) {
+            for (int level = 1; level <= BATTLE_SCREEN_TOP; level++) {
+                reserve(CoscoLayout.ReservationKind.VIEWSCREEN, "Battle bridge viewscreen",
+                        new BlockCell(x, floor + level, z1), BlockFacing.NORTH, null, "Battle Bridge");
+            }
+        }
+        layout.belts.add(grow(bridge.box(), 8, 12));
     }
 
     /** The aft torpedo room's box on a deck: across the stern, from the transom thirteen rows forward. */
@@ -1277,8 +1329,12 @@ final class LayoutFit {
                     }
                 }
             }
-            if (room.kind() == CoscoRooms.Kind.REACTOR_PLANT) {
-                reserveBanks(room.name(), slot, SAUCER_BANKS);
+            if (room.kind() == CoscoRooms.Kind.REACTOR_PLANT && !reserveBanks(room.name(), slot, SAUCER_BANKS)
+                    && !(layout.shape().tuning().compactPlan() && reserveBanksAnywhere(room.name(), slot, 2))) {
+                List<BlockCell> first = new ArrayList<>();
+                SAUCER_BANKS.get(0).forEach(first::addAll);
+                layout.notes.add(room.name() + " has no cores: none of " + SAUCER_BANKS.size()
+                        + " arrangements of two banks fits its room (the first: " + fitRefusal(slot, first) + ")");
             }
         }
         planNacellePlant(CoscoZones.NACELLE_PORT, "Reactor Plant 6 (port nacelle)");
@@ -1339,6 +1395,50 @@ final class LayoutFit {
     }
 
     /**
+     * Reserves a plant's banks wherever a room has the floor: for a compact hull, whose rooms are shallower than
+     * the fixed arrangements reach. Each bank is a square of four cores and the banks keep a clear row between
+     * them, so two buses' banks never touch; the first found is bus A's, the second bus B's. The search starts
+     * where the room's frame begins two cells in from its doorway, so the doorway's own lane stays clear.
+     *
+     * @return whether the room holds that many banks
+     */
+    private boolean reserveBanksAnywhere(String plant, Slot slot, int banks) {
+        List<List<BlockCell>> found = new ArrayList<>();
+        for (int u = 0; u >= -14 && found.size() < banks; u--) {
+            for (int w = -8; w <= 8 && found.size() < banks; w++) {
+                List<BlockCell> cells = fitCells(slot, square(u, w));
+                if (cells == null || touchesAny(cells, found)) {
+                    continue;
+                }
+                found.add(cells);
+            }
+        }
+        if (found.size() < banks) {
+            return false;
+        }
+        for (int bank = 0; bank < banks; bank++) {
+            for (BlockCell cell : found.get(bank)) {
+                reserve(CoscoLayout.ReservationKind.REACTOR_CORE, bank == 0 ? BANK_A : BANK_B, cell, null, null, plant);
+            }
+        }
+        return true;
+    }
+
+    /** Whether any cell is within one cell, diagonals included, of a cell of another bank. */
+    private static boolean touchesAny(List<BlockCell> cells, List<List<BlockCell>> others) {
+        for (List<BlockCell> other : others) {
+            for (BlockCell a : cells) {
+                for (BlockCell b : other) {
+                    if (Math.abs(a.x() - b.x()) <= 1 && Math.abs(a.y() - b.y()) <= 1 && Math.abs(a.z() - b.z()) <= 1) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
      * A nacelle's plant (Issue #279): a bank of four capital cores in a warp-coil engine room at each end,
      * bus A's aft and bus B's forward. Each end of a nacelle is a pressure zone beyond her pylon's, so a
      * lost pylon zone leaves each end its own generation.
@@ -1354,6 +1454,7 @@ final class LayoutFit {
                 }
             }
             rooms.sort(Comparator.comparing(CoscoLayout.Room::id));
+            boolean placed = false;
             for (CoscoLayout.Room room : rooms) {
                 Slot slot = slotOf.get(room);
                 List<BlockCell> cells = null;
@@ -1363,15 +1464,30 @@ final class LayoutFit {
                         break;
                     }
                 }
+                if (cells == null && layout.shape().tuning().compactPlan()) {
+                    for (int u = 0; u >= -14 && cells == null; u--) {
+                        for (int w = -8; w <= 8 && cells == null; w++) {
+                            cells = fitCells(slot, square(u, w));
+                        }
+                    }
+                }
                 if (cells == null) {
                     continue;
                 }
+                placed = true;
                 retitle(room, CoscoRooms.Kind.REACTOR_PLANT, plant.replace(")", ", " + ends[end] + " bank)"));
                 for (BlockCell cell : cells) {
                     reserve(CoscoLayout.ReservationKind.REACTOR_CORE, end == 0 ? BANK_A : BANK_B, cell, null, null,
                             plant);
                 }
                 break;
+            }
+            if (!placed) {
+                String first = rooms.isEmpty() ? "it has no engine room"
+                        : "the first: " + fitRefusal(slotOf.get(rooms.get(0)), square(-5, 0)) + ", room "
+                                + rooms.get(0).id() + " anchored at " + slotOf.get(rooms.get(0)).anchor();
+                layout.notes.add(plant + " has no " + ends[end] + " bank: none of " + rooms.size()
+                        + " engine rooms in its " + ends[end] + " zone takes four cores (" + first + ")");
             }
         }
     }
@@ -1414,6 +1530,24 @@ final class LayoutFit {
             cells.add(cell);
         }
         return cells;
+    }
+
+    /** Why a frame does not fit a room, naming the first cell that is refused and the reason, or null if it fits. */
+    String fitRefusal(Slot slot, List<BlockCell> frame) {
+        BlockCell origin = originOf(slot);
+        for (BlockCell local : frame) {
+            BlockCell cell = placed(origin, local, slot.doorward());
+            String why = !slot.member().test(cell) ? "outside the room"
+                    : !layout.interiorAt(cell.x(), cell.y(), cell.z())
+                            || !layout.interiorAt(cell.x(), cell.y() + 1, cell.z()) ? "not in the hull's air"
+                    : reservedInterior.contains(cell) ? "already reserved"
+                    : layout.keptOut(cell.x(), cell.y(), cell.z()) ? "kept out by a stairwell or room"
+                    : layout.onZoneBand(cell.x(), cell.y(), cell.z()) ? "on a zone bulkhead" : null;
+            if (why != null) {
+                return cell + " is " + why;
+            }
+        }
+        return null;
     }
 
     static BlockCell originOf(Slot slot) {
