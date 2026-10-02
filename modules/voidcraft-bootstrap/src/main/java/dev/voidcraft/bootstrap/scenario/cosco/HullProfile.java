@@ -19,7 +19,7 @@ public enum HullProfile {
     COSCO("cosco", "USS Cosco", CoscoSpec.NAME, CoscoSpec.REGISTRY, CoscoSpec.LENGTH, ScaleTuning.NONE),
 
     /** Her smaller sister: the same shape and systems at 200,000 to 250,000 blocks. */
-    TEMPEST("tempest", "USS Tempest", "USS TEMPEST", "NCC-1803", 266, ScaleTuning.TEMPEST);
+    TEMPEST("tempest", "USS Tempest", "USS TEMPEST", "NCC-1803", 256, ScaleTuning.TEMPEST);
 
     private final String id;
     private final String shipKey;

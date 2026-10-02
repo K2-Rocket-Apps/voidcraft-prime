@@ -326,7 +326,8 @@ class TempestSpikeTest {
     @Test
     void transom() {
         HullProfile profile = HullProfile.valueOf(env("SPIKE_TRANSOM", "TEMPEST"));
-        CoscoHull hull = new CoscoHull(profile);
+        CoscoHull hull = new CoscoHull(Integer.parseInt(env("SPIKE_TRANSOM_LEN", String.valueOf(profile.length()))),
+                profile);
         CoscoShape shape = hull.shape();
         int stern = hull.layout().secondary.stern();
         CoscoShape.Ellipsoid sec = shape.secondary();
@@ -756,7 +757,7 @@ class TempestSpikeTest {
         String faceName = env("SPIKE_FACE", "STERN");
         CoscoRaster raster = CoscoRaster.of(profile);
         for (HullLettering.Decal decal : raster.hull.layout().decals()) {
-            if (decal.face().name().equals(faceName) && decal.part() == CoscoShape.Region.SAUCER) {
+            if (decal.face().name().equals(faceName) && (decal.part() == CoscoShape.Region.SAUCER || !faceName.equals("STERN"))) {
                 System.out.println("DECAL " + decal.text() + " face " + decal.face() + " left " + decal.left()
                         + " top " + decal.top() + " width " + decal.width() + " scale " + decal.scale());
                 int[] r = decal.face().rightStep();
@@ -945,5 +946,44 @@ class TempestSpikeTest {
             b.append(" z").append(z).append(":y").append(y).append('=').append(best);
         }
         System.out.println(b);
+    }
+
+    /** Blocks by region and by block, for a profile at a length. */
+    @Test
+    void breakdown() {
+        for (String spec : env("SPIKE_BREAKDOWN", "TEMPEST:266").split(",")) {
+            String[] f = spec.split(":");
+            HullProfile profile = HullProfile.valueOf(f[0]);
+            CoscoHull hull = new CoscoHull(Integer.parseInt(f[1]), profile);
+            CoscoShape shape = hull.shape();
+            Map<String, Long> byRegion = new java.util.TreeMap<>();
+            Map<String, Long> byBlock = new java.util.TreeMap<>();
+            long[] total = new long[1];
+            for (HullSource.SectionKey key : hull.sections()) {
+                hull.fillSection(key, (x, y, z, type, facing) -> {
+                    total[0]++;
+                    byRegion.merge(String.valueOf(shape.regionOf(x, y, z)), 1L, Long::sum);
+                    CoscoBlocks.Block b = CoscoBlocks.of(type);
+                    byBlock.merge(b == null ? type.toString() : b.name(), 1L, Long::sum);
+                });
+            }
+            System.out.println("BREAKDOWN " + spec + " total=" + total[0] + " byRegion=" + byRegion);
+            System.out.println("BREAKDOWN " + spec + " byBlock=" + byBlock.entrySet().stream()
+                    .sorted((a, b) -> Long.compare(b.getValue(), a.getValue())).limit(16).toList());
+        }
+    }
+
+    /** Reactor core reservations by plant and bank. */
+    @Test
+    void cores() {
+        CoscoHull hull = new CoscoHull(HullProfile.valueOf(env("SPIKE_CORES", "TEMPEST")));
+        Map<String, Integer> byPlant = new java.util.TreeMap<>();
+        for (CoscoLayout.Reservation r : hull.layout().reservations(CoscoLayout.ReservationKind.REACTOR_CORE)) {
+            byPlant.merge(r.group() + " / " + r.label(), 1, Integer::sum);
+        }
+        for (CoscoLayout.Reservation r : hull.layout().reservations(CoscoLayout.ReservationKind.WARP_CORE)) {
+            byPlant.merge(r.group() + " / warp", 1, Integer::sum);
+        }
+        System.out.println("CORES " + byPlant);
     }
 }

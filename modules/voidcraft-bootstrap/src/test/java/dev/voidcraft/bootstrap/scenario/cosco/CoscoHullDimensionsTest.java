@@ -145,6 +145,10 @@ class CoscoHullDimensionsTest {
         int plain = 0;
         int armoured = 0;
         for (int z = raster.minZ; z <= raster.maxZ(); z++) {
+            if (z < layout.secondary.stern() + 4) {
+                // The transom's plate is two thick, and its face is not the keel's skin.
+                continue;
+            }
             int skin = firstFromBelow(raster, 0, z);
             if (skin < 0 || raster.at(0, skin, z) != CoscoBlocks.Block.HULL_PLATE
                     || layout.shape().regionOf(0, skin, z) != CoscoShape.Region.SECONDARY) {

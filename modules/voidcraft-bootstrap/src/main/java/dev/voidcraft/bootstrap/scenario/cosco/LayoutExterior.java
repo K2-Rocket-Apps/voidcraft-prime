@@ -350,8 +350,10 @@ final class LayoutExterior {
     void bayDoor(BoxRoom bay, int stern) {
         int floor = bay.lowFloor();
         // The largest opening the transom's flat face holds, up to twelve high and thirty-two wide, with
-        // a cell of transom all round it.
-        for (int height = 12; height >= 4; height--) {
+        // a cell of transom all round it, and never above the bay's own roof, where a shorter bay has the aft
+        // torpedo room.
+        int tallest = Math.min(12, bay.highFloor() + CoscoSpec.DECK_AIR - floor);
+        for (int height = tallest; height >= 4; height--) {
             for (int half = 16; half >= 3; half--) {
                 if (transomHolds(floor + 1, floor + height, half, stern)) {
                     HullDoor door = new HullDoor(layout, "Main shuttle bay door", BlockFacing.NORTH, -half, half - 1,
@@ -1398,8 +1400,8 @@ final class LayoutExterior {
             return;
         }
         int zc = (int) Math.round(hull.cz() + 0.05 * hull.rz());
-        int nameTop = airlockTop + 3 + HullLettering.height(1);
-        int registryTop = airlockBottom - 3;
+        int nameTop = airlockTop + 1 + HullLettering.height(1);
+        int registryTop = airlockBottom - 2;
         for (HullLettering.Face face : new HullLettering.Face[] {HullLettering.Face.PORT,
             HullLettering.Face.STARBOARD}) {
             int centreRight = face.right(0, 0, zc);

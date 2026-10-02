@@ -313,17 +313,23 @@ final class LayoutFit {
         // that tall would put the bay down where the transom curves away and no door can be cut, so it keeps
         // the bay at its natural floor, two decks tall, and stands the torpedo room on it a deck lower.
         int bayRise = 2;
-        if (layout.shape().tuning().compactPlan() && bayFloor != naturalBayFloor
-                && aftTorpedoDeckFits(plan, naturalBayFloor + 2 * CoscoSpec.DECK_PITCH)) {
+        if (layout.shape().tuning().compactPlan() && bayFloor != naturalBayFloor) {
+            // Her stern is lower still: a bay one deck tall, as high as the door, under a torpedo room one deck up.
             bayFloor = naturalBayFloor;
-            bayRise = 1;
+            bayRise = aftTorpedoDeckFits(plan, naturalBayFloor + 2 * CoscoSpec.DECK_PITCH) ? 1 : 0;
+            if (bayRise == 0) {
+                adaptations.add("the main shuttle bay is one deck tall: her stern is too low to stand the aft "
+                        + "torpedo room over a taller one");
+            }
         }
         int[] sternRows = plan.roomRows(0);
         int bayFront = sternRows[1] + 1;
         BoxRoom bay = new BoxRoom("Main Shuttle Bay", CoscoRooms.Kind.SHUTTLE_BAY, -maxHalf, maxHalf - 1,
                 plan.stern() - 1, bayFront, bayFloor, bayFloor + bayRise * CoscoSpec.DECK_PITCH, true);
         bay.doorway(-1, bayFront, bayFloor, true);
-        bay.doorway(-1, bayFront, bayFloor + bayRise * CoscoSpec.DECK_PITCH, true);
+        if (bayRise > 0) {
+            bay.doorway(-1, bayFront, bayFloor + bayRise * CoscoSpec.DECK_PITCH, true);
+        }
         int galleryFrom = bayFront - 4;
         bay.fit(c -> bayFittings(c, bay, galleryFrom));
         addBox(bay, new BlockCell(-1, bayFloor + 1, bayFront - 3));
@@ -568,13 +574,15 @@ final class LayoutFit {
         // the aft frames have no stair but the one beside them, and engineering's walls shut the decks above its
         // floor, so a stair taken from the frame aft of engineering would take a way up from every aft deck.
         boolean compact = layout.shape().tuning().compactPlan();
-        List<Integer> frames = new ArrayList<>(List.of(zone));
+        List<Integer> frames = new ArrayList<>();
         if (compact) {
-            // The farthest frame first: the nearer frames' stairs carry the deck under the hall to the rest.
+            // The frames forward of engineering first, the farthest first: a bridge aft of the hall would stand across
+            // the spine her decks above its floor reach the stern by, and the hall's top gallery is no way past it.
             for (int forward = plan.zoneCount() - 2; forward > LayoutFit.engineeringZone(plan); forward--) {
                 frames.add(forward);
             }
         }
+        frames.add(zone);
         StringBuilder why = new StringBuilder();
         for (int frame : frames) {
             if (placeBattleBridgeIn(plan, frame, compact, frame > LayoutFit.engineeringZone(plan), why)) {
@@ -640,6 +648,9 @@ final class LayoutFit {
                             + "belong to the frames whose stairs reach them");
                 }
                 placeBattleBridge(bridge, z0, z1, floor);
+                if (compact) {
+                    forecourt(plan, zone, z1, floor);
+                }
                 return true;
             }
         }
@@ -656,6 +667,23 @@ final class LayoutFit {
             }
         }
         return crossing;
+    }
+
+    /**
+     * The open deck in front of a compact hull's battle bridge: the rows between its forward wall and the end of its
+     * frame, from the hull's one side to the other. The bridge's two doorways beside its screen open onto it, and
+     * the spine's doorway at the end of the frame leads into it, so the deck is walkable fore and aft past the bridge
+     * as it is aboard the Cosco, where the rooms beside the spine give the doorways somewhere to lead.
+     */
+    private void forecourt(SecondaryPlan plan, int zone, int z1, int floor) {
+        int last = plan.roomRows(zone)[1];
+        if (z1 + 1 > last) {
+            return;
+        }
+        BoxRoom court = new BoxRoom("Battle bridge forecourt", CoscoRooms.Kind.BATTLE_BRIDGE, -10, 9, z1 + 1, last,
+                floor, floor, false);
+        layout.features.add(court);
+        layout.keepOut.add(court.box());
     }
 
     private void placeBattleBridge(BoxRoom bridge, int z0, int z1, int floor) {
@@ -753,6 +781,20 @@ final class LayoutFit {
                 : (int) Math.ceil(plan.hull().rx()) + 1;
         int x0 = port ? SecondaryPlan.SPINE_HI + 1 : -reach - 1;
         int x1 = port ? reach : SecondaryPlan.SPINE_LO - 1;
+        if (layout.shape().tuning().compactPlan()) {
+            // A short hull is narrower than the side corridor's reach on a deck this low or this near her end: the
+            // plant is as wide as the hull is where its cores stand, so they are all in her air.
+            int row = (a[0] + b[1]) / 2;
+            int inner = port ? x0 : x1;
+            while (Math.abs(port ? x1 - inner : inner - x0) > 0 && !(layout.interiorAt(port ? x1 : x0, floor + 1, row)
+                    && layout.interiorAt(port ? x1 : x0, floor + 3, row))) {
+                if (port) {
+                    x1--;
+                } else {
+                    x0++;
+                }
+            }
+        }
         BoxRoom plant = new BoxRoom(name, CoscoRooms.Kind.REACTOR_PLANT, x0, x1, a[0] - 1, b[1] + 1, floor, floor,
                 true);
         int door = port ? x0 : x1;

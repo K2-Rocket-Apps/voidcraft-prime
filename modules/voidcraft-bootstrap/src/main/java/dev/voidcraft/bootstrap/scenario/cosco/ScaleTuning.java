@@ -20,6 +20,9 @@ package dev.voidcraft.bootstrap.scenario.cosco;
  * @param minBridgeModuleRadius the bridge module's radius is at least this, so the main bridge, its ready room
  *     and conference room, and the stairwells that arrive aft of them all have room; the bridge deck scales
  *     its consoles by the module's size, and a module too small leaves the side rooms no floor
+ * @param neckOverlap how many cells deeper the neck's top is driven into the saucer's underside; a smaller saucer's
+ *     underside rises so steeply under the neck's lean that the neck would otherwise stop short of its deck by a
+ *     shell, shutting the tower's top flight in; 0 for the neck as it was
  * @param compactPlan whether the plan takes the next site that fits where a feature's first site does not:
  *     a nacelle's stairwell in another room when the first would stand across the cross corridor its pylon's
  *     crawlway arrives in, the battle bridge in a frame's first room (reclaiming that frame's stairwell, which
@@ -27,17 +30,17 @@ package dev.voidcraft.bootstrap.scenario.cosco;
  *     Cosco's frames are long enough that her first sites all fit, and her plan keeps them
  */
 public record ScaleTuning(double minNacelleRadius, double minPylonThickness, int minFrames,
-        double minBridgeModuleRadius, boolean compactPlan) {
+        double minBridgeModuleRadius, double neckOverlap, boolean compactPlan) {
 
     /** The generator as it was: no floors, two frames at least, stairwells at their fixed offsets. */
-    public static final ScaleTuning NONE = new ScaleTuning(0.0, 0.0, 2, 0.0, false);
+    public static final ScaleTuning NONE = new ScaleTuning(0.0, 0.0, 2, 0.0, 0.0, false);
 
     /** The Tempest's: measured in Issue #337's calibration, each the smallest value that cleared its fault. */
-    public static final ScaleTuning TEMPEST = new ScaleTuning(10.0, 13.0, 6, 19.0, true);
+    public static final ScaleTuning TEMPEST = new ScaleTuning(10.0, 13.0, 6, 19.0, 4.0, true);
 
     /** Checks the floors are usable. */
     public ScaleTuning {
-        if (minNacelleRadius < 0 || minPylonThickness < 0 || minBridgeModuleRadius < 0) {
+        if (minNacelleRadius < 0 || minPylonThickness < 0 || minBridgeModuleRadius < 0 || neckOverlap < 0) {
             throw new IllegalArgumentException("a floor is zero or more");
         }
         if (minFrames < 2) {

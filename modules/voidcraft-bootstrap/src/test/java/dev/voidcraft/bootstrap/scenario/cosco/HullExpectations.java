@@ -54,10 +54,9 @@ record HullExpectations(long blocksLow, long blocksHigh, int minDecks, int tubes
     private static final HullExpectations TEMPEST = new HullExpectations(200_000L, 250_000L, 12, 14, 24, 15, 60, 80, 1_000, 200, 100, 2, 5, FOUR, FOUR, 20_000, 14, 7, 12, 4,
             java.util.Set.of(
                     "secondary hull frame 3 has no stairwell: main engineering fills the frame, and the stairs of the frames either side serve every deck",
-                    "secondary hull frame 4 has no stairwell: the battle bridge stands in its place, and the other frames' stairs serve every deck",
-                    "deck 16 (the keel) has no turbolift pad: beside the keel stair the hull is too shallow to stand one, and the stair serves the deck",
+                    "deck 15 (the keel) has no turbolift pad: beside the keel stair the hull is too shallow to stand one, and the stair serves the deck",
                     "the registry is not painted on the stern: her nacelles stand behind the rim on either side of the airlock, and the rim above it carries her name"),
-            java.util.Set.of(16), false, 25, 10);
+            java.util.Set.of(15), false, 25, 10);
 
     static HullExpectations of(HullProfile profile) {
         return switch (profile) {

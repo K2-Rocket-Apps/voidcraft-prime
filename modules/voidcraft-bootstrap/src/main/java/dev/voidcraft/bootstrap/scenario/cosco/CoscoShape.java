@@ -146,7 +146,7 @@ public final class CoscoShape {
         // underside behind its centre: short, thick, and swept, never a strut.
         double neckTopZ = saucerCz - 0.46 * saucerRadius;
         double neckBottomZ = neckTopZ - 0.06 * l;
-        neck = new Neck(saucer.bottomAt(0.46 * saucerRadius) + 3.0, secondaryCy + 0.45 * secondaryRy,
+        neck = new Neck(saucer.bottomAt(0.46 * saucerRadius) + 3.0 + tuning.neckOverlap(), secondaryCy + 0.45 * secondaryRy,
                 neckTopZ, neckBottomZ, 0.028 * l, 0.036 * l, 0.13 * l, 0.16 * l);
         // Nacelles ride level with the saucer, well outboard, from the stern to beside the saucer's
         // aft edge, their axes mid-deck so their decks are whole.
