@@ -43,12 +43,17 @@ final class LayoutFit {
     private final Set<String> consumedAssignments = new HashSet<>();
     /** Rooms the plan assigned a purpose to that never became rooms: where a purpose had no place to stand. */
     final List<String> unplaced = new ArrayList<>();
+    /** What a compact plan moved or trimmed to keep a required room, each with the reason. */
+    final List<String> adaptations = new ArrayList<>();
+    private final List<SaucerRequest> saucerRequests = new ArrayList<>();
+    private final List<SecondaryRequest> secondaryRequests = new ArrayList<>();
+    private final Map<String, String> unplacedWhy = new HashMap<>();
     private final Map<CoscoLayout.Room, Slot> slotOf = new LinkedHashMap<>();
     final List<Placement> placements = new ArrayList<>();
     final Set<BlockCell> reservedInterior = new HashSet<>();
     private final Map<String, Blueprint> turnedCache = new HashMap<>();
     private final Map<CoscoShape.Region, Integer> roomCounter = new EnumMap<>(CoscoShape.Region.class);
-    private final List<SaucerPlan.Merge> saucerMerges = new ArrayList<>();
+    final List<SaucerPlan.Merge> saucerMerges = new ArrayList<>();
     private BridgeDeck bridgeDeck;
 
     LayoutFit(CoscoLayout layout) {
@@ -211,13 +216,13 @@ final class LayoutFit {
         // Single rooms given a purpose: transporters, shield generators, escape pods.
         if (!pairIn.isEmpty()) {
             for (int sector : new int[] {1, 3, 5, 7}) {
-                assign(CoscoShape.Region.SAUCER, rimHi, slotPlace(pairIn.get(0), sector, 0, 0),
-                        CoscoRooms.Kind.TRANSPORTER_ROOM, "Transporter Room " + (sector + 1) / 2);
+                assignSaucer(rimHi, pairIn.get(0), sector, 0, 0, CoscoRooms.Kind.TRANSPORTER_ROOM,
+                        "Transporter Room " + (sector + 1) / 2);
             }
         }
         for (int sector : new int[] {0, 2, 4, 6}) {
             int band = pairs > 0 ? pairIn.get(pairs - 1) + 2 : rim;
-            assign(CoscoShape.Region.SAUCER, rimLo, slotPlace(band, sector, 1, 0), CoscoRooms.Kind.SHIELD_GENERATOR,
+            assignSaucer(rimLo, band, sector, 1, 0, CoscoRooms.Kind.SHIELD_GENERATOR,
                     "Shield Generator Room " + (sector / 2 + 1));
         }
         for (int sector : new int[] {1, 3, 5, 7}) {
@@ -225,8 +230,7 @@ final class LayoutFit {
                 if ((sector == 1 && half == 0) || (sector == 7 && half == 1)) {
                     continue;
                 }
-                assign(CoscoShape.Region.SAUCER, rimHi, slotPlace(rim, sector, half, 1),
-                        CoscoRooms.Kind.ESCAPE_POD_BAY, null);
+                assignSaucer(rimHi, rim, sector, half, 1, CoscoRooms.Kind.ESCAPE_POD_BAY, null);
             }
         }
         // The observation lounge and the arboretum see out through the rim's full height.
@@ -241,6 +245,16 @@ final class LayoutFit {
         }
     }
 
+    /** Whether a merged room's anchor cell on one deck can be stood on. */
+    private boolean mergeStands(int firstBand, int sector, int half, int floor) {
+        SaucerPlan plan = layout.saucer;
+        SaucerPlan.Band band = plan.bands().get(firstBand);
+        double anchorR = band.type() == SaucerPlan.BandType.ROOMS_OUT ? band.r1() - 1.0 : band.r0() + 1.0;
+        double phi = plan.slotCentre(band, 0);
+        int[] xz = plan.cellAt(SaucerPlan.avenueBearing(sector) + (half == 1 ? phi : -phi), anchorR);
+        return layout.standable(xz[0], floor + 1, xz[1]);
+    }
+
     static String slotPlace(int band, int sector, int half, int slot) {
         return "b" + band + "s" + sector + "h" + half + "i" + slot;
     }
@@ -249,6 +263,22 @@ final class LayoutFit {
             CoscoRooms.Kind kind, String name, boolean windows) {
         if (firstBand < 0) {
             return;
+        }
+        if (layout.shape().tuning().compactPlan()) {
+            // A thinner saucer has no hull under its lowest deck here: the room keeps the decks that stand.
+            List<Integer> standing = new ArrayList<>(floors);
+            while (!standing.isEmpty() && !mergeStands(firstBand, sector, half, standing.get(0))) {
+                standing.remove(0);
+            }
+            if (standing.size() != floors.size()) {
+                if (standing.isEmpty()) {
+                    layout.notes.add(name + " has no deck the hull can hold at its place in the saucer");
+                    return;
+                }
+                adaptations.add(name + " has " + standing.size() + " of its " + floors.size()
+                        + " decks: the saucer's hull is too thin for the lowest");
+                floors = standing;
+            }
         }
         SaucerPlan.Merge merge = new SaucerPlan.Merge(List.copyOf(floors), firstBand, lastBand, sector, half);
         layout.saucer.merge(merge);
@@ -388,7 +418,124 @@ final class LayoutFit {
     }
 
     private void assignSecondary(int zone, int floor, int index, int column, CoscoRooms.Kind kind, String name) {
-        assign(CoscoShape.Region.SECONDARY, floor, "z" + zone + "i" + index + "c" + column, kind, name);
+        assign(CoscoShape.Region.SECONDARY, floor, secondaryPlace(zone, index, column), kind, name);
+        secondaryRequests.add(new SecondaryRequest(floor, zone, index, column, kind, name));
+    }
+
+    private void assignSaucer(int floor, int band, int sector, int half, int slot, CoscoRooms.Kind kind,
+            String name) {
+        assign(CoscoShape.Region.SAUCER, floor, slotPlace(band, sector, half, slot), kind, name);
+        saucerRequests.add(new SaucerRequest(floor, band, sector, half, slot, kind, name));
+    }
+
+    /** A saucer room given a purpose, where the plan wanted it. */
+    private record SaucerRequest(int floor, int band, int sector, int half, int slot, CoscoRooms.Kind kind,
+            String name) {
+    }
+
+    /** A secondary hull room given a purpose, where the plan wanted it. */
+    private record SecondaryRequest(int floor, int zone, int index, int column, CoscoRooms.Kind kind, String name) {
+    }
+
+    /**
+     * Gives a room its purpose somewhere it can be built when the place the plan named cannot hold one.
+     * Only a compact plan does it: on the Cosco the assignments are exactly where they always were. The
+     * room moves to the nearest free site of its own kind of space, and the move is recorded.
+     */
+    private void relocateAssignments() {
+        SaucerPlan sPlan = layout.saucer;
+        for (SaucerRequest request : saucerRequests) {
+            SaucerPlan.Band band = sPlan.bands().get(request.band());
+            if (saucerSiteFree(request, band, request.sector(), request.half(), request.slot())) {
+                continue;
+            }
+            String why = sPlan.mergeAt(request.floor(), band.index(), request.sector(), request.half()) != null
+                    ? "a merged room stands there"
+                    : saucerSite(band, request.floor(), request.sector(), request.half(), request.slot(), null).why();
+            String old = slotPlace(request.band(), request.sector(), request.half(), request.slot());
+            int[][] tries = {{0, 1}, {1, 0}, {-1, 0}, {1, 1}, {-1, 1}, {2, 0}, {-2, 0}};
+            for (int[] t : tries) {
+                int sector = Math.floorMod(request.sector() + t[0], SaucerPlan.SECTORS);
+                int half = t[1] == 1 ? 1 - request.half() : request.half();
+                if (saucerSiteFree(request, band, sector, half, request.slot())) {
+                    move(CoscoShape.Region.SAUCER, request.floor(), old,
+                            slotPlace(request.band(), sector, half, request.slot()), request.kind(), request.name(),
+                            why);
+                    break;
+                }
+            }
+        }
+        SecondaryPlan plan = layout.secondary;
+        for (SecondaryRequest request : secondaryRequests) {
+            if (secondarySiteFree(request.floor(), request.zone(), request.index(), request.column(),
+                    request.zone(), request.index(), request.column())) {
+                continue;
+            }
+            String old = secondaryPlace(request.zone(), request.index(), request.column());
+            String why = secondarySite(request.floor(), request.zone(), request.index(), request.column()).why();
+            boolean moved = false;
+            for (int dz = 0; dz < plan.zoneCount() && !moved; dz++) {
+                for (int sign = -1; sign <= 1 && !moved; sign += 2) {
+                    int zone = request.zone() + sign * dz;
+                    if (zone < 0 || zone >= plan.zoneCount() || dz == 0 && sign == 1) {
+                        continue;
+                    }
+                    for (int di = 0; di < plan.roomsIn(zone) && !moved; di++) {
+                        for (int is = -1; is <= 1 && !moved; is += 2) {
+                            int index = request.index() + is * di;
+                            if (index < 0 || index >= plan.roomsIn(zone) || di == 0 && is == 1) {
+                                continue;
+                            }
+                            // The same column, its twin across the spine, then the inner pair of the hull that is too
+                            // narrow for outer rooms at all.
+                            int[] columns = {request.column(), request.column() ^ 1, request.column() & 1,
+                                (request.column() & 1) ^ 1};
+                            for (int column : columns) {
+                                if (moved) {
+                                    break;
+                                }
+                                if (secondarySiteFree(request.floor(), zone, index, column, request.zone(),
+                                        request.index(), request.column())) {
+                                    move(CoscoShape.Region.SECONDARY, request.floor(), old,
+                                            secondaryPlace(zone, index, column), request.kind(), request.name(), why);
+                                    moved = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private boolean saucerSiteFree(SaucerRequest request, SaucerPlan.Band band, int sector, int half, int slot) {
+        boolean original = sector == request.sector() && half == request.half() && slot == request.slot();
+        String key = key(CoscoShape.Region.SAUCER, request.floor(), slotPlace(request.band(), sector, half, slot));
+        if (!original && assigned.containsKey(key)
+                || layout.saucer.mergeAt(request.floor(), band.index(), sector, half) != null) {
+            return false;
+        }
+        return saucerSite(band, request.floor(), sector, half, slot, null).why() == null;
+    }
+
+    private boolean secondarySiteFree(int floor, int zone, int index, int column, int zone0, int index0,
+            int column0) {
+        boolean original = zone == zone0 && index == index0 && column == column0;
+        String key = key(CoscoShape.Region.SECONDARY, floor, secondaryPlace(zone, index, column));
+        if (!original && assigned.containsKey(key)) {
+            return false;
+        }
+        return secondarySite(floor, zone, index, column).why() == null;
+    }
+
+    private void move(CoscoShape.Region region, int floor, String from, String to, CoscoRooms.Kind kind,
+            String name, String why) {
+        String oldKey = key(region, floor, from);
+        assigned.remove(oldKey);
+        names.remove(oldKey);
+        assign(region, floor, to, kind, name);
+        adaptations.add((name == null ? kind.title() : name) + " moved from " + region + " " + from + " to " + to
+                + ": " + why);
     }
 
     static BlockRegion grow(BlockRegion box, int by, int vertical) {
@@ -798,6 +945,9 @@ final class LayoutFit {
 
     void registerRooms() {
         mergeUnderSlopes();
+        if (layout.shape().tuning().compactPlan()) {
+            relocateAssignments();
+        }
         registerSaucer();
         registerSecondary();
         registerNeck();
@@ -806,10 +956,17 @@ final class LayoutFit {
         for (Map.Entry<String, CoscoRooms.Kind> entry : assigned.entrySet()) {
             if (!consumedAssignments.contains(entry.getKey())) {
                 unplaced.add((names.getOrDefault(entry.getKey(), entry.getValue().title())) + " [" + entry.getKey()
-                        + "]");
+                        + "]: " + unplacedWhy.getOrDefault(entry.getKey(), "the plan has no room there"));
             }
         }
         java.util.Collections.sort(unplaced);
+    }
+
+    /** Remembers why an assigned room found no site, so the account of what is missing can say so. */
+    private void noteUnplaced(String key, String why) {
+        if (assigned.containsKey(key)) {
+            unplacedWhy.putIfAbsent(key, why);
+        }
     }
 
     private boolean clear(BlockCell anchor) {
@@ -888,16 +1045,12 @@ final class LayoutFit {
     private void registerSaucer() {
         SaucerPlan plan = layout.saucer;
         CoscoShape shape = layout.shape();
-        SaucerPlan.Where w = new SaucerPlan.Where();
         Set<SaucerPlan.Merge> seenMerges = new HashSet<>();
         for (int floor = shape.keelDeckFloor(); floor <= shape.crownDeckFloor(); floor += CoscoSpec.DECK_PITCH) {
             for (SaucerPlan.Band band : plan.bands()) {
                 if (!band.type().rooms()) {
                     continue;
                 }
-                SaucerPlan.Band doorWall = plan.doorWallOf(band);
-                boolean outward = band.type() == SaucerPlan.BandType.ROOMS_OUT;
-                double anchorR = outward ? band.r1() - 1.0 : band.r0() + 1.0;
                 for (int sector = 0; sector < SaucerPlan.SECTORS; sector++) {
                     for (int half = 0; half <= 1; half++) {
                         SaucerPlan.Merge merge = plan.mergeAt(floor, band.index(), sector, half);
@@ -909,57 +1062,83 @@ final class LayoutFit {
                                     continue;
                                 }
                             }
-                            double phi = plan.slotCentre(band, slot);
-                            double bearing = SaucerPlan.avenueBearing(sector) + (half == 1 ? phi : -phi);
-                            int[] xz = plan.cellAt(bearing, anchorR);
-                            BlockCell anchor = new BlockCell(xz[0], floor + 1, xz[1]);
-                            plan.locate(anchor.x(), anchor.y(), anchor.z(), w);
-                            if (w.kind != SaucerPlan.Kind.ROOM || w.sector != sector || w.half != half) {
+                            SaucerSite site = saucerSite(band, floor, sector, half, slot, merge);
+                            if (site.why() != null) {
+                                noteUnplaced(key(CoscoShape.Region.SAUCER, floor, site.place()), site.why());
                                 continue;
                             }
-                            int[] door = plan.cellAt(bearing, doorWall.mid());
-                            int[] outside = plan.cellAt(bearing, outward ? doorWall.r1() + 1.0 : doorWall.r0() - 1.0);
-                            if (!clear(anchor) || !layout.standable(door[0], floor + 1, door[1])
-                                    || !layout.standable(outside[0], floor + 1, outside[1])
-                                    || !ringWalkable(plan, doorWall.index() + (outward ? 1 : -1), floor, bearing,
-                                            sector)) {
-                                continue;
-                            }
-                            if (shape.regionOf(anchor.x(), anchor.y(), anchor.z()) != CoscoShape.Region.SAUCER) {
-                                continue;
-                            }
-                            BlockFacing doorward = axisToward(-Math.sin(bearing) * (outward ? -1 : 1),
-                                    -Math.cos(bearing) * (outward ? -1 : 1));
-                            String place = merge != null ? "m" + slotPlace(band.index(), sector, half, 0)
-                                    : slotPlace(band.index(), sector, half, slot);
-                            final SaucerPlan.Merge m = merge;
-                            final int f = floor;
-                            final int b = band.index();
-                            final int s = sector;
-                            final int h = half;
-                            final int sl = slot;
-                            Predicate<BlockCell> member = cell -> {
-                                SaucerPlan.Where here = new SaucerPlan.Where();
-                                plan.locate(cell.x(), cell.y(), cell.z(), here);
-                                if (here.kind != SaucerPlan.Kind.ROOM || here.sector != s || here.half != h
-                                        || CoscoSpec.floorOf(cell.y()) != f) {
-                                    return false;
-                                }
-                                if (m != null) {
-                                    return plan.mergeAt(f, here.band, s, h) == m;
-                                }
-                                return here.band == b && here.slot == sl;
-                            };
-                            Slot found = new Slot(CoscoShape.Region.SAUCER, floor, anchor, doorward, member, place);
                             if (merge != null) {
                                 seenMerges.add(merge);
                             }
-                            registerSlot(found, band);
+                            registerSlot(site.slot(), band);
                         }
                     }
                 }
             }
         }
+    }
+
+    /**
+     * Where a saucer room stands, or why it has no place.
+     *
+     * @param slot the room, or null with a reason
+     * @param place the room's name in the plan
+     * @param why why the room is not placed, or null when it is
+     */
+    private record SaucerSite(Slot slot, String place, String why) {
+    }
+
+    private SaucerSite saucerSite(SaucerPlan.Band band, int floor, int sector, int half, int slot,
+            SaucerPlan.Merge merge) {
+        SaucerPlan plan = layout.saucer;
+        CoscoShape shape = layout.shape();
+        SaucerPlan.Where w = new SaucerPlan.Where();
+        SaucerPlan.Band doorWall = plan.doorWallOf(band);
+        boolean outward = band.type() == SaucerPlan.BandType.ROOMS_OUT;
+        double anchorR = outward ? band.r1() - 1.0 : band.r0() + 1.0;
+        String place = merge != null ? "m" + slotPlace(band.index(), sector, half, 0)
+                : slotPlace(band.index(), sector, half, slot);
+        double phi = plan.slotCentre(band, slot);
+        double bearing = SaucerPlan.avenueBearing(sector) + (half == 1 ? phi : -phi);
+        int[] xz = plan.cellAt(bearing, anchorR);
+        BlockCell anchor = new BlockCell(xz[0], floor + 1, xz[1]);
+        plan.locate(anchor.x(), anchor.y(), anchor.z(), w);
+        if (w.kind != SaucerPlan.Kind.ROOM || w.sector != sector || w.half != half) {
+            return new SaucerSite(null, place, "the plan has no room there");
+        }
+        int[] door = plan.cellAt(bearing, doorWall.mid());
+        int[] outside = plan.cellAt(bearing, outward ? doorWall.r1() + 1.0 : doorWall.r0() - 1.0);
+        String why = !clear(anchor) ? "its anchor " + anchor + " is kept out or cannot be stood on"
+                : !layout.standable(door[0], floor + 1, door[1]) ? "its door cell cannot be stood on"
+                : !layout.standable(outside[0], floor + 1, outside[1]) ? "the cell outside its door cannot be stood on"
+                : !ringWalkable(plan, doorWall.index() + (outward ? 1 : -1), floor, bearing, sector)
+                ? "the corridor outside its door does not reach the core"
+                : shape.regionOf(anchor.x(), anchor.y(), anchor.z()) != CoscoShape.Region.SAUCER
+                ? "its anchor " + anchor + " lies outside the saucer's hull" : null;
+        if (why != null) {
+            return new SaucerSite(null, place, why);
+        }
+        BlockFacing doorward = axisToward(-Math.sin(bearing) * (outward ? -1 : 1),
+                -Math.cos(bearing) * (outward ? -1 : 1));
+        final SaucerPlan.Merge m = merge;
+        final int f = floor;
+        final int b = band.index();
+        final int s = sector;
+        final int h = half;
+        final int sl = slot;
+        Predicate<BlockCell> member = cell -> {
+            SaucerPlan.Where here = new SaucerPlan.Where();
+            plan.locate(cell.x(), cell.y(), cell.z(), here);
+            if (here.kind != SaucerPlan.Kind.ROOM || here.sector != s || here.half != h
+                    || CoscoSpec.floorOf(cell.y()) != f) {
+                return false;
+            }
+            if (m != null) {
+                return plan.mergeAt(f, here.band, s, h) == m;
+            }
+            return here.band == b && here.slot == sl;
+        };
+        return new SaucerSite(new Slot(CoscoShape.Region.SAUCER, floor, anchor, doorward, member, place), place, null);
     }
 
     /**
@@ -1112,64 +1291,90 @@ final class LayoutFit {
     private void registerSecondary() {
         fitDoorsToHull();
         SecondaryPlan plan = layout.secondary;
-        SecondaryPlan.Where w = new SecondaryPlan.Where();
         for (int floor = CoscoSpec.FLOOR_PHASE; floor <= 100; floor += CoscoSpec.DECK_PITCH) {
             for (int zone = 0; zone < plan.zoneCount(); zone++) {
                 for (int index = 0; index < plan.roomsIn(zone); index++) {
-                    int[] span = plan.roomSpan(zone, index);
-                    int mid = (span[0] + span[1]) / 2;
                     for (int column = 0; column < 4; column++) {
-                        boolean port = (column & 1) == 1;
-                        boolean outer = column >= 2;
-                        int x = outer ? (port ? SecondaryPlan.SIDE_OUTER + 2 : -SecondaryPlan.SIDE_OUTER - 3)
-                                : (port ? SecondaryPlan.SPINE_HI + 2 : SecondaryPlan.SPINE_LO - 2);
-                        BlockCell anchor = new BlockCell(x, floor + 1, mid);
-                        if (layout.shape().regionOf(x, floor + 1, mid) != CoscoShape.Region.SECONDARY) {
+                        SecondarySite site = secondarySite(floor, zone, index, column);
+                        if (site.why() != null) {
+                            noteUnplaced(key(CoscoShape.Region.SECONDARY, floor, secondaryPlace(zone, index, column)),
+                                    site.why());
                             continue;
                         }
-                        plan.locate(anchor.x(), anchor.y(), anchor.z(), w);
-                        if (w.kind != SecondaryPlan.Kind.ROOM || w.column != column || w.roomIndex != index) {
-                            continue;
-                        }
-                        int doorX = port ? x - 1 : x + 1;
-                        int corridorX = port ? x - 2 : x + 2;
-                        int doorZ = plan.doorRowOf(zone, index, floor);
-                        final int f = floor;
-                        final int z0 = zone;
-                        final int i0 = index;
-                        final int c0 = column;
-                        Predicate<BlockCell> member = cell -> {
-                            if (CoscoSpec.floorOf(cell.y()) != f
-                                    || layout.shape().planRegionOf(cell.x(), cell.y(), cell.z())
-                                            != CoscoShape.Region.SECONDARY) {
-                                return false;
-                            }
-                            SecondaryPlan.Where here = new SecondaryPlan.Where();
-                            plan.locate(cell.x(), cell.y(), cell.z(), here);
-                            return here.kind == SecondaryPlan.Kind.ROOM && here.zone == z0 && here.roomIndex == i0
-                                    && here.column == c0;
-                        };
-                        BlockCell at = clear(anchor) ? anchor : besideStair(anchor, member);
-                        BlockCell byDoor = new BlockCell(x, floor + 1, doorZ);
-                        if (at == null && member.test(byDoor) && clear(byDoor)) {
-                            // The room's middle is in the hull's curve: anchor it by its doorway.
-                            at = byDoor;
-                        }
-                        if (at == null) {
-                            continue;
-                        }
-                        boolean throughStair = at != anchor && at != byDoor;
-                        if (!throughStair && (!layout.standable(doorX, floor + 1, doorZ)
-                                || !layout.standable(corridorX, floor + 1, doorZ))) {
-                            continue;
-                        }
-                        BlockFacing doorward = port ? BlockFacing.WEST : BlockFacing.EAST;
-                        registerSlot(new Slot(CoscoShape.Region.SECONDARY, floor, at, doorward, member,
-                                "z" + zone + "i" + index + "c" + column), null);
+                        registerSlot(site.slot(), null);
                     }
                 }
             }
         }
+    }
+
+    private static String secondaryPlace(int zone, int index, int column) {
+        return "z" + zone + "i" + index + "c" + column;
+    }
+
+    /**
+     * Where a secondary hull room stands, or why it has no place.
+     *
+     * @param slot the room, or null with a reason
+     * @param why why the room is not placed, or null when it is
+     */
+    private record SecondarySite(Slot slot, String why) {
+    }
+
+    private SecondarySite secondarySite(int floor, int zone, int index, int column) {
+        SecondaryPlan plan = layout.secondary;
+        SecondaryPlan.Where w = new SecondaryPlan.Where();
+        if (zone < 0 || zone >= plan.zoneCount() || index < 0 || index >= plan.roomsIn(zone)) {
+            return new SecondarySite(null, "frame " + (zone + 1) + " has no room " + index);
+        }
+        int[] span = plan.roomSpan(zone, index);
+        int mid = (span[0] + span[1]) / 2;
+        boolean port = (column & 1) == 1;
+        boolean outer = column >= 2;
+        int x = outer ? (port ? SecondaryPlan.SIDE_OUTER + 2 : -SecondaryPlan.SIDE_OUTER - 3)
+                : (port ? SecondaryPlan.SPINE_HI + 2 : SecondaryPlan.SPINE_LO - 2);
+        BlockCell anchor = new BlockCell(x, floor + 1, mid);
+        if (layout.shape().regionOf(x, floor + 1, mid) != CoscoShape.Region.SECONDARY) {
+            return new SecondarySite(null, "its anchor " + anchor + " lies outside the secondary hull");
+        }
+        plan.locate(anchor.x(), anchor.y(), anchor.z(), w);
+        if (w.kind != SecondaryPlan.Kind.ROOM || w.column != column || w.roomIndex != index) {
+            return new SecondarySite(null, "its anchor " + anchor + " is not inside that room of the plan");
+        }
+        int doorX = port ? x - 1 : x + 1;
+        int corridorX = port ? x - 2 : x + 2;
+        int doorZ = plan.doorRowOf(zone, index, floor);
+        final int f = floor;
+        final int z0 = zone;
+        final int i0 = index;
+        final int c0 = column;
+        Predicate<BlockCell> member = cell -> {
+            if (CoscoSpec.floorOf(cell.y()) != f
+                    || layout.shape().planRegionOf(cell.x(), cell.y(), cell.z()) != CoscoShape.Region.SECONDARY) {
+                return false;
+            }
+            SecondaryPlan.Where here = new SecondaryPlan.Where();
+            plan.locate(cell.x(), cell.y(), cell.z(), here);
+            return here.kind == SecondaryPlan.Kind.ROOM && here.zone == z0 && here.roomIndex == i0
+                    && here.column == c0;
+        };
+        BlockCell at = clear(anchor) ? anchor : besideStair(anchor, member);
+        BlockCell byDoor = new BlockCell(x, floor + 1, doorZ);
+        if (at == null && member.test(byDoor) && clear(byDoor)) {
+            // The room's middle is in the hull's curve: anchor it by its doorway.
+            at = byDoor;
+        }
+        if (at == null) {
+            return new SecondarySite(null, "its anchor " + anchor + " and its doorway cannot be stood on");
+        }
+        boolean throughStair = at != anchor && at != byDoor;
+        if (!throughStair && (!layout.standable(doorX, floor + 1, doorZ)
+                || !layout.standable(corridorX, floor + 1, doorZ))) {
+            return new SecondarySite(null, "its doorway or the corridor beyond it cannot be stood on");
+        }
+        BlockFacing doorward = port ? BlockFacing.WEST : BlockFacing.EAST;
+        return new SecondarySite(new Slot(CoscoShape.Region.SECONDARY, floor, at, doorward, member,
+                secondaryPlace(zone, index, column)), null);
     }
 
     private void registerNeck() {

@@ -213,6 +213,7 @@ class TempestSpikeTest {
             System.out.println("REFUSALS L=" + length + " " + f[1] + " total=" + hull.layout().refusals().size()
                     + " byLabel=" + refused);
             System.out.println("UNPLACED L=" + length + " " + f[1] + " " + hull.layout().unplacedRooms());
+            System.out.println("ADAPTED L=" + length + " " + f[1] + " " + hull.layout().adaptations());
             System.out.println("REFUSALS first: " + hull.layout().refusals().stream().limit(6).toList());
             System.out.println("DUPES L=" + length + " " + f[1] + " reservations=" + hull.layout().reservations().size()
                     + " cellsWithDuplicates=" + cells);
@@ -444,6 +445,82 @@ class TempestSpikeTest {
         for (BoxRoom room : hull.layout().boxRooms) {
             System.out.println("BOX " + room.name() + " x " + room.x0() + ".." + room.x1() + " z " + room.z0() + ".."
                     + room.z1() + " floors " + room.lowFloor() + ".." + room.highFloor());
+        }
+    }
+
+    /** For a column (x,z): which heights are inside, interior, standable and kept out. */
+    @Test
+    void column() {
+        String spec = env("SPIKE_COLUMN", "");
+        if (spec.isEmpty()) {
+            return;
+        }
+        String[] parts = spec.split(":");
+        HullProfile profile = HullProfile.valueOf(parts[0]);
+        int x = Integer.parseInt(parts[1]);
+        int z = Integer.parseInt(parts[2]);
+        CoscoHull hull = new CoscoHull(profile);
+        CoscoLayout layout = hull.layout();
+        StringBuilder b = new StringBuilder("COLUMN " + spec + " floors=[");
+        for (int y = 0; y <= 140; y++) {
+            boolean in = layout.shape().inside(x, y, z);
+            if (!in) {
+                continue;
+            }
+            b.append(y).append(layout.interiorAt(x, y, z) ? "I" : "i").append(layout.keptOut(x, y, z) ? "K" : "")
+                    .append(layout.standable(x, y, z) ? "S" : "").append(' ');
+        }
+        System.out.println(b.append(']'));
+    }
+
+    /** The saucer's bands and merges, per profile. */
+    @Test
+    void saucerBands() {
+        for (String name : env("SPIKE_BANDS", "TEMPEST,COSCO").split(",")) {
+            HullProfile profile = HullProfile.valueOf(name);
+            CoscoHull hull = new CoscoHull(profile);
+            SaucerPlan plan = hull.layout().saucer;
+            CoscoShape shape = hull.layout().shape();
+            System.out.println("BANDS " + name + " keel=" + shape.keelDeckFloor() + " rim=" + shape.rimDeckFloor()
+                    + " crown=" + shape.crownDeckFloor() + " zoneRadius=" + plan.zoneRadius());
+            for (SaucerPlan.Band band : plan.bands()) {
+                System.out.println("BANDS   " + band.index() + " " + band.type() + " r " + band.r0() + ".." + band.r1()
+                        + " slots=" + band.slots());
+            }
+            for (SaucerPlan.Merge merge : hull.layout().fit.saucerMerges) {
+                System.out.println("BANDS   merge floors=" + merge.floors() + " bands " + merge.firstBand() + ".."
+                        + merge.lastBand() + " sector " + merge.sector() + " half " + merge.half());
+            }
+        }
+    }
+
+    /** The secondary hull's half width at a deck, along z, against the plan's columns. */
+    @Test
+    void secondaryWidth() {
+        for (String name : env("SPIKE_WIDTH", "TEMPEST,COSCO").split(",")) {
+            HullProfile profile = HullProfile.valueOf(name);
+            CoscoHull hull = new CoscoHull(profile);
+            CoscoLayout layout = hull.layout();
+            SecondaryPlan plan = layout.secondary;
+            int equator = CoscoSpec.nearestFloor(layout.shape().secondary().cy() - 2.5);
+            StringBuilder b = new StringBuilder("WIDTH " + name + " equator=" + equator + " SIDE_OUTER="
+                    + SecondaryPlan.SIDE_OUTER + " zones=" + plan.zoneCount());
+            for (int z = -80; z <= 260; z += 10) {
+                int w = -1;
+                for (int x = 0; x < 80; x++) {
+                    if (layout.shape().regionOf(x, equator + 1, z) == CoscoShape.Region.SECONDARY) {
+                        w = x;
+                    }
+                }
+                if (w >= 0) {
+                    b.append(" z").append(z).append(':').append(w);
+                }
+            }
+            System.out.println(b);
+            for (int zone = 0; zone < plan.zoneCount(); zone++) {
+                System.out.println("WIDTH   zone " + zone + " rooms=" + plan.roomsIn(zone) + " rows="
+                        + java.util.Arrays.toString(plan.roomRows(zone)));
+            }
         }
     }
 }

@@ -1034,6 +1034,17 @@ public final class CoscoLayout {
     }
 
     /**
+     * What a compact plan moved or trimmed to keep a room it was asked for: a shield generator room on the
+     * other half of its sector where a merged room stands, a computer core with the decks the hull can hold.
+     * Each entry names the room, where it went and why. The Cosco's list is empty.
+     *
+     * @return those adaptations
+     */
+    public List<String> adaptations() {
+        return Collections.unmodifiableList(fit.adaptations);
+    }
+
+    /**
      * The exterior sites the plan wanted and refused, each named with the reason: where a phaser ring, a
      * point-defence row or a sensor fell on skin that would not take it. A refusal is not itself a fault (a
      * ring of sixteen may seat fifteen); it is the account of what a count is short by.
