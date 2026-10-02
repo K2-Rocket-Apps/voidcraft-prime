@@ -230,7 +230,7 @@ final class LayoutExterior {
             BlockCell a = anchor.offset(out.stepX() * shift, 0, out.stepZ() * shift);
             int zone = layout.zoneOf(a.x() - 4 * out.stepX(), a.y() + 1, a.z() - 4 * out.stepZ());
             why.append(why.length() == 0 ? "" : "; ").append(shift).append(": ")
-                    .append(flatness(new AirlockModule("probe", a, out, along, zone)));
+                    .append(flatness(new AirlockModule("probe", a, out, along, zone), false));
         }
         return why.toString();
     }
@@ -241,12 +241,16 @@ final class LayoutExterior {
      * shorter hull, whose skin curves more sharply under a lock's face.
      */
     private AirlockModule tryFitted(String name, BlockCell anchor, BlockFacing out, BlockFacing along) {
-        for (int shift : AIRLOCK_NUDGES) {
-            BlockCell a = anchor.offset(out.stepX() * shift, 0, out.stepZ() * shift);
-            int zone = layout.zoneOf(a.x() - 4 * out.stepX(), a.y() + 1, a.z() - 4 * out.stepZ());
-            AirlockModule lock = new AirlockModule(name, a, out, along, zone);
-            if (flat(lock)) {
-                return lock;
+        // A lock with nothing in front of its face first, at the nearest nudge that has it; only when no nudge does,
+        // one with a skin one block thick in front, which the lock's own blocks overpaint.
+        for (boolean strict : new boolean[] {true, false}) {
+            for (int shift : AIRLOCK_NUDGES) {
+                BlockCell a = anchor.offset(out.stepX() * shift, 0, out.stepZ() * shift);
+                int zone = layout.zoneOf(a.x() - 4 * out.stepX(), a.y() + 1, a.z() - 4 * out.stepZ());
+                AirlockModule lock = new AirlockModule(name, a, out, along, zone);
+                if (flat(lock, strict)) {
+                    return lock;
+                }
             }
         }
         return null;
@@ -275,12 +279,17 @@ final class LayoutExterior {
     /** How far in or out an airlock is nudged from its skin cell, nearest first. */
     private static final int[] AIRLOCK_NUDGES = {0, -1, 1, -2, 2, -3, 3};
 
-    private boolean flat(AirlockModule lock) {
-        return flatness(lock) == null;
+    private boolean flat(AirlockModule lock, boolean strict) {
+        return flatness(lock, strict) == null;
     }
 
-    /** What stops an airlock standing at its anchor, or null when its face is flat and its pad and threshold clear. */
-    private String flatness(AirlockModule lock) {
+    /**
+     * What stops an airlock standing at its anchor, or null when its face is flat and its pad and threshold clear.
+     *
+     * @param lock the lock
+     * @param strict whether any hull in front of the face stops it, rather than hull two blocks thick
+     */
+    private String flatness(AirlockModule lock, boolean strict) {
         for (int v = -1; v <= 2; v++) {
             for (int w = 1; w <= 3; w++) {
                 BlockCell face = lock.at(0, v, w);
@@ -291,7 +300,7 @@ final class LayoutExterior {
                 // A lip one block thick (the impulse deck overshoots the saucer's rim by 0.4, which rounds to a
                 // block on some lengths) is overpainted by the lock's own blocks; anything thicker is hull.
                 BlockCell past = lock.at(2, v, w);
-                if (inside(beyond.x(), beyond.y(), beyond.z()) && inside(past.x(), past.y(), past.z())) {
+                if (inside(beyond.x(), beyond.y(), beyond.z()) && (strict || inside(past.x(), past.y(), past.z()))) {
                     return "cell " + beyond + " behind the face is still hull";
                 }
             }
@@ -1376,7 +1385,8 @@ final class LayoutExterior {
                     lockTop = Math.max(lockTop, lock.box().max().y());
                 }
             }
-            int nameTop = lockTop + HullLettering.height(1) + 1;
+            // Two rows clear of the lock, above the pylons that stand behind the rim at the name's two ends.
+            int nameTop = lockTop + HullLettering.height(1) + 3;
             layout.decals.add(centred(name, 1, HullLettering.Face.STERN, CoscoShape.Region.SAUCER, 0, nameTop));
             layout.notes.add("the registry is not painted on the stern: her nacelles stand behind the rim on either "
                     + "side of the airlock, and the rim above it carries her name");

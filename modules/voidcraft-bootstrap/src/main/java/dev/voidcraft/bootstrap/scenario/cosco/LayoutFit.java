@@ -2260,6 +2260,7 @@ final class LayoutFit {
             bank(name, pads);
         }
         // The keel: a short bank beside the keel stair, down to the keel deck the hull's banks cannot reach.
+        int keelDeckFloor = Integer.MIN_VALUE;
         for (Stairwell well : layout.stairwells) {
             if (!well.name().equals("Keel stair")) {
                 continue;
@@ -2280,9 +2281,8 @@ final class LayoutFit {
             for (int floor = well.highFloor(); floor >= well.lowFloor(); floor -= CoscoSpec.DECK_PITCH) {
                 pads(pads, "Keel", floor, new int[][] {{SecondaryPlan.SPINE_HI, padZ}, {SecondaryPlan.SPINE_LO, padZ}});
             }
-            if (layout.shape().tuning().compactPlan() && pads.stream().noneMatch(r -> r.cell().y() == well.lowFloor())) {
-                layout.notes.add("deck " + layout.deckNumber(well.lowFloor()) + " (the keel) has no turbolift pad: "
-                        + "beside the keel stair the hull is too shallow to stand one, and the stair serves the deck");
+            if (pads.stream().noneMatch(r -> r.cell().y() == well.lowFloor())) {
+                keelDeckFloor = well.lowFloor();
             }
             bank("Keel", pads);
         }
@@ -2304,6 +2304,15 @@ final class LayoutFit {
                 r.cell().z()) == CoscoShape.Region.NECK).toList());
         bank("Neck aft", neckAft.stream().filter(r -> layout.shape().regionOf(r.cell().x(), r.cell().y() + 1,
                 r.cell().z()) == CoscoShape.Region.NECK).toList());
+        if (layout.shape().tuning().compactPlan()) {
+            uncoveredDecks();
+            int keelFloor = keelDeckFloor;
+            if (keelFloor != Integer.MIN_VALUE && layout.liftBanks.stream()
+                    .noneMatch(bank -> bank.pads().stream().anyMatch(pad -> pad.cell().y() == keelFloor))) {
+                layout.notes.add("deck " + layout.deckNumber(keelFloor) + " (the keel) has no turbolift pad: "
+                        + "beside the keel stair the hull is too shallow to stand one, and the stair serves the deck");
+            }
+        }
         // Each nacelle: a bank in its aft and forward zones' cross corridors.
         for (NacellePlan plan2 : List.of(layout.portNacelle, layout.starboardNacelle)) {
             String side = plan2.mirrored() ? "Starboard nacelle" : "Port nacelle";
@@ -2319,6 +2328,66 @@ final class LayoutFit {
                 bank(side + (zone == 0 ? " aft" : " forward"), pads);
             }
         }
+    }
+
+    /**
+     * A short secondary hull's top deck lies under the armour belts round the hall, where the cross corridors' pads
+     * have no head room: a bank of its own stands wherever the hull gives a pair of pads on that deck and one beside
+     * it, along the keel's spine, so no deck of the hull is left without a turbolift.
+     */
+    private void uncoveredDecks() {
+        Set<Integer> covered = new HashSet<>();
+        for (CoscoLayout.LiftBank bank : layout.liftBanks) {
+            bank.pads().forEach(pad -> covered.add(pad.cell().y()));
+        }
+        SecondaryPlan plan = layout.secondary;
+        int low = plan.stern();
+        int high = (int) Math.ceil(layout.shape().secondary().cz() + layout.shape().secondary().rz());
+        for (int floor = CoscoSpec.FLOOR_PHASE; floor <= 97; floor += CoscoSpec.DECK_PITCH) {
+            if (covered.contains(floor) || layout.deckNumber(floor) < 1) {
+                continue;
+            }
+            boolean hasSecondaryAir = false;
+            for (int z = low; z <= high && !hasSecondaryAir; z++) {
+                hasSecondaryAir = padClear(SecondaryPlan.SPINE_HI + 2, floor, z);
+            }
+            if (!hasSecondaryAir) {
+                continue;
+            }
+            for (int z = low; z <= high; z++) {
+                for (int partner : new int[] {floor - CoscoSpec.DECK_PITCH, floor + CoscoSpec.DECK_PITCH}) {
+                    if (padClear(SecondaryPlan.SPINE_HI + 2, floor, z) && padClear(SecondaryPlan.SPINE_LO - 2, floor, z)
+                            && padClear(SecondaryPlan.SPINE_HI + 2, partner, z)
+                            && padClear(SecondaryPlan.SPINE_LO - 2, partner, z)) {
+                        List<CoscoLayout.Reservation> pads = new ArrayList<>();
+                        if (bandNear(SecondaryPlan.SPINE_HI + 2, floor, z) || bandNear(SecondaryPlan.SPINE_LO - 2, floor, z)) {
+                            continue;
+                        }
+                        for (int f : new int[] {Math.max(floor, partner), Math.min(floor, partner)}) {
+                            pads(pads, "Secondary hull amidships", f, new int[][] {{SecondaryPlan.SPINE_HI + 2, z},
+                                {SecondaryPlan.SPINE_LO - 2, z}});
+                        }
+                        bank("Secondary hull amidships", pads);
+                        covered.add(floor);
+                        covered.add(partner);
+                        z = high;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    /** Whether a zone bulkhead is within a cell of a pad's column: its pad would stand in a doorway. */
+    private boolean bandNear(int x, int floor, int z) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (layout.onZoneBand(x + dx, floor + 1, z + dz) || layout.passage(x + dx, floor + 1, z + dz)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private boolean padClear(int x, int floor, int z) {

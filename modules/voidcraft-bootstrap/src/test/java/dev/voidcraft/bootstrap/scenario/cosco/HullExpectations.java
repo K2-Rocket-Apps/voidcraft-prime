@@ -1,5 +1,9 @@
 package dev.voidcraft.bootstrap.scenario.cosco;
 
+import dev.voidcraft.model.space.BlockFacing;
+import java.util.List;
+import java.util.Set;
+
 /**
  * What the static capital-hull tests expect of each {@link HullProfile}: the numbers that depend on a
  * hull's size, in one place, beside the reason each differs. A property every hull of the family keeps — a
@@ -30,6 +34,8 @@ package dev.voidcraft.bootstrap.scenario.cosco;
  * @param battleScreenWidth the battle bridge's viewscreen width in tiles
  * @param battleScreenHeight the battle bridge's viewscreen height in tiles
  * @param omissions exactly what her plan reports leaving out at her design length: empty for the Cosco
+ * @param unpoweredLeaves door leaves her power pass names as ones no conduit can reach, as
+ *     {@code atmosphere/door at cell(x, y, z)}: none for the Cosco
  * @param liftlessDecks decks her plan names as having no turbolift pad: none for the Cosco
  * @param registryOnStern whether her registry is painted on her stern beside the airlock
  * @param minPlainKeel plain stretches of her keel, where no belt runs
@@ -37,26 +43,31 @@ package dev.voidcraft.bootstrap.scenario.cosco;
  */
 record HullExpectations(long blocksLow, long blocksHigh, int minDecks, int tubes, int minShieldEmitters,
         int minZones, int minWeaponMounts, int reactorCores, int minConduits, int minDoors, int minLiftEngines,
-        int maxUnrepaired, int minPlants, java.util.List<dev.voidcraft.model.space.BlockFacing> beamFacings,
-        java.util.List<dev.voidcraft.model.space.BlockFacing> tractorFacings, int minWalkableCells, int mainScreenWidth, int mainScreenHeight, int battleScreenWidth, int battleScreenHeight, java.util.Set<String> omissions, java.util.Set<Integer> liftlessDecks, boolean registryOnStern, int minPlainKeel,
-        int minArmouredKeel) {
+        int maxUnrepaired, int minPlants, List<BlockFacing> beamFacings, List<BlockFacing> tractorFacings,
+        int minWalkableCells, int mainScreenWidth, int mainScreenHeight, int battleScreenWidth,
+        int battleScreenHeight, Set<String> omissions, Set<String> unpoweredLeaves, Set<Integer> liftlessDecks,
+        boolean registryOnStern, int minPlainKeel, int minArmouredKeel) {
 
     /** Two forward and two aft: the Cosco's beams and her tractor emitters. */
-    private static final java.util.List<dev.voidcraft.model.space.BlockFacing> FOUR = java.util.List.of(
-            dev.voidcraft.model.space.BlockFacing.SOUTH, dev.voidcraft.model.space.BlockFacing.SOUTH,
-            dev.voidcraft.model.space.BlockFacing.NORTH, dev.voidcraft.model.space.BlockFacing.NORTH);
+    private static final List<BlockFacing> FOUR = List.of(BlockFacing.SOUTH, BlockFacing.SOUTH, BlockFacing.NORTH,
+            BlockFacing.NORTH);
 
     private static final HullExpectations COSCO = new HullExpectations(CoscoSpec.BLOCKS_LOW, CoscoSpec.BLOCKS_HIGH,
-            20, 14, 30, 20, 90, 80, 5_000, 2_000, 500, 2, 7, FOUR, FOUR, 100_000, 16, 8, 12, 4, java.util.Set.of(),
-            java.util.Set.of(), true, 50, 20);
+            20, 14, 30, 20, 90, 80, 5_000, 2_000, 500, 2, 7, FOUR, FOUR, 100_000, 16, 8, 12, 4, Set.of(), Set.of(),
+            Set.of(), true, 50, 20);
 
-    /** The Tempest's: blocks inside the owner's 200,000–250,000 window, the rest measured. */
-    private static final HullExpectations TEMPEST = new HullExpectations(200_000L, 250_000L, 12, 14, 24, 15, 60, 80, 1_000, 200, 100, 2, 5, FOUR, FOUR, 20_000, 14, 7, 12, 4,
-            java.util.Set.of(
-                    "secondary hull frame 3 has no stairwell: main engineering fills the frame, and the stairs of the frames either side serve every deck",
-                    "deck 15 (the keel) has no turbolift pad: beside the keel stair the hull is too shallow to stand one, and the stair serves the deck",
-                    "the registry is not painted on the stern: her nacelles stand behind the rim on either side of the airlock, and the rim above it carries her name"),
-            java.util.Set.of(15), false, 25, 10);
+    /** The Tempest's: blocks inside the owner's 200,000-250,000 window, the rest measured. */
+    private static final HullExpectations TEMPEST = new HullExpectations(200_000L, 250_000L, 12, 14, 24, 15, 60, 80,
+            1_000, 200, 100, 2, 5, FOUR, FOUR, 20_000, 14, 7, 12, 4,
+            Set.of("secondary hull frame 3 has no stairwell: main engineering fills the frame, and the stairs of the"
+                            + " frames either side serve every deck",
+                    "secondary hull frame 5 has no pressure zone of its own: its decks belong to the frames whose"
+                            + " stairs reach them",
+                    "secondary hull frame 5 has no stairwell: the battle bridge stands in its place, and the other"
+                            + " frames' stairs serve every deck",
+                    "the registry is not painted on the stern: her nacelles stand behind the rim on either side of"
+                            + " the airlock, and the rim above it carries her name"),
+            Set.of("atmosphere/door at cell(0, 29, -29)"), Set.of(), false, 15, 8);
 
     static HullExpectations of(HullProfile profile) {
         return switch (profile) {

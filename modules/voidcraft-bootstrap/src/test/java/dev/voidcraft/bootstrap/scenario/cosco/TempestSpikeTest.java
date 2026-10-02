@@ -428,6 +428,47 @@ class TempestSpikeTest {
         }
     }
 
+    /** Which bus's conduit sits in each cell round a point (reflection into the systems pass). */
+    @Test
+    void netProbe() throws Exception {
+        CoscoHull hull = new CoscoHull(HullProfile.valueOf(env("SPIKE_NET", "TEMPEST")));
+        CoscoSystems systems = hull.systems();
+        java.lang.reflect.Method inNet = CoscoSystems.class.getDeclaredMethod("inNet", int.class, int.class);
+        inNet.setAccessible(true);
+        java.lang.reflect.Field baseField = CoscoSystems.class.getDeclaredField("base");
+        baseField.setAccessible(true);
+        Object base = baseField.get(systems);
+        java.lang.reflect.Method index = base.getClass().getDeclaredMethod("index", int.class, int.class, int.class);
+        index.setAccessible(true);
+        java.lang.reflect.Method atMethod = base.getClass().getDeclaredMethod("at", int.class, int.class, int.class);
+        atMethod.setAccessible(true);
+        java.lang.reflect.Field claimField = CoscoSystems.class.getDeclaredField("claim");
+        claimField.setAccessible(true);
+        long[][] claim = (long[][]) claimField.get(systems);
+        String[] at = env("SPIKE_NETAT", "0,30,-29").split(",");
+        int cx = Integer.parseInt(at[0]);
+        int cy = Integer.parseInt(at[1]);
+        int cz = Integer.parseInt(at[2]);
+        int radius = Integer.parseInt(env("SPIKE_NETR", "4"));
+        for (int y = cy + 2; y >= cy - 2; y--) {
+            System.out.println("NET y=" + y + " (x " + (cx - radius) + ".." + (cx + radius) + ", z " + (cz + 3) + " down to " + (cz - 3) + "): A/B conduit, a/b = claim, # other block");
+            for (int z = cz + 3; z >= cz - 3; z--) {
+                StringBuilder row = new StringBuilder(String.format("%4d ", z));
+                for (int x = cx - radius; x <= cx + radius; x++) {
+                    int i = (int) index.invoke(base, x, y, z);
+                    boolean a = (boolean) inNet.invoke(systems, 0, i);
+                    boolean b = (boolean) inNet.invoke(systems, 1, i);
+                    boolean ca = (claim[0][i >>> 6] & (1L << i)) != 0;
+                    boolean cb = (claim[1][i >>> 6] & (1L << i)) != 0;
+                    CoscoBlocks.Block blk = (CoscoBlocks.Block) atMethod.invoke(base, x, y, z);
+                    char c = a ? 'A' : b ? 'B' : ca ? 'a' : cb ? 'b' : blk == null ? '.' : '#';
+                    row.append(c);
+                }
+                System.out.println("NET " + row);
+            }
+        }
+    }
+
     /** Along the spine: the zone, passage flag and block at each row, for a deck, near given rows. */
     @Test
     void bandProbe() {

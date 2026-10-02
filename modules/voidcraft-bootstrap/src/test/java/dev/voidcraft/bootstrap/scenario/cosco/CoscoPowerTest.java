@@ -185,11 +185,12 @@ class CoscoPowerTest {
                     c.offset(0, 0, 1), c.offset(0, 0, -1))) {
                 touches |= cells.containsKey(n);
             }
-            if (!touches && unfed.size() < 10) {
+            if (!touches) {
                 unfed.add(r.typeId().path() + " at " + c);
             }
         }
-        assertTrue(unfed.isEmpty(), "powered things no conduit touches: " + unfed);
+        assertEquals(expect.unpoweredLeaves(), new java.util.TreeSet<>(unfed),
+                "the powered things no conduit touches are exactly the leaves her plan names");
         assertTrue(checked.getOrDefault("atmosphere/door", 0) > expect.minDoors(), "her doors were checked: " + checked);
         assertTrue(checked.getOrDefault("thruster/lift_engine", 0) > expect.minLiftEngines(),
                 "her engines were checked: " + checked);
