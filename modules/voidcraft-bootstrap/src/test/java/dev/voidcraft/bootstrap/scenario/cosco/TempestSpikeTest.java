@@ -515,6 +515,38 @@ class TempestSpikeTest {
         }
     }
 
+    /** Everything docs/uss-tempest.md quotes, from the generator's own output. */
+    @Test
+    void docNumbers() {
+        for (HullProfile profile : HullProfile.values()) {
+            CoscoHull hull = new CoscoHull(profile);
+            CoscoLayout layout = hull.layout();
+            BlockRegion b = hull.bounds();
+            System.out.println("DOC " + profile + " bounds x " + b.min().x() + ".." + b.max().x() + " y " + b.min().y()
+                    + ".." + b.max().y() + " z " + b.min().z() + ".." + b.max().z() + " size "
+                    + (b.max().x() - b.min().x() + 1) + " x " + (b.max().y() - b.min().y() + 1) + " x "
+                    + (b.max().z() - b.min().z() + 1) + " blocks=" + hull.blockCount() + " sections="
+                    + hull.sections().size());
+            long components = hull.componentCounts().values().stream().mapToLong(Long::longValue).sum();
+            System.out.println("DOC " + profile + " components=" + components + " byType=" + hull.componentCounts());
+            System.out.println("DOC " + profile + " summary=" + layout.summary());
+            for (CoscoLayout.Deck deck : layout.decks()) {
+                System.out.println("DOC " + profile + " deck " + deck.number() + " floor " + deck.floor() + " parts "
+                        + deck.parts());
+            }
+            java.util.Map<CoscoRooms.Kind, java.util.List<Integer>> where = new java.util.TreeMap<>();
+            for (CoscoLayout.Room room : layout.rooms()) {
+                where.computeIfAbsent(room.kind(), k -> new java.util.ArrayList<>()).add(room.deck());
+            }
+            where.forEach((kind, decks) -> System.out.println("DOC " + profile + " rooms " + kind + " decks="
+                    + new java.util.TreeSet<>(decks) + " count=" + decks.size()));
+            System.out.println("DOC " + profile + " airlocks=" + layout.airlocks().stream().map(AirlockModule::name)
+                    .toList());
+            System.out.println("DOC " + profile + " doors=" + layout.reservations(CoscoLayout.ReservationKind.CONSOLE)
+                    .size() + " consoles");
+        }
+    }
+
     /** Along the spine: the zone, passage flag and block at each row, for a deck, near given rows. */
     @Test
     void bandProbe() {

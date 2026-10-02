@@ -48,8 +48,8 @@ class VsCapitalAerodynamicsTest {
     @DisplayName("the Tempest is capital, and the largest hull below the class is nowhere near it")
     void theTempestIsCapitalAndTheEndeavourIsNot() {
         // The generators' bounds (CapitalHullInventoryTest lists every hull): the USS Tempest spans about
-        // 131 x 87 x 260 blocks, the Endeavour about 27 x 10 x 48.
-        assertTrue(VsCapitalAerodynamics.applies(new AABBi(-66, 1, -130, 66, 88, 130)), "the USS Tempest");
+        // 134 x 85 x 259 blocks, the Endeavour about 27 x 10 x 48.
+        assertTrue(VsCapitalAerodynamics.applies(new AABBi(-67, 1, -60, 67, 86, 199)), "the USS Tempest");
         assertFalse(VsCapitalAerodynamics.applies(new AABBi(-14, 0, -2, 14, 10, 47)), "the Endeavour");
         // The scale probe's 100k hull is the nearest hull below the cutoff, and stays on Valkyrien Skies'
         // aerodynamics; its 150k hull is the one probe size this change moves into the class.

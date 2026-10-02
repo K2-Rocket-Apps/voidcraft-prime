@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.bootstrap.devcommand.DevCascadeHull;
+import dev.voidcraft.bootstrap.scenario.cosco.CoscoHull;
 import dev.voidcraft.bootstrap.scenario.cosco.CoscoSpec;
 import dev.voidcraft.bootstrap.scenario.cosco.HullProfile;
 import dev.voidcraft.bootstrap.scenario.cosco.ScaleProbeHull;
@@ -89,8 +90,9 @@ class CapitalHullInventoryTest {
             hulls.add(of("scale probe " + thousand + "k (length " + length + ")", new ScaleProbeHull(length).bounds()));
         }
         for (HullProfile profile : HullProfile.values()) {
-            hulls.add(of(profile.shipKey(), new dev.voidcraft.bootstrap.scenario.cosco.CoscoShape(profile.length(),
-                    profile.tuning()).bounds()));
+            // The bound Valkyrien Skies keeps is the extent of the blocks the generator emits, so this is the
+            // hull's own bounds, not the silhouette's.
+            hulls.add(of(profile.shipKey(), new CoscoHull(profile).bounds()));
         }
         return hulls;
     }

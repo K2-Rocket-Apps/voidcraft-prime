@@ -101,7 +101,7 @@ existing live run therefore still measures what it measured before.
 ## Amendment 1 (Issue #337): the cutoff is 2,000,000 cells, and it is global
 
 The USS Tempest (Issue #337, `docs/uss-tempest.md`) is the Cosco's sister at 242,485 blocks, with a voxel bound of
-about 131 × 87 × 260 = 2.96 million cells. Under the original 4,000,000-cell cutoff she would have kept Valkyrien
+134 × 85 × 259 = 2.95 million cells. Under the original 4,000,000-cell cutoff she would have kept Valkyrien
 Skies' aerodynamics, whose cost grows with a hull's blocks and exposed faces, not with its bound. The cutoff
 therefore moves to **2,000,000 cells (about 126³)**.
 
@@ -120,13 +120,13 @@ the generators make and checks the class of each before and after:
 | Scale probe, 25k / 50k / 100k blocks | 0.72M / 1.00M / 1.93M | VS aerodynamics | VS aerodynamics |
 | **Scale probe, 150k blocks (length 261)** | 3.22M | VS aerodynamics | **capital** |
 | Scale probe, 200k blocks and up | 4.18M and up | capital | capital |
-| **USS Tempest** (256 long) | 2.96M | VS aerodynamics | **capital** |
-| USS Cosco | 21.9M | capital | capital |
+| **USS Tempest** (256 long) | 2.95M | VS aerodynamics | **capital** |
+| USS Cosco | 21.7M | capital | capital |
 
 The gap the value was chosen from: the largest hull the gameplay scenarios build below the class is the Endeavour
-at 12,960 cells, and the smallest capital hull is the Tempest at 2.96 million, a factor of 228. Any value in that
+at 12,960 cells, and the smallest capital hull is the Tempest at 2.95 million, a factor of 228. Any value in that
 gap leaves every shipped hull's behaviour identical, so the choice was made at the edges that exist: it must sit
-under the Tempest with room (she is 48% above it), and it should leave the scale probe's 100k hull on Valkyrien
+under the Tempest with room (she is 47% above it), and it should leave the scale probe's 100k hull on Valkyrien
 Skies' aerodynamics (it is 3.4% under). Two hulls change class: the Tempest, by intent, and the scale probe at the
 150k size. The probe is a measuring tool, not a gameplay hull; its results at 150k are now taken without
 aerodynamics, as its 200k and larger results already were, and `docs/uss-cosco.md`'s probe table notes it.
