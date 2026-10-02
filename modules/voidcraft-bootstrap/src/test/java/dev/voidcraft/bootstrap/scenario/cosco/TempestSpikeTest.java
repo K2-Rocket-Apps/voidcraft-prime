@@ -471,6 +471,50 @@ class TempestSpikeTest {
         }
     }
 
+    /** Family proportions of each hull, for choosing the invariant tolerances from measurement. */
+    @Test
+    void ratios() {
+        for (HullProfile profile : HullProfile.values()) {
+            CoscoShape sh = new CoscoShape(profile.length(), profile.tuning());
+            double len = sh.length();
+            CoscoShape.Saucer sa = sh.saucer();
+            CoscoShape.Ellipsoid se = sh.secondary();
+            CoscoShape.Capsule pn = sh.portNacelle();
+            CoscoShape.Capsule sn = sh.starboardNacelle();
+            CoscoShape.Neck ne = sh.neck();
+            CoscoShape.Pylon py = sh.portPylon();
+            CoscoShape.BridgeModule bm = sh.bridgeModule();
+            BlockRegion b = sh.bounds();
+            System.out.printf(java.util.Locale.ROOT, "RATIO %s len=%.0f saucerR/len=%.4f saucerZ=%.3f secLen/len=%.4f secRx/saucerR=%.4f secRy/len=%.4f "
+                    + "nacR/len=%.4f nacLen/len=%.4f nacX/saucerR=%.4f nacGap/nacR=%.3f nacY-secY=%.3f/len pylonT/len=%.4f pylonChord/len=%.4f "
+                    + "bridgeR/saucerR=%.4f bridgeH/len=%.4f neckHW/saucerR=%.4f neckChord/len=%.4f saucerCz/len=%.3f secCz/len=%.3f "
+                    + "boundsX/len=%.4f boundsY/len=%.4f boundsZ/len=%.4f saucerRise=%.4f keelDrop=%.4f%n",
+                    profile, len, sa.radius() / len, sa.cz() / len, 2 * se.rz() / len, se.rx() / sa.radius(), se.ry() / len,
+                    pn.radius() / len, (pn.frontZ() - pn.rearZ()) / len, Math.abs(pn.cx()) / sa.radius(),
+                    (2 * Math.abs(pn.cx()) - 2 * pn.radius()) / pn.radius(), (pn.cy() - se.cy()) / len, py.thickness() / len, py.chord() / len,
+                    bm.radius() / sa.radius(), (bm.topY() - bm.bottomY()) / len, ne.topHalfWidth() / sa.radius(), ne.topChord() / len,
+                    sa.cz() / len, se.cz() / len,
+                    (b.max().x() - b.min().x() + 1) / len, (b.max().y() - b.min().y() + 1) / len,
+                    (b.max().z() - b.min().z() + 1) / len, sa.crownRise() / len, sa.keelDrop() / len);
+        }
+    }
+
+    /** Rooms placed, unplaced and adaptations for each hull. */
+    @Test
+    void roomKinds() {
+        for (HullProfile profile : HullProfile.values()) {
+            CoscoLayout layout = new CoscoHull(profile).layout();
+            java.util.Map<CoscoRooms.Kind, Integer> kinds = new java.util.TreeMap<>();
+            for (CoscoLayout.Room room : layout.rooms()) {
+                kinds.merge(room.kind(), 1, Integer::sum);
+            }
+            System.out.println("ROOMKINDS " + profile + " " + kinds);
+            System.out.println("ROOMKINDS " + profile + " unplaced=" + layout.unplacedRooms());
+            System.out.println("ROOMKINDS " + profile + " adaptations=" + layout.adaptations());
+            System.out.println("ROOMKINDS " + profile + " omissions=" + layout.omissions());
+        }
+    }
+
     /** Along the spine: the zone, passage flag and block at each row, for a deck, near given rows. */
     @Test
     void bandProbe() {

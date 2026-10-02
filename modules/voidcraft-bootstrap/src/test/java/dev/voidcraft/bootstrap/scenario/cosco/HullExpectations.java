@@ -34,6 +34,10 @@ import java.util.Set;
  * @param battleScreenWidth the battle bridge's viewscreen width in tiles
  * @param battleScreenHeight the battle bridge's viewscreen height in tiles
  * @param omissions exactly what her plan reports leaving out at her design length: empty for the Cosco
+ * @param unplacedRooms rooms of her plan that no site took, by the start of the name the layout reports: the
+ *     Cosco's Shield Generator Room 5 (her anchor lies outside the room, a fault she has always had), none for
+ *     the Tempest
+ * @param adaptations exactly what her plan moved or trimmed to fit: nothing for the Cosco
  * @param unpoweredLeaves door leaves her power pass names as ones no conduit can reach, as
  *     {@code atmosphere/door at cell(x, y, z)}: none for the Cosco
  * @param liftlessDecks decks her plan names as having no turbolift pad: none for the Cosco
@@ -45,7 +49,8 @@ record HullExpectations(long blocksLow, long blocksHigh, int minDecks, int tubes
         int minZones, int minWeaponMounts, int reactorCores, int minConduits, int minDoors, int minLiftEngines,
         int maxUnrepaired, int minPlants, List<BlockFacing> beamFacings, List<BlockFacing> tractorFacings,
         int minWalkableCells, int mainScreenWidth, int mainScreenHeight, int battleScreenWidth,
-        int battleScreenHeight, Set<String> omissions, Set<String> unpoweredLeaves, Set<Integer> liftlessDecks,
+        int battleScreenHeight, Set<String> omissions, Set<String> unplacedRooms, Set<String> adaptations,
+        Set<String> unpoweredLeaves, Set<Integer> liftlessDecks,
         boolean registryOnStern, int minPlainKeel, int minArmouredKeel) {
 
     /** Two forward and two aft: the Cosco's beams and her tractor emitters. */
@@ -53,8 +58,8 @@ record HullExpectations(long blocksLow, long blocksHigh, int minDecks, int tubes
             BlockFacing.NORTH);
 
     private static final HullExpectations COSCO = new HullExpectations(CoscoSpec.BLOCKS_LOW, CoscoSpec.BLOCKS_HIGH,
-            20, 14, 30, 20, 90, 80, 5_000, 2_000, 500, 2, 7, FOUR, FOUR, 100_000, 16, 8, 12, 4, Set.of(), Set.of(),
-            Set.of(), true, 50, 20);
+            20, 14, 30, 20, 90, 80, 5_000, 2_000, 500, 2, 7, FOUR, FOUR, 100_000, 16, 8, 12, 4, Set.of(),
+            Set.of("Shield Generator Room 5 [SECONDARY@32@z1i1c3]"), Set.of(), Set.of(), Set.of(), true, 50, 20);
 
     /** The Tempest's: blocks inside the owner's 200,000-250,000 window, the rest measured. */
     private static final HullExpectations TEMPEST = new HullExpectations(200_000L, 250_000L, 12, 14, 24, 15, 60, 80,
@@ -67,6 +72,21 @@ record HullExpectations(long blocksLow, long blocksHigh, int minDecks, int tubes
                             + " frames' stairs serve every deck",
                     "the registry is not painted on the stern: her nacelles stand behind the rim on either side of"
                             + " the airlock, and the rim above it carries her name"),
+            Set.of(),
+            Set.of("the main shuttle bay is one deck tall: her stern is too low to stand the aft torpedo room over"
+                            + " a taller one",
+                    "Computer Core has 2 of its 3 decks: the saucer's hull is too thin for the lowest",
+                    "Shield Generator Room 1 moved from SAUCER b4s0h1i0 to b4s0h0i0: a merged room stands there",
+                    "Shield Generator Room 3 moved from SAUCER b4s4h1i0 to b4s4h0i0: a merged room stands there",
+                    "Shield Generator Room 5 moved from SECONDARY z1i1c3 to z1i1c0: its anchor cell(17, 18, -10) lies"
+                            + " outside the secondary hull",
+                    "Shield Generator Room 6 moved from SECONDARY z4i2c3 to z4i1c1: frame 5 has no room 2",
+                    "Escape Pod Bay moved from SECONDARY z2i1c2 to z1i0c0: its anchor cell(-18, 18, 13) lies outside"
+                            + " the secondary hull",
+                    "Escape Pod Bay moved from SECONDARY z2i1c3 to z1i0c1: its anchor cell(17, 18, 13) lies outside"
+                            + " the secondary hull",
+                    "Escape Pod Bay moved from SECONDARY z3i2c2 to z3i1c0: frame 4 has no room 2",
+                    "Escape Pod Bay moved from SECONDARY z3i2c3 to z3i1c1: frame 4 has no room 2"),
             Set.of("atmosphere/door at cell(0, 29, -29)"), Set.of(), false, 15, 8);
 
     static HullExpectations of(HullProfile profile) {
