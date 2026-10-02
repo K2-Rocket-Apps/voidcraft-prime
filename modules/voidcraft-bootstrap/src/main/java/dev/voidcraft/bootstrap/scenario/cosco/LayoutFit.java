@@ -328,12 +328,25 @@ final class LayoutFit {
         int[] engRows = plan.roomRows(eng);
         int engLast = Math.min(plan.roomsIn(eng) - 1, 2);
         int engFront = plan.roomSpan(eng, engLast)[1] + 1;
+        if (layout.shape().tuning().compactPlan()) {
+            // A short frame's third room is its last, and the hall's forward wall would stand on the next
+            // bulkhead's door row, where no door can be cut; the wall stays inside the frame.
+            engFront = Math.min(engFront, engRows[1]);
+        }
         int engFloor = equator - CoscoSpec.DECK_PITCH;
         BoxRoom engineering = new BoxRoom("Main Engineering", CoscoRooms.Kind.MAIN_ENGINEERING,
                 -SecondaryPlan.SIDE_INNER, SecondaryPlan.SIDE_INNER - 1, engRows[0] - 1, engFront, engFloor,
                 engFloor + 2 * CoscoSpec.DECK_PITCH, true);
         engineering.doorway(-1, engRows[0] - 1, engFloor, true);
         engineering.doorway(-1, engFront, engFloor, true);
+        if (layout.shape().tuning().compactPlan()) {
+            // Without side corridors to join them, the frames fore and aft of a short hall meet only through it:
+            // a way through its aft and forward walls at each gallery level carries every deck across.
+            for (int level = 1; level <= 2; level++) {
+                engineering.doorway(-1, engRows[0] - 1, engFloor + level * CoscoSpec.DECK_PITCH, true);
+                engineering.doorway(-1, engFront, engFloor + level * CoscoSpec.DECK_PITCH, true);
+            }
+        }
         int engMid = (engRows[0] + engFront) / 2;
         for (int level = 0; level <= 2; level++) {
             int f = engFloor + level * CoscoSpec.DECK_PITCH;
@@ -396,12 +409,31 @@ final class LayoutFit {
     static final int BATTLE_SCREEN_TOP = 4;
 
     private void planBattleBridge(SecondaryPlan plan, int zone) {
-        int[] span = plan.roomSpan(zone, Math.min(1, plan.roomsIn(zone) - 1));
-        // Her second room, as it always was. A compact hull's frame is too short to hold the bridge past its own
-        // stairwell, so there it may instead take the frame's first room and the stairwell's place.
+        // Her frame aft of engineering, as it always was. A compact hull whose frame cannot hold the bridge goes
+        // on forward, into the frames past engineering, where reclaiming a frame's own stairwell strands nothing:
+        // the aft frames have no stair but the one beside them, and engineering's walls shut the decks above its
+        // floor, so a stair taken from the frame aft of engineering would take a way up from every aft deck.
         boolean compact = layout.shape().tuning().compactPlan();
-        int[] starts = compact ? new int[] {span[0] - 1, plan.roomRows(zone)[0] - 1} : new int[] {span[0] - 1};
+        List<Integer> frames = new ArrayList<>(List.of(zone));
+        if (compact) {
+            for (int forward = LayoutFit.engineeringZone(plan) + 1; forward < plan.zoneCount() - 1; forward++) {
+                frames.add(forward);
+            }
+        }
         StringBuilder why = new StringBuilder();
+        for (int frame : frames) {
+            if (placeBattleBridgeIn(plan, frame, compact, frame > LayoutFit.engineeringZone(plan), why)) {
+                return;
+            }
+        }
+        layout.notes.add("no deck of frame " + (zone + 1) + " holds the battle bridge (" + why + ")");
+    }
+
+    /** Tries the battle bridge in one frame, in its second room and (compact) its first; true once it is placed. */
+    private boolean placeBattleBridgeIn(SecondaryPlan plan, int zone, boolean compact, boolean mayReclaim,
+            StringBuilder why) {
+        int[] span = plan.roomSpan(zone, Math.min(1, plan.roomsIn(zone) - 1));
+        int[] starts = compact ? new int[] {span[0] - 1, plan.roomRows(zone)[0] - 1} : new int[] {span[0] - 1};
         for (int attempt = 0; attempt < starts.length; attempt++) {
             int z0 = starts[attempt];
             int z1 = z0 + 16;
@@ -413,7 +445,8 @@ final class LayoutFit {
                         ok = layout.interiorAt(x, floor + 1, z) && layout.interiorAt(x, floor + 3, z)
                                 && layout.shape().regionOf(x, floor + 3, z) == CoscoShape.Region.SECONDARY;
                         if (!ok) {
-                            blocked = "deck " + floor + ": no room at " + new BlockCell(x, floor + 1, z);
+                            blocked = "frame " + (zone + 1) + " deck " + floor + ": no room at "
+                                    + new BlockCell(x, floor + 1, z);
                         }
                     }
                 }
@@ -426,12 +459,13 @@ final class LayoutFit {
                 }
                 BoxRoom bridge = new BoxRoom("Battle Bridge", CoscoRooms.Kind.BATTLE_BRIDGE, -10, 9, z0, z1, floor,
                         floor, true);
-                List<Stairwell> reclaimed = attempt == 0 ? List.of() : frameStairsCrossing(zone, bridge.box(), floor);
+                List<Stairwell> reclaimed = attempt == 0 || !mayReclaim ? List.of()
+                        : frameStairsCrossing(zone, bridge.box(), floor);
                 layout.stairwells.removeAll(reclaimed);
                 if (!clearOfStairwells(bridge.box(), floor)) {
                     layout.stairwells.addAll(reclaimed);
-                    why.append(why.length() == 0 ? "" : "; ").append("deck ").append(floor)
-                            .append(": a stairwell crosses it");
+                    why.append(why.length() == 0 ? "" : "; ").append("frame ").append(zone + 1).append(" deck ")
+                            .append(floor).append(": a stairwell crosses it");
                     continue;
                 }
                 for (Stairwell well : reclaimed) {
@@ -440,10 +474,10 @@ final class LayoutFit {
                             + " stands in its place, and the other frames' stairs serve every deck");
                 }
                 placeBattleBridge(bridge, z0, z1, floor);
-                return;
+                return true;
             }
         }
-        layout.notes.add("no deck of frame " + (zone + 1) + " holds the battle bridge (" + why + ")");
+        return false;
     }
 
     /** The frame stairwells of a zone that a box crosses on a deck, which a bridge standing there displaces. */

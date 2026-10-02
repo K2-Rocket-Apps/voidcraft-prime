@@ -349,4 +349,100 @@ class TempestSpikeTest {
         }
         System.out.println("TRANSOM      x from -22 to 21");
     }
+
+    /** Each shield emitter with the face of her field it is assigned to. */
+    @Test
+    void emitters() {
+        HullProfile profile = HullProfile.valueOf(env("SPIKE_EMITTERS", "TEMPEST"));
+        CoscoHull hull = new CoscoHull(profile);
+        dev.voidcraft.model.shield.ShieldFieldGeometry field = dev.voidcraft.model.shield.ShieldFieldGeometry
+                .fittedTo(hull.bounds(), dev.voidcraft.model.shield.ShieldFieldGeometry.standard());
+        System.out.println("EMIT bounds " + hull.bounds());
+        for (CoscoLayout.Reservation r : hull.layout().reservations(CoscoLayout.ReservationKind.SHIELD_EMITTER)) {
+            var region = dev.voidcraft.model.shield.ShieldClassifier.classifyLocalPoint(field,
+                    new dev.voidcraft.model.space.ModelPoint(r.cell().x() + 0.5, r.cell().y() + 0.5,
+                            r.cell().z() + 0.5)).map(Enum::name).orElse("NONE");
+            System.out.println("EMIT " + region + " " + r.label() + " " + r.cell() + " facing " + r.facing().get());
+        }
+        System.out.println("EMIT refusals " + hull.layout().refusals().stream()
+                .filter(x -> x.contains("shield emitter")).toList());
+    }
+
+    /** Emitted blocks in plan at given levels over the secondary hull's frames: W wall, B blast door, D door, c conduit. */
+    @Test
+    void framePlan() {
+        HullProfile profile = HullProfile.valueOf(env("SPIKE_FRAME", "TEMPEST"));
+        CoscoRaster raster = CoscoRaster.of(profile);
+        CoscoWalk walk = new CoscoWalk(raster);
+        walk.walkFrom(raster.hull.layout().airlocks().get(0).padStanding());
+        int stern = raster.hull.layout().secondary.stern();
+        for (String ys : env("SPIKE_Y", "18,23").split(",")) {
+            int y = Integer.parseInt(ys.trim());
+            int zhi = Integer.parseInt(env("SPIKE_ZHI", String.valueOf(stern + 70)));
+            int zlo = Integer.parseInt(env("SPIKE_ZLO", String.valueOf(stern - 2)));
+            System.out.println("FRAME y=" + y + " (x -13..13, z from " + zhi + " down to " + zlo
+                    + "; ~ = air not reached on foot)");
+            for (int z = zhi; z >= zlo; z--) {
+                StringBuilder row = new StringBuilder(String.format("%4d ", z));
+                for (int x = -13; x <= 13; x++) {
+                    CoscoBlocks.Block b = raster.at(x, y, z);
+                    char c;
+                    if (b == null) {
+                        c = walk.reached(new dev.voidcraft.model.space.BlockCell(x, y, z)) ? ' ' : '~';
+                    } else {
+                        c = switch (b) {
+                            case WALL_PANEL -> 'W';
+                            case PRESSURE_DOOR -> 'P';
+                            case BLAST_DOOR -> 'B';
+                            case SPALL_LINER -> 'L';
+                            case HULL_PLATE -> 'H';
+                            case ARMOUR -> 'A';
+                            case CONDUIT -> 'c';
+                            case CATWALK -> '_';
+                            default -> 'o';
+                        };
+                    }
+                    row.append(c);
+                }
+                System.out.println("FRAME " + row);
+            }
+        }
+    }
+
+    /** Along the spine: the zone, passage flag and block at each row, for a deck, near given rows. */
+    @Test
+    void bandProbe() {
+        CoscoRaster raster = CoscoRaster.of(HullProfile.TEMPEST);
+        CoscoLayout layout = raster.hull.layout();
+        int y = Integer.parseInt(env("SPIKE_PY", "23"));
+        for (String rows : env("SPIKE_ROWS", "15:26,-10:0,38:48").split(",")) {
+            String[] f = rows.split(":");
+            for (int z = Integer.parseInt(f[0]); z <= Integer.parseInt(f[1]); z++) {
+                StringBuilder row = new StringBuilder("BAND z=" + z + " y=" + y);
+                for (int x : new int[] {-2, -1, 0, 1}) {
+                    CoscoBlocks.Block b = raster.at(x, y, z);
+                    row.append(String.format("  x%d[zone %d %s %s]", x, layout.zoneOf(x, y, z),
+                            layout.passage(x, y, z) ? "passage" : "-", b == null ? "air" : b.name()));
+                }
+                System.out.println(row);
+            }
+        }
+    }
+
+    /** Paints the section holding (-1, 23, 19) so the temporary door debug prints. */
+    @Test
+    void doorDebug() {
+        CoscoHull hull = new CoscoHull(HullProfile.TEMPEST);
+        hull.fillSection(HullSource.SectionKey.containing(-1, 23, 19), (x, y, z, type, facing) -> { });
+    }
+
+    /** Every box room with its extents. */
+    @Test
+    void boxRooms() {
+        CoscoHull hull = new CoscoHull(HullProfile.valueOf(env("SPIKE_BOXES", "TEMPEST")));
+        for (BoxRoom room : hull.layout().boxRooms) {
+            System.out.println("BOX " + room.name() + " x " + room.x0() + ".." + room.x1() + " z " + room.z0() + ".."
+                    + room.z1() + " floors " + room.lowFloor() + ".." + room.highFloor());
+        }
+    }
 }
