@@ -23,11 +23,14 @@ import org.valkyrienskies.core.api.ships.DragController;
  * hull is capital here by its voxel bound, which Valkyrien Skies keeps and which costs nothing to
  * read, never by counting its blocks. Smaller hulls keep the aerodynamics they fly with today.
  *
- * <p><b>Stated limit.</b> A disabled controller still queues an event for every block change on the
- * ship and drains that queue only while enabled, so the queue holds one entry per block changed
- * after it was disabled: about the whole hull once for a hull disabled as it streams in (the
- * Cosco's 1.18 million, tens of megabytes), then one per block broken, placed or repaired. The ship
- * is deleted with the scenario that built it, and the queue with it.
+ * <p><b>The queue a disabled controller leaves behind.</b> A disabled controller still queues an event
+ * for every block change on the ship and removes events only while enabled, so without more its queue
+ * holds one entry per block changed after it was disabled: whatever part of the hull streamed in after
+ * that and was not already taken by a physics step in flight, then one per block broken, placed or
+ * repaired, for as long as the ship lives (measured: exactly one per change, 72 bytes each). Issue #338
+ * (Amendment 2) bounds it: {@link VsCapitalDragState} empties up to {@link VsDisabledDragQueue#DRAIN_BUDGET}
+ * of those events each tick, with the controller still disabled, so a capital hull pays neither the walk
+ * nor an unbounded queue.
  */
 final class VsCapitalAerodynamics {
 

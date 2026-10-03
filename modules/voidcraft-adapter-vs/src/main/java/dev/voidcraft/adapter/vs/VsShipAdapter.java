@@ -786,18 +786,19 @@ public final class VsShipAdapter {
      * ADR-0082: once a ship's voxel bound reaches the capital size, turns its Valkyrien Skies drag
      * controller off, whose per-physics-step walk over the hull's blocks a capital hull cannot
      * afford. Checked each reconciliation until done, so a hull that streams in is caught as its
-     * bound grows; one bound read per ship per tick until then, nothing after.
+     * bound grows; one bound read per ship per tick until then.
+     *
+     * <p>Amendment 2 (Issue #338): after that, each reconciliation also empties up to one pass's
+     * budget of the disabled controller's block-change queue, which Valkyrien Skies fills for every
+     * block change and never empties while the controller is off ({@link VsDisabledDragQueue}).
      */
     private void disableCapitalAerodynamics(LoadedServerShip ship, VsShipRecord record) {
-        if (record.aerodynamicsDisabled() || !VsCapitalAerodynamics.applies(ship.getShipAABB())) {
-            return;
+        if (record.capitalDrag().reconcile(ship.getShipAABB(), ship::getDragController)) {
+            AABBic voxels = ship.getShipAABB();
+            LOGGER.info("ADR-0082: Valkyrien Skies aerodynamics off for {} (engine ship {}), a capital hull"
+                    + " of {} x {} x {} voxels", record.key(), record.engineId(), voxels.maxX() - voxels.minX(),
+                    voxels.maxY() - voxels.minY(), voxels.maxZ() - voxels.minZ());
         }
-        VsCapitalAerodynamics.disable(ship.getDragController());
-        record.markAerodynamicsDisabled();
-        AABBic voxels = ship.getShipAABB();
-        LOGGER.info("ADR-0082: Valkyrien Skies aerodynamics off for {} (engine ship {}), a capital hull"
-                + " of {} x {} x {} voxels", record.key(), record.engineId(), voxels.maxX() - voxels.minX(),
-                voxels.maxY() - voxels.minY(), voxels.maxZ() - voxels.minZ());
     }
 
     /**
