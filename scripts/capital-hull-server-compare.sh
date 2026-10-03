@@ -191,10 +191,14 @@ drive_console() {
     echo "say MARKER-build"
     # Her pose at rest on her drydock, when she is let go and again after the idle window: a hull that
     # settles or creeps on her pylons shows as a heading, pitch or roll that is not zero and not constant.
-    echo "voidcraftdev inspect flight ${key}"
-    sleep "$((idle_seconds / 2))"
-    echo "voidcraftdev inspect flight ${key}"
-    sleep "$((idle_seconds - idle_seconds / 2))"
+    # Every five seconds for the first minute, so a hull that creeps shows how fast it settles.
+    local sampled=0
+    while [ "${sampled}" -lt "$((idle_seconds > 60 ? 60 : idle_seconds))" ]; do
+        echo "voidcraftdev inspect flight ${key}"
+        sleep 5
+        sampled=$((sampled + 5))
+    done
+    [ "${idle_seconds}" -gt "${sampled}" ] && sleep "$((idle_seconds - sampled))"
     touch "${out}/gc-request"
     echo "say MARKER-idle"
     echo "voidcraftdev inspect power ${key}"
@@ -320,8 +324,8 @@ for m in ("up", "forward", "yawleft"):
     hit = re.findall(r"flight[^\n]*", log)
 poses = re.findall(r"\[(\d\d:\d\d:\d\d)\][^\n]*\b9 pose: at \(([-\d.]+), ([-\d.]+), ([-\d.]+)\) heading ([-\d.]+) pitch ([-+\d.]+) roll ([-+\d.]+) deg", log)
 say("")
-say("pose at rest on her drydock (inspect flight line 9; before any helm command, then after the idle window):")
-for when, x, y, z, heading, pitch, roll in poses[:3]:
+say("pose at rest on her drydock (inspect flight line 9, every 5 s from the moment she is let go, before any helm command):")
+for when, x, y, z, heading, pitch, roll in poses[:16]:
     say(f"  {when} at ({x}, {y}, {z}) heading {heading} pitch {pitch} roll {roll} deg")
 say("")
 heap_used = heap_cap = 0.0
