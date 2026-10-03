@@ -63,6 +63,7 @@ public final class VanillaExplosionIngressBridge {
         if (active == null || active.server() != level.getServer() || !level.getServer().isSameThread()) {
             return;
         }
+        long startedNanos = System.nanoTime();
         List<BlockCell> translated = new ArrayList<>(toBlow.size());
         for (BlockPos position : toBlow) {
             translated.add(cellOf(position));
@@ -84,21 +85,23 @@ public final class VanillaExplosionIngressBridge {
         }
         toBlow.clear();
         toBlow.addAll(retained);
-        report(level, x, y, z, radius, result);
+        report(level, x, y, z, radius, result, System.nanoTime() - startedNanos);
     }
 
     private static void report(
             ServerLevel level, double x, double y, double z, float radius,
-            ExternalExplosionIngress.IngressResult result) {
+            ExternalExplosionIngress.IngressResult result, long elapsedNanos) {
         boolean verbose = Boolean.getBoolean(VERBOSE_PROPERTY);
         if (!verbose && !LOGGER.isDebugEnabled()) {
             return;
         }
         String message = "explosion at ({}, {}, {}) radius {} reached ships: {} hull cells taken from"
-                + " the engine, {} ships submitted, {} refused, {} with no block to damage, {} energy each";
+                + " the engine, {} ships submitted, {} refused, {} with no block to damage, {} energy each,"
+                + " {} ms in the ingress";
         Object[] arguments = {
             x, y, z, radius, result.protectedBlockCount(), result.submittedShipCount(),
-            result.refusedShipCount(), result.unoccupiedShipCount(), result.blastEnergy()
+            result.refusedShipCount(), result.unoccupiedShipCount(), result.blastEnergy(),
+            elapsedNanos / 1_000_000L
         };
         if (verbose) {
             LOGGER.info(message, arguments);

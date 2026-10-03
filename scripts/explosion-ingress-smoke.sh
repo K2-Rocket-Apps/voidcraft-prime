@@ -136,6 +136,25 @@ mark() {
     sleep 1
 }
 
+# How many explosions that reached a ship the bridge has logged so far.
+explosions_logged() {
+    grep -cE 'voidcraft/explosion-ingress\) explosion at' "${log_file}" || true
+}
+
+# Sends a console command that detonates something, waits for the bridge to log the explosion it makes
+# (a large one takes the server seconds of its own, in the vanilla engine), then a few seconds more for the
+# damage request it queued to resolve and commit on the ticks that follow.
+detonate() {
+    local before waited=0
+    before="$(explosions_logged)"
+    echo "$1"
+    while [ "${waited}" -lt 120 ] && [ "$(explosions_logged)" -le "${before}" ]; do
+        sleep 1
+        waited=$((waited + 1))
+    done
+    sleep 6
+}
+
 # The Voidcraft id of the plate ship whose world anchor is at this x, read from `inspect ship`.
 ship_at() {
     python3 - "${log_file}" "$1" <<'PY'
@@ -303,20 +322,17 @@ drive_console() {
     sleep 4
 
     mark HOLD
-    echo "summon minecraft:tnt ${ax_w} ${ay_w} ${az_w} {Fuse:0}"
-    sleep 5
+    detonate "summon minecraft:tnt ${ax_w} ${ay_w} ${az_w} {Fuse:0}"
     dump_target
     count_patch HOLD-A "${a_min_x}" "${a_max_x}"
 
     mark OVERFLOW
-    echo "summon minecraft:creeper ${ax_w} ${ay_w} ${az_w} {Fuse:0,ignited:1b,ExplosionRadius:16b,NoAI:1b}"
-    sleep 7
+    detonate "summon minecraft:creeper ${ax_w} ${ay_w} ${az_w} {Fuse:0,ignited:1b,ExplosionRadius:16b,NoAI:1b}"
     dump_target
     count_patch OVERFLOW-A "${a_min_x}" "${a_max_x}"
 
     mark COLLAPSED
-    echo "summon minecraft:tnt ${bx_w} ${by_w} ${bz_w} {Fuse:0}"
-    sleep 5
+    detonate "summon minecraft:tnt ${bx_w} ${by_w} ${bz_w} {Fuse:0}"
     dump_target
     count_patch COLLAPSED-B "${b_min_x}" "${b_max_x}"
 
@@ -328,8 +344,7 @@ drive_console() {
     local ix iz
     ix="$(python3 -c "print(${cwx} + 4.0)")"
     iz="$(python3 -c "print(${cwz} + 2.0)")"
-    echo "summon minecraft:tnt ${ix} ${cwy} ${iz} {Fuse:0}"
-    sleep 5
+    detonate "summon minecraft:tnt ${ix} ${cwy} ${iz} {Fuse:0}"
     echo "voidcraftdev inspect shield ${control}"
     echo "voidcraftdev inspect atmosphere ${control}"
     sleep 4
@@ -361,8 +376,7 @@ drive_console() {
         read -r cx cy cz <<< "$(world_of_cell "${sax}" "${say}" "${saz}" "${swx}" "${swy}" "${swz}" "${ccx}" $((ccy + 3)) "${ccz}")"
         cy="$(python3 -c "print('%.3f' % (${cy} + 3.5))")"
         echo "say EXPL-SCALE-${radius}-BLAST"
-        echo "summon minecraft:creeper ${cx} ${cy} ${cz} {Fuse:0,ignited:1b,ExplosionRadius:${radius}b,NoAI:1b}"
-        sleep 8
+        detonate "summon minecraft:creeper ${cx} ${cy} ${cz} {Fuse:0,ignited:1b,ExplosionRadius:${radius}b,NoAI:1b}"
         echo "say EXPL-SCALE-${radius}-AFTER"
         echo "clone $((ccx - 4)) $((ccy + 1)) $((ccz - 4)) $((ccx + 4)) $((ccy + 3)) $((ccz + 4)) 200 -60 200 filtered voidcraft:capital_armor"
         sleep 2
@@ -456,7 +470,7 @@ def ingress_lines(text):
 pre = section("PRE", "HOLD")
 hold = section("HOLD", "OVERFLOW")
 overflow = section("OVERFLOW", "COLLAPSED")
-collapsed_leg = section("COLLAPSED", "INTERNAL")
+collapsed_leg = section("COLLAPSED", "COUNT-INTERNAL-BEFORE")
 internal = section("INTERNAL", "COUNT-INTERNAL-AFTER")
 internal_before = cloned(section("COUNT-INTERNAL-BEFORE", "INTERNAL"), "control floor patch before")
 internal_after = cloned(section("COUNT-INTERNAL-AFTER", "SCALE-" + str(radii[0]) + "-BEFORE"),
@@ -515,7 +529,7 @@ if not any("4096 energy each" in line for line in ingress_lines(overflow)):
 spent = dorsal(collapsed_leg, "after the TNT through the spent face")
 if spent and spent[0] != 0.0:
     failures.append("the spent face absorbed charge it did not have: " + repr(spent))
-patch_b_after = section_count("patch B after the TNT", "COLLAPSED", "INTERNAL")
+patch_b_after = section_count("patch B after the TNT", "COLLAPSED", "COUNT-INTERNAL-BEFORE")
 if patch_b_after is not None and not patch_b_after < 9:
     failures.append("a TNT through a spent face destroyed no stone in the roof")
 
