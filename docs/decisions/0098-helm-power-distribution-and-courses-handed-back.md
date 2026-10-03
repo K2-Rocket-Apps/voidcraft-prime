@@ -139,6 +139,27 @@ autopilot read `TARGET_LOST` and held.
 - **No persistence.** The distribution, like the throttle, is not saved.
 - A course handed back to the crew no longer drops its target.
 
+## Measured on a live server (2026-10-03)
+
+`/voidcraftdev helm <ship> power …` (added for this check) moves the pips on a real dedicated server with the
+Endeavour from `scenario sandbox ship endeavour`; `inspect shield` and `inspect flight` read the result.
+
+- **Shields: exactly as written.** After a 600-point hit on the dorsal face the first sample read 476, 552 and 438 charge at 4, 8
+  and 2 pips. It then recharged 120, 240 and 60 a step (one `inspect` every 1.5 s): ×1, ×2 and ×0.5. A second run at
+  4 pips repeated the first (120 a step).
+- **Engines above balanced: exactly as written.** The same full-forward stick gave an achieved forward force of
+  10,000,000 N at 4 pips and 20,000,000 N at 8 (250,000 N and 500,000 N per actuator).
+- **Engines below balanced: no effect at a full lever on this hull.** At 2 pips the achieved forward force was still
+  10,000,000 N. The stick is scaled as D2 says (the requested force fell from 53.8 MN to 25.0 MN), but a full
+  lever asks for five times what her actuators can give, so the half lever is still saturated and the allocator
+  answers the same. The pips only show below a lever of about 19% at four pips, or about 37% at two. D2's
+  weight-support reason for scaling the stick instead of the rating still holds. What it left unsaid is that the
+  lever's demand is not scaled to what a hull can do, so taking power from the engines does nothing at the top of
+  the lever. That is recorded here as a gap, not a design: a fix needs the demand to follow the ship's capacity, and
+  that is a change to ADR-0077's lever and its own issue.
+- **Weapons: unit-tested, not run live.** `WeaponSystemTest.weaponsPipsScaleTheChargeRate` shows a beam mount's
+  capacitor charging at 2×, 1× and 0.5× its rate at 8, 4 and 2 pips. No live fire was measured.
+
 ## Alternatives considered
 
 - **Allocator priority by family.** This would have needed a family share inside the solve. It would also have
