@@ -288,7 +288,7 @@ Several existing filenames share numeric ADR IDs (for example 0036, 0046, 0047, 
 | Performance and failure campaign | R710 and real-client profile, capital snapshot, protocol/voice, failure matrix, restore drill | #234, #270, #309, #326, #329 |
 | Production deployment | Immutable artifacts, drain/rollback, private management, security review, documented RPO/RTO and public runbook | #328, #330, #335 |
 
-The detailed [issue graph](ISSUE_GRAPH.md) lists all 38 planning outcomes, dependencies, acceptance/tests/security/performance/authority/docs and recommended reasoning per issue. Proposed issue IDs are planning IDs, **not GitHub issue numbers**.
+The detailed [issue graph](ISSUE_GRAPH.md) lists all 38 original planning outcomes and the mod implementation expansion, with dependencies, acceptance/tests/security/performance/authority/docs and recommended reasoning per issue. Proposed issue IDs are planning IDs, **not GitHub issue numbers**.
 
 ## 10. Known unproven things
 
