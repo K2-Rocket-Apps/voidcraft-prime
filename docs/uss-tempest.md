@@ -240,14 +240,15 @@ what a player with a software renderer sees. (The Cosco's 2026-10-01 runs in
 ### Heap
 
 The Tempest was started at `-Xmx4G`. Measured on the dedicated server, the most it used was 1.2–1.7 GB
-(1.75 GB for `ship spawn`), with a live set of about 450 MB, so 4 GB leaves a wide margin. Whether 3 GB is
-enough is the `-Xmx3G` row below. The Cosco's 6 GB is measured at 2.4–2.7 GB peak
+(1.75 GB for `ship spawn`), with a live set of about 450 MB, so 4 GB leaves a wide margin. A third run at
+`-Xmx3G` built, flew and stopped her cleanly (peak used 1,244 MB, setup 41.2 s, idle p50 10.5 ms / p95 14.8 ms,
+no server error); **3 GB is enough on this evidence**, and I did not try less. The Cosco's 6 GB is measured at 2.4–2.7 GB peak
 used. The heap of each live run:
 
 | Run | `-Xmx` | Measured |
 |---|---|---|
 | Dedicated server, Tempest (2 sandbox, 1 spawn) | 4G | peak used 1,338 / 1,234 / 1,745 MB |
-| Dedicated server, Tempest | 3G | see "Live runs" |
+| Dedicated server, Tempest (1 sandbox) | 3G | peak used 1,244 MB |
 | Dedicated server, Cosco (2) | 6G | peak used 2,435 / 2,730 MB |
 | Client tour, Tempest | 4G | **not sampled**; it finished with no out-of-memory error |
 | Client fleet, Tempest (2) | 4G | 1.02 / 1.01 GB in use at a collection (JFR) |
