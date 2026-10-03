@@ -6,6 +6,10 @@ and two nacelles on pylons — at about a million blocks. The owner's brief was 
 not downscale because it is difficult"; her size is the measured result of
 [ADR-0069](decisions/0069-streamed-capital-hulls-and-the-cosco-size.md) D6, not a guess.
 
+Her smaller sister, the [USS Tempest](uss-tempest.md) (NCC-1803, 242,485 blocks, Issue #337), is the same
+generator at length 256 and is offered beside her in the ship picker; `docs/uss-tempest.md` sets the two side
+by side, including what each costs to run.
+
 She is generated, not saved: `dev.voidcraft.bootstrap.scenario.cosco.CoscoHull` is a `HullSource` that
 paints any 16-cube section of her on demand from a plan (`CoscoLayout`) of a few numbers per feature,
 then lays the systems pass (`CoscoSystems`) over it. The same section always yields the same blocks.

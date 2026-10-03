@@ -12,7 +12,8 @@
     tests, run over both hulls (`./gradlew build`).
   - `SandboxCoscoIntegrationTest`, `FleetCoscoIntegrationTest`, `CoscoSteadyStateTest`, `CoscoTickCostTest` over
     both hulls (`./gradlew capitalScenarioTest`).
-  - `scripts/capital-hull-server-compare.sh` and `verification/uss-tempest/capture.sh`: the live runs, in
+  - `scripts/capital-hull-server-compare.sh`, `verification/uss-tempest/capture.sh` (50 of 50, all twelve flight
+    axes moved) and `verification/fleet-tempest/capture.sh` (21 of 21, twice): the live runs, in
     `docs/uss-tempest.md`.
 
 ## Context
@@ -84,9 +85,24 @@ kind's steps or has no entry.
 performance cutoff, taken from an inventory of every generated hull, in one shared constant
 (`CapitalHullBound.CELLS`). Only the Tempest and the scale probe's 150k-block hull change class.
 
+**D9. She is let go on her drydock and the run waits for her to rest.** The scenarios raise six drydock pylons
+under a capital hull, build her held still, and let her go (ADR-0069, ADR-0097). The Cosco settles level. The
+Tempest, with a fifth of the mass on the same six columns of packed ice, slides after the release and rests
+pitched about 7° in most live runs (level in one dedicated-server run), or creeps past a ninety-second wait.
+`RestWatch` makes the sandbox, fleet and spawn briefings (and the live harnesses) wait until she has been under
+1 cm/s and 0.0005 rad/s for three seconds, bounded at ninety seconds, because a briefing read while she was
+moving named places that had moved. Two fixes were tried and taken out on evidence: a wider base of fourteen
+columns left her stuck on her pylons with several flight axes dead, and stone pylons (Valkyrien Skies gives packed
+ice a friction of 0.02 and stone 0.6) did not settle her. The rest pose is a recorded property of the Tempest,
+not a flight defect: all twelve maneuvers moved her the way they name, and `up` levels her. The follow-up
+is Issue #340.
+
 ## Consequences
 
-- The Tempest costs materially less to run than the Cosco; the measured comparison, with its fixture and limits,
+- The Tempest costs less to run than the Cosco, by how much depending on what is measured. On a dedicated
+  server her idle tick is about 40% lower, her setup four to five times faster and her heap about half. In
+  a fleet with a client attached her ticks are 10-17% lower (the renderer and the eight corvettes are most of
+  the tick). Valkyrien Skies' physics-thread CPU is **not** lower. The measurement, with its fixture and limits,
   is in [`docs/uss-tempest.md`](../uss-tempest.md).
 - Her plan is more crowded than the Cosco's, and says so: the omissions above are what a 256-long hull gives up
   for being a fifth of the size. A feature added to the Cosco's plan that is not scale-free fails the family
@@ -98,6 +114,8 @@ performance cutoff, taken from an inventory of every generated hull, in one shar
 
 ## Not decided here
 
+- A drydock that holds the Tempest level after the release (a different support geometry, or keeping her held
+  static until she is commanded; neither was tried): #340.
 - Persisting a capital hull between scenarios (the disabled drag controller's event queue grows with block changes
   on a long-lived ship: #338).
 - Hangar bays, missile racks and EWAR for either hull (#303, #304).

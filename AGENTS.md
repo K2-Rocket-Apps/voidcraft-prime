@@ -50,7 +50,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `scripts/client-smoke.sh` | development client starts under Xvfb without errors |
   | `scripts/torpedo-cascade-smoke.sh` | a real torpedo, fired through the Tactical station pipeline on four dedicated-server boots, breaches Issue #31's hull, isolates its forward power run, closes its blast door, and survives restarts — including one mid-cascade — with nothing lost or repeated ([ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md)) |
   | `scripts/gate-failure-experiments.sh` | every gate above still fails on a seeded defect |
-  | `./gradlew capitalScenarioTest` | not part of `build`: the `@Tag("capital")` in-process tests with a 4 GB heap — the million-block USS Cosco built, fitted and boarded through `scenario sandbox ship cosco` ([`docs/uss-cosco.md`](docs/uss-cosco.md)) |
+  | `./gradlew capitalScenarioTest` | not part of `build`: the `@Tag("capital")` in-process tests with a 4 GB heap — the million-block USS Cosco and the 242,000-block USS Tempest built, fitted and boarded through `scenario sandbox ship cosco` and `... ship tempest` ([`docs/uss-cosco.md`](docs/uss-cosco.md), [`docs/uss-tempest.md`](docs/uss-tempest.md)) |
 
   [`CONTRIBUTING.md`](CONTRIBUTING.md) documents each of these, the dependency-update flow, and troubleshooting. Never pass `--write-locks`, `--refresh-dependencies`, or `--write-verification-metadata` outside the deliberate update flow: those flags rewrite the state the gates exist to protect.
 - **Independent review by a separate agent context is the review bar, and it is
@@ -257,6 +257,17 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `-Dvoidcraft.scenario.keepWholeArena=true` keeps the whole arena loaded instead. `verification/fleet-cosco/capture.sh`
   (`FLEET_COSCO_COUNT=8`) is the live run: it times every setup step, counts every server tick by phase, and
   records the server with JFR.
+- `/voidcraftdev scenario sandbox ship tempest`, `scenario fleet ship tempest <1-8>` and `ship spawn tempest`
+  build the USS Tempest (Issue #337, [ADR-0102](docs/decisions/0102-capital-hull-profiles-and-the-uss-tempest.md)):
+  the Cosco's smaller sister, 242,485 blocks from the same generator at `HullProfile.TEMPEST` (length 256). She is
+  offered beside the Cosco in the picker (the Cosco stays the sandbox's default); the Endeavour and every other
+  scenario are unchanged. `docs/uss-tempest.md` has her plan, her named omissions, her flight table and a side-by-side
+  of what she and the Cosco cost to run. `scripts/capital-hull-server-compare.sh <cosco|tempest> [sandbox|spawn]` is that
+  measurement on a headless dedicated server (the whole server tick by window, heap, thread CPU), and
+  `verification/uss-tempest/capture.sh` (50 checks, all twelve flight axes) and
+  `FLEET_TEMPEST_COUNT=8 verification/fleet-tempest/capture.sh` are her real-client runs. She rests tilted on her drydock
+  pylons after the release more often than the Cosco does; `docs/uss-tempest.md` ("Her rest pose") says what was tried.
+  `CapitalHullBound.CELLS` (2,000,000) is the one shared voxel-bound cutoff for ADR-0082's aerodynamics rule, for every hull.
 - `/voidcraftdev scenario shield-stress` fires two beam gunboats' volleys into a shielded target's
   one-emitter starboard and two-emitter port faces for two minutes and reports every shot in the
   shield system's own numbers (absorbed energy, collapse, charge against capacity); the run fails if
