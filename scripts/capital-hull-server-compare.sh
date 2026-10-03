@@ -679,6 +679,13 @@ if soak_cycles > 0:
         check(not over, "with the drain on no sample held more than one pass's budget (32,768 events)"
               + (f" (over at {', '.join(over)})" if over else ""))
     check(re.search(r"VS PHYSICS THREAD CRASHED", log) is None, "the engine's physics thread did not crash")
+    # The soak means something only if the controller was switched off: with it on, the engine empties the queue
+    # itself, and an `on` arm that "drained" would be the engine's drain, not the adapter's.
+    switched_off = len(re.findall(r"ADR-0082: Valkyrien Skies aerodynamics off for", log))
+    check(switched_off >= 1, f"the adapter switched a capital hull's aerodynamics off ({switched_off} time(s))")
+    if drag_queue == "on":
+        check("draining the disabled drag controller's block-change queue" in log,
+              "the adapter attached to the disabled controller's queue")
     last_segment = (soak_cycles + soak_segment - 1) // soak_segment
     thread_cpu(seconds_of("idle"), seconds_of(f"soak-{last_segment}"), "the whole soak")
     controller_samples(seconds_of("idle"), seconds_of(f"soak-{last_segment}"), "the whole soak")
