@@ -156,12 +156,15 @@ script's legs were re-cut around both: stone set into the roof under each blast,
 face, one that breaches through it, and the interior control. `scripts/explosion-ingress-smoke.sh` is the
 same boundary headless, at the production balance, plus the radius scale.
 
-**The re-cut `shield-boundary-tnt-smoke.sh` does not pass, and is not claimed to.** It had never been run when it was
-re-cut. Run live on 2026-10-03 (after fixing a relative `--gameDir` that kept its real client from starting, on
-`main` too) it failed its client framebuffer check and three server legs; the header of the script lists them. The
-real client did decode the DORSAL ripple, and the shield renderer completed 49 draws, 25 of them impact discs, while it
-was live, so the renderer is reached for an external TNT; the PNG oracle failed because the observer's camera was not
-framing the target, which is a defect of the harness, not a finding about the renderer. Repairing it is a follow-up.
+**`shield-boundary-tnt-smoke.sh` passes after its re-cut, which took five repairs.** It had never been run when it was
+re-cut. Its first live run (2026-10-03) failed, and the failures were all in the script and its harness: a relative
+`--gameDir` that kept the real client from starting (on `main` too), a camera entity that rendered at a yaw other
+than the one asked for, a camera aimed 11 m over the hull, a capture taken after the ripple's 1.5 s life, and breach
+assertions a TNT cannot satisfy (it cannot breach plating), now stone counts. It passes with the real client: the
+framebuffer around the DORSAL impact changed (11,794 pixels in the annulus, 5,411 of them brighter), the client decoded
+the ripple, and the shield renderer made 30 impact-disc draws. That shows the renderer is reached and drawn for an
+external TNT in a real client. It is not proof of how the ripple reads to a player (the frame shows the explosion's
+smoke and a cyan streak), and it was not run against the Cosco.
 
 **Live verification (2026-10-03, `scripts/explosion-ingress-smoke.sh`, one dedicated server on the development VM,
 real Valkyrien Skies ships, production shield balance).** It passed:

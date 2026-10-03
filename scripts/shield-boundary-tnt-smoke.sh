@@ -13,18 +13,17 @@
 # stone set into the roof of the real hull: still a block of that hull, and one a single blast can
 # destroy deterministically once nothing holds it.
 #
-# STATUS (2026-10-03): this script does NOT pass. Its legs were re-cut for the 64-energy TNT but the re-cut
-# was first run live on this date, with the real client now starting (`--gameDir` was a relative path that
-# became run/run/... under Loom's working directory, so the client never started). That run failed
-#   - the client's framebuffer check: the observer's camera did not frame the target (screen centre was sky) and
-#     the two PNGs were identical, although the real client did decode a DORSAL ripple and the shield renderer
-#     made 49 draws, 25 of them impact-disc draws, while it was live (the probe lines it logs);
-#   - three server legs: "the post-collapse blast recovered DORSAL before inspection" (the face read 0/96 with
-#     collapsed=false), and "did not breach the hull" for both the post-collapse blast and the inside-envelope
-#     one. A TNT cannot breach plating (resistance 12), so the breach assertions cannot hold; the stone patches
-#     are what a blast destroys, as scripts/explosion-ingress-smoke.sh counts them.
-# scripts/explosion-ingress-smoke.sh is the passing headless check of the same boundary and supersedes the
-# server legs; what is left to repair here is the client camera and the leg assertions. ADR-0064 records this.
+# STATUS (2026-10-03): passes (exit 0), run live on a dedicated server with one real development client under Xvfb.
+# The first run of its re-cut failed and found five defects, all in the script and its harness: the client's
+# `--gameDir` was a relative path that became run/run/... under Loom's working directory, so the client never
+# started (on main too); the observer's camera entity never had its previous-tick head yaw set, so it rendered at a
+# yaw between zero and the one asked for; the camera looked at a point 12 m over the hull (the roof's model-space
+# offset applied to a world coordinate); the capture came after the ripple's 1.5 s life was spent; and the breach
+# assertions could not hold, because a TNT cannot breach plating (resistance 12), so each leg now counts the stone it
+# destroyed with /clone ... filtered, as scripts/explosion-ingress-smoke.sh does (with the destination force-loaded).
+# What the real client frame proves is that its framebuffer changes around the impact on the DORSAL face and the
+# shield renderer made impact-disc draws while the ripple was live; it does not prove what the ripple looks like to
+# a player, and says nothing about the USS Cosco.
 #
 # Usage: scripts/shield-boundary-tnt-smoke.sh
 # Exit: 0 only when external TNT is shielded, a second collapses its DORSAL face, a later blast breaches
@@ -318,7 +317,23 @@ PY
     # of the real hull, and one a vanilla blast can list and a collapsed face cannot hold off.
     echo "fill ${tox} $((toy + 12)) $((toz + 3)) $((tox + 1)) $((toy + 12)) $((toz + 5)) minecraft:stone"
     echo "setblock $((tox + 10)) $((toy + 12)) $((toz + 4)) minecraft:stone"
+    # Stone in the control hull's Deck 6 floor too: what an inside-envelope TNT can destroy there.
+    local c_min_x=$((cox + 3)) c_max_x=$((cox + 5)) c_min_z=$((coz + 5)) c_max_z=$((coz + 7)) c_floor=$((coy + 10))
+    echo "fill ${c_min_x} ${c_floor} ${c_min_z} ${c_max_x} ${c_floor} ${c_max_z} minecraft:stone"
     sleep 4
+    # Cells are counted with /clone ... filtered, which reports how many blocks of a type it found: a TNT
+    # cannot breach plating (resistance 12), so the blocks it destroys are what show what reached the hull.
+    # /clone refuses a destination that is not loaded.
+    echo "forceload add 190 190 215 215"
+    sleep 2
+    count_stone() { # label min_x min_y min_z max_x max_y max_z
+        echo "say SHIELD-BOUNDARY-COUNT-$1"
+        echo "clone $2 $3 $4 $5 $6 $7 200 -60 200 filtered minecraft:stone"
+        sleep 2
+    }
+    local patch="${tox} $((toy + 12)) $((toz + 3)) $((tox + 1)) $((toy + 12)) $((toz + 5))"
+    local witness="$((tox + 10)) $((toy + 12)) $((toz + 4)) $((tox + 10)) $((toy + 12)) $((toz + 4))"
+    local floor_patch="${c_min_x} ${c_floor} ${c_min_z} ${c_max_x} ${c_floor} ${c_max_z}"
 
     # Protection stays in force: only this explicit environmental actor is entitled on either hull.
     mkdir -p "${run_dir}/${level_name}/voidcraft"
@@ -353,9 +368,12 @@ import sys
 print(float(sys.argv[1]) + 18.0)
 PY
 )"
+    # The DORSAL field's face stands 3 m over the aim cell (the roof is 1.5 above its centre and the box 1.5
+    # beyond that), and the ripple is drawn there. The aim cell's own y is world space already; the +12 this
+    # looked at was the roof's offset in the hull's model space, which put the target 11 m over the hull.
     camera_target_y="$(python3 - "${twy}" <<'PY'
 import sys
-print(float(sys.argv[1]) + 12.0)
+print(float(sys.argv[1]) + 3.0)
 PY
 )"
     observer "camera ${camera_x} ${camera_y} ${camera_z} ${twx} ${camera_target_y} ${twz}" \
@@ -385,16 +403,22 @@ PY
 
     # External source: the world-space point sits four metres above the real top deck. It crosses
     # DORSAL before it reaches the same exterior hull cell the source engine selected.
+    count_stone PATCH-BEFORE ${patch}
+    count_stone WITNESS-BEFORE ${witness}
+    count_stone FLOOR-BEFORE ${floor_patch}
     mark EXTERNAL_HOLD
     echo "summon minecraft:tnt ${twx} ${external_y} ${twz} {Fuse:0}"
-    sleep 1
+    # The ripple lives about 1.5 s on the client, and the frame is taken from the last one drawn: capture it while
+    # it is expanding, then read what the client decoded and drew. (Reading first spent the ripple's life.)
+    sleep 0.5
+    observer "capture 02-dorsal-external-tnt" || { echo "stop"; return 0; }
     observer "effects" || { echo "stop"; return 0; }
     observer "rendered" || { echo "stop"; return 0; }
-    observer "capture 02-dorsal-external-tnt" || { echo "stop"; return 0; }
     sleep 2
     echo "voidcraftdev inspect shield ${target}"
     echo "voidcraftdev inspect atmosphere ${target}"
     sleep 2
+    count_stone PATCH-HELD ${patch}
 
     # A second TNT outweighs the 32 the face has left: it collapses, and the 32 it could not absorb reach
     # the stone patch beneath it. The witness is out of this blast's reach.
@@ -404,12 +428,15 @@ PY
     echo "voidcraftdev inspect shield ${target}"
     sleep 2
 
+    count_stone PATCH-COLLAPSED ${patch}
+
     mark EXTERNAL_BREACH
     echo "summon minecraft:tnt ${witness_x} ${external_y} ${twz} {Fuse:0}"
     sleep 5
     echo "voidcraftdev inspect shield ${target}"
     echo "voidcraftdev inspect atmosphere ${target}"
     sleep 2
+    count_stone WITNESS-AFTER ${witness}
 
     # This source is in the control ship's Deck 6 interior (four cells inboard and two forward of
     # its exterior aim cell), while that hull's DORSAL face is still powered and charged. Its
@@ -420,6 +447,7 @@ PY
     echo "voidcraftdev inspect shield ${control}"
     echo "voidcraftdev inspect atmosphere ${control}"
     sleep 2
+    count_stone FLOOR-AFTER ${floor_patch}
     echo "stop"
 }
 
@@ -507,10 +535,10 @@ if "0 durable breach cells" not in held_text:
     failures.append("held external TNT produced a durable hull breach")
 if collapsed and not collapsed[3]:
     failures.append("a second external TNT did not collapse DORSAL: " + repr(collapsed))
-if breached and not breached[3]:
-    failures.append("the post-collapse blast recovered DORSAL before inspection: " + repr(breached))
-if not re.search(r"[1-9][0-9]* durable breach cells", breached_text):
-    failures.append("a post-collapse TNT blast did not breach the block-built target hull")
+# The face stays spent: whether its collapsed flag has already cleared (issue21 recovers within seconds) it holds
+# no charge, so it absorbs nothing more.
+if breached and breached[0] != 0.0:
+    failures.append("the spent DORSAL held charge it did not have after the third blast: " + repr(breached))
 if internal and pre:
     # The control hull follows the same DORSAL tuning and remains powered, so its exact full
     # capacity is the explicit oracle that inside-envelope TNT did not touch shield charge.
@@ -523,8 +551,44 @@ if not control_last_hit:
     failures.append("the control hull has no shield line after its inside-envelope TNT")
 elif not control_last_hit[0].startswith("none"):
     failures.append("inside-envelope TNT was recorded as a shield hit on the control hull: " + control_last_hit[0])
-if not re.search(r"[1-9][0-9]* durable breach cells", internal_text):
-    failures.append("inside-envelope TNT did not damage the control hull")
+
+
+
+
+def clone_count(marker):
+    """Blocks of stone `/clone ... filtered` found at the cells counted after SHIELD-BOUNDARY-COUNT-<marker>."""
+    at = log.find("SHIELD-BOUNDARY-COUNT-" + marker)
+    if at < 0:
+        failures.append("missing marker COUNT-" + marker)
+        return None
+    found = re.search(r"Successfully cloned ([0-9]+) block|No blocks were cloned", log[at:at + 6000])
+    if not found:
+        failures.append("COUNT-" + marker + " has no clone count")
+        return None
+    return int(found.group(1)) if found.group(1) else 0
+
+
+patch_before = clone_count("PATCH-BEFORE")
+patch_held = clone_count("PATCH-HELD")
+patch_collapsed = clone_count("PATCH-COLLAPSED")
+witness_before = clone_count("WITNESS-BEFORE")
+witness_after = clone_count("WITNESS-AFTER")
+floor_before = clone_count("FLOOR-BEFORE")
+floor_after = clone_count("FLOOR-AFTER")
+# What reached the hull, in the one currency a TNT can spend: stone. Hull plating is not something a TNT lists.
+if patch_before != 6 or witness_before != 1 or floor_before != 9:
+    failures.append("the stone was not in place before the first blast: patch %r witness %r floor %r"
+                    % (patch_before, witness_before, floor_before))
+if patch_held is not None and patch_held != patch_before:
+    failures.append("the TNT the face held destroyed roof stone: %r of %r left" % (patch_held, patch_before))
+if patch_collapsed is not None and patch_before is not None and not patch_collapsed < patch_before:
+    failures.append("the TNT through the spent face destroyed no roof stone: %r of %r left"
+                    % (patch_collapsed, patch_before))
+if witness_after is not None and witness_after != 0:
+    failures.append("the post-collapse blast did not destroy the witness stone in the roof: %r left" % witness_after)
+if floor_after is not None and floor_before is not None and not floor_after < floor_before:
+    failures.append("the inside-envelope TNT destroyed no stone in the control hull: %r of %r left"
+                    % (floor_after, floor_before))
 
 # The committed `lastHit` is the exact boundary entry in model space. The cascade hull's top is
 # origin.y + 12, so a DORSAL exterior entry must be above it; an interior or hull-cell anchor fails
