@@ -95,10 +95,10 @@ public final class VanillaExplosionIngressBridge {
             return;
         }
         String message = "explosion at ({}, {}, {}) radius {} reached ships: {} hull cells taken from"
-                + " the engine, {} ships submitted, {} refused, {} energy each";
+                + " the engine, {} ships submitted, {} refused, {} with no block to damage, {} energy each";
         Object[] arguments = {
             x, y, z, radius, result.protectedBlockCount(), result.submittedShipCount(),
-            result.refusedShipCount(), result.blastEnergy()
+            result.refusedShipCount(), result.unoccupiedShipCount(), result.blastEnergy()
         };
         if (verbose) {
             LOGGER.info(message, arguments);

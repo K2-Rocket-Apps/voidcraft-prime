@@ -1,5 +1,6 @@
 package dev.voidcraft.application.damage;
 
+import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipLocatorPort;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.model.damage.DamageConfig;
@@ -10,16 +11,17 @@ import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.DamageRequest;
 import dev.voidcraft.model.damage.MaterialProfile;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -38,9 +40,22 @@ import java.util.Optional;
  * the hull. An origin inside the field is not a shield event at all.
  *
  * <p>One explosion produces at most one request per affected ship. The source engine has already
- * bounded its affected-block list; this class only groups that existing list and chooses the
- * nearest listed hull cell in a stable order. It neither scans a hull nor expands a world-space
- * query.
+ * bounded its affected-block list; this class only groups that existing list and chooses, in a
+ * stable order, the nearest listed cell that holds a block. It neither scans a hull nor expands a
+ * world-space query.
+ *
+ * <h2>Where it hit</h2>
+ *
+ * <p>The source engine's list is not a list of blocks. It holds every cell a ray crossed with
+ * strength left, and the air a ray crosses is in it: a ship's list is mostly the empty cells of her
+ * claim. The impact is therefore the nearest listed cell that <em>holds a block</em>, which is what
+ * the engine would have destroyed. Taking the nearest listed cell, as this class once did, picked
+ * the explosion's own empty cell whenever its origin lay inside the ship's claim. That put the
+ * impact at the origin, so the segment the shield boundary tests was a few centimetres long and never
+ * reached the field: an explosion just outside a shielded hull bypassed the shield.
+ *
+ * <p>A ship none of whose listed cells holds a block is untouched. Nothing the engine selected could
+ * have been destroyed, so there is no hull damage and nothing for a shield to intercept.
  *
  * <h2>What an explosion is worth</h2>
  *
@@ -81,12 +96,14 @@ public final class ExternalExplosionIngress {
 
     private final ShipLocatorPort locator;
     private final ShipStatePort state;
+    private final ShipBlockPort blocks;
     private final DamageTickDriver damage;
 
     public ExternalExplosionIngress(
-            ShipLocatorPort locator, ShipStatePort state, DamageTickDriver damage) {
+            ShipLocatorPort locator, ShipStatePort state, ShipBlockPort blocks, DamageTickDriver damage) {
         this.locator = Objects.requireNonNull(locator, "locator");
         this.state = Objects.requireNonNull(state, "state");
+        this.blocks = Objects.requireNonNull(blocks, "blocks");
         this.damage = Objects.requireNonNull(damage, "damage");
     }
 
@@ -118,6 +135,8 @@ public final class ExternalExplosionIngress {
         // capital hull's skin it reached: removing entries one at a time from the middle of an
         // ArrayList would cost a shift of the tail for each, quadratic in the very case this
         // ingress exists to scale. removeIf also leaves the list untouched if the locator throws.
+        // Every ship-owned entry leaves the list, empty cells included: the engine would also put
+        // fire into them, and none of it may reach a hull except through the damage pipeline.
         Map<ShipKey, ShipTargets> targets = new java.util.TreeMap<>(SHIP_ORDER);
         int listed = affectedStoredBlocks.size();
         affectedStoredBlocks.removeIf(placement -> {
@@ -126,28 +145,31 @@ public final class ExternalExplosionIngress {
                 return false;
             }
             ShipBlockSite site = owned.get();
-            targets.computeIfAbsent(site.ship().ship(), ignored -> new ShipTargets(site.ship()))
-                    .cells().add(site.cell());
+            targets.computeIfAbsent(site.ship().ship(), ignored -> new ShipTargets(site.ship(), origin, state))
+                    .offer(site.cell(), blocks);
             return true;
         });
         int protectedBlocks = listed - affectedStoredBlocks.size();
 
         int submitted = 0;
         int refused = 0;
+        int unoccupied = 0;
         int blastRadius = radiusCells(radius);
         int energy = energy(radius);
         for (ShipTargets target : targets.values()) {
-            Optional<ShipFrame> frame = state.frameOf(target.ship()).value();
             Optional<Long> frameVersion = damage.boundFrameVersion(target.ship());
-            if (frame.isEmpty() || frameVersion.isEmpty()) {
+            if (target.frame().isEmpty() || frameVersion.isEmpty()) {
                 refused++;
                 continue;
             }
-            BlockCell impactCell = nearestCell(target.cells(), frame.get(), origin);
+            if (target.nearestOccupied() == null) {
+                unoccupied++;
+                continue;
+            }
             DamageRequest request = new DamageRequest(
                     target.ship(),
                     frameVersion.get(),
-                    frame.get().toWorld(impactCell.centreInModel()),
+                    target.frame().orElseThrow().toWorld(target.nearestOccupied().centreInModel()),
                     origin,
                     Optional.empty(),
                     energy,
@@ -165,7 +187,7 @@ public final class ExternalExplosionIngress {
                 refused++;
             }
         }
-        return new IngressResult(protectedBlocks, submitted, refused, energy);
+        return new IngressResult(protectedBlocks, submitted, refused, unoccupied, energy);
     }
 
     /**
@@ -174,36 +196,23 @@ public final class ExternalExplosionIngress {
      * @param protectedBlockCount ship cells removed from the source engine's mutation list
      * @param submittedShipCount ships whose damage request was accepted
      * @param refusedShipCount ships whose request could not be submitted; their cells stay protected
+     * @param unoccupiedShipCount ships the explosion reached but whose listed cells held no block,
+     *     so there was nothing to damage and nothing to intercept
      * @param blastEnergy the energy each request carried, which is the explosion's alone
      */
     public record IngressResult(
-            int protectedBlockCount, int submittedShipCount, int refusedShipCount, int blastEnergy) {
+            int protectedBlockCount,
+            int submittedShipCount,
+            int refusedShipCount,
+            int unoccupiedShipCount,
+            int blastEnergy) {
 
         public IngressResult {
             if (protectedBlockCount < 0 || submittedShipCount < 0 || refusedShipCount < 0
-                    || blastEnergy < 0) {
+                    || unoccupiedShipCount < 0 || blastEnergy < 0) {
                 throw new IllegalArgumentException("ingress counts must not be negative");
             }
         }
-    }
-
-    /** The listed cell nearest the origin, the lowest cell on a tie, in one pass over the list. */
-    private static BlockCell nearestCell(List<BlockCell> cells, ShipFrame frame, WorldPoint origin) {
-        BlockCell nearest = null;
-        double nearestDistance = Double.POSITIVE_INFINITY;
-        for (BlockCell cell : cells) {
-            double distance = frame.toWorld(cell.centreInModel()).distanceTo(origin);
-            if (nearest == null
-                    || distance < nearestDistance
-                    || (distance == nearestDistance && CELL_ORDER.compare(cell, nearest) < 0)) {
-                nearest = cell;
-                nearestDistance = distance;
-            }
-        }
-        if (nearest == null) {
-            throw new IllegalArgumentException("ship explosion target has no cells");
-        }
-        return nearest;
     }
 
     /**
@@ -234,21 +243,82 @@ public final class ExternalExplosionIngress {
         return (int) Math.max(MINIMUM_ENERGY, Math.min(MaterialProfile.MAX_ENERGY, Math.round(scaled)));
     }
 
+    /**
+     * One ship's share of an explosion: the nearest listed cell that holds a block, found as the
+     * list streams past.
+     *
+     * <p>Distances are taken in the ship's own space against the origin converted once, so a cell
+     * costs no allocation. A cell is read from the block port only when it is nearer than the best
+     * occupied cell found so far, so the reads are a handful in a list of any order and at most one
+     * per listed cell in the worst case (a list with no block in it), the same order as the source
+     * engine's own pass over the list.
+     */
     private static final class ShipTargets {
 
         private final ShipHandle ship;
-        private final List<BlockCell> cells = new ArrayList<>();
+        private final Optional<ShipFrame> frame;
+        private final ModelPoint originInShip;
+        private BlockCell nearestOccupied;
+        private double nearestDistanceSquared = Double.POSITIVE_INFINITY;
 
-        ShipTargets(ShipHandle ship) {
+        ShipTargets(ShipHandle ship, WorldPoint origin, ShipStatePort state) {
             this.ship = Objects.requireNonNull(ship, "ship");
+            this.frame = state.frameOf(ship).value();
+            ModelPoint local = null;
+            if (frame.isPresent()) {
+                try {
+                    local = frame.get().toModel(origin);
+                } catch (IllegalArgumentException outOfRange) {
+                    // An origin so far from the ship that it leaves the block index range reaches
+                    // none of her; it is refused like a ship whose frame cannot be read.
+                    local = null;
+                }
+            }
+            this.originInShip = local;
         }
 
         ShipHandle ship() {
             return ship;
         }
 
-        List<BlockCell> cells() {
-            return cells;
+        /** The ship's frame, or empty when it, or the origin in it, cannot be read. */
+        Optional<ShipFrame> frame() {
+            return originInShip == null ? Optional.empty() : frame;
+        }
+
+        /** The nearest listed cell holding a block, or null when none of the listed cells does. */
+        BlockCell nearestOccupied() {
+            return nearestOccupied;
+        }
+
+        void offer(BlockCell cell, ShipBlockPort blocks) {
+            if (originInShip == null) {
+                return;
+            }
+            double dx = cell.x() + 0.5 - originInShip.x();
+            double dy = cell.y() + 0.5 - originInShip.y();
+            double dz = cell.z() + 0.5 - originInShip.z();
+            double distanceSquared = dx * dx + dy * dy + dz * dz;
+            boolean nearer = distanceSquared < nearestDistanceSquared
+                    || (distanceSquared == nearestDistanceSquared && CELL_ORDER.compare(cell, nearestOccupied) < 0);
+            if (nearer && holdsABlock(blocks, cell)) {
+                nearestOccupied = cell;
+                nearestDistanceSquared = distanceSquared;
+            }
+        }
+
+        /**
+         * Whether the cell holds a block the pipeline could damage. A cell the port cannot answer for
+         * is taken to, so a ship whose region is not resident yet is left to the pipeline's own
+         * retry and fault rather than silently dropped here.
+         */
+        private boolean holdsABlock(ShipBlockPort blocks, BlockCell cell) {
+            var sampled = blocks.sample(ship, cell);
+            if (!sampled.isAvailable()) {
+                return true;
+            }
+            BlockSample sample = sampled.orElseThrow();
+            return sample.solid() && !sample.type().equals(BlockTypeId.AIR);
         }
     }
 }

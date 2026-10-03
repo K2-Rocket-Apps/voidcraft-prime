@@ -180,6 +180,78 @@ class ExternalExplosionIngressTest {
     }
 
     // -----------------------------------------------------------------------------------------
+    // Where it hit: the source engine's list holds the empty cells its rays crossed
+    // -----------------------------------------------------------------------------------------
+
+    @Test
+    void anEmptyCellNearerThanTheHullDoesNotHideAnExteriorBlastFromTheShield() {
+        Fixture fixture = fixture(Hull.STONE_PLATE, Face.full());
+        WorldPoint origin = fixture.exteriorOrigin(ShieldRegion.DORSAL);
+        // The engine lists the origin's own cell, and every other empty cell its rays crossed in the
+        // ship's claim, beside the hull cell it would destroy. The origin's cell is nearest of all.
+        BlockCell emptyOriginCell = fixture.world().frameOf(fixture.ship()).toModel(origin).containingCell();
+        assertTrue(fixture.world().claimOf(fixture.ship()).contains(emptyOriginCell),
+                "the premise: the origin lies inside the ship's claim, so the engine lists its cell");
+        assertFalse(fixture.world().placedBlocks(fixture.ship()).containsKey(emptyOriginCell));
+        List<BlockCell> vanillaAffected = new ArrayList<>(List.of(emptyOriginCell, TARGET));
+        double before = fixture.dorsalCharge();
+
+        ExternalExplosionIngress.IngressResult result = fixture.ingress().intercept(
+                FakeShipWorld.OVERWORLD, origin, 4.0F, vanillaAffected);
+        fixture.driver().resolve();
+        fixture.driver().commit();
+
+        assertEquals(2, result.protectedBlockCount(), "empty cells leave the list too: fire must not reach a hull");
+        assertTrue(vanillaAffected.isEmpty());
+        assertEquals(before - TNT_ENERGY, fixture.dorsalCharge(), 1.0e-9,
+                "the impact is the hull cell, so the segment from the origin crosses the face");
+        assertTrue(fixture.sampleTarget().solid(), "and the face held");
+    }
+
+    @Test
+    void anEmptyCellNearerThanTheBlockDoesNotMoveAnInteriorBlastOffIt() {
+        Fixture fixture = fixture(Hull.STONE_PLATE, Face.full());
+        // The plate's hatch is an empty cell inside the ship's own extent: a source engine's origin
+        // there lists the hatch itself, which is nearest, and the block it would destroy beyond it.
+        assertFalse(fixture.world().placedBlocks(fixture.ship()).containsKey(FakeShipWorld.PLATE_HATCH));
+        List<BlockCell> vanillaAffected = new ArrayList<>(List.of(FakeShipWorld.PLATE_HATCH, TARGET));
+        double before = fixture.totalShieldCharge();
+
+        fixture.ingress().intercept(
+                FakeShipWorld.OVERWORLD,
+                fixture.world().frameOf(fixture.ship()).toWorld(FakeShipWorld.PLATE_HATCH.centreInModel()),
+                4.0F,
+                vanillaAffected);
+        fixture.driver().resolve();
+        fixture.driver().commit();
+
+        assertFalse(fixture.sampleTarget().solid(),
+                "the blast reaches the block, not the empty cell beside its origin");
+        assertEquals(before, fixture.totalShieldCharge(), 1.0e-9, "an origin inside the field is not a shield hit");
+    }
+
+    @Test
+    void aShipWhoseListedCellsAreAllEmptyIsReachedButUntouched() {
+        Fixture fixture = fixture(Hull.STONE_PLATE, Face.full());
+        WorldPoint origin = fixture.exteriorOrigin(ShieldRegion.DORSAL);
+        BlockCell emptyOriginCell = fixture.world().frameOf(fixture.ship()).toModel(origin).containingCell();
+        List<BlockCell> vanillaAffected = new ArrayList<>(List.of(emptyOriginCell, ORDINARY_WORLD_BLOCK));
+        double before = fixture.dorsalCharge();
+
+        ExternalExplosionIngress.IngressResult result = fixture.ingress().intercept(
+                FakeShipWorld.OVERWORLD, origin, 4.0F, vanillaAffected);
+        fixture.driver().resolve();
+        fixture.driver().commit();
+
+        assertEquals(1, result.protectedBlockCount());
+        assertEquals(0, result.submittedShipCount(), "nothing the engine selected could have been destroyed");
+        assertEquals(1, result.unoccupiedShipCount());
+        assertEquals(List.of(ORDINARY_WORLD_BLOCK), vanillaAffected);
+        assertEquals(before, fixture.dorsalCharge(), 1.0e-9, "and so there is nothing for the face to intercept");
+        assertEquals(fixture.hullCells(), fixture.survivingCount(FakeShipWorld.STONE));
+    }
+
+    // -----------------------------------------------------------------------------------------
     // What an explosion is worth
     // -----------------------------------------------------------------------------------------
 
@@ -454,7 +526,7 @@ class ExternalExplosionIngressTest {
             FakeShipWorld world, ShipKey ship, ShieldSystem shields, DamageTickDriver driver, int hullCells) {
 
         ExternalExplosionIngress ingress() {
-            return new ExternalExplosionIngress(world.locator(), world.state(), driver);
+            return new ExternalExplosionIngress(world.locator(), world.state(), world.blocks(), driver);
         }
 
         ShipHandle handle() {

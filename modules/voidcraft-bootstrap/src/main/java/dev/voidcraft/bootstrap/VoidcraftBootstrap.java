@@ -1506,7 +1506,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // adapter only after the runtime has bound P3 frames, so any external blast enters the
         // same replay-fenced primary queue as beams and projectiles rather than bypassing it.
         VanillaExplosionIngressBridge.install(
-                server, new ExternalExplosionIngress(ships.locator(), ships.state(), damageDriver));
+                server, new ExternalExplosionIngress(ships.locator(), ships.state(), ships.blocks(), damageDriver));
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
