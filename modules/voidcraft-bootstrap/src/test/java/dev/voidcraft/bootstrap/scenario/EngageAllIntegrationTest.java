@@ -500,6 +500,38 @@ class EngageAllIntegrationTest {
         assertTrue(harness.stationGateway.leaseOf(gunner).isPresent(), "and the gunner still has her console");
     }
 
+    /**
+     * Stage 7 of the protocol (is the operator still where the console needs them) used to run before a claim could
+     * ask the automation to yield, because the claim was an {@code acquire} first. A seat whose menu is still open
+     * after its player has gone out of reach must not be able to stand ENGAGE ALL down with a key press it will be
+     * refused for; it is refused, and the automation fights on.
+     */
+    @Test
+    void aSeatOutOfReachOfItsConsoleDoesNotStandItDown() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = twinBridgeHunter(harness);
+        List<ShipKey> hostiles = List.of(block(harness, new WorldPoint(-6.5, DECK + 1, 36.5), 2));
+        Console first = console(harness, hunter, StationRoles.TACTICAL, 0);
+        Console second = console(harness, hunter, StationRoles.TACTICAL, 1);
+        run(harness, hostiles, 200, () -> false);
+        first.pressEngageAll(first.sit(CREW).session().orElseThrow());
+        run(harness, hostiles, 5, () -> false);
+        assertTrue(harness.engageAll.view(hunter).phase().active(), inspect(harness, hunter));
+
+        // A crew member sits at the other bridge, which watches while ENGAGE ALL holds the role, and then walks away
+        // with the menu still open.
+        SessionKey walker = second.sit(GUNNER).session().orElseThrow();
+        assertTrue(harness.stationGateway.leaseOf(walker).isEmpty(), "she watches: " + inspect(harness, hunter));
+        harness.world.removeActor(hunter, GUNNER);
+
+        CommandAcknowledgement pressed = second.pressRelease(walker);
+        run(harness, hostiles, 5, () -> false);
+        assertTrue(drained(harness, pressed).reason().isPresent(), "the key was refused: " + pressed);
+        assertTrue(harness.engageAll.view(hunter).phase().active(),
+                "a key from out of reach stood nothing down: " + inspect(harness, hunter));
+        assertTrue(harness.stationGateway.leaseOf(walker).isEmpty(), "and took no lease");
+    }
+
     @Test
     void theEngageKeyAtItsOwnConsoleStillTurnsItOff() {
         ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);

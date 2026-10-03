@@ -343,9 +343,12 @@ public final class StationGateway {
      * same station the order is immaterial: the protocol would have refused with {@code NO_CONTROL_LEASE}, and the
      * yield been asked then.
      *
-     * <p>It is asked only when the claimant could then have the console: when nobody but the claimant and the
-     * yielding seats holds its lease. A claim at a console another crew member holds is refused as the protocol
-     * refuses it and stands nothing down, so a seat that cannot have a console never costs the crew their automation.
+     * <p>It is asked only when the claimant could then have the console: when the claimant's session is open and its
+     * operator still in the context the console needs (stage 7, which {@code acquire} runs before it looks at who
+     * holds the lease), and nobody but the claimant and the yielding seats holds the console's lease. A claim at a
+     * console another crew member holds, or from a seat whose player has walked out of reach, is refused as the
+     * protocol refuses it and stands nothing down, so a seat that cannot have a console never costs the crew their
+     * automation.
      *
      * @param key the session
      * @param tick the acquiring tick
@@ -355,7 +358,8 @@ public final class StationGateway {
     public StationResult<ControlLease> reclaim(SessionKey key, TickStamp tick, LeaseYield.Claim claim) {
         Objects.requireNonNull(claim, "claim");
         Optional<StationId> station = stationOfSession(key);
-        if (station.isPresent() && heldOnlyByYieldingSeats(station.orElseThrow(), key)) {
+        if (station.isPresent() && protocol.requireContext(key).isAvailable()
+                && heldOnlyByYieldingSeats(station.orElseThrow(), key)) {
             yielding.yieldStation(station.orElseThrow(), key, claim, tick);
         }
         return protocol.acquire(key, tick);
