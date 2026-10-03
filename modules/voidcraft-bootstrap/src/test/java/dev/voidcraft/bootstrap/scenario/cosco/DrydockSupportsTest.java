@@ -10,11 +10,15 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /**
- * The drydock pylons a scenario raises under a capital hull (Issue #337). Both hulls stand on the same six-column
- * arrangement. The Tempest, let go of on it, slides and comes to rest 7° nose-down and yawed 11° (the Cosco
- * settles level); a base of fourteen columns was tried on the dedicated server and left her stuck on her pylons
- * under full lift, where the six let her fly all twelve axes, so it was taken out. What is asserted is geometry,
- * which a test can hold: every pylon meets the hull and the hull's weight stands inside the base with room.
+ * The drydock pylons a scenario raises under a capital hull (Issue #337). Each hull stands on six columns: two under
+ * the saucer and four down the keel. The Cosco's are where they always were and she settles level. The Tempest's
+ * centre of mass is as high over her keel as the Cosco's over a base a fifth as wide, and on the Cosco's
+ * arrangement she rocked or rested pitched by up to 12° and rolled by up to 10° after she was let go; her saucer
+ * pylons now stand at 0.45 of the saucer's radius instead of 0.28 and her keel pylons twelve cells out instead of six,
+ * and she rested level to a third of a degree in each of three dedicated-server runs. (A base of fourteen columns was
+ * tried earlier and left her stuck on her pylons under full lift; the six, wider, did not.) What is asserted is
+ * geometry, which a test can hold: every pylon meets the hull, the hull's weight stands inside the base with room,
+ * and the columns are where they are.
  */
 class DrydockSupportsTest {
 
@@ -65,8 +69,8 @@ class DrydockSupportsTest {
             case COSCO -> List.of(new BlockCell(36, 108, 157), new BlockCell(-37, 108, 157),
                     new BlockCell(-6, 3, 22), new BlockCell(5, 3, 22), new BlockCell(-6, 2, 106),
                     new BlockCell(5, 2, 106));
-            case TEMPEST -> List.of(new BlockCell(17, 47, 76), new BlockCell(-19, 47, 76), new BlockCell(-6, 2, 11),
-                    new BlockCell(5, 2, 11), new BlockCell(-6, 2, 52), new BlockCell(5, 2, 52));
+            case TEMPEST -> List.of(new BlockCell(28, 47, 76), new BlockCell(-29, 47, 76), new BlockCell(-12, 7, 11),
+                    new BlockCell(11, 7, 11), new BlockCell(-12, 7, 52), new BlockCell(11, 7, 52));
         };
         assertEquals(expected, tops, profile + " columns");
     }
