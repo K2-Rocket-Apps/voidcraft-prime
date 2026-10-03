@@ -34,6 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -66,6 +67,13 @@ import java.util.concurrent.atomic.AtomicReference;
  *
  * <p><b>Boarding.</b> The keeper ({@link SandboxScenario.Keeper}) minds all eight of her airlocks the
  * way the Endeavour's keeper minds her one: walk up to an outer door and that lock cycles you in.
+ *
+ * <p><b>On her drydock.</b> She is built held still on six pylons. The Cosco is let go once she is whole and left to
+ * settle ({@link RestWatch}); her pylons hold her level, and a rest over {@link RestPose#LEVEL_TOLERANCE_DEGREES}
+ * degrees of pitch or roll is reported to the player. The Tempest, with a fifth of the mass on the same kind of
+ * column, does not rest the same way twice when she is let go (she slides, and on a server that falls behind she is
+ * left tilted and metres off), so she is not let go: she stays held, level, where her build left her, until the
+ * first push published for her frees her ({@link DrydockClamp}, Issue #340, ADR-0102 D9).
  */
 final class CoscoSandbox {
 
@@ -131,6 +139,19 @@ final class CoscoSandbox {
      * longer for one that rocks on her pylons only lengthens her setup.
      */
     static final int REST_LIMIT_TICKS = 1_200;
+
+    /**
+     * How many blocks short of her plating the pylons of a hull the drydock clamps hold stop (Issue #340, ADR-0102 D9).
+     * A Tempest held level on pylons that touch her does not answer her Helm on a dedicated server: the force reaches
+     * the engine (1.8 times her weight) and she does not move. Held clear of them she lifts straight up at the Helm's
+     * ten metres a second. Measured on a dedicated server, one run per clearance unless said: touching (0 blocks),
+     * she rose 0.2 m in 24 s, held or free (two runs); 2 blocks, she lifts but is rolled by two degrees and kicked 36 m
+     * aside by the pylons as she leaves; 4 (two runs) and 6, she lifts with no roll and no sideways motion. Three runs
+     * in which the engine's physics thread was so far behind the server that it still read her static after 24 s of
+     * {@code up} are not counted. See {@code docs/uss-tempest.md}, "Her rest pose", and
+     * {@code verification/capital-rest-pose/clearance-experiments.txt}.
+     */
+    static final int CLAMP_CLEARANCE_BLOCKS = 4;
 
     /** The longest the bus step waits, after the last cross-tie is thrown, for her power to settle. */
     static final int BUS_SETTLE_TICKS = 600;
@@ -394,6 +415,9 @@ final class CoscoSandbox {
                 keeper[0].observe(r);
             }
         });
+        // Issue #340: the drydock clamps keep a hull held on her pylons until the first push is published for her.
+        DrydockClamp clamp = DrydockClamp.of(name, run.context().systems());
+        run.monitor(clamp::observe);
         List<ScenarioStep> steps = new ArrayList<>();
         long[] planStarted = new long[1];
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "cosco-plan-start", "start planning the " + name,
@@ -413,25 +437,45 @@ final class CoscoSandbox {
             return BlockRegion.between(new BlockCell(at.x() - 6, at.y() - 1, at.z() - keel),
                     new BlockCell(at.x() + 6, at.y() - 1, at.z() + keel));
         }));
+        boolean clamped = profile.clampedOnDrydock() && DrydockClamp.enabled();
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "cosco-pylons", "raise her drydock pylons",
-                r -> pylons(r, hull[0])).asStaging());
+                r -> pylons(r, hull[0], clamped ? CLAMP_CLEARANCE_BLOCKS : 0)).asStaging());
         steps.addAll(ScenarioBuild.streamedShip(ScenarioLifecycle.SETUP, name,
                 r -> r.context().requireSite().cell(0, 1, 0), (r, ship) -> ship.plateCentre(), (r, ship) -> hull[0],
                 r -> fitted(hull[0])));
         steps.add(settle(name));
         steps.add(doors(name, hull));
         steps.add(buses(name));
-        steps.add(letGo(name));
+        steps.add(letGo(profile, clamp, clamped, System::nanoTime));
         return steps;
     }
 
     /**
      * Lets her go once she is whole (task #54): her streamed build held her still, and her weight now stands over
-     * the pylons raised for it.
+     * the pylons raised for it. Then she is told how she stands. A hull the drydock clamps hold (the Tempest:
+     * {@link HullProfile#clampedOnDrydock}) is not let go at all: she stays held, level, exactly where her build left
+     * her, until something pushes her (Issue #340, {@link DrydockClamp}, ADR-0102 D9).
+     *
+     * @param profile which hull
+     * @param clamp the drydock clamps of this run
+     * @param clamped whether this run's clamps hold her: her profile asks for them and they are not switched off
+     * @param nanos the wall clock the rest watch counts its quiet seconds on
+     * @return the step
      */
-    private static ScenarioStep letGo(String name) {
+    static ScenarioStep letGo(HullProfile profile, DrydockClamp clamp, boolean clamped,
+            java.util.function.LongSupplier nanos) {
+        String name = profile.shipKey();
+        if (clamped) {
+            return ScenarioStep.act(ScenarioLifecycle.SETUP, "cosco-let-go", "hold her on her drydock clamps, whole",
+                    r -> {
+                        ScenarioShip ship = r.context().ship(name);
+                        // The player is told: a hull that is held does not move by herself until she is flown.
+                        r.beat(name + " " + clamp.engage(r, ship, new ScenarioReadouts(r.context().systems())
+                                .restPose(ship)));
+                    }).asStaging();
+        }
         RestWatch watch = new RestWatch(REST_SPEED_METRES_PER_SECOND, REST_SPIN_RADIANS_PER_SECOND, REST_TICKS,
-                REST_STARTED_METRES, REST_QUIET_NANOS, System::nanoTime);
+                REST_STARTED_METRES, REST_QUIET_NANOS, nanos);
         return new ScenarioStep("cosco-let-go", "let her settle on her drydock, whole", ScenarioLifecycle.SETUP,
                 REST_LIMIT_TICKS + 200, r -> {
                     ScenarioShip ship = r.context().ship(name);
@@ -445,12 +489,19 @@ final class CoscoSandbox {
                     if (!rested && r.stepElapsedTicks() < REST_LIMIT_TICKS) {
                         return StepOutcome.CONTINUE;
                     }
+                    Optional<RestPose> pose = read.restPose(ship);
                     // Whether she came to rest or not, the run goes on: a hull that creeps, or that the engine has
                     // not yet moved, is told where she is as she stands, and the beat says so.
                     r.quietBeat(name + (rested ? " at rest on her drydock after "
                             : watch.hasStarted() ? " still moving on her drydock after "
                             : " never seen to move after being let go, after ")
-                            + String.format(Locale.ROOT, "%.1f s", r.stepElapsedTicks() / 20.0));
+                            + String.format(Locale.ROOT, "%.1f s", r.stepElapsedTicks() / 20.0)
+                            + pose.map(p -> " (" + p + ")").orElse(""));
+                    if (pose.isPresent() && !pose.get().isLevel()) {
+                        r.beat(String.format(Locale.ROOT, "%s rests tilted by %.2f deg (%s), over the %.1f deg a level"
+                                + " rest is allowed; the engine has her, as it always did", name,
+                                pose.get().tiltDegrees(), pose.get(), RestPose.LEVEL_TOLERANCE_DEGREES));
+                    }
                     return StepOutcome.DONE;
                 },
                 r -> name + " settling on her drydock", true).asStaging();
@@ -509,13 +560,32 @@ final class CoscoSandbox {
         return SandboxScenario.Zone.ELSEWHERE;
     }
 
-    /** Raises her drydock pylons: world columns under her saucer and keel, from the pad to her plating. */
-    private static void pylons(ScenarioRun run, CoscoHull hull) {
+    /**
+     * Where a drydock pylon ends.
+     *
+     * @param originY the world height of the cell her plan's origin stands on
+     * @param columnTopY the plan's height for the column's top, her plating
+     * @param clearance how many blocks short of her plating the pylon stops: {@link #CLAMP_CLEARANCE_BLOCKS} for a hull
+     *         the drydock clamps hold, 0 for every other
+     * @return the world height of the pylon's top block, below {@code originY} when the pylon is shorter than the
+     *         clearance and is not raised at all
+     */
+    static int pylonTop(int originY, int columnTopY, int clearance) {
+        return originY + columnTopY - clearance;
+    }
+
+    /**
+     * Raises her drydock pylons: world columns under her saucer and keel, from the pad to her plating, or to
+     * {@code clearance} blocks short of it for a hull the clamps hold (Issue #340): she stands over them rather than
+     * on them, so the first thrust that frees her lifts her clear of them instead of asking her weight to rise
+     * through six columns of ice.
+     */
+    private static void pylons(ScenarioRun run, CoscoHull hull, int clearance) {
         ScenarioContext ctx = run.context();
         BlockCell origin = ctx.requireSite().cell(0, 1, 0);
         int laid = 0;
         for (CoscoHull.SupportColumn column : hull.supportColumns()) {
-            int top = origin.y() + column.top().y();
+            int top = pylonTop(origin.y(), column.top().y(), clearance);
             if (top < origin.y()) {
                 continue;
             }
@@ -531,7 +601,8 @@ final class CoscoSandbox {
                 throw new ScenarioException(refused.getMessage());
             }
         }
-        run.note(laid + " drydock pylons raised under her saucer and keel");
+        run.note(laid + " drydock pylons raised under her saucer and keel"
+                + (clearance > 0 ? ", each stopping " + clearance + " blocks short of her plating" : ""));
     }
 
     /** How often the settle step says what it is still waiting for. */

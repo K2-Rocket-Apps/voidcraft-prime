@@ -16,10 +16,10 @@ import java.util.Optional;
 public enum HullProfile {
 
     /** The flagship: about a million blocks. */
-    COSCO("cosco", "USS Cosco", CoscoSpec.NAME, CoscoSpec.REGISTRY, CoscoSpec.LENGTH, ScaleTuning.NONE),
+    COSCO("cosco", "USS Cosco", CoscoSpec.NAME, CoscoSpec.REGISTRY, CoscoSpec.LENGTH, ScaleTuning.NONE, false),
 
     /** Her smaller sister: the same shape and systems at 200,000 to 250,000 blocks. */
-    TEMPEST("tempest", "USS Tempest", "USS TEMPEST", "NCC-1803", 256, ScaleTuning.TEMPEST);
+    TEMPEST("tempest", "USS Tempest", "USS TEMPEST", "NCC-1803", 256, ScaleTuning.TEMPEST, true);
 
     private final String id;
     private final String shipKey;
@@ -27,14 +27,17 @@ public enum HullProfile {
     private final String registry;
     private final int length;
     private final ScaleTuning tuning;
+    private final boolean clampedOnDrydock;
 
-    HullProfile(String id, String shipKey, String lettering, String registry, int length, ScaleTuning tuning) {
+    HullProfile(String id, String shipKey, String lettering, String registry, int length, ScaleTuning tuning,
+            boolean clampedOnDrydock) {
         this.id = id;
         this.shipKey = shipKey;
         this.lettering = lettering;
         this.registry = registry;
         this.length = length;
         this.tuning = tuning;
+        this.clampedOnDrydock = clampedOnDrydock;
     }
 
     /** @return the id a player types and the picker sends: {@code cosco}, {@code tempest} */
@@ -65,6 +68,18 @@ public enum HullProfile {
     /** @return the human-scale floors her plan keeps below the Cosco's size */
     public ScaleTuning tuning() {
         return tuning;
+    }
+
+    /**
+     * Whether a scenario keeps her held on her drydock, where her build left her, until something pushes her
+     * (Issue #340, ADR-0102 D9). The Tempest's fifth of the Cosco's mass on the same six columns of packed ice does
+     * not rest the same way twice once she is let go; the Cosco's pylons hold her level without any clamp, and her
+     * rest is pinned unchanged.
+     *
+     * @return true when a scenario does not let her go after her build, until she is pushed
+     */
+    public boolean clampedOnDrydock() {
+        return clampedOnDrydock;
     }
 
     /**

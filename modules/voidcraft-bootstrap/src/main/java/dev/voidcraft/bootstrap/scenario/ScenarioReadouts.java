@@ -262,6 +262,19 @@ public final class ScenarioReadouts {
     }
 
     /**
+     * How far a ship stands from level, from the frame the Ship API reports for her.
+     *
+     * @param ship the ship
+     * @return her pitch and roll, or empty when the engine cannot be asked about her
+     */
+    Optional<RestPose> restPose(ScenarioShip ship) {
+        return ship.handle(systems.directory()).flatMap(handle -> {
+            var framed = systems.state().frameOf(handle);
+            return framed.isAvailable() ? Optional.of(RestPose.of(framed.orElseThrow())) : Optional.empty();
+        });
+    }
+
+    /**
      * A ship's angular speed.
      *
      * @param ship the ship

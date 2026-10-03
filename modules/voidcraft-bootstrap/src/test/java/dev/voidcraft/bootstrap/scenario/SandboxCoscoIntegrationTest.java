@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.scenario;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
@@ -104,6 +105,28 @@ class SandboxCoscoIntegrationTest {
         ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
         ScenarioShip cosco = ctx.ship(profile.shipKey());
         ShipKey ship = cosco.key();
+
+        // Issue #340: a hull whose drydock clamps hold her is not let go after her build, so she stands where it
+        // left her until something pushes her; the Cosco is let go and left to settle.
+        assertEquals(profile.clampedOnDrydock(), stage.heldStill().contains(ship), "held on her drydock clamps");
+        if (profile.clampedOnDrydock()) {
+            DogfightScenarioIntegrationTest.assertBeats(stage, profile.shipKey() + " held level on her drydock clamps");
+        }
+        // ...and a hull so held stands over her six pylons, not on them (they stop CLAMP_CLEARANCE_BLOCKS short of her
+        // plating), so the thrust that frees her lifts her clear; the Cosco's reach her plating, as they always did.
+        BlockCell origin = ctx.requireSite().cell(0, 1, 0);
+        int clearance = profile.clampedOnDrydock() ? CoscoSandbox.CLAMP_CLEARANCE_BLOCKS : 0;
+        for (CoscoHull.SupportColumn column : hull.supportColumns()) {
+            int x = origin.x() + column.top().x();
+            int z = origin.z() + column.top().z();
+            var pylon = stage.padsLaid().stream()
+                    .filter(pad -> pad.region().min().x() == x && pad.region().max().x() == x
+                            && pad.region().min().z() == z && pad.region().max().z() == z)
+                    .findFirst().orElseThrow(() -> new AssertionError("no pylon at " + x + ", " + z));
+            assertEquals(origin.y() + column.top().y() - clearance, pylon.region().max().y(),
+                    profile + " " + column.bearing() + " pylon's top, " + clearance + " blocks short of her plating");
+            assertEquals(origin.y(), pylon.region().min().y(), "the pylon stands on the pad");
+        }
 
         // Every block she is made of was committed, exactly as her generator emits it, above the fake
         // stage's 7 x 7 stone plate (her hull-relative y = 0, where she has no blocks of her own)...
@@ -252,6 +275,16 @@ class SandboxCoscoIntegrationTest {
         DogfightScenarioIntegrationTest.assertBeats(stage,
                 "Airlock: cycling to the exterior for you at the Starboard rim airlock",
                 "Airlock: cycling to the interior for you at the Starboard rim airlock");
+
+        // Issue #340: the first thrust published for a hull her clamps hold lets her go. Nobody is aboard, so a pilot
+        // is seated at her Helm and presses Up.
+        if (profile.clampedOnDrydock()) {
+            CrewSeat pilot = ctx.crew().seat("clamp pilot", cosco, StationRoles.HELM, true);
+            ctx.crew().helm(pilot, dev.voidcraft.adapter.fabric.bridge.HelmManeuvers.UP);
+            harness.runUntil(manager, 200, () -> !stage.heldStill().contains(ship));
+            assertFalse(stage.heldStill().contains(ship), "the first thrust published for her let her go");
+            ctx.crew().release(pilot, ctx.now());
+        }
 
         manager.stop();
         assertEquals(0, stage.forcedChunks(), "force-loads");

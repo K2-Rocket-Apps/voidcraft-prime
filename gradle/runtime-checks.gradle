@@ -41,6 +41,12 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (Boolean.getBoolean("voidcraft.scenario.keepWholeArena")) {
             it.jvmArgs("-Dvoidcraft.scenario.keepWholeArena=true")
         }
+        // Issue #340: the drydock clamps that hold the USS Tempest where her build left her until something pushes
+        // her. `off` lets her go and leaves her to rest freely, as she was before, so the free rest on her pylons can
+        // be measured (scripts/capital-rest-pose.sh); unset, or any other value, leaves the clamps on.
+        if ("off".equalsIgnoreCase(System.getProperty("voidcraft.scenario.drydockClamp", ""))) {
+            it.jvmArgs("-Dvoidcraft.scenario.drydockClamp=off")
+        }
         // Issue #270: a streamed scenario build's per-tick mutation budget, forwarded by name so the
         // scale probe can measure more than one budget without editing code. Unset, the default in
         // ScenarioBuild applies.

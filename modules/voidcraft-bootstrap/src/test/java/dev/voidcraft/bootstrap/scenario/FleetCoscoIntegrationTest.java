@@ -14,6 +14,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -77,7 +78,10 @@ class FleetCoscoIntegrationTest {
         assertTrue(bowInHers.x() - cosco.hullOrigin().x() < bounds.min().x() + 40,
                 "corvette 2 is off her starboard side: " + bowInHers);
         assertTrue(stage.boardedAt(PLAYER).isPresent(), "the player was put aboard her bridge");
-        assertTrue(stage.heldStill().isEmpty(), "task #54: held still while she was streamed in, let go once whole");
+        // Task #54: held still while she was streamed in, and let go once whole. Issue #340: unless her drydock clamps
+        // hold her, which they do for the Tempest, who is held where her build left her until something pushes her.
+        assertEquals(profile.clampedOnDrydock() ? Set.of(cosco.key()) : Set.of(), stage.heldStill(),
+                "who is held on a drydock");
         assertEquals(1, read.components(ahead.key(), WeaponTypes.BEAM_MOUNT).size(), "corvette 1's turret");
 
         // Every corvette is watched too: none of their fire may land on a corvette, its own or another's.
@@ -143,7 +147,8 @@ class FleetCoscoIntegrationTest {
         double herTop = read.frame(cosco).orElseThrow()
                 .toWorld(cosco.local(new BlockCell(0, bounds.max().y(), 0)).centreInModel()).y();
         assertTrue(herTop > top, "her top stands above the lowered limit, so the test means something: " + herTop);
-        assertTrue(stage.heldStill().isEmpty(), "she was let go once whole");
+        assertEquals(profile.clampedOnDrydock() ? Set.of(cosco.key()) : Set.of(), stage.heldStill(),
+                "she was let go once whole, unless her drydock clamps hold her");
         for (int i = 0; i < 8; i++) {
             ScenarioShip corvette = ctx.ship(FleetScenario.name(i));
             WorldPoint plate = read.frame(corvette).orElseThrow().toWorld(corvette.plateCentre().centreInModel());
