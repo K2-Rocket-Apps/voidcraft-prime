@@ -290,7 +290,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   exactly its 64 energy from a live face, a radius-16 creeper collapses it and the remainder breaches the hull, a
   collapsed face lets a TNT through, an inside-envelope TNT leaves a charged face alone, and creepers of radius
   4/16/32/64 cut ever more cells of capital armour (counted with `/clone ... filtered`; 0, 1, 13 and 96 in the
-  in-process test). Set
+  in-process test, 0, 1, 13 and 89 live: the 89 is not explained, ADR-0064). Set
   `-Dvoidcraft.bridgeDiagnostics=true` and the Fabric bridge logs one `voidcraft/explosion-ingress` line per
   explosion that reached a ship. `/voidcraftdev inspect shield <ship>` prints a `field:` line, the box the bank
   classifies against, before its six face lines; `/voidcraftdev helm <ship> power <engines|shields|weapons> <2-8>`

@@ -163,7 +163,32 @@ real Valkyrien Skies ships, production shield balance).** It passed:
 - A radius-16 creeper then collapsed the face (charge 0, `collapsed=true`), the remainder opened 55 durable breach
   cells, and the patch was gone.
 - A TNT through the spent face destroyed stone in a second patch.
-- A TNT inside a powered hull left its charged face at 1000/1000 and destroyed five of nine floor stones.
-- Creepers of radius 4, 16, 32 and 64 over four 9x9x3 slabs of capital armour cut 0, 1, 13 and 89 of 243 cells. The
-  in-process test's 0, 1, 13 and 96 agree up to radius 32; the live 89 at radius 64 against 96 is not explained.
+- A TNT inside a powered hull left its charged face at 1000/1000 and destroyed five of nine floor stones. That hull
+  is powered, so a 64-energy drain would be refilled within about sixteen ticks and the charge alone would not show
+  it: the script also requires that `inspect shield` records no hit on it (`lastHit=none`), and the 2026-10-03
+  re-run, with that check, passed. Both smokes' earlier checks of this leg could not fail; see below.
+- Creepers of radius 4, 16, 32 and 64 over four 9x9x3 slabs of capital armour cut 0, 1, 13 and 89 of 243 cells
+  (again on the re-run). The in-process test's 0, 1, 13 and 96 agree up to radius 32; the live 89 at radius 64
+  against 96 is not explained (the live script waits a fixed time after each blast, and tier S commits at most 64
+  mutation units a tick against the plan's 96, so a count taken early is one candidate; that is a suspicion, not a
+  measurement).
+- The radius-4 zero is *not* a TNT-sized blast failing to cut capital armour: vanilla lists no armour cell for it
+  (`1 with no block to damage`, no request made), so the live run does not witness the energy side of "its energy
+  is the armour class". The in-process test does, with an explicitly listed cell.
+
+**What the smoke's oracles could not do, found by independent review.** The inside-envelope leg compared the powered
+control hull's face to 1000/1000 ten seconds after the blast, which a recharged face also satisfies; its "before"
+readings took the last `DORSAL` line of a section that holds both hulls' readings, so they read the control's for
+the target; and `shield-boundary-tnt-smoke.sh` has the same first blindness (its profile recharges 8 W a tick,
+read five seconds later). Seeding either defect into the committed log made the old checks pass. They now read each
+hull's own half and require `lastHit=none` on the control; the same seeds fail them.
+
+**What bounds a very large blast.** Energy scales with the cube of the radius to 2^24 (radius 256), but one request
+becomes one plan of at most 96 mutation units on tier S, from at most 1,024 scanned cells. An independent probe
+(unshielded 16x16x3 slab, cells destroyed by radius 4, 11, 16, 19, 24, 32, 48, 64+) measured stone 5, 96, 96, 96, ...,
+hull_plate 0, 18, 56, 95, 96, ..., belt_armor 0, 2, 7, 13, 26, 63, 96, 96 and capital_armor 0, 0, 1, 2, 5, 13, 46, 96.
+So the radius keeps mattering only while the plan has budget left: for capital armour to radius 64, for the warship's
+own plating to about 19, for stone to about 11. A radius-256 creeper is therefore *less* destructive to soft hull than
+vanilla, which destroys every listed cell, and the bound is deliberate (ADR-0064 D7's per-ship, per-explosion cost
+cap). Raising it is a damage-budget decision for the owner, not something this change makes quietly.
 Before the D9 fix the same TNT 2.5 m over the hull left DORSAL at 1000/1000 with `lastHit=none`.

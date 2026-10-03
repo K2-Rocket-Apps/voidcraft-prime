@@ -317,6 +317,7 @@ drive_console() {
     dump_target
     count_patch PRE-A "${a_min_x}" "${a_max_x}"
     count_patch PRE-B "${b_min_x}" "${b_max_x}"
+    echo "say EXPL-CONTROL-PRE"
     echo "voidcraftdev inspect shield ${control}"
     echo "voidcraftdev inspect atmosphere ${control}"
     sleep 4
@@ -476,23 +477,22 @@ internal_before = cloned(section("COUNT-INTERNAL-BEFORE", "INTERNAL"), "control 
 internal_after = cloned(section("COUNT-INTERNAL-AFTER", "SCALE-" + str(radii[0]) + "-BEFORE"),
                         "control floor patch after")
 
-pre_face = dorsal(pre, "target before any blast")
-pre_breach = breach_cells(pre, "target before any blast")
-control_pre = dorsal(pre[pre.rfind("inspect shield") - 0:] if False else pre, "control before TNT")
-patch_a = cloned(pre.split("EXPL-COUNT-PRE-A", 1)[-1].split("EXPL-COUNT-PRE-B", 1)[0], "patch A before")
-patch_b = cloned(pre.split("EXPL-COUNT-PRE-B", 1)[-1], "patch B before")
-
-# The control's own readout follows the target's, in the same section.
-control_values = region.findall(pre)
-control_face = None
-if len(control_values) >= 2:
-    charge, capacity, enabled, collapsed = control_values[-1]
-    control_face = float(charge), float(capacity), enabled == "true", collapsed == "true"
-else:
-    failures.append("the control hull has no DORSAL line before its blast")
+# The section holds the target's readings, then (after EXPL-CONTROL-PRE) the control's. Each is read
+# from its own half: taking the last line of the whole section reads the control's for both.
+target_pre, _, control_pre_text = pre.partition("EXPL-CONTROL-PRE")
+if not control_pre_text:
+    failures.append("missing marker CONTROL-PRE")
+pre_face = dorsal(target_pre, "target before any blast")
+pre_breach = breach_cells(target_pre, "target before any blast")
+control_pre_face = dorsal(control_pre_text, "control before its TNT")
+patch_a = cloned(target_pre.split("EXPL-COUNT-PRE-A", 1)[-1].split("EXPL-COUNT-PRE-B", 1)[0], "patch A before")
+patch_b = cloned(target_pre.split("EXPL-COUNT-PRE-B", 1)[-1], "patch B before")
 
 if pre_face and not (pre_face[0] == pre_face[1] == SHIELD_CAPACITY and pre_face[2] and not pre_face[3]):
     failures.append("target DORSAL was not a full, active production face before any blast: " + repr(pre_face))
+if control_pre_face and not (control_pre_face[0] == control_pre_face[1] == SHIELD_CAPACITY
+                             and control_pre_face[2] and not control_pre_face[3]):
+    failures.append("the control DORSAL was not a full, active face before its blast: " + repr(control_pre_face))
 if pre_breach not in (0, None):
     failures.append("the target already had durable breach cells before any blast: " + str(pre_breach))
 if patch_a != 9 or patch_b != 9:
@@ -541,6 +541,13 @@ if control_after:
         failures.append("an inside-envelope TNT changed the control hull's charged face: " + repr(control_after[-1]))
 else:
     failures.append("the control hull has no DORSAL line after its blast")
+# The control is powered, so a drained face would be recharged within ticks of the blast: the charge above
+# cannot tell "untouched" from "hit and recovered". What can is that no shield hit was ever recorded on it.
+control_last_hit = re.findall(r"shield: revision=[0-9]+ lastHit=(\S+)", internal)
+if not control_last_hit:
+    failures.append("the control hull has no shield line after its blast")
+elif not control_last_hit[0].startswith("none"):
+    failures.append("an inside-envelope TNT was recorded as a shield hit on the control hull: " + control_last_hit[0])
 if internal_before != 9:
     failures.append("the control hull's floor patch was not 9 cells before its blast: %r" % internal_before)
 if internal_after is not None and not internal_after < 9:
@@ -571,7 +578,7 @@ print("scale: cells of capital armour cut by radius %s: %s" % (radii, destroyed)
 if None not in destroyed:
     d4, d16, d32, d64 = destroyed
     if d4 != 0:
-        failures.append("a radius-4 blast cut capital armour (its energy is the armour class): %d" % d4)
+        failures.append("a radius-4 blast cut capital armour: %d" % d4)
     if not d16 >= 1:
         failures.append("a radius-16 blast did not open capital armour: %d" % d16)
     if not d32 >= 4 * max(d16, 1):

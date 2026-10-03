@@ -503,6 +503,13 @@ if internal and pre:
     # capacity is the explicit oracle that inside-envelope TNT did not touch shield charge.
     if not (internal[0] == internal[1] == 96.0 and internal[2] and not internal[3]):
         failures.append("inside-envelope TNT changed the control DORSAL shield: " + repr(internal))
+# The control is powered and recharges within ticks, so its full charge cannot tell an untouched face from one
+# that was hit and recovered. No shield hit recorded on it can.
+control_last_hit = re.findall(r"shield: revision=[0-9]+ lastHit=(\S+)", internal_text)
+if not control_last_hit:
+    failures.append("the control hull has no shield line after its inside-envelope TNT")
+elif not control_last_hit[0].startswith("none"):
+    failures.append("inside-envelope TNT was recorded as a shield hit on the control hull: " + control_last_hit[0])
 if not re.search(r"[1-9][0-9]* durable breach cells", internal_text):
     failures.append("inside-envelope TNT did not damage the control hull")
 
