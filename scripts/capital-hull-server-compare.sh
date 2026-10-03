@@ -19,14 +19,21 @@
 #      thread shows apart from the server thread.
 #   5. `scenario stop`, timed, then the server stops.
 #
-# Issue #338, an optional soak between the idle window and the flight (CAPITAL_SOAK_CYCLES, off by default, so a
-# run without it is the run above): the console places and breaks a cube of `voidcraft:capital_hull_plate` with
-# `/fill`, in the empty corner of the hull's voxel bound, CAPITAL_SOAK_CYCLES times. Every block the cube
-# changes is one block change on the ship, which is what damage and repair are to Valkyrien Skies. The server
-# is sampled at the start and after every CAPITAL_SOAK_SEGMENT cycles: `jcmd GC.class_histogram` counts the
-# block-change events the disabled drag controller still holds (the live `Ef` objects), and the heap that
-# survives the collection it forces is the live set. Each segment is its own tick window. CAPITAL_DRAG_QUEUE=off
-# runs the same build with the drain of ADR-0082 Amendment 2 switched off, which is the behaviour before it.
+# Issue #338, an optional soak between the idle window and the flight (CAPITAL_SOAK_CYCLES, off by default): the
+# console places and breaks a cube of `voidcraft:capital_hull_plate` with `/fill`, in the empty corner of the
+# hull's voxel bound, CAPITAL_SOAK_CYCLES times. Every block the cube changes is one block change on the ship,
+# which is what damage and repair are to Valkyrien Skies. The server is sampled at the start and after every
+# CAPITAL_SOAK_SEGMENT cycles: `jcmd GC.class_histogram` counts the block-change events the disabled drag
+# controller still holds (the live `Ef` objects), and the heap that survives the collection it forces is the live
+# set. Each segment is its own tick window. CAPITAL_DRAG_QUEUE=off runs the same build with the drain of ADR-0082
+# Amendment 2 switched off, which is the behaviour before it. The samples fail closed: a histogram that came back
+# short, one with no queue nodes or no Vector3i, or Ef objects that do not account for the queue's nodes (a
+# renamed class) fails the run, and so does an `off` arm whose queue did not grow by the blocks changed or an `on`
+# arm whose queue ever held more than one pass's budget.
+#
+# A run without CAPITAL_SOAK_CYCLES is the run described above and prints what it printed before Issue #338
+# (CAPITAL_GRADLE_OPTS and the drag-queue property are the only other inputs the script gained, and the property
+# is forwarded as `on` by default, which is what the adapter does with it unset).
 #
 # The numbers are in ${out}/summary.txt. Run it for each hull on the same machine, one after the other.
 #
@@ -168,6 +175,9 @@ wrote_properties=1
 printf 'eula=true\n' > "${run_dir}/eula.txt"
 rm -rf "${run_dir:?}/${level_name}" "${run_dir}/crash-reports"
 : > "${server_log}"; : > "${state_file}"; : > "${jstat_file}"; rm -f "${jfr_file}" "${summary}" "${out}/live-set.txt" "${out}/gc-request"
+# The soak's own files too: the default CAPITAL_OUT is shared between runs, and a second soak would otherwise
+# append to the first one's rows and print them.
+rm -f "${out}/queue-samples.txt" "${out}/sample-request" "${out}/vmhwm.txt"
 server_port="$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')"
 cat > "${run_dir}/server.properties" <<PROPERTIES
 level-name=${level_name}
@@ -271,6 +281,9 @@ PY
 drive_console() {
     wait_for_line 'For help, type' 600 || { echo "stop"; return 0; }
     sleep 5
+    # How busy the machine was when the run began and ended (the 1, 5 and 15 minute load averages): the runs
+    # share a VM, and a number is hard to read without knowing what else was running.
+    echo "LOADAVG_START=$(cut -d' ' -f1-3 /proc/loadavg)" >> "${state_file}"
     echo "T_COMMAND=$(now)" >> "${state_file}"
     if [ "${mode}" = "spawn" ]; then
         echo "voidcraftdev ship spawn ${ship} 0 -60 0"
@@ -332,6 +345,7 @@ drive_console() {
     echo "T_STOP=$(now)" >> "${state_file}"
     wait_for_line "${stopped_pattern}" 300 || echo "STOP_TIMEOUT=1" >> "${state_file}"
     echo "T_STOPPED=$(now)" >> "${state_file}"
+    echo "LOADAVG_END=$(cut -d' ' -f1-3 /proc/loadavg)" >> "${state_file}"
     echo "say MARKER-stop"
     sleep 3
     echo "stop"
@@ -363,16 +377,24 @@ sample_server() {
             # allocates per queued event (one position, one shared block state, one flag). The collector
             # counters are read before it, so the time the soak spent collecting is not the sampler's own.
             label="$(cat "${out}/sample-request")"
-            before="$(jstat -gc "${pid}" | tail -1 | awk '{print $13, $14, $15, $16, $19}')"
+            before="$(jstat -gc "${pid}" | tail -1 | awk '{print $13, $14, $15, $16, $17, $18, $19}')"
             histogram="$(jcmd "${pid}" GC.class_histogram 2>/dev/null || true)"
             after="$(jstat -gc "${pid}" | tail -1 | awk '{printf "%.0f %s", $3 + $4 + $6 + $8, $19}')"
             events="$(printf '%s\n' "${histogram}" | awk '$4 ~ /\.shadow\.Ef$/ {print $2, $3}' | head -1)"
             nodes="$(printf '%s\n' "${histogram}" | awk '$4 == "java.util.concurrent.ConcurrentLinkedQueue$Node" {print $2}' | head -1)"
             vectors="$(printf '%s\n' "${histogram}" | awk '$4 == "org.joml.Vector3i" {print $2}' | head -1)"
-            echo "${label} ${events:-0 0} ${nodes:-0} ${vectors:-0} ${after} ${before}" >> "${out}/queue-samples.txt"
+            # Fail closed. The `Ef` row is absent when nothing is queued, so an empty queue is a sample; but a
+            # histogram that did not come back whole (no `Total` row), or has no queue nodes or no Vector3i in it
+            # (a running server always has both), is not a sample of an empty queue, it is no sample at all.
+            if printf '%s\n' "${histogram}" | grep -q '^Total' && [ "${nodes:-0}" -gt 0 ] \
+                    && [ "${vectors:-0}" -gt 0 ] && [ -n "${before}" ] && [ -n "${after}" ]; then
+                echo "${label} ${events:-0 0} ${nodes} ${vectors} ${after} ${before}" >> "${out}/queue-samples.txt"
+            else
+                echo "${label} FAILED" >> "${out}/queue-samples.txt"
+            fi
             rm -f "${out}/sample-request"
         fi
-        sleep 1
+        sleep 2
     done
     kill "${jstat_pid}" 2>/dev/null || true
 }
@@ -417,6 +439,9 @@ say(f"# capital hull on a dedicated server: {ship} ({mode})")
 say(f"# host: {os.cpu_count()} CPUs, {os.popen('free -g').read().split()[7]} GB RAM, {os.popen('uname -r').read().strip()}")
 say(f"# java: {os.popen('java -version 2>&1').read().splitlines()[0]}")
 say(f"# server heap -Xmx{heap}; idle window {idle} s; each maneuver held {fly} s")
+if soak_cycles > 0:
+    say(f"# machine load average (1, 5, 15 min) at the start of the run: {state.get('LOADAVG_START', '?')}; "
+        f"at its end: {state.get('LOADAVG_END', '?')}")
 
 check(gradle_status == "0", f"the server exited cleanly (gradle status {gradle_status})")
 check("BUILD_TIMEOUT" not in state, "the ship was built within the limit")
@@ -515,6 +540,11 @@ def thread_cpu(window_from, window_to, title):
         say(f"thread CPU in {title} (JFR jdk.ThreadCPULoad, percent of one core, mean of the samples; top 10):")
         top = sorted(loads.items(), key=lambda kv: -sum(kv[1]) / len(kv[1]))[:10]
         for name, values in top:
+            if soak_cycles == 0:
+                # What a run without the soak has always printed.
+                say(f"  {name:48s} mean {sum(values) / len(values):6.1f} %  max {max(values):6.1f} %  "
+                    f"({len(values)} samples)")
+                continue
             ordered = sorted(values)
             p50 = ordered[len(ordered) // 2]
             p95 = ordered[min(len(ordered) - 1, int(len(ordered) * 0.95))]
@@ -563,7 +593,8 @@ def controller_samples(window_from, window_to, title):
         say(f"(JFR execution samples unavailable: {error})")
 
 
-controller_samples(seconds_of("build"), seconds_of("idle"), "the idle window")
+if soak_cycles > 0:
+    controller_samples(seconds_of("build"), seconds_of("idle"), "the idle window")
 
 if soak_cycles > 0:
     say("")
@@ -590,34 +621,64 @@ if soak_cycles > 0:
     check(len(fills) > 0 and refused == 0,
           f"every fill reached the ship ({len(fills)} replies with blocks changed, {refused} refused or empty)")
     rows = []
+    sample_failures = 0
     for line in open(os.path.join(out, "queue-samples.txt"), errors="replace") if os.path.exists(
             os.path.join(out, "queue-samples.txt")) else []:
         fields = line.split()
-        if len(fields) == 12:
+        if len(fields) == 14:
             rows.append(fields)
+        else:
+            sample_failures += 1
     say(f"{'sample':10s} {'blocks changed':>15s} {'queued events':>14s} {'queue MB':>9s} {'added/change':>13s} "
-        f"{'live set MB':>12s} {'young GCs':>10s} {'GC s':>6s}")
+        f"{'live set MB':>12s} {'young GCs':>10s} {'young s':>8s} {'GC s':>6s}")
     say("  (queued events: live `Ef` objects after a forced full collection; queue MB: 72 bytes an event, the `Ef`, its"
         " queue node and its position at 24 bytes each; added/change: events added since the first sample per block"
-        " changed since it; young GCs and GC s: since the previous sample, not counting the forced collection)")
+        " changed since it; young GCs, young s (jstat YGCT) and GC s (all collectors, GCT): since the previous"
+        " sample, not counting the forced collection)")
     previous = None
     first = None
-    for label, events, event_bytes, nodes, vectors, used_kb, gct_after, ygc, ygct, fgc, fgct, gct in rows[:40]:
+    for label, events, event_bytes, nodes, vectors, used_kb, gct_after, ygc, ygct, fgc, fgct, cgc, cgct, gct in rows[:40]:
         total = changed_at.get(label, 0)
         first = (int(events), total) if first is None else first
         per = "" if total <= first[1] else f"{(int(events) - first[0]) / (total - first[1]):.3f}"
         young = "" if previous is None else f"{int(ygc) - previous[0]}"
+        young_s = "" if previous is None else f"{float(ygct) - previous[2]:.2f}"
         gc_s = "" if previous is None else f"{float(gct) - previous[1]:.2f}"
         say(f"{label:10s} {total:>15,d} {int(events):>14,d} {int(events) * 72 / 1048576:>9.1f} {per:>13s} "
-            f"{int(used_kb) / 1024:>12.0f} {young:>10s} {gc_s:>6s}")
-        previous = (int(ygc), float(gct_after))
+            f"{int(used_kb) / 1024:>12.0f} {young:>10s} {young_s:>8s} {gc_s:>6s}")
+        previous = (int(ygc), float(gct_after), float(ygct))
+    if len(rows) >= 2:
+        # jstat's counters at the first and last sample: the full collections are the ones the sampler forces (one
+        # per histogram, and one GC.run for the live set); the young collections and the concurrent cycles (G1's
+        # remark and cleanup pauses, counted apart) are the run's own.
+        f0, f1 = rows[0], rows[-1]
+        say(f"collectors over the soak (jstat, first to last sample): young {int(f1[7]) - int(f0[7])} collections, "
+            f"{float(f1[8]) - float(f0[8]):.2f} s; concurrent {int(f1[11]) - int(f0[11])} cycles, "
+            f"{float(f1[12]) - float(f0[12]):.2f} s; full {int(f1[9]) - int(f0[9])} (the sampler forces one per "
+            f"sample), {float(f1[10]) - float(f0[10]):.2f} s")
     if rows:
         last = rows[-1]
         say(f"queue at the end: {int(last[1]):,} events ({int(last[1]) * 72 / 1048576:.1f} MB; "
             f"{int(last[3]):,} queue nodes, {int(last[4]):,} Vector3i in the heap)")
-    check(len(rows) == 1 + (soak_cycles + soak_segment - 1) // soak_segment,
+    check(len(rows) == 1 + (soak_cycles + soak_segment - 1) // soak_segment and sample_failures == 0,
           f"a sample was taken at the start and after each of the {(soak_cycles + soak_segment - 1) // soak_segment}"
-          f" segments (got {len(rows)})")
+          f" segments, and each came back whole (got {len(rows)}, {sample_failures} failed)")
+    # Fail closed, so an undrained arm cannot look drained because the sampler saw nothing: the `Ef` objects must
+    # account for the queue's own nodes (a renamed event class shows as nodes with no events), the `off` arm's
+    # queue must have grown by the blocks changed, and the `on` arm's must never have held more than one pass.
+    unaccounted = [r[0] for r in rows if int(r[3]) - int(r[1]) > 10_000]
+    check(not unaccounted, "the live `Ef` objects account for the queue's nodes in every sample"
+          + (f" (not at {', '.join(unaccounted)}: a renamed event class?)" if unaccounted else ""))
+    if drag_queue == "off" and len(rows) >= 2:
+        grown = int(rows[-1][1]) - int(rows[0][1])
+        blocks = changed_at.get(rows[-1][0], 0) - changed_at.get(rows[0][0], 0)
+        check(blocks > 0 and grown >= 0.99 * blocks,
+              f"with the drain off the queue grew by the blocks changed ({grown:,} events for {blocks:,} blocks)")
+    if drag_queue == "on":
+        over = [r[0] for r in rows if int(r[1]) > 32768]
+        check(not over, "with the drain on no sample held more than one pass's budget (32,768 events)"
+              + (f" (over at {', '.join(over)})" if over else ""))
+    check(re.search(r"VS PHYSICS THREAD CRASHED", log) is None, "the engine's physics thread did not crash")
     last_segment = (soak_cycles + soak_segment - 1) // soak_segment
     thread_cpu(seconds_of("idle"), seconds_of(f"soak-{last_segment}"), "the whole soak")
     controller_samples(seconds_of("idle"), seconds_of(f"soak-{last_segment}"), "the whole soak")

@@ -7,8 +7,8 @@
 # Usage: verification/issue-338-drag-queue/drain-cost.sh [velocity-m/s (default 10)]
 # Needs: JDK 17, the Gradle cache of a build (the jars below are read from it), and the project compiled:
 #   ./gradlew --offline classes
-# HEAVY_LOCK=<file>: hold that lock file for the run, for a machine shared with other measurements
-# (HEAVY_LOCK=/tmp/claude-0/heavy.lock on this one).
+# HEAVY_LOCK=<file>: hold that lock file (flock) for the run, for a machine shared with other measurements; unset,
+# the script takes no lock.
 
 set -euo pipefail
 
