@@ -1041,7 +1041,8 @@ chunks given back, a lost drone cleaned up, and a failed survey leaving nothing 
 
 Valkyrien Skies keeps a queue of block changes on every ship's drag controller and empties it only while the
 controller is enabled, which ADR-0082 turns off for a capital hull. Since [Issue #338](https://github.com/CrazyMan28/voidcraft-prime/issues/338)
-(ADR-0082 Amendment 2) the VS adapter empties it itself, up to 32,768 events a tick. Nothing here is a
+(ADR-0082 Amendment 2) the VS adapter empties it itself, up to 32,768 events or 2 ms a tick per ship, and only once
+the engine's own step has returned (the physics callback has fired four times since the disable). Nothing here is a
 `/voidcraftdev` command; it is a mode of the script that measures a capital hull on a headless dedicated server:
 
 ```bash
@@ -1059,8 +1060,14 @@ collection, and for the heap that survives it. Each segment is its own tick wind
 `summary.txt` then shows, per sample, the blocks changed so far (summed from the server's own `/fill` replies), the
 events queued, their size and the live set; the thread CPU and the execution samples inside the drag controller's
 `physTick` over the whole soak; and, with the drain on, the adapter's own once-a-minute line (events removed, the
-most in one tick, the microseconds the passes took). `-Dvoidcraft.capitalDragQueue=off` is the switch behind
-`CAPITAL_DRAG_QUEUE=off`; a server has no reason to set it. Results: [`uss-tempest.md`](uss-tempest.md) ("The
+most in one tick, the microseconds the passes took). The samples fail closed: a histogram that came back short,
+Ef objects that do not account for the queue's nodes, an `off` arm whose queue did not grow by the blocks changed or an
+`on` arm that ever held more than one pass's budget fail the run, and so does a crash of the engine's physics thread.
+`-Dvoidcraft.capitalDragQueue=off` (or `false`; `on` and `true` are the default, anything else is logged and leaves the
+drain on) is the switch behind `CAPITAL_DRAG_QUEUE=off`; a server has no reason to set it.
+`verification/issue-338-drag-queue/drain-cost.sh` is the in-process harness that costs the alternative, turning the
+controller back on to drain it (`HEAVY_LOCK=<file>` makes it hold a lock file for the run, for a shared machine).
+Results: [`uss-tempest.md`](uss-tempest.md) ("The
 disabled controller's queue").
 
 ## Flying the Endeavour by hand (`scenario sandbox`)

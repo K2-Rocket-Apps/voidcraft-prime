@@ -174,12 +174,18 @@ forbid * org.valkyrienskies.core.internal   VS_IMPLEMENTATION_PACKAGE
 forbid * org.valkyrienskies.core.impl       VS_IMPLEMENTATION_PACKAGE
 forbid * org.valkyrienskies.mod.common      VS_IMPLEMENTATION_PACKAGE
 forbid * org.valkyrienskies.mod.api_impl    VS_IMPLEMENTATION_PACKAGE
-# The one exception to the line above, and a test's, not production code's (ADR-0082 Amendment 2, Issue #338):
-# VsCapitalDragRealControllerTest builds the pinned core release's drag controller to prove, in a build, that
-# the block-change queue the VS adapter drains is the queue the engine fills. The adapter's own code names no
-# implementation class: it finds that queue by shape on the live controller. A longer prefix beats a shorter
-# one, so this permits that one class and nothing around it. A pin change that renames it fails the test by
-# name, which is the point.
+# The one exception to the line above (ADR-0082 Amendment 2 D6, Issue #338; ADR-0001 and ADR-0002 point here).
+# It is meant for a test: VsCapitalDragRealControllerTest builds the pinned core release's drag controller to
+# prove, in a build, that the block-change queue the VS adapter drains is the queue the engine fills, and that
+# a disabled controller's physTick leaves it alone. The adapter's own code names no implementation class: it
+# finds that queue by shape on the live controller. A pin change that renames the class fails that test by name,
+# which is the point.
+# What the gate holds, exactly: the longest prefix wins, so this permits ONE class, org.valkyrienskies.core.impl
+# .shadow.Eh, and nothing around it (its sibling ...shadow.Ef in production, and Eh in any other module, still
+# fail). It is module-wide, though, and not test-only: a throwaway production class in voidcraft-adapter-vs that
+# imported Eh passed both checkArchitectureSources and checkArchitectureBytecode while this line was present
+# (tried while fixing Issue #338's review). "A test's, not production code's" is a convention held by review,
+# not by the gate.
 permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.shadow.Eh
 # A VS type may never appear in an adapter's public or protected signature: a
 # raw VS object returned to a caller moves VS operations outside the adapter

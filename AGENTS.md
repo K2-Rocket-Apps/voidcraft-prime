@@ -268,14 +268,19 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `FLEET_TEMPEST_COUNT=8 verification/fleet-tempest/capture.sh` are her real-client runs. She rests tilted on her drydock
   pylons after the release more often than the Cosco does; `docs/uss-tempest.md` ("Her rest pose") says what was tried.
   `CapitalHullBound.CELLS` (2,000,000) is the one shared voxel-bound cutoff for ADR-0082's aerodynamics rule, for every hull.
-  Since Issue #338 (ADR-0082 Amendment 2) the adapter also empties, up to 32,768 events a tick, the block-change queue
-  Valkyrien Skies keeps filling on a capital hull's disabled drag controller, so a ship that lives for days no longer
-  grows it with every block broken or repaired. `-Dvoidcraft.capitalDragQueue=off` leaves the queue alone, as before;
+  Since Issue #338 (ADR-0082 Amendment 2) the adapter also empties, up to 32,768 events or 2 ms a tick per ship and
+  never while the engine's own step could still be taking them (it waits for the physics callback to fire four times
+  after the disable), the block-change queue Valkyrien Skies keeps filling on a capital hull's disabled drag
+  controller. Bounded by argument, and measured over 829,440 block changes (about 11 minutes) on the Tempest: nothing
+  here ran for days. `-Dvoidcraft.capitalDragQueue=off` (or `false`) leaves the queue alone, as before;
   `CAPITAL_SOAK_CYCLES=N CAPITAL_DRAG_QUEUE=<on|off> scripts/capital-hull-server-compare.sh <cosco|tempest> sandbox` places
   and breaks a cube of plating N times on a real dedicated server and reports the queue, the live set and the physics
-  thread, with and without the drain (`docs/uss-tempest.md`, "The disabled controller's queue"). The adapter's own code
-  names no Valkyrien Skies implementation class (it finds the queue by shape on the live controller);
-  `VsCapitalDragRealControllerTest` is the one test that does, which `module-rules.txt` permits for that class alone.
+  thread, with and without the drain (`docs/uss-tempest.md`, "The disabled controller's queue"), and
+  `verification/issue-338-drag-queue/drain-cost.sh` costs turning the controller back on instead. The adapter's own
+  code names no Valkyrien Skies implementation class (it finds the queue by shape on the live controller) but does
+  read a private field of one, which ADR-0082 D6 records as an exception to ADR-0001; `VsCapitalDragRealControllerTest`
+  is the one test that names the class, and `module-rules.txt` permits that one class for `voidcraft-adapter-vs` as a
+  whole, so that only a test uses it is held by review, not by the gate.
 - `/voidcraftdev scenario shield-stress` fires two beam gunboats' volleys into a shielded target's
   one-emitter starboard and two-emitter port faces for two minutes and reports every shot in the
   shield system's own numbers (absorbed energy, collapse, charge against capacity); the run fails if

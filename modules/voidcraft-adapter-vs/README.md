@@ -59,8 +59,11 @@ velocity. No Minecraft entity type crosses into gameplay code. See
 [ADR-0035](../../docs/decisions/0035-decompression-effects-and-powered-automatic-bulkheads.md).
 
 Issue #338 (ADR-0082 Amendment 2) keeps a capital hull's disabled Valkyrien Skies drag controller from growing a
-queue for the life of the ship. `VsCapitalDragState` is the per-ship policy (the aerodynamics off once at the
-capital size, then a drain each tick) and `VsDisabledDragQueue` finds the controller's block-change queue by shape
-on the live object and removes up to 32,768 events or 2 ms of them a tick. It names no implementation class, but it
-does read an implementation object's private field, which ADR-0082 D6 records as a narrow exception to ADR-0001's
-prohibition, and `VsCapitalDragRealControllerTest` (the real pinned controller) is what holds it.
+queue for the life of the ship. `VsCapitalDragState` is the per-ship policy: the aerodynamics off at the capital
+size (again if the engine gives the ship a new controller), then a drain each tick, held back until the physics
+callback has fired four times since the disable so that it is never a second consumer of the engine's own loop.
+`VsDisabledDragQueue` finds the controller's block-change queue by shape on the live object and removes up to 32,768
+events or 2 ms of them a pass. It names no implementation class, but it does read an implementation object's private
+field, which ADR-0082 D6 records as a narrow exception to ADR-0001's prohibition. `module-rules.txt` carries one
+`permit` for the controller's class, for `VsCapitalDragRealControllerTest` (the real pinned controller, which is what
+holds the shape); the permit is module-wide, so that only a test uses it is held by review, not by the gate.

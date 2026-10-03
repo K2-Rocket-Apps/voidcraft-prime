@@ -261,6 +261,13 @@ The presence of published Core artifacts named `internal` and `impl` is a
 runtime packaging fact, not permission for gameplay or adapter source to call
 their symbols.
 
+> **One recorded exception** ([ADR-0082](0082-capital-hulls-fly-without-valkyrien-skies-aerodynamics.md) Amendment 2
+> D6, Issue #338). The VS adapter reads one private field of the pinned drag controller's instances by reflection,
+> without naming the class, to keep a disabled controller's block-change queue from growing for the life of a
+> capital ship; and `module-rules.txt` carries one `permit` for the controller's class, so that a single test can
+> build it. The permit is one class, in `voidcraft-adapter-vs`, module-wide; that it is a test's is held by review,
+> not by the gate. The prohibition above is otherwise unchanged.
+
 ### Mapping and language constraint
 
 **Measurement:** Loom remaps the release JAR's JVM descriptors to Mojang names;
