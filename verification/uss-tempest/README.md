@@ -43,8 +43,9 @@ It acts as a player would, and films what it does:
 2. **The build.** It watches from off her port side as she streams in and times Launch to the briefing.
 3. **The rest.** Valkyrien Skies lets her go from her hold on her drydock pylons, and the Tempest slides
    a little on them (see "What this does not prove"). The scenario's briefing waits until she has been
-   at rest for three seconds (`RestWatch`, bounded at 90 s, and only counted once she has been seen to move), and so does this harness: its position is the
-   server's own answer after that wait.
+   seen to move and then been at rest for 60 server ticks and three seconds of wall clock (`RestWatch`,
+   bounded at 90 s), and so does this harness: its position is the server's own answer after that wait,
+   re-measured again before each place it stands the player.
 4. **The places.** It reads the briefing's `Tour:` line: the main bridge, the battle bridge, main
    engineering, the shuttle bay, a corridor and a turbolift pad.
 5. **Outside.** In spectator mode it photographs her from the bow quarter, the stern quarter, her port
@@ -96,31 +97,46 @@ From the client's own `TEMPESTTOUR` lines (`tour.txt`):
   own axis. Her full envelope and her stopping distances are `CoscoPropulsionTest`'s and
   `CoscoTickCostTest`'s (in process) and `inspect flight`'s chain, which each maneuver's block of lines
   prints.
-- **She rests tilted.** After the harness lets her go she slides on her packed-ice drydock pylons and
-  comes to rest pitched (−7.2° in the last run) and rolled by a few degrees, with her heading off by a
-  few degrees; the Cosco rests level. The first run of this harness read the briefing's coordinates
-  before she had stopped, and its Tactical step failed because the console had moved. The rest wait fixed
-  it. The tilt is run-dependent and is not a flight defect (in the last run the `up` maneuver itself took
-  pitch and roll from −7.2° to 0 under the hover assist), but it is a property of her drydock, recorded
-  in `docs/uss-tempest.md`.
+- **She still creeps in a client.** On a dedicated server the Tempest now rests level on her drydock (six of
+  six runs, pitch at most 0.41° and roll at most 0.09°, `docs/uss-tempest.md` "Her rest pose"). In this
+  client, whose integrated server shares four CPUs with a software renderer, she went on creeping after the
+  scenario called her at rest: by the first flight maneuver she had pitched −1.4°, rolled −1.7° and moved
+  4.9 m aside of where the briefing put her. So the harness does not trust the briefing's coordinates for long. It re-measures her pose
+  (`rebase`) and carries every position it was briefed with along with the hull (`carried`) before it stands
+  the player at a place or opens the Tactical console. Without that, the earlier runs of this harness failed
+  their Tactical step because the console had moved. The creep is not a flight defect (the `up` maneuver
+  took her pitch and roll from −1.4° and −1.7° to 0 under the hover assist); it is the integrated server's
+  load, and it is why this README does not claim she is level in a client.
 - **The client's heap was not sampled.** The client JVM was started with `-Xmx4G` and the run finished
   with no out-of-memory error; its peak was not measured. The Tempest's heap on a dedicated server is in
   `docs/uss-tempest.md`.
 
-## Last run: 2026-10-03, third pass, 50 of 50 checks
+## Last run: 2026-10-03, final code, 50 of 50 checks
 
-The run was on the cloud VM (4 cores, no GPU, llvmpipe under Xvfb), `-Xmx4G`.
+The run was on the cloud VM (4 cores, no GPU, llvmpipe under Xvfb), `-Xmx4G`, on the code the pull request
+ends at. The console output is the script's own; the client's `tour.txt` carries the `TEMPESTTOUR` lines.
 
-- Launch to the briefing took 70.9 s (planning 8.1 s; the 242,485 blocks were committed in 69 plans over
-  13 ticks; compartments and power settled at 33.1 s; 1,009 doors on automatic at 35.7 s; the rest wait
-  and the breaker pass fill the rest).
+- Launch to the briefing took 52 s (`TEMPESTTOUR BUILD` beats: 243,707 blocks built in 70 plans over 13 ticks
+  at 21.6 s with no residency wait; compartments and power settled at 37.3 s; 1,009 of 1,009 doors on
+  automatic at 39.9 s; she was at rest on her drydock after 4.5 s).
 - All 44 frames were taken, and the film is `uss-tempest.mp4`.
-- Every maneuver moved her: up 127.7 m, forward 206.3 m, back 365.7 m, port 159.3 m, starboard 147.2 m,
-  yaw left +122.8° and right −121.9°, pitch up +20.7° and down −20.6°, roll left −22.9° and right +23.2°,
-  and down 32.2 m. The distances differ because the holds differ (`held=` ticks in each `FLY ... end`
-  line), not because an axis is weaker.
-- `scenario stop` left no ship.
+- Every maneuver moved her the way it names. The distances differ because the holds differ (`held=` ticks in
+  each `FLY ... end` line), not because an axis is weaker:
 
-The two earlier passes failed or were reverted, and said why: the first read stale coordinates (above),
-and the second tried a wider drydock base, which left her stuck on her pylons with several axes dead and
-was taken out again (ADR-0102).
+  | Maneuver | Held (ticks) | Result |
+  |---|---:|---|
+  | up | 300 | 129.9 m along her up axis; pitch −1.4° and roll −1.7° at the start came to 0 |
+  | forward | 120 | 201.4 m along her bow |
+  | back | 200 | 508.0 m against her bow |
+  | port | 200 | 161.6 m to port |
+  | starboard | 200 | 140.7 m to starboard |
+  | yaw left / right | 400 | +122.6° / −122.1° (81.5° to −40.6°) |
+  | pitch up / down | 100 | +21.0° / −20.3° |
+  | roll left / right | 100 | −23.2° / +23.2° |
+  | down | 100 | 32.8 m against her up axis |
+
+- `scenario stop` reported "Cleanup complete" and no ship was left within 800 m.
+
+Earlier passes of this harness failed or were reverted, and said why: the first read stale coordinates, and an
+earlier attempt at a wider drydock base left her stuck on her pylons with several axes dead and was taken out
+again. `docs/uss-tempest.md` ("Her rest pose") and ADR-0102 D9 record what was tried and what settled her.

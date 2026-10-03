@@ -34,30 +34,28 @@ shares four CPUs with a software renderer (llvmpipe), so the tick times below ar
 VM would see, not what a dedicated server costs. They are the same harness, VM and settings as the
 Cosco's runs and are comparable with them and with nothing else.
 
-## Runs
+## Last run
 
-**2026-10-03, eight corvettes, 21/21 in both.** Heap: the client JVM (it runs the integrated server) was
-started with `-Xmx4G`. JFR's `GCHeapSummary` events put the most heap in use at any collection at 1.02 GB in the
-24-chunk run and 1.01 GB in the 12-chunk run. That is the heap at a collection, not a sampled peak, so a
-transient between collections is not in it.
+**2026-10-03, final code, eight corvettes, render distance 12, 21/21.** Heap: the client JVM (it runs the
+integrated server) was started with `-Xmx4G`. JFR's `GCHeapSummary` events put the most heap in use at any
+collection at 978 MB. That is the heap at a collection, not a sampled peak, so a transient between collections
+is not in it.
 
-| Run | Setup | Rest wait | Staged p50 / p95 | Firing p50 / p95 | Longest setup tick |
-|---|---|---|---|---|---|
-| Render distance 24, simulation 8 (the default) | 168 s | at rest after 14.7 s | 95.8 / 171.4 ms | 89.8 / 152.9 ms | 1.9 s |
-| Render distance 12 (the Cosco's recorded setting) | 211 s | **still moving after 90 s** | 33.2 / 55.6 ms | 30.6 / 50.4 ms | 1.3 s |
+| Setup | Rest wait | Staged p50 / p95 | Firing p50 / p95 | Staged ticks over 50 ms | Firing ticks over 50 ms | Longest setup tick |
+|---|---|---|---|---|---|---|
+| 69 s | at rest after 4.3 s | 29.6 / 52.9 ms | 27.6 / 46.3 ms | 69 of 1,132 | 73 of 2,406 | 1.6 s |
 
-- The 24-chunk run's ticks are slow because the client's software renderer, drawing twice the chunks, takes
-  the CPUs the integrated server shares: every tick is over 50 ms. It says nothing about the Tempest's cost.
-  The render-12 row is the one to compare.
-- **The rest wait ran out in the render-12 run.** The Tempest slides on her packed-ice drydock pylons after
-  Valkyrien Skies lets her go, and in that run she was still creeping after 90 s, so the scenario went
-  on with her pose as it was. The run still passed all 21 checks, because the corvettes' stations and the
-  Tactical console are placed from her pose when they are placed. The two runs' rest times (14.7 s here, 27.3 s
-  in the client tour, a 90 s timeout in the run above) are the spread; `docs/uss-tempest.md` ("Her rest pose")
-  records what was tried.
-- Her box's floor (the lowest corner of the box this client draws for her) read 23.7 m lower at the end of
-  the first run than at its start, and 14.4 m lower in the second. The box of a tilted hull is taller than
-  the box of a level one, and frame `05-corvette-firing` shows her pitched on her pylons; the harness
-  does not log her pitch, so this is the box's reading and not a measured angle.
-- The Cosco's fleet runs on the same VM and harness, the same day, are in
-  [`docs/uss-tempest.md`](../../docs/uss-tempest.md) beside these.
+- The Cosco on the same harness, VM and settings (`verification/fleet-cosco/`, the same day) staged at
+  35.4 / 59.7 ms and fired at 35.2 / 60.5 ms with a 192 s setup, in the one of three runs that was not slow;
+  the other two ran about three times slower on identical code and are in `docs/uss-tempest.md` beside this
+  one. The dedicated-server table there is the clean measure of what a hull costs; this run is what a player
+  with a software renderer sees, where eight shielded corvettes and the renderer are most of the tick.
+- Her box's floor (the lowest corner of the box this client draws for her) read 4.9 m lower at the end than
+  at its start (-59.0 first, -65.5 lowest, -63.9 last). The box of a tilted hull is taller than the box of a
+  level one, and the harness does not log her pitch, so this is the box's reading and not a measured angle.
+- Earlier runs, on the narrow drydock base she had before ADR-0102 D9, passed 21/21 as well but showed her
+  slow to settle: at render distance 24 she was at rest after 14.7 s, and at 12 the rest wait ran out at 90 s
+  and the scenario went on with her pose as it was. The wider base settled her at once in this run, which is
+  why those rows are gone from this table; `docs/uss-tempest.md` ("Her rest pose") records what was tried.
+- At render distance 24 (the script's default) every tick is over 50 ms because the software renderer, drawing
+  twice the chunks, takes the CPUs the integrated server shares. Use 12 to compare.

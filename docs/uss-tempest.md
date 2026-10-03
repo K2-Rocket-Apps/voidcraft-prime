@@ -2,37 +2,37 @@
 
 The USS Tempest (NCC-1803, [Issue #337](https://github.com/CrazyMan28/voidcraft-prime/issues/337), under
 [#269](https://github.com/CrazyMan28/voidcraft-prime/issues/269)) is the [USS Cosco](uss-cosco.md)'s smaller
-sister: the same saucer, neck, secondary hull and two nacelles on pylons, the same capital-class systems and
-weapon types, at about a fifth of the blocks. The Cosco takes about three minutes and 6 GB of heap to set up
+sister: the same saucer, neck, secondary hull and two nacelles on pylons, the same kinds of capital-class systems
+and weapons, at about a fifth of the blocks. The Cosco takes about three minutes and 6 GB of heap to set up
 (ADR-0069, ADR-0097); the public-alpha roadmap (#311, #335) recommends keeping her off a first public server.
 The Tempest is the capital ship that fits there.
 
 She is the same generator at another length. `HullProfile.TEMPEST` is `CoscoHull` drawn at length 256 with a
-few human-scale floors ([ADR-0102](decisions/0102-capital-hull-profiles-and-the-uss-tempest.md)); nothing in
-her plan is a second code path except what a smaller hull needs, and every such branch is gated so that
-`CoscoOutputPinTest` can prove the Cosco's blocks did not move.
+few human-scale floors ([ADR-0102](decisions/0102-capital-hull-profiles-and-the-uss-tempest.md)); what a smaller
+hull needs that the Cosco does not is gated, so that `CoscoOutputPinTest` can prove the Cosco's blocks did not
+move.
 
 ## Her numbers
 
 Counted from the generator's own output and the production discovery catalog, and held by
 `CapitalHullCountsTest` (size, blocks, sections, the plan's counts and every component type, for both hulls) and
-`CoscoOutputPinTest` (every block's content digest: the Cosco's at length 200 and 520, the Tempest's at 256). The
-Cosco's numbers are beside them.
+`CoscoOutputPinTest` (every block's content digest: the Cosco's at lengths 200, 230 and 520, the Tempest's at 256).
+The Cosco's numbers are beside them.
 
 | | USS Tempest | USS Cosco |
 |---|---|---|
-| Length chosen (`HullProfile`) | **256** | 520 |
+| Length (`HullProfile`) | **256** | 520 |
 | Size | **134 × 85 × 259** blocks (x −67..66, y 1..85, z −84..174; bow is +z) | 266 × 156 × 523 |
-| Blocks | **242,485**, in 304 sections | 1,180,242, in 1,334 sections |
+| Blocks | **243,707**, in 304 sections | 1,180,242, in 1,334 sections |
 | Voxel bound (the extent Valkyrien Skies keeps) | 2,950,010 cells | 21,702,408 cells |
-| Mass, as Valkyrien Skies weighs her | 2.49 × 10⁸ kg | 1.195 × 10⁹ kg |
+| Mass, as Valkyrien Skies reports it | 2.51 × 10⁸ kg | 1.195 × 10⁹ kg |
 | Plan | 15 decks, 401 rooms, 21 pressure zones, 9 stairwells, 8 airlocks, 13 lift banks | 29 decks, 2,310 rooms, 30 zones, 11 stairwells, 8 airlocks, 15 banks |
-| Components discovered from her blocks | **16,260** | 41,250 |
-| Planning time (off the server thread, dedicated server) | 4.1–4.2 s (6.8 s once, with `ship spawn`) | 18.3–20.5 s |
+| Components discovered from her blocks | **16,466** | 41,250 |
+| Planning time (off the server thread, dedicated server) | 5.2–5.5 s | 16.3–16.4 s |
 
-She sits inside the owner's 200,000–250,000 window with a 3% margin to the top. The length was chosen from
-generated counts, not predicted: 254 and 252 gave about 240,000 blocks with more omissions, and 258 gave
-248,000 (ADR-0102 D5).
+She sits inside the owner's 200,000–250,000 window with a 2.5% margin to the top. The length was chosen from
+generated counts: the shipped generator builds the Tempest at 252 (240,542 blocks), 254 (241,202), 256 (243,707),
+258 (249,765) and 260 (254,410), and refuses anything shorter than 252 (ADR-0102 D5).
 
 ## Decks
 
@@ -59,241 +59,314 @@ Stairwells join every deck a stairwell serves, so she is walkable without turbol
 
 ## Her systems
 
-The systems pass is the Cosco's, over the Tempest's plan: a real system block in every cell the plan
-reserved, and two power grids, bus A and bus B, grown through her structure to every one of them. The
-component counts are what production discovery authors from her blocks.
+The systems pass is the Cosco's, over the Tempest's plan: a real system block in every cell the plan reserved, and
+two power grids, bus A and bus B, grown through her structure to every one of them. The counts are what production
+discovery authors from her blocks (`CapitalHullCountsTest`).
 
-- **Power.** 80 capital reactor cores (the Cosco's count too, in plants in the saucer, the secondary hull
-  and both nacelles, and the warp core). 13,786 conduit blocks. Two buses that never touch, joined by 88
-  `voidcraft:power_breaker` cross-ties, one in every pressure zone; her engineer opens every one when she is
-  fitted. `CapitalSinglePointOfFailureTest` and `TempestSinglePointOfFailureTest` take each zone and each plant
-  out of her in turn; the plan lays a run of a load's own bus round every loss it can.
-- **Propulsion.** 208 lift engines, 204 main-class engines (main, retro, lateral, dorsal) and 257
-  manoeuvring thrusters.
-- **Weapons.** 207 phaser array components, a capital spinal mount, four capital beam mounts, fourteen capital
-  torpedo tubes each with its own two magazines (28), and 58 point-defense mounts.
+- **Power.** 80 capital reactor cores (the Cosco's count too, in plants in the saucer, the secondary hull and both
+  nacelles, and the warp core). 13,959 conduit blocks. Two buses that never touch, joined by 91 cross-ties
+  (`voidcraft:power_breaker`, one or more in every pressure zone); her engineer opens every one when she is fitted.
+  `CapitalSinglePointOfFailureTest` and `TempestSinglePointOfFailureTest` take each zone and each plant out of her in
+  turn; the plan lays a run of a load's own bus round every loss it can.
+- **Propulsion.** 208 lift engines, 226 main-class engines (main, retro, lateral and dorsal) and 257 manoeuvring
+  thrusters.
+- **Weapons.** 207 phaser array components, a capital spinal mount, four capital beam mounts, fourteen capital torpedo
+  tubes each with its own two magazines (28), and 58 point-defense mounts.
 - **Tractor beams.** Four `voidcraft:tractor_emitter`s, the standard class, as on the Cosco.
-- **Shields.** 43 capital emitters.
-- **Sensors.** Three search arrays and three survey arrays.
+- **Shields.** 49 emitters.
+- **Sensors.** Four search arrays and three survey arrays, and a hull camera on every face (seven in all).
 - **Life.** 42 life-support units across her 21 zones and 41 artificial-gravity generators.
-- **Bridges.** Two, each with the seven consoles and a main viewscreen; six hull cameras.
-- **Doors.** 1,081 door components: 1,009 interior blast doors, which her damage controllers put on automatic
-  when she is built; the other 72 are her airlocks' pressure doors and the leaves of her great doors.
+- **Bridges.** Two, each with the seven consoles and a main viewscreen.
+- **Doors.** 1,081 door components: 1,009 interior blast doors, which her damage controllers put on automatic when
+  she is built; the other 72 are her airlocks' pressure doors and the leaves of her great doors.
 
 ## Flying her
 
-Computed by the game's own `ControlAllocator` at its production sweep cap, over the actuators the
-production rules author from her blocks, with her Valkyrien Skies mass, centre of mass and moment of inertia
-(`CoscoPropulsionTest`, which runs over both hulls). Both are in the same column order; the Cosco's are
-`docs/uss-cosco.md`'s.
+Computed by the game's own `ControlAllocator` at its production sweep cap, over the actuators the production rules
+author from her blocks, with her Valkyrien Skies mass, centre of mass and moment of inertia (`CoscoPropulsionTest`,
+which runs over both hulls; the search for each figure runs up to 40 m/s², well above either hull's, so a figure is the
+allocator's and not the search's ceiling):
 
 | Axis | USS Tempest | USS Cosco |
 |---|---|---|
 | Lift, balanced over her centre of mass | 3.2 g | 2.2 g |
-| Fore / aft | 10.0 / 8.8 m/s² | 4.3 / 2.8 m/s² |
+| Fore / aft | 14.3 / 12.4 m/s² | 4.3 / 2.8 m/s² |
 | Port / starboard | 3.6 / 2.9 m/s² | 1.4 / 1.5 m/s² |
-| Down, on thrust alone | 3.6 m/s² | 0.85 m/s² |
-| Pitch / yaw / roll | 0.208 / 0.0234 / 0.313 rad/s² | 0.069 / 0.0065 / 0.135 rad/s² |
+| Down, on thrust alone | 3.8 m/s² | 0.85 m/s² |
+| Pitch / yaw / roll | 0.207 / 0.0232 / 0.312 rad/s² | 0.069 / 0.0065 / 0.135 rad/s² |
 
-She is livelier than the Cosco because her thrust is spread over a fifth of the mass, and the same
-principle holds: yaw is her weakest axis. She coasts like the Cosco (a capital hull flies without Valkyrien
-Skies' drag, ADR-0082): ALL STOP centres the stick and carries her weight but does not brake her; Emergency
-Stop does.
+She is livelier than the Cosco because her thrust is spread over a fifth of the mass, and the same principle holds:
+yaw is her weakest axis. She coasts like the Cosco (a capital hull flies without Valkyrien Skies' drag, ADR-0082): ALL
+STOP centres the stick and carries her weight but does not brake her; Emergency Stop does.
+
+Flown in a real client (`verification/uss-tempest/capture.sh`, third pass: 50 of 50 checks), **all twelve maneuvers
+moved her the way they name**, measured from the pose the client draws and asserted in their own sense:
+
+| Maneuver | Held | Moved | Rotated |
+|---|---:|---|---|
+| up | 300 ticks | 129.9 m up | pitch and roll −1.4° and −1.7° → 0 (the hover assist levels her) |
+| forward | 120 | 201.4 m along her bow | none |
+| back | 200 | 508.0 m astern | none |
+| port | 200 | 161.6 m to port | none |
+| starboard | 200 | 140.7 m to starboard | none |
+| yaw left | 400 | 58 m (a turning arc) | +122.1° |
+| yaw right | 400 | 61 m | −122.1° |
+| pitch up | 100 | 17.3 m | +21.0° |
+| pitch down | 100 | 21.8 m | −20.3° |
+| roll left | 100 | 11.9 m | −23.2° |
+| roll right | 100 | 10.9 m | +23.2° |
+| down | 100 | 32.8 m down | none |
+
+The holds differ, so the distances do not compare between maneuvers; they show each key moves her on its own axis.
 
 ## What she gives up
 
-A 256-long hull cannot keep everything a 520-long one does, and says so. Every request the plan cannot
-satisfy is *placed*, *relocated* (a named adaptation) or *named* in `layout.omissions()`; `HullExpectations`
-asserts the exact set, so one cannot appear or go away unseen.
+A 256-long hull cannot keep everything a 520-long one does, and says so. Every request the plan cannot satisfy is
+*placed*, *relocated* (a named adaptation), or *named*; `HullExpectations` asserts the exact set, so one cannot
+appear or go away unseen. The first version of this claim was not true: a review found a lot that had been lost
+without a trace (see ADR-0102 D3), and what it found was placed or named.
 
-**Omissions (4):**
-- Secondary-hull frame 3 has no stairwell: main engineering fills the frame, and the stairs of the frames
-  either side serve every deck.
+**Omissions (5):**
+- Secondary-hull frame 3 has no stairwell: main engineering fills the frame, and the stairs of the frames either side
+  serve every deck.
 - Frame 5 has no pressure zone of its own: its decks belong to the frames whose stairs reach them.
 - Frame 5 has no stairwell: the battle bridge stands in its place.
-- The registry is not painted on the stern: her nacelles stand behind the rim on either side of the airlock,
-  and the rim above it carries her name.
+- Zone 22 (frame 3, main engineering) has no bus B gravity generator: no clear floor cell against a wall within its
+  rooms. Its bus A generator is there.
+- The registry is not painted on the stern: her nacelles stand behind the rim on either side of the airlock, and the
+  rim above it carries her name.
 
-**Adaptations (10):** the shuttle bay is one deck tall (her stern is too low for a taller one under the aft
-torpedo room); the computer core has two of its three decks (the saucer's hull is too thin for the lowest);
-four shield generator rooms and four escape pod bays move to the nearest site that fits (eight moves, each
-named with its reason in `HullExpectations`, for example "its anchor cell lies outside the secondary hull").
+**Adaptations (10):** the shuttle bay is one deck tall (her stern is too low for a taller one under the aft torpedo
+room); the computer core has two of its three decks (the saucer's hull is too thin for the lowest); four shield
+generator rooms and four escape pod bays move to the nearest site that fits (eight moves, each named with its reason
+in `HullExpectations`), and the shield generator rooms that moved hold their emitters.
+
+**One exterior site refused:** the third (and later) stern phaser array found no skin cell. The Cosco's one is her
+dorsal sensor array, which her plan has never been able to place.
 
 **One door leaf her power pass cannot reach:** `atmosphere/door` at ship-local (0, 29, −29). It is named in
 `HullExpectations`, and `CoscoPowerTest` asserts the unfed set equals it exactly.
 
-**Not on her, as on the Cosco:** missile racks, EWAR, hangar bays and docking clamps (#303, #304), a capital
-tractor emitter (#289), and stocked workshops. Her shuttle bay and her hangar are rooms with great doors, not
-ADR-0076 hangar bays.
+**Bare rooms: 42 of 401 (10%).** A room is furnished by the first template that fits it; her rooms are smaller than
+the Cosco's, so a template may be turned a quarter when it does not fit facing the door (never over the room's anchor
+or the line from it to the door). 42 rooms still have none, by kind: briefing rooms 3, cargo hold 1, crew quarters 13,
+damage control 1, engine rooms 4, keel engine rooms 2, lounges 2, the **mess hall** 1, offices 2, officers' quarters 8,
+a shield generator room 1, spare-parts stores 2, storage 1, a transporter room 1. The Cosco has 111 of 2,310 (5%).
+Rooms are decoration; every system in a bare room is there.
+
+**Not on her, as on the Cosco:** missile racks, EWAR, hangar bays and docking clamps (#303, #304), a capital tractor
+emitter (#289), and stocked workshops. Her shuttle bay and her hangar are rooms with great doors, not ADR-0076
+hangar bays.
 
 ## Her rest pose on her drydock
 
-The scenarios stand a capital hull on drydock pylons while she is built and then let her go. The Cosco comes
-to rest level. **The Tempest does not reliably.** After the release she slides on her pylons and, in the live
-runs below, comes to rest pitched about 7° and rolled by a few degrees with her heading off by up to 11°, or
-creeps for the better part of two minutes first.
+The scenarios stand a capital hull on drydock pylons while she is built and then let her go. The Cosco comes to rest
+level in 15 to 16 seconds, every time (two dedicated-server runs, pitch −0.03° and −0.06°, nothing moving at all).
 
-| Run | Rest after release | Rest pose |
+**The Tempest did not, on the Cosco's arrangement of pylons.** Her centre of mass is as high over her keel as the
+Cosco's, over a base a fifth as wide. With the saucer pylons at 0.28 of the saucer's radius and the keel pylons six
+cells either side of the centre line, four dedicated-server runs and a client tour ended in four different ways: rocking
+by ±3° of pitch at up to a metre a second; resting pitched −5.7° and rolled +9.2°; resting pitched −11.7° ; resting level
+(once); and, in two of four, still moving when the rest wait ran out. Her saucer pylons now stand at 0.45 of the radius
+and her keel pylons twelve cells out (ADR-0102 D9, `DrydockSupportsTest`), and:
+
+| Run (dedicated server unless said) | Rest after the release | Pose it rested in |
 |---|---|---|
-| Fleet, render 24 | 14.7 s | not logged |
-| Client tour (third pass) | 27.3 s | pitch −7.18°, roll −7.21° (read at the start of `up`) |
-| Dedicated server, `tempest-pose-3` | at rest by about 12 s | pitch −0.25°, roll +0.3°, heading 1.6° (level) |
-| Fleet, render 12 | **still moving after 90 s** (the wait's limit) | her box's floor 14 to 18 m below where it began |
-| Cosco, same-day fleet | 15 s | her box's floor 3 m *above* where it began (level) |
+| Cosco, sandbox (two runs) | 15.9 s and 15.0 s | pitch −0.03° and −0.06°, roll 0° |
+| Tempest, sandbox | 28.9 s | pitch −0.35° to −0.19°, roll ≤ 0.07°, ≤ 2 cm/s |
+| Tempest, sandbox | 4.5 s | pitch −0.36° to −0.20°, roll ≤ 0.09° |
+| Tempest, sandbox | 4.4 s | pitch −0.36° to −0.20°, roll ≤ 0.09° |
+| Tempest, sandbox, `-Xmx3G` | 4.4 s | the same |
+| Tempest, `ship spawn` | 33.5 s | pitch −0.20° to −0.17°, roll ≤ 0.08° |
+| Tempest, sandbox, aerodynamics left on | 31.3 s | pitch −0.41° to −0.20°, roll ≤ 0.04° |
+| Tempest, fleet (client, 8 corvettes) | 4 s | the harness does not log her pitch; her box's floor read 4.9 m lower at the end than the start, which a tilt of about a degree explains |
+| Tempest, client tour | 4.5 s | pitch −0.19°, roll 0° at the briefing; a minute and a half later, pitch −1.4° and roll −1.7° and 4.9 m to one side (she creeps on ice) |
 
-The −7.18° pitch repeats to the hundredth between independent runs, which points at a geometric rest (a
-contact on her hull or pad) and not at noise. What the runs tell, and what was tried:
+All six dedicated-server runs rested level to under half a degree and drifted under a metre in the first minute. In the two client runs she crept further: about a degree and a half off level, and 4.9 m aside, ninety seconds after the briefing. The release
+itself still varies: in three of the dedicated-server runs it took 28.9 to 33.5 s to come to rest instead of 4.4 s, and
+setup follows it (the table of costs below). What was tried, and what is known:
 
-- It is **not a flight defect.** Every maneuver after it moved her the way it names (12 of 12, below), and the
-  `up` maneuver levels her under the hover assist.
-- The briefing and the live harnesses wait for her to be at rest (`RestWatch`: three seconds under 1 cm/s
-  and 0.0005 rad/s, bounded at 90 s) before they read her pose, because a briefing read while she was
-  creeping named places that had moved: the first client tour failed its Tactical step that way. The bound
-  can run out, as it did in the render-12 fleet run, and then the run goes on with her pose as it is; that run
-  still passed all of its checks.
-- **A wider drydock base** (14 columns instead of 6) left her stuck on her pylons with several flight axes
-  dead (client tour, second pass), and was taken out.
-- **Stone pylons instead of packed ice** (Valkyrien Skies' own datapack gives packed ice a friction of 0.02
-  and stone 0.6) did not help: all three stone runs left her tilted, one rocking by about 3° between
-  samples. It was taken out.
-- Not tried: a different support geometry that holds her level, or keeping her held static until she is
-  commanded. The follow-up is [#340](https://github.com/CrazyMan28/voidcraft-prime/issues/340).
+- It is **not a flight defect.** Every maneuver after it moved her the way it names, and the `up` maneuver levels her
+  under the hover assist.
+- The briefing and the live harnesses wait for her to be at rest (`RestWatch`) before they read her pose, because a
+  briefing read while she was moving named places that had moved: the first client tour failed its Tactical step
+  that way. She counts as at rest when she has been seen to move (a body the engine has not yet taken reads zero speed
+  exactly as a settled one does, and the release came anywhere from 2 to 60 s late on a server that was behind), and has
+  then been under 1 cm/s and 0.0005 rad/s for three seconds of ticks *and* three seconds of the wall clock. The wall
+  clock matters: the first version counted ticks only, and a server that has fallen behind (one logged 496 ticks
+  behind) replays ticks back to back while the physics thread steps once, so sixty ticks in a row read one snapshot
+  of a swinging hull at the top of its swing, and said she was at rest while the server's own pose line, a second
+  later, read her moving at 0.36 m/s. The wait is bounded at 60 s, after which the run goes on and its beat says
+  "still moving".
+- She is not nailed down. On frictionless ice she creeps: the client tour found her 4.6 m to one side and tilted 1.4° a
+  minute after the briefing, with a console two cells from where the briefing put it. The tour now moves every briefed
+  position with the hull before it uses it.
+- **A base of fourteen columns** left her stuck on her pylons with several flight axes dead (client tour, second pass),
+  and was taken out. **Stone pylons instead of packed ice** (Valkyrien Skies' own datapack gives packed ice a friction
+  of 0.02 and stone 0.6) did not help on the narrow base: all three stone runs left her tilted, one rocking by about 3°
+  between samples. It was taken out. Neither was tried on the wide one.
+- Eight runs are eight runs, and Valkyrien Skies' contact solver is not deterministic from run to run:
+  [#340](https://github.com/CrazyMan28/voidcraft-prime/issues/340) stays open until it is measured over more.
 
 ## What she costs to run
 
-Measured, not predicted. All numbers are from this VM (4 CPUs, 15 GB, no GPU, JDK 17); both hulls were run on
-it, one after the other, with the same scripts.
+Measured, not predicted. All numbers are from this VM (4 CPUs, 15 GB, no GPU, JDK 17); both hulls were run on it,
+one after the other, with the same scripts, on the commit this pull request ends at.
 
 ### On a dedicated server
 
-`scripts/capital-hull-server-compare.sh <cosco|tempest> sandbox`: a fresh superflat world on a headless
-dedicated server, the one build command, then windows of server ticks closed by `say` markers. The probe
-counts the **whole server tick**: vanilla, Valkyrien Skies' server-thread work and Voidcraft together. Two
-runs of each hull; the Tempest's heap was `-Xmx4G`, the Cosco's `-Xmx6G`.
+`scripts/capital-hull-server-compare.sh <cosco|tempest> sandbox`: a fresh superflat world on a headless dedicated
+server, the one build command, then windows of server ticks closed by `say` markers. The probe counts the **whole
+server tick**: vanilla, Valkyrien Skies' server-thread work and Voidcraft together. Three runs of the Tempest and two
+of the Cosco; the Tempest's heap was `-Xmx4G`, the Cosco's `-Xmx6G`.
 
-| | Tempest run 1 | Tempest run 2 | Cosco run 1 | Cosco run 2 |
-|---|---|---|---|---|
-| Setup: command to the ship being the player's | 39.2 s | 38.2 s | 151.7 s | 198.8 s |
-| **Idle**, ticks p50 / p95 / p99 (ms) | 11.2 / 17.4 / 24.0 | 10.9 / 16.2 / 28.3 | 19.8 / 27.4 / 38.5 | 19.0 / 25.9 / 33.4 |
-| Idle, worst tick | 82.4 ms | 82.0 ms | 93.8 ms | 106.3 ms |
-| Fly up, p50 / p95 | 12.2 / 17.3 | 11.7 / 16.7 | 20.2 / 29.3 | 18.8 / 30.9 |
-| Fly forward, p50 / p95 | 13.5 / 22.1 | 13.2 / 21.2 | 20.2 / 31.7 | 18.0 / 23.1 |
-| Yaw left, p50 / p95 | 13.4 / 20.0 | 12.0 / 16.2 | 19.8 / 28.2 | 19.0 / 25.2 |
-| Build window, worst tick | 1,044 ms | 1,241 ms | 1,267 ms | 2,536 ms |
-| Heap, peak used / committed (jstat, 5 s samples) | 1,338 / 1,688 MB | 1,234 / 1,472 MB | 2,435 / 2,824 MB | 2,730 / 3,252 MB |
-| Live set after a full collection, ship idle | 450 MB | 457 MB | 642 MB | 636 MB |
-| Process peak resident set | 2,384 MB | 2,166 MB | 3,815 MB | not read |
-| Server-thread CPU, idle (JFR, % of a core) | 7.7 | 7.3 | 12.6 | 12.0 |
-| **Valkyrien Skies physics thread CPU, idle** | 12.1 | 14.5 | 9.7 | 9.1 |
+| | Tempest 1 | Tempest 2 | Tempest 3 | Cosco 1 | Cosco 2 |
+|---|---|---|---|---|---|
+| Setup: command to the ship being the player's | 125.5 s | 45.2 s | 43.2 s | 177.8 s | 157.8 s |
+| of which she took to rest after the release | 28.9 s | 4.5 s | 4.4 s | 15.9 s | 15.0 s |
+| **Idle** ticks p50 / p95 / p99 (ms) | 11.4 / 15.8 / 19.6 | 12.1 / 17.8 / 22.4 | 11.0 / 15.8 / 24.4 | 18.3 / 24.3 / 28.4 | 18.6 / 25.8 / 31.6 |
+| Idle, worst tick | 72 ms | 70 ms | 113 ms | 97 ms | 134 ms |
+| Fly up, p50 / p95 | 11.5 / 16.6 | 11.5 / 15.5 | 11.2 / 14.9 | 19.1 / 26.5 | 18.3 / 24.9 |
+| Fly forward, p50 / p95 | 11.7 / 15.7 | 11.9 / 16.5 | 11.5 / 16.8 | 18.5 / 24.4 | 18.4 / 24.1 |
+| Yaw left, p50 / p95 | 12.0 / 16.5 | 11.4 / 17.8 | 10.8 / 15.0 | 19.6 / 28.5 | 19.7 / 25.5 |
+| Build window, worst tick | 1.11 s | 0.92 s | 1.02 s | 0.76 s | 0.88 s |
+| Heap, peak used / committed (jstat, 5 s samples) | 1,226 / 1,454 MB | 1,347 / 1,646 MB | 1,419 / 1,718 MB | 2,982 / 3,500 MB | 2,156 / 2,648 MB |
+| Live set after a full collection, ship idle | 467 MB | 439 MB | 448 MB | 626 MB | 633 MB |
+| Server-thread CPU, idle (JFR, % of a core) | 8.2 | 8.7 | 8.1 | 11.2 | 11.4 |
+| Valkyrien Skies physics-thread CPU, idle | 9.9 | 9.7 | 9.2 | 9.3 | 9.5 |
 
 What it says:
 
-- **Setup is about four to five times faster** (38–39 s against 152–199 s), planning is about four times
-  faster, and the heap is about half (1.2–1.3 GB peak used against 2.4–2.7 GB).
-- **The idle server tick is about 40% lower**: p50 11.0 ms against 19.4 ms, p95 16.8 against 26.7 (the means
-  of two runs each). The Voidcraft share is the server thread's CPU, which is about 40% lower.
-- **The worst tick is not materially lower.** The Tempest's worst idle tick (82 ms) is within a quarter of the
-  Cosco's (94–106 ms) and her build window's worst tick (1.0–1.2 s) is the same order as the Cosco's
-  (1.3–2.5 s): both are chunk loading and the commit of a plan, not her systems.
-- **Valkyrien Skies' physics-thread cost is not lower. It is higher on the Tempest** (12–15% of a core
-  against 9–10%). The Voidcraft work scales with the ship's systems, which is why it falls. I did not isolate
-  why the physics thread does not follow. This is one idle window of each, with the JIT compiler's threads
-  sharing the CPUs, so it is what these runs measured and not a rate to quote.
-- Run-to-run spread on the idle p50 is about 3–4% for each hull, so the difference between hulls is well
-  outside it; setup varies much more (the Cosco's 152 s to 199 s).
-- The same Tempest built with `ship spawn tempest` rather than the sandbox: setup 39.2 s, idle p50
-  9.25 ms / p95 12.95 ms, peak heap 1,745 MB, live set 393 MB (one run).
+- **Setup is about 3.5 to 4 times faster when she settles at once, and about 1.3 times when she does not.** 43–45 s in
+  the two runs where the release took hold at once (rest in 4.4–4.5 s), 125 s in the one where it did not (the release
+  came late, and she rested after 28.9 s), against 158–178 s. Planning alone is three times faster (5.2–6.0 s against
+  16.3 s).
+- **The idle server tick is about 38% lower**: p50 11.5 ms against 18.5 ms (means of three runs and two), p95 16.5
+  against 25.0. The Voidcraft share is the server thread's CPU, which is about 27% lower (8.3% against 11.3%).
+- **The heap is about half** (peak used 1.2–1.4 GB against 2.2–3.0 GB; live set 450 MB against 630 MB).
+- **The worst tick is not materially lower.** The Tempest's worst idle tick was 70–113 ms against the Cosco's 97–134
+  ms, and her build window's worst tick (0.9–1.1 s) is the Cosco's: both are chunk loading and the commit of a plan, not
+  her systems.
+- **Valkyrien Skies' physics-thread cost is the same.** 9.2–9.9% of a core against 9.3–9.5%. It was lower (5–7%) on
+  the Cosco's drydock arrangement and higher (12–15%) on the first runs of all, while she was still settling when the
+  idle window opened; it follows how she rests, not her size. I would not claim a saving there.
+- Run-to-run spread on the idle p50 is about 5% among the Tempest's runs and 2% between the Cosco's, so the difference
+  between hulls is well outside it.
+
+Three more Tempest runs on the same code: `ship spawn tempest` (setup 99.5 s, rest after 33.5 s, idle p50 10.7 ms /
+p95 16.1 ms, peak heap 1,608 MB, live set 397 MB, physics thread 9.3%); a sandbox at `-Xmx3G` (setup 44.2 s, rest after
+4.4 s, idle p50 11.1 ms / p95 15.3 ms, peak heap 1,606 MB, live set 453 MB, physics thread 9.2%); and a sandbox with
+Valkyrien Skies' aerodynamics left on, below.
+
+### What the lower aerodynamics cutoff buys
+
+ADR-0082 Amendment 1 moves the cutoff from 4,000,000 to 2,000,000 cells so the Tempest flies without Valkyrien Skies'
+aerodynamics. To measure what that saves, one Tempest run patched the cutoff back to its old value for that run only
+(restored after, and the server's log confirms no "aerodynamics off" line in it). Same code, same geometry, same
+script:
+
+| | Aerodynamics off (the three runs above) | Aerodynamics **on** |
+|---|---|---|
+| Setup | 43–125 s | **160.7 s** |
+| Idle ticks p50 / p95 | 11.0–12.1 / 15.8–17.8 ms | 11.2 / 17.6 ms |
+| Idle, worst tick | 70–113 ms | 193 ms |
+| Live set after a full collection | 439–467 MB | **752 MB** |
+| Heap, peak used | 1.2–1.4 GB | 1.7 GB |
+| Valkyrien Skies physics-thread CPU, idle | 9.2–9.9% | **24.2%** |
+
+The tick is the same; what the aerodynamics cost is memory (about +300 MB, +68%), the physics thread (2.5 times as
+much of a core) and the time to stream her in. One run each, so the setup number carries the spread above, but the
+physics-thread and live-set differences are several times that spread. The move to 2,000,000 cells earns its place
+for a 244,000-block hull. The Cosco's case (1.18 million blocks, a server held at about a tick a second) is ADR-0082's.
 
 ### Inside a tick, in process
 
-`CoscoTickCostTest` (`./gradlew capitalScenarioTest`, fake Ship API adapter, no Valkyrien Skies, no world)
-times every stage of the harness's `VoidcraftBootstrap`-ordered tick for 400 idle ticks, and writes
-`build/reports/<profile id>/tick-cost.csv`. Measured 2026-10-02:
+`CoscoTickCostTest` (`./gradlew capitalScenarioTest`, fake Ship API adapter, no Valkyrien Skies, no world) times every
+stage of the harness's `VoidcraftBootstrap`-ordered tick for 400 idle ticks, and writes
+`build/reports/<profile id>/tick-cost.csv`. Measured on the commit this pull request ends at:
 
 | | Whole Voidcraft tick, idle (p50 / p95) | P5 power solve (p50 / p95) |
 |---|---|---|
-| USS Tempest | 1.24 / 1.86 ms | 0.38 / 0.79 ms |
-| USS Cosco | 2.41 / 3.47 ms | 1.00 / 1.42 ms |
+| USS Tempest | 1.32 / 1.87 ms | 0.40 / 0.86 ms |
+| USS Cosco | 2.41 / 3.06 ms | 0.99 / 1.30 ms |
 
 ### In the fleet scenario, with a client
 
-`scenario fleet ship <id> 8` from a real development client with its integrated server (one JVM, the
-software renderer sharing the four CPUs), render distance 12, eight corvettes, the same harness and VM, the
-same day. **Here the difference is small**, because eight shielded corvettes and the renderer are most of
-the tick:
+`scenario fleet ship <id> 8` from a real development client with its integrated server (one JVM, the software renderer
+sharing the four CPUs), render distance 12, eight corvettes, the same harness and VM. **Here the difference is small**,
+because eight shielded corvettes and the renderer are most of the tick. Setup is the harness's own wall-clock count of
+seconds from the fleet command to the fleet being staged.
 
-| | USS Tempest | USS Cosco |
-|---|---|---|
-| Setup | 211 s (90 s of it the rest wait running out, see above) | 269 s |
-| Staged, p50 / p95 | 33.2 / 55.6 ms | 36.7 / 64.6 ms |
-| Firing, p50 / p95 | 30.6 / 50.4 ms | 35.0 / 60.7 ms |
-| Staged ticks over 50 ms | 107 of 1,085 | 223 of 1,215 |
-| Firing ticks over 50 ms | 125 of 2,408 | 358 of 2,580 |
-| Client JVM heap, `-Xmx` | 4G | 7G |
-| Most heap in use at a collection (JFR) | 1.01 GB | 0.96 GB |
+| | Setup | Staged, p50 / p95 | Firing, p50 / p95 | Staged ticks over 50 ms | Firing ticks over 50 ms |
+|---|---:|---|---|---|---|
+| **USS Tempest**, final code | 69 s | 29.6 / 52.9 ms | 27.6 / 46.3 ms | 69 of 1,132 | 73 of 2,406 |
+| USS Cosco, earlier the same day | 193 s | 36.7 / 64.6 ms | 35.0 / 60.7 ms | 223 of 1,215 | 358 of 2,580 |
+| USS Cosco, final code, run 3 | 192 s | 35.4 / 59.7 ms | 35.2 / 60.5 ms | 172 of 1,243 | 358 of 2,581 |
+| USS Cosco, final code, run 1 (slow) | 280 s | 114.0 / 212.0 ms | 113.7 / 186.5 ms | 436 of 436 | 978 of 978 |
+| USS Cosco, final code, run 2 (slow) | 229 s | 130.7 / 222.2 ms | 124.0 / 191.3 ms | 389 of 389 | 907 of 907 |
 
-The Tempest's staged and firing ticks are 10–17% lower at p50 and p95, and fewer of them are slow. That is
-the whole of it: the dedicated-server table is the clean measure of what a hull costs, and this one shows
-what a player with a software renderer sees. (The Cosco's 2026-10-01 runs in
-`verification/fleet-cosco/README.md`, 31.7–37.2 ms staged p50, agree with today's.) The render-24 Tempest run
-(staged p50 95.8 ms) is the client's renderer starving the server, not the ship; it is in
-`verification/fleet-tempest/README.md` so the number is not hidden.
+On the fast runs the Tempest's staged and firing ticks are 17–19% lower at p50 and 11–24% lower at p95, and far fewer
+of them are slow. **The two slow Cosco runs are the same code as the fast one and I do not know why they were three
+times slower**: the Cosco's dedicated-server tick did not move across seven runs on three days (17.5 to 19.8 ms idle
+p50), the Tempest's fleet run next to the first slow one was unaffected, and the third run came back to 35 ms. I take
+them as the machine being slow for a while, and I report them because leaving them out would flatter the comparison
+the other way. The Cosco's 2026-10-01 runs in `verification/fleet-cosco/README.md` (31.7–37.2 ms staged p50) agree with
+the fast ones. The dedicated-server table is the clean measure of what a hull costs; this one shows what a player with
+a software renderer sees.
 
 ### Heap
 
-The Tempest was started at `-Xmx4G`. Measured on the dedicated server, the most it used was 1.2–1.7 GB
-(1.75 GB for `ship spawn`), with a live set of about 450 MB, so 4 GB leaves a wide margin. A third run at
-`-Xmx3G` built, flew and stopped her cleanly (peak used 1,244 MB, setup 41.2 s, idle p50 10.5 ms / p95 14.8 ms,
-no server error); **3 GB is enough on this evidence**, and I did not try less. The Cosco's 6 GB is measured at 2.4–2.7 GB peak
-used. The heap of each live run:
+The Tempest was started at `-Xmx4G`. Measured on the dedicated server, the most it used was 1.2–1.5 GB (1.5 GB with the
+aerodynamics on), with a live set of 395–450 MB, so 4 GB leaves a wide margin; a sandbox at `-Xmx3G` built, flew and
+stopped her cleanly (peak used 1,368 MB). I did not try less, and did not run `ship spawn` or the fleet at 3 GB, so
+**4 GB is the measured-safe setting and 3 GB is a probable one**. The Cosco's 6 GB is measured at 2.2–3.0 GB peak used.
+The heap of each live run:
 
 | Run | `-Xmx` | Measured |
 |---|---|---|
-| Dedicated server, Tempest (2 sandbox, 1 spawn) | 4G | peak used 1,338 / 1,234 / 1,745 MB |
-| Dedicated server, Tempest (1 sandbox) | 3G | peak used 1,244 MB |
-| Dedicated server, Cosco (2) | 6G | peak used 2,435 / 2,730 MB |
-| Client tour, Tempest | 4G | **not sampled**; it finished with no out-of-memory error |
-| Client fleet, Tempest (2) | 4G | 1.02 / 1.01 GB in use at a collection (JFR) |
-| Client fleet, Cosco | 7G | 0.96 GB in use at a collection (JFR) |
+| Dedicated server, Tempest (2 sandbox, 1 spawn) | 4G | peak used 1,166 / 1,259 / 1,456 MB |
+| Dedicated server, Tempest (1 sandbox) | 3G | peak used 1,368 MB |
+| Dedicated server, Tempest, aerodynamics on | 4G | peak used 1,499 MB |
+| Dedicated server, Cosco (2) | 6G | peak used 2,982 / 2,156 MB |
+| Client fleet, Tempest | 4G | 978 MB most in use at a collection (JFR) |
+| Client fleet, Cosco (earlier the same day) | 7G | 963 MB most in use at a collection (JFR) |
+| Client tour, Tempest | 4G | not sampled; it finished with no out-of-memory error |
+
+The fleet clients' figure is the heap in use at a collection, which G1 lets climb under load: the Cosco's two slow runs
+read 4.1 GB there, which says the collector waited, not that the live set grew (the dedicated server's live set for her
+is 626–633 MB in every run). It is not a peak.
 
 ## Live runs
 
-All of these ran on this VM, on the commit named in the pull request, with the code of
-`CoscoSandbox`, `ShipSpawnService` and the generator as it is now.
+All of these ran on this VM with the code this pull request ends at.
 
-- **Picker, sandbox, tour, flight** (`verification/uss-tempest/capture.sh`, real client, `-Xmx4G`): **50 of 50
-  checks, third pass.** The bare `/voidcraftdev scenario sandbox` opens the picker with the Cosco still
-  preselected and the Tempest and Endeavour offered. Launch to the briefing took 70.9 s. Frames of her bow and
-  stern quarters, port side, lettering, underside and each inside place, her Tactical console's Banks page, and
-  the server's `inspect power|atmosphere|airlock` answers (88 of 88 ties open, 145 compartments, 8 airlocks).
-  **All twelve maneuvers moved her the way they name**, measured from the pose the client draws:
+Every command, the result it gave, and what was **not** run. The code under every run is the branch's
+tip, `b37d925`, except that the dedicated-server runs were made at `e8ecbdc` (the first commit with the wide base);
+the commits after it change this document, ADR-0102 and the tour harness only.
 
-  | Maneuver | Held | Moved | Rotated |
-  |---|---:|---|---|
-  | up | 300 ticks | 127.7 m up | pitch and roll −7.2° → 0 |
-  | forward | 120 | 206.3 m along her bow | none |
-  | back | 200 | 365.7 m astern | none |
-  | port | 200 | 159.3 m to port | none |
-  | starboard | 200 | 147.2 m to starboard | none |
-  | yaw left | 400 | 58 m (a turning arc) | +122.8° |
-  | yaw right | 400 | 60 m | −121.9° |
-  | pitch up | 100 | 18.9 m | +20.7° |
-  | pitch down | 100 | 19.4 m | −20.6° |
-  | roll left | 100 | 12.6 m | −22.9° |
-  | roll right | 100 | 10.7 m | +23.2° |
-  | down | 100 | 32.2 m down | none |
+| What | Command | Result |
+|---|---|---|
+| Build and every gate under it | `./gradlew --offline build` | `BUILD SUCCESSFUL in 8m 46s`; 2,394 tests in the root `test` task, 0 failures, 0 skipped. `checkFormat`, `checkArchitectureSources`, `checkArchitectureBytecode`, `checkLifecycleEvidence` and `checkForceEvidence` were `UP-TO-DATE` (their inputs were unchanged since they last passed on this branch); `verifySelectedPins` ran and passed |
+| Capital scenario tests | `./gradlew --offline capitalScenarioTest` | `BUILD SUCCESSFUL in 8m 49s`; 14 tests in 8 classes, 0 failures: the sandbox, fleet, steady-state, tick-cost, duel and forward-fire tests over both hulls, `SandboxCoscoSlowStreamTest`, and `SpawnTempestCapitalTest` |
+| Dedicated server boots | `scripts/dedicated-server-smoke.sh` | `PASS: dedicated server booted and shut down cleanly` |
+| Development client starts | `scripts/client-smoke.sh` | `PASS: development client started, rendered, and was stopped without errors` (audio unavailable on this host; Minecraft disabled sound and went on) |
+| Her cost on a dedicated server, no client | `CAPITAL_HEAP=4G scripts/capital-hull-server-compare.sh tempest sandbox` (3 runs), `... tempest spawn`, the same at `3G`, the same with aerodynamics on; `CAPITAL_HEAP=6G scripts/capital-hull-server-compare.sh cosco sandbox` (2 runs) | The tables above. Exit 0 means the script's own checks held: the scenario built, settled, flew and stopped cleanly |
+| Real client, the whole tour | `verification/uss-tempest/capture.sh` | **50 of 50 checks**, exit 0: picker, build, 44 frames, Tactical Banks, the Master Systems Display, and all twelve maneuvers measured (the flight table above). Launch to briefing 52 s; at rest after 4.5 s. Film: `uss-tempest.mp4` |
+| Real client, fleet | `FLEET_TEMPEST_COUNT=8 FLEET_TEMPEST_RENDER=12 verification/fleet-tempest/capture.sh` | **21 of 21 checks**, exit 0; setup 69 s; at rest after 4.3 s; ticks in the fleet table above. Film: `fleet-tempest.mp4` |
+| Real client, the Cosco's fleet, for the comparison | `FLEET_COSCO_COUNT=8 FLEET_COSCO_RENDER=12 verification/fleet-cosco/capture.sh` (three runs) | Exit 0 each time; the three rows in the fleet table above, two of them slow for a reason I could not find |
 
-  The holds differ, so the distances do not compare between maneuvers; they show each key moves her on its
-  own axis. `scenario stop` left no ship. The first pass failed its Tactical step because the briefing was
-  read before she was at rest (fixed, above); the second tried the wider base and was reverted.
-- **Fleet** (`verification/fleet-tempest/capture.sh`, `FLEET_TEMPEST_COUNT=8`): 21 of 21, twice (render 24
-  and 12). She is built, her buses split, eight corvettes take their stations, the player is put at her
-  Tactical console, nothing fires until `fleet start`, and then her shields take hits (21 hits, 5,000
-  absorbed, no collapse, in the first run).
-- **Dedicated server** (`scripts/capital-hull-server-compare.sh`): the sandbox build, flight and stop, twice
-  for each hull, and `ship spawn tempest` once; no server error in any log.
-- **Not done:** a sampled heap peak for the client tour, a Tempest on a server with other players, and a
-  GPU render. Frames and film are from llvmpipe under Xvfb: the film is choppy, and the interiors draw dark.
+The first `./gradlew --offline build` of the final check exited 1 with "Could not write XML test results": the
+session-start hook (`.claude/hooks/session-start.sh`) was running its own `./gradlew build --no-daemon` in the same
+tree at the same moment, and the two builds overwrote each other's result files. I stopped the hook's build, ran the
+chain again alone, and the numbers above are that run. It was not a test failure.
+
+GitHub's own CI ran all four of its jobs on `b37d925`, and all four passed: `Repository integrity`,
+`Build, checks, and unit tests`, `Headless dedicated-server smoke` and `Issue 134 client smoke and hull evidence`.
+
+**Not run.** `scripts/torpedo-cascade-smoke.sh` and `scripts/gate-failure-experiments.sh` (this change touches neither
+script, and I did not run them); the other `verification/` harnesses; a real client with a GPU. The
+Tempest's tour and fleet films are llvmpipe renders, so their frame rate is choppy and their interiors dark; they show
+what happened, not how it looks on a graphics card.
 
 ## Running her
 
@@ -304,17 +377,17 @@ All of these ran on this VM, on the commit named in the pull request, with the c
 /voidcraftdev ship spawn tempest                         # her alone, beside the player
 /voidcraftdev scenario stop
 
-./gradlew runServer -Dvoidcraft.devCommands=true -Dvoidcraft.runHeap=3G
+./gradlew runServer -Dvoidcraft.devCommands=true -Dvoidcraft.runHeap=4G
 # run/config/valkyrienskies/vs-core-server.toml: shipLoadDistance = 400.0, shipUnloadDistance = 480.0
 ```
 
-Valkyrien Skies' default load distance (128 m) is shorter than she is (259 m): raise it as the live
-harnesses do, or her far end unloads. The mod never edits the configuration.
+Valkyrien Skies' default load distance (128 m) is shorter than she is (259 m): raise it as the live harnesses do, or
+her far end unloads. The mod never edits the configuration.
 
 The live checks:
 
 ```
-verification/uss-tempest/capture.sh               # the client tour, 50 checks (needs JDK 17, Xvfb, ffmpeg)
+verification/uss-tempest/capture.sh               # the client tour (needs JDK 17, Xvfb, ffmpeg)
 FLEET_TEMPEST_COUNT=8 FLEET_TEMPEST_RENDER=12 verification/fleet-tempest/capture.sh
 scripts/capital-hull-server-compare.sh tempest sandbox      # dedicated server, with the tick probe and JFR
 scripts/capital-hull-server-compare.sh tempest spawn
@@ -323,22 +396,23 @@ scripts/capital-hull-server-compare.sh cosco sandbox        # the same for the C
 
 ## What proves it
 
-On every `./gradlew build` (the `cosco` package's static tests run over both hulls and read each hull's
-expectations from `HullExpectations`):
+On every `./gradlew build` (the `cosco` package's static tests run over both hulls and read each hull's expectations
+from `HullExpectations`):
 
 | Test | What it holds |
 |---|---|
-| `CoscoOutputPinTest` | the Cosco's blocks, in section order, at length 200 (124,543 blocks, `cfd2c893`) and at her design length (1,180,242 blocks, `bd941d05`): one block moved fails it. The Tempest's digest at 256 (242,485 blocks, `ff0f2c30`) is pinned the same way, as a tripwire on accident |
-| `CapitalHullCountsTest` | each hull's size, blocks, sections, plan counts and components by type, as the two documents quote them |
-| `CapitalFamilyInvariantsTest` | "the same ship" as ratios (saucer, secondary hull, nacelles, neck, aspect), bounded deviations for the human-scale floors, and structure (every region present, nacelles apart, bridge on the crown, neck joins) |
+| `CoscoOutputPinTest` | the Cosco's blocks, in section order, with a full-width CRC, at length 200 (124,543 blocks, `158f4a7d`), 230 (164,579, `c35a6f00`) and 520 (1,180,242, `ea9173d2`), equal to the generator before the Tempest (commit `0b7291f`); one block moved fails it. The Tempest's digest (243,707 blocks, `beba71cf`) is pinned the same way, as a tripwire on accident; a Cosco plan that cannot hold its length is refused by name |
+| `CapitalHullCountsTest` | each hull's size, blocks, sections, plan counts and components by type, as this document and `docs/uss-cosco.md` quote them |
+| `CapitalNamedLossesTest` | what the plan asked for and could not place, the rooms left bare, a camera on every face, a sensor ahead and astern, a pair of emitters in every shield generator room, eleven shoulder retro engines a side, every zone short of a gravity generator named |
+| `CapitalFamilyInvariantsTest` | "the same ship" as ratios (saucer, secondary hull, nacelles, neck, aspect), bounded deviations for the human-scale floors, structure (every region present, nacelles apart, bridge on the crown, neck joins), and a plan that refuses a length it cannot hold |
 | `CoscoHullDimensionsTest`, `CoscoSilhouetteTest`, `CoscoLetteringTest` | the Tempest's 200,000–250,000 blocks, extents, palette, silhouette and lettering |
 | `CoscoZonesTest`, `CoscoWalkabilityTest`, `CoscoSystemsReservationTest`, `CoscoComponentTypesTest` | zones, walkability, every reserved cell holds its system, discovery agrees with the sandbox |
 | `CoscoPowerTest`, `CapitalSinglePointOfFailureTest`, `TempestSinglePointOfFailureTest` | one network with the ties closed, two with them open; every zone and plant lost in turn |
 | `CoscoPropulsionTest`, `CoscoShieldsTest`, `CoscoMagazineAssociationTest`, `CoscoLineOfFireTest` | the flight table, four capital emitters on every face, each tube fed by its own magazines, a clear line of fire on every bearing |
-| `ReservationLedgerTest`, `DrydockSupportsTest` | a cell is reserved for one thing (a conflicting duplicate fails the plan, an idempotent repeat is counted); every pylon meets her hull, her centre of mass is inside her base with margin |
+| `ReservationLedgerTest`, `DrydockSupportsTest` | a cell is reserved for one thing (a conflicting duplicate fails the plan, an idempotent repeat is counted); each hull's six pylons are where they were, and her centre of mass is inside her base with margin |
 | `CapitalHullInventoryTest`, `CapitalHullBoundTest`, `VsCapitalAerodynamicsTest` | the aerodynamics cutoff of ADR-0082's Amendment 1, over every generated hull and at its boundary |
-| `ShipSpawnServiceTest`, `ScenarioShipChoiceTest`, `RestWatchTest` | every spawn `Kind` is built by its own steps, the picker's three ships, the rest watch |
+| `ShipSpawnServiceTest`, `ScenarioShipChoiceTest`, `RestWatchTest` | every spawn `Kind` is built by its own steps, the picker's three ships, the rest watch (including a frozen body, a late release, and ticks replayed by a server that fell behind) |
 
-In its own task, `./gradlew capitalScenarioTest` (4 GB heap, `@Tag("capital")`):
-`SandboxCoscoIntegrationTest`, `FleetCoscoIntegrationTest`, `CoscoSteadyStateTest` and `CoscoTickCostTest`
-run over both hulls, `scenario sandbox ship tempest` and `scenario fleet ship tempest` end to end in process.
+In its own task, `./gradlew capitalScenarioTest` (4 GB heap, `@Tag("capital")`): `SandboxCoscoIntegrationTest`,
+`FleetCoscoIntegrationTest`, `CoscoSteadyStateTest` and `CoscoTickCostTest` run over both hulls, and
+`SpawnTempestCapitalTest` streams a spawned Tempest in and checks her doors, beam mounts and consoles.
