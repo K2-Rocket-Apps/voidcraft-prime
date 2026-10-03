@@ -48,6 +48,14 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (buildBudget != null && buildBudget.matches("[0-9]{1,9}")) {
             it.jvmArgs("-Dvoidcraft.scenario.buildMutationsPerTick=" + buildBudget)
         }
+        // ADR-0063: the shield balance profile (`standard`, or `issue21` for Issue #21's original 96
+        // watt-ticks), forwarded by name for the same reason as the flags above. The canonical cascade
+        // smokes pass `-Dvoidcraft.shieldTuning=issue21`, which until it was forwarded landed on the Gradle
+        // JVM: the game's own log read `Shield tuning profile 'standard'` and the runs used that balance.
+        String shieldTuning = System.getProperty("voidcraft.shieldTuning")
+        if (shieldTuning != null && shieldTuning.matches("[A-Za-z0-9_-]{1,40}")) {
+            it.jvmArgs("-Dvoidcraft.shieldTuning=" + shieldTuning)
+        }
         // The game JVM's heap, when a run needs a recorded one (the scale probe records it with its
         // numbers). Unset, the JVM's own default applies, exactly as before.
         // A Java Flight Recorder profile of the game JVM, written where asked (the scale probe uses it

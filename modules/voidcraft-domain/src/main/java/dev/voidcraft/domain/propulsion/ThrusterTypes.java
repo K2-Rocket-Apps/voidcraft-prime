@@ -150,6 +150,27 @@ public final class ThrusterTypes {
     }
 
     /**
+     * What the Helm's engine pips do to one actuator (ADR-0098): the multiplier on its rated thrust and on the
+     * watts it asks for.
+     *
+     * <p>Above a balanced engine share ({@code enginesFactor > 1}) every actuator is multiplied by the factor.
+     * Below it every actuator <i>except a lift engine</i> is, so that taking power from the engines makes her
+     * slower and cheaper to run, and never costs her the lift that carries her weight. A balanced share is exactly
+     * {@code 1}.
+     *
+     * @param type the actuator's component type
+     * @param enginesFactor the engines' factor, pips over four
+     * @return the multiplier, {@code 1} when the pips do nothing to this actuator
+     */
+    public static double enginePipScale(ComponentTypeId type, double enginesFactor) {
+        Objects.requireNonNull(type, "type");
+        if (enginesFactor >= 1.0) {
+            return enginesFactor;
+        }
+        return LIFT_ENGINE.equals(type) ? 1.0 : enginesFactor;
+    }
+
+    /**
      * Whether a component type is one of the propulsion actuators this package authors.
      *
      * @param type the type

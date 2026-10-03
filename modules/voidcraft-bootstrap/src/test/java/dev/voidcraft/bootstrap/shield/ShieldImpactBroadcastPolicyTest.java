@@ -5,12 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.adapter.fabric.shield.ShieldImpactBroadcast;
 import dev.voidcraft.adapter.fabric.shield.ShieldImpactPacket;
 import dev.voidcraft.domain.shield.ShieldFailureEvent;
 import dev.voidcraft.domain.shield.ShieldImpactEvent;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.shield.ShieldFaultCode;
+import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldPresentationTransition;
 import dev.voidcraft.model.shield.ShieldRegion;
@@ -18,8 +20,14 @@ import dev.voidcraft.model.shield.ShieldRegionState;
 import dev.voidcraft.model.shield.ShieldResult;
 import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.EnumMap;
@@ -238,5 +246,36 @@ class ShieldImpactBroadcastPolicyTest {
                 2.0,
                 2.0,
                 1.0);
+    }
+
+    @Test
+    @DisplayName("the crew of a capital hull are told about a hit on her far end, and a stranger far off is not")
+    void aCapitalHullsCrewAreInterestedInEveryHitOnHer() {
+        ShieldFieldGeometry field = ShieldFieldGeometry.fittedTo(
+                BlockRegion.between(new BlockCell(0, 0, 0), new BlockCell(265, 155, 522)),
+                ShieldFieldGeometry.standard());
+        ShipFrame frame = new ShipFrame(
+                new DimensionKey("minecraft", "overworld"),
+                field.origin(),
+                new WorldPoint(0.0, 100.0, 0.0),
+                Rotation.IDENTITY,
+                1.0);
+        ShieldImpactBroadcast.ViewerInterest interest =
+                ShieldImpactBroadcastHook.viewerInterest(field, frame);
+        // Her bow is 263 m ahead of her middle; take a bridge 111 m ahead of it on the same line (this test's own
+        // geometry; ADR-0101 gives the Cosco's measured distances), so a hit on
+        // her bow is 150 m from the bridge here, and one on her stern 374 m from it.
+        WorldPoint bridge = new WorldPoint(0.0, 100.0, 111.0);
+        WorldPoint sternHit = new WorldPoint(0.0, 100.0, -263.0);
+
+        assertFalse(ShieldImpactBroadcast.withinInterest(
+                sternHit.x(), sternHit.y(), sternHit.z(), bridge.x(), bridge.y(), bridge.z()),
+                "the premise: the sphere alone leaves the bridge out of a hit on her stern");
+        assertTrue(interest.interested(bridge.x(), bridge.y(), bridge.z()),
+                "aboard her, inside her field, whatever the distance to the hit");
+        assertTrue(interest.interested(0.0, 100.0, 263.0 + 150.0),
+                "150 m off her bow, a ship standing in her field's reach");
+        assertFalse(interest.interested(0.0, 100.0, 263.0 + 500.0), "500 m off her bow");
+        assertFalse(interest.interested(2_000.0, 100.0, 0.0), "a stranger far to port");
     }
 }

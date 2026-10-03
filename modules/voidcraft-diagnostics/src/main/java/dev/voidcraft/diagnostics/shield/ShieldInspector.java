@@ -58,8 +58,12 @@ public final class ShieldInspector {
                     + ":freq=" + state.frequency()
                     + ":emitters=" + state.emitters().size());
         }
+        var geometry = bank.geometry();
+        String field = "centre=(" + geometry.origin().x() + ", " + geometry.origin().y() + ", "
+                + geometry.origin().z() + ") halfExtents=(" + geometry.halfExtents().x() + ", "
+                + geometry.halfExtents().y() + ", " + geometry.halfExtents().z() + ")";
         return Optional.of(new ShipInspection(
-                ship, bank.revision(), summaries, system.lastHit(ship)));
+                ship, bank.revision(), summaries, system.lastHit(ship), field));
     }
 
     /**
@@ -79,17 +83,21 @@ public final class ShieldInspector {
      * @param revision the live revision
      * @param regionSummaries six diagnostic phrases
      * @param lastHit the last committed hit, if any
+     * @param field the field box the bank classifies against, in ship-local metres: the box a hit must
+     *     cross or lie inside, and so what a hull that outgrew its fit would not be inside
      */
     public record ShipInspection(
             ShipKey ship,
             long revision,
             List<String> regionSummaries,
-            Optional<ShieldHitResult> lastHit) {
+            Optional<ShieldHitResult> lastHit,
+            String field) {
 
         public ShipInspection {
             Objects.requireNonNull(ship, "ship");
             Objects.requireNonNull(regionSummaries, "regionSummaries");
             Objects.requireNonNull(lastHit, "lastHit");
+            Objects.requireNonNull(field, "field");
             regionSummaries = List.copyOf(regionSummaries);
         }
     }

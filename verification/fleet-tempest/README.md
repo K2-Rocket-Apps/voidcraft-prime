@@ -53,7 +53,7 @@ is not in it.
 - Her box's floor (the lowest corner of the box this client draws for her) read 4.9 m lower at the end than
   at its start (-59.0 first, -65.5 lowest, -63.9 last). The box of a tilted hull is taller than the box of a
   level one, and the harness does not log her pitch, so this is the box's reading and not a measured angle.
-- Earlier runs, on the narrow drydock base she had before ADR-0102 D9, passed 21/21 as well but showed her
+- Earlier runs, on the narrow drydock base she had before ADR-0106 D9, passed 21/21 as well but showed her
   slow to settle: at render distance 24 she was at rest after 14.7 s, and at 12 the rest wait ran out at 90 s
   and the scenario went on with her pose as it was. The wider base settled her at once in this run, which is
   why those rows are gone from this table; `docs/uss-tempest.md` ("Her rest pose") records what was tried.

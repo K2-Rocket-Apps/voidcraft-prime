@@ -31,7 +31,7 @@ typed command's permission check guards.
 - `ScenarioDefinition.ships()` lists the `ShipOption`s a scenario can build: an id
   (`[a-z][a-z0-9_]*`), a name and a one-line description. The default comes first.
 - `sandbox` offers the USS Cosco (the default), the USS Tempest (Issue #337,
-  [ADR-0102](0102-capital-hull-profiles-and-the-uss-tempest.md)) and the Endeavour, in that order. `fleet`
+  [ADR-0106](0106-capital-hull-profiles-and-the-uss-tempest.md)) and the Endeavour, in that order. `fleet`
   offers the Endeavour (its default), the Cosco and the Tempest. Every other scenario offers none. (When
   this was written both offered `CommandShips.ENDEAVOUR` alone.)
 - `ScenarioStartRequest` carries an optional ship. `ScenarioManager` refuses an id the scenario does
