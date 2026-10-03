@@ -1,0 +1,117 @@
+Issue #340: which pylon clearance lets a held Tempest rise? One dedicated-server run per row (-Xmx4G), the pose
+sampled for a 30 s window while she is held, then `up` held for 24 s (scripts/capital-rest-pose.sh with
+CAPITAL_REST_WINDOW=30 CAPITAL_REST_FLY_SECONDS=24). The EXP_* hooks that varied the pylons were temporary and are not in the
+tree; CoscoSandbox.CLAMP_CLEARANCE_BLOCKS = 4 is what the experiments chose. 'lag' is the number of Valkyrien Skies
+'Too many game frames in the game frame queue' warnings in the run: its physics thread behind the server, so the
+poses and the static flag it reports lag (expV1 read her 6.6 m low and static for 18 s of `up`, then caught up). The
+three runs in which it was so far behind that `up` was still reading static when its 24 s ended (expV1, expG1, expG6b) are
+not counted in the clearance table of docs/uss-tempest.md; expG4 had 22 warnings and still showed the whole climb.
+
+== expV1: clamped, pylons touching her plating (0 blocks)
+   lag=40
+   1   48.9s    held   +0.00   +0.00    0.00   0.00m   0.0  0.0000   yes    6.6m  1465M  OUTSIDE: the engine still has her pinned static (static=True) while `up` is held
+   up 63348 x=-0.18 y=-14.31 z=193.07 heading=-0.0 pitch=+0.00 roll=+0.00 speed=0.0000 omega=0.00000 static=True
+   up 63350 x=-0.18 y=-14.31 z=193.07 heading=-0.0 pitch=+0.00 roll=+0.00 speed=0.0000 omega=0.00000 static=True
+   up 63351 x=-0.18 y=-14.31 z=193.07 heading=-0.0 pitch=+0.00 roll=+0.00 speed=0.0000 omega=0.00000 static=True
+   up 63353 x=-0.18 y=-14.31 z=193.07 heading=-0.0 pitch=+0.00 roll=+0.00 speed=0.0000 omega=0.00000 static=True
+   up 63369 x=-0.15 y=-7.72 z=192.37 heading=0.0 pitch=-0.06 roll=+0.06 speed=0.0132 omega=0.00032 static=False
+
+== expV2: clamped, 0 blocks, without the clamp's repeated setStatic(true) (a variant, since discarded)
+   lag=0
+   1   52.5s    held   +0.00   +0.00    0.00   0.00m   0.0  0.0000   yes    0.2m  1370M  OUTSIDE: `up` raised her 0.2 m in 24 s, under 5 m
+   up 63544 x=-0.12 y=-7.76 z=192.67 heading=0.0 pitch=-0.02 roll=+0.02 speed=0.0100 omega=0.00020 static=False
+   up 63546 x=-0.14 y=-7.74 z=192.55 heading=0.0 pitch=-0.04 roll=+0.04 speed=0.0132 omega=0.00030 static=False
+   up 63548 x=-0.15 y=-7.71 z=192.35 heading=0.0 pitch=-0.07 roll=+0.06 speed=0.0137 omega=0.00032 static=False
+   up 63550 x=-0.17 y=-7.70 z=192.30 heading=0.0 pitch=-0.06 roll=+0.07 speed=0.0094 omega=0.00014 static=False
+   up 63566 x=-0.29 y=-7.56 z=192.21 heading=0.1 pitch=+0.06 roll=+0.17 speed=0.0087 omega=0.00017 static=False
+
+== expV3: clamps OFF (free release), 0 blocks
+   lag=0
+   1   55.4s    4.9s   -0.20   +0.00    0.36   0.60m   0.7  0.0111    no    0.2m  1603M  OUTSIDE: drifted 0.60 m; `up` raised her 0.2 m in 24 s, under 5 m
+   up 63736 x=0.37 y=-7.82 z=196.52 heading=-0.9 pitch=-0.30 roll=+0.01 speed=0.0077 omega=0.00014 static=False
+   up 63738 x=0.37 y=-7.80 z=196.51 heading=-0.9 pitch=-0.28 roll=+0.02 speed=0.0077 omega=0.00014 static=False
+   up 63740 x=0.36 y=-7.79 z=196.49 heading=-0.9 pitch=-0.26 roll=+0.02 speed=0.0077 omega=0.00014 static=False
+   up 63742 x=0.35 y=-7.77 z=196.48 heading=-0.9 pitch=-0.24 roll=+0.03 speed=0.0077 omega=0.00014 static=False
+   up 63758 x=0.30 y=-7.66 z=196.38 heading=-0.9 pitch=-0.11 roll=+0.10 speed=0.0072 omega=0.00014 static=False
+
+== expV4: clamped, 0 blocks, yawleft instead of up (a torque with no lift to carry)
+   lag=0
+   1   51.5s    held   +0.00   +0.00    0.00   0.00m   0.0  0.0000   yes    0.0m  1428M  ok
+   up 63926 x=-0.11 y=-7.78 z=192.70 heading=-0.0 pitch=-0.06 roll=+0.02 speed=0.0051 omega=0.00014 static=False
+   up 63928 x=-0.11 y=-7.78 z=192.59 heading=-0.0 pitch=-0.09 roll=+0.05 speed=0.0081 omega=0.00028 static=False
+   up 63930 x=-0.08 y=-7.77 z=192.40 heading=-0.1 pitch=-0.12 roll=+0.08 speed=0.0166 omega=0.00046 static=False
+   up 63932 x=-0.09 y=-7.77 z=192.36 heading=-0.1 pitch=-0.13 roll=+0.06 speed=0.0071 omega=0.00022 static=False
+   up 63948 x=0.23 y=-7.78 z=192.36 heading=-0.8 pitch=-0.09 roll=+0.02 speed=0.0202 omega=0.00073 static=False
+
+== expG1: clamped, pylons 1 block short (temporary EXP_GAP hook)
+   lag=55
+   1   47.4s    held   +0.00   +0.00    0.00   0.00m   0.0  0.0000   yes    0.0m  1657M  OUTSIDE: the engine still has her pinned static (static=True) while `up` is held; `up` raised her 0.0 m in 24 s, under 5 m
+   up 65922 x=-1.44 y=-16.99 z=173.28 heading=-0.0 pitch=+0.00 roll=+0.00 speed=0.0000 omega=0.00000 static=True
+   up 65924 x=-1.44 y=-16.99 z=173.28 heading=-0.0 pitch=+0.00 roll=+0.00 speed=0.0000 omega=0.00000 static=True
+   up 65926 x=-1.44 y=-16.99 z=173.28 heading=-0.0 pitch=+0.00 roll=+0.00 speed=0.0000 omega=0.00000 static=True
+   up 65928 x=-1.44 y=-16.99 z=173.28 heading=-0.0 pitch=+0.00 roll=+0.00 speed=0.0000 omega=0.00000 static=True
+   up 65943 x=-1.44 y=-16.99 z=173.28 heading=-0.0 pitch=+0.00 roll=+0.00 speed=0.0000 omega=0.00000 static=True
+
+== expG2: clamped, pylons 2 blocks short
+   lag=0
+   1   42.6s    held   +0.00   +0.00    0.00   0.00m   0.0  0.0000   yes  193.1m  1542M  ok
+   up 66115 x=-0.10 y=-7.64 z=192.63 heading=0.0 pitch=+0.01 roll=-0.01 speed=0.0935 omega=0.00220 static=False
+   up 66117 x=0.91 y=-5.79 z=191.71 heading=0.1 pitch=+0.27 roll=-2.18 speed=3.4946 omega=0.02999 static=False
+   up 66119 x=1.76 y=7.62 z=188.87 heading=-0.0 pitch=+0.03 roll=-0.22 speed=8.8594 omega=0.02249 static=False
+   up 66121 x=2.56 y=26.23 z=186.04 heading=-0.0 pitch=-0.04 roll=+0.29 speed=9.8731 omega=0.00574 static=False
+   up 66137 x=9.01 y=185.29 z=163.29 heading=-0.0 pitch=+0.00 roll=-0.00 speed=10.1095 omega=0.00000 static=False
+
+== expG4: clamped, pylons 4 blocks short
+   lag=22
+   1   46.3s    held   +0.00   +0.00    0.00   0.00m   0.0  0.0000   yes  233.3m  1203M  ok
+   up 66292 x=-0.10 y=-4.21 z=193.01 heading=-0.0 pitch=-0.01 roll=-0.00 speed=5.8510 omega=0.00000 static=False
+   up 66294 x=-0.09 y=15.47 z=193.05 heading=-0.0 pitch=+0.00 roll=+0.00 speed=9.4420 omega=0.00000 static=False
+   up 66296 x=-0.09 y=38.90 z=193.10 heading=-0.0 pitch=-0.00 roll=-0.00 speed=9.9270 omega=0.00000 static=False
+   up 66298 x=-0.09 y=59.16 z=193.14 heading=-0.0 pitch=-0.00 roll=-0.00 speed=9.9870 omega=0.00000 static=False
+   up 66314 x=-0.06 y=218.98 z=193.44 heading=-0.0 pitch=+0.00 roll=-0.00 speed=10.0000 omega=0.00000 static=False
+
+== expG4b: clamped, pylons 4 blocks short, second run
+   lag=0
+   1   49.6s    held   +0.00   +0.00    0.00   0.00m   0.0  0.0000   yes  224.5m  1777M  ok
+   up 67025 x=-0.10 y=0.39 z=192.99 heading=0.0 pitch=+0.00 roll=-0.00 speed=7.7100 omega=0.00000 static=False
+   up 67028 x=-0.10 y=18.20 z=192.99 heading=0.0 pitch=+0.00 roll=-0.00 speed=9.5880 omega=0.00000 static=False
+   up 67030 x=-0.10 y=37.64 z=192.99 heading=0.0 pitch=+0.00 roll=-0.00 speed=9.9250 omega=0.00000 static=False
+   up 67032 x=-0.10 y=57.07 z=192.99 heading=-0.0 pitch=+0.00 roll=-0.00 speed=9.9870 omega=0.00000 static=False
+   up 67048 x=-0.12 y=216.73 z=192.99 heading=-0.0 pitch=+0.00 roll=-0.00 speed=10.0000 omega=0.00000 static=False
+
+== expG6a: clamped, pylons 6 blocks short
+   lag=0
+   1   74.0s    held   +0.00   +0.00    0.00   0.00m   0.0  0.0000   yes  223.7m  2006M  ok
+   up 67268 x=-0.10 y=0.96 z=192.99 heading=0.0 pitch=+0.00 roll=-0.00 speed=7.8760 omega=0.00000 static=False
+   up 67270 x=-0.10 y=17.67 z=192.99 heading=0.0 pitch=+0.00 roll=-0.00 speed=9.5820 omega=0.00000 static=False
+   up 67272 x=-0.10 y=37.28 z=192.99 heading=0.0 pitch=+0.00 roll=-0.00 speed=9.9290 omega=0.00000 static=False
+   up 67274 x=-0.10 y=57.54 z=192.99 heading=-0.0 pitch=+0.00 roll=-0.00 speed=9.9880 omega=0.00000 static=False
+   up 67290 x=-0.12 y=215.86 z=192.99 heading=-0.0 pitch=+0.00 roll=-0.00 speed=10.0000 omega=0.00000 static=False
+
+== expG6b: clamped, pylons 6 blocks short, second run
+   lag=54
+   1  101.0s    held   +0.00   +0.00    0.00   0.00m   0.0  0.0000   yes    0.0m  1859M  OUTSIDE: the engine still has her pinned static (static=True) while `up` is held; `up` raised her 0.0 m in 24 s, under 5 m
+   up 67576 x=-0.54 y=-15.47 z=183.49 heading=-0.0 pitch=+0.00 roll=+0.00 speed=0.0000 omega=0.00000 static=True
+   up 67578 x=-0.54 y=-15.47 z=183.49 heading=-0.0 pitch=+0.00 roll=+0.00 speed=0.0000 omega=0.00000 static=True
+   up 67580 x=-0.54 y=-15.47 z=183.49 heading=-0.0 pitch=+0.00 roll=+0.00 speed=0.0000 omega=0.00000 static=True
+   up 67582 x=-0.54 y=-15.47 z=183.49 heading=-0.0 pitch=+0.00 roll=+0.00 speed=0.0000 omega=0.00000 static=True
+   up 67598 x=-0.54 y=-15.47 z=183.49 heading=-0.0 pitch=+0.00 roll=+0.00 speed=0.0000 omega=0.00000 static=True
+
+== expP1: clamped, no pylons at all (temporary EXP_NO_PYLONS hook)
+   lag=0
+   1   43.3s    held   +0.00   +0.00    0.00   0.00m   0.0  0.0000   yes  226.3m  1409M  ok
+   up 64277 x=-0.10 y=1.46 z=192.99 heading=0.0 pitch=+0.00 roll=-0.00 speed=7.9150 omega=0.00000 static=False
+   up 64279 x=-0.10 y=19.44 z=192.99 heading=0.0 pitch=+0.00 roll=-0.00 speed=9.6120 omega=0.00000 static=False
+   up 64281 x=-0.10 y=39.06 z=192.99 heading=0.0 pitch=+0.00 roll=-0.00 speed=9.9270 omega=0.00000 static=False
+   up 64283 x=-0.10 y=58.99 z=192.99 heading=-0.0 pitch=+0.00 roll=-0.00 speed=9.9870 omega=0.00000 static=False
+   up 64299 x=-0.12 y=218.48 z=192.99 heading=-0.0 pitch=+0.00 roll=-0.00 speed=10.0000 omega=0.00000 static=False
+
+== expP2: clamps OFF, no pylons at all
+   lag=0
+   1   81.6s   35.4s   -1.79   +0.00    4.86   2.75m   0.1  0.3198    no  227.0m  1076M  OUTSIDE: tilted 4.86 deg; drifted 2.75 m; moved at 0.320 m/s
+   up 64487 x=-0.09 y=1.45 z=198.65 heading=0.2 pitch=+0.11 roll=+0.00 speed=8.0353 omega=0.03120 static=False
+   up 64489 x=-0.10 y=19.31 z=200.82 heading=0.2 pitch=+0.37 roll=-0.00 speed=9.6682 omega=0.01060 static=False
+   up 64491 x=-0.11 y=38.94 z=202.81 heading=0.2 pitch=-0.15 roll=-0.00 speed=9.9792 omega=0.00110 static=False
+   up 64493 x=-0.12 y=58.87 z=204.81 heading=0.2 pitch=+0.02 roll=-0.00 speed=10.0367 omega=0.00050 static=False
+   up 64509 x=-0.21 y=219.02 z=220.80 heading=0.2 pitch=+0.00 roll=-0.00 speed=10.0498 omega=0.00000 static=False
+
