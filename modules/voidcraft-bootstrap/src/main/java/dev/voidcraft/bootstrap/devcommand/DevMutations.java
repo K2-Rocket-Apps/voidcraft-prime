@@ -456,6 +456,8 @@ final class DevMutations {
             }
         }
         TickStamp now = ctx.tick();
+        Optional<ControlToken> heldBefore = ctx.helmCommands().tokenOf(ship.ship());
+        boolean tookStick = heldBefore.isEmpty() || !heldBefore.get().holder().equals(actor);
         HelmResult<ControlToken> token = developerToken(ctx, ship, actor, now);
         if (!token.isAvailable()) {
             return "refused, " + token.fault().orElseThrow().code();
@@ -473,8 +475,10 @@ final class DevMutations {
         return "ok, power E" + held.engines() + " S" + held.shields() + " W" + held.weapons() + " on "
                 + ship.ship() + " (factors x" + held.factor(dev.voidcraft.model.power.PowerFamily.ENGINES)
                 + " engines, x" + held.factor(dev.voidcraft.model.power.PowerFamily.SHIELDS) + " shields, x"
-                + held.factor(dev.voidcraft.model.power.PowerFamily.WEAPONS) + " weapons). This bypasses the"
-                + " station lease a console would hold.";
+                + held.factor(dev.voidcraft.model.power.PowerFamily.WEAPONS) + " weapons)"
+                + (tookStick ? " (took the stick with a server grant, which cleared the previous holder's stick"
+                        + " and autopilot)" : "")
+                + ". This bypasses the station lease a console would hold.";
     }
 
     /**

@@ -67,7 +67,9 @@ import org.joml.Vector3f;
  * {@link #LOCAL_DOME_ABOVE_METRES} draws each live event as its own small dome instead, standing on her
  * skin where the shot met it: from the event's committed anchor, straight in along its face's normal to
  * the first of her blocks the client holds ({@link #hullUnder}), the same line the anchor was moved out
- * along. The walk is bounded, and it is made once for each new anchor, not every frame.
+ * along. The walk is bounded, and it is made once for each new anchor, not every frame. When the client holds
+ * none of her blocks along that line (a client far from her, whose chunks were never sent) the dome stands at the
+ * anchor itself, on her field's face, not at her middle (ADR-0101).
  *
  * <p>Runs after translucent geometry with depth writes disabled and additive blending, so the bubble
  * adds light over the hull it encloses and over other bubbles without ordering artefacts, and never
