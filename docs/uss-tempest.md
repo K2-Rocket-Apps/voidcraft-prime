@@ -338,11 +338,15 @@ is 626–633 MB in every run). It is not a peak.
 
 ## Live runs
 
-All of these ran on this VM with the code this pull request ends at.
+All of these ran on this VM, on the code below, not on a newer one.
 
-Every command, the result it gave, and what was **not** run. The code under every run is the branch's
-tip, `b37d925`, except that the dedicated-server runs were made at `e8ecbdc` (the first commit with the wide base);
-the commits after it change this document, ADR-0102 and the tour harness only.
+Every command, the result it gave, and what was **not** run. The build, the capital tests, the smokes, the tour and
+the fleet runs were made on `b37d925`'s code; the dedicated-server runs were made at `e8ecbdc` (the first commit with
+the wide base). The commits after those change documents, ADR-0102 and the tour harness, and one player-facing string:
+`40a4ce7` changes the picker card's "242,000 blocks" to "244,000" (the build is 243,707) and the same figure in
+`AGENTS.md`, ADR-0082 and `docs/quick-combat-scenarios.md`. That commit was checked by the picker's tests
+(`ScenarioShipChoiceTest`) and `checkFormat` here, and by GitHub's full CI (below), not by a second local run of the
+chain.
 
 | What | Command | Result |
 |---|---|---|
@@ -360,7 +364,7 @@ session-start hook (`.claude/hooks/session-start.sh`) was running its own `./gra
 tree at the same moment, and the two builds overwrote each other's result files. I stopped the hook's build, ran the
 chain again alone, and the numbers above are that run. It was not a test failure.
 
-GitHub's own CI ran all four of its jobs on `b37d925`, and all four passed: `Repository integrity`,
+GitHub's own CI ran all four of its jobs on `b37d925` and again on `40a4ce7`, and all four passed both times: `Repository integrity`,
 `Build, checks, and unit tests`, `Headless dedicated-server smoke` and `Issue 134 client smoke and hull evidence`.
 
 **Not run.** `scripts/torpedo-cascade-smoke.sh` and `scripts/gate-failure-experiments.sh` (this change touches neither
