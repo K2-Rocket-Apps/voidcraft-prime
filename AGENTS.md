@@ -285,6 +285,17 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   ("Firing feedback"), [`docs/damage-protection.md`](docs/damage-protection.md) and
   [ADR-0067](docs/decisions/0067-fire-result-channel.md); `BlockBuiltBlindFireIntegrationTest` is
   the in-process proof on two hand-built ships.
+- `scripts/explosion-ingress-smoke.sh` is the headless live check of what vanilla TNT and creepers do to real ships
+  ([ADR-0064](docs/decisions/0064-generalized-shield-damage-boundary.md)'s October 2026 amendment): a held TNT drains
+  exactly its 64 energy from a live face, a radius-16 creeper collapses it and the remainder breaches the hull, a
+  collapsed face lets a TNT through, an inside-envelope TNT leaves a charged face alone, and creepers of radius
+  4/16/32/64 cut ever more cells of capital armour (counted with `/clone ... filtered`; 0, 1, 13 and 96 in the
+  in-process test). Set
+  `-Dvoidcraft.bridgeDiagnostics=true` and the Fabric bridge logs one `voidcraft/explosion-ingress` line per
+  explosion that reached a ship. `/voidcraftdev inspect shield <ship>` prints a `field:` line, the box the bank
+  classifies against, before its six face lines; `/voidcraftdev helm <ship> power <engines|shields|weapons> <2-8>`
+  (or `power balance`) moves the Helm's power pips from the console
+  ([`docs/dev-commands.md`](docs/dev-commands.md)).
 - `/voidcraftdev engage <ship> on|off [hostile|all]` orders ADR-0087's ENGAGE ALL (the Tactical
   console's key, button `108`): two server seats at the ship's own Tactical and Helm consoles designate,
   lock, fire and fly the autopilot against every hostile her sensors hold, one after another, until none
