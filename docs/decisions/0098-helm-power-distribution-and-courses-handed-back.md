@@ -169,16 +169,20 @@ server grant says so in its reply).
 - **Shields: exactly as written.** After a 600-point hit on the dorsal face the first sample read 476, 552 and 438 charge at 4, 8
   and 2 pips. It then recharged 120, 240 and 60 a step (one `inspect` every 1.5 s): ×1, ×2 and ×0.5. A second run at
   4 pips repeated the first (120 a step).
-- **Engines above balanced: exactly as written.** The same full-forward stick gave an achieved forward force of
+- **Engines above balanced: as written.** The same full-forward stick gave an achieved forward force of
   10,000,000 N at 4 pips and 20,000,000 N at 8 (250,000 N and 500,000 N per actuator).
-- **Engines below balanced: no effect at a full lever on this hull.** At 2 pips the achieved forward force was still
-  10,000,000 N. The stick is scaled as D2 says (the requested force fell from 53.8 MN to 25.0 MN), but a full
-  lever asks for five times what her actuators can give, so the half lever is still saturated and the allocator
-  answers the same. The pips only show below a lever of about 19% at four pips, or about 37% at two. D2's
-  weight-support reason for scaling the stick instead of the rating still holds. What it left unsaid is that the
-  lever's demand is not scaled to what a hull can do, so taking power from the engines does nothing at the top of
-  the lever. That is recorded here as a gap, not a design: a fix needs the demand to follow the ship's capacity, and
-  that is a change to ADR-0077's lever and its own issue.
+- **Engines below balanced: nothing, until the 2026-10-03 amendment of D2.** With the stick scaled and no actuator
+  rated down, 2 pips achieved the same 10,000,000 N as 4. The stick was scaled as first written (the requested
+  force fell from 53.8 MN to 25.0 MN), but a full lever asks for five times what her actuators can give, so the
+  half lever was still saturated and the allocator answered the same; the pips only showed below a lever of about
+  19% at four pips. The in-process Endeavour reproduced it (`1.0E7 of 1.0E7`), which is what the fix's test fails
+  on first.
+- **After the amendment (every actuator but a lift engine rated down, same commands):** full forward, read from
+  `inspect flight` line 4 nine seconds in, was **5,000,000 N at 2 pips, 10,000,000 N at 4 and 20,000,000 N at 8**
+  (again 10,000,000 N when the pips went back to 4): exactly 0.5, 1 and 2. Her lift was not touched: the vertical
+  force read 24.8 MN throughout, and at two pips her height moved from y -53.98 to -53.87 over the burn. One run,
+  one dedicated server, the Endeavour from `scenario sandbox ship endeavour`; a one-off driver script, not
+  committed.
 - **Weapons: unit-tested, not run live.** `WeaponSystemTest.weaponsPipsScaleTheChargeRate` shows a beam mount's
   capacitor charging at 2×, 1× and 0.5× its rate at 8, 4 and 2 pips. No live fire was measured.
 
