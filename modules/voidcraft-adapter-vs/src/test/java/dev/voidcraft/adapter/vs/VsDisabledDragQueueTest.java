@@ -37,6 +37,19 @@ class VsDisabledDragQueueTest {
     record Marker(Vector3ic position) {
     }
 
+    /** A class that mentions a position and a flag only as statics, which no queued object carries. */
+    static final class StaticsOnly {
+
+        static final Vector3ic ORIGIN = new Vector3i();
+        static final boolean REMOVED = false;
+
+        private final int serial = 1;
+
+        int serial() {
+            return serial;
+        }
+    }
+
     /** What a wind impulse would look like if a release made it a plain class: a direction and a size. */
     record Impulse(Vector3dc direction, double magnitude) {
     }
@@ -107,6 +120,12 @@ class VsDisabledDragQueueTest {
     static final class PositionOnlyController extends RecordingDragController {
 
         private final ConcurrentLinkedQueue<Marker> markers = new ConcurrentLinkedQueue<>();
+    }
+
+    /** A plain queue whose element declares a position and a flag only as statics. */
+    static final class StaticsOnlyController extends RecordingDragController {
+
+        private final ConcurrentLinkedQueue<StaticsOnly> things = new ConcurrentLinkedQueue<>();
     }
 
     /** Loads two named test classes afresh and hides {@link HiddenElement}, as a changed release might. */
@@ -294,6 +313,18 @@ class VsDisabledDragQueueTest {
 
         assertFalse(queue.available());
         assertEquals(1, controller.markers.size());
+    }
+
+    @Test
+    @DisplayName("a plain queue whose element has a position and a flag only as static fields is not one either")
+    void staticFieldsDoNotMakeABlockChange() {
+        StaticsOnlyController controller = new StaticsOnlyController();
+        controller.things.add(new StaticsOnly());
+
+        VsDisabledDragQueue queue = VsDisabledDragQueue.attach(controller, 100);
+
+        assertFalse(queue.available());
+        assertEquals(1, controller.things.size());
     }
 
     @Test

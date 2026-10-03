@@ -169,8 +169,8 @@ final class VsDisabledDragQueue {
 
     /** A queue of plain events that carry a position and a flag, as the engine's block-change event does. */
     private static boolean elementIsABlockChange(Type generic) {
+        // The caller has already required a ConcurrentLinkedQueue, which has exactly one type argument.
         if (!(generic instanceof ParameterizedType parameterized)
-                || parameterized.getActualTypeArguments().length != 1
                 || !(parameterized.getActualTypeArguments()[0] instanceof Class<?> element)) {
             return false;
         }

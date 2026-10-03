@@ -188,7 +188,11 @@ class VsCapitalDragStateTest {
         assertEquals(THREE_SWITCHES, second.calls);
         assertEquals(THREE_SWITCHES, first.calls, "the old controller is not touched again");
         assertTrue(state.queue() != firstQueue, "the queue handle is the new controller's");
-        assertEquals(7, second.queued(), "the new controller's gate is shut, as the first one's was");
+        assertEquals(7, second.queued());
+        // Its gate is shut, as the first one's was, and counts from the reading taken when it was switched off.
+        assertFalse(state.reconcile(CAPITAL, () -> second, at(1_000)));
+        state.reconcile(CAPITAL, () -> second, at(1_000 + GATE - 1));
+        assertEquals(7, second.queued(), "the replaced controller's queue waits for the engine's step to return");
         state.reconcile(CAPITAL, () -> second, at(1_000 + GATE));
         assertEquals(0, second.queued());
 
@@ -298,9 +302,12 @@ class VsCapitalDragStateTest {
 
         state.reconcile(CAPITAL, () -> controller, at(firings++));
         assertTrue(state.announcedBacklog(), "the first flood is more than a pass takes");
-        while (controller.queued() > 0) {
+        // 500 events at 100 a pass is five passes; a bound, so that a drain that removes nothing fails the test
+        // instead of spinning here for ever.
+        for (int pass = 0; pass < 10 && controller.queued() > 0; pass++) {
             state.reconcile(CAPITAL, () -> controller, at(firings++));
         }
+        assertEquals(0, controller.queued(), "the first flood was taken in the passes it needs");
         state.reconcile(CAPITAL, () -> controller, at(firings++));
         assertFalse(state.announcedBacklog(), "the empty queue ends the announcement");
 
