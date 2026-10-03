@@ -259,14 +259,15 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   records the server with JFR.
 - `/voidcraftdev scenario sandbox ship tempest`, `scenario fleet ship tempest <1-8>` and `ship spawn tempest`
   build the USS Tempest (Issue #337, [ADR-0102](docs/decisions/0102-capital-hull-profiles-and-the-uss-tempest.md)):
-  the Cosco's smaller sister, 242,485 blocks from the same generator at `HullProfile.TEMPEST` (length 256). She is
+  the Cosco's smaller sister, 243,707 blocks from the same generator at `HullProfile.TEMPEST` (length 256). She is
   offered beside the Cosco in the picker (the Cosco stays the sandbox's default); the Endeavour and every other
   scenario are unchanged. `docs/uss-tempest.md` has her plan, her named omissions, her flight table and a side-by-side
   of what she and the Cosco cost to run. `scripts/capital-hull-server-compare.sh <cosco|tempest> [sandbox|spawn]` is that
   measurement on a headless dedicated server (the whole server tick by window, heap, thread CPU), and
   `verification/uss-tempest/capture.sh` (50 checks, all twelve flight axes) and
-  `FLEET_TEMPEST_COUNT=8 verification/fleet-tempest/capture.sh` are her real-client runs. She rests tilted on her drydock
-  pylons after the release more often than the Cosco does; `docs/uss-tempest.md` ("Her rest pose") says what was tried.
+  `FLEET_TEMPEST_COUNT=8 verification/fleet-tempest/capture.sh` are her real-client runs. On a dedicated server she rests
+  level on her drydock after the release; in an integrated-server client she keeps creeping a little after the scenario
+  calls her at rest (Issue #340); `docs/uss-tempest.md` ("Her rest pose") says what was tried.
   `CapitalHullBound.CELLS` (2,000,000) is the one shared voxel-bound cutoff for ADR-0082's aerodynamics rule, for every hull.
 - `/voidcraftdev scenario shield-stress` fires two beam gunboats' volleys into a shielded target's
   one-emitter starboard and two-emitter port faces for two minutes and reports every shot in the
