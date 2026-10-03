@@ -112,6 +112,11 @@ class SandboxCoscoIntegrationTest {
         if (profile.clampedOnDrydock()) {
             DogfightScenarioIntegrationTest.assertBeats(stage, profile.shipKey() + " held level on her drydock clamps");
         }
+        // Whichever way a capital hull came to rest, the scenario hands her over inside the level tolerance, and a
+        // hull outside it fails here: the pose is read from the Ship API's frame, as the live script reads it.
+        RestPose handedOver = read.restPose(cosco).orElseThrow(() -> new AssertionError("no pose for " + ship));
+        assertTrue(handedOver.isLevel(), profile.shipKey() + " is handed over " + handedOver + ", over the "
+                + RestPose.LEVEL_TOLERANCE_DEGREES + " deg a level rest is allowed");
         // ...and a hull so held stands over her six pylons, not on them (they stop CLAMP_CLEARANCE_BLOCKS short of her
         // plating), so the thrust that frees her lifts her clear; the Cosco's reach her plating, as they always did.
         BlockCell origin = ctx.requireSite().cell(0, 1, 0);
