@@ -1,0 +1,8 @@
+hull blocks 243707
+phase A (controller on while the hull streams in): 169291 blocks pushed (69% of the hull) before the bound reached 2,000,000 cells; 31 physics steps took 231.8 s in all, the worst 15933.3 ms
+phase B (controller off, 74,416 events queued): a physics step takes 0.035 ms
+phase C (re-enabled): the first physics step, draining 74,416 events, takes 160502.0 ms
+phase D (re-enabled, nothing queued, moving at 10.0 m/s): a physics step takes 6.999 ms on average, 28.713 ms at most (50 steps)
+phase E: a backlog of 1,000 events on the complete hull drains in 3893.0 ms
+phase E: a backlog of 3,456 events on the complete hull drains in 4701.8 ms
+phase E: a backlog of 10,000 events on the complete hull drains in 8401.0 ms

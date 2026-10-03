@@ -1037,6 +1037,32 @@ The in-process proof is `ShipSpawnServiceTest`. It spawns an Endeavour while `sc
 runs and shows the sandbox's run and ships untouched. It then despawns her and shows her ship, pad and
 chunks given back, a lost drone cleaned up, and a failed survey leaving nothing behind.
 
+## Soaking a capital hull's block-change queue (`CAPITAL_SOAK_CYCLES`)
+
+Valkyrien Skies keeps a queue of block changes on every ship's drag controller and empties it only while the
+controller is enabled, which ADR-0082 turns off for a capital hull. Since [Issue #338](https://github.com/CrazyMan28/voidcraft-prime/issues/338)
+(ADR-0082 Amendment 2) the VS adapter empties it itself, up to 32,768 events a tick. Nothing here is a
+`/voidcraftdev` command; it is a mode of the script that measures a capital hull on a headless dedicated server:
+
+```bash
+CAPITAL_GRADLE_OPTS=--offline CAPITAL_HEAP=4G CAPITAL_SOAK_CYCLES=240 CAPITAL_DRAG_QUEUE=off \
+    scripts/capital-hull-server-compare.sh tempest sandbox      # the behaviour before Amendment 2
+CAPITAL_GRADLE_OPTS=--offline CAPITAL_HEAP=4G CAPITAL_SOAK_CYCLES=240 CAPITAL_DRAG_QUEUE=on \
+    scripts/capital-hull-server-compare.sh tempest sandbox      # with the drain
+```
+
+After the ship idles, the console places and breaks a 12-cell cube of `voidcraft:capital_hull_plate` with `/fill`
+in the empty corner of the hull's voxel bound (1,728 block changes each way), `CAPITAL_SOAK_CYCLES` times, reading
+the corner's shipyard cells from the frame the engine reports. Every `CAPITAL_SOAK_SEGMENT` cycles (40) it asks the
+sampler for `jcmd GC.class_histogram`, which counts the live `Ef` objects (one per queued event) after a forced full
+collection, and for the heap that survives it. Each segment is its own tick window (`soak-1`, `soak-2`, ...).
+`summary.txt` then shows, per sample, the blocks changed so far (summed from the server's own `/fill` replies), the
+events queued, their size and the live set; the thread CPU and the execution samples inside the drag controller's
+`physTick` over the whole soak; and, with the drain on, the adapter's own once-a-minute line (events removed, the
+most in one tick, the microseconds the passes took). `-Dvoidcraft.capitalDragQueue=off` is the switch behind
+`CAPITAL_DRAG_QUEUE=off`; a server has no reason to set it. Results: [`uss-tempest.md`](uss-tempest.md) ("The
+disabled controller's queue").
+
 ## Flying the Endeavour by hand (`scenario sandbox`)
 
 `/voidcraftdev scenario sandbox` builds the *Endeavour* beside you with nobody aboard and a shielded
