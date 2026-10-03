@@ -189,10 +189,16 @@ drive_console() {
     fi
     echo "SHIP_KEY=${key}" >> "${state_file}"
     echo "say MARKER-build"
-    sleep "${idle_seconds}"
+    # Her pose at rest on her drydock, when she is let go and again after the idle window: a hull that
+    # settles or creeps on her pylons shows as a heading, pitch or roll that is not zero and not constant.
+    echo "voidcraftdev inspect flight ${key}"
+    sleep "$((idle_seconds / 2))"
+    echo "voidcraftdev inspect flight ${key}"
+    sleep "$((idle_seconds - idle_seconds / 2))"
     touch "${out}/gc-request"
     echo "say MARKER-idle"
     echo "voidcraftdev inspect power ${key}"
+    echo "voidcraftdev inspect flight ${key}"
     sleep 6
     for maneuver in up forward yawleft; do
         echo "T_FLY_${maneuver}=$(now)" >> "${state_file}"
@@ -312,6 +318,11 @@ check(all(f"fly-{m}" in windows for m in ("up", "forward", "yawleft")), "the thr
 
 for m in ("up", "forward", "yawleft"):
     hit = re.findall(r"flight[^\n]*", log)
+poses = re.findall(r"\[(\d\d:\d\d:\d\d)\][^\n]*\b9 pose: at \(([-\d.]+), ([-\d.]+), ([-\d.]+)\) heading ([-\d.]+) pitch ([-+\d.]+) roll ([-+\d.]+) deg", log)
+say("")
+say("pose at rest on her drydock (inspect flight line 9; before any helm command, then after the idle window):")
+for when, x, y, z, heading, pitch, roll in poses[:3]:
+    say(f"  {when} at ({x}, {y}, {z}) heading {heading} pitch {pitch} roll {roll} deg")
 say("")
 heap_used = heap_cap = 0.0
 gc_count = 0
