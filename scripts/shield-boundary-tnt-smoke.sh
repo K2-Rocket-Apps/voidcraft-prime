@@ -25,6 +25,10 @@
 # shield renderer made impact-disc draws while the ripple was live; it does not prove what the ripple looks like to
 # a player, and says nothing about the USS Cosco.
 #
+# CI: the `shield-boundary-tnt-live` job in .github/workflows/ci.yml runs it on the shared self-hosted runner, after the
+# dedicated-server smoke and the client/hull evidence, for internal pull requests and authorized manual dispatches,
+# and retains build/reports/runtime/shield-boundary-tnt-* as the `issue-267-shield-boundary-tnt` artifact.
+#
 # Usage: scripts/shield-boundary-tnt-smoke.sh
 # Exit: 0 only when external TNT is shielded, a second collapses its DORSAL face, a later blast breaches
 #        the block-built hull through it, and interior TNT bypasses shield charge.
