@@ -431,13 +431,18 @@ firing line answers that seat's presses only (ADR-0096 D3).
 - **The press.** Button id `108` submits `voidcraft:weapon.set_engage_all` (WEAPONS, aimed at this seat's
   own ship), so it needs this console's lease and a Tactical seat. The seat that pressed it hands its lease
   to the automation and stays open, watching. It refuses to start (`the Helm or Tactical is crewed`) while
-  another crew member holds the Helm.
-- **The label.** `ENGAGE ALL`, or `DISENGAGE` while the automation holds the console; a DISENGAGE press
+  another crew member holds the Helm, at any of her Helm consoles (ADR-0100).
+- **The label.** `ENGAGE ALL`, or `DISENGAGE` while the ship's ENGAGE ALL runs, on every Tactical console of
+  her. The key sends what the label says: it engages while it is off and disengages while it runs, whichever
+  console, and whether or not this seat holds its console's lease (ADR-0100). A DISENGAGE press
   takes the console back and stands it down. Any other control pressed here, except the main viewer's
-  keys, does the same, and so do All Stop, Emergency Stop and any Helm key.
+  keys, does the same from a seat that sat down after it started, and so do All Stop, Emergency Stop and any
+  Helm key.
 - **Clicking out.** Closing the console leaves ENGAGE ALL fighting: it holds the Helm and Tactical through its
-  own seats. Opening either console again seats you to watch it, with `ENGAGE ALL has the controls: press
-  DISENGAGE, or any control, to take them back` on the action bar; it does not stand it down (ADR-0096 D5).
+  own seats. Opening any Helm or Tactical console of the ship again, on either bridge of a ship with two, seats you to
+  watch it, with `ENGAGE ALL has the controls: press DISENGAGE, or any control, to take them back` on the action
+  bar; it does not stand it down (ADR-0096 D5, ADR-0100). A seat that already held a second Tactical console when it
+  was ordered keeps it, and turns it off with DISENGAGE.
 - **The line.** While it runs, or after it has stood down, its state leads the alert band, in words:
   `ENGAGE ALL: taking station`, `ENGAGE ALL: searching, 2 target(s) held`, `ENGAGE ALL: engaging at 62 m, 1
   done, 2 held`, `ENGAGE ALL: complete, 2 done, holding station`, `ENGAGE ALL ended: a crew member took the

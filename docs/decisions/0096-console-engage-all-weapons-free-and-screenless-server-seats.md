@@ -21,6 +21,11 @@
   - `verification/engage-console/capture.sh`: the owner's report in a real development client. It was run
     before and after the change; [its README](../../verification/engage-console/README.md) has both runs.
 
+> **Amended by [ADR-0100](0100-engage-all-and-kept-courses-hold-the-ships-role.md) (2026-10-03).** D5's rules (sitting
+> down watches; DISENGAGE or any other control takes it back) hold at every Helm and Tactical console of the ship,
+> not only the two ENGAGE ALL's seats sit at, and the key's order follows the ship's ENGAGE ALL state rather than the
+> pressing seat's lease. Both were found on the USS Cosco, which has two of each.
+
 ## Context
 
 The owner sat at the Endeavour's Tactical console with the sandbox drone locked and pressed ENGAGE ALL.

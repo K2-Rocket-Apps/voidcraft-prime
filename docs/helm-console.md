@@ -175,6 +175,10 @@ stop), **FOLLOW** (keep that station as the target moves), or **OFF**.
   - The next person to sit at the Helm gets the controls and the course, still flying. An APPROACH or
     FOLLOW is re-aimed at the same target in their own sensor picture, which their Helm then shows as
     its target (ADR-0098 D4).
+  - On a ship with two Helm consoles (the USS Cosco), a pilot who sits at the *other* one takes the controls
+    too, so their keys work, but the course ends: a lease cannot move between consoles (ADR-0100).
+    The same goes for ENGAGE ALL: sitting down at either Helm console watches it, and a key takes the ship.
+    ENGAGE ALL will not start while a pilot holds the stick at either.
   - `/voidcraftdev inspect helm` reads `helm course kept …`.
   - With nothing set, she holds station where she is, as before.
   - A kept course is not saved: after a restart it is off.
