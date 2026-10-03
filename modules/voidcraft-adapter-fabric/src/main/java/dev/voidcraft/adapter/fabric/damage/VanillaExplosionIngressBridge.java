@@ -5,14 +5,14 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Per-server seam between Minecraft's explosion mixin and the authoritative ingress.
@@ -21,6 +21,11 @@ import net.minecraft.server.level.ServerLevel;
  * shield decisions stay behind {@link ExternalExplosionIngress}'s Ship API collaborators.
  */
 public final class VanillaExplosionIngressBridge {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/explosion-ingress");
+
+    /** Raises the one line an explosion on a ship logs from {@code DEBUG} to {@code INFO}. */
+    private static final String VERBOSE_PROPERTY = "voidcraft.bridgeDiagnostics";
 
     private static volatile Runtime runtime;
 
@@ -45,6 +50,10 @@ public final class VanillaExplosionIngressBridge {
      * <p>The mixin calls this at the beginning of {@code Explosion.finalizeExplosion}, before
      * Minecraft loops over the list and mutates a single block. The list itself remains Minecraft
      * owned: ordinary-world entries stay in it while active ship entries leave it.
+     *
+     * <p>Both lists are walked once. A large explosion lists a great many cells, and a per-cell
+     * set lookup or a removal from the middle of the list would make the one case this seam exists
+     * for the one that stalls the server thread.
      */
     public static void intercept(
             ServerLevel level, double x, double y, double z, float radius, List<BlockPos> toBlow) {
@@ -58,9 +67,48 @@ public final class VanillaExplosionIngressBridge {
         for (BlockPos position : toBlow) {
             translated.add(cellOf(position));
         }
-        active.ingress().intercept(dimensionKeyOf(level), new WorldPoint(x, y, z), radius, translated);
-        Set<BlockCell> remaining = new HashSet<>(translated);
-        toBlow.removeIf(position -> !remaining.contains(cellOf(position)));
+        ExternalExplosionIngress.IngressResult result = active.ingress().intercept(
+                dimensionKeyOf(level), new WorldPoint(x, y, z), radius, translated);
+        if (result.protectedBlockCount() == 0) {
+            return;
+        }
+        // The ingress removes ship cells and keeps every other entry in order, so what is left of
+        // the translated list is a subsequence of Minecraft's: keep exactly the positions it names.
+        List<BlockPos> retained = new ArrayList<>(translated.size());
+        int next = 0;
+        for (BlockPos position : toBlow) {
+            if (next < translated.size() && isCell(translated.get(next), position)) {
+                retained.add(position);
+                next++;
+            }
+        }
+        toBlow.clear();
+        toBlow.addAll(retained);
+        report(level, x, y, z, radius, result);
+    }
+
+    private static void report(
+            ServerLevel level, double x, double y, double z, float radius,
+            ExternalExplosionIngress.IngressResult result) {
+        boolean verbose = Boolean.getBoolean(VERBOSE_PROPERTY);
+        if (!verbose && !LOGGER.isDebugEnabled()) {
+            return;
+        }
+        String message = "explosion at ({}, {}, {}) radius {} reached ships: {} hull cells taken from"
+                + " the engine, {} ships submitted, {} refused, {} energy each";
+        Object[] arguments = {
+            x, y, z, radius, result.protectedBlockCount(), result.submittedShipCount(),
+            result.refusedShipCount(), result.blastEnergy()
+        };
+        if (verbose) {
+            LOGGER.info(message, arguments);
+        } else {
+            LOGGER.debug(message, arguments);
+        }
+    }
+
+    private static boolean isCell(BlockCell cell, BlockPos position) {
+        return cell.x() == position.getX() && cell.y() == position.getY() && cell.z() == position.getZ();
     }
 
     private static BlockCell cellOf(BlockPos position) {
