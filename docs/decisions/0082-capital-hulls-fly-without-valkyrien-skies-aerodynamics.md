@@ -4,8 +4,8 @@
 - **Decision date:** 2026-09-29
 - **Owning issue:** #279 (the USS Cosco), under #269; amended by #337 (the USS Tempest)
 - **Verification:**
-  - `VsCapitalAerodynamicsTest` (5 tests): the capital bound, the exact threshold, empty and
-    overflowing bounds, and exactly the three switches thrown.
+  - `VsCapitalAerodynamicsTest` (7 tests): the capital bound, the exact threshold, the shared constant,
+    empty and overflowing bounds, and exactly the three switches thrown.
   - **Live, 2026-09-29.** `verification/uss-cosco/capture.sh` ran with Valkyrien Skies' default
     config:
     - the adapter logged "aerodynamics off for ship#1" while she streamed in;
@@ -60,8 +60,10 @@ No Voidcraft system reads Valkyrien Skies' drag or lift.
 - The check reads a bound Valkyrien Skies already keeps. It never counts blocks.
 
 **D2. It stays in the adapter.** This concerns how Valkyrien Skies simulates a body, not a Voidcraft
-system. No port, domain type or gameplay code learns of it, and the architecture rule (VS behind the
-Ship API) holds.
+system. No port, domain type or gameplay code reads it, and the architecture rule (VS behind the
+Ship API) holds. (Since Amendment 1 the number is a pure-Java constant in the model module,
+`CapitalHullBound.CELLS`, so the adapter and the inventory test cannot disagree about it; only the adapter
+acts on it.)
 
 **D3. Hulls below the capital size are unchanged.** The Endeavour's bound is a few tens of thousands
 of cells, so it and every smaller hull keep the aerodynamics they have always flown with. Every
@@ -127,9 +129,12 @@ The gap the value was chosen from: the largest hull the gameplay scenarios build
 at 12,960 cells, and the smallest capital hull is the Tempest at 2.95 million, a factor of 228. Any value in that
 gap leaves every shipped hull's behaviour identical, so the choice was made at the edges that exist: it must sit
 under the Tempest with room (she is 47% above it), and it should leave the scale probe's 100k hull on Valkyrien
-Skies' aerodynamics (it is 3.4% under). Two hulls change class: the Tempest, by intent, and the scale probe at the
-150k size. The probe is a measuring tool, not a gameplay hull; its results at 150k are now taken without
-aerodynamics, as its 200k and larger results already were, and `docs/uss-cosco.md`'s probe table notes it.
+Skies' aerodynamics (it is 3.4% under). Two hulls change class: the Tempest, by intent, and the scale probe. The probe is a measuring tool, not a
+gameplay hull, and it takes any size from 25 to 1,500 thousand blocks (`scenario scaleprobe`), so every size whose
+bound falls between 2 and 4 million cells moves, which by interpolation between the 100k (1.93M) and 150k (3.22M)
+rows and the 200k (4.18M) row is roughly 104,000 to 195,000 blocks; the inventory test lists nine sizes, not all
+of them. Results taken at those sizes are now without aerodynamics, as its 200k and larger results already were.
+ADR-0069's probe table is not re-taken.
 
 **Hulls below the cutoff are unchanged** (D3): the Endeavour and every smaller hull keep the aerodynamics they fly
 with, and their live runs still measure what they measured.

@@ -210,7 +210,7 @@ check("the player was put at her main bridge's Tactical console",
 ships = re.search(r"^FLEETTOUR ships (\d+)", tour, re.M)
 check(f"the client sees her and her {count} {plural}", bool(ships) and int(ships.group(1)) >= count + 1,
       ships.group(1) if ships else "no ship list")
-check("nothing fired while staged, then the start opened fire",
+check("the start opened fire",
       f"OPEN FIRE: {count} {plural} engage the USS Tempest" in text)
 shield_lines = [l for l in replies if l.strip().startswith("USS Tempest shields:")]
 def below_full(line):

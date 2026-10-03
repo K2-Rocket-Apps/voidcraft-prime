@@ -68,7 +68,9 @@ reaches it through `ScenarioShipFactory`, and Valkyrien Skies' public `ServerShi
 
 - **When.** `ScenarioBuild.streamedShip` holds her from the tick she is assembled.
 - **Until.** `CoscoSandbox`'s last build step, `cosco-let-go`, lets her go once she is whole, her topology has
-  settled, her doors are set and her buses split. Her weight then stands over the pylons raised for it.
+  settled, her doors are set and her buses split. Her weight then stands over the pylons raised for it. The step
+  then waits for her to come to rest (Issue #337, ADR-0102 D9): she must be seen to move, then stay under 1 cm/s
+  and 0.0005 rad/s for three seconds, bounded at ninety seconds, after which the run goes on and says so.
 - **If the run stops first.** The run's resources let her go as it ends.
 
 ### D2. A corvette's plate is laid under the build limit

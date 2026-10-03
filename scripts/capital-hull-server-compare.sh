@@ -28,7 +28,10 @@
 #   CAPITAL_FLY_SECONDS   how long each dev-Helm maneuver is held before its Emergency Stop (default 4)
 #   CAPITAL_BUILD_LIMIT   seconds to wait for the build (default 1800)
 #   CAPITAL_OUT           output directory (default build/reports/capital-compare/<id>-<mode>)
-# Needs: JDK 17, python3. Exit: 0 when the ship was built, flown and stopped cleanly; 1 otherwise.
+# Needs: JDK 17, python3. Exit: 0 when the server exited cleanly, the ship was built within the limit, the idle and
+# three maneuver windows were measured, the scenario stopped within five minutes and the log holds none of the four
+# error patterns; 1 otherwise. It does not check that the hull moved: the flight windows are tick costs, and the
+# flight itself is verification/uss-tempest/capture.sh.
 
 set -euo pipefail
 
@@ -294,6 +297,7 @@ say(f"# server heap -Xmx{heap}; idle window {idle} s; each maneuver held {fly} s
 
 check(gradle_status == "0", f"the server exited cleanly (gradle status {gradle_status})")
 check("BUILD_TIMEOUT" not in state, "the ship was built within the limit")
+check("STOP_TIMEOUT" not in state, "the scenario stopped within five minutes")
 if "T_COMMAND" in state and "T_BUILT" in state:
     say(f"setup: {float(state['T_BUILT']) - float(state['T_COMMAND']):.1f} s from the build command to the ship being the player's")
 planned = re.search(r"(USS \w+) planned in ([\d.]+) s: (\d+) blocks, (\d+) x (\d+) x (\d+), (\d+) decks, (\d+) components", log)
@@ -320,8 +324,6 @@ for m in re.finditer(r"COMBATTICK window=(\S+) ticks=(\d+) meanms=([\d.]+) p50ms
 check("idle" in windows, "the idle window was measured")
 check(all(f"fly-{m}" in windows for m in ("up", "forward", "yawleft")), "the three maneuver windows were measured")
 
-for m in ("up", "forward", "yawleft"):
-    hit = re.findall(r"flight[^\n]*", log)
 poses = re.findall(r"\[(\d\d:\d\d:\d\d)\][^\n]*\b9 pose: at \(([-\d.]+), ([-\d.]+), ([-\d.]+)\) heading ([-\d.]+) pitch ([-+\d.]+) roll ([-+\d.]+) deg", log)
 say("")
 say("pose at rest on her drydock (inspect flight line 9, every 5 s from the moment she is let go, before any helm command):")

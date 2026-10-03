@@ -2,7 +2,7 @@
 
 `capture.sh` runs a real development client with its integrated server and films it. It copies
 `FleetTempestTour.java.txt` into the client source tree for the run and takes it out again. It also raises
-Valkyrien Skies' ship load distance to 640 m for the run, as `verification/uss-tempest/` does, and puts the
+Valkyrien Skies' ship load distance to 400 m for the run, as `verification/uss-tempest/` does, and puts the
 config back. It is [`../fleet-cosco/`](../fleet-cosco/README.md) with the Tempest's name; the harness types
 only what a player types:
 

@@ -305,7 +305,7 @@ All of these ran on this VM, on the commit named in the pull request, with the c
 /voidcraftdev scenario stop
 
 ./gradlew runServer -Dvoidcraft.devCommands=true -Dvoidcraft.runHeap=3G
-# run/config/valkyrienskies/vs-core-server.toml: shipLoadDistance = 640.0, shipUnloadDistance = 720.0
+# run/config/valkyrienskies/vs-core-server.toml: shipLoadDistance = 400.0, shipUnloadDistance = 480.0
 ```
 
 Valkyrien Skies' default load distance (128 m) is shorter than she is (259 m): raise it as the live

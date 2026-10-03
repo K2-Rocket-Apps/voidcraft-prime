@@ -64,7 +64,17 @@ class CapitalHullInventoryTest {
      * Every hull a scenario, a spawn command, a hangar or a probe builds, with the scale probe at each of its
      * offered sizes. The cascade fixture is a box of its published extent.
      */
-    private static List<Hull> inventory() {
+    private static synchronized List<Hull> inventory() {
+        if (inventory == null) {
+            inventory = List.copyOf(build());
+        }
+        return inventory;
+    }
+
+    /** The inventory, made once: regenerating both capital plans costs about twenty seconds each. */
+    private static List<Hull> inventory;
+
+    private static synchronized List<Hull> build() {
         List<Hull> hulls = new ArrayList<>();
         hulls.add(of("Endeavour", EndeavourHull.blueprint()));
         hulls.add(of("target drone", EndeavourHull.targetDrone()));

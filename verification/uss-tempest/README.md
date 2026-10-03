@@ -27,7 +27,7 @@ The run itself:
 For the run, the script makes three temporary changes and undoes all three on exit, whatever happened:
 - it copies `TempestTour.java.txt` into the client source tree (`client/tempest/TempestTour.java`);
 - it adds `TempestTour.register()` to the client bootstrap, before the client-tick registration;
-- it sets `shipLoadDistance = 640.0` and `shipUnloadDistance = 720.0` in
+- it sets `shipLoadDistance = 400.0` and `shipUnloadDistance = 480.0` in
   `run/config/valkyrienskies/vs-core-server.toml`, because she is 259 m long and the default is 128 m.
   The mod never edits Valkyrien Skies' configuration; the script does, and puts it back.
 
@@ -43,7 +43,7 @@ It acts as a player would, and films what it does:
 2. **The build.** It watches from off her port side as she streams in and times Launch to the briefing.
 3. **The rest.** Valkyrien Skies lets her go from her hold on her drydock pylons, and the Tempest slides
    a little on them (see "What this does not prove"). The scenario's briefing waits until she has been
-   at rest for a second (`RestWatch`, bounded at 90 s), and so does this harness: its position is the
+   at rest for three seconds (`RestWatch`, bounded at 90 s, and only counted once she has been seen to move), and so does this harness: its position is the
    server's own answer after that wait.
 4. **The places.** It reads the briefing's `Tour:` line: the main bridge, the battle bridge, main
    engineering, the shuttle bay, a corridor and a turbolift pad.
@@ -76,10 +76,12 @@ From the client's own `TEMPESTTOUR` lines (`tour.txt`):
    buses and each open tie, with nothing isolated; `inspect atmosphere` counts her compartments;
    `inspect airlock` counts eight airlocks.
 8. **Each of the twelve maneuvers moved her the way it names**, from the pose this client draws: up and
-   down along her up axis; forward and back along her bow; port and starboard across her; each yaw,
-   pitch and roll key at least 2° about its own axis. The line for each prints the distance along every
-   axis and the rotation about every axis, so a maneuver that moved her only a little, or the wrong way,
-   shows in the log. 12 of 12 moved her.
+   down along her up axis, in opposite senses; forward and back along her bow; port and starboard across
+   her; each yaw, pitch and roll key at least 2° about its own axis, in the sense this client draws (yaw left
+   +, pitch up +, roll left −; left and right, up and down must come out opposite) and more than about
+   either of the other two. The line for each prints the distance along every axis and the rotation about
+   every axis. (Before 2026-10-03's review the rotation checks asked only for 2° of any sign, so a swapped
+   left and right would have passed; the third pass's numbers meet the stricter check.)
 9. `scenario stop` reported "Cleanup complete", and no ship is left.
 10. At least 25 frames were saved.
 

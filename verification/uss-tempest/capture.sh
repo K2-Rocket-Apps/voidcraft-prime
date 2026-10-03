@@ -251,18 +251,25 @@ airlocks = chat("airlocks topology=")
 check(airlocks is not None and " count=8 " in airlocks, "inspect airlock: " + (airlocks or "no answer"))
 
 # 6. Flight, on every axis.
+def dominant(f, axis, sign):
+    """The named rotation is at least two degrees in the stated sense and larger than the other two."""
+    others = [abs(f[k]) for k in ("yaw", "pitch", "roll") if k != axis]
+    return sign * f[axis] >= 2.0 and abs(f[axis]) > max(others)
+
+# The senses are the ones this client draws (yaw left is +, pitch up is +, roll left is -); left and right, up and
+# down must come out opposite, and each key must turn her mostly about its own axis.
 expectations = [
     ("up", lambda f: f["up"] >= 5.0, "rose"),
     ("forward", lambda f: f["bow"] >= 5.0, "moved ahead"),
     ("back", lambda f: f["bow"] <= -5.0, "moved astern"),
     ("port", lambda f: f["port"] >= 3.0, "moved to port"),
     ("starboard", lambda f: f["port"] <= -3.0, "moved to starboard"),
-    ("yawleft", lambda f: abs(f["yaw"]) >= 2.0, "turned"),
-    ("yawright", lambda f: abs(f["yaw"]) >= 2.0, "turned"),
-    ("pitchup", lambda f: abs(f["pitch"]) >= 2.0, "pitched"),
-    ("pitchdown", lambda f: abs(f["pitch"]) >= 2.0, "pitched"),
-    ("rollleft", lambda f: abs(f["roll"]) >= 2.0, "rolled"),
-    ("rollright", lambda f: abs(f["roll"]) >= 2.0, "rolled"),
+    ("yawleft", lambda f: dominant(f, "yaw", +1), "turned to the left"),
+    ("yawright", lambda f: dominant(f, "yaw", -1), "turned to the right"),
+    ("pitchup", lambda f: dominant(f, "pitch", +1), "pitched up"),
+    ("pitchdown", lambda f: dominant(f, "pitch", -1), "pitched down"),
+    ("rollleft", lambda f: dominant(f, "roll", -1), "rolled to the left"),
+    ("rollright", lambda f: dominant(f, "roll", +1), "rolled to the right"),
     ("down", lambda f: f["up"] <= -3.0, "sank"),
 ]
 for name, ok, verb in expectations:
