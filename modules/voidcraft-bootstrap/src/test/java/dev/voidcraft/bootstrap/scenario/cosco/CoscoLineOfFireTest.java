@@ -129,8 +129,8 @@ class CoscoLineOfFireTest {
         try {
             Path out = Path.of("build", "reports", "cosco");
             Files.createDirectories(out);
-            Files.writeString(out.resolve(profile == HullProfile.COSCO ? "coverage.csv" : profile.id() + "-coverage.csv"),
-                    csv);
+            Files.writeString(out.resolve(
+                    profile == HullProfile.COSCO ? "coverage.csv" : profile.id() + "-coverage.csv"), csv);
         } catch (IOException failed) {
             throw new UncheckedIOException(failed);
         }

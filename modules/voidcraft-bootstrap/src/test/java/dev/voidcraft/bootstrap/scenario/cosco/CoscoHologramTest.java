@@ -83,8 +83,9 @@ class CoscoHologramTest {
         System.out.printf("[%s-hologram] %d blocks over %s: read in %d frames (at most %d cells, %.0f ms in all);"
                 + " voxels %.2f MB; %d regions greedy-meshed on one thread in %d ms (worst region %.1f ms):"
                 + " %d exposed faces -> %d quads, %d edges, %.1f MB of vertices; %d decks%n",
-                profile.id(), voxels.occupiedCount(), bounds, frames, most, scanNanos / 1.0e6, voxels.memoryBytes() / 1.0e6,
-                jobs.size(), meshMillis, worstRegion / 1.0e6, area, quads, edges, bytes / 1.0e6, decks.count());
+                profile.id(), voxels.occupiedCount(), bounds, frames, most, scanNanos / 1.0e6,
+                voxels.memoryBytes() / 1.0e6, jobs.size(), meshMillis, worstRegion / 1.0e6, area, quads, edges,
+                bytes / 1.0e6, decks.count());
         assertTrue(voxels.memoryBytes() < 8L * 1024 * 1024, "her store is a few megabytes");
         assertTrue(decks.count() >= HullExpectations.of(profile).minDecks(), "her decks are found: " + decks);
     }

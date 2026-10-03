@@ -140,7 +140,8 @@ final class LayoutExterior {
 
     private boolean site(CoscoLayout.ReservationKind kind, String label, BlockCell cell, BlockFacing out,
             boolean needsRay) {
-        String why = cell == null ? "no skin cell found" : !skinFacing(cell, out) ? "the skin there does not face " + out
+        String why = cell == null ? "no skin cell found"
+                : !skinFacing(cell, out) ? "the skin there does not face " + out
                 : !free(cell) ? "the cell is taken or too near another fitting"
                 : needsRay && !clearRay(cell, out) ? "the line of fire is blocked by her own hull" : null;
         if (why != null) {
@@ -1058,8 +1059,8 @@ final class LayoutExterior {
     }
 
     /**
-     * Five stations along the secondary hull's keel, from her stern to her bow. The decks along a short keel's belly are
-     * mostly one pressure zone, her lowest, so the stations lie where the ends of the hull put the zones behind the
+     * Five stations along the secondary hull's keel, from her stern to her bow. The decks along a short keel's belly
+     * are mostly one pressure zone, her lowest, so the stations lie where the ends of the hull put the zones behind the
      * skin apart: a short hull's emitters back onto at least three zones all the same.
      */
     private static int[] keelStations(CoscoShape.Ellipsoid hull) {

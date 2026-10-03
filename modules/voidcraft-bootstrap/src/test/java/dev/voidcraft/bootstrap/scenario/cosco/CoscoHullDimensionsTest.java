@@ -198,7 +198,8 @@ class CoscoHullDimensionsTest {
         CoscoHull hull = raster(profile).hull;
         double[] com = hull.centreOfMass();
         assertTrue(Math.abs(com[0] + 0.5) < 1.0, "the centre of mass is on the centreline: x=" + com[0]);
-        assertTrue(hull.massKg() > raster(profile).emitted * 500.0, "she weighs what her blocks weigh: " + hull.massKg());
+        assertTrue(hull.massKg() > raster(profile).emitted * 500.0,
+                "she weighs what her blocks weigh: " + hull.massKg());
         List<CoscoHull.SupportColumn> supports = hull.supportColumns();
         assertFalse(supports.isEmpty(), "she declares where a cradle holds her");
         double minZ = supports.stream().mapToInt(s -> s.top().z()).min().orElseThrow();

@@ -189,7 +189,8 @@ class ShipSpawnServiceTest {
         assertTrue(arena.minDz() <= hull.min().z() - CoscoSandbox.ARENA_MARGIN
                 && arena.maxDz() >= hull.max().z() + CoscoSandbox.ARENA_MARGIN, "her length and a margin: " + arena);
         assertEquals(CoscoSandbox.hullArena(dev.voidcraft.bootstrap.scenario.cosco.HullProfile.TEMPEST), arena);
-        assertTrue(arena.maxDz() < CoscoSandbox.arena(dev.voidcraft.bootstrap.scenario.cosco.HullProfile.TEMPEST).maxDz(),
+        assertTrue(arena.maxDz()
+                < CoscoSandbox.arena(dev.voidcraft.bootstrap.scenario.cosco.HullProfile.TEMPEST).maxDz(),
                 "no drone line off her bow when she is spawned alone");
     }
 

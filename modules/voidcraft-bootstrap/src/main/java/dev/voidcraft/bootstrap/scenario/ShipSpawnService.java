@@ -40,9 +40,9 @@ import org.slf4j.LoggerFactory;
  * same ship with — the arena survey, the pad, {@link ScenarioBuild#ship}, and for the Endeavour the
  * setup engineer who caps her cores (#241) and stands down — so a spawned Endeavour is the sandbox's
  * Endeavour, airlock keeper included, and a spawned USS Tempest (Issue #337) is the sandbox's: her plan,
- * streamed build, settled topology, automatic doors and split buses, and her airlock keeper. Nothing here reads or changes the scenario manager, its run, or
- * any ship a scenario holds; a spawn only has to stay out of their way, which the survey does, since
- * it refuses a site with any ship in it.
+ * streamed build, settled topology, automatic doors and split buses, and her airlock keeper. Nothing here reads or
+ * changes the scenario manager, its run, or any ship a scenario holds; a spawn only has to stay out of their way,
+ * which the survey does, since it refuses a site with any ship in it.
  *
  * <p>A spawned ship keeps what its build took — the site's chunks, its pad, its shipyard force-load —
  * until {@code ship despawn} takes it away, the server stops, or the ship is gone (deleted with

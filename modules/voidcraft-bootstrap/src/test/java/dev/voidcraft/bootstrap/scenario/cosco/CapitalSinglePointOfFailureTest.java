@@ -258,7 +258,8 @@ abstract class CapitalSinglePointOfFailureTest {
                     && cores.contains(f.cell()), -1, intact, rows, failures);
         }
         grid = null;
-        Path report = Path.of("build", "reports", "cosco", profile() == HullProfile.COSCO ? "spof.csv" : profile().id() + "-spof.csv");
+        Path report = Path.of("build", "reports", "cosco",
+                profile() == HullProfile.COSCO ? "spof.csv" : profile().id() + "-spof.csv");
         Files.createDirectories(report.getParent());
         Files.write(report, rows);
         assertTrue(plants.size() >= HullExpectations.of(profile()).minPlants(),

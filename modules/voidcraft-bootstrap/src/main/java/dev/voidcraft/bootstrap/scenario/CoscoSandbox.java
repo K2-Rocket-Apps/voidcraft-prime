@@ -433,7 +433,8 @@ final class CoscoSandbox {
                     }
                     // Whether she came to rest or not, the run goes on: a hull that creeps is told where she is as
                     // she stands, and the beat says so.
-                    r.quietBeat(name + (rested ? " at rest on her drydock after " : " still moving on her drydock after ")
+                    r.quietBeat(name + (rested ? " at rest on her drydock after "
+                            : " still moving on her drydock after ")
                             + String.format(Locale.ROOT, "%.1f s", r.stepElapsedTicks() / 20.0));
                     return StepOutcome.DONE;
                 },

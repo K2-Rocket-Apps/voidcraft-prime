@@ -6,7 +6,8 @@ package dev.voidcraft.model.ship;
  * <p>The bound is the product of a ship's extent along each axis in blocks, the box Valkyrien Skies keeps for
  * every ship and which costs nothing to read; it is never the count of the hull's blocks. A hull whose bound
  * holds at least {@link #CELLS} cells flies without Valkyrien Skies' aerodynamics, a cost that grows with
- * the hull's blocks and exposed faces (see {@code docs/decisions/0082-capital-hulls-fly-without-valkyrien-skies-aerodynamics.md}).
+ * the hull's blocks and exposed faces (see
+ * {@code docs/decisions/0082-capital-hulls-fly-without-valkyrien-skies-aerodynamics.md}).
  *
  * <p><b>This is a performance cutoff, not a gameplay class.</b> Nothing in Voidcraft's own simulation reads it,
  * and it applies to every hull the same way, whichever scenario built it. The value lives here, in pure Java

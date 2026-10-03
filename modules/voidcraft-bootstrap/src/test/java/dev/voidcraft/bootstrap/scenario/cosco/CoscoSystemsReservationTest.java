@@ -83,7 +83,8 @@ class CoscoSystemsReservationTest {
         CoscoLayout layout = raster.hull.layout();
         Map<String, CoscoLayout.Reservation> tubes = new HashMap<>();
         layout.reservations(CoscoLayout.ReservationKind.TORPEDO_LAUNCHER).forEach(t -> tubes.put(t.label(), t));
-        assertTrue(tubes.size() >= expect.tubes(), "torpedo tubes fore, aft, abeam, above and below: " + tubes.keySet());
+        assertTrue(tubes.size() >= expect.tubes(),
+                "torpedo tubes fore, aft, abeam, above and below: " + tubes.keySet());
         // ADR-0090 D8: a tube bears within 45 degrees of its facing, so a ship off any face needs a tube on it.
         Set<BlockFacing> faces = EnumSet.noneOf(BlockFacing.class);
         tubes.values().forEach(t -> faces.add(t.facing().orElseThrow()));

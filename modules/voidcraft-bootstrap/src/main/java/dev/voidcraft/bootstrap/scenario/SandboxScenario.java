@@ -93,9 +93,9 @@ public final class SandboxScenario implements ScenarioDefinition {
 
     @Override
     public String summary() {
-        return "your command ship - the USS Cosco, the USS Tempest, or the Endeavour - with every console on her bridge and nobody"
-                + " at them, and a target drone off her bow: board her through an airlock and fly and fight her"
-                + " yourself";
+        return "your command ship - the USS Cosco, the USS Tempest, or the Endeavour - with every console on her"
+                + " bridge and nobody at them, and a target drone off her bow: board her through an airlock and fly and"
+                + " fight her yourself";
     }
 
     @Override

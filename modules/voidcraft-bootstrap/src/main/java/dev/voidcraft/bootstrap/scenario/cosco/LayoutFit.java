@@ -644,8 +644,9 @@ final class LayoutFit {
                 if (!reclaimed.isEmpty() && compact) {
                     // Her stairless frame joins the next frame's pressure zone, whose stair serves its decks too.
                     layout.zones.absorbFrame(zone);
-                    layout.notes.add("secondary hull frame " + (zone + 1) + " has no pressure zone of its own: its decks "
-                            + "belong to the frames whose stairs reach them");
+                    layout.notes.add("secondary hull frame " + (zone + 1)
+                            + " has no pressure zone of its own: its decks belong to the frames whose stairs"
+                            + " reach them");
                 }
                 placeBattleBridge(bridge, z0, z1, floor);
                 if (compact) {
@@ -2360,7 +2361,8 @@ final class LayoutFit {
                             && padClear(SecondaryPlan.SPINE_HI + 2, partner, z)
                             && padClear(SecondaryPlan.SPINE_LO - 2, partner, z)) {
                         List<CoscoLayout.Reservation> pads = new ArrayList<>();
-                        if (bandNear(SecondaryPlan.SPINE_HI + 2, floor, z) || bandNear(SecondaryPlan.SPINE_LO - 2, floor, z)) {
+                        if (bandNear(SecondaryPlan.SPINE_HI + 2, floor, z)
+                                || bandNear(SecondaryPlan.SPINE_LO - 2, floor, z)) {
                             continue;
                         }
                         for (int f : new int[] {Math.max(floor, partner), Math.min(floor, partner)}) {
