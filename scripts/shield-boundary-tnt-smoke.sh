@@ -18,7 +18,10 @@
 # `--gameDir` was a relative path that became run/run/... under Loom's working directory, so the client never
 # started (on main too); the observer's camera entity never had its previous-tick head yaw set, so it rendered at a
 # yaw between zero and the one asked for; the camera looked at a point 12 m over the hull (the roof's model-space
-# offset applied to a world coordinate); the capture came after the ripple's 1.5 s life was spent; and the breach
+# offset applied to a world coordinate); the capture came after the ripple's 1.5 s life was spent (and a fixed 0.5 s
+# delay after the TNT, which suited this VM, captured a frame without the ripple on the CI runner: 14 pixels changed
+# where 11,794 do here, so the observer now arms the capture and takes it once the renderer has drawn the impact
+# disc in three frames); and the breach
 # assertions could not hold, because a TNT cannot breach plating (resistance 12), so each leg now counts the stone it
 # destroyed with /clone ... filtered, as scripts/explosion-ingress-smoke.sh does (with the destination force-loaded).
 # What the real client frame proves is that its framebuffer changes around the impact on the DORSAL face and the
@@ -411,11 +414,14 @@ PY
     count_stone WITNESS-BEFORE ${witness}
     count_stone FLOOR-BEFORE ${floor_patch}
     mark EXTERNAL_HOLD
+    # The capture is armed before the TNT and taken by the observer once the renderer has drawn the impact disc in
+    # a few frames, so the frame it grabs has the ripple in it at any machine speed. (A fixed delay after the TNT
+    # captured a frame without it on the CI runner: 14 pixels changed, where 11,794 do locally.) The ripple lives
+    # about 1.5 s on the client, so the read-back of what it decoded and drew follows the capture, not the other way.
+    observer "capture-live 02-dorsal-external-tnt" || { echo "stop"; return 0; }
     echo "summon minecraft:tnt ${twx} ${external_y} ${twz} {Fuse:0}"
-    # The ripple lives about 1.5 s on the client, and the frame is taken from the last one drawn: capture it while
-    # it is expanding, then read what the client decoded and drew. (Reading first spent the ripple's life.)
-    sleep 0.5
-    observer "capture 02-dorsal-external-tnt" || { echo "stop"; return 0; }
+    wait_for_client_line "SHIELD-BOUNDARY-OBSERVER CAPTURE 02-dorsal-external-tnt" 40 \
+        || { echo "stop"; return 0; }
     observer "effects" || { echo "stop"; return 0; }
     observer "rendered" || { echo "stop"; return 0; }
     sleep 2
