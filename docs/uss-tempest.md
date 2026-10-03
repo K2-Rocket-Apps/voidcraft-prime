@@ -14,8 +14,10 @@ her plan is a second code path except what a smaller hull needs, and every such 
 
 ## Her numbers
 
-Counted from the generator's own output (`TempestSpikeTest.docNumbers`) and the production discovery catalog;
-the tests named at the end hold her to them. The Cosco's are beside them.
+Counted from the generator's own output and the production discovery catalog, and held by
+`CapitalHullCountsTest` (size, blocks, sections, the plan's counts and every component type, for both hulls) and
+`CoscoOutputPinTest` (every block's content digest: the Cosco's at length 200 and 520, the Tempest's at 256). The
+Cosco's numbers are beside them.
 
 | | USS Tempest | USS Cosco |
 |---|---|---|
@@ -326,7 +328,8 @@ expectations from `HullExpectations`):
 
 | Test | What it holds |
 |---|---|
-| `CoscoOutputPinTest` | the Cosco's blocks, in section order, at length 200 (124,543 blocks, `cfd2c893`) and at her design length (1,180,242 blocks, `bd941d05`): one block moved fails it |
+| `CoscoOutputPinTest` | the Cosco's blocks, in section order, at length 200 (124,543 blocks, `cfd2c893`) and at her design length (1,180,242 blocks, `bd941d05`): one block moved fails it. The Tempest's digest at 256 (242,485 blocks, `ff0f2c30`) is pinned the same way, as a tripwire on accident |
+| `CapitalHullCountsTest` | each hull's size, blocks, sections, plan counts and components by type, as the two documents quote them |
 | `CapitalFamilyInvariantsTest` | "the same ship" as ratios (saucer, secondary hull, nacelles, neck, aspect), bounded deviations for the human-scale floors, and structure (every region present, nacelles apart, bridge on the crown, neck joins) |
 | `CoscoHullDimensionsTest`, `CoscoSilhouetteTest`, `CoscoLetteringTest` | the Tempest's 200,000–250,000 blocks, extents, palette, silhouette and lettering |
 | `CoscoZonesTest`, `CoscoWalkabilityTest`, `CoscoSystemsReservationTest`, `CoscoComponentTypesTest` | zones, walkability, every reserved cell holds its system, discovery agrees with the sandbox |

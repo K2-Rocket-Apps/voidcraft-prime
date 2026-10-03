@@ -19,7 +19,10 @@ import org.junit.jupiter.api.Test;
 class CoscoOutputPinTest {
 
     private static long[] digest(int length) {
-        CoscoHull hull = new CoscoHull(length);
+        return digest(new CoscoHull(length));
+    }
+
+    private static long[] digest(CoscoHull hull) {
         CRC32 crc = new CRC32();
         long[] blocks = new long[1];
         for (HullSource.SectionKey key : hull.sections()) {
@@ -48,5 +51,16 @@ class CoscoOutputPinTest {
         long[] d = digest(CoscoSpec.LENGTH);
         assertEquals(1_180_242L, d[0], "blocks at length 520");
         assertEquals(0xbd941d05L, d[1], "digest at length 520");
+    }
+
+    /**
+     * The Tempest is held the same way. Her digest is a tripwire on accident, not a ban on change: a deliberate
+     * change to her plan re-takes it, with the reason in the change.
+     */
+    @Test
+    void theTempestIsBlockForBlockWhatTheDocumentsDescribe() {
+        long[] d = digest(new CoscoHull(HullProfile.TEMPEST));
+        assertEquals(242_485L, d[0], "blocks at her design length");
+        assertEquals(0xff0f2c30L, d[1], "digest at her design length");
     }
 }
