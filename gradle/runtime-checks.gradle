@@ -51,9 +51,11 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         // ADR-0082 Amendment 2 (Issue #338): the switch that leaves a disabled capital drag controller's
         // block-change queue undrained, as it was before the amendment, so one build can be soaked with and
         // without the drain (scripts/capital-hull-server-compare.sh, CAPITAL_DRAG_QUEUE). Forwarded by name,
-        // and only `off`; unset, or any other value, leaves the drain on.
-        if ("off".equalsIgnoreCase(System.getProperty("voidcraft.capitalDragQueue", ""))) {
-            it.jvmArgs("-Dvoidcraft.capitalDragQueue=off")
+        // as a short word; the adapter reads on/true and off/false, logs anything else, and leaves the drain on
+        // for it (VsCapitalDragState.drainEnabledBy).
+        String capitalDragQueue = System.getProperty("voidcraft.capitalDragQueue")
+        if (capitalDragQueue != null && capitalDragQueue.matches("[A-Za-z0-9 ]{1,8}")) {
+            it.jvmArgs("-Dvoidcraft.capitalDragQueue=" + capitalDragQueue.trim())
         }
         // The game JVM's heap, when a run needs a recorded one (the scale probe records it with its
         // numbers). Unset, the JVM's own default applies, exactly as before.

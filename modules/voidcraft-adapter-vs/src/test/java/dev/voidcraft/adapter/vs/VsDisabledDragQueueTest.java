@@ -7,22 +7,42 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
+import org.joml.Vector3i;
+import org.joml.Vector3ic;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.valkyrienskies.core.api.ships.DragController;
 
 /**
  * The contract of the drain over a controller shaped like Valkyrien Skies' (ADR-0082 Amendment 2): it finds
- * the block-change queue by shape, takes only that queue's events, takes at most its budget, and says why
- * when it cannot. The pinned release itself is held to the same shape by
+ * the block-change queue by shape, takes only that queue's events, takes at most its budget and its time
+ * slice, and says why when it cannot. The pinned release itself is held to the same shape by
  * {@link VsCapitalDragRealControllerTest}.
  */
 class VsDisabledDragQueueTest {
 
-    /** What a controller queues for one block change. */
-    record BlockChange(int x) {
+    /** What a controller queues for one block change: a position and a flag, as the engine's event has. */
+    record BlockChange(Vector3ic position, boolean removed) {
+    }
+
+    /** A queued thing that has a position but no flag: not a block change. */
+    record Marker(Vector3ic position) {
+    }
+
+    /** What a wind impulse would look like if a release made it a plain class: a direction and a size. */
+    record Impulse(Vector3dc direction, double magnitude) {
+    }
+
+    static BlockChange change(int x) {
+        return new BlockChange(new Vector3i(x, 7, -x), false);
     }
 
     /** A controller with the shape of the pinned one: an event queue, a wind queue and a static queue. */
@@ -34,11 +54,16 @@ class VsDisabledDragQueueTest {
         private final ConcurrentLinkedQueue<List<Double>> windImpulses = new ConcurrentLinkedQueue<>();
 
         void blockChanged(int x) {
-            events.add(new BlockChange(x));
+            events.add(change(x));
         }
 
         void windBlew() {
             windImpulses.add(List.of(1.0));
+        }
+
+        /** The queue the engine's own loop would take from, for a test that plays the engine. */
+        ConcurrentLinkedQueue<BlockChange> engineQueue() {
+            return events;
         }
 
         int queued() {
@@ -58,17 +83,71 @@ class VsDisabledDragQueueTest {
         }
     }
 
-    /** Two queues of plain element type: nothing says which is the block-change queue. */
+    /** Two queues of block-change shape: nothing says which is the one the engine fills. */
     static final class AmbiguousController extends RecordingDragController {
 
         private final ConcurrentLinkedQueue<BlockChange> first = new ConcurrentLinkedQueue<>();
-        private final ConcurrentLinkedQueue<String> second = new ConcurrentLinkedQueue<>();
+        private final ConcurrentLinkedQueue<BlockChange> second = new ConcurrentLinkedQueue<>();
     }
 
     /** Only a parameterized queue, as if the block-change queue were gone. */
     static final class QueuelessController extends RecordingDragController {
 
         private final ConcurrentLinkedQueue<List<Double>> windImpulses = new ConcurrentLinkedQueue<>();
+    }
+
+    /** The block queue's element became generic and the wind's became plain: the wind queue is the only match. */
+    static final class EventBecomesGenericWindBecomesPlain extends RecordingDragController {
+
+        private final ConcurrentLinkedQueue<List<Integer>> blocks = new ConcurrentLinkedQueue<>();
+        private final ConcurrentLinkedQueue<Impulse> windImpulses = new ConcurrentLinkedQueue<>();
+    }
+
+    /** A plain queue whose element has a position but not a flag. */
+    static final class PositionOnlyController extends RecordingDragController {
+
+        private final ConcurrentLinkedQueue<Marker> markers = new ConcurrentLinkedQueue<>();
+    }
+
+    /** Loads two named test classes afresh and hides {@link HiddenElement}, as a changed release might. */
+    private static final class HidingLoader extends ClassLoader {
+
+        private static final Set<String> OWN = Set.of(HiddenElementController.class.getName(),
+                HiddenFieldTypeController.class.getName());
+
+        HidingLoader(ClassLoader parent) {
+            super(parent);
+        }
+
+        @Override
+        protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            synchronized (getClassLoadingLock(name)) {
+                if (name.equals(HiddenElement.class.getName())) {
+                    throw new ClassNotFoundException(name);
+                }
+                if (OWN.contains(name)) {
+                    Class<?> loaded = findLoadedClass(name);
+                    if (loaded == null) {
+                        try (InputStream in = getParent().getResourceAsStream(name.replace('.', '/') + ".class")) {
+                            byte[] bytes = in.readAllBytes();
+                            loaded = defineClass(name, bytes, 0, bytes.length);
+                        } catch (IOException failed) {
+                            throw new ClassNotFoundException(name, failed);
+                        }
+                    }
+                    return loaded;
+                }
+                return super.loadClass(name, resolve);
+            }
+        }
+    }
+
+    /** A fresh instance of a test controller, loaded through a loader that cannot find {@link HiddenElement}. */
+    private DragController hidden(Class<?> controller) throws ReflectiveOperationException {
+        var constructor = new HidingLoader(getClass().getClassLoader()).loadClass(controller.getName())
+                .getDeclaredConstructor();
+        constructor.setAccessible(true);
+        return (DragController) constructor.newInstance();
     }
 
     @Test
@@ -80,7 +159,7 @@ class VsDisabledDragQueueTest {
         }
         controller.windBlew();
         controller.windBlew();
-        ShapedController.SHARED.add(new BlockChange(-1));
+        ShapedController.SHARED.add(change(-1));
         try {
             VsDisabledDragQueue queue = VsDisabledDragQueue.attach(controller, 100);
             assertTrue(queue.available(), queue.unavailableReason());
@@ -110,7 +189,7 @@ class VsDisabledDragQueueTest {
         assertEquals(4, queue.drain(), "the first pass hits its budget, so more may remain");
         assertTrue(queue.limited(), "a pass that spent its budget says more may remain");
         assertEquals(6, controller.queued());
-        assertEquals(new BlockChange(4), controller.oldest(), "the oldest events went first");
+        assertEquals(change(4), controller.oldest(), "the oldest events went first");
         assertEquals(4, queue.drain());
         assertEquals(2, queue.drain(), "fewer than the budget means the queue is empty");
         assertFalse(queue.limited(), "a pass that found the queue empty says so");
@@ -161,8 +240,8 @@ class VsDisabledDragQueueTest {
     @DisplayName("a controller with two candidate queues is reported unavailable, with the reason, and untouched")
     void anAmbiguousControllerIsRefused() {
         AmbiguousController controller = new AmbiguousController();
-        controller.first.add(new BlockChange(1));
-        controller.second.add("x");
+        controller.first.add(change(1));
+        controller.second.add(change(2));
 
         VsDisabledDragQueue queue = VsDisabledDragQueue.attach(controller, 100);
 
@@ -187,6 +266,60 @@ class VsDisabledDragQueueTest {
         assertTrue(queue.unavailableReason().contains("0 block-change queue candidates"), queue.unavailableReason());
         assertEquals(0, queue.drain());
         assertEquals(1, controller.windImpulses.size());
+    }
+
+    @Test
+    @DisplayName("when the block queue's element becomes generic and the wind queue's becomes plain, the wind queue is"
+            + " not taken for it")
+    void aWindQueueOfPlainElementsIsNotTakenForTheBlockQueue() {
+        EventBecomesGenericWindBecomesPlain controller = new EventBecomesGenericWindBecomesPlain();
+        controller.blocks.add(List.of(1));
+        controller.windImpulses.add(new Impulse(new Vector3d(1, 0, 0), 2.0));
+
+        VsDisabledDragQueue queue = VsDisabledDragQueue.attach(controller, 100);
+
+        assertFalse(queue.available(), "an impulse has no Vector3ic position and no boolean flag");
+        assertEquals(0, queue.drain());
+        assertEquals(1, controller.blocks.size());
+        assertEquals(1, controller.windImpulses.size());
+    }
+
+    @Test
+    @DisplayName("a plain queue whose element has a position but no flag is not a block-change queue")
+    void aPositionWithoutAFlagIsNotABlockChange() {
+        PositionOnlyController controller = new PositionOnlyController();
+        controller.markers.add(new Marker(new Vector3i(1, 2, 3)));
+
+        VsDisabledDragQueue queue = VsDisabledDragQueue.attach(controller, 100);
+
+        assertFalse(queue.available());
+        assertEquals(1, controller.markers.size());
+    }
+
+    @Test
+    @DisplayName("a controller whose queue's element type cannot be loaded is reported unavailable, not thrown")
+    void anUnreadableGenericSignatureIsRefusedSoftly() throws ReflectiveOperationException {
+        DragController controller = hidden(HiddenElementController.class);
+
+        VsDisabledDragQueue queue = VsDisabledDragQueue.attach(controller, 100);
+
+        assertFalse(queue.available());
+        assertTrue(queue.unavailableReason().contains("could not be inspected"), queue.unavailableReason());
+        assertTrue(queue.unavailableReason().contains("TypeNotPresentException"), queue.unavailableReason());
+        assertEquals(0, queue.drain());
+    }
+
+    @Test
+    @DisplayName("a controller with a field of a class that cannot be loaded is reported unavailable, not thrown")
+    void anUnloadableFieldTypeIsRefusedSoftly() throws ReflectiveOperationException {
+        DragController controller = hidden(HiddenFieldTypeController.class);
+
+        VsDisabledDragQueue queue = VsDisabledDragQueue.attach(controller, 100);
+
+        assertFalse(queue.available());
+        assertTrue(queue.unavailableReason().contains("could not be inspected"), queue.unavailableReason());
+        assertTrue(queue.unavailableReason().contains("NoClassDefFoundError"), queue.unavailableReason());
+        assertEquals(0, queue.drain());
     }
 
     @Test

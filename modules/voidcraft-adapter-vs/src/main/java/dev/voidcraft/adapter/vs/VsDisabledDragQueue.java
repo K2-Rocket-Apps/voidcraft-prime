@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.LongSupplier;
+import org.joml.Vector3ic;
 import org.valkyrienskies.core.api.ships.DragController;
 
 /**
@@ -33,28 +34,43 @@ import org.valkyrienskies.core.api.ships.DragController;
  *       events, and the controller is a final class the world casts to, so it cannot be replaced.
  * </ul>
  *
- * <p><b>What this does.</b> A capital hull's controller is disabled for good (ADR-0082 D1), so none of
- * its queued events is ever read. This finds that one queue on the live controller and removes events
- * from it each reconciliation, on the server thread, up to {@link #DRAIN_BUDGET} events and
- * {@link #DRAIN_SLICE_NANOS} of time. The controller stays disabled, so no aerodynamic term is ever
- * computed. The queue is a {@link ConcurrentLinkedQueue}, so the physics thread, which never reads it
- * while the controller is disabled, and the world, which adds to it, need no coordination with this.
+ * <p><b>What this does.</b> A capital hull's controller is disabled for good (ADR-0082 D1), so once the
+ * step that was running when it was disabled has returned, none of its queued events is ever read. This
+ * finds that one queue on the live controller and removes events from it, oldest first, on the server
+ * thread, up to {@link #DRAIN_BUDGET} events and {@link #DRAIN_SLICE_NANOS} of time a pass. The
+ * controller stays disabled, so no aerodynamic term is ever computed.
+ *
+ * <p><b>The one hazard, and who owns it.</b> A {@code physTick} that began before the controller was
+ * disabled has already read the drag flag and does not read it again: it loops {@code while
+ * (!queue.isEmpty()) { event = queue.poll(); ...event.position... }} with no null check. If this drain
+ * polls the last event between that loop's {@code isEmpty()} and {@code poll()}, the engine gets
+ * {@code null}, throws a {@link NullPointerException}, and the engine ends its whole physics pipeline
+ * (it logs "VS PHYSICS THREAD CRASHED" and stops stepping every ship until the server restarts). That
+ * is not a hypothetical: on the Cosco that step ran for over a minute after the controller was disabled,
+ * and a harness that races this class against the real pinned controller threw it in 3 to 28 trials of
+ * 100. <b>{@link #drain()} must therefore never run while a step that began with the controller enabled
+ * can still be running.</b> This class cannot know that; {@link VsCapitalDragState} does, and holds the
+ * drain back until the physics callback has fired enough times for that step to have returned.
  *
  * <p><b>How the queue is found.</b> By shape, from the live object, not by the name of an
  * implementation class or field: the controller's one non-static {@link ConcurrentLinkedQueue} field
- * whose element type is a plain class. (Its other queue holds a parameterized element, the wind
- * impulses.) A controller that does not have exactly that is reported unavailable, with the reason, and
- * nothing is removed from anything: the failure is the old, documented behaviour, not a crash and not a
- * guess. {@code VsCapitalDragRealControllerTest} holds the pinned release to the shape, so a pin
- * change that breaks it fails a build rather than a server.
+ * whose element is a plain class with a {@link Vector3ic} position and a {@code boolean} flag, as the
+ * real event has. (Its other queue holds a parameterized element, the wind impulses.) A controller that
+ * does not have exactly that, or whose fields cannot be inspected at all, is reported unavailable with
+ * the reason, and nothing is removed from anything: the failure is the old, documented behaviour, not
+ * a crash and not a guess. {@code VsCapitalDragRealControllerTest} holds the pinned release to the
+ * shape, so a pin change that breaks it fails a build rather than a server. Two simultaneous upstream
+ * changes that happen to give some other queue the same shape are not detectable here, and only that
+ * test would notice them.
  *
  * <p><b>The ceiling.</b> The queue holds at most the events added since the last pass plus whatever one
- * pass could not remove. The count bound is twice the most the streamed scenario build changes in a tick
- * (16,384) and the most one {@code /fill} changes (32,768). The time bound is what keeps a cold queue
- * from costing a tick: removing an event is a few hundred nanoseconds on the live server, because its
- * nodes are old and scattered, so 2 ms removes some thousands, and a hull-sized flood is taken over
- * tens of ticks. Only a rate sustained above that, tick after tick, grows the queue, and by the
- * difference.
+ * pass could not remove. A pass is bounded in count (twice the most the streamed scenario build changes
+ * in a tick, 16,384, and the most one {@code /fill} changes, 32,768) and in time. Removing an event cost
+ * 130 to 250 ns in the live runs, so 2 ms removes some thousands; the clock is read once in
+ * {@value #CLOCK_CHECK_EVERY} removals, so a pass can run that many removals past its slice. A burst
+ * larger than a pass is taken over several ticks. Only a rate sustained above that, tick after tick,
+ * grows the queue, and by the difference. The budget is per ship, not per server: N capital hulls
+ * flooding at once cost N passes in the same tick.
  */
 final class VsDisabledDragQueue {
 
@@ -65,7 +81,7 @@ final class VsDisabledDragQueue {
     static final long DRAIN_SLICE_NANOS = 2_000_000L;
 
     /** The clock is read once in this many removals, so reading it costs nothing next to them. */
-    private static final int CLOCK_CHECK_EVERY = 256;
+    static final int CLOCK_CHECK_EVERY = 256;
 
     private final Queue<?> events;
     private final String unavailableReason;
@@ -96,7 +112,8 @@ final class VsDisabledDragQueue {
     }
 
     /**
-     * Finds the controller's block-change queue.
+     * Finds the controller's block-change queue. Never throws for what it finds: a controller it cannot
+     * read comes back unavailable, with the reason.
      *
      * @param controller a ship's drag controller
      * @param budget the most events one {@link #drain()} removes
@@ -113,33 +130,36 @@ final class VsDisabledDragQueue {
         if (sliceNanos < 1) {
             throw new IllegalArgumentException("sliceNanos must be positive: " + sliceNanos);
         }
-        List<Field> candidates = new ArrayList<>();
-        for (Class<?> type = controller.getClass(); type != null && type != Object.class;
-                type = type.getSuperclass()) {
-            for (Field field : type.getDeclaredFields()) {
-                if (!Modifier.isStatic(field.getModifiers()) && field.getType() == ConcurrentLinkedQueue.class
-                        && elementIsPlainClass(field.getGenericType())) {
-                    candidates.add(field);
+        String name = controller.getClass().getName();
+        try {
+            List<Field> candidates = new ArrayList<>();
+            for (Class<?> type = controller.getClass(); type != null && type != Object.class;
+                    type = type.getSuperclass()) {
+                for (Field field : type.getDeclaredFields()) {
+                    if (!Modifier.isStatic(field.getModifiers()) && field.getType() == ConcurrentLinkedQueue.class
+                            && elementIsABlockChange(field.getGenericType())) {
+                        candidates.add(field);
+                    }
                 }
             }
-        }
-        if (candidates.size() != 1) {
-            return unavailable(budget, sliceNanos, clock, controller.getClass().getName() + " has "
-                    + candidates.size() + " block-change queue candidates (a non-static ConcurrentLinkedQueue"
-                    + " field of a plain element class); exactly one was expected");
-        }
-        Field field = candidates.get(0);
-        try {
+            if (candidates.size() != 1) {
+                return unavailable(budget, sliceNanos, clock, name + " has " + candidates.size()
+                        + " block-change queue candidates (a non-static ConcurrentLinkedQueue field of a plain"
+                        + " element class with a Vector3ic position and a boolean flag); exactly one was"
+                        + " expected");
+            }
+            Field field = candidates.get(0);
             field.setAccessible(true);
             Object value = field.get(controller);
             if (!(value instanceof ConcurrentLinkedQueue<?> queue)) {
-                return unavailable(budget, sliceNanos, clock, controller.getClass().getName() + "."
-                        + field.getName() + " holds no queue");
+                return unavailable(budget, sliceNanos, clock, name + "." + field.getName() + " holds no queue");
             }
             return new VsDisabledDragQueue(queue, null, budget, sliceNanos, clock);
-        } catch (ReflectiveOperationException | RuntimeException refused) {
-            return unavailable(budget, sliceNanos, clock, controller.getClass().getName() + "." + field.getName()
-                    + " could not be read: " + refused);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError refused) {
+            // TypeNotPresentException, MalformedParameterizedTypeException, GenericSignatureFormatError,
+            // NoClassDefFoundError and InaccessibleObjectException all land here: the scan reads the
+            // controller's declared types, which a changed release can make unreadable.
+            return unavailable(budget, sliceNanos, clock, name + " could not be inspected: " + refused);
         }
     }
 
@@ -147,10 +167,23 @@ final class VsDisabledDragQueue {
         return new VsDisabledDragQueue(null, reason, budget, sliceNanos, clock);
     }
 
-    private static boolean elementIsPlainClass(Type generic) {
-        return generic instanceof ParameterizedType parameterized
-                && parameterized.getActualTypeArguments().length == 1
-                && parameterized.getActualTypeArguments()[0] instanceof Class<?>;
+    /** A queue of plain events that carry a position and a flag, as the engine's block-change event does. */
+    private static boolean elementIsABlockChange(Type generic) {
+        if (!(generic instanceof ParameterizedType parameterized)
+                || parameterized.getActualTypeArguments().length != 1
+                || !(parameterized.getActualTypeArguments()[0] instanceof Class<?> element)) {
+            return false;
+        }
+        boolean position = false;
+        boolean flag = false;
+        for (Field field : element.getDeclaredFields()) {
+            if (Modifier.isStatic(field.getModifiers())) {
+                continue;
+            }
+            position |= field.getType() == Vector3ic.class;
+            flag |= field.getType() == boolean.class;
+        }
+        return position && flag;
     }
 
     /** @return whether the controller's queue was found, so {@link #drain()} can remove anything */
@@ -184,6 +217,9 @@ final class VsDisabledDragQueue {
     /**
      * Removes events, oldest first, until the queue is empty, the budget is spent or the time slice is.
      * Never blocks and never throws.
+     *
+     * <p><b>Not safe against the engine's own consumer.</b> Call it only when no {@code physTick} that
+     * began while the controller was enabled can still be running; see the class comment.
      *
      * @return how many were removed
      */
