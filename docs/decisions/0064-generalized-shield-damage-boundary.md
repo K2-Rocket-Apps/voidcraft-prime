@@ -124,7 +124,8 @@ entries with one merge walk, not a hash set of every cell.
 **D8. The bridge says what it did.** An explosion that reached a ship logs one line on
 `voidcraft/explosion-ingress` (`DEBUG`, or `INFO` with `-Dvoidcraft.bridgeDiagnostics=true`): its origin and
 radius, the hull cells taken from the engine, the ships submitted and refused, and the energy each carried.
-`scripts/explosion-ingress-smoke.sh` reads it.
+`scripts/explosion-ingress-smoke.sh` reads it. The line also says how long the ingress took: 16 ms for a
+103,627-cell list at radius 64, where the vanilla engine's own work on the same blast held the server 8 s behind.
 
 **D9. The impact is the nearest listed cell that holds a block.** The source engine's list is not a list of
 blocks: it is every cell a ray crossed with strength left, and the air a ray crosses is in it, so a ship's list
@@ -154,3 +155,15 @@ collapses the face; and its blasts are aimed at the hull's plating, which a TNT 
 script's legs were re-cut around both: stone set into the roof under each blast, one held blast, one that collapses the
 face, one that breaches through it, and the interior control. `scripts/explosion-ingress-smoke.sh` is the
 same boundary headless, at the production balance, plus the radius scale.
+
+**Live verification (2026-10-03, `scripts/explosion-ingress-smoke.sh`, one dedicated server on the development VM,
+real Valkyrien Skies ships, production shield balance).** It passed:
+- A TNT 2 m over a stone patch in a shielded cascade hull's roof drained DORSAL from 1000 to 936, exactly its 64
+  energy, with no durable breach cell and the patch whole.
+- A radius-16 creeper then collapsed the face (charge 0, `collapsed=true`), the remainder opened 55 durable breach
+  cells, and the patch was gone.
+- A TNT through the spent face destroyed stone in a second patch.
+- A TNT inside a powered hull left its charged face at 1000/1000 and destroyed five of nine floor stones.
+- Creepers of radius 4, 16, 32 and 64 over four 9x9x3 slabs of capital armour cut 0, 1, 13 and 89 of 243 cells. The
+  in-process test's 0, 1, 13 and 96 agree up to radius 32; the live 89 at radius 64 against 96 is not explained.
+Before the D9 fix the same TNT 2.5 m over the hull left DORSAL at 1000/1000 with `lastHit=none`.
