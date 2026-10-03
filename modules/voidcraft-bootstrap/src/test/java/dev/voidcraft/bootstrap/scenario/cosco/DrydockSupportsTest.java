@@ -10,10 +10,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /**
- * The drydock pylons a scenario raises under a capital hull (Issue #337). The Cosco's six are unchanged; the
- * Tempest, let go of on the Cosco's arrangement, slid 8 m, yawed 11° and rested 7° nose-down, so a compact hull
- * takes a wider base. What is asserted is geometry, which a test can hold: every pylon meets the hull and the
- * hull's weight stands inside the base with room.
+ * The drydock pylons a scenario raises under a capital hull (Issue #337). Both hulls stand on the same six-column
+ * arrangement. The Tempest, let go of on it, slides and comes to rest 7° nose-down and yawed 11° (the Cosco
+ * settles level); a base of fourteen columns was tried on the dedicated server and left her stuck on her pylons
+ * under full lift, where the six let her fly all twelve axes, so it was taken out. What is asserted is geometry,
+ * which a test can hold: every pylon meets the hull and the hull's weight stands inside the base with room.
  */
 class DrydockSupportsTest {
 
@@ -57,22 +58,6 @@ class DrydockSupportsTest {
                 .map(CoscoHull.SupportColumn::top).toList();
         assertEquals(List.of(new BlockCell(36, 108, 157), new BlockCell(-37, 108, 157), new BlockCell(-6, 3, 22),
                 new BlockCell(5, 3, 22), new BlockCell(-6, 2, 106), new BlockCell(5, 2, 106)), tops);
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @EnumSource(value = HullProfile.class, names = "TEMPEST")
-    void aCompactHullStandsOnTheWiderBase(HullProfile profile) {
-        List<CoscoHull.SupportColumn> columns = new CoscoHull(profile).supportColumns();
-        long saucer = columns.stream().filter(c -> c.bearing().equals("saucer")).count();
-        long keel = columns.stream().filter(c -> c.bearing().equals("keel")).count();
-        assertEquals(6, saucer, "the Cosco's pair and a square of four on the saucer's own centre");
-        assertEquals(8, keel, "the Cosco's two pairs and two more");
-        double west = columns.stream().filter(c -> c.bearing().equals("saucer")).mapToInt(c -> c.top().x()).min()
-                .orElseThrow();
-        double east = columns.stream().filter(c -> c.bearing().equals("saucer")).mapToInt(c -> c.top().x()).max()
-                .orElseThrow();
-        assertTrue(east - west >= 0.6 * new CoscoShape(profile.length(), profile.tuning()).saucer().radius(),
-                "the saucer's columns span " + (east - west) + " m across");
     }
 
     /** The distance from a point to the nearest edge of the convex hull of a set of points, negative outside. */

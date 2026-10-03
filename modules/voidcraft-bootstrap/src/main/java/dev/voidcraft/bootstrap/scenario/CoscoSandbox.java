@@ -103,19 +103,21 @@ final class CoscoSandbox {
 
     /**
      * When she counts as at rest on her drydock after she is let go: slower than this, and turning more slowly
-     * than the spin below, for two seconds. A light hull bounces and rises a few metres first; the briefing is
-     * read after, so the places it names are where she stands.
+     * than the spin below, for three seconds. A light hull bounces, rises a few metres, tilts and slides on her
+     * pylons for the better part of a minute (the Tempest: 3 m of rise and 7° of pitch, at rest by 45 s, Issue
+     * #337); the briefing is read after, so the places it names are where she stands. A hull still creeping at
+     * a tenth of a metre a second has not come to rest.
      */
-    static final double REST_SPEED_METRES_PER_SECOND = 0.1;
+    static final double REST_SPEED_METRES_PER_SECOND = 0.01;
 
     /** See {@link #REST_SPEED_METRES_PER_SECOND}. */
-    static final double REST_SPIN_RADIANS_PER_SECOND = 0.005;
+    static final double REST_SPIN_RADIANS_PER_SECOND = 0.0005;
 
-    /** Consecutive ticks under both rest limits: two seconds. */
-    static final int REST_TICKS = 40;
+    /** Consecutive ticks under both rest limits: three seconds. */
+    static final int REST_TICKS = 60;
 
-    /** The longest the run waits for her to come to rest: forty seconds, after which it goes on. */
-    static final int REST_LIMIT_TICKS = 800;
+    /** The longest the run waits for her to come to rest: ninety seconds, after which it goes on. */
+    static final int REST_LIMIT_TICKS = 1_800;
 
     /** The longest the bus step waits, after the last cross-tie is thrown, for her power to settle. */
     static final int BUS_SETTLE_TICKS = 600;
