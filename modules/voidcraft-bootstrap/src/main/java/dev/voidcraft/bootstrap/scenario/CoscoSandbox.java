@@ -15,6 +15,7 @@ import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.atmosphere.DoorControlCommand;
 import dev.voidcraft.model.atmosphere.DoorControlMode;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentTypeId;
@@ -401,7 +402,7 @@ final class CoscoSandbox {
                     new BlockCell(at.x() + 6, at.y() - 1, at.z() + keel));
         }));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "cosco-pylons", "raise her drydock pylons",
-                r -> pylons(r, hull[0])).asStaging());
+                r -> pylons(r, profile, hull[0])).asStaging());
         steps.addAll(ScenarioBuild.streamedShip(ScenarioLifecycle.SETUP, name,
                 r -> r.context().requireSite().cell(0, 1, 0), (r, ship) -> ship.plateCentre(), (r, ship) -> hull[0],
                 r -> fitted(hull[0])));
@@ -493,8 +494,22 @@ final class CoscoSandbox {
         return SandboxScenario.Zone.ELSEWHERE;
     }
 
+    /** The Tempest's drydock pylons: stone, which Valkyrien Skies gives a friction of 0.6. */
+    private static final BlockTypeId TEMPEST_PYLON_BLOCK = new BlockTypeId("minecraft", "stone");
+
+    /**
+     * The block her drydock pylons are made of. The pad and the Cosco's pylons are packed ice, which Valkyrien
+     * Skies gives a friction of 0.02, so a hull under Helm slides rather than tips. A hull a fifth of her mass
+     * has no such margin: on ice she crept, yawed and tilted for a minute and a half and sometimes never came to
+     * rest (Issue #337), so the Tempest's pylons are stone (friction 0.6), which holds her where she is let go.
+     * Her pad stays ice: nothing of hers touches it.
+     */
+    static BlockTypeId pylonBlock(HullProfile profile) {
+        return profile == HullProfile.TEMPEST ? TEMPEST_PYLON_BLOCK : ScenarioBuild.PAD_BLOCK;
+    }
+
     /** Raises her drydock pylons: world columns under her saucer and keel, from the pad to her plating. */
-    private static void pylons(ScenarioRun run, CoscoHull hull) {
+    private static void pylons(ScenarioRun run, HullProfile profile, CoscoHull hull) {
         ScenarioContext ctx = run.context();
         BlockCell origin = ctx.requireSite().cell(0, 1, 0);
         int laid = 0;
@@ -507,7 +522,7 @@ final class CoscoSandbox {
             BlockRegion region = BlockRegion.between(new BlockCell(at.x(), origin.y(), at.z()),
                     new BlockCell(at.x(), top, at.z()));
             try {
-                var pad = ctx.stage().layPad(ctx.dimension(), region, ScenarioBuild.PAD_BLOCK);
+                var pad = ctx.stage().layPad(ctx.dimension(), region, pylonBlock(profile));
                 ctx.resources().hold("pylon " + region.min() + ".." + region.max(), () -> ctx.stage().removePad(pad));
                 ctx.laidGround(region);
                 laid++;
