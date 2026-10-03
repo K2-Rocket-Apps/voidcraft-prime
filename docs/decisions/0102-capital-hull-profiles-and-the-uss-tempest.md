@@ -112,25 +112,35 @@ kind's steps or has no entry.
 performance cutoff, taken from an inventory of every generated hull, in one shared constant
 (`CapitalHullBound.CELLS`). Only the Tempest and the scale probe's 150k-block hull change class.
 
-**D9. She is let go on her drydock and the run waits for her to rest.** The scenarios raise six drydock pylons
-under a capital hull, build her held still, and let her go (ADR-0069, ADR-0097). The Cosco settles level. The
-Tempest, with a fifth of the mass on the same six columns of packed ice, slides after the release and rests
-pitched about 7° in most live runs (level in one dedicated-server run), or creeps past a ninety-second wait.
-`RestWatch` makes the sandbox, fleet and spawn briefings (and the live harnesses) wait until she has been under
-1 cm/s and 0.0005 rad/s for three seconds, bounded at ninety seconds, because a briefing read while she was
-moving named places that had moved. Two fixes were tried and taken out on evidence: a wider base of fourteen
-columns left her stuck on her pylons with several flight axes dead, and stone pylons (Valkyrien Skies gives packed
-ice a friction of 0.02 and stone 0.6) did not settle her. The rest pose is a recorded property of the Tempest,
-not a flight defect: all twelve maneuvers moved her the way they name, and `up` levels her. The follow-up
-is Issue #340.
+**D9. She stands on a base wide enough to hold her, is let go, and the run waits for her to rest.** The scenarios
+raise six drydock pylons under a capital hull (two under the saucer, four down the keel), build her held still, and
+let her go (ADR-0069, ADR-0097). The Cosco settles level in 15 to 16 seconds, every time. The Tempest's centre of
+mass is as high over her keel as the Cosco's (51 blocks) over a base a fifth as wide, and on the Cosco's arrangement
+(saucer pylons at 0.28 of the saucer's radius, keel pylons six cells either side of the centre line) she did one of
+three things after the release: rocked by ±3° of pitch at up to a metre a second, rested pitched by up to 12° and
+rolled by up to 10°, or (once) rested level. That made her setup wait out the full rest bound in two runs of four.
+Her saucer pylons now stand at 0.45 of the radius and her keel pylons twelve cells out (compact plans only), and she
+rested level, to a third of a degree and 2 cm/s, in each of three dedicated-server runs (after 4.5, 4.4 and 28.9 s).
+Two other fixes were tried and taken out on evidence: a base of fourteen columns left her stuck on her pylons with
+several flight axes dead, and stone pylons (Valkyrien Skies gives packed ice a friction of 0.02 and stone 0.6) did
+not settle her. `DrydockSupportsTest` pins both hulls' columns and checks the weight stands inside the base.
+
+`RestWatch` makes the sandbox, fleet and spawn briefings (and the live harnesses) wait until she has been seen to
+move and has then been under 1 cm/s and 0.0005 rad/s for three seconds of ticks and three seconds of the wall
+clock, bounded at sixty seconds, because a briefing read while she was moving named places that had moved. Two
+things the first version missed, found by reading the dedicated-server logs against its own verdicts: a body the
+engine has not taken yet reads zero speed exactly as a settled one does (the release came 2 to 60 seconds late on a
+server that was behind), and a server that has fallen behind replays ticks back to back while the physics thread
+steps once, so sixty ticks in a row can read one snapshot of a swinging hull at the top of its swing. Neither is a
+flight defect: all twelve maneuvers moved her the way they name.
 
 ## Consequences
 
-- The Tempest costs less to run than the Cosco, by how much depending on what is measured. On a dedicated
-  server her idle tick is about 40% lower, her setup four to five times faster and her heap about half. In
-  a fleet with a client attached her ticks are 10-17% lower (the renderer and the eight corvettes are most of
-  the tick). Valkyrien Skies' physics-thread CPU is **not** lower. The measurement, with its fixture and limits,
-  is in [`docs/uss-tempest.md`](../uss-tempest.md).
+- The Tempest costs less to run than the Cosco, by how much depending on what is measured: on a dedicated server
+  her idle tick, her heap and her setup are lower, and with a client attached and eight corvettes the difference
+  is small, because the renderer and the corvettes are most of the tick. What was measured, on which runs, and
+  where she is not cheaper are in [`docs/uss-tempest.md`](../uss-tempest.md), which is the only place the numbers
+  live.
 - Her plan is more crowded than the Cosco's, and says so: the omissions above are what a 256-long hull gives up
   for being a fifth of the size. A feature added to the Cosco's plan that is not scale-free fails the family
   tests at the Tempest's size, which is the point of testing both.
@@ -141,8 +151,9 @@ is Issue #340.
 
 ## Not decided here
 
-- A drydock that holds the Tempest level after the release (a different support geometry, or keeping her held
-  static until she is commanded; neither was tried): #340.
+- Whether the wider base holds her level in every run, not three: the run count behind it is small, and
+  Valkyrien Skies' contact solver is not deterministic from run to run (#340 stays open until it is measured over
+  more).
 - Persisting a capital hull between scenarios (the disabled drag controller's event queue grows with block changes
   on a long-lived ship: #338).
 - Hangar bays, missile racks and EWAR for either hull (#303, #304).
