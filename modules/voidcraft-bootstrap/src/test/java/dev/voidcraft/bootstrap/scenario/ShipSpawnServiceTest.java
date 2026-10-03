@@ -153,7 +153,7 @@ class ShipSpawnServiceTest {
         java.util.Map<ShipSpawnService.Kind, String> marker = new java.util.EnumMap<>(ShipSpawnService.Kind.class);
         marker.put(ShipSpawnService.Kind.ENDEAVOUR, "endeavour-pad");
         marker.put(ShipSpawnService.Kind.DRONE, "drone-pad");
-        marker.put(ShipSpawnService.Kind.TEMPEST, "cosco-plan");
+        marker.put(ShipSpawnService.Kind.TEMPEST, "uss-tempest-assemble");
         assertEquals(java.util.EnumSet.allOf(ShipSpawnService.Kind.class), marker.keySet(),
                 "a build marker for every kind the service spawns");
         assertEquals(java.util.Set.copyOf(marker.values()).size(), marker.size(), "the markers tell kinds apart");
@@ -176,6 +176,15 @@ class ShipSpawnServiceTest {
             }
             spawns.despawn("all");
         }
+        // The Tempest's steps are the Tempest's, not the Cosco's under another name: the steps both capital hulls
+        // share are labelled for the hull they build.
+        List<String> told = spawns.spawn("tempest", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));
+        int number = Integer.parseInt(told.get(0).replaceAll(".* as spawned ship (\\d+):.*", "$1"));
+        List<String> labels = spawns.labels(number);
+        assertTrue(labels.contains("uss-tempest-fit")
+                && labels.stream().noneMatch(each -> each.contains("cosco-assemble")),
+                "the Tempest is assembled and fitted as the Tempest: " + labels);
+        spawns.despawn("all");
     }
 
     @Test
@@ -188,7 +197,6 @@ class ShipSpawnServiceTest {
                 && arena.maxDx() >= hull.max().x() + CoscoSandbox.ARENA_MARGIN, "her beam and a margin: " + arena);
         assertTrue(arena.minDz() <= hull.min().z() - CoscoSandbox.ARENA_MARGIN
                 && arena.maxDz() >= hull.max().z() + CoscoSandbox.ARENA_MARGIN, "her length and a margin: " + arena);
-        assertEquals(CoscoSandbox.hullArena(dev.voidcraft.bootstrap.scenario.cosco.HullProfile.TEMPEST), arena);
         assertTrue(arena.maxDz()
                 < CoscoSandbox.arena(dev.voidcraft.bootstrap.scenario.cosco.HullProfile.TEMPEST).maxDz(),
                 "no drone line off her bow when she is spawned alone");

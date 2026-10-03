@@ -104,14 +104,20 @@ final class CoscoSandbox {
     /**
      * When she counts as at rest on her drydock after she is let go: slower than this, and turning more slowly
      * than the spin below, for three seconds. A light hull bounces, rises a few metres, tilts and slides on her
-     * pylons for the better part of a minute (the Tempest: 3 m of rise and 7° of pitch, at rest by 45 s, Issue
-     * #337); the briefing is read after, so the places it names are where she stands. A hull still creeping at
-     * a tenth of a metre a second has not come to rest.
+     * pylons for the better part of a minute (the Tempest: 3 m of rise and 7° of pitch, and in some runs not
+     * moving at all for the first minute, Issue #337); the briefing is read after, so the places it names are where
+     * she stands. A hull still creeping at a centimetre a second has not come to rest.
      */
     static final double REST_SPEED_METRES_PER_SECOND = 0.01;
 
     /** See {@link #REST_SPEED_METRES_PER_SECOND}. */
     static final double REST_SPIN_RADIANS_PER_SECOND = 0.0005;
+
+    /**
+     * How far her anchor must have moved from where she was first read for her to count as having started: two
+     * centimetres. A body the engine has not yet taken does not move at all.
+     */
+    static final double REST_STARTED_METRES = 0.02;
 
     /** Consecutive ticks under both rest limits: three seconds. */
     static final int REST_TICKS = 60;
@@ -417,7 +423,8 @@ final class CoscoSandbox {
      * the pylons raised for it.
      */
     private static ScenarioStep letGo(String name) {
-        RestWatch watch = new RestWatch(REST_SPEED_METRES_PER_SECOND, REST_SPIN_RADIANS_PER_SECOND, REST_TICKS);
+        RestWatch watch = new RestWatch(REST_SPEED_METRES_PER_SECOND, REST_SPIN_RADIANS_PER_SECOND, REST_TICKS,
+                REST_STARTED_METRES);
         return new ScenarioStep("cosco-let-go", "let her settle on her drydock, whole", ScenarioLifecycle.SETUP,
                 REST_LIMIT_TICKS + 200, r -> {
                     ScenarioShip ship = r.context().ship(name);
@@ -427,14 +434,15 @@ final class CoscoSandbox {
                 r -> {
                     ScenarioReadouts read = new ScenarioReadouts(r.context().systems());
                     ScenarioShip ship = r.context().ship(name);
-                    boolean rested = watch.observe(read.speed(ship), read.spin(ship));
+                    boolean rested = watch.observe(read.restReading(ship).orElse(null));
                     if (!rested && r.stepElapsedTicks() < REST_LIMIT_TICKS) {
                         return StepOutcome.CONTINUE;
                     }
-                    // Whether she came to rest or not, the run goes on: a hull that creeps is told where she is as
-                    // she stands, and the beat says so.
+                    // Whether she came to rest or not, the run goes on: a hull that creeps, or that the engine has
+                    // not yet moved, is told where she is as she stands, and the beat says so.
                     r.quietBeat(name + (rested ? " at rest on her drydock after "
-                            : " still moving on her drydock after ")
+                            : watch.hasStarted() ? " still moving on her drydock after "
+                            : " never seen to move after being let go, after ")
                             + String.format(Locale.ROOT, "%.1f s", r.stepElapsedTicks() / 20.0));
                     return StepOutcome.DONE;
                 },

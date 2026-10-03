@@ -38,7 +38,7 @@ class CapitalFamilyInvariantsTest {
     // ------------------------------------------------------------------ family ratios
 
     @ParameterizedTest(name = "{0}")
-    @EnumSource(value = HullProfile.class, names = "TEMPEST")
+    @EnumSource(value = HullProfile.class, names = "COSCO", mode = EnumSource.Mode.EXCLUDE)
     void theSilhouetteIsTheCoscosScaledToTheLength(HullProfile profile) {
         CoscoShape cosco = shape(HullProfile.COSCO);
         CoscoShape sister = shape(profile);
@@ -65,7 +65,7 @@ class CapitalFamilyInvariantsTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @EnumSource(value = HullProfile.class, names = "TEMPEST")
+    @EnumSource(value = HullProfile.class, names = "COSCO", mode = EnumSource.Mode.EXCLUDE)
     void theBoundingBoxKeepsTheCoscosAspect(HullProfile profile) {
         BlockRegion cosco = shape(HullProfile.COSCO).bounds();
         BlockRegion sister = shape(profile).bounds();
@@ -87,7 +87,7 @@ class CapitalFamilyInvariantsTest {
     // ------------------------------------------------------------------ human-scale floors, bounded
 
     @ParameterizedTest(name = "{0}")
-    @EnumSource(value = HullProfile.class, names = "TEMPEST")
+    @EnumSource(value = HullProfile.class, names = "COSCO", mode = EnumSource.Mode.EXCLUDE)
     void theHumanScaleFloorsAreFatterThanTheFamilyRatioByAtMostTheirBound(HullProfile profile) {
         CoscoShape cosco = shape(HullProfile.COSCO);
         CoscoShape sister = shape(profile);
@@ -114,17 +114,23 @@ class CapitalFamilyInvariantsTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @EnumSource(value = HullProfile.class, names = "COSCO")
+    @EnumSource(value = HullProfile.class, names = "TEMPEST", mode = EnumSource.Mode.EXCLUDE)
     void theFloorsAreANoOpAtTheCoscosSize(HullProfile profile) {
-        // ScaleTuning.NONE reproduces the generator at every length; the Cosco's own natural sizes already exceed
-        // the Tempest's floors, so the floors cannot have moved her.
+        // The Cosco's own natural sizes already exceed the Tempest's floors, so the floors cannot have moved her.
+        // (The neck overlap is not a floor: it is additive, and the Tempest alone asks for it.)
         assertEquals(ScaleTuning.NONE, profile.tuning());
         CoscoShape cosco = shape(profile);
+        CoscoShape floored = new CoscoShape(profile.length(), new ScaleTuning(ScaleTuning.TEMPEST.minNacelleRadius(),
+                ScaleTuning.TEMPEST.minPylonThickness(), 2, ScaleTuning.TEMPEST.minBridgeModuleRadius(), 0.0, false));
         assertTrue(cosco.portNacelle().radius() > ScaleTuning.TEMPEST.minNacelleRadius());
-        assertTrue(cosco.portPylon().thickness() > 0.0);
-        assertEquals(cosco.portNacelle().radius(),
-                new CoscoShape(profile.length(), ScaleTuning.TEMPEST).portNacelle().radius(), 1e-9,
-                "the Tempest's floor changes nothing at the Cosco's length");
+        assertTrue(cosco.portPylon().thickness() > ScaleTuning.TEMPEST.minPylonThickness());
+        assertTrue(cosco.bridgeModule().radius() > ScaleTuning.TEMPEST.minBridgeModuleRadius());
+        assertEquals(cosco.portNacelle().radius(), floored.portNacelle().radius(), 1e-9,
+                "the Tempest's nacelle floor changes nothing at the Cosco's length");
+        assertEquals(cosco.portPylon().thickness(), floored.portPylon().thickness(), 1e-9,
+                "the Tempest's pylon floor changes nothing at the Cosco's length");
+        assertEquals(cosco.bridgeModule().radius(), floored.bridgeModule().radius(), 1e-9,
+                "the Tempest's bridge-module floor changes nothing at the Cosco's length");
     }
 
     // ------------------------------------------------------------------ structure

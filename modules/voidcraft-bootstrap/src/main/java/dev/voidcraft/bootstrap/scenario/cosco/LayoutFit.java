@@ -63,7 +63,7 @@ final class LayoutFit {
 
     /** @return every exterior site the plan refused, named, with why */
     List<String> refusals() {
-        return exterior.refusals;
+        return exterior.refusals();
     }
 
     AirlockModule saucerAirlock(String name, BlockFacing out, BlockFacing along, int x, int z, int floor) {
@@ -317,10 +317,11 @@ final class LayoutFit {
             // Her stern is lower still: a bay one deck tall, as high as the door, under a torpedo room one deck up.
             bayFloor = naturalBayFloor;
             bayRise = aftTorpedoDeckFits(plan, naturalBayFloor + 2 * CoscoSpec.DECK_PITCH) ? 1 : 0;
-            if (bayRise == 0) {
-                adaptations.add("the main shuttle bay is one deck tall: her stern is too low to stand the aft "
-                        + "torpedo room over a taller one");
-            }
+            adaptations.add(bayRise == 0
+                    ? "the main shuttle bay is one deck tall: her stern is too low to stand the aft "
+                            + "torpedo room over a taller one"
+                    : "the main shuttle bay is two decks tall: her stern is too low to stand the aft "
+                            + "torpedo room over a bay of three");
         }
         int[] sternRows = plan.roomRows(0);
         int bayFront = sternRows[1] + 1;
@@ -1552,7 +1553,7 @@ final class LayoutFit {
             CoscoLayout.Room lsRoom = null;
             for (CoscoLayout.Room room : candidates) {
                 Slot slot = slotOf.get(room);
-                if (slot == null || !plainKind(room.kind()) || holdsReactor(slot)) {
+                if (slot == null || !plainKind(room.kind())) {
                     continue;
                 }
                 List<BlockCell> cells = null;
@@ -1633,6 +1634,22 @@ final class LayoutFit {
                     bus = true;
                 }
             }
+            for (int nth = 5; !bus && layout.shape().tuning().compactPlan() && nth >= 1; nth--) {
+                // A zone one small room wide has fewer clear cells against a wall than the sixth the search above
+                // takes: the nearest clear one will do.
+                for (int i = 0; !bus && i < seeds.size(); i++) {
+                    BlockCell cell = openFloorCell(zone, seeds.get(i), nth);
+                    if (cell != null) {
+                        reserve(CoscoLayout.ReservationKind.GRAVITY_GENERATOR, "Gravity generator, bus B", cell, null,
+                                null, "B");
+                        bus = true;
+                    }
+                }
+            }
+            if (!bus) {
+                layout.notes.add("zone " + zone + " (" + CoscoZones.nameOf(zone) + ") has no bus B gravity generator:"
+                        + " no clear floor cell against a wall within its rooms");
+            }
             Set<Integer> decks = new TreeSet<>();
             candidates.forEach(room -> decks.add(CoscoSpec.floorOf(room.anchor().y())));
             lifeSupport.forEach(cell -> decks.add(CoscoSpec.floorOf(cell.y())));
@@ -1646,12 +1663,28 @@ final class LayoutFit {
                 continue;
             }
             if (room.kind() == CoscoRooms.Kind.SHIELD_GENERATOR) {
-                List<BlockCell> cells = fitCells(slot, List.of(new BlockCell(-3, 0, -1), new BlockCell(-3, 0, 1)));
+                List<BlockCell> first = List.of(new BlockCell(-3, 0, -1), new BlockCell(-3, 0, 1));
+                List<BlockCell> cells = fitCells(slot, first);
+                if (cells == null && layout.shape().tuning().compactPlan()) {
+                    // A smaller room, or a room moved to the nearest one that fits, may not take the Cosco's
+                    // pair three cells in: the same pair nearer the door, or across the room, is as good.
+                    for (int in : new int[] {-2, -1, 0, 1, 2, 3}) {
+                        cells = fitCells(slot, List.of(new BlockCell(in, 0, -1), new BlockCell(in, 0, 1)));
+                        if (cells == null) {
+                            cells = fitCells(slot, List.of(new BlockCell(in, 0, -2), new BlockCell(in, 0, 2)));
+                        }
+                        if (cells != null) {
+                            break;
+                        }
+                    }
+                }
                 if (cells != null) {
                     for (BlockCell cell : cells) {
                         reserve(CoscoLayout.ReservationKind.SHIELD_GENERATOR, room.name(), cell, null, null,
                                 room.name());
                     }
+                } else {
+                    layout.notes.add(room.name() + " holds no shield emitters: " + fitRefusal(slot, first));
                 }
             }
             if (room.kind() == CoscoRooms.Kind.REACTOR_PLANT && !reserveBanks(room.name(), slot, SAUCER_BANKS)
@@ -2127,7 +2160,9 @@ final class LayoutFit {
                         continue;
                     }
                     BlockCell cell = seed.offset(dx, 0, dz);
-                    if (reservedInterior.contains(cell) || anchorCells().contains(cell) || nearBand(cell)
+                    if (reservedInterior.contains(cell)
+                            || (layout.shape().tuning().compactPlan() && anchorCells().contains(cell))
+                            || nearBand(cell)
                             || layout.keptOut(cell.x(), cell.y(), cell.z())
                             || layout.passage(cell.x(), cell.y(), cell.z())
                             || !layout.standable(cell.x(), cell.y(), cell.z())
@@ -2143,29 +2178,6 @@ final class LayoutFit {
             }
         }
         return null;
-    }
-
-    private List<BlockCell> reactorCells;
-
-    /**
-     * Whether a reactor bank stands in a room. Life support does not share it: a unit beside the cores
-     * would take its feed from the cores' bus, not its own.
-     */
-    private boolean holdsReactor(Slot slot) {
-        if (reactorCells == null) {
-            reactorCells = new ArrayList<>();
-            for (CoscoLayout.Reservation r : layout.ledger.all()) {
-                if (r.kind() == CoscoLayout.ReservationKind.REACTOR_CORE) {
-                    reactorCells.add(r.cell());
-                }
-            }
-        }
-        for (BlockCell cell : reactorCells) {
-            if (slot.member().test(cell)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /**
@@ -2431,24 +2443,48 @@ final class LayoutFit {
         for (Map.Entry<CoscoLayout.Room, Slot> entry : slotOf.entrySet()) {
             CoscoLayout.Room room = entry.getKey();
             Slot slot = entry.getValue();
-            for (Blueprint template : CoscoRooms.templates(room.kind())) {
-                Blueprint turned = turned(template, slot.doorward());
-                BlockCell origin = originOf(slot);
-                boolean fits = true;
-                for (BlockCell local : turned.blocks().keySet()) {
-                    BlockCell cell = origin.offset(local.x(), local.y(), local.z());
-                    BlockCell floorCell = new BlockCell(cell.x(), slot.floor() + 1, cell.z());
-                    if (!slot.member().test(floorCell) || !layout.interiorAt(cell.x(), cell.y(), cell.z())
-                            || reservedInterior.contains(floorCell) || layout.keptOut(cell.x(), cell.y(), cell.z())
-                            || !layout.interiorAt(cell.x(), slot.floor() + 1, cell.z())) {
-                        fits = false;
-                        break;
+            List<Blueprint> templates = CoscoRooms.templates(room.kind());
+            // A compact hull's rooms are smaller than the Cosco's, so a template that does not fit with its front
+            // to the door may fit turned a quarter: the door-ward way is still tried first.
+            List<BlockFacing> facings = new ArrayList<>(List.of(slot.doorward()));
+            if (layout.shape().tuning().compactPlan()) {
+                for (BlockFacing other : new BlockFacing[] {BlockFacing.NORTH, BlockFacing.EAST, BlockFacing.SOUTH,
+                    BlockFacing.WEST}) {
+                    if (other != slot.doorward()) {
+                        facings.add(other);
                     }
                 }
-                if (fits) {
-                    placements.add(new Placement(turned, origin));
-                    break;
+            }
+            boolean furnished = false;
+            search:
+            for (Blueprint template : templates) {
+                for (BlockFacing facing : facings) {
+                    Blueprint turned = turned(template, facing);
+                    BlockCell origin = originOf(slot);
+                    if (facing != slot.doorward() && blocksApproach(slot, turned, origin)) {
+                        continue;
+                    }
+                    boolean fits = true;
+                    for (BlockCell local : turned.blocks().keySet()) {
+                        BlockCell cell = origin.offset(local.x(), local.y(), local.z());
+                        BlockCell floorCell = new BlockCell(cell.x(), slot.floor() + 1, cell.z());
+                        if (!slot.member().test(floorCell) || !layout.interiorAt(cell.x(), cell.y(), cell.z())
+                                || reservedInterior.contains(floorCell)
+                                || layout.keptOut(cell.x(), cell.y(), cell.z())
+                                || !layout.interiorAt(cell.x(), slot.floor() + 1, cell.z())) {
+                            fits = false;
+                            break;
+                        }
+                    }
+                    if (fits) {
+                        placements.add(new Placement(turned, origin));
+                        furnished = true;
+                        break search;
+                    }
                 }
+            }
+            if (!furnished && !templates.isEmpty()) {
+                layout.bareRooms.merge(room.kind().toString(), 1, Integer::sum);
             }
         }
         layout.features.add(new Furniture(this));
@@ -2456,6 +2492,36 @@ final class LayoutFit {
             layout.features.add(new SaucerRoomFittings(layout, merge, kindOfMerge(merge)));
         }
     }
+
+    /**
+     * Whether furniture turned away from the door would stand in the way in: on the room's anchor, which is where
+     * its zone's air is seeded and its stairs and corridors arrive, or on the line from the anchor to the door.
+     * Furniture turned toward the door leaves that line clear by its design; turned another way it has to be
+     * checked.
+     */
+    private static boolean blocksApproach(Slot slot, Blueprint turned, BlockCell origin) {
+        BlockCell anchor = slot.anchor();
+        BlockFacing toward = slot.doorward();
+        for (BlockCell local : turned.blocks().keySet()) {
+            BlockCell cell = origin.offset(local.x(), local.y(), local.z());
+            if (cell.y() <= slot.floor() || cell.y() > slot.floor() + 3) {
+                continue;
+            }
+            for (int along = 0; along <= APPROACH_CELLS; along++) {
+                for (int across = 0; across <= 0; across++) {
+                    int x = anchor.x() + toward.stepX() * along + toward.stepZ() * across;
+                    int z = anchor.z() + toward.stepZ() * along + toward.stepX() * across;
+                    if (cell.x() == x && cell.z() == z) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** How many cells from a room's anchor toward its door furniture turned another way must leave clear. */
+    private static final int APPROACH_CELLS = 3;
 
     private CoscoRooms.Kind kindOfMerge(SaucerPlan.Merge merge) {
         return assigned.get(key(CoscoShape.Region.SAUCER, merge.floors().get(0),

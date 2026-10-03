@@ -32,15 +32,15 @@ class CapitalHullCountsTest {
                             + " launcher/mount=14, launcher/magazine=28, sensor/search_array=3,"
                             + " sensor/survey_array=3, thruster/main_engine=306, thruster/lift_engine=718,"
                             + " thruster/maneuvering=364, viewscreen/hull_camera=7, transit/turbolift=208");
-            case TEMPEST -> new Expected(242_485L, 304, "134 x 85 x 259",
-                    "15 decks, 401 rooms, 21 zones, 9 stairwells, 8 airlocks, 1705 reservations, 13 lift banks",
-                    "atmosphere/door=1081, atmosphere/airlock_controller=8, power/conduit=13786, power/breaker=88,"
+            case TEMPEST -> new Expected(243_707L, 304, "134 x 85 x 259",
+                    "15 decks, 401 rooms, 21 zones, 9 stairwells, 8 airlocks, 1735 reservations, 13 lift banks",
+                    "atmosphere/door=1081, atmosphere/airlock_controller=8, power/conduit=13959, power/breaker=91,"
                             + " power/generator=80, atmosphere/life_support=42, gravity/generator=41,"
-                            + " shield/emitter=43, weapon/beam_mount=4, weapon/phaser_array=207,"
+                            + " shield/emitter=49, weapon/beam_mount=4, weapon/phaser_array=207,"
                             + " weapon/spinal_mount=1, tractor/emitter=4, pointdefense/mount=58,"
-                            + " launcher/mount=14, launcher/magazine=28, sensor/search_array=3,"
-                            + " sensor/survey_array=3, thruster/main_engine=204, thruster/lift_engine=208,"
-                            + " thruster/maneuvering=257, viewscreen/hull_camera=6, transit/turbolift=94");
+                            + " launcher/mount=14, launcher/magazine=28, sensor/search_array=4,"
+                            + " sensor/survey_array=3, thruster/main_engine=226, thruster/lift_engine=208,"
+                            + " thruster/maneuvering=257, viewscreen/hull_camera=7, transit/turbolift=94");
         };
     }
 

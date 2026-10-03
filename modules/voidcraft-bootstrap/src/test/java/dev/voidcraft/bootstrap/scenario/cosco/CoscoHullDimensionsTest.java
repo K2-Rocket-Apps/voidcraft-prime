@@ -145,8 +145,9 @@ class CoscoHullDimensionsTest {
         int plain = 0;
         int armoured = 0;
         for (int z = raster.minZ; z <= raster.maxZ(); z++) {
-            if (z < layout.secondary.stern() + 4) {
-                // The transom's plate is two thick, and its face is not the keel's skin.
+            if (profile == HullProfile.TEMPEST && z < layout.secondary.stern() + 4) {
+                // The Tempest's transom plate is two thick, and its face is not the keel's skin. The Cosco's
+                // keel is read all the way to her stern, as it always was.
                 continue;
             }
             int skin = firstFromBelow(raster, 0, z);
@@ -157,12 +158,14 @@ class CoscoHullDimensionsTest {
             CoscoBlocks.Block second = raster.at(0, skin + 1, z);
             if (layout.belted(0, skin, z)) {
                 assertTrue(second == CoscoBlocks.Block.ARMOUR || second == CoscoBlocks.Block.CONDUIT
-                        || second == CoscoBlocks.Block.BREAKER, "armour behind the plate under a belt at z=" + z
-                        + ", or a conduit laid through it (a cross-tie's breaker is part of the run): " + second);
+                        || (profile == HullProfile.TEMPEST && second == CoscoBlocks.Block.BREAKER),
+                        "armour behind the plate under a belt at z=" + z + ", or a conduit laid through it"
+                                + " (on the Tempest a cross-tie's breaker is part of the run): " + second);
                 armoured++;
             } else if (layout.interiorAt(0, skin + 2, z)) {
                 assertTrue(second == CoscoBlocks.Block.SPALL_LINER || second == CoscoBlocks.Block.LIGHT_STRIP
-                        || second == CoscoBlocks.Block.CONDUIT || second == CoscoBlocks.Block.BREAKER,
+                        || second == CoscoBlocks.Block.CONDUIT
+                        || (profile == HullProfile.TEMPEST && second == CoscoBlocks.Block.BREAKER),
                         "liner straight behind the plate at z=" + z + ": " + second);
                 plain++;
             }

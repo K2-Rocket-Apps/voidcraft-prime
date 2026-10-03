@@ -8,9 +8,12 @@ package dev.voidcraft.bootstrap.scenario.cosco;
  * on every hull, though: a stairwell, a corridor and a crawlway are as wide aboard the Tempest as the
  * Cosco, and a deck is five blocks. So below the Cosco's size a few features have an absolute floor, and
  * the plan keeps as many frames in her secondary hull as the Cosco has so that the rooms that need a frame
- * of their own each get one. Every field is a floor or a count that the Cosco's own length already
- * exceeds, and {@link #NONE} is those floors lowered to nothing: a hull built with {@link #NONE} is the
- * generator exactly as it was before the Tempest, at every length.
+ * of their own each get one. The nacelle, pylon and bridge-module floors are sizes the Cosco's own length already
+ * exceeds, so they leave her unchanged; the neck overlap and the compact plan are not floors, and are what a
+ * smaller hull alone asks for. {@link #NONE} switches all of them off: a hull built with {@link #NONE} is the
+ * generator exactly as it was before the Tempest, block for block, at the lengths it was valid at (180 to 230,
+ * and 520: {@code CoscoOutputPinTest}). At a length where the old plan put two features in one cell, the
+ * reservation ledger now refuses the plan and names both.
  *
  * @param minNacelleRadius a nacelle's radius is at least this, so its stairwell has room beside its axis;
  *     0 for no floor

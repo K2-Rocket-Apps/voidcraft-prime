@@ -147,7 +147,8 @@ class CoscoPowerTest {
         long ties = g.records.stream().filter(r -> r.typeId().equals(PowerTypes.BREAKER)).count();
         assertEquals(expect.reactorCores(), generators, "her capital cores: the plants' and the warp core's forty");
         assertTrue(conduits > expect.minConduits(), "she has a grid: " + conduits + " conduits");
-        assertTrue(ties >= expect.minZones(), "a cross-tie in every zone: " + ties);
+        int zones = g.raster.hull.layout().zones().size();
+        assertTrue(ties >= zones, "a cross-tie in every pressure zone: " + ties + " ties, " + zones + " zones");
         assertEquals(1, g.view.aggregates().size(), "with her cross-ties closed as discovery places them, every"
                 + " generator, conduit and tie is one network: " + g.view.aggregates().size());
         PowerNetworkAggregates only = g.view.aggregates().values().iterator().next();

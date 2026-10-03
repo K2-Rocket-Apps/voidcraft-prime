@@ -8,6 +8,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 
@@ -153,6 +154,10 @@ public final class CoscoLayout {
     public CoscoLayout(CoscoShape shape, HullProfile profile) {
         this.shape = shape;
         this.profile = profile;
+        if (!shape.tuning().equals(profile.tuning())) {
+            throw new IllegalArgumentException("a shape drawn with " + shape.tuning() + " cannot wear " + profile
+                    + ", whose plan is drawn with " + profile.tuning());
+        }
         if (shape.length() < CoscoSpec.MIN_LENGTH) {
             throw new IllegalArgumentException("the Cosco's plan needs a hull at least " + CoscoSpec.MIN_LENGTH
                     + " long, not " + shape.length());
@@ -1088,6 +1093,17 @@ public final class CoscoLayout {
      */
     public List<String> adaptations() {
         return Collections.unmodifiableList(fit.adaptations);
+    }
+
+    /**
+     * Rooms with furniture templates that no template fits, by room kind: the rooms left bare. A room kind with
+     * no templates at all is not counted. Empty when every furnishable room has furniture.
+     */
+    final Map<String, Integer> bareRooms = new TreeMap<>();
+
+    /** @return the rooms left bare, by room kind, in kind order */
+    public Map<String, Integer> bareRooms() {
+        return Collections.unmodifiableMap(bareRooms);
     }
 
     /**

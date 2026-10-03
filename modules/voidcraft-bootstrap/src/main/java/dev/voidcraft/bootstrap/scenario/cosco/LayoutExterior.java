@@ -4,9 +4,12 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.BlockRegion;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -27,14 +30,15 @@ final class LayoutExterior {
     private final Set<BlockCell> taken = new LinkedHashSet<>();
 
     /**
-     * Every planned exterior site the pass refused, with the label it was planned under and why: the ledger
-     * behind "named, never silent". A site a caller tries several candidate cells for is refused only when
-     * every candidate is, and is recorded once.
+     * Every label a site was asked for and no cell took, with why its first candidate was refused: the attempts
+     * behind "named, never silent". A label a caller tries several candidate cells for (or asks again under, in a
+     * loop that numbers its sites as it places them) is only in {@link #refusals()} if none of its attempts
+     * placed it.
      */
-    final List<String> refusals = new ArrayList<>();
+    private final Map<String, String> attempted = new LinkedHashMap<>();
 
-    /** Above zero while a caller is probing alternate cells for one site, so a miss is not yet a refusal. */
-    private int probing;
+    /** The labels some attempt placed. */
+    private final Set<String> placed = new HashSet<>();
 
     LayoutExterior(CoscoLayout layout, LayoutFit fit) {
         this.layout = layout;
@@ -145,14 +149,30 @@ final class LayoutExterior {
                 : !free(cell) ? "the cell is taken or too near another fitting"
                 : needsRay && !clearRay(cell, out) ? "the line of fire is blocked by her own hull" : null;
         if (why != null) {
-            if (probing == 0) {
-                refusals.add(label + " at " + cell + ": " + why);
-            }
+            attempted.putIfAbsent(label, label + (cell == null ? "" : " at " + cell) + ": " + why);
             return false;
         }
+        placed.add(label);
         taken.add(cell);
         fit.reserve(kind, label, cell, out, null, "exterior");
         return true;
+    }
+
+    /**
+     * The sites that were asked for and placed nowhere: each label with why its first candidate was refused, in
+     * the order they were first attempted. A site tried at several cells, or numbered by a loop that tries the
+     * next candidate under the same label, is here only if every try failed.
+     *
+     * @return the refusals
+     */
+    List<String> refusals() {
+        List<String> out = new ArrayList<>();
+        attempted.forEach((label, why) -> {
+            if (!placed.contains(label)) {
+                out.add(why);
+            }
+        });
+        return out;
     }
 
     /**
@@ -757,11 +777,19 @@ final class LayoutExterior {
         int mid = (int) Math.round(s.cy());
         for (int side : new int[] {1, -1}) {
             int k = 0;
-            for (int degrees = 26; degrees <= 44 && k < 16; degrees += 3) {
+            // A smaller saucer's forward shoulders are taken by the bow thrusters out to the Cosco's 44 degrees, so a
+            // compact plan carries on round the rim to find the room.
+            boolean compact = layout.shape().tuning().compactPlan();
+            int furthest = compact ? 70 : 44;
+            // The Cosco's plan stops at sixteen a side and finds eleven; a compact plan asks for the eleven.
+            int most = compact ? 11 : 16;
+            for (int degrees = 26; degrees <= furthest && k < most; degrees += 3) {
                 double bearing = side * Math.toRadians(degrees);
                 int x = (int) Math.floor(s.cx() + r * Math.sin(bearing));
-                for (int y : new int[] {mid - 3, mid, mid + 3}) {
-                    if (k < 16 && engineSite(CoscoLayout.ReservationKind.RETRO_ENGINE,
+                for (int y : layout.shape().tuning().compactPlan()
+                        ? new int[] {mid - 3, mid, mid + 3, mid - 6, mid + 6, mid - 8, mid + 8}
+                        : new int[] {mid - 3, mid, mid + 3}) {
+                    if (k < most && engineSite(CoscoLayout.ReservationKind.RETRO_ENGINE,
                             (side > 0 ? "Port" : "Starboard") + " shoulder retro engine " + (k + 1),
                             side > 0 ? "port shoulder retro" : "starboard shoulder retro",
                             new BlockCell(x, y, (int) Math.floor(s.cz() + r) + 4), BlockFacing.SOUTH, 90)) {
@@ -860,19 +888,17 @@ final class LayoutExterior {
                     outermost(new BlockCell((int) Math.floor(c.cx()), (int) Math.ceil(c.cy() + c.radius()) + 3,
                             (int) Math.round(c.capStartZ()) - 10), BlockFacing.UP, 20), BlockFacing.UP, false);
         }
-        site(CoscoLayout.ReservationKind.SENSOR, "Aft sensor array", outermost(new BlockCell(0,
-                (int) Math.floor(shape.impulseDeck().roofY()) - 2, (int) Math.floor(s.cz() - s.radius()) - 4),
-                BlockFacing.NORTH, 20), BlockFacing.NORTH, false);
+        firstSite(CoscoLayout.ReservationKind.SENSOR, "Aft sensor array", BlockFacing.NORTH, 20,
+                aftStarts(new BlockCell(0, (int) Math.floor(shape.impulseDeck().roofY()) - 2,
+                        (int) Math.floor(s.cz() - s.radius()) - 4), 0, 4, -4, 8, -8));
         site(CoscoLayout.ReservationKind.HULL_CAMERA, "Battle bridge camera", outermost(new BlockCell(0,
                 (int) Math.round(hull.dishY() + hull.dishRadius() + 3), (int) Math.ceil(hull.bowZ()) + 4),
                 BlockFacing.SOUTH, 20), BlockFacing.SOUTH, false);
         // A camera looking out of every face, for the viewscreen's one-click views (ADR-0078).
         int mid = (int) Math.round(s.cy());
-        firstSite(CoscoLayout.ReservationKind.HULL_CAMERA, "Aft camera", BlockFacing.NORTH, 20,
-                new BlockCell(-6, (int) Math.floor(shape.impulseDeck().roofY()) - 2,
-                        (int) Math.floor(s.cz() - s.radius()) - 4),
-                new BlockCell(5, (int) Math.floor(shape.impulseDeck().roofY()) - 2,
-                        (int) Math.floor(s.cz() - s.radius()) - 4));
+        BlockCell[] aftCameraStarts = aftStarts(new BlockCell(-6, (int) Math.floor(shape.impulseDeck().roofY()) - 2,
+                (int) Math.floor(s.cz() - s.radius()) - 4), -6, 5, -10, 9, -14, 13);
+        firstSite(CoscoLayout.ReservationKind.HULL_CAMERA, "Aft camera", BlockFacing.NORTH, 20, aftCameraStarts);
         firstSite(CoscoLayout.ReservationKind.HULL_CAMERA, "Ventral camera", BlockFacing.DOWN, 200,
                 new BlockCell(cx, 1, cz - 20), new BlockCell(cx + 6, 1, cz - 20), new BlockCell(cx, 1, cz - 30));
         firstSite(CoscoLayout.ReservationKind.HULL_CAMERA, "Dorsal camera", BlockFacing.UP, 200,
@@ -884,6 +910,29 @@ final class LayoutExterior {
         firstSite(CoscoLayout.ReservationKind.HULL_CAMERA, "Starboard camera", BlockFacing.WEST, 60,
                 new BlockCell((int) Math.floor(s.cx() - s.radius()) - 5, mid + 5, cz),
                 new BlockCell((int) Math.floor(s.cx() - s.radius()) - 5, mid - 5, cz));
+    }
+
+    /**
+     * Where a fitting that looks astern may stand. The Cosco's is the saucer's trailing rim, one start (the
+     * given one) and its mirror: {@code xs} beyond the first are only for a compact plan. A compact plan's name
+     * runs across that rim (see {@link #planDecals}) and the decal keeps fittings off it, so an aft sensor or
+     * camera would be refused there and the Tempest would have nothing looking astern. Her candidates are then
+     * the secondary hull's transom, above the engines, at the given offsets.
+     */
+    private BlockCell[] aftStarts(BlockCell saucerStart, int... xs) {
+        List<BlockCell> starts = new ArrayList<>();
+        starts.add(saucerStart);
+        if (layout.shape().tuning().compactPlan()) {
+            CoscoShape.Ellipsoid hull = layout.shape().secondary();
+            int stern = (int) Math.floor(hull.sternZ()) - 4;
+            for (double rise : new double[] {0.55, 0.35, 0.7}) {
+                int y = (int) Math.floor(hull.cy() + rise * hull.ry());
+                for (int x : xs) {
+                    starts.add(new BlockCell(x, y, stern));
+                }
+            }
+        }
+        return starts.toArray(new BlockCell[0]);
     }
 
     /**
@@ -928,34 +977,24 @@ final class LayoutExterior {
     /** {@link #firstSite}, for a mount that must see clear along its facing: a weapon or an emitter. */
     private boolean firstClearSite(CoscoLayout.ReservationKind kind, String label, BlockFacing out, int limit,
             BlockCell... starts) {
-        probing++;
-        try {
-            for (BlockCell start : starts) {
-                if (site(kind, label, outermost(start, out, limit), out, true)) {
-                    return true;
-                }
+        for (BlockCell start : starts) {
+            if (site(kind, label, outermost(start, out, limit), out, true)) {
+                return true;
             }
-        } finally {
-            probing--;
         }
-        refusals.add(label + ": none of " + starts.length + " candidate cells would take it");
+        attempted.put(label, label + ": none of " + starts.length + " candidate cells would take it");
         return false;
     }
 
     /** The first of several candidate starts that yields a free skin cell facing {@code out}. */
     private boolean firstSite(CoscoLayout.ReservationKind kind, String label, BlockFacing out, int limit,
             BlockCell... starts) {
-        probing++;
-        try {
-            for (BlockCell start : starts) {
-                if (site(kind, label, outermost(start, out, limit), out, false)) {
-                    return true;
-                }
+        for (BlockCell start : starts) {
+            if (site(kind, label, outermost(start, out, limit), out, false)) {
+                return true;
             }
-        } finally {
-            probing--;
         }
-        refusals.add(label + ": none of " + starts.length + " candidate cells would take it");
+        attempted.put(label, label + ": none of " + starts.length + " candidate cells would take it");
         return false;
     }
 
@@ -1408,6 +1447,8 @@ final class LayoutExterior {
             }
         }
         if (airlockTop == Integer.MIN_VALUE) {
+            layout.notes.add("the secondary hull's flanks carry no lettering: she has no secondary hull airlock to"
+                    + " set it above");
             return;
         }
         int zc = (int) Math.round(hull.cz() + 0.05 * hull.rz());

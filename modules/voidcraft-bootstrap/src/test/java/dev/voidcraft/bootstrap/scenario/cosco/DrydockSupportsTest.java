@@ -51,13 +51,24 @@ class DrydockSupportsTest {
                 + " m inside the base, against " + 0.04 * profile.length() + " m at least");
     }
 
+    /**
+     * Where each hull's six pylons stand: two under the saucer and four down the keel. The Cosco's are what they
+     * were before the Tempest; the Tempest's are what ADR-0102 D9 records (a wider base of fourteen was tried and
+     * taken out).
+     */
     @ParameterizedTest(name = "{0}")
-    @EnumSource(value = HullProfile.class, names = "COSCO")
-    void theCoscosColumnsAreWhatTheyWere(HullProfile profile) {
+    @EnumSource(HullProfile.class)
+    void theColumnsAreWhatTheyAre(HullProfile profile) {
         List<BlockCell> tops = new CoscoHull(profile).supportColumns().stream()
                 .map(CoscoHull.SupportColumn::top).toList();
-        assertEquals(List.of(new BlockCell(36, 108, 157), new BlockCell(-37, 108, 157), new BlockCell(-6, 3, 22),
-                new BlockCell(5, 3, 22), new BlockCell(-6, 2, 106), new BlockCell(5, 2, 106)), tops);
+        List<BlockCell> expected = switch (profile) {
+            case COSCO -> List.of(new BlockCell(36, 108, 157), new BlockCell(-37, 108, 157),
+                    new BlockCell(-6, 3, 22), new BlockCell(5, 3, 22), new BlockCell(-6, 2, 106),
+                    new BlockCell(5, 2, 106));
+            case TEMPEST -> List.of(new BlockCell(17, 47, 76), new BlockCell(-19, 47, 76), new BlockCell(-6, 2, 11),
+                    new BlockCell(5, 2, 11), new BlockCell(-6, 2, 52), new BlockCell(5, 2, 52));
+        };
+        assertEquals(expected, tops, profile + " columns");
     }
 
     /** The distance from a point to the nearest edge of the convex hull of a set of points, negative outside. */

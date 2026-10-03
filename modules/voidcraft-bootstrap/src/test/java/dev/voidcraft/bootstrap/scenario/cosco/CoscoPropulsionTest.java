@@ -120,6 +120,9 @@ class CoscoPropulsionTest {
         }
     }
 
+    /** The largest acceleration, in metres per second squared, the bisections search up to. */
+    private static final double CEILING = 40.0;
+
     private static final java.util.Map<HullProfile, Ship> SHIPS = new java.util.EnumMap<>(HullProfile.class);
 
     private static synchronized Ship ship(HullProfile profile) {
@@ -140,10 +143,12 @@ class CoscoPropulsionTest {
     void sheAcceleratesForeAftAndToEitherSideWhileHovering(HullProfile profile) {
         Ship s = ship(profile);
         ModelVector weight = new ModelVector(0, s.mass * G, 0);
-        double fore = s.largest(a -> s.translates(weight, new ModelVector(0, 0, s.mass * a)), 10.0);
-        double aft = s.largest(a -> s.translates(weight, new ModelVector(0, 0, -s.mass * a)), 10.0);
-        double port = s.largest(a -> s.translates(weight, new ModelVector(s.mass * a, 0, 0)), 10.0);
-        double starboard = s.largest(a -> s.translates(weight, new ModelVector(-s.mass * a, 0, 0)), 10.0);
+        // The search ceiling is above what either hull delivers, so the figure printed is the allocator's, not the
+        // ceiling (the Tempest's fore acceleration was once read as exactly 10.0, the old ceiling).
+        double fore = s.largest(a -> s.translates(weight, new ModelVector(0, 0, s.mass * a)), CEILING);
+        double aft = s.largest(a -> s.translates(weight, new ModelVector(0, 0, -s.mass * a)), CEILING);
+        double port = s.largest(a -> s.translates(weight, new ModelVector(s.mass * a, 0, 0)), CEILING);
+        double starboard = s.largest(a -> s.translates(weight, new ModelVector(-s.mass * a, 0, 0)), CEILING);
         String got = "fore " + fore + ", aft " + aft + ", port " + port + ", starboard " + starboard + " m/s^2";
         System.out.println(profile + " FLIGHT " + got);
         assertTrue(fore >= 1.0 && aft >= 1.0, got);
@@ -154,7 +159,7 @@ class CoscoPropulsionTest {
     @EnumSource(HullProfile.class)
     void herDorsalEnginesPushHerDownOnThrustAlone(HullProfile profile) {
         Ship s = ship(profile);
-        double down = s.largest(a -> s.translates(ModelVector.ZERO, new ModelVector(0, -s.mass * a, 0)), 10.0);
+        double down = s.largest(a -> s.translates(ModelVector.ZERO, new ModelVector(0, -s.mass * a, 0)), CEILING);
         System.out.println(profile + " FLIGHT down " + down + " m/s^2");
         assertTrue(down >= 0.5, "down " + down + " m/s^2 without gravity's help");
     }

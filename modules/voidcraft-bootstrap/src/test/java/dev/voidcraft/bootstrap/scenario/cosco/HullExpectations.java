@@ -2,6 +2,7 @@ package dev.voidcraft.bootstrap.scenario.cosco;
 
 import dev.voidcraft.model.space.BlockFacing;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -44,6 +45,9 @@ import java.util.Set;
  * @param registryOnStern whether her registry is painted on her stern beside the airlock
  * @param minPlainKeel plain stretches of her keel, where no belt runs
  * @param minArmouredKeel belted stretches of her keel
+ * @param refusedSites exterior sites the plan asked for and no candidate cell took, by label: the Cosco's
+ *     dorsal sensor array, and the Tempest's third stern phaser array
+ * @param bareRooms rooms whose kind has furniture templates and no template fits, by room kind
  */
 record HullExpectations(long blocksLow, long blocksHigh, int minDecks, int tubes, int minShieldEmitters,
         int minZones, int minWeaponMounts, int reactorCores, int minConduits, int minDoors, int minLiftEngines,
@@ -51,7 +55,8 @@ record HullExpectations(long blocksLow, long blocksHigh, int minDecks, int tubes
         int minWalkableCells, int mainScreenWidth, int mainScreenHeight, int battleScreenWidth,
         int battleScreenHeight, Set<String> omissions, Set<String> unplacedRooms, Set<String> adaptations,
         Set<String> unpoweredLeaves, Set<Integer> liftlessDecks,
-        boolean registryOnStern, int minPlainKeel, int minArmouredKeel) {
+        boolean registryOnStern, int minPlainKeel, int minArmouredKeel, Set<String> refusedSites,
+        Map<String, Integer> bareRooms) {
 
     /** Two forward and two aft: the Cosco's beams and her tractor emitters. */
     private static final List<BlockFacing> FOUR = List.of(BlockFacing.SOUTH, BlockFacing.SOUTH, BlockFacing.NORTH,
@@ -59,7 +64,12 @@ record HullExpectations(long blocksLow, long blocksHigh, int minDecks, int tubes
 
     private static final HullExpectations COSCO = new HullExpectations(CoscoSpec.BLOCKS_LOW, CoscoSpec.BLOCKS_HIGH,
             20, 14, 30, 20, 90, 80, 5_000, 2_000, 500, 2, 7, FOUR, FOUR, 100_000, 16, 8, 12, 4, Set.of(),
-            Set.of("Shield Generator Room 5 [SECONDARY@32@z1i1c3]"), Set.of(), Set.of(), Set.of(), true, 50, 20);
+            Set.of("Shield Generator Room 5 [SECONDARY@32@z1i1c3]"), Set.of(), Set.of(), Set.of(), true, 50, 20,
+            Set.of("Dorsal sensor array"),
+            Map.ofEntries(Map.entry("CREW_QUARTERS", 4), Map.entry("DAMAGE_CONTROL", 8), Map.entry("ENGINE_ROOM", 20),
+                    Map.entry("GYMNASIUM", 14), Map.entry("KEEL_ENGINE_ROOM", 6), Map.entry("LOUNGE", 1),
+                    Map.entry("OFFICE", 2), Map.entry("OFFICER_QUARTERS", 6), Map.entry("SCIENCE_LAB", 15),
+                    Map.entry("SPARE_PARTS", 21), Map.entry("STORAGE", 6), Map.entry("TRANSPORTER_ROOM", 4)));
 
     /** The Tempest's: blocks inside the owner's 200,000-250,000 window, the rest measured. */
     private static final HullExpectations TEMPEST = new HullExpectations(200_000L, 250_000L, 12, 14, 24, 15, 60, 80,
@@ -70,6 +80,8 @@ record HullExpectations(long blocksLow, long blocksHigh, int minDecks, int tubes
                             + " stairs reach them",
                     "secondary hull frame 5 has no stairwell: the battle bridge stands in its place, and the other"
                             + " frames' stairs serve every deck",
+                    "zone 22 (secondary hull frame 3) has no bus B gravity generator: no clear floor cell against a"
+                            + " wall within its rooms",
                     "the registry is not painted on the stern: her nacelles stand behind the rim on either side of"
                             + " the airlock, and the rim above it carries her name"),
             Set.of(),
@@ -87,7 +99,13 @@ record HullExpectations(long blocksLow, long blocksHigh, int minDecks, int tubes
                             + " the secondary hull",
                     "Escape Pod Bay moved from SECONDARY z3i2c2 to z3i1c0: frame 4 has no room 2",
                     "Escape Pod Bay moved from SECONDARY z3i2c3 to z3i1c1: frame 4 has no room 2"),
-            Set.of("atmosphere/door at cell(0, 29, -29)"), Set.of(), false, 15, 8);
+            Set.of("atmosphere/door at cell(0, 29, -29)"), Set.of(), false, 15, 8,
+            Set.of("Stern phaser array 3a"),
+            Map.ofEntries(Map.entry("BRIEFING", 3), Map.entry("CARGO_HOLD", 1), Map.entry("CREW_QUARTERS", 13),
+                    Map.entry("DAMAGE_CONTROL", 1), Map.entry("ENGINE_ROOM", 4), Map.entry("KEEL_ENGINE_ROOM", 2),
+                    Map.entry("LOUNGE", 2), Map.entry("MESS_HALL", 1), Map.entry("OFFICE", 2),
+                    Map.entry("OFFICER_QUARTERS", 8), Map.entry("SHIELD_GENERATOR", 1), Map.entry("SPARE_PARTS", 2),
+                    Map.entry("STORAGE", 1), Map.entry("TRANSPORTER_ROOM", 1)));
 
     static HullExpectations of(HullProfile profile) {
         return switch (profile) {
