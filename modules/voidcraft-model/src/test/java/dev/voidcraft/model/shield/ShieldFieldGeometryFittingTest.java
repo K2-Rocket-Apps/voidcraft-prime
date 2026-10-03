@@ -170,4 +170,48 @@ class ShieldFieldGeometryFittingTest {
         }
         assertEquals(ShieldRegion.values().length, seen.size());
     }
+
+    @Test
+    void distanceFromBoxIsZeroInsideAndTheStraightLineDistanceOutside() {
+        ShieldFieldGeometry box = ShieldFieldGeometry.fittedTo(
+                BlockRegion.between(new BlockCell(0, 0, 0), new BlockCell(265, 155, 522)),
+                ShieldFieldGeometry.standard());
+
+        assertEquals(0.0, box.distanceFromBox(box.origin()), 0.0, "the middle of the box");
+        assertEquals(0.0,
+                box.distanceFromBox(new ModelPoint(box.origin().x(), box.origin().y(),
+                        box.origin().z() + box.halfExtents().z())),
+                0.0, "on its surface");
+        assertEquals(100.0,
+                box.distanceFromBox(new ModelPoint(box.origin().x(), box.origin().y(),
+                        box.origin().z() + box.halfExtents().z() + 100.0)),
+                1.0e-9, "straight off her bow");
+        assertEquals(5.0,
+                box.distanceFromBox(new ModelPoint(box.origin().x() + box.halfExtents().x() + 3.0,
+                        box.origin().y() + box.halfExtents().y() + 4.0, box.origin().z())),
+                1.0e-9, "off an edge, the diagonal");
+    }
+
+    /** Every axis is a box on both sides of its middle: behind, below and beside her are as far as ahead is. */
+    @Test
+    void distanceFromBoxIsTheSameOnTheNegativeSideOfEveryAxis() {
+        ShieldFieldGeometry box = ShieldFieldGeometry.fittedTo(
+                BlockRegion.between(new BlockCell(0, 0, 0), new BlockCell(265, 155, 522)),
+                ShieldFieldGeometry.standard());
+        ModelPoint middle = box.origin();
+        double hx = box.halfExtents().x();
+        double hy = box.halfExtents().y();
+        double hz = box.halfExtents().z();
+
+        assertEquals(100.0, box.distanceFromBox(new ModelPoint(middle.x() - hx - 100.0, middle.y(), middle.z())),
+                1.0e-9, "off her port side");
+        assertEquals(100.0, box.distanceFromBox(new ModelPoint(middle.x(), middle.y() - hy - 100.0, middle.z())),
+                1.0e-9, "below her keel");
+        assertEquals(100.0, box.distanceFromBox(new ModelPoint(middle.x(), middle.y(), middle.z() - hz - 100.0)),
+                1.0e-9, "astern of her");
+        assertEquals(5.0, box.distanceFromBox(new ModelPoint(middle.x() - hx - 3.0, middle.y() - hy - 4.0,
+                middle.z())), 1.0e-9, "off the far lower edge, the diagonal");
+        assertEquals(0.0, box.distanceFromBox(new ModelPoint(middle.x() - hx, middle.y() - hy, middle.z() - hz)),
+                0.0, "a far lower corner is on her surface");
+    }
 }

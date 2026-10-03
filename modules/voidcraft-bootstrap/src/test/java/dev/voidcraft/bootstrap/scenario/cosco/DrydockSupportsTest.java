@@ -57,7 +57,7 @@ class DrydockSupportsTest {
 
     /**
      * Where each hull's six pylons stand: two under the saucer and four down the keel. The Cosco's are what they
-     * were before the Tempest; the Tempest's are what ADR-0102 D9 records (a wider base of fourteen was tried and
+     * were before the Tempest; the Tempest's are what ADR-0106 D9 records (a wider base of fourteen was tried and
      * taken out).
      */
     @ParameterizedTest(name = "{0}")

@@ -417,12 +417,13 @@ drive_boot_three() {
 
     # The staged-convergence restart. A second round on the same bearing flies through the breach
     # the first one opened and meets the blast door, which opens Deck 6 port to the vented starboard
-    # room. The server is stopped on the first tick the hit is visible, while port is still
-    # venting through the door, so the next boot has to finish a cascade it did not start.
-    echo "voidcraftdev inspect shield ${target}"
-    sleep 2
-    local known_hit
-    known_hit="$(grep -oE 'lastHit=ShieldHitResult.*sourceTick=TickStamp\[tick=[0-9]+\]' "${current_log}" | tail -1 | grep -oE 'tick=[0-9]+\]$' || true)"
+    # room. The server is stopped on the first poll that sees the round's damage commit (the breach
+    # count rising), while port is still venting through the door, so the next boot has to finish a
+    # cascade it did not start. The hit is read from the hull, not from the shield: a reload does not
+    # bring the fixture's shield back, so the second round meets a bare hull and records no shield hit.
+    local known_cells
+    known_cells="$(grep -oE '[0-9]+ durable breach cells' "${current_log}" | tail -1 | grep -oE '^[0-9]+' || true)"
+    known_cells="${known_cells:-0}"
     marker SECOND
     local applied_before
     applied_before="$(count_lines 'voidcraftdev station command: voidcraft:launcher.request_launch .* was APPLIED')"
@@ -430,13 +431,13 @@ drive_boot_three() {
     wait_for_new_line 'voidcraftdev station command: voidcraft:launcher.request_launch .* was APPLIED' \
         "${applied_before}" 10 || true
     local polls=0
-    while [ "${polls}" -lt 60 ]; do
-        echo "voidcraftdev inspect shield ${target}"
-        sleep 0.25
+    while [ "${polls}" -lt 120 ]; do
+        echo "voidcraftdev inspect atmosphere ${target}"
+        sleep 0.2
         polls=$((polls + 1))
         local newest
-        newest="$(grep -oE 'lastHit=ShieldHitResult.*sourceTick=TickStamp\[tick=[0-9]+\]' "${current_log}" | tail -1 | grep -oE 'tick=[0-9]+\]$' || true)"
-        if [ -n "${newest}" ] && [ "${newest}" != "${known_hit}" ]; then
+        newest="$(grep -oE '[0-9]+ durable breach cells' "${current_log}" | tail -1 | grep -oE '^[0-9]+' || true)"
+        if [ -n "${newest}" ] && [ "${newest}" -gt "${known_cells}" ]; then
             break
         fi
     done

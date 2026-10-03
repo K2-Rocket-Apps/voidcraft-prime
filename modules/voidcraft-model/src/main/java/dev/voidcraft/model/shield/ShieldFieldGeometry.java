@@ -165,6 +165,25 @@ public record ShieldFieldGeometry(
     }
 
     /**
+     * How far a ship-local point is from the field box, in metres: zero anywhere inside it or on its
+     * surface, otherwise the straight-line distance to the nearest point of the box.
+     *
+     * <p>The measure a viewer's interest in a ship's field is taken in. A hull's own length is the
+     * wrong ruler for it: a crew member standing at one end of a 523 m hull is 380 m from an impact
+     * on her far end and is plainly inside her field.
+     *
+     * @param point a point in the same model space as {@link #origin}
+     * @return the distance to the box, never negative
+     */
+    public double distanceFromBox(ModelPoint point) {
+        Objects.requireNonNull(point, "point");
+        double dx = Math.max(0.0, Math.abs(point.x() - origin.x()) - halfExtents.x());
+        double dy = Math.max(0.0, Math.abs(point.y() - origin.y()) - halfExtents.y());
+        double dz = Math.max(0.0, Math.abs(point.z() - origin.z()) - halfExtents.z());
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /**
      * The surface band in normalised coordinates on the tightest axis. Classification occupancy
      * does not use this; it compares metres per axis. Kept so a diagnostic can print the tightest
      * normalised band.

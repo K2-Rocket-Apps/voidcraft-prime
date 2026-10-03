@@ -69,10 +69,10 @@ reaches it through `ScenarioShipFactory`, and Valkyrien Skies' public `ServerShi
 - **When.** `ScenarioBuild.streamedShip` holds her from the tick she is assembled.
 - **Until.** `CoscoSandbox`'s last build step, `cosco-let-go`, lets her go once she is whole, her topology has
   settled, her doors are set and her buses split. Her weight then stands over the pylons raised for it. The step
-  then waits for her to come to rest (Issue #337, ADR-0102 D9): she must be seen to move, then stay under 1 cm/s
+  then waits for her to come to rest (Issue #337, ADR-0106 D9): she must be seen to move, then stay under 1 cm/s
   and 0.0005 rad/s for three seconds, bounded at sixty seconds (it was ninety until `bed68e9`), after which the run
   goes on and says so. **A hull the drydock clamps hold (the Tempest) is not let go here at all** (Issue #340,
-  ADR-0102 D9 as amended): she stays held, level, where her build left her, until the first thrust is published for
+  ADR-0106 D9 as amended): she stays held, level, where her build left her, until the first thrust is published for
   her, and her pylons stop short of her plating. The Cosco is let go as before.
 - **If the run stops first.** The run's resources let her go as it ends.
 

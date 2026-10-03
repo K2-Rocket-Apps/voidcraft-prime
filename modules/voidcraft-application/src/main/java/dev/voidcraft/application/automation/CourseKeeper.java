@@ -25,6 +25,7 @@ import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationAccessMode;
 import dev.voidcraft.model.station.StationCommandKind;
 import dev.voidcraft.model.station.StationCommandKinds;
+import dev.voidcraft.model.station.StationDescriptor;
 import dev.voidcraft.model.station.StationId;
 import dev.voidcraft.model.station.StationResult;
 import dev.voidcraft.model.station.StationRoles;
@@ -57,7 +58,8 @@ import java.util.OptionalLong;
  * <p>The keeper's seat sits under an actor of its own, one per ship, so a pilot who logs out does not
  * take the course with them; it waives nothing else a seat is checked for. It yields to the crew
  * ({@link LeaseYield}): a crew member who takes the Helm's controls — or ENGAGE ALL's own seat — is
- * handed the lease, and with it the course, which flies on under them until they change it. It stands
+ * handed the lease, and with it the course, which flies on under them until they change it. At another of her Helm
+ * consoles the course ends instead, since a lease cannot move between consoles (ADR-0100). It stands
  * down when the autopilot lets go (arrived and switched off, All Stop, the ship unloading) or its lease
  * ends any other way.
  *
@@ -228,15 +230,22 @@ public final class CourseKeeper implements CourseKeeping, LeaseYield {
         }
     }
 
+    /**
+     * A crew seat takes a Helm console of the ship whose course is kept — the console the keeper holds, or any other
+     * of her Helm consoles (ADR-0100). A lease cannot move between consoles, so at another one the course ends with
+     * the keeper's seat; the crew member's own lease, taken straight after, is then the one the flight token binds to.
+     */
     @Override
     public boolean yieldStation(StationId station, SessionKey claimant, Claim claim, TickStamp tick) {
         Objects.requireNonNull(station, "station");
         Objects.requireNonNull(claimant, "claimant");
+        Optional<StationDescriptor> claimed = ports.gateway().descriptor(station);
         for (Kept course : List.copyOf(kept.values())) {
             if (course.seat.equals(claimant)) {
                 return false;
             }
-            if (!course.station.equals(station)) {
+            if (claimed.isEmpty() || !claimed.orElseThrow().role().equals(StationRoles.HELM)
+                    || !claimed.orElseThrow().ship().equals(course.ship.ship())) {
                 continue;
             }
             // The crew outranks the keeper: the lease, and the course with it, go to whoever took the
@@ -247,7 +256,10 @@ public final class CourseKeeper implements CourseKeeping, LeaseYield {
                 ports.gateway().release(course.seat, tick);
             }
             ports.gateway().closeSession(course.seat, tick);
-            remember(course.ship.ship(), "handed back to the crew at tick " + tick.tick());
+            remember(course.ship.ship(), course.station.equals(station)
+                    ? "handed back to the crew at tick " + tick.tick()
+                    : "released to the crew at another Helm console at tick " + tick.tick()
+                            + ": a course cannot move between consoles");
             if (handed && course.target.isPresent()) {
                 // The course flew on the keeper's seat's picture, and that seat has closed: an APPROACH or
                 // FOLLOW handed back would read TARGET_LOST and hold. It is flown on the crew's own seat instead,
@@ -256,6 +268,17 @@ public final class CourseKeeper implements CourseKeeping, LeaseYield {
                         new Returned(course.ship, claimant, course.order, course.target.orElseThrow(), tick.tick()));
             }
             return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean ownsSession(SessionKey session) {
+        Objects.requireNonNull(session, "session");
+        for (Kept course : kept.values()) {
+            if (course.seat.equals(session)) {
+                return true;
+            }
         }
         return false;
     }

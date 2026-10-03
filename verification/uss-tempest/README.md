@@ -1,7 +1,7 @@
 # USS Tempest tour — real-client capture harness
 
-This is the filmed, live check of the USS Tempest ([Issue #337](https://github.com/CrazyMan28/voidcraft-prime/issues/337),
-[`docs/uss-tempest.md`](../../docs/uss-tempest.md), [ADR-0102](../../docs/decisions/0102-capital-hull-profiles-and-the-uss-tempest.md))
+This is the filmed, live check of the USS Tempest ([Issue #337](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/337),
+[`docs/uss-tempest.md`](../../docs/uss-tempest.md), [ADR-0106](../../docs/decisions/0106-capital-hull-profiles-and-the-uss-tempest.md))
 in `/voidcraftdev scenario sandbox ship tempest`. It is [`../uss-cosco/`](../uss-cosco/README.md) with the
 Tempest's name, size and places, and it has the same shape and the same limits.
 
@@ -42,7 +42,7 @@ It acts as a player would, and films what it does:
    and presses Launch.
 2. **The build.** It watches from off her port side as she streams in and times Launch to the briefing.
 3. **The hold.** The Tempest is not let go after her build: her drydock clamps keep her held, level, where
-   the build left her, until the first thrust is published for her (Issue #340, ADR-0102 D9 as amended). So
+   the build left her, until the first thrust is published for her (Issue #340, ADR-0106 D9 as amended). So
    the briefing's places stay true for as long as the tour needs them, and this harness no longer carries
    them along with a creeping hull. From the briefing to the first maneuver it asks the server for her pose
    (`inspect flight`) every five seconds and logs how far this client draws her from where the briefing put
@@ -154,5 +154,5 @@ same VM, which took the build to 100 s where the previous run took 52 s.
 
 The previous run (50 of 50, before Issue #340) is in the history of this file. Earlier passes of this harness failed or
 were reverted, and said why: the first read stale coordinates, and an earlier attempt at a wider drydock base left her
-stuck on her pylons with several axes dead and was taken out again. `docs/uss-tempest.md` ("Her rest pose") and ADR-0102
+stuck on her pylons with several axes dead and was taken out again. `docs/uss-tempest.md` ("Her rest pose") and ADR-0106
 D9 record what was tried and what holds her now.

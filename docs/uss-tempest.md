@@ -1,14 +1,14 @@
 # The USS Tempest
 
-The USS Tempest (NCC-1803, [Issue #337](https://github.com/CrazyMan28/voidcraft-prime/issues/337), under
-[#269](https://github.com/CrazyMan28/voidcraft-prime/issues/269)) is the [USS Cosco](uss-cosco.md)'s smaller
+The USS Tempest (NCC-1803, [Issue #337](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/337), under
+[#269](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/269)) is the [USS Cosco](uss-cosco.md)'s smaller
 sister: the same saucer, neck, secondary hull and two nacelles on pylons, the same kinds of capital-class systems
 and weapons, at about a fifth of the blocks. The Cosco takes about three minutes and 6 GB of heap to set up
 (ADR-0069, ADR-0097); the public-alpha roadmap (#311, #335) recommends keeping her off a first public server.
 The Tempest is the capital ship that fits there.
 
 She is the same generator at another length. `HullProfile.TEMPEST` is `CoscoHull` drawn at length 256 with a
-few human-scale floors ([ADR-0102](decisions/0102-capital-hull-profiles-and-the-uss-tempest.md)); what a smaller
+few human-scale floors ([ADR-0106](decisions/0106-capital-hull-profiles-and-the-uss-tempest.md)); what a smaller
 hull needs that the Cosco does not is gated, so that `CoscoOutputPinTest` can prove the Cosco's blocks did not
 move.
 
@@ -32,7 +32,7 @@ The Cosco's numbers are beside them.
 
 She sits inside the owner's 200,000–250,000 window with a 2.5% margin to the top. The length was chosen from
 generated counts: the shipped generator builds the Tempest at 252 (240,542 blocks), 254 (241,202), 256 (243,707),
-258 (249,765) and 260 (254,410), and refuses anything shorter than 252 (ADR-0102 D5).
+258 (249,765) and 260 (254,410), and refuses anything shorter than 252 (ADR-0106 D5).
 
 ## Decks
 
@@ -131,7 +131,7 @@ distances.
 A 256-long hull cannot keep everything a 520-long one does, and says so. Every request the plan cannot satisfy is
 *placed*, *relocated* (a named adaptation), or *named*; `HullExpectations` asserts the exact set, so one cannot
 appear or go away unseen. The first version of this claim was not true: a review found a lot that had been lost
-without a trace (see ADR-0102 D3), and what it found was placed or named.
+without a trace (see ADR-0106 D3), and what it found was placed or named.
 
 **Omissions (5):**
 - Secondary-hull frame 3 has no stairwell: main engineering fills the frame, and the stairs of the frames either side
@@ -172,7 +172,7 @@ comes to rest level, and is left alone: in six dedicated-server runs (`-Xmx6G`) 
 after the release, level to 0.07° at most, and her anchor was 3 to 4 cm from where it was first read two minutes later.
 **The Tempest is not let go.** Her drydock clamps keep her
 held, level, exactly where her build left her, until the first thrust Voidcraft publishes for her frees her
-([ADR-0102](decisions/0102-capital-hull-profiles-and-the-uss-tempest.md) D9, amended by
+([ADR-0106](decisions/0106-capital-hull-profiles-and-the-uss-tempest.md) D9, amended by
 [#340](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/340)); and her pylons stop four blocks short of her plating,
 so she stands over them and not on them. This section says why, what was measured, and what is and is not fixed.
 
@@ -180,7 +180,7 @@ so she stands over them and not on them. This section says why, what was measure
 
 Her centre of mass is as high over her keel as the Cosco's, over a base a fifth as wide. On the Cosco's arrangement of
 pylons (saucer pylons at 0.28 of the saucer's radius, keel pylons six cells either side of the centre line) she rocked
-by ±3°, or rested pitched by up to 12°, or rested level, from one run to the next. The wide base ADR-0102 D9 describes
+by ±3°, or rested pitched by up to 12°, or rested level, from one run to the next. The wide base ADR-0106 D9 describes
 (saucer pylons at 0.45, keel pylons twelve cells out, compact plans only) fixed the worst of that, and #337 reported her
 level in each run it made. Issue #340 measured it over more runs with `scripts/capital-rest-pose.sh`, which reads the
 server's own `inspect flight` every four seconds after the briefing, on #337's code (`-Xmx4G`, a dedicated server with
@@ -205,7 +205,7 @@ What that says:
   watch's limit is 10 mm/s, which she was over for seconds, after the watch had stopped looking), and then nothing:
   v = 0.000 for the rest of the window, four minutes of it in run 1 (`tempest-free-poses.txt`).
 - **The pylon is not the cause.** Two runs on pylons of stone (friction 0.6 in Valkyrien Skies' datapack, against packed
-  ice's 0.02) slid her 0.68 m and 0.67 m, 0.9°: the same as ice to the centimetre. ADR-0102 D9 recorded stone as having
+  ice's 0.02) slid her 0.68 m and 0.67 m, 0.9°: the same as ice to the centimetre. ADR-0106 D9 recorded stone as having
   not helped on the narrow base; it does not help on the wide one either.
 - **It is not CPU load.** Two runs with four busy processes beside the server (the client harnesses' integrated server
   shares four CPUs with a software renderer) slid her 0.69 m and 0.9° as well, with a setup of 62 s and 164 s.
@@ -578,7 +578,7 @@ Issue #340's runs above replace them. All of these ran on this VM, on the code b
 
 Every command, the result it gave, and what was **not** run. The build, the capital tests, the smokes, the tour and
 the fleet runs were made on `b37d925`'s code; the dedicated-server runs were made at `e8ecbdc` (the first commit with
-the wide base). The commits after those change documents, ADR-0102 and the tour harness, and one player-facing string:
+the wide base). The commits after those change documents, ADR-0106 and the tour harness, and one player-facing string:
 `40a4ce7` changes the picker card's "242,000 blocks" to "244,000" (the build is 243,707) and the same figure in
 `AGENTS.md`, ADR-0082 and `docs/quick-combat-scenarios.md`. That commit was checked by the picker's tests
 (`ScenarioShipChoiceTest`) and `checkFormat` here, and by GitHub's full CI (below), not by a second local run of the

@@ -11,8 +11,11 @@ import net.minecraft.server.level.ServerPlayer;
 /**
  * Sends committed shield impacts to the clients that may draw them.
  *
- * <p><b>The interest rule is a distance sphere in the struck ship’s dimension, and nothing
- * more.</b> There is no occlusion test, no frustum test, and no per-player tracking test: a player
+ * <p><b>The interest rule is a distance sphere in the struck ship’s dimension, plus the ship's own
+ * neighbourhood.</b> A viewer within {@link #INTEREST_RADIUS_METRES} of the field box of the ship that
+ * was struck is told too ({@link ViewerInterest}): on a capital hull the sphere alone left her own crew
+ * blind to every hit more than 192 m from where they stood. The rest holds as written: there is no
+ * occlusion test, no frustum test, and no per-player tracking test: a player
  * 190 m away behind an asteroid, inside a hull, or facing the other way is told, and an unmodified
  * client simply draws nothing for a ship it has not loaded. That is stated plainly here because
  * the alternative — claiming line of sight and implementing a sphere — is the kind of gap between
@@ -77,6 +80,27 @@ public final class ShieldImpactBroadcast {
     }
 
     /**
+     * A second way for a viewer to be interested in an impact, besides being near it: being near the
+     * struck ship's field as a whole. A ship's length is not bounded by {@link #INTEREST_RADIUS_METRES},
+     * and on a 523 m hull the crew on her bridge are further than that from a hit on her bow while being
+     * inside the field that stopped it.
+     */
+    @FunctionalInterface
+    public interface ViewerInterest {
+
+        /** A rule that adds no one. */
+        ViewerInterest NONE = (x, y, z) -> false;
+
+        /**
+         * @param viewerX the viewer's world x
+         * @param viewerY the viewer's world y
+         * @param viewerZ the viewer's world z
+         * @return true when this viewer is to be told although they are far from the impact
+         */
+        boolean interested(double viewerX, double viewerY, double viewerZ);
+    }
+
+    /**
      * Sends one impact to every player within {@link #INTEREST_RADIUS_METRES} of it in the given
      * dimension.
      *
@@ -97,6 +121,34 @@ public final class ShieldImpactBroadcast {
             double worldY,
             double worldZ,
             ShieldImpactPacket.Payload payload) {
+        return broadcast(server, dimensionNamespace, dimensionPath, worldX, worldY, worldZ, payload,
+                ViewerInterest.NONE);
+    }
+
+    /**
+     * Sends one impact to every player within {@link #INTEREST_RADIUS_METRES} of it, and to every
+     * player the interest rule adds, in the given dimension.
+     *
+     * @param server the running server
+     * @param dimensionNamespace the struck ship's dimension namespace
+     * @param dimensionPath the struck ship's dimension path
+     * @param worldX the impact's world x
+     * @param worldY the impact's world y
+     * @param worldZ the impact's world z
+     * @param payload the impact
+     * @param alsoInterestedOrNull who else is to be told, by where they stand; null adds no one
+     * @return how many players were told
+     */
+    public static int broadcast(
+            MinecraftServer server,
+            String dimensionNamespace,
+            String dimensionPath,
+            double worldX,
+            double worldY,
+            double worldZ,
+            ShieldImpactPacket.Payload payload,
+            ViewerInterest alsoInterestedOrNull) {
+        ViewerInterest alsoInterested = alsoInterestedOrNull == null ? ViewerInterest.NONE : alsoInterestedOrNull;
         if (server == null || dimensionNamespace == null || dimensionPath == null
                 || payload == null) {
             return 0;
@@ -113,7 +165,8 @@ public final class ShieldImpactBroadcast {
                 continue;
             }
             if (!withinInterest(
-                    worldX, worldY, worldZ, player.getX(), player.getY(), player.getZ())) {
+                            worldX, worldY, worldZ, player.getX(), player.getY(), player.getZ())
+                    && !alsoInterested.interested(player.getX(), player.getY(), player.getZ())) {
                 continue;
             }
             if (!ServerPlayNetworking.canSend(player, ShieldImpactPacket.CHANNEL)) {

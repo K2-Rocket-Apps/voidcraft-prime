@@ -16,7 +16,7 @@ import java.util.Objects;
  * coordinate space a caller works in: the bow is ship-local {@code +z} and port is ship-local {@code +x}, rotated to
  * the world by the frame, and the angle is the height each axis has gained.
  *
- * <p>{@link #LEVEL_TOLERANCE_DEGREES} is Issue #340's stated tolerance (ADR-0102 D9, amended): the largest pitch or
+ * <p>{@link #LEVEL_TOLERANCE_DEGREES} is Issue #340's stated tolerance (ADR-0106 D9, amended): the largest pitch or
  * roll at which a capital hull is called level on her drydock. A 259 m hull at one degree is 4.5 m higher at one end
  * than the other, which is the most a briefing's coordinates and a person walking her decks should be asked to put
  * up with.
