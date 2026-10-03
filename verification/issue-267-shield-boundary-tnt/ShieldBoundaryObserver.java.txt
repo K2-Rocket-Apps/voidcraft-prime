@@ -140,6 +140,11 @@ public final class ShieldBoundaryObserver {
         float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
         camera.moveTo(x, y, z, yaw, pitch);
         camera.setYHeadRot(yaw);
+        // A living entity's view yaw is its head yaw interpolated from the previous tick's, so a camera entity that is
+        // never ticked must have both set or it renders at a yaw between zero and the one asked for.
+        camera.yHeadRotO = yaw;
+        camera.yBodyRot = yaw;
+        camera.yBodyRotO = yaw;
         camera.xo = x;
         camera.yo = y;
         camera.zo = z;
@@ -153,6 +158,10 @@ public final class ShieldBoundaryObserver {
 
     private static void capture(Minecraft client, String name) {
         Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        var view = client.gameRenderer.getMainCamera();
+        LOGGER.info("{} VIEW at=({},{},{}) yaw={} pitch={} entity={}", TAG,
+                view.getPosition().x, view.getPosition().y, view.getPosition().z, view.getYRot(), view.getXRot(),
+                client.getCameraEntity() == camera ? "observer camera" : String.valueOf(client.getCameraEntity()));
         LOGGER.info("{} CAPTURE {} {}", TAG, name, effects(client));
     }
 

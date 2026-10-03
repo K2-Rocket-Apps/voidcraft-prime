@@ -38,6 +38,11 @@ automation, and the same class is what those issues can seat on an enemy hull.
 > taking the next hostile they bear on. It flies ORBIT, circling the target at the doctrine's standoff and
 > aspect, instead of FOLLOW.
 
+> **Amended by [ADR-0100](0100-engage-all-and-kept-courses-hold-the-ships-role.md) (2026-10-03).** Wherever this
+> record says the crew take "the console" back, it is the ship's Helm or Tactical *role*, at any of her consoles of it:
+> the key orders what the ship's state says rather than what the pressing seat's lease says, and it will not start
+> while a pilot holds the flight token at another Helm console.
+
 ## Decision D1 — ENGAGE ALL is a crew of two server seats
 
 `EngageAllAutomation` (`voidcraft-application`) seats two sessions with `StationAccessMode.SERVER` — which

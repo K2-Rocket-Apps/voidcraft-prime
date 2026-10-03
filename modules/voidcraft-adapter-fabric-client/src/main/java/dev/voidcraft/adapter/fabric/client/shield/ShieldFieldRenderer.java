@@ -67,7 +67,9 @@ import org.joml.Vector3f;
  * {@link #LOCAL_DOME_ABOVE_METRES} draws each live event as its own small dome instead, standing on her
  * skin where the shot met it: from the event's committed anchor, straight in along its face's normal to
  * the first of her blocks the client holds ({@link #hullUnder}), the same line the anchor was moved out
- * along. The walk is bounded, and it is made once for each new anchor, not every frame.
+ * along. The walk is bounded, and it is made once for each new anchor, not every frame. When the client holds
+ * none of her blocks along that line (a client far from her, whose chunks were never sent) the dome stands at the
+ * anchor itself, on her field's face, not at her middle (ADR-0101).
  *
  * <p>Runs after translucent geometry with depth writes disabled and additive blending, so the bubble
  * adds light over the hull it encloses and over other bubbles without ordering artefacts, and never
@@ -235,13 +237,14 @@ public final class ShieldFieldRenderer {
     /**
      * Where a line from an anchor, straight in along its face's inward normal, first meets one of the
      * ship's blocks the client holds: the outer face of that block. At most {@link #HULL_WALK_LIMIT}
-     * blocks and never past her far side; a line that meets nothing stops at her middle.
+     * blocks and never past her far side; a line that meets none of her blocks the client holds ends at
+     * the anchor itself.
      *
      * @param level the client level, which holds her blocks at their ship-local positions
      * @param anchor the event's committed anchor, ship-local
      * @param outward its face's outward axis
      * @param extent her block extent, ship-local
-     * @return the hull point, ship-local
+     * @return the hull point, ship-local, or the anchor when the client holds no block along the line
      */
     static ModelPoint hullUnder(ClientLevel level, ModelPoint anchor, ModelVector outward, BlockRegion extent) {
         BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
@@ -266,7 +269,11 @@ public final class ShieldFieldRenderer {
                 return new ModelPoint(x + outward.x() * back, y + outward.y() * back, z + outward.z() * back);
             }
         }
-        return new ModelPoint(middleX, middleY, middleZ);
+        // The client holds none of her blocks along that line: she is longer than the client's view of her
+        // shipyard, and the chunks this far along her may never have been sent. The dome stands where the
+        // server committed the event instead, on her field's face, rather than at her middle, which is
+        // inside her hull and shows nothing.
+        return anchor;
     }
 
     /**

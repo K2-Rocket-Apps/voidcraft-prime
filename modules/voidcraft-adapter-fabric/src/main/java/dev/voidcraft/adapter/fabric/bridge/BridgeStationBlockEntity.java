@@ -1,6 +1,5 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
-import dev.voidcraft.application.station.LeaseYield;
 import dev.voidcraft.application.station.PhysicalStationHost;
 import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.model.actor.ActorKey;
@@ -675,7 +674,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         ActorKey actor = ActorKeys.fromUuid(player.getUUID());
         // ADR-0096 D5: sitting down at a Helm or Tactical console ENGAGE ALL holds watches it; say so, and how
         // to take it back. A console it does not hold that it gave up anyway (a kept course) says it stood down.
-        boolean engaged = engageActive();
+        // Only those two roles: an Engineering console of the same ship holds nothing for ENGAGE ALL to give back.
+        boolean engaged = (role.equals(StationRoles.HELM) || role.equals(StationRoles.TACTICAL)) && engageActive();
         StationSeat seat = host.seat(gateway, actor, dimension, placement, now);
         BridgeStationDiagnostics.reportSeat(role, serverLevel, worldPosition, seat);
         if (seat.isSeated() && engaged && engageActive()) {
@@ -783,13 +783,13 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         Optional<CommandAcknowledgement> acknowledgement;
         Optional<ViewerRequest> viewerRequest = ViewerButtons.requestOf(buttonId);
         // ADR-0087: a crew member at a Helm or Tactical console ENGAGE ALL has taken over presses a control:
-        // the console is theirs again, and the automation stands down. Disengage says so by name.
-        boolean heldLease = gateway.leaseOf(session.get()).isPresent();
+        // the console is theirs again, and the automation stands down. ADR-0100: at any console of the ship's
+        // Helm or Tactical role, not only the two the automation sits at.
         boolean engageKey = role.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_ENGAGE_ALL;
-        if (!heldLease && viewerRequest.isEmpty()
-                && (role.equals(StationRoles.HELM) || role.equals(StationRoles.TACTICAL))) {
-            gateway.reclaim(session.get(), now,
-                    engageKey ? LeaseYield.Claim.DISENGAGE : LeaseYield.Claim.TOOK_CONTROLS);
+        // The key's order is the ship's state as it stands before this press can change it (ADR-0100), read here.
+        boolean engageRunning = engageKey && engageActive();
+        if (viewerRequest.isEmpty() && !engageKey) {
+            host.takeControls(gateway, session.get(), false, now);
         }
         if (viewerRequest.isPresent()) {
             // The main viewer's controls are the same ids on every console (ADR-0078 D3). The pipeline
@@ -810,15 +810,15 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             acknowledgement = handleHelmButton(
                     gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);
         } else if (engageKey) {
-            // Held the console: ENGAGE ALL on. Did not: Disengage, which the reclaim above has already
-            // done; the off order is still sent, so the seat's intent is on the record either way.
-            // ADR-0096 D1: one press fights every contact her sensors hold that is not friendly, which is
+            // ENGAGE ALL while it is off; Disengage while it runs, which takes the console first and stands it
+            // down, and whose off order is still sent so the seat's intent is on the record either way. The
+            // label (ship state) and this order (ship state) agree at every Tactical console (ADR-0100); the
+            // order used to follow this seat's lease, so a console other than the automation's could not turn it
+            // off. ADR-0096 D1: one press fights every contact her sensors hold that is not friendly, which is
             // what the owner asked the key to do; HOSTILE alone never chose the neutral the crew had locked.
-            acknowledgement = Optional.of(gateway.submit(new CommandEnvelope(session.get(),
-                    NEXT_SEQUENCE.incrementAndGet(), StationCommandKinds.WEAPON_SET_ENGAGE_ALL, handle.get(),
-                    host.station().orElseThrow(), new CommandTarget.OnShip(handle.get().ship()),
-                    new CommandPayload.EngageAllPayload(heldLease,
-                            dev.voidcraft.model.automation.EngagementRules.WEAPONS_FREE)), now));
+            acknowledgement = Optional.of(host.pressEngageAll(gateway, session.get(), handle.get(), engageRunning,
+                    dev.voidcraft.model.automation.EngagementRules.WEAPONS_FREE, NEXT_SEQUENCE.incrementAndGet(),
+                    now));
         } else if (role.equals(StationRoles.TACTICAL)) {
             acknowledgement = handleTacticalButton(
                     gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);

@@ -77,3 +77,128 @@ hazard start inside the hull's box and still bypass. `ShieldBoundaryTest` pins t
 - a close path that passes beside her box claims no face.
 
 The test is still bounded constant-time arithmetic: one slab test against the box.
+
+## Amendment (2026-10-03): an explosion's energy is its own, and it scales with its volume
+
+Decision 4 left one number to the ingress: what an explosion is worth. It was `4 × min(16, ⌈radius⌉)`:
+sixteen for a vanilla TNT, and 64 at the ball's ceiling, whatever the radius. The damage catalog prices a
+capital hull plate at 212 and capital armour at 2,368 a cell (`CapitalArmourMaterialTest`), so a TNT could not
+dent a capital hull and a custom creeper of radius 50 was the same 64 as one of radius 16. The same catalog
+already says what a TNT is worth: `minecraft:tnt` proposes a radius-four, energy-64 secondary blast when it is
+destroyed in a hull, and the ingress gave a primed TNT a quarter of that.
+
+**D6. Energy is the explosion's own and it is not capped.** `ExternalExplosionIngress.energy` is
+`REFERENCE_ENERGY (64) × (radius / REFERENCE_RADIUS (4))³`: a ball's reach grows with its volume. A TNT is
+exactly the catalog's TNT blast (`aTntSizedBlastIsTheCatalogsOwnTntBlast` holds the two together). Against the
+weapon table, a charged creeper (radius 6) is 216, about one beam shot (250); radius 16 is 4,096, one spinal
+shot (4,000); radius 32 is 32,768. The only ceiling is the largest energy one hit may carry
+(`MaterialProfile.MAX_ENERGY`, 2²⁴, reached at radius 256). No armour, weapon or shield number changed.
+
+**What the energy does is the pipeline's, unchanged.** The shield boundary of Decision 2 decides it. An origin
+outside the field crosses it and the face absorbs up to its charge, so a TNT drains 64 from the face it
+crosses and a face holding less than that collapses and passes the remainder on. An origin inside the field is
+not a shield event. A collapsed or switched-off face absorbs nothing. What reaches the hull is spent
+nearest-first against the cells' own costs, so a TNT (64) bounces off capital armour (armour class 64) and a
+radius-16 blast opens one cell of it. `ExternalExplosionIngressTest` pins each of these on a real fake-adapter
+ship.
+
+**What still bounds one explosion.** The ball is only how the plan samples the hull: the pipeline reads the
+nearest `maxScanCellsPerHit` cells of it (1,024 by default) and refuses a ball past
+`DamageConfig.RADIUS_CEILING`, so the ingress still asks for at most radius 16 and what grows with the
+explosion is its energy. One explosion is still one request per ship (Decision 4) and so one plan, which
+changes at most the tier's single-plan unit budget (96 on tier S). The energy that fills that budget is 96
+cells' worth of the block: about radius 11 against stone (12 a cell), 19 against hull plate (72) and 61 against
+capital armour (2,368). Up to there a bigger explosion cuts more, and past it the plan is marked `truncated`
+instead of being quietly smaller. Spending more of a very large
+explosion's energy is a larger plan, and that is a budget decision (ADR-0003), not this ingress's.
+
+**D7. The source engine's list is walked once.** A large explosion lists every ship cell it reached, and the
+list is Minecraft's own `ArrayList`. Removing those entries one at a time from the middle of it is a shift of
+the tail for each, so the cost of the very case this ingress scales for grew with the square of the list: a
+million listed cells did not finish in the ten seconds the test allows. The ingress now partitions it with one
+`removeIf` (which also leaves the list untouched if the ship locator throws), selects the nearest cell in one
+pass instead of sorting the list, and the Fabric bridge (`VanillaExplosionIngressBridge`) keeps Minecraft's
+entries with one merge walk, not a hash set of every cell.
+`aHugeAffectedListIsPartitionedInOnePassAndKeepsTheWorldEntriesInOrder` fails by timeout on the old loop.
+
+**D8. The bridge says what it did.** An explosion that reached a ship logs one line on
+`voidcraft/explosion-ingress` (`DEBUG`, or `INFO` with `-Dvoidcraft.bridgeDiagnostics=true`): its origin and
+radius, the hull cells taken from the engine, the ships submitted and refused, and the energy each carried.
+`scripts/explosion-ingress-smoke.sh` reads it. The line also says how long the ingress took: 16 ms for a
+103,627-cell list at radius 64, where the vanilla engine's own work on the same blast held the server 8 s behind.
+
+**D9. The impact is the nearest listed cell that holds a block.** The source engine's list is not a list of
+blocks: it is every cell a ray crossed with strength left, and the air a ray crosses is in it, so a ship's list
+is mostly the empty cells of her claim. The ingress took the nearest *listed* cell as the impact, and whenever
+the explosion's origin lay inside the ship's claim that was the origin's own empty cell. The segment the
+shield boundary tests (Decision 2) was then a few centimetres long and never reached the field, so an
+explosion just outside a shielded hull bypassed the shield. A live run found it: a TNT 2.5 m over a shielded
+cascade hull listed 991 cells for the ship, and `inspect shield` still read DORSAL 1000/1000 with
+`lastHit=none`. `ExternalExplosionIngress` now reads the Ship API's block port and takes the nearest listed
+cell that holds a block, probing a cell only when it is nearer than the best occupied cell so far (a handful of
+reads in a list of any order, at most one per listed cell, the order of the engine's own pass). Three tests pin
+it (`anEmptyCellNearerThanTheHullDoesNotHideAnExteriorBlastFromTheShield`,
+`anEmptyCellNearerThanTheBlockDoesNotMoveAnInteriorBlastOffIt`,
+`aShipWhoseListedCellsAreAllEmptyIsReachedButUntouched`); they fail when the occupancy read is removed.
+
+**A ship none of whose listed cells holds a block is untouched**, and the result says so
+(`unoccupiedShipCount`). That is vanilla's own rule, kept: the engine lists a block only where its blast
+resistance leaves a ray strength to destroy it, so a TNT cannot list hull plating (resistance 12) and there
+is nothing for it to intercept or to damage. A blast aimed at a block the engine *can* destroy (a TNT over
+stone, a radius-16 creeper over capital armour) lists it, and then the shield decides. Every ship-owned
+entry, empty ones included, still leaves the engine's list, because the engine also puts fire into empty
+cells and none of it may reach a hull except through the damage pipeline.
+
+`scripts/shield-boundary-tnt-smoke.sh` was written for sixteen energy a TNT (a 96-unit face drained by six
+blasts and collapsed by the seventh). At sixty-four the first blast is held (96 to 32) and the second
+collapses the face; and its blasts are aimed at the hull's plating, which a TNT cannot list (D9), so the
+script's legs were re-cut around both: stone set into the roof under each blast, one held blast, one that collapses the
+face, one that breaches through it, and the interior control. `scripts/explosion-ingress-smoke.sh` is the
+same boundary headless, at the production balance, plus the radius scale.
+
+**`shield-boundary-tnt-smoke.sh` passes after its re-cut, which took five repairs.** It had never been run when it was
+re-cut. Its first live run (2026-10-03) failed, and the failures were all in the script and its harness: a relative
+`--gameDir` that kept the real client from starting (on `main` too), a camera entity that rendered at a yaw other
+than the one asked for, a camera aimed 11 m over the hull, a capture taken after the ripple's 1.5 s life, and breach
+assertions a TNT cannot satisfy (it cannot breach plating), now stone counts. It passes with the real client: the
+framebuffer around the DORSAL impact changed (11,794 pixels in the annulus, 5,411 of them brighter), the client decoded
+the ripple, and the shield renderer made 30 impact-disc draws. That shows the renderer is reached and drawn for an
+external TNT in a real client. It is not proof of how the ripple reads to a player (the frame shows the explosion's
+smoke and a cyan streak), and it was not run against the Cosco.
+
+**Live verification (2026-10-03, `scripts/explosion-ingress-smoke.sh`, one dedicated server on the development VM,
+real Valkyrien Skies ships, production shield balance).** It passed:
+- A TNT 2 m over a stone patch in a shielded cascade hull's roof drained DORSAL from 1000 to 936, exactly its 64
+  energy, with no durable breach cell and the patch whole.
+- A radius-16 creeper then collapsed the face (charge 0, `collapsed=true`), the remainder opened 55 durable breach
+  cells, and the patch was gone.
+- A TNT through the spent face destroyed stone in a second patch.
+- A TNT inside a powered hull left its charged face at 1000/1000 and destroyed five of nine floor stones. That hull
+  is powered, so a 64-energy drain would be refilled within about sixteen ticks and the charge alone would not show
+  it: the script also requires that `inspect shield` records no hit on it (`lastHit=none`), and the 2026-10-03
+  re-run, with that check, passed. Both smokes' earlier checks of this leg could not fail; see below.
+- Creepers of radius 4, 16, 32 and 64 over four 9x9x3 slabs of capital armour cut 0, 1, 13 and 89 of 243 cells
+  (again on the re-run). The in-process test's 0, 1, 13 and 96 agree up to radius 32; the live 89 at radius 64
+  against 96 is not explained (the live script waits a fixed time after each blast, and tier S commits at most 64
+  mutation units a tick against the plan's 96, so a count taken early is one candidate; that is a suspicion, not a
+  measurement).
+- The radius-4 zero is *not* a TNT-sized blast failing to cut capital armour: vanilla lists no armour cell for it
+  (`1 with no block to damage`, no request made), so the live run does not witness the energy side of "its energy
+  is the armour class". The in-process test does, with an explicitly listed cell.
+
+**What the smoke's oracles could not do, found by independent review.** The inside-envelope leg compared the powered
+control hull's face to 1000/1000 ten seconds after the blast, which a recharged face also satisfies; its "before"
+readings took the last `DORSAL` line of a section that holds both hulls' readings, so they read the control's for
+the target; and `shield-boundary-tnt-smoke.sh` has the same first blindness (its profile recharges 8 W a tick,
+read five seconds later). Seeding either defect into the committed log made the old checks pass. They now read each
+hull's own half and require `lastHit=none` on the control; the same seeds fail them.
+
+**What bounds a very large blast.** Energy scales with the cube of the radius to 2^24 (radius 256), but one request
+becomes one plan of at most 96 mutation units on tier S, from at most 1,024 scanned cells. An independent probe
+(unshielded 16x16x3 slab, cells destroyed by radius 4, 11, 16, 19, 24, 32, 48, 64+) measured stone 5, 96, 96, 96, ...,
+hull_plate 0, 18, 56, 95, 96, ..., belt_armor 0, 2, 7, 13, 26, 63, 96, 96 and capital_armor 0, 0, 1, 2, 5, 13, 46, 96.
+So the radius keeps mattering only while the plan has budget left: for capital armour to radius 64, for the warship's
+own plating to about 19, for stone to about 11. A radius-256 creeper is therefore *less* destructive to soft hull than
+vanilla, which destroys every listed cell, and the bound is deliberate (ADR-0064 D7's per-ship, per-explosion cost
+cap). Raising it is a damage-budget decision for the owner, not something this change makes quietly.
+Before the D9 fix the same TNT 2.5 m over the hull left DORSAL at 1000/1000 with `lastHit=none`.

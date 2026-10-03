@@ -182,6 +182,51 @@ class EndeavourLevelFlightTest {
         assertTrue(flight.tilt() < 2.0, "level: " + flight.tilt());
     }
 
+    /**
+     * ADR-0098, measured live on the Endeavour: engines at eight pips doubled her achieved forward force, but at two
+     * pips it stayed the same as at four, because a full lever asks for several times what her actuators give and
+     * the half lever was still saturated. Below a balanced share the rating of every actuator but a lift engine is
+     * scaled too, so the force falls with the pips at every lever and her lift is not touched.
+     */
+    @Test
+    void enginePipsScaleHerAchievedForwardForceAndTwoPipsNeverDropHer() {
+        double balanced = forwardForceWithEnginePips(4);
+        double starved = forwardForceWithEnginePips(2);
+        double overdriven = forwardForceWithEnginePips(8);
+
+        assertTrue(balanced > 1.0e6, "she drives forward at a balanced share: " + balanced);
+        assertEquals(0.5, starved / balanced, 0.05, "two pips: half the force (" + starved + " of " + balanced + ")");
+        assertEquals(2.0, overdriven / balanced, 0.05, "eight pips: twice the force");
+
+        Flight flight = Flight.of(true);
+        setEnginePips(flight, 2);
+        flight.press(HelmManeuvers.UP);
+        flight.run(300);
+        flight.press(HelmManeuvers.ALL_STOP);
+        flight.run(600);
+        assertEquals(0.0, flight.vertical(), 0.2, "at two engine pips All Stop still holds her in the air");
+        assertTrue(flight.tilt() < 3.0, "and level: " + flight.tilt());
+    }
+
+    private static double forwardForceWithEnginePips(int pips) {
+        Flight flight = Flight.of(true);
+        setEnginePips(flight, pips);
+        flight.press(HelmManeuvers.FORWARD);
+        flight.run(240);
+        return flight.solution().allocation().achieved().forceNewtons().z();
+    }
+
+    private static void setEnginePips(Flight flight, int pips) {
+        var token = flight.harness().helmCommands.tokenOf(flight.endeavour().key()).orElseThrow();
+        var set = flight.harness().helmCommands.setPowerDistribution(
+                dev.voidcraft.domain.helm.HelmCommandOrigin.SERVER,
+                flight.harness().world.handleOf(flight.endeavour().key()), token.holder(), token.id(),
+                dev.voidcraft.model.power.PowerDistribution.BALANCED.with(
+                        dev.voidcraft.model.power.PowerFamily.ENGINES, pips),
+                flight.harness().tick());
+        assertTrue(set.isAvailable(), String.valueOf(set));
+    }
+
     /** The sandbox Endeavour at her Helm, weighed and turned by her own blocks. */
     private record Flight(ScenarioHarness harness, ScenarioManager manager, ScenarioContext ctx,
             ScenarioShip endeavour, CrewSeat helm) {

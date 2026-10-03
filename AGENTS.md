@@ -285,6 +285,17 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   ("Firing feedback"), [`docs/damage-protection.md`](docs/damage-protection.md) and
   [ADR-0067](docs/decisions/0067-fire-result-channel.md); `BlockBuiltBlindFireIntegrationTest` is
   the in-process proof on two hand-built ships.
+- `scripts/explosion-ingress-smoke.sh` is the headless live check of what vanilla TNT and creepers do to real ships
+  ([ADR-0064](docs/decisions/0064-generalized-shield-damage-boundary.md)'s October 2026 amendment): a held TNT drains
+  exactly its 64 energy from a live face, a radius-16 creeper collapses it and the remainder breaches the hull, a
+  collapsed face lets a TNT through, an inside-envelope TNT leaves a charged face alone, and creepers of radius
+  4/16/32/64 cut ever more cells of capital armour (counted with `/clone ... filtered`; 0, 1, 13 and 96 in the
+  in-process test, 0, 1, 13 and 89 live: the 89 is not explained, ADR-0064). Set
+  `-Dvoidcraft.bridgeDiagnostics=true` and the Fabric bridge logs one `voidcraft/explosion-ingress` line per
+  explosion that reached a ship. `/voidcraftdev inspect shield <ship>` prints a `field:` line, the box the bank
+  classifies against, before its six face lines; `/voidcraftdev helm <ship> power <engines|shields|weapons> <2-8>`
+  (or `power balance`) moves the Helm's power pips from the console
+  ([`docs/dev-commands.md`](docs/dev-commands.md)).
 - `/voidcraftdev engage <ship> on|off [hostile|all]` orders ADR-0087's ENGAGE ALL (the Tactical
   console's key, button `108`): two server seats at the ship's own Tactical and Helm consoles designate,
   lock, fire and fly the autopilot against every hostile her sensors hold, one after another, until none
@@ -298,7 +309,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   console's key orders weapons free (`all`), a target whose weapons her sensors no longer show is set aside
   for one that still shows one, and her seats are server seats with no screen: nothing they know or are
   answered reaches a player. Closing the console leaves it fighting, and opening the Helm or Tactical console
-  again watches it rather than standing it down; DISENGAGE, or any other control, takes it back. `verification/engage-console/capture.sh` presses the key from a real client and
+  again watches it rather than standing it down; DISENGAGE, or any other control, takes it back. All of that holds
+  at every Helm and Tactical console of a ship (a seat that already held its console's lease when it started, or a
+  Helm lease without the flight token, is not a watcher), and the key orders what the ship's state says, not what the
+  pressing seat's lease says ([ADR-0100](docs/decisions/0100-engage-all-and-kept-courses-hold-the-ships-role.md);
+  `EngageAllIntegrationTest` drives a two-bridge hull). `verification/engage-console/capture.sh` presses the key from a real client and
   counts what the console's screen draws, before and after.
 - `/voidcraftdev scenario hangar` builds the *Tender*, a carrier with a docked shuttle and a docked
   escape pod, and registers her bays with `HangarService` (ADR-0076). A `voidcraft:hangar_console`

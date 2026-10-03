@@ -5,10 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.application.automation.EngageAllAutomation;
 import dev.voidcraft.application.damage.UnclaimedShips;
 import dev.voidcraft.application.station.LeaseYield;
+import dev.voidcraft.application.station.PhysicalStationHost;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.sensor.SensorTypes;
@@ -24,6 +26,7 @@ import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.DamageRequest;
 import dev.voidcraft.model.helm.AutopilotMode;
+import dev.voidcraft.model.helm.AutopilotOrder;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.ship.MassProperties;
 import dev.voidcraft.model.ship.ShipKey;
@@ -46,6 +49,7 @@ import dev.voidcraft.model.station.StationDescriptor;
 import dev.voidcraft.model.station.StationFaultCode;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
+import dev.voidcraft.model.station.StationSeat;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -75,6 +79,10 @@ class EngageAllIntegrationTest {
 
     private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-0000000e0a11");
     private static final ActorKey CREW = ActorKeys.fromUuid(PLAYER);
+    private static final ActorKey GUNNER =
+            ActorKeys.fromUuid(UUID.fromString("00000000-0000-0000-0000-0000000e0a12"));
+    private static final ActorKey OBSERVER =
+            ActorKeys.fromUuid(UUID.fromString("00000000-0000-0000-0000-0000000e0a13"));
     private static final BlockTypeId STONE = FakeShipWorld.STONE;
     private static final double DECK = FakeScenarioStage.SURFACE_Y + 40.5;
     private static final java.util.regex.Pattern SALVOS =
@@ -85,6 +93,7 @@ class EngageAllIntegrationTest {
     private final Map<ShipKey, BlockCell> centres = new LinkedHashMap<>();
     private final List<ShipKey> retired = new ArrayList<>();
     private final List<SessionKey> seated = new ArrayList<>();
+    private final List<Console> consoles = new ArrayList<>();
 
     @Test
     void fightsEachHostileUntilItsSensorsLoseItThenTheNextThenHoldsStation() {
@@ -400,6 +409,407 @@ class EngageAllIntegrationTest {
         assertEquals(0, harness.engageAll.engaged());
     }
 
+    // ------------------------------------------------------------------------------ two bridges (ADR-0100)
+
+    /**
+     * The owner's report, on a ship with two bridges as the USS Cosco has: "i press engage all work on uss cosco you
+     * just cant turn it off". The key reads DISENGAGE on every Tactical console, because the label follows the ship's
+     * state; what it sends followed the pressing seat's lease instead.
+     */
+    @Test
+    void theEngageKeyAtAnotherTacticalConsoleTurnsItOff() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = twinBridgeHunter(harness);
+        List<ShipKey> hostiles = List.of(block(harness, new WorldPoint(-6.5, DECK + 1, 36.5), 2));
+        Console first = console(harness, hunter, StationRoles.TACTICAL, 0);
+        Console second = console(harness, hunter, StationRoles.TACTICAL, 1);
+        run(harness, hostiles, 200, () -> false);
+
+        SessionKey seat = first.sit(CREW).session().orElseThrow();
+        assertEquals(CommandStatus.ACCEPTED, first.pressEngageAll(seat).status());
+        run(harness, hostiles, 5, () -> false);
+        assertTrue(harness.bridgeStatus.engageStatus(hunter).active(), inspect(harness, hunter));
+
+        // She walks to the other bridge. Its key reads DISENGAGE (the label is the ship's state), and she presses it.
+        first.close(CREW);
+        StationSeat there = second.sit(CREW);
+        assertTrue(there.isSeated(), there.toString());
+        assertTrue(harness.engageAll.view(hunter).phase().active(), "sitting down does not stop it");
+        SessionKey seatThere = there.session().orElseThrow();
+        assertEquals(CommandStatus.ACCEPTED, second.pressEngageAll(seatThere).status());
+        run(harness, hostiles, 5, () -> false);
+        assertFalse(harness.bridgeStatus.engageStatus(hunter).active(),
+                "DISENGAGE at the other bridge turned it off: " + inspect(harness, hunter));
+        assertEquals(Optional.of(EngagementEnd.DISENGAGED), harness.engageAll.view(hunter).lastEnd(),
+                inspect(harness, hunter));
+        assertTrue(harness.stationGateway.leaseOf(seatThere).isPresent(), "and the console she pressed it at is hers");
+        assertTrue(harness.helm.tokenOf(hunter).isEmpty(), "the automation let go of the Helm too");
+    }
+
+    @Test
+    void aCrewMemberHoldingTheOtherTacticalConsoleCanDisengageToo() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = twinBridgeHunter(harness);
+        List<ShipKey> hostiles = List.of(block(harness, new WorldPoint(-6.5, DECK + 1, 36.5), 2));
+        Console first = console(harness, hunter, StationRoles.TACTICAL, 0);
+        Console second = console(harness, hunter, StationRoles.TACTICAL, 1);
+        run(harness, hostiles, 200, () -> false);
+
+        // A gunner is already at the second bridge's Tactical console, holding its lease, when the ship's own
+        // captain orders ENGAGE ALL from the first.
+        SessionKey gunner = second.sit(GUNNER).session().orElseThrow();
+        assertTrue(harness.stationGateway.leaseOf(gunner).isPresent());
+        SessionKey captain = first.sit(CREW).session().orElseThrow();
+        first.pressEngageAll(captain);
+        run(harness, hostiles, 5, () -> false);
+        assertTrue(harness.engageAll.view(hunter).phase().active(), inspect(harness, hunter));
+
+        second.pressEngageAll(gunner);
+        run(harness, hostiles, 5, () -> false);
+        assertFalse(harness.engageAll.view(hunter).phase().active(), "the key reads DISENGAGE for her: "
+                + inspect(harness, hunter));
+        assertEquals(Optional.of(EngagementEnd.DISENGAGED), harness.engageAll.view(hunter).lastEnd());
+    }
+
+    @Test
+    void aSeatThatCannotHaveTheConsoleDoesNotStandItDown() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = twinBridgeHunter(harness);
+        List<ShipKey> hostiles = List.of(block(harness, new WorldPoint(-6.5, DECK + 1, 36.5), 2));
+        Console first = console(harness, hunter, StationRoles.TACTICAL, 0);
+        Console second = console(harness, hunter, StationRoles.TACTICAL, 1);
+        run(harness, hostiles, 200, () -> false);
+        SessionKey gunner = second.sit(GUNNER).session().orElseThrow();
+        first.pressEngageAll(first.sit(CREW).session().orElseThrow());
+        run(harness, hostiles, 5, () -> false);
+        assertTrue(harness.engageAll.view(hunter).phase().active(), inspect(harness, hunter));
+
+        // A third crew member tries the console the gunner holds: refused as it always was, not left to watch it.
+        StationSeat refused = second.sit(OBSERVER);
+        assertFalse(refused.isSeated(), refused.toString());
+        assertEquals(Optional.of(StationFaultCode.NO_CONTROL_LEASE), refused.refusal(), refused.toString());
+        // And a seat that is somehow open there claims nothing from the automation: it could not have the console.
+        SessionKey stray = new SessionKey(7_501L, 1);
+        harness.stationGateway.openSession(stray, OBSERVER, harness.world.handleOf(hunter), second.station.id(),
+                StationAccessMode.SERVER, harness.tick()).orElseThrow();
+        var claim = harness.stationGateway.reclaim(stray, harness.tick(), LeaseYield.Claim.TOOK_CONTROLS);
+        assertFalse(claim.isAvailable());
+        assertEquals(StationFaultCode.NO_CONTROL_LEASE, claim.fault().orElseThrow().code());
+        run(harness, hostiles, 5, () -> false);
+        assertTrue(harness.engageAll.view(hunter).phase().active(), "nothing stood down: " + inspect(harness, hunter));
+        assertTrue(harness.stationGateway.leaseOf(gunner).isPresent(), "and the gunner still has her console");
+    }
+
+    /**
+     * Stage 7 of the protocol (is the operator still where the console needs them) used to run before a claim could
+     * ask the automation to yield, because the claim was an {@code acquire} first. A seat whose menu is still open
+     * after its player has gone out of reach must not be able to stand ENGAGE ALL down with a key press it will be
+     * refused for; it is refused, and the automation fights on.
+     */
+    @Test
+    void aSeatOutOfReachOfItsConsoleDoesNotStandItDown() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = twinBridgeHunter(harness);
+        List<ShipKey> hostiles = List.of(block(harness, new WorldPoint(-6.5, DECK + 1, 36.5), 2));
+        Console first = console(harness, hunter, StationRoles.TACTICAL, 0);
+        Console second = console(harness, hunter, StationRoles.TACTICAL, 1);
+        run(harness, hostiles, 200, () -> false);
+        first.pressEngageAll(first.sit(CREW).session().orElseThrow());
+        run(harness, hostiles, 5, () -> false);
+        assertTrue(harness.engageAll.view(hunter).phase().active(), inspect(harness, hunter));
+
+        // A crew member sits at the other bridge, which watches while ENGAGE ALL holds the role, and then walks away
+        // with the menu still open.
+        SessionKey walker = second.sit(GUNNER).session().orElseThrow();
+        assertTrue(harness.stationGateway.leaseOf(walker).isEmpty(), "she watches: " + inspect(harness, hunter));
+        harness.world.removeActor(hunter, GUNNER);
+
+        CommandAcknowledgement pressed = second.pressRelease(walker);
+        run(harness, hostiles, 5, () -> false);
+        assertTrue(drained(harness, pressed).reason().isPresent(), "the key was refused: " + pressed);
+        assertTrue(harness.engageAll.view(hunter).phase().active(),
+                "a key from out of reach stood nothing down: " + inspect(harness, hunter));
+        assertTrue(harness.stationGateway.leaseOf(walker).isEmpty(), "and took no lease");
+    }
+
+    @Test
+    void theEngageKeyAtItsOwnConsoleStillTurnsItOff() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = twinBridgeHunter(harness);
+        List<ShipKey> hostiles = List.of(block(harness, new WorldPoint(-6.5, DECK + 1, 36.5), 2));
+        Console first = console(harness, hunter, StationRoles.TACTICAL, 0);
+        run(harness, hostiles, 200, () -> false);
+
+        SessionKey seat = first.sit(CREW).session().orElseThrow();
+        first.pressEngageAll(seat);
+        run(harness, hostiles, 5, () -> false);
+        assertTrue(harness.engageAll.view(hunter).phase().active(), inspect(harness, hunter));
+        first.pressEngageAll(seat);
+        run(harness, hostiles, 5, () -> false);
+        assertEquals(Optional.of(EngagementEnd.DISENGAGED), harness.engageAll.view(hunter).lastEnd(),
+                "pressed again at the console that ordered it: " + inspect(harness, hunter));
+
+        // And again, clicking out and sitting back down first (ADR-0096 D5).
+        first.pressEngageAll(seat);
+        run(harness, hostiles, 5, () -> false);
+        assertTrue(harness.engageAll.view(hunter).phase().active(), inspect(harness, hunter));
+        first.close(CREW);
+        SessionKey back = first.sit(CREW).session().orElseThrow();
+        run(harness, hostiles, 5, () -> false);
+        assertTrue(harness.engageAll.view(hunter).phase().active(), "sitting back down only watches");
+        first.pressEngageAll(back);
+        run(harness, hostiles, 5, () -> false);
+        assertEquals(Optional.of(EngagementEnd.DISENGAGED), harness.engageAll.view(hunter).lastEnd(),
+                inspect(harness, hunter));
+    }
+
+    @Test
+    void anyControlPressedAtTheOtherTacticalConsoleTakesTheTacticalBack() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = twinBridgeHunter(harness);
+        List<ShipKey> hostiles = List.of(block(harness, new WorldPoint(-6.5, DECK + 1, 36.5), 2));
+        Console first = console(harness, hunter, StationRoles.TACTICAL, 0);
+        Console second = console(harness, hunter, StationRoles.TACTICAL, 1);
+        run(harness, hostiles, 200, () -> false);
+        first.pressEngageAll(first.sit(CREW).session().orElseThrow());
+        run(harness, hostiles, 5, () -> false);
+        first.close(CREW);
+
+        SessionKey seat = second.sit(CREW).session().orElseThrow();
+        run(harness, hostiles, 5, () -> false);
+        assertTrue(harness.engageAll.view(hunter).phase().active(), "sitting down at it does not stop it");
+        CommandAcknowledgement release = second.pressRelease(seat);
+        run(harness, hostiles, 3, () -> false);
+        assertEquals(CommandStatus.APPLIED, drained(harness, release).status(), release.toString());
+        assertFalse(harness.engageAll.view(hunter).phase().active(), inspect(harness, hunter));
+        assertEquals(Optional.of(EngagementEnd.CREW_TOOK_TACTICAL), harness.engageAll.view(hunter).lastEnd(),
+                inspect(harness, hunter));
+        assertTrue(harness.stationGateway.leaseOf(seat).isPresent(), "the console is hers");
+    }
+
+    /**
+     * "cosco cant fly rn": a pilot who sits at the other Helm console while ENGAGE ALL flies her gets a key the Helm
+     * refuses, because the one flight token belongs to the automation's seat at the first.
+     */
+    @Test
+    void aPilotAtTheOtherHelmConsoleTakesTheShipFromEngageAll() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = twinBridgeHunter(harness);
+        ShipKey target = block(harness, new WorldPoint(-6.5, DECK + 1, 36.5), 2);
+        List<ShipKey> hostiles = List.of(target);
+        Console tactical = console(harness, hunter, StationRoles.TACTICAL, 0);
+        Console helm0 = console(harness, hunter, StationRoles.HELM, 0);
+        Console helm1 = console(harness, hunter, StationRoles.HELM, 1);
+        run(harness, hostiles, 200, () -> false);
+        tactical.pressEngageAll(tactical.sit(CREW).session().orElseThrow());
+        run(harness, hostiles, 1_200, () -> harness.helm.autopilotOf(hunter).mode() == AutopilotMode.ORBIT);
+        assertEquals(AutopilotMode.ORBIT, harness.helm.autopilotOf(hunter).mode(), inspect(harness, hunter));
+        tactical.close(CREW);
+        assertFalse(harness.stationGateway.leasesAt(helm0.station.id()).isEmpty(),
+                "the automation flies her from the first Helm console");
+
+        // The pilot sits down at the other one and presses Forward.
+        SessionKey pilot = helm1.sit(CREW).session().orElseThrow();
+        run(harness, hostiles, 5, () -> false);
+        assertTrue(harness.engageAll.view(hunter).phase().active(), "sitting down only watches");
+        CommandAcknowledgement forward = helm1.pressHelm(pilot, HelmManeuvers.FORWARD);
+        run(harness, hostiles, 3, () -> false);
+        assertEquals(CommandStatus.APPLIED, drained(harness, forward).status(),
+                "her Forward key is the Helm's to answer: " + drained(harness, forward) + inspect(harness, hunter));
+        assertFalse(harness.engageAll.view(hunter).phase().active(), inspect(harness, hunter));
+        assertEquals(Optional.of(EngagementEnd.CREW_TOOK_HELM), harness.engageAll.view(hunter).lastEnd(),
+                inspect(harness, hunter));
+        var token = harness.helm.tokenOf(hunter).orElseThrow();
+        assertEquals(harness.stationGateway.leaseOf(pilot).orElseThrow().id(), token.id(),
+                "the flight token is the pilot's lease");
+        assertNotEquals(AutopilotMode.ORBIT, harness.helm.autopilotOf(hunter).mode(), "and her key took the stick");
+    }
+
+    @Test
+    void aPilotAtTheOtherHelmConsoleTakesTheShipFromAKeptCourse() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = twinBridgeHunter(harness);
+        Console helm0 = console(harness, hunter, StationRoles.HELM, 0);
+        Console helm1 = console(harness, hunter, StationRoles.HELM, 1);
+        run(harness, List.of(), 200, () -> false);
+
+        // A pilot sets CRUISE at the first Helm console and stands up: the keeper holds the course there.
+        SessionKey first = helm0.sit(CREW).session().orElseThrow();
+        helm0.pressAutopilot(first, AutopilotOrder.CRUISE);
+        run(harness, List.of(), 5, () -> false);
+        assertEquals(AutopilotMode.CRUISE, harness.helm.autopilotOf(hunter).mode());
+        helm0.close(CREW);
+        assertTrue(harness.courseKeeper.keeping(hunter), "the course is kept");
+
+        // A relief pilot sits at the other one and presses a key.
+        SessionKey relief = helm1.sit(GUNNER).session().orElseThrow();
+        CommandAcknowledgement forward = helm1.pressHelm(relief, HelmManeuvers.FORWARD);
+        run(harness, List.of(), 3, () -> false);
+        assertEquals(CommandStatus.APPLIED, drained(harness, forward).status(),
+                "her Forward key is the Helm's to answer: " + drained(harness, forward));
+        assertFalse(harness.courseKeeper.keeping(hunter), harness.courseKeeper.describe(hunter).orElse("?"));
+        assertEquals(harness.stationGateway.leaseOf(relief).orElseThrow().id(),
+                harness.helm.tokenOf(hunter).orElseThrow().id(), "the flight token is the relief's lease");
+    }
+
+    @Test
+    void engageAllWillNotStartWhileAPilotCrewsEitherHelmConsole() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = twinBridgeHunter(harness);
+        List<ShipKey> hostiles = List.of(block(harness, new WorldPoint(-6.5, DECK + 1, 36.5), 2));
+        Console tactical = console(harness, hunter, StationRoles.TACTICAL, 0);
+        Console helm0 = console(harness, hunter, StationRoles.HELM, 0);
+        Console helm1 = console(harness, hunter, StationRoles.HELM, 1);
+        run(harness, hostiles, 200, () -> false);
+        SessionKey captain = tactical.sit(CREW).session().orElseThrow();
+
+        for (Console helm : List.of(helm1, helm0)) {
+            SessionKey pilot = helm.sit(GUNNER).session().orElseThrow();
+            long flying = harness.helm.tokenOf(hunter).orElseThrow().id();
+            tactical.pressEngageAll(captain);
+            run(harness, hostiles, 5, () -> false);
+            assertFalse(harness.engageAll.view(hunter).phase().active(), "the pilot flies her: "
+                    + inspect(harness, hunter));
+            assertEquals(Optional.of(EngagementEnd.STATION_CREWED), harness.engageAll.view(hunter).lastEnd(),
+                    inspect(harness, hunter));
+            assertEquals(flying, harness.helm.tokenOf(hunter).orElseThrow().id(), "and keeps the stick");
+            helm.close(GUNNER);
+            run(harness, hostiles, 3, () -> false);
+        }
+        tactical.pressEngageAll(captain);
+        run(harness, hostiles, 5, () -> false);
+        assertTrue(harness.engageAll.view(hunter).phase().active(), "no pilot: it starts: " + inspect(harness, hunter));
+        assertEquals(harness.stationGateway.leasesAt(helm0.station.id()).get(0).id(),
+                harness.helm.tokenOf(hunter).orElseThrow().id(), "and the automation holds the stick");
+    }
+
+    @Test
+    void theEngageKeyEngagesOnTheFirstPressOnceItHasEnded() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = twinBridgeHunter(harness);
+        List<ShipKey> hostiles = List.of(block(harness, new WorldPoint(-6.5, DECK + 1, 36.5), 2));
+        Console tactical = console(harness, hunter, StationRoles.TACTICAL, 0);
+        run(harness, hostiles, 200, () -> false);
+        SessionKey seat = tactical.sit(CREW).session().orElseThrow();
+        tactical.pressEngageAll(seat);
+        run(harness, hostiles, 1_200, () -> harness.helm.autopilotOf(hunter).mode() == AutopilotMode.ORBIT);
+        assertEquals(AutopilotMode.ORBIT, harness.helm.autopilotOf(hunter).mode(), inspect(harness, hunter));
+
+        // Somebody's All Stop (here a server grant) ends it while she sits at the console watching; the key's label
+        // goes back to ENGAGE ALL, and the first press must engage rather than only take the console.
+        var token = harness.helm.tokenOf(hunter).orElseThrow();
+        harness.helmCommands.submitIntent(dev.voidcraft.domain.helm.HelmCommandOrigin.SERVER,
+                harness.world.handleOf(hunter), token.holder(), token.id(), Long.MAX_VALUE / 2,
+                dev.voidcraft.model.helm.HelmIntent.HOLD, harness.tick()).orElseThrow();
+        run(harness, hostiles, 4, () -> !harness.engageAll.view(hunter).phase().active());
+        assertEquals(Optional.of(EngagementEnd.ALL_STOP), harness.engageAll.view(hunter).lastEnd(),
+                inspect(harness, hunter));
+        assertFalse(harness.bridgeStatus.engageStatus(hunter).active());
+
+        tactical.pressEngageAll(seat);
+        run(harness, hostiles, 5, () -> false);
+        assertTrue(harness.engageAll.view(hunter).phase().active(), "one press, on: " + inspect(harness, hunter));
+    }
+
+    // ------------------------------------------------------------------------------ the consoles
+
+    /**
+     * One console block, driven as {@code BridgeStationBlockEntity} drives it: a right-click binds and seats, a
+     * menu close leaves, a key press is {@link #pressEngageAll} and the rest.
+     */
+    private final class Console {
+        final ScenarioHarness harness;
+        final ShipKey ship;
+        final StationDescriptor station;
+        final PhysicalStationHost host;
+
+        Console(ScenarioHarness harness, ShipKey ship, StationDescriptor station) {
+            this.harness = harness;
+            this.ship = ship;
+            this.station = station;
+            this.host = new PhysicalStationHost(station.role(), station.sharing());
+            host.bind(harness.stationGateway, FakeShipWorld.OVERWORLD, station.cell(), harness.tick());
+            consoles.add(this);
+        }
+
+        /** A player right-clicks the console: {@code onUse}. */
+        StationSeat sit(ActorKey actor) {
+            harness.world.placeActor(ship, actor, station.cell());
+            host.bind(harness.stationGateway, FakeShipWorld.OVERWORLD, station.cell(), harness.tick());
+            return host.seat(harness.stationGateway, actor, FakeShipWorld.OVERWORLD, station.cell(), harness.tick());
+        }
+
+        /** The player's menu closes: {@code onMenuClosed}. */
+        void close(ActorKey actor) {
+            if (station.role().equals(StationRoles.HELM)) {
+                host.sessionOf(actor).ifPresent(pilot -> harness.courseKeeper.keep(pilot, harness.tick()));
+            }
+            host.leave(harness.stationGateway, actor, harness.tick());
+        }
+
+        /**
+         * The ENGAGE ALL key, as {@code handleButton} presses it: the ship's state is read from the console's status
+         * source before the press, and the rest is {@link PhysicalStationHost#pressEngageAll}.
+         */
+        CommandAcknowledgement pressEngageAll(SessionKey session) {
+            boolean running = harness.bridgeStatus.engageStatus(ship).active();
+            return host.pressEngageAll(harness.stationGateway, session, harness.world.handleOf(ship), running,
+                    EngagementRules.WEAPONS_FREE, ++sequence, harness.tick());
+        }
+
+        /** The Tactical console's Release Target key. */
+        CommandAcknowledgement pressRelease(SessionKey session) {
+            takeControls(session);
+            return harness.stationGateway.submit(new CommandEnvelope(session, ++sequence,
+                    StationCommandKinds.TARGETING_RELEASE, harness.world.handleOf(ship), station.id(),
+                    CommandTarget.NONE, new CommandPayload.TargetReleasePayload()), harness.tick());
+        }
+
+        /** One of the Helm console's maneuver keys. */
+        CommandAcknowledgement pressHelm(SessionKey session, HelmManeuvers.Key key) {
+            takeControls(session);
+            return harness.stationGateway.submit(new CommandEnvelope(session, ++sequence,
+                    StationCommandKinds.HELM_SET_INTENT, harness.world.handleOf(ship), station.id(),
+                    CommandTarget.NONE, new CommandPayload.HelmIntentPayload(
+                            HelmManeuvers.forButton(key.buttonId()).orElseThrow())), harness.tick());
+        }
+
+        /** One of the Helm console's autopilot keys. */
+        CommandAcknowledgement pressAutopilot(SessionKey session, AutopilotOrder order) {
+            takeControls(session);
+            return harness.stationGateway.submit(new CommandEnvelope(session, ++sequence,
+                    StationCommandKinds.NAV_SET_AUTOPILOT, harness.world.handleOf(ship), station.id(),
+                    CommandTarget.NONE, new CommandPayload.AutopilotPayload(order)), harness.tick());
+        }
+
+        /** What {@code handleButton} does before every other key of a Helm or Tactical console. */
+        private void takeControls(SessionKey session) {
+            host.takeControls(harness.stationGateway, session, false, harness.tick());
+        }
+    }
+
+    /** The console of a role with the {@code index}th lowest station id: the ship's {@code firstStation} is 0. */
+    private Console console(ScenarioHarness harness, ShipKey ship, StationRole role, int index) {
+        harness.runUntil(null, 40, () -> harness.stations.stationsOf(ship, role).size() > index);
+        StationDescriptor station = harness.stations.stationsOf(ship, role).stream()
+                .sorted(java.util.Comparator.comparingLong(candidate -> candidate.id().value()))
+                .skip(index).findFirst().orElseThrow();
+        return new Console(harness, ship, station);
+    }
+
+    /** The hunter with a second bridge: another Tactical console and another Helm console, as the Cosco has. */
+    private ShipKey twinBridgeHunter(ScenarioHarness harness) {
+        ShipKey ship = hunter(harness);
+        BlockCell centre = centres.get(ship);
+        place(harness, ship, centre, new BlockCell(-2, 1, -3), ScenarioHulls.TACTICAL_CONSOLE, BlockFacing.SOUTH);
+        place(harness, ship, centre, new BlockCell(2, 1, -3), ScenarioHulls.HELM_CONSOLE, BlockFacing.SOUTH);
+        harness.runUntil(null, 40, () -> harness.stations.stationsOf(ship, StationRoles.TACTICAL).size() == 2
+                && harness.stations.stationsOf(ship, StationRoles.HELM).size() == 2);
+        assertEquals(2, harness.stations.stationsOf(ship, StationRoles.TACTICAL).size());
+        assertEquals(2, harness.stations.stationsOf(ship, StationRoles.HELM).size());
+        return ship;
+    }
+
     // ------------------------------------------------------------------------------ the world
 
     /**
@@ -416,6 +826,9 @@ class EngageAllIntegrationTest {
             // Each console renews its seated operators every tick, as PhysicalStationHost.holdSeats does.
             for (SessionKey seat : seated) {
                 harness.stationGateway.touch(seat, harness.tick());
+            }
+            for (Console console : consoles) {
+                console.host.holdSeats(harness.stationGateway, harness.tick());
             }
             harness.step(null);
             deleteEmptyHulls(harness, hostiles);

@@ -15,6 +15,10 @@
     - FOLLOW finds its target again from the keeper's own seat.
   - `HelmNavKeysTest`: the CRUISE key.
 
+> **Amended by [ADR-0100](0100-engage-all-and-kept-courses-hold-the-ships-role.md) (2026-10-03).** A kept course yields
+> to a crew seat at any Helm console of the ship. At the console it holds, the course is handed over as below; at
+> another, the course ends with the keeper's seat, because a lease cannot move between consoles.
+
 ## Context
 
 The owner asked for the Helm to "turn autopilot or set course or just go forward, keep going while I'm clocked

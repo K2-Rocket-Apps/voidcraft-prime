@@ -31,6 +31,8 @@ import dev.voidcraft.model.damage.DamageRuntimeConfig;
 import dev.voidcraft.model.damage.DamageTier;
 import dev.voidcraft.model.damage.MaterialCatalog;
 import dev.voidcraft.model.damage.ProtectionPolicy;
+import dev.voidcraft.model.power.PowerDistribution;
+import dev.voidcraft.model.power.PowerFamily;
 import dev.voidcraft.model.power.PowerPublishedView;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
@@ -118,6 +120,34 @@ class WeaponSystemTest {
         assertTrue(after.state().capacitorCharge() > 0, "an unconstrained supply must have delivered watts");
         assertEquals(Math.min(tuning.chargeRateWattsPerTick(), tuning.capacitorCapacity()),
                 after.state().capacitorCharge());
+    }
+
+    @Test
+    @DisplayName("the Helm's weapons pips scale the capacitor's charge rate (ADR-0098)")
+    void weaponsPipsScaleTheChargeRate() {
+        ShipKey balanced = admit(10);
+        ShipKey overdriven = admit(11);
+        ShipKey starved = admit(12);
+        weapons.useDistribution(ship -> ship.equals(overdriven)
+                ? PowerDistribution.BALANCED.with(PowerFamily.WEAPONS, 8)
+                : ship.equals(starved)
+                        ? PowerDistribution.BALANCED.with(PowerFamily.WEAPONS, 2)
+                        : PowerDistribution.BALANCED);
+        ComponentRecord[] mounts = new ComponentRecord[3];
+        ShipKey[] ships = {balanced, overdriven, starved};
+        for (int i = 0; i < ships.length; i++) {
+            registerPower(ships[i], PowerTypes.GENERATOR, cell(0), 1000);
+            mounts[i] = registerWeapon(ships[i], cell(1), WeaponTypes.BEAM_MOUNT, WeaponKind.BEAM);
+            drain(ships[i]);
+            tickShip(ships[i]);
+        }
+
+        int rate = WeaponTuning.beamDefaults().chargeRateWattsPerTick();
+        assertEquals(rate, extensionOf(balanced, mounts[0].key()).state().capacitorCharge());
+        assertEquals(rate * 2, extensionOf(overdriven, mounts[1].key()).state().capacitorCharge(),
+                "eight pips charge at twice the balanced rate");
+        assertEquals(rate / 2, extensionOf(starved, mounts[2].key()).state().capacitorCharge(),
+                "two pips charge at half the balanced rate");
     }
 
     @Test

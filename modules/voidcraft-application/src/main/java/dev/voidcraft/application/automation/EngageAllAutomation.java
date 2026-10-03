@@ -104,6 +104,12 @@ import java.util.Set;
  * interlock, readiness, arcs, the fire-result channel, the autopilot's guidance — exactly as they decide
  * a person's press. What it knows is only what those two seats' own sensors disclosed.
  *
+ * <p><b>It holds the ship's Helm and Tactical roles, not two consoles (ADR-0100).</b> A hull can carry several
+ * of each (the USS Cosco has two bridges of seven consoles), and the Helm's flight token is one per ship, so
+ * what the crew may do to it — watch it from, take it back at, be refused it at — is decided by role on the ship,
+ * at whichever console they are seated. The Tactical seat is the console that ordered it; the Helm seat is the
+ * ship's lowest-numbered Helm console, and it refuses to start while a pilot holds the flight token at any other.
+ *
  * <p><b>Choosing.</b> Every {@value #EVALUATE_EVERY_TICKS} ticks it scores the contacts its Tactical seat
  * holds and its rules allow ({@link TargetScore}, {@link EngagementRules}) and, with no target, designates
  * the best. It then stays on that target until the seat's sensors no longer hold it — out of range, gone
@@ -121,11 +127,11 @@ import java.util.Set;
  * target as the Helm's navigation target and orders the autopilot to FOLLOW it at the range and on the
  * side {@link EngagementDoctrine} chooses for her weapon mix.
  *
- * <p><b>Standing down.</b> A crew member who presses one of either console's controls, or presses Disengage,
- * takes it back ({@link LeaseYield}); one who only sits down watches it fight ({@link #watchedOnSit},
- * ADR-0096 D5), and one who clicks out leaves it fighting. All Stop, Emergency Stop and a manual Helm key
- * also stand it down (the autopilot it engaged lets go for that reason), as do losing a lease any other way
- * and the ship leaving the active set. Every end is kept with its reason.
+ * <p><b>Standing down.</b> A crew member who presses one of a Helm or Tactical console's controls, or presses
+ * Disengage, takes it back ({@link LeaseYield}), at any such console of the ship; one who only sits down watches
+ * it fight ({@link #watchedOnSit}, ADR-0096 D5), and one who clicks out leaves it fighting. All Stop,
+ * Emergency Stop and a manual Helm key also stand it down (the autopilot it engaged lets go for that reason),
+ * as do losing a lease any other way and the ship leaving the active set. Every end is kept with its reason.
  *
  * <p><b>Cost.</b> Per engagement per tick: two seat renewals, two lease reads, one autopilot read and one
  * contact lookup. Every {@value #EVALUATE_EVERY_TICKS} ticks, one pass over the Tactical seat's own
@@ -331,42 +337,53 @@ public final class EngageAllAutomation implements LeaseYield {
         }
     }
 
+    /**
+     * A crew seat takes a Helm or Tactical console of a ship ENGAGE ALL is flying: at the console its seats hold or
+     * at any other of that role (ADR-0100), because the Helm's flight token is one per ship and the order was
+     * given to the ship, not to a console.
+     */
     @Override
     public boolean yieldStation(StationId station, SessionKey claimant, Claim claim, TickStamp tick) {
         Objects.requireNonNull(station, "station");
         Objects.requireNonNull(claimant, "claimant");
         Objects.requireNonNull(claim, "claim");
-        for (Engagement engagement : List.copyOf(engagements.values())) {
-            if (engagement.owns(claimant)) {
-                // Its own seat acquiring its own station: nothing to give up.
-                return false;
-            }
-            boolean helm = station.equals(engagement.helmStation);
-            if (!helm && !station.equals(engagement.tacticalStation)) {
-                continue;
-            }
-            EngagementEnd end = claim == Claim.DISENGAGE ? EngagementEnd.DISENGAGED
-                    : helm ? EngagementEnd.CREW_TOOK_HELM : EngagementEnd.CREW_TOOK_TACTICAL;
-            standDown(engagement, end, tick, claim == Claim.DISENGAGE ? "Disengage pressed"
-                    : "a crew member took the " + (helm ? "Helm" : "Tactical console"));
-            return true;
+        if (ownsSession(claimant)) {
+            // Its own seat acquiring its own station: nothing to give up.
+            return false;
         }
-        return false;
+        Optional<StationDescriptor> claimed = ports.stations().descriptor(station);
+        Engagement engagement = claimed.map(this::holding).orElse(null);
+        if (engagement == null) {
+            return false;
+        }
+        boolean helm = claimed.orElseThrow().role().equals(StationRoles.HELM);
+        EngagementEnd end = claim == Claim.DISENGAGE ? EngagementEnd.DISENGAGED
+                : helm ? EngagementEnd.CREW_TOOK_HELM : EngagementEnd.CREW_TOOK_TACTICAL;
+        standDown(engagement, end, tick, claim == Claim.DISENGAGE ? "Disengage pressed"
+                : "a crew member took the " + (helm ? "Helm" : "Tactical console"));
+        return true;
     }
 
     /**
-     * ADR-0096 D5: a crew member who opens the Helm or Tactical console ENGAGE ALL holds watches it fight; it
-     * takes a DISENGAGE press, or any other control, to stand it down.
+     * ADR-0096 D5: a crew member who opens a Helm or Tactical console of a ship ENGAGE ALL holds watches it fight;
+     * it takes a DISENGAGE press, or any other control, to stand it down. Every console of the two roles, not only
+     * the two its seats sit at (ADR-0100).
      */
     @Override
     public boolean watchedOnSit(StationId station) {
         Objects.requireNonNull(station, "station");
-        for (Engagement engagement : engagements.values()) {
-            if (station.equals(engagement.helmStation) || station.equals(engagement.tacticalStation)) {
-                return true;
-            }
+        return ports.stations().descriptor(station).map(this::holding).isPresent();
+    }
+
+    /**
+     * The engagement that holds the role of one console on its ship, if it does: ENGAGE ALL holds the Helm and
+     * the Tactical of the ship it flies, at every console of those roles (ADR-0100).
+     */
+    private Engagement holding(StationDescriptor console) {
+        if (!console.role().equals(StationRoles.HELM) && !console.role().equals(StationRoles.TACTICAL)) {
+            return null;
         }
-        return false;
+        return engagements.get(console.ship());
     }
 
     // -----------------------------------------------------------------
@@ -400,6 +417,7 @@ public final class EngageAllAutomation implements LeaseYield {
      * @param session the session
      * @return true for a seat of a running engagement
      */
+    @Override
     public boolean ownsSession(SessionKey session) {
         Objects.requireNonNull(session, "session");
         for (Engagement engagement : engagements.values()) {
@@ -557,6 +575,17 @@ public final class EngageAllAutomation implements LeaseYield {
             closeSeats(engagement, now);
             refuse(ship, order, EngagementEnd.STATION_CREWED, now, "the Helm is crewed ("
                     + helmLease.fault().orElseThrow().code() + "): stand the pilot down first");
+            return;
+        }
+        if (ports.helm().tokenOf(ship).filter(token -> token.id() == helmLease.orElseThrow().id()).isEmpty()) {
+            // ADR-0100: this console's lease is free but the ship's flight token is not. It is one per ship and a
+            // lease is one per console, so a pilot at another Helm console of her keeps the stick, and an autopilot
+            // ordered from this seat would be refused for as long as they do.
+            engagements.remove(ship);
+            ports.gateway().release(helm, now);
+            closeSeats(engagement, now);
+            refuse(ship, order, EngagementEnd.STATION_CREWED, now,
+                    "another Helm console is crewed: stand the pilot down first");
             return;
         }
         StationResult<ControlLease> tacticalLease;

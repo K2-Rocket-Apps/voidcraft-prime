@@ -360,6 +360,7 @@ final class DevInspections {
         ctx.shieldInspector().inspect(ship).ifPresentOrElse(inspection -> {
             lines.add("shield: revision=" + inspection.revision() + " lastHit="
                     + inspection.lastHit().map(Object::toString).orElse("none"));
+            lines.add("field: " + inspection.field());
             lines.addAll(inspection.regionSummaries());
         }, () -> lines.add("shield: no bank installed for " + ship));
         return lines;
