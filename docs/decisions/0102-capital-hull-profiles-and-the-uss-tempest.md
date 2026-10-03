@@ -154,7 +154,9 @@ flight defect: all twelve maneuvers moved her the way they name.
 - Whether the wider base holds her level in every run, not three: the run count behind it is small, and
   Valkyrien Skies' contact solver is not deterministic from run to run (#340 stays open until it is measured over
   more).
-- Persisting a capital hull between scenarios (the disabled drag controller's event queue grows with block changes
-  on a long-lived ship: #338).
+- Persisting a capital hull between scenarios (#269). What a long-lived capital hull did to the heap, the disabled
+  drag controller's event queue growing with every block changed, is bounded by #338
+  ([ADR-0082](0082-capital-hulls-fly-without-valkyrien-skies-aerodynamics.md) Amendment 2); keeping her between
+  scenarios is still not decided here.
 - Hangar bays, missile racks and EWAR for either hull (#303, #304).
 - A faster Tempest setup (#297 is the Cosco's).
