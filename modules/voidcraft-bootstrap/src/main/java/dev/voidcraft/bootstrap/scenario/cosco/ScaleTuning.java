@@ -41,6 +41,12 @@ public record ScaleTuning(double minNacelleRadius, double minPylonThickness, int
     /** The Tempest's: measured in Issue #337's calibration, each the smallest value that cleared its fault. */
     public static final ScaleTuning TEMPEST = new ScaleTuning(10.0, 13.0, 6, 19.0, 4.0, true);
 
+    /**
+     * The shortest hull a compact plan holds. Below it the secondary hull is too short for the frames the plan asks
+     * of it and the generator used to fail inside an array index; it now says so. Measured: 252 builds, 250 does not.
+     */
+    public static final int COMPACT_MIN_LENGTH = 252;
+
     /** Checks the floors are usable. */
     public ScaleTuning {
         if (minNacelleRadius < 0 || minPylonThickness < 0 || minBridgeModuleRadius < 0 || neckOverlap < 0) {

@@ -261,4 +261,12 @@ class CapitalFamilyInvariantsTest {
                 "what her plan moved or trimmed to fit, exactly");
         assertEquals(expect.omissions(), new TreeSet<>(layout.omissions()), "what she is left without, exactly");
     }
+
+    @org.junit.jupiter.api.Test
+    void aCompactPlanRefusesALengthItCannotHoldInsteadOfFailingInsideAnIndex() {
+        IllegalArgumentException refused = org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> new CoscoHull(ScaleTuning.COMPACT_MIN_LENGTH - 1, HullProfile.TEMPEST).layout());
+        assertTrue(refused.getMessage().contains("compact plan needs a hull at least"), refused.getMessage());
+    }
 }

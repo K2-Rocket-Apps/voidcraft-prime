@@ -158,6 +158,10 @@ public final class CoscoLayout {
             throw new IllegalArgumentException("a shape drawn with " + shape.tuning() + " cannot wear " + profile
                     + ", whose plan is drawn with " + profile.tuning());
         }
+        if (profile.tuning().compactPlan() && shape.length() < ScaleTuning.COMPACT_MIN_LENGTH) {
+            throw new IllegalArgumentException("a compact plan needs a hull at least " + ScaleTuning.COMPACT_MIN_LENGTH
+                    + " long, not " + shape.length());
+        }
         if (shape.length() < CoscoSpec.MIN_LENGTH) {
             throw new IllegalArgumentException("the Cosco's plan needs a hull at least " + CoscoSpec.MIN_LENGTH
                     + " long, not " + shape.length());

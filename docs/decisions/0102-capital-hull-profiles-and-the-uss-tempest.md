@@ -42,31 +42,58 @@ renaming them is a later change with nothing to do with this one. `CoscoSandbox`
 corridor and a crawlway are as wide aboard the Tempest as the Cosco. `ScaleTuning` therefore holds a few absolute
 floors (nacelle radius, pylon thickness, bridge-module radius), the number of frames in the secondary hull, how far
 the neck is driven into the saucer, and `compactPlan`, which lets the plan take the next site that fits where a
-feature's first site does not. Each floor is a size the Cosco already exceeds, and `ScaleTuning.NONE` is all of them
-switched off: it reproduces the generator as it was, at every length. Everything specific to the Tempest in the
-generator is gated by `compactPlan`. `CoscoOutputPinTest` pins the Cosco's content digests (length 200:
-124,543 blocks, `cfd2c893`; length 520: 1,180,242 blocks, `bd941d05`), so a change that moves one block of the
-Cosco fails there.
+feature's first site does not. The three floors are sizes the Cosco already exceeds
+(`CapitalFamilyInvariantsTest` checks it); the neck overlap and `compactPlan` are not floors and are what a smaller
+hull alone asks for. `ScaleTuning.NONE` switches all of them off: it reproduces the generator as it was, block for
+block, at the lengths the old generator was valid at. Everything specific to the Tempest in the generator is gated
+by `compactPlan`, and a review found two places that were not (an anchor-cell clause that moved the Cosco's
+output at lengths 180 to 230, and a reactor guard that never fired); both are gone. `CoscoOutputPinTest` pins the
+Cosco's content digests with a full-width CRC, equal to the digests of the generator before the Tempest (commit
+`0b7291f`, compiled and run for the comparison): length 200 (124,543 blocks, `158f4a7d`), 230 (164,579 blocks,
+`c35a6f00`) and 520 (1,180,242 blocks, `ea9173d2`). The old low-byte CRC the first version of the pin used could
+not see two coordinates 256 apart, which is why it was replaced. At a length where the old plan put two features
+in one cell (250, for example, put the captain's console in the warp-core shaft) the ledger of D4 now refuses
+the plan and names both: the Cosco profile is supported at 180 to 230 and at 520.
 
 **D3. Named omission, never silent.** A request the plan cannot satisfy is *placed*, *relocated* (a named
 adaptation: "Escape Pod Bay moved from z2i1c2 to z1i0c0: its anchor lies outside the secondary hull"), or *named*
 in `layout.omissions()` with its reason. Exterior sites go through a refusal ledger and room assignments through
 `unplacedRooms()`, so a loop or a coordinate that simply places nothing becomes a reported omission by itself.
 `HullExpectations` asserts the exact set per hull: the Cosco's is empty (apart from her one long-standing
-unplaced Shield Generator Room); the Tempest's is four entries (frame 3 has no stairwell because main engineering
-fills it, frame 5 has neither a stairwell nor a pressure zone of its own because the battle bridge fills it, and
-the registry is not painted on the stern), ten adaptations, and one door leaf her power pass cannot reach. A
-change that adds, drops or rewords one fails a test, so an omission can neither appear nor go away unseen.
+unplaced Shield Generator Room, her dorsal sensor array, which her plan has never been able to place, and 111 of
+her 2,310 rooms left without furniture); the Tempest's is five entries (frame 3 has no stairwell because main
+engineering fills it, frame 5 has neither a stairwell nor a pressure zone of its own because the battle bridge
+fills it, zone 22 has no bus B gravity generator, and the registry is not painted on the stern), ten adaptations,
+one door leaf her power pass cannot reach, one exterior site refused (her third stern phaser array) and 42 of
+her 401 rooms without furniture. A change that adds, drops or rewords one fails a test, so an omission can neither
+appear nor go away unseen.
+
+**The review found that this was not yet true, and it was made true.** The ledger had been write-only (no
+caller read it, it recorded probe misses that a later candidate satisfied, and loops that numbered their sites as
+they placed them recorded misses for sites that existed), and several things had gone without a trace: the aft
+camera and the aft sensor array (the compact stern lettering took their cells, so the viewscreen's AFT view had no
+camera), 22 shoulder retro engines, the emitters of the three shield generator rooms that had been moved, and the
+furniture of 37% of her rooms. The first three are placed now, the furniture is down to 10% (it may turn a
+quarter when it does not fit facing the door, but never over a room's anchor or the line from it to the door), and
+`refusals` is derived from the labels that no attempt placed. `CapitalNamedLossesTest` holds each golden, and
+holds the sites a ship cannot do without: a camera on every face, a sensor ahead and astern, a pair of emitters in
+every shield generator room, eleven shoulder retro engines on each side, and every zone with fewer than two
+gravity generators named.
 
 **D4. A cell is reserved for one thing.** `ReservationLedger` rejects a second reservation of a cell unless it is
 the same reservation (the same kind, label, facing, zone, access cell and group: one owner asserting one purpose
 twice, as a lift bank's pads are when two deck passes meet). Anything else fails the plan at once with both
 reservations named. The Cosco's repeats are kept in her output, so her plan is unchanged.
 
-**D5. The length is chosen from generated counts.** The Tempest is **256** long: 242,485 blocks, 3% under the
-ceiling and 21% of the Cosco's. 254 and 252 gave about 240,000 blocks with more omissions; 258 gave 248,000. The
-stop condition (if a clean hull could not be held at 200,000 to 250,000 blocks, report the lengths, counts and
-failures instead of moving the target) did not trigger.
+**D5. The length is chosen from generated counts.** The Tempest is **256** long: 243,707 blocks, 2.5% under the
+ceiling and 21% of the Cosco's (`CapitalHullCountsTest`). The sweep that found the layout failures (lengths 240 to
+300, before the fixes) could not be reproduced afterwards, because the diagnostics that ran it were deleted with the
+generator it measured. What can be said, measured with the shipped generator by building `new CoscoHull(length,
+HullProfile.TEMPEST)`: 252 gives 240,542 blocks, 254 gives 241,202, 256 gives 243,707, 258 gives 249,765 (0.1%
+under the ceiling) and 260 gives 254,410 (over it), all with the same five omissions and ten adaptations; 250 and
+below failed inside an array index, and now fail with a message (`ScaleTuning.COMPACT_MIN_LENGTH`, 252). 256 is
+the round length with a margin to the window. The Tempest tuning is supported at 256. The stop condition (if a clean hull could not be held at 200,000 to 250,000 blocks, report
+the lengths, counts and failures instead of moving the target) did not trigger.
 
 **D6. "The same ship" is a property of the generator, tested.** `CapitalFamilyInvariantsTest` states it as ratios
 (saucer radius, secondary hull length and beam, nacelle length and offset, neck, bounding-box aspect, each within a
