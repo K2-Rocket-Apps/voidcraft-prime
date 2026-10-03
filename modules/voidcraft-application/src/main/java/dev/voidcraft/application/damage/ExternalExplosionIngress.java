@@ -113,23 +113,31 @@ public final class ExternalExplosionIngress {
      *
      * <p>A request that cannot be submitted remains suppressed deliberately. Falling back to a
      * source engine's direct block mutation on a transient frame, queue, or lifecycle refusal
-     * would be an unobservable shield bypass. The usual damage queue retry/fault semantics remain
-     * the only source of a later effect.
+     * would be an unobservable shield bypass. Nothing retries a refused submission: the blast is
+     * lost to that ship, which is why the count is returned ({@link IngressResult#refusedShipCount})
+     * and the Fabric bridge reports a refusal at {@code WARN} rather than only under diagnostics.
+     *
+     * <p>A block-centred explosion on a ship (a charged respawn anchor, a bed outside the
+     * overworld) is run by the source engine at the block's position in the ship's own space. Its
+     * origin is read through that ship's frame first, so the shield boundary and the impact cell
+     * see where the blast really is.
      *
      * @param dimension explosion dimension
-     * @param origin source-engine explosion origin in world space
+     * @param sourceOrigin the source engine's explosion origin: world space, or a ship's own space for a
+     *     block-centred explosion on that ship
      * @param radius source-engine explosion radius in blocks
      * @param affectedStoredBlocks mutable stored-block positions selected by the source engine
      * @return bounded admission accounting for diagnostics and tests
      */
     public IngressResult intercept(
             DimensionKey dimension,
-            WorldPoint origin,
+            WorldPoint sourceOrigin,
             float radius,
             List<BlockCell> affectedStoredBlocks) {
         Objects.requireNonNull(dimension, "dimension");
-        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(sourceOrigin, "origin");
         Objects.requireNonNull(affectedStoredBlocks, "affectedStoredBlocks");
+        WorldPoint origin = worldOriginOf(dimension, sourceOrigin);
 
         // One pass. The list is the source engine's, and a large explosion's can hold every cell of a
         // capital hull's skin it reached: removing entries one at a time from the middle of an
@@ -191,6 +199,26 @@ public final class ExternalExplosionIngress {
     }
 
     /**
+     * The explosion's place in the world. The source engine runs a block-centred explosion at the
+     * block's own coordinates, which for a ship's block are in her space; a point that lies in a
+     * ship's space is converted through that ship's frame. A world point is never in a ship's
+     * space, so an ordinary explosion passes through unchanged.
+     */
+    private WorldPoint worldOriginOf(DimensionKey dimension, WorldPoint origin) {
+        BlockCell cell = new BlockCell(
+                (int) Math.floor(origin.x()), (int) Math.floor(origin.y()), (int) Math.floor(origin.z()));
+        Optional<ShipBlockSite> owned = locator.shipOwningPlacedBlock(dimension, cell);
+        if (owned.isEmpty()) {
+            return origin;
+        }
+        Optional<ShipFrame> frame = state.frameOf(owned.get().ship()).value();
+        if (frame.isEmpty()) {
+            return origin;
+        }
+        return frame.get().toWorld(new ModelPoint(origin.x(), origin.y(), origin.z()));
+    }
+
+    /**
      * Stable, bounded accounting without exposing individual protected ship cells to clients.
      *
      * @param protectedBlockCount ship cells removed from the source engine's mutation list
@@ -249,9 +277,9 @@ public final class ExternalExplosionIngress {
      *
      * <p>Distances are taken in the ship's own space against the origin converted once, so a cell
      * costs no allocation. A cell is read from the block port only when it is nearer than the best
-     * occupied cell found so far, so the reads are a handful in a list of any order and at most one
-     * per listed cell in the worst case (a list with no block in it), the same order as the source
-     * engine's own pass over the list.
+     * occupied cell found so far. That is a handful of reads when the list runs nearest-first, and
+     * up to one per listed cell when it runs farthest-first or holds no block at all; a list of any
+     * order costs at most the source engine's own pass over it.
      */
     private static final class ShipTargets {
 

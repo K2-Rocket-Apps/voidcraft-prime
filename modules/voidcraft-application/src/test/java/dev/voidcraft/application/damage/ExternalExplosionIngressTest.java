@@ -299,6 +299,10 @@ class ExternalExplosionIngressTest {
 
         assertEquals(0, tnt, "a TNT blast bounces off capital armour (its energy is its armour class)");
         assertTrue(sixteen >= 1, "radius sixteen opens the armour: " + sixteen);
+        // The counts AGENTS.md and ADR-0064 quote: 0, 1, 13 and 96 cells at radius 4, 16, 32 and 64.
+        assertEquals(1, sixteen);
+        assertEquals(13, thirtyTwo);
+        assertEquals(96, destroyedByUnshieldedBlast(64.0F), "the plan's own 96-unit budget is where it stops");
         assertTrue(thirtyTwo >= 4 * sixteen,
                 "radius 32 carries eight times the energy of radius 16, so it must cut at least four times"
                         + " the cells: " + thirtyTwo + " against " + sixteen);
@@ -364,6 +368,100 @@ class ExternalExplosionIngressTest {
         assertEquals(0, result.protectedBlockCount());
         assertEquals(0, result.submittedShipCount());
         assertEquals(List.of(ORDINARY_WORLD_BLOCK), vanillaAffected);
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Which cell is the impact, and what a refusal looks like
+    // -----------------------------------------------------------------------------------------
+
+    @Test
+    void theImpactIsTheNearestOccupiedListedCellWhateverTheListOrder() {
+        BlockCell a = new BlockCell(2, 8, 2);
+        BlockCell b = new BlockCell(13, 8, 13);
+        BlockCell emptyBetween = FakeShipWorld.PLATE_HATCH;
+        for (boolean farFirst : new boolean[] {true, false}) {
+            for (BlockCell nearest : List.of(a, b)) {
+                Fixture fixture = fixture(Hull.STONE_PLATE, Face.full());
+                BlockCell other = nearest.equals(a) ? b : a;
+                // The origin stands over `nearest`, so the other occupied cell is the farther one.
+                WorldPoint origin = fixture.world().frameOf(fixture.ship()).toWorld(
+                        new ModelPoint(nearest.x() + 0.5, 9.5, nearest.z() + 0.5));
+                List<BlockCell> listed = farFirst
+                        ? new ArrayList<>(List.of(other, emptyBetween, nearest))
+                        : new ArrayList<>(List.of(nearest, emptyBetween, other));
+
+                fixture.ingress().intercept(FakeShipWorld.OVERWORLD, origin, 4.0F, listed);
+
+                assertEquals(1, fixture.submitted().size());
+                WorldPoint expected = fixture.world().frameOf(fixture.ship()).toWorld(nearest.centreInModel());
+                assertEquals(0.0, fixture.submitted().get(0).impact().distanceTo(expected), 1.0e-9,
+                        "the nearest listed cell that holds a block, farFirst=" + farFirst + " nearest=" + nearest);
+            }
+        }
+    }
+
+    @Test
+    void equidistantOccupiedCellsAreBrokenByCellOrderNotListOrder() {
+        for (boolean lowFirst : new boolean[] {true, false}) {
+            Fixture fixture = fixture(Hull.STONE_PLATE, Face.full());
+            BlockCell low = new BlockCell(4, 8, 5);
+            BlockCell high = new BlockCell(6, 8, 5);
+            // The origin is exactly one metre (in x) from the centre of both, in the ship's own axes.
+            WorldPoint origin = fixture.world().frameOf(fixture.ship()).toWorld(new ModelPoint(5.5, 8.5, 5.5));
+            List<BlockCell> listed = lowFirst
+                    ? new ArrayList<>(List.of(low, high)) : new ArrayList<>(List.of(high, low));
+
+            fixture.ingress().intercept(FakeShipWorld.OVERWORLD, origin, 4.0F, listed);
+
+            WorldPoint expected = fixture.world().frameOf(fixture.ship()).toWorld(low.centreInModel());
+            assertEquals(0.0, fixture.submitted().get(0).impact().distanceTo(expected), 1.0e-9,
+                    "ties go to the lower cell in x, y, z order, lowFirst=" + lowFirst);
+        }
+    }
+
+    @Test
+    void anExplosionTheDamageQueueRefusesIsCountedRefusedNotSubmitted() {
+        Fixture fixture = fixture(Hull.STONE_PLATE, Face.full());
+        int submitted = 0;
+        int refused = 0;
+        for (int i = 0; i < 12; i++) {
+            ExternalExplosionIngress.IngressResult result = fixture.ingress().intercept(
+                    FakeShipWorld.OVERWORLD,
+                    fixture.exteriorOrigin(ShieldRegion.DORSAL),
+                    4.0F,
+                    new ArrayList<>(List.of(TARGET)));
+            submitted += result.submittedShipCount();
+            refused += result.refusedShipCount();
+        }
+        assertEquals(8, submitted, "the fixture's per-ship queue holds eight");
+        assertEquals(4, refused, "and the rest are refused, which the result must say");
+    }
+
+    /**
+     * A block-centred explosion on a ship (a charged respawn anchor, a bed outside the overworld) is run by the
+     * source engine at the block's position in the ship's own space, which is nowhere in the world. Read as a world
+     * point it is a far exterior hit on a face the blast never touched; it is an interior blast.
+     */
+    @Test
+    void aBlockCentredExplosionOnAShipIsReadInTheShipsOwnSpace() {
+        Fixture fixture = fixture(Hull.STONE_PLATE, Face.full());
+        // The explosion is centred on the block itself, as a respawn anchor's is.
+        WorldPoint inShipSpace = new WorldPoint(TARGET.x() + 0.5, TARGET.y() + 0.5, TARGET.z() + 0.5);
+        double before = fixture.totalShieldCharge();
+        List<BlockCell> vanillaAffected = new ArrayList<>(List.of(TARGET));
+
+        fixture.ingress().intercept(FakeShipWorld.OVERWORLD, inShipSpace, 4.0F, vanillaAffected);
+        fixture.driver().resolve();
+        fixture.driver().commit();
+
+        assertTrue(vanillaAffected.isEmpty());
+        assertEquals(before, fixture.totalShieldCharge(), 1.0e-9,
+                "an explosion on the hull is inside her field, whatever the number it was run at");
+        assertFalse(fixture.sampleTarget().solid(), "and it breaks the block beside it, at full strength");
+        assertEquals(1, fixture.submitted().size());
+        assertEquals(0.0, fixture.submitted().get(0).origin().distanceTo(
+                fixture.world().frameOf(fixture.ship()).toWorld(TARGET.centreInModel())), 1.0e-9,
+                "the request's origin is the blast's place in the world");
     }
 
     // -----------------------------------------------------------------------------------------
@@ -476,6 +574,8 @@ class ExternalExplosionIngressTest {
         world.lifecycle().addLifecycleListener(shields);
         world.lifecycle().addLifecycleListener(shieldPower);
         world.lifecycle().addLifecycleListener(damage);
+        List<dev.voidcraft.model.damage.DamageRequest> submitted = new ArrayList<>();
+        damage.addSubmitObserver((request, tick) -> submitted.add(request));
         world.suspend(ship);
         world.reload(ship);
         if (dorsal.fitted()) {
@@ -484,7 +584,7 @@ class ExternalExplosionIngressTest {
         shields.bindActiveFrames(world.directory(), world.state(), world.tick());
         DamageTickDriver driver = new DamageTickDriver(damage);
         driver.begin(world.tick());
-        return new Fixture(world, ship, shields, driver, hull == Hull.STONE_PLATE ? 255 : 768);
+        return new Fixture(world, ship, shields, driver, hull == Hull.STONE_PLATE ? 255 : 768, submitted);
     }
 
     /** One emitter on the plate's top face, and a DORSAL region in the state the test names. */
@@ -523,7 +623,8 @@ class ExternalExplosionIngressTest {
     }
 
     private record Fixture(
-            FakeShipWorld world, ShipKey ship, ShieldSystem shields, DamageTickDriver driver, int hullCells) {
+            FakeShipWorld world, ShipKey ship, ShieldSystem shields, DamageTickDriver driver, int hullCells,
+            List<dev.voidcraft.model.damage.DamageRequest> submitted) {
 
         ExternalExplosionIngress ingress() {
             return new ExternalExplosionIngress(world.locator(), world.state(), world.blocks(), driver);

@@ -26,6 +26,9 @@ public final class VanillaExplosionIngressBridge {
 
     /** Raises the one line an explosion on a ship logs from {@code DEBUG} to {@code INFO}. */
     private static final String VERBOSE_PROPERTY = "voidcraft.bridgeDiagnostics";
+    private static final long REFUSAL_WARNING_INTERVAL_NANOS = 5_000_000_000L;
+    private static long lastRefusalWarningNanos;
+    private static int refusalsSinceWarning;
 
     private static volatile Runtime runtime;
 
@@ -91,6 +94,7 @@ public final class VanillaExplosionIngressBridge {
     private static void report(
             ServerLevel level, double x, double y, double z, float radius,
             ExternalExplosionIngress.IngressResult result, long elapsedNanos) {
+        warnOfRefusals(x, y, z, radius, result);
         boolean verbose = Boolean.getBoolean(VERBOSE_PROPERTY);
         if (!verbose && !LOGGER.isDebugEnabled()) {
             return;
@@ -108,6 +112,29 @@ public final class VanillaExplosionIngressBridge {
         } else {
             LOGGER.debug(message, arguments);
         }
+    }
+
+    /**
+     * A refused submission loses the blast to that ship: its cells are already out of the engine's list and
+     * nothing retries the request. That is not a diagnostic detail, so it is reported whatever the flags say,
+     * at most once in {@link #REFUSAL_WARNING_INTERVAL_NANOS} with the number refused since the last line.
+     * Runs on the server thread only, as {@link #intercept} does.
+     */
+    private static void warnOfRefusals(
+            double x, double y, double z, float radius, ExternalExplosionIngress.IngressResult result) {
+        if (result.refusedShipCount() == 0) {
+            return;
+        }
+        refusalsSinceWarning += result.refusedShipCount();
+        long now = System.nanoTime();
+        if (lastRefusalWarningNanos != 0L && now - lastRefusalWarningNanos < REFUSAL_WARNING_INTERVAL_NANOS) {
+            return;
+        }
+        LOGGER.warn("explosion at ({}, {}, {}) radius {}: {} ship(s) refused its damage request since the last"
+                + " report (a full damage queue, an unreadable frame, or a ship that is not active), so that"
+                + " blast did nothing to them", x, y, z, radius, refusalsSinceWarning);
+        refusalsSinceWarning = 0;
+        lastRefusalWarningNanos = now;
     }
 
     private static boolean isCell(BlockCell cell, BlockPos position) {
