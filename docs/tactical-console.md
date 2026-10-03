@@ -430,8 +430,9 @@ firing line answers that seat's presses only (ADR-0096 D3).
 
 - **The press.** Button id `108` submits `voidcraft:weapon.set_engage_all` (WEAPONS, aimed at this seat's
   own ship), so it needs this console's lease and a Tactical seat. The seat that pressed it hands its lease
-  to the automation and stays open, watching. It refuses to start (`the Helm or Tactical is crewed`) while
-  another crew member holds the Helm, at any of her Helm consoles (ADR-0100).
+  to the automation and stays open, watching. It refuses to start (`the Helm is crewed (…): stand the pilot down first`, `another Helm console is crewed: …` or
+  `the Tactical console is crewed (…)`) while another crew member holds the Helm, or holds the flight token at any of
+  her Helm consoles (ADR-0100).
 - **The label.** `ENGAGE ALL`, or `DISENGAGE` while the ship's ENGAGE ALL runs, on every Tactical console of
   her. The key sends what the label says: it engages while it is off and disengages while it runs, whichever
   console, and whether or not this seat holds its console's lease (ADR-0100). A DISENGAGE press

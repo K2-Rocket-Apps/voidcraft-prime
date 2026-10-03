@@ -262,7 +262,8 @@ class ShieldImpactBroadcastPolicyTest {
                 1.0);
         ShieldImpactBroadcast.ViewerInterest interest =
                 ShieldImpactBroadcastHook.viewerInterest(field, frame);
-        // Her bow is 263 m ahead of her middle; her bridge is 111 m ahead of it on the same line, so a hit on
+        // Her bow is 263 m ahead of her middle; take a bridge 111 m ahead of it on the same line (this test's own
+        // geometry; ADR-0101 gives the Cosco's measured distances), so a hit on
         // her bow is 150 m from the bridge here, and one on her stern 374 m from it.
         WorldPoint bridge = new WorldPoint(0.0, 100.0, 111.0);
         WorldPoint sternHit = new WorldPoint(0.0, 100.0, -263.0);

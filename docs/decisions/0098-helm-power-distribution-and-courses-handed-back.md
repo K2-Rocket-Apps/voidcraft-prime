@@ -142,7 +142,11 @@ autopilot read `TARGET_LOST` and held.
 ## Measured on a live server (2026-10-03)
 
 `/voidcraftdev helm <ship> power …` (added for this check) moves the pips on a real dedicated server with the
-Endeavour from `scenario sandbox ship endeavour`; `inspect shield` and `inspect flight` read the result.
+Endeavour from `scenario sandbox ship endeavour`; `inspect shield` and `inspect flight` read the result. These were
+two one-off driver scripts whose logs are not committed, so the numbers below are the record; the shield run
+sampled `inspect shield` every 1.5 s, and the engine run held full forward for nine seconds before reading line 4 of
+`inspect flight`. Taking the Helm for the command costs the previous holder their stick (the dev command's
+server grant says so in its reply).
 
 - **Shields: exactly as written.** After a 600-point hit on the dorsal face the first sample read 476, 552 and 438 charge at 4, 8
   and 2 pips. It then recharged 120, 240 and 60 a step (one `inspect` every 1.5 s): ×1, ×2 and ×0.5. A second run at

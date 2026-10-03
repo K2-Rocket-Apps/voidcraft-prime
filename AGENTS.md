@@ -310,8 +310,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   for one that still shows one, and her seats are server seats with no screen: nothing they know or are
   answered reaches a player. Closing the console leaves it fighting, and opening the Helm or Tactical console
   again watches it rather than standing it down; DISENGAGE, or any other control, takes it back. All of that holds
-  at every Helm and Tactical console of a ship, and the key orders what the ship's state says, not what the pressing
-  seat's lease says ([ADR-0100](docs/decisions/0100-engage-all-and-kept-courses-hold-the-ships-role.md);
+  at every Helm and Tactical console of a ship (a seat that already held its console's lease when it started, or a
+  Helm lease without the flight token, is not a watcher), and the key orders what the ship's state says, not what the
+  pressing seat's lease says ([ADR-0100](docs/decisions/0100-engage-all-and-kept-courses-hold-the-ships-role.md);
   `EngageAllIntegrationTest` drives a two-bridge hull). `verification/engage-console/capture.sh` presses the key from a real client and
   counts what the console's screen draws, before and after.
 - `/voidcraftdev scenario hangar` builds the *Tender*, a carrier with a docked shuttle and a docked

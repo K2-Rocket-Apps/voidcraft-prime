@@ -8,13 +8,23 @@
   [ADR-0090](0090-owner-combat-fixes-strips-fire-all-arming-and-capital-shields.md) D7 (where a capital hull's
   dome stands when the client cannot find her skin)
 - **Verification:**
-  - `ShieldFieldGeometryFittingTest.distanceFromBoxIsZeroInsideAndTheStraightLineDistanceOutside`: the measure.
-  - `ShieldImpactBroadcastPolicyTest.aCapitalHullsCrewAreInterestedInEveryHitOnHer`: the rule, on a 266 × 156 × 523 m
-    box, with the premise that the sphere alone leaves her bridge out of a hit on her stern.
-  - A live headless run of `scenario sandbox ship cosco` (2026-10-03) fired her own drone at her three times:
-    each shot committed a FORWARD-face shield hit at the field box (`inspect shield 1`: `field: halfExtents=(134.5,
-    80.0, 263.0)`, `lastHit` anchored 263 m ahead of her middle). The authoritative shield works; what it
-    committed never reached anyone standing more than 192 m from it.
+  - `ShieldFieldGeometryFittingTest.distanceFromBoxIsZeroInsideAndTheStraightLineDistanceOutside` and
+    `distanceFromBoxIsTheSameOnTheNegativeSideOfEveryAxis`: the measure, on both sides of every axis.
+  - `ShieldImpactBroadcastPolicyTest.aCapitalHullsCrewAreInterestedInEveryHitOnHer`: the rule, on a 266 × 156 × 523
+    block hull, with the premise that the sphere alone leaves her bridge out of a hit on her stern.
+  - `ShieldImpactBroadcastViewerInterestTest`: the world-to-ship conversion, which an identity frame hides: a ship
+    turned a quarter turn, a model anchor away from the field's centre, a ship far from the world's origin, a viewer
+    inside the box and on its face, the 192 m edge itself, and non-finite viewers. Dropping `Math.abs` in the measure,
+    or the frame conversion in the rule, fails them (both checked by seeding the defect); an independent review
+    found the first versions of these tests passed under both.
+  - A live headless run of `scenario sandbox ship cosco` (2026-10-03, a one-off driver whose script is not
+    committed) fired her own drone at her three times: each shot committed a FORWARD-face shield hit at the field box
+    (`inspect shield 1`: `field: halfExtents=(134.5, 80.0, 263.0)`, `lastHit` anchored 263 m ahead of her middle).
+    The authoritative shield works; what it committed never reached anyone standing more than 192 m from it.
+  - Not covered by a test: that `ShieldImpactBroadcastHook.send` passes the rule to `ShieldImpactBroadcast.broadcast`,
+    and the player loop itself, which need a `MinecraftServer`. The in-process cascade harness
+    (`CascadeClients.ImpactBroadcast`) stands in for the loop with `withinInterest` alone, so it undercounts the
+    audience for a long hull.
 
 ## Context
 
@@ -64,9 +74,15 @@ still stands on her skin.
 
 ## Not changed
 
-`WeaponFireBroadcast`, `ProjectileBroadcast`, `HullImpactBroadcast` and `ThrusterPlumeBroadcast` use the same
-sphere around their own event, so the same distance gap applies to a beam, a round, a hull impact and a plume on
-a hull this long. The owner reported the shield; those are the same defect in other channels and are a follow-up.
+`WeaponFireBroadcast`, `ProjectileBroadcast`, `HullImpactBroadcast`, `ThrusterPlumeBroadcast`,
+`TractorBeamBroadcast` and `PointDefenseFireBroadcast` use the same 192 m sphere around their own event (a plume
+or tractor beam around any of its sources, the others around one point), so the same distance gap applies to a
+beam, a round, a hull impact, a plume, a tether and a point-defense burst on a hull this long: a bridge more than
+192 m from the muzzle or the impact is never told. The owner reported the shield; those are the same defect in
+other channels and are a follow-up. Widening the server side alone would not draw them: the client renderers cut
+off at the same constant (`WeaponBeamRenderer`, `ProjectileRenderer`, `ThrusterPlumeRenderer`,
+`PointDefenseRenderer`), where the shield renderer has no distance cut-off, which is why this fix reaches the
+screen.
 
 ## Consequences
 

@@ -9,11 +9,17 @@
   - [ADR-0091](0091-helm-courses-that-outlive-their-pilot.md): whose Helm console a kept course yields to.
   - [ADR-0096](0096-console-engage-all-weapons-free-and-screenless-server-seats.md) D5: where sitting down watches.
 - **Verification:**
-  - `EngageAllIntegrationTest`, the nine cases from `theEngageKeyAtAnotherTacticalConsoleTurnsItOff` on: a ship
+  - `EngageAllIntegrationTest`, the ten cases from `theEngageKeyAtAnotherTacticalConsoleTurnsItOff` on: a ship
     with two Tactical and two Helm consoles, driven through the console's own `PhysicalStationHost` and the
-    station gateway. Seven of the first eight failed against the code before this ADR, each for the reason its
-    Context item gives; `theEngageKeyAtItsOwnConsoleStillTurnsItOff` is the control that passed before and after;
-    `aSeatThatCannotHaveTheConsoleDoesNotStandItDown` pins the guard in D3.
+    station gateway. The host methods they call did not exist before this change, so the tests cannot be run
+    against the old tree. They were run against the old *decisions* in a scratch copy (the host methods kept, the
+    behaviour of each decision reverted): seven of the first eight failed, each for the reason its Context item
+    gives, and reverting one decision at a time failed between two and four of them. Those scratch runs are not
+    committed. `theEngageKeyAtItsOwnConsoleStillTurnsItOff` is the control that passes either way;
+    `aSeatThatCannotHaveTheConsoleDoesNotStandItDown` and `aSeatOutOfReachOfItsConsoleDoesNotStandItDown` pin the two
+    guards in D3, the second of which an independent review found missing and which fails on the code before its
+    fix.
+  - Not run live: `/voidcraftdev engage` was not run on a Cosco, and no console key was pressed in a real client.
   - The existing `EngageAllIntegrationTest` and `EngageAllClickOutTest` cases, unchanged, and `CourseKeeperIntegrationTest`.
 
 ## Context
@@ -24,8 +30,8 @@ two consoles the automation or the crew meant, because there was only ever one.
 
 Reproducing the owner's report in process, on a hunter with a second Tactical and a second Helm console, found four
 defects. All four are about consoles, not about ENGAGE ALL's fighting, which works on the Cosco as on the Endeavour
-(`/voidcraftdev engage` turns it on and off on a live server, because it is ordered from no seat, so none of the
-console rules below applies to it).
+(`/voidcraftdev engage` is ordered from no seat, so the console rules below do not apply to ordering it; D5's
+check of the flight token does).
 
 1. **The key cannot turn it off from another bridge.** The Tactical console's key reads DISENGAGE whenever the *ship's*
    ENGAGE ALL is running, at every Tactical console, because its label is the ship's state. What the press *sent* was
@@ -82,17 +88,31 @@ its non-DISENGAGE controls do not stand the automation down. Only a seat that sa
 the role is a watcher; this keeps the rule one the crew can predict from what they did, and changes nothing at a
 ship with one console of each role.
 
+**The Helm is where that bites.** A pilot who holds a Helm lease *without* the flight token (a second pilot at the
+other console, whose lease `HelmLeaseBridge` granted without the token) is not a watcher either, so when the
+automation or a kept course takes the Helm their keys are still answered `NO_CONTROL_LEASE`, and nothing here frees
+them. They have to close the console and sit down again. A pilot who sits down after the automation took the Helm is
+the case this ADR fixes. A fix needs the lease-holder's own token binding to be redone, which is the two-pilot
+rule under "Not changed", so it is left.
+
 ### D3. A crew claim is asked of the yielding seat before the lease is taken
 
 `StationGateway.reclaim` asks the yielding owners first and then acquires. It used to acquire first and ask only
 when the protocol answered `NO_CONTROL_LEASE`, which a second console never does. The order matters because
 `HelmLeaseBridge` binds the flight token at the moment a lease is granted, and ignores a grant while another lease holds it.
 A claim that took its lease first would find the token still held. Asked first, the incumbent releases, the token is
-revoked, and the claimant's lease is granted with it. At the same station the two orders are the same: the protocol would
-have refused and the yield been asked then.
+revoked, and the claimant's lease is granted with it. At the same station the two orders reach the same lease: the
+protocol would have refused and the yield been asked then.
 
-The yield is asked only when the claimant could then have the console: when no live lease on it is held by anyone
-but the claimant and the yielding seats (`LeaseYield.ownsSession`). A claim at a console another crew member holds
+They are not the same for a seat that is out of context. `acquire` runs stage 7 (the session is open, the ship is
+live, the player is within reach of the console) before it looks at who holds the lease, so a seat whose player had
+walked away was refused before anything yielded. Asking first lost that. An independent review found it:
+a key pressed from a seat out of reach stood ENGAGE ALL down (`CREW_TOOK_TACTICAL`) and ended a kept course, and was
+then refused its lease. `reclaim` now asks `StationProtocol.requireContext` first
+(`aSeatOutOfReachOfItsConsoleDoesNotStandItDown`).
+
+The yield is asked only when the claimant could then have the console: when its session is open and in context,
+and no live lease on the console is held by anyone but the claimant and the yielding seats (`LeaseYield.ownsSession`). A claim at a console another crew member holds
 is refused as the protocol refuses it, and stands nothing down; and a seat there is not left to "watch" either
 (`StationGateway.watchedOnSit` says no, so `PhysicalStationHost.seat` acquires, and is refused as it always was).
 Without this, asking first would let a seat that cannot have a console end the automation by trying.
@@ -122,9 +142,12 @@ was running, Engineering's included. It is now restricted to the two roles that 
   because `HelmLeaseBridge` leaves the token with the first. That is its documented rule ("displacing a holder is the
   protocol's decision — takeover and transfer — and not a side effect of sitting down at a spare console"). It is a
   rule about two people, and the owner did not ask for it.
-- **The automation's seats carry the ordering player's actor.** `StationProtocol.disconnect` and `suspendForDeath` act
-  on every session of an actor, so by reading the code an engagement ends `CONTROL_LOST` when the player who ordered it
-  logs out or dies. This is neither tested nor changed here.
+- **The automation's seats carry the ordering player's actor.** When the player who ordered ENGAGE ALL logs out,
+  `CourseKeeper.keepAll(actor)` visits every session of that actor, the automation's Helm seat among them, and
+  takes its lease for a kept course; `StationProtocol.disconnect` then closes the automation's seats. By reading the
+  code ENGAGE ALL ends `CONTROL_LOST` and the ship flies on a kept course with her weapons silent until a crew
+  member sits at a Helm console. That predates this ADR and is neither tested nor changed here. (An earlier draft
+  said the same of the player dying; `suspendForDeath` has no production caller, so that case cannot arise.)
 - **No weapon, armour or shield balance.** Nothing in this record touches a number.
 
 ## Consequences
