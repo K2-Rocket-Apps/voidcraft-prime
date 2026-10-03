@@ -156,6 +156,13 @@ script's legs were re-cut around both: stone set into the roof under each blast,
 face, one that breaches through it, and the interior control. `scripts/explosion-ingress-smoke.sh` is the
 same boundary headless, at the production balance, plus the radius scale.
 
+**The re-cut `shield-boundary-tnt-smoke.sh` does not pass, and is not claimed to.** It had never been run when it was
+re-cut. Run live on 2026-10-03 (after fixing a relative `--gameDir` that kept its real client from starting, on
+`main` too) it failed its client framebuffer check and three server legs; the header of the script lists them. The
+real client did decode the DORSAL ripple, and the shield renderer completed 49 draws, 25 of them impact discs, while it
+was live, so the renderer is reached for an external TNT; the PNG oracle failed because the observer's camera was not
+framing the target, which is a defect of the harness, not a finding about the renderer. Repairing it is a follow-up.
+
 **Live verification (2026-10-03, `scripts/explosion-ingress-smoke.sh`, one dedicated server on the development VM,
 real Valkyrien Skies ships, production shield balance).** It passed:
 - A TNT 2 m over a stone patch in a shielded cascade hull's roof drained DORSAL from 1000 to 936, exactly its 64

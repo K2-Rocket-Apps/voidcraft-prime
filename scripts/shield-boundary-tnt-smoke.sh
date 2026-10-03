@@ -13,6 +13,19 @@
 # stone set into the roof of the real hull: still a block of that hull, and one a single blast can
 # destroy deterministically once nothing holds it.
 #
+# STATUS (2026-10-03): this script does NOT pass. Its legs were re-cut for the 64-energy TNT but the re-cut
+# was first run live on this date, with the real client now starting (`--gameDir` was a relative path that
+# became run/run/... under Loom's working directory, so the client never started). That run failed
+#   - the client's framebuffer check: the observer's camera did not frame the target (screen centre was sky) and
+#     the two PNGs were identical, although the real client did decode a DORSAL ripple and the shield renderer
+#     made 49 draws, 25 of them impact-disc draws, while it was live (the probe lines it logs);
+#   - three server legs: "the post-collapse blast recovered DORSAL before inspection" (the face read 0/96 with
+#     collapsed=false), and "did not breach the hull" for both the post-collapse blast and the inside-envelope
+#     one. A TNT cannot breach plating (resistance 12), so the breach assertions cannot hold; the stone patches
+#     are what a blast destroys, as scripts/explosion-ingress-smoke.sh counts them.
+# scripts/explosion-ingress-smoke.sh is the passing headless check of the same boundary and supersedes the
+# server legs; what is left to repair here is the client camera and the leg assertions. ADR-0064 records this.
+#
 # Usage: scripts/shield-boundary-tnt-smoke.sh
 # Exit: 0 only when external TNT is shielded, a second collapses its DORSAL face, a later blast breaches
 #        the block-built hull through it, and interior TNT bypasses shield charge.
@@ -216,7 +229,7 @@ start_client() {
     xvfb_pid=$!
     sleep 2
     DISPLAY="${display_number}" setsid ./gradlew runClient --no-daemon --console=plain \
-        --args="--gameDir ${client_dir} --width 1280 --height 720 --username ${player} --quickPlayMultiplayer 127.0.0.1:${server_port}" \
+        --args="--gameDir ${repository_root}/${client_dir} --width 1280 --height 720 --username ${player} --quickPlayMultiplayer 127.0.0.1:${server_port}" \
         > "${client_log}" 2>&1 < /dev/null &
     client_pid=$!
     sleep 1
