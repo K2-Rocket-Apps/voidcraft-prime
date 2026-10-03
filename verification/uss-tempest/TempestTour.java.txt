@@ -131,6 +131,8 @@ public final class TempestTour {
     private static Vector3d comInShip;
     private static Vector3d console;
     private static Vector3d consoleFrom;
+    /** Where she was drawn when the briefing's positions were last taken to be true: see {@link #rebase}. */
+    private static State briefedState;
     private static int launchedAt = -1;
     private static long launchedNanos;
 
@@ -285,12 +287,14 @@ public final class TempestTour {
                     log("TACTICAL no console in the briefing");
                     return true;
                 }
+                rebase(client);
                 tp(client, consoleFrom, console);
             }
             return elapsed() >= 50;
         }));
         STEPS.add(new Step("tactical-open", 120, client -> {
             if (!entered()) {
+                rebase(client);
                 useConsole(client);
                 return false;
             }
@@ -317,6 +321,7 @@ public final class TempestTour {
         // 6b. The main bridge's Captain's console: the Master Systems Display's 3D hologram (ADR-0084).
         STEPS.add(new Step("captain-stand", 60, client -> {
             if (!entered()) {
+                rebase(client);
                 captain = findBlock(client, "voidcraft:captain_console", console, 14);
                 if (captain.isEmpty()) {
                     log("CAPTAIN no voidcraft:captain_console within 14 cells of {}", fmt(console));
@@ -730,11 +735,40 @@ public final class TempestTour {
         }
         vsId = best.getId();
         comInShip = new Vector3d(best.getTransform().getPositionInShip());
+        briefedState = null;
         AABBdc world = best.getWorldAABB();
         log("SHIP vs={} key={} worldBox=({} x {} x {}) {}", vsId, shipKey, num(world.maxX() - world.minX()),
                 num(world.maxY() - world.minY()), num(world.maxZ() - world.minZ()),
                 state(client).map(State::toString).orElse("not drawn"));
+        briefedState = state(client).orElse(null);
         return true;
+    }
+
+    /**
+     * Moves every position the briefing named with the hull, to where this client draws her now. The briefing is her
+     * pose at one instant; she rests on frictionless ice pylons and creeps afterwards (four and a half metres and a
+     * degree and a half in the minute this tour first took), and a console two cells from where the briefing said is
+     * not a console. The offsets of each point from her centre of mass, along her own axes, are what is kept.
+     */
+    private static void rebase(Minecraft client) {
+        Optional<State> now = state(client);
+        if (briefedState == null || now.isEmpty()) {
+            return;
+        }
+        State was = briefedState;
+        State is = now.get();
+        PLACES.replaceAll((place, point) -> carried(was, is, point));
+        console = console == null ? null : carried(was, is, console);
+        consoleFrom = consoleFrom == null ? null : carried(was, is, consoleFrom);
+        briefedState = is;
+    }
+
+    private static Vector3d carried(State was, State is, Vector3d point) {
+        Vector3d offset = new Vector3d(point).sub(was.com());
+        double across = offset.dot(was.port());
+        double above = offset.dot(was.up());
+        double along = offset.dot(was.bow());
+        return new Vector3d(is.com()).fma(across, is.port()).fma(above, is.up()).fma(along, is.bow());
     }
 
     private static Optional<State> state(Minecraft client) {
@@ -802,6 +836,7 @@ public final class TempestTour {
 
     /** Stands where the briefing says, flying so nothing moves the player, facing her bow. */
     private static void stand(Minecraft client, String place) {
+        rebase(client);
         Vector3d feet = PLACES.get(place);
         if (feet == null) {
             log("STAND {} not in the briefing", place);
