@@ -85,7 +85,7 @@ public final class TempestTour {
     private static final Pattern CONSOLE = Pattern.compile("tactical console " + NUM + " " + NUM + " " + NUM
             + " from " + NUM + " " + NUM + " " + NUM);
 
-    /** How long she may take to become the player's: a live build of 242,000 blocks takes a minute or so. */
+    /** How long she may take to become the player's: a live build of 244,000 blocks takes a minute or so. */
     private static final int BUILD_TICKS = 20 * 60 * 40;
 
     /** A frame to take a number of ticks after a beat that contains some text. */

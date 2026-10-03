@@ -2,7 +2,7 @@
 #
 # Live evidence for the USS Tempest (Issue #337) from a real development client with its integrated
 # server, filmed: the ship picker opened by the bare /voidcraftdev scenario sandbox with the Cosco
-# preselected and the Tempest's card clicked, her 242,000-block build timed to the briefing, her hull from outside, her bridges,
+# preselected and the Tempest's card clicked, her 244,000-block build timed to the briefing, her hull from outside, her bridges,
 # engineering, shuttle bay, a corridor and a turbolift pad from inside, her Tactical console's Banks
 # page, the server's power, atmosphere and airlock summaries, a flight on every axis under a chase
 # camera, and the stop.

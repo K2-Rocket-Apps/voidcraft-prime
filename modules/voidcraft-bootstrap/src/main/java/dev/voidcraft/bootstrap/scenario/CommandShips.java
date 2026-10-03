@@ -24,7 +24,7 @@ public final class CommandShips {
      * silhouette and the same capital systems. See {@code docs/uss-tempest.md}.
      */
     public static final ShipOption TEMPEST = new ShipOption("tempest", "USS Tempest",
-            "capital sister ship, 259 m, 15 decks, 242,000 blocks: two bridges, eight airlocks, turbolifts;"
+            "capital sister ship, 259 m, 15 decks, 244,000 blocks: two bridges, eight airlocks, turbolifts;"
                     + " a fifth of the Cosco's size");
 
     private CommandShips() {

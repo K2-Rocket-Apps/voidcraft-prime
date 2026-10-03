@@ -14,7 +14,7 @@ pasting or scripting.
 /voidcraftdev scenario shield-stress    two gunboats drain, collapse and re-collapse a shielded target
 /voidcraftdev scenario sandbox          your ship, every console on her bridge, nobody aboard: fly her yourself
 /voidcraftdev scenario sandbox ship cosco       the million-block USS Cosco (the default): two bridges, eight airlocks
-/voidcraftdev scenario sandbox ship tempest     her sister, the 242,000-block USS Tempest: the same ship and systems at a fifth of the size
+/voidcraftdev scenario sandbox ship tempest     her sister, the 244,000-block USS Tempest: the same ship and systems at a fifth of the size
 /voidcraftdev scenario sandbox ship endeavour   the Endeavour: one deck, built in seconds
 /voidcraftdev scenario fleet [count]    stage you, alone on the Endeavour's (or the USS Cosco's or USS Tempest's) bridge, against 1-8 corvettes (5 by default)
 /voidcraftdev scenario fleet start      begin the staged fleet battle (STAGED -> ACTIVE)

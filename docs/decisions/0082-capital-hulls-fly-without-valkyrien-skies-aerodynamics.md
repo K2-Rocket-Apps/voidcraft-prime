@@ -146,6 +146,6 @@ Tempest and probe hulls may change class; the largest hull below the class is at
 both capital hulls clear it by a quarter or more).
 
 **The stated limit is unchanged, and now has a follow-up.** A disabled controller still queues one event per block
-change and drains only while enabled. That holds for the Tempest as it did for the Cosco (about 242,000 queued as
+change and drains only while enabled. That holds for the Tempest as it did for the Cosco (about 244,000 queued as
 she streams in instead of 1.18 million), and is acceptable only because every capital hull is ephemeral. A
 persistent capital ship needs its own answer: Issue #338.
