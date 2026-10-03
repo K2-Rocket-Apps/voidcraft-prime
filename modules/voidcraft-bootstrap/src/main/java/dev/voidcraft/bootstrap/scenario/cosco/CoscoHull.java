@@ -313,7 +313,34 @@ public final class CoscoHull implements HullSource {
                 lowest(x, z).ifPresent(cell -> list.add(new SupportColumn(cell.offset(0, -1, 0), "keel")));
             }
         }
+        if (shape.tuning().compactPlan()) {
+            addCompactSupports(list);
+        }
         return List.copyOf(list);
+    }
+
+    /**
+     * A smaller hull's drydock takes more columns than the Cosco's six (Issue #337). Her saucer pair stands
+     * barely wider than her keel pair, and let go on them she slid, yawed and came to rest 7° nose-down; the
+     * Cosco, on the same arrangement, settles level. A wider base under the saucer, a square of four on its
+     * own centre, and a second pair under the keel, give her the base her weight needs. The Cosco's own
+     * columns are not touched.
+     */
+    private void addCompactSupports(List<SupportColumn> list) {
+        CoscoShape.Saucer saucer = shape.saucer();
+        double q = 0.38 * saucer.radius();
+        for (double[] offset : new double[][] {{q, q}, {-q, q}, {q, -q}, {-q, -q}}) {
+            int x = (int) Math.floor(saucer.cx() + offset[0]);
+            int z = (int) Math.floor(saucer.cz() + offset[1]);
+            lowest(x, z).ifPresent(cell -> list.add(new SupportColumn(cell.offset(0, -1, 0), "saucer")));
+        }
+        CoscoShape.Ellipsoid hull = shape.secondary();
+        for (double pz : new double[] {-0.55, 0.8}) {
+            int z = (int) Math.floor(hull.cz() + pz * hull.rz());
+            for (int x : new int[] {-6, 5}) {
+                lowest(x, z).ifPresent(cell -> list.add(new SupportColumn(cell.offset(0, -1, 0), "keel")));
+            }
+        }
     }
 
     private Optional<BlockCell> lowest(int x, int z) {

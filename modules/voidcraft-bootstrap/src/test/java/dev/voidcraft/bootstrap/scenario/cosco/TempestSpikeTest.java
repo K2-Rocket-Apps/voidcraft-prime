@@ -547,6 +547,47 @@ class TempestSpikeTest {
         }
     }
 
+    /** Where the drydock pylons stand against the centre of mass. */
+    @Test
+    void supports() {
+        for (HullProfile profile : HullProfile.values()) {
+            CoscoHull hull = new CoscoHull(profile);
+            BlockRegion b = hull.bounds();
+            System.out.println("SUPPORT " + profile + " bounds y " + b.min().y() + ".." + b.max().y() + " z "
+                    + b.min().z() + ".." + b.max().z() + " centreOfMass=" + java.util.Arrays.toString(hull.centreOfMass()));
+            for (CoscoHull.SupportColumn column : hull.supportColumns()) {
+                System.out.println("SUPPORT " + profile + " " + column.bearing() + " top " + column.top());
+            }
+            CoscoShape shape = hull.shape();
+            System.out.println("SUPPORT " + profile + " saucer cz=" + shape.saucer().cz() + " radius="
+                    + shape.saucer().radius() + " secondary cz=" + shape.secondary().cz() + " rz="
+                    + shape.secondary().rz());
+        }
+    }
+
+    /** Whether each drydock pylon's top meets a block of the hull that was actually emitted. */
+    @Test
+    void supportContact() {
+        for (HullProfile profile : HullProfile.values()) {
+            CoscoRaster raster = CoscoRaster.of(profile);
+            for (CoscoHull.SupportColumn column : raster.hull.supportColumns()) {
+                int x = column.top().x();
+                int z = column.top().z();
+                int lowestSolid = Integer.MIN_VALUE;
+                for (int y = raster.minY; y < raster.minY + raster.sizeY; y++) {
+                    if (raster.at(x, y, z) != null) {
+                        lowestSolid = y;
+                        break;
+                    }
+                }
+                System.out.println("CONTACT " + profile + " " + column.bearing() + " (" + x + "," + z + ") pylon top y="
+                        + column.top().y() + " -> first hull block above it at y=" + lowestSolid + " ("
+                        + (lowestSolid == Integer.MIN_VALUE ? "none" : (lowestSolid - column.top().y() - 1) + " cells of air")
+                        + ")");
+            }
+        }
+    }
+
     /** Along the spine: the zone, passage flag and block at each row, for a deck, near given rows. */
     @Test
     void bandProbe() {
