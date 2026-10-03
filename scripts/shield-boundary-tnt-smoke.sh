@@ -18,12 +18,22 @@
 # `--gameDir` was a relative path that became run/run/... under Loom's working directory, so the client never
 # started (on main too); the observer's camera entity never had its previous-tick head yaw set, so it rendered at a
 # yaw between zero and the one asked for; the camera looked at a point 12 m over the hull (the roof's model-space
-# offset applied to a world coordinate); the capture came after the ripple's 1.5 s life was spent; and the breach
+# offset applied to a world coordinate); the capture came after the ripple's 1.5 s life was spent (and a fixed 0.5 s
+# delay after the TNT, which suited this VM, captured a frame without the ripple on the CI runner: 14 pixels changed
+# where 11,794 do here, so the observer now arms the capture and takes it once the renderer has drawn the impact
+# disc in three frames, and the runner then passed the pixel oracle at 8,236 pixels); the draw and decode assertions
+# read the live ripple a command round trip after the capture, so on the runner they saw it already expired
+# (`dorsal=false draws=22 flareDraws=11`), and they now read the ripple and the draw count from the captured frame
+# itself; and the breach
 # assertions could not hold, because a TNT cannot breach plating (resistance 12), so each leg now counts the stone it
 # destroyed with /clone ... filtered, as scripts/explosion-ingress-smoke.sh does (with the destination force-loaded).
 # What the real client frame proves is that its framebuffer changes around the impact on the DORSAL face and the
 # shield renderer made impact-disc draws while the ripple was live; it does not prove what the ripple looks like to
 # a player, and says nothing about the USS Cosco.
+#
+# CI: the `shield-boundary-tnt-live` job in .github/workflows/ci.yml runs it on the shared self-hosted runner, after the
+# dedicated-server smoke and the client/hull evidence, for internal pull requests and authorized manual dispatches,
+# and retains build/reports/runtime/shield-boundary-tnt-* as the `issue-267-shield-boundary-tnt` artifact.
 #
 # Usage: scripts/shield-boundary-tnt-smoke.sh
 # Exit: 0 only when external TNT is shielded, a second collapses its DORSAL face, a later blast breaches
@@ -407,11 +417,14 @@ PY
     count_stone WITNESS-BEFORE ${witness}
     count_stone FLOOR-BEFORE ${floor_patch}
     mark EXTERNAL_HOLD
+    # The capture is armed before the TNT and taken by the observer once the renderer has drawn the impact disc in
+    # a few frames, so the frame it grabs has the ripple in it at any machine speed. (A fixed delay after the TNT
+    # captured a frame without it on the CI runner: 14 pixels changed, where 11,794 do locally.) The ripple lives
+    # about 1.5 s on the client, so the read-back of what it decoded and drew follows the capture, not the other way.
+    observer "capture-live 02-dorsal-external-tnt" || { echo "stop"; return 0; }
     echo "summon minecraft:tnt ${twx} ${external_y} ${twz} {Fuse:0}"
-    # The ripple lives about 1.5 s on the client, and the frame is taken from the last one drawn: capture it while
-    # it is expanding, then read what the client decoded and drew. (Reading first spent the ripple's life.)
-    sleep 0.5
-    observer "capture 02-dorsal-external-tnt" || { echo "stop"; return 0; }
+    wait_for_client_line "SHIELD-BOUNDARY-OBSERVER CAPTURE 02-dorsal-external-tnt" 40 \
+        || { echo "stop"; return 0; }
     observer "effects" || { echo "stop"; return 0; }
     observer "rendered" || { echo "stop"; return 0; }
     sleep 2
@@ -476,10 +489,17 @@ test -s "${baseline_png}" || fail "the real client did not capture its DORSAL ba
 test -s "${impact_png}" || fail "the real client did not capture its external-TNT DORSAL frame"
 python3 scripts/shield-boundary-visual-assert.py "${baseline_png}" "${impact_png}" \
     || fail "the DORSAL field annulus did not change in the real client framebuffer"
-grep -qE 'SHIELD-BOUNDARY-OBSERVER EFFECTS .*region=DORSAL' "${client_log}" \
-    || fail "the real client did not decode a DORSAL ripple for external TNT"
-grep -qE 'SHIELD-BOUNDARY-OBSERVER RENDERED .*dorsal=true.*flareDraws=[1-9]' "${client_log}" \
-    || fail "the shield renderer did not complete a localized impact-disc draw while the DORSAL ripple was live"
+# Both facts are read from the frame that was captured: the observer logs the live ripples and the number of
+# impact-disc draws since arming in the same client tick it grabs the framebuffer. The EFFECTS and RENDERED lines
+# that follow are read a command round trip (about a second, longer on the CI runner) later, after the ripple's
+# 1.5 s life, so they are evidence for the report, not what is asserted: asserting `dorsal=true` there failed on
+# the runner with `dorsal=false draws=22 flareDraws=11` while the captured frame itself was right.
+grep -qE 'SHIELD-BOUNDARY-OBSERVER CAPTURE 02-dorsal-external-tnt .*region=DORSAL' "${client_log}" \
+    || fail "the real client did not hold a decoded DORSAL ripple in the frame it captured for external TNT"
+grep -qE 'SHIELD-BOUNDARY-OBSERVER LIVE-CAPTURE 02-dorsal-external-tnt after [0-9]+ impact-disc draws$' "${client_log}" \
+    || fail "the shield renderer did not draw the localized impact disc before the frame was captured (the capture timed out)"
+grep -qE 'SHIELD-BOUNDARY-OBSERVER RENDERED .*flareDraws=[1-9]' "${client_log}" \
+    || fail "the shield renderer never completed a localized impact-disc draw"
 mkdir -p "${visual_dir}"
 cp "${baseline_png}" "${visual_dir}/01-dorsal-before-tnt.png"
 cp "${impact_png}" "${visual_dir}/02-dorsal-external-tnt.png"
