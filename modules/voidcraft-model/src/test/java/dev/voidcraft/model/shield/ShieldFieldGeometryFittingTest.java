@@ -170,4 +170,25 @@ class ShieldFieldGeometryFittingTest {
         }
         assertEquals(ShieldRegion.values().length, seen.size());
     }
+
+    @Test
+    void distanceFromBoxIsZeroInsideAndTheStraightLineDistanceOutside() {
+        ShieldFieldGeometry box = ShieldFieldGeometry.fittedTo(
+                BlockRegion.between(new BlockCell(0, 0, 0), new BlockCell(265, 155, 522)),
+                ShieldFieldGeometry.standard());
+
+        assertEquals(0.0, box.distanceFromBox(box.origin()), 0.0, "the middle of the box");
+        assertEquals(0.0,
+                box.distanceFromBox(new ModelPoint(box.origin().x(), box.origin().y(),
+                        box.origin().z() + box.halfExtents().z())),
+                0.0, "on its surface");
+        assertEquals(100.0,
+                box.distanceFromBox(new ModelPoint(box.origin().x(), box.origin().y(),
+                        box.origin().z() + box.halfExtents().z() + 100.0)),
+                1.0e-9, "straight off her bow");
+        assertEquals(5.0,
+                box.distanceFromBox(new ModelPoint(box.origin().x() + box.halfExtents().x() + 3.0,
+                        box.origin().y() + box.halfExtents().y() + 4.0, box.origin().z())),
+                1.0e-9, "off an edge, the diagonal");
+    }
 }

@@ -235,13 +235,14 @@ public final class ShieldFieldRenderer {
     /**
      * Where a line from an anchor, straight in along its face's inward normal, first meets one of the
      * ship's blocks the client holds: the outer face of that block. At most {@link #HULL_WALK_LIMIT}
-     * blocks and never past her far side; a line that meets nothing stops at her middle.
+     * blocks and never past her far side; a line that meets none of her blocks the client holds ends at
+     * the anchor itself.
      *
      * @param level the client level, which holds her blocks at their ship-local positions
      * @param anchor the event's committed anchor, ship-local
      * @param outward its face's outward axis
      * @param extent her block extent, ship-local
-     * @return the hull point, ship-local
+     * @return the hull point, ship-local, or the anchor when the client holds no block along the line
      */
     static ModelPoint hullUnder(ClientLevel level, ModelPoint anchor, ModelVector outward, BlockRegion extent) {
         BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
@@ -266,7 +267,11 @@ public final class ShieldFieldRenderer {
                 return new ModelPoint(x + outward.x() * back, y + outward.y() * back, z + outward.z() * back);
             }
         }
-        return new ModelPoint(middleX, middleY, middleZ);
+        // The client holds none of her blocks along that line: she is longer than the client's view of her
+        // shipyard, and the chunks this far along her may never have been sent. The dome stands where the
+        // server committed the event instead, on her field's face, rather than at her middle, which is
+        // inside her hull and shows nothing.
+        return anchor;
     }
 
     /**
