@@ -1,6 +1,7 @@
 # ADR-0098: The Helm's power distribution, and APPROACH or FOLLOW handed back to the crew
 
-- **Status:** **Accepted**
+- **Status:** **Accepted**; D2's engines-below-balanced rule **amended 2026-10-03** (see D2 and "Measured on a live
+  server")
 - **Decision date:** 2026-10-01
 - **Owning issue:** #283 (the Helm), under #269; the owner's task list items #35 and #36
 - **Related:**
@@ -17,7 +18,12 @@
   - `HelmAutopilotTest.enginesShareScalesTheStick`: below a balanced share the stick is scaled; weight support is
     not.
   - `PropulsionSystemTest.enginesShareRatesTheThrusters`: above it every actuator's rated thrust is raised, and
-    the actuator generation turns over.
+    the actuator generation turns over; below it every actuator but a lift engine is rated down
+    (`enginesBelowBalancedLeaveLiftEnginesAtTheirFullRating`).
+  - `PowerAllocationSystemTest.enginePipsScaleActuatorDraw`: the watts each actuator asks for scale the same way.
+  - `EndeavourLevelFlightTest.enginePipsScaleHerAchievedForwardForceAndTwoPipsNeverDropHer`: on the Endeavour's own
+    hull the achieved forward force is half at two pips and double at eight, and at two pips All Stop still holds
+    her in the air.
   - `ShieldPowerMathTest.demandScalesWithTheShieldsFactor`: a region asks for its recharge rate times its factor.
   - `HelmNavKeysTest`, `HelmConsolePanelTest`, `HelmStatusWordsTest`: the pips' ids, layout and status word.
   - `CourseKeeperIntegrationTest.followFliesOnWhenTheCrewTakeItBack`: the D4 repair, on the sandbox Endeavour.
@@ -78,12 +84,23 @@ read `TARGET_LOST` and held the moment a crew member sat back down.
     allocator re-solves and the actuator generation turns over, exactly as a component change would.
   - `PowerAllocationSystem` asks for the raised watts. If the reactors cannot serve them, she is power-starved the
     ordinary way, and the Helm reads so.
-- **Engines below balanced.** The **stick** is scaled, through the throttle lever: the effective lever is
-  `throttle × factor` (`HelmSystem.stickOf`). It applies both to the pilot's keys and to the autopilot.
+- **Engines below balanced.** Two things scale, and a lift engine is not one of them.
+  - **The stick** is scaled, through the throttle lever: the effective lever is `throttle × factor`
+    (`HelmSystem.stickOf`). It applies both to the pilot's keys and to the autopilot.
+  - **Every actuator except a lift engine is rated down by the factor, in thrust and in the watts it asks for**
+    (`ThrusterTypes.enginePipScale`, read by `PropulsionSystem` and `PowerAllocationSystem`). The rating is what
+    makes the pips bite at the top of the lever; scaling the stick alone does not (see "Measured on a live server":
+    a full lever asks for several times a hull's capacity, so a half lever is still saturated). Rated down, the
+    force a lever gets is the factor times what it got at a balanced share at every lever, and the watts freed are
+    there for the shields and weapons that were given more.
   - Weight support, levelling, damping, the emergency stop and the autopilot's own braking are assists, not the
-    pilot's ask, and none of them is scaled (ADR-0077's split).
-  - **She never falls because the pilot took power from her engines.** That is why taking power from engines is not
-    done by lowering rated thrust.
+    pilot's ask, and the stick scaling does not touch them (ADR-0077's split). They fly on the actuators, so they
+    have the factor's share of the thrusters' authority.
+  - **She never falls because the pilot took power from her engines.** Her lift engines are exactly what carries
+    her weight (ADR-0064), and they keep their full rating and draw at any pips, so the exemption is what makes it
+    safe to rate the rest down. A hull whose weight is carried by maneuvering thrusters instead of lift engines
+    has no such guarantee at two pips: the unit and flight tests pin the lift exemption and the Endeavour's
+    hold, not every hull a player can build.
 
 ### D3. The command, the keys and the panel
 
@@ -133,8 +150,9 @@ autopilot read `TARGET_LOST` and held.
   untouched.
 - **More engine power costs real power.** At eight engine pips her actuators ask for twice their watts. A ship whose
   reactors cannot serve that will be power-starved, which is the honest outcome.
-- **Fewer engine pips do not lower her ceiling.** The weight her lift engines can hold is unchanged. Only how hard
-  the pilot's stick, and the autopilot's, can push her is reduced.
+- **Fewer engine pips lower her maneuvering ceiling, not her lift.** The weight her lift engines can hold is
+  unchanged. How hard she can push, turn and brake falls with the factor, and so do the watts those actuators ask
+  for.
 - **NPC crews and ENGAGE ALL** use the same command, so they could move the pips. None does yet.
 - **No persistence.** The distribution, like the throttle, is not saved.
 - A course handed back to the crew no longer drops its target.
@@ -169,8 +187,13 @@ server grant says so in its reply).
 - **Allocator priority by family.** This would have needed a family share inside the solve. It would also have
   changed every ship's allocation, including balanced ones, and starved families outright instead of slowing
   them. Rejected.
-- **Lower rated thrust below a balanced engine share.** This would have weakened weight support, so she could sink
-  when the pilot took power from engines. Rejected for the stick scaling of D2.
+- **Lower every actuator's rated thrust below a balanced engine share.** This would have weakened weight support, so
+  she could sink when the pilot took power from engines. It was rejected for the stick scaling alone in the first
+  version of D2, and that alone turned out to do nothing at a full lever. Rating every actuator *except the lift
+  engines* down keeps the reason for the rejection and gives the pips their effect (2026-10-03).
+- **Make the throttle's demand follow the hull's capacity** (a full lever asking for what she can give, so a half
+  lever is half of that). It would make the pips bite with the stick alone, but it changes what every lever
+  position means on every ship, which is ADR-0077's decision and its own issue.
 - **A continuous slider.** Pips are easier to read at a glance and to click exactly. They also fit the click
   packet's byte without a new channel.
 - **Keeping the keeper's seat open after the hand-back.** A seat nobody sits in would hold a sensor picture and a

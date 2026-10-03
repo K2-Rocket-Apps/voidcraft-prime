@@ -146,9 +146,9 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
 
     /**
      * Reads each ship's power distribution from her Helm (task #35, ADR-0098): above a balanced engine share, her
-     * actuators' rated thrust is raised by the engines' factor. Below it nothing here changes; the Helm scales her
-     * stick instead, so weight support is never starved. A composition root installs it once, before the first
-     * tick; without it every ship is balanced.
+     * actuators' rated thrust is raised by the engines' factor; below it every actuator but a lift engine is rated
+     * down by it, so weight support is never starved ({@link ThrusterTypes#enginePipScale}). The Helm also scales
+     * her stick. A composition root installs it once, before the first tick; without it every ship is balanced.
      *
      * @param lookup where the distribution is kept
      */
@@ -156,9 +156,12 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         this.distribution = Objects.requireNonNull(lookup, "lookup");
     }
 
-    /** The multiplier on a ship's rated thrust: her engines' factor above balanced, else exactly 1. */
-    private double thrustBoost(ShipKey key) {
-        return Math.max(1.0, distribution.distributionOf(key).factor(PowerFamily.ENGINES));
+    /**
+     * The Helm's engines' factor for a ship, pips over four. {@link ThrusterTypes#enginePipScale} says what it
+     * does to each actuator.
+     */
+    private double enginesFactor(ShipKey key) {
+        return distribution.distributionOf(key).factor(PowerFamily.ENGINES);
     }
 
     /**
@@ -573,7 +576,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
 
     private List<ActuatorSample> samplesOf(ShipKey key) {
         CachedSamples cached = sampleCache.get(key);
-        double boost = thrustBoost(key);
+        double boost = enginesFactor(key);
         if (cached != null && cached.boost() != boost) {
             // The Helm moved her engines' share: her actuators' capability changed, as a component's would.
             markDirty(key);
@@ -589,7 +592,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
 
     /** A fresh committed actuator snapshot without touching solve caches or generations. */
     public List<ActuatorSample> readOnlySamplesOf(ShipKey key) {
-        double boost = thrustBoost(key);
+        double factor = enginesFactor(key);
         List<ComponentRecord> records =
                 components.byCapability(key, ThrusterTypes.PROPULSION_ACTUATOR);
         List<ActuatorSample> samples = new ArrayList<>(records.size());
@@ -600,13 +603,14 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
                 // the descriptors this issue registers; skipping is containment, not policy.
                 continue;
             }
+            double scale = ThrusterTypes.enginePipScale(record.typeId(), factor);
             samples.add(new ActuatorSample(
                     ActuatorDescriptor.of(
                             record.key(),
                             classOf(extension),
                             record.placement().modelCentre(),
                             record.placement().forward(),
-                            boost == 1.0 ? extension.maxThrustNewtons() : extension.maxThrustNewtons() * boost,
+                            scale == 1.0 ? extension.maxThrustNewtons() : extension.maxThrustNewtons() * scale,
                             extension.alignment()),
                     record.operatingState(),
                     healthFractionOf(record),

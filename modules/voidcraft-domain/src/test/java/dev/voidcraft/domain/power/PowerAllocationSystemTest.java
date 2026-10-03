@@ -325,6 +325,35 @@ class PowerAllocationSystemTest {
     }
 
     @Test
+    @DisplayName("ADR-0098: the engines' pips scale an actuator's draw; below balanced a lift engine's is untouched")
+    void enginePipsScaleActuatorDraw() {
+        ShipKey ship = admit(41);
+        register(ship, PowerTypes.GENERATOR, cell(0), 1_000_000, 1_000_000);
+        ComponentRecord thruster = addActuator(ship, ThrusterTypes.MANEUVERING_THRUSTER, cell(1));
+        ComponentRecord lift = addActuator(ship, ThrusterTypes.LIFT_ENGINE, cell(2));
+        drain(ship);
+        dev.voidcraft.model.power.PowerDistribution[] held = {dev.voidcraft.model.power.PowerDistribution.BALANCED};
+        allocation.useDistribution(any -> held[0]);
+
+        PowerAllocationView balanced = allocation.solve(handle(ship), stamp()).orElseThrow();
+        int thrusterRated = balanced.attached().get(thruster.key()).demand();
+        int liftRated = balanced.attached().get(lift.key()).demand();
+        assertTrue(thrusterRated > 0 && liftRated > 0, "both actuators draw at a balanced share");
+
+        held[0] = new dev.voidcraft.model.power.PowerDistribution(8, 2, 2);
+        PowerAllocationView eight = allocation.solve(handle(ship), stamp()).orElseThrow();
+        assertEquals(thrusterRated * 2, eight.attached().get(thruster.key()).demand(), "eight pips: double");
+        assertEquals(liftRated * 2, eight.attached().get(lift.key()).demand(), "and a lift engine too");
+
+        held[0] = new dev.voidcraft.model.power.PowerDistribution(2, 5, 5);
+        PowerAllocationView two = allocation.solve(handle(ship), stamp()).orElseThrow();
+        assertEquals(Math.round(thrusterRated * 0.5), two.attached().get(thruster.key()).demand(),
+                "two pips: a thruster draws half");
+        assertEquals(liftRated, two.attached().get(lift.key()).demand(),
+                "a lift engine still draws, and delivers, in full");
+    }
+
+    @Test
     @DisplayName("a missing published view starves actuators rather than leaving a stale fraction")
     void missingPublishedViewStarvesActuators() {
         ShipKey ship = admit(14);
@@ -461,14 +490,22 @@ class PowerAllocationSystemTest {
     }
 
     private ComponentRecord addThruster(ShipKey ship, BlockCell cell, double power) {
+        return addActuator(ship, ThrusterTypes.MANEUVERING_THRUSTER, cell, power);
+    }
+
+    private ComponentRecord addActuator(ShipKey ship, ComponentTypeId type, BlockCell cell) {
+        return addActuator(ship, type, cell, 1.0);
+    }
+
+    private ComponentRecord addActuator(ShipKey ship, ComponentTypeId type, BlockCell cell, double power) {
         return registry.register(
                 ship,
-                ThrusterTypes.MANEUVERING_THRUSTER,
+                type,
                 new ComponentPlacement(cell, new ModelVector(0, 0, 1)),
                 new ComponentHealth(100, 100),
                 ComponentOperatingState.OPERATIONAL,
                 Optional.of(new ThrusterExtension(
-                        ThrusterTypes.MANEUVERING_THRUSTER,
+                        type,
                         100.0,
                         ActuatorControlState.ENABLED,
                         power,
