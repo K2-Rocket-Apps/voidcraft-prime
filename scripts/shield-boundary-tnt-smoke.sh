@@ -5,14 +5,17 @@
 # second hull supplies an independent, charged interior-TNT control. Vanilla TNT is summoned from
 # the real server console, not imitated by /voidcraftdev shield hit or a model fixture.
 #
-# The `issue21` profile keeps the six-TNT drain leg short enough for a runtime check. The target's
-# four reactors are then scrammed, so observed depletion cannot be hidden by recharge. A stone
-# witness replaces one existing top-hull cell only after the cascade hull has been committed: it is
-# still a block of that real hull, but a single post-collapse TNT can destroy it deterministically.
+# The `issue21` profile (96 watt-ticks a face) keeps the drain leg short enough for a runtime check.
+# A vanilla TNT carries 64 energy (ADR-0064's October 2026 amendment), so the first blast is held
+# (96 to 32) and the second outweighs what is left and collapses the face. The target's four reactors
+# are scrammed so observed depletion cannot be hidden by recharge. A TNT lists only blocks vanilla
+# can destroy, and a hull's plating is not one (resistance 12), so each blast is aimed at a patch of
+# stone set into the roof of the real hull: still a block of that hull, and one a single blast can
+# destroy deterministically once nothing holds it.
 #
 # Usage: scripts/shield-boundary-tnt-smoke.sh
-# Exit: 0 only when external TNT is shielded, collapses its DORSAL face before the next blast
-#        breaches the block-built hull, and interior TNT bypasses shield charge.
+# Exit: 0 only when external TNT is shielded, a second collapses its DORSAL face, a later blast breaches
+#        the block-built hull through it, and interior TNT bypasses shield charge.
 
 set -euo pipefail
 
@@ -270,9 +273,10 @@ drive_console() {
     read -r tox toy toz twx twy twz <<< "${target_cascade}"
     read -r cox coy coz cwx cwy cwz <<< "${control_cascade}"
     local external_y witness_x internal_x internal_z
+    # Three metres over the aim cell is 1.5 m over the roof, which sits 1.5 above that cell's centre.
     external_y="$(python3 - "${twy}" <<'PY'
 import sys
-print(float(sys.argv[1]) + 4.0)
+print(float(sys.argv[1]) + 3.0)
 PY
 )"
     witness_x="$(python3 - "${twx}" <<'PY'
@@ -295,9 +299,10 @@ PY
     printf 'CONTROL_ORIGIN=%s %s %s\nCONTROL_AIM=%s %s %s\n' \
         "${cox}" "${coy}" "${coz}" "${cwx}" "${cwy}" "${cwz}" >> "${summary_file}"
 
-    # A light top-hull witness, ten cells away from the charge-drain point. Its replacement keeps
-    # the cascade hull's extent unchanged. The first six external TNT blasts cannot mutate it while
-    # the face holds; after that face collapses the seventh (at this point) must remove it.
+    # Stone in the roof (its single plating layer is y = origin + 12): a patch under the first two
+    # blasts, and a light witness ten cells away that the first two cannot reach. Each is still a block
+    # of the real hull, and one a vanilla blast can list and a collapsed face cannot hold off.
+    echo "fill ${tox} $((toy + 12)) $((toz + 3)) $((tox + 1)) $((toy + 12)) $((toz + 5)) minecraft:stone"
     echo "setblock $((tox + 10)) $((toy + 12)) $((toz + 4)) minecraft:stone"
     sleep 4
 
@@ -377,17 +382,8 @@ PY
     echo "voidcraftdev inspect atmosphere ${target}"
     sleep 2
 
-    # Five more TNT blocks drain 80 -> 0 without a collapse, then the next one collapses the
-    # exhausted DORSAL face against the original tough hull material. The witness is out of this
-    # blast radius, so the subsequent blast is the first one allowed to destroy it.
-    mark DRAINED
-    for _ in 1 2 3 4 5; do
-        echo "summon minecraft:tnt ${twx} ${external_y} ${twz} {Fuse:0}"
-    done
-    sleep 3
-    echo "voidcraftdev inspect shield ${target}"
-    sleep 2
-
+    # A second TNT outweighs the 32 the face has left: it collapses, and the 32 it could not absorb reach
+    # the stone patch beneath it. The witness is out of this blast's reach.
     mark COLLAPSED
     echo "summon minecraft:tnt ${twx} ${external_y} ${twz} {Fuse:0}"
     sleep 3
@@ -479,9 +475,8 @@ def last_dorsal(text, label):
     return float(charge), float(capacity), enabled == "true", collapsed == "true", int(emitters)
 
 pre = last_dorsal(section("PRECHARGED", "EXTERNAL_HOLD"), "precharge")
-held_text = section("EXTERNAL_HOLD", "DRAINED")
+held_text = section("EXTERNAL_HOLD", "COLLAPSED")
 held = last_dorsal(held_text, "held external TNT")
-drained = last_dorsal(section("DRAINED", "COLLAPSED"), "drained TNT")
 collapsed = last_dorsal(section("COLLAPSED", "EXTERNAL_BREACH"), "collapse TNT")
 breached_text = section("EXTERNAL_BREACH", "INTERNAL_TNT")
 breached = last_dorsal(breached_text, "post-collapse TNT")
@@ -492,15 +487,12 @@ if pre:
     if not (pre[0] == pre[1] == 96.0 and pre[2] and not pre[3] and pre[4] >= 1):
         failures.append("target DORSAL was not a full, active issue21 face before TNT: " + repr(pre))
 if held:
-    if not (0.0 < held[0] < held[1] and held[2] and not held[3]):
-        failures.append("one external TNT did not drain-but-hold DORSAL: " + repr(held))
+    if not (held[0] == 96.0 - 64.0 and held[2] and not held[3]):
+        failures.append("one external TNT did not drain DORSAL by exactly its 64 energy and hold: " + repr(held))
 if "0 durable breach cells" not in held_text:
     failures.append("held external TNT produced a durable hull breach")
-if drained:
-    if not (drained[0] == 0.0 and not drained[3]):
-        failures.append("the repeated held blasts did not exhaust without collapsing DORSAL: " + repr(drained))
 if collapsed and not collapsed[3]:
-    failures.append("the next external TNT did not collapse DORSAL: " + repr(collapsed))
+    failures.append("a second external TNT did not collapse DORSAL: " + repr(collapsed))
 if breached and not breached[3]:
     failures.append("the post-collapse blast recovered DORSAL before inspection: " + repr(breached))
 if not re.search(r"[1-9][0-9]* durable breach cells", breached_text):
@@ -533,8 +525,8 @@ for failure in failures:
 if failures:
     raise SystemExit(1)
 for line in (
-    "ok   external TNT drained a live DORSAL face and did not breach the hull while it held",
-    "ok   repeated external TNT exhausted and collapsed DORSAL before a later blast breached the hull",
+    "ok   external TNT drained 64 from a live DORSAL face and did not breach the hull while it held",
+    "ok   a second external TNT collapsed DORSAL before a later blast breached the hull",
     "ok   inside-envelope TNT breached its hull without consuming a live shield face",
     "ok   external TNT published a DORSAL impact at the exterior shield boundary",
 ):
