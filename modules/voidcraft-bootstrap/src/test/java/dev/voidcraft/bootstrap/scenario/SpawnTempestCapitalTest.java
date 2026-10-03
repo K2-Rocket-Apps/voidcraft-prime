@@ -5,9 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
-import dev.voidcraft.domain.atmosphere.DoorControlMode;
 import dev.voidcraft.domain.atmosphere.DoorExtension;
 import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.atmosphere.DoorControlMode;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.StationRole;

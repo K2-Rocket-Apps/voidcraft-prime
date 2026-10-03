@@ -1,5 +1,7 @@
 package dev.voidcraft.bootstrap.scenario;
 
+import java.util.function.LongSupplier;
+
 /**
  * Whether a ship has come to rest after it was let go: it has been seen to move, and then has been slow enough,
  * and turning slowly enough, for long enough in a row.
@@ -15,6 +17,13 @@ package dev.voidcraft.bootstrap.scenario;
  * twenty-four metres away from where she finally stood. So rest is only counted once she has been seen to move
  * (a speed or spin at or over the limits, or her anchor displaced by the minimum distance from where she was
  * first read), and a ship the engine cannot be asked about is never at rest.
+ *
+ * <p><b>Ticks are not time.</b> When the server thread stalls (a dedicated server logged "running 24809 ms or 496
+ * ticks behind" in the middle of a release), it runs the missed ticks back to back while the physics thread has
+ * stepped once or not at all, so dozens of ticks in a row read the same snapshot, which for a body rocking on its
+ * pylons can be the instant at the top of a swing, when its speed is nearly zero. Counting those ticks said she was
+ * at rest while she was swinging a metre a second. So the quiet has to last a stretch of the wall clock as well as
+ * a count of ticks, and a burst of replayed ticks cannot supply it.
  */
 final class RestWatch {
 
@@ -26,9 +35,12 @@ final class RestWatch {
     private final double spinLimit;
     private final int ticksRequired;
     private final double movedMetres;
+    private final long quietNanos;
+    private final LongSupplier nanos;
     private Reading origin;
     private boolean moved;
     private int still;
+    private long quietSince;
 
     /**
      * @param speedLimit the fastest linear speed, in metres per second, that still counts as at rest
@@ -36,11 +48,16 @@ final class RestWatch {
      * @param ticksRequired how many consecutive observations at or under both limits make a rest
      * @param movedMetres how far her anchor must have moved from where she was first read for her to count as
      *        having started
+     * @param quietNanos how long, on the clock below, the quiet must last as well as the ticks
+     * @param nanos the clock: {@code System::nanoTime} in a server, a settable one in a test
      */
-    RestWatch(double speedLimit, double spinLimit, int ticksRequired, double movedMetres) {
-        if (speedLimit <= 0.0 || spinLimit <= 0.0 || ticksRequired < 1 || movedMetres <= 0.0) {
-            throw new IllegalArgumentException("limits, ticks and the start distance are positive");
+    RestWatch(double speedLimit, double spinLimit, int ticksRequired, double movedMetres, long quietNanos,
+            LongSupplier nanos) {
+        if (speedLimit <= 0.0 || spinLimit <= 0.0 || ticksRequired < 1 || movedMetres <= 0.0 || quietNanos < 0) {
+            throw new IllegalArgumentException("limits, ticks, the start distance and the quiet time are positive");
         }
+        this.quietNanos = quietNanos;
+        this.nanos = java.util.Objects.requireNonNull(nanos, "nanos");
         this.speedLimit = speedLimit;
         this.spinLimit = spinLimit;
         this.ticksRequired = ticksRequired;
@@ -70,11 +87,14 @@ final class RestWatch {
                     || Math.sqrt(dx * dx + dy * dy + dz * dz) >= movedMetres;
         }
         if (moved && reading.speed() < speedLimit && reading.spin() < spinLimit) {
+            if (still == 0) {
+                quietSince = nanos.getAsLong();
+            }
             still++;
         } else {
             still = 0;
         }
-        return still >= ticksRequired;
+        return still >= ticksRequired && nanos.getAsLong() - quietSince >= quietNanos;
     }
 
     /** @return whether she has been seen to move since the first reading */

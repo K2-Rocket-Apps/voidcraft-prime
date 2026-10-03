@@ -119,11 +119,18 @@ final class CoscoSandbox {
      */
     static final double REST_STARTED_METRES = 0.02;
 
-    /** Consecutive ticks under both rest limits: three seconds. */
+    /** Consecutive ticks under both rest limits: three seconds of server ticks... */
     static final int REST_TICKS = 60;
 
-    /** The longest the run waits for her to come to rest: ninety seconds, after which it goes on. */
-    static final int REST_LIMIT_TICKS = 1_800;
+    /** ...and three seconds of the wall clock, because a server that is behind replays ticks faster than that. */
+    static final long REST_QUIET_NANOS = 3_000_000_000L;
+
+    /**
+     * The longest the run waits for her to come to rest: sixty seconds of server ticks, after which it goes on. The
+     * Tempest came to rest 14.7 to 41.2 seconds after the release in the runs that did (Issue #337); waiting
+     * longer for one that rocks on her pylons only lengthens her setup.
+     */
+    static final int REST_LIMIT_TICKS = 1_200;
 
     /** The longest the bus step waits, after the last cross-tie is thrown, for her power to settle. */
     static final int BUS_SETTLE_TICKS = 600;
@@ -424,7 +431,7 @@ final class CoscoSandbox {
      */
     private static ScenarioStep letGo(String name) {
         RestWatch watch = new RestWatch(REST_SPEED_METRES_PER_SECOND, REST_SPIN_RADIANS_PER_SECOND, REST_TICKS,
-                REST_STARTED_METRES);
+                REST_STARTED_METRES, REST_QUIET_NANOS, System::nanoTime);
         return new ScenarioStep("cosco-let-go", "let her settle on her drydock, whole", ScenarioLifecycle.SETUP,
                 REST_LIMIT_TICKS + 200, r -> {
                     ScenarioShip ship = r.context().ship(name);
