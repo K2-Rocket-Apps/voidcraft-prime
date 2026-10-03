@@ -127,7 +127,7 @@ public final class ShieldImpactBroadcast {
 
     /**
      * Sends one impact to every player within {@link #INTEREST_RADIUS_METRES} of it, and to every
-     * player {@code alsoInterested} adds, in the given dimension.
+     * player the interest rule adds, in the given dimension.
      *
      * @param server the running server
      * @param dimensionNamespace the struck ship's dimension namespace
@@ -136,7 +136,7 @@ public final class ShieldImpactBroadcast {
      * @param worldY the impact's world y
      * @param worldZ the impact's world z
      * @param payload the impact
-     * @param alsoInterested who else is to be told, by where they stand
+     * @param alsoInterestedOrNull who else is to be told, by where they stand; null adds no one
      * @return how many players were told
      */
     public static int broadcast(
@@ -147,10 +147,8 @@ public final class ShieldImpactBroadcast {
             double worldY,
             double worldZ,
             ShieldImpactPacket.Payload payload,
-            ViewerInterest alsoInterested) {
-        if (alsoInterested == null) {
-            return 0;
-        }
+            ViewerInterest alsoInterestedOrNull) {
+        ViewerInterest alsoInterested = alsoInterestedOrNull == null ? ViewerInterest.NONE : alsoInterestedOrNull;
         if (server == null || dimensionNamespace == null || dimensionPath == null
                 || payload == null) {
             return 0;

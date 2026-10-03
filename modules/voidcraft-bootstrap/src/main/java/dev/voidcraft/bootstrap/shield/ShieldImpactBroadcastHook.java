@@ -333,7 +333,7 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
                 return geometry.distanceFromBox(frame.toModel(new WorldPoint(x, y, z)))
                         <= ShieldImpactBroadcast.INTEREST_RADIUS_METRES;
             } catch (IllegalArgumentException outOfRange) {
-                // A viewer so far from the ship that the point leaves the model index range is not near her.
+                // A viewer whose coordinates are not finite (a corrupt position) is not near her.
                 return false;
             }
         };
