@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.vs;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static dev.voidcraft.adapter.vs.Firings.at;
 
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.DimensionKey;
@@ -58,14 +59,16 @@ class VsShipAdapterCapitalDragWiringTest {
         VsShipRecord record = record();
         LoadedServerShip ship = ship(new AtomicReference<>(CAPITAL), new AtomicReference<>(controller));
 
-        assertTrue(VsShipAdapter.disableCapitalAerodynamics(ship, record, 10), "the call that switches it off says so");
+        assertTrue(
+                VsShipAdapter.disableCapitalAerodynamics(ship, record, at(10)),
+                "the call that switches it off says so");
         assertEquals(THREE_SWITCHES, controller.calls);
         assertTrue(record.capitalDrag().disabled());
         assertEquals(100, controller.queued(), "the gate is shut: the engine's own step may still be draining");
 
-        assertFalse(VsShipAdapter.disableCapitalAerodynamics(ship, record, 10 + GATE - 1));
+        assertFalse(VsShipAdapter.disableCapitalAerodynamics(ship, record, at(10 + GATE - 1)));
         assertEquals(100, controller.queued());
-        assertFalse(VsShipAdapter.disableCapitalAerodynamics(ship, record, 10 + GATE));
+        assertFalse(VsShipAdapter.disableCapitalAerodynamics(ship, record, at(10 + GATE)));
         assertEquals(0, controller.queued(), "the gate is open: the tick drains the queue");
     }
 
@@ -75,7 +78,7 @@ class VsShipAdapterCapitalDragWiringTest {
         VsShipRecord record = record();
         LoadedServerShip ship = ship(new AtomicReference<>(ENDEAVOUR), new AtomicReference<>(null));
 
-        assertFalse(VsShipAdapter.disableCapitalAerodynamics(ship, record, 0));
+        assertFalse(VsShipAdapter.disableCapitalAerodynamics(ship, record, at(0)));
         assertFalse(record.capitalDrag().disabled());
     }
 
@@ -88,9 +91,9 @@ class VsShipAdapterCapitalDragWiringTest {
         VsShipRecord record = record();
         LoadedServerShip ship = ship(new AtomicReference<>(CAPITAL), held);
 
-        assertTrue(VsShipAdapter.disableCapitalAerodynamics(ship, record, 0));
+        assertTrue(VsShipAdapter.disableCapitalAerodynamics(ship, record, at(0)));
         held.set(second);
-        assertTrue(VsShipAdapter.disableCapitalAerodynamics(ship, record, 5), "a new controller is switched off");
+        assertTrue(VsShipAdapter.disableCapitalAerodynamics(ship, record, at(5)), "a new controller is switched off");
 
         assertEquals(THREE_SWITCHES, first.calls);
         assertEquals(THREE_SWITCHES, second.calls);

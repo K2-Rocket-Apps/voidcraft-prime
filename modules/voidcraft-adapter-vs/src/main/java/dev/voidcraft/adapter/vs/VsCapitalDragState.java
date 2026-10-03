@@ -28,12 +28,15 @@ import org.valkyrienskies.core.api.ships.DragController;
  * Cosco), without checking again; a drain here that took its last event between that loop's
  * {@code isEmpty()} and {@code poll()} would crash the engine's physics thread
  * ({@link VsDisabledDragQueue} says how). So no drain runs until the adapter's physics callback has fired
- * {@value #PHYSICS_FIRINGS_BEFORE_DRAIN} times since the controller was disabled. The engine fires that
- * callback at the start of each physics step, before any ship's {@code physTick}, and runs steps one after
- * another on one thread; one firing after the disable therefore means the step that was in flight has
- * returned, and the rest is margin for a second physics level or the opposite order. The early flood is
- * the engine's own in-flight step's to take. The gate closes again, with the same count, whenever a
- * ship's controller is replaced.
+ * {@value #PHYSICS_FIRINGS_BEFORE_DRAIN} times since the controller was disabled, counted from a reading taken
+ * <i>after</i> {@code disableDrag()} returned. The engine fires that callback at the start of each physics
+ * step, before any ship's {@code physTick}, and runs steps one after another on one thread. Every firing of
+ * the step that was in flight is therefore already in that reading, so one more firing is a later step's,
+ * which started after the in-flight {@code physTick} returned; and if the engine's order were the other way
+ * round, a firing after the reading would still be that step's or a later one's, after its listeners. That
+ * holds for any number of physics levels; the rest of the count is margin. The early flood is the engine's own
+ * in-flight step's to take. The gate closes again, with the same count, whenever a ship's controller is
+ * replaced.
  *
  * <p><b>The controller can be replaced.</b> The engine builds a new drag controller, enabled, whenever it
  * makes a new ship object, which it does for a ship that left the loaded set and came back (a
@@ -170,11 +173,12 @@ final class VsCapitalDragState {
      *
      * @param bound the ship's voxel bound, or null while she has none
      * @param current her drag controller as the engine holds it now; asked for only once she is capital
-     * @param physicsFirings how many times the adapter's physics callback has fired in all, never decreasing
+     * @param physicsFirings how many times the adapter's physics callback has fired in all, never decreasing;
+     *     read again after a controller is switched off, and on each tick while the gate is shut
      * @return true when this call turned a controller's aerodynamics off: the first time, or again because
      *     the engine gave her a new controller
      */
-    boolean reconcile(AABBic bound, Supplier<DragController> current, long physicsFirings) {
+    boolean reconcile(AABBic bound, Supplier<DragController> current, LongSupplier physicsFirings) {
         if (!disabled && !VsCapitalAerodynamics.applies(bound)) {
             return false;
         }
@@ -198,11 +202,13 @@ final class VsCapitalDragState {
         return false;
     }
 
-    private void switchOff(DragController drag, long physicsFirings) {
+    private void switchOff(DragController drag, LongSupplier physicsFirings) {
         VsCapitalAerodynamics.disable(drag);
         disabled = true;
         controller = drag;
-        gateOpensAtFiring = physicsFirings + PHYSICS_FIRINGS_BEFORE_DRAIN;
+        // Counted from after the flag is written (see the class comment): a reading taken before could miss
+        // firings that land while the switches are being thrown.
+        gateOpensAtFiring = physicsFirings.getAsLong() + PHYSICS_FIRINGS_BEFORE_DRAIN;
         gatedReconciliations = 0;
         announcedBacklog = false;
         queue = null;
@@ -224,15 +230,16 @@ final class VsCapitalDragState {
         }
     }
 
-    private void drain(long physicsFirings) {
+    private void drain(LongSupplier physicsFirings) {
         if (queue == null || !queue.available()) {
             return;
         }
-        if (physicsFirings < gateOpensAtFiring) {
+        long firings = physicsFirings.getAsLong();
+        if (firings < gateOpensAtFiring) {
             if (++gatedReconciliations == SUMMARY_PASSES) {
                 LOGGER.warn("ADR-0082 Amendment 2: the drag queue drain for {} has waited {} ticks for the physics"
                         + " callback to fire {} more times and the engine's own step to return; until it does the"
-                        + " queue is not drained", label, SUMMARY_PASSES, gateOpensAtFiring - physicsFirings);
+                        + " queue is not drained", label, SUMMARY_PASSES, gateOpensAtFiring - firings);
             }
             return;
         }

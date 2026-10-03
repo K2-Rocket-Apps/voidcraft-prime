@@ -11,6 +11,9 @@ class RecordingDragController implements DragController {
 
     final List<String> calls = new ArrayList<>();
 
+    /** Run as the last switch is thrown, to play the engine's physics callback firing while it is. */
+    Runnable whileSwitchingOff = () -> { };
+
     @Override
     public void enableDrag() {
         calls.add("enableDrag");
@@ -39,6 +42,7 @@ class RecordingDragController implements DragController {
     @Override
     public void disableRotDrag() {
         calls.add("disableRotDrag");
+        whileSwitchingOff.run();
     }
 
     @Override

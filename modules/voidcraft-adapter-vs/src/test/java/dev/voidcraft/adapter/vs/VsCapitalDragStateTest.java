@@ -5,10 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static dev.voidcraft.adapter.vs.Firings.at;
 
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.joml.primitives.AABBi;
@@ -50,8 +52,8 @@ class VsCapitalDragStateTest {
     void aSmallHullIsLeftAlone() {
         VsCapitalDragState state = new VsCapitalDragState("ship#1", true, 100);
 
-        assertFalse(state.reconcile(ENDEAVOUR, mustNotBeAsked(), 0));
-        assertFalse(state.reconcile(null, mustNotBeAsked(), 1), "a ship with no bound yet is not capital");
+        assertFalse(state.reconcile(ENDEAVOUR, mustNotBeAsked(), at(0)));
+        assertFalse(state.reconcile(null, mustNotBeAsked(), at(1)), "a ship with no bound yet is not capital");
         assertFalse(state.disabled());
         assertNull(state.queue());
     }
@@ -62,13 +64,14 @@ class VsCapitalDragStateTest {
         VsDisabledDragQueueTest.ShapedController controller = shaped(0);
         VsCapitalDragState state = new VsCapitalDragState("ship#1", true, 100);
 
-        assertTrue(state.reconcile(CAPITAL, () -> controller, 100), "the call that turns them off says so");
+        assertTrue(state.reconcile(CAPITAL, () -> controller, at(100)), "the call that turns them off says so");
         assertTrue(state.disabled());
         assertEquals(THREE_SWITCHES, controller.calls);
 
-        assertFalse(state.reconcile(CAPITAL, () -> controller, 101), "a later call with the same controller is quiet");
-        assertFalse(state.reconcile(ENDEAVOUR, () -> controller, 102), "a capital hull that shrinks stays capital");
-        assertFalse(state.reconcile(null, () -> controller, 103), "and one with no bound at all");
+        assertFalse(
+                state.reconcile(CAPITAL, () -> controller, at(101)), "a later call with the same controller is quiet");
+        assertFalse(state.reconcile(ENDEAVOUR, () -> controller, at(102)), "a capital hull that shrinks stays capital");
+        assertFalse(state.reconcile(null, () -> controller, at(103)), "and one with no bound at all");
         assertEquals(THREE_SWITCHES, controller.calls, "the controller is never switched again");
         assertTrue(state.disabled());
     }
@@ -80,16 +83,16 @@ class VsCapitalDragStateTest {
         VsDisabledDragQueueTest.ShapedController controller = shaped(250);
         VsCapitalDragState state = new VsCapitalDragState("ship#1", true, 100);
 
-        state.reconcile(CAPITAL, () -> controller, 10);
+        state.reconcile(CAPITAL, () -> controller, at(10));
         for (long firings = 10; firings < 10 + GATE; firings++) {
-            state.reconcile(CAPITAL, () -> controller, firings);
+            state.reconcile(CAPITAL, () -> controller, at(firings));
             assertEquals(250, controller.queued(), "the gate is shut " + (firings - 10) + " firings after the disable");
         }
-        state.reconcile(CAPITAL, () -> controller, 10 + GATE);
+        state.reconcile(CAPITAL, () -> controller, at(10 + GATE));
         assertEquals(150, controller.queued(), "the gate opens at " + GATE + " firings; a pass takes its budget");
-        state.reconcile(CAPITAL, () -> controller, 10 + GATE + 1);
+        state.reconcile(CAPITAL, () -> controller, at(10 + GATE + 1));
         assertEquals(50, controller.queued());
-        state.reconcile(CAPITAL, () -> controller, 10 + GATE + 2);
+        state.reconcile(CAPITAL, () -> controller, at(10 + GATE + 2));
         assertEquals(0, controller.queued());
         assertEquals(250, state.queue().removedTotal());
     }
@@ -99,6 +102,26 @@ class VsCapitalDragStateTest {
     void theGateIsAtLeastTwoFirings() {
         assertTrue(GATE >= 2, "one firing after the disable is the minimum that proves the step in flight returned;"
                 + " the second covers a second physics level and the opposite order of callback and listeners");
+    }
+
+    @Test
+    @DisplayName("the gate is counted from after the switches are thrown, not from a reading taken before them")
+    void theGateCountsFromAfterTheSwitchOff() {
+        VsDisabledDragQueueTest.ShapedController controller = shaped(10);
+        AtomicLong firings = new AtomicLong(100);
+        // The physics callback fires three times while the controller is being switched off: the step that was
+        // in flight began before those firings, so a baseline read before the switches would trust them.
+        controller.whileSwitchingOff = () -> firings.addAndGet(3);
+        VsCapitalDragState state = new VsCapitalDragState("ship#1", true, 100);
+
+        state.reconcile(CAPITAL, () -> controller, firings::get);
+        assertEquals(103, firings.get());
+        firings.set(103 + GATE - 1);
+        state.reconcile(CAPITAL, () -> controller, firings::get);
+        assertEquals(10, controller.queued(), "firings that landed during the switch-off do not count toward the gate");
+        firings.set(103 + GATE);
+        state.reconcile(CAPITAL, () -> controller, firings::get);
+        assertEquals(0, controller.queued());
     }
 
     @Test
@@ -130,11 +153,11 @@ class VsCapitalDragStateTest {
 
         // The adapter's ticks while that step is still running: the physics callback has not fired again.
         long firings = 50;
-        state.reconcile(CAPITAL, () -> controller, firings);
+        state.reconcile(CAPITAL, () -> controller, at(firings));
         for (int tick = 0; tick < 5; tick++) {
-            state.reconcile(CAPITAL, () -> controller, firings);
+            state.reconcile(CAPITAL, () -> controller, at(firings));
         }
-        state.reconcile(CAPITAL, () -> controller, firings + GATE - 1);
+        state.reconcile(CAPITAL, () -> controller, at(firings + GATE - 1));
         proceed.countDown();
         engine.join(10_000);
 
@@ -143,7 +166,7 @@ class VsCapitalDragStateTest {
         assertEquals(0, controller.queued());
         // And once the engine's step has returned and the callback has fired, the drain is free to work.
         controller.blockChanged(1);
-        state.reconcile(CAPITAL, () -> controller, firings + GATE);
+        state.reconcile(CAPITAL, () -> controller, at(firings + GATE));
         assertEquals(0, controller.queued());
         assertEquals(1, state.queue().removedTotal());
     }
@@ -155,24 +178,24 @@ class VsCapitalDragStateTest {
         VsDisabledDragQueueTest.ShapedController second = shaped(7);
         VsCapitalDragState state = new VsCapitalDragState("ship#1", true, 100);
 
-        assertTrue(state.reconcile(CAPITAL, () -> first, 0));
-        state.reconcile(CAPITAL, () -> first, GATE);
+        assertTrue(state.reconcile(CAPITAL, () -> first, at(0)));
+        state.reconcile(CAPITAL, () -> first, at(GATE));
         assertEquals(0, first.queued(), "the first controller's queue was drained");
         VsDisabledDragQueue firstQueue = state.queue();
 
         // A dimension change: the engine makes a new ship object and, with it, a new enabled controller.
-        assertTrue(state.reconcile(CAPITAL, () -> second, 1_000), "a new controller is switched off, and says so");
+        assertTrue(state.reconcile(CAPITAL, () -> second, at(1_000)), "a new controller is switched off, and says so");
         assertEquals(THREE_SWITCHES, second.calls);
         assertEquals(THREE_SWITCHES, first.calls, "the old controller is not touched again");
         assertTrue(state.queue() != firstQueue, "the queue handle is the new controller's");
         assertEquals(7, second.queued(), "the new controller's gate is shut, as the first one's was");
-        state.reconcile(CAPITAL, () -> second, 1_000 + GATE);
+        state.reconcile(CAPITAL, () -> second, at(1_000 + GATE));
         assertEquals(0, second.queued());
 
         first.blockChanged(99);
-        state.reconcile(CAPITAL, () -> second, 1_000 + GATE + 1);
+        state.reconcile(CAPITAL, () -> second, at(1_000 + GATE + 1));
         assertEquals(1, first.queued(), "the dead controller's queue is let go");
-        assertFalse(state.reconcile(CAPITAL, () -> second, 1_000 + GATE + 2), "the same controller again is quiet");
+        assertFalse(state.reconcile(CAPITAL, () -> second, at(1_000 + GATE + 2)), "the same controller again is quiet");
     }
 
     @Test
@@ -186,11 +209,11 @@ class VsCapitalDragStateTest {
             return controller;
         };
 
-        state.reconcile(ENDEAVOUR, counting, 0);
+        state.reconcile(ENDEAVOUR, counting, at(0));
         assertEquals(0, asked[0]);
-        state.reconcile(CAPITAL, counting, 1);
-        state.reconcile(CAPITAL, counting, 2);
-        state.reconcile(CAPITAL, counting, 3);
+        state.reconcile(CAPITAL, counting, at(1));
+        state.reconcile(CAPITAL, counting, at(2));
+        state.reconcile(CAPITAL, counting, at(3));
         assertEquals(3, asked[0]);
     }
 
@@ -200,10 +223,10 @@ class VsCapitalDragStateTest {
         VsDisabledDragQueueTest.ShapedController controller = shaped(0);
         VsCapitalDragState state = new VsCapitalDragState("ship#1", true, 100);
 
-        assertFalse(state.reconcile(CAPITAL, () -> null, 0));
+        assertFalse(state.reconcile(CAPITAL, () -> null, at(0)));
         assertFalse(state.disabled());
-        assertTrue(state.reconcile(CAPITAL, () -> controller, 1));
-        assertFalse(state.reconcile(CAPITAL, () -> null, 2));
+        assertTrue(state.reconcile(CAPITAL, () -> controller, at(1)));
+        assertFalse(state.reconcile(CAPITAL, () -> null, at(2)));
         assertTrue(state.disabled());
     }
 
@@ -213,12 +236,12 @@ class VsCapitalDragStateTest {
         VsDisabledDragQueueTest.ShapedController controller = shaped(0);
         VsCapitalDragState state = new VsCapitalDragState("ship#1", false, 100);
 
-        assertTrue(state.reconcile(CAPITAL, () -> controller, 0));
+        assertTrue(state.reconcile(CAPITAL, () -> controller, at(0)));
         for (int tick = 0; tick < 50; tick++) {
             for (int i = 0; i < 40; i++) {
                 controller.blockChanged(i);
             }
-            state.reconcile(CAPITAL, () -> controller, GATE + tick);
+            state.reconcile(CAPITAL, () -> controller, at(GATE + tick));
         }
 
         assertEquals(THREE_SWITCHES, controller.calls);
@@ -232,8 +255,8 @@ class VsCapitalDragStateTest {
         VsDisabledDragQueueTest.AmbiguousController controller = new VsDisabledDragQueueTest.AmbiguousController();
         VsCapitalDragState state = new VsCapitalDragState("ship#1", true, 100);
 
-        assertTrue(state.reconcile(CAPITAL, () -> controller, 0));
-        assertFalse(state.reconcile(CAPITAL, () -> controller, GATE));
+        assertTrue(state.reconcile(CAPITAL, () -> controller, at(0)));
+        assertFalse(state.reconcile(CAPITAL, () -> controller, at(GATE)));
 
         assertEquals(THREE_SWITCHES, controller.calls);
         assertNotNull(state.queue());
@@ -245,7 +268,7 @@ class VsCapitalDragStateTest {
     void repeatedDamageAndRepairStayBounded() {
         VsDisabledDragQueueTest.ShapedController controller = shaped(0);
         VsCapitalDragState state = new VsCapitalDragState("ship#1", true, VsDisabledDragQueue.DRAIN_BUDGET);
-        state.reconcile(CAPITAL, () -> controller, 0);
+        state.reconcile(CAPITAL, () -> controller, at(0));
         long firings = GATE;
         int blocksPerCycle = 5_000;
         int largestQueue = 0;
@@ -256,7 +279,7 @@ class VsCapitalDragStateTest {
                     controller.blockChanged(i);
                 }
                 largestQueue = Math.max(largestQueue, controller.queued());
-                state.reconcile(CAPITAL, () -> controller, firings++);
+                state.reconcile(CAPITAL, () -> controller, at(firings++));
                 assertEquals(0, controller.queued(), "cycle " + cycle + " phase " + phase + " left events behind");
             }
         }
@@ -270,21 +293,21 @@ class VsCapitalDragStateTest {
     void aSecondFloodIsAnnouncedAgain() {
         VsDisabledDragQueueTest.ShapedController controller = shaped(500);
         VsCapitalDragState state = new VsCapitalDragState("ship#1", true, 100);
-        state.reconcile(CAPITAL, () -> controller, 0);
+        state.reconcile(CAPITAL, () -> controller, at(0));
         long firings = GATE;
 
-        state.reconcile(CAPITAL, () -> controller, firings++);
+        state.reconcile(CAPITAL, () -> controller, at(firings++));
         assertTrue(state.announcedBacklog(), "the first flood is more than a pass takes");
         while (controller.queued() > 0) {
-            state.reconcile(CAPITAL, () -> controller, firings++);
+            state.reconcile(CAPITAL, () -> controller, at(firings++));
         }
-        state.reconcile(CAPITAL, () -> controller, firings++);
+        state.reconcile(CAPITAL, () -> controller, at(firings++));
         assertFalse(state.announcedBacklog(), "the empty queue ends the announcement");
 
         for (int i = 0; i < 500; i++) {
             controller.blockChanged(i);
         }
-        state.reconcile(CAPITAL, () -> controller, firings++);
+        state.reconcile(CAPITAL, () -> controller, at(firings++));
         assertTrue(state.announcedBacklog(), "the second flood is announced as the first was");
     }
 
@@ -328,8 +351,8 @@ class VsCapitalDragStateTest {
         VsDisabledDragQueueTest.ShapedController controller = shaped(3_456);
         VsCapitalDragState state = productionState(new SlowClock());
 
-        state.reconcile(CAPITAL, () -> controller, 0);
-        state.reconcile(CAPITAL, () -> controller, GATE);
+        state.reconcile(CAPITAL, () -> controller, at(0));
+        state.reconcile(CAPITAL, () -> controller, at(GATE));
 
         assertEquals(0, controller.queued(), "one pass of the production configuration empties a soak cycle");
     }
@@ -340,8 +363,8 @@ class VsCapitalDragStateTest {
         VsDisabledDragQueueTest.ShapedController controller = shaped(10_000);
         VsCapitalDragState state = productionState(new SlowClock());
 
-        state.reconcile(CAPITAL, () -> controller, 0);
-        state.reconcile(CAPITAL, () -> controller, GATE);
+        state.reconcile(CAPITAL, () -> controller, at(0));
+        state.reconcile(CAPITAL, () -> controller, at(GATE));
 
         assertEquals(10_000 - 5_120, controller.queued(),
                 "20 clock readings of 100 us reach 2 ms; a 1 ns slice would stop at 256, an unbounded one at 10,000");
@@ -354,8 +377,8 @@ class VsCapitalDragStateTest {
         VsDisabledDragQueueTest.ShapedController controller = shaped(40_000);
         VsCapitalDragState state = productionState(() -> 0L);
 
-        state.reconcile(CAPITAL, () -> controller, 0);
-        state.reconcile(CAPITAL, () -> controller, GATE);
+        state.reconcile(CAPITAL, () -> controller, at(0));
+        state.reconcile(CAPITAL, () -> controller, at(GATE));
 
         assertEquals(40_000 - 32_768, controller.queued());
         assertEquals(32_768, VsDisabledDragQueue.DRAIN_BUDGET);
@@ -374,8 +397,8 @@ class VsCapitalDragStateTest {
                 VsDisabledDragQueueTest.ShapedController controller = shaped(100);
                 VsCapitalDragState state = VsCapitalDragState.forShip("ship#1");
 
-                state.reconcile(CAPITAL, () -> controller, 0);
-                state.reconcile(CAPITAL, () -> controller, GATE);
+                state.reconcile(CAPITAL, () -> controller, at(0));
+                state.reconcile(CAPITAL, () -> controller, at(GATE));
 
                 assertEquals(100, controller.queued(), "'" + off + "' leaves the queue alone");
                 assertNull(state.queue());
@@ -386,16 +409,16 @@ class VsCapitalDragStateTest {
                 VsDisabledDragQueueTest.ShapedController controller = shaped(100);
                 VsCapitalDragState state = VsCapitalDragState.forShip("ship#1");
 
-                state.reconcile(CAPITAL, () -> controller, 0);
-                state.reconcile(CAPITAL, () -> controller, GATE);
+                state.reconcile(CAPITAL, () -> controller, at(0));
+                state.reconcile(CAPITAL, () -> controller, at(GATE));
 
                 assertEquals(0, controller.queued(), "'" + on + "' drains");
             }
             System.clearProperty(VsCapitalDragState.DRAIN_PROPERTY);
             VsDisabledDragQueueTest.ShapedController unset = shaped(100);
             VsCapitalDragState state = VsCapitalDragState.forShip("ship#1");
-            state.reconcile(CAPITAL, () -> unset, 0);
-            state.reconcile(CAPITAL, () -> unset, GATE);
+            state.reconcile(CAPITAL, () -> unset, at(0));
+            state.reconcile(CAPITAL, () -> unset, at(GATE));
             assertEquals(0, unset.queued(), "unset drains");
         } finally {
             restore(before);

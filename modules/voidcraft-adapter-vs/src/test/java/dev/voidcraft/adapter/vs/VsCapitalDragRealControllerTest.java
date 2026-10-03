@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static dev.voidcraft.adapter.vs.Firings.at;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -197,14 +198,14 @@ class VsCapitalDragRealControllerTest {
             int blocksPerPhase) throws ReflectiveOperationException {
         VsDisabledDragQueue observer = VsDisabledDragQueue.attach(controller, 1);
         long firings = 0;
-        state.reconcile(CAPITAL, () -> controller, firings);
+        state.reconcile(CAPITAL, () -> controller, at(firings));
         firings += GATE;
         int ticksWithAQueue = 0;
         for (int cycle = 0; cycle < cycles; cycle++) {
             for (boolean removed : new boolean[] {true, false}) {
                 blocksChanged(controller, blocksPerPhase, removed);
                 firings += 3;
-                state.reconcile(CAPITAL, () -> controller, firings);
+                state.reconcile(CAPITAL, () -> controller, at(firings));
                 if (!observer.isEmpty()) {
                     ticksWithAQueue++;
                 }
@@ -249,12 +250,12 @@ class VsCapitalDragRealControllerTest {
         int hull = 250_000;
         // A flood queued by the time the adapter's reconciliation turns the aerodynamics off and the gate opens.
         blocksChanged(controller, hull, false);
-        state.reconcile(CAPITAL, () -> controller, 0);
+        state.reconcile(CAPITAL, () -> controller, at(0));
         long firings = GATE;
         long afterPass = hull;
         int passes = 0;
         while (afterPass > 0) {
-            state.reconcile(CAPITAL, () -> controller, firings++);
+            state.reconcile(CAPITAL, () -> controller, at(firings++));
             passes++;
             long expected = Math.max(0, hull - (long) passes * VsDisabledDragQueue.DRAIN_BUDGET);
             afterPass = queueLength(controller);
@@ -262,7 +263,7 @@ class VsCapitalDragRealControllerTest {
         }
 
         assertEquals(8, passes, "250,000 events at 32,768 a pass");
-        state.reconcile(CAPITAL, () -> controller, firings);
+        state.reconcile(CAPITAL, () -> controller, at(firings));
         assertEquals(0, queueLength(controller));
         assertEquals(hull, state.queue().removedTotal());
     }
@@ -302,14 +303,14 @@ class VsCapitalDragRealControllerTest {
             }
             // The engine has taken its first event, so its step is past the flag and inside the loop.
             while (physics.isAlive()) {
-                state.reconcile(CAPITAL, () -> controller, firings.get());
+                state.reconcile(CAPITAL, () -> controller, firings::get);
                 long until = System.nanoTime() + 20_000;
                 while (System.nanoTime() < until && physics.isAlive()) {
                     Thread.onSpinWait();
                 }
             }
             physics.join();
-            state.reconcile(CAPITAL, () -> controller, firings.get());
+            state.reconcile(CAPITAL, () -> controller, firings::get);
             if (engineFailure.get() != null) {
                 raced++;
                 firstFailure = firstFailure == null ? engineFailure.get() : firstFailure;

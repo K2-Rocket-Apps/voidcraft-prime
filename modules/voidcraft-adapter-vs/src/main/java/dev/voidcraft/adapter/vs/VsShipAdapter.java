@@ -88,6 +88,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongSupplier;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -756,7 +757,7 @@ public final class VsShipAdapter {
             record.dimension(dimensionKeyOf(ship.getChunkClaimDimension()));
             keepBlockRegionResident(ship, record.dimension());
             keepPhysicsResident(ship, record);
-            disableCapitalAerodynamics(ship, record, physicsFirings.get());
+            disableCapitalAerodynamics(ship, record, physicsFirings::get);
 
             ShipResult<ShipFrame> frame =
                     VsConversions.frameOf(record.handle(), record.dimension(), ship.getTransform());
@@ -803,7 +804,8 @@ public final class VsShipAdapter {
      * @param physicsFirings how many times the physics callback has fired in all
      * @return whether this call switched a controller off
      */
-    static boolean disableCapitalAerodynamics(LoadedServerShip ship, VsShipRecord record, long physicsFirings) {
+    static boolean disableCapitalAerodynamics(
+            LoadedServerShip ship, VsShipRecord record, LongSupplier physicsFirings) {
         if (!record.capitalDrag().reconcile(ship.getShipAABB(), ship::getDragController, physicsFirings)) {
             return false;
         }
