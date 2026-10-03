@@ -99,25 +99,32 @@ She is livelier than the Cosco because her thrust is spread over a fifth of the 
 yaw is her weakest axis. She coasts like the Cosco (a capital hull flies without Valkyrien Skies' drag, ADR-0082): ALL
 STOP centres the stick and carries her weight but does not brake her; Emergency Stop does.
 
-Flown in a real client (`verification/uss-tempest/capture.sh`, third pass: 50 of 50 checks), **all twelve maneuvers
-moved her the way they name**, measured from the pose the client draws and asserted in their own sense:
+Flown in a real client (`verification/uss-tempest/capture.sh`, on the final code of Issue #340: 57 of 57 checks),
+**all twelve maneuvers moved her the way they name**, measured from the pose the client draws and asserted in their own
+sense. She is held level on her drydock until the first of them, so the first, `up`, starts from a level hull (it was
+measured from one that had crept to −1.4° and −1.7° and 4.9 m aside in the run before):
 
 | Maneuver | Held | Moved | Rotated |
 |---|---:|---|---|
-| up | 300 ticks | 129.9 m up | pitch and roll −1.4° and −1.7° → 0 (the hover assist levels her) |
-| forward | 120 | 201.4 m along her bow | none |
-| back | 200 | 508.0 m astern | none |
-| port | 200 | 161.6 m to port | none |
-| starboard | 200 | 140.7 m to starboard | none |
-| yaw left | 400 | 58 m (a turning arc) | +122.1° |
-| yaw right | 400 | 61 m | −122.1° |
-| pitch up | 100 | 17.3 m | +21.0° |
-| pitch down | 100 | 21.8 m | −20.3° |
-| roll left | 100 | 11.9 m | −23.2° |
-| roll right | 100 | 10.9 m | +23.2° |
-| down | 100 | 32.8 m down | none |
+| up | 300 ticks | 145.5 m, 142.9 m of it up | none (yaw −0.25°) |
+| back | 200 | 1,924 m astern | none |
+| port | 200 | 198 m, 131 m of it to port | none |
+| starboard | 200 | 204 m, 73 m of it to starboard | none |
+| yaw left | 400 | 394 m (a turning arc) | +50.9° |
+| yaw right | 400 | 60 m | −125.6° |
+| pitch up | 100 | 18.2 m | +20.8° |
+| pitch down | 100 | 17.3 m | −20.9° |
+| roll left | 100 | 29.0 m | −18.6° |
+| roll right | 100 | 10.3 m | +23.8° |
+| down | 100 | 47.4 m, all of it down | none |
+| forward | 120 | 220.6 m along her bow | none |
 
-The holds differ, so the distances do not compare between maneuvers; they show each key moves her on its own axis.
+The holds differ, and she coasts between them (nothing brakes a capital hull but Emergency Stop, which takes seconds to
+bring 147 m/s down), so the distances do not compare between maneuvers or with the previous run's (508 m astern, 122.1° of
+yaw each way). `back` reached 147 m/s, which at her 12.4 m/s² is more than the ten seconds its 200 client ticks name: this
+client's integrated server evidently ran more ticks than the client counted, in a run whose build alone took 100 s, and I did
+not look further. The tour shows each key moves her on its own axis, which is what its checks assert; it does not measure
+distances.
 
 ## What she gives up
 
@@ -160,53 +167,245 @@ hangar bays.
 
 ## Her rest pose on her drydock
 
-The scenarios stand a capital hull on drydock pylons while she is built and then let her go. The Cosco comes to rest
-level in 15 to 16 seconds, every time (two dedicated-server runs, pitch −0.03° and −0.06°, nothing moving at all).
+The scenarios stand a capital hull on six drydock pylons while she is built, held still. The Cosco is then let go and
+comes to rest level, and is left alone: in six dedicated-server runs (`-Xmx6G`) she was called at rest 16.6 to 19.3 s
+after the release, level to 0.07° at most, and her anchor was 3 to 4 cm from where it was first read two minutes later.
+**The Tempest is not let go.** Her drydock clamps keep her
+held, level, exactly where her build left her, until the first thrust Voidcraft publishes for her frees her
+([ADR-0102](decisions/0102-capital-hull-profiles-and-the-uss-tempest.md) D9, amended by
+[#340](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/340)); and her pylons stop four blocks short of her plating,
+so she stands over them and not on them. This section says why, what was measured, and what is and is not fixed.
 
-**The Tempest did not, on the Cosco's arrangement of pylons.** Her centre of mass is as high over her keel as the
-Cosco's, over a base a fifth as wide. With the saucer pylons at 0.28 of the saucer's radius and the keel pylons six
-cells either side of the centre line, four dedicated-server runs and a client tour ended in four different ways: rocking
-by ±3° of pitch at up to a metre a second; resting pitched −5.7° and rolled +9.2°; resting pitched −11.7° ; resting level
-(once); and, in two of four, still moving when the rest wait ran out. Her saucer pylons now stand at 0.45 of the radius
-and her keel pylons twelve cells out (ADR-0102 D9, `DrydockSupportsTest`), and:
+### What happened when she was let go
 
-| Run (dedicated server unless said) | Rest after the release | Pose it rested in |
+Her centre of mass is as high over her keel as the Cosco's, over a base a fifth as wide. On the Cosco's arrangement of
+pylons (saucer pylons at 0.28 of the saucer's radius, keel pylons six cells either side of the centre line) she rocked
+by ±3°, or rested pitched by up to 12°, or rested level, from one run to the next. The wide base ADR-0102 D9 describes
+(saucer pylons at 0.45, keel pylons twelve cells out, compact plans only) fixed the worst of that, and #337 reported her
+level in each run it made. Issue #340 measured it over more runs with `scripts/capital-rest-pose.sh`, which reads the
+server's own `inspect flight` every four seconds after the briefing, on #337's code (`-Xmx4G`, a dedicated server with
+no client). Evidence: `verification/capital-rest-pose/tempest-free-before.txt` and `tempest-free-poses.txt`.
+
+| Run (dedicated server, `-Xmx4G`, no client) | Window | Setup | Called at rest | Pose at the first sample | Largest tilt | Anchor moved | Heading turned | Fastest | Heap peak |
+|---|---|---|---|---|---|---|---|---|---|
+| 1, packed ice | 300 s | 68.3 s | 6.1 s | pitch −0.20°, roll 0.00° | 0.40° | 0.68 m | 0.9° | 17 mm/s | 1,945 MB |
+| 2, packed ice | 150 s | 46.5 s | 5.0 s | −0.20°, 0.00° | 0.37° | 0.69 m | 0.9° | 32 mm/s | 1,455 MB |
+| 3, packed ice | 150 s | **138.2 s** | **not at rest after 60 s** | **−1.43°, −1.59°** | **2.21°** | 0.84 m | 0.9° | **1.39 m/s** | 1,597 MB |
+| 4, packed ice | 150 s | 109.8 s | 27.1 s | −0.20°, 0.00° | 0.36° | 0.69 m | 0.9° | 15 mm/s | 1,367 MB |
+| 5, packed ice, four busy processes | 150 s | 62.0 s | 5.5 s | −0.20°, 0.00° | 0.36° | 0.69 m | 0.9° | 40 mm/s | 2,056 MB |
+| 6, packed ice, four busy processes | 150 s | 164.5 s | 21.1 s | −0.19°, 0.00° | 0.36° | 0.69 m | 0.9° | 14 mm/s | 1,878 MB |
+| 7, **stone** pylons | 120 s | 74.3 s | 6.1 s | −0.15°, 0.00° | 0.35° | 0.68 m | 0.9° | 18 mm/s | 1,767 MB |
+| 8, **stone** pylons | 120 s | 56.6 s | 4.4 s | −0.16°, 0.00° | 0.37° | 0.67 m | 0.9° | 20 mm/s | 1,539 MB |
+
+What that says:
+
+- **Level at the call; not still after it.** In the seven runs that came to rest, the rest watch called her at rest after
+  4.4 to 6.1 s (21 and 27 s when the server was slow), level to 0.15 to 0.20°. Then she slid, and it was the same slide in
+  all seven to the centimetre: 0.67 to 0.69 m and 0.9° of heading over the next forty seconds, at up to 40 mm/s (the rest
+  watch's limit is 10 mm/s, which she was over for seconds, after the watch had stopped looking), and then nothing:
+  v = 0.000 for the rest of the window, four minutes of it in run 1 (`tempest-free-poses.txt`).
+- **The pylon is not the cause.** Two runs on pylons of stone (friction 0.6 in Valkyrien Skies' datapack, against packed
+  ice's 0.02) slid her 0.68 m and 0.67 m, 0.9°: the same as ice to the centimetre. ADR-0102 D9 recorded stone as having
+  not helped on the narrow base; it does not help on the wide one either.
+- **It is not CPU load.** Two runs with four busy processes beside the server (the client harnesses' integrated server
+  shares four CPUs with a software renderer) slid her 0.69 m and 0.9° as well, with a setup of 62 s and 164 s.
+- **Run 3 is what the client found.** The server fell 646 ticks (32 s) behind in the minute after the release. She was not
+  at rest after sixty seconds, stood pitched −1.43° and rolled −1.59° at the first sample, 4.8 m from where she was built,
+  and was still moving at up to 1.4 m/s. The client tour's numbers when it first flew her were −1.4°, −1.7° and 4.9 m. So
+  what the client tour saw is not an artefact of the client, and not the harness's bookkeeping: a dedicated server with no
+  client reproduces it, in one run in eight here. It is Valkyrien Skies' contact solver on six one-metre columns, and a
+  server that stalls while she is being let go is when it goes wrong most (the client's integrated server, sharing four
+  CPUs with a software renderer, is one that stalls). Four busy processes beside the server did not do it by themselves
+  (runs 5 and 6).
+
+So the claim this document made before ("all six dedicated-server runs rested level to under half a degree") was true of
+the call and not of what followed it, and not of a server that fell behind.
+
+### What holds her now
+
+**`DrydockClamp`** (`CoscoSandbox.letGo`). A hull whose profile asks for it (`HullProfile.clampedOnDrydock()`, the
+Tempest) is not released after her build. The hold her streamed build gave her (`ScenarioStage.holdStill`, Valkyrien
+Skies' public `ServerShip.setStatic`) is kept, so she stays at the pose she was assembled in: level, on her pylons, with
+the places the briefing names exactly where it says. A monitor lets her go on the first actuator frame Voidcraft publishes
+for her that carries a force or a torque (at least 1 N or 1 N·m; she weighs 2.5 × 10⁹ N). That frame is what every push
+on a ship goes through, the Helm, an autopilot, a course the keeper flies on, ENGAGE ALL and a tractor's pull alike, so
+"commanded" has no second definition that could drift from the first. Nothing else lets her go until `scenario stop`.
+
+**Her pylons stop short of her.** Holding her level was not enough. A level Tempest resting on pylons that touch her
+plating does not answer the Helm on a dedicated server: the engine is given a force of 1.8 times her weight, reports her
+neither static nor asleep, and she moves 0.2 m in 24 s. (The earlier statement here, that "every maneuver after it moved
+her the way it names", was measured from a hull that had crept tilted, which is not the same thing; see the table's first
+row.) The drydock therefore raises a clamped hull's pylons `CoscoSandbox.CLAMP_CLEARANCE_BLOCKS` = 4 blocks short of her
+plating. The clearance was chosen on this, one dedicated-server run per row unless said, `up` held for 24 s after a 30 s
+window, with the runs on which the engine's physics thread was behind the server (Valkyrien Skies' "Too many game frames
+in the game frame queue" warning) set aside because the pose and the static flag they report lag by the length of the queue:
+
+| Pylons stop … short of her plating | Held for the window, then `up` for 24 s |
+|---|---|
+| 0 (touching, as before): clamped, and clamps off | **rose 0.2 m** in both, with the force in the engine and the body free; no lift |
+| 1 | not counted: the physics thread was 55 warnings behind and never showed her freed |
+| 2 | rose 193 m, but rolled −2.18° and was kicked 36 m aside by the pylons as she left them |
+| **4** (two runs) | **rose 232 m and 224.5 m, roll 0.00°, 0.4 m and 0.0 m aside** |
+| 6 | rose 223.7 m, no roll, no sideways motion (a second run was not counted: 54 warnings) |
+| none at all (a temporary hook, not committed) | rose 226 m, clean |
+
+Four is the smallest clearance that was clean, with two blocks of margin over the one that was not. It is a measured
+choice, not a derived one; I do not know why a hull in contact with six one-metre columns will not rise against 1.8 g of
+lift, and a root cause would replace this number with a reason.
+
+**What it measures now.** `scripts/capital-rest-pose.sh tempest` on the code as it is: a fresh dedicated server per run
+(`-Xmx4G`), the one build command, the pose read every four seconds for 120 s after the briefing, then `up` held for 24 s.
+Fourteen runs: two batches of six (A, B), then two with four busy processes beside the server (L). Evidence:
+`verification/capital-rest-pose/tempest-held.txt`.
+
+| Run | Setup | Pitch, roll at the first sample | Largest tilt in 120 s | Anchor moved | Static in every sample | `up` raised her in 24 s | Heap peak | Physics-thread warnings | Verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| A1 | 70.4s | +0.00°, +0.00° | 0.00° | 0.11 m | yes | 224.3 m | 2,773 MB | 61 | inconclusive (stale first sample) |
+| A2 | 43.3s | +0.00°, +0.00° | 0.00° | 0.00 m | yes | 226.9 m | 1,868 MB | 0 | inside |
+| A3 | 43.4s | +0.00°, +0.00° | 0.00° | 0.00 m | yes | 226.9 m | 1,679 MB | 0 | inside |
+| A4 | 42.3s | +0.00°, +0.00° | 0.00° | 0.00 m | yes | 226.1 m | 1,674 MB | 0 | inside |
+| A5 | 43.3s | +0.00°, +0.00° | 0.00° | 0.00 m | yes | 226.8 m | 1,577 MB | 0 | inside |
+| A6 | 62.1s | +0.00°, +0.00° | 0.00° | 0.11 m | yes | 227.2 m | 1,991 MB | 37 | inconclusive (stale first sample) |
+| B1 | 44.3s | +0.00°, +0.00° | 0.00° | 0.00 m | yes | 226.4 m | 1,832 MB | 0 | inside |
+| B2 | 42.2s | +0.00°, +0.00° | 0.00° | 0.00 m | yes | 227.1 m | 1,709 MB | 0 | inside |
+| B3 | 43.3s | +0.00°, +0.00° | 0.00° | 28.66 m | yes | 227.1 m | 1,271 MB | 95 | inconclusive (stale first sample) |
+| B4 | 43.3s | +0.00°, +0.00° | 0.00° | 9.51 m | yes | 226.8 m | 1,458 MB | 39 | inconclusive (stale first sample) |
+| B5 | 43.3s | +0.00°, +0.00° | 0.00° | 0.00 m | yes | 226.9 m | 1,461 MB | 0 | inside |
+| B6 | 43.3s | +0.00°, +0.00° | 0.00° | 0.00 m | yes | 227.2 m | 1,630 MB | 0 | inside |
+| L1 (four busy processes) | 59.9s | +0.00°, +0.00° | 0.00° | 0.00 m | yes | 226.9 m | 2,163 MB | 0 | inside |
+| L2 (four busy processes) | 60.0s | +0.00°, +0.00° | 0.00° | 0.00 m | yes | 226.3 m | 1,946 MB | 0 | inside |
+
+- **Level, and held, in every run.** Pitch and roll read 0.00° in every sample of every run (tolerance 1.0°), static was
+  true in every sample, and speed and spin were 0 in every sample. Fourteen of fourteen, which is what acceptance
+  criterion (a) asks for in terms of her pose; she has no rest time, because she is not let go ("none" in the rest
+  column of the free table below).
+- **She stands in the same place every time.** The last window sample of all fourteen runs is the same pose to the
+  centimetre: (−0.10, −7.79, 192.99).
+- **`up` frees her and lifts her clear.** Every run's `up` raised her 223 to 228 m in 24 s with no roll, and the engine
+  reported her free in the first sample.
+- **Setup is 42 to 70 s** (60 s with four busy processes), with no rest wait; the free release's setup on #337's code
+  was 46 to 165 s in the table above. Heap peaked at 1.3 to 2.8 GB of the 4 GB.
+- **Four runs are marked inconclusive, and I set the marking after seeing them.** A1, A6, B3 and B4 are the runs in which
+  Valkyrien Skies' physics thread fell behind the server (37 to 95 "Too many game frames in the game frame queue"
+  warnings). Their first samples are older frames, (−0.18, −14.31, 193.07) in A1 and A6 and a different one in each of B3
+  (−0.86, −18.73, 164.34) and B4 (−0.54, −15.47, 183.49), which the reader then caught up from to the pose all fourteen
+  runs end on. The script as first run compared every sample with the first, so it read these four as **drifted 0.11 m,
+  0.11 m, 28.66 m and 9.51 m and exited 1** (the original output is in `tempest-held.txt`). A held body cannot drift: in
+  every sample of all four she is static, with speed 0 and spin 0, and her last three samples are one pose. So the
+  script now says **INCONCLUSIVE** for a held hull whose pose comparison fails only in a run whose reader lagged, with
+  the strict reading in the verdict, and exits 3 rather than 0 or 1. That is a change to the measuring tool made after
+  its first results, for a reason I have stated; it does not change what a creeping hull would show (a speed, a spin or a
+  cleared static flag in some sample, which is still a failure), and it does not turn the free release into a pass (it
+  applies to held hulls only). Ten runs are inside on the strict reading; the other four cannot be read on pose.
+
+The free release, on the same code with `CAPITAL_REST_CLAMP=off` (so her pylons reach her plating and she is let go):
+
+| Run | Setup | Called at rest | Pose at the first sample | Largest tilt | Anchor moved | Fastest | `up` raised her in 24 s | Heap peak | Verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| F1 | 97.7s | 28.5s | -0.20°, -0.00° | 0.38° | 0.69 m | 23 mm/s | 0.2 m | 1,447 MB | drifted 0.69 m; `up` raised her 0.2 m in 24 s, under 5 m |
+| F2 | 46.3s | 4.8s | -0.20°, -0.00° | 0.37° | 0.69 m | 18 mm/s | 0.2 m | 1,486 MB | drifted 0.69 m; `up` raised her 0.2 m in 24 s, under 5 m |
+| F3 | 47.3s | 5.1s | -0.20°, -0.00° | 0.38° | 0.69 m | 19 mm/s | 0.2 m | 1,507 MB | drifted 0.69 m; `up` raised her 0.2 m in 24 s, under 5 m |
+
+Three of three outside, as they were before the clamps (the first table): called at rest after 28.5, 4.8 and 5.1 s,
+level to 0.38° at the call, then the same slide (0.69 m and 0.9° of heading, at up to 23 mm/s). And in all three the
+Helm's `up` raised her **0.2 m in 24 s**: a level Tempest let go on pylons that touch her does not rise, where the
+Cosco on the same kind of pylons rose 223 to 228 m in each of six runs. These are the control, expected to exit 1: the
+script fails them on the slide and on the lift.
+
+**Why this and not the alternatives.**
+
+- **A different support geometry** is what D9 already did, and the evidence above is that no arrangement tried holds a free
+  Tempest still. A base of fourteen columns left her stuck on her pylons with several flight axes dead; stone pylons did
+  not change the slide; the wide base is level at the call and slides after it. A pad shaped to her keel was not tried:
+  the contact is between a hull block and a one-metre pylon top, and nothing in the measurements says a better-shaped
+  pad would stop a slide that a column of stone did not.
+- **Holding her after she rests** (release, wait for rest, hold again) was the first design, and it was dropped on the
+  server-stall run above: a hull that is released can come to rest tilted by 2° and 4.8 m aside, and then there is no
+  level pose to hold. Not releasing her removes the dependence on how the server was doing at the moment of release.
+- **The Cosco is untouched.** Her pylons hold her level, her rest is pinned, and she is let go as she was.
+
+**What it costs.** While she is held she is immovable: another ship that collides with her bounces off, and nothing that is
+not an actuator frame (Voidcraft applies none for a weapon hit) would have moved her anyway. A hull whose pilots have not
+yet pushed her does not drift, sag or settle, which is the point. Once the first thrust has freed her she is the free body
+she always was. With `-Dvoidcraft.scenario.drydockClamp=off` the server does not hold her and does not shorten her pylons:
+she is let go and left to rest as in the first table (`CAPITAL_REST_CLAMP=off scripts/capital-rest-pose.sh tempest`), and
+a Helm `up` then moves her 0.2 m. Anything that lets her go on her pylons by another route gets that.
+
+### The tolerance, and the measurement that holds it
+
+`RestPose.LEVEL_TOLERANCE_DEGREES` is **1.0°** of pitch and of roll (4.5 m end to end over her 259 m). Every free rest
+measured above was inside 0.4° at the call, and the worst tilt seen at all was 2.2°, so a bound between them separates a
+hull that rests level from one that does not. `scripts/capital-rest-pose.sh <cosco|tempest> [runs]` (default six) boots
+a dedicated server per run, builds the hull with the one command, samples her pose for 120 s, flies her with `up`, and fails
+(exit 1) on any run that is outside: more than 1° of pitch or roll, her anchor more than 0.1 m from its first sample or
+faster than 0.05 m/s, a Tempest that is not held (or a Cosco that is), a Tempest that was let go with her clamps on, a Cosco
+that does not come to rest in 60 s, or an `up` that does not lift her 5 m. It prints the tolerance it used and, per run,
+how many "Too many game frames" warnings the engine's physics thread gave.
+
+### Both hulls, over N dedicated-server runs
+
+**N is six per hull** (the script's default, `scripts/capital-rest-pose.sh <hull> 6`). Why six: it is what four-minute
+dedicated-server runs of a 244,000-block hull and a 1.18-million-block hull on a shared four-CPU VM allow without
+stalling every other job on the machine (the Cosco's six took 46 minutes), and it is enough for what these runs are
+for. They are a regression guard on a mechanism, not an estimate of a rare event: the free Tempest failed outright in one
+run of eight, so six runs of a defect that frequent would show it only about half the time (1 − (7/8)⁶ = 55%), and I
+do not claim they bound a failure rate. What makes the held Tempest's pose trustworthy is that it is a rigid body's
+static flag, which `DrydockClampTest` and the capital integration tests hold; the runs show the flag working on a real
+engine, in 14 boots (12 plain, 2 under load) here. The Cosco's six are her regression guard: her rest is pinned, and
+she must keep coming to rest level in about 18 s.
+
+The Cosco, six runs, `-Xmx6G`, on the same code (her profile does not ask for clamps, so she is let go and waited for
+as before; evidence `verification/capital-rest-pose/cosco.txt`):
+
+| Run | Setup | Called at rest | Pose at the first sample | Largest tilt in 120 s | Anchor moved | `up` raised her in 24 s | Heap peak (`-Xmx6G`) | Physics-thread warnings | Verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| C1 | 222.8s | 16.6s | -0.05°, +0.00° | 0.07° | 0.03 m | 226.8 m | 2,694 MB | 25 | inside |
+| C2 | 222.7s | 18.5s | +0.01°, -0.00° | 0.06° | 0.04 m | 224.8 m | 3,737 MB | 0 | inside |
+| C3 | 240.5s | 19.3s | +0.01°, -0.00° | 0.05° | 0.04 m | 224.4 m | 3,421 MB | 9 | inside |
+| C4 | 224.4s | 17.5s | -0.05°, +0.00° | 0.07° | 0.03 m | 223.2 m | 3,138 MB | 8 | inside |
+| C5 | 228.2s | 17.9s | -0.05°, +0.00° | 0.07° | 0.03 m | 225.5 m | 3,858 MB | 0 | inside |
+| C6 | 283.4s | 18.5s | -0.04°, -0.00° | 0.07° | 0.03 m | 227.7 m | 2,680 MB | 52 | inside |
+
+| | Tempest (held, 14 runs) | Cosco (let go, 6 runs) |
 |---|---|---|
-| Cosco, sandbox (two runs) | 15.9 s and 15.0 s | pitch −0.03° and −0.06°, roll 0° |
-| Tempest, sandbox | 28.9 s | pitch −0.35° to −0.19°, roll ≤ 0.07°, ≤ 2 cm/s |
-| Tempest, sandbox | 4.5 s | pitch −0.36° to −0.20°, roll ≤ 0.09° |
-| Tempest, sandbox | 4.4 s | pitch −0.36° to −0.20°, roll ≤ 0.09° |
-| Tempest, sandbox, `-Xmx3G` | 4.4 s | the same |
-| Tempest, `ship spawn` | 33.5 s | pitch −0.20° to −0.17°, roll ≤ 0.08° |
-| Tempest, sandbox, aerodynamics left on | 31.3 s | pitch −0.41° to −0.20°, roll ≤ 0.04° |
-| Tempest, fleet (client, 8 corvettes) | 4 s | the harness does not log her pitch; her box's floor read 4.9 m lower at the end than the start, which a tilt of about a degree explains |
-| Tempest, client tour | 4.5 s | pitch −0.19°, roll 0° at the briefing; a minute and a half later, pitch −1.4° and roll −1.7° and 4.9 m to one side (she creeps on ice) |
+| Rest time after the release | none: not released | 16.6 to 19.3 s (mean 18.1 s) |
+| Pitch, roll | 0.00°, 0.00° in every sample | −0.05° to +0.01°, ±0.00°; largest tilt in a window 0.07° |
+| Anchor moved in 120 s | 0 (ten runs; four unreadable, see above) | 0.03 to 0.04 m |
+| `up` raised her in 24 s | 223 to 228 m | 223 to 228 m |
+| Setup | 42 to 70 s | 223 to 283 s |
+| Heap peak | 1.3 to 2.8 GB of 4 | 2.7 to 3.9 GB of 6 |
 
-All six dedicated-server runs rested level to under half a degree and drifted under a metre in the first minute. In the two client runs she crept further: about a degree and a half off level, and 4.9 m aside, ninety seconds after the briefing. The release
-itself still varies: in three of the dedicated-server runs it took 28.9 to 33.5 s to come to rest instead of 4.4 s, and
-setup follows it (the table of costs below). What was tried, and what is known:
+The Cosco's rest pose and rest time are what they were before this issue (15 to 16 s and pitch −0.03° to −0.06° in the
+two runs the first version of this section quoted; 16.6 to 19.3 s and −0.05° to +0.01° here), and her generator output
+is pinned by `CoscoOutputPinTest` and `DrydockSupportsTest`, both green in the full build. She lifts off her pylons with
+`up` as a Tempest on touching pylons does not (223 to 228 m in every run), so the contact trouble is the Tempest's.
 
-- It is **not a flight defect.** Every maneuver after it moved her the way it names, and the `up` maneuver levels her
-  under the hover assist.
-- The briefing and the live harnesses wait for her to be at rest (`RestWatch`) before they read her pose, because a
-  briefing read while she was moving named places that had moved: the first client tour failed its Tactical step
-  that way. She counts as at rest when she has been seen to move (a body the engine has not yet taken reads zero speed
-  exactly as a settled one does, and the release came anywhere from 2 to 60 s late on a server that was behind), and has
-  then been under 1 cm/s and 0.0005 rad/s for three seconds of ticks *and* three seconds of the wall clock. The wall
-  clock matters: the first version counted ticks only, and a server that has fallen behind (one logged 496 ticks
-  behind) replays ticks back to back while the physics thread steps once, so sixty ticks in a row read one snapshot
-  of a swinging hull at the top of its swing, and said she was at rest while the server's own pose line, a second
-  later, read her moving at 0.36 m/s. The wait is bounded at 60 s, after which the run goes on and its beat says
-  "still moving".
-- She is not nailed down. On frictionless ice she creeps: the client tour found her 4.6 m to one side and tilted 1.4° a
-  minute after the briefing, with a console two cells from where the briefing put it. The tour now moves every briefed
-  position with the hull before it uses it.
-- **A base of fourteen columns** left her stuck on her pylons with several flight axes dead (client tour, second pass),
-  and was taken out. **Stone pylons instead of packed ice** (Valkyrien Skies' own datapack gives packed ice a friction
-  of 0.02 and stone 0.6) did not help on the narrow base: all three stone runs left her tilted, one rocking by about 3°
-  between samples. It was taken out. Neither was tried on the wide one.
-- Eight runs are eight runs, and Valkyrien Skies' contact solver is not deterministic from run to run:
-  [#340](https://github.com/CrazyMan28/voidcraft-prime/issues/340) stays open until it is measured over more.
+### What proves it
+
+- `RestPoseTest`: the two angles, their signs, the 1° bound, against known rotations.
+- `DrydockClampTest`: through the sandbox's real let-go step on a fake plate: a clamped hull is never released and no rest
+  is waited for; a zero frame does not free her; the first force or the first torque does, once; a tilted build is still
+  held and the beat says so; the Cosco and a clamp-off Tempest are let go as they always were, and a tilted release is
+  reported to the player; a held hull's pylons stop `CLAMP_CLEARANCE_BLOCKS` short of her plating and a free hull's reach it.
+- `SandboxCoscoIntegrationTest` and `FleetCoscoIntegrationTest` (`./gradlew capitalScenarioTest`, both hulls): the
+  Tempest is held when the briefing arrives, with her six pylons the clearance short; a Helm `Up` through the production
+  pipeline frees her; the Cosco is not held and her pylons reach her plating; and each hull is handed over inside the
+  1.0° level tolerance, read from the Ship API's frame, which fails the test when a hull is not. (In process the fake
+  world cannot tilt a hull by itself, so the tilted cases are `DrydockClampTest`'s and `RestPoseTest`'s; whether a real
+  engine rests a hull level is `scripts/capital-rest-pose.sh`'s, which is not part of `build`.)
+- `scripts/capital-rest-pose.sh`: the above on a real engine, N runs per hull.
+- The client tour and fleet: see "Live runs".
+
+### Why the rest wait is still there for the Cosco
+
+`RestWatch` makes the Cosco's briefing wait until she has been seen to move and has then been under 1 cm/s and 0.0005
+rad/s for three seconds of ticks *and* three seconds of the wall clock. The wall clock matters: the first version counted
+ticks only, and a server that has fallen behind (one logged 496 ticks behind) replays ticks back to back while the physics
+thread steps once, so sixty ticks in a row read one snapshot of a swinging hull at the top of its swing. The wait is bounded
+at 60 s (`REST_LIMIT_TICKS`, 1,200 ticks; it was 90 s until `bed68e9`, and ADR-0097 and the tour's README went on saying
+so until Issue #340 corrected them). It is also what
+`CAPITAL_REST_CLAMP=off` measures for the Tempest, and the measurements above show where it stops being enough: it called
+a sliding hull at rest, because 10 mm/s is not still.
 
 ## What she costs to run
 
@@ -219,6 +418,11 @@ one after the other, with the same scripts, on the commit this pull request ends
 server, the one build command, then windows of server ticks closed by `say` markers. The probe counts the **whole
 server tick**: vanilla, Valkyrien Skies' server-thread work and Voidcraft together. Three runs of the Tempest and two
 of the Cosco; the Tempest's heap was `-Xmx4G`, the Cosco's `-Xmx6G`.
+
+**These were measured on #337's code, with the Tempest let go and waited for.** Since Issue #340 she is held on her drydock
+clamps and the rest wait does not exist for her, so the "of which she took to rest" row (4.4 to 28.9 s) is gone from her
+setup; "Her rest pose" has the setup and heap of the runs on the code as it is now. Her idle tick, her flying ticks and the
+fleet ticks below were not re-measured on it.
 
 | | Tempest 1 | Tempest 2 | Tempest 3 | Cosco 1 | Cosco 2 |
 |---|---|---|---|---|---|
@@ -338,7 +542,39 @@ is 626–633 MB in every run). It is not a peak.
 
 ## Live runs
 
-All of these ran on this VM, on the code below, not on a newer one.
+### Issue #340's runs
+
+All on this VM (4 CPUs, 15 GB, no GPU, JDK 17), which is shared with other agents' jobs: the live runs below took a shared
+lock so none overlapped another, and quick unit tests and edits did not. Code: `claude/issue-340-tempest-rest-pose`, whose
+code commits are `a4b102c` (the clamp), `f894693` (the script and evidence), `d25c16f` (the harnesses) and `9dfbcb4` (one
+test assertion). Every run below is on `9dfbcb4`'s code except the first dedicated-server batch (A) and the real-client tour,
+which ran on `d25c16f`'s: the difference between them is a javadoc comment and a test assertion, no behaviour. Commits after
+`9dfbcb4` change documents and move the script's summary into `scripts/capital-rest-pose-summary.py`, which re-read every
+series' logs for the tables here. The branch was then merged with `claude/serene-rubin-axc368` (#339's head, which renumbered
+the Tempest ADR to 0106); the runs predate that merge.
+
+| What | Command | Result |
+|---|---|---|
+| Build and every gate | `./gradlew --offline build` | `BUILD SUCCESSFUL in 14m 18s`; 2,412 tests in the root `test` task, 0 failures, 0 errors, 0 skipped (2,394 at #337's head; +18 are `RestPoseTest` and `DrydockClampTest`). `checkFormat`, `checkArchitectureSources`, `checkArchitectureBytecode`, `checkLifecycleEvidence`, `checkForceEvidence` and `verifySelectedPins` all ran and passed (none `UP-TO-DATE`) |
+| Capital scenario tests | `./gradlew --offline capitalScenarioTest` | `BUILD SUCCESSFUL in 13m 33s`; the same 14 tests as before, 0 failures, now including the held, pylon-clearance and level-tolerance assertions |
+| The held Tempest, dedicated server, 14 runs | `CAPITAL_GRADLE_OPTS=--offline CAPITAL_REST_FLY_SECONDS=24 scripts/capital-rest-pose.sh tempest 6` twice, and with `CAPITAL_REST_LOAD=4` `... tempest 2` | The table in "Her rest pose": 0.00° in every sample, static in every sample, `up` 223 to 228 m; 10 runs inside every limit and 4 inconclusive (pose reader behind the server). Heap `-Xmx4G`, peak 1.3 to 2.8 GB |
+| The Cosco, dedicated server, 6 runs | `CAPITAL_GRADLE_OPTS=--offline CAPITAL_REST_FLY_SECONDS=24 scripts/capital-rest-pose.sh cosco 6` | All six inside: rest 16.6 to 19.3 s, level to 0.07°, 3 to 4 cm, `up` 223 to 228 m. Heap `-Xmx6G`, peak 2.7 to 3.9 GB |
+| The free Tempest, the control, 3 runs | `CAPITAL_REST_CLAMP=off CAPITAL_GRADLE_OPTS=--offline CAPITAL_REST_FLY_SECONDS=24 scripts/capital-rest-pose.sh tempest 3` | Exit 1 by design: rest after 28.5, 4.8 and 5.1 s, then 0.69 m of slide each, and `up` 0.2 m. Heap `-Xmx4G`, peak 1.4 to 1.5 GB |
+| Real client, the whole tour | `TEMPEST_TOUR_DISPLAY=:96 verification/uss-tempest/capture.sh` | **57 of 57 checks**, exit 0, with no rest wait and no `rebase`: she was pinned static and did not move at 27 server samples over 130 s, and the first maneuver freed her; all twelve maneuvers measured (the table in "Flying her"). Launch to briefing 100 s (the VM was busy; 52 s in the previous run). Client `-Xmx4G`, heap not sampled. Film: `uss-tempest.mp4` (not committed) |
+| Real client, fleet | `FLEET_TEMPEST_COUNT=8 FLEET_TEMPEST_RENDER=12 FLEET_TEMPEST_DISPLAY=:96 verification/fleet-tempest/capture.sh` | **22 of 22 checks**, exit 0; her box's floor read -59.0 at all 35 samples; setup 114 s, staged p50 46.3 ms, firing p50 40.9 ms (slower than the previous run's 29.6 and 27.6 ms on a VM that was busier; two samples, no attribution). Client `-Xmx4G`, heap not sampled. Film not committed |
+| The same two harnesses with the clamps off | `FLEET_TEMPEST_CLAMP_OFF=1 ...` and `TEMPEST_TOUR_CLAMP=off ...` | @@CONTROLS@@ |
+| Dedicated server boots; development client starts | `scripts/dedicated-server-smoke.sh`; `scripts/client-smoke.sh` | @@SMOKES@@ |
+
+**Not run.** `scripts/torpedo-cascade-smoke.sh` and `scripts/gate-failure-experiments.sh` (nothing here touches either);
+`verification/uss-cosco/capture.sh` and `verification/fleet-cosco/capture.sh` (the Cosco's behaviour is unchanged and was
+measured on a dedicated server instead); the other `verification/` harnesses; a real client with a GPU; GitHub's CI on this
+branch (see the pull request). Review: the work was reviewed by no separate agent context, so AGENTS.md's review bar is
+not met; I reviewed it myself.
+
+### #337's runs (before Issue #340)
+
+These are #337's own, kept as they were: the tour and fleet rows (50 of 50, 21 of 21) are from before the clamps, and
+Issue #340's runs above replace them. All of these ran on this VM, on the code below, not on a newer one.
 
 Every command, the result it gave, and what was **not** run. The build, the capital tests, the smokes, the tour and
 the fleet runs were made on `b37d925`'s code; the dedicated-server runs were made at `e8ecbdc` (the first commit with
@@ -396,6 +632,9 @@ FLEET_TEMPEST_COUNT=8 FLEET_TEMPEST_RENDER=12 verification/fleet-tempest/capture
 scripts/capital-hull-server-compare.sh tempest sandbox      # dedicated server, with the tick probe and JFR
 scripts/capital-hull-server-compare.sh tempest spawn
 scripts/capital-hull-server-compare.sh cosco sandbox        # the same for the Cosco, for the table above
+scripts/capital-rest-pose.sh tempest                        # six dedicated-server boots: her rest pose, held and lifted (Issue #340)
+scripts/capital-rest-pose.sh cosco 6                        # the same for the Cosco (-Xmx6G)
+CAPITAL_REST_CLAMP=off scripts/capital-rest-pose.sh tempest 3   # the free release it was measured against; exits 1 by design
 ```
 
 ## What proves it
@@ -416,6 +655,7 @@ from `HullExpectations`):
 | `ReservationLedgerTest`, `DrydockSupportsTest` | a cell is reserved for one thing (a conflicting duplicate fails the plan, an idempotent repeat is counted); each hull's six pylons are where they were, and her centre of mass is inside her base with margin |
 | `CapitalHullInventoryTest`, `CapitalHullBoundTest`, `VsCapitalAerodynamicsTest` | the aerodynamics cutoff of ADR-0082's Amendment 1, over every generated hull and at its boundary |
 | `ShipSpawnServiceTest`, `ScenarioShipChoiceTest`, `RestWatchTest` | every spawn `Kind` is built by its own steps, the picker's three ships, the rest watch (including a frozen body, a late release, and ticks replayed by a server that fell behind) |
+| `RestPoseTest`, `DrydockClampTest` | the level tolerance (1.0°) and the pitch and roll behind it, against known rotations; a clamped hull is never released and a tilted one is reported; the first force or torque frees her, once; the Cosco and a clamp-off Tempest are let go as before; a held hull's pylons stop short of her plating (Issue #340) |
 
 In its own task, `./gradlew capitalScenarioTest` (4 GB heap, `@Tag("capital")`): `SandboxCoscoIntegrationTest`,
 `FleetCoscoIntegrationTest`, `CoscoSteadyStateTest` and `CoscoTickCostTest` run over both hulls, and

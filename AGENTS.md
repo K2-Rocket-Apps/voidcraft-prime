@@ -264,10 +264,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   scenario are unchanged. `docs/uss-tempest.md` has her plan, her named omissions, her flight table and a side-by-side
   of what she and the Cosco cost to run. `scripts/capital-hull-server-compare.sh <cosco|tempest> [sandbox|spawn]` is that
   measurement on a headless dedicated server (the whole server tick by window, heap, thread CPU), and
-  `verification/uss-tempest/capture.sh` (50 checks, all twelve flight axes) and
-  `FLEET_TEMPEST_COUNT=8 verification/fleet-tempest/capture.sh` are her real-client runs. On a dedicated server she rests
-  level on her drydock after the release; in an integrated-server client she keeps creeping a little after the scenario
-  calls her at rest (Issue #340); `docs/uss-tempest.md` ("Her rest pose") says what was tried.
+  `verification/uss-tempest/capture.sh` (57 checks, all twelve flight axes) and
+  `FLEET_TEMPEST_COUNT=8 verification/fleet-tempest/capture.sh` are her real-client runs. She is not let go after her
+  build (Issue #340, ADR-0102 D9 as amended): her drydock clamps (`DrydockClamp`) hold her level until the first thrust
+  is published for her, and her pylons stop four blocks short of her plating so she lifts clear of them.
+  `scripts/capital-rest-pose.sh <cosco|tempest> [runs]` reads either hull's rest pose from a real dedicated server over
+  N boots and fails outside a 1.0 degree tolerance; `-Dvoidcraft.scenario.drydockClamp=off` (`CAPITAL_REST_CLAMP=off`)
+  restores the free release it was measured against. `docs/uss-tempest.md` ("Her rest pose") has the numbers.
   `CapitalHullBound.CELLS` (2,000,000) is the one shared voxel-bound cutoff for ADR-0082's aerodynamics rule, for every hull.
 - `/voidcraftdev scenario shield-stress` fires two beam gunboats' volleys into a shielded target's
   one-emitter starboard and two-emitter port faces for two minutes and reports every shot in the

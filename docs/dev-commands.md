@@ -1014,7 +1014,10 @@ or a hangar's), and nothing in it reads or changes the scenario manager. `drone`
 shielded target drone instead, one beam turret and all. `tempest` builds the USS Tempest ([Issue #337](https://github.com/CrazyMan28/voidcraft-prime/issues/337),
 [`uss-tempest.md`](uss-tempest.md)) by the sandbox's own steps (her plan off the server thread, her streamed
 build, her topology settled, her interior doors put on automatic and her buses split) in an arena that holds her
-alone. Which builder a kind gets is an exhaustive `switch` over `ShipSpawnService.Kind`, so a kind added without a
+alone. A spawned Tempest, like the sandbox's, is not let go after her build: her drydock clamps hold her level until
+the first thrust is published for her (Issue #340), and her pylons stop four blocks short of her plating; `inspect
+flight` reads `7 body: static=true` until then, which is the clamp and not a fault. Which builder a kind gets is an
+exhaustive `switch` over `ShipSpawnService.Kind`, so a kind added without a
 build does not compile; `ShipSpawnServiceTest.everyKindIsBuiltByItsOwnSteps` names the steps each kind is built by.
 
 - **Where.** The sandbox's arena survey, with candidate sites 24, 96 and 320 blocks from you (ahead,
@@ -1222,7 +1225,7 @@ at normal speed (`DURATION_2`). The design and measurements are
    | `4 achieved:F=(0,0,0)` with a nonzero demand | the allocator found nothing to command. |
    | `5 published:…F=(0,0,0)` with a nonzero achieved | P10 substituted a zero — a tick-stamp or incarnation mismatch. |
    | `6 physics consumed: … applied=false` | the mailbox was empty; the frame never crossed the bridge. `engineShip=` and `at=` on the same line name the body it went to and the point it was applied at, which should be the centre of mass the arms were taken about. |
-   | `7 body: static=true` | Valkyrien Skies has the hull pinned. It discards every applied force silently, and nothing Voidcraft publishes can move it. |
+   | `7 body: static=true` | Valkyrien Skies has the hull pinned. It discards every applied force silently, and nothing Voidcraft publishes can move it. On a scenario's USS Tempest it is her drydock clamps, which hold her until the first actuator frame with a force or torque is published (the scenario logs `let go by her drydock clamps`); on any other hull, or a Tempest that was let go, it is a fault. If it persists after a command, read the server log for Valkyrien Skies' `Too many game frames in the game frame queue`: its physics thread is behind the server and the flag lags by the length of that queue (tens of seconds seen on a shared 4-CPU machine). |
    | `7 body: … speed 0.0000 -> 0.0000) across the step that held F=(0,0,0)` | nothing was being pushed during the step that pair of readings brackets. Not a fault — read it again a second later. |
    | `7 body: … speed 0.0000 -> 0.0000) across the step that held F=(0,0,large)` | the force reached the backend and the body did not respond — collision, or a wrench too small for the hull. Note the Δv on this line belongs to the wrench named **on this line**, which lags line 6 by one physics step. |
 
