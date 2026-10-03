@@ -1,19 +1,26 @@
 package dev.voidcraft.application.station;
 
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.automation.EngagementRules;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ShipBlockSite;
+import dev.voidcraft.model.station.CommandAcknowledgement;
+import dev.voidcraft.model.station.CommandEnvelope;
+import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.CommandTarget;
 import dev.voidcraft.model.station.ControlSharing;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationAccessMode;
 import dev.voidcraft.model.station.StationBinding;
+import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationDescriptor;
 import dev.voidcraft.model.station.StationId;
 import dev.voidcraft.model.station.StationPolicy;
 import dev.voidcraft.model.station.StationRole;
+import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.station.StationSeat;
 import dev.voidcraft.model.station.StationSeatDisposition;
 import dev.voidcraft.model.thread.CalledOn;
@@ -102,8 +109,8 @@ public final class PhysicalStationHost {
     }
 
     /**
-     * Seats an operator: opens a station session and attempts the control lease. At a console ENGAGE ALL
-     * holds, the operator is seated without it, watching (ADR-0096 D5).
+     * Seats an operator: opens a station session and attempts the control lease. At a Helm or Tactical console of
+     * a ship ENGAGE ALL holds, the operator is seated without it, watching (ADR-0096 D5, ADR-0100).
      *
      * <p>A caller opens the console's menu when, and only when, the outcome
      * {@link StationSeat#isSeated() is seated}.
@@ -149,8 +156,8 @@ public final class PhysicalStationHost {
                     StationSeatDisposition.SESSION_REFUSED, opened.fault().orElseThrow().code());
         }
         if (gateway.watchedOnSit(bound.get().id())) {
-            // ADR-0096 D5: ENGAGE ALL holds this console. The operator sits and watches it fight; the console's
-            // DISENGAGE key, or any other control they press, takes it back (BridgeStationBlockEntity).
+            // ADR-0096 D5: ENGAGE ALL holds this console's role. The operator sits and watches it fight; the
+            // console's DISENGAGE key, or any other control they press, takes it back (takeControls).
             sessions.put(actor, session);
             return StationSeat.seated(session);
         }
@@ -162,6 +169,67 @@ public final class PhysicalStationHost {
         }
         sessions.put(actor, session);
         return StationSeat.seated(session);
+    }
+
+    /**
+     * A crew member presses one of this console's controls (ADR-0087, ADR-0100). At a Helm or Tactical console
+     * that takes the ship's role from any automation holding it — ENGAGE ALL, or a kept course — whichever console
+     * of the role the automation sits at, and then holds this console's own lease, which is what the press that
+     * follows is checked against. Nothing else changes: a seat that already holds its lease only renews it, and a
+     * console of any other role has no automation to take anything from.
+     *
+     * <p>A <i>disengage</i> press stands ENGAGE ALL down even from a seat that already holds its console's lease:
+     * a gunner at a second Tactical console holds it from the moment they sit down, and the key reads DISENGAGE for
+     * them as it does for everyone, because the label is the ship's state.
+     *
+     * @param gateway the station gateway
+     * @param session the seat that pressed the control
+     * @param disengage true for the ENGAGE ALL key pressed while ENGAGE ALL is running
+     * @param tick the pressing tick
+     */
+    public void takeControls(StationGateway gateway, SessionKey session, boolean disengage, TickStamp tick) {
+        Objects.requireNonNull(gateway, "gateway");
+        Objects.requireNonNull(session, "session");
+        Objects.requireNonNull(tick, "tick");
+        if (!role.equals(StationRoles.HELM) && !role.equals(StationRoles.TACTICAL)) {
+            return;
+        }
+        if (gateway.leaseOf(session).isPresent() && !disengage) {
+            return;
+        }
+        gateway.reclaim(session, tick, disengage ? LeaseYield.Claim.DISENGAGE : LeaseYield.Claim.TOOK_CONTROLS);
+    }
+
+    /**
+     * The Tactical console's ENGAGE ALL key (ADR-0087, ADR-0096 D1). Whether it engages or disengages is the
+     * ship's state when it is pressed, which the console's label also shows: it is ENGAGE ALL while the automation
+     * is off and DISENGAGE while it runs, at every Tactical console of the ship. It is not the pressing seat's lease
+     * (ADR-0100): a seat at a second Tactical console holds its own lease whether or not ENGAGE ALL runs at the
+     * first, and an order that followed the lease read "engage" there for ever.
+     *
+     * <p>The press takes the controls first ({@link #takeControls}), so a DISENGAGE is recorded as one and the seat
+     * ends up holding the console it pressed, and then submits the order through the station pipeline, which still
+     * decides it: the seat's session on this ship, the WEAPONS domain, and its own lease.
+     *
+     * @param gateway the station gateway
+     * @param session the seat that pressed the key
+     * @param ship the ship this console is aboard
+     * @param engageAllRunning whether the ship's ENGAGE ALL is running, read before this press could stand it down
+     * @param rules what a new engagement may choose
+     * @param sequence the command's sequence, unique to the session
+     * @param tick the pressing tick
+     * @return the pipeline's answer to the order
+     */
+    public CommandAcknowledgement pressEngageAll(StationGateway gateway, SessionKey session, ShipHandle ship,
+            boolean engageAllRunning, EngagementRules rules, long sequence, TickStamp tick) {
+        Objects.requireNonNull(gateway, "gateway");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(rules, "rules");
+        StationId console = station().orElseThrow(() -> new IllegalStateException("this console is not bound"));
+        takeControls(gateway, session, engageAllRunning, tick);
+        return gateway.submit(new CommandEnvelope(session, sequence, StationCommandKinds.WEAPON_SET_ENGAGE_ALL, ship,
+                console, new CommandTarget.OnShip(ship.ship()),
+                new CommandPayload.EngageAllPayload(!engageAllRunning, rules)), tick);
     }
 
     /**
