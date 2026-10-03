@@ -273,10 +273,11 @@ drive_console() {
     read -r tox toy toz twx twy twz <<< "${target_cascade}"
     read -r cox coy coz cwx cwy cwz <<< "${control_cascade}"
     local external_y witness_x internal_x internal_z
-    # Three metres over the aim cell is 1.5 m over the roof, which sits 1.5 above that cell's centre.
+    # 3.5 m over the aim cell is 2 m over the roof, which sits 1.5 above that cell's centre, and so half
+    # a metre clear of the field box (1.5 m off the hull): a blast on the box face counts as inside it.
     external_y="$(python3 - "${twy}" <<'PY'
 import sys
-print(float(sys.argv[1]) + 3.0)
+print(float(sys.argv[1]) + 3.5)
 PY
 )"
     witness_x="$(python3 - "${twx}" <<'PY'

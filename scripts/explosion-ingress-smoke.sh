@@ -238,6 +238,9 @@ drive_console() {
         echo "stop"
         return 0
     fi
+    # The control hull's roof cell over the interior blast is stone, which the blast can list and destroy:
+    # the breach it opens is what shows an inside-envelope blast reached the hull.
+    echo "setblock $((cox + 4)) $((coy + 12)) $((coz + 6)) minecraft:stone"
     printf 'TARGET_ORIGIN=%s %s %s\nCONTROL_AIM=%s %s %s\n' "${tox}" "${toy}" "${toz}" "${cwx}" "${cwy}" "${cwz}" >> "${summary_file}"
 
     local tax tay taz twax tway twaz
@@ -250,14 +253,15 @@ drive_console() {
     local min_z=$((toz + 3)) max_z=$((toz + 5))
     echo "fill ${a_min_x} ${roof} ${min_z} ${a_max_x} ${roof} ${max_z} minecraft:stone"
     echo "fill ${b_min_x} ${roof} ${min_z} ${b_max_x} ${roof} ${max_z} minecraft:stone"
-    # A blast is aimed 1.5 m over the top of the roof, above the middle of each patch.
+    # A blast is aimed 2 m over the top of the roof, above the middle of each patch.
     local ax_w ay_w az_w bx_w by_w bz_w
     read -r ax_w ay_w az_w <<< "$(world_of_cell "${tax}" "${tay}" "${taz}" "${twax}" "${tway}" "${twaz}" $((tox + 2)) $((roof + 1)) $((toz + 4)))"
     read -r bx_w by_w bz_w <<< "$(world_of_cell "${tax}" "${tay}" "${taz}" "${twax}" "${tway}" "${twaz}" $((tox + 10)) $((roof + 1)) $((toz + 4)))"
     # `world_of_cell` answers for the centre of the cell above the roof; the roof's top face is half a
-    # cell under it, so 1.5 m over the top is one more metre up.
-    ay_w="$(python3 -c "print('%.3f' % (${ay_w} + 1.0))")"
-    by_w="$(python3 -c "print('%.3f' % (${by_w} + 1.0))")"
+    # cell under it, so 2 m over the top is one and a half metres up. The field box stands 1.5 m off the
+    # hull, so that is half a metre clear of it: a blast on the box face itself counts as inside it.
+    ay_w="$(python3 -c "print('%.3f' % (${ay_w} + 1.5))")"
+    by_w="$(python3 -c "print('%.3f' % (${by_w} + 1.5))")"
     printf 'PATCH_A_AT=%s %s %s\nPATCH_B_AT=%s %s %s\n' "${ax_w}" "${ay_w}" "${az_w}" "${bx_w}" "${by_w}" "${bz_w}" >> "${summary_file}"
     sleep 4
 
@@ -422,11 +426,12 @@ def breach_cells(text, label):
 
 
 def cloned(text, label):
-    values = re.findall(r"Successfully cloned ([0-9]+) block", text)
-    if not values:
+    found = [(m.start(), int(m.group(1))) for m in re.finditer(r"Successfully cloned ([0-9]+) block", text)]
+    found += [(m.start(), 0) for m in re.finditer(r"No blocks were cloned", text)]
+    if not found:
         failures.append(label + " has no clone count")
         return None
-    return int(values[-1])
+    return max(found)[1]
 
 
 def section_count(label, start, end):
