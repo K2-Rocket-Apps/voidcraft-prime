@@ -267,6 +267,19 @@ public interface DevCommandGateway {
     String helmThrottle(ShipHandle ship, ActorKey actor, int percent);
 
     /**
+     * Moves the Helm's power distribution (Issue #283, ADR-0098) with the same server-origin grant as
+     * {@link #helmManeuver}: one family set to this many pips and the other two rebalanced, or all three
+     * back to four.
+     *
+     * @param ship the incarnation
+     * @param actor the invoking operator
+     * @param family {@code engines}, {@code shields}, {@code weapons} or {@code balance}
+     * @param pips the family's pips, 2 to 8; ignored for {@code balance}
+     * @return what happened, with the distribution now in force
+     */
+    String helmPower(ShipHandle ship, ActorKey actor, String family, int pips);
+
+    /**
      * Engages or releases the autopilot with the same server-origin grant as {@link #helmManeuver}
      * (Issue #283). {@code approach} and {@code follow} use the navigation target a seat at the
      * ship's Helm console has selected.

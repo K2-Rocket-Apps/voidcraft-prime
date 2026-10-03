@@ -425,6 +425,59 @@ final class DevMutations {
     }
 
     /**
+     * Moves the Helm's power distribution (ADR-0098) with the same server-origin grant
+     * {@link #helmManeuver} uses and bypassing the same station lease and nothing else: the
+     * distribution is {@code HelmSystem}'s own and every consumer (the shields' recharge demand, the
+     * weapons' charge demand, the propulsion samples and the stick) reads it from there exactly as it
+     * does after a console's {@code helm.set_power_distribution}.
+     *
+     * @param ctx the dev context
+     * @param ship the incarnation
+     * @param actor the invoking operator
+     * @param family engines, shields, weapons or balance
+     * @param pips the family's pips, 2 to 8
+     * @return what happened
+     */
+    static String helmPower(DevCommandContext ctx, ShipHandle ship, ActorKey actor, String family, int pips) {
+        Optional<dev.voidcraft.model.power.PowerFamily> chosen;
+        if (family.equals("balance")) {
+            chosen = Optional.empty();
+        } else {
+            try {
+                chosen = Optional.of(dev.voidcraft.model.power.PowerFamily.valueOf(
+                        family.toUpperCase(java.util.Locale.ROOT)));
+            } catch (IllegalArgumentException unknown) {
+                throw new DevCommandException("power is engines, shields, weapons or balance, got " + family);
+            }
+            if (pips < dev.voidcraft.model.power.PowerDistribution.MIN_PIPS
+                    || pips > dev.voidcraft.model.power.PowerDistribution.MAX_PIPS) {
+                throw new DevCommandException("a family holds " + dev.voidcraft.model.power.PowerDistribution.MIN_PIPS
+                        + " to " + dev.voidcraft.model.power.PowerDistribution.MAX_PIPS + " pips, got " + pips);
+            }
+        }
+        TickStamp now = ctx.tick();
+        HelmResult<ControlToken> token = developerToken(ctx, ship, actor, now);
+        if (!token.isAvailable()) {
+            return "refused, " + token.fault().orElseThrow().code();
+        }
+        dev.voidcraft.model.power.PowerDistribution current = ctx.helmCommands().distributionOf(ship.ship());
+        dev.voidcraft.model.power.PowerDistribution next = chosen
+                .map(value -> current.with(value, pips))
+                .orElse(dev.voidcraft.model.power.PowerDistribution.BALANCED);
+        HelmResult<dev.voidcraft.model.power.PowerDistribution> set = ctx.helmCommands().setPowerDistribution(
+                HelmCommandOrigin.SERVER, ship, actor, token.orElseThrow().id(), next, now);
+        if (!set.isAvailable()) {
+            return "refused, " + set.fault().orElseThrow().code();
+        }
+        dev.voidcraft.model.power.PowerDistribution held = set.orElseThrow();
+        return "ok, power E" + held.engines() + " S" + held.shields() + " W" + held.weapons() + " on "
+                + ship.ship() + " (factors x" + held.factor(dev.voidcraft.model.power.PowerFamily.ENGINES)
+                + " engines, x" + held.factor(dev.voidcraft.model.power.PowerFamily.SHIELDS) + " shields, x"
+                + held.factor(dev.voidcraft.model.power.PowerFamily.WEAPONS) + " weapons). This bypasses the"
+                + " station lease a console would hold.";
+    }
+
+    /**
      * Engages or releases the autopilot (Issue #283), with the same server-origin grant and lease
      * bypass as {@link #helmManeuver}. The autopilot then moves the stick through the production
      * flight controller, allocator and P10, exactly as a console's {@code nav.set_autopilot} does.
