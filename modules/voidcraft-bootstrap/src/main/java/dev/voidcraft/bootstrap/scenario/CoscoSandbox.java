@@ -101,6 +101,22 @@ final class CoscoSandbox {
      */
     static final int DOOR_LIMIT_TICKS = 6_000;
 
+    /**
+     * When she counts as at rest on her drydock after she is let go: slower than this, and turning more slowly
+     * than the spin below, for two seconds. A light hull bounces and rises a few metres first; the briefing is
+     * read after, so the places it names are where she stands.
+     */
+    static final double REST_SPEED_METRES_PER_SECOND = 0.1;
+
+    /** See {@link #REST_SPEED_METRES_PER_SECOND}. */
+    static final double REST_SPIN_RADIANS_PER_SECOND = 0.005;
+
+    /** Consecutive ticks under both rest limits: two seconds. */
+    static final int REST_TICKS = 40;
+
+    /** The longest the run waits for her to come to rest: forty seconds, after which it goes on. */
+    static final int REST_LIMIT_TICKS = 800;
+
     /** The longest the bus step waits, after the last cross-tie is thrown, for her power to settle. */
     static final int BUS_SETTLE_TICKS = 600;
 
@@ -399,11 +415,27 @@ final class CoscoSandbox {
      * the pylons raised for it.
      */
     private static ScenarioStep letGo(String name) {
-        return ScenarioStep.act(ScenarioLifecycle.SETUP, "cosco-let-go", "let her settle on her drydock, whole", r -> {
-            ScenarioShip ship = r.context().ship(name);
-            boolean released = r.context().stage().holdStill(ship.key(), false);
-            r.note(name + " let go on her drydock" + (released ? "" : " (the engine no longer had her)"));
-        }).asStaging();
+        RestWatch watch = new RestWatch(REST_SPEED_METRES_PER_SECOND, REST_SPIN_RADIANS_PER_SECOND, REST_TICKS);
+        return new ScenarioStep("cosco-let-go", "let her settle on her drydock, whole", ScenarioLifecycle.SETUP,
+                REST_LIMIT_TICKS + 200, r -> {
+                    ScenarioShip ship = r.context().ship(name);
+                    boolean released = r.context().stage().holdStill(ship.key(), false);
+                    r.note(name + " let go on her drydock" + (released ? "" : " (the engine no longer had her)"));
+                },
+                r -> {
+                    ScenarioReadouts read = new ScenarioReadouts(r.context().systems());
+                    ScenarioShip ship = r.context().ship(name);
+                    boolean rested = watch.observe(read.speed(ship), read.spin(ship));
+                    if (!rested && r.stepElapsedTicks() < REST_LIMIT_TICKS) {
+                        return StepOutcome.CONTINUE;
+                    }
+                    // Whether she came to rest or not, the run goes on: a hull that creeps is told where she is as
+                    // she stands, and the beat says so.
+                    r.quietBeat(name + (rested ? " at rest on her drydock after " : " still moving on her drydock after ")
+                            + String.format(Locale.ROOT, "%.1f s", r.stepElapsedTicks() / 20.0));
+                    return StepOutcome.DONE;
+                },
+                r -> name + " settling on her drydock", true).asStaging();
     }
 
     private static StepOutcome planned(ScenarioRun run, HullProfile profile, CoscoHull[] hull,

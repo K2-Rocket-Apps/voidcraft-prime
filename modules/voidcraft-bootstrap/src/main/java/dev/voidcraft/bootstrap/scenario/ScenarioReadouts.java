@@ -240,6 +240,23 @@ public final class ScenarioReadouts {
     }
 
     /**
+     * A ship's angular speed.
+     *
+     * @param ship the ship
+     * @return radians per second, zero when unreadable
+     */
+    public double spin(ScenarioShip ship) {
+        return ship.handle(systems.directory()).map(handle -> {
+            var kinematics = systems.state().kinematicsOf(handle);
+            if (!kinematics.isAvailable()) {
+                return 0.0;
+            }
+            WorldVector w = kinematics.orElseThrow().angularVelocityRadiansPerSecond();
+            return Math.sqrt(w.x() * w.x() + w.y() * w.y() + w.z() * w.z());
+        }).orElse(0.0);
+    }
+
+    /**
      * A ship-local cell's centre, in the world, through the ship's current frame.
      *
      * @param ship the ship
