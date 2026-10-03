@@ -17,7 +17,7 @@
 #   OVERFLOW   a radius-16 creeper (4,096) outweighs the face: it collapses, and what it could not
 #              absorb breaches the hull
 #   COLLAPSED  a TNT through the spent face destroys stone: the hull takes the whole blast
-#   INTERNAL   a TNT inside the powered hull breaches it and does not touch its charged face
+#   INTERNAL   a TNT inside the powered hull destroys stone in it and does not touch its charged face
 #   SCALE      four fresh plate ships, each under a 9x9x3 slab of capital armour (2,368 energy a
 #              cell, so what a blast cuts is its energy and not the plan's cell budget), take a
 #              creeper of radius 4, 16, 32 and 64. An explosion's energy is 64 x (radius / 4)^3, so
@@ -238,9 +238,13 @@ drive_console() {
         echo "stop"
         return 0
     fi
-    # The control hull's roof cell over the interior blast is stone, which the blast can list and destroy:
-    # the breach it opens is what shows an inside-envelope blast reached the hull.
-    echo "setblock $((cox + 4)) $((coy + 12)) $((coz + 6)) minecraft:stone"
+    # Under the interior blast, a patch of stone in the control hull's Deck 6 floor: a block the blast can
+    # list and destroy, counted like the roof patches. (Beside the life-support block there, a blast spends
+    # its 64 on that block and the plating round it before it reaches anything else, which shows as no
+    # breach; the stone is the unambiguous witness.)
+    local c_min_x=$((cox + 3)) c_max_x=$((cox + 5)) c_min_z=$((coz + 5)) c_max_z=$((coz + 7)) c_floor=$((coy + 10))
+    echo "fill ${c_min_x} ${c_floor} ${c_min_z} ${c_max_x} ${c_floor} ${c_max_z} minecraft:stone"
+    sleep 3
     printf 'TARGET_ORIGIN=%s %s %s\nCONTROL_AIM=%s %s %s\n' "${tox}" "${toy}" "${toz}" "${cwx}" "${cwy}" "${cwz}" >> "${summary_file}"
 
     local tax tay taz twax tway twaz
@@ -317,6 +321,9 @@ drive_console() {
     count_patch COLLAPSED-B "${b_min_x}" "${b_max_x}"
 
     # Inside the powered control hull's Deck 6, four cells inboard and two forward of its aim cell.
+    echo "say EXPL-COUNT-INTERNAL-BEFORE"
+    echo "clone ${c_min_x} ${c_floor} ${c_min_z} ${c_max_x} ${c_floor} ${c_max_z} 200 -60 200 filtered minecraft:stone"
+    sleep 2
     mark INTERNAL
     local ix iz
     ix="$(python3 -c "print(${cwx} + 4.0)")"
@@ -326,6 +333,9 @@ drive_console() {
     echo "voidcraftdev inspect shield ${control}"
     echo "voidcraftdev inspect atmosphere ${control}"
     sleep 4
+    echo "say EXPL-COUNT-INTERNAL-AFTER"
+    echo "clone ${c_min_x} ${c_floor} ${c_min_z} ${c_max_x} ${c_floor} ${c_max_z} 200 -60 200 filtered minecraft:stone"
+    sleep 2
 
     # The scale: a creeper over the middle of each armour slab, 3 m over its top.
     local index
@@ -447,7 +457,10 @@ pre = section("PRE", "HOLD")
 hold = section("HOLD", "OVERFLOW")
 overflow = section("OVERFLOW", "COLLAPSED")
 collapsed_leg = section("COLLAPSED", "INTERNAL")
-internal = section("INTERNAL", "SCALE-" + str(radii[0]) + "-BEFORE")
+internal = section("INTERNAL", "COUNT-INTERNAL-AFTER")
+internal_before = cloned(section("COUNT-INTERNAL-BEFORE", "INTERNAL"), "control floor patch before")
+internal_after = cloned(section("COUNT-INTERNAL-AFTER", "SCALE-" + str(radii[0]) + "-BEFORE"),
+                        "control floor patch after")
 
 pre_face = dorsal(pre, "target before any blast")
 pre_breach = breach_cells(pre, "target before any blast")
@@ -508,15 +521,18 @@ if patch_b_after is not None and not patch_b_after < 9:
 
 # INTERNAL: inside the powered control hull, the face is not a shield event at all.
 control_after = region.findall(internal)
-internal_breach = breach_cells(internal, "control after its internal TNT")
 if control_after:
     charge, capacity, enabled, collapsed = control_after[-1]
     if not (float(charge) == float(capacity) == SHIELD_CAPACITY and enabled == "true" and collapsed == "false"):
         failures.append("an inside-envelope TNT changed the control hull's charged face: " + repr(control_after[-1]))
 else:
     failures.append("the control hull has no DORSAL line after its blast")
-if internal_breach is not None and not internal_breach > 0:
-    failures.append("an inside-envelope TNT did not breach the control hull")
+if internal_before != 9:
+    failures.append("the control hull's floor patch was not 9 cells before its blast: %r" % internal_before)
+if internal_after is not None and not internal_after < 9:
+    failures.append("an inside-envelope TNT destroyed no stone in the control hull")
+if not any("1 ships submitted" in line for line in ingress_lines(internal)):
+    failures.append("the bridge did not log a request for the inside-envelope TNT")
 
 # SCALE: cells of capital armour cut, by radius.
 destroyed = []
@@ -558,7 +574,7 @@ for line in (
     "ok   a held TNT drained its exact 64 energy from DORSAL and breached nothing",
     "ok   a radius-16 creeper collapsed the face and the remainder breached the hull",
     "ok   a TNT through the spent face destroyed stone",
-    "ok   an inside-envelope TNT breached its hull and left its charged face untouched",
+    "ok   an inside-envelope TNT destroyed stone in its hull and left its charged face untouched",
     "ok   capital armour cut by blast radius: " + repr(destroyed),
 ):
     print(line)
