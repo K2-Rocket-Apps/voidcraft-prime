@@ -17,6 +17,8 @@
 #   FLEET_TEMPEST_RENDER   the client's render and simulation distance in chunks (default 24 and 8)
 #   FLEET_TEMPEST_WHOLE_ARENA=1  keep the whole arena loaded (-Dvoidcraft.scenario.keepWholeArena), to measure
 #                        the narrowing against it
+#   FLEET_TEMPEST_CLAMP_OFF=1  start with -Dvoidcraft.scenario.drydockClamp=off: she is let go and left to rest freely, as
+#                        before Issue #340, and the check that her box did not move is the one that is expected to fail
 #   FLEET_TEMPEST_TIMEOUT  seconds before the run is abandoned (default 3000, 6000 for more than 3)
 #   FLEET_TEMPEST_HEAP     the client JVM's -Xmx (default 4G; the Cosco's fleet needs 7G)
 #   FLEET_TEMPEST_DISPLAY  the Xvfb display (default :99)
@@ -124,7 +126,8 @@ export DISPLAY="${display_number}"
 
 echo "==> launching the development client (-Xmx${heap}) with the Tempest fleet tour installed on ${DISPLAY}"
 setsid ./gradlew runClient --no-daemon --console=plain -Dorg.gradle.workers.max=2 -Dvoidcraft.devCommands=true \
-    "-Dvoidcraft.runHeap=${heap}" ${FLEET_TEMPEST_WHOLE_ARENA:+-Dvoidcraft.scenario.keepWholeArena=true} > "${log}" 2>&1 &
+    "-Dvoidcraft.runHeap=${heap}" ${FLEET_TEMPEST_WHOLE_ARENA:+-Dvoidcraft.scenario.keepWholeArena=true} \
+    ${FLEET_TEMPEST_CLAMP_OFF:+-Dvoidcraft.scenario.drydockClamp=off} > "${log}" 2>&1 &
 launcher_pid=$!
 sleep 1
 process_group="$(ps -o pgid= -p "${launcher_pid}" 2>/dev/null | tr -d ' ' || echo "")"
@@ -259,6 +262,12 @@ heights = re.findall(r"^FLEETTOUR SAMPLE .*phase=(\w+) .* her=\(([-\d.]+),([-\d.
 if heights:
     floors = [float(h[2]) for h in heights]
     print(f"--- her box's floor (y): first {floors[0]}, lowest {min(floors)}, highest {max(floors)}, last {floors[-1]} ---")
+    # Issue #340: once she is built (the box grows while she streams in) nothing has pushed her, so the drydock clamps
+    # hold her and the box the client draws for her does not move. A creeping hull would show here as a floor that moves.
+    built = [float(h[2]) for h in heights if h[0] in ("staged", "firing")]
+    check("the drydock clamps held her: her box's floor moved no more than half a metre from her briefing to the end",
+          len(built) >= 2 and max(built) - min(built) <= 0.5,
+          f"{len(built)} samples, floor {min(built) if built else '?'} to {max(built) if built else '?'}")
 long_ticks = re.findall(r"^FLEETTOUR LONGTICK .*", tour, re.M)
 print(f"--- server ticks of a second or more: {len(long_ticks)} ---")
 for line in long_ticks[:20]:

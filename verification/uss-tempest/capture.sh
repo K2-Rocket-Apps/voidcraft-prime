@@ -17,6 +17,8 @@
 #   TEMPEST_TOUR_TIMEOUT  seconds before the run is abandoned (default 3600)
 #   TEMPEST_TOUR_HEAP     the client JVM's -Xmx, through -Dvoidcraft.runHeap (default 4G; the Cosco's tour needs 7G)
 #   TEMPEST_TOUR_DISPLAY  the Xvfb display (default :96)
+#   TEMPEST_TOUR_CLAMP    on (default), or off to start with -Dvoidcraft.scenario.drydockClamp=off: she is let go and left
+#                         to rest freely, as before Issue #340, and the checks that she was held fail (the experiment)
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -25,6 +27,9 @@ log="${out}/client.log"
 timeout_seconds="${TEMPEST_TOUR_TIMEOUT:-3600}"
 heap="${TEMPEST_TOUR_HEAP:-4G}"
 display_number="${TEMPEST_TOUR_DISPLAY:-:96}"
+clamp="${TEMPEST_TOUR_CLAMP:-on}"
+clamp_arg=""
+[ "${clamp}" = "off" ] && clamp_arg="-Dvoidcraft.scenario.drydockClamp=off"
 here="${root}/verification/uss-tempest"
 harness_dir="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/tempest"
 harness="${harness_dir}/TempestTour.java"
@@ -118,9 +123,9 @@ xvfb_pid=$!
 sleep 2
 export DISPLAY="${display_number}"
 
-echo "==> launching the development client (-Xmx${heap}) with the Tempest tour installed on ${DISPLAY}"
+echo "==> launching the development client (-Xmx${heap}, drydock clamps ${clamp}) with the Tempest tour installed on ${DISPLAY}"
 setsid ./gradlew runClient --no-daemon --console=plain -Dorg.gradle.workers.max=2 -Dvoidcraft.devCommands=true \
-    "-Dvoidcraft.runHeap=${heap}" > "${log}" 2>&1 &
+    "-Dvoidcraft.runHeap=${heap}" ${clamp_arg} > "${log}" 2>&1 &
 launcher_pid=$!
 sleep 1
 process_group="$(ps -o pgid= -p "${launcher_pid}" 2>/dev/null | tr -d ' ' || echo "")"
@@ -250,6 +255,33 @@ check(compartments is not None, "inspect atmosphere: " + (compartments or "no an
 airlocks = chat("airlocks topology=")
 check(airlocks is not None and " count=8 " in airlocks, "inspect airlock: " + (airlocks or "no answer"))
 
+# 5b. Issue #340: she stayed where the briefing put her until the first maneuver pushed her. The server's own answers
+# (inspect flight, asked every five seconds from the briefing on) and what this client draws must both say so; neither
+# is carried along with a creeping hull any more.
+first_flight = tour.find("TEMPESTTOUR FLY up start")
+before = tour[:first_flight] if first_flight >= 0 else tour
+server_poses = re.findall(r"TEMPESTTOUR SERVERPOSE tick=(\d+) server=\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)"
+                          r" heading=([-\d.]+) pitch=([-+\d.]+) roll=([-+\d.]+)", before)
+check(len(server_poses) >= 5, f"the server was asked for her pose {len(server_poses)} times between the briefing and the first maneuver")
+if len(server_poses) >= 2:
+    x0, z0 = float(server_poses[0][1]), float(server_poses[0][3])
+    server_drift = max(((float(p[1]) - x0) ** 2 + (float(p[3]) - z0) ** 2) ** 0.5 for p in server_poses)
+    server_tilt = max(max(abs(float(p[5])), abs(float(p[6]))) for p in server_poses)
+    span = (int(server_poses[-1][0]) - int(server_poses[0][0])) / 20.0
+    check(server_drift <= 0.1, f"the server's pose did not move in {span:.0f} s of the tour (largest drift {server_drift:.3f} m)")
+    check(server_tilt <= 1.0, f"the server had her level throughout (largest |pitch| or |roll| {server_tilt:.2f} deg, tolerance 1.0)")
+statics = [m.group(1) for m in re.finditer(r"TEMPESTTOUR chat: 7 body: static=(true|false)", before)]
+check(bool(statics) and all(s == "true" for s in statics), f"the engine had her pinned by the clamps at every one of {len(statics)} answers before the first maneuver")
+after_static = re.search(r"TEMPESTTOUR chat: 7 body: static=(true|false)", tour[first_flight:]) if first_flight >= 0 else None
+check(after_static is not None and after_static.group(1) == "false", "and the first maneuver freed her: static=false while `up` was held")
+held = re.findall(r"TEMPESTTOUR HELD (\S+) moved=(-?[\d.]+) dPitch=(-?[\d.]+) dRoll=(-?[\d.]+) dYaw=(-?[\d.]+)", tour)
+check(len(held) >= 8, f"this client was asked where she is drawn {len(held)} times between the briefing and the first maneuver")
+if held:
+    moved = max(float(h[1]) for h in held)
+    turned = max(max(abs(float(h[2])), abs(float(h[3])), abs(float(h[4]))) for h in held)
+    check(moved <= 0.1 and turned <= 0.1,
+          f"this client drew her where the briefing put her every time (largest move {moved:.3f} m, largest turn {turned:.3f} deg)")
+
 # 6. Flight, on every axis.
 def dominant(f, axis, sign):
     """The named rotation is at least two degrees in the stated sense and larger than the other two."""
@@ -286,7 +318,7 @@ missing = [s for s in shots if not os.path.exists(os.path.join(out, s + ".png"))
 check(len(shots) >= 25 and not missing, f"{len(shots)} frames saved" + (f"; missing {missing}" if missing else ""))
 
 print()
-for line in re.findall(r"TEMPESTTOUR (?:BUILD|SHIP|FLY|INSPECT|CAMERA|TACTICAL|SELECTOR) [^\n]*", tour):
+for line in re.findall(r"TEMPESTTOUR (?:BUILD|SHIP|HELD|FLY|INSPECT|CAMERA|TACTICAL|SELECTOR) [^\n]*", tour):
     print("info " + line)
 sys.exit(1 if failures else 0)
 PY

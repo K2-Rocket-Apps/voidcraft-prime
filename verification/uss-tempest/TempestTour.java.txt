@@ -78,6 +78,13 @@ public final class TempestTour {
 
     private static final Pattern ARENA = Pattern.compile("Arena: x=(-?\\d+) y=(-?\\d+) z=(-?\\d+)");
     private static final Pattern SHIP_KEY = Pattern.compile("ship (\\d+) to /voidcraftdev");
+    /**
+     * The pose line {@code /voidcraftdev inspect flight} prints (line 9): the server's own answer, not what this client
+     * draws.
+     */
+    private static final Pattern SERVER_POSE = Pattern.compile("9 pose: at \\((-?[\\d.]+), (-?[\\d.]+), (-?[\\d.]+)\\)"
+            + " heading (-?[\\d.]+) pitch ([-+]?[\\d.]+) roll ([-+]?[\\d.]+) deg"
+            + ".*\\| v \\(([-+]?[\\d.]+), ([-+]?[\\d.]+), ([-+]?[\\d.]+)\\) m/s");
     /** A signed decimal, and never a sentence's closing full stop after it. */
     private static final String NUM = "(-?\\d+(?:\\.\\d+)?)";
     private static final Pattern PLACE = Pattern.compile("(bridge|battle bridge|engineering|shuttle bay|corridor"
@@ -131,7 +138,7 @@ public final class TempestTour {
     private static Vector3d comInShip;
     private static Vector3d console;
     private static Vector3d consoleFrom;
-    /** Where she was drawn when the briefing's positions were last taken to be true: see {@link #rebase}. */
+    /** Where she was drawn when the briefing named its places: see {@link #drift}. */
     private static State briefedState;
     private static int launchedAt = -1;
     private static long launchedNanos;
@@ -144,6 +151,15 @@ public final class TempestTour {
 
     /** Her state when a maneuver began. */
     private static State flightStart;
+
+    /**
+     * How often, in client ticks, the server is asked for her pose between the briefing and the first maneuver, so that
+     * a hull creeping on her drydock is seen by the server's own numbers and not only by what this client draws (Issue #340).
+     */
+    private static final int POSE_SAMPLE_TICKS = 100;
+    private static int lastPoseSample = -POSE_SAMPLE_TICKS;
+    /** Whether the first maneuver has begun: the server pose is sampled by the maneuvers themselves after it. */
+    private static boolean flown;
 
     private TempestTour() {
     }
@@ -287,14 +303,14 @@ public final class TempestTour {
                     log("TACTICAL no console in the briefing");
                     return true;
                 }
-                rebase(client);
+                drift(client, "tactical-stand");
                 tp(client, consoleFrom, console);
             }
             return elapsed() >= 50;
         }));
         STEPS.add(new Step("tactical-open", 120, client -> {
             if (!entered()) {
-                rebase(client);
+                drift(client, "tactical-open");
                 useConsole(client);
                 return false;
             }
@@ -321,7 +337,7 @@ public final class TempestTour {
         // 6b. The main bridge's Captain's console: the Master Systems Display's 3D hologram (ADR-0084).
         STEPS.add(new Step("captain-stand", 60, client -> {
             if (!entered()) {
-                rebase(client);
+                drift(client, "captain-stand");
                 captain = findBlock(client, "voidcraft:captain_console", console, 14);
                 if (captain.isEmpty()) {
                     log("CAPTAIN no voidcraft:captain_console within 14 cells of {}", fmt(console));
@@ -511,6 +527,10 @@ public final class TempestTour {
         STEPS.add(new Step("fly-" + name, hold + 5, client -> {
             if (!entered()) {
                 chase = true;
+                if (!flown) {
+                    drift(client, "first-maneuver");
+                }
+                flown = true;
                 flightStart = state(client).orElse(null);
                 log("FLY {} start {}", name, flightStart == null ? "not drawn" : flightStart);
                 command(client, "voidcraftdev helm " + shipKey + " " + name);
@@ -576,6 +596,7 @@ public final class TempestTour {
             }
         }
         placeCamera(client);
+        sampleServerPose(client);
         if (step >= STEPS.size()) {
             log("{} {} shots", failed ? "FAILED" : "DONE", shots);
             phase = Phase.DONE;
@@ -600,6 +621,15 @@ public final class TempestTour {
             stepStart = ticks;
             stepEntered = false;
         }
+    }
+
+    /** Asks the server where she is, every {@link #POSE_SAMPLE_TICKS} ticks from the briefing to the first maneuver. */
+    private static void sampleServerPose(Minecraft client) {
+        if (briefedState == null || shipKey < 0 || flown || ticks - lastPoseSample < POSE_SAMPLE_TICKS) {
+            return;
+        }
+        lastPoseSample = ticks;
+        command(client, "voidcraftdev inspect flight " + shipKey);
     }
 
     private static boolean entered() {
@@ -661,6 +691,12 @@ public final class TempestTour {
         Matcher key = SHIP_KEY.matcher(line);
         if (key.find()) {
             shipKey = Long.parseLong(key.group(1));
+        }
+        Matcher pose = SERVER_POSE.matcher(line);
+        if (pose.find()) {
+            log("SERVERPOSE tick={} server=({}, {}, {}) heading={} pitch={} roll={} v=({}, {}, {}) | client {}", ticks,
+                    pose.group(1), pose.group(2), pose.group(3), pose.group(4), pose.group(5), pose.group(6),
+                    pose.group(7), pose.group(8), pose.group(9), state(client).map(State::toString).orElse("not drawn"));
         }
         if (line.startsWith("Tour: ") || line.contains(" Tour: ")) {
             Matcher place = PLACE.matcher(line);
@@ -745,30 +781,23 @@ public final class TempestTour {
     }
 
     /**
-     * Moves every position the briefing named with the hull, to where this client draws her now. The briefing is her
-     * pose at one instant; she rests on frictionless ice pylons and creeps afterwards (four and a half metres and a
-     * degree and a half in the minute this tour first took), and a console two cells from where the briefing said is
-     * not a console. The offsets of each point from her centre of mass, along her own axes, are what is kept.
+     * Logs how far this client draws her from where she was when the briefing named its places, and how far she has
+     * tilted since (Issue #340). The briefing's positions are used as they are: she is held on her drydock clamps until
+     * the first maneuver pushes her, so a position the briefing named is true for as long as the tour needs it, and a
+     * hull that crept would put the player at a console two cells from where the console is. Until Issue #340 this was
+     * {@code rebase}, which carried every briefed position along with a creeping hull and so hid the creep; this only
+     * reports it, and {@code capture.sh} fails the run on it.
      */
-    private static void rebase(Minecraft client) {
+    private static void drift(Minecraft client, String where) {
         Optional<State> now = state(client);
         if (briefedState == null || now.isEmpty()) {
+            log("HELD {} not drawn", where);
             return;
         }
         State was = briefedState;
         State is = now.get();
-        PLACES.replaceAll((place, point) -> carried(was, is, point));
-        console = console == null ? null : carried(was, is, console);
-        consoleFrom = consoleFrom == null ? null : carried(was, is, consoleFrom);
-        briefedState = is;
-    }
-
-    private static Vector3d carried(State was, State is, Vector3d point) {
-        Vector3d offset = new Vector3d(point).sub(was.com());
-        double across = offset.dot(was.port());
-        double above = offset.dot(was.up());
-        double along = offset.dot(was.bow());
-        return new Vector3d(is.com()).fma(across, is.port()).fma(above, is.up()).fma(along, is.bow());
+        log("HELD {} moved={} dPitch={} dRoll={} dYaw={} since the briefing", where, num(is.com().distance(was.com())),
+                num(is.pitch() - was.pitch()), num(is.roll() - was.roll()), num(is.yaw() - was.yaw()));
     }
 
     private static Optional<State> state(Minecraft client) {
@@ -836,7 +865,7 @@ public final class TempestTour {
 
     /** Stands where the briefing says, flying so nothing moves the player, facing her bow. */
     private static void stand(Minecraft client, String place) {
-        rebase(client);
+        drift(client, "stand-" + place);
         Vector3d feet = PLACES.get(place);
         if (feet == null) {
             log("STAND {} not in the briefing", place);
